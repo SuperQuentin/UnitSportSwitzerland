@@ -4,6 +4,7 @@ using UnitSport.Player;
 using UnitSport.Gpx;
 using UnitSport.Styles;
 using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Core;
 
@@ -231,11 +232,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.WaterParity.Requested)
         {
             AddChild(new World.WaterParity { Name = "WaterParity" });
-            return;
-        }
-        if (ImpostorBake.Requested)
-        {
-            AddChild(new ImpostorBake());
             return;
         }
         // idempotent: the shell, which owns the window settings, has usually installed it already
@@ -2319,9 +2315,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
-        var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
-        _nearTrees = new NearTrees(CatalogueTree(ModelCatalog.TreeConifer) ?? cone,
-            CatalogueTree(ModelCatalog.TreeBroadleaf) ?? crown, StyleKit.TreeReach);
+        if (CatalogueTrees() is { } trees) _nearTrees = new NearTrees(trees, StyleKit.TreeReach);
+        else
+        {
+            var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
+            _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
+        }
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
@@ -2345,17 +2344,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
         ((Node?)_earth ?? _chunks).AddChild(_grass);
     }
 
-    /// <summary>
-    /// The applied style's model for a tree (<see cref="ModelCatalog"/>), with its bark and leaf
-    /// materials; null where the style has none and the builders' trees serve.
-    /// </summary>
-    private static Mesh? CatalogueTree(string id)
+    /// <summary>The applied style's model of every tree of <see cref="TreeKinds"/>; null where the style has none and the builders' two serve.</summary>
+    private static Mesh[]? CatalogueTrees()
     {
-        if (ModelCatalog.Mesh(id) is not { } model) return null;
-        var mesh = (ArrayMesh)model.Duplicate();
-        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            mesh.SurfaceSetMaterial(s, StyleKit.TreeSurface(id, ImpostorBake.IsLeaves(mesh, s)));
-        return mesh;
+        var trees = new Mesh[TreeKinds.Count];
+        for (int i = 0; i < trees.Length; i++)
+        {
+            if (ModelCatalog.Tree(i) is not { } mesh) return null;
+            trees[i] = mesh;
+        }
+        return trees;
     }
 
     /// <summary>The style's sun, or none: made here, pointed by <see cref="World.DayNight"/>.</summary>

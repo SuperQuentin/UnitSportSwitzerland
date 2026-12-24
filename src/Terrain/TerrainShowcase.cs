@@ -22,6 +22,26 @@ public static class TerrainShowcase
                 yield return ($"{name}, {detail}", () => Tree(kind, height, detail));
     }
 
+    /// <summary>The imported trees of a style that has them (the realistic ones, #2734), every species and shape.</summary>
+    [Showcase("Terrain", "Tree species")]
+    private static IEnumerable<(string, Func<Node3D>)> SpeciesTrees()
+    {
+        float[] heights = [28f, 26f, 18f, 26f, 20f, 16f, 7f, 3f];
+        for (int i = 0; i < TreeKinds.Count; i++)
+        {
+            int tree = i;
+            if (ModelCatalog.Resolve(StyleKit.Applied, ModelCatalog.TreeId(tree)) == null) continue;
+            yield return (TreeKinds.Name(tree), () =>
+            {
+                float h = heights[tree / TreeKinds.Shapes];
+                var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = ModelCatalog.Tree(tree), InstanceCount = 1 };
+                multi.SetInstanceTransform(0, new Transform3D(Basis.FromScale(new Vector3(h * 0.4f, h, h * 0.4f)), Vector3.Zero));
+                multi.SetInstanceColor(0, new Color(0.2f, 0.3f, 0.1f, tree + 0.5f));
+                return new MultiMeshInstance3D { Multimesh = multi };
+            });
+        }
+    }
+
     private static Node3D Tree(byte kind, float height, MeshDetail detail)
     {
         var material = StyleKit.Material(MaterialRole.Tree);

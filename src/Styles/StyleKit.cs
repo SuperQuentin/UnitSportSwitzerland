@@ -460,9 +460,11 @@ public static partial class StyleKit
             case MaterialRole.Tree:
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
@@ -580,8 +582,8 @@ public static partial class StyleKit
             Effects: false, Photos: false),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
-        // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f),
+        // ...and 3D trees to 95 m only: one is 1.6-5.5k triangles against Cartoon's 50-120
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 95f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
         [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true),
     };
@@ -673,8 +675,8 @@ public static partial class StyleKit
     /// </summary>
     public static float TreeNearRange(Aabb bounds) => TreeNear + TreeFade + bounds.Size.Length() * 0.5f;
 
-    /// <summary>The crossfade's width, as in the tree shaders' <c>tree_fade</c>.</summary>
-    private const float TreeFade = 40f;
+    /// <summary>The crossfade's width, the tree shaders' <c>tree_fade</c>: short where the far trees are pictures of the near ones (#2734).</summary>
+    private static float TreeFade => StyleFinish == Finish.Realistic ? 16f : 40f;
 
     /// <summary>How far any 3D tree can show: the handover plus its crossfade (<c>Terrain/NearTrees</c>).</summary>
     public static float TreeReach => TreeNear + TreeFade;

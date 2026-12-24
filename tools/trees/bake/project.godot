@@ -1,0 +1,9 @@
+config_version=5
+[application]
+config/name="tree impostor baker"
+[display]
+window/size/viewport_width=320
+window/size/viewport_height=200
+window/size/no_focus=true
+[rendering]
+textures/canvas_textures/default_texture_filter=0

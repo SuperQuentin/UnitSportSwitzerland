@@ -13,9 +13,11 @@
   `detect_3d/compress_to=0`. A headless `--import` writes the defaults (lossless, no mipmaps)
   and never runs the editor's "detect 3D", so the `.import` files are edited by hand and
   committed; the sampler hints (`source_color`, `hint_normal`) do the rest.
-- **Trees:** `tools/trees` (`npm install`, `node generate.mjs`) regenerates the `.glb` files and
-  copies their textures; then run the game windowed with `--bake-impostors` to re-picture them
-  (a headless run renders nothing), and import again.
+- **Trees** (#2734), Python with numpy and Pillow, each step only when what is before it changed:
+  `tools/trees/cards.py <raw folder> --fetch [species]` (leaf cards; `--fetch` gets the CC0 pictures), `trees.py [species]` (the
+  `.glb` files and `shaders/body/tree_species.gdshaderinc`), `bake.sh <scratch folder>` (the impostors, a window in the small
+  slot, ~1 min and as long again to pack), then `tools/realistic/import.sh`. A new `.glb` wants `meshes/generate_lods=false`
+  (a simplified leaf card is a hole) and a new card the settings of the committed ones.
 - **Models** come through `Styles/ModelCatalog` by id, per style, down the fallback chain; the
   procedural builder is the last resort. A model is fitted to the game's canonical size (the
   unit tree; a car's catalogue dimensions), never the other way round: gameplay never reads it.

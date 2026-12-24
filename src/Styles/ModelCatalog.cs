@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Styles;
 
@@ -12,21 +14,16 @@ namespace UnitSport.Styles;
 /// </summary>
 public static class ModelCatalog
 {
-    /// <summary>The realistic conifer: an EZ-Tree pine, unit size (tools/trees).</summary>
-    public const string TreeConifer = "tree:conifer";
-
-    /// <summary>The realistic broadleaf: an EZ-Tree ash, unit size.</summary>
-    public const string TreeBroadleaf = "tree:broadleaf";
+    /// <summary>The model of a tree of <see cref="TreeKinds"/> (0 to <see cref="TreeKinds.Count"/>): <c>tree:spruce_1</c>, unit size.</summary>
+    public static string TreeId(int tree) => "tree:" + TreeKinds.Name(tree);
 
     private static readonly Dictionary<VisualStyle, Dictionary<string, string>> Models = new()
     {
         [VisualStyle.Ps1] = new(),
         [VisualStyle.Cartoon] = new(),
-        [VisualStyle.RealisticLow] = new()
-        {
-            [TreeConifer] = "res://assets/realistic/trees/conifer.glb",
-            [TreeBroadleaf] = "res://assets/realistic/trees/broadleaf.glb",
-        },
+        // grown by tools/trees
+        [VisualStyle.RealisticLow] = Enumerable.Range(0, TreeKinds.Count)
+            .ToDictionary(TreeId, tree => $"res://assets/realistic/trees/{TreeKinds.Name(tree)}.glb"),
         [VisualStyle.RealisticHigh] = new(),
     };
 
@@ -56,6 +53,27 @@ public static class ModelCatalog
         foreach (var (style, models) in Models)
             foreach (var (id, path) in models)
                 yield return (style, id, path);
+    }
+
+    /// <summary>
+    /// A tree of <see cref="TreeKinds"/> with its bark and leaf materials (<see cref="StyleKit.TreeSurface"/>), the caller's own;
+    /// null where the applied style has none and the builders' trees serve. Main thread.
+    /// </summary>
+    public static ArrayMesh? Tree(int tree)
+    {
+        if (Mesh(TreeId(tree)) is not { } model) return null;
+        var mesh = (ArrayMesh)model.Duplicate();
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            mesh.SurfaceSetMaterial(s, StyleKit.TreeSurface((TreeSpecies)(tree / TreeKinds.Shapes), IsLeaves(mesh, s)));
+        return mesh;
+    }
+
+    /// <summary>Whether a tree model's surface is its leaf cards, by its name or its material's.</summary>
+    private static bool IsLeaves(ArrayMesh mesh, int surface)
+    {
+        string name = mesh.SurfaceGetName(surface);
+        if (name.Length > 0) return name.Contains("leaves", System.StringComparison.OrdinalIgnoreCase);
+        return mesh.SurfaceGetMaterial(surface) is { } m ? m.ResourceName.Contains("leaves") : surface == 1;
     }
 
     private static readonly Dictionary<string, ArrayMesh> Loaded = new();
