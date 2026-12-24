@@ -75,6 +75,9 @@ background run is told of at the session's next command. Its entry, under both e
 run as a background command. That looks at the state file once a minute, costs no tokens, and ends when the game is over, which
 wakes the session. The minutes differ per session, so they do not all wake at once. It needs the Claude app to stay open.
 
+The queue's small-job slot (`GUARD_SMALL=1`, note `testing`) gives no extra room during a game: a small job then waits
+for the guard's room like any other.
+
 ## Limits
 
 - One job per run, not one for all: Windows refuses to put processes that are already in different jobs into the same one.
