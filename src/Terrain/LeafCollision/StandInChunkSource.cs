@@ -52,8 +52,16 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => Inner.LoadAirportsAsync(ct);
     public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => Inner.LoadAirportSitesAsync(ct);
 
-    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.IsStandIn(id) ? Task.FromResult<AddressTile?>(null) : Inner.LoadAddressesAsync(id, ct);
+    /// <summary>A leaf's addresses (#2707), from the region's LV95 files beneath (<see cref="AddressesOnLeaf"/>); a real tile's from beneath.</summary>
+    public async Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
+    {
+        if (!LeafStandIn.TryLeaf(id, out var leaf)) return await Inner.LoadAddressesAsync(id, ct);
+        var on = await Task.Run(() => new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), ct);
+        var tiles = new List<AddressTile>();
+        foreach (var t in AddressesOnLeaf.Tiles(on))
+            if (await Inner.LoadAddressesAsync(t, ct) is { } tile) tiles.Add(tile);
+        return AddressesOnLeaf.Of(on, tiles);
+    }
 
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.IsStandIn(id) ? Task.FromResult<List<FieldPolygon>?>(null) : Inner.LoadFieldsAsync(id, ct);

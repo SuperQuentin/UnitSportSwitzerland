@@ -502,11 +502,12 @@ public partial class StreetSigns : Node
     {
         try
         {
-            var addresses = await source.LoadAddressesAsync(id).ConfigureAwait(false);
+            // the roads and buildings first: a leaf's are at hand right after its furnishing (#2707)
             var roads = await source.LoadRoadsAsync(id).ConfigureAwait(false);
             var buildings = await source.LoadBuildingsAsync(id).ConfigureAwait(false);
             // Swiss signs on Swiss tiles: Ontario's street blades are its own (#2223)
             if (buildings == null || buildings.Profile != RulesProfileId.Switzerland) return;
+            var addresses = await source.LoadAddressesAsync(id).ConfigureAwait(false);
             var plan = await Task.Run(() =>
             {
                 var grids = StreetSignBuilder.GridsOf(buildings.Buildings);
@@ -534,7 +535,7 @@ public partial class StreetSigns : Node
         if (_told < 5)
         {
             _told++;
-            GD.Print($"[signs] {id}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
+            GD.Print($"[signs] {Leaves.LeafTileName.FileStem(id)}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
                 $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry, {posts.Count(p => p.Kind >= StreetSignKind.Zone30)} zone signs");
         }
         // --signname <text>: where this tile's plates of that street went (as --signcheck prints them, tile-local)
