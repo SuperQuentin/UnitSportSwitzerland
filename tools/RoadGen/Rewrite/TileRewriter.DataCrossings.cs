@@ -50,6 +50,11 @@ public static partial class TileRewriter
             _ends.AddOrUpdate(net, map);
         }
 
+        /// <summary>Where a crossing lies on the cut between two links of one line, within this (m), it is the cut's (#2725).</summary>
+        private const double CutTolerance = 0.01;
+        /// <summary>A link end this close to its line's end (m) is the line's end (#2725).</summary>
+        private const double LineEndSnap = 0.5;
+
         private static double Mouth(JunctionArm a) => a.TrimWasClamped ? 0 : a.Trim;
         public int Count { get; private set; }
         /// <summary>The pedestrian crossovers (#2231, <c>crossing_ref=pxo*</c>): their rows and types, wherever they lie on a line.</summary>
@@ -91,15 +96,27 @@ public static partial class TileRewriter
                 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
             var nearEnd = PriorityPlanner.EndAt(net, j, a);
             bool atEnd = nearEnd == LinkEnd.End;
-            double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
-            double length = source.AlongOf(source.Plan[^1]) - source.AlongOf(source.Plan[0]);
+            // measured along the line from the link's own ends (#2725): an OSM way runs on through its junctions, one line under
+            // several links, and read from the line's ends every inner junction took the crossings by the way's ends (TLM's lines
+            // end at their junctions: there the link is the line). Either way round: a link may be drawn against its line.
+            // (a link end by the line's end is its end, read as before: the shifted centreline ends a few cm off the plan's)
+            double lineEnd = source.AlongOf(source.Plan[^1]);
+            double OnLine(Vec2 p) => source.AlongOf(p) is var x && x < LineEndSnap ? 0 : x > lineEnd - LineEndSnap ? lineEnd : x;
+            double s0 = OnLine(link.Centreline[0]), s1 = OnLine(link.Centreline[^1]);
+            double nearS = atEnd ? s1 : s0, farS = atEnd ? s0 : s1, sign = farS >= nearS ? 1 : -1;
+            double m = key.FromM + nearS;
+            double length = Math.Abs(farS - nearS);
+            // where the line goes on behind the junction, what lies behind its node is the other link's: a crossing on the cut
+            // itself (within a centimetre, both links reading it there) goes to the link running on from it along the line: one arm,
+            // never both, never neither
+            bool behindIsLine = sign > 0 ? nearS > 0 : nearS < lineEnd;
             // where each end's junction stops the road, read the same from both ends so that their tests mirror each other; a
             // network nobody described (Ends) falls back on the link's trims, no lights known
             var ends = _ends.TryGetValue(net, out var map) ? map : null;
             var farEnd = atEnd ? LinkEnd.Start : LinkEnd.End;
             var near = ends?.GetValueOrDefault((a.LinkId, nearEnd)) ?? new LinkEndAt(Mouth(a), false);
             var far = ends is null ? new LinkEndAt(atEnd ? link.TrimStart : link.TrimEnd, false) : ends.GetValueOrDefault((a.LinkId, farEnd));
-            double Out(OsmNodesReader.Entry e) => atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
+            double Out(OsmNodesReader.Entry e) => (e.Along - m) * sign;   // out from the junction node along the arm
             // the crossing a lit end draws: its first marked one; one further out stays with the plain rule, or nobody would draw it
             // (#2567: Geneva, a signalled crossing beside an unlit square went to the lights, whose arm had its own at the mouth)
             double litFirst = double.MaxValue;
@@ -119,7 +136,7 @@ public static partial class TileRewriter
                 // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
                 if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : length - d) <= litFirst + 0.01
                     && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
-                if (d < -1 || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
+                if ((!behindIsLine ? d < -1 : sign > 0 ? d < -CutTolerance : d <= CutTolerance) || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
             return best - a.Trim;
