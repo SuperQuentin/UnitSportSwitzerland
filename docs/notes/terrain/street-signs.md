@@ -37,8 +37,12 @@ Everything is placed from data, never at random.
   [--cube-box ...]` (`CubeAddressStage`), a step of MapSetup's cube layer and of `cube-nas-chain.sh`. Optional: an older
   reader skips it. It is what a region with no LV95 files needs.
 - Both keep the entrances up to 100 m past the leaf: a street that leaves the leaf is named by the houses along it.
-- **Leaf edges:** a junction and a building each belong to one leaf, so no sign is planned twice. The rules that thin out
-  signs near each other (20 m, 25 m) work within one leaf, as they do within one flat tile.
+- **Edges** (`Leaves/RoadsBeyond`, both worlds): a junction and a building each belong to one leaf or tile, so no sign is
+  planned twice. But a junction near the edge has arms that start in the neighbour. Without them it looked like a street's
+  end and got a wrong "no entry", or no plate. The neighbour's town streets a junction reaches into are therefore read
+  too, for the junctions only: signs still stand only at this tile's own junctions, and not at a mouth that a junction of the
+  neighbour signs already. The outer end of a short piece cut at the edge is no arm (`FarEnd`). The rules that thin out signs near
+  each other (20 m, 25 m) work within one leaf, as they do within one flat tile.
 - **Zone signs** need the roads' zones (#2523). Tiles and leaves built before it have none, in either world.
 - Nothing here collides, so the server plans nothing.
 

@@ -155,47 +155,95 @@ public static class StreetSignPlan
     // ---- junctions and their arms ---------------------------------------------------------------------------------
 
     /// <summary>A junction's arm: where it leaves the junction, the way it runs, the street piece and which end is at the junction.</summary>
-    public readonly record struct Arm(Vector3 Mouth, Vector2 Along, RoadSegment Segment, bool StartsHere, float HalfWidth);
+    public readonly record struct Arm(Vector3 Mouth, Vector2 Along, RoadSegment Segment, bool StartsHere, float HalfWidth, bool Elsewhere = false);
+
+    /// <summary>
+    /// A street of a neighbouring tile, in this tile's frame (<c>RoadsBeyond</c>, #2707), and whether a junction of its own tile
+    /// already posts the signs at its start or its end: two junctions side by side across an edge reach the same mouth.
+    /// </summary>
+    public sealed record BeyondStreet(RoadSegment Segment, bool StartSigned = false, bool EndSigned = false);
 
     /// <summary>A ground-level junction of town streets: its middle, its radius and its arms.</summary>
     public sealed record Junction(Vector3 Centre, float Radius, List<Arm> Arms);
 
-    /// <summary>The tile's ground-level junctions and the town streets that leave them.</summary>
-    public static List<Junction> Junctions(RoadTile roads) =>
-        Junctions(roads, arms => arms.Count >= 3 || arms.Count >= 2 && arms.Any(a => a.Segment.Attributes.OneWay != 0));
+    /// <summary>How far past a junction's radius an arm's mouth may be.</summary>
+    public const float MouthReach = 2.5f;
+
+    /// <summary>The tile's ground-level junctions and the town streets that leave them, those that start past the tile's edge (<paramref name="beyond"/>, <c>RoadsBeyond</c>, #2707) too.</summary>
+    public static List<Junction> Junctions(RoadTile roads, IReadOnlyList<BeyondStreet>? beyond = null) =>
+        Junctions(roads, arms => arms.Count >= 3 || arms.Count >= 2 && arms.Any(a => a.Segment.Attributes.OneWay != 0), beyond);
+
+    /// <summary>A junction mesh's middle and its radius in plan.</summary>
+    public static (Vector3 Centre, float Radius) Disc(RoadJunction j)
+    {
+        var c = Vector3.Zero;
+        for (int i = 0; i < j.VertexCount; i++) c += new Vector3(j.Vertices[i * 3], j.Vertices[i * 3 + 1], j.Vertices[i * 3 + 2]);
+        c /= j.VertexCount;
+        float r = 0;
+        for (int i = 0; i < j.VertexCount; i++) r = MathF.Max(r, Flat(c).DistanceTo(new Vector2(j.Vertices[i * 3], j.Vertices[i * 3 + 2])));
+        return (c, r);
+    }
 
     /// <summary>The tile's ground-level junctions whose arms <paramref name="keep"/> takes.</summary>
-    public static List<Junction> Junctions(RoadTile roads, Func<List<Arm>, bool> keep)
+    public static List<Junction> Junctions(RoadTile roads, Func<List<Arm>, bool> keep, IReadOnlyList<BeyondStreet>? beyond = null)
     {
+        int own = roads.Segments.Count;
+        IReadOnlyList<RoadSegment> segments = beyond is { Count: > 0 } ? [.. roads.Segments, .. beyond.Select(b => b.Segment)] : roads.Segments;
         var result = new List<Junction>();
         foreach (var j in roads.Junctions)
         {
             if (j.Layer != 0 || j.VertexCount == 0) continue;
-            var c = Vector3.Zero;
-            for (int i = 0; i < j.VertexCount; i++) c += new Vector3(j.Vertices[i * 3], j.Vertices[i * 3 + 1], j.Vertices[i * 3 + 2]);
-            c /= j.VertexCount;
-            float r = 0;
-            for (int i = 0; i < j.VertexCount; i++) r = MathF.Max(r, Flat(c).DistanceTo(new Vector2(j.Vertices[i * 3], j.Vertices[i * 3 + 2])));
+            var (c, r) = Disc(j);
             var arms = new List<Arm>();
-            foreach (var s in roads.Segments)
+            for (int si = 0; si < segments.Count; si++)
             {
+                var s = segments[si];
                 if (!Street(s.Class) || s.Attributes.Layer != 0 || s.Points.Length < 6) continue;
                 int n = s.Points.Length / 3;
+                int far = FarEnd(s, c, r + MouthReach);
                 for (int end = 0; end < 2; end++)
                 {
                     bool start = end == 0;
+                    if (end == far) continue;
                     var p = Point(s, start ? 0 : n - 1);
-                    if (Flat(p).DistanceTo(Flat(c)) > r + 2.5f) continue;
+                    if (Flat(p).DistanceTo(Flat(c)) > r + MouthReach) continue;
+                    // a street cut at the edge just past the junction: its rest is no arm of its own
+                    if (si >= own && Continues(roads, p)) continue;
                     var ahead = Along(s, start, 6f);
                     var dir = Flat(ahead) - Flat(p);
                     if (dir.LengthSquared() < 0.01f) continue;
-                    arms.Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2));
+                    bool elsewhere = si >= own && (start ? beyond![si - own].StartSigned : beyond![si - own].EndSigned);
+                    arms.Add(new Arm(p, dir.Normalized(), s, start, s.Width / 2, elsewhere));
                 }
             }
             if (arms.Count >= 1 && keep(arms))
                 result.Add(new Junction(c, r, arms));
         }
         return result;
+    }
+
+    /// <summary>
+    /// The end (0 or 1) of a street that is no arm of a junction though it lies within its reach: the outer end of a short
+    /// piece that never leaves that reach, as a tile's edge cuts them. It read as a second arm running the other way, and
+    /// gave a one-way street's start a "no entry" too (Hermance, #2707). -1 for none.
+    /// </summary>
+    private static int FarEnd(RoadSegment s, Vector3 centre, float reach)
+    {
+        int n = s.Points.Length / 3;
+        for (int i = 0; i < n; i++)
+            if (Flat(Point(s, i)).DistanceTo(Flat(centre)) > reach) return -1;
+        return Flat(Point(s, 0)).DistanceSquaredTo(Flat(centre)) <= Flat(Point(s, n - 1)).DistanceSquaredTo(Flat(centre)) ? 1 : 0;
+    }
+
+    /// <summary>Whether one of the tile's own streets ends at a point: a street from past the edge that starts there is its rest.</summary>
+    private static bool Continues(RoadTile roads, Vector3 p)
+    {
+        foreach (var s in roads.Segments)
+        {
+            if (!Street(s.Class) || s.Attributes.Layer != 0 || s.Points.Length < 6) continue;
+            if (Flat(Point(s, 0)).DistanceSquaredTo(Flat(p)) < 0.04f || Flat(Point(s, s.Points.Length / 3 - 1)).DistanceSquaredTo(Flat(p)) < 0.04f) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -238,12 +286,12 @@ public static class StreetSignPlan
     /// corner, or up or down, to the first clear spot, and is left out when the corner has none.
     /// </summary>
     public static List<WallPlate> Names(RoadTile roads, IReadOnlyList<Building> buildings, AddressTile? addresses,
-        IReadOnlyList<SignDoor>? doors = null, Func<int, IReadOnlyList<FacadeGrid>>? grids = null)
+        IReadOnlyList<SignDoor>? doors = null, Func<int, IReadOnlyList<FacadeGrid>>? grids = null, IReadOnlyList<BeyondStreet>? beyond = null)
     {
         var plates = new List<WallPlate>();
         if (addresses == null || addresses.Entrances.Length == 0) return plates;
         var walls = new WallCache(buildings, grids);
-        foreach (var j in Junctions(roads))
+        foreach (var j in Junctions(roads, beyond))
         {
             var named = new List<(Arm Arm, string Name)>();
             foreach (var arm in j.Arms)
@@ -641,13 +689,14 @@ public static class StreetSignPlan
     /// "Einbahnstrasse" at its start; where it runs into the junction, "Einfahrt verboten" at its mouth. Each on the right of
     /// the drivers turning in, facing them. Roundabouts, bus-only pieces and main roads (often split carriageways) are left out.
     /// </summary>
-    public static List<PostSign> OneWays(RoadTile roads)
+    public static List<PostSign> OneWays(RoadTile roads, IReadOnlyList<BeyondStreet>? beyond = null)
     {
         var signs = new List<PostSign>();
-        foreach (var j in Junctions(roads))
+        foreach (var j in Junctions(roads, beyond))
             foreach (var arm in j.Arms)
             {
                 var a = arm.Segment.Attributes;
+                if (arm.Elsewhere) continue;   // the next tile's junction at that mouth posts it
                 if (a.OneWay == 0 || arm.Segment.Class is RoadClass.Major or RoadClass.Square) continue;
                 if ((a.Flags & (RoadAttrFlags.Roundabout | RoadAttrFlags.BusOnly)) != 0) continue;
                 bool leaves = Leaves(arm);
@@ -685,11 +734,12 @@ public static class StreetSignPlan
     /// into one with no sign of its own, its end at the arm's mouth on their right. Two-way arms get both. The end of the
     /// built-up area's 50 ("Ende 50 generell") stands only where every way on is a road known to be out of town. Tiles from before #2523 carry no zones: no signs.
     /// </summary>
-    public static List<PostSign> Zones(RoadTile roads)
+    public static List<PostSign> Zones(RoadTile roads, IReadOnlyList<BeyondStreet>? beyond = null)
     {
         var signs = new List<PostSign>();
-        if (!roads.Segments.Any(s => s.Attributes.Zone != RoadZone.None)) return signs;
-        foreach (var arms in Joints(roads))
+        if (!roads.Segments.Any(s => s.Attributes.Zone != RoadZone.None) && beyond?.Any(b => b.Segment.Attributes.Zone != RoadZone.None) != true) return signs;
+        var joints = Joints(roads, beyond);
+        foreach (var arms in joints)
             foreach (var arm in arms)
             {
                 if (!Signed(arm.Segment)) continue;
@@ -703,7 +753,7 @@ public static class StreetSignPlan
                     other = true;
                     if (from == RoadZone.None && SpeedInto(o) >= RuralKmh) rural = true;
                 }
-                if (!other || !Exits(arm)) continue;
+                if (!other || arm.Elsewhere || !Exits(arm)) continue;
                 // the drivers leaving the joint into this arm see the zone they enter's sign
                 StreetSignKind? kind = zone switch
                 {
@@ -717,10 +767,10 @@ public static class StreetSignPlan
             }
         // the drivers coming out of a zone along an arm see its end at the arm's mouth, when no way on keeps them in it and none
         // enters another zone with a sign of its own (which then stands for both)
-        foreach (var arms in Joints(roads))
+        foreach (var arms in joints)
             foreach (var arm in arms)
             {
-                if (!Signed(arm.Segment) || !Enters(arm)) continue;
+                if (arm.Elsewhere || !Signed(arm.Segment) || !Enters(arm)) continue;
                 var zone = arm.Segment.Attributes.Zone;
                 if (zone == RoadZone.None) continue;
                 // every way out of the joint goes into another zone whose own entry sign is not one of ours; out of the built-up
@@ -801,11 +851,12 @@ public static class StreetSignPlan
 
     /// <summary>
     /// The tile's joints of town streets: every ground-level junction's arms (any count), and each point where pieces meet
-    /// outside a junction (a node of two lines, where a zone often starts), as arms.
+    /// outside a junction (a node of two lines, where a zone often starts), as arms. The streets <paramref name="beyond"/> the
+    /// tile's edge count at its junctions only: a node past the edge is the neighbour's.
     /// </summary>
-    public static List<List<Arm>> Joints(RoadTile roads)
+    public static List<List<Arm>> Joints(RoadTile roads, IReadOnlyList<BeyondStreet>? beyond = null)
     {
-        var result = Junctions(roads, _ => true).Select(j => j.Arms).ToList();
+        var result = Junctions(roads, _ => true, beyond).Select(j => j.Arms).ToList();
         var taken = new HashSet<(RoadSegment, bool)>(result.SelectMany(a => a).Select(a => (a.Segment, a.StartsHere)), ReferenceTupleComparer.Instance);
         var ends = new List<Arm>();
         foreach (var s in roads.Segments)

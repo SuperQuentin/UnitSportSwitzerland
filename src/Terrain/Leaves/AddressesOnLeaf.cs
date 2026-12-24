@@ -28,12 +28,7 @@ public static class AddressesOnLeaf
     public static List<TileId> Tiles(SourceOnLeaf on)
     {
         var (minE, minN, maxE, maxN) = Reach(on);
-        var tiles = new List<TileId>();
-        if (!(maxE > MinE && minE < MaxE && maxN > MinN && minN < MaxN)) return tiles;
-        var (first, last) = (TileId.FromLv95(minE, minN), TileId.FromLv95(maxE, maxN));
-        for (int n = first.N; n <= last.N; n++)
-            for (int e = first.E; e <= last.E; e++) tiles.Add(new TileId(e, n));
-        return tiles;
+        return maxE > MinE && minE < MaxE && maxN > MinN && minN < MaxN ? TileId.Under(minE, minN, maxE, maxN) : [];
     }
 
     /// <summary>The entrances of <paramref name="tiles"/> on the leaf or within the margin, as the stand-in tile's; null when there are none.</summary>
@@ -46,7 +41,7 @@ public static class AddressesOnLeaf
         foreach (var tile in tiles)
             foreach (var x in tile.Entrances)
             {
-                double e = tile.Id.MinE + x.X, n = tile.Id.MaxN - x.Z;
+                var (e, n) = tile.Id.Global(x.X, x.Z);
                 if (e < minE || e > maxE || n < minN || n > maxN) continue;
                 string street = tile.StreetOf(x);
                 if (!index.TryGetValue(street, out ushort s))
