@@ -10,7 +10,10 @@
   `git lfs ls-files | grep ' - '` lists stubs (`*` = real file).
 - **A new worktree has no Godot import cache** (`.godot/`): every launch re-imports, and a short run starts before the
   fonts and textures exist (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture
-  missing). Run `<godot> --headless --import --path .` once before the first run, or copy the main checkout's `.godot/`.
+  missing). The first Godot started through `guard_run` there takes the main checkout's (#2722, `_guard_seed_imports`, seconds):
+  `tools/test.sh` and any script on the guard need nothing more. An asset the branch added or changed still needs its import
+  (`<godot> --headless --import --path .`, after the build), which then has only that to do. For a Godot run by hand,
+  outside the guard, run that import once first.
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.

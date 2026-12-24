@@ -913,6 +913,32 @@ _guard_need_wait() {
   done
 }
 
+# A new worktree has no Godot import cache, and an import of everything took minutes of a heavy slot. The first Godot
+# run there takes the main checkout's (68 MB, seconds). An import run after it still imports what the branch added or changed:
+# Godot compares each asset with what was imported, so nothing is skipped, there is only less to do.
+_guard_seed_imports() { # the command guard_run was given
+  local a prev= dir=. godot=0 main tmp f
+  for a; do
+    [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && godot=1
+    [ "$a" = -- ] && break
+    [ "$prev" = --path ] && dir=$a
+    prev=$a
+  done
+  [ $godot = 1 ] && [ ! -d "$dir/.godot/imported" ] && [ -f "$dir/project.godot" ] || return 0
+  main=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+  main=${main%/.git}/.godot
+  [ -d "$main/imported" ] && ! [ "$main" -ef "$dir/.godot" ] || return 0
+  tmp=$dir/.godot/imported.seed.$BASHPID
+  mkdir -p "$dir/.godot" && cp -r "$main/imported" "$tmp" 2>/dev/null || { rm -rf "${tmp:?}"; return 0; }
+  for f in uid_cache.bin global_script_class_cache.cfg scene_groups_cache.cfg editor; do
+    [ -e "$main/$f" ] && [ ! -e "$dir/.godot/$f" ] && cp -r "$main/$f" "$dir/.godot/$f" 2>/dev/null
+  done
+  # whole or not at all: another run of this worktree may have been quicker
+  mv -T "$tmp" "$dir/.godot/imported" 2>/dev/null || rm -rf "${tmp:?}"
+  echo "[guard] no import cache here: took the main checkout's; a Godot --import adds what this branch changed" >&2
+  return 0
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
@@ -925,6 +951,7 @@ guard_run() {
   mkdir -p "$(dirname "$log")"
   : > "$log"
   _guard_need_wait "$log" || return 75
+  _guard_seed_imports "$@"
   local floor=$GUARD_MIN_FREE_MB small=0 _guard_small_dir _guard_over=
   if _guard_in_small; then
     small=1; [ "$floor" -lt "$GUARD_SMALL_FLOOR_MB" ] && floor=$GUARD_SMALL_FLOOR_MB

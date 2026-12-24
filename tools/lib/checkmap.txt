@@ -782,6 +782,7 @@ tools/lib/               quick  tools/lib/guard_queue_test.sh
 tools/lib/               quick  tools/lib/build_selftest.sh
 tools/lib/               quick  tools/lib/build_lanes_test.sh
 tools/lib/               quick  tools/lib/guard_copy_test.sh
+tools/lib/               quick  tools/lib/guard_import_test.sh
 tools/lib/               quick  tools/lib/guard_small_test.sh
 tools/lib/               quick  tools/lib/guard_killtree_test.sh
 # #2682: the hook that refuses blind waits, and tools/wait-for.sh
