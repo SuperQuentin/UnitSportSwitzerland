@@ -121,7 +121,7 @@ internal static class ShopFrontReasons
         BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = true;
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
-        for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i].E}_{ids[i].N}:").Append(perTile[i]);
+        for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i]}:").Append(perTile[i]);
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.AppendLine(l);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
@@ -214,9 +214,10 @@ internal static class ShopFrontReasons
         Parallel.ForEach(doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index), g =>
         {
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
+            BuildingKey.TryParse($"{id}_{g.Key}", out var building);
             foreach (var d in g)
             {
-                var e = l.EntranceOf(new DoorKey(id.E, id.N, g.Key, d.Slot).ToString());
+                var e = l.EntranceOf(new DoorKey(building, d.Slot).ToString());
                 if (e == null || InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e) is not int room)
                 {
                     Interlocked.Increment(ref t.Locked);

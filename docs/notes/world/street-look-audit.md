@@ -5,7 +5,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 
 ## Rerun
 
-`tools/streetlook.sh <out_dir> [spot ...]` shoots the 17 spots:
+`tools/streetlook.sh <out_dir> [spot ...]` shoots the 19 spots (Servette and Eaux-Vives, two shop streets, since #2715):
 - Cartoon, 2027-07-15 at 11:00 and 21:30, occasion none, clear weather, `--rings 3`;
 - eye height 1.7 m, plus 4.5 m (a first floor) at three spots;
 - the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
@@ -14,7 +14,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000), **one launch per turn** that travels from
 spot to spot (the queue's `at E,N` lines, #2716, `core/commands`); `PER_SPOT=1` starts the game at each spot instead
 (same pictures: at most 0.07 % of the pixels differ, over three spots up to 90 km apart; 14 s more a spot on an idle machine,
-minutes when starting is slow). All 17 spots take 9 min; `SETTLE=4` (7.5 min) is enough without walkers and traffic:
+minutes when starting is slow). 17 spots take 9 min; `SETTLE=4` (7.5 min) is enough without walkers and traffic:
 - an exit of 75 (no RAM) requeues the turn's spots; a launch that ends early keeps the spots it finished, and the one it
   stopped at goes again after a first 137 (the RAM floor);
 - spots with a night shot already are skipped, so rerunning into the same folder completes it;
