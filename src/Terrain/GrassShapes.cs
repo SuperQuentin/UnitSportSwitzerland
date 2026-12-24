@@ -44,6 +44,9 @@ public static class GrassShapes
         MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.33f, 0.42f, 0.16f), CullMode = BaseMaterial3D.CullModeEnum.Disabled },
     };
 
+    // an instance is stretched to its height upwards only, so how far a blade hangs over is for a usual one, metres
+    private const float OverM = 0.2f;
+
     private sealed class Builder
     {
         public readonly List<Vector3> V = [], N = [];
@@ -66,14 +69,14 @@ public static class GrassShapes
             for (int k = 0; k < pieces; k++)
             {
                 float t = k / (float)pieces;
-                var at = root + Vector3.Up * height * t * (1 - lean * 0.3f * t) + over * height * lean * t * t;
+                var at = root + Vector3.Up * height * t * (1 - lean * 0.3f * t) + over * OverM * height * lean * t * t;
                 float w = width * (1 - t * 0.55f);
                 int c = Add(at - across * w, (face - across * 0.5f).Normalized(), t * height, chance, 0);
                 int d = Add(at + across * w, (face + across * 0.5f).Normalized(), t * height, chance, 0);
                 if (k > 0) I.AddRange([a, b, d, a, d, c]);
                 (a, b) = (c, d);
             }
-            var tip = root + Vector3.Up * height * (1 - lean * 0.3f) + over * height * lean;
+            var tip = root + Vector3.Up * height * (1 - lean * 0.3f) + over * OverM * height * lean;
             I.AddRange([a, b, Add(tip, face, height, chance, 0)]);
             return tip;
         }
