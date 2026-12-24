@@ -31,7 +31,7 @@ public sealed partial class CachingChunkSource
         if (_inner is FallbackChunkSource fill && fill.Covers(id)) return;
         int read = TownBlocks.Apply(tile, addresses);
         // once per tile load, the same on every peer (#2712: tools/townblocknetcheck.sh compares server and client)
-        if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Count ?? -1} entrances");
+        if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Length ?? -1} entrances");
     }
 
     // the tile's register entrances, a few kilobytes, only for a tile with a minor record to read (#2672): every peer reads the
