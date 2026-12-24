@@ -356,7 +356,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
     a live shell that forgot to unlock.
 
   `tools/test.sh lock` (`guard_status`) shows who holds it, for how long, the last heartbeat and
-  whether it is stale. A waiter prints the same every 2 min. `tools/lib/guard_selftest.sh` (in
+  whether it is stale. A waiter prints the same when it queues, then every 10 min;
+  the listing starts one `stat` whatever the queue's length (#2740: nine processes a ticket cost each new waiter 20 s and more, and
+  a program start is ~0.1 s on a busy Windows: in code that waits, read files with builtins, never `$(cat ...)`). `tools/lib/guard_selftest.sh` (in
   `quick` for `tools/lib/`) checks the four cases (dead, stalled heartbeat, past max, live) and that a second run takes slot 1 at once.
   Never write your own `mkdir` lock loop: source `guard.sh`.
 - Timeouts kill only the run's own process tree: `taskkill /T /PID <its winpid>` on Windows (the
