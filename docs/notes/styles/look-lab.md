@@ -10,7 +10,8 @@ A launch of the real world costs minutes and a turn in the machine's queue; a li
   not compile draws nothing: its error is in `lab.log`.
 - **`/look <group>.<name> <value>`** sets a number over what `StyleKit` gives, each frame: `env.` (`Environment` properties),
   `sky.` (the sky's material), `sun.` (the light), a material role (`terrain.tex_scale 3`, `terrain.tex_rock E:/pic.jpg`: a
-  picture straight from disk, no import), `global.` (a global uniform). `/look` lists them, `/look reset` drops them. Nothing is
+  picture straight from disk, no import), `global.` (a global uniform). `day.sun real|fixed` and `day.date 2017-10-07` choose the sun a photo's hour is read by (a `--shot-queue`
+  run has the fixed one unless `--sun real`; `lab.sh` passes it). `/look` lists them, `/look reset` puts every number back (not the day). Nothing is
   saved: write what is right into the code.
 - **`tools/realistic/lab.sh <dir>`** opens the game (Realistic+ on Forward+, earth, 15 July) on `<dir>/queue.txt` as one heavy run, and
   closes it after 45 minutes or 12 without a new line. Queue it hours ahead: it takes its turn like any run.
