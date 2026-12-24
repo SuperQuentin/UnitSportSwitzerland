@@ -118,6 +118,14 @@ world_shops_open={
 "type": "float",
 "value": 1.0
 }
+real_rock_x={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
+}
+real_rock_y={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
+}
 world_origin_offset={
 "type": "vec2",
 "value": Vector2(0, 0)

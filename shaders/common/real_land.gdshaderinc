@@ -24,7 +24,7 @@ float rg_noise(vec2 p, float cell, float seed) {
 // green: how much of it is plants; meadow: how much is grass. n1, n2, n3: rg_noise at 5, 32 and 160 m.
 vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, float n1, float n2, float n3) {
     float leaf = green * max(col.g - max(col.r, col.b), 0.0);
-    col += vec3(0.62, -0.10, -0.10) * leaf * (1.0 - forest * 0.8);
+    col += vec3(0.62, -0.10, -0.10) * leaf * (1.0 - forest * 0.3);
     col.b *= 1.0 - 0.25 * meadow;
     float lush = n2 * 0.45 + n3 * 0.55 - 0.5;
     col *= mix(vec3(1.0), vec3(1.0 - lush * 0.55, 1.0 - lush * 0.22, 1.0 - lush * 0.35), meadow);
