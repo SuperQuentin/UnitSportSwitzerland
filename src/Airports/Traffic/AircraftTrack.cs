@@ -56,9 +56,13 @@ public sealed class AircraftTrack
     /// <summary>It stands at <paramref name="t"/>, and will until <see cref="Changes"/> says otherwise.</summary>
     public bool Rests(double t)
     {
-        if (_s.Count == 0 || t < _s[0].T || _s[0] is not { Vx: 0, Vy: 0, Vz: 0 }) return false;
-        for (int i = 1; i < _s.Count; i++)
-            if (!_s[i].SameAs(_s[0])) return false;
+        if (_s.Count == 0 || t < _s[0].T) return false;
+        // the last one said by then: those before it, from when it still moved, may be here yet
+        int at = 0;
+        while (at + 1 < _s.Count && _s[at + 1].T <= t) at++;
+        if (_s[at] is not { Vx: 0, Vy: 0, Vz: 0 }) return false;
+        for (int i = at + 1; i < _s.Count; i++)
+            if (!_s[i].SameAs(_s[at])) return false;
         return true;
     }
 

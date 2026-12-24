@@ -72,6 +72,14 @@ public class AircraftTrackTests
         t.Add(S(30, 6, 1, TrafficLook.Beacon));
         Assert.False(t.Rests(18));
         Assert.NotEqual(said, t.Changes);
+        // one that comes to its stand rests once it is there, though it is never told of again
+        t = new AircraftTrack();
+        t.Add(S(10, 5, 2));
+        t.Add(S(11, 6, 0));
+        t.At(10.5);
+        Assert.False(t.Rests(10.5));
+        t.At(12);
+        Assert.True(t.Rests(12));
     }
 
     [Fact]
