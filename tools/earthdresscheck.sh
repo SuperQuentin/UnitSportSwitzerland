@@ -3,7 +3,7 @@
 # a server and one client under --frame earth at each stop, both counting what the services placed round it (parked
 # fleets, airport stands, herds, birds, the Nyon steamer) and checking it stands on the leaves' ground. Skipped
 # without the leaves. One stop at a time (a server and a client, ~3 GB): about 3-4 min a stop.
-#   GODOT=<exe> [LEAVES=] [CHUNKS=] [STOPS="geneva nyon airport riddes yard village vineyard"; rhone on request] [DRESSARGS=--dressverbose] tools/earthdresscheck.sh
+#   GODOT=<exe> [LEAVES=] [CHUNKS=] [STOPS="geneva nyon airport riddes yard village vineyard"; epesses, rhone on request] [DRESSARGS=--dressverbose] tools/earthdresscheck.sh
 #   output in test_output/dress_<stop>_{server,client}.log
 . "$(dirname "$0")/lib/twoclient.sh" dress
 LEAVES=${LEAVES:-D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube}
@@ -49,6 +49,8 @@ for s in $STOPS; do
     # #2676: the leaves' own dressing, solid on both sides: Cheserex's core, the Lavaux terraces at Epesses
     village)  stop village  2502840,1140197 village ;;
     vineyard) stop vineyard 2546992,1149095 vineyards ;;
+    # the same place for its parked cars alone: DRESSARGS="--novillage --novineyards --no-groundbyclass" shows it undressed
+    epesses)  stop epesses 2546992,1149095 fleet ;;
     rhone)   stop rhone   2500306,1118000 fleet ;;
   esac
 done

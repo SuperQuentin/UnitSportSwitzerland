@@ -102,6 +102,21 @@ public partial class DressCheck : Node
 
     private bool _dumped;
     private string? _dressing;
+    private Node3D? _serverBody;
+
+    /// <summary>A server has collision only round the bodies it runs itself (its bots), never round a player's proxy: a stand-in
+    /// for a bot at the stop asks for the collision one would have there.</summary>
+    private void StandServerBody(Vector3 stop)
+    {
+        if (!_server) return;
+        if (_serverBody == null)
+        {
+            AddChild(_serverBody = new Node3D { Name = "ServerBody" });
+            _serverBody.GlobalPosition = stop;
+            _earth.AddAnchor(_serverBody, true);
+        }
+        _serverBody.GlobalPosition = stop;
+    }
 
     /// <summary><c>--dressyard E_N_I</c> (diagnosis, #1769): one site's yard, its facade and door, and the tile's roads near its pallets.</summary>
     private void DumpYard(IChunkSource source, string building)
@@ -153,6 +168,7 @@ public partial class DressCheck : Node
     {
         var stop = _earth.Origin.ToWorld(_stop);
         if (_earth.Ground.TryGetHeight(stop, out float y)) stop.Y = y;
+        StandServerBody(stop);
         var space = GetViewport()?.World3D?.DirectSpaceState;
         int village = 0, walls = 0, faces = 0, met = 0;
         uint hash = 2166136261;
@@ -199,7 +215,7 @@ public partial class DressCheck : Node
                 if (OffWhatIsUnder(world) is not { } off) continue;
                 _checked++;
                 if (off > MaxOffM) _off++;
-                if (off > w) (w, ww) = (off, $"slot {s.Owner}#{s.Ordinal}");
+                if (off > w) (w, ww) = (off, FormattableString.Invariant($"slot {s.Owner}#{s.Ordinal} at {s.E:F1},{s.N:F1}"));
             }
         found["fleet"] = fleet;
 
