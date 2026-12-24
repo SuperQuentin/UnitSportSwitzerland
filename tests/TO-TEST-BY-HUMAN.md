@@ -115,7 +115,8 @@ In a window, Cartoon, `--world fixture --pois fixture --givers fixture` (offline
 - [ ] Talk in the first seconds after the start with `local` → a written line at once, not "Hmm." for 6 s; a minute later the model writes
 - [ ] On a graphics card with 6 GB or 8 GB, the game in Realistic at full screen → the model loads beside the game, no stutter; on a card with less than 4.5 GB free → written lines and no error
 - [ ] An hour of play with many talks → the computer's memory use by `llama-server` stays near 5 GB
-- [ ] A giver of a news-following kind in a canton with news: it brings the news up as a lead-in with no figures, and the full line only when you ask
+- [ ] A giver of a news-following kind in a canton with news ([#2689](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2689)): on its third turn it answers you, then brings the news up in one short remark with no figures; the full line only when you ask; afterwards it goes on with something else
+- [ ] A whole talk of six turns with a model, in the game: every answer you pick gets a reply, and the goodbye answers your last one
 - [ ] Another player near the giver (not in the chat) sees its line over its head, and not with the player on the chat's ignore list
 
 ## Relief driver errands, trains (PR [#2449](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2449), [#2394](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2394))

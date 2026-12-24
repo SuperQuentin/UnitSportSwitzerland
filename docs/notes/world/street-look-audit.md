@@ -135,7 +135,19 @@ Spots moved after round 4 (S31's worker, #2570): the Epesses and Saillon cameras
 
 Not filed: asphalt village cores (Hermance, Saillon) are covered by #2282, street ground from OSM surface tags, which is still open.
 
+## Every street picture is taken on earth (from Dec 23 2026)
+
+The game's default frame is `--frame earth`: the cube leaves, with `--leaves D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube` (B4, Geneva to Riddes) and `--chunks D:/UnitSportSwitzerland/terrain_chunks`. Rounds 1 to 5 were shot with `--frame flat --globe off`, which is a world players don't get. On earth, some phases are not built yet (village dressing S23/S31, village ground S17, vineyards S26, being ported). A gap counts only once an earth picture shows it.
+
+Don't switch frames by appending `ARGS="--frame earth"` to a flat launch:
+- `--frame` is last-wins (`GameSettings.ApplyCommandLine`), so that part works.
+- `--globe off` is read first-wins (`CmdArgs.Value` takes the first occurrence), so a later flag cannot undo it.
+Launch earth without `--globe off`.
+
 ## Round 5, Dec 23 2026 (main ef2ca9010): S30-S34 judged, 10 new spots
+
+**Flat frame. Its verdicts and gaps are provisional until the earth reshoot in `r5-earth-ef2ca9010` confirms them.**
+
 
 The round 4 spots were reshot by day on main after S30-S34 and #2575 (11 spots). Ten new spots were added that nobody had tuned for. The output is in `E:/UnitSportSwitzerland/streetlook/r5-ef2ca9010`: `cmp/` has r4/r5 pairs, and `gap-s35..s39-*.png` are the evidence sheets. The settings are the same as round 4: `--walkers 60 --traffic 20 --detail high --render-scale 1 --aa fxaa`, `RINGS=2`. D: was not rebuilt, so zone signs, steadier bays and OSM paving (#2282) are missing there; that is not a gap.
 

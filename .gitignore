@@ -97,9 +97,11 @@ __pycache__/
 .serena/
 .fr_backup/
 graphify-out/
-# Claude Code: local settings and worktrees stay private; the shared skills (/playtest, #751) are committed
+# Claude Code: local settings and worktrees stay private; the shared skills (/playtest, #751) and the project's
+# hooks (settings.json, #2682) are committed
 .claude/*
 !.claude/skills/
+!.claude/settings.json
 
 # GPX recordings (personal tracks used for replay testing)
 *.gpx
