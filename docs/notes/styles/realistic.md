@@ -29,10 +29,20 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   a top view on the horizontal plane at mid crown, picked by the camera's elevation.
   The instance colours vary each tree around its kind's mean green (`tint_ref`,
   `tint_ref_conifer`): one reference for both darkened every conifer by a quarter.
-- **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
-  reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
-  At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
-  a black screen. Figures: one PBR material (roughness 0.55) for paint, cloth and skin alike,
-  until the builders give each its own surface.
+- **Light and air** (#2731, `StyleKit.Realistic.cs`): one physical day, so sun, sky, haze and exposure always agree.
+  - `Styles/SkyModel` (C#) and `shaders/real_sky.gdshaderinc` do **the same sums**: Rayleigh, haze and ozone scattered once, a term for the
+    rest, from the camera's altitude. `SkyModelTests` compares their constants: change both.
+  - `DayNight` calls `StyleKit.TrackSky` each frame (true sun, altitude, `SnowService`'s cloud, an occasion's re-colouring). The sums are done again
+    only when the sun has moved 0.1-0.3°; that also redoes the sky's light map (incremental). The sky itself reads the globals
+    `world_sky_sun` and `water_time`, so sun and clouds move every frame without redoing the light map.
+  - **Exposure:** the tonemapper's is constant (ACES 0.75, white 8); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
+    lit windows keep their energies and gain on the dusk by themselves. ACES over AgX: AgX greyed the sky's blue well under the photos'.
+  - **Balance** measured on the reference photos: sun about 6 times the sky, zenith near sRGB (78,130,205), a sunlit white wall near 205.
+    It expects **real albedos** (meadow 0.10,0.145,0.035 linear; white render 0.7; asphalt 0.1): ground too pale is an albedo to darken.
+  - **Sky in the light map** is less blue and a little stronger than the sky drawn (`lights`): it stands in for light thrown back by walls and ground.
+  - **Clouds** follow `/weather`: none, fair-weather cumulus and cirrus, to a full deck that takes the sun away (`SkyModel.SunShare`).
+    `real_sky_low` (Realistic−, or Clouds on Low) marches 6 steps in one pass, `real_sky` 22 at half size.
+  - **The sun's disc** is the sky's, behind its clouds (`SunDisc` keeps only the shafts). Below -0.8° the light is the moon's as before.
+  - **Haze:** depth fog in the colour 20 km of level air add; a third of it the sky's own behind the ridge. `CameraGlobal` thins it by altitude.
 - **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.

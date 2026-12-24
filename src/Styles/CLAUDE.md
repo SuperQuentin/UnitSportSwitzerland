@@ -14,7 +14,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `tree-lod` — 3D trees near, ray-traced billboards far (17 plane tests per pixel), complementary dither crossfade, per-tile range from the AABB incl. height, `world_cam_pos`, NearTrees (per-tree culling of heavy trees), Cartoon's traced shapes
 - `zoom-lod` — #1433: every distance LOD by size on screen: `ZoomRule`/`LodScale` (68° = x1, steps of x1.25, at most x1100: `MaxZoom`, #1813), `world_lod_scale` in the tree shaders, `NearTrees` cone, sun shadow distance, `ZoomRanges` (track every new `VisibilityRangeEnd`), terrain rings by ring / zoom in the cone, `--zoom-lod off`
 - `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, terrain by cover class + triplanar rock, EZ-Tree models through ModelCatalog, side/top impostors, the Realistic finish, night
-- `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), SSAO/SSR/volumetrics, --sdfgi, testing gotcha
+- `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), its effects and their settings (shadows, SSAO/SSIL, SDFGI, clouds, SSR, air), testing gotcha
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
 - `swissimage` — SWISSIMAGE: TerrainPreprocessor --photos (WMS, © swisstopo), PhotoLayer's Texture2DArray + photo_slot instance uniform, the blend, client-local
 - `assets` — Git LFS, assets/ASSETS.md, texture import settings (edited by hand), regenerating trees and impostors, ModelCatalog
