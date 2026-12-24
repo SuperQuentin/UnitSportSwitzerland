@@ -169,8 +169,16 @@ public static class TownBlockRule
 
     /// <summary>
     /// For each solid, how many other buildings (distinct EGIDs, not its own) have an entrance on it: on its footprint, or within
-    /// <see cref="EntranceReachM"/> of it when no solid covers the point (the nearest such solid takes it).
+    /// <see cref="EntranceReachM"/> of it when no solid covers the point (the nearest such solid takes it). A door numbered
+    /// under another (<see cref="Secondary"/>) does not count.
     /// </summary>
+    /// <summary>
+    /// A door with a sub-number ("33.1", "Route de France 1.3"): the register numbers a property's secondary buildings (its
+    /// garage, shed or silo) under the main house's number, a fifth of its entrances. Rows of such doors on one solid are garage
+    /// boxes or works, not houses (#2672: a random ten of the first rule's blocks, six were a house's annexes or a row of boxes).
+    /// </summary>
+    public static bool Secondary(string number) => number.Contains('.');
+
     public static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances)
     {
         int n = tile.Buildings.Count;
@@ -179,6 +187,7 @@ public static class TownBlockRule
         var egids = new HashSet<uint>?[n];
         foreach (var e in entrances)
         {
+            if (e.Egid == 0 || Secondary(e.Number)) continue;
             int owner = -1;
             for (int i = 0; i < n && owner < 0; i++)
                 if (In(boxes[i], e.X, e.Z, 0f) && tile.Buildings[i].Covers(e.X, e.Z)) owner = i;

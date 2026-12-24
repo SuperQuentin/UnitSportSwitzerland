@@ -127,6 +127,8 @@ public class TownBlocksTests
                 new(808002, 0, "4", 130f, 99.2f),    // 0.8 m out in front: still this solid's
                 new(808002, 0, "4a", 131f, 99.2f),   // the same house's second door counts once
                 new(280016782, 0, "6", 150f, 100.5f),// the record's own door is not another building's
+                new(808003, 0, "6.1", 160f, 100.5f), // a sub-number: the house's garage, not a house
+                new(808004, 0, "6.2", 170f, 100.5f),
                 new(190000002, 0, "1", 315f, 296f),  // 4 m off the barn: a neighbour's, not the barn's
             ],
         };

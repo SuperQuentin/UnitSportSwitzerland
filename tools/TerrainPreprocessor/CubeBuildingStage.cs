@@ -228,6 +228,7 @@ public static class CubeBuildingStage
         if (!byLeaf.Values.Any(TownBlockRule.Candidates)) return 0;
         var (minE, minN, maxE, maxN) = space.SourceBox(Lv95Source.Instance);
         var placed = AddressStage.Read(gwr, minE, minN, maxE, maxN)
+            .Where(r => !TownBlockRule.Secondary(r.Number))
             .Select(r => (r.Egid, P: space.FromSource(Lv95Source.Instance, r.E, r.N, 0))).ToList();
         int count = 0;
         foreach (var (leaf, list) in byLeaf)
