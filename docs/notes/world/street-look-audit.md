@@ -11,8 +11,10 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 - the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
   walkers off and the detail down, so it is overridden; `PLAYER=...` replaces it.
 
-It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000):
-- an exit of 75 (no RAM) or a first 137 (the RAM floor) requeues the spot;
+It runs through the guard in turns of 6 spots (`GUARD_NEED_MB`, default 5000), **one launch per turn** that travels from
+spot to spot (the queue's `at E,N` lines, #2716, `core/commands`); `PER_SPOT=1` starts the game at each spot instead:
+- an exit of 75 (no RAM) requeues the turn's spots; a launch that ends early keeps the spots it finished, and the one it
+  stopped at goes again after a first 137 (the RAM floor);
 - spots with a night shot already are skipped, so rerunning into the same folder completes it;
 - `sheet-day.png` and `sheet-night.png` hold one row per place type.
 
