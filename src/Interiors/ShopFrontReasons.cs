@@ -26,6 +26,8 @@ internal static class ShopFrontReasons
         ("all", true, true, true, true, true),
     ];
 
+    private static readonly ConcurrentDictionary<string, byte> Fronted = new();
+
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
@@ -197,6 +199,17 @@ internal static class ShopFrontReasons
         t.GlassM = doors.Where(d => VenueFront.Has(d) && street(d.Position, d.Outward) <= StreetShops.FacingM
             && StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z) is SettlementClass.OldTown or SettlementClass.CityCentre).Sum(d => d.Span);
         t.Invented -= t.Shown;
+        // the level shops only the new rules front, with their LV95: somewhere to stand for a picture or a walk (--interiorcheck --at)
+        foreach (var d in doors.Where(d => d.Unit && ShopDress.Has(d) && d.Span >= VenueFront.MinSpan && d.Steps == 0))
+        {
+            string key = $"{stem}_{d.Index}@{d.Position.X:F1},{d.Position.Z:F1}";
+            if (pass == "before") Fronted.TryAdd(key, 0);
+            else if (pass == "all" && !Fronted.ContainsKey(key) && d.Front is not (ShopFrontKind.Office or ShopFrontKind.Vacant))
+            {
+                var (e, n) = id.Global(d.Position.X + d.Outward.X * 2, d.Position.Z + d.Outward.Z * 2);
+                lines.Add(FormattableString.Invariant($"  new shop {stem} #{d.Index}/{d.Slot} --at {e:F1},{n:F1} front {d.Span:F1} m {d.Front}"));
+            }
+        }
         if (!rooms) return t;
         Parallel.ForEach(doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index), g =>
         {
