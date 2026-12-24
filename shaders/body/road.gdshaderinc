@@ -64,6 +64,9 @@ varying float glow;   // uv2.y: the surface's own light (#2193)
 varying vec3 world_pos;
 // the tile's own frame, as the terrain's: where the ski slopes' map is (#887)
 varying vec3 local_vertex;
+// the ground's normal under what lies on it (#2674, RoadMeshBuilder.GroundNormals), in the world; zero where the
+// mesh says to light the facet (its normal points down) or has no normals
+varying vec3 ground_n;
 
 void vertex() {
     PATTERN_VERTEX
@@ -72,6 +75,7 @@ void vertex() {
     surf = UV;
     style = UV2.x;
     glow = UV2.y;
+    ground_n = NORMAL.y > 0.2 ? (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz : vec3(0.0);
     // the Earth's drop first (#187), then the lift toward the eye from where it is drawn
     vec4 view = CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos);
     float dist = length(view.xyz);
@@ -200,6 +204,11 @@ void fragment() {
     vec3 n = facet_normal(VERTEX, INV_VIEW_MATRIX);
     if (dot(n, CAMERA_POSITION_WORLD - world_pos) < 0.0) {
         n = -n;
+    }
+    // what lies on the ground is lit by the ground under it (#2674): a junction's pieces, each triangulated its
+    // own way, tilt a degree or two apart, and lit by their facets they showed as lobes of different greys
+    if (dot(ground_n, ground_n) > 0.25) {
+        n = normalize(ground_n);
     }
     // valley mist of a running occasion; a no-op on an ordinary day
 #ifndef LITE_NO_OCCASION
