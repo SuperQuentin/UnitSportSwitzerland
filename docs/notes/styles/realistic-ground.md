@@ -11,6 +11,11 @@
   No arrays (not imported, headless): the plain cover colours, with a warning.
 - **What the ground is** is read from the baked cover colour (`CoverPalette`) by the *differences* between channels: the palette's
   jitter is equal in all three, so they are clean. A new or changed palette colour needs a look at the thresholds there.
+  The jitter moves the brightness by 0.03 a vertex: a brightness limit that close to a cover's own colour shows single cells.
+- **Snow and ice edges:** between a plant and white the colours pass through a pale green nothing has: that belt is drawn as grit
+  (`bared`), and the white side as dirty ice where the colour changes fast (`edge_here`).
+- **Meadows are parcels** (`rg_parcel`, 120 x 60 m, bent), each mown on its own day, on gentle ground under ~1,500 m. Invented: the
+  real field outlines are in the tiles but not on the terrain's vertices.
 - **Hue from the cover, grain from the picture.** Near, a part (`G_OWN`) of the picture's own colour; from 25 to 220 m less of it.
   The cover's hue takes the picture's *luminance* only: dividing channel by channel turned turf violet.
 - **Two materials a pixel**, the two strongest, the third's weight taken off both (no line where second and third swap), mixed by height.
