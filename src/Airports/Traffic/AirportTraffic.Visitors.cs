@@ -27,6 +27,8 @@ public sealed partial class AirportTraffic
     private const double Patient = 90;
     /// <summary>Within this of the threshold one is in the circuit, m.</summary>
     private const double Circuit = 4000;
+    /// <summary>Metres flown that show which way one flies.</summary>
+    private const double Shows = 20;
 
     private sealed class Asked
     {
@@ -151,14 +153,24 @@ public sealed partial class AirportTraffic
     private void MayLand(Asked a)
     {
         var (runway, end) = Landing;
-        // a couple of seconds show where they fly: in the circuit any way will do, from farther off it has to be towards the airport
-        double flown = (Now - a.Since).TotalSeconds, far = new SitePoint(a.Now.X, a.Now.Y).DistanceTo(end.Threshold);
-        if (flown < 2) return;
-        if (!a.Told && (a.Now.H < 3 || far > Circuit && a.From.DistanceTo(end.Threshold) - far < Math.Max(a.Now.Speed, 10) * flown * 0.3))
+        if (!a.Told)
         {
-            a.Wants = null;
-            Tell(a, TrafficEventKind.OwnJoin, end);
-            return;
+            // in the circuit any way will do; from farther off it has to be towards the airport, which the first metres flown show
+            // (metres against metres: the clock may run faster than they fly)
+            SitePoint at = new(a.Now.X, a.Now.Y);
+            double far = at.DistanceTo(end.Threshold), flown = a.From.DistanceTo(at);
+            bool away = false;
+            if (far > Circuit)
+            {
+                if (flown < Shows && (Now - a.Since).TotalSeconds < 10) return;
+                away = flown < Shows || a.From.DistanceTo(end.Threshold) - far < flown * 0.3;
+            }
+            if (a.Now.H < 3 || away)
+            {
+                a.Wants = null;
+                Tell(a, TrafficEventKind.OwnJoin, end);
+                return;
+            }
         }
         double eta = Eta(a, end);
         int before = 0;
