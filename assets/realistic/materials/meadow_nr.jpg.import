@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsgi07adhqkj5"
-path="res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.ctex"
+path.bptc="res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.bptc.ctex"
+path.astc="res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/meadow_nr.jpg"
-dest_files=["res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.ctex"]
+dest_files=["res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.bptc.ctex", "res://.godot/imported/meadow_nr.jpg-ce9ce3d05315fdf54839dd7344a5c3a6.astc.ctex"]
 
 [params]
 

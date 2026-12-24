@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpbvhgqhjn00j"
-path="res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.ctex"
+path.bptc="res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.bptc.ctex"
+path.astc="res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/gneiss_nr.jpg"
-dest_files=["res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.ctex"]
+dest_files=["res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.bptc.ctex", "res://.godot/imported/gneiss_nr.jpg-2e05b2db2d40190f503e192f81bd256e.astc.ctex"]
 
 [params]
 

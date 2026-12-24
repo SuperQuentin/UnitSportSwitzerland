@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fp1ervbofqpu"
-path="res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.ctex"
+path.bptc="res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.bptc.ctex"
+path.astc="res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/shingles_ah.webp"
-dest_files=["res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.ctex"]
+dest_files=["res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.bptc.ctex", "res://.godot/imported/shingles_ah.webp-66a6e31beba50a2b4597f2de73f3766c.astc.ctex"]
 
 [params]
 

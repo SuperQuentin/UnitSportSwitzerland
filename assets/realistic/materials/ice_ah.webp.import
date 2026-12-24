@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dw4wf1d5hy0kg"
-path="res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.ctex"
+path.bptc="res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.bptc.ctex"
+path.astc="res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/ice_ah.webp"
-dest_files=["res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.ctex"]
+dest_files=["res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.bptc.ctex", "res://.godot/imported/ice_ah.webp-a6b333c8d1acb31604b275eaf597d020.astc.ctex"]
 
 [params]
 

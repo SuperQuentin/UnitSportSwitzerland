@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bk7lr08vgrmqm"
-path="res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.ctex"
+path.bptc="res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.bptc.ctex"
+path.astc="res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/meadow_ah.webp"
-dest_files=["res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.ctex"]
+dest_files=["res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.bptc.ctex", "res://.godot/imported/meadow_ah.webp-fb2d1edbaa74562f38ce8decc326ffa4.astc.ctex"]
 
 [params]
 

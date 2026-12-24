@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nwehlgeauesf"
-path="res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.ctex"
+path.bptc="res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.bptc.ctex"
+path.astc="res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/dirt_nr.jpg"
-dest_files=["res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.ctex"]
+dest_files=["res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.bptc.ctex", "res://.godot/imported/dirt_nr.jpg-ecab7244e6559f78f2873e3905f73eef.astc.ctex"]
 
 [params]
 
