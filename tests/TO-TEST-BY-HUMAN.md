@@ -2479,3 +2479,11 @@ In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test ch
 - [ ] On a phone: the "Old photo" button; a finger dragged right, then left on the picture moves the line and the page stays open
 - [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
 - [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
+
+## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
+
+Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2504080,1130191`), Cartoon, `--date 2027-07-15 --time 11 --occasion none`:
+- [ ] Walk Coppet's Grand-Rue → both sides have windows and doors; a door of the long block opens onto a hall or flats, not into a solid wall
+- [ ] A second client on a server → the same doors and storeys on the block, the same door opens for both
+- [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
+- [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
