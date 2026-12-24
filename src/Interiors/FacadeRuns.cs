@@ -7,7 +7,7 @@ namespace UnitSport.Interiors;
 /// (<see cref="BuildingFootprint"/>) bins wall triangles by angle and by offset from the tile's corner and keeps each bin's longest
 /// run: hundreds of metres out, a hundredth of a degree moves a wall to the next bin, so one facade came apart into pieces too
 /// short for a shop, and a second stretch on the same line was lost. Here the longest cut leads, every cut within
-/// <see cref="Flat"/> of its line joins it, and each continuous stretch is a run. Engine-free.
+/// <see cref="Flat"/> of its line joins it, the line follows what it holds, and each continuous stretch is a run. Engine-free.
 /// </summary>
 public static class FacadeRuns
 {
@@ -19,6 +19,9 @@ public static class FacadeRuns
 
     /// <summary>The widest gap in one stretch, and the shortest stretch kept, m (the door ranking's own numbers).</summary>
     public const float Gap = 0.05f, Least = 0.9f;
+
+    /// <summary>How many times a run's line is refitted to the wall it has gathered.</summary>
+    private const int MaxFits = 4;
 
     /// <summary>A stretch of wall: its outward normal, its line's offset (<c>Normal.Dot(p)</c>) and its ends along (-Normal.Y, Normal.X).</summary>
     public readonly record struct Run(Vector2 Normal, float Offset, float S0, float S1)
@@ -45,32 +48,73 @@ public static class FacadeRuns
             var n = new Vector2(a.Y - b.Y, b.X - a.X) / length;
             if (n.Dot(facing) < 0) n = -n;
             float offset = n.Dot((a + b) / 2);
-            var t = new Vector2(-n.Y, n.X);
-            on.Clear();
-            for (int j = i; j < order.Count; j++)
+            var lead = (a + b) / 2;
+            Vector2 t = default;
+            float lo = 0, hi = 0;
+            int first = 0, end = 0;
+            // the line refitted to the stretch it holds while that grows: a lead a hair off the facade's line would lose its far end
+            for (int fit = 0; fit < MaxFits; fit++)
             {
-                if (used[j]) continue;
-                var (c, d, m) = order[j];
-                if (Math.Abs(n.Dot(c) - offset) > Flat || Math.Abs(n.Dot(d) - offset) > Flat || n.Dot(m) < 0.95f) continue;
-                float u0 = t.Dot(c), u1 = t.Dot(d);
-                on.Add((Math.Min(u0, u1), Math.Max(u0, u1), j));
+                t = new Vector2(-n.Y, n.X);
+                on.Clear();
+                for (int j = i; j < order.Count; j++)
+                {
+                    if (used[j]) continue;
+                    var (c, d, m) = order[j];
+                    if (Math.Abs(n.Dot(c) - offset) > Flat || Math.Abs(n.Dot(d) - offset) > Flat || n.Dot(m) < 0.95f) continue;
+                    float u0 = t.Dot(c), u1 = t.Dot(d);
+                    on.Add((Math.Min(u0, u1), Math.Max(u0, u1), j));
+                }
+                on.Sort((x, y) => x.Lo != y.Lo ? x.Lo.CompareTo(y.Lo) : x.I.CompareTo(y.I));
+                // the stretch the leading cut is in; the line's other stretches lead in their own turn
+                float at = t.Dot(lead), was = hi - lo;
+                first = end = 0;
+                for (int k = 0; k < on.Count;)
+                {
+                    int from = k;
+                    float l = on[k].Lo, h = on[k].Hi;
+                    for (k++; k < on.Count && on[k].Lo <= h + Gap; k++) h = Math.Max(h, on[k].Hi);
+                    if (at < l || at > h) continue;
+                    (lo, hi, first, end) = (l, h, from, k);
+                    break;
+                }
+                if (hi - lo <= was + Gap || fit == MaxFits - 1) break;
+                Fit(first, end, ref n, ref offset);
             }
-            on.Sort((x, y) => x.Lo != y.Lo ? x.Lo.CompareTo(y.Lo) : x.I.CompareTo(y.I));
-            // the stretch the leading cut is in; the line's other stretches lead in their own turn
-            float lead = t.Dot((a + b) / 2);
-            for (int k = 0; k < on.Count;)
-            {
-                int first = k;
-                float lo = on[k].Lo, hi = on[k].Hi;
-                for (k++; k < on.Count && on[k].Lo <= hi + Gap; k++) hi = Math.Max(hi, on[k].Hi);
-                if (lead < lo || lead > hi) continue;
-                for (int q = first; q < k; q++) used[on[q].I] = true;
-                float along = t.Dot(origin);
-                if (hi - lo >= Least) runs.Add(new Run(n, offset + n.Dot(origin), lo + along, hi + along));
-                break;
-            }
+            if (end == first) { used[i] = true; continue; }
+            for (int q = first; q < end; q++) used[on[q].I] = true;
+            float along = t.Dot(origin);
+            if (hi - lo >= Least) runs.Add(new Run(n, offset + n.Dot(origin), lo + along, hi + along));
             used[i] = true;
         }
         return runs;
+
+        // the least-squares line through a stretch's cuts, each weighed by its length
+        void Fit(int from, int to, ref Vector2 normal, ref float offset)
+        {
+            var mean = Vector2.Zero;
+            float weight = 0;
+            for (int q = from; q < to; q++)
+            {
+                var (a, b, _) = order[on[q].I];
+                float w = a.DistanceTo(b);
+                mean += (a + b) / 2 * w;
+                weight += w;
+            }
+            if (weight <= 0) return;
+            mean /= weight;
+            var t = new Vector2(-normal.Y, normal.X);
+            float ss = 0, sn = 0;
+            for (int q = from; q < to; q++)
+            {
+                var (a, b, _) = order[on[q].I];
+                float w = a.DistanceTo(b);
+                foreach (var p in new[] { a - mean, b - mean }) { float s = t.Dot(p); ss += w * s * s; sn += w * s * normal.Dot(p); }
+            }
+            if (ss <= 1e-6f) return;
+            var turned = (t + normal * (sn / ss)).Normalized();
+            normal = new Vector2(turned.Y, -turned.X);
+            offset = normal.Dot(mean);
+        }
     }
 }
