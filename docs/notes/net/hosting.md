@@ -28,4 +28,4 @@
 - **Errors**: if the process dies, the last useful log line is shown ("Port 7777 is already in use").
 - **Check**: `--leavecheck host <port>` hosts, joins, asserts the host is an admin, leaves and asserts the process is gone
   and that it wrote the player's progress after the leave (`tools/hostsavecheck.sh`, generated world, no terrain data);
-  `--leavecheck host <port> close` closes the window instead, and the script judges what is left.
+  `only` skips the offline sessions around it; `--leavecheck host <port> close` closes the window instead, and the script judges what is left.
