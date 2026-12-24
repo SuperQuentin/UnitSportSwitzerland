@@ -28,6 +28,11 @@ chunk build from the tile's own buildings, doors and roads.
 - **The leaf's own ground only** (`Leaves/TileArea`): a leaf is a ~610 m quad inside its 1 km stand-in square, and past it the
   grid is a filled-in copy of the edge's heights where the next leaf lays its own pieces. Every "inside the tile" test of the
   plan asks `VillageInput.Area`; an LV95 tile's is the whole square, as before.
+- **Paths lie on the leaf's drawn mesh** (`Leaves/LeafSurface`, #2570's rule): `EarthWorld.Furnish` hands `TileDressing.Draw` the
+  drawn vertices' own triangles. Not the stand-in grid with a road blend, as on a flat tile: that grid is the walked ground,
+  resampled and quantised, its roads blended in already.
+- `tools/earthdresscheck.sh` (stops `village`, `vineyard`): the server and a client meet the planned solid faces with rays from
+  their fronts, and must print the same hash of the plan.
 - **Where it lies** (`TileArea.PlaceOf`, `CantonOf`): canton, region and the communes' flags go by the LV95 tile the leaf's
   anchor lies in, never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights
   stand on the ellipsoid, ~50 m more).
