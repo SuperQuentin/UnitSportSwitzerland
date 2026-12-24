@@ -17,7 +17,7 @@
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
 #   guard_build cmd...                 run cmd (a function too, such as guard_run) in its turn among this machine's builds
 #                                      (#2611). Two lanes (#2700): the game's, one at a time with BUILD_NEED_MB (6144)
-#                                      free; and small ones, a dotnet command on a project under tests/ or tools/, two at
+#                                      free; and small ones, a dotnet command on a project that does not compile the game, two at
 #                                      a time with BUILD_SMALL_MB (2300) for each of them and 2.5 GB free. BUILD_LANE=game|small says it instead.
 #                                      Locks and queues of their own, apart from the heavy-run slots; from a command line:
 #                                      tools/build.sh. 75 when its turn or the RAM never came, else cmd's code.
@@ -1000,26 +1000,77 @@ _guard_build_env() { # game|small
   [ "${1:-game}" = small ] && base=${base%.lock}-small.lock GUARD_SLOTS=${BUILD_SMALL_SLOTS:-2}
   GUARD_LOCK_DIR=$base _guard_lock_base=$base GUARD_QUEUE_DIR=${base%.lock}.queue GUARD_SLOT=0 GUARD_SMALL=0
 }
-# the lane of a build command into _guard_lane. Small only when it is sure: a dotnet command that names a project under
-# tests/ or tools/ and nothing of the game's; not the wasm one (a toolchain of its own). In the game's lane as well
-# under 24 GB of RAM and while a person plays, where two compilers side by side are too many
+# the project a dotnet command compiles into _guard_project, what stands before the command (guard_run 2400 a.log) left
+# out; false when that is not plain (a solution, two projects, another command)
+_guard_build_project_into() {
+  _guard_project=
+  local a skip=0 at=
+  while [ $# -gt 0 ]; do a=${1//\\//}; case ${a##*/} in dotnet|dotnet.exe) break ;; esac; shift; done
+  case ${2:-} in build|publish|test|pack|restore) ;; *) return 1 ;; esac
+  shift 2
+  for a; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case $a in
+      -c|--configuration|-o|--output|-f|--framework|-r|--runtime|-v|--verbosity|--version-suffix|-a|--arch|--os|--artifacts-path|-l|--logger|--filter) skip=1 ;;
+      @*|-p|--property|-getProperty*) return 1 ;;
+      -*|/[a-z]*:*) ;;
+      *) [ -z "$at" ] || return 1; at=${a//\\//} ;;
+    esac
+  done
+  at=${at:-.}
+  if [ -d "$at" ]; then
+    set -- "$at"/*.csproj "$at"/*.sln "$at"/*.slnx
+    for a; do [ -e "$a" ] && { [ -z "$_guard_project" ] || return 1; _guard_project=$a; }; done
+  else _guard_project=$at; fi
+  [[ $_guard_project == *.csproj ]] && [ -f "$_guard_project" ]
+}
+
+# nothing the command compiles is the game: not its project or its whole src, in the project or in any it references.
+# Its unit tests are no such thing: they link the files they test and peak at 2.2 GB. What cannot be read for sure (a property in a path, an import, a wildcard) counts as the game
+_guard_build_is_small() {
+  _guard_build_project_into "$@" || return 1
+  local todo=("$_guard_project") seen=' ' f dir up text ref n=0
+  while [ "${#todo[@]}" -gt "$n" ]; do
+    f=${todo[n]}; n=$(( n + 1 )); [ "$n" -le 40 ] || return 1
+    dir=$(cd "$(dirname "$f")" 2>/dev/null && pwd) || return 1
+    f=$dir/${f##*/}
+    [[ $seen == *" $f|"* ]] && continue
+    seen="$seen $f|"
+    [ -f "$f" ] || return 1
+    case ${f##*/} in UnitSportSwitzerland.Tests.csproj) continue ;; [Uu]nit[Ss]port[Ss]witzerland*) return 1 ;; esac
+    # a project compiles every .cs under its own folder: the game's root, its src or a part of it is the game
+    up=$dir; while [ -n "$up" ]; do
+      [ -e "$up/project.godot" ] && case ${dir#"$up"}/ in /|/src/*) return 1 ;; esac
+      [[ $up == */* ]] || break
+      up=${up%/*}
+    done
+    text=$(tr '\n' ' ' < "$f" | sed 's/<!--[^>]*-->//g; s/</\n</g')
+    # an ahead-of-time compiler takes GBs whatever the size of the source
+    printf '%s\n' "$text" | grep -qiE '^<(Import |[a-z]*AOT[a-z]*( [^>]*)?>true)' && return 1
+    printf '%s\n' "$text" | grep -iE '^<Compile ' | grep -qiE 'src[\\/]+\*\*|\.\.[\\/]+\*\*|\$\(' && return 1
+    while IFS= read -r ref; do
+      [ -n "$ref" ] || continue
+      ref=${ref//\\//}
+      case $ref in *'$('*|*'*'*|*';'*) return 1 ;; esac
+      [[ $ref == /* || $ref == ?:* ]] || ref=$dir/$ref
+      todo+=("$ref")
+    done < <(printf '%s\n' "$text" | sed -nE "s/^<ProjectReference [^>]*Include *= *[\"']([^\"']*)[\"'].*/\1/Ip")
+    # one we could not read the path of
+    [ "$(printf '%s\n' "$text" | grep -ciE '^<ProjectReference ')" = "$(printf '%s\n' "$text" | grep -ciE "^<ProjectReference [^>]*Include *= *[\"'][^\"']+[\"']")" ] || return 1
+  done
+  return 0
+}
+
+# the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
+# folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
+# while a person plays, where two compilers side by side are too many
 _guard_build_lane_into() {
-  local a dotnet=0 skip=0 small=0
+  local small=0
   _guard_lane=game
   case ${BUILD_LANE:-} in
     game) return 0 ;;
     small) small=1 ;;
-    *) for a; do
-         a=${a//\\//}
-         if [ $dotnet = 0 ]; then case ${a##*/} in dotnet | dotnet.exe) dotnet=1 ;; esac; continue; fi
-         [ $skip = 1 ] && { skip=0; continue; }
-         case $a in
-           -o | --output | -c | --configuration | -f | --framework | -r | --runtime | -v | --verbosity | -l | --logger | --filter | --artifacts-path | -bl) skip=1 ;;
-           -*) ;;
-           *UnitSportSwitzerland.csproj | *.sln | *Wasm*) return 0 ;;
-           tests/* | */tests/* | tools/* | */tools/*) small=1 ;;
-         esac
-       done ;;
+    *) _guard_build_is_small "$@" && small=1 ;;
   esac
   [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
   guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small

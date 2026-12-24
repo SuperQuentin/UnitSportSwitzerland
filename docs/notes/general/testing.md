@@ -196,10 +196,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
   starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
-  the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command that
-  names a project under `tests/` or `tools/` (none compiles the game): two at a time beside it, without
-  a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
-  2.2 GB) for each small build in a slot. Not sure means the game's lane;
+  the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
+  a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
+  without a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
+  it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
   `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM. A rule "wait for 6 GB free,
   then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
   later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
