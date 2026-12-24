@@ -459,7 +459,13 @@ public sealed class LightDesk
         return new Vector3(p.X, 1.3f + Math.Max(0f, d - front) * 0.6f, p.Y);
     }
 
-    /// <summary>A head turned onto a point of the stadium frame.</summary>
+    /// <summary>Where <see cref="AimAt"/> last turned each head (degrees), and when.</summary>
+    private readonly Dictionary<int, (float Pan, float Tilt, double At)> _aimed = new();
+
+    /// <summary>
+    /// A head turned onto a point of the stadium frame, on from where it was last aimed. Not from its DMX: the section's look has written its own
+    /// place there earlier in the frame, and a singer behind the yoke had the key go a whole turn round as that place moved (#2597).
+    /// </summary>
     private void AimAt(Fixture f, Vector3 target)
     {
         var d = (target - f.Position).Normalized();
@@ -467,13 +473,14 @@ public sealed class LightDesk
         var fwd = f.Home - up * f.Home.Dot(up);
         fwd = fwd.LengthSquared() < 1e-6f ? up.Cross(Vector3.Right).Normalized() : fwd.Normalized();
         var right = up.Cross(fwd);
-        // the inverse of ConcertRig.Direction; the pan the turn nearest to where the yoke is, never the long way round
+        // the inverse of ConcertRig.Direction
         float tilt = Mathf.RadToDeg(MathF.Acos(Math.Clamp(d.Dot(up), -1f, 1f)));
         float pan = Mathf.RadToDeg(MathF.Atan2(d.Dot(right), d.Dot(fwd)));
-        float was = (_plan.Patch.Get16(f, Attr.Pan, Attr.PanFine) - 0.5f) * f.Type.PanRange;
-        pan += 360f * MathF.Round((was - pan) / 360f);
-        if (MathF.Abs(pan) > f.Type.PanRange / 2f) pan -= 360f * MathF.Sign(pan);
-        Aim(f, pan, Math.Min(tilt, f.Type.TiltRange / 2f));
+        // let go for a moment, or the clock set elsewhere: from the middle again
+        bool on = _aimed.TryGetValue(f.Id, out var was) && Math.Abs(_now - was.At) < 0.5;
+        (pan, tilt) = f.Type.Turn(pan, tilt, on ? (was.Pan, was.Tilt) : (0f, 0f));
+        _aimed[f.Id] = (pan, tilt, _now);
+        Aim(f, pan, tilt);
     }
 
     /// <summary>An IR head on, aimed at a point, in a colour code, its beam <paramref name="zoom"/> open.</summary>

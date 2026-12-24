@@ -541,6 +541,8 @@ public partial class ConcertStageProbe : Node
     {
         int sung = 0, near = 0, visible = 0, n = 0;
         float jawMin = 9f, jawMax = -9f, worst = 0f;
+        // (a suit's muzzle, a mask's nose puts the lips further out: the grille is held to them, #2546)
+        float reach = 0.15f + (me.MicAim - Avatar.HumanMeshBuilder.MicAtMouth).Length();
         for (int i = 0; i < 120; i++)
         {
             await Frame();
@@ -556,15 +558,15 @@ public partial class ConcertStageProbe : Node
                     var tip = mic.GlobalTransform * new Vector3(0f, Avatar.MicModel.HeadAt, 0f);
                     float away = tip.DistanceTo(me.MouthPoint);
                     worst = MathF.Max(worst, away);
-                    if (away < 0.15f) near++;
+                    if (away < reach) near++;
                 }
             }
             jawMin = MathF.Min(jawMin, me.FaceJaw);
             jawMax = MathF.Max(jawMax, me.FaceJaw);
         }
-        Log($"microphone: visible {visible}/{n} frames, sung frames {sung}, grille within 15 cm of the mouth in {near}, worst {F(worst * 100f, 0)} cm; lips jaw {F(jawMin)}..{F(jawMax)}; mic up {F(me.MicUp)} lowered {F(me.MicLowered)}");
+        Log($"microphone: visible {visible}/{n} frames, sung frames {sung}, grille within {F(reach * 100f, 0)} cm of the mouth in {near}, worst {F(worst * 100f, 0)} cm; lips jaw {F(jawMin)}..{F(jawMax)}; mic up {F(me.MicUp)} lowered {F(me.MicLowered)}");
         Check(visible >= n * 0.9f, $"the microphone node is visible ({visible}/{n} frames)");
-        Check(sung > 10 && near >= sung * 0.9f, $"the grille is at the mouth while the vocal is sung ({near}/{sung} frames, worst {F(worst * 100f, 0)} cm)");
+        Check(sung > 10 && near >= sung * 0.9f, $"the grille is at the mouth while the vocal is sung ({near}/{sung} frames, worst {F(worst * 100f, 0)} cm, at most {F(reach * 100f, 0)})");
         Check(jawMax - jawMin > 0.15f, $"the lips move ({F(jawMin)}..{F(jawMax)})");
     }
 
