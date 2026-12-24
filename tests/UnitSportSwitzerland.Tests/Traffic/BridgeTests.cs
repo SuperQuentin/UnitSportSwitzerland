@@ -72,7 +72,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
             foreach (var p in made)
             {
                 Assert.True(p.DoorY > p.Ground - 1.5f, $"{code} {p.Stand}: its door at {p.DoorY:F1}, the apron at {p.Ground:F1}");
-                Assert.True(p.RotundaY > p.Ground + 1, $"{code} {p.Stand}: its rotunda at {p.RotundaY:F1}, the apron at {p.Ground:F1}");
+                Assert.True(p.RotundaY > p.Ground + BridgeSize.OverApron - 0.01f, $"{code} {p.Stand}: its rotunda at {p.RotundaY:F1}, the apron at {p.Ground:F1}");
             }
         }
     }

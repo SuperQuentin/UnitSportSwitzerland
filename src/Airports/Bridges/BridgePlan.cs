@@ -21,6 +21,8 @@ public static class BridgeSize
     public const float Landing = 1.4f, Steps = 0.5f, Ramp = 0.1f;
     /// <summary>The highest rise taken without steps; the steepest the tunnel stands when docked.</summary>
     public const float RampRise = 0.45f, Slope = 0.1f;
+    /// <summary>The rotunda's floor at least this far over the apron: what is under a tunnel's floor turns clear of the ground.</summary>
+    public const float OverApron = 1;
     /// <summary>How far tunnels stay in one another, stretched out and pushed together.</summary>
     public const float Overlap = 1.2f, Left = 0.3f;
     /// <summary>How far the tunnel turns either way from the link's direction, and the cab from the tunnel's, radians.</summary>

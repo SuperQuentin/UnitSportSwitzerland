@@ -11,8 +11,8 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 - **Which gate has one**: the ones the network has (`AirportSite.JetBridges`), if the door can be reached. `BridgeRule.Of(place, plan)`
   chooses the link (straight, or along the wall for a high gate floor: steps down to the aircraft's height), the rotunda, two or
   three tunnels and the waiting place, tested against every aircraft's outline on this stand and its neighbours. A door it cannot
-  reach at a slope of 10 % or less has **no bridge**: stairs, as on a remote stand. Test airport 4 of 4, London 4 of 4, Geneva 8 of
-  15, Zurich 44 of 52. No airport's name anywhere.
+  reach at a slope of 10 % or less has **no bridge**: stairs, as on a remote stand. The gates' floor may be at the apron's own height (Geneva T1, uphill: `airport-terminals`), and the link then climbs; the rotunda is always 1 m over the apron or more. Test airport 4 of 4, London 4 of 4, Geneva 8 of
+  15, Zurich 44 of 52. No airport's name anywhere. `Each_starts_over_its_apron` prints every gate, and why one has none.
 - **For which aircraft**: laid out for the largest of the stand's letter, and where it can be had, where every type of the table
   (`airport-fleet`) that may stand there is reached too, those one can walk into first. A type out of reach at such a stand (mostly the
   small ones with their own stairs, sill 1.2 to 1.6 m) gets no bridge, but stairs. `The_types_of_its_stand_are_reached` prints the table.

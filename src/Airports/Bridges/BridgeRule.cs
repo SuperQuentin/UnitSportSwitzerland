@@ -121,6 +121,8 @@ public static class BridgeRule
             {
                 // the rest of the height is the tunnel's
                 float rise = (top - y0) * k / 10, high = MathF.Abs(rise);
+                // the tunnel turns on the rotunda: over the apron, not in it
+                if (y0 + rise < own.Ground + BridgeSize.OverApron) continue;
                 float run = high <= BridgeSize.RampRise ? high / BridgeSize.Ramp : high / BridgeSize.Steps;
                 foreach (float level in Levels)
                 {
