@@ -18,8 +18,7 @@ public class AirportRadioTests(ITestOutputHelper output)
     private static (AirportTraffic Traffic, FlightPlanBook Book, SiteFacilities Site) Open(string icao, DateTime start)
     {
         var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
-        var site = icao == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000))
-            : AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json")));
+        var site = AirportTrafficTests.Site(icao);
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
@@ -87,6 +86,51 @@ public class AirportRadioTests(ITestOutputHelper output)
             output.WriteLine($"  {kind}: {due.Count}, said {delays.Average():F1} s after on average, {delays.Max():F1} at most");
             Assert.True(delays.Count(d => d > late) <= due.Count / 50, $"{kind}: {delays.Count(d => d > late)} of {due.Count} said late or not at all");
         }
+    }
+
+    [Theory]
+    [InlineData("LSXX", 10, 180, 1)]
+    [InlineData("LSXX", 10, 180, 4)]
+    [InlineData("LSGG", 8, 80, 1)]
+    [InlineData("LSZH", 9, 80, 1)]
+    public void Nobody_leaves_the_ground_or_comes_down_without_a_clearance(string icao, int hour, double minutes, double rate)
+    {
+        var (events, calls, desk, _) = Listen(icao, At(hour), minutes, rate);
+        var without = new List<string>();
+        int due = 0;
+        double worst = 0;
+        foreach (var (given, done, say) in new[] { (TrafficEventKind.ClearedForTakeOff, TrafficEventKind.Airborne, RadioKind.TakeOff), (TrafficEventKind.ClearedToLand, TrafficEventKind.Touchdown, RadioKind.Land) })
+            foreach (var e in events.Where(e => e.Kind == done))
+            {
+                if (events.LastOrDefault(g => g.Kind == given && g.Aircraft == e.Aircraft && g.At <= e.At) is not { Aircraft: not 0 } g) continue;
+                due++;
+                var said = calls.Where(c => c.Kind == say && c.Number == e.Aircraft && c.Start >= Secs(g.At) && c.Start <= Secs(e.At)).ToList();
+                if (said.Count == 0) without.Add($"{e} (cleared {g.At:HH:mm:ss})");
+                else worst = Math.Max(worst, said[0].Start - Secs(g.At));
+            }
+        output.WriteLine($"{icao} at {rate}: {due} on or off the runway, cleared at most {worst:F1} s of the clock after the decision, {desk.Dropped} calls dropped");
+        foreach (string w in without) output.WriteLine($"  without: {w}");
+        Assert.True(due > 3);
+        Assert.Empty(without);
+    }
+
+    [Fact]
+    public void A_clearance_outlasts_a_long_call_and_a_clock_that_slows_down()
+    {
+        // the test airport's Lufthansa 665: a server that stood still said "line up" at four times the speed, 16 s after the next decision
+        var desk = new RadioDesk(Small);
+        TrafficEvent Of(TrafficEventKind k, double at) => new(At(9).AddSeconds(at), k, 1, "f", "DLH665", "27", "5", "", "A3");
+        Assert.Null(desk.Next(At(9), 4));
+        desk.Hear(Of(TrafficEventKind.LineUp, 0), (220, 4), c => c);
+        Assert.Equal(RadioKind.LineUp, desk.Next(At(9).AddSeconds(57), 4)?.Kind);
+        desk.Hear(Of(TrafficEventKind.ClearedForTakeOff, 41), (220, 4), c => c);
+        RadioCall? said = null;
+        for (double t = 58; t < 82 && said == null; t += 0.5) said = desk.Next(At(9).AddSeconds(t), 1);
+        Assert.Equal(RadioKind.TakeOff, said?.Kind);
+        // and once it is off the ground nobody clears it any more
+        desk.Hear(Of(TrafficEventKind.ClearedForTakeOff, 100), (220, 4), c => c);
+        desk.Hear(Of(TrafficEventKind.Airborne, 101), (220, 4), c => c);
+        for (double t = 101; t < 180; t += 0.5) Assert.NotEqual(RadioKind.TakeOff, desk.Next(At(9).AddSeconds(t), 1)?.Kind);
     }
 
     [Fact]

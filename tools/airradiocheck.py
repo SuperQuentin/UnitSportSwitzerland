@@ -2,9 +2,10 @@
 """Compares the radio of the peers of tools/airradiocheck.sh (#2642): <server log> <A log> <B log>.
 
 Lines "[airradiocheck <role>] call <start> <airport> <channel> <kind> <number> takes <s> at <now> <callsign>", "... read" (its words) and
-"... heard" (its sound) "<start> <channel> <kind> <number> late <s> ..." and, the server's, "... event <time> <kind> <number>"; times on the flights' clock. ok: from its first on a client has every
+"... heard" (its sound) "<start> <channel> <kind> <number> late <s> ..." and, the server's, "... event <time> <kind> <number> after <s>" (how late the desk was told); times on the flights' clock. ok: from its first on a client has every
 exchange the server gave out, with the same start; none cuts into the one before it on its frequency; what is followed begins within 1 s of
-its start, nearly all of it with its sound; a landing or take-off clearance is given within 25 s of its decision; and B, who came late, has none from before it came.
+its start, nearly all of it with its sound; a landing or take-off clearance is given before the
+wheels touch or leave the ground (one that a server which stood still learnt of more than 3 s late is counted, not judged); and B, who came late, has none from before it came.
 """
 import re
 import sys
@@ -12,7 +13,7 @@ import sys
 CALL = re.compile(r"\] call ([\d.]+) (\S+) (\w+) (\w+) (\d+) takes ([\d.]+) at ([\d.]+) rate (\d+)")
 READ = re.compile(r"\] read ([\d.]+) (\w+) (\w+) (\d+) late (-?[\d.]+)")
 HEARD = re.compile(r"\] heard ([\d.]+) (\w+) (\w+) (\d+) late (-?[\d.]+)")
-EVENT = re.compile(r"\] event ([\d.]+) (\w+) (\d+)")
+EVENT = re.compile(r"\] event ([\d.]+) (\w+) (\d+) after (-?[\d.]+)")
 
 
 def read(path):
@@ -26,7 +27,7 @@ def read(path):
             elif m := HEARD.search(line):
                 heard.append((float(m[1]), m[2], m[3], int(m[4]), float(m[5])))
             elif m := EVENT.search(line):
-                events.append((float(m[1]), m[2], int(m[3])))
+                events.append((float(m[1]), m[2], int(m[3]), float(m[4])))
     return calls, read_, heard, events
 
 
@@ -61,17 +62,26 @@ def main():
         if len(late) > 1 + len(seen) * 0.1:
             bad.append(f"{name} read {len(late)} of {len(seen)} late: {late[:3]}")
         print(f"[airradiocheck] {name}: {len(seen)} followed, their words {sorted(h[4] for h in seen)[len(seen) // 2]:.2f} s and their sound {sorted(h[4] for h in heard)[len(heard) // 2]:.2f} s after the start (median), {silent} without sound")
-    said = 0
-    for event, call in (("ClearedToLand", "Land"), ("ClearedForTakeOff", "TakeOff")):
-        for t, kind, number in events:
-            if kind != event or t > sc[-1][0] - 30:
+    said = stalled = 0
+    waits = [0.0]
+    for event, call, done in (("ClearedToLand", "Land", "Touchdown"), ("ClearedForTakeOff", "TakeOff", "Airborne")):
+        for t, kind, number, after in events:
+            end = min((e[0] for e in events if e[1] in (done, "GoAround", "OwnCancel") and e[2] == number and e[0] >= t), default=None)
+            if kind != event or end is None:
                 continue
-            delays = [c[0] - t for c in sc if c[3] == call and c[4] == number and c[0] >= t]
-            said += 1
-            if not delays or min(delays) > 25:
-                bad.append(f"{event} for {number} said {min(delays) if delays else 'never'}")
+            delays = [c[0] - t for c in sc if c[3] == call and c[4] == number and t <= c[0] <= end]
+            if delays:
+                said += 1
+                waits.append(min(delays))
+            elif after > 3:
+                stalled += 1
+                print(f"[airradiocheck] {event} for {number} not said: the server stood still and learnt of it {after:.1f} s late")
+            else:
+                bad.append(f"{event} for {number} at {t:.2f} not said before {end:.2f}")
+    if not said:
+        bad.append("no clearance for the runway was said")
     both = {(h[0], h[1]) for h in ah} & {(h[0], h[1]) for h in bh}
-    print(f"[airradiocheck] {len(sc)} exchanges, {said} clearances, {len(both)} heard by both at once; B's first came {bc[0][0] - sc[0][0]:.0f} s after the server's first")
+    print(f"[airradiocheck] {len(sc)} exchanges, {said} clearances said before the wheels moved on them, {max(waits):.0f} s of the clock after the decision at most, {stalled} lost to a stall, {len(both)} heard by both at once; B's first came {bc[0][0] - sc[0][0]:.0f} s after the server's first")
     if not both:
         bad.append("nothing was heard by both")
     for b in bad:

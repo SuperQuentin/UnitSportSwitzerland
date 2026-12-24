@@ -78,7 +78,7 @@ public partial class AirRadioCheck : Node
                 _quietFrom = Math.Max(_quietFrom, RealClock.Now + RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] + 2);
                 Log($"call {c.Start:F2} {code} {c.Channel} {c.Kind} {c.Number} takes {RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] * c.Rate:F2} at {AirTraffic.Clock:F2} rate {c.Rate:F0} {c.Callsign}");
             };
-            if (_role == "server") air.Said += (_, e) => Log($"event {(e.At - DateTime.UnixEpoch).TotalSeconds:F2} {e.Kind} {e.Aircraft}");
+            if (_role == "server") air.Said += (_, e) => Log($"event {(e.At - DateTime.UnixEpoch).TotalSeconds:F2} {e.Kind} {e.Aircraft} after {(AirTraffic.Clock - (e.At - DateTime.UnixEpoch).TotalSeconds) / SimClock.Scale:F2}");
             _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airradiodir", notFlag: true) ?? "res://test_output/airradio");
         }
         if (_role == "server") { Pace(air); return; }

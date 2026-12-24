@@ -16,7 +16,7 @@ public class AirportTrafficTests
 {
     private static readonly List<Obstacle> Nothing = [];
 
-    private static AirportSite Site(string icao)
+    internal static AirportSite Site(string icao)
     {
         if (icao == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json");

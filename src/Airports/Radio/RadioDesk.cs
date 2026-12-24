@@ -17,6 +17,12 @@ public sealed class RadioDesk(RadioStation station)
     /// <summary>The quiet after an exchange, and how long before its start one is given out: the way to the clients. Seconds.</summary>
     public const double After = 1.1, Lead = 0.6;
 
+    /// <summary>
+    /// A clearance for the runway is not given up for having waited: it is said until what it allows has happened (an aircraft that
+    /// leaves the ground without one is a fault, one that hears it late is not).
+    /// </summary>
+    private const double UntilDone = 600;
+
     private sealed record Item(RadioCall Call, DateTime At, int Rank, double Patience, long Order);
 
     private readonly List<Item> _waiting = [];
@@ -74,15 +80,17 @@ public sealed class RadioDesk(RadioStation station)
             case TrafficEventKind.Blocked: Put(On(n), RadioKind.Blocked, 1, 6); break;
             case TrafficEventKind.Unblocked: Instead(RadioKind.Blocked); Put(On(n), RadioKind.GoOn, 0, 6); break;
             case TrafficEventKind.HoldShort: Put(RadioChannel.Ground, RadioKind.HoldShort, 2, 15); break;
-            case TrafficEventKind.Cross: Instead(RadioKind.HoldShort); Put(RadioChannel.Ground, RadioKind.Cross, 3, 15); break;
+            case TrafficEventKind.Cross: Instead(RadioKind.HoldShort); Put(RadioChannel.Ground, RadioKind.Cross, 3, 40); break;
             case TrafficEventKind.LineUp: Put(RadioChannel.Tower, RadioKind.LineUp, 2, 20, blank with { Hold = e.Other }); break;
-            case TrafficEventKind.ClearedForTakeOff: Instead(RadioKind.LineUp, RadioKind.OwnHold); Put(RadioChannel.Tower, RadioKind.TakeOff, 3, 25); break;
+            case TrafficEventKind.ClearedForTakeOff: Instead(RadioKind.LineUp, RadioKind.OwnHold); Put(RadioChannel.Tower, RadioKind.TakeOff, 3, UntilDone); break;
             case TrafficEventKind.Airborne:
+                Instead(RadioKind.LineUp, RadioKind.TakeOff);
                 Put(RadioChannel.Tower, RadioKind.Departure, 1, 25);
                 Put(RadioChannel.Approach, RadioKind.Identified, 0, 45);
                 break;
             case TrafficEventKind.Inbound: Put(RadioChannel.Approach, RadioKind.Arrival, 2, 60); break;
-            case TrafficEventKind.ClearedToLand: Instead(RadioKind.OwnContinue); Put(RadioChannel.Tower, RadioKind.Land, 3, 30); break;
+            case TrafficEventKind.ClearedToLand: Instead(RadioKind.OwnContinue); Put(RadioChannel.Tower, RadioKind.Land, 3, UntilDone); break;
+            case TrafficEventKind.Touchdown: Instead(RadioKind.Land); break;
             case TrafficEventKind.GoAround: Instead(RadioKind.Land); Put(RadioChannel.Tower, RadioKind.GoAround, 4, 40); break;
             case TrafficEventKind.Diverts: Put(RadioChannel.Tower, RadioKind.Divert, 2, 60); break;
             case TrafficEventKind.StandChanged: Put(On(n), RadioKind.NewStand, 1, 60); break;
@@ -116,6 +124,9 @@ public sealed class RadioDesk(RadioStation station)
             // the clock goes at another speed: what is being said takes as long as before, and so more or less of the clock
             for (int i = 0; i < _free.Length; i++) _free[i] = Rescaled(_free[i]);
             foreach (int n in new List<int>(_busy.Keys)) _busy[n] = Rescaled(_busy[n]);
+            // and what waits has waited as long as it has
+            for (int i = 0; i < _waiting.Count; i++)
+                if (_waiting[i].At < now) _waiting[i] = _waiting[i] with { At = now - (now - _waiting[i].At) * (rate / _rate) };
             _rate = rate;
         }
         for (int i = _waiting.Count - 1; i >= 0; i--)
