@@ -34,5 +34,5 @@ void fragment() {
     // lichen on what faces the sky
     ALBEDO = COLOR.rgb * mix(0.75, 1.2, own) * dot(t / mean, vec3(0.333)) * mix(vec3(1.0), vec3(1.0, 1.02, 0.8), bw.y * 0.5);
     ROUGHNESS = 0.9;
-    SPECULAR = 0.3;
+    SPECULAR = 0.15;
 }

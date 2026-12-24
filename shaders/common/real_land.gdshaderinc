@@ -42,14 +42,14 @@ vec2 rg_parcel(vec2 p, float up, float y) {
 // parcel: rg_parcel. green: how much of it is plants; meadow: how much is grass. n1, n2, n3: rg_noise at 5, 32 and 160 m.
 vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, vec2 parcel, float n1, float n2, float n3) {
     float leaf = green * max(col.g - max(col.r, col.b), 0.0);
-    col += vec3(0.62, -0.10, -0.10) * leaf * (1.0 - forest * 0.3);
+    col += vec3(0.76, -0.18, -0.08) * leaf * (1.0 - forest * 0.3);
     col.b *= 1.0 - 0.25 * meadow;
     float lush = n2 * 0.45 + n3 * 0.55 - 0.5;
     col *= mix(vec3(1.0), vec3(1.0 - lush * 0.55, 1.0 - lush * 0.22, 1.0 - lush * 0.35), meadow);
     // cut grass is pale and yellow, uncut deep and full of leaf
-    vec3 cut = parcel.x > 0.0 ? mix(vec3(1.0), vec3(1.28, 1.10, 1.25), parcel.x) : mix(vec3(1.0), vec3(0.62, 0.76, 0.66), -parcel.x);
-    col *= mix(vec3(1.0), cut * (1.0 + parcel.y * 0.05), meadow);
+    vec3 cut = parcel.x > 0.0 ? mix(vec3(1.0), vec3(1.13, 1.06, 1.18), parcel.x) : mix(vec3(1.0), vec3(0.80, 0.88, 0.82), -parcel.x);
+    col *= mix(vec3(1.0), cut * (1.0 + parcel.y * 0.03), meadow);
     // a photo's meadow is less pure than the palette's
-    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), 0.12 * green);
+    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), 0.12 * green) * (1.0 - 0.1 * meadow);
 }
 #endif

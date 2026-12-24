@@ -44,7 +44,7 @@ const int G_COUNT = 19;
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
 const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 3.2, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
-const float G_OWN[19] = { 0.55, 0.5, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
+const float G_OWN[19] = { 0.28, 0.4, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
 // the material's own colour, brought to the light the others are taken in
 const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
@@ -99,8 +99,11 @@ void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out v
     bool laid = layer >= G_ASPHALT;
     // from a little way off, the same picture ten times the size keeps patches in it where the near one has gone flat
     float big = size * 10.0;
-    float patches = laid ? 1.0 : rg_lum(textureGrad(ground_ah, vec3(p / big, float(layer)), px / big, py / big).rgb) / rg_lum(mean);
-    patches = mix(1.0, patches, mix(0.7, 0.3, near));
+    // its place wanders, and it fades where many repeats come into view: on a slope 2 km off they made ripples
+    vec2 stray = vec2(rg_noise(p, 192.0, 41.0), rg_noise(p, 192.0, 42.0)) * 90.0;
+    float patches = laid ? 1.0 : rg_lum(textureGrad(ground_ah, vec3((p + stray) / big, float(layer)), px / big, py / big).rgb) / rg_lum(mean);
+    float wide = 1.0 - smoothstep(big * 0.004, big * 0.03, max(length(px), length(py)));
+    patches = mix(1.0, patches, mix(0.7, 0.3, near) * wide);
     float own = clamp(G_OWN[layer] * ground_own_colour, 0.0, 1.0) * mix(0.45, 1.0, near);
     // the cover's hue takes the picture's light and dark only: its colours over another hue came out violet
     float grain = rg_lum(ah.rgb) / rg_lum(mean);
@@ -172,8 +175,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     rest -= bared;
     stone += bared;
     // the wood's edge wanders by some metres, grass under its last trees
-    float shade = luma + (n1 - 0.5) * 0.03 + (n0 - 0.5) * 0.02;
-    float forest = rest * smoothstep(0.05, 0.10, gr) * (1.0 - smoothstep(0.285, 0.33, shade));
+    // brightness alone does not tell a wood from a dark vertex of a meadow (it did: brown blobs all over them); a wood is
+    // also less red against its blue. Wood 0.21-0.29, meadow and park 0.35-0.40, the jitter 0.03
+    float shade = luma + rb * 0.5 + (n1 - 0.5) * 0.03 + (n0 - 0.5) * 0.02;
+    float forest = rest * smoothstep(0.05, 0.10, gr) * (1.0 - smoothstep(0.315, 0.345, shade));
     rest -= forest;
     float turf = rest * (1.0 - smoothstep(0.0, 0.11, gr + (n2 - 0.5) * 0.05));
     float grass = rest - turf;
@@ -345,6 +350,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // a normal turned away from a low sun's side by the relief must still face up from the ground
     n = ground_n;
     col = g * ground_gain;
-    rough = clamp(rough, 0.35, 1.0);
-    spec = mix(mix(0.22, 0.4, max(rock, paved)), 0.5, snow);
+    // Only ice, snow, paving and rock shine. The pictures' own roughness is not to be trusted for that (the pasture's is
+    // 0.26): under a low sun a meadow threw its light back like a wet road
+    float bare = 1.0 - rock;
+    rough = clamp(rough, mix(mix(mix(0.92, 0.72, paved * bare), 0.62, snow * bare), 0.38, ice * bare), 1.0);
+    spec = mix(mix(mix(0.04, 0.3, paved), 0.35, snow), 0.5, ice);
+    spec = mix(spec, 0.2, rock);
 }

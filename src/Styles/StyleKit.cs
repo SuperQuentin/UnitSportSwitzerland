@@ -498,6 +498,7 @@ public static partial class StyleKit
             foreach (var (weak, role) in Live)
                 if (weak.TryGetTarget(out var m))
                     Configure(m, role, Applied);
+        ReconfigureOwned();
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
@@ -506,6 +507,7 @@ public static partial class StyleKit
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
         if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
         if (_realSky != null) _realSky.Shader = SkyShader();
