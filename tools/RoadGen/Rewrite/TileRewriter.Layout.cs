@@ -101,7 +101,7 @@ public static partial class TileRewriter
                 // beside its centre bus lane (Highbury Avenue), a divided arterial's left lanes for its protected arrows
                 var ownData = need is null && lights && arm.Approach && Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y)).Timing.SharedArrows
                     && !Internal(net.Links[arm.LinkId], junction, signalNodes)
-                    ? WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned) : null;
+                    ? WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned, net) : null;
                 if (ownData is { } own)
                 {
                     var lanes = DataLanes.OwnFolded(own, CarLanesIn(so.Segment, atEnd), can & ~banned);

@@ -55,7 +55,7 @@ public static partial class TileRewriter
         var arm = plan.Arms[i];
         if ((every ? !arm.Approach || Internal(net.Links[arm.LinkId], junction, signalNodes) : arm.Role != PriorityPlanner.Role.Main)
             || !(TurnLaneRoad(net.Links[arm.LinkId]) || OneWayArriving(net.Links[arm.LinkId], arm.End)
-                && WishedLanes(overlay, net.Links[arm.LinkId], arm.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right) is not null)) return null;
+                && WishedLanes(overlay, net.Links[arm.LinkId], arm.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, net) is not null)) return null;
         // the lanes the carriageway already holds toward the junction (#700)
         int ownLanes = segmentOf.TryGetValue(arm.LinkId, out var laneSeg) ? CarLanesIn(laneSeg.Segment, arm.End == LinkEnd.End) : 1;
 
@@ -82,7 +82,7 @@ public static partial class TileRewriter
         // OSM's lane data at the junction end (#700), among the turns the approach has and OSM does not forbid:
         // assigned to the lanes the carriageway holds; the pockets it wants are built, and none it does not want
         var banned = restrictions?.Banned(junction, i, net, scratchLanes) ?? SignalMoves.None;
-        var wished = WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned);
+        var wished = WishedLanes(overlay, net.Links[arm.LinkId], arm.End, can & ~banned, net);
         // without lights a right-turn pocket only on a faster road (#711, the user's decision): the speed OSM maps for the
         // approach, else Switzerland's general limits (50 in a town, 80 outside). At the lights at any speed (the user, #971:
         // the rule was meant for junctions without lights; read as every junction from #711 on, it took J2's in town)

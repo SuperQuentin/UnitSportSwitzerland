@@ -72,13 +72,87 @@ public static partial class TileRewriter
     /// </summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> UnmarkedLeftTurns = new();
 
-    private static SignalMoves[]? WishedLanes(OsmOverlayReader? overlay, RoadLink link, LinkEnd end, SignalMoves allowed)
+    /// <summary>The OSM pieces' ends whose approach took the way before's <c>turn:lanes</c> (#2527), once each over a run: the log counts them.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> CarriedTurnLanes = new();
+
+    /// <summary>How far back along a chain of ways the <c>turn:lanes</c> are looked for (#2527: Oxford St E's end 55-60 m short), m and ways.</summary>
+    public const double CarryTurnLanesMax = 200;
+    public const int CarryTurnLanesWays = 4;
+
+    /// <summary>The overlay row at a link's end and its turn lanes toward that end, or null.</summary>
+    private static (OsmOverlayReader.Row Row, TurnMove[] Lanes, Source Source)? TurnLanesAt(OsmOverlayReader overlay, RoadLink link, LinkEnd end)
     {
-        if (overlay is null || link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2) return null;
+        if (link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2) return null;
         bool atEnd = end == LinkEnd.End;
         double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
         if (overlay.AtEnd(key.Uuid, key.Part, m, atEnd) is not { } row) return null;
-        var lanes = atEnd ? row.TurnLanesFwd : row.TurnLanesBwd;
+        return (row, atEnd ? row.TurnLanesFwd : row.TurnLanesBwd, source);
+    }
+
+    /// <summary>
+    /// The way before <paramref name="link"/> along the traffic arriving at its <paramref name="end"/> (#2527): across the node at its other
+    /// end, when exactly one other car road meets it there (so no car could turn off), of the same class, carrying traffic that way, with
+    /// traffic that way. Null otherwise; the lane counts are compared by the caller, on OSM's rows.
+    /// </summary>
+    private static (RoadLink Link, LinkEnd End)? WayBefore(RoadNetwork net, RoadLink link, LinkEnd end)
+    {
+        int far = end == LinkEnd.End ? link.StartNode : link.EndNode;
+        if (far < 0 || far >= net.Nodes.Count || InfoOf(link) is not { } info) return null;
+        (RoadLink Link, LinkEnd End)? before = null;
+        int cars = 0;
+        foreach (var a in net.Nodes[far].Approaches)
+        {
+            if (InfoOf(net.Links[a.LinkId]) is not { } i || !PriorityPlanner.IsCarRoad(i.Class)) continue;
+            cars++;
+            if (a.LinkId != link.Id) before = (net.Links[a.LinkId], a.End);
+        }
+        if (cars != 2 || before is not { } b || InfoOf(b.Link) is not { } bi || bi.Class != info.Class) return null;
+        // the traffic toward the junction runs toward the node on it: arriving at its End is in drawing order
+        bool forward = b.End == LinkEnd.End;
+        return forward ? bi.Attributes.OneWay < 0 ? null : b : bi.Attributes.OneWay > 0 ? null : b;
+    }
+
+    /// <summary>OSM's own lane count toward a link's end (its row's <c>lanes:forward</c>/<c>backward</c> or <c>lanes</c>), 0 when not mapped.</summary>
+    private static int OsmLanesToward(OsmOverlayReader.Row row, Source source, bool atEnd)
+    {
+        var a = OsmOverlayReader.Apply(CrossSectionPlanner.Attributes(source.Line), row);
+        return atEnd ? a.LanesForward : a.LanesBackward;
+    }
+
+    private static double LengthOf(RoadLink link)
+    {
+        double sum = 0;
+        for (int i = 1; i < link.Centreline.Count; i++) sum += link.Centreline[i].DistanceTo(link.Centreline[i - 1]);
+        return sum;
+    }
+
+    private static SignalMoves[]? WishedLanes(OsmOverlayReader? overlay, RoadLink link, LinkEnd end, SignalMoves allowed, RoadNetwork? net = null)
+    {
+        if (overlay is null || link.Tag is not Source { Key: { } key } || TurnLanesAt(overlay, link, end) is not { } here) return null;
+        var (row, lanes, source) = here;
+        bool atEnd = end == LinkEnd.End;
+        var at = atEnd ? link.Centreline[^1] : link.Centreline[0];
+        var profile = Plane.Rules(Plane.TileAt(at.X, at.Y));
+        // (#2527, Ontario) none at the junction's end: the way before's, along a chain no car can leave
+        if (lanes.Length == 0 && net is not null && profile.CarryTurnLanes)
+        {
+            var (from, fromEnd) = (link, end);
+            double back = 0;
+            int count = OsmLanesToward(row, source, atEnd);
+            for (int hop = 0; hop < CarryTurnLanesWays && (back += LengthOf(from)) <= CarryTurnLanesMax; hop++)
+            {
+                if (WayBefore(net, from, fromEnd) is not { } before || before.Link.Id == link.Id) break;
+                (from, fromEnd) = before;
+                // as many lanes that way, as OSM maps them (the pieces' own counts are fitted to their width)
+                if (TurnLanesAt(overlay, from, fromEnd) is not { } there || count == 0
+                    || OsmLanesToward(there.Row, there.Source, fromEnd == LinkEnd.End) != count) break;
+                if (there.Lanes.Length == 0) continue;
+                (row, lanes, source) = there;
+                (link, atEnd) = (from, fromEnd == LinkEnd.End);
+                CarriedTurnLanes.TryAdd(string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}:{key.Part}:{(end == LinkEnd.End ? 'e' : 's')}"), 0);
+                break;
+            }
+        }
         if (lanes.Length == 0 || allowed == SignalMoves.None) return null;
         // (#1107) the bus lane's entry is no car lane: without it no move is folded and no phantom pocket built
         // (the row's attributes as the piece is written: the line's alone carry no bus lane, a lane Fit dropped keeps its entry; J23)
@@ -95,8 +169,7 @@ public static partial class TileRewriter
             marked[i] = moves & allowed;
         }
         // the unmarked lanes: every allowed move, or on Ontario's tiles the turns no marked lane makes (#2183)
-        var at = atEnd ? link.Centreline[^1] : link.Centreline[0];
-        var result = DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns);
+        var result = DataLanes.Unmarked(marked, allowed, profile.UnmarkedLanesLeaveTurns);
         if (!result.AsSpan().SequenceEqual(DataLanes.Unmarked(marked, allowed, leaveTurns: false)))
             UnmarkedLeftTurns.TryAdd(string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}:{key.Part}:{(atEnd ? 'e' : 's')}"), 0);
         return result;
@@ -322,7 +395,7 @@ public static partial class TileRewriter
         if (!PriorityPlanner.IsCarRoad(fi.Class) || !enters) return true;
         if (!PriorityPlanner.IsCarRoad(ti.Class) || !PriorityPlanner.Leaves(ti, to.End)) return true;
         if (restrictions?.Forbids(net, node, from, to) == true) return true;
-        var lanes = WishedLanes(overlay, net.Links[from.LinkId], from.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right);
+        var lanes = WishedLanes(overlay, net.Links[from.LinkId], from.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right, net);
         return lanes is not null && lanes.All(m => (m & SignalMoves.Right) == 0);
     }
 }

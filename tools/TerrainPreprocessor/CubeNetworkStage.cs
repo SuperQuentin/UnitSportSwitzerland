@@ -174,6 +174,8 @@ public static class CubeNetworkStage
                 $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));
         if (!TileRewriter.UnmarkedLeftTurns.IsEmpty)
             Console.WriteLine($"    unmarked lanes (#2183): {TileRewriter.UnmarkedLeftTurns.Count:N0} approaches where OSM's unmarked lanes leave a marked lane's turn to it");
+        if (!TileRewriter.CarriedTurnLanes.IsEmpty)
+            Console.WriteLine($"    turn lanes carried (#2527): {TileRewriter.CarriedTurnLanes.Count:N0} approaches take the turn:lanes of the way before theirs");
         return 0;
     }
 

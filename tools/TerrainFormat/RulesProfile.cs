@@ -173,6 +173,11 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// unless no marked lane serves it (#2183, London trailer shot 8: Adelaide St N's <c>left|||right</c> turned right from three
 /// lanes, Kipps Ln's <c>left|none</c> at a T left from both). False: an unmarked lane makes every allowed move, as before.
 /// </param>
+/// <param name="CarryTurnLanes">
+/// Where the way that reaches a junction has no <c>turn:lanes</c>, the way before it lends its own (#2527, Oxford St E at Highbury Ave
+/// N: OSM tags them on the ways that stop 55-60 m short): only across a node no other car road joins, between ways of one class with
+/// as many lanes that way, up to <c>TileRewriter.CarryTurnLanesMax</c>. False: such an approach's lanes are guessed (#711).
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -193,7 +198,8 @@ public sealed record RulesProfile(
     SpeechRule Speech,
     bool BikesByRule,
     AirportSignLook AirportSigns,
-    bool UnmarkedLanesLeaveTurns = false)
+    bool UnmarkedLanesLeaveTurns = false,
+    bool CarryTurnLanes = false)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -262,7 +268,9 @@ public sealed record RulesProfile(
         BikesByRule: false,
         AirportSigns: AirportSignLook.YellowPanel,
         // OSM's unmarked lanes go straight on beside the marked turn lanes (#2183; a lane marked for a turn is the turn's)
-        UnmarkedLanesLeaveTurns: true);
+        UnmarkedLanesLeaveTurns: true,
+        // OSM's lane tags often end on a way short of the junction they are for (#2527)
+        CarryTurnLanes: true);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];
