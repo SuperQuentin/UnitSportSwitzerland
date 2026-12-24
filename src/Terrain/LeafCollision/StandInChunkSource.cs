@@ -55,6 +55,10 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.IsStandIn(id) ? Task.FromResult<AddressTile?>(null) : Inner.LoadAddressesAsync(id, ct);
 
+    /// <summary>The same as a definite answer (#2712): a stand-in has none, a tile its source's.</summary>
+    public Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        LeafStandIn.IsStandIn(id) ? Task.FromResult(new AddressAnswer(null, true)) : Inner.LoadAddressesDefiniteAsync(id, ct);
+
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.IsStandIn(id) ? Task.FromResult<List<FieldPolygon>?>(null) : Inner.LoadFieldsAsync(id, ct);
 
