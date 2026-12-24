@@ -19,6 +19,8 @@
 - **Hue from the cover, grain from the picture.** Near, a part (`G_OWN`) of the picture's own colour; from 25 to 220 m less of it.
   The cover's hue takes the picture's *luminance* only: dividing channel by channel turned turf violet.
 - **Two materials a pixel**, the two strongest, the third's weight taken off both (no line where second and third swap), mixed by height.
+- **Shine is by kind, not by picture:** a floor under the roughness and near no specular on what grows; one picture said 0.26 and the
+  evening sun drew a mirror streak on every meadow. Look at a new material towards a low sun (`/time set 19:30`, facing west).
 - **Repeats hidden** by patches that read the picture at another offset (never turned: normals stay right).
 - **Every size and noise cell divides 9,600 m.** Pattern points repeat there and two neighbouring leaves may differ by a whole
   period; anything else shows a seam between leaves.
