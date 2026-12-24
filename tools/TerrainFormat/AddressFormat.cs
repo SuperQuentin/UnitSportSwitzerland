@@ -49,7 +49,10 @@ public static class EntranceYear
     public static bool Known(ushort year) => year != Unknown;
     public static bool IsPeriod(ushort year) => (year & PeriodFlag) != 0;
 
-    /// <summary>The year, or the period's middle; 0 when unknown (never compared as a year: check <see cref="Known"/>).</summary>
+    /// <summary>
+    /// The year, or the period's middle; 0 when unknown (never compared as a year: check <see cref="Known"/>). The first period
+    /// ("before 1919") has its middle in 1709: compare years with <see cref="Range"/>, never by their middles.
+    /// </summary>
     public static int Middle(ushort year) => year & ~PeriodFlag;
 
     /// <summary>The years it may be: one year, or the period's first and last.</summary>
@@ -109,6 +112,12 @@ public static class AddressFormat
         w.Write(Version);
         w.Write(tile.Id.E);
         w.Write(tile.Id.N);
+        WriteBody(w, tile);
+    }
+
+    /// <summary>The streets and entrances, in the current version's layout: the file's body, and the leaves' address section's (#2708).</summary>
+    internal static void WriteBody(BinaryWriter w, AddressTile tile)
+    {
         w.Write(tile.Streets.Length);
         foreach (var name in tile.Streets) w.Write(name);
         w.Write(tile.Entrances.Length);
@@ -130,7 +139,12 @@ public static class AddressFormat
         if (r.ReadUInt32() != Magic) throw new InvalidDataException("not an address file");
         var version = r.ReadUInt16();
         if (version > Version) throw new InvalidDataException($"address file version {version} is newer than {Version}");
-        var id = new TileId(r.ReadInt32(), r.ReadInt32());
+        return ReadBody(r, new TileId(r.ReadInt32(), r.ReadInt32()), version);
+    }
+
+    /// <summary>The streets and entrances written by <see cref="WriteBody"/>; <paramref name="version"/> 1 has no year or class.</summary>
+    internal static AddressTile ReadBody(BinaryReader r, TileId id, ushort version = Version)
+    {
         var streets = new string[r.ReadInt32()];
         for (int i = 0; i < streets.Length; i++) streets[i] = r.ReadString();
         var entrances = new Entrance[r.ReadInt32()];
