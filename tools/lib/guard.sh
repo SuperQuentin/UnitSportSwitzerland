@@ -93,10 +93,48 @@ GUARD_SMALL_SLOT=4
 _guard_small_max_mb=3072 _guard_small_max_s=600
 GUARD_SMALL_FLOOR_MB=${GUARD_SMALL_FLOOR_MB:-2500}
 GUARD_SMALL_EVERY=${GUARD_SMALL_EVERY:-10}
-_guard_slot_dir() {
-  if [ "$1" = 0 ]; then echo "$_guard_lock_base"
-  elif [ "$1" = "$GUARD_SMALL_SLOT" ] && [ "$GUARD_SLOTS" -le 4 ]; then echo "$_guard_lock_base.small"
-  else echo "$_guard_lock_base.$1"; fi
+# slot $1's directory into GUARD_LOCK_DIR
+_guard_slot_dir_into() {
+  if [ "$1" = 0 ]; then GUARD_LOCK_DIR=$_guard_lock_base
+  elif [ "$1" = "$GUARD_SMALL_SLOT" ] && [ "$GUARD_SLOTS" -le 4 ]; then GUARD_LOCK_DIR=$_guard_lock_base.small
+  else GUARD_LOCK_DIR=$_guard_lock_base.$1; fi
+}
+_guard_slot_dir() { ( _guard_slot_dir_into "$1"; echo "$GUARD_LOCK_DIR" ) }
+
+# What a poll asks, asked without starting a process (Dec 23 2026): on Git Bash every fork is a whole new bash.exe that
+# the virus scanner reads, and 14 waiters at ~17 a poll were half of the ~100 process starts a second that left the
+# builds no CPU. A waiter's poll now starts one, its sleep. What only a file's age can tell (a hung owner, a reused
+# PID) is asked once per a fraction of the time that makes it stale; a PID gone or a slot released is seen every poll.
+_guard_now=0
+_guard_now_into() { printf -v _guard_now '%(%s)T' -1 2>/dev/null || _guard_now=$(date +%s); }   # bash 3.2 (macOS) has no %()T
+_guard_seen=' '
+# $1 was found live less than its time ago (_guard_now set just before) / is live for $2 s more
+_guard_seen_live() {
+  [[ $_guard_seen == *" $1="* ]] || return 1
+  local v=${_guard_seen##*" $1="}
+  [ "$_guard_now" -lt "${v%% *}" ]
+}
+_guard_see() { [ "${#_guard_seen}" -gt 4000 ] && _guard_seen=' '; _guard_seen="$_guard_seen$1=$(( _guard_now + $2 )) "; }
+
+# slot $GUARD_LOCK_DIR is held by a live owner
+_guard_slot_held() {
+  [ -d "$GUARD_LOCK_DIR" ] || return 1
+  local pid=
+  { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
+  _guard_now_into
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && _guard_seen_live "$GUARD_LOCK_DIR:$pid" && return 0
+  [ -z "$(_guard_stale_reason)" ] || return 1
+  [ -n "$pid" ] && _guard_see "$GUARD_LOCK_DIR:$pid" $(( GUARD_STALE / 4 ))
+  return 0
+}
+
+# why ticket $1 is stale into _guard_why, empty for a live one
+_guard_ticket_why_into() {
+  local name=${1##*/}
+  _guard_why=
+  kill -0 "${name##*-}" 2>/dev/null && _guard_seen_live "$name" && return 0
+  _guard_why=$(_guard_ticket_stale "$1" "$_guard_now")
+  [ -n "$_guard_why" ] || _guard_see "$name" $(( GUARD_TICKET_STALE / 5 ))
 }
 # the waiters' tickets (#2280): $TEMP/unitsport-heavy.queue beside $TEMP/unitsport-heavy.lock
 GUARD_QUEUE_DIR=${GUARD_QUEUE_DIR:-${_guard_lock_base%.lock}.queue}
@@ -362,20 +400,20 @@ _guard_ticket_stale() {
 # processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
 # _guard_nap is the time to the next poll: 2 s for who is next, up to GUARD_QUEUE_NAP (10) further back.
 _guard_my_turn() {
-  local why f name pid now ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
   _guard_nap=2
-  [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
-  now=$(date +%s)
+  _guard_now_into
+  if [ ! -f "$_guard_ticket" ]; then _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}
+  elif ! _guard_seen_live "touched $mine"; then touch "$_guard_ticket" 2>/dev/null; _guard_see "touched $mine" $(( GUARD_TICKET_STALE / 10 )); fi
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
     [[ $name < $mine ]] || break   # the glob is in ticket order: only those behind us are left
     place=$(( place + 1 ))
     [ "$ahead" -ge "$GUARD_SLOTS" ] && continue
-    pid=${name##*-}
-    why=$(_guard_ticket_stale "$f" "$now")
-    if [ -n "$why" ]; then
-      echo "[guard] queue: removing the ticket of PID $pid ($why)" >&2
+    _guard_ticket_why_into "$f"
+    if [ -n "$_guard_why" ]; then
+      echo "[guard] queue: removing the ticket of PID ${name##*-} ($_guard_why)" >&2
       rm -f "$f"; continue
     fi
     ahead=$(( ahead + 1 ))
@@ -386,8 +424,8 @@ _guard_my_turn() {
     return 1
   fi
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-    { [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; } && free=$(( free + 1 ))
+    _guard_slot_dir_into "$s"
+    _guard_slot_held || free=$(( free + 1 ))
   done
   GUARD_LOCK_DIR=$keep
   [ "$ahead" -lt "$free" ]
@@ -395,6 +433,7 @@ _guard_my_turn() {
 
 # takes slot dir $GUARD_LOCK_DIR if it is free, or stale (then taken over); true on success
 _guard_take_slot() {
+  _guard_slot_held && return 1
   mkdir "$GUARD_LOCK_DIR" 2>/dev/null && return 0
   local why pid
   why=$(_guard_stale_reason)
@@ -417,14 +456,14 @@ _guard_small_ok() {
 
 # no live small ticket is older than ours: first come, first served among the small jobs
 _guard_small_turn() {
-  local f name line mine=${_guard_ticket##*/} now=
+  local f name line mine=${_guard_ticket##*/}
+  _guard_now_into
   for f in "$GUARD_QUEUE_DIR"/*; do
     name=${f##*/}
     [[ $name < $mine ]] || return 0
     while IFS= read -r line; do
       [ "$line" = small=1 ] || continue
-      now=${now:-$(date +%s)}
-      [ -z "$(_guard_ticket_stale "$f" "$now")" ] && return 1
+      _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] && return 1
     done < "$f" 2>/dev/null
   done
   return 0
@@ -438,14 +477,14 @@ _guard_try_slots() {
   if _guard_small_ok; then
     small=1
     if _guard_small_turn; then
-      s=$GUARD_SMALL_SLOT; GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+      s=$GUARD_SMALL_SLOT; _guard_slot_dir_into "$s"
       _guard_take_slot && return 0
       GUARD_LOCK_DIR=$_guard_lock_base
     fi
   fi
   if _guard_my_turn "$1" "$2"; then
     for (( s = 0; s < GUARD_SLOTS; s++ )); do
-      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+      _guard_slot_dir_into "$s"
       _guard_take_slot && return 0
     done
   fi
@@ -544,7 +583,7 @@ guard_game_into() {
   while IFS='=' read -r k v; do
     case $k in beat) beat=$v ;; game) GUARD_GAME=$v ;; room) GUARD_GAME_ROOM=$v ;; level) GUARD_GAME_LEVEL=$v ;; owner) GUARD_GAME_OWNER=$v ;; esac
   done 2>/dev/null < "$GUARD_GAME_DIR/state"
-  [ -n "$GUARD_GAME" ] && [ $(( $(date +%s) - ${beat:-0} )) -gt 60 ] && GUARD_GAME=
+  [ -n "$GUARD_GAME" ] && { _guard_now_into; [ $(( _guard_now - ${beat:-0} )) -gt 60 ] && GUARD_GAME=; }
   return 0
 }
 # Whether a build may use the shared compiler server (VBCSCompiler): prints true or false, also in GUARD_SHARED, the
@@ -748,7 +787,7 @@ guard_nap() { sleep "$1"; }
 GUARD_AUTO_LOCK=${GUARD_AUTO_LOCK:-1}
 _guard_auto_lock() {
   [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
-  local a godot=0 owner=$$ s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
+  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
   for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
   [ "$godot" = 1 ] || return 0
   # a parent holds a slot (#2280): run under it
@@ -763,8 +802,9 @@ _guard_auto_lock() {
     # a sibling run of this same script took it already (the pid file is written just after mkdir)
     for (( s = 0; s <= GUARD_SLOTS; s++ )); do
       [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
-      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-      [ "$(_guard_lock_pid)" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
+      _guard_slot_dir_into "$s"; pid=
+      { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
+      [ "$pid" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
     done
     if _guard_try_slots "$what" "$hold"; then
       echo "$owner" > "$GUARD_LOCK_DIR/pid"

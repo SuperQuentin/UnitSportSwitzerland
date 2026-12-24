@@ -18,12 +18,12 @@ took() { local t0=$SECONDS t; t=$( ( guard_lock 30 > /dev/null && echo $(( SECON
 # limits: a poll takes 2-3 s on a full CPU (Dec 23 2026), so a failure is made far slower than the limit instead:
 # 25 s for the heartbeat here, owners that live 30 s below
 GUARD_STALE=25
-check "dead owner taken over at once" '[ "$(took)" -le 12 ]'
+t=$(took); check "dead owner taken over at once (${t}s)" '[ "$t" -le 12 ]'
 GUARD_STALE=4
 
 # 2. owner alive but heartbeat stopped (hung, or its PID reused) -> taken over after GUARD_STALE
 ( guard_lock; kill "$_guard_beat_pid"; sleep 30 ) & hung=$!; sleep 2
-check "stalled heartbeat taken over within GUARD_STALE" '[ "$(took)" -le 15 ]'
+t=$(took); check "stalled heartbeat taken over within GUARD_STALE (${t}s)" '[ "$t" -le 15 ]'
 kill $hung 2>/dev/null; wait $hung 2>/dev/null
 
 # 3. owner alive and beating but past max_hold + 120 s -> taken over

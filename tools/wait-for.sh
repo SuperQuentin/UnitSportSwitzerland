@@ -44,5 +44,6 @@ while :; do
     give_up 3 "process $pid ended with no match"
   fi
   [ $SECONDS -ge $end ] && give_up 124 "no match after ${limit}s"
-  sleep 0.5
+  # a second look costs two or three processes: twice a second only for a short run (#2611)
+  if [ $((end - SECONDS)) -gt $((limit - 10)) ]; then sleep 0.5; else sleep 2; fi
 done
