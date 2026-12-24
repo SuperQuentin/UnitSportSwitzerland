@@ -18,10 +18,10 @@ public static class GrassShapes
     private static readonly ArrayMesh?[] Near = new ArrayMesh?[Variants], Far = new ArrayMesh?[Variants], Blooms = new ArrayMesh?[Variants];
 
     /// <summary>A tuft for the ground by the feet: thin blades of three pieces, curved.</summary>
-    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 26, 3, 0.0075f);
+    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 56, 3, 0.0034f);
 
     /// <summary>A tuft for further off: fewer, wider blades of one piece.</summary>
-    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 10, 11, 1, 0.019f);
+    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 10, 18, 1, 0.010f);
 
     /// <summary>A few flowers on their stems.</summary>
     public static ArrayMesh Flowers(int i) => Blooms[i] ??= Bloom(i);
@@ -45,7 +45,7 @@ public static class GrassShapes
     };
 
     // an instance is stretched to its height upwards only, so how far a blade hangs over is for a usual one, metres
-    private const float OverM = 0.2f;
+    private const float OverM = 0.3f;
 
     private sealed class Builder
     {

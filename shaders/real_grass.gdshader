@@ -71,10 +71,10 @@ void fragment() {
         NORMAL = -NORMAL;
     }
     // dark between the roots, where light does not reach, pale at the tips
-    ALBEDO = tint * mix(mix(0.45, 1.35, along), 1.0, petal);
+    ALBEDO = tint * mix(mix(0.7, 1.4, along), 1.0, petal);
     ROUGHNESS = 0.75;
     SPECULAR = 0.25;
-    AO = mix(0.45, 1.0, along);
+    AO = mix(0.6, 1.0, along);
     AO_LIGHT_AFFECT = 0.3;
     BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along;
 }
