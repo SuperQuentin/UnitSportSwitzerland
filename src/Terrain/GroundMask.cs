@@ -26,7 +26,7 @@ public sealed class GroundMask
     }
 
     /// <summary>A tile's mask, null where it has nothing built.</summary>
-    public static Task<GroundMask?> Load(IChunkSource? source, TileId tile) => source == null ? Task.FromResult<GroundMask?>(null) : Task.Run(async () =>
+    public static Task<GroundMask?> Load(IChunkSource? source, TileId tile) => source == null ? Task.FromResult<GroundMask?>(null) : Task.Run<GroundMask?>(async () =>
     {
         var roads = await source.LoadRoadsAsync(tile).ConfigureAwait(false);
         var buildings = await source.LoadBuildingsAsync(tile).ConfigureAwait(false);

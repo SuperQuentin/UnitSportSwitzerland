@@ -14,7 +14,7 @@ pictures. Only CC0, public domain, MIT-style and Swiss open government data so f
 
 | Set | Used for |
 |---|---|
-| [Gravel023](https://ambientcg.com/a/Gravel023) | scree, rock debris, paved ground (terrain), railway ballast (roads) |
+| [Gravel023](https://ambientcg.com/a/Gravel023) | railway ballast (roads) |
 | [Asphalt031](https://ambientcg.com/a/Asphalt031) | carriageways (roads) |
 | [Plaster001](https://ambientcg.com/a/Plaster001) | walls (buildings) |
 | [RoofingTiles006](https://ambientcg.com/a/RoofingTiles006) | roofs (buildings) |

@@ -13,10 +13,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
   the grain, the baked cover colour keeps the land readable and every style's palette the same.
   The texture is divided by its own last mip, so it averages to 1.
-- **Terrain:** the cover family is read back from the baked colour (grey: rock, scree, paved;
-  dark green: forest floor; very bright: snow; else grass); a second scale 7.3x coarser breaks
-  the tiling as the ground recedes; top-projected normal maps up close (`style_ground_normal`);
-  cliffs triplanar rock. Roughness 0.92.
+- **Terrain:** its own note, `styles/realistic-ground`; the grass on it, `styles/realistic-grass`.
 - **Roads:** asphalt, ballast on rail beds; the network stage's paint (style 6) and the shader's
   markings keep their own colour. **Buildings:** plaster in facade space (metres along, storeys
   times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
