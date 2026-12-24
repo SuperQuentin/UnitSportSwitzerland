@@ -83,6 +83,8 @@ public partial class StoryService : Node
         public (int Step, int Tries) RunAt;
         /// <summary>The old photo the server took for this step and try (#2639), until then and now is over; null when none waits.</summary>
         public TakenPhoto? Photo;
+        /// <summary>The lines said on the way (#2662); null until the mission's first look.</summary>
+        public StoryBanter? Banter;
     }
 
     private readonly Dictionary<long, Attempt> _byHost = new();
@@ -254,22 +256,23 @@ public partial class StoryService : Node
         if (_adventure.Quests.Resolve(missionId) is not { } def || step >= def.Steps.Length) return Refuse(peer, "No such step.");
         if (_adventure.Progress(a.Host) is not { } hp) return Refuse(peer, "The mission's host is gone.");
         bool host = peer == a.Host;
+        string Name(string cast) => StoryRules.CastName(cast, f => QuestEngine.Flag(hp.Get(QuestsProgress.Section), a.State, f));
         switch (def.Steps[step])
         {
             case TalkStep talk:
                 if (!host) return Refuse(peer, "The host has this talk.");
                 // the one refusal worth playing the step again for: the client cues the talk again a little later
-                if (talk.At != null && !Near(peer, talk.At)) return RefuseScene(a, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                if (talk.At != null && !Near(peer, talk.At)) return RefuseScene(a, step, $"Go and see {Name(talk.Cast)}.");
                 // a cast member the mission placed: the host stands by it, where the server has it (a follower walked)
                 // (the client cues it only within TalkCueM of its copy; the escort's walker follows the host, so only a snap's reach)
                 if (talk.At == null && TalkReach(peer, talk.Cast) is var (cast, reach) && _adventure.PositionOf?.Invoke(peer) is { } me
                     && me.HorizontalDistanceTo(cast.WithAlt(me.Alt)) is var far && far > reach)
                 {
                     GD.Print($"[story] {talk.Cast} is {far:F1} m from the host, talks within {reach} m");
-                    return RefuseScene(a, step, $"Go and see {StoryRules.CastName(talk.Cast)}.");
+                    return RefuseScene(a, step, $"Go and see {Name(talk.Cast)}.");
                 }
                 // the scene the server followed: every question answered (the lines may be skipped)
-                if (!FinishScene(a, hp, talk)) return RefuseScene(a, step, $"{StoryRules.CastName(talk.Cast)} waits for your answer.");
+                if (!FinishScene(a, hp, talk)) return RefuseScene(a, step, $"{Name(talk.Cast)} waits for your answer.");
                 ShutScene(a);
                 _adventure.Events.Raise(new Talked(peer, hp.Key, talk.Cast, talk.Scene));
                 return null;
@@ -356,8 +359,8 @@ public partial class StoryService : Node
         if (!Authority || _adventure.Progress(peer) is not { } p) return "Not here.";
         var q = p.Get(QuestsProgress.Section);
         var chain = _adventure.Quests.Chains.FirstOrDefault(c => c.Id == chainId);
-        if (chain?.Ended(q) is not { Resume: { } resume } ending) return Refuse(peer, "The story has not ended here.");
-        q.Flags[resume.Flag] = resume.Value;
+        if (chain?.Ended(q) is not { Resume: not null } ending) return Refuse(peer, "The story has not ended here.");
+        StoryRules.Resume(q, ending);
         p.Touch(QuestsProgress.Section);
         GD.Print($"[story] {Short(p.Key)} starts the story anyway after '{ending.Id}'");
         return null;
@@ -486,6 +489,7 @@ public partial class StoryService : Node
         WatchCutscene(a);
         if (!Current(a)) return;
         SyncMembers(a);
+        WatchBanter(a, def, story, q, hostAt, now);
     }
 
     /// <summary>Party members near the host join; helpers out of the party, the adventure or the area leave.</summary>
@@ -627,7 +631,7 @@ public partial class StoryService : Node
             Call(peer, def);
             return;
         }
-        var set = a.State.Set;
+        var set = _adventure.Progress(peer) is { } hp ? StoryRules.HandedOn(def, hp.Get(QuestsProgress.Section), a.State.Set) : a.State.Set;
         var members = new List<long>(a.Members);
         Close(a);
         foreach (long m in members)
@@ -642,7 +646,7 @@ public partial class StoryService : Node
                     QuestEngine.Count(mq, def, set, Now);
                     mp.Touch(QuestsProgress.Section);
                     _adventure.Note(m, new QuestChange(def.Id, QuestChangeKind.Completed, def.Steps.Length - 1, 0));
-                    foreach (var r in def.Rewards) _adventure.Grant(m, r, "quest:" + def.Id);
+                    foreach (var r in StoryRules.RewardsOf(def, mq)) _adventure.Grant(m, r, "quest:" + def.Id);
                     _adventure.Events.Raise(new QuestCompleted(m, mp.Key, def.Id));
                     break;
                 case CoopCredit.Helped:
@@ -758,10 +762,10 @@ public partial class StoryService : Node
     private void Called(string cast, string line)
     {
         var call = new StoryCall(cast, line);
-        GD.Print($"[story] the phone rings: {StoryRules.CastName(cast)}: {line}");
+        GD.Print($"[story] the phone rings: {cast}: {line}");
         LastCall = call;
         if (StoryHooks.Call is { } ring) ring(call);
-        else Toast?.Invoke($"{StoryRules.CastName(cast)} calls: \"{line}\"");
+        else Toast?.Invoke($"{StoryRules.CastName(cast, MyFlag)} calls: \"{line}\"");
     }
 
     /// <summary>Client: the last line the story told this player, and the last call (checks).</summary>

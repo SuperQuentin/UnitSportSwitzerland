@@ -138,7 +138,7 @@ public static class ShopFrontSurvey
                 StreetShops.Why = new();
                 // the game's ground: the stride-1 grid and the floor lift (#2271), as CachingChunkSource gives every peer
                 var wgrid = src.LoadChunkAsync(wid).GetAwaiter().GetResult();
-                Terrain.TownBlocks.Apply(wtile);
+                Terrain.TownBlocks.Apply(wtile, src.LoadAddressesAsync(wid).GetAwaiter().GetResult());
                 Terrain.FloorLift.Apply(wtile, wgrid, wroads);
                 var wdoors = BuildingFootprint.ComputeDoors(wtile, wroads, wgrid);
                 string stem = Terrain.Leaves.LeafTileName.FileStem(wid);
@@ -206,7 +206,7 @@ public static class ShopFrontSurvey
             BuildingTile GameTile()
             {
                 var t = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
-                Terrain.TownBlocks.Apply(t);
+                Terrain.TownBlocks.Apply(t, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
                 Terrain.FloorLift.Apply(t, grid, roads);
                 return t;
             }

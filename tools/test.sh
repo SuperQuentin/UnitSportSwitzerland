@@ -43,6 +43,9 @@ case $TIER in
 esac
 cd "$(dirname "$0")/.."
 _slots_given=${GUARD_SLOTS:-}
+# a tier is no small job: it runs several checks side by side, for longer (guard.sh, "Small jobs")
+[ "${GUARD_SMALL:-0}" = 1 ] && echo "[test] GUARD_SMALL is for one light check or import, not for test.sh: ignored" >&2
+export GUARD_SMALL=0
 . tools/lib/guard.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
 # Net/full slots (#1702): the runner admits each job by its measured peak (need_mb below), so it takes one slot per
