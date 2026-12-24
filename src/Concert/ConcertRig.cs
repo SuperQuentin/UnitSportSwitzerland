@@ -544,6 +544,7 @@ public partial class ConcertRig : Node3D
             _guest.Step(this, voiceOf != null && voiceT >= 0 && VocalMaps.For(voiceOf).SungAt(voiceT), dt);
             _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = _guest.At;
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
+            _cameras.GuestPeer = _guest.Peer;
             _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
             _desk.LeadAt = _performers.LeadAt;   // the desk aims its key where the lead now stands
         }

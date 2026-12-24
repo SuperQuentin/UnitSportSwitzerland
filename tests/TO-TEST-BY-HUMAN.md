@@ -19,6 +19,7 @@ At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --tim
 - [ ] The same online, with the player on one client and watched from another → the operator keeps off the player on both (their places may differ a little between peers)
 - [ ] Watch the flames, gerbs and jets at the deck's front from the crowd (`--concert 18`, and the thrust `--concert 16`) → the show's people play from behind them, the catwalk's mouth is open, nothing looks empty or odd
 - [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
+- [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
 
 ## Saved looks in the Character menu (PR [#2551](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2551), [#2550](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2550))
 

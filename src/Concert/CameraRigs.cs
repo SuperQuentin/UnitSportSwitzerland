@@ -108,6 +108,12 @@ public sealed class CameraRig
     public Vector3 ShotP;
     /// <summary>Who <see cref="ShotPair"/> has taken in, eased, so a change of companion is a travel.</summary>
     public Vector3 PairAt;
+    /// <summary>Whom the shot holds (<see cref="PairFraming"/>), and whether a two-shot with the guest still finds them level with the lead.</summary>
+    public PairState PairState;
+    public bool TwoLevel;
+    /// <summary>For the checks: who the last frame's decision took in (their feet; null nobody), how much deeper than the lead they stand along the lens's axis and how deep the lead is, m.</summary>
+    public Vector3? PairTaken;
+    public float PairGap, PairLeadDepth;
 
     /// <summary>What the cut's technique adds to the shot, or to the rig's own path (<see cref="ShotGrammar"/>).</summary>
     public TechniqueMove Style = TechniqueMove.None;
