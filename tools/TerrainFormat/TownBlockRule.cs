@@ -167,6 +167,12 @@ public static class TownBlockRule
     /// </summary>
     public static bool Secondary(string number) => number.Contains('.');
 
+    /// <summary>
+    /// A door counts where its building is one people live, shop or work in along a street, or where the register's class is
+    /// not known (files before #2724): a works complex holding other works' doors (Lancy, Morges) is not a block of houses.
+    /// </summary>
+    public static bool StreetDoor(in Entrance e) => e.Class == EntranceClass.Unknown || EntranceClass.StreetBuilding(e.Class);
+
     public static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances)
     {
         int n = tile.Buildings.Count;
@@ -175,7 +181,7 @@ public static class TownBlockRule
         var egids = new HashSet<uint>?[n];
         foreach (var e in entrances)
         {
-            if (e.Egid == 0 || Secondary(e.Number)) continue;
+            if (e.Egid == 0 || Secondary(e.Number) || !StreetDoor(e)) continue;
             int owner = -1;
             for (int i = 0; i < n && owner < 0; i++)
                 if (In(boxes[i], e.X, e.Z, 0f) && tile.Buildings[i].Covers(e.X, e.Z)) owner = i;
