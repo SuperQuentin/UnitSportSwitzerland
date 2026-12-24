@@ -149,6 +149,28 @@ public class LeafStreamTests
     }
 
     [Fact]
+    public void A_bundle_a_download_wrote_again_is_read_at_its_new_places()
+    {
+        // #2680: a download puts a leaf before the ones an open world has indexed, so every later one moves
+        string dir = Path.Combine(Path.GetTempPath(), "leafmoved_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var bundle = A.AncestorAt(9);
+            string path = Path.Combine(dir, CubeBundle.LeafFileName(bundle));
+            CubeBundle.Write(path, bundle, [(B, Entry(B, 1f))], CubeBundle.LeafMagic);
+            var open = LeafStore.Open(dir);
+            CubeBundle.Write(path, bundle, [(A, Entry(A, 100f)), (B, Entry(B, 2f))], CubeBundle.LeafMagic);
+            Assert.Equal(Entry(B, 2f), open.LocalEntry(B));
+            // the region's leaves stay as the world opened with them; one that is gone reads as none
+            Assert.Null(open.LocalEntry(A));
+            CubeBundle.Write(path, bundle, [(A, Entry(A, 100f))], CubeBundle.LeafMagic);
+            Assert.Null(open.LocalEntry(B));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void A_server_indexes_its_bundles_and_a_client_keeps_its_own_leaves_first()
     {
         string dir = Path.Combine(Path.GetTempPath(), "leafstream_" + Guid.NewGuid().ToString("N"));
