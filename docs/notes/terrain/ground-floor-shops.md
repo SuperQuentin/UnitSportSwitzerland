@@ -122,6 +122,32 @@ main door's side), and a unit's door only on its one wall.
   plain unit doors. `--why E,N` also lists every building whose walls come within 25 m of the point, doors or not.
 - Plan version 46.
 
+## Units that were planned and stayed plain doors (#2715)
+
+In Geneva's main streets most planned units had a door and no shop window. Why, and what each rule does:
+
+- **Whole runs** (`FacadeRuns.Of`): the wall runs were binned by angle and by offset from the tile's corner, the longest
+  piece per bin kept, so one facade fell into pieces and its units found "no wall" or a short one. The units now look for their
+  street wall on the facade's cuts joined into whole runs (0.1 m flat, 0.05 m gap).
+- **The door slides to its glass**: a unit's door took the first place it could stand, often the wall's very end, with no
+  room for a pane beside it. It now takes the first place with a full front (`MinSpan`), else the one with the most glass.
+- **A second window on a side street** (`SideFrontMax` 5.6 m): the side doors of #2573 were plain by rule. The first side door on
+  each side of a unit has glass now and shows the unit's own shop; the others on that side stay plain.
+- **A venue keeps its own part**: a house or shop building holding a dining venue switched off the main door's shop front. Once every
+  venue has its own door, the main door can take a front, but only for a mapped shop, a play shop or a bank, never by the dice.
+  (A block of flats round a venue already planned its units.)
+- **A front has a shop behind it** (`InteriorGenerator.UnitDoorways`): a unit's glass goes where the plan cuts no doorway into a
+  sales floor. It plans the ground floor's units a second time.
+- **Offices** (`StreetShops.IsOffice`, `ShopFrontKind.Office` = 30): the rules above doubled the fronts, and the map names a shop
+  or venue in about half of a city's units. 35 % of the unmapped units under a block of 5 storeys or more in a CityCentre or
+  CityResidential place are offices: glass, a grey fascia, no projecting sign or goods. Never in an old town (Carouge).
+- **Counts per reason**: `--shopfrontsurvey,<out> --reasons [--tiles ...] [--rooms]` (`ShopFrontReasons`): why each unit door has no
+  glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
+  building with a front and says what is behind each (slow: one tile at a time).
+- `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
+  use it on one side of a connection.
+- Plan version 47.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
