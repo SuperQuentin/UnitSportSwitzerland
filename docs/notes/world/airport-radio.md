@@ -15,7 +15,7 @@ readback: babble through a radio, and subtitles. `src/Airports/Radio`.
   - `RadioStation`: frequencies by rule from a hash of the airport's code (25 kHz apart, ground positions in 121.6 to 121.975 MHz). Delivery
     only from 30 stands up; below, Ground gives the clearances.
   - `RadioDesk`: one exchange at a time on each frequency, never cut off; one aircraft never in two at once, its own in order. The highest
-    rank first (go-around, clearances, movements, courtesies). What waited past its patience is dropped, and what a newer instruction
+    rank first (go-around, clearances, movements, courtesies). What waited past its patience is dropped (a runway clearance never: it is said until the wheels leave or touch the ground), and what a newer instruction
     makes out of date. While others wait an exchange is `Short`: no opening call, no courtesies.
 - **The game** (`Radio/World/`): `World/AirRadio` on the server and every client.
 
