@@ -11,8 +11,8 @@ namespace UnitSport.Interiors;
 /// <summary>
 /// <c>--shopfrontsurvey[,out.txt] --reasons [--tiles ...]</c> (#2715): why a planned shop unit shows no front. Each tile's doors with
 /// #2715's rules off (main before it), each rule alone, and all of them: the unit doors that face a street and have no glass, by
-/// reason, the planned units with no door at all, by reason, the mapped shops shown, and the glass on the town's street fronts. For the
-/// first and the last pass also what is behind each front: a doorway into a sales floor, or none. Tiles side by side, about a minute.
+/// reason, the planned units with no door at all, by reason, the mapped shops shown, and the glass on the town's street fronts;
+/// with <c>--rooms</c>, the first and the last pass only, and what is behind each front: a doorway into a sales floor, or none.
 /// </summary>
 internal static class ShopFrontReasons
 {
@@ -53,6 +53,7 @@ internal static class ShopFrontReasons
 
     public static int Run(string outPath)
     {
+        var clock = Stopwatch.StartNew();
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
         var ids = (CmdArgs.Value("--tiles") ?? CityTiles).Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(n => n.Split('_')).Select(p => new TileId(int.Parse(p[0]), int.Parse(p[1]))).ToArray();
@@ -70,29 +71,49 @@ internal static class ShopFrontReasons
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
         var lines = new ConcurrentBag<string>();
         int locked0 = 0, locked1 = 0;
+        // the rooms behind the fronts are planned only on request: flats of seven storeys take minutes over six tiles
+        bool withRooms = CmdArgs.Has("--rooms");
+        GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
+        // the buildings the rules can touch: units, a venue or a mapped shop. Found once, on the rules before
+        (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (false, false, false, false);
+        BuildingFootprint.UnplacedWhy = new();
+        BuildingFootprint.StreetFronts = new();
+        var touched = tiles.Select(at => (List<int>)[]).ToArray();
+        for (int i = 0; i < tiles.Length; i++)
+        {
+            var (id, tile, _, _) = tiles[i];
+            string stem = Terrain.Leaves.LeafTileName.FileStem(id);
+            var map = BuildingTypes.For(tile);
+            var prints = Prints(tiles[i], Enumerable.Range(0, tile.Buildings.Count).ToList());
+            var unplaced = BuildingFootprint.UnplacedWhy.Keys.Select(k => k[..k.IndexOf('|')]).ToHashSet();
+            for (int b = 0; b < prints.Length; b++)
+                if (prints[b] is { } fp && (fp.Extra.Any(d => d.Unit) || unplaced.Contains($"{stem}_{b}")
+                    || map.DiningOf(b).Count > 0 || StreetShops.HeldBy(tile, b).Count > 0 || VenueFront.Has(fp.Door))) touched[i].Add(b);
+        }
+        var streetFronts = BuildingFootprint.StreetFronts;
+        BuildingFootprint.StreetFronts = null;
+        GD.Print($"[reasons] {touched.Sum(t => t.Count)} of {tiles.Sum(t => t.Tile.Buildings.Count)} buildings to count, {clock.Elapsed.TotalSeconds:F0} s");
         foreach (var pass in Passes)
         {
+            if (withRooms && pass.Name is not ("before" or "all")) continue;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) =
                 (pass.Runs, pass.Slides, pass.Sides, pass.Venues);
             BuildingFootprint.PlainWhy = new();
             BuildingFootprint.UnplacedWhy = new();
-            BuildingFootprint.StreetFronts = new();
-            bool rooms = pass.Name is "before" or "all";
             var tallies = new Tally[tiles.Length];
-            Parallel.For(0, tiles.Length, i => tallies[i] = Count(tiles[i], rooms, pass.Name, lines));
+            for (int i = 0; i < tiles.Length; i++) tallies[i] = Count(tiles[i], touched[i], streetFronts, withRooms, pass.Name, lines);
             var sum = new Tally();
             for (int i = 0; i < tiles.Length; i++)
             {
-                if (rooms) tallies[i].Print(perTile[i], pass.Name);
+                if (pass.Name is "before" or "all") tallies[i].Print(perTile[i], pass.Name);
                 sum.Add(tallies[i]);
             }
             sum.Print(sb, pass.Name);
             if (pass.Name == "before") locked0 = sum.Locked; else locked1 = sum.Locked;
-            GD.Print($"[reasons] {pass.Name}: done");
+            GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
-        BuildingFootprint.StreetFronts = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
         for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i].E}_{ids[i].N}:").Append(perTile[i]);
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.AppendLine(l);
@@ -103,12 +124,22 @@ internal static class ShopFrontReasons
         return 0;
     }
 
-    private static Tally Count((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid) at, bool rooms, string pass, ConcurrentBag<string> lines)
+    /// <summary>The footprints of some of a tile's buildings, a few at a time on every core: a pure function of the tile.</summary>
+    private static Footprint?[] Prints((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid) at, List<int> indices) =>
+        indices.Chunk(8).AsParallel().AsOrdered().SelectMany(c => BuildingFootprint.Compute(at.Tile, c, at.Roads, at.Grid)).ToArray();
+
+    private static Tally Count((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid) at, List<int> touched,
+        ConcurrentDictionary<string, List<BuildingFootprint.StreetFront>> streetFronts, bool rooms, string pass, ConcurrentBag<string> lines)
     {
         var (id, tile, roads, grid) = at;
         var t = new Tally();
         var sw = Stopwatch.StartNew();
-        var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
+        var map = BuildingTypes.For(tile);
+        // as ComputeDoors gives them: a venue with no door of its own is on the main door
+        var doors = Prints(at, touched).Where(fp => fp != null).SelectMany(fp => fp!.Extra.Prepend(fp.Door with
+        {
+            Venue = map.VenueOf(fp.Door.Index) + 1 is var v && fp.Extra.Any(e => e.Venue == v) ? 0 : v,
+        })).ToArray();
         t.Ms = sw.Elapsed.TotalMilliseconds;
         var street = BuildingFootprint.StreetInFront(roads);
         string stem = Terrain.Leaves.LeafTileName.FileStem(id);
@@ -144,7 +175,7 @@ internal static class ShopFrontReasons
                 : $"{tile.Buildings[i].Kind}{(venue ? " with a venue" : "")}: no unit, no front";
             t.Unshown[why] = t.Unshown.GetValueOrDefault(why) + held.Count - shown;
         }
-        foreach (var (k, runs) in BuildingFootprint.StreetFronts!)
+        foreach (var (k, runs) in streetFronts)
         {
             if (!k.StartsWith(stem + "_", StringComparison.Ordinal)) continue;
             foreach (var r in runs)
@@ -156,7 +187,7 @@ internal static class ShopFrontReasons
         t.GlassM = doors.Where(d => VenueFront.Has(d) && street(d.Position, d.Outward) <= StreetShops.FacingM
             && StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z) is SettlementClass.OldTown or SettlementClass.CityCentre).Sum(d => d.Span);
         if (!rooms) return t;
-        foreach (var g in doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index))
+        Parallel.ForEach(doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index), g =>
         {
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
             foreach (var d in g)
@@ -164,14 +195,14 @@ internal static class ShopFrontReasons
                 var e = l.EntranceOf(new DoorKey(id.E, id.N, g.Key, d.Slot).ToString());
                 if (e == null || InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e) is not int room)
                 {
-                    t.Locked++;
+                    Interlocked.Increment(ref t.Locked);
                     lines.Add($"  {pass}: no doorway behind {stem} #{g.Key} door {d.Slot} at {d.Position.X:F0},{d.Position.Z:F0}, front {d.Span:F1} m {d.Front}, plan {l.Type}");
                     continue;
                 }
-                t.Opened++;
-                if (l.GroundFloor.Rooms[room].Type != RoomType.Shop) t.WrongRoom++;
+                Interlocked.Increment(ref t.Opened);
+                if (l.GroundFloor.Rooms[room].Type != RoomType.Shop) Interlocked.Increment(ref t.WrongRoom);
             }
-        }
+        });
         return t;
     }
 }
