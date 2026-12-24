@@ -163,6 +163,7 @@ public static class AirportSiteBuilder
         site.Landside.Kerbs = LandsideRules.Kerbs(features, site.Terminals, Airside);
         site.Landside.CarParks = LandsideRules.CarParks(features, site.Terminals, Airside);
         site.Landside.Stops = LandsideRules.Stops(features, site.Terminals);
+        if (survey.Ground is { } heights) SiteLevels.Fill(site, heights);
         site.Gates = StandRules.Gates(features.Where(AnyInside), site.Terminals, site.Stands, site.Landside.Kerbs);
         site.JetBridges = StandRules.JetBridges(features.Where(AnyInside), site.Terminals, site.Stands, site.Gates);
 

@@ -2,7 +2,7 @@
 // (region.ts) turned once into canvas paths (bands, caps, areas, kerbs, paint), and the lit lanes and junction paths coloured
 // by their signal group's aspect (signals.ts). Plan metres; the canvas transform flips north up (paths are built with -y).
 
-import type { Pts, Region } from "./region.ts";
+import type { Approach, Area, Pts, Region } from "./region.ts";
 import { aspectColour, stateAt } from "./signals.ts";
 
 export interface Layer { fill?: string; stroke?: string; width?: number; dash?: number[]; path: Path2D }
@@ -33,6 +33,27 @@ const areaColour: Record<string, string> = {
   grass: "#a8c48e", kerb: "#bdb9b0", parkingPad: "#5d6168", parkingIsland: "#a8c48e",
 };
 
+const ISLANDS = new Set(["island", "splitterIsland", "parkingIsland"]);
+
+/** An island's top as the game's IslandBuilder has it: grass, but a mini-roundabout's flush white disc (1) and a paved traffic island (2). */
+function islandColour(a: Area): string {
+  if (a.type !== "island") return areaColour[a.type];
+  return a.variant === 1 ? "#ebebe6" : a.variant === 2 ? areaColour.island : areaColour.grass;
+}
+
+/** An area's outline: the edges of only one of its triangles, [x0, y0, x1, y1] each (by place: the triangles do not all share corners). */
+export function outline(a: Area): [number, number, number, number][] {
+  const edges = new Map<string, [number, number, number, number] | null>();
+  const at = (i: number) => `${a.points[i * 2]},${a.points[i * 2 + 1]}`;
+  for (let i = 0; i + 2 < a.triangles.length; i += 3) for (let k = 0; k < 3; k++) {
+    const p = a.triangles[i + k], q = a.triangles[i + (k + 1) % 3], u = at(p), v = at(q);
+    if (u === v) continue;
+    const key = u < v ? `${u} ${v}` : `${v} ${u}`;
+    edges.set(key, edges.has(key) ? null : [a.points[p * 2], a.points[p * 2 + 1], a.points[q * 2], a.points[q * 2 + 1]]);
+  }
+  return [...edges.values()].filter(e => e !== null);
+}
+
 function rgba(hex: string) {
   const v = parseInt(hex, 16);
   return `rgba(${(v >>> 24) & 255},${(v >>> 16) & 255},${(v >>> 8) & 255},${((v & 255) / 255).toFixed(3)})`;
@@ -47,8 +68,19 @@ export function buildLayers(r: Region): Layer[] {
   for (const kind of order)
     for (const b of r.plan.bands) if (b.kind === kind) poly(fillOf(bandColour[kind] ?? "#5d6168"), b.polygon);   // filled: no closePath (tris)
   for (const c of r.caps) tris(fillOf("#5d6168"), c.points, c.triangles);
-  for (const a of r.plan.areas) tris(fillOf(areaColour[a.type] ?? "#cfccc4"), a.points, a.triangles);
+  const islands = r.plan.areas.filter(a => ISLANDS.has(a.type));
+  for (const a of r.plan.areas) if (!ISLANDS.has(a.type)) tris(fillOf(areaColour[a.type] ?? "#cfccc4"), a.points, a.triangles);
   for (const [fill, path] of byColour) layers.push({ fill, path });
+  // #2759: the islands stand on the asphalt: after it (they share the sidewalks' grey, which is filled before it), each behind its kerb
+  const tops = new Map<string, Path2D>(), rims = new Path2D();
+  for (const a of islands) {
+    const top = islandColour(a);
+    let p = tops.get(top); if (!p) tops.set(top, p = new Path2D());
+    tris(p, a.points, a.triangles);
+    if (a.variant !== 1 || a.type !== "island") for (const e of outline(a)) { rims.moveTo(e[0], -e[1]); rims.lineTo(e[2], -e[3]); }
+  }
+  for (const [fill, path] of tops) layers.push({ fill, path });
+  layers.push({ stroke: areaColour.kerb, width: 0.3, path: rims });
   const rail = new Path2D();
   for (const s of r.segments) if (s.class === "railway") poly(rail, s.points);
   layers.push({ stroke: "#6b4f3a", width: 1.5, path: rail });
@@ -73,6 +105,23 @@ export function buildLayers(r: Region): Layer[] {
   return layers;
 }
 
+/**
+ * #2756: where each lane of an approach lies before its stop line: from the line 8 to 25 m back, in plan metres. The heading points
+ * out of the junction, so an arriving driver's right is to the left of it; `stop` is the middle of the car lanes (the outermost two),
+ * not of the bike lanes beside them. check.ts holds them against the lanes the cars drive.
+ */
+export function approachBars(a: Approach): { from: [number, number]; to: [number, number] }[] {
+  const bx = Math.cos(a.heading), by = Math.sin(a.heading);   // back from the line, out along the arm
+  const rx = -by, ry = bx;                                    // the arriving driver's right
+  const cars = a.lanes.filter(l => l.kind === "car"), centre = (cars.length ? cars : a.lanes).map(l => l.offset);
+  const mid = (Math.min(...centre) + Math.max(...centre)) / 2;
+  return a.lanes.map(l => {
+    const o = l.offset - mid, len = Math.max(8, Math.min(25, l.fullFrom || 25));
+    const x = a.stop[0] + rx * o, y = a.stop[1] + ry * o;
+    return { from: [x, y], to: [x + bx * len, y + by * len] };
+  });
+}
+
 /** The lit pieces: junction paths, approach lanes 25 m back from their stop lines, the walkers' crossings, each on its group. */
 export function buildLit(r: Region): Lit[] {
   const lit: Lit[] = [];
@@ -88,18 +137,14 @@ export function buildLit(r: Region): Lit[] {
   }
   for (const a of r.approaches) {
     if (a.signal < 0 || a.lanes.length === 0) continue;
-    const back = { x: Math.cos(a.heading), y: Math.sin(a.heading) };      // out of the junction, along the arm
-    const right = { x: back.y, y: -back.x };                              // the arriving driver's right
-    const mean = a.lanes.reduce((s, l) => s + l.offset, 0) / a.lanes.length;
-    for (const lane of a.lanes) {
+    const bars = approachBars(a);
+    a.lanes.forEach((lane, i) => {
       const g = lane.groups.through ?? lane.groups.left ?? lane.groups.right ?? -1;
-      if (g < 0) continue;
-      const o = lane.offset - mean, len = Math.max(8, Math.min(25, lane.fullFrom || 25));
-      const x0 = a.stop[0] + right.x * o, y0 = a.stop[1] + right.y * o;
-      const p = add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8);
-      p.moveTo(x0, -y0);
-      p.lineTo(x0 + back.x * len, -(y0 + back.y * len));
-    }
+      if (g < 0) return;
+      const { from, to } = bars[i], p = add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8);
+      p.moveTo(from[0], -from[1]);
+      p.lineTo(to[0], -to[1]);
+    });
   }
   r.signals.forEach((s, k) => s.conflictLines.forEach(l => {
     if (l.mover === "walker" && l.group >= 0) poly(add(k, l.group, 0.5, [0.6, 0.6]), l.points);
