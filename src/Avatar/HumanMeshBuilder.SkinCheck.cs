@@ -48,6 +48,7 @@ public static partial class HumanMeshBuilder
                     GD.Print($"[skincheck] {(ok ? "ok  " : "FAIL")} {lookName,-18} {poseName,-22} p99 {p99 * 1000f,5:F1} mm  max {max * 1000f,5:F1} mm (bone {at}), {count} vertices");
             }
         if (onlyLook is null or "paws") failed += GloveCheck();
+        if (onlyLook is null or "bags") failed += BagCheck();
         for (int i = 0; i < MaxBones; i++)
             if (_boneWorst[i].Gap > 0.002f) GD.Print($"[skincheck] bone {i,2}: worst {_boneWorst[i].Gap * 1000f,5:F1} mm in {_boneWorst[i].Where}");
         GD.Print($"[skincheck] {compared} poses compared in {sw.ElapsedMilliseconds} ms; worst p99 {worstP99 * 1000f:F1} mm, worst gap {worstMax * 1000f:F1} mm: {worst}");
@@ -125,6 +126,114 @@ public static partial class HumanMeshBuilder
         }
         GD.Print($"[skincheck] gloves: {looks} suits, {(failed == 0 ? "closed paws hold the hands, open ones hang" : failed + " failed")}");
         return failed;
+    }
+
+    /// <summary>
+    /// Every bag on every human build, standing and through a stride (#2693): a pack is behind the chest (it was worn on the
+    /// front), a carried bag's handle is in the fist's grip, the bag hangs below it upright, nothing under the ground or inside
+    /// the trunk. The bag's vertices are those past the same figure built without it. Returns how many combinations fail.
+    /// </summary>
+    private static int BagCheck()
+    {
+        int failed = 0, combos = 0, most = 0;
+        var sizes = new System.Text.StringBuilder();
+        var palette = HumanPalette.ForRider(3);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var kind in Enum.GetValues<StreetBag>())
+        {
+            if (kind == StreetBag.None) continue;
+            bool carried = CarriedBag(kind);
+            for (int b = 0; b < Appearance.HumanBuilds; b++)
+            {
+                var bare = new FigureLook(palette.With(palette.Appearance with { Build = (BodyBuild)b }), Grip: carried ? GripId.Case : GripId.None);
+                var skin = BuildSkin(bare with { Grip = GripId.None, Bag = StreetPeople.BagOf(kind, 1) });
+                var plain = BuildSkin(bare).Mesh.SurfaceGetArrays(0);
+                var a = skin.Mesh.SurfaceGetArrays(0);
+                var rest = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                var bi = a[(int)Mesh.ArrayType.Bones].AsInt32Array();
+                var bw = a[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+                int from = plain[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+                if (b == 0)
+                {
+                    int tris = (a[(int)Mesh.ArrayType.Index].AsInt32Array().Length - plain[(int)Mesh.ArrayType.Index].AsInt32Array().Length) / 3;
+                    most = Math.Max(most, tris);
+                    sizes.Append($" {kind} {tris}");
+                }
+                var frames = new Transform3D[skin.BoneCount];
+                var posed = new Vector3[rest.Length];
+                foreach (float phase in stackalloc[] { -1f, 0f, 0.2f, 0.45f, 0.7f })
+                {
+                    var rig = ApplyCarry(phase < 0f ? GaitRig(0f, 0f) : GaitRig(1.35f, phase), skin.Body);
+                    Frames(rig, skin.Body, Vector3.Zero, frames);
+                    var torso = new Torso(rig, skin.Body.Shape);
+                    var hand = frames[BoneArmL + 3];
+                    var grip = hand * new Vector3(HandGrip.Case.Centre.X, HandGrip.Case.Centre.Y, HandGrip.Case.Centre.Z);
+                    Vector3 body = default, bar = default;
+                    int nBody = 0, nBar = 0, loose = 0;
+                    float low = float.MaxValue, bottom = float.MaxValue, inside = 0f;
+                    for (int v = from; v < rest.Length; v++)
+                    {
+                        // in the rig's space (the mesh faces -Z, the rig +Z)
+                        var at = new Vector3(-rest[v].X, rest[v].Y, -rest[v].Z);
+                        var p = Vector3.Zero;
+                        for (int k = 0; k < 4; k++)
+                            if (bw[v * 4 + k] > 0f) p += frames[bi[v * 4 + k]] * skin.BindInverse[bi[v * 4 + k]] * at * bw[v * 4 + k];
+                        low = Mathf.Min(low, p.Y);
+                        if (bi[v * 4] == 0) loose++;
+                        bool one = bw[v * 4] > 0.999f;
+                        if (one && bi[v * 4] == (carried ? skin.Body.BagAt : BoneTrunk + skin.Body.BagStation)) { body += p; nBody++; }
+                        if (carried && one && bi[v * 4] == skin.Body.BagAt) bottom = Mathf.Min(bottom, p.Y);
+                        if (carried && one && bi[v * 4] == BoneArmL + 3) { bar += p; nBar++; }
+                        inside = Mathf.Max(inside, InTrunk(torso, p));
+                    }
+                    body /= Math.Max(nBody, 1);
+                    bar /= Math.Max(nBar, 1);
+                    string bad = "";
+                    if (nBody == 0) bad = "no bag";
+                    else if (loose > 0) bad = $"{loose} vertices on no bone: left behind by the stride";
+                    else if (IsPack(kind) && body.Z > torso.At(3f).Z - 0.08f) bad = $"the pack's middle {body.Z - torso.At(3f).Z:F3} m ahead of the chest, not behind it";
+                    else if (carried && (nBar == 0 || bar.DistanceTo(grip) > 0.005f)) bad = $"the handle {bar.DistanceTo(grip) * 1000f:F0} mm from the fist's grip";
+                    else if (carried && bottom > grip.Y - 0.25f) bad = "the bag does not hang below the hand";
+                    else if (carried && frames[skin.Body.BagAt].Basis.Y.AngleTo(Vector3.Up) > Mathf.DegToRad(15f)) bad = "the bag is not upright";
+                    else if (low < 0f) bad = $"{-low:F3} m under the ground";
+                    else if (inside > 0.006f) bad = $"{inside * 1000f:F0} mm inside the trunk";
+                    combos++;
+                    if (bad != "") { failed++; GD.Print($"[skincheck] FAIL bag {kind} {(BodyBuild)b} phase {phase}: {bad}"); }
+                }
+            }
+        }
+        GD.Print($"[skincheck] bags: triangles{sizes} (most {most})");
+        GD.Print($"[skincheck] bags: {combos} poses in {sw.ElapsedMilliseconds} ms, {(failed == 0 ? "worn on the back, held in the fist" : failed + " failed")}");
+        return failed;
+    }
+
+    /// <summary>How far <paramref name="p"/> is under the trunk's surface between its hips and its shoulders, level with it.</summary>
+    private static float InTrunk(in Torso t, Vector3 p)
+    {
+        float lo = 1f, hi = 3.55f;
+        if (p.Y < t.At(lo).Y || p.Y > t.At(hi).Y) return 0f;
+        for (int i = 0; i < 12; i++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            if (t.At(mid).Y < p.Y) lo = mid; else hi = mid;
+        }
+        var (side, _, fwd) = t.Frame(lo);
+        var centre = t.At(lo) + fwd * t.Profile(lo).W;
+        var off = p - centre;
+        float x = off.Dot(side), z = off.Dot(fwd), r = Mathf.Sqrt(x * x + z * z);
+        // on the spine itself: the middle of a belt's end cap, inside the figure where nothing shows
+        if (r > 0.3f || r < 0.03f) return 0f;
+        // where the ray out to it leaves the trunk's ten-sided ring
+        for (int k = 0; k < 10; k++)
+        {
+            Vector3 a = t.Surface(lo, Mathf.Tau * k / 10f) - centre, c = t.Surface(lo, Mathf.Tau * (k + 1) / 10f) - centre;
+            float ax = a.Dot(side), az = a.Dot(fwd), ex = c.Dot(side) - ax, ez = c.Dot(fwd) - az;
+            float det = z * ex - x * ez;
+            if (Mathf.Abs(det) < 1e-9f) continue;
+            float along = (x * az - z * ax) / det, reach = (az * ex - ax * ez) / det;   // on the edge, and how many times the point's own distance
+            if (along >= -0.001f && along <= 1.001f && reach > 0f) return Mathf.Max(0f, (reach - 1f) * r);
+        }
+        return 0f;
     }
 
     /// <summary>Whether a ray from <paramref name="p"/> meets <paramref name="tris"/> in each of 14 directions: a point of a closed shell is enclosed by it.</summary>

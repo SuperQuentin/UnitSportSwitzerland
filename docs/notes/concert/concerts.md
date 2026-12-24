@@ -105,7 +105,7 @@
 - **OSC cues** drive the built-in desk when no DMX streams: `/concert/go` (next section), `/concert/section
   <name|n|-1>`, `/concert/bpm <bpm>` (from a shared-clock instant: the beat counts on), `/concert/blackout
   <0|1>`, `/concert/master <0..1>`. Reliable, kept by the server for late joiners.
-- Protocol 37. Check: `tools/concertnetcheck.sh` (server + two clients on the fixture world at the
+- Protocol 37. Check: `tools/concertnetcheck.sh` (server + three clients (the third joins late, for the held screen effect) on the fixture world at the
   stadium: A logs in, hosts set 7, turns its input on, plays a controller to its own ports; B gets the
   set, the relayed universes byte for byte, the blackout cue, the release). Seen in the stadium:
   a script reading the patch CSV and sending Art-Net turned every head, wash and screen red.
