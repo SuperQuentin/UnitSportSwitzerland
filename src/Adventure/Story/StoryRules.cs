@@ -76,6 +76,25 @@ public static class StoryRules
     /// </summary>
     public static Reward[] CountedRewards(QuestDef mission) => Array.FindAll(mission.Rewards, r => r is not Cash);
 
+    /// <summary>What completing a quest pays its own player: a story mission opened again (#2662) has paid already.</summary>
+    public static Reward[] RewardsOf(QuestDef quest, QuestsProgress p) =>
+        quest.Story != null && p.Flags.ContainsKey(StoryEnding.AgainFlag(quest.Id)) ? [] : quest.Rewards;
+
+    /// <summary>
+    /// "Start the story anyway" (#2662): the ending's flag, and its mission open again. False when the ending has no way on.
+    /// </summary>
+    public static bool Resume(QuestsProgress p, StoryEnding ending)
+    {
+        if (ending.Resume is not { } resume) return false;
+        p.Flags[resume.Flag] = resume.Value;
+        if (ending.Reopens is { } again)
+        {
+            p.Done.Remove(again);
+            p.Flags[StoryEnding.AgainFlag(again)] = "1";
+        }
+        return true;
+    }
+
     /// <summary>Whether a party member may join a host's attempt now.</summary>
     public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
         inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
@@ -170,9 +189,41 @@ public static class StoryRules
         ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
     };
 
-    /// <summary>A cast member's name for a line ("sepp" -> "Sepp"); the id capitalised when not in the plan's cast.</summary>
-    public static string CastName(string cast) => Names.TryGetValue(cast, out var n) ? n
+    /// <summary>
+    /// A cast member's name for a line ("sepp" -> "Sepp"); the id capitalised when not in the plan's cast. Someone whose name is
+    /// not told yet (<see cref="CastMember.Unknown"/>) is "the old woman", until <paramref name="flag"/> knows the flag that tells it.
+    /// </summary>
+    public static string CastName(string cast, Func<string, string?>? flag = null) => StoryCast.Get(cast) is { } c && !c.Known(flag) ? c.Unknown
+        : Names.TryGetValue(cast, out var n) ? n
         : cast.Length > 0 ? char.ToUpperInvariant(cast[0]) + cast[1..] : cast;
+
+    /// <summary>
+    /// What the story lends (#2662), used by nothing else: it cannot be dropped, thrown or sold, and goes back by itself. An errand's
+    /// cargo is never lent, or the player's own would be taken with it.
+    /// </summary>
+    public static readonly Items.ItemId[] LentItems = [Items.ItemId.StakeBundle];
+    public static bool IsLent(Items.ItemId item) => Array.IndexOf(LentItems, item) >= 0;
+
+    /// <summary>How many of an item a mission lends its host on a step (#2662).</summary>
+    public static int Lent(StoryLoad[] loads, Items.ItemId item, int step)
+    {
+        int n = 0;
+        foreach (var l in loads)
+            if (l.Item == item && l.On(step)) n += l.Count;
+        return n;
+    }
+
+    /// <summary>
+    /// The flags a helper who gets the mission takes with it (#2662): what this attempt set, and the host's own answer to a choice it
+    /// was not asked again (a mission opened again skips it). Null: none.
+    /// </summary>
+    public static Dictionary<string, string>? HandedOn(QuestDef def, QuestsProgress host, IReadOnlyDictionary<string, string>? set)
+    {
+        Dictionary<string, string>? all = set == null ? null : new(set);
+        foreach (var s in def.Steps)
+            if (s is ChoiceStep c && all?.ContainsKey(c.Flag) != true && host.Flags.TryGetValue(c.Flag, out var said)) (all ??= new())[c.Flag] = said;
+        return all;
+    }
 
     /// <summary>The entity id a story NPC goes by in the shared events (<see cref="Errands.Escorted"/>).</summary>
     public static string CastEntity(string cast) => "cast:" + cast;

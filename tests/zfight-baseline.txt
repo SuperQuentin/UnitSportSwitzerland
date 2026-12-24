@@ -1600,7 +1600,7 @@
 5.4	Fursuits / Ears - Hooked
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
-# Anna's also hold her five jackdaws (the birds' own Western Jackdaw mesh, 25 cm² each, accepted at 103 above); her bench is clean now.
+# Anna's also hold her five choughs (the birds' own Alpine Chough mesh, accepted at 56 above; the counts below are from its jackdaws); her bench is clean now.
 2447.3	Story cast / Anna Imboden (92)
 2682.3	Story cast / Anna Imboden standing
 2463.5	Story cast / Bruno Eyer (67)
