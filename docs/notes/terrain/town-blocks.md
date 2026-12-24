@@ -21,10 +21,12 @@
   - Flat tiles: `CachingChunkSource` loads the tile's `addr_*.adr` only when the tile has a candidate. Every peer reads the same
     files, so storeys and doors agree.
   - Earth: leaves carry no addresses. The leaf build (`--cube-buildings` with `--gwr`, `CubeBuildingStage.ReadBlocks`) runs
-    the rule per leaf on a copy in the stand-in's frame (`TownBlockRule.LeafOffsetM` = `LeafStandIn.Offset`) and writes the
-    kinds it reads into the records; only reads to `Other`, which the rule keeps, so a second pass changes nothing. The barn
-    reread and the town rule run in the game: `LeafStand.Make` calls `TownBlocks.Apply` on the stand-in's buildings (before
-    the sites and doors). Leaves built before #2672 get only the town rule.
+    the blocks-of-houses rule per leaf (`TownBlockRule.ApplyOnLeaf`, the entrances in the leaf's frame) and writes `Other`
+    into those records; it reads no settlement map, and `Other` is not a minor kind, so the game's pass keeps them. The town
+    rule and the barns read the place, so they run in the game: `LeafStand.Make` calls `TownBlocks.Apply` on the stand-in's
+    buildings (before the sites and doors), with whatever map the stand-in has (#2697 plans the LV95 classes in the leaf;
+    sample them after `TownBlockRule.Apply` on the LV95 tile, since the kinds feed the map). Leaves built before #2672 get
+    only the town rule.
   - Survey (Dec 23, D: 626 tiles, street-facing runs >= 8 m with no opening): 175.9 -> 140.2 km of 1,609 km; Village
     25.4 -> 19.9 %, Hamlet 35.7 -> 33.1 %, open country 53 -> 36 %; town classes unchanged. 655 solids read; random ten:
     eight house rows, two works complexes holding other works' doors (Lancy, Morges).

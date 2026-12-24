@@ -146,7 +146,7 @@ public class TownBlocksTests
     }
 
     [Fact]
-    public void The_leaf_build_reads_blocks_in_the_stand_ins_frame_and_writes_only_buildings()
+    public void The_leaf_build_writes_only_blocks_of_houses_in_the_leafs_own_frame()
     {
         // a leaf's anchor frame is centred: the solid at -40..40 m, its doors in the same frame
         var leaf = new List<Building>

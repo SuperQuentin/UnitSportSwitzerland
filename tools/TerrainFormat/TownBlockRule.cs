@@ -100,10 +100,8 @@ public static class TownBlockRule
     /// The place is the settlement map of the tile as given (<see cref="SettlementMap.For"/>), computed before any change.
     /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own in
     /// the leaf build), or null where none are known (an earth stand-in today): then no block of houses is found.
-    /// <paramref name="onlyBuildings"/>: only the readings to <see cref="BuildingKind.Other"/> (the leaf build: a barn's reading
-    /// reads the place, which the blocks' own readings move, so the game keeps reading those).
     /// </summary>
-    public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true, bool onlyBuildings = false)
+    public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true)
     {
         SettlementMap? map = null;
         int[]? others = null;
@@ -118,7 +116,7 @@ public static class TownBlockRule
             float wall = b.MaxY - b.MinY;
             if (!Town(place) && wall >= MinWallM && entrances is { Count: > 0 }) others ??= OtherEntrances(tile, entrances);
             var kind = Reads(b.Kind, wall, place) || others != null && ReadsHouses(b.Kind, wall, others[i]) ? BuildingKind.Other
-                : barns && !onlyBuildings && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
+                : barns && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
                 : b.Kind;
             if (kind == b.Kind) continue;
             tile.Buildings[i] = new Building
@@ -132,37 +130,27 @@ public static class TownBlockRule
     }
 
     /// <summary>
-    /// Where a leaf's anchor origin sits in its stand-in tile, metres east and south of the tile's north-west corner: the game's
-    /// <c>LeafStandIn.Offset</c>, so the leaf build reads the same settlement map as the game's pass over the stand-in.
-    /// </summary>
-    public const float LeafOffsetM = 500f;
-
-    /// <summary>
-    /// The leaf build's pass (#2672): reads a leaf's solids (in its anchor frame) as <see cref="Apply"/> does with
-    /// <c>onlyBuildings</c>, on the stand-in tile's frame, and puts the kinds read into <paramref name="leafBuildings"/> (copies,
-    /// in place by index). <paramref name="leafEntrances"/>: the register's entrances in the leaf's anchor frame. Returns how many.
+    /// The leaf build's pass (#2672): the blocks of houses among a leaf's solids (<see cref="ReadsHouses"/>, two or more other
+    /// buildings' doors on a minor record), their kind set to <see cref="BuildingKind.Other"/> in <paramref name="leafBuildings"/>
+    /// (copies, in place by index). <paramref name="leafEntrances"/>: the register's entrances in the leaf's anchor frame. No
+    /// settlement map is read: the town rule and the barns read the place, which the game's pass over the stand-in decides
+    /// with the map it has, as a flat tile's pass does. Other is not a minor kind, so that pass keeps these. Returns how many.
     /// </summary>
     public static int ApplyOnLeaf(List<Building> leafBuildings, IReadOnlyList<Entrance> leafEntrances)
     {
-        if (leafBuildings.Count == 0) return 0;
-        var shifted = new List<Building>(leafBuildings.Count);
-        foreach (var b in leafBuildings)
-        {
-            var t = (float[])b.Triangles.Clone();
-            for (int k = 0; k + 2 < t.Length; k += 3) { t[k] += LeafOffsetM; t[k + 2] += LeafOffsetM; }
-            shifted.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t });
-        }
-        var tile = new BuildingTile { Buildings = shifted };
-        var doors = leafEntrances.Select(e => e with { X = e.X + LeafOffsetM, Z = e.Z + LeafOffsetM }).ToList();
-        int count = Apply(tile, doors, onlyBuildings: true);
-        for (int i = 0; count > 0 && i < leafBuildings.Count; i++)
+        if (leafEntrances.Count == 0 || !Candidates(leafBuildings)) return 0;
+        var others = OtherEntrances(new BuildingTile { Buildings = leafBuildings }, leafEntrances);
+        int count = 0;
+        for (int i = 0; i < leafBuildings.Count; i++)
         {
             var b = leafBuildings[i];
-            if (shifted[i].Kind != b.Kind) leafBuildings[i] = new Building
+            if (!Candidate(b) || !ReadsHouses(b.Kind, b.MaxY - b.MinY, others[i])) continue;
+            leafBuildings[i] = new Building
             {
-                Kind = shifted[i].Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
+                Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
                 MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
             };
+            count++;
         }
         return count;
     }
