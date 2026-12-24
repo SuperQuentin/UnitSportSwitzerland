@@ -11,6 +11,8 @@
 - **A new worktree has no Godot import cache** (`.godot/`): every launch re-imports, and a short run starts before the
   fonts and textures exist (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture
   missing). Run `<godot> --headless --import --path .` once before the first run, or copy the main checkout's `.godot/`.
+  A full import takes 1.5-4 min on the busy machine and fits the small-job slot: `GUARD_SMALL=1`, not a place in the long
+  queue. Copying the cache first saves only ~15 s of it (#2722, four of each: most is Godot starting and scanning).
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.
@@ -28,4 +30,6 @@
   keeps your working tree (your old base plus your change) and records it on the new main: everything merged in between
   is silently undone. Squash onto your own base (`git reset --soft $(git merge-base HEAD origin/main)`), or merge or
   rebase onto main; and before merging, `git diff origin/main...HEAD --stat` must list only the files you meant.
-
+- **Decision logs of coordinating sessions** go in `decisions/<topic>.md` of the main checkout (gitignored), never in
+  `test_output/`: there that folder is a junction to another drive, outside a session's working folder, and a write to it
+  waited for the owner's approval, twice over 10 hours (#2700).

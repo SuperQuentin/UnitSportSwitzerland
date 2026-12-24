@@ -68,6 +68,8 @@ public partial class SettingsScreen : Screen
             UiKit.OptionRow(rows, "Concert screens", new[] { "Low (256x144)", "Medium (512x288)", "High (1024x576)" },
                 Math.Max(0, Array.IndexOf(imag, s.ConcertScreenWidth)), i => GameSettings.Current.ConcertScreenWidth = imag[i],
                 "The stadium screens' camera feed; higher is sharper and a little slower");
+            UiKit.OptionRow(rows, "Concert screen effects", new[] { "Off", "Gentle", "Full" }, s.ConcertScreenFx,
+                i => GameSettings.Current.ConcertScreenFx = i, "Video effects on the stadium screens: kaleidoscope, trails, glitch... Gentle keeps the soft ones");
             CinemaRow(rows, "Cinema video", s.CinemaVideo, q => GameSettings.Current.CinemaVideo = q);
             // Realistic+ needs Forward+ through a relaunch, which a phone cannot do (#63)
             var styles = Styles.StyleKit.MenuStyles.Where(v => Platform.CanSpawnProcesses || !Styles.StyleKit.NeedsForwardPlus(v)).ToArray();
@@ -639,7 +641,7 @@ public partial class SettingsScreen : Screen
             Shell.Back();               // reopened, so the sizes are the new ones
             Shell.Push(Create());
         }, $"{Mb(cached)} on this device · {Mb(Net.ChunkStreamer.SessionBytes)} streamed this session");
-        NpcModelRow.AddTo(rows);   // hidden until the dialogue talks through the model (#2345, NpcModelHost.Offered)
+        NpcModelRow.AddTo(rows);   // hidden until the conversations are better (#2649, NpcModelHost.Offered)
     }
 
     private static string Mb(long bytes) => $"{bytes / (1024.0 * 1024):0} MB";

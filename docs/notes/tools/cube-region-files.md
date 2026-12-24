@@ -52,10 +52,10 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
 
 ## MapSetup: the `cube` layer
 
-- `--layers ...,cube` (off unless picked) adds the cube steps over the selection's LV95 box into `<chunks>_cube`. They read
-  nothing of the LV95 build (#1711): `--layers ...,cube-only` skips every LV95 step (terrain, the features pass, RoadGen,
-  places, fields, pistes, fingerprints; the downloads and unpacks stay). A saved state without it keeps the LV95 build,
-  which the game reads until D3; making the cube layer the default is #1650's. In order:
+- The default since #2680, for MapSetup and the game's map screen (`region-setup-wizard`): the cube steps over the box of the
+  tiles to build into `<chunks>_cube`, and no LV95 step (terrain, the features pass, RoadGen, places, addresses, fields,
+  pistes, fingerprints; the downloads and unpacks stay). They read nothing of the LV95 build (#1711). `--layers ...,lv95`
+  adds it. In order:
   1. `--cube` (heights): every source present (#1578): swissALTI3D 0.5 m (`swiss_chunks`), 2 m where 0.5 m has none
      (`<data>/swissalti3d_2m`, the corridor), IGN RGE ALTI where swissALTI3D has nothing (`<data>/france/rgealti`, or
      MapSetup's `--rgealti DIR` for a sample). The plan's detail names them. Before #1578 only 0.5 m was read, so B4 ran the
@@ -63,6 +63,7 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
   2. `--cube-roads`
   2b. `--cube-buildings` (buildings layer; the LV95 pass's sources: the GeoPackage or the selection's newest sheet zips, the GWR)
   2c. `--cube-sources` (the overlay with the OSM layer, the tram stops)
+  2c2. `--transit --cube-out` (OSM layer; not in the game, which lacks the list of lines)
   2d. `--cube-places` (places layer)
   3. `--cube-network`
   4. `--cube-cover`
@@ -74,8 +75,11 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
   10. `--cube-region-files`
   11. **the pyramid levels 5-13 from the leaves**, `--cube-swiss`. It is skipped without a global region beside the
      chunks (`cube_global`) and ETOPO (`data/global/etopo2022`). It reads `.cubl` leaves since PR 1.
+- **Read in the game** (#2680): `LocalChunkSource` gives the chunk folder's POIs, landings, airports and lifts and the leaf
+  folder's as one (`RegionMerge`, by their own ids); church bells and occasion towns gather places from both (`PlaceIndex.Gather`).
+  A hosted game still streams only the chunk folder's files to its guests.
 - The leaves' photos are a Godot tool mode (`--cubephotos`, row 7), run apart from MapSetup.
-- `MapSetup --bbox 2499,1116,2501,1118 --layers roads,buildings,places,osm,cube-only --plan-only` lists the cube steps with
+- `MapSetup --bbox 2499,1116,2501,1118 --layers roads,buildings,places,osm --plan-only` lists the cube steps with
   every LV95 step skipped.
 ## D1's checks (#1711, Nov 10 2026): the cube build from the sources against the one that read the LV95 build
 

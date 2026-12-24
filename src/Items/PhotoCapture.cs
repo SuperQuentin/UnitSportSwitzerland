@@ -15,10 +15,10 @@ public static class PhotoCapture
     /// <summary>
     /// Renders one frame from <paramref name="eye"/>'s pose with vertical FOV <paramref name="fov"/>,
     /// the size of the screen (the print keeps its centre square). Resolves after the frame is drawn.
-    /// <paramref name="snowless"/>: without an occasion's snow (#2639), which is a value of this client's shaders alone. That
-    /// frame is drawn but never shown, so the snow does not blink on the screen.
+    /// <paramref name="unveiled"/>: without an occasion's snow (#2639) and by day even at night (#2662), which are values of this
+    /// client's shaders alone. That frame is drawn but never shown, so nothing blinks on the screen.
     /// </summary>
-    public static async Task<Image> Render(Node host, Camera3D eye, float fov, bool snowless = false)
+    public static async Task<Image> Render(Node host, Camera3D eye, float fov, bool unveiled = false)
     {
         var screen = host.GetViewport();
         var size = screen.GetTexture().GetSize();
@@ -55,10 +55,10 @@ public static class PhotoCapture
             // two drawn frames: the first one after adding it is the first it is rendered in
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-            if (snowless && World.DayNight.OccasionSnow > 0f)
+            if (unveiled && World.DayNight.Veiled)
             {
                 await host.ToSignal(host.GetTree(), SceneTree.SignalName.ProcessFrame);   // out of the frame being drawn
-                World.DayNight.DrawWithoutSnow();
+                World.DayNight.DrawUnveiled();
             }
             return port.GetTexture().GetImage();
         }

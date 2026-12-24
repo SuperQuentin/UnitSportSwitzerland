@@ -14,6 +14,9 @@ Everything is placed from data, never at random.
 - **Stage:** `--addresses --gwr <data.sqlite> --out <chunks>` (`tools/TerrainPreprocessor/AddressStage.cs`) writes
   `addr_E_N.adr` per tile (`AddressFormat`). It takes seconds per region and needs no rebuild of the tiles. The D:
   region has 165,017 entrances in 622 tiles (4.2 MB).
+- **Version 2 (#2724):** each entrance also carries its building's year (`EntranceYear`: unknown, a year, or a GWR period
+  as its middle with a flag; compare by `Range`) and class (GKLAS, 0 unknown). **A game older than #2724 refuses version 2
+  files: rewritten `addr_*.adr` files go out only with a release that has it.** Version 1 files still read, both unknown.
 - **Keys:** entrances are keyed by EGID, which the building tiles carry in both builds. Positions are tile-local and
   pass through the build's space (`IFeatureSpace`), so the stage is generic. Only the LV95 entry point is wired.
 - **Runtime:** `IChunkSource.LoadAddressesAsync`. Decorators forward it. A network client reads its local file, then
