@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { approachBars } from "./src/plan.ts";
 import { stateAt } from "./src/signals.ts";
 import type { Region } from "./src/region.ts";
 
@@ -23,6 +24,25 @@ for (const [k, g, t, want] of states.states) {
   }
 }
 console.log(`[check] light states: ${states.states.length} samples over ${groups.size} groups of ${region.signals.length} signals, ${bad} differ`);
+// #2756: each lit lane's bar before the stop line lies on the lane the cars drive there (the car graph's, where it stops)
+let bars = 0, off = 0;
+for (const l of (region.laneGraph ?? region.carGraph)?.lanes ?? []) {
+  const a = l.stop ? region.approaches[l.stop.approach] : undefined;
+  if (!l.stop || !a || l.kind !== "road" || a.lanes[l.stop.lane]?.kind !== "car") continue;
+  let i = 2, left = l.stop.at;
+  const p = l.points;
+  const d = (k: number) => Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+  while (i + 2 < p.length && left > d(i)) { left -= d(i); i += 2; }
+  const f = d(i) > 0 ? left / d(i) : 0;
+  const x = p[i - 2] + (p[i] - p[i - 2]) * f, y = p[i - 1] + (p[i + 1] - p[i - 1]) * f;
+  // across the arm only: the graph's stop may lie a little along the lane from the approach's
+  const { from } = approachBars(a)[l.stop.lane];
+  const e = Math.abs((x - from[0]) * -Math.sin(a.heading) + (y - from[1]) * Math.cos(a.heading));
+  bars++;
+  if (e > 1) { if (off++ < 20) console.log(`  approach ${l.stop.approach} lane ${l.stop.lane}: its bar is ${e.toFixed(2)} m beside the lane`); bad++; }
+}
+console.log(`[check] light bars: ${bars} car lanes, ${off} bars off their lane`);
+if (bars === 0 && (region.laneGraph ?? region.carGraph) && region.signals.length > 0) { console.log("  no lane to hold a bar against"); bad++; }
 const sha = createHash("sha256").update(bytes).digest("hex");
 console.log(`[check] ${join(dir, "region.json")}: ${bytes.length} bytes, sha256 ${sha}`);
 if (other) {
