@@ -50,7 +50,7 @@ public partial class JetBridgeProbe : ChatProbe
     {
         _role = Role ?? "SOLO";
         ProcessPhysicsPriority = 20;
-        if (Solo ? !await Until(() => { AirTrafficCheck.OnFoot(Me, _wait, ref _pressed); return Me is { Placed: true } me && me.IsOnFloor(); }, 200) : !await Joined(150))
+        if (Solo ? !await Until(() => { AirTrafficCheck.OnFoot(Me, _wait, ref _pressed); return Me is { Placed: true } me && me.IsOnFloor(); }, 200) : !await Joined(600))   // (three games loading on a busy machine)
         {
             if (Solo) Expect(false, "a player on the ground");
             await Finish(0);
@@ -229,7 +229,9 @@ public partial class JetBridgeProbe : ChatProbe
             GD.Print(F($"{Log} called back at {AirTraffic.At(back):HH:mm:ss}, {(b.Leaves() is { } t ? (t - AirTraffic.At(back)).TotalSeconds : 0):F0} s before it leaves"));
             int lost = 0, falling = 0, steps = 0;
             float most = 0;
-            var was = Me.GlobalPosition;
+            // in the part it stands in, not over the ground: a machine that stops for seconds finds the bridge metres further on
+            Vector3 InPart() => (doorway ? BridgeParts.Cab(b.Plan, b.Pose) : BridgeParts.TunnelEnd(b.Plan, b.Pose)).AffineInverse() * _building.ToLocal(Me!.GlobalPosition);
+            var was = InPart();
             bool pictured = false;
             while (AirTraffic.Clock < back + b.Seconds + 1)
             {
@@ -238,11 +240,12 @@ public partial class JetBridgeProbe : ChatProbe
                 var q = _building.ToLocal(Me.GlobalPosition);
                 if (BridgeParts.Where(b.Plan, b.Pose, q) == BridgePart.None && lost++ < 4) GD.Print(F($"{Log} out of the bridge at {q} after {AirTraffic.Clock - back:F1} s"));
                 if (!Me.IsOnFloor()) falling++;
-                most = Math.Max(most, Me.GlobalPosition.DistanceTo(was));
-                was = Me.GlobalPosition;
+                var stands = InPart();
+                most = Math.Max(most, stands.DistanceTo(was));
+                was = stands;
                 if (!pictured && AirTraffic.Clock > back + b.Seconds * 0.6) { pictured = true; if (doorway) await Picture("7_leaving", () => Side(b, 22, 7), () => Middle(b), 0); }
             }
-            Expect(lost == 0 && falling < steps / 20 && most < 0.25f, F($"A was carried by the bridge in its {(doorway ? "doorway" : "tunnel")}: {steps} steps, {lost} out of it, {falling} off the floor, at most {most * 100:F1} cm in one"));
+            Expect(lost == 0 && falling < steps / 20 && most < 0.25f, F($"A was carried by the bridge in its {(doorway ? "doorway" : "tunnel")}: {steps} steps, {lost} out of it, {falling} off the floor, at most {most * 100:F1} cm against it in one"));
             Say("carried");
         }
     }
