@@ -13,6 +13,8 @@ public static partial class StoryPrologue
     private static readonly AreaTarget Track = new("Betten Talstation, the train", 2649116.4, 1135741.0, 1);
     private const float TrackHeading = 247.3f;
     /// <summary>The glacier in the photo's middle, and Konkordiaplatz, where it is made.</summary>
+    /// <summary>From the edge (<see cref="View"/>): the bend of the ice, on both sides of the two who look at it.</summary>
+    private static readonly Pt ViewDown = Pt.Set(300, -480, -2990);
     private static readonly Spot Aletsch = new(2648549, 1143455, 60), Konkordia = new(2647500, 1150300, 150);
 
     public static readonly StoryCutscene[] Cutscenes =
@@ -77,19 +79,20 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 8, FadeIn = 0.4,
-                Keys = [new Key(0, Pt.Set(1.9f, 1.9f, 4.2f), Aletsch, 40), new Key(8, Pt.Set(1.9f, 1.8f, 3.4f), Aletsch, 40)],
+                Keys = [new Key(0, Pt.Set(0.8f, 2.4f, 5), ViewDown, 30), new Key(8, Pt.Set(0.8f, 2.4f, 4.5f), ViewDown, 30)],
                 Lines = [new CutLine("sepp", "There. That's the Aletsch.") { At = 4 }],
             },
             new CutShot
             {
                 Seconds = 9,
-                Keys = [new Key(0, Pt.Set(1, 5, 9), Aletsch, 28), new Key(9, Pt.Set(1, 10, 14), Aletsch, 28)],
+                Keys = [new Key(0, Pt.Set(0.8f, 3.5f, 8), ViewDown, 24), new Key(9, Pt.Set(0.8f, 8, 13), ViewDown, 24)],
                 Lines = [new CutLine("sepp", "You don't have to say anything.") { At = 5 }],
             },
             new CutShot
             {
                 Seconds = 6, FadeIn = 0.6, FadeOut = 0.8, Card = "Further down",
-                Keys = [new Key(0, Pt.Set(74, 9, -276), Pt.Set(71, 0, -296), 32), new Key(6, Pt.Set(74, 11, -276), Pt.Set(71, 0, -306), 32)],
+                // 130 m under the edge: over the ground there, not over the stage's
+                Keys = [new Key(0, new Spot(2648941, 1140542, 3), new Spot(2648932, 1140553, 0.8f), 34), new Key(6, new Spot(2648941, 1140542, 3.6f), new Spot(2648929, 1140559, 0.8f), 34)],
                 Acts =
                 [
                     CutAct.Put(0, "sepp", 71, -295, 0), CutAct.Put(0, Me, 72.2f, -292, 0), CutAct.Put(0, "friend1", 70, -290, 0),
@@ -107,15 +110,15 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 5, FadeIn = 0.5,
-                Keys = [new Key(0, Pt.Set(1.4f, 0.5f, 6), Pt.Set(0, 0.1f, 0), 30), new Key(5, Pt.Set(0.5f, 0.35f, 1.5f), Pt.Set(0, 0.06f, 0), 30)],
+                Keys = [new Key(0, Pt.Set(0.4f, 2.2f, 3.6f), Pt.Set(0, 0.05f, 0), 40), new Key(5, Pt.Set(0.3f, 1.15f, 1.6f), Pt.Set(0, 0.05f, 0), 40)],
             },
             new CutShot
             {
                 Seconds = 5.5,
-                Keys = [new Key(0, Pt.Set(2.6f, 1.2f, -2.4f), Pt.Set(-0.6f, 0.9f, 1.4f), 32)],
+                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.15f, 1.35f, 1.5f), 46)],
                 Shake = 0.2f,
                 Lines = [new CutLine("sepp", "Leave it. It'll be somebody's lunch. They throw everything in.") { At = 0.4 }],
-                Acts = [CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],
+                Acts = [CutAct.Put(0, "sepp", -0.7f, 4.4f, 180), CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],
             },
             new CutShot
             {
@@ -194,7 +197,7 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 6, FadeIn = 0.4,
-                Keys = [new Key(0, Pt.Set(0.9f, 1.95f, 3.4f), Pt.On("ruppen-heli", 0, 0, 0), 35)],
+                Keys = [new Key(0, Pt.Set(0.9f, 3.1f, 3.2f), Pt.On("ruppen-heli", 0, 0, 0), 35)],   // the ground rises 1.8 m behind them
                 Smooth = 0.3f,
             },
             new CutShot

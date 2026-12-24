@@ -192,6 +192,7 @@ public partial class StoryActors : Node3D
             // waiting for its ground, or the same key at a new place (a home place by the hour); a follower eases instead
             if (_taken.Contains(e.Actor.Cast)) continue;
             if (!e.Grounded || (e.Moves != e.Actor.Moves && !Follows(e))) Place(e, origin);
+            else if (e.Moves == e.Actor.Moves) Settle(e, origin);
         }
     }
 
@@ -239,6 +240,19 @@ public partial class StoryActors : Node3D
         e.Holder.Position = p;
         e.Yaw = TrueNorth.WorldYaw(origin.Frame, p + GlobalPosition, -Mathf.DegToRad(a.Heading));
         e.Holder.Rotation = new Vector3(0, e.Yaw, 0);
+    }
+
+    /// <summary>
+    /// The ground under somebody at rest sharpens as finer tiles arrive: up to metres on a steep slope, and they stood in the air
+    /// or in the rock. Their height follows it.
+    /// </summary>
+    private void Settle(Entry e, WorldOrigin origin)
+    {
+        if (GameClock.Now - e.MovedAt < EaseSeconds) return;
+        var p = Spot(e.Actor, origin, out bool grounded);
+        if (!grounded || Mathf.Abs(p.Y - e.To.Y) < 0.02f) return;
+        e.From.Y = e.To.Y = p.Y;
+        if (e.Idle != CastIdle.Circle) e.Holder.Position = e.Holder.Position with { Y = p.Y };   // a circling one flies round To
     }
 
     private void Animate(double now, float delta)
