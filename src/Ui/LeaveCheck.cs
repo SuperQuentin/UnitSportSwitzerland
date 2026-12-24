@@ -8,6 +8,7 @@ namespace UnitSport.Ui;
 /// leaves it to the title, twice (and twice more online when a server is named), and after each
 /// leave checks that the world is really gone — no World node, every world singleton released,
 /// the node count back near what the title screen alone had (<c>docs/notes/ui/teardown.md</c>).
+/// <c>host &lt;port&gt; only</c>: the hosted world alone, without the offline ones first.
 /// <c>host &lt;port&gt; close</c>: hosts, joins and closes the window instead; <c>tools/hostsavecheck.sh</c> judges what is left.
 /// </summary>
 public partial class LeaveCheck : Node
@@ -24,7 +25,7 @@ public partial class LeaveCheck : Node
     {
         _shell = shell;
         Name = "LeaveCheck";
-        if (!Closes)
+        if (!Closes && !CmdArgs.Has("only"))
         {
             _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
             _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
@@ -59,6 +60,7 @@ public partial class LeaveCheck : Node
     private const double MaxStallMs = 1000;
     private ulong _leaveStartUs, _lastFrameUs;
     private double _maxGapMs;
+    private readonly List<string> _stalls = new();
 
     public static bool Requested() => CmdArgs.Has("--leavecheck");
 
@@ -120,7 +122,12 @@ public partial class LeaveCheck : Node
             double total = (Time.GetTicksUsec() - _leaveStartUs) / 1000.0;
             _leaveStartUs = 0;
             GD.Print($"[leavecheck] leave {_index}: title after {total:0} ms, longest frame {_maxGapMs:0} ms");
-            if (_maxGapMs > MaxStallMs) { Fail($"leave {_index} froze the main thread for {_maxGapMs:0} ms (over {MaxStallMs:0})"); return; }
+            if (_maxGapMs > MaxStallMs)
+            {
+                // told at the end: a slow leave must not hide what it left behind
+                _stalls.Add($"leave {_index} froze the main thread for {_maxGapMs:0} ms (over {MaxStallMs:0})");
+                GD.Print($"[leavecheck] SLOW {_stalls[^1]}");
+            }
         }
         if (_wait < 2) return;
         Check();
@@ -130,6 +137,7 @@ public partial class LeaveCheck : Node
         _wait = 0;
         if (_index == _sessions.Count && !_failed)
         {
+            if (_stalls.Count > 0) { Fail(string.Join(", ", _stalls)); return; }
             GD.Print("[leavecheck] RESULT: ok");
             GetTree().Quit(0);
         }
