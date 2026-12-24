@@ -25,7 +25,7 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 
 ## Who tells it (`AirportTraffic.Bridges`, `AirTraffic.Bridges`)
 
-- The deciding peer's controller orders it (`BridgeOrder(At, Out)`, in the aircraft's card: protocol 119): out 25 s after on blocks,
+- The deciding peer's controller orders it (`BridgeOrder(At, Out)`, in the aircraft's card: protocol 120): out 25 s after on blocks,
   back 150 s before it leaves, held up to 3 minutes while somebody stands in the doorway. Nothing moves before it is away, and the
   front door is only open while it is docked (`TrafficLook.FrontDoor`). No stairs come to door 0 of an aircraft with a bridge.
 - **The door's place comes from this peer's own aircraft** (`AirTraffic.DoorOf`), as drawn on its own ground; its numbers from
