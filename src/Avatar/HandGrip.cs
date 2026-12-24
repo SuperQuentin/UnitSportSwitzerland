@@ -18,6 +18,10 @@ public enum GripId : byte
     Case,
     /// <summary>The two uprights of an airport's luggage trolley (#2609), both fists.</summary>
     Cart,
+    /// <summary>A guitar's neck (#2560), the fretting hand's fist (the figure's left, the rig's right).</summary>
+    Guitar,
+    /// <summary>A drumstick (#2560), both fists.</summary>
+    Stick,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -67,10 +71,23 @@ public readonly struct HandGrip
     public static readonly HandGrip Microphone = new(GripKind.WrapThumbAlong, 0.0146f, 65f, -0.030f);
 
     /// <summary>
+    /// A guitar neck's grip (#2560): the fretting hand round the neck, the fingers curling over the fretboard, the thumb along the back of the
+    /// neck towards the headstock (the open side of the fingers' ring). The neck is authored as a tube of this radius where the fingers sit
+    /// (<c>JazzInstruments</c>), so the fist and the neck cannot drift apart; <see cref="AtHandle"/> is 0, the mesh's origin at the fingers' middle.
+    /// </summary>
+    public static readonly HandGrip Guitar = new(GripKind.WrapThumbAlong, 0.019f, 70f, 0f);
+
+    /// <summary>
     /// A coaster's lap bar (#2585): an upright handle for each fist, palms facing each other, the thumb over the fingers as on a
     /// handlebar's bar end. The handles are built where the hands of a seated rider are (<c>HumanMeshBuilder.LapBarHandles</c>).
     /// </summary>
     public static readonly HandGrip LapBar = new(GripKind.Wrap, 0.016f, 20f, 0f);
+
+    /// <summary>
+    /// A drumstick's grip (#2560): the fist round the stick a hand's width from its butt, the thumb closing over the fingers as on a hammer.
+    /// The stick is authored as a tube of this radius (<c>JazzInstruments</c>), its origin at the fingers' middle, +Y towards the tip.
+    /// </summary>
+    public static readonly HandGrip Stick = new(GripKind.Wrap, 0.0075f, 50f, 0f);
 
     /// <summary>
     /// A rolling case's handle: its bar lies fore and aft in the hanging hand, square to the forearm (four wheels under it, pushed along upright). The bar's
@@ -83,10 +100,26 @@ public readonly struct HandGrip
     public static readonly HandGrip Cart = new(GripKind.Wrap, 0.013f, -18f, 0f);
 
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
-    public static HandGrip Of(GripId id) => id switch { GripId.Microphone => Microphone, GripId.Case => Case, GripId.Cart => Cart, GripId.LapBar => LapBar, _ => Sword };
+    public static HandGrip Of(GripId id) => id switch
+    {
+        GripId.Microphone => Microphone,
+        GripId.LapBar => LapBar,
+        GripId.Case => Case,
+        GripId.Cart => Cart,
+        GripId.Guitar => Guitar,
+        GripId.Stick => Stick,
+        _ => Sword,
+    };
 
-    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley and the lap bar on both, the microphone and the case on the item hand alone (the rig's left, <paramref name="left"/>).</summary>
-    public static bool Closes(GripId id, bool left) => id is GripId.Sword or GripId.Cart or GripId.LapBar || id is GripId.Microphone or GripId.Case && left;
+    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley, the lap bar and the drumstick on both, the microphone
+    /// and the case on the item hand alone (the rig's left, <paramref name="left"/>), the guitar on the fretting hand alone (the figure's left, the rig's right).</summary>
+    public static bool Closes(GripId id, bool left) => id switch
+    {
+        GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick => true,
+        GripId.Microphone or GripId.Case => left,
+        GripId.Guitar => !left,
+        _ => false,
+    };
 
     public readonly GripKind Kind;
     /// <summary>The handle's radius where the fingers sit, metres (the item mesh's grip tube).</summary>
