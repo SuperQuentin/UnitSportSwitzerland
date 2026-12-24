@@ -8,6 +8,7 @@ namespace UnitSport.Ui;
 /// leaves it to the title, twice (and twice more online when a server is named), and after each
 /// leave checks that the world is really gone — no World node, every world singleton released,
 /// the node count back near what the title screen alone had (<c>docs/notes/ui/teardown.md</c>).
+/// <c>host &lt;port&gt; close</c>: hosts, joins and closes the window instead; <c>tools/hostsavecheck.sh</c> judges what is left.
 /// </summary>
 public partial class LeaveCheck : Node
 {
@@ -23,14 +24,32 @@ public partial class LeaveCheck : Node
     {
         _shell = shell;
         Name = "LeaveCheck";
-        _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
-        _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+        if (!Closes)
+        {
+            _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+            _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+        }
         if (CmdArgs.Value("connect") is { } endpoint)
             for (int i = 0; i < 2; i++)
                 _sessions.Add(new WorldLaunch { Mode = GameMode.Multiplayer, Endpoint = endpoint, PlayerName = $"Leaver{i}" });
         // "host <port>": host from the menu, join it, leave, and check the server process went too
         if (CmdArgs.Int("host") is int port)
             _sessions.Add(new WorldLaunch { Mode = GameMode.Multiplayer, Hosted = true, Endpoint = $"127.0.0.1:{port}", ServerName = "LeaveCheck host" });
+    }
+
+    private static readonly bool Closes = CmdArgs.Has("close");
+
+    /// <summary>
+    /// What the window's X does: the notification to every node, then the tree quits. The file says when, for the script that
+    /// compares the server's last save with it: nothing here outlives the game to look.
+    /// </summary>
+    private void CloseWindow()
+    {
+        System.IO.File.WriteAllText(ProjectSettings.GlobalizePath("user://leavecheck_closed"), "");
+        GD.Print($"[leavecheck] closing the window while hosting, server pid {_hostedPid}");
+        _index = _sessions.Count;
+        GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest);
+        GetTree().Quit(0);
     }
 
     private int _hostedPid = -1;
@@ -80,6 +99,7 @@ public partial class LeaveCheck : Node
                     // the player who hosts runs the server (#411)
                     if (!Permissions.IsAdmin) { Fail("the host is not an admin of its own server"); return; }
                     GD.Print("[leavecheck] ok   the host is an admin");
+                    if (Closes) { CloseWindow(); return; }
                 }
                 GD.Print($"[leavecheck] in world {_index} ({_sessions[_index].Mode}), {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes");
                 _leaveStartUs = _lastFrameUs = Time.GetTicksUsec();

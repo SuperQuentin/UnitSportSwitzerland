@@ -31,7 +31,7 @@
     null (`ChunkStreamer.FetchAsync` checks `IsInsideTree()`).
   - static caches keyed by the old world's tiles (`DoorIndex`, `Audio.Surfaces`) and delegates that
     captured its nodes (`GarageUi.GarageNear`, `OccasionTowns.UseGenerated`).
-- **Check**: `<godot> --headless --path . -- --leavecheck [connect <host:port>] [host <port>] --chunks <dir>`
+- **Check**: `<godot> --headless --path . -- --leavecheck [connect <host:port>] [host <port> [close]] --chunks <dir>`
   enters and leaves twice offline (twice more online, once hosted from the menu) and after each
   leave asserts: no `Main/World`, every world singleton null, the node count back to the title's
   (exactly 255 nodes so far), and a hosted server process gone **after its last save** (#2679). It also fails a leave whose longest
