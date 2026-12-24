@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ci7oxh8ktxp83"
-path="res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.ctex"
+path.bptc="res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.bptc.ctex"
+path.astc="res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/rockfar_ah.webp"
-dest_files=["res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.ctex"]
+dest_files=["res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.bptc.ctex", "res://.godot/imported/rockfar_ah.webp-4f0ee80104cd9b3823aac7bbed0f05a0.astc.ctex"]
 
 [params]
 

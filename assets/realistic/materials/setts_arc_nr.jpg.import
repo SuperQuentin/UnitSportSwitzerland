@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0wh8p7w7vw5"
-path="res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.ctex"
+path.bptc="res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.bptc.ctex"
+path.astc="res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/setts_arc_nr.jpg"
-dest_files=["res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.ctex"]
+dest_files=["res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.bptc.ctex", "res://.godot/imported/setts_arc_nr.jpg-3ac1939282ab0a498a448b392392f103.astc.ctex"]
 
 [params]
 

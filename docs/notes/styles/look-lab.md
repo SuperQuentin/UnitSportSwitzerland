@@ -17,3 +17,5 @@ A launch of the real world costs minutes and a turn in the machine's queue; a li
 - **`tools/realistic/ask.py <dir> "line"...`** queues lines and waits for the pictures; `--views tools/realistic/views.txt --tag x
   --sheet out.jpg` shoots every view beside its photo.
 - **`tools/realistic/import.sh`**: new textures or models imported in the small-job slot, minutes instead of hours.
+- **New material sets:** a row in `tools/realistic/materials.txt`, `fetch_materials.py <raw dir> assets/realistic/materials --only <name>`,
+  `import.sh`, then `import_settings.py` (BC7, mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.

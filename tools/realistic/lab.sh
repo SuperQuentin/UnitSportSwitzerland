@@ -34,6 +34,8 @@ guard_lock "${WAIT:-28800}" $((MINUTES * 60 + 300)) || { echo "[lab] no slot"; e
 idle_pid=
 trap '[ -n "$idle_pid" ] && kill "$idle_pid" 2>/dev/null; rm -f "$dir/OPEN"; guard_unlock' EXIT
 [ -d .godot/imported ] || { echo "[lab] import first: tools/realistic/import.sh"; exit 2; }
+dll=.godot/mono/temp/bin/Debug/UnitSportSwitzerland.dll
+[ "$dll" -nt src/Styles/LookLab.cs ] || { echo "[lab] build first: tools/build.sh"; exit 2; }
 date > "$dir/OPEN"
 # ends the queue itself: no new line for IDLE minutes, or two minutes short of the hold
 ( start=$(date +%s)

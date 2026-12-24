@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://diju44q0qlsi6"
-path="res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.ctex"
+path.bptc="res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.bptc.ctex"
+path.astc="res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/realistic/materials/setts_ah.webp"
-dest_files=["res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.ctex"]
+dest_files=["res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.bptc.ctex", "res://.godot/imported/setts_ah.webp-2d995ed8a83bbaa75530db7ad54befe1.astc.ctex"]
 
 [params]
 
