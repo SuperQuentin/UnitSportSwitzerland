@@ -19,7 +19,7 @@ public static class RealGround
         "limestone", "gneiss", "rockface", "rockfar", "moss", "asphalt", "slabs",
     ];
 
-    private static readonly StringName ColourHeight = "ground_ah", NormalRough = "ground_nr";
+    private static readonly StringName ColourHeight = "ground_ah", NormalRough = "ground_nr", RockMap = "rock_map";
     private static Texture2DArray? _ah, _nr;
     private static bool _tried, _halved;
 
@@ -39,6 +39,7 @@ public static class RealGround
         if (_ah == null || _nr == null) return;
         m.SetShaderParameter(ColourHeight, _ah);
         m.SetShaderParameter(NormalRough, _nr);
+        m.SetShaderParameter(RockMap, RockRegions.Map());
     }
 
     /// <summary>One array of every layer's picture, compressed as imported; at half size its first mipmap is left out.</summary>

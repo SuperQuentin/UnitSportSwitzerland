@@ -526,6 +526,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        RockRegions.Follow(origin);
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);

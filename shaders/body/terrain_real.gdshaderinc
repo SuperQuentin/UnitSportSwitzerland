@@ -13,7 +13,10 @@ uniform float ground_relief = 1.0;       // over every material's normal strengt
 uniform float ground_gain = 1.0;         // the ground's albedo
 uniform vec3 rock_limestone : source_color = vec3(0.56, 0.54, 0.50);
 uniform vec3 rock_gneiss : source_color = vec3(0.45, 0.42, 0.375);
-uniform float rock_region = 0.7;         // 0 limestone, 1 gneiss
+uniform float rock_region = 0.7;         // 0 limestone, 1 gneiss: where rock_map does not reach
+uniform sampler2D rock_map : filter_linear, repeat_disable, hint_default_black; // Styles/RockRegions: x the kind, y 1 where it is known
+global uniform vec3 real_rock_x;         // world x, z, 1 to the map's u
+global uniform vec3 real_rock_y;         // and its v
 
 // the arrays' layers: the order of Styles/RealGround.Layers
 const int G_MEADOW = 0;
@@ -101,7 +104,20 @@ void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out v
     float own = clamp(G_OWN[layer] * ground_own_colour, 0.0, 1.0) * mix(0.45, 1.0, near);
     // the cover's hue takes the picture's light and dark only: its colours over another hue came out violet
     float grain = rg_lum(ah.rgb) / rg_lum(mean);
-    if (layer == G_SNOW) grain = mix(1.0, grain, 0.35);
+    if (layer == G_SNOW) {
+        // clean snow: the picture's grit and thaw holes stay out of it
+        grain = clamp(mix(1.0, grain, 0.35), 0.93, 1.05);
+        own = 0.0;
+        patches = clamp(patches, 0.96, 1.03);
+    } else if (layer == G_ICE) {
+        // from afar the crevasses and the grit carry the ice, not the picture, whose repeats showed
+        grain = mix(1.0, grain, mix(0.25, 1.0, near));
+        own *= near;
+        patches = 1.0;
+    } else if (laid) {
+        // joints a few pixels wide rippled across a square seen flat on
+        grain = mix(1.0, grain, 1.0 - smoothstep(12.0, 70.0, max(length(px), length(py)) * 1000.0));
+    }
     ah.rgb = mix(cover * grain, ah.rgb * G_GAIN[layer], own) * patches;
     nr.xy = (nr.xy * 2.0 - 1.0) * G_BUMP[layer] * ground_relief;
 }
@@ -214,10 +230,13 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
 
     // glacier ice: crevasses across the flow, so along the contours, blue in their depth, grit between them
     if (ice > 0.01) {
-        float bend = (rg_noise(p, 60.0, 6.0) - 0.5) * 9.0 + (rg_noise(p, 12.0, 7.0) - 0.5) * 2.0;
+        float bend = (rg_noise(p, 60.0, 6.0) - 0.5) * 16.0 + (rg_noise(p, 12.0, 7.0) - 0.5) * 4.0;
         float crack = 1.0 - smoothstep(0.03, 0.16, abs(fract((pos.y + bend) / mix(2.5, 7.0, smoothstep(0.98, 0.85, n.y))) - 0.5));
-        crack *= smoothstep(0.985, 0.93, n.y) * smoothstep(0.35, 0.6, n2) * (1.0 - smoothstep(1.0, 6.0, pixel));
-        vec3 body = mix(vec3(0.62, 0.70, 0.74), vec3(0.42, 0.42, 0.40), smoothstep(0.5, 0.85, n1 * 0.5 + n3 * 0.5));
+        // broken along their length: a crevasse is tens of metres long, not a line round the mountain
+        crack *= smoothstep(0.985, 0.93, n.y) * smoothstep(0.42, 0.62, rg_noise(p, 24.0, 12.0) * 0.6 + n2 * 0.4) * (1.0 - smoothstep(0.7, 3.5, pixel));
+        // grit melted out of the ice, in long smears and by the hundreds of metres
+        float grit = smoothstep(0.42, 0.66, n3 * 0.45 + rg_noise(p, 60.0, 13.0) * 0.3 + n1 * 0.25);
+        vec3 body = mix(vec3(0.47, 0.52, 0.56), vec3(0.20, 0.19, 0.17), grit * 0.8);
         body = mix(body, vec3(0.10, 0.27, 0.36), crack * 0.85);
         g = mix(g, body * clamp(rg_lum(g) / max(rg_lum(cover), 0.05), 0.5, 1.5) , ice * 0.85);
         rough = mix(rough, 0.45, ice * 0.6);
@@ -234,7 +253,9 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         vec3 q = vec3(dot(n.xz, ax), n.y, dot(n.xz, vec2(-ax.y, ax.x)));
         vec3 bw = pow(abs(q), vec3(6.0));
         bw /= bw.x + bw.y + bw.z;
-        float region = clamp(rock_region + (n3 - 0.5) * 0.25, 0.0, 1.0);
+        vec3 at = vec3(pos.x, pos.z, 1.0);
+        vec2 known = textureLod(rock_map, vec2(dot(real_rock_x, at), dot(real_rock_y, at)), 0.0).rg;
+        float region = clamp(mix(rock_region, known.x, known.y) + (n3 - 0.5) * 0.25, 0.0, 1.0);
         int face = region > 0.5 ? G_GNEISS : G_LIMESTONE;
         float fine = 1.0 - smoothstep(0.6, 2.6, pixel);
         vec3 grain = vec3(0.0); vec3 bump = vec3(0.0); float height = 0.0;
