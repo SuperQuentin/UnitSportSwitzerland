@@ -5,7 +5,7 @@
 
 A launch of the real world costs minutes and a turn in the machine's queue; a line in an open game costs a second. Debug builds only.
 
-- **`/style reload [checkout]`** (`Styles/LookLab`): every world material's shader is read again from disk, its includes written
+- **`/style reload [checkout] [names]`** (`Styles/LookLab`; `terrain,grass`: only the shaders whose file name holds one): every world material's shader is read again from disk, its includes written
   into it, from this checkout or another worktree's. One lab can show several branches' shaders in turn. A shader that does
   not compile draws nothing: its error is in `lab.log`.
 - **`/look <group>.<name> <value>`** sets a number over what `StyleKit` gives, each frame: `env.` (`Environment` properties),

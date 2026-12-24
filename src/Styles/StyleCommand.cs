@@ -35,7 +35,7 @@ public static class StyleCommand
                 + string.Join(", ", StyleKit.Names.Select(n => n.Name).Distinct().Take(4)) + ".";
 #if DEBUG
         if (parts[1].Equals("reload", System.StringComparison.OrdinalIgnoreCase))
-            return StyleKit.ReloadShaders(parts.Length > 2 ? parts[2] : null);
+            return StyleKit.ReloadShaders(parts.Length > 2 ? parts[2] : null, parts.Length > 3 ? parts[3] : null);
 #endif
         if (parts.Length != 2) return Usage;
 

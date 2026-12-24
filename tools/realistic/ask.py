@@ -2,7 +2,8 @@
 
   python tools/realistic/ask.py <dir> [--ref photo.jpg] [--sheet out.jpg] [--timeout 300] "line" "line" ...
   python tools/realistic/ask.py <dir> --views views.txt --tag before [--only a,b]   every view of the table
-  --from <checkout> first resets the look and reloads that worktree's shaders (always, when lanes share a lab)
+  --from <checkout> first resets the look and reloads that worktree's shaders (always, when lanes share a lab);
+  --shaders terrain,grass takes only those, the rest stays as built
 
 A picture's line is a --shot-queue line; {tag} in it is replaced. Prints each picture as it lands."""
 import argparse, re, time
@@ -71,6 +72,7 @@ def main():
     a.add_argument("dir"); a.add_argument("lines", nargs="*")
     a.add_argument("--views"); a.add_argument("--tag", default="look"); a.add_argument("--only", default="")
     a.add_argument("--from", dest="checkout", help="first reset the look and reload the shaders of this checkout")
+    a.add_argument("--shaders", default="", help="with --from: only the shaders whose file name holds one of these (terrain,grass)")
     a.add_argument("--ref"); a.add_argument("--sheet"); a.add_argument("--timeout", type=float, default=300)
     a.add_argument("--now", action="store_true", help="queue and return")
     a = a.parse_args()
@@ -80,7 +82,7 @@ def main():
         more, refs = views(a.views, a.tag, set(filter(None, a.only.split(","))), d.as_posix())
         lines += more
     if a.checkout:
-        lines = ["/look reset", f"/style reload {Path(a.checkout).as_posix()}"] + lines
+        lines = ["/look reset", f"/style reload {Path(a.checkout).as_posix()} {a.shaders}".strip()] + lines
     wanted = [p for p in map(picture, lines) if p]
     for p in wanted:
         p.parent.mkdir(parents=True, exist_ok=True)

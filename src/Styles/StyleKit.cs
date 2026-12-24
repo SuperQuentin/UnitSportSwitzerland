@@ -501,12 +501,12 @@ public static partial class StyleKit
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
-    internal static string ReloadShaders(string? root)
+    internal static string ReloadShaders(string? root, string? only)
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
         if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
-        string said = LookLab.Reload(paths, root);
+        string said = LookLab.Reload(paths, root, only);
         Reconfigure();
         if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
