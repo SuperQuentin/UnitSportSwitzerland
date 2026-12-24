@@ -3,30 +3,46 @@ using UnitSport.Items;
 
 namespace UnitSport.Avatar;
 
-/// <summary>What a street walker carries (#2253): drawn as a rigid part on the figure's node, never in its skin.</summary>
+/// <summary>What a street walker carries (#2253, #2693): part of its look, built into the figure's skin (<c>HumanMeshBuilder.Bags.cs</c>).</summary>
 public enum StreetBag : byte
 {
     None,
-    /// <summary>A daypack on the back.</summary>
-    Backpack,
-    /// <summary>A bag on a strap at the right hip.</summary>
-    Shoulder,
-    /// <summary>A shopping bag at the left hip (its handles in the hand's reach).</summary>
-    Shopping,
+    /// <summary>A rounded pack with a front pocket and a top handle.</summary>
+    Daypack,
+    /// <summary>A pack with its top rolled over and one buckle strap.</summary>
+    RollTop,
+    /// <summary>A tall pack with a lid, a hip belt and a rolled mat.</summary>
+    HikingPack,
+    /// <summary>The boxy Swiss school satchel (children).</summary>
+    SchoolThek,
+    /// <summary>A small bag on the right hip, its strap across to the left shoulder.</summary>
+    Crossbody,
+    /// <summary>A wide flapped bag on the left hip, its strap across to the right shoulder.</summary>
+    Messenger,
+    /// <summary>A tote on the left shoulder, under the arm.</summary>
+    ShoulderTote,
+    /// <summary>A structured bag in the right hand.</summary>
+    Handbag,
+    /// <summary>A paper shopping bag in the right hand, a baguette or a leek in some.</summary>
+    PaperBag,
+    /// <summary>A cotton tote in the right hand.</summary>
+    ClothBag,
+    /// <summary>A small bag at the front of the waist.</summary>
+    BeltBag,
 }
 
 /// <summary>
 /// One street walker's look (#2253): the figure (<see cref="Look"/>, built once and shared as a skin), how tall it stands
 /// (<see cref="Scale"/>, the node's scale: the rig's bones are everyone's), how fast it walks against the mode's cruise
-/// (<see cref="Pace"/>), its bag. A child is a small figure (0.55-0.7) that walks beside a grown-up.
+/// (<see cref="Pace"/>). A child is a small figure (0.55-0.7) that walks beside a grown-up.
 /// </summary>
-public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, StreetBag Bag, Color BagColour, bool Child);
+public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, bool Child);
 
 /// <summary>
 /// The people on the sidewalks (#2253, street life S2, plan <c>docs/plans/street-life.md</c>): a fixed set of looks (adults and
 /// children) drawn from an index, the same on every peer, in the muted colours of a Swiss street with a few bright ones; their
 /// skins built once each (<see cref="Skin"/>) and kept here, so a full shared skin cache never makes a walker rebuild; a far
-/// walker's stride as a few baked frames (<see cref="Frame"/>, a flipbook on a plain mesh: no skinning, no bones); their bags.
+/// walker's stride as a few baked frames (<see cref="Frame"/>, a flipbook on a plain mesh: no skinning, no bones); their bags (part of each look).
 /// Drawn by <c>World/Traffic.WalkerFigures.cs</c>; docs: <c>docs/notes/world/traffic-walkers.md</c>.
 /// </summary>
 public static class StreetPeople
@@ -56,8 +72,6 @@ public static class StreetPeople
     private static readonly Color[] Shoes = { new("1a1a1a"), new("3a2a1e"), new("eeeeea"), new("5a5a5e"), new("7a4a2a") };
 
     private static readonly Color[] Hats = { new("2a2a2e"), new("5a4a3a"), new("1f2a44"), new("8a3a2a"), new("c8c0b0"), new("3a5a3a") };
-
-    private static readonly Color[] Bags = { new("1a1a1c"), new("5a3a26"), new("2a3a5a"), new("8a2a2a"), new("c8b490"), new("3a5a3a"), new("d87a2a") };
 
     /// <summary>Bright children's colours.</summary>
     private static readonly Color[] Kids = { new("e84a3a"), new("f2c21a"), new("3a8ad8"), new("4ab86a"), new("e86aa8"), new("8a5ad8"), new("f28a2a") };
@@ -121,15 +135,23 @@ public static class StreetPeople
             BottomTint = items.Contains(ItemId.Jeans) && Next(3) == 0 ? null : bottom,
             HatTint = Hats[Next(Hats.Length)],
         }).With(a);
-        var bag = Next(10) switch { < 2 => StreetBag.Backpack, < 4 => StreetBag.Shoulder, 4 => StreetBag.Shopping, _ => StreetBag.None };
+        Next(10);   // once the bag's draw: still taken, so nobody's height or pace moved (#2693)
         float scale = (masc ? 1.02f : 0.96f) + (Next(100) - 50) * 0.0012f;
         float pace = (older ? 0.78f : 1f) + (Next(100) - 50) * 0.002f;
-        var p = new StreetPerson(new FigureLook(palette), scale, pace, bag, Bags[Next(Bags.Length)], false);
+        // the bag from a hash of its own, spread over every kind; a hiking pack rare
+        uint b = Hash(index, 0xBA12u);
+        var bag = (b % 100) switch
+        {
+            < 11 => StreetBag.Daypack, < 16 => StreetBag.RollTop, < 18 => StreetBag.HikingPack, < 24 => StreetBag.Crossbody,
+            < 29 => StreetBag.Messenger, < 36 => StreetBag.ShoulderTote, < 43 => StreetBag.Handbag, < 47 => StreetBag.PaperBag,
+            < 51 => StreetBag.ClothBag, < 54 => StreetBag.BeltBag, _ => StreetBag.None,
+        };
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, scale, pace, false);
         AdultCache[index] = p;
         return p;
     }
 
-    /// <summary>Child look <paramref name="index"/> (any int, wrapped to <see cref="Children"/>): bright colours, a school bag now and then.</summary>
+    /// <summary>Child look <paramref name="index"/> (any int, wrapped to <see cref="Children"/>): bright colours, most with a school bag.</summary>
     public static StreetPerson Child(int index)
     {
         index = (int)((uint)index % Children);
@@ -149,11 +171,15 @@ public static class StreetPeople
             TopTint = top,
             BottomTint = Bottoms[Next(Bottoms.Length)],
         }).With(a);
-        var p = new StreetPerson(new FigureLook(palette), 0.55f + Next(16) * 0.01f, 1f, Next(3) == 0 ? StreetBag.Backpack : StreetBag.None,
-            Kids[Next(Kids.Length)], true);
+        uint b = Hash(index, 0xBA12u);
+        var bag = (b % 100) switch { < 55 => StreetBag.SchoolThek, < 75 => StreetBag.Daypack, _ => StreetBag.None };
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, 0.55f + Next(16) * 0.01f, 1f, true);
         ChildCache[index] = p;
         return p;
     }
+
+    /// <summary>The same person without the street's bag, for who borrows a look: a seat, a counter, luggage in the hands.</summary>
+    public static StreetPerson Unbagged(in StreetPerson p) => p with { Look = p.Look with { Bag = default } };
 
     private static readonly StreetPerson?[] AdultCache = new StreetPerson?[Adults], ChildCache = new StreetPerson?[Children];
 
@@ -203,39 +229,39 @@ public static class StreetPeople
 
     // ---- bags ------------------------------------------------------------------------------------------------------------
 
-    private static readonly Dictionary<(StreetBag, Color), ArrayMesh> BagMeshes = new();
-
-    /// <summary>
-    /// A bag in the figure's own space (-Z forward, +X its right, metres of a 1.0-scale figure): a daypack on the back, a bag at
-    /// the right hip, a paper shopping bag at the left hand. Shared per bag and colour: do not change it. Null for none.
-    /// </summary>
-    public static ArrayMesh? Bag(StreetBag bag, Color colour)
+    /// <summary>A bag of <paramref name="kind"/> in the colours that kind comes in, picked by <paramref name="pick"/> (the same on every peer).</summary>
+    public static BagLook BagOf(StreetBag kind, uint pick)
     {
-        if (bag == StreetBag.None) return null;
-        if (BagMeshes.TryGetValue((bag, colour), out var mesh)) return mesh;
-        var s = new MeshScratch();
-        var dark = new Color(colour.R * 0.6f, colour.G * 0.6f, colour.B * 0.6f);
-        switch (bag)
+        string[] colours = kind switch
         {
-            case StreetBag.Backpack:
-                s.RoundedBox(new Vector3(0f, 1.18f, 0.19f), new Vector3(0.28f, 0.38f, 0.14f), colour);
-                s.Box(new Vector3(0f, 1.08f, 0.27f), new Vector3(0.2f, 0.14f, 0.04f), dark);                  // the front pocket
-                foreach (float x in stackalloc[] { -0.09f, 0.09f })
-                    s.Box(new Vector3(x, 1.36f, 0.05f), new Vector3(0.04f, 0.03f, 0.22f), dark);                 // straps over the shoulders
-                break;
-            case StreetBag.Shoulder:
-                s.RoundedBox(new Vector3(0.2f, 0.93f, 0.02f), new Vector3(0.07f, 0.22f, 0.28f), colour);
-                s.Box(new Vector3(0.24f, 0.99f, 0.02f), new Vector3(0.012f, 0.08f, 0.24f), dark);               // the flap
-                break;
-            case StreetBag.Shopping:
-                s.Box(new Vector3(-0.27f, 0.62f, 0f), new Vector3(0.1f, 0.3f, 0.24f), colour);
-                s.Box(new Vector3(-0.27f, 0.79f, 0f), new Vector3(0.012f, 0.05f, 0.1f), dark);                 // the handles
-                break;
-        }
-        return BagMeshes[(bag, colour)] = s.Build();
+            StreetBag.Daypack => ["23252a", "2a3a5a", "5b6340", "6e2230", "1f6a6e", "6a6e74", "c99a2e"],
+            StreetBag.RollTop => ["2c2d30", "5a5f66", "59613c", "25344e", "a4502a"],
+            StreetBag.HikingPack => ["c8322a", "e07818", "2a6ac0", "2f8a4a", "d8b41a"],
+            StreetBag.SchoolThek => ["d8322a", "2a68c8", "e0509a", "2f9a5a", "18a0b0", "7a48b8"],
+            StreetBag.Crossbody => ["1c1c1e", "6a4228", "a8784a", "2a3450", "8a805c"],
+            StreetBag.Messenger => ["5a3c26", "55593a", "565a60", "222224"],
+            StreetBag.ShoulderTote => ["c8b490", "1e1e20", "6e2432", "9a6a40", "263252"],
+            StreetBag.Handbag => ["1a1a1c", "9a5428", "4a2c1c", "701f2c", "d8ccb0"],
+            StreetBag.PaperBag => ["b48a58", "b48a58", "ece8e0"],
+            StreetBag.ClothBag => ["ddd4ba", "ddd4ba", "26262a", "2c3854"],
+            StreetBag.BeltBag => ["1c1c1e", "56603a", "d0661c", "5a3a80"],
+            _ => ["000000"],
+        };
+        var colour = new Color(colours[pick % colours.Length]);
+        uint more = pick / (uint)colours.Length;
+        var accent = kind switch
+        {
+            // two-tone: the satchel's flap and the hiking pack's lid in a colour of their own
+            StreetBag.SchoolThek => new Color(new[] { "f2c21a", "f28a2a", "28306a", "8ad83a" }[more % 4]),
+            StreetBag.HikingPack => new Color(new[] { "2a2c32", "4a4e56" }[more % 2]),
+            StreetBag.ClothBag => new Color(new[] { "d8442a", "2a8a7a", "e0a81a", "3a5ab0" }[more % 4]),
+            StreetBag.RollTop => new Color(colour.R * 0.55f, colour.G * 0.55f, colour.B * 0.55f),
+            _ => colour.Lightened(colour.Luminance < 0.25f ? 0.14f : 0f).Darkened(colour.Luminance < 0.25f ? 0f : 0.28f),
+        };
+        return new BagLook(kind, colour, accent, (byte)(more % (kind == StreetBag.PaperBag ? 3u : 2u)));
     }
 
-    /// <summary>The street people in the model viewer (--models): a row of grown-ups mid-stride with their bags, and the children.</summary>
+    /// <summary>The street people in the model viewer (--models): rows of grown-ups mid-stride with their bags, the children, every bag, three on every build.</summary>
     [Core.Showcase("Traffic")]
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseStreetPeople()
     {
@@ -245,29 +271,24 @@ public static class StreetPeople
             for (int i = 0; i < count; i++)
             {
                 var p = make(i);
-                var n = ModelViewer.Shaded(Frame(p, i), figure: true);
+                var n = ModelViewer.Shaded(Frame(p, i % Frames), figure: true);
                 n.Scale = Vector3.One * p.Scale;
-                if (Bag(p.Bag, p.BagColour) is { } bag) n.AddChild(ModelViewer.Shaded(bag));
                 n.Position = new Vector3((i - (count - 1) * 0.5f) * spacing, 0f, 0f);
                 root.AddChild(n);
             }
             return root;
         }
+        static StreetPerson With(int look, StreetBag bag, uint pick) =>
+            Adult(look) with { Look = Adult(look).Look with { Bag = BagOf(bag, pick) }, Scale = 1f };
         yield return ("Street people", () => Row(Adult, 10, 0.75f));
         yield return ("Street people, more", () => Row(i => Adult(i + 10), 10, 0.75f));
         yield return ("Street children", () => Row(Child, Children, 0.6f));
-        yield return ("Street bags", () =>
+        yield return ("Street bags, worn", () => Row(i => With(i * 3, (StreetBag)(i + 1), (uint)(i * 5 + (i == (int)StreetBag.PaperBag - 1 ? 1 : 0))), (int)StreetBag.BeltBag, 0.8f));
+        yield return ("Street bags, builds", () => Row(i =>
         {
-            var root = new Node3D();
-            int i = 0;
-            foreach (var bag in new[] { StreetBag.Backpack, StreetBag.Shoulder, StreetBag.Shopping })
-            {
-                var n = ModelViewer.Shaded(Bag(bag, Bags[i])!);
-                n.Position = new Vector3((i - 1) * 0.8f, 0f, 0f);
-                root.AddChild(n);
-                i++;
-            }
-            return root;
-        });
+            var p = With(2, i % 3 == 0 ? StreetBag.Daypack : i % 3 == 1 ? StreetBag.Crossbody : StreetBag.Handbag, (uint)i);
+            var a = p.Look.Palette.Appearance with { Build = (BodyBuild)(i / 3) };
+            return p with { Look = p.Look with { Palette = p.Look.Palette.With(a) } };
+        }, Appearance.HumanBuilds * 3, 0.7f));
     }
 }

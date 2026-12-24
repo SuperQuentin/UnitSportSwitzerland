@@ -102,6 +102,14 @@ public partial class SkinnedFigure : MeshInstance3D
         Poses++;
     }
 
+    /// <summary>Where a bone's joint is as last posed, in the figure's own space: for the checks.</summary>
+    internal Vector3 BoneAt(int bone)
+    {
+        var leader = Leader;
+        return Skin is { } skin && leader._posed && bone < leader._bones.Length
+            ? leader._bones[bone] * (Flip * skin.BindInverse[bone].AffineInverse()).Origin : Vector3.Zero;
+    }
+
     // ---- where the head looks (#2501): the neck and head turned on top of whatever pose is set
 
     private Transform3D _headRaw, _neckRaw, _collarRaw;

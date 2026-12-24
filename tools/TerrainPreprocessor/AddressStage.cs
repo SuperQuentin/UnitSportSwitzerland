@@ -10,11 +10,14 @@ namespace UnitSport.Tools.Preprocessor;
 /// falls on a tile this run writes, as <see cref="AddressFormat"/> files keyed by the building's EGID. Generic over the
 /// build's space (<see cref="IFeatureSpace{TTile}"/>): the register is an LV95 source, placed by the space like the
 /// buildings are. Run on built tiles with <c>--addresses --gwr &lt;data.sqlite&gt; --out &lt;chunks&gt;</c>; seconds a
-/// region. Reruns give the same bytes. Entrances without a number or a street (a barn, a garage block) are left out.
+/// region. Reruns give the same bytes. Entrances without a number or a street (a barn, a garage block) are left out. Each
+/// carries its building's year and class (#2724, the <c>building</c> table on EGID).
 /// </summary>
 public static class AddressStage
 {
-    public sealed record Row(uint Egid, string Number, string Street, double E, double N);
+    /// <summary>One entrance, its building's year (<see cref="EntranceYear"/>) and class (GKLAS) from the <c>building</c> table.</summary>
+    public sealed record Row(uint Egid, string Number, string Street, double E, double N,
+        ushort Year = EntranceYear.Unknown, ushort Class = EntranceClass.Unknown);
 
     /// <summary>The LV95 build: the manifest's tiles under <paramref name="chunkDir"/>.</summary>
     public static int Run(string chunkDir, string gwrPath)
@@ -46,7 +49,7 @@ public static class AddressStage
         int files = 0, entrances = 0;
         foreach (var (tile, list) in byTile)
         {
-            var built = Build(idOf(tile), list.Select(l => (l.Row.Egid, l.Row.Number, l.Row.Street, l.X, l.Z)));
+            var built = Build(idOf(tile), list.Select(l => (l.Row.Egid, l.Row.Number, l.Row.Street, l.X, l.Z, l.Row.Year, l.Row.Class)));
             AddressFormat.Write(pathOf(tile), built);
             files++;
             entrances += built.Entrances.Length;
@@ -56,14 +59,19 @@ public static class AddressStage
     }
 
     /// <summary>One tile's file: street names once each (ordinal order), entrances by EGID then number.</summary>
-    public static AddressTile Build(TileId id, IEnumerable<(uint Egid, string Number, string Street, float X, float Z)> entrances)
+    public static AddressTile Build(TileId id, IEnumerable<(uint Egid, string Number, string Street, float X, float Z)> entrances) =>
+        Build(id, entrances.Select(e => (e.Egid, e.Number, e.Street, e.X, e.Z, EntranceYear.Unknown, EntranceClass.Unknown)));
+
+    /// <summary>One tile's file with each entrance's building year and class (#2724).</summary>
+    public static AddressTile Build(TileId id,
+        IEnumerable<(uint Egid, string Number, string Street, float X, float Z, ushort Year, ushort Class)> entrances)
     {
         var list = entrances.ToList();
         var streets = list.Select(e => e.Street).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var index = streets.Select((s, i) => (s, i)).ToDictionary(p => p.s, p => (ushort)p.i, StringComparer.Ordinal);
         var rows = list
             .OrderBy(e => e.Egid).ThenBy(e => e.Number, StringComparer.Ordinal).ThenBy(e => e.Street, StringComparer.Ordinal)
-            .Select(e => new Entrance(e.Egid, index[e.Street], e.Number, e.X, e.Z)).ToArray();
+            .Select(e => new Entrance(e.Egid, index[e.Street], e.Number, e.X, e.Z, e.Year, e.Class)).ToArray();
         return new AddressTile { Id = id, Streets = streets, Entrances = rows };
     }
 
@@ -72,9 +80,10 @@ public static class AddressStage
         using var conn = GeoPackageReader.Open(gwrPath);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select EGID, DEINR, STRNAME, DKODE, DKODN from entrance
-            where DKODE between $e0 and $e1 and DKODN between $n0 and $n1
-              and DEINR is not null and DEINR <> '' and STRNAME is not null and STRNAME <> ''
+            select e.EGID, e.DEINR, e.STRNAME, e.DKODE, e.DKODN, b.GBAUJ, b.GBAUP, b.GKLAS
+            from entrance e left join building b on b.EGID = e.EGID
+            where e.DKODE between $e0 and $e1 and e.DKODN between $n0 and $n1
+              and e.DEINR is not null and e.DEINR <> '' and e.STRNAME is not null and e.STRNAME <> ''
             """;
         cmd.Parameters.AddWithValue("$e0", minE);
         cmd.Parameters.AddWithValue("$e1", maxE);
@@ -87,8 +96,11 @@ public static class AddressStage
         {
             var street = r.GetString(2).Trim();
             if (!names.TryGetValue(street, out var shared)) names[street] = shared = street;
+            int? Int(int i) => r.IsDBNull(i) ? null : Convert.ToInt32(r.GetValue(i), CultureInfo.InvariantCulture);
+            var gklas = Int(7);
             rows.Add(new Row((uint)r.GetInt64(0), Convert.ToString(r.GetValue(1), CultureInfo.InvariantCulture)!.Trim(), shared,
-                r.GetDouble(3), r.GetDouble(4)));
+                r.GetDouble(3), r.GetDouble(4), EntranceYear.Of(Int(5), Int(6)),
+                gklas is > 0 and < 65536 ? (ushort)gklas.Value : EntranceClass.Unknown));
         }
         return rows;
     }
