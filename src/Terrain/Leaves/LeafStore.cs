@@ -215,6 +215,31 @@ public sealed class LeafStore : ILeafSource
         return roads;
     }
 
+    /// <summary>
+    /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them and its buildings, dressed as <see cref="Sections"/> dresses
+    /// them, from one read of its entry (the walkers' settlement classes and footprints come with the roads the traffic
+    /// reads); the decoded leaf's own when it is held. A leaf the server holds sends its buildings as a section of their own.
+    /// </summary>
+    public (RoadTile? Roads, BuildingTile? Buildings) StreetOf(CubeKey key)
+    {
+        if (Cached(key) is { } held) return (held.Roads, held.Buildings);
+        bool remote = !_index.ContainsKey(key);
+        if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes)) return (null, null);
+        var profile = _profiles[key];
+        RoadTile? roads = null;
+        if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s)
+        {
+            roads = LeafRoads.Decode(s);
+            roads.Profile = profile;
+        }
+        if ((remote ? Entry(key, LeafKind.Buildings) : bytes) is not { } more || CubeLeafCodec.ReadSection(more, LeafKind.Buildings) is not { } bs)
+            return (roads, null);
+        var c = new CubeLeafContent { Key = key, Profile = profile, Buildings = LeafBuildings.Decode(bs) };
+        c.Buildings.Profile = profile;
+        Dress?.Invoke(c);
+        return (roads, c.Buildings);
+    }
+
     /// <summary>These leaves decoded and dressed (<see cref="Dress"/>) again on the next read: what they lose to the game's own buildings changed.</summary>
     public void Forget(IEnumerable<CubeKey> keys)
     {
