@@ -98,8 +98,8 @@ public static class TownBlockRule
     /// Reads the tile's solids again (<see cref="Reads"/>, <see cref="ReadsHouses"/>, <see cref="ReadsBarn"/> when
     /// <paramref name="barns"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
     /// The place is the settlement map of the tile as given (<see cref="SettlementMap.For"/>), computed before any change.
-    /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own in
-    /// the leaf build), or null where none are known (an earth stand-in today): then no block of houses is found.
+    /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own
+    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses is found.
     /// </summary>
     public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true)
     {

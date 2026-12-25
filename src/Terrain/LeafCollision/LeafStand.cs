@@ -93,9 +93,11 @@ public sealed class LeafStand
         var roads = leaf.Roads is { Segments.Count: > 0 } r ? LeafStandIn.Roads(r, id) : null;
         var buildings = leaf.Buildings is { Buildings.Count: > 0 } b ? LeafStandIn.Buildings(b, id) : null;
         // town blocks filed as sheds, garages or works read as buildings (#2385), as a tile's are where it loads (#2672): before
-        // the sites, the doors and the facades read the kinds, on every peer alike. A leaf carries no addresses, so its blocks
-        // of houses come read from the leaf build; a record it read is a building, which this pass keeps
-        if (buildings != null) TownBlocks.Apply(buildings);
+        // the sites, the doors and the facades read the kinds, on every peer alike. Its blocks of houses (#2672) by the leaf's
+        // own address section (#2837): part of the leaf, so the server and every client have the same answer at once. A leaf
+        // without one keeps what the leaf build read (never a wait for the LV95 files here: the ground stands on this)
+        var addresses = buildings != null && leaf.Addresses is { } section ? AddressesOnLeaf.OfSection(leaf.Key, section) : null;
+        if (buildings != null) TownBlocks.Apply(buildings, addresses);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
@@ -166,7 +168,7 @@ public sealed class LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
-            Rows = buildings != null && leaf.Addresses is { } addresses ? HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses)) : null,
+            Rows = buildings != null && addresses != null ? HouseRows.For(buildings, addresses) : null,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
