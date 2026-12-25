@@ -26,3 +26,40 @@ Settings › Video › "Realistic graphics" (`Ui/RealisticScreen`, opened from t
 - **Grass in a preset:** 30-100 m and a thickness of 40 % up, or 0 (the ground lane's advice, from the code): nearer, the fine tufts end at a visible
   edge. Realistic− halves the thickness again.
 - **Older files:** `RealSettings.CarryShadows` gives saved Low shadows the 400 m and plainer filter that Low meant before those were options.
+
+## Measured costs (Dec 25 2026)
+
+GPU ms of a frame, RTX 4070, 2560x1440, 3D resolution 100 %, garage region (meadow and blocks) unless said, against High read right before and after.
+Other sessions used the PC: each reading is the lowest fifth of its 4-5 s, since other work only adds time. High itself read 9.3 to 10.6,
+so **a difference under about 0.5 ms is noise**.
+
+| Option | From High's value to | ms |
+|---|---|---|
+| Shadows | Low / Off | -1.9 / -2.6 |
+| Soft shadow edges | Low / Off | -0.4 / -0.4 (noise) |
+| Contact shading | Low / Off | -0.6 / -0.8 |
+| Grass thickness | 40 % / Off | noise / -2.0 |
+| Grass distance | 30 m / 100 m | -0.5 / +3.0 |
+| Reflections (lake) | off | noise |
+| Upscaling | Quality / Performance | -3.2 / -4.5 |
+| Light in the air | off | -1.2 (-0.6 to -2.0) |
+| Clouds | Low / Off | noise |
+| Texture filtering | 4x / 1x | noise |
+| Tree shadows (wood) | Low / Off | noise / -6.4 |
+| Tree distance (wood) | 40 m / 140 m | -0.8 / +0.7 (noise there about 1.5) |
+| Shadow distance | 200 m / 1000 m | noise, also in the wood |
+| Bounced light (1280x720 only) | Low / High | +0.1 / +0.5, and about 1 GB of memory |
+
+Bounced light was not measured at 2560x1440: the PC had no memory left for it. More pixels cost more, hence its "Medium" in the menu.
+"Wood" is the `narrow` region, a view full of trees. Light in the air, clouds, filtering, trees and bounced light were measured on the combined build of the realistic lanes. Not measured: Realistic−, other cards, the real map.
+
+| Preset | Meadow | Street | Wood |
+|---|---|---|---|
+| Low | 3.0 | 3.4 | 3.0 |
+| Medium | 6.5 | not measured | 10.1 |
+| High | 10 | 11 | 16.7 |
+| Ultra | 12.9 | not measured | not measured |
+
+In a wood the shadows of the trees are the dearest thing by far: the first option to turn off there.
+
+Again: `/graphics` and `measure` lines in a `--shot-queue`, each value between two High readings.

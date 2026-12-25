@@ -105,7 +105,7 @@ public partial class RealisticScreen : Screen
     }
 
     /// <summary>The cost first, in a word: what one looks for when the game is slow.</summary>
-    private static string Hint(string cost, string what) => what.Length == 0 ? cost : $"{cost}. {what}";
+    private static string Hint(string cost, string what) => what.Length == 0 ? $"{cost} cost" : $"{cost} cost. {what}";
 
     private void Option(Container rows, string name, string[] items, string hint, Func<int> get, Action<int> set, bool plus)
     {
@@ -164,6 +164,6 @@ public partial class RealisticScreen : Screen
 /// </summary>
 internal static class RealCost
 {
-    public const string Shadows = "?", ShadowRange = "?", SoftShadows = "?", Ambient = "?", Bounce = "?", Clouds = "?", AirLight = "?",
-        Reflections = "?", Grass = "?", GrassReach = "?", TreeReach = "?", TreeShadows = "?", Anisotropy = "?";
+    public const string Shadows = "Heavy", ShadowRange = "Light", SoftShadows = "Light", Ambient = "Medium", Bounce = "Medium", Clouds = "Light", AirLight = "Medium",
+        Reflections = "Light", Grass = "Medium", GrassReach = "Heavy", TreeReach = "Medium", TreeShadows = "Heavy", Anisotropy = "Light";
 }
