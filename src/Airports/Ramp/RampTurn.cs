@@ -90,7 +90,7 @@ public sealed class RampTurn
     /// <summary>The apron as the vehicles find it with the aircraft there.</summary>
     private RampGround _ground = null!, _under = null!;
     private readonly List<RampBox> _slots = [];
-    private RampYard _yard = null!;
+    private List<RampSlot> _yardSlots = [];
     private Vector2 _shift;
     private int _most = 9000;
 
@@ -115,10 +115,12 @@ public sealed class RampTurn
     {
         // the yard is measured from the nose wheel, the aircraft from its main wheels
         var shift = new Vector2(0, Layout.Type.Wheelbase);
-        _yard = yard;
         _shift = shift;
         (_ground, _under) = Grounds(yard.Ground.Moved(shift), Layout);
-        foreach (var s in yard.Slots)
+        _yardSlots = [.. yard.Slots];
+        // the de-icers of a winter's day are the airport's: they come through the door
+        if (Stay.Ice > 0 && yard.Gate is { } door) foreach (var _ in Layout.Ice) _yardSlots.Add(RampSlot.Behind(RampVehicle.Deicer, door));
+        foreach (var s in _yardSlots)
         {
             Cars.Add(new RampCar { Vehicle = s.Vehicle, Slot = s.Pose with { At = s.Pose.At + shift }, Gate = s.Gate is { } g ? new RampGate(g.Wall with { At = g.Wall.At + shift }) : null });
             // whoever is behind a door is in nobody's way
@@ -304,7 +306,7 @@ public sealed class RampTurn
     /// <summary>A vehicle's slot, from the main wheels.</summary>
     private RampSlot SlotOf(RampCar car)
     {
-        var s = _yard.Slots[Cars.IndexOf(car)];
+        var s = _yardSlots[Cars.IndexOf(car)];
         return s with { Pose = car.Slot, Exit = s.Exit with { At = s.Exit.At + _shift }, Entry = s.Entry with { At = s.Entry.At + _shift } };
     }
 
