@@ -229,6 +229,7 @@ public class ClockDisciplineTests
         return type.EndsWith("Probe", StringComparison.Ordinal) || type.EndsWith("Check", StringComparison.Ordinal);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_wall_clock_read_in_gameplay_code_has_a_stated_reason()
     {
@@ -262,6 +263,7 @@ public class ClockDisciplineTests
     /// The allow-list is a list of exceptions, so a stale entry is as bad as a missing one: it
     /// would quietly permit a future wall-clock read in a file that had stopped needing one.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_allow_list_has_no_stale_entries()
     {

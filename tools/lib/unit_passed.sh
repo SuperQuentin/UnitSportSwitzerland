@@ -30,7 +30,17 @@ unit_passed_when() { # suite tree: when it passed on that tree; 1 = it did not, 
 
 unit_passed_note() { # suite tree-before-the-run: kept if the files are still those
   [ -n "$2" ] && [ "$(unit_tree)" = "$2" ] || return 0
+  unit_passed_keep "$1" "$2"
+}
+
+unit_passed_keep() { # suite key
+  [ -n "$2" ] || return 0
   mkdir -p "$(dirname "$UNIT_PASSED_FILE")"
   { [ -f "$UNIT_PASSED_FILE" ] && tail -n "$UNIT_PASSED_KEEP" "$UNIT_PASSED_FILE"
     printf '%s\t%s\t%s\n' "$1" "$2" "$(date '+%F %T')"; } > "$UNIT_PASSED_FILE.$$" && mv "$UNIT_PASSED_FILE.$$" "$UNIT_PASSED_FILE"
+}
+
+unit_program() { # folder: a hash of the built test program, its libraries and its fixtures; nothing without one
+  [ -d "$1" ] || return 0
+  ( cd "$1" && find . -type f ! -name '*.pdb' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-40 )
 }

@@ -31,4 +31,11 @@ is "the files of an earlier pass: skipped" "$(skips unit)" skip
 t=$(unit_tree); echo during > a.txt; unit_passed_note third "$t"
 is "files changed during the run: not kept" "$(git checkout -q a.txt; skips third)" run
 is "outside a repository there is no key" "$(cd / && GIT_DIR=/nowhere unit_tree)" ""
+mkdir -p prog/fixtures; echo dll > prog/a.dll; echo data > prog/fixtures/x.json; p=$(unit_program prog); unit_passed_keep "unit program" "$p"
+echo note > notes.md
+is "the same program after an edit elsewhere" "$(unit_program prog)" "$p"
+is "and its pass is known" "$(unit_passed_when "unit program" "$(unit_program prog)" > /dev/null && echo yes)" yes
+echo data2 > prog/fixtures/x.json
+is "a fixture changes the program" "$([ "$(unit_program prog)" = "$p" ] || echo other)" other
+is "no program, no key" "$(unit_program nowhere)" ""
 [ $bad = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL"; exit 1; }

@@ -15,6 +15,7 @@ public class MouseModeDisciplineTests
     private static readonly Regex RawMode = new(@"\bInput\.MouseMode\b(?!Enum)", RegexOptions.Compiled);
     private static readonly Regex LineComment = new(@"//.*$", RegexOptions.Compiled | RegexOptions.Multiline);
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_pointer_mode_read_and_write_goes_through_MouseCapture()
     {

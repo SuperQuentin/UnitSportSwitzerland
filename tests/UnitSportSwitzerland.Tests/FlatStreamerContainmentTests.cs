@@ -37,6 +37,7 @@ public class FlatStreamerContainmentTests
 
     private static readonly Regex Holds = new(@"\bChunkManager\b(?!\.\w)", RegexOptions.Compiled);
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Nothing_new_holds_the_flat_streamer()
     {
@@ -46,6 +47,7 @@ public class FlatStreamerContainmentTests
             + string.Join("\n", fresh));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_list_of_holders_only_shrinks()
     {

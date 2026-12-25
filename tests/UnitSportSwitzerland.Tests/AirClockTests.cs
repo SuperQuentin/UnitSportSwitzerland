@@ -37,6 +37,7 @@ public class AirClockTests
 
     /// <summary>The gliders' air, the windsocks and the runway in use: whoever works the day out alone may take another clock.
     /// Only <c>--airfieldcheck</c> does, to compare the air's wind with the sky's own day.</summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Everyone_takes_the_wind_from_one_place()
     {
