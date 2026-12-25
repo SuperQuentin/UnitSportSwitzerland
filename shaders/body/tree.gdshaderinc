@@ -28,8 +28,8 @@ varying vec3 view_pos;
 // View-space and uniform-driven only: nothing on the C# side changes per frame.
 uniform float near_fade = 1.0;       // 0 disables
 #ifdef STYLE_REAL
-uniform float near_fade_in = 0.8;    // a real crown reaches the ground and the path: at 8 m half the view was dots
-uniform float near_fade_out = 4.0;
+uniform float near_fade_in = 0.5;    // only a bough in the lens: a real crown reaches the path, and at 8 m a third of the view was gone
+uniform float near_fade_out = 1.8;
 #else
 uniform float near_fade_in = 1.5;    // fully dissolved closer than this (m)
 uniform float near_fade_out = 8.0;   // fully solid beyond this (m)

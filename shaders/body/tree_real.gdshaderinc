@@ -23,7 +23,7 @@ uniform float leaf_glow = 0.30;      // the share of it that gets past the leave
 uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
-uniform float sky_floor = 0.60;      // what still reaches the innermost leaves
+uniform float sky_floor = 0.50;      // what still reaches the innermost leaves
 uniform float shadow_first = 1.0;    // the share of its sprays a tree beside the camera casts its shadow with
 uniform float shadow_sprays = 0.5;   // the share of its sprays a tree some way off casts its shadow with
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
@@ -39,13 +39,19 @@ vec3 tree_varied(float code, int kind) {
     float amount = SPECIES_VARY[kind] * leaf_vary;
     float bright = exp2((a - 0.5) * 1.1 * amount);
     float warm = (b - 0.5) * amount;
-    return bright * vec3(1.0 + 0.42 * warm, 1.0 + 0.10 * warm, 1.0 - 0.45 * warm) * leaf_gain;
+    vec3 tint = bright * vec3(1.0 + 0.42 * warm, 1.0 + 0.10 * warm, 1.0 - 0.45 * warm) * SPECIES_LEAF[kind] * leaf_gain;
+    // in a mountain forest one conifer in 128 is dying, its needles a dull grey-brown (Terrain.Format.TreeKinds.DyingTurn)
+    return kind < 3 && int(code) % 2 == 1 && abs(fract(code) * 64.0 - 37.0) < 0.5 ? vec3(1.20, 0.62, 0.85) : tint;
 }
 
 // How wide a tree is for its height: its model's own proportions, a little slimmer or fuller by its turn. The instance's
 // radius is the other styles' (Terrain/ChunkNode.Pack goes by kind, not by species).
-float tree_girth(float code) {
-    return mix(0.88, 1.18, fract(fract(code) * 13.7));
+// Crowns are not round either: x and z differ (world axes, as near and far both have them), and one tree is taller than the next.
+vec3 tree_size(float code, int kind) {
+    float a = fract(fract(code) * 13.7), b = fract(fract(code) * 5.93), c = fract(fract(code) * 17.3);
+    float amount = SPECIES_SHAPE[kind];
+    float girth = exp2((a - 0.45) * 0.75 * amount), oval = exp2((b - 0.5) * 0.45 * amount), tall = exp2((c - 0.5) * 0.45 * amount);
+    return vec3(girth * oval, 1.0, girth / oval) * tall;
 }
 
 vec3 turned(vec3 v, float turn) {
@@ -81,7 +87,7 @@ float bark_open(float sky) {
 }
 
 vec3 bark_calm(vec3 col, float open) {
-    return mix(dot(col, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.02, 0.95, 0.83), col, 0.30 + 0.40 * open);
+    return mix(dot(col, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.02, 0.97, 0.80), col, 0.12 + 0.28 * open);
 }
 
 #ifdef TREE_BILLBOARD
@@ -104,12 +110,11 @@ void vertex() {
     tree_turn = fract(code) * TAU;
 #ifdef TREE_BILLBOARD
     vec3 origin = MODEL_MATRIX[3].xyz;
-    float h = length(MODEL_MATRIX[1].xyz);
     int tree = int(floor(code));
     int kind = tree / 2;
+    bb_scale = tree_size(code, kind) * length(MODEL_MATRIX[1].xyz);
+    float h = bb_scale.y;
     lod_keep = smoothstep(tree_near, tree_near + tree_fade, distance(origin, world_cam_pos) / world_lod_scale);
-    float girth = h * tree_girth(code);
-    bb_scale = vec3(girth, h, girth);
     bb_origin = origin;
     bb_sheet = vec4(float(tree % TREE_SHEET.x), float(tree / TREE_SHEET.x), TREE_RADIUS[tree], SPECIES_THROUGH[kind]);
     tree_tint = tree_varied(code, kind);
@@ -126,7 +131,7 @@ void vertex() {
     right = dot(right, right) > 1e-6 ? normalize(right) : vec3(1.0, 0.0, 0.0);
     vec3 up = cross(right, fwd);
     float sin_e = abs(fwd.y), cos_e = sqrt(max(1.0 - sin_e * sin_e, 0.0));
-    float wide = TREE_RADIUS[tree] * girth;
+    float wide = TREE_RADIUS[tree] * max(bb_scale.x, bb_scale.z);
     vec2 half_size = vec2(wide, h * 0.5 * cos_e + wide * sin_e) * 1.08;
     vec3 wp = centre + right * (UV.x * 2.0 - 1.0) * half_size.x + up * (UV.y * 2.0 - 1.0) * half_size.y;
     if (lod_keep <= 0.0) {
@@ -142,9 +147,9 @@ void vertex() {
     // the unit mesh scaled by the instance: its normals are already those of the real proportions,
     // so the scale Godot multiplies them by is taken out first
     vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-    VERTEX.xz *= tree_girth(code) * SPECIES_GIRTH[species] * size.y / size.x;
+    VERTEX.xz *= SPECIES_GIRTH[species] * size.y / size.x;
     leaf_spot = VERTEX * size;
-    VERTEX = turned(VERTEX, tree_turn);
+    VERTEX = turned(VERTEX, tree_turn) * tree_size(code, species);
     crown_n = normalize(mat3(MODEL_MATRIX) * (turned(NORMAL, tree_turn) / size));
     NORMAL = turned(NORMAL, tree_turn) / size;
     TANGENT = turned(TANGENT, tree_turn) / size;
@@ -269,13 +274,20 @@ void fragment() {
     if (portal_clipped(wpos, CAMERA_POSITION_WORLD)) {
         discard;
     }
-    float keep = min(sightline_keep(wpos), near_keep(view_pos));
+    float keep = sightline_keep(wpos);
 #ifndef TREE_BILLBOARD
-    keep = min(keep, lod_keep);
-#endif
+    // a spray in the way of the camera is cut clean at a distance of its own, not dotted away; a trunk stands,
+    // unless it hides the player
+    float cut = leaves ? 0.02 + 0.96 * (spray_tone - 0.74) / 0.52 : threshold;
+    keep = leaves ? min(keep, near_keep(view_pos)) : keep;
+    if (keep < cut || lod_keep < threshold) {
+        discard;
+    }
+#else
     if (keep < threshold) {
         discard;
     }
+#endif
     col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), leaf_pale * leaf);
     // snow settles on what looks up (a running occasion's world_snow)
     col = occasion_snow_amount(col, smoothstep(0.25, 0.75, n.y) * 0.8);

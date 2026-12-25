@@ -347,17 +347,20 @@ def constants():
     f = lambda k: [f"{LOOK[n][k]:.3f}" for n in SPECIES]
     open(os.path.join(OUT, "..", "..", "..", "shaders", "body", "tree_species.gdshaderinc"), "w", newline="\n").write(
         "// Written by tools/trees/trees.py: the realistic trees in the order of Terrain/TreeKinds.\n// " + ", ".join(SPECIES) + "\n"
-        + row("float", "SPECIES_GIRTH", [f"{SPECIES[n][1]:.3f}" for n in SPECIES]) + "// light through a leaf, how much one tree differs from the next, the bark's colour over its picture\n"
-        + row("float", "SPECIES_THROUGH", f(0)) + row("float", "SPECIES_VARY", f(1))
+        + row("float", "SPECIES_GIRTH", [f"{SPECIES[n][1]:.3f}" for n in SPECIES]) + "// light through a leaf, how much one tree differs from the next, how much its outline does, the bark's and the leaves' colour over their pictures\n"
+        + row("float", "SPECIES_THROUGH", f(0)) + row("float", "SPECIES_VARY", f(1)) + row("float", "SPECIES_SHAPE", f(4))
         + row("vec3", "SPECIES_BARK", ["vec3(" + ", ".join(f"{c:.2f}" for c in LOOK[n][2]) + ")" for n in SPECIES])
+        + row("vec3", "SPECIES_LEAF", ["vec3(" + ", ".join(f"{c:.2f}" for c in LOOK[n][3]) + ")" for n in SPECIES])
         + "// each shape's reach from its trunk over its height, two a species\n" + row("float", "TREE_RADIUS", [f"{r:.4f}" for r in radii])
         + "// the impostor sheet: trees across and down, pictures round a tree, the air left round each (tools/trees/bake)\n"
         + "const ivec2 TREE_SHEET = ivec2(4, 4);\nconst int TREE_AZIMUTHS = 8;\nconst float TREE_MARGIN = 1.05;\n")
 
 
-# light through the leaves, variation between trees, bark tint
-LOOK = dict(spruce=(.55, .55, (.85, 1.02, 1.12)), larch=(1.50, .55, (1.00, 1.10, 1.15)), arolla=(.45, .45, (.95, 1.10, 1.20)), beech=(1.0, .50, (1.25, 1.28, 1.25)),
-            maple=(.95, .60, (1.05, 1.0, .92)), lime=(1.05, .45, (.85, .82, .78)), fruit=(.95, .70, (.80, .74, .68)), shrub=(.95, .80, (.90, .85, .78)))
+# light through the leaves, colour variation between trees, bark tint, leaf tint (photographed foliage is nearly as red as green), shape variation
+LOOK = dict(spruce=(.55, .80, (.85, 1.02, 1.12), (1.11, .93, .76), .5), larch=(1.50, .75, (1.00, 1.10, 1.15), (1.16, .95, .75), .5),
+            arolla=(.45, .65, (.95, 1.10, 1.20), (1.13, .93, .73), .6), beech=(1.0, .70, (1.25, 1.28, 1.25), (1.10, .90, .82), .9),
+            maple=(.95, .80, (1.05, 1.0, .92), (1.12, .90, .80), 1.0), lime=(1.05, .70, (.85, .82, .78), (1.08, .88, .80), 1.0),
+            fruit=(.95, .75, (.80, .74, .68), (1.08, .92, .85), 1.0), shrub=(.95, .80, (.90, .85, .78), (1.10, .90, .82), 1.0))
 
 # name: (builder, girth Pack gives the kind it stands for, share of a card that is leaf, how far the normals turn to the open sky)
 SPECIES = dict(spruce=(spruce, .26, .42, .45), larch=(larch, .26, .21, .35), arolla=(arolla, .26, .46, .45), beech=(beech, .26, .37, .5),

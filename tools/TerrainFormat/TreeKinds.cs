@@ -29,8 +29,18 @@ public static class TreeKinds
     {
         uint h = Hash(Place(t.X), Place(t.Z));
         int tree = (int)Of(t) * Shapes + (int)(h >> 30 & 1);
-        return tree + (h >> 24 & 63) / 64f;
+        uint turn = h >> 24 & 63;
+        if (turn == DyingTurn && (t.Kind != 0 || t.Y < DyingFrom)) turn++;   // no dying tree in a street, nor in a lowland town's park
+        return tree + turn / 64f;
     }
+
+    /// <summary>
+    /// The turn (in 64ths) that <c>shaders/body/tree_real.gdshaderinc</c> draws as a dying tree where the tree is a conifer of the
+    /// second shape: one in 128, in the forests from <see cref="DyingFrom"/> metres up.
+    /// </summary>
+    public const uint DyingTurn = 37;
+
+    private const float DyingFrom = 900f;
 
     /// <summary>The tree of a <see cref="Code"/>: which of the <see cref="Count"/> meshes.</summary>
     public static int Tree(float code) => Math.Clamp((int)code, 0, Count - 1);

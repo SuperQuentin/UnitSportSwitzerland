@@ -31,7 +31,12 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
     maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
     A new species goes in the same order in `TreeKinds`, `trees.py` (`SPECIES`, `LOOK`) and `bake.gd`.
-  - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far.
+  - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far, and makes each
+    tree a little taller, wider or more oval than the next (`tree_size`, `SPECIES_SHAPE`): only a look, the collision stays the tile's.
+  - **Colour:** photographed foliage is nearly as red as it is green; the cards alone were blue-green (`SPECIES_LEAF`). One conifer in 128
+    in a forest above 900 m is dying (`TreeKinds.DyingTurn`).
+  - **Near the camera** a spray is cut clean from 1.8 m, each at its own distance, and trunks stand: PS1's dots from 8 m on took a third
+    of a street's view (`near_fade_*`, `near_keep`).
   - **Light:** `light()` of its own: normals bent to the crown and toward its open sky, light wrapped round and passing through
     the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x);
     UV2.y is a number per spray, for its tone. Part of the sun passes the shadow map (`leaf_glow`) or wanders to the shaded side
