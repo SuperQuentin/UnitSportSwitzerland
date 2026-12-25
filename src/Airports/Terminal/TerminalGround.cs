@@ -79,6 +79,7 @@ public static class TerminalGround
         if (leaf.Heights is { } ground)
         {
             if (!cap && leaf.Cover is { } cover && Pave(ground, cover, p, into) is { } paved) leaf.Cover = paved;
+            if (!cap && leaf.Cover is { } spotted && Leaves(p, leaf.Key.Level).Contains(leaf.Key) && Whole(ground, spotted, p, into) is { } whole) leaf.Cover = whole;
             if (Level(ground, p, into, cap) is { } level) leaf.Heights = level;
         }
         if (cap) return;
@@ -120,6 +121,59 @@ public static class TerminalGround
             kept = drop.SelectMany((d, i) => d ? [] : t.Skip(i * 9).Take(9)).ToArray();
         }
         return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = kept };
+    }
+
+    /// <summary>A spot of open ground up to this many of the ground's points across, closed in by paving, is a gap between two mapped shapes and no green (#2901).</summary>
+    public const int SpotAcross = 4;
+
+    /// <summary>
+    /// The leaf's cover with such spots inside the airport paved as what is round them, null when it has none. One at the leaf's edge
+    /// stays: what is past it is not known.
+    /// </summary>
+    private static byte[]? Whole(CubeTile ground, byte[] cover, TerminalPlace p, Transform3D into)
+    {
+        int n = ground.Side;
+        if (cover.Length < n * n) return null;
+        static bool Paved(byte c) => c is (byte)CoverClass.PavedArea or (byte)CoverClass.Runway;
+        float[]? v = null;
+        byte[]? whole = null;
+        var spot = new List<int>();
+        for (int j = 1; j < n - 1; j++)
+            for (int i = 1; i < n - 1; i++)
+            {
+                int k = j * n + i;
+                // a spot is met at its first point, with paving before it and over it
+                if (cover[k] != (byte)CoverClass.Open || !Paved(cover[k - 1]) || !Paved(cover[k - n]) || !Closed(k)) continue;
+                v ??= CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+                var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
+                if (!p.InAirport(new Vector2(q.X, q.Z))) continue;
+                whole ??= [.. cover];
+                foreach (int s in spot) whole[s] = cover[k - 1];
+            }
+        return whole;
+
+        // whether the open ground a point is in ends within SpotAcross on every side, at paving; it is in spot then
+        bool Closed(int from)
+        {
+            spot.Clear();
+            spot.Add(from);
+            int x0 = from % n, x1 = x0, y0 = from / n, y1 = y0;
+            for (int at = 0; at < spot.Count; at++)
+            {
+                int x = spot[at] % n, y = spot[at] / n;
+                (x0, x1, y0, y1) = (Math.Min(x0, x), Math.Max(x1, x), Math.Min(y0, y), Math.Max(y1, y));
+                if (x1 - x0 >= SpotAcross || y1 - y0 >= SpotAcross || x == 0 || y == 0 || x == n - 1 || y == n - 1) return false;
+                for (int b = -1; b <= 1; b++)
+                    for (int a = -1; a <= 1; a++)
+                    {
+                        int o = (y + b) * n + x + a;
+                        if (Paved(cover[o]) || spot.Contains(o)) continue;
+                        if (cover[o] != (byte)CoverClass.Open) return false;
+                        spot.Add(o);
+                    }
+            }
+            return true;
+        }
     }
 
     /// <summary>The leaf's cover with <see cref="Paving"/> round the slab and in the strip between wall and apron, null when there is none on it.</summary>

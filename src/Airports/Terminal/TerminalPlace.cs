@@ -38,6 +38,10 @@ public sealed class TerminalPlace
     /// <summary>The ground between its walls and an apron that stops short of them, null where there is none.</summary>
     public required ApronStrip? Strip { get; init; }
 
+    /// <summary>Whether a point of the terminal's plan is inside the airport's boundary; true where none is known.</summary>
+    public bool InAirport(Vector2 p) => (_boundary ??= new Region(Site.Boundary.Outer.Select(In).ToList())) is not { Outer.Length: >= 3 } b || b.Contains(p);
+    private Region? _boundary;
+
     /// <summary>A point of the airport's plan in the terminal's.</summary>
     public Vector2 In(SitePoint p) => In(Frame, Site, p);
 

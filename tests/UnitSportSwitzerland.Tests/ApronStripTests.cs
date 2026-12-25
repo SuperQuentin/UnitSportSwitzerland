@@ -95,6 +95,60 @@ public class ApronStripTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(lawn > 1000);
     }
 
+    /// <summary>
+    /// A spot of a few metres closed in by paving is paved, whatever of the two paved classes is round it. A wider green, one open
+    /// to the lawn, a spot of anything else and one outside the airport stay. The spots are those of London's own ground at Apron V.
+    /// </summary>
+    [Theory]
+    [InlineData(CoverClass.PavedArea)]
+    [InlineData(CoverClass.Runway)]
+    public void ASpotInThePavingIsPaved(CoverClass paving)
+    {
+        var (p, plan) = PlannedTerminals.Airport("CYXU").Terminals.Single();
+        try
+        {
+            TerminalGround.Add(p, plan!);
+            var key = Assert.Single(TerminalGround.Leaves(p, 14));
+            const int bits = 9;
+            int n = (1 << bits) + 1;
+            var flat = Enumerable.Repeat((float)p.Floor, n * n).ToArray();
+            var v = CubeGeometry.Vertices(key, bits, flat);
+            Vector2 Place(int k)
+            {
+                var (x, _, z) = p.Frame.ToLocal(key.Anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
+                return new Vector2((float)x, (float)z);
+            }
+            int Nearest(Vector2 q) => Enumerable.Range(0, n * n).MinBy(k => Place(k).DistanceSquaredTo(q));
+            int Spot(double lat, double lon)
+            {
+                var (x, _, z) = p.Frame.ToLocal(Ellipsoid.Wgs84.ToEcef(new Geodetic(lat, lon, p.Floor)));
+                return Nearest(new Vector2((float)x, (float)z));
+            }
+            int[] real = [Spot(43.028128, -81.146392), Spot(43.028232, -81.146518), Spot(43.028652, -81.147012), Spot(43.028756, -81.147138)];
+            Assert.Equal(4, real.Distinct().Count());
+            Assert.All(real, k => Assert.True(p.InAirport(Place(k)) && p.Outline.EdgeDistance(Place(k)) > ApronStrip.Widest));
+            var cover = Enumerable.Repeat((byte)paving, n * n).ToArray();
+            foreach (int k in real) cover[k] = (byte)CoverClass.Open;
+            // a green one point wider than a spot, a slanting line of points, and a pond, well clear of the four
+            int green = real[0] + 20 * n, line = real[0] + 40 * n, pond = real[0] + 60 * n;
+            for (int j = 0; j <= TerminalGround.SpotAcross; j++)
+                for (int i = 0; i <= TerminalGround.SpotAcross; i++) cover[green + j * n + i] = (byte)CoverClass.Open;
+            for (int i = 0; i < 12; i++) cover[line + i * n + i] = (byte)CoverClass.Open;
+            cover[pond] = (byte)CoverClass.Water;
+            int outside = Enumerable.Range(0, n * n).FirstOrDefault(k => k % n is > 5 and < 500 && k / n is > 5 and < 500 && !p.InAirport(Place(k)), -1);
+            if (outside >= 0) cover[outside] = (byte)CoverClass.Open;
+            var leaf = new CubeLeafContent { Key = key, Heights = new CubeTile { Key = key, Bits = bits, Heights = flat }, Cover = [.. cover] };
+            TerminalGround.Dress(leaf);
+            Assert.All(real, k => Assert.Equal((byte)paving, leaf.Cover![k]));
+            Assert.Equal((byte)CoverClass.Open, leaf.Cover![green]);
+            Assert.Equal((byte)CoverClass.Open, leaf.Cover[line + 3 * n + 3]);
+            Assert.Equal((byte)CoverClass.Water, leaf.Cover[pond]);
+            if (outside >= 0) Assert.Equal((byte)CoverClass.Open, leaf.Cover[outside]);
+            output.WriteLine($"outside tried: {outside >= 0}");
+        }
+        finally { TerminalGround.Clear(); }
+    }
+
     /// <summary>The leaf the game reads: London's grass between wall and apron is paved, the rest is as it was, and a stream stays one.</summary>
     [Fact]
     public void TheGroundIsPavedAsItIsRead()
