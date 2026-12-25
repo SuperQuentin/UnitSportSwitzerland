@@ -43,6 +43,19 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     dress took it first, so Saillon and Riddes stayed plain.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
+- **Only what can be old (#2775).** The register gives most houses only a period (GBAUP), not a year (GBAUJ), and the
+  building tiles read GBAUJ alone: 9 in 10 of the old-looking houses on D:'s 626 flat tiles had no year. Joined to the
+  register's years (v2 address files, #2726), 7 in 10 of those were built after 1945:
+  OldVillage 1209 before 1919, 1440 from 1919 to 1945, 4625 after; ValaisStone 181 / 187 / 1021; ValaisTimber
+  38 / 33 / 366; VaudFarm 769 / 328 / 2752; 1662 of 14,611 could not be joined. They were mostly the low ones: under
+  13 m with storeys counted, two in three after 1945, while 13 m and up over up to 3 storeys is mostly older (the steep roof).
+  - The tile build now reads the period too, as its last year (`EntranceYear.LastYear`: 1919-1945 is 1945), so each
+    look's own year limit decides after a rebuild.
+  - Until then, and wherever the register has nothing, `VillageHouses.MayBeOld` decides a building of no year: no storey
+    count, or up to 3 storeys and at least 13 m (`NoYearOldFrom`). Saillon's joined core keeps its exception. Measured on
+    those 14,611: the houses wearing an old look though built after 1945 go from 8764 to 630; 2734 from before 1946 lose it
+    until the rebuild. `--no-age-gate` puts the looks back as before, for shots.
+  - A wall standing bare far below its storeys (one base under a hill town) is #2777, not this.
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
   facing south), 40 % of the length, 7-14 m. Per wall triangle `Frame` writes where the barn is along that run in facade u.
   The barn's door needs 4.95 m of barn on its wall run (`DoorRoom`; an Engadin gate 3.85): without it `Frame` puts the

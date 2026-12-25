@@ -39,6 +39,25 @@ public static class VillageHouses
     /// <summary>A farmhouse or a Valais stone house was built before this year (or has no year); newer houses keep the town facade.</summary>
     public const int FarmBefore = 1950;
 
+    /// <summary>
+    /// A building of no known year is old enough for an old look only if it stands at least this high, metres (#2775). The
+    /// register's years of 14,600 such houses on the flat tiles (docs/notes/terrain/village-houses.md): of those under 13 m
+    /// with their storeys counted, two in three were built after 1945; of those 13 m and up with up to three storeys, over
+    /// half are older. The old houses are the tall ones: a steep roof over three storeys.
+    /// </summary>
+    public const float NoYearOldFrom = 13f;
+
+    /// <summary><c>--no-age-gate</c> (#2775): every no-year building may be old again, as before, for before/after shots.</summary>
+    public static bool AgeGateOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-age-gate");
+
+    /// <summary>
+    /// Whether a building may be old (#2775): a known year (each look gates it), no storey count (sheds, annexes and the
+    /// register's gaps, mostly old or unknown), or up to three storeys and at least <see cref="NoYearOldFrom"/> high.
+    /// Leaves and tiles built since #2775 carry the register's period as a year, so this rule only settles the rest.
+    /// </summary>
+    public static bool MayBeOld(Building b) =>
+        AgeGateOff || b.YearBuilt != 0 || b.Floors == 0 || b.Floors <= 3 && b.MaxY - b.MinY >= NoYearOldFrom;
+
     /// <summary>A farmhouse covers at least this much in plan (house and barn under one roof: 200-600 m²), square metres.</summary>
     public const float FarmArea = 150f;
 
@@ -88,7 +107,7 @@ public static class VillageHouses
         if (region == LowlandRegion.None || !pitched) return RegionalLook.None;
         if (region == LowlandRegion.ValaisValley) return Valais(b, length, town, seed);
         if (b.Kind is not (BuildingKind.House or BuildingKind.Apartment or BuildingKind.Other)) return RegionalLook.None;
-        if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore) return RegionalLook.None;
+        if (b.YearBuilt != 0 && b.YearBuilt >= FarmBefore || !MayBeOld(b)) return RegionalLook.None;
         // a farmhouse's roof makes it tall: its storeys count, not its ridge
         if (region is LowlandRegion.Romand or LowlandRegion.Bernese && IsFarmhouse(b, length, width, region == LowlandRegion.Bernese, sides)
             && b.MaxY - b.MinY < FarmTallest)
@@ -121,7 +140,7 @@ public static class VillageHouses
         // a whole core joined in one solid (Saillon's walls, 160 x 90 m, 60 roof planes, filed by one of its shops): its
         // height is the hill's, not a house's, and every wall run of it wears the stone
         if (b.YearBuilt == 0 && b.Floors <= 4 && RoofPlanes(b) >= JoinedCorePlanes) return RegionalLook.ValaisStone;
-        if (b.Kind == BuildingKind.Commercial) return RegionalLook.None;
+        if (b.Kind == BuildingKind.Commercial || !MayBeOld(b)) return RegionalLook.None;
         float h = b.MaxY - b.MinY;
         if (b.Floors > 4 || h >= ValaisTallest || length > ValaisLongest) return RegionalLook.None;
         bool small = b.Kind != BuildingKind.Apartment && b.Floors <= 3 && h < 13f && length <= 20f;

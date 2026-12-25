@@ -152,7 +152,7 @@ public sealed class BuildingExtractor
         using var conn = GeoPackageReader.Open(path);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG
+            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG, GBAUP
             from building where GKODE is not null and GKODN is not null
             """;
         using var r = cmd.ExecuteReader();
@@ -161,7 +161,7 @@ public sealed class BuildingExtractor
             var p = new GwrPoint(
                 (uint)r.GetInt64(0), r.GetDouble(1), r.GetDouble(2),
                 r.IsDBNull(3) ? null : r.GetInt32(3),
-                r.IsDBNull(4) ? null : r.GetInt32(4),
+                EntranceYear.LastYear(r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(7) ? null : r.GetInt32(7)),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.IsDBNull(6) ? null : r.GetInt32(6));
             _gwr.Add(p);

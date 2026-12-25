@@ -1119,8 +1119,16 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
         vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
         vec3 stone = rubble_stone(rubble, u, y, px);
         float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
-        float cover = bare ? smoothstep(0.62, 0.68, wash) : smoothstep(0.30, 0.36, wash);
-        vec3 wall = mix(stone, mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85), cover);
+        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain): fewer
+        // than before (about a tenth of the wall), the edge one pixel wide and chipped, and a thin shade along it where
+        // the plaster's thickness stands over the stone
+        wash += 0.05 * (lowland_noise(vec2(u, y) / 0.12 + 3.1) - 0.5);
+        float edge = max(px * 0.6, 0.004);
+        float from = bare ? 0.66 : 0.25;
+        float cover = smoothstep(from - edge, from + edge, wash);
+        vec3 plaster = mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85);
+        plaster *= 1.0 - 0.22 * (1.0 - smoothstep(from + edge, from + edge + 0.012, wash));
+        vec3 wall = mix(stone, plaster, cover);
         float w = mod(floor(y / 0.35), 2.0) < 0.5 ? 0.60 : 0.36;
         if (place > 2.0 && place < 998.5 && (u < w || u > place - w)) {
             float bed = 1.0 - 0.2 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.35), 1.0 - fract(y / 0.35)) * 0.35 - 0.015));

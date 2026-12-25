@@ -56,7 +56,7 @@ public sealed class VillageHousesTests
     public void A_big_long_old_house_is_its_region_s_farmhouse()
     {
         Assert.Equal(RegionalLook.VaudFarm, Look(LowlandRegion.Romand, House(30, 14, 1850)));
-        Assert.Equal(RegionalLook.BerneseFarm, Look(LowlandRegion.Bernese, House(28, 17, 0)));
+        Assert.Equal(RegionalLook.BerneseFarm, Look(LowlandRegion.Bernese, House(28, 17, 1850)));
         // too short, too square or too small for a farmhouse: an old village house
         Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Romand, House(12, 10, 1850)));
         Assert.Equal(RegionalLook.OldVillage, Look(LowlandRegion.Bernese, House(18, 17, 1850)));
@@ -122,7 +122,9 @@ public sealed class VillageHousesTests
     public void A_Valais_valley_house_is_stone_until_1950()
     {
         Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(10, 9, 1890, floors: 3)));
-        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(10, 9, 0, floors: 3)));
+        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(10, 9, 0, floors: 3, h: 14f)));
+        // of no year and low: mostly built after 1945 (#2775), the town facade
+        Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(10, 9, 0, floors: 3)));
         Assert.True(RegionalLooks.StoneRoof(RegionalLook.ValaisStone, 1890));
         Assert.False(RegionalLooks.StoneRoof(RegionalLook.ValaisStone, 1965));
     }
@@ -131,7 +133,7 @@ public sealed class VillageHousesTests
     public void A_Valais_valley_core_is_stone_in_four_storeys_and_rows()
     {
         // Chamoson's and Riddes' old houses: four storeys recorded, 15 m high; Riddes' row joined in one 60 m solid
-        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(27, 12, 0, floors: 4, h: 15.3f, kind: BuildingKind.Apartment)));
+        Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(27, 12, 1890, floors: 4, h: 15.3f, kind: BuildingKind.Apartment)));
         Assert.Equal(RegionalLook.ValaisStone, Look(LowlandRegion.ValaisValley, House(59, 29, 0, floors: 2, h: 16.9f)));
         // too tall, too long, five storeys: the town facade
         Assert.Equal(RegionalLook.None, Look(LowlandRegion.ValaisValley, House(20, 12, 0, floors: 4, h: 19f)));
@@ -154,15 +156,15 @@ public sealed class VillageHousesTests
     [Fact]
     public void A_small_old_Valais_house_in_three_has_timber_storeys()
     {
-        var small = House(10, 8, 0, floors: 2, h: 9f);
+        var small = House(10, 8, 1850, floors: 2, h: 9f);
         var (_, l, _) = VillageHouses.Extent(small);
         int timber = 0;
         for (uint seed = 0; seed < 300; seed++)
             if (VillageHouses.Valais(small, l, false, seed) == RegionalLook.ValaisTimber) timber++;
         Assert.Equal(100, timber);
         // a block of flats or a tall house never
-        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 0, floors: 3, h: 12f, kind: BuildingKind.Apartment), l, false, 1));
-        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 0, floors: 4, h: 14f), l, false, 1));
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 1850, floors: 3, h: 12f, kind: BuildingKind.Apartment), l, false, 1));
+        Assert.Equal(RegionalLook.ValaisStone, VillageHouses.Valais(House(10, 8, 1850, floors: 4, h: 14f), l, false, 1));
         Assert.True(RegionalLooks.Dressed(RegionalLook.ValaisTimber));
         Assert.True(RegionalLooks.StoneRoof(RegionalLook.ValaisTimber, 0));
     }
@@ -252,7 +254,7 @@ public sealed class VillageHousesTests
     public void A_terrace_of_village_houses_is_no_farmhouse()
     {
         // one farmhouse under a gable roof: two planes
-        var farm = new Building { Kind = BuildingKind.House, Floors = 2, MinY = 500f, MaxY = 512f, Triangles = Gabled(0, 30, 0, 14, 500f, 507f, 512f) };
+        var farm = new Building { Kind = BuildingKind.House, YearBuilt = 1850, Floors = 2, MinY = 500f, MaxY = 512f, Triangles = Gabled(0, 30, 0, 14, 500f, 507f, 512f) };
         Assert.Equal(2, VillageHouses.RoofPlanes(farm));
         var (_, l, w) = VillageHouses.Extent(farm);
         Assert.Equal(RegionalLook.VaudFarm, VillageHouses.Of(LowlandRegion.Romand, farm, true, l, w));
@@ -261,7 +263,7 @@ public sealed class VillageHousesTests
         // a row of houses joined in one solid, each its own roof at its own height: many planes
         var row = new List<float>();
         for (int k = 0; k < 6; k++) row.AddRange(Gabled(k * 8, k * 8 + 8, 0, 14, 500f, 510f + k * 0.8f, 514f + k * 0.8f));
-        var terrace = new Building { Kind = BuildingKind.House, Floors = 3, MinY = 500f, MaxY = 518f, Triangles = row.ToArray() };
+        var terrace = new Building { Kind = BuildingKind.House, YearBuilt = 1850, Floors = 3, MinY = 500f, MaxY = 518f, Triangles = row.ToArray() };
         Assert.True(VillageHouses.RoofPlanes(terrace) > VillageHouses.FarmPlanes);
         (_, l, w) = VillageHouses.Extent(terrace);
         Assert.NotEqual(RegionalLook.VaudFarm, VillageHouses.Of(LowlandRegion.Romand, terrace, true, l, w));
