@@ -64,6 +64,7 @@ public partial class AirTraffic
     private readonly HashSet<long> _told = [];
     /// <summary>The scenery's stands that flights have now.</summary>
     private readonly HashSet<string> _given = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AirportStand> _moved = new(StringComparer.Ordinal);
 
     // ---- the airports -----------------------------------------------------------------------------------
 
@@ -85,11 +86,18 @@ public partial class AirTraffic
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var scenery = parked.Airports.Where(a => a.Code == site.Code).SelectMany(a => a.Stands).ToList();
                 var stay = Scenery(scenery);
-                var made = await Task.Run(() => SiteFacilities.Of(site, known.GetValueOrDefault(site.Code), Under(site, stay)), token);
+                var (made, bridges, aside) = await Task.Run(() =>
+                {
+                    var b = SiteBridges.Of(site);
+                    var p = new ParkedAircraft(site, stay, b.ByStand.Keys.ToHashSet(StringComparer.Ordinal));
+                    return (SiteFacilities.Of(site, known.GetValueOrDefault(site.Code), p, b), b, p);
+                }, token);
                 if (!IsInsideTree() || made == null || _fields.Count >= 255) continue;
-                foreach (var s in scenery) if (!stay.Contains(s)) _given.Add(s.Id);
+                foreach (var s in scenery) if (!stay.Contains(s) || aside.Away.Contains(s)) _given.Add(s.Id);
+                foreach (var s in aside.Moved.Values) { _moved[s.Id] = s; GD.Print($"[airtraffic] {site.Code}: the parked {s.Id} ({s.Use}) stands on {(s.Ref.Length > 0 ? s.Ref : "a stand without a name")}, clear of the jet bridges"); }
+                foreach (var s in aside.Away) GD.Print($"[airtraffic] {site.Code}: the parked {s.Id} ({s.Use}) stays away: in a jet bridge's way, and it fits nowhere else");
                 var f = Add(new AirportWire(made.Airport, made.Zone, made.Facilities, site.Origin.Lat, site.Origin.Lon, Finite(site.Origin.H), Levels(made.Map, site)));
-                f.Host = new Host { Site = made };
+                f.Host = new Host { Site = made, Bridges = bridges };
                 GD.Print(FormattableString.Invariant($"[airtraffic] {site.Code}: {made.Usable.Count} of {site.Stands.Count} stands, {made.Map.Runways.Count} runways, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms"));
             }
         }
@@ -109,24 +117,8 @@ public partial class AirTraffic
     /// <summary>Whether the scenery's aircraft may stand there now: not before it is known where flights go.</summary>
     public bool Leaves(AirportStand stand) => _ready && !_given.Contains(stand.Id);
 
-    /// <summary>The stands the parked scenery takes: where an aircraft of the stand's size would touch it.</summary>
-    private static HashSet<string> Under(AirportSite site, List<AirportStand> scenery)
-    {
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var s in scenery)
-        {
-            var at = site.FromGeo(s.Place.LatDeg, s.Place.LonDeg);
-            var size = AirportPlanner.SizeOf(s.Use);
-            var there = new Footprint(size.Span, size.Nose, size.Tail, at.X, at.Y, s.TrueHeading * Math.PI / 180, 0.5, 0);
-            foreach (var stand in site.Stands)
-            {
-                var frame = AirFrame.For(stand.Size);
-                double h = stand.Heading * Math.PI / 180;
-                if (there.Touches(new Footprint(frame, stand.At.X - Math.Sin(h) * frame.Wheelbase, stand.At.Y - Math.Cos(h) * frame.Wheelbase, h))) taken.Add(stand.Id);
-            }
-        }
-        return taken;
-    }
+    /// <summary>The scenery's aircraft that stand elsewhere because of a jet bridge (<see cref="ParkedAircraft"/>), by their id; null until it is known.</summary>
+    public IReadOnlyDictionary<string, AirportStand>? Moved => _ready ? _moved : null;
 
     /// <summary>The runway ends' heights, ellipsoidal; one the site does not know is left out.</summary>
     private static double[] Levels(AirfieldMap map, AirportSite site)

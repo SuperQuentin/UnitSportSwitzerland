@@ -17,7 +17,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   finish. A go-around at most three times, then the flight diverts.
 - **Every size comes from the type** (`AirFrame.For(AircraftType)`, `world/airport-fleet`): footprint, wheelbase, landing and climb. The
   timetable and the stands know a letter only: `AirFrame.For(AircraftCode)` is the longest type of that letter, as wide as its widest.
-- `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable. Where two are in each other's way, the one in the way
+- `SiteFacilities.Of(site, known, parked, bridges)` says which stands exist for the timetable. Where two are in each other's way, the one in the way
   of most is used for a letter smaller (`StandSpot.Size`), and dropped only when there is none left. With real sizes, against all
   drawn as A320s: Geneva 69 stands (65), London 8 (7), Zurich 115 (115). **The price**: Geneva's largest gates (31 to 44) go to smaller
   aircraft, so of a summer day's 17 widebodies 9 have a stand there, not 15.
@@ -45,7 +45,11 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   keep their doors shut and get no stairs. Turboprops have their own engine sound.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
-- The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
+- The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320. Of those, one in the way of a stand
+  with a jet bridge (standing there, or beside the way to it) is parked elsewhere (`ParkedAircraft`, #424): the stand where it fits, blocks no bridge
+  and the fewest others, then the nearest; if there is none it stays away. Decided on the deciding peer before the timetable; `AirportStands.Move` puts it
+  there, the file stays as it is. Geneva: the AN-124 of stand 19 cost 18 of 69 stands, all of Terminal 1's bridges among them; it is on E1 and costs 3.
+- A stand with a bridge has its terminal's gate in the timetable also where the network has none (Geneva's stand 3): without a gate no flight came.
 - **Held up for more than 1.6 s** (the server or a client on a full PC), aircraft wait at the last sample they have, then stand where
   they should be again: a jump, not smoothed on purpose. `airtrafficcheck.py` leaves those seconds out and counts them.
 - **Cost** (Dec 2026, 1-3 aircraft): main thread 0.12-0.21 ms a physics frame, the worker about 0.1 ms for 4 s of an airport, a restart

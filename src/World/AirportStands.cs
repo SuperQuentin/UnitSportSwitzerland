@@ -110,8 +110,25 @@ public partial class AirportStands : Node
     private bool On(AirportStand stand, GroundTile tile) =>
         _ground.Origin is { } origin && _ground.TileAt(origin.ToWorld(stand.E, stand.N, 0)) == tile;
 
+    /// <summary>Aircraft that stand elsewhere than the file says, for the flights' sake (#424): from here on that is their stand.</summary>
+    private void Move(IReadOnlyDictionary<string, AirportStand> to)
+    {
+        _movedKnown = true;
+        foreach (var a in _index.Airports)
+            for (int i = 0; i < a.Stands.Count; i++)
+                if (to.TryGetValue(a.Stands[i].Id, out var s))
+                {
+                    a.Stands[i] = s;
+                    _stands.Remove(s.Id);
+                    if (_ground.Origin is { } origin && _ground.TryGetHeight(origin.ToWorld(s.E, s.N, 0), out _)) _stands[s.Id] = (s, double.NegativeInfinity);
+                }
+    }
+
+    private bool _movedKnown;
+
     public override void _Process(double delta)
     {
+        if (!_movedKnown && _index.Airports.Count > 0 && Decides && Airports.Traffic.AirTraffic.Instance?.Moved is { } moved) Move(moved);
         if (_stands.Count == 0) return;
         _sinceCheck += delta;
         if (_sinceCheck < 3.0) return;

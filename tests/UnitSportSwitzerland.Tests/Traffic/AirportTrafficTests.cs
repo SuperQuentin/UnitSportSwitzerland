@@ -101,9 +101,10 @@ public class AirportTrafficTests
         Assert.Equal(fac.Usable.Order(), fac.Facilities.Stands.Select(s => s.Ref).Order());
         // the same again: every peer works it out for itself
         Assert.Equal(fac.Facilities.Stands.Select(s => s.Ref), SiteFacilities.Of(Site(icao), null)!.Facilities.Stands.Select(s => s.Ref));
-        // a stand kept for the scenery is given to nobody
+        // a stand something is parked on is given to nobody
         string one = fac.Usable.Order().First();
-        Assert.DoesNotContain(one, SiteFacilities.Of(site, null, new HashSet<string> { one })!.Usable);
+        var there = ParkedAircraftTests.On(site, site.Stands.First(s => s.Id == one), UnitSport.Terrain.Format.StandUse.Airliner);
+        Assert.DoesNotContain(one, SiteFacilities.Of(site, null, new ParkedAircraft(site, [there], new HashSet<string>()))!.Usable);
     }
 
     [Theory]

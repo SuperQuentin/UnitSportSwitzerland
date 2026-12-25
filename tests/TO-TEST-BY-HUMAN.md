@@ -2473,7 +2473,7 @@ At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`),
 - [ ] The same in a headset → comfortable; the floor stays under the feet
 - [ ] Stand in the doorway as it is due to leave → it waits a while, then leads you back in and closes; you never fall
 - [ ] Watch one dock and leave from the apron, and stand in its wheels' way → it reads as a real one, and the wheels never push you
-- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 11.6`, satellite 40, stand 42, an arrival at 11:47 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
+- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
 
 ## Every door reaches its street (#2570, PR #2575)
 
