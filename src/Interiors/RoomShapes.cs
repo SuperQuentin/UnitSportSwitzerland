@@ -28,6 +28,17 @@ public static class RoomShapes
         return inside;
     }
 
+    /// <summary>The same over an array, several times faster than through the interface: a terminal's plan asks for every cell of its floors.</summary>
+    public static bool Contains(Vector2[] p, Vector2 q)
+    {
+        bool inside = false;
+        for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+        {
+            ref readonly Vector2 a = ref p[i], b = ref p[j];
+            if ((a.Y > q.Y) != (b.Y > q.Y) && q.X < (b.X - a.X) * (q.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+        }
+        return inside;
+    }
     public static bool Contains(IReadOnlyList<Vector2[]> rings, Vector2 q)
     {
         bool inside = false;

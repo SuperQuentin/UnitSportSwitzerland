@@ -249,32 +249,43 @@ case $TIER in
 esac
 
 if [ "$TIER" = coords ]; then CHANGED=$(coord_files); AREA=; else CHANGED=$(changed_files); fi
+# One awk over the table, no process per row: bash with a tr or a grep for each of its ~1,500 rows took over 90 s of a
+# loaded Windows PC, in every run, before the first check. A prefix is plain text, an area is matched without case.
+select_checks() { # rpc (yes|no): the changed files on stdin; prints "tier check" once each, in the table's order
+  S_AREA=$AREA S_WANT=$WANT S_ONLY=${TEST_ONLY:-} S_ALL=$([ "$TIER" = full ] && echo 1) S_RPC=$1 awk '
+    BEGIN { area = tolower(ENVIRON["S_AREA"]); want = ENVIRON["S_WANT"]; only = ENVIRON["S_ONLY"]; all = ENVIRON["S_ALL"]; rpc = ENVIRON["S_RPC"] }
+    { sub(/\r$/, "") }   # a CRLF checkout must not glue a CR to the check
+    FNR == NR { if ($0 != "") changed[++n] = $0; next }
+    NF == 0 || $1 ~ /^#/ { next }
+    { prefix = $1; tier = $2 }
+    !index(want, " " tier " ") || (only != "" && tier != only) { next }   # one tier alone, e.g. TEST_ONLY=net with full
+    area != "" { if (!index(tolower(prefix), area)) next }
+    area == "" && all == "" {
+      if (prefix == "@rpc") { if (rpc != "yes") next }
+      else {
+        if (!(prefix in hit)) { hit[prefix] = 0; for (i = 1; i <= n; i++) if (index(changed[i], prefix) == 1) { hit[prefix] = 1; break } }
+        if (!hit[prefix]) next
+      }
+    }
+    { sub(/^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]*/, ""); sub(/[ \t]+$/, ""); if (!seen[tier " " $0]++) print tier " " $0 }' - tools/lib/checkmap.txt
+}
 CHECKS=()
-RPC=
-while read -r prefix tier check; do
-  check=${check%$'\r'}  # a CRLF checkout must not glue a CR to the check
-  [ -z "$prefix" ] || [[ $prefix == \#* ]] && continue
-  [[ $WANT == *" $tier "* ]] || continue
-  [ -n "${TEST_ONLY:-}" ] && [ "$tier" != "$TEST_ONLY" ] && continue   # one tier alone, e.g. TEST_ONLY=net with full
-  if [ -n "$AREA" ]; then
-    # tr, not ${x,,}: macOS ships bash 3.2, where that expansion is a syntax error and the
-    # whole area match silently fell through to "no Godot check matches <area>"
-    [[ $(printf %s "$prefix" | tr '[:upper:]' '[:lower:]') == *"$(printf %s "$AREA" | tr '[:upper:]' '[:lower:]')"* ]] || continue
-  elif [ "$TIER" != full ]; then
-    if [ "$prefix" = @rpc ]; then
-      [ "$TIER" = coords ] && RPC=yes   # positions cross the wire in every RPC
-      [ -z "$RPC" ] && { rpc_touched && RPC=yes || RPC=no; }
-      [ "$RPC" = yes ] || continue
-    else
-      grep -q "^$prefix" <<< "$CHANGED" || continue
-    fi
-  fi
-  printf "%s\n" ${CHECKS[@]+"${CHECKS[@]}"} | grep -Fqx -- "$tier $check" || CHECKS+=("$tier $check")
-done < tools/lib/checkmap.txt
+RPC=no
+if [ -z "$AREA" ] && [ -n "$WANT" ]; then
+  case $TIER in
+    full) ;;
+    coords) RPC=yes ;;   # positions cross the wire in every RPC
+    *) rpc_touched && RPC=yes ;;
+  esac
+fi
+while IFS= read -r check; do CHECKS+=("$check"); done < <(printf '%s\n' "$CHANGED" | select_checks "$RPC")
 
 # A --collidecheck row whose targets another selected row already covers, in the same world, runs once (#1407):
 # several areas list the combined runs and the per-folder ones, and a full run rammed every truck, boat and
 # plane two or three times (11 runs, 1,014 s). Targets compare without case ("Trucks/" = "trucks/").
+# macOS ships bash 3.2, which has no ${x,,}: tr there, no process elsewhere (this runs for every pair of rows)
+if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then eval 'lower_into() { LOWER=${1,,}; }'
+else lower_into() { LOWER=$(printf %s "$1" | tr '[:upper:]' '[:lower:]'); }; fi
 collide_parts() { # check: sets C_WORLD (every word but the targets) and C_TARGETS (",a/,b/,", lower case)
   local w words=() t=
   read -r -a words <<< "$1"
@@ -282,7 +293,7 @@ collide_parts() { # check: sets C_WORLD (every word but the targets) and C_TARGE
   for ((w = 0; w < ${#words[@]}; w++)); do
     if [ "${words[w]}" = --targets ]; then t=${words[w + 1]:-}; w=$((w + 1)); else C_WORLD="$C_WORLD ${words[w]}"; fi
   done
-  C_TARGETS=",$(printf %s "$t" | tr '[:upper:]' '[:lower:]'),"
+  lower_into "$t"; C_TARGETS=",$LOWER,"
 }
 collide_covers() { # big small (",a/,b/," lists): every target of small is in big
   local x rest=${2#,}

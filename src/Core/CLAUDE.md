@@ -23,7 +23,7 @@ touches its topic; search with `grep -ril <word> docs/notes/core`.
 - `key-hints` — Key hints: (`Core/InputHints`): never type a key into a UI string; bindings named for the device in hand (keyboard, pad, the detected VR controller #435, or the phone's on-screen controls #1054), prompt bar, F1...
 - `permissions` — Permissions: (`Core/Permissions`): what the menus may offer; online, spawning a vehicle is an admin's...
 - `licenses` — Licenses page: (`Core/Licenses`, Settings > About tab, `--licenses`): every data source and bundled component with its attribution and link, plus Godot's notices...
-- `chat-probe` — MP probes derive from `Core/ChatProbe`; quick self-checks go in `ClientWorld.QuickChecks`, camera-placing tools in the `tools` table (`placedByTool` derived), never a hand-kept list
+- `chat-probe` — MP probes derive from `Core/ChatProbe`; a new check is one row in `Core/Probes/` (`QuickChecks`, `StandaloneProbes`, `WorldTools`, `PlayerProbes`, #2801), never in `ClientWorld`
 - `three-clocks` — Three clocks (#579): env time (`WorldClock`) rides sim speed (`GameClock`/`SimNow`), real time (`Core.RealClock`) bends to neither; read `RealClock.Now` as a deadline, never a delta (there is no `RealClock.Delta` on purpose)
 - `cmd-args` — Read the command line only via `CmdArgs.Has/Value/Float/Double/Int/FlagWithShot` (cached, InvariantCulture); never `OS.GetCmdlineUserArgs()` + `IndexOf` again (#221)
 - `platform` — `Platform.IsMobile` (Android/iOS or `--mobile`) and `CanSpawnProcesses` gate the phone client (#63): app-storage terrain, no updater/SDL/host/VR/Realistic+/ffmpeg, multicast lock via `AndroidBridge`; emulator renders with an x86_64 test APK on GL Compatibility
@@ -62,7 +62,7 @@ touches its topic; search with `grep -ril <word> docs/notes/core`.
 - `menu-refuses-close-still-consume` — A menu that refuses to close must still CONSUME the key
 - `driving-settings-panel-through-godot` — Driving the Settings panel through the godot-ai MCP changes real settings
 - `macos-launch-steals-focus` — Every Godot launch (and editor play) steals focus on macOS; --headless draws nothing; use --shot-queue
-- `windows-launch-focus` — Windows: game windows may open but never in front or on top; no --always-on-top / no_focus, no editor play while the user works
+- `windows-launch-focus` — Windows: game windows may open but never in front or on top; no --always-on-top, a `no_focus` test window is sent behind the others (`BackgroundWindow`), no editor play while the user works
 - `perf-no-per-frame-allocations` (general) — `PlayerInput` reads use static `StringName`s (`ActionName`); `InputHints.Label`/`Format` are memoised, anything changing the `InputMap` calls `InputHints.Invalidate()`
 - `perf-no-tree-walk-per-frame` — never `FindChildren` over the tree per frame (it visits every tile node): walk once, follow `SceneTree.NodeAdded` (`ShotRunner.HideHud`)
 - `instance-uniform-buffer` — `instance uniform` shaders (terrain photo_slot, the face, interiors) take 16 vec4s a node; the buffer is 262 144 (the default 65 536 overflowed in spectator flight: "Too many instances using shader instance variables")
