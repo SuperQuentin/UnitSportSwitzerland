@@ -45,7 +45,7 @@ online too. The landing map before the world ("Where do you want to start?") is 
 ## Building and publishing
 
 ```
-tools/build-london.sh OUT [FROM=<stage>]           every cube stage, MapSetup's order, ~40 min, peak ~4.5 GB
+tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]   every cube stage, MapSetup's order, 72 min with YXU on a busy PC (network 44), peak ~7 GB
 tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
 ```
 
