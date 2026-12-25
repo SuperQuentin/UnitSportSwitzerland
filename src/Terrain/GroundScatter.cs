@@ -22,7 +22,8 @@ public partial class GroundScatter : Node3D
     private const float CellM = 12f;
     private const int Steps = 12;             // the ground is read every metre
     private const int Side = Steps + 1;
-    private const float NearM = 16f;          // within it the fine tufts
+    private const float FineM = 2.5f, MidM = 12f;   // to here the fine tufts, to there the middling ones
+    private const int Steps8 = 8;             // how finely a cell's tufts thin out with its distance
     private const float CloseM = 0.33f;       // tufts stand on a jittered lattice this wide
     private const int Floats = 20;            // a transform, a colour, the custom data
     private const float ResetM = 20_000;      // so far from this node's own zero its cells would lose their millimetres
@@ -39,13 +40,16 @@ public partial class GroundScatter : Node3D
     private readonly float _reach, _density;
     private Vector2I[] _ring = [];
     private Vector3 _lastAt = new(float.MaxValue, 0, 0);
+    private float _over;                      // the camera's height over the ground, metres
     private bool _busy = true;
 
     private sealed class Cell
     {
         public Task<Made>? Work;
         public MultiMeshInstance3D[] Nodes = [];
-        public bool Fine, Partial;
+        public int[][] Upto = [];             // for each node, how many of its instances show at each step of Thin
+        public int Tier, Shown = -1;
+        public bool Partial;
         public double RetryAt;
         public readonly HashSet<TileId> Tiles = new();
     }
@@ -160,7 +164,8 @@ public partial class GroundScatter : Node3D
         {
             _lastAt = local;
             // high over the ground there is nothing to see of it
-            bool low = !_ground.TryGetHeight(cam.GlobalPosition, out float under) || cam.GlobalPosition.Y - under < _reach;
+            _over = _ground.TryGetHeight(cam.GlobalPosition, out float under) ? cam.GlobalPosition.Y - under : 0;
+            bool low = _over < _reach;
             Visible = low;
             foreach (var at in _cells.Keys)
                 if (!low || Distance(at, p) > _reach + CellM) _gone.Add(at);
@@ -170,6 +175,7 @@ public partial class GroundScatter : Node3D
         }
 
         double now = RealClock.Now;
+        float up = Mathf.Max(_over - 3, 0);
         var here = new Vector2I(Mathf.FloorToInt(p.X / CellM), Mathf.FloorToInt(p.Y / CellM));
         bool asked = false, committed = false, waiting = false;
         foreach (var step in _ring)
@@ -178,7 +184,8 @@ public partial class GroundScatter : Node3D
             float d = Distance(at, p);
             if (d > _reach) continue;
             if (!_cells.TryGetValue(at, out var cell)) _cells[at] = cell = new Cell { RetryAt = 0, Partial = true };
-            bool fine = d < NearM;
+            d = Mathf.Sqrt(d * d + up * up);   // seen from above it is as far as it looks
+            int tier = TierOf(d);
             if (cell.Work is { } work)
             {
                 waiting = true;
@@ -189,17 +196,18 @@ public partial class GroundScatter : Node3D
                 else GD.PushWarning($"[grass] {work.Exception?.GetBaseException().Message}");
                 continue;
             }
-            // the fine tufts stay until the cell is well behind: no swapping back and forth on its edge
-            if (fine != cell.Fine && (fine || d > NearM + 3))
+            // finer tufts stay until the cell is well behind: no swapping back and forth on its edge
+            if (tier < cell.Tier || tier > cell.Tier && TierOf(d - 2) > cell.Tier)
             {
-                cell.Fine = fine;
+                cell.Tier = tier;
                 Reshape(cell);
             }
+            Thin(cell, d);
             if (!cell.Partial || now < cell.RetryAt) continue;
             waiting = true;
             if (asked) continue;
             asked = true;
-            cell.Fine = fine;
+            cell.Tier = tier;
             Ask(at, cell, now);
         }
         _busy = waiting;
@@ -344,7 +352,51 @@ public partial class GroundScatter : Node3D
                 Put(tufts[variant], place, turn, new Vector3(1, h, 1), c, h, own, x, z);
                 if (bloom < bloomy * 0.16) Put(flowers[variant], place, turn, new Vector3(1, h * 1.05f, 1), c, h, own, x, z);
             }
-        return new Made(Array.ConvertAll(tufts, l => l.ToArray()), Array.ConvertAll(flowers, l => l.ToArray()), stones.ToArray(), origin, pattern);
+        return new Made(Array.ConvertAll(tufts, Sorted), Array.ConvertAll(flowers, Sorted), Sorted(stones), origin, pattern);
+    }
+
+    private const int OwnAt = 17;             // an instance's own chance among its floats
+
+    /// <summary>Worker: the instances by their own chance, the last to be thinned out (<c>real_grass</c>'s vertex) first.</summary>
+    private static float[] Sorted(List<float> from)
+    {
+        int n = from.Count / Floats;
+        var own = new float[n];
+        var order = new int[n];
+        for (int i = 0; i < n; i++) (own[i], order[i]) = (from[i * Floats + OwnAt], i);
+        Array.Sort(own, order);
+        var into = new float[from.Count];
+        for (int i = 0; i < n; i++) from.CopyTo(order[i] * Floats, into, i * Floats, Floats);
+        return into;
+    }
+
+    /// <summary>How many of a sorted buffer's instances show at each step of <see cref="Thin"/>; fade: how much of the reach their shader thins them out over.</summary>
+    private static int[] Cuts(float[] buffer, float fade)
+    {
+        var cuts = new int[Steps8 + 1];
+        int n = buffer.Length / Floats, i = 0;
+        for (int k = 0; k < Steps8; k++)
+        {
+            while (i < n && buffer[i * Floats + OwnAt] < k / (float)Steps8 * 0.7f / fade) i++;
+            cuts[k] = i;
+        }
+        cuts[Steps8] = n;
+        return cuts;
+    }
+
+    /// <summary>The mesh of a cell's tufts by its distance: 0 fine, 1 middling, 2 far.</summary>
+    public static int TierOf(float d) => d < FineM ? 0 : d < MidM ? 1 : 2;
+
+    /// <summary>
+    /// The tufts the shader has shrunk to nothing at a cell's distance are not drawn at all. The same sum as <c>real_grass</c>'s
+    /// `gone`: a tuft is there while its chance is under (1 - distance / reach) / 0.7; the cell's nearest point counts.
+    /// </summary>
+    private void Thin(Cell cell, float d)
+    {
+        int step = Mathf.Clamp(Mathf.CeilToInt((1f - Mathf.Max(d - 1.5f, 0) / _reach) / 0.7f * Steps8), 0, Steps8);
+        if (step == cell.Shown) return;
+        cell.Shown = step;
+        for (int i = 0; i < cell.Nodes.Length; i++) cell.Nodes[i].Multimesh.VisibleInstanceCount = cell.Upto[i][step];
     }
 
     private static Basis Upright(Vector3 up)
@@ -365,13 +417,16 @@ public partial class GroundScatter : Node3D
     {
         foreach (var old in cell.Nodes) old.QueueFree();
         var nodes = new List<MultiMeshInstance3D>();
+        var upto = new List<int[]>();
         for (int v = 0; v < GrassShapes.Variants; v++)
         {
-            Add(m.Tufts[v], "Tufts", v, cell.Fine ? GrassShapes.Tuft(v) : GrassShapes.FarTuft(v), _grass, false);
+            Add(m.Tufts[v], "Tufts", v, GrassShapes.Tuft(v, cell.Tier), _grass, false);
             Add(m.Flowers[v], "Flowers", v, GrassShapes.Flowers(v), _grass, false);
         }
-        Add(m.Stones, "Stones", 0, World.Bodies.ScatterShapes.Mesh(Bodies.ScatterField.Kind.Rock, 0), _stone, true);
+        Add(m.Stones, "Stones", 0, World.Bodies.ScatterShapes.Mesh(Bodies.ScatterField.Kind.Rock, 0), _stone, StyleKit.EffectsOn);
         cell.Nodes = nodes.ToArray();
+        cell.Upto = upto.ToArray();
+        cell.Shown = -1;
 
         void Add(float[] buffer, string name, int v, Mesh mesh, ShaderMaterial material, bool casts)
         {
@@ -391,6 +446,7 @@ public partial class GroundScatter : Node3D
             node.SetInstanceShaderParameter(CellPattern, m.Pattern);
             AddChild(node);
             nodes.Add(node);
+            upto.Add(Cuts(buffer, name == "Stones" ? 0.4f : 0.7f));
         }
     }
 
@@ -401,6 +457,6 @@ public partial class GroundScatter : Node3D
     {
         foreach (var node in cell.Nodes)
             if (node.GetMeta(Kind).AsInt32() is >= 0 and var v)
-                node.Multimesh.Mesh = cell.Fine ? GrassShapes.Tuft(v) : GrassShapes.FarTuft(v);
+                node.Multimesh.Mesh = GrassShapes.Tuft(v, cell.Tier);
     }
 }

@@ -13,6 +13,10 @@
 - Colour from `common/real_land`, as the ground under it. Shapes: `Terrain/GrassShapes` (model viewer, category Terrain).
 - Options: Settings > Video, "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
   half the thickness and at most 35 m; a lean or headless run none.
+- **What it costs is triangles**, so three meshes by a cell's distance (`GrassShapes.Tuft(variant, tier)`: 150 to 2.5 m, 26 to 12 m, 9
+  beyond, the same width of leaf in all), a cell's instances sorted by their own chance so that the tufts the shader has shrunk
+  away are not drawn (`Thin`), nothing from higher than the reach, tufts never in a shadow map, stones only in Realistic+'s.
+  `Thin`'s sum is the shaders' `gone`: change them together.
 - Drawn only: no collision, nothing on the network, so nothing for bots, pads or VR to do.
 - **A blade is lit on the side one sees** (its normal leans to the viewer, the light through it is `BACKLIGHT`): leaning to a fixed side, blades in
   full evening sun were black. Judge grass with a low sun behind the camera as well as ahead.
