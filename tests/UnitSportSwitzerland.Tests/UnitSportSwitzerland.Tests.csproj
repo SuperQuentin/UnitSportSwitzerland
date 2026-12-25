@@ -86,6 +86,7 @@
     <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrainServiceRating.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\PointGrid.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LaneWalkway.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LeafPlaces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\BuildingFootprints.cs" Link="Game\%(Filename)%(Extension)" />
