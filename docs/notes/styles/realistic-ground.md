@@ -37,3 +37,9 @@
 - **Not there:** the real medial moraines, wet shores, seasons of the crops.
 - **Tuning:** `/look terrain.ground_scale|ground_own_colour|ground_relief|ground_gain|rock_region`. `/look` cannot set an array: the
   lab's build must have `RealGround`. **Judge colour in the lab's real places:** a meadow made paler on a bench scene came out 30 too blue there.
+
+**An unpaved path's edge** (`body/path_real`) is the ground beside it: `Terrain/Earth/PathBeside` writes stones, woods, turf or meadow into the
+alpha of a path vertex's colour when a leaf is furnished (no other style reads it; 1 is unknown). Nothing there is measured with the ribbon's
+width, which comes from derivatives and jumps from triangle to triangle, nor with the length along, which starts anew each segment.
+**Snow in July** lies by slope, height and side (less toward the sun, world -z is north), ice falls off walls too. Noise finer than a pixel fades to its
+mean, or far slopes sparkle. Rock fading to the palette's snow (2900-3150 m) passes through a paving's grey: nothing is paved above 2900 m.
