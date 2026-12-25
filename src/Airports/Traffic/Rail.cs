@@ -131,9 +131,10 @@ public sealed class Rail
     public RailPart PartAt(double s) => _p[Find(s)].Part;
 
     /// <summary>The fastest allowed at a place, and how quickly speed changes there.</summary>
-    public (double V, double Acc, double Dec) SpeedAt(double s)
+    public (double V, double Acc, double Dec) SpeedAt(double s) => SpeedAt(s, Find(s));
+
+    private (double V, double Acc, double Dec) SpeedAt(double s, int i)
     {
-        int i = Find(s);
         ref var a = ref _p[i];
         ref var b = ref _p[Math.Min(i + 1, _p.Length - 1)];
         double t = b.S > a.S ? Math.Clamp((s - a.S) / (b.S - a.S), 0, 1) : 0;
@@ -145,9 +146,13 @@ public sealed class Rail
     public double TimeBetween(double from, double to)
     {
         double t = 0;
+        int i = Find(from);
         for (double s = from; s < to;)
         {
-            double step = Math.Min(to - s, 20), v = Math.Max(0.5, SpeedAt(s + step / 2).V);
+            double step = Math.Min(to - s, 20), at = s + step / 2;
+            // on from the last place: the way ahead is asked for every aircraft in the air, every step
+            while (i < _p.Length - 2 && _p[i + 1].S <= at) i++;
+            double v = Math.Max(0.5, SpeedAt(at, i).V);
             t += step / v;
             s += step;
         }
