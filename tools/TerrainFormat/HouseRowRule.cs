@@ -217,6 +217,9 @@ public static class HouseRowRule
         return joined;
     }
 
+    /// <summary>How far a cut between two houses keeps from either one's doors, m: half a door and its frame, and a hand.</summary>
+    public const float DoorClear = 0.7f;
+
     /// <summary>One house's stretch of a wall run: from <see cref="U0"/> to <see cref="U1"/> m along it, and the house (an index in its row).</summary>
     public readonly record struct Stretch(float U0, float U1, int House);
 
@@ -224,32 +227,51 @@ public static class HouseRowRule
     /// A wall run of <paramref name="length"/> m cut into its houses' stretches: <paramref name="doors"/> are each door's place
     /// along the run and its house; a house with several doors on the run stands at their middle. The cut between two
     /// neighbouring houses lies halfway between them, moved to the nearest gap between windows (a multiple of
-    /// <paramref name="column"/>, the run's window column). A house left with no column of its own joins its neighbour.
+    /// <paramref name="column"/>, the run's window column) that keeps <see cref="DoorClear"/> from both houses' doors, else
+    /// left halfway; no cut keeps a door its own house's (a door through a joint, or in its neighbour's colours). A house left
+    /// with no column of its own, or no room between its doors and its neighbour's, joins its neighbour.
     /// Stretches cover the run from 0 to its length in order; a run with no door is one stretch of house -1.
     /// </summary>
     public static List<Stretch> Stretches(float length, IReadOnlyList<(float U, int House)> doors, float column)
     {
         var result = new List<Stretch>();
-        // each house once, at the middle of its doors on this run
-        var at = new SortedDictionary<int, (float Sum, int N)>();
+        // each house once, at the middle of its doors on this run, with its first and last door
+        var at = new SortedDictionary<int, (float Sum, int N, float Lo, float Hi)>();
         foreach (var (u, house) in doors)
-            at[house] = at.TryGetValue(house, out var a) ? (a.Sum + u, a.N + 1) : (u, 1);
-        var houses = new List<(float U, int House)>();
-        foreach (var (house, (sum, n)) in at) houses.Add((sum / n, house));
+            at[house] = at.TryGetValue(house, out var a) ? (a.Sum + u, a.N + 1, Math.Min(a.Lo, u), Math.Max(a.Hi, u)) : (u, 1, u, u);
+        var houses = new List<(float U, int House, float Lo, float Hi)>();
+        foreach (var (house, (sum, n, lo, hi)) in at) houses.Add((sum / n, house, lo, hi));
         houses.Sort((p, q) => p.U != q.U ? p.U.CompareTo(q.U) : p.House.CompareTo(q.House));
         if (houses.Count == 0) { result.Add(new Stretch(0f, length, -1)); return result; }
         if (column <= 0f) column = length;
 
-        float start = 0f;
+        // the first door of each house and all after it: a cut keeps clear of every later house's doors too
+        var firstAfter = new float[houses.Count + 1];
+        firstAfter[houses.Count] = float.MaxValue;
+        for (int k = houses.Count - 1; k >= 0; k--) firstAfter[k] = Math.Min(firstAfter[k + 1], houses[k].Lo);
+        float start = 0f, reach = houses[0].Hi;   // the last door of the stretch so far
         int owner = houses[0].House;
         for (int k = 1; k < houses.Count; k++)
         {
-            float cut = (houses[k - 1].U + houses[k].U) / 2f;
-            cut = MathF.Round(cut / column) * column;
+            float lo = reach + DoorClear, hi = firstAfter[k] - DoorClear, mid = (houses[k - 1].U + houses[k].U) / 2f;
+            if (lo > hi)
+            {
+                reach = Math.Max(reach, houses[k].Hi);   // no room between their doors: one stretch
+                continue;
+            }
+            float cut = Math.Clamp(mid, lo, hi), snapped = MathF.Round(cut / column) * column;
+            if (snapped < lo) snapped += column;
+            else if (snapped > hi) snapped -= column;
+            if (snapped >= lo && snapped <= hi) cut = snapped;
             // a cut must leave a column on each side; otherwise the next house joins this one's stretch
-            if (cut - start < column - 1e-3f || length - cut < column - 1e-3f) continue;
+            if (cut - start < column - 1e-3f || length - cut < column - 1e-3f)
+            {
+                reach = Math.Max(reach, houses[k].Hi);
+                continue;
+            }
             result.Add(new Stretch(start, cut, owner));
             start = cut;
+            reach = houses[k].Hi;
             owner = houses[k].House;
         }
         result.Add(new Stretch(start, length, owner));

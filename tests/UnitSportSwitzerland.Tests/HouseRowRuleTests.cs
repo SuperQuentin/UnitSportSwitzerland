@@ -130,11 +130,14 @@ public class HouseRowRuleTests
     [Fact]
     public void Doors_of_one_house_meet_and_a_house_with_no_column_joins_its_neighbour()
     {
-        // house 1's two doors stand at its middle (20 m); house 3's door 1.5 m past house 2's rounds onto the same cut, so
-        // house 3 has no column of its own and joins house 2's stretch
+        // house 1's two doors stand at its middle (20 m); house 2's door (21 m) stands between them and house 3's 0.5 m past
+        // house 1's last: no cut keeps clear of their doors, so both join house 1's stretch
         var cut = Stretches(40f, [(5f, 0), (18f, 1), (22f, 1), (21f, 2), (22.5f, 3)], 4f);
-        Assert.Equal([0, 1, 2], cut.Select(s => s.House));
-        Assert.Equal([new Stretch(0f, 12f, 0), new Stretch(12f, 20f, 1), new Stretch(20f, 40f, 2)], cut);
+        Assert.Equal([0, 1], cut.Select(s => s.House));
+        Assert.Equal([new Stretch(0f, 12f, 0), new Stretch(12f, 40f, 1)], cut);
+        // a house 4 m columns from its neighbour gets its own: the cut at the window gap between them
+        Assert.Equal([new Stretch(0f, 12f, 0), new Stretch(12f, 28f, 1), new Stretch(28f, 40f, 2)],
+            Stretches(40f, [(5f, 0), (18f, 1), (22f, 1), (34f, 2)], 4f));
         // the stretches are the same whatever order the doors come in
         Assert.Equal(cut, Stretches(40f, [(22.5f, 3), (21f, 2), (22f, 1), (5f, 0), (18f, 1)], 4f));
         // a run with no door is one stretch, of no house
@@ -169,5 +172,39 @@ public class HouseRowRuleTests
             HouseRowRule.JoinDesigns(cut, houses));
         Assert.False(HouseRowRule.SameDesign(H(P1919_45, 1122), H(Y(1930), 1122)));   // a 27-year period says nothing
         Assert.False(HouseRowRule.SameDesign(H(EntranceYear.Unknown, 1122), H(Y(1965), 1122)));
+    }
+
+    [Fact]
+    public void Every_door_of_a_split_row_stays_in_its_own_house()
+    {
+        // #2711: a cut never moves a door into its neighbour's stretch or through its opening, so each entrance keeps its
+        // house and the interior behind it (the doors and their rooms are the solid's, never cut). Doors 2 m apart with
+        // 3.2 m columns: the nearest window gap (9.6) would put house 0's door at 10 in house 1's colours
+        var cut = Stretches(40f, [(10f, 0), (12f, 1), (30f, 2)], 3.2f);
+        Assert.All(cut, s => Assert.True(s.U1 - s.U0 >= 3.2f - 1e-3f));
+        var rnd = new Random(2711);
+        for (int trial = 0; trial < 500; trial++)
+        {
+            float length = 20f + (float)rnd.NextDouble() * 100f, column = 2.5f + (float)rnd.NextDouble() * 2f;
+            var doors = new List<(float U, int House)>();
+            int houses = 2 + rnd.Next(8);
+            for (int h = 0; h < houses; h++)
+            {
+                float u = (float)rnd.NextDouble() * length;
+                doors.Add((u, h));
+                if (rnd.Next(4) == 0) doors.Add((Math.Min(length, u + 1f + (float)rnd.NextDouble() * 4f), h));   // a second door
+            }
+            var stretches = Stretches(length, doors, column);
+            foreach (var (u, house) in doors)
+            {
+                var s = stretches.First(x => u >= x.U0 && u <= x.U1);
+                // its own house's stretch, or one its house joined (no room for a cut between them)
+                if (s.House != house)
+                    Assert.DoesNotContain(stretches, x => x.House == house);
+                // never through a joint
+                if (s.U0 > 0f) Assert.True(u - s.U0 >= DoorClear - 1e-3f, $"door at {u} by the cut at {s.U0}");
+                if (s.U1 < length) Assert.True(s.U1 - u >= DoorClear - 1e-3f, $"door at {u} by the cut at {s.U1}");
+            }
+        }
     }
 }
