@@ -74,6 +74,7 @@ public partial class CameraGlobal : Node
             {
                 _pushedScale = LodScale.Step;
                 RenderingServer.GlobalShaderParameterSet(WorldLodScale, _pushedScale);
+                Terrain.NearTrees.OnZoomStep();
             }
         }
         // the Earth's curvature in every world shader (#187), by the camera's height (#1430 H1): refraction

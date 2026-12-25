@@ -24,6 +24,7 @@ big on screen as one 180 m off walking, and was drawn for 2 km. Phase C0 of #143
   the cone within range x (step x 1.25): the extra step covers the frame between the shader taking
   a new step and the refill. A step change or a 5° turn while zoomed refills at once. A zoomed cone
   over a forest overflows 16 000 trees a kind: the buffers double, up to 65 536.
+  The realistic styles' (`NearTrees.Cells.cs`) needs no extra step: `CameraGlobal` has it refill in the very frame the step changes.
 - **Sun shadows** (`CameraGlobal.ScaleShadows`): the sun's `DirectionalShadowMaxDistance` is
   multiplied by the step (the user's choice over capping the trees at the shadow range). Without
   it, the 3D trees a zoomed view reaches past the 400 m cascades neither cast nor received a

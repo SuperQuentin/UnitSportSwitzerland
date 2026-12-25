@@ -25,7 +25,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
   in a drawn outline, so that the sky shows between them.
   Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
-  Drawn by `NearTrees` (one MultiMesh a tree) to 95 m in Realistic+ and 45 m in Realistic−, the light style (`Look.TreeNear`; also Realistic+
+  Drawn by `NearTrees` (`NearTrees.Cells.cs`) to 95 m in Realistic+ and 45 m in Realistic−, the light style (`Look.TreeNear`; also Realistic+
   drawn without its effects: Mobile, VR), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
   - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
     network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
@@ -49,8 +49,20 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
   - **Mobile on D3D12** (Windows' driver) makes no pipeline for an integer `%` in the impostors' fragment shader ("PipelineState failed with
     error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
-  - **Cost is the shadow maps:** a forest path was 20 ms in the bench and 3 without shadows. In `IN_SHADOW_PASS` the leaves take a
-    fixed cut, and from 15 m on a tree casts its shadow with part of its sprays (`shadow_sprays`, by UV2.y): 13 ms, no visible change. Realistic− starts at half of them (`shadow_first`).
+  - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in
+    Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
+    `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (40 m, 28 m in Realistic−): plain triangles
+    of the area the needles cover, no picture, nothing discarded.
+    Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
+  - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
+    crown read texel by texel in up to four maps, and 3 ms in the picture itself. The plain casters take 2.5. A coarse caster alone drew
+    spikes on the ground beside the camera, hence the finer one: filled pixels are cheap, texture reads are not.
+  - **Cells:** one MultiMesh a species had no bounds, so the camera's passes and each of the four cascades drew every tree
+    round the camera, those behind it too: 84 M primitives through a long lens at the Aletschwald. The trees now stand in 40 m cells (times the zoom)
+    with bounds of their own, only what changed is sent again, and reach is measured through the air as the shader does: from 140 m above a
+    forest no 3D tree is gathered.
+  - **A conifer alone** (a surveyed tree, told by Pack's broadleaf girth) has longer boughs than one in a forest, and on the alps it is
+    mostly a spruce: drawn as forest larches they were poles in a meadow.
   - **Bark** is told from leaves in the pictures by its colour (redder than green); a trunk inside its crown is dimmed and greyed (`bark_calm`),
     near and far alike: in the sun that finds the gaps it was a red line up every spruce.
   - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.

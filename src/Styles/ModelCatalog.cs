@@ -59,12 +59,13 @@ public static class ModelCatalog
     /// A tree of <see cref="TreeKinds"/> with its bark and leaf materials (<see cref="StyleKit.TreeSurface"/>), the caller's own;
     /// null where the applied style has none and the builders' trees serve. Main thread.
     /// </summary>
-    public static ArrayMesh? Tree(int tree)
+    /// <param name="level">0 a tree alone, 1 the full mesh of a pair, 2 the model's middle one (<see cref="StyleKit.TreeMid"/>), 3 what casts the shadow of both, 4 the same twig by twig (<see cref="StyleKit.TreeShadeNear"/>).</param>
+    public static ArrayMesh? Tree(int tree, int level = 0)
     {
-        if (Mesh(TreeId(tree)) is not { } model) return null;
+        if (Mesh(TreeId(tree), level switch { 2 => "_mid", 3 => "_shade", 4 => "_dapple", _ => "" }) is not { } model) return null;
         var mesh = (ArrayMesh)model.Duplicate();
         for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            mesh.SurfaceSetMaterial(s, StyleKit.TreeSurface((TreeSpecies)(tree / TreeKinds.Shapes), IsLeaves(mesh, s)));
+            mesh.SurfaceSetMaterial(s, level >= 3 ? StyleKit.TreeShade((TreeSpecies)(tree / TreeKinds.Shapes), fine: level == 4) : StyleKit.TreeSurface((TreeSpecies)(tree / TreeKinds.Shapes), IsLeaves(mesh, s), level));
         return mesh;
     }
 
@@ -83,22 +84,23 @@ public static class ModelCatalog
     /// no style down the chain has one. Loaded once and shared: callers set surface materials on
     /// a copy (<see cref="Resource.Duplicate"/>), never on this. Main thread.
     /// </summary>
-    public static ArrayMesh? Mesh(string id)
+    /// <param name="part">Which of the file's meshes, by the end of its node's name; the first one when empty.</param>
+    public static ArrayMesh? Mesh(string id, string part = "")
     {
         if (Resolve(StyleKit.Applied, id) is not { } found) return null;
-        if (Loaded.TryGetValue(found.Path, out var cached)) return cached;
+        if (Loaded.TryGetValue(found.Path + part, out var cached)) return cached;
         var scene = GD.Load<PackedScene>(found.Path).Instantiate();
         ArrayMesh? mesh = null;
         foreach (var node in scene.FindChildren("*", "MeshInstance3D", true, false))
-            if (((MeshInstance3D)node).Mesh is ArrayMesh m) { mesh = m; break; }
-        if (mesh == null && scene is MeshInstance3D { Mesh: ArrayMesh root }) mesh = root;
+            if (((MeshInstance3D)node).Mesh is ArrayMesh m && node.Name.ToString().EndsWith(part)) { mesh = m; break; }
+        if (mesh == null && part.Length == 0 && scene is MeshInstance3D { Mesh: ArrayMesh root }) mesh = root;
         scene.Free();
         if (mesh == null)
         {
-            GD.PushError($"[models] {found.Path} holds no mesh");
+            GD.PushError($"[models] {found.Path} holds no mesh{(part.Length > 0 ? $" *{part}" : "")}");
             return null;
         }
-        Loaded[found.Path] = mesh;
+        Loaded[found.Path + part] = mesh;
         return mesh;
     }
 }

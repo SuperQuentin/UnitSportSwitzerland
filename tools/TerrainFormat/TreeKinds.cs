@@ -56,8 +56,7 @@ public static class TreeKinds
             0 => Forest(t.Y + Patch(t.X, t.Z), roll),
             1 => TreeSpecies.Shrub,
             2 or StreetTreeLayout.KindSmall => TreeSpecies.Fruit,
-            // surveyed trees in the open: sycamores and limes by the farms, a beech or two; higher up a larch
-            3 => t.Y > 1500 ? TreeSpecies.Larch : roll < 0.45f ? TreeSpecies.Maple : roll < 0.8f ? TreeSpecies.Lime : TreeSpecies.Beech,
+            3 => Alone(t.Y, roll),
             StreetTreeLayout.KindPlane or StreetTreeLayout.KindMaple => TreeSpecies.Maple,
             StreetTreeLayout.KindLime or StreetTreeLayout.KindChestnut => TreeSpecies.Lime,
             StreetTreeLayout.KindStreetConifer => TreeSpecies.Spruce,
@@ -76,6 +75,19 @@ public static class TreeKinds
         roll = (roll - leafy) / (1f - leafy);
         float larch = 0.03f + 0.45f * Ramp(y, 1250f, 1800f), arolla = 0.32f * Ramp(y, 1550f, 2100f);
         return roll < larch ? TreeSpecies.Larch : roll < larch + arolla ? TreeSpecies.Arolla : TreeSpecies.Spruce;
+    }
+
+    /// <summary>A surveyed tree in the open: sycamores and limes by the farms, a beech or two; on the alps spruces, with larch and arolla pine.</summary>
+    private static TreeSpecies Alone(float y, float roll)
+    {
+        float conifers = Ramp(y, 900f, 1600f);
+        if (roll < conifers)
+        {
+            roll /= conifers;
+            return roll < 0.55f ? TreeSpecies.Spruce : roll < 0.82f ? TreeSpecies.Larch : TreeSpecies.Arolla;
+        }
+        roll = (roll - conifers) / (1f - conifers);
+        return roll < 0.45f ? TreeSpecies.Maple : roll < 0.8f ? TreeSpecies.Lime : TreeSpecies.Beech;
     }
 
     private static float Ramp(float x, float from, float to)

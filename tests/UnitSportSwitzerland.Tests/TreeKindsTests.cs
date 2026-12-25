@@ -84,6 +84,22 @@ public class TreeKindsTests
     }
 
     [Fact]
+    public void ATreeAloneIsAFarmsBroadleafInTheValleyAndMostlyASpruceOnTheAlps()
+    {
+        Dictionary<TreeSpecies, int> Alone(float altitude)
+        {
+            var random = new Random(3);
+            return Enumerable.Range(0, 5000).Select(_ => TreeKinds.Of(new TreeInstance(random.NextSingle() * 1000, altitude, random.NextSingle() * 1000, 14, 3)))
+                .GroupBy(s => s).ToDictionary(g => g.Key, g => g.Count());
+        }
+        Assert.DoesNotContain(Alone(450).Keys, s => s <= TreeSpecies.Arolla);
+        var high = Alone(1900);
+        Assert.DoesNotContain(high.Keys, s => s > TreeSpecies.Arolla);
+        Assert.InRange(high[TreeSpecies.Spruce], 2500, 3000);
+        Assert.InRange(high[TreeSpecies.Larch], 1100, 1600);
+    }
+
+    [Fact]
     public void AStreetsTreesKeepTheirSpecies()
     {
         TreeSpecies Of(StreetTreeSpecies s) => TreeKinds.Of(new TreeInstance(12, 400, 30, 12, StreetTreeLayout.KindOf(s)));

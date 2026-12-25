@@ -29,18 +29,26 @@ public static partial class StyleKit
         _ => [],
     };
 
-    /// <summary>How many of a tree's leaf sprays cast its shadow, beside the camera and from 45 m on: most of a tree's cost is there.</summary>
-    private static void TreeShadows(ShaderMaterial m)
+    /// <summary>Where a pair of a realistic tree's meshes hands over (<see cref="TreeMid"/>).</summary>
+    private static void TreeLevels(ShaderMaterial m)
     {
-        m.SetShaderParameter("shadow_first", LightTrees ? 0.5f : 1f);
-        m.SetShaderParameter("shadow_sprays", LightTrees ? 0.3f : 0.5f);
+        m.SetShaderParameter("mid_near", TreeMid);
+        m.SetShaderParameter("mid_fade", TreeMidFade);
     }
+
+    /// <summary>Where a realistic tree's full model hands over to its middle one (a quarter of the triangles), in metres, and over how many.</summary>
+    public static float TreeMid => LightTrees ? 16f : 28f;
+    public static float TreeMidFade => LightTrees ? 3f : 5f;
+
+    /// <summary>How far trees cast their shadow twig by twig, in metres; beyond, by a coarser mesh.</summary>
+    public static float TreeShadeNear => LightTrees ? 28f : 40f;
 
     /// <summary>
     /// A material for one surface of a realistic tree (<see cref="ModelCatalog.Tree"/>): its bark, or its leaf cards, as the applied
     /// style's <see cref="MaterialRole.Tree"/> material with that surface's textures. Restyled like every other material.
     /// </summary>
-    public static ShaderMaterial TreeSurface(TreeSpecies species, bool leaves)
+    /// <param name="level">0 a tree alone, 1 the full mesh of a pair, 2 the middle one (<see cref="TreeMid"/>).</param>
+    public static ShaderMaterial TreeSurface(TreeSpecies species, bool leaves, int level = 0)
     {
         var m = Material(MaterialRole.Tree);
         // an orchard tree bears the shrub's small leaves
@@ -48,8 +56,25 @@ public static partial class StyleKit
         string bark = species <= TreeSpecies.Arolla ? "bark_pine" : "bark_oak";
         m.SetShaderParameter("species", (int)species);
         m.SetShaderParameter("leaves", leaves);
+        m.SetShaderParameter("tree_level", level);
         m.SetShaderParameter("albedo_tex", GD.Load<Texture2D>(RealTrees + (leaves ? cards + ".webp" : bark + "_color.jpg")));
         m.SetShaderParameter("normal_tex", GD.Load<Texture2D>(RealTrees + (leaves ? cards + "_n.webp" : bark + "_normal.jpg")));
+        return m;
+    }
+
+    /// <summary>
+    /// The material of a tree's shadow caster (<c>shaders/real_tree_shade</c>). Not restyled: a restyle makes the near trees anew
+    /// (<c>ClientWorld.ApplyNearTrees</c>).
+    /// </summary>
+    public static ShaderMaterial TreeShade(TreeSpecies species, bool fine)
+    {
+        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_tree_shade.gdshader") };
+        m.SetShaderParameter("species", (int)species);
+        m.SetShaderParameter("tree_level", fine ? 1 : 2);
+        m.SetShaderParameter("shade_near", TreeShadeNear);
+        m.SetShaderParameter("tree_lod", TreeLod);
+        m.SetShaderParameter("tree_near", TreeNear);
+        m.SetShaderParameter("tree_fade", TreeFade);
         return m;
     }
 }

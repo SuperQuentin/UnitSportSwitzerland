@@ -2309,7 +2309,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
-        if (CatalogueTrees() is { } trees) _nearTrees = new NearTrees(trees, StyleKit.TreeReach);
+        if (CatalogueTrees(1) is { } full && CatalogueTrees(2) is { } mid && CatalogueTrees(3) is { } shade && CatalogueTrees(4) is { } dapple)
+            _nearTrees = new NearTrees(full, mid, shade, dapple, StyleKit.TreeReach, StyleKit.TreeMid, StyleKit.TreeMid + StyleKit.TreeMidFade, StyleKit.TreeShadeNear);
         else
         {
             var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
@@ -2323,12 +2324,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     /// <summary>The applied style's model of every tree of <see cref="TreeKinds"/>; null where the style has none and the builders' two serve.</summary>
-    private static Mesh[]? CatalogueTrees()
+    private static Mesh[]? CatalogueTrees(int level)
     {
         var trees = new Mesh[TreeKinds.Count];
         for (int i = 0; i < trees.Length; i++)
         {
-            if (ModelCatalog.Tree(i) is not { } mesh) return null;
+            if (ModelCatalog.Tree(i, level) is not { } mesh) return null;
             trees[i] = mesh;
         }
         return trees;

@@ -422,7 +422,7 @@ public static partial class StyleKit
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
                 m.SetShaderParameter("tree_fade", TreeFade);
-                if (HasUniform(shader, "shadow_sprays")) TreeShadows(m);
+                if (HasUniform(shader, "mid_near")) TreeLevels(m);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
