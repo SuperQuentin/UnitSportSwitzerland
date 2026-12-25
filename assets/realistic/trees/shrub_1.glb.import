@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://bbiwkr1liq16w"
+path="res://.godot/imported/shrub_1.glb-6306dfffa8efa421bb01322e44b000d6.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/shrub_1.glb"
+dest_files=["res://.godot/imported/shrub_1.glb-6306dfffa8efa421bb01322e44b000d6.scn"]
 
 [params]
 

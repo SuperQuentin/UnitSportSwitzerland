@@ -2,15 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://d18t5owwqeoo7"
+path.s3tc="res://.godot/imported/cards_larch_n.webp-e823e5837d398a668cab3981cfcc1e30.s3tc.ctex"
+path.etc2="res://.godot/imported/cards_larch_n.webp-e823e5837d398a668cab3981cfcc1e30.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/trees/cards_larch_n.webp"
+dest_files=["res://.godot/imported/cards_larch_n.webp-e823e5837d398a668cab3981cfcc1e30.s3tc.ctex", "res://.godot/imported/cards_larch_n.webp-e823e5837d398a668cab3981cfcc1e30.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

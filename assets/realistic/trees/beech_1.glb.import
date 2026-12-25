@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://dkqwfnxo8hges"
+path="res://.godot/imported/beech_1.glb-c4a4dc7b8cca8225ffc739bfb5330361.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/beech_1.glb"
+dest_files=["res://.godot/imported/beech_1.glb-c4a4dc7b8cca8225ffc739bfb5330361.scn"]
 
 [params]
 

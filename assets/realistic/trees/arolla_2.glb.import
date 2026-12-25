@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://cdj7bss828m02"
+path="res://.godot/imported/arolla_2.glb-57cb9fdcd6770d0d7fd48a9a2738b113.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/arolla_2.glb"
+dest_files=["res://.godot/imported/arolla_2.glb-57cb9fdcd6770d0d7fd48a9a2738b113.scn"]
 
 [params]
 

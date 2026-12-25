@@ -2,15 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://dnftqfi2mn8u"
+path.s3tc="res://.godot/imported/cards_beech_n.webp-757343b37b5701d6f392910f87c73f2b.s3tc.ctex"
+path.etc2="res://.godot/imported/cards_beech_n.webp-757343b37b5701d6f392910f87c73f2b.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/trees/cards_beech_n.webp"
+dest_files=["res://.godot/imported/cards_beech_n.webp-757343b37b5701d6f392910f87c73f2b.s3tc.ctex", "res://.godot/imported/cards_beech_n.webp-757343b37b5701d6f392910f87c73f2b.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -2,15 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b33bgfwf5o28v"
+path.s3tc="res://.godot/imported/cards_maple_n.webp-cda93f59b66142bd5d323b81cf3719ca.s3tc.ctex"
+path.etc2="res://.godot/imported/cards_maple_n.webp-cda93f59b66142bd5d323b81cf3719ca.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/trees/cards_maple_n.webp"
+dest_files=["res://.godot/imported/cards_maple_n.webp-cda93f59b66142bd5d323b81cf3719ca.s3tc.ctex", "res://.godot/imported/cards_maple_n.webp-cda93f59b66142bd5d323b81cf3719ca.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

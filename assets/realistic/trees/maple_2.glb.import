@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://ca5pnpii1cgdv"
+path="res://.godot/imported/maple_2.glb-8d20277f25fca3264d5ed5b66d7365b4.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/maple_2.glb"
+dest_files=["res://.godot/imported/maple_2.glb-8d20277f25fca3264d5ed5b66d7365b4.scn"]
 
 [params]
 
