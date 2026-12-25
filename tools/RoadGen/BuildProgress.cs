@@ -13,17 +13,19 @@ public static class BuildProgress
     public enum Stage : byte { Roads, Streets, Plan, Merge, Junctions, Paint, Lights, Corners, Tiles, Export }
 
     /// <summary>
-    /// Where each stage starts in a block, of 1 (measured on the Sion OSM fixture and the signal test region, natively:
-    /// <c>docs/notes/tools/roadgen-design-model.md</c>); the last is the end of the blocks' part, the export follows it.
+    /// Where each stage starts in a block, of 1: the mean of the Sion OSM fixture's and the signal test region's, which differ a lot
+    /// (the plans take 60% of a block of Sion, 20% of the region's: <c>docs/notes/tools/roadgen-design-model.md</c>), so the share is
+    /// an estimate; the last is the end of the blocks' part, the export follows it.
     /// </summary>
-    private static readonly double[] Start = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1];
+    private static readonly double[] Start = [0, 0.14, 0.22, 0.62, 0.68, 0.685, 0.69, 0.88, 0.97, 1];
 
     /// <summary>The blocks' part of the whole; the export takes the rest.</summary>
     private const double BlocksShare = 0.9;
 
     private sealed class Watcher(Action<Stage, double> to)
     {
-        public int Block, Blocks = 1;
+        /// <summary>The block's part of all of them: a block is weighed by its tiles.</summary>
+        public double From, Part = 1;
         public Stage At;
         private double _done = -1;
         private long _told;
@@ -31,7 +33,7 @@ public static class BuildProgress
         public void Tell(double within, bool now)
         {
             double done = At == Stage.Export ? BlocksShare + (1 - BlocksShare) * within
-                : BlocksShare * (Block + Start[(int)At] + (Start[(int)At + 1] - Start[(int)At]) * within) / Blocks;
+                : BlocksShare * (From + Part * (Start[(int)At] + (Start[(int)At + 1] - Start[(int)At]) * within));
             if (done > _done) _done = done; else if (!now) return;
             // a mark per junction is thousands on a large area: ten a second are told
             long t = Stopwatch.GetTimestamp();
@@ -48,6 +50,7 @@ public static class BuildProgress
     {
         var before = _watcher;
         _watcher = new Watcher(to);
+        _watcher.Tell(0, now: true);   // at once: the design is compiled before the first block
         return new Unwatch(before);
     }
 
@@ -56,10 +59,11 @@ public static class BuildProgress
         public void Dispose() => _watcher = before;
     }
 
-    internal static void Block(int index, int count)
+    /// <summary>A block begins, after <paramref name="before"/> of the build's <paramref name="all"/> tiles; it holds <paramref name="tiles"/>.</summary>
+    internal static void Block(int before, int tiles, int all)
     {
         if (_watcher is not { } w) return;
-        (w.Block, w.Blocks) = (index, Math.Max(1, count));
+        (w.From, w.Part) = ((double)before / Math.Max(1, all), (double)tiles / Math.Max(1, all));
         Enter(Stage.Roads);
     }
 

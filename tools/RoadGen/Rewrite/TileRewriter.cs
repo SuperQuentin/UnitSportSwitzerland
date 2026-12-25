@@ -316,11 +316,12 @@ public static partial class TileRewriter
         var session = new Session(options, loop.Inputs);
         var blocks = loop.Blocks;
 
-        int blockIndex = 0;
+        int blockIndex = 0, before = 0, all = blocks.Sum(b => b.Count);
         foreach (var block in blocks)
         {
             loop.BeginBlock(blockIndex);
-            BuildProgress.Block(blockIndex, blocks.Count);
+            BuildProgress.Block(before, block.Count, all);
+            before += block.Count;
             blockIndex++;
             foreach (var tile in session.Block(block, loop.Wanted))
             {
