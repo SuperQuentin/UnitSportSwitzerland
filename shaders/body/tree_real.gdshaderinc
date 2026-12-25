@@ -88,7 +88,9 @@ vec3 bark_calm(vec3 col, float open) {
 varying flat vec3 bb_origin;
 varying flat vec3 bb_scale;    // world metres of one unit of the pictures' space: height 1, real proportions
 varying flat vec4 bb_frame;    // column a, column b, share of b, tier (whole) with its share of the next (fraction)
-varying flat int bb_tree;      // species * 2 + shape
+// its cell in the sheet, its reach over its height, the light its leaves let through. Not the tree's number: an integer
+// remainder in the fragment shader leaves Mobile on D3D12 without a pipeline (0x8007000e), and no far tree is drawn
+varying flat vec4 bb_sheet;
 
 // The pictures: TREE_AZIMUTHS turns by three heights of the eye.
 const float TIER[3] = float[](0.0872665, 0.6108652, 1.3089969);   // 5, 35 and 75 degrees
@@ -109,7 +111,7 @@ void vertex() {
     float girth = h * tree_girth(code);
     bb_scale = vec3(girth, h, girth);
     bb_origin = origin;
-    bb_tree = tree;
+    bb_sheet = vec4(float(tree % TREE_SHEET.x), float(tree / TREE_SHEET.x), TREE_RADIUS[tree], SPECIES_THROUGH[kind]);
     tree_tint = tree_varied(code, kind);
     vec3 eye = turned((CAMERA_POSITION_WORLD - origin) / bb_scale - vec3(0.0, 0.5, 0.0), -tree_turn);
     float az = atan(eye.x, eye.z) / TAU * float(TREE_AZIMUTHS);
@@ -187,7 +189,6 @@ void fragment() {
     // interleaved gradient noise (Jimenez 2014): bayer4's grid of dots showed over a whole forest seen from above
     float threshold = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 #ifdef TREE_BILLBOARD
-    int kind = bb_tree / 2;
     // which picture: a second and third threshold, so neighbouring pixels do not all switch together
     float t2 = fract(threshold * 5.0 + 0.37), t3 = fract(threshold * 3.0 + 0.71);
     float column = t2 < bb_frame.z ? bb_frame.y : bb_frame.x;
@@ -202,12 +203,12 @@ void fragment() {
     vec3 d = turned(ray / bb_scale, -tree_turn);
     float t = -dot(o, toward) / dot(d, toward);
     vec3 p = o + d * t;
-    float wide = TREE_RADIUS[bb_tree];
+    float wide = bb_sheet.z;
+    float through = bb_sheet.w;
     vec2 span = vec2(wide, 0.5 * cos(e) + wide * sin(e)) * TREE_MARGIN;
     vec2 at = vec2(dot(p, right), -dot(p, up)) / span * 0.5 + 0.5;
     bool off = t <= 0.0 || at != clamp(at, vec2(0.0), vec2(1.0));
-    ivec2 cell = ivec2(bb_tree % TREE_SHEET.x, bb_tree / TREE_SHEET.x);
-    vec2 uv = (vec2(cell) + (vec2(column, float(tier)) + at) / vec2(float(TREE_AZIMUTHS), 3.0)) / vec2(TREE_SHEET);
+    vec2 uv = (bb_sheet.xy + (vec2(column, float(tier)) + at) / vec2(float(TREE_AZIMUTHS), 3.0)) / vec2(TREE_SHEET);
     // neighbouring pixels read different pictures, so the size on screen comes from the place in the picture; and
     // nothing is discarded before the last read, or a neighbour's derivatives are lost
     vec2 per = 1.0 / (vec2(float(TREE_AZIMUTHS), 3.0) * vec2(TREE_SHEET));
@@ -234,7 +235,7 @@ void fragment() {
     sun *= mix(1.0, mix(0.5, 1.0, open), bark);
     vec3 col = mix(pic.rgb * tree_tint, bark_calm(pic.rgb, open), bark);
 #else
-    int kind = species;
+    float through = SPECIES_THROUGH[species];
     vec2 uv = UV;
     vec4 pic = texture(albedo_tex, uv, leaves ? -0.6 : 0.0);
     vec3 shape = texture(normal_tex, uv).rgb;
@@ -298,7 +299,7 @@ void fragment() {
     lit_leaf = leaf;
     lit_sun = sun;
     // through a leaf the light comes out yellower and more saturated
-    lit_through = vec3(1.55, 1.60, 0.75) * SPECIES_THROUGH[kind] * leaf_through * leaf * mix(0.35, 1.0, sky);
+    lit_through = vec3(1.55, 1.60, 0.75) * through * leaf_through * leaf * mix(0.35, 1.0, sky);
     lit_scatter = mix(vec3(0.55, 0.52, 0.42) * lit_sun, vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
     EMISSION = col * door_light(wpos, n);
 }

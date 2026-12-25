@@ -25,7 +25,8 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
   in a drawn outline, so that the sky shows between them.
   Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
-  Drawn by `NearTrees` to 95 m (one MultiMesh a tree, a 16 m handover), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
+  Drawn by `NearTrees` (one MultiMesh a tree) to 95 m in Realistic+ and 45 m in Realistic−, the light style (`Look.TreeNear`; also Realistic+
+  drawn without its effects: Mobile, VR), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
   - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
     network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
     maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
@@ -41,8 +42,12 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
     pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
     a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
+  - **Mobile on D3D12** (Windows' driver) makes no pipeline for an integer `%` in the impostors' fragment shader ("PipelineState failed with
+    error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
   - **Cost is the shadow maps:** a forest path was 20 ms in the bench and 3 without shadows. In `IN_SHADOW_PASS` the leaves take a
-    fixed cut, and from 15 m on a tree casts its shadow with part of its sprays (`shadow_sprays`, by UV2.y): 13 ms, no visible change.
+    fixed cut, and from 15 m on a tree casts its shadow with part of its sprays (`shadow_sprays`, by UV2.y): 13 ms, no visible change. Realistic− starts at half of them (`shadow_first`).
+  - **Bark** is told from leaves in the pictures by its colour (redder than green); a trunk inside its crown is dimmed and greyed (`bark_calm`),
+    near and far alike: in the sun that finds the gaps it was a red line up every spruce.
   - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.
 - **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
   reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
