@@ -116,6 +116,7 @@ void fragment() {
     float depth = behind.z < -4e5 || (dist > 400.0 && bed.y > world_pos.y) ? 1000.0 : world_pos.y - bed.y;
     // the film the shore is wet with stands this high over the still water; the waves come and go in it
     float lap = 0.0;
+    float over = depth;          // how far the drawn surface still stands over the ground: 0 where it meets the beach
     if (water_film > 0.0) {
         lap = 0.012 * sin(water_time * 1.0472 + dot(ground, vec2(0.0419, 0.0733)) * 6.0) * (0.6 + 2.0 * sea);
         depth += lap - water_film;
@@ -286,6 +287,8 @@ void fragment() {
             rthrough = through;
         }
         seen = textureLod(water_screen_texture, ruv, 0.0).rgb;
+        // stones under water are as dark as wet ones
+        seen *= mix(1.0, 0.6, smoothstep(0.0, 0.006, depth));
         // down to the bed with the light and back up to the eye
         path = max(depth, 0.0) + min(rthrough * dist / max(-drawn.z, 0.01), 400.0);
         wet = 1.0 - smoothstep(-0.004, 0.006, depth);
@@ -396,8 +399,8 @@ void fragment() {
         lit_foam = foam;
     }
     // the stones the last wave left wet: darker, a little shiny, drying upward
-    float dry = smoothstep(-0.02, -0.055, depth + (crest * 0.006));
-    rises = mix(rises, seen * mix(0.5, 1.0, dry), wet);
+    float dry = max(smoothstep(-0.012, -0.045, depth + crest * 0.006), 1.0 - smoothstep(0.0, 0.018, over));
+    rises = mix(rises, seen * mix(0.6, 1.0, dry), wet);
     if (!channel) {
         shine *= 1.0 - wet * dry;
         lit_glint *= 1.0 - wet;
