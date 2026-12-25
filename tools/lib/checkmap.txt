@@ -56,7 +56,7 @@ src/Core/SpectatorSwitchCheck quick --spectatorcheck --world fixture
 src/Player/SpectatorCamera quick --spectatorcheck --world fixture
 src/Player/SpectatorCamera quick --spectatorturncheck --frame earth --chunks fixture:straight
 src/Player/SpectatorTurnCheck quick --spectatorturncheck --frame earth --chunks fixture:straight
-src/Player/FootPlayer.Fight quick --ownbodycheck --world flat
+src/Player/PlayerFight quick --ownbodycheck --world flat
 src/Player/OwnBodyCheck   quick  --ownbodycheck --world flat
 src/Player/FaceMirror     quick  --ownbodycheck --world flat
 src/Player/FootPlayer.Face quick --ownbodycheck --world flat
@@ -1036,7 +1036,7 @@ src/Avatar/Face           net    tools/emotenetcheck.sh
 src/Player/FootPlayer.Face net   tools/emotenetcheck.sh
 shaders/body/face        quick  --outfitcheck
 src/Combat/Fight         net    tools/fightnetcheck.sh
-src/Player/FootPlayer.Fight net tools/fightnetcheck.sh
+src/Player/PlayerFight net tools/fightnetcheck.sh
 src/Avatar/HumanMeshBuilder.Fight net tools/fightnetcheck.sh
 # the sword (#1371): moves, hits, dummies and bots between two clients
 src/Combat/Sword         net    tools/swordnetcheck.sh
@@ -1045,7 +1045,11 @@ src/Player/PlayerSword    net tools/swordnetcheck.sh
 src/Bots/BotHands        net    tools/swordnetcheck.sh
 # aura battles (#907): plan, cut on the beat, the server grades
 src/Combat/Aura          net    tools/auranetcheck.sh
-src/Player/FootPlayer.Aura net  tools/auranetcheck.sh
+src/Player/PlayerAura net  tools/auranetcheck.sh
+src/Player/PlayerDuel    net    tools/fightnetcheck.sh
+src/Player/PlayerDuel    net    tools/auranetcheck.sh
+src/Player/PlayerDuel    net    tools/schwingnetcheck.sh
+src/Player/FootPlayer.Duels net tools/fightnetcheck.sh
 src/Player/AuraNetProbe  net    tools/auranetcheck.sh
 src/Avatar/HumanMeshBuilder.Aura net tools/auranetcheck.sh
 src/Player/FootPlayer.Hold net   tools/holdnetcheck.sh
@@ -1467,7 +1471,7 @@ src/Occasions/Festivals/    quick  --steincheck --festival test --date 2027-03-1
 src/Occasions/Festivals/    net    tools/steinnetcheck.sh
 tools/steinnetcheck.sh      net    tools/steinnetcheck.sh
 src/Combat/Schwing       net    tools/schwingnetcheck.sh
-src/Player/FootPlayer.Schwing net tools/schwingnetcheck.sh
+src/Player/PlayerSchwing net tools/schwingnetcheck.sh
 src/Avatar/HumanMeshBuilder.Schwing net tools/schwingnetcheck.sh
 
 # #1271: alcohol: the drink log, the curve, the effects on the intents, the climb gate, passing out, the two breathalyzers (offline quick probe; server + two clients)
