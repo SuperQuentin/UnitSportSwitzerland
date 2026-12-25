@@ -314,7 +314,7 @@ public partial class FootPlayer
             _shifter.Took(took);
             if (retry && !took) truck.Box.Event = null;
         }
-        SenseSoil(truck);
+        Farm.SenseSoil(truck);
     }
 
     /// <summary>What the step decided that the player hears about: a stall, a grind, the air, a rollover.</summary>
@@ -377,8 +377,8 @@ public partial class FootPlayer
             truck.Tipped = !truck.Tipped;
             return true;
         }
-        // a tractor's implement, a combine's header and tank (#494, FootPlayer.Farm.cs)
-        if (truck.Spec.Farm) return HandleFarmInput(e, truck);
+        // a tractor's implement, a combine's header and tank (#494, PlayerFarmwork)
+        if (truck.Spec.Farm) return Farm.HandleInput(e, truck);
         if (!truck.IsBus) return false;
         bool stopped = GroundSpeed < 1f;
         if (e.IsActionPressed(PlayerInput.CarDoor) && truck.DoorCount > 0)
@@ -643,4 +643,25 @@ public partial class FootPlayer
 
     /// <summary>A picker's load choice for the next truck or bus: its cargo or its passengers, 0..1.</summary>
     public float NextLoad { get; set; } = 0.5f;
+
+    /// <summary>The tipping trailer's bin section as drawn on this peer (its node's frame: on the ground under its centre of mass, facing −Z), or null.</summary>
+    public Transform3D? TipperBinFrame()
+    {
+        if (RideModel is not Truck { Trailer.TankItems: > 0 } t) return null;
+        int k = t.SectionCount - 1;
+        return k >= 1 && _sections.Count >= k ? _sections[k - 1].GlobalTransform : null;
+    }
+
+    /// <summary>Whether <paramref name="point"/> is over the bin of the tipping trailer this player tows (within <paramref name="margin"/> m).</summary>
+    public bool TipperBinHas(Vector3 point, float margin)
+    {
+        if (RideModel is not Truck { Spec.TankItems: 0, Trailer.TankItems: > 0 } t) return false;
+        int k = t.SectionCount - 1;
+        if (k < 1 || _sections.Count < k) return false;
+        var body = t.Train.Bodies[k];
+        var local = _sections[k - 1].GlobalTransform.AffineInverse() * point;
+        float hw = body.Spec.Width * 0.5f + margin;
+        return Mathf.Abs(local.X) <= hw && local.Z >= -body.CgAt - margin && local.Z <= body.Spec.Length - body.CgAt + margin
+            && local.Y > -1f && local.Y < 5f;
+    }
 }
