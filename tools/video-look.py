@@ -34,6 +34,7 @@ CELL_AREA = 364 * 205
 # seconds from the moment at which its burst takes pictures
 BURSTS = {
     "drop": [-2, -1, -.5, -.2, -.08, 0, .08, .16, .24, .32, .48, .64, 1, 1.5, 2.5, 4],
+    "lift": [-2, -1, -.4, -.12, 0, .12, .24, .36, .5, 1, 2, 4],
     "strobe": [i * .04 for i in range(12)],
     "light hit": [-.4, -.12, -.04, 0, .04, .08, .16, .24, .4, .6, 1, 1.6],
     "colour": [-.6, -.2, 0, .12, .24, .36, .5, 1],
@@ -101,6 +102,7 @@ def listen(video, t0, dur):
     n = len(x) // (RATE // 10)
     x = x[:n * (RATE // 10)].reshape(n, -1).astype(np.float32) / 32768
     music["db"] = 20 * np.log10(np.sqrt((x * x).mean(1)) + 1e-5)
+    music["lifts"] = lifts(music["db"])
     onto_the_bass(music, pcm)
     return music
 
@@ -123,10 +125,43 @@ def onto_the_bass(music, pcm):
                 drop[1] = round((s0 + int(i[rise.argmax()]) * hop) / RATE, 2)
 
 
+def lifts(db):
+    """Where the band comes (back) in: much louder than the 4 s before, and it stays. A live song has these more than drops."""
+    if len(db) < 100:
+        return []
+    jump = np.zeros(len(db))
+    for i in range(40, len(db) - 40):
+        jump[i] = np.percentile(db[i:i + 40], 25) - np.percentile(db[i - 40:i], 60)
+    found = []
+    for i in peaks(jump, 5, 80):
+        near = range(max(5, i - 15), min(len(db) - 5, i + 15))    # the step itself
+        found.append((max(near, key=lambda k: db[k:k + 3].mean() - db[k - 5:k].mean()) / 10, min(1, jump[i] / 12)))
+    return found
+
+
 # ---------------------------------------------------------------- picture
 
-def watch(video, t0, dur):
-    """Brightness, colour, change and structure of every scan frame."""
+def watch(video, t0, dur, cache):
+    """Every scan frame's light colour, brightness and layout: read in four parts side by side, and kept for the next run."""
+    at = video.stat()
+    key = np.array([at.st_size, at.st_mtime, t0, dur, FPS])
+    if cache.is_file():
+        with np.load(cache) as old:
+            if np.array_equal(old["key"], key):
+                return old["rgb"], old["luma"], old["small"].astype(np.float32)
+    part = max(20, int(dur / 4) + 1)
+    starts = np.arange(0, dur, part)
+    with ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(lambda a: scan(video, t0 + a, min(part, dur - a)), starts))
+    for i, g in enumerate(got[:-1]):    # each part exactly its length, so the times after it stay right
+        keep = np.minimum(np.arange(part * FPS), len(g[0]) - 1)
+        got[i] = [x[keep] for x in g]
+    rgb, luma, small = (np.concatenate(x) for x in zip(*got))
+    np.savez(cache, key=key, rgb=rgb, luma=luma, small=small)
+    return rgb, luma, small.astype(np.float32)
+
+
+def scan(video, t0, dur):
     p = subprocess.Popen(ffmpeg("-ss", t0, "-t", dur, "-i", video, "-an", "-vf",
                                 f"fps={FPS}:start_time=0,scale={SW}:{SH}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"),
                          stdout=subprocess.PIPE)
@@ -142,7 +177,7 @@ def watch(video, t0, dur):
         small.append(y.astype(np.float16))
     if p.wait() or not luma:
         sys.exit("ffmpeg could not read the picture")
-    return np.concatenate(rgb), np.concatenate(luma), np.concatenate(small).astype(np.float32)
+    return np.concatenate(rgb), np.concatenate(luma), np.concatenate(small)
 
 
 def alike(small, gap):
@@ -190,11 +225,17 @@ def see(rgb, luma, small):
     out = {}
     d = np.diff(luma, prepend=luma[0])
     # strobe: the brightness turns round at least 8 times in a second
-    big = np.flatnonzero(np.abs(d) > .035)
+    flash = np.where(near, 0, d)    # a cut to a brighter shot is not a flash
+    big = np.flatnonzero(np.abs(flash) > .035)
     turn = np.zeros(n)
-    turn[big[1:][np.sign(d[big[1:]]) != np.sign(d[big[:-1]])]] = 1
+    turn[big[1:][np.sign(d[big[1:]]) != np.sign(d[big[:-1]])]] = 1    # up then down, or down then up
     rate = np.convolve(turn, np.ones(FPS), "same")
-    strobes = spans(rate >= 8, FPS // 4)
+    strobes = []
+    for a, b in spans(rate >= 8, FPS // 4):    # one strobe goes on through the camera cuts
+        if strobes and a - strobes[-1][1] < FPS:
+            strobes[-1] = (strobes[-1][0], b)
+        else:
+            strobes.append((a, b))
     out["strobe"] = [(a / FPS, min(1, rate[a:b].max() / 20), b / FPS) for a, b in strobes]
     strobing = np.zeros(n, bool)
     for a, b in strobes:
@@ -225,7 +266,7 @@ def see(rgb, luma, small):
 
 # ---------------------------------------------------------------- choosing
 
-WEIGHT = {"drop": 10, "strobe": 6, "light hit": 5, "colour": 4.5, "blackout": 4, "movement": 4, "section": 3}
+WEIGHT = {"drop": 10, "lift": 9, "strobe": 6, "light hit": 5, "colour": 4.5, "blackout": 4, "movement": 4, "section": 3}
 
 
 def moments(seen, music, dur):
@@ -234,6 +275,8 @@ def moments(seen, music, dur):
     if music:
         for w in music["windows"]:
             all_ += [(t, "drop", WEIGHT["drop"], t) for _, t in w["drops"]]
+        all_ += [(t, "lift", WEIGHT["lift"] * (.4 + .6 * s), t) for t, s in music["lifts"]]
+        for w in music["windows"]:
             all_ += [(s["start"], "section", WEIGHT["section"], s["start"]) for s in w["sections"][1:]]
     left, chosen, count = [m for m in all_ if .2 < m[0] < dur - .2], [], {}
     while left:
@@ -374,7 +417,7 @@ def analyse(video, args, shape, dur, sound, out):
     t0 = args.start
     with ThreadPoolExecutor(2) as pool:
         ear = pool.submit(listen, video, t0, dur) if sound else None
-        rgb, luma, small = watch(video, t0, dur)
+        rgb, luma, small = watch(video, t0, dur, out / "scan.npz")
         music = ear.result() if ear else None
     dur = len(luma) / FPS
     seen, cuts, slow = see(rgb, luma, small)
@@ -418,7 +461,8 @@ def analyse(video, args, shape, dur, sound, out):
     if music:
         songs = [f"{clock(t0 + w['from'])} {w['bpm']:g} bpm ({w['style']})" for w in music["windows"]]
         drops = [f"{clock(t0 + t)} (build from {clock(t0 + b)})" for w in music["windows"] for b, t in w["drops"]]
-        r += ["Tempo: " + ", ".join(songs), "", "Drops: " + (", ".join(drops) or "none found"), ""]
+        r += ["Tempo: " + ", ".join(songs), "", "Drops: " + (", ".join(drops) or "none found"),
+              "", "Lifts (the band comes in): " + (", ".join(clock(t0 + t) for t, _ in sorted(music["lifts"])) or "none found"), ""]
     r += ["| from | to | music | loudness dB | brightness 0-100 | light | movement | cuts/min | light hits/min |", "|" + "---|" * 9]
     hits = np.array([h[0] for h in seen["light hit"]])
     for a, b, k in stretches(music, dur):
