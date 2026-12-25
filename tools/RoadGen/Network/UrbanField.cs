@@ -99,11 +99,13 @@ public sealed class UrbanField(Facades facades)
         var wall = new int[(size + 1) * (size + 1)];   // summed-area table, one row/column of zeros
         for (int r = 0; r < size; r++)
         {
-            long gy = southNode - Margin + r;
+            long gy = southNode - Margin + r, block = long.MinValue;
+            ulong row = 0;
             for (int c = 0; c < size; c++)
             {
                 long gx = westNode - Margin + c;
-                int w = WallAt(gx, gy) ? 1 : 0;
+                if (gx >> BlockBits != block) row = WallRow(block = gx >> BlockBits, gy);   // one look-up for the 64 cells it holds
+                int w = (int)(row >> (int)(gx & (BlockCells - 1))) & 1;
                 wall[(r + 1) * (size + 1) + c + 1] = w + wall[r * (size + 1) + c + 1] + wall[(r + 1) * (size + 1) + c] - wall[r * (size + 1) + c];
             }
         }
@@ -140,13 +142,13 @@ public sealed class UrbanField(Facades facades)
     private long SouthNode(TileId id) => (long)Math.Round(_units.South(id) / Cell);
 
     /// <summary>
-    /// Whether a wall stands in the global 2 m cell [gx, gx+1) x [gy, gy+1) (gy counting north), memoised in blocks of
-    /// 64 x 64 cells (#1699): neighbouring tiles' margins read the same cells, and on a frame's plane (FrameUnits) the
+    /// Where walls stand in row gy (counting north) of the global 2 m cells from <c>block * 64</c> east, a bit a cell [gx, gx+1) x
+    /// [gy, gy+1), memoised in blocks of 64 x 64 cells (#1699): neighbouring tiles' margins read the same cells, and on a frame's plane (FrameUnits) the
     /// tile holding a cell costs a cube projection, every leaf's 1 km square overlapping its neighbours'.
     /// </summary>
-    private bool WallAt(long gx, long gy)
+    private ulong WallRow(long block, long gy)
     {
-        var key = (gx >> BlockBits, gy >> BlockBits);
+        var key = (block, gy >> BlockBits);
         if (!_walls.TryGetValue(key, out var bits))
         {
             bits = new ulong[BlockCells];
@@ -160,7 +162,7 @@ public sealed class UrbanField(Facades facades)
             }
             _walls[key] = bits;
         }
-        return (bits[(int)(gy & (BlockCells - 1))] & (1UL << (int)(gx & (BlockCells - 1)))) != 0;
+        return bits[(int)(gy & (BlockCells - 1))];
     }
 
     private const int BlockBits = 6, BlockCells = 1 << BlockBits;

@@ -200,6 +200,19 @@ public sealed class NetworkChunkSource : IChunkSource
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The addresses as a definite answer (#2712): shipped or cached or fetched is present; the server's "missing" (or a
+    /// file that did not decode, which the server reads the same way), or no server at all, is missing; a fetch that failed
+    /// after its retries is not known yet, so the caller asks again rather than building the tile without them.
+    /// </summary>
+    public async Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default)
+    {
+        if (await LoadAddressesAsync(id, ct).ConfigureAwait(false) is { } tile) return new(tile, true);
+        bool missing;
+        lock (_gate) missing = _knownMissing.Contains(new Ask(AssetKind.Addresses, id));
+        return new(null, missing || !_streamer.ServerReachable);
+    }
+
     /// <summary>The farm fields (#494): shipped, cached, else streamed like the trees. An older server answers "missing".</summary>
     public async Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default)
     {

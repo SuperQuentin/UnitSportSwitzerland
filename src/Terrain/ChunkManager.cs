@@ -1122,7 +1122,6 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     /// <summary>The anchors that want collision around them (<see cref="World.TreeColliders"/> follows them too).</summary>
-    public IEnumerable<Node3D> CollisionAnchors => _collisionAnchors.Where(GodotObject.IsInstanceValid);
 
     public bool HasAnchor(Node3D anchor) => _anchors.Contains(anchor);
 
@@ -2666,8 +2665,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
                         // was built and thrown away until #2283
                         var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
+                        // the rows of houses drawn as one solid (#2711): each house its own stretch of street wall, from the
+                        // register's entrances (the plain load the street signs take: a missing file draws the solids whole)
+                        var houseRows = farBoxes == null && !HouseRows.Off ? HouseRows.For(bTile, await source.LoadAddressesAsync(id, ct)) : null;
+                        ct.ThrowIfCancellationRequested();
                         if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
-                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride, houseRows) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)

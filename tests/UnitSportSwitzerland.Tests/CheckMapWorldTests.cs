@@ -18,13 +18,14 @@ public class CheckMapWorldTests
         return dir!.FullName;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_flat_world_row_names_a_probe_TestWorld_runs()
     {
         string root = Root();
         string testWorld = File.ReadAllText(Path.Combine(root, "src", "Core", "TestWorld.cs"));
-        var sources = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
-            .Select(f => (Class: Path.GetFileNameWithoutExtension(f).Split('.')[0], Text: File.ReadAllText(f)))
+        var sources = GameSources.Files
+            .Select(f => (Class: Path.GetFileNameWithoutExtension(f.Path).Split('.')[0], f.Text))
             .ToList();
 
         var flags = File.ReadAllLines(Path.Combine(root, "tools", "lib", "checkmap.txt"))
