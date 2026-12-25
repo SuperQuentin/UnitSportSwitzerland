@@ -52,14 +52,14 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, OnNode, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
             + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; crossing roads' nodes moved onto the middle {Moved:N0}, "
-            + $"runs across a median made one point {Collapsed:N0} ({OnNode:N0} of them a node off their mean), crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
+            + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
     /// <summary>A one-way that may be one carriageway of a dual carriageway: an ordinary car way, no ring, link, ramp, motorway or expressway.</summary>
@@ -388,10 +388,7 @@ public static partial class OsmRoads
         var middles = new Middles(region.Roads.Where(merged.Contains));
         AbsorbInnerWays(region, middles, merged, removed, nodeMap, stats);
 
-        // 3. the crossing roads: their nodes on either carriageway onto the middle, a run of them (across the median) one point: the
-        // run's node nearest its mean that is a node of a merged road (#2876: Frontenac Rd at Commissioners Rd E crosses at a slant,
-        // its two nodes 0.3 m apart on the middle, and their mean was a node of neither, so it met the merged road nowhere)
-        var middleNodes = region.Roads.Where(merged.Contains).SelectMany(p => p.Refs).ToHashSet();
+        // 3. the crossing roads: their nodes on either carriageway onto the middle, a run of them (across the median) one point
         foreach (var p in region.Roads)
         {
             if (merged.Contains(p) || p.Cls > RoadClass.Lane || !p.Refs.Any(nodeMap.ContainsKey)) continue;
@@ -404,17 +401,7 @@ public static partial class OsmRoads
                 int j = i;
                 double se = 0, sn = 0;
                 for (; j < p.Refs.Length && nodeMap.TryGetValue(p.Refs[j], out var q); j++) { se += q.E; sn += q.N; }
-                se /= j - i; sn /= j - i;
-                int at = i;
-                double atD = double.MaxValue;
-                for (int k = i; k < j; k++)
-                {
-                    var q = nodeMap[p.Refs[k]];
-                    double d = Sq(q.E - se) + Sq(q.N - sn) - (middleNodes.Contains(p.Refs[k]) ? 1e9 : 0);
-                    if (d < atD) (at, atD) = (k, d);
-                }
-                if (j - i > 1 && Sq(nodeMap[p.Refs[at]].E - se) + Sq(nodeMap[p.Refs[at]].N - sn) > 1e-4) stats.OnNode++;
-                e.Add(nodeMap[p.Refs[at]].E); n.Add(nodeMap[p.Refs[at]].N); ids.Add(p.Refs[at]);
+                e.Add(se / (j - i)); n.Add(sn / (j - i)); ids.Add(p.Refs[i]);
                 stats.Moved += j - i;
                 if (j - i > 1) stats.Collapsed++;
                 i = j;
