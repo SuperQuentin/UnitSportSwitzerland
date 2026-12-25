@@ -783,6 +783,11 @@ public static partial class OsmRoads
         Way(27, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (911, 1400, 800), (912, 1700, 800));
         Way(28, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (913, 1700, 812), (914, 1400, 812));
         var pineThird = Way(29, T("highway", "tertiary", "oneway", "yes"), (915, 1700, 788), (916, 1400, 788));
+        // #2876: a side street across a dual carriageway at a slant (London's Frontenac Rd at Commissioners Rd E): through a vertex of
+        // one carriageway, ending on the other 2 m along, so the two nodes land on the middle 2 m apart; it must end on a node of it
+        Way(30, dualTags("Comm"), (921, 1400, 1100), (922, 1550, 1100), (923, 1700, 1100));
+        Way(31, dualTags("Comm"), (924, 1700, 1114), (925, 1548, 1114), (926, 1400, 1114));
+        var slantSide = Way(32, T("highway", "tertiary", "name", "Frontenac"), (927, 1555, 1040), (922, 1550, 1100), (925, 1548, 1114));
         var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
@@ -807,7 +812,11 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
-        Expect(region.Dual.Roads == 5, $"five dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Dual.Roads == 6, $"six dual carriageways merged ({region.Dual.Roads})");
+        var comm = region.Roads.Single(p => p.Tags.GetValueOrDefault("name") == "Comm");
+        int commAt = Array.IndexOf(comm.Refs, slantSide.Refs[^1]);
+        Expect(slantSide.Refs.Length == 2 && commAt >= 0 && Math.Abs(comm.E[commAt] - slantSide.E[^1]) < 1e-6 && Math.Abs(comm.N[commAt] - slantSide.N[^1]) < 1e-6,
+            $"a side street across a merged road at a slant ends on a node of its middle (#2876: n{slantSide.Refs[^1]} at {slantSide.E[^1]:F2},{slantSide.N[^1]:F2}, index {commAt})");
         Expect(region.Roads.Contains(mainWest) && !region.Roads.Contains(mainEast) && mainWest.Attr.OneWay == 0 && mainWest.Tags.GetValueOrDefault("name") == "Main",
             $"a carriageway with no name is merged with its named partner and the road takes the name (#2872: {mainWest.Tags.GetValueOrDefault("name")})");
         Expect(region.Roads.Contains(pineThird) && pineThird.Attr.OneWay != 0 && pineThird.Merged is null

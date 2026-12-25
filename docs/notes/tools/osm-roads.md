@@ -69,7 +69,9 @@ TerrainPreprocessor --cube-network --cube-out <region>
     one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
     limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
-    nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
+    nodes (a street across both carriageways) becomes one point, so the crossing is one junction: the run's node nearest its
+    mean, a node of the merged road (#2876: across at a slant the nodes land apart on the middle, and their mean was a node of
+    neither, so Frontenac Rd met Commissioners Rd E nowhere and lost its lights). A way left with no length
     goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.
   - **two merged roads crossing** (#2472, `CrossMergedRoads`): the four nodes where the carriageways crossed are shared by
     both roads, but each road's merge put them on its own middle, so the two roads kept two points ~12 m apart each and
