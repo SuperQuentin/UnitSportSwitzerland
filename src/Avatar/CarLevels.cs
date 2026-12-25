@@ -21,15 +21,15 @@ public sealed class CarLevelSet
     /// <summary>The body by level, <see cref="CarLevels.Near"/> first; its materials are on its surfaces.</summary>
     public readonly ArrayMesh[] Body = new ArrayMesh[CarLevels.Count];
     public readonly ArrayMesh[] Lamps = new ArrayMesh[CarLevels.Count];
-    /// <summary>The near level's wheels, which turn: each mesh about its hub, and where that is.</summary>
-    public (ArrayMesh Mesh, Vector3 Hub)[] Wheels = Array.Empty<(ArrayMesh, Vector3)>();
+    /// <summary>The near level's wheels, which turn: each mesh about its hub, and the hubs that wear it (all four, mostly).</summary>
+    public (ArrayMesh Mesh, Vector3[] Hubs)[] Wheels = Array.Empty<(ArrayMesh, Vector3[])>();
     /// <summary>The driver's seat, and where the car's own origin lies in this set's frame.</summary>
     public DriverSeat? Seat;
     public Vector3 SeatOffset;
 
     /// <summary>Triangles drawn at a level, lamps and wheels included.</summary>
     public int Triangles(int level) => CarLevels.TrianglesOf(Body[level]) + CarLevels.TrianglesOf(Lamps[level])
-        + (level == CarLevels.Near ? Wheels.Sum(w => CarLevels.TrianglesOf(w.Mesh)) : 0);
+        + (level == CarLevels.Near ? Wheels.Sum(w => CarLevels.TrianglesOf(w.Mesh) * w.Hubs.Length) : 0);
 }
 
 /// <summary>
@@ -52,7 +52,7 @@ public static class CarLevels
     /// Where each level ends (m at the walking view, <see cref="Styles.LodScale"/> carries it to any zoom): the next one then
     /// covers the same pixels at 1080 lines, in nearly the same colours (measured in the note).
     /// </summary>
-    public static readonly float[] Until = { 35f, 90f, 190f, 600f };
+    public static readonly float[] Until = { 25f, 90f, 190f, 600f };
 
     private static readonly Dictionary<(ushort, (Styles.VisualStyle, bool)), CarLevelSet> Sets = new();
 
@@ -142,6 +142,7 @@ public static class CarLevels
     {
         var m = TrafficCars.Models[model];
         var src = new CarTriangles();
+        var wheels = new Dictionary<ArrayMesh, List<CarCorner>>();
         if (m.Car is { } car)
         {
             // the everyday car of the model: one colour, no rally wing or scoop, driven on the right
@@ -167,8 +168,7 @@ public static class CarLevels
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2;
-                var tris = new List<CarCorner>();
-                Take(src, tris, tris, front ? p.FrontWheel ?? p.Wheel : p.Wheel, Vector3.Zero);
+                var tris = Wheel(front ? p.FrontWheel ?? p.Wheel : p.Wheel);
                 src.Wheels.Add((tris, new Vector3(i % 2 == 0 ? -p.HalfTrack : p.HalfTrack, front ? p.FrontWheelRadius ?? p.WheelRadius : p.WheelRadius,
                     front ? -p.FrontAxleZ : -p.RearAxleZ)));
             }
@@ -194,12 +194,19 @@ public static class CarLevels
             Take(src, src.Tail, src.Tail, p.Tail, to);
             foreach (var w in p.Wheels)
             {
-                var tris = new List<CarCorner>();
-                Take(src, tris, tris, w.Mesh, Vector3.Zero);
-                src.Wheels.Add((tris, w.Hub + to));
+                src.Wheels.Add((Wheel(w.Mesh), w.Hub + to));
             }
         }
         return src;
+
+        // wheels of one mesh share its triangles
+        List<CarCorner> Wheel(ArrayMesh mesh)
+        {
+            if (wheels.TryGetValue(mesh, out var tris)) return tris;
+            wheels[mesh] = tris = new List<CarCorner>();
+            Take(src, tris, tris, mesh, Vector3.Zero);
+            return tris;
+        }
     }
 
     // ---- meshes ---------------------------------------------------------------------------------------------------------
@@ -219,7 +226,8 @@ public static class CarLevels
         set.Body[Speck] = Surface(src, new ArrayMesh(), src.Speck, paint, src.Lit, BodyMaterial);
         set.Lamps[Near] = set.Lamps[Mid] = Surface(src, new ArrayMesh(), src.LampsReal, paint, false, null);
         set.Lamps[Far] = set.Lamps[Speck] = Surface(src, new ArrayMesh(), src.LampsFar, paint, false, null);
-        set.Wheels = src.Wheels.Select(w => (Surface(src, new ArrayMesh(), w.Tris, paint, src.Lit, BodyMaterial), w.Hub)).ToArray();
+        set.Wheels = src.Wheels.GroupBy(w => w.Tris)
+            .Select(g => (Surface(src, new ArrayMesh(), g.Key, paint, src.Lit, BodyMaterial), g.Select(w => w.Hub).ToArray())).ToArray();
         (set.Seat, set.SeatOffset) = (src.Seat, src.SeatOffset);
         set.Ready = true;
     }

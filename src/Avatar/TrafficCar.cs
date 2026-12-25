@@ -30,7 +30,8 @@ public sealed class TrafficCar
     private CarLevelSet _set = null!;
     private int _level = -1;
     private Node3D? _nearParts;
-    private MeshInstance3D[] _wheels = Array.Empty<MeshInstance3D>();
+    /// <summary>One draw for the wheels of one mesh, an instance a wheel.</summary>
+    private MultiMesh[] _wheels = Array.Empty<MultiMesh>();
     private float _spin, _brake;
     private Vector4 _lit = new(-1f, 0f, 0f, 0f);
     private float _phase;
@@ -102,12 +103,18 @@ public sealed class TrafficCar
         if (_nearParts != null && speed > 0.01f && LodScale.InCone(at, 3f))
         {
             _spin = Mathf.PosMod(_spin + speed * dt, 1000f);
-            for (int i = 0; i < _wheels.Length; i++)
-            {
-                var hub = _set.Wheels[i].Hub;
-                // rolling to −Z turns the top forward: a negative turn about +X; the left wheels are the right ones turned round
-                _wheels[i].Transform = new Transform3D(new Basis(Vector3.Right, -_spin / hub.Y), hub);
-            }
+            TurnWheels();
+        }
+    }
+
+    private void TurnWheels()
+    {
+        for (int i = 0; i < _wheels.Length; i++)
+        {
+            var hubs = _set.Wheels[i].Hubs;
+            // rolling to −Z turns the top forward: a negative turn about +X
+            for (int k = 0; k < hubs.Length; k++)
+                _wheels[i].SetInstanceTransform(k, new Transform3D(new Basis(Vector3.Right, -_spin / hubs[k].Y), hubs[k]));
         }
     }
 
@@ -127,15 +134,23 @@ public sealed class TrafficCar
     private void UndressNear()
     {
         _nearParts?.QueueFree();
-        (_nearParts, _driver, _wheels) = (null, null, Array.Empty<MeshInstance3D>());
+        (_nearParts, _driver, _wheels) = (null, null, Array.Empty<MultiMesh>());
     }
 
     private void DressNear()
     {
         _nearParts = new Node3D { Name = "Near" };
-        _wheels = new MeshInstance3D[_set.Wheels.Length];
+        _wheels = new MultiMesh[_set.Wheels.Length];
         for (int i = 0; i < _wheels.Length; i++)
-            _nearParts.AddChild(_wheels[i] = new MeshInstance3D { Mesh = _set.Wheels[i].Mesh, Position = _set.Wheels[i].Hub });
+        {
+            var (mesh, hubs) = _set.Wheels[i];
+            _wheels[i] = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = hubs.Length };
+            var node = new MultiMeshInstance3D { Name = $"Wheels{i}", Multimesh = _wheels[i] };
+            _nearParts.AddChild(node);
+            // a film shows them (standing: it keeps an instancer as it was announced)
+            Movie.ReplayWatch.Instanced(node);
+        }
+        TurnWheels();
         if (_set.Seat is { } seat)
             _nearParts.AddChild(_driver = new MeshInstance3D
             {

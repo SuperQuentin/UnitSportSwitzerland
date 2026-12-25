@@ -17,12 +17,12 @@ model, generated from its triangles**; never add a generic stand-in or a level d
 
 | level | to | what |
 |---|---|---|
-| near | 35 m | the model's own parts merged: shell, doors, cabin, glass, soft top up, pods raised; wheels that turn, a driver |
+| near | 25 m | the model's own parts merged: shell, doors, cabin, glass, soft top up, pods raised; wheels that turn, a driver |
 | mid | 90 m | the same triangles, less those no eye outside sees and the loose bits under 5 cm; the glass opaque |
 | far | 190 m | a hull through the measured outline (3 cm), each face in the colour of the larger part the model shows there (paint or not); wheels, lamps |
 | speck | 600 m | the same, coarser (9 cm) |
 
-At a switch the car's pixels change by 0.3 % on average at 35 m, 5.5 % at 90 m (worst model 9 %), 1.2 % at 190 m (all 20 models at
+At a switch the car's pixels change by 0.3 % on average at 25 m, 5.5 % at 90 m (worst model 9 %), 1.2 % at 190 m (all 20 models at
 1080 lines, from three sides). At 75 m the hull was 6 % off (worst 12 %), so mid goes to 90 m.
 
 - A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
@@ -31,6 +31,8 @@ At a switch the car's pixels change by 0.3 % on average at 35 m, 5.5 % at 90 m (
 - `TrafficCar` is a plain object round its `AnimatableBody3D` (`Node`): with a script on the body, C# is called at every move of every car.
 - Drivers: 8 people for all the models, made a step a drawn frame once a car is at mid (`TrafficDrivers.Seated` is null until then).
   Seated on the spot as a car came near, one was two new skins and a mesh read back in that frame.
+- What is dear is small and near: 7 cars' separate wheels and drivers were half of the traffic's extra frame time, the skinned cyclists nothing.
+  So near ends at 25 m, and the wheels of one mesh are one `MultiMesh`.
 - Wheels turn and near cyclists pedal only in the view cone; a cyclist past 110 m keeps the frame it came with.
 - Built per style (`CarLevels.Current`): `CarMeshBuilder.Build` picks the body itself, so a restyle brings the realistic ones (#310).
 - A model is built once in a marker paint; each vertex keeps its share of paint, so a second paint only recolours.
