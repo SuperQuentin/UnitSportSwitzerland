@@ -18,6 +18,7 @@ chunk build from the tile's own buildings, doors and roads.
 - A pure function of the tile (buildings, their plan boxes from `BuildingTypes`, the main doors, the road tile, the drawn ground,
   the canton): every peer lays the same pieces, no new format and no region rebuild. It is not baked into tiles because it
   follows the doors, which are themselves computed at runtime.
+- The realistic styles draw hedges, stone walls, garden trees and patches their own way (#2885, `styles/realistic-plants`).
 - `--novillage` turns it off (before/after shots, frame-time comparisons).
 
 ## On the earth world (#2676)

@@ -18,6 +18,7 @@
   `.glb` files and `shaders/body/tree_species.gdshaderinc`), `bake.sh <scratch folder>` (the impostors, a window in the small
   slot, ~1 min and as long again to pack), then `tools/realistic/import.sh`. A new `.glb` wants `meshes/generate_lods=false`
   (a simplified leaf card is a hole) and a new card the settings of the committed ones.
+- **Vines and hedges** (#2885): `tools/trees/plants.py`, the same way (`styles/realistic-plants`).
 - **Models** come through `Styles/ModelCatalog` by id, per style, down the fallback chain; the
   procedural builder is the last resort. A model is fitted to the game's canonical size (the
   unit tree; a car's catalogue dimensions), never the other way round: gameplay never reads it.

@@ -26,4 +26,5 @@ own way. The plan, places, collision and network are the same; Cartoon and PS1 g
   is not built: the material shows the stones.
 - **Where:** the realistic styles' flat ground is 2 m (`FinestStride`) and the dressing needs 1 m, so on the flat world they have none of it;
   the earth world's leaves always do.
+- **To look at it without a region:** `--world fixture --chunks fixture:vineyard` (terraces of vines, walls, five gardens on a lane).
 - **Restyle:** `ClientWorld.ApplyStyle` rebuilds the tiles' visuals when `RealPlants.On` changes, on both worlds; `NearVines` swaps its pools by itself.
