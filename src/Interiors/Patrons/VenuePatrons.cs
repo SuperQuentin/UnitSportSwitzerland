@@ -543,7 +543,7 @@ public partial class VenuePatrons : Node3D
         }
         f.Visible = true;
         if (_street) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult(p.Look))));
-        else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)) { Finest = HumanMeshBuilder.RealLight }.InStyle());
+        else f.Show(new FigureLook(HumanPalette.ForStranger(p.Look)) { Finest = HumanMeshBuilder.RealLight }.InStyle());
         p.Figure = f;
         p.PosedAt = -1;
     }
@@ -600,7 +600,7 @@ public partial class VenuePatrons : Node3D
         var f = new SkinnedFigure();
         AddChild(f);
         // (a still copy has one mesh: a realistic figure's coarsest)
-        var who = look >= StreetLooks ? StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1)).Look : new FigureLook(HumanPalette.ForRider(look * 131 + 7));
+        var who = look >= StreetLooks ? StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1)).Look : new FigureLook(HumanPalette.ForStranger(look * 131 + 7));
         f.Show((who with { Finest = HumanMeshBuilder.RealFar }).InStyle());
         var spot = new PatronSpot(0, 0, 1, new Vector3(0, pose == PatronPose.Stool ? PatronSpots.StoolHip : 0.45f, 0), 0, 0,
             pose, pose == PatronPose.Stand ? PatronActivity.Queue : PatronActivity.Watch, PatronVenue.Cinema, 0, -1);

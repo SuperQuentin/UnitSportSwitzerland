@@ -92,7 +92,7 @@ public partial class ErrandGivers : Node3D
     /// <summary>A giver's look: a rider's palette by its id, and the garment of its trade (the Senn's cap, the warden's guide hat, the station's vest).</summary>
     public static FigureLook LookOf(string id, GiverKind kind)
     {
-        var palette = HumanPalette.ForRider((int)(ErrandHash.Of(id) & 0x7FFFFF));
+        var palette = HumanPalette.ForStranger((int)(ErrandHash.Of(id) & 0x7FFFFF));
         ItemId? wear = kind switch
         {
             GiverKind.Senn => ItemId.Sennenkaeppi,

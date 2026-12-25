@@ -479,7 +479,8 @@ public static partial class HumanMeshBuilder
         var args = OS.GetCmdlineUserArgs();
         bool update = args.Contains("update");
         _gripTrace = args.Contains("trace");
-        string? only = args.Where(x => !x.StartsWith("--") && x != "update" && x != "check" && x != "noaim" && x != "trace").FirstOrDefault();
+        // (what follows the switch itself: another switch's value, "--style real+", is no filter)
+        string? only = args.SkipWhile(x => x != "--gripcheck").Skip(1).TakeWhile(x => !x.StartsWith("--")).Where(x => x != "update" && x != "check" && x != "noaim" && x != "trace").FirstOrDefault();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int failed = 0;
         var groups = new List<GripGroup>();
@@ -763,7 +764,7 @@ public static partial class HumanMeshBuilder
         if (mislabelled > 0) { failed++; GD.Print($"[gripcheck] FAIL {mislabelled} triangles labelled as a hand's part are not on its bone: the labels are off"); }
 
         // nothing measured is not a pass (a hand whose parts are not found)
-        if (only == null && groups.Sum(x => x.Cases) + items.Count == 0) { failed++; GD.Print("[gripcheck] FAIL no hand was found on any look: nothing was measured"); }
+        if (groups.Sum(x => x.Cases) + items.Count == 0) { failed++; GD.Print("[gripcheck] FAIL no hand was found on any look: nothing was measured"); }
         failed += CompareKnownGaps(items, update);
         GD.Print($"[gripcheck] {groups.Sum(x => x.Cases) + items.Count} cases in {sw.ElapsedMilliseconds} ms");
         GD.Print(failed == 0 ? "[gripcheck] RESULT: ok" : $"[gripcheck] RESULT: FAILED — {failed} groups off");

@@ -369,7 +369,15 @@ public static partial class HumanMeshBuilder
             case GarmentShape.Polo:
                 // collar round the neck, the button placket, the small emblem on the chest
                 if (drawn) t.Band(s, 3.8f, 4f, c.C, 0.008f);
-                s.Box(t.Front(3.38f, 0.006f), new Vector3(0.028f, 0.10f, 0.012f), !drawn && TintOf(top) != null ? c.B : c.C, TrunkBasis(fit, 3.38f));
+                if (!drawn)
+                {
+                    // a real one is two layers of the shirt's own cloth and two small buttons: nothing on it stands out
+                    s.Box(t.Front(3.38f, 0.001f), new Vector3(0.026f, 0.10f, 0.005f), Shade(c.A, 0.93f), TrunkBasis(fit, 3.38f));
+                    foreach (float sp in stackalloc[] { 3.30f, 3.50f })
+                        s.Box(t.Front(sp, 0.003f), new Vector3(0.008f, 0.008f, 0.004f), Shade(c.A, 0.7f), TrunkBasis(fit, sp));
+                    break;
+                }
+                s.Box(t.Front(3.38f, 0.006f), new Vector3(0.028f, 0.10f, 0.012f), c.C, TrunkBasis(fit, 3.38f));
                 foreach (float sp in stackalloc[] { 3.30f, 3.50f })
                     s.Box(t.Front(sp, 0.012f), new Vector3(0.012f, 0.012f, 0.008f), c.B, TrunkBasis(fit, sp));
                 s.Box(t.Surface(2.88f, 68f * Deg, 0.006f), new Vector3(0.030f, 0.018f, 0.012f), c.B, TrunkBasis(fit, 2.88f));
@@ -429,7 +437,7 @@ public static partial class HumanMeshBuilder
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
                 if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
-                s.Box(t.Front(2.22f, 0.004f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, 0.014f), Shade(c.A, 0.85f), TrunkBasis(fit, 2.22f));
+                s.Box(t.Front(2.22f, 0.004f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, 0.014f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
                 foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
                 break;
@@ -483,7 +491,7 @@ public static partial class HumanMeshBuilder
                 s.Box(t.Front(2.75f, 0.006f), new Vector3(0.012f, 0.42f, 0.008f), c.C, TrunkBasis(fit, 2.75f));
                 foreach (float x in stackalloc[] { -0.068f, 0.068f })
                 {
-                    s.Box(t.Front(3.12f, 0.006f) + side * x, new Vector3(0.062f, 0.058f, 0.012f), c.A, TrunkBasis(fit, 3.12f));
+                    s.Box(t.Front(3.12f, 0.006f) + side * x, new Vector3(0.062f, 0.058f, drawn ? 0.012f : 0.008f), c.A, TrunkBasis(fit, 3.12f));
                     s.Box(t.Front(3.25f, 0.007f) + side * x, new Vector3(0.066f, 0.022f, 0.014f), c.B, TrunkBasis(fit, 3.25f));
                 }
                 break;

@@ -158,6 +158,10 @@ public sealed record HumanPalette(
             Helmet = Color.FromHsv(hue, 0.25f, 0.95f),
         }).With(Appearance.For(index)) with { Fursuit = FursuitRegistry.For(index) };
     }
+
+    /// <summary>Somebody no player is (a guest, a shopkeeper): <see cref="ForRider"/>, in everyday colours in the realistic styles.</summary>
+    public static HumanPalette ForStranger(int index) =>
+        HumanMeshBuilder.RealFigures == HumanMeshBuilder.RealNone ? ForRider(index) : ForRider(index) with { Jersey = StreetPeople.RealTop(index) };
 }
 
 /// <summary>

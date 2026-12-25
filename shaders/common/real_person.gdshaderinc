@@ -106,13 +106,17 @@ float rp_noise(vec3 p) {
 float rp_folds(vec3 p, float loose, float part) {
     float hang = rp_noise(vec3(p.x * 26.0, p.y * 5.0, p.z * 26.0) + 3.7) - 0.5;
     float drift = rp_noise(p * vec3(11.0, 15.0, 11.0) + 9.1) - 0.5;
-    float h = (hang * 0.0080 + drift * 0.0085) * clamp(loose, 0.0, 1.6);
+    float h = (hang * 0.0115 + drift * 0.0100) * clamp(loose, 0.0, 1.6);
     if (part > 0.5) {
         float joint = part > 1.5 ? 0.50 : 1.175;
         float reach = part > 1.5 ? 0.13 : 0.10;
         float near = exp(-pow((p.y - joint) / reach, 2.0));
         float across = rp_noise(vec3(p.x * 13.0, p.y * 62.0 + p.z * 14.0, p.z * 13.0)) - 0.5;
-        h += across * 0.0070 * near * clamp(loose + 0.35, 0.0, 1.3);
+        h += across * 0.0090 * near * clamp(loose + 0.35, 0.0, 1.3);
+    } else {
+        // the trunk's: gathered over the waist, where it bends
+        float near = exp(-pow((p.y - 1.05) / 0.085, 2.0));
+        h += (rp_noise(vec3(p.x * 9.0 + p.y * 12.0, p.y * 44.0, p.z * 9.0)) - 0.5) * 0.0080 * near * clamp(loose + 0.2, 0.0, 1.3);
     }
     return h;
 }
@@ -126,6 +130,21 @@ vec3 rp_bump(vec3 p, vec3 n, float h) {
     float det = dot(dx, r1);
     vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
     return normalize(abs(det) * n - g);
+}
+
+// the same from the height's own steps to the next pixel right and down: smooth, where dFdx of a height is one step for four pixels
+vec3 rp_bump_by(vec3 p, vec3 n, vec2 dh) {
+    vec3 dx = dFdx(p);
+    vec3 dy = dFdy(p);
+    vec3 r1 = cross(dy, n);
+    vec3 r2 = cross(n, dx);
+    float det = dot(dx, r1);
+    return normalize(abs(det) * n - sign(det) * (dh.x * r1 + dh.y * r2));
+}
+
+// Skin tones are picked bright, for the drawn styles: real pale skin gives back about half the light, and less of its blue
+vec3 rp_flesh(vec3 c) {
+    return c * mix(vec3(1.0), vec3(0.70, 0.62, 0.57), smoothstep(0.08, 0.62, dot(c, vec3(0.2126, 0.7152, 0.0722))));
 }
 
 struct RpSurface {
@@ -155,22 +174,43 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
     if (kind == RP_CLOTH) {
         float dist = length(view_pos);
         float seen = clamp(1.5 - dist / 14.0, 0.0, 1.0);
-        float h = seen > 0.0 ? rp_folds(rest, mark.y, mark.z) * seen : 0.0;
+        vec3 rx = dFdx(rest);
+        vec3 ry = dFdy(rest);
+        // dyed cloth is never as bright or as pure as a colour picked on a screen
+        base = mix(vec3(dot(base, vec3(0.2126, 0.7152, 0.0722))), base, 0.88) * 0.80;
+        float folds = 0.0;
+        vec2 step_h = vec2(0.0);
+        if (seen > 0.0) {
+            folds = rp_folds(rest, mark.y, mark.z) * seen;
+            if (dist < 9.0) {
+                step_h = vec2(rp_folds(rest + rx, mark.y, mark.z), rp_folds(rest + ry, mark.y, mark.z)) * seen - folds;
+            }
+        }
+        float h = dist < 9.0 ? 0.0 : folds;
         // the hem: a doubled edge and its seam, two centimetres up
         float fine = clamp(1.5 - fwidth(mark.x) * 260.0, 0.0, 1.0) * step(0.05, mark.y);
         float seam = 1.0 - smoothstep(0.0008, 0.0022, abs(mark.x - 0.019));
         h += fine * (smoothstep(0.022, 0.019, mark.x) * 0.0010 - seam * 0.0012);
-        s.normal = rp_bump(view_pos, normal, h);
+        step_h += vec2(dFdx(h), dFdy(h));
+        s.normal = rp_bump_by(view_pos, normal, step_h);
         // the weave: gone at three pixels a thread, before it could flicker
         vec3 q = rest * 420.0;
         float weave = clamp(1.6 - length(fwidth(q)) * 5.0, 0.0, 1.0);
         s.albedo = base * (1.0 + weave * 0.10 * sin((rest.x + rest.z) * 2600.0) * sin(q.y * 6.2)) * (1.0 - fine * seam * 0.25);
-        // worn cloth is never one colour
-        s.albedo *= 0.94 + 0.12 * rp_noise(rest * 21.0);
-        s.rough = 0.92;
+        // less light reaches the bottom of a fold
+        s.albedo *= 1.0 + clamp(folds * 26.0, -0.24, 0.10);
+        if (dist < 21.0) {
+            // worn cloth is never one colour, and its yarn never one thickness: slubs, gone before they are a pixel
+            float yarn = clamp(1.7 - length(max(abs(rx), abs(ry))) * 260.0, 0.0, 1.0);
+            s.albedo *= 0.92 + 0.16 * rp_noise(rest * 21.0);
+            s.albedo *= yarn > 0.0 ? 1.0 + yarn * 0.22 * (rp_noise(rest * vec3(210.0, 90.0, 210.0)) - 0.5) : 1.0;
+        }
+        s.rough = 0.86;
         s.spec = 0.2;
         s.rim = 0.14;
     } else if (kind == RP_FACE || kind == RP_SKIN) {
+        base = rp_flesh(base);
+        s.albedo = base;
         if (kind == RP_FACE) {
             int layer = clamp(int(floor((uv.x + 0.5) / 2.0)), 0, 3);
             vec2 at = vec2(uv.x - 2.0 * float(layer), uv.y);
@@ -207,8 +247,11 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
             s.rough = 0.55;
         }
         s.spec = 0.38;
-        s.light = base * vec3(0.20, 0.055, 0.030);
-        s.albedo *= 0.96 + 0.08 * rp_noise(rest * 34.0);
+        // the blood under it shows where the light ends
+        s.light = base * vec3(0.30, 0.065, 0.032);
+        if (length(view_pos) < 12.0) {
+            s.albedo *= 0.95 + 0.10 * rp_noise(rest * 34.0);
+        }
     } else if (kind == RP_EYE) {
         vec3 d = normalize(mark);
         float seed = rp_seed(code);
@@ -263,14 +306,16 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         vec4 t = texture(real_hair, vec3(uv, mark.x));
         // the smaller pictures average the gaps in: keep as much hair at every distance
         // a card's edge ends in strands, not in one cut
-        float strand = rp_noise(vec3(uv * vec2(420.0, 420.0), mark.x)) - 0.5;
+        float strand = lod < 4.0 ? rp_noise(vec3(uv * vec2(420.0, 420.0), mark.x)) - 0.5 : 0.0;
         s.gone = t.a * (1.0 + lod * 0.30) < 0.42 + strand * 0.42 * clamp(1.4 - lod * 0.35, 0.0, 1.0);
         // the strands against what is round them: the pictures have broad bands of gloss painted in, which read as a painted cap
         float broad = max(texture(real_hair, vec3(uv, mark.x), 4.5).r, 0.10);
-        float lit = clamp(pow(t.r / broad, 1.7), 0.35, 1.9);
+        // (fair hair lets light through: its gaps are never as dark against it as a dark head's)
+        float fair = smoothstep(0.04, 0.30, dot(base, vec3(0.2126, 0.7152, 0.0722)));
+        float lit = clamp(pow(t.r / broad, mix(1.7, 1.0, fair)), mix(0.35, 0.55, fair), mix(1.9, 1.45, fair));
         // locks, a finger wide, long down the head
-        float lock = rp_noise(vec3(rest.x * 95.0, rest.y * 14.0, rest.z * 95.0)) - 0.5;
         float near = clamp(1.4 - length(view_pos) / 9.0, 0.0, 1.0);
+        float lock = near > 0.0 ? (rp_noise(vec3(rest.x * 95.0, rest.y * 14.0, rest.z * 95.0)) - 0.5) * near : 0.0;
         s.normal = rp_bump(view_pos, normal, ((t.r - broad) * 0.0022 + lock * 0.0034) * near);
         s.albedo = base * lit * mix(1.0, clamp(broad / 0.43, 0.6, 1.4), 0.4) * (1.0 + lock * 0.45) * mix(0.45, 1.05, smoothstep(0.0, 0.5, mark.y));
         s.rough = 0.78;

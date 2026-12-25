@@ -43,7 +43,7 @@ public partial class InteriorNode
                 Transform = new Transform3D(basis * new Basis(Vector3.Up, Mathf.Pi),
                     new Vector3(p.X, layout.FloorY(p.Floor) + p.Lift, p.Z) + basis * new Vector3(0, 0, z)),
             };
-            figure.Show(new FigureLook(HumanPalette.ForRider(hash)));
+            figure.Show(new FigureLook(HumanPalette.ForStranger(hash)));
             HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
             node.AddChild(figure);
         }

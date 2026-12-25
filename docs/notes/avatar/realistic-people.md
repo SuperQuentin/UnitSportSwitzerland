@@ -47,3 +47,9 @@
   high as the chin, so the band comes out across the upper back. A belt is drawn only when the top ends above the waistband.
 - **Tangents**: `shaders/real_avatar.gdshader` reads them, so in the realistic styles `MeshScratch` gives every surface tangents, and the engine's default normal where it had none (panes, flat parts).
 - **Far eyes**: a few pixels of eye take the mean of white and iris and lose their highlight, or they are white blobs at 5 m.
+- **Colours are picked for the drawn styles, too bright for a real sun**: the shader takes pale skin to about half its light (`rp_flesh`), cloth to 0.8 of its own and a little greyer, and
+  `NaturalHair` gives the menu's blonde, platinum, ginger and grey a real head's tone. Dyed hair stays.
+- **Folds** are a height in the shader (`rp_folds`): a bump up to 9 m by the height's own steps to the next pixel (`dFdx` of it comes in blocks of four), and a shade in their depth, which shows in flat light too.
+- **Strangers wear muted tops**, one in eight a strong one (`StreetPeople.RealTop`, `HumanPalette.ForStranger`: guests, staff, errand givers). Players keep their colours.
+- **`--gripcheck <name>` filters by the word right after it**. It once took any plain word on the line: `--style real+` measured nothing and passed.
+- **`--skincheck` rebuilds a whole realistic figure for each pose**: over 9 minutes for all looks. Name one: `--skincheck robe key`.

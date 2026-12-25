@@ -88,6 +88,22 @@ public static class StreetPeople
 
     private static readonly ItemId[] TopShapes = { ItemId.WhiteTee, ItemId.GreenPolo, ItemId.StripedLongsleeve, ItemId.PastelHoodie, ItemId.TazJacket };
 
+    /// <summary>What a stranger's top is in the realistic styles (#309): what a Swiss street wears, one in eight in a strong colour.</summary>
+    private static readonly Color[] RealTops =
+    {
+        new("1f2a44"), new("333438"), new("1b1b1d"), new("dedcd5"), new("8f9194"), new("4f5638"), new("4a6186"), new("a89a80"),
+        new("2b3a52"), new("5a5c60"), new("6d6357"), new("c4c4c0"),
+    };
+    private static readonly Color[] RealBrights = { new("a8443a"), new("b88a34"), new("2f6a80"), new("7a2f3c"), new("3f7050") };
+
+    /// <summary>A stranger's top colour in the realistic styles, the same on every peer.</summary>
+    internal static Color RealTop(int index)
+    {
+        uint h = Hash(index, 0x70B5u);
+        uint pick = h >> 8;
+        return h % 8 == 0 ? RealBrights[pick % (uint)RealBrights.Length] : RealTops[pick % (uint)RealTops.Length];
+    }
+
     private static uint Hash(int index, uint salt)
     {
         uint h = (uint)index * 2654435761u ^ salt * 2246822519u;
@@ -135,6 +151,7 @@ public static class StreetPeople
         if (eyes < 2 || older && eyes < 4) items.Add(ItemId.RoundGlasses);
         else if (eyes == 2) items.Add(ItemId.BlackShades);
         var top = Tops[Next(Tops.Length)];
+        if (HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone) top = RealTop(index);
         var bottom = bottomPick == 0 || bottomPick > 3 ? Bottoms[Next(Bottoms.Length)] : Bottoms[Next(4)];
         var palette = (HumanPalette.Default with
         {

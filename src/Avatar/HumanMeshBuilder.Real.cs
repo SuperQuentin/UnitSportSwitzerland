@@ -72,7 +72,7 @@ public static partial class HumanMeshBuilder
         return new RealSpec
         {
             Collar = collar, CollarColour = collarColour,
-            Build = (int)b.Build, Skin = b.Skin, Top = b.Top, Bottom = b.Bottom, Shoes = b.Shoes, Sole = b.Sole, Hair = b.Hair, Eyes = b.Eyes,
+            Build = (int)b.Build, Skin = b.Skin, Top = b.Top, Bottom = b.Bottom, Shoes = b.Shoes, Sole = b.Sole, Hair = NaturalHair(b.Hair), Eyes = b.Eyes,
             Legwear = b.Legwear, LegwearOver = b.LegwearOver, LegwearFrom = b.LegwearFrom,
             Gloves = b.PawGarment && grip != GripId.None ? null : b.Gloves, Fingerless = b.Fingerless, GloveFrom = b.GloveFrom,
             TopFrom = b.TopFrom, TopTo = b.TopTo, Waistband = b.Waistband, SleeveTo = b.SleeveTo, LegTo = racing ? 0.55f : b.LegTo, BootFrom = b.BootFrom,
@@ -110,6 +110,13 @@ public static partial class HumanMeshBuilder
             Body = look.Body, Head = look.Head, Legs = look.Legs, GenomeLow = low, GenomeHigh = high, Level = Mathf.Max(look.Real - 1, 0),
             GripL = HandGrip.Closes(grip, true) ? grip : GripId.None, GripR = HandGrip.Closes(grip, false) ? grip : GripId.None, Point = look.Point,
         };
+    }
+
+    /// <summary>The menu's natural hair colours as hair has them: a fair head is far greyer and darker than the drawn styles' yellow. Dyed ones stay.</summary>
+    private static Color NaturalHair(Color c)
+    {
+        var all = Appearance.HairColours;
+        return c == all[6] ? new Color("a58b61") : c == all[7] ? new Color("bdb097") : c == all[5] ? new Color("a45c30") : c == all[8] ? new Color("7f7e7c") : c;
     }
 
     /// <summary>The scanned-topology hair nearest a style; null: bald, or one of the two that stay as they were drawn (a mohawk, the punk beehive).</summary>
