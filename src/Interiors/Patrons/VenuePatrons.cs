@@ -188,6 +188,21 @@ public partial class VenuePatrons : Node3D
     }
 
     /// <summary>
+    /// (#2665) A street's people within <paramref name="radius"/> m of <paramref name="at"/> (flat): each one's look (an index of
+    /// <c>StreetPeople.Adult</c>, as its figure is drawn) and how near, into <paramref name="nearest"/>.
+    /// </summary>
+    public void LooksWithin(Vector3 at, float radius, float[] nearest)
+    {
+        if (!_street || !IsInsideTree()) return;
+        foreach (var p in _shown)
+        {
+            var g = ToGlobal(At(p));
+            float dx = g.X - at.X, dz = g.Z - at.Z, d = Mathf.Sqrt(dx * dx + dz * dz);
+            if (d < radius) UnitSport.World.WalkerPairs.Wears(nearest, (int)((uint)p.Look % StreetPeople.Adults), d);
+        }
+    }
+
+    /// <summary>
     /// The street's stationary people (#2318, <c>World.StreetDwellers</c>): their spots in a tile node's frame and, per spot, how
     /// busy its place is (the settlement class: a city centre 1, a mountain village a little).
     /// </summary>
@@ -526,7 +541,7 @@ public partial class VenuePatrons : Node3D
             AddChild(f);
         }
         f.Visible = true;
-        if (_street) f.Show(StreetPeople.Skin(StreetPeople.Adult(p.Look)));
+        if (_street) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult(p.Look))));
         else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)));
         p.Figure = f;
         p.PosedAt = -1;
@@ -573,7 +588,7 @@ public partial class VenuePatrons : Node3D
         if (StillMeshes.TryGetValue((pose, look), out var mesh)) return mesh;
         var f = new SkinnedFigure();
         AddChild(f);
-        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Adult((look - StreetLooks) * 5 + 1)));
+        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1))));
         else f.Show(new FigureLook(HumanPalette.ForRider(look * 131 + 7)));
         var spot = new PatronSpot(0, 0, 1, new Vector3(0, pose == PatronPose.Stool ? PatronSpots.StoolHip : 0.45f, 0), 0, 0,
             pose, pose == PatronPose.Stand ? PatronActivity.Queue : PatronActivity.Watch, PatronVenue.Cinema, 0, -1);

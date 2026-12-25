@@ -72,5 +72,11 @@ check "with its traps run" '[[ $out == *trapped* ]]'
 check "and its children dead" '! ps -ef | grep -q "[s]leep 5[12]"'
 check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'
 
+# an old tools/test.sh is told of the fast one (#2798), today's and other scripts are not
+h=$(mktemp -d); mkdir "$h/tools"; printf '. "%s"\ndone < tools/lib/checkmap.txt\n' "$PWD/tools/lib/guard.sh" > "$h/tools/test.sh"
+sed '1s/^/select_checks() { :; }\n/' "$h/tools/test.sh" > "$h/test.sh"; cp "$h/tools/test.sh" "$h/other.sh"
+got=; for f in tools/test.sh test.sh other.sh; do got="$got$(cd "$h" && GUARD_OWN=1 TEST_RUN= bash "$f" 2>&1 | grep -c '#2798') "; done
+check "an old test.sh is told of the fast one, others not ($got)" '[ "$got" = "1 0 0 " ]'; rm -rf "$h"
+
 _guard_drop_lock; rm -rf "$GUARD_QUEUE_DIR"
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"

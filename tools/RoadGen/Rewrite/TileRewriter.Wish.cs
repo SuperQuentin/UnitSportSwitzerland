@@ -40,6 +40,22 @@ public static partial class TileRewriter
         return overlay.AtEnd(key.Uuid, key.Part, m, atEnd)?.MaxSpeed(atEnd) ?? 0;
     }
 
+    /// <summary>
+    /// Whether OSM's row at the junction end of a link gives a lane count toward the junction (#2772): <c>lanes:forward</c> or
+    /// <c>lanes:backward</c>, or <c>lanes</c> on a one-way or an even two-way count; false for none or an odd two-way count with no split.
+    /// </summary>
+    private static bool ApproachLanesTagged(OsmOverlayReader? overlay, RoadLink link, LinkEnd end)
+    {
+        if (overlay is null || link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2) return false;
+        bool atEnd = end == LinkEnd.End;
+        double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
+        if (overlay.AtEnd(key.Uuid, key.Part, m, atEnd) is not { } row) return false;
+        static int Count(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+        if (Count(row.LanesFwd) > 0 || Count(row.LanesBwd) > 0) return true;
+        int lanes = Count(row.Lanes);
+        return lanes > 0 && (row.OneWay is "1" or "-1" || lanes % 2 == 0);
+    }
+
     /// <summary>The highway type OSM maps at the junction end of a link (<c>service</c>, <c>residential</c>, ...), null where none.</summary>
     private static string? ApproachHighway(OsmOverlayReader? overlay, RoadLink link, LinkEnd end)
     {

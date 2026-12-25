@@ -39,7 +39,7 @@ public class ClockDisciplineTests
     /// A file's code: line comments out (a doc comment naming <c>ServerNow</c> is not a read), and the
     /// conversions to simulated time out.
     /// </summary>
-    private static string Source(string path) => ToSimulated.Replace(LineComment.Replace(File.ReadAllText(path), ""), "SimAt()");
+    private static string Source(string text) => ToSimulated.Replace(LineComment.Replace(text, ""), "SimAt()");
 
     /// <summary>
     /// Why each file is allowed to read the wall clock directly. Four kinds of reason appear:
@@ -144,10 +144,12 @@ public class ClockDisciplineTests
         ["src/Occasions/Festivals/FestivalService.Chalanda.cs"] = "clock: the march beat is the server's real clock (120 BPM), a ring's stamp is graded against it and checked for plausibility, not the simulated clock /speed scales",
         ["src/Occasions/Festivals/FestivalService.Fahnen.cs"] = "clock: a routine's start, its stamps and its settlement are on the server's real clock (the drum's beat, 96 BPM), not the simulated one /speed scales",
         ["src/Concert/PogoQte.cs"] = "presentation: the pogo QTE judges a press against the beat of the music as heard, which plays on the shared clock in real time",
+        ["src/Concert/ScreenFxShots.cs"] = "presentation: the picture probe starts a song at a moment of the shared clock the show plays it on",
         ["src/Concert/ConcertBeatDebug.cs"] = "presentation: the beat debug window scrolls its own history in real time",
         ["src/Concert/Mvr/Mdns.cs"] = "plumbing: mDNS answers at most once a second, real time on its receive thread",
         ["src/Concert/Mvr/MvrXchangeStation.cs"] = "plumbing: an MVR-xchange station retries a silent peer after 30 s of real time, on a socket task",
-        ["src/Concert/ConcertCameras.cs"] ="presentation: the lead's glances at a stage guest run on the shared show clock, the same on every peer",
+        ["src/Concert/ConcertPerformers.cs"] = "presentation: the lead's glances at a stage guest and the band's slow roam run on the shared show clock, the same on every peer",
+        ["src/Concert/ConcertPerformers.Lead.cs"] = "presentation: between songs the lead walks on the shared show clock, the same on every peer",
         ["src/Concert/ConcertRig.cs"] ="presentation: a concert's light show runs in real time with the music it lights, the same frame on every peer",
         ["src/Items/RadioTap.cs"] = "presentation: the tap on a playing CD's samples",
         ["src/Items/BeatField.cs"] = "presentation: the beat of the music nearby",
@@ -229,19 +231,16 @@ public class ClockDisciplineTests
     [Fact]
     public void Every_wall_clock_read_in_gameplay_code_has_a_stated_reason()
     {
-        string root = Root();
-        string src = Path.Combine(root, "src");
-        Assert.True(Directory.Exists(src), $"no src/ under {root}");
-
         var offenders = new List<string>();
-        var files = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).ToList();
+        var files = GameSources.Files;
         Assert.NotEmpty(files);
 
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (IsHarness(relative) || Allowed.ContainsKey(relative)) continue;
-            string text = Source(file);
+            if (!WallClock.Any(c => file.Text.Contains(c, StringComparison.Ordinal))) continue;   // not even in a comment
+            string text = Source(file.Text);
             foreach (string call in WallClock)
                 if (text.Contains(call, StringComparison.Ordinal))
                 {
@@ -276,7 +275,7 @@ public class ClockDisciplineTests
                 stale.Add($"{relative}: no such file (renamed or deleted?)");
                 continue;
             }
-            string text = Source(path);
+            string text = Source(File.ReadAllText(path));
             if (!WallClock.Any(c => text.Contains(c, StringComparison.Ordinal)))
                 stale.Add($"{relative}: no longer reads the wall clock — drop the entry (\"{reason}\")");
         }

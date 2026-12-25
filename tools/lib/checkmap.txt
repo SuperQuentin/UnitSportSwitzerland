@@ -25,6 +25,13 @@ src/Player/FootPlayer.cs  quick  --creativecheck --world flat
 src/Player/FootPlayer.Creative quick --creativecheck --world flat
 src/Player/CreativeCheck  quick  --creativecheck --world flat
 src/Core/ClientWorld.cs   quick  --creativecheck --world flat
+# #2801: the tables that start the checks, one check each
+src/Core/Probes/QuickChecks quick --interestcheck
+src/Core/Probes/Standalone quick --ikeacheck --systems ui
+src/Core/Probes/WorldTools quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/PlayerProbes quick --swimcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --swimcheck --chunks fixture:lake
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck
@@ -159,6 +166,12 @@ src/Terrain/Stadiums/     quick --stadiumcheck --systems ui
 # #885: concerts: the generator's events, rigs, patches and stages, and the desk's DMX
 src/Concert/             quick --concertcheck --systems ui
 src/Concert/             quick --concertwalkcheck --world flat
+# #2597: the lead's footwork on the real rig
+src/Concert/StageFeet     quick --stagegaitcheck
+src/Avatar/HumanMeshBuilder.StageGait quick --stagegaitcheck
+# #2597 (windowed: the effects are drawn, so full): every screen effect draws, differs, repeats, does not flash, and what it costs
+src/Concert/ScreenFx      full  tools/screenfxcheck.sh
+shaders/concert/fx_       full  tools/screenfxcheck.sh
 # #2552: the lyric emoji over the crowd, a made-up timeline; windowed on the real tiles it also pictures and times them, run by hand
 src/Concert/ConcertEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22
 src/Concert/ConcertScreenEmoji quick --concertemojicheck --world fixture --at 2498751,1114890 --concert 13 --time 22

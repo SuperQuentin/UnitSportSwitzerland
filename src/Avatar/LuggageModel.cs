@@ -26,6 +26,9 @@ public static class LuggageModel
     /// <summary>The trolley's deck: over the floor, and its middle ahead of the hands, m.</summary>
     public const float DeckY = 0.21f, DeckZ = 0.56f;
 
+    /// <summary>How far a rib or a base plate stands out of the shell, m: under 8 mm the two faces flicker (<c>--zfightcheck</c>).</summary>
+    private const float Rib = 0.011f;
+
     public static readonly Color[] Colours =
     [
         new("1f2a44"), new("2a2c30"), new("8a1f2b"), new("35586e"), new("6d7278"), new("c9a227"), new("2f5a44"), new("b9bec4"), new("d0603a"), new("57406b"), new("1c1c1e"), new("7fa8c4"),
@@ -68,11 +71,11 @@ public static class LuggageModel
         // the ribs of the shell, on both faces
         for (int k = -1; k <= 1; k++)
             foreach (int side in new[] { -1, 1 })
-                s.Box(new Vector3(side * size.X / 2, wheels + size.Y / 2, k * size.Z * 0.24f), new Vector3(0.012f, size.Y * 0.78f, 0.02f), Groove);
+                s.Box(new Vector3(side * size.X / 2, wheels + size.Y / 2, k * size.Z * 0.24f), new Vector3(2 * Rib, size.Y * 0.78f, 0.02f), Groove);
         foreach (int x in new[] { -1, 1 })
             foreach (int z in new[] { -1, 1 })
                 s.Tube(new Vector3(x * (size.X / 2 - 0.045f) - 0.012f, 0.03f, z * (size.Z / 2 - 0.05f)), new Vector3(x * (size.X / 2 - 0.045f) + 0.012f, 0.03f, z * (size.Z / 2 - 0.05f)), 0.03f, Rubber, 8);
-        s.Box(new Vector3(0, wheels, 0), new Vector3(size.X * 0.8f, 0.012f, size.Z * 0.85f), Dark);
+        s.Box(new Vector3(0, wheels, 0), new Vector3(size.X - 0.04f, 2 * Rib, size.Z * 0.85f), Dark);
         // the pulled-up handle: two rods and the bar between them, where the hand closes
         foreach (int z in new[] { -1, 1 }) s.Tube(new Vector3(0, wheels + size.Y - 0.02f, z * 0.075f), new Vector3(0, HumanMeshBuilder.CaseHandleY, z * 0.075f), 0.007f, Steel, 6);
         s.Tube(new Vector3(0, HumanMeshBuilder.CaseHandleY, -0.085f), new Vector3(0, HumanMeshBuilder.CaseHandleY, 0.085f), HandGrip.Case.HandleRadius, Dark, 12);
@@ -81,7 +84,7 @@ public static class LuggageModel
     private static void Flat(MeshScratch s, Vector3 size)
     {
         s.RoundedBox(new Vector3(0, size.Y / 2, 0), size, Shell);
-        for (int k = -1; k <= 1; k++) s.Box(new Vector3(k * size.X * 0.24f, size.Y, 0), new Vector3(0.02f, 0.012f, size.Z * 0.78f), Groove);
+        for (int k = -1; k <= 1; k++) s.Box(new Vector3(k * size.X * 0.24f, size.Y, 0), new Vector3(0.02f, 2 * Rib, size.Z * 0.78f), Groove);
         s.Box(new Vector3(0, size.Y * 0.62f, size.Z / 2 + 0.012f), new Vector3(0.14f, 0.022f, 0.024f), Dark);
         foreach (int x in new[] { -1, 1 })
             foreach (int y in new[] { 0, 1 })
@@ -99,8 +102,9 @@ public static class LuggageModel
             s.Tube(new Vector3(side * x, DeckY - 0.03f, rear), new Vector3(side * x * 0.8f, DeckY - 0.03f, front), 0.014f, Steel, 6);
             s.Tube(new Vector3(side * x - 0.015f, 0.05f, rear + 0.05f), new Vector3(side * x + 0.015f, 0.05f, rear + 0.05f), 0.05f, Rubber, 8);
             s.Tube(new Vector3(side * x * 0.7f - 0.012f, 0.05f, front - 0.1f), new Vector3(side * x * 0.7f + 0.012f, 0.05f, front - 0.1f), 0.05f, Rubber, 8);
-            s.Box(new Vector3(side * x * 0.7f, 0.12f, front - 0.1f), new Vector3(0.02f, 0.1f, 0.03f), Steel);
-            s.Box(new Vector3(side * x, 0.11f, rear + 0.05f), new Vector3(0.02f, 0.1f, 0.03f), Steel);
+            // the wheels' struts end on top of them: beside them the two faces were 2 mm apart
+            s.Box(new Vector3(side * x * 0.7f, 0.1325f, front - 0.1f), new Vector3(0.02f, 0.075f, 0.03f), Steel);
+            s.Box(new Vector3(side * x, 0.1275f, rear + 0.05f), new Vector3(0.02f, 0.065f, 0.03f), Steel);
         }
         s.Tube(new Vector3(-x - 0.03f, top, 0), new Vector3(x + 0.03f, top, 0), 0.02f, Orange, 8);
         s.Box(new Vector3(0, 0.62f, 0.05f), new Vector3(2 * x, 0.02f, 0.02f), Steel);
@@ -119,7 +123,7 @@ public static class LuggageModel
                 {
                     var root = new Node3D();
                     var f = new SkinnedFigure();
-                    f.Show(StreetPeople.Adult(3).Look with { Grip = cart ? GripId.Cart : GripId.Case });
+                    f.Show(StreetPeople.Unbagged(StreetPeople.Adult(3)).Look with { Grip = cart ? GripId.Cart : GripId.Case });
                     var at = HumanMeshBuilder.PoseLuggage(f, speed, 0.2f, cart);
                     root.AddChild(ModelViewer.Shaded(f.Baked(), figure: true));
                     f.Free();

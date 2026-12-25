@@ -101,9 +101,23 @@ public interface IChunkSource
     /// </summary>
     Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) => Task.FromResult<AddressTile?>(null);
     /// <summary>
+    /// The tile's addresses as a definite answer (#2712): present, or missing (<see cref="AddressAnswer.Known"/> with no tile),
+    /// or not known yet, a fetch that failed, which the caller asks again. A load that changes what a tile builds (#2672's
+    /// blocks of houses: kinds, storeys, doors) reads this one, so a client never takes a lost fetch for the server having
+    /// none. A local source's absent file is missing; a network source and the decorators over it say which it was.
+    /// </summary>
+    async Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        new(await LoadAddressesAsync(id, ct).ConfigureAwait(false), true);
+    /// <summary>
     /// The tile's ski slopes (#887, <c>pistes_E_N.pst</c>, <see cref="PisteFormat"/>); null when no slope
     /// touches the tile or the source has no slope layer. Decorators forward it; a network client
     /// streams it (<c>AssetKind.Pistes</c>).
     /// </summary>
     Task<PisteTile?> LoadPistesAsync(TileId id, CancellationToken ct = default) => Task.FromResult<PisteTile?>(null);
 }
+
+/// <summary>
+/// An address load's answer (#2712): <see cref="Tile"/> when the tile has addresses; <see cref="Known"/> with no tile when it
+/// has none; not <see cref="Known"/> when a fetch failed and nothing can be said yet.
+/// </summary>
+public readonly record struct AddressAnswer(AddressTile? Tile, bool Known);

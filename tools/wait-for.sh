@@ -45,5 +45,5 @@ while :; do
   fi
   [ $SECONDS -ge $end ] && give_up 124 "no match after ${limit}s"
   # a second look costs two or three processes: twice a second only for a short run (#2611)
-  if [ $((end - SECONDS)) -gt $((limit - 10)) ]; then sleep 0.5; else sleep 2; fi
+  if [ $((end - SECONDS)) -gt $((limit - 10)) ]; then sleep 0.5; elif [ $((end - SECONDS)) -gt $((limit - 60)) ]; then sleep 2; else sleep 5; fi
 done
