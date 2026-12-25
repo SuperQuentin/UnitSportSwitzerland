@@ -229,6 +229,40 @@ public sealed class CrosswalkReachTests
         Assert.False(Assert.Single(signal.Plan.Arms, a => Math.Sin(a.Heading) < -0.9).Pedestrians, $"the south arm, which OSM does not cross, is not (arms {arms})");
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(25)]
+    public void A_signalled_crossing_just_past_a_tracks_junction_is_drawn_once_by_the_lights(double at)
+    {
+        // London (Frontenac Road, #2910): two cycle tracks join the north street <at> m up, one line running on through them; OSM's
+        // signalled crossing lies 1 m past that junction. The lights had it, and the tracks' junction drew it a second time (nearer,
+        // the two are planned as one junction)
+        var design = WideCrossroads(crossingAlong: at + 1);
+        foreach (var (id, x) in new[] { ("TW", 300.0), ("TE", 700.0) })
+            design.Roads.Add(new DesignRoad { Id = id, Points = [new(x, 500 + at), new(500, 500 + at)], Class = "2m Weg", Importance = "k_W", Owner = "Gemeinde", Highway = "track" });
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        var signal = Assert.Single(tile.Signals);
+        var arm = Assert.Single(signal.Plan.Arms, a => a.Pedestrians);
+        Assert.True(Math.Sin(arm.Heading) > 0.9, $"the lit junction's north arm has the crosswalk (heading {arm.Heading:F2})");
+        var north = OnNorthStreet(tile, 505, 545);
+        Assert.True(north.Count == 1, $"one crosswalk up the north street (found at N {string.Join(", ", north.Select(c => $"{c.N:F1}"))})");
+    }
+
+    [Fact]
+    public void A_signalled_crossing_just_past_an_unlit_cross_street_is_that_junctions_alone()
+    {
+        // the same 1 m past a cross street 25 m up (nearer, the two would be planned as one junction): the crossing lies on that
+        // junction's arm on past it, and the lights do not reach through a junction where cars turn
+        var design = WideCrossroads(crossingAlong: 26);
+        CrossStreetOnOneLine(design, at: 25);
+        // a crossing on the south street too: the lights map their crossings (#711), so only the arms OSM crosses are walked
+        design.Crossings.Add(new DesignCrossing { Id = "Y", Road = "S", Along = 380, Kind = "traffic_signals" });
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        Assert.DoesNotContain(Assert.Single(tile.Signals).Plan.Arms, a => a.Pedestrians && Math.Sin(a.Heading) > 0.9);
+        var north = OnNorthStreet(tile, 505, 545);
+        Assert.True(north.Count == 1 && north[0].N > 525, $"one crosswalk, past the cross street (found at N {string.Join(", ", north.Select(c => $"{c.N:F1}"))})");
+    }
+
     /// <summary>The north street ending <paramref name="at"/> m up and going on as line <c>N2</c>, nothing else meeting there.</summary>
     private static void SplitNorth(RoadDesign design, double at)
     {
