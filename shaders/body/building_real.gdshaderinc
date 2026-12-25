@@ -93,6 +93,19 @@ vec3 real_roof(vec3 col, vec2 q, float kind, inout RealSurf s) {
     return mix(c, vec3(0.075, 0.085, 0.035), moss * 0.55 * smoothstep(0.2, 0.9, fract(kind * 7.7)));
 }
 
+// The link from a garage door to its street lies in the house's mesh, unflagged: told apart from a roof by its own four
+// colours (BuildingMeshBuilder.Link: pavement, mouth, kerb, asphalt).
+bool real_drive(inout vec3 col, vec2 p, inout RealSurf s) {
+    vec3 c = col;
+    bool tar = all(lessThan(abs(c - vec3(0.0593, 0.0593, 0.0637)), vec3(0.0045)));
+    bool laid = all(lessThan(abs(c - vec3(0.5071, 0.4919, 0.4480)), vec3(0.0045)))
+        || all(lessThan(abs(c - vec3(0.3931, 0.3801, 0.3424)), vec3(0.0045)))
+        || all(lessThan(abs(c - vec3(0.4770, 0.4624, 0.4200)), vec3(0.0045)));
+    if (tar) col = real_lay_even(T_ASPHALT, p, 2.3, vec3(0.124, 0.122, 0.115), 0.12, 0.8, 1.0, 4.5, s) * mix(0.86, 1.10, real_noise(p / 1.3));
+    else if (laid) col = real_lay(T_CONCRETE, p, 2.9, c * 0.55, 0.3, 1.0, s) * mix(0.82, 1.06, real_noise(p / 0.9));
+    return tar || laid;
+}
+
 // A flat roof, or a facet with no frame of its own, on the pattern's plan p: gravel over bitumen on a true flat one.
 vec3 real_flat_roof(vec3 col, vec2 p, bool flat_, float seed, inout RealSurf s) {
     vec3 c = flat_ && seed < 0.6 ? real_lay(T_GRAVEL, p, 2.0, col, 0.6, 1.0, s)

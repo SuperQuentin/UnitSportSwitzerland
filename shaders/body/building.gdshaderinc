@@ -1394,7 +1394,7 @@ void fragment() {
     // its age: a historic front, a village house and one in five of the others are old
     float rs_old = relief_dress > 2.5 && relief_dress < 99.5 ? 1.0 : relief_dress > 99.5 ? 0.9 : relief_dress > 0.5 && relief_dress < 1.5 ? 0.1 : fract(rs_seed * 5.3) < 0.35 ? 0.8 : 0.35;
     if (!rs_wall && roof_kind < 0.5 && n.y < -0.3) col = real_render(col, rs_plan, false, rs);   // a balcony's or an eave's underside
-    else if (!rs_wall && roof_kind < 0.5) col = real_flat_roof(col, rs_plan, n.y > 0.9, rs_seed, rs);
+    else if (!rs_wall && roof_kind < 0.5 && !real_drive(col, rs_plan, rs)) col = real_flat_roof(col, rs_plan, n.y > 0.9, rs_seed, rs);
 #endif
     // how much of this pixel is glass (windows, solar panels): glossy in the lit styles
     float glass = 0.0;
