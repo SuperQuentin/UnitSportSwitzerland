@@ -1100,6 +1100,8 @@ guard_run() {
     _guard_small_over_into
     [ -n "$_guard_over" ] && { echo "[guard] not started, this small job was stopped: ${_guard_over#* }" | tee -a "$log" >&2; return "${_guard_over%% *}"; }
   fi
+  # a headless check is over before .NET's profiling pays for itself: 7-13 % less CPU without (#2813)
+  for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &

@@ -1301,6 +1301,7 @@ public static partial class TileRewriter
             log(laneDrops.Format());
             log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
+            if (inputs.Crossings is { } crossingSpans) log(crossingSpans.SpansReport());
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
                 overlapBefore, overlapAfter, carriageway, audit.Result(), guarded, Net);
