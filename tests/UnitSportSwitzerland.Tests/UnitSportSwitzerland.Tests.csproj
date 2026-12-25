@@ -48,6 +48,8 @@
     <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Fleet\FleetShape.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <!-- the ramp (#2818): who stands where round an aircraft, when, and how it gets there; the nodes are in Ramp\World -->
+    <Compile Include="..\..\src\Airports\Ramp\*.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
     <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
@@ -86,6 +88,7 @@
     <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrainServiceRating.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\PointGrid.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LaneWalkway.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LeafPlaces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\BuildingFootprints.cs" Link="Game\%(Filename)%(Extension)" />

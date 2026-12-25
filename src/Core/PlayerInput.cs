@@ -861,7 +861,7 @@ public partial class PlayerInput : Node
         Bind(FightBlock, Keys(Key.Shift, Key.L), Button(JoyButton.B));
         // the sword (#1371): its own context while it is in the hand. The dodge shares Shift (it is also the sprint: a press
         // dodges, holding on runs) and the pad's B (VR's B too; the pad's crouch gives way to it); the lock shares the middle
-        // button and R3 (the sword in hand takes them first, FootPlayer.Sword) and Z, free on foot
+        // button and R3 (the sword in hand takes them first, PlayerSword) and Z, free on foot
         Bind(SwordDodge, Keys(Key.Shift), Button(JoyButton.B));
         Bind(SwordLock, Mouse(MouseButton.Middle), Keys(Key.Z), Button(JoyButton.RightStick));
         // an aura battle (#907): its own context too, the walk locked and the items off, so Next is

@@ -210,6 +210,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);
@@ -2236,12 +2237,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {

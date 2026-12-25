@@ -36,6 +36,10 @@ public partial class FootPlayer
         return (net as GraphTracks)?.Generation ?? 0;
     }
 
+    /// <summary>The timetabled trips this driver takes (#76 T3).</summary>
+    public PlayerTrainTrips Trips => _trips ??= new PlayerTrainTrips(this);
+    private PlayerTrainTrips? _trips;
+
     private int _trainGen = -1, _remoteGen = -1;
 
     /// <summary>A train is put down on a track this near the body, or not at all.</summary>
@@ -148,7 +152,7 @@ public partial class FootPlayer
         path.WriteIds(_legIds);
         if (!SameLegs(_legIds, TrackLegs)) TrackLegs = _legIds.ToArray();
         // a timetabled trip (#76 T3): offers, arrival, dwell, departure and the rating
-        if (SeatIndex == 0) ServiceStep(dt, train, path);
+        if (SeatIndex == 0) Trips.Step(dt, train, path);
         TrainHud(train, path);
         UpdateRideCamera(dt);
     }
@@ -173,6 +177,11 @@ public partial class FootPlayer
         train.DoorsWanted = !train.DoorsWanted;
         return true;
     }
+
+    /// <summary>The train's doors asked open (a scripted driver reads it, #76 T3).</summary>
+    public bool TrainDoorsOpen => _ride is Train { DoorsWanted: true };
+    /// <summary>The doors still moving or open (the traction waits for them).</summary>
+    public bool TrainDoorsMoving => _ride is Train { Doors: > 0f };
 
     /// <summary>The body on the first car, level, facing along it; the car's pitch in the (empty) visual's pose.</summary>
     private void PlaceOnTrain(Transform3D first)
@@ -318,7 +327,7 @@ public partial class FootPlayer
         if ((d.Alarm & TrainAlarm.Intervention) != 0) t.Append("   OVERSPEED BRAKE");
         else if ((d.Alarm & TrainAlarm.Overspeed) != 0) t.Append("   OVERSPEED");
         if (path.Follow is not null) t.Append("   route: the service's");
-        ServiceHud(t);
+        Trips.Hud(t);
         // the controls, as this device names them (InputHints, memoised): the lever, emergency, the next switch, reverser, doors
         t.AppendLine().Append(InputHints.Format(ControlsLine));
         if (t.Length != _trainShown.Length || !t.Equals(_trainShown)) _trainHud.Text = _trainShown = t.ToString();
@@ -398,8 +407,8 @@ public partial class FootPlayer
         var door = (_visual as TrainVisual)?.CabDoor(far: false) ?? frame.Origin;
         var spot = door + right * 2.4f + Vector3.Up * 0.5f;
         // out of the cab: a trip driven ends here (#76 T3)
-        EndService(completed: false);
-        ServiceOffers.Clear();
+        Trips.End(completed: false);
+        Trips.Offers.Clear();
         train.Path = null;
         train.Horn = false;
         TrackLegs = [];
