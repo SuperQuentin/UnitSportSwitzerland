@@ -111,7 +111,7 @@ internal sealed class CarPlanLine
 internal sealed class CarSheet
 {
     public readonly int Rows, Columns;
-    public readonly Vector3[] P, N;
+    public readonly Vector3[] P, Normals;
 
     /// <param name="at">The point of a row and column.</param>
     /// <param name="outward">A point behind the sheet: its normals point away from it, on the whole.</param>
@@ -119,7 +119,7 @@ internal sealed class CarSheet
     {
         (Rows, Columns) = (rows, columns);
         P = new Vector3[rows * columns];
-        N = new Vector3[rows * columns];
+        Normals = new Vector3[rows * columns];
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++) P[r * columns + c] = at(r, c);
         for (int r = 0; r + 1 < rows; r++)
@@ -127,37 +127,37 @@ internal sealed class CarSheet
             {
                 int a = r * columns + c, b = a + 1, d = a + columns, e = d + 1;
                 var n = (P[e] - P[a]).Cross(P[d] - P[b]);
-                N[a] += n; N[b] += n; N[d] += n; N[e] += n;
+                Normals[a] += n; Normals[b] += n; Normals[d] += n; Normals[e] += n;
             }
         float facing = 0f;
-        for (int i = 0; i < P.Length; i++) facing += N[i].Dot(P[i] - behind);
+        for (int i = 0; i < P.Length; i++) facing += Normals[i].Dot(P[i] - behind);
         for (int i = 0; i < P.Length; i++)
         {
-            var n = facing < 0f ? -N[i] : N[i];
+            var n = facing < 0f ? -Normals[i] : Normals[i];
             if (P[i].X < 1e-4f) n.X = 0f;   // it goes on, mirrored, across the middle
-            N[i] = n.LengthSquared() > 1e-16f ? n.Normalized() : (P[i] - behind).Normalized();
+            Normals[i] = n.LengthSquared() > 1e-16f ? n.Normalized() : (P[i] - behind).Normalized();
         }
     }
 
     public Vector3 this[int r, int c] => P[r * Columns + c];
-    public Vector3 Normal(int r, int c) => N[r * Columns + c];
+    public Vector3 Normal(int r, int c) => Normals[r * Columns + c];
 
     /// <summary>
     /// A shut line through <paramref name="points"/> (position, normal, the sRGB paint under the stretch that starts there), on the side
     /// or sides asked for as in <see cref="Draw"/>.
     /// </summary>
-    public static void Seam(MeshScratch m, IReadOnlyList<(Vector3 P, Vector3 N, Color Under)> points, int sides = 0, Vector3 origin = default)
+    public static void Seam(MeshScratch m, IReadOnlyList<(Vector3 P, Vector3 Normal, Color Under)> points, int sides = 0, Vector3 origin = default)
     {
         if (points.Count < 2) return;
         for (int side = 1; side >= -1; side -= 2)
             if (sides == 0 || sides == side)
                 m.Seam(points.Select(p => new Vector3(p.P.X * side, p.P.Y, p.P.Z) - origin).ToArray(),
-                    points.Select(p => new Vector3(p.N.X * side, p.N.Y, p.N.Z)).ToArray(),
+                    points.Select(p => new Vector3(p.Normal.X * side, p.Normal.Y, p.Normal.Z)).ToArray(),
                     points.SkipLast(1).Select(p => p.Under.SrgbToLinear()).ToArray());
     }
 
     /// <summary>The middle between two points of the sheet.</summary>
-    public (Vector3 P, Vector3 N, Color Under) Between(int r, int c, int r2, int c2, Color under) =>
+    public (Vector3 P, Vector3 Normal, Color Under) Between(int r, int c, int r2, int c2, Color under) =>
         ((this[r, c] + this[r2, c2]) * 0.5f, (Normal(r, c) + Normal(r2, c2)).Normalized(), under);
 
     /// <summary>
@@ -175,8 +175,8 @@ internal sealed class CarSheet
             int Corner(int i, Color c)
             {
                 if (index[i] >= 0 && painted[i] == c) return index[i];
-                var p = P[i] + N[i] * lift;
-                var n = back ? -N[i] : N[i];
+                var p = P[i] + Normals[i] * lift;
+                var n = back ? -Normals[i] : Normals[i];
                 painted[i] = c;
                 return index[i] = m.Point(new Vector3(p.X * side, p.Y, p.Z) - origin, new Vector3(n.X * side, n.Y, n.Z), c, glass);
             }

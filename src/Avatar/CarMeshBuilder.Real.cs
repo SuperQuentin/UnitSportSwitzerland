@@ -636,7 +636,7 @@ public static partial class CarMeshBuilder
                     var line = Enumerable.Range(2, lid.Rows - 2).Select(r => lid.Between(r, c, r, c + 1, _paint)).ToList();
                     // straight across the middle of the end, where the sheet's own rows run together
                     var first = line[0].P;
-                    line.Insert(0, (new Vector3(0, LidY(0, first.Z, lid == bonnet), first.Z), new Vector3(0, line[0].N.Y, line[0].N.Z).Normalized(), _paint));
+                    line.Insert(0, (new Vector3(0, LidY(0, first.Z, lid == bonnet), first.Z), new Vector3(0, line[0].Normal.Y, line[0].Normal.Z).Normalized(), _paint));
                     // the sheet's rows bunch up at the corner: no hook there, the line only ever turns one way
                     for (int i = 1; i + 1 < line.Count;)
                     {
@@ -833,8 +833,8 @@ public static partial class CarMeshBuilder
             var roofScratch = _open ? Top : Shell;
             var roofColour = _open ? cloth : _paint;
             // (at a corner its columns run into each other as the roof's do: outward all the same)
-            for (int i = 0; i < lip.N.Length; i++)
-                if (lip.N[i].Dot(lip.P[i] - centre) < 0f) lip.N[i] = -lip.N[i];
+            for (int i = 0; i < lip.Normals.Length; i++)
+                if (lip.Normals[i].Dot(lip.P[i] - centre) < 0f) lip.Normals[i] = -lip.Normals[i];
             lip.Draw(roofScratch, (_, _) => roofColour);
             int across = _detail == CarDetail.Medium ? 3 : Mathf.Max(_q.Lid * 2 / 3, 1);
             float zfront = lip[turns, 0].Z, zback = lip[turns, columns.Count - 1].Z;
@@ -852,7 +852,7 @@ public static partial class CarMeshBuilder
             {
                 var (x, z) = (cap.P[i].X, cap.P[i].Z);
                 const float d = 0.01f;
-                cap.N[i] = new Vector3(x < 1e-4f ? 0f : High(x - d, z) - High(x + d, z), 2f * d, High(x, z - d) - High(x, z + d)).Normalized();
+                cap.Normals[i] = new Vector3(x < 1e-4f ? 0f : High(x - d, z) - High(x + d, z), 2f * d, High(x, z - d) - High(x, z + d)).Normalized();
             }
             cap.Draw(roofScratch, (_, _) => roofColour);
             if (_q.Inside && !_closed)
