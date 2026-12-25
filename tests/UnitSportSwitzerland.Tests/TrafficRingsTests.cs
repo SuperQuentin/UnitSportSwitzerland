@@ -80,11 +80,14 @@ public class TrafficRingsTests
     [Fact]
     public void The_cars_follow_the_road_in_reach_within_their_bounds()
     {
-        // a disc of the reference road keeps the setting; twice it, twice the cars; a city is capped, a mountain road floored
+        // a disc of the reference road keeps the setting; four times it, twice the cars; a city is capped, a mountain road floored
         Assert.Equal(1f, TrafficRings.PlaceShare(TrafficRings.PlaceRefKm, 1f), 3);
-        Assert.Equal(2f, TrafficRings.PlaceShare(2 * TrafficRings.PlaceRefKm, 1f), 3);
+        Assert.Equal(2f, TrafficRings.PlaceShare(4 * TrafficRings.PlaceRefKm, 1f), 3);
         Assert.Equal(TrafficRings.PlaceMax, TrafficRings.PlaceShare(100f, 1f));
-        Assert.Equal(TrafficRings.PlaceMin, TrafficRings.PlaceShare(0.5f, 1f));
+        Assert.Equal(TrafficRings.PlaceMin, TrafficRings.PlaceShare(0.1f, 1f));
+        // as measured on earth (#2717): Hermance's core about as set, Carouge and Lausanne about three times
+        Assert.InRange(TrafficRings.PlaceShare(1.2f, 1f), 0.9f, 1.1f);
+        Assert.InRange(TrafficRings.PlaceShare(12.0f, 1f), 2.8f, 3.4f);
         // two players far apart: two discs of road keep twice the setting, which Wanted already counts
         Assert.Equal(1f, TrafficRings.PlaceShare(2 * TrafficRings.PlaceRefKm, 2f), 3);
         Assert.Equal(1f, TrafficRings.PlaceShare(5f, 0f));
