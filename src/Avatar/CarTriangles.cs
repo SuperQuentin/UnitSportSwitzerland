@@ -209,7 +209,7 @@ public sealed partial class CarTriangles
                 if (z > depth[at]) (depth[at], shown[at]) = (z, colour);
             });
         }
-        (Color C, int N) inner = (new(0f, 0f, 0f), 0), outer = inner;
+        (Color C, int Count) inner = (new(0f, 0f, 0f), 0), outer = inner;
         int disc = 0;
         for (int i = 0; i < n * n; i++)
         {
@@ -217,11 +217,11 @@ public sealed partial class CarTriangles
             bool within = r < radius * 0.66f;
             if (within) disc++;
             if (depth[i] == float.MinValue) continue;
-            if (within) inner = (inner.C + shown[i], inner.N + 1);
-            else outer = (outer.C + shown[i], outer.N + 1);
+            if (within) inner = (inner.C + shown[i], inner.Count + 1);
+            else outer = (outer.C + shown[i], outer.Count + 1);
         }
-        var tyre = outer.N > 0 ? outer.C / outer.N : new Color(0.006f, 0.006f, 0.007f);
-        var metal = tyre.Lerp(inner.N > 0 ? inner.C / inner.N : tyre, inner.N / (float)Math.Max(1, disc));
+        var tyre = outer.Count > 0 ? outer.C / outer.Count : new Color(0.006f, 0.006f, 0.007f);
+        var metal = tyre.Lerp(inner.Count > 0 ? inner.C / inner.Count : tyre, inner.Count / (float)Math.Max(1, disc));
         if (!rim) metal = tyre = tyre.Lerp(metal, 0.4f);
         float x = hub.X + side * width * 0.5f;
         // proud of the hull, whose flank runs straight across the arch

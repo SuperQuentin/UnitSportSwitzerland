@@ -230,13 +230,13 @@ public static class MeshThinner
         foreach (var (tris, cell) in parts)
         {
             // a cell's corners meet at their mean, whatever their colour, so nothing opens between two colours
-            var cells = new Dictionary<Vector3I, (Vector3 Sum, int N)>();
+            var cells = new Dictionary<Vector3I, (Vector3 Sum, int Count)>();
             Vector3I Cell(Vector3 p) => (Vector3I)(p / cell).Floor();
             foreach (var c in tris)
             {
                 var key = Cell(c.At);
                 cells.TryGetValue(key, out var was);
-                cells[key] = (was.Sum + c.At, was.N + 1);
+                cells[key] = (was.Sum + c.At, was.Count + 1);
             }
             var ids = new Dictionary<(Vector3I, Color), int>();
             var seen = new HashSet<(Vector3I, Vector3I, Vector3I)>();

@@ -304,7 +304,7 @@ public sealed class CarOutline
     /// </summary>
     private static (Color, float) Mean(Face f, float u0, float u1, Func<float, (float, float)> span)
     {
-        var (painted, rest) = ((Sum: new Color(0f, 0f, 0f), Paint: 0f, N: 0), (Sum: new Color(0f, 0f, 0f), Paint: 0f, N: 0));
+        var (painted, rest) = ((Sum: new Color(0f, 0f, 0f), Paint: 0f, Count: 0), (Sum: new Color(0f, 0f, 0f), Paint: 0f, Count: 0));
         if (u0 > u1) (u0, u1) = (u1, u0);
         for (float u = u0 + Pixel * 0.5f; u < u1; u += Pixel)
         {
@@ -314,13 +314,13 @@ public sealed class CarOutline
                 {
                     ref var into = ref rest;
                     if (f.Colour[i].Paint > 0.5f) into = ref painted;
-                    into = (into.Sum + f.Colour[i].Colour, into.Paint + f.Colour[i].Paint, into.N + 1);
+                    into = (into.Sum + f.Colour[i].Colour, into.Paint + f.Colour[i].Paint, into.Count + 1);
                 }
         }
-        var most = painted.N >= rest.N ? painted : rest;
-        if (most.N == 0) return (new Color(0.02f, 0.02f, 0.02f), 0f);
-        var mean = most.Sum / most.N;
-        return (new Color(mean.R, mean.G, mean.B), most.Paint / most.N);
+        var most = painted.Count >= rest.Count ? painted : rest;
+        if (most.Count == 0) return (new Color(0.02f, 0.02f, 0.02f), 0f);
+        var mean = most.Sum / most.Count;
+        return (new Color(mean.R, mean.G, mean.B), most.Paint / most.Count);
     }
 
     /// <summary>The mean colour of the flank between two stations and two lines from the first to the second.</summary>
