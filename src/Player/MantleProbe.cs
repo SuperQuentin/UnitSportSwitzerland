@@ -21,7 +21,7 @@ public partial class MantleProbe : Node
     private FootPlayer? _player;
     private StaticBody3D? _block, _ceiling;
     private int _case;
-    private double _t, _wait;
+    private double _t, _wait, _up;
     private bool _anchored;
     private float _ground, _highest;
     private bool _ok = true;
@@ -75,12 +75,14 @@ public partial class MantleProbe : Node
 
         _t += delta;
         _highest = Mathf.Max(_highest, _player.GlobalPosition.Y - _blockBase);
-        // walk at it, press jump just short of it, and again once on top (into the ceiling): on the 1.4 m block
-        // that press comes just as the pull-up ends, and must not kick off the face just climbed
-        // (then stop: the block is 3 m deep, and a climb leaves the body running on)
-        if (_t > 0.05 && _t < 1.5) Input.ActionPress(PlayerInput.MoveForward);
+        // up: the pull-up holds the body still, then lets it run on over the top
+        if (_up == 0 && _highest > Cases[_case].Block && _player.Velocity.Z < -1f) _up = _t;
+        // walk at it, press jump just short of it, and again once on top (into the ceiling): as the pull-up ends,
+        // when that press must not kick off the face just climbed. Then stop: the block is 3 m deep
+        double again = _up > 0 ? _up : 1.4;
+        if (_t > 0.05 && _t < again + 0.1) Input.ActionPress(PlayerInput.MoveForward);
         else Input.ActionRelease(PlayerInput.MoveForward);
-        if ((_t > 0.55 && _t < 0.65) || (_t > 1.4 && _t < 1.5)) Input.ActionPress(PlayerInput.Jump);
+        if ((_t > 0.55 && _t < 0.65) || (_t >= again && _t < again + 0.1)) Input.ActionPress(PlayerInput.Jump);
         else Input.ActionRelease(PlayerInput.Jump);
 
         if (_t < 2.5) return;
@@ -185,6 +187,7 @@ public partial class MantleProbe : Node
         var p = _player!.GlobalPosition;
         _blockBase = p.Y;
         _highest = 0;
+        _up = 0;
         // 1.6 m ahead along -Z, which is where the player faces at spawn
         _block = new StaticBody3D();
         _block.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4, c.Block, 3) } });
