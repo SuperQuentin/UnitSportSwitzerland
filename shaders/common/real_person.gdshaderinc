@@ -81,7 +81,7 @@ vec3 rp_moved(vec3 vertex, vec3 normal, vec3 tangent, vec4 mark, vec2 code) {
     w[0] = right;   // the figure's left eye is the viewer's right one
     w[1] = left;
     // (lips at rest are pressed together a little)
-    w[2] = clamp(jaw, 0.0, 1.0) - 0.022 * (1.0 - smoothstep(0.0, 0.08, jaw));
+    w[2] = clamp(jaw, 0.0, 1.0) - 0.036 * (1.0 - smoothstep(0.0, 0.08, jaw));
     // everybody's resting mouth is a little different
     w[3] = clamp(smile + (kind == 0 && smile > -0.05 ? 0.06 + 0.20 * fract(seed * 7.3) : 0.0), 0.0, 1.0);
     w[4] = clamp(-smile, 0.0, 1.0);
@@ -354,7 +354,7 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
             }
         }
         // the blood under it shows where the light ends
-        s.light = base * vec3(0.12, 0.044, 0.026);
+        s.light = base * vec3(0.090, 0.038, 0.024);
         s.sss = 0.25;
     } else if (kind == RP_EYE) {
         vec3 d = normalize(mark);

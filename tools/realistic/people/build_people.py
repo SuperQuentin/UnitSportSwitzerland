@@ -226,11 +226,25 @@ def part(src, only):
         imp = imp + 1500 * np.clip(fine * 1.6 - 0.3, 0, 1) * (front > 0.2)
         inner = (UV[:, 0] < 0.6) & (face > 0.9)   # the mouth's inside, the eye sockets' backs
         imp[inner] = 0.3
+        # where the lips meet: the lower one's points (the jaw takes them along) and the upper one's within 3 mm of each other never go, at any level,
+        # or a level's two lips are two different lines with a slit between them
+        near_mouth = (np.hypot((fx - 0.787) / 0.05, (fy - 0.512) / 0.13) < 1) & (front > 0.2)
+        falls = -mo[2][V][:, 1]
+        low, up = (np.nonzero(near_mouth & k)[0] for k in (falls > 0.45 * falls[near_mouth].max(), falls <= 0.45 * falls[near_mouth].max()))
+        far = np.linalg.norm(P[0][low][:, None] - P[0][up][None], axis=2)
+        meet = np.zeros(len(V), bool)
+        # (pairs 4 mm apart are enough, from the middle out and alike on both sides)
+        have = []
+        for i in sorted(np.nonzero(far.min(1) < 0.003)[0], key=lambda i: (round(abs(P[0][low[i]][0]), 4), -P[0][low[i]][2])):
+            x = P[0][low[i]][0]
+            if all(abs(x - h) > 0.004 for h in have):
+                have.append(x)
+                meet[low[i]] = meet[up[far[i].argmin()]] = True
         mean = np.mean(P, 0)
         # an open seam in the pictures' layout is not an open edge of the body: weld for the simplifier, split again after
         first = np.zeros(b.n, int); first[V[::-1]] = np.arange(len(V))[::-1]
         weld = first[V]
-        lods = simplify(mean, weld[T], BODY_LODS, imp, None, even=2.0, extra=(P[0], P[2]))
+        lods = simplify(mean, weld[T], BODY_LODS, imp, np.bincount(weld, meet, len(V)) > 0, even=2.0, extra=(P[0], P[2]))
         # each corner takes the copy whose place on the picture is nearest the triangle's others
         copies = {}
         for i, a in enumerate(weld):
@@ -248,6 +262,7 @@ def part(src, only):
                         t[f, k] = c[int(np.argmin(((UV[c] - ref) ** 2).sum(1)))]
             return t
         lods = [unweld(t) for t in lods]
+        say('lips', int(meet.sum()), 'points kept')
         used = np.unique(np.concatenate(lods))
         # the far levels' vertices first, so that a level is a run of the arrays from 0
         rank = np.full(len(V), 9)

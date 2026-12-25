@@ -13,7 +13,7 @@
 - **What a vertex is** rides in `CUSTOM1.w` (−10 … −18, `RealKind`): cloth, face, skin, eye, mouth, brow, hair, shoe, shell (a helmet). Cartoon's and PS1's shaders do not
   know those marks, so a realistic mesh must never be shown in them: `StyleKit.Restyle` calls `SkinnedFigure.Restyled`, and whatever keeps a figure or a baked
   copy keys it on `HumanMeshBuilder.FigureDetail`.
-- **Three sizes**: `RealFull` (Realistic+, 13-14k triangles, then ~4.5k and ~2.5k by distance), `RealLight` (Realistic−, and every crowd: 4.5k and 2.5k),
+- **Three sizes**: `RealFull` (Realistic+, 14-15k triangles, then ~5k and ~2.5k by distance), `RealLight` (Realistic−, traffic: 5k and 2.5k),
   `RealFar` (2.5k: baked copies of far crowds). A look asks for no finer than its `FigureLook.Finest`.
   Past about 40 m all of them, and the copies baked from them, draw `RealThin`'s triangles: the coarsest level with every hand's width of vertices drawn
   together. Triangles under a pixel cost the graphics card most: with it `--crowdbench 28,120` went from
@@ -23,6 +23,15 @@
   phone's reflection in the eye are not carried over.
 - **Pictures**: the pack counts rows from the bottom, `RealBody.Upright` turns them once. Upside down looks almost right (a face is nearly symmetric): a red
   blotch beside the lips and holes in the hair are the sign.
+- **A face at rest is neutral**: the lips pressed together, the brows never below their rest, the lids over the top of the iris. The lips and lids keep their
+  triangles at every level (`build_people.py`'s `fine`): thinned apart, two lips that touch leave a dark slit, and lids leave staring eyes.
+- **Brows are painted**, eight shapes laid flat on the face's picture (`brows` part) and blended by the shader: cards were broken up and hard at every distance.
+- **What a face is made from**: twelve pictures (a woman's and a man's; pale, dark, asian; young and middle-aged), 35 shapes (`RealBody.Who`, small amounts of many: one
+  large amount is a caricature), an age (`RealSpec.Age`: a stranger's from their seed, else grey hair is past sixty). Nothing new is replicated.
+- **A realistic face's UV2** is its own (`RealBody.FaceCode`): the hair's colour, and the genome's free bits given to the brow's shape and the age.
+  Its mark's `y` is the rest normal in one number, `z` the share of hair there, which the shader ends in strands.
+- **Shoes**: the sole's edge, seams, toe cap and laces are drawn by the place on the foot (UV: metres across, share along), not by vertex colour: the triangles are too big.
+  Trousers are cut above the ankle and hang from there: the body has no feet, and at its open edge there is nothing to hang a hem on.
 - **Hitboxes, seats, hand anchors** keep coming from the rig and today's mesh (`hitboxes-measured-never-typed`), never from this body.
 - **Adults only**: a street child keeps today's figure, as do aliens and fursuits. A body is never drawn without clothes: the default jersey, shorts and
   shoes are the floor.
@@ -39,7 +48,8 @@
 - **What a crowd costs**: `--avatars 14 out.png --crowdbench 28,120` (28 skinned walkers, 120 baked ones further off; `--evening`), once as it is and once with
   `--classicpeople`: `[crowd]` gives the frame, the drawing and the GPU in ms. The flat test regions have no pedestrians, so a street picture there measures nothing.
 - **Checks**: `--gripcheck` finds the classic hand's parts by the order they are drawn in; the realistic hand is one skin, so `RealBody.LabelHands` has it name the part each
-  vertex is on (`RealMesh.HandPart`). A run that finds no hand at all fails. `--skincheck` lifts only a skirt's vertices to the floor: a realistic vertex has a mark too.
+  vertex is on (`RealMesh.HandPart`). A run that finds no hand at all fails. Inside or outside a realistic
+  body is asked of the solid angle its triangles take up (`TriangleGrid.Encloses`): the nearest triangle may be a turned hem or a sheet of hair, and said 285 mm inside the head. `--skincheck` lifts only a skirt's vertices to the floor: a realistic vertex has a mark too.
 - **Street people** (`StreetPeople.Adult`) in the realistic styles only: natural hair, skin and eyes with everyday cuts (one head in forty dyed), and a `Bearing` each (lean, stoop,
   nod, arm swing), given to `PoseStride` and baked into the far frames. Cartoon and PS1 keep their looks and the plain gait.
 - **Long skirts hide the thighs** (`RealSpec.HideTo`): under a robe the legs are not drawn to just above the knee, so none can come through in a run.
