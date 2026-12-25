@@ -9,6 +9,7 @@ touches its topic; search with `grep -ril <word> docs/notes/concert`.
 - `record` — the camera on air and a clean feed of the music into an MP4 (#2833, #2886): `/concert record`, the desk's Record button, timeline, encoders, files, `--concertrecordcheck`
 - `screen-fx` — the video mixer effects on the stage screens (#2597): which and when (`ScreenFx`), the shaders, `/concert cue fx`, the setting, photosensitivity, `tools/screenfxcheck.sh`
 - `cd-vocal` (audio) — the lead artist lip-syncs the CD's vocal at the listener's delay, melody runs lift and tint the heads, long notes put the spots on the singer, `/concert cue voice|music`
+- `video-look` — `tools/video-look.py`: a real concert video as a report and a few images within a token budget, close pictures at the drops, strobes and light hits
 - `camera-work` — #2597: cameras travel within speed limits (never jump), cut techniques by rig capability, walking Steadicam operators
 - `lyric-mood` (audio) — emoji for the emotion of the words sung, over the crowd (`ConcertEmoji`, phase D) and on the stage's screens (`ConcertScreenEmoji`, phase E), the desk's "Lyric emoji" fader, `/concert cue emoji`, bars in `/concert debug`, `--concertemojicheck`
 - `stage-duet` — #2888: the Duet emote: dance the lead's moves on their beat, they walk over, eye contact and drops, the director's two-shots; `--stageduetcheck`

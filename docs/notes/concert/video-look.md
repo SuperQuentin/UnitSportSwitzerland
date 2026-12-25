@@ -1,0 +1,16 @@
+# Studying a video for few tokens (`tools/video-look.py`)
+
+- `python tools/video-look.py <video>` writes `test_output/video-look/<name>/`: `report.md` (tempo, drops, a table of the
+  song's parts with brightness, light colour, movement, cuts and light hits a minute), `timeline.png` (read it first),
+  overview sheets, and one burst of close pictures for each moment worth it. Open only the images you need: the report
+  gives each one's tokens. `--budget 6000` for less (default 12000), `--from 1:20 --to 4:00` for a part.
+- Then look closer: `--at 1:20-1:22 [--count 16]` is one sheet over that span, `--frame 1:21.4` one large picture.
+- **Where it looks closely comes from the sound first**: `tools/VideoLook` links the game's own CD analyser
+  (`BeatAnalyzer`, no engine) and reads a long recording in overlapping 4-minute windows, each on its own tempo. A drop
+  is then moved to where the bass really returns, since the analyser puts it on its bar grid (0.47 s off on the test show).
+- The picture is scanned at 64x36, 25 fps: light hits, strobes (8+ turns a second), blackouts, colour changes, movement
+  and camera cuts. A cut changes the layout and stays changed; a flash changes the brightness and comes back.
+- Limits: a strobe above 12 flashes a second is not seen; a drop needs a build whose bass drops out; tempo may read half.
+  Checked on a made-up show (drop, strobe, blackout, flash and colour changes at known times), not yet on a real concert.
+- An image costs `ceil(w/28) * ceil(h/28)` tokens; sheets are 1456 px wide.
+- Needs ffmpeg, the .NET SDK, numpy and Pillow.
