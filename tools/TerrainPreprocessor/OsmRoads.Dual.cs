@@ -75,9 +75,25 @@ public static partial class OsmRoads
     }
 
     /// <summary>The same road: <c>highway</c>, <c>name</c> and layer alike.</summary>
-    private static bool SameRoad(Part a, Part b) =>
-        a.Tags.GetValueOrDefault("highway") == b.Tags.GetValueOrDefault("highway") && a.Tags.GetValueOrDefault("name") == b.Tags.GetValueOrDefault("name")
+    private static bool SameRoad(Part a, Part b) => SameKind(a, b) && NameOf(a) == NameOf(b);
+
+    /// <summary><c>highway</c> and layer alike, whatever the names.</summary>
+    private static bool SameKind(Part a, Part b) =>
+        a.Tags.GetValueOrDefault("highway") == b.Tags.GetValueOrDefault("highway")
         && a.Attr.Layer == b.Attr.Layer && (a.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == (b.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel));
+
+    private static string NameOf(Part p) => p.Tags.GetValueOrDefault("name") ?? "";
+
+    /// <summary>
+    /// How well <paramref name="o"/> may be <paramref name="p"/>'s other carriageway by name: 0 the same name, 1 one of the two has
+    /// none (#2872: London's Wellington Rd at Grand Ave, its northbound side mapped with no name), -1 no partner (two names).
+    /// </summary>
+    private static int NameRank(Part p, Part o)
+    {
+        if (!SameKind(p, o)) return -1;
+        string a = NameOf(p), b = NameOf(o);
+        return a == b ? 0 : (a.Length == 0) != (b.Length == 0) ? 1 : -1;
+    }
 
     /// <summary>A carriageway's right of its traffic (the kerb side): a sidewalk there, its <c>cycleway</c> value; its traffic against the way's drawing (<see cref="Flow"/>).</summary>
     internal readonly record struct Kerb(bool Walk, string Cycle, sbyte Flow);
@@ -183,6 +199,8 @@ public static partial class OsmRoads
                      || perDirection.Any(p => k == p || k.StartsWith(p + ":", StringComparison.Ordinal))).ToList())
             t.Remove(key);
         t["oneway"] = "no";
+        // a carriageway mapped with no name takes its partner's (#2872)
+        if (string.IsNullOrEmpty(t.GetValueOrDefault("name")) && bwd.GetValueOrDefault("name") is { Length: > 0 } name) t["name"] = name;
         int nf = ThroughLanes(fwd, fwdKerb.Flow), nb = ThroughLanes(bwd, bwdKerb.Flow);
         t["lanes"] = (nf + nb).ToString(CultureInfo.InvariantCulture);
         t["lanes:forward"] = nf.ToString(CultureInfo.InvariantCulture);
@@ -228,9 +246,11 @@ public static partial class OsmRoads
             }
         }
 
-        // 1. pairs: 15 stations per way, each the nearest way of the same road running the other way within the bounds
+        // 1. pairs: 15 stations per way, each the nearest way of the same road running the other way within the bounds; a way of the
+        // same name first, else one where only one of the two has a name (#2872), which counts only where each way picked the other
         var paired = new bool[cand.Count];
         var edges = new Dictionary<(int, int), int>();
+        var unnamedSeen = new HashSet<(int From, int To)>();
         for (int w = 0; w < cand.Count; w++)
         {
             var p = cand[w];
@@ -241,28 +261,34 @@ public static partial class OsmRoads
                 var (e, n, te, tn) = At(p, p.Length * (k + 1) / (PairSamples + 1));
                 double se = te * p.Attr.OneWay, sn = tn * p.Attr.OneWay;   // the traffic's direction
                 if (!grid.TryGetValue(((long)Math.Floor(e / Cell), (long)Math.Floor(n / Cell)), out var near)) continue;
-                int best = -1;
+                int best = -1, bestRank = int.MaxValue;
                 double bestD = double.MaxValue;
                 foreach (var (ow, seg) in near)
                 {
                     if (ow == w) continue;
                     var o = cand[ow];
-                    if (!SameRoad(p, o)) continue;
+                    int rank = NameRank(p, o);
+                    if (rank < 0 || rank > bestRank) continue;
                     double ae = o.E[seg], an = o.N[seg], de = o.E[seg + 1] - ae, dn = o.N[seg + 1] - an, len = Math.Sqrt(de * de + dn * dn);
                     if (len < 1e-6) continue;
                     double ue = de / len * o.Attr.OneWay, un = dn / len * o.Attr.OneWay;
                     if (se * ue + sn * un > -PairCos) continue;   // not running the other way
                     double t = Math.Clamp(((e - ae) * de + (n - an) * dn) / (len * len), 0, 1);
                     double d = Math.Sqrt(Sq(e - ae - t * de) + Sq(n - an - t * dn));
-                    if (d >= PairMinM && d <= PairMaxM && d < bestD) (best, bestD) = (ow, d);
+                    if (d >= PairMinM && d <= PairMaxM && (rank < bestRank || d < bestD)) (best, bestD, bestRank) = (ow, d, rank);
                 }
                 if (best < 0) continue;
                 matches++;
+                if (bestRank > 0) unnamedSeen.Add((w, best));
                 var key = (Math.Min(w, best), Math.Max(w, best));
                 edges[key] = edges.GetValueOrDefault(key) + 1;
             }
             paired[w] = matches * 2 >= PairSamples;
         }
+        // a named way that picked a way of its own name never pairs with an unnamed one beside it too: each must have picked the other
+        foreach (var key in edges.Keys.ToList())
+            if (NameRank(cand[key.Item1], cand[key.Item2]) > 0 && !(unnamedSeen.Contains(key) && unnamedSeen.Contains((key.Item2, key.Item1))))
+                edges.Remove(key);
         stats.Paired = paired.Count(x => x);
 
         // 2. roads: the pairs chained (union-find); a partner that is no pair itself (seen at two stations or more) keeps the road divided
