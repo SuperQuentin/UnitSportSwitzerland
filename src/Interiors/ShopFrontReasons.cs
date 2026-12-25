@@ -35,7 +35,7 @@ internal static class ShopFrontReasons
         public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft;
         public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
-        public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new(), Streets = new(), Signs = new(), Behind = new();
+        public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new(), Streets = new(), Signs = new(), Behind = new(), SameWord = new();
         public void Add(Tally o)
         {
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
@@ -43,7 +43,7 @@ internal static class ShopFrontReasons
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
             WrongLevel += o.WrongLevel; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
             (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
-            foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
+            foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (SameWord, o.SameWord), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
                 foreach (var (k, v) in b) a[k] = a.GetValueOrDefault(k) + v;
         }
         public void Print(StringBuilder sb, string name)
@@ -57,7 +57,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    mapped shops not shown {Unshown.Values.Sum()}: {By(Unshown)}");
             sb.AppendLine($"    unit fronts by place and street: {By(Streets)}");
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
-            sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}");
+            sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
             if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}");
         }
@@ -281,7 +281,9 @@ internal static class ShopFrontReasons
             var near = Enumerable.Range(0, signs.Count).Where(j => signs[j].Index != signs[i].Index && signs[j].Front == signs[i].Front
                 && signs[j].At.DistanceTo(signs[i].At) < StreetShops.RepeatM).ToList();
             if (near.Count > 0) t.Repeats++;
-            if (near.Any(j => variants[j] == variants[i])) t.RepeatsLeft++;
+            if (!near.Any(j => variants[j] == variants[i])) continue;
+            t.RepeatsLeft++;
+            t.SameWord[signs[i].Front.ToString()] = t.SameWord.GetValueOrDefault(signs[i].Front.ToString()) + 1;
         }
         // the level shops only the new rules front, with their LV95: somewhere to stand for a picture or a walk (--interiorcheck --at)
         foreach (var d in doors.Where(d => d.Unit && ShopDress.Has(d) && d.Span >= VenueFront.MinSpan && d.Steps == 0))

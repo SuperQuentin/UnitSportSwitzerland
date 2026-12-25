@@ -136,14 +136,24 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
 - **A venue keeps its own part**: a house or shop building holding a dining venue switched off the main door's shop front. Once every
   venue has its own door, the main door can take a front, but only for a mapped shop, a play shop or a bank, never by the dice.
   (A block of flats round a venue already planned its units.)
-- **A front has a shop behind it** (`InteriorGenerator.UnitDoorways`): a unit's glass goes where the plan cuts no doorway into a
-  sales floor. It plans the ground floor's units a second time.
+- **A front has a shop behind it** (`InteriorGenerator.UnitDoorways`): a unit loses its glass where the plan cuts no doorway into a
+  sales floor, or the room is under 2.5 m deep or 10 m². It follows the real plan (venue rooms, outline fit). A building with no
+  wings starts from the plan its units came from (`ShopPlan`, `DoorsAgain`); one with wings is planned a second time, because
+  other doors can decide whether its wings hold together.
 - **Offices** (`StreetShops.IsOffice`, `ShopFrontKind.Office` = 30): the rules above doubled the fronts, and the map names a shop
   or venue in about half of a city's units. 35 % of the unmapped units under a block of 5 storeys or more in a CityCentre or
-  CityResidential place are offices: glass, a grey fascia, no projecting sign or goods. Never in an old town (Carouge).
+  CityResidential place are offices: glass, a grey fascia, no projecting sign or goods. Not in an OldTown place; Carouge
+  is only partly one, its CityCentre blocks do have offices.
+- **Side streets stay plain** (`StreetShops.UnnamedShare`, `BuildingFootprint.QuietSides`): of the shops the map does not name, a
+  residential side street shows a quarter and a city centre's side street half; main streets and old-town lanes show all. No
+  second window onto a residential side street. A mapped shop always shows, and a corner shop keeps its main-street window.
+- **Signs show a trade, never a name** (`Word`, `SignVariants`): a trade has several words (offices one per profession), and shops
+  of a trade within 60 m (`RepeatM`) take different ones while any are left. An unmapped shop is drawn again when its building
+  or a mapped shop within 60 m has its trade.
 - **Counts per reason**: `--shopfrontsurvey,<out> --reasons [--tiles ...] [--rooms]` (`ShopFrontReasons`): why each unit door has no
   glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
-  building with a front and says what is behind each (slow: one tile at a time).
+  building with a front and says what is behind each (slow: one tile at a time). `--cost`: only the doors' and the building
+  stage's processor time by rule set, and FAIL when starting from the units' plan gives other doors than planning twice.
 - `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
   use it on one side of a connection.
 - Plan version 47.

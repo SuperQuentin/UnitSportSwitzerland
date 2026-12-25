@@ -161,6 +161,9 @@ public class StreetShopsRulesTests
             foreach (var l in Enum.GetValues<StreetLanguage>())
                 Assert.Equal(UnitSport.Interiors.StreetShops.Variants(k),
                     Enumerable.Range(0, UnitSport.Interiors.StreetShops.Variants(k)).Select(v => UnitSport.Interiors.StreetShops.Word(k, l, v)).Distinct().Count());
+        // a long building's second window counts too: its far end stands beside the next bakery
+        Assert.Equal([0, 0, 1], UnitSport.Interiors.StreetShops.SignVariants(
+            [(new(0, 0), 1, ShopFrontKind.Bakery), (new(50, 0), 1, ShopFrontKind.Bakery), (new(70, 0), 2, ShopFrontKind.Bakery)]));
         // four offices in a row are four professions
         Assert.Equal([0, 1, 2, 3], UnitSport.Interiors.StreetShops.SignVariants(
             Enumerable.Range(0, 4).Select(i => (new Godot.Vector2(i * 10f, 0), i, ShopFrontKind.Office)).ToList()));

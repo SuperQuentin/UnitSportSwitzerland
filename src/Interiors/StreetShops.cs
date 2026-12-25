@@ -382,33 +382,43 @@ public static class StreetShops
 
     /// <summary>
     /// Which of its trade's words (<see cref="Word"/>'s variant) each front of a tile shows (#2715), so two shops of a trade within
-    /// <see cref="RepeatM"/> do not show the same word: the first of them that does not stand close by, or the one farthest off
-    /// where all do. A building's fronts of a kind are one shop and share it. In door order, the same on every peer.
+    /// <see cref="RepeatM"/> do not show the same word. A building's fronts of a kind are one shop: they share the word, and the
+    /// distance to another shop is between their nearest fronts. In door order each shop takes the first word not shown close by, or
+    /// the one shown farthest off; then a shop still beside its own word chooses again, the later ones known. The same on every peer.
     /// </summary>
     public static int[] SignVariants(IReadOnlyList<(Vector2 At, int Building, ShopFrontKind Kind)> fronts)
     {
         var picked = new int[fronts.Count];
-        var byKind = new Dictionary<ShopFrontKind, List<int>>();
-        for (int i = 0; i < fronts.Count; i++)
+        foreach (var kind in Enumerable.Range(0, fronts.Count).GroupBy(i => fronts[i].Kind))
         {
-            var (at, building, kind) = fronts[i];
-            if (!byKind.TryGetValue(kind, out var before)) byKind[kind] = before = new();
-            var near = new float[Variants(kind)];
-            Array.Fill(near, float.MaxValue);
-            int own = -1;
-            foreach (int j in before)
+            int words = Variants(kind.Key);
+            if (words < 2) continue;
+            var shops = kind.GroupBy(i => fronts[i].Building).Select(g => g.ToArray()).ToArray();
+            var word = new int[shops.Length];
+            var near = new float[words];
+            for (int sweep = 0; sweep < 3; sweep++)
             {
-                if (fronts[j].Building == building) { own = picked[j]; break; }
-                near[picked[j]] = Math.Min(near[picked[j]], fronts[j].At.DistanceSquaredTo(at));
+                bool changed = false;
+                for (int s = 0; s < shops.Length; s++)
+                {
+                    Array.Fill(near, float.MaxValue);
+                    for (int o = 0; o < (sweep == 0 ? s : shops.Length); o++)
+                    {
+                        if (o == s) continue;
+                        foreach (int i in shops[s])
+                            foreach (int j in shops[o])
+                                near[word[o]] = Math.Min(near[word[o]], fronts[j].At.DistanceSquaredTo(fronts[i].At));
+                    }
+                    int own = sweep == 0 ? 0 : word[s];
+                    for (int v = 0; v < words && near[own] < RepeatM * RepeatM; v++)
+                        if (near[v] > near[own]) own = v;
+                    changed |= own != word[s];
+                    word[s] = own;
+                }
+                if (sweep > 0 && !changed) break;
             }
-            if (own < 0)
-            {
-                own = 0;
-                for (int v = 1; v < near.Length && near[own] < RepeatM * RepeatM; v++)
-                    if (near[v] > near[own]) own = v;
-            }
-            picked[i] = own;
-            before.Add(i);
+            for (int s = 0; s < shops.Length; s++)
+                foreach (int i in shops[s]) picked[i] = word[s];
         }
         return picked;
     }
