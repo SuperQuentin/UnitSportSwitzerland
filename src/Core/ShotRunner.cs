@@ -43,6 +43,8 @@ namespace UnitSport.Core;
 /// logs the CPU and GPU time of the frames after it against the frames before: what a shift costs
 /// the renderer (SDFGI relights, <c>docs/notes/core/floating-origin.md</c>). Shots before and
 /// after it with a settle of 0 picture the very next frames.
+/// "measure 5 grass off" (#2791) logs the main view's GPU time and the frame time averaged over 5 s with the camera where the
+/// last shot left it, a second after it began, and how much its five parts differ: what one "/graphics" line before it costs.
 /// Each shot logs the frame time averaged over its last second of settling.
 /// A shot's seconds are its least settle (#924): after them it waits, as the trailer director does,
 /// until <see cref="TilesComplete"/> has held for <see cref="CompleteHold"/> s (every tile within 3
@@ -54,7 +56,8 @@ public partial class ShotRunner : Node
 {
     private readonly record struct Shot(Vector3 Position, float PitchDeg, float YawDeg, double SettleSeconds, string OutPath,
         float? AboveGround = null, string? Command = null, float? Inside = null, Vector2? ShiftBy = null, string? Door = null,
-        bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null);
+        bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null,
+        string? Measure = null);
 
     /// <summary>How far from an "i" shot's point its door may be, m.</summary>
     private const float InsideDoorReach = 50f;
@@ -347,6 +350,7 @@ public partial class ShotRunner : Node
     {
         if (_done) return;
         if (_measuring) RecordFrame(delta);
+        if (_measure != null && !Measured(delta)) return;
         if (_queuePath != null && _shot == null && !NextFromQueue(delta)) return;
 
         // A mode may make its own camera current — GPX playback does, from a deferred call
@@ -395,6 +399,39 @@ public partial class ShotRunner : Node
             _done = true;
             GetTree().Quit(ok ? 0 : 1);
         }
+    }
+
+    // a "measure" line: GPU ms, frame ms and frames in each fifth of its time
+    private string? _measure;
+    private double _measureFor;
+    private readonly (double Gpu, double Frame, int Count)[] _parts = new (double, double, int)[5];
+
+    /// <summary>One frame of a "measure" line; true once it has been logged.</summary>
+    private bool Measured(double delta)
+    {
+        _camera.Current = true;
+        if (_hideHud) HideHud();
+        _elapsed += delta;
+        if (_elapsed < 0) return false;
+        if (_elapsed < _measureFor)
+        {
+            ref var part = ref _parts[System.Math.Min(4, (int)(_elapsed / _measureFor * 5))];
+            part = (part.Gpu + RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()), part.Frame + delta * 1000, part.Count + 1);
+            return false;
+        }
+        double gpu = 0, frame = 0, low = double.MaxValue, high = 0;
+        int count = 0;
+        foreach (var part in _parts)
+        {
+            if (part.Count == 0) continue;
+            (gpu, frame, count) = (gpu + part.Gpu, frame + part.Frame, count + part.Count);
+            (low, high) = (System.Math.Min(low, part.Gpu / part.Count), System.Math.Max(high, part.Gpu / part.Count));
+        }
+        count = System.Math.Max(count, 1);
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), frame {frame / count:F2} ms, {count} frames"));
+        _measure = null;
+        return true;
     }
 
     /// <summary>One frame of a glide (<see cref="IsGlide"/>).</summary>
@@ -491,6 +528,13 @@ public partial class ShotRunner : Node
             SpawnPuppet?.Invoke(puppet);
             return false;
         }
+        if (next is { Measure: { } label } timed)
+        {
+            RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+            (_measure, _measureFor, _elapsed) = (label, timed.SettleSeconds, -1);
+            System.Array.Clear(_parts);
+            return false;
+        }
         if (next is { Fov: { } fov })
         {
             GD.Print(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] fov {fov}"));
@@ -532,6 +576,9 @@ public partial class ShotRunner : Node
             else if (line.StartsWith('/')) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Command: line));
             else if (line.StartsWith("fov ") && float.TryParse(line[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out float fov))
                 _pending.Enqueue(new Shot(default, 0, 0, 0, "", Fov: fov));
+            else if (line.StartsWith("measure ") && line.Split(' ', 3) is [_, var length, var label]
+                && double.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
+                _pending.Enqueue(new Shot(default, 0, 0, seconds, "", Measure: label));
             else if (line.StartsWith("puppet ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Puppet: line[7..]));
             else if (TryParsePlace(line, out var place)) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Place: place));
             else if (TryParseShift(line, out var by))

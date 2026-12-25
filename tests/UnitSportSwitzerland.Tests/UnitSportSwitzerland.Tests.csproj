@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
     <Compile Include="..\..\src\Styles\RockRegions.Kinds.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\SkyModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />

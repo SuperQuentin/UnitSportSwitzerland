@@ -2239,6 +2239,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (StyleKit.Restyle()) ApplyStyle();
         else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
         ApplyGrass();
+        if (_nearTrees != null) ApplyTreeOptions();
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -2280,6 +2281,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             World.Fun.FunBackdrop.Instance?.Restyle(environment);
         }
         ApplySun();
+        // also on the way out of a realistic style: its shadow map and texture filtering end with it
+        StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
         ApplyNearTrees();
         ApplyPhotos();
         _pistes?.Apply();
@@ -2321,11 +2324,22 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
             _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
         }
+        _nearTrees.CastShadows(StyleKit.TreeShadows);
+        _treeReach = StyleKit.TreeReach;
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
         // the debug menu may have hidden the trees before this style made its own
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
+    }
+
+    private float _treeReach;
+
+    /// <summary>The realistic styles' tree distance and tree shadows (#2791), live; the materials have theirs from <see cref="StyleKit.ApplyEffects"/>.</summary>
+    private void ApplyTreeOptions()
+    {
+        if (!Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach)) _nearTrees!.Range = _treeReach = StyleKit.TreeReach;
+        _nearTrees!.CastShadows(StyleKit.TreeShadows);
     }
 
     /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>

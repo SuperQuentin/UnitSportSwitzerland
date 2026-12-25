@@ -86,17 +86,13 @@ public partial class SettingsScreen : Screen
                     styleOption.SetItemText(i, $"{Styles.StyleKit.Label(styles[i])} (in development)");
                     styleOption.SetItemDisabled(i, true);
                 }
+            RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames
                 UiKit.ToggleRow(rows, "VSync", s.VSync, on => GameSettings.Current.VSync = on);
             UiKit.ToggleRow(rows, "Distance fog", s.Fog, on => GameSettings.Current.Fog = on, "Off by default: the far horizon is the point");
             UiKit.ToggleRow(rows, "Sun rays", s.SunRays, on => GameSettings.Current.SunRays = on, "Light shafts when the sun is low behind ridges, trees and buildings");
-            UiKit.SliderRow(rows, "Grass thickness", 0, 1, 0.1, s.GrassDensity, v => GameSettings.Current.GrassDensity = v,
-                v => v <= 0 ? "off" : $"{v * 100:F0} %", "Realistic styles: grass blades, flowers and stones near you");
-            UiKit.SliderRow(rows, "Grass distance", GameSettings.MinGrassReachM, GameSettings.MaxGrassReachM, 5, s.GrassReachM,
-                v => GameSettings.Current.GrassReachM = (int)v, v => $"{v:F0} m");
             UiKit.ToggleRow(rows, "Speed lines", s.SpeedLines, on => GameSettings.Current.SpeedLines = on, "Streaks at the screen edge at speed");
             SkinRows(rows);
-            if (Platform.CanSpawnProcesses) RealisticRows(rows);
             // VR is a relaunch with OpenXR (#63); a standalone headset is always in it (#1112)
             if (Platform.CanSpawnProcesses || Platform.IsStandaloneVr)
             {
@@ -724,36 +720,22 @@ public partial class SettingsScreen : Screen
         UiKit.OptionRow(into, name, new[] { "Low (480p)", "Medium (720p)", "High (1080p)" }, (int)current,
             i => set((Interiors.CinemaVideo.Quality)i), "A cinema's film decoded on this computer; higher is sharper and costs more CPU");
 
-    /// <summary>Realistic+'s costly light, a row an effect (#2731); greyed out in the styles that have none of it.</summary>
-    private static void RealisticRows(Container into)
+    /// <summary>
+    /// The realistic styles' own page (<see cref="RealisticScreen"/>, #2791), beside the style; greyed out in the others.
+    /// </summary>
+    private void RealisticRow(Container into)
     {
-        var s = GameSettings.Current;
-        string[] levels = { "Off", "Low", "High" };
-        into.AddChild(UiKit.Spacer(6));
-        into.AddChild(UiKit.Section("Realistic+ effects"));
-        BaseButton[] rows =
-        {
-            UiKit.OptionRow(into, "Shadows", levels, (int)s.RealShadows, i => GameSettings.Current.RealShadows = (EffectLevel)i,
-                "How far, how fine and how soft the sun's shadows are"),
-            UiKit.OptionRow(into, "Contact shading", levels, (int)s.RealAmbient, i => GameSettings.Current.RealAmbient = (EffectLevel)i,
-                "Shade in corners and under things; High also bounces light between near surfaces"),
-            UiKit.OptionRow(into, "Bounced light", levels, (int)s.RealBounce, i => GameSettings.Current.RealBounce = (EffectLevel)i,
-                "Sunlight thrown back by walls and ground through the whole street; the most costly effect"),
-            UiKit.OptionRow(into, "Clouds", levels, (int)s.RealClouds, i => GameSettings.Current.RealClouds = (EffectLevel)i,
-                "Low draws them in fewer steps"),
-            UiKit.ToggleRow(into, "Reflections", s.RealReflections, on => GameSettings.Current.RealReflections = on,
-                "Water and glass mirror what is on screen, not only the sky"),
-            UiKit.ToggleRow(into, "Light in the air", s.RealAirLight, on => GameSettings.Current.RealAirLight = on,
-                "The near air glows in the sun and darkens in shade"),
-        };
+        var open = UiKit.ActionRow(into, "Realistic graphics", RealisticScreen.Chosen, () => Shell.Push(RealisticScreen.Create()),
+            "Presets and single options of the Realistic styles; pick one of them as Visual style first");
         void Sync()
         {
-            foreach (var row in rows) row.Disabled = Styles.StyleKit.Style != Styles.VisualStyle.RealisticHigh;
+            open.Disabled = Styles.StyleKit.Style is not (Styles.VisualStyle.RealisticLow or Styles.VisualStyle.RealisticHigh);
+            open.Text = RealisticScreen.Chosen;
         }
         Sync();
         Styles.StyleKit.ChoiceChanged += Sync;
-        GameSettings.Changed += Sync;   // the style row above
-        into.TreeExiting += () =>
+        GameSettings.Changed += Sync;   // the style row above, and the page itself
+        open.TreeExiting += () =>
         {
             Styles.StyleKit.ChoiceChanged -= Sync;
             GameSettings.Changed -= Sync;

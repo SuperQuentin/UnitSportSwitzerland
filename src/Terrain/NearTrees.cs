@@ -57,7 +57,25 @@ public partial class NearTrees : Node3D, IOriginShiftAware
     /// <summary>A tile's trees came or went: refill even if the camera has not moved.</summary>
     private static bool _tilesChanged;
 
-    private readonly float _range;
+    private float _range;
+
+    /// <summary>The 3D range plus its crossfade, changed live (#2791): the trees are gathered again.</summary>
+    public float Range
+    {
+        set
+        {
+            _range = value;
+            _lastAt = new Vector3(float.MaxValue, 0, 0);
+        }
+    }
+
+    /// <summary>Whether the 3D trees cast shadows: the largest part of what they cost.</summary>
+    public void CastShadows(bool on)
+    {
+        foreach (var node in GetChildren())
+            if (node is MultiMeshInstance3D trees)
+                trees.CastShadow = on ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+    }
 
     /// <summary>One mesh and the trees gathered for it.</summary>
     private sealed class Slot

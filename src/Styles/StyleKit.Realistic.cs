@@ -101,9 +101,11 @@ public static partial class StyleKit
     public static void ApplyEffects(Godot.Environment? env, DirectionalLight3D? sun)
     {
         bool real = StyleFinish == Finish.Realistic;
+        ApplyFiltering();
         ApplyShadowAtlas(real && EffectsOn);
         if (!real) return;
         var s = GameSettings.Current;
+        ApplyRealOptions();
         if (sun != null) RealisticShadows(sun);
         if (env == null) return;
         if (_realSky != null && _realSky.Shader != SkyShader()) _realSky.Shader = SkyShader();
@@ -140,7 +142,12 @@ public static partial class StyleKit
         RenderingServer.DirectionalShadowAtlasSetSize(on ? (level == EffectLevel.High ? 8192 : 4096)
             : ProjectSettings.GetSettingWithOverride(size).AsInt32(), !on || level != EffectLevel.High);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(on
-            ? level == EffectLevel.High ? RenderingServer.ShadowQuality.SoftHigh : RenderingServer.ShadowQuality.SoftMedium
+            ? GameSettings.Current.RealSoftShadows switch
+            {
+                EffectLevel.High => RenderingServer.ShadowQuality.SoftHigh,
+                EffectLevel.Low => RenderingServer.ShadowQuality.SoftMedium,
+                _ => RenderingServer.ShadowQuality.Hard,
+            }
             : (RenderingServer.ShadowQuality)ProjectSettings.GetSettingWithOverride(filter).AsInt32());
     }
 
@@ -163,12 +170,13 @@ public static partial class StyleKit
             2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
             _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
         };
-        // cascades of about 10, 40, 160 m and the rest; High reaches the far end of a square or a slope
-        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : plus && level == EffectLevel.High ? 700f : 400f);
+        // cascades of about 10, 40, 160 m and the rest: closer in when the shadows end before
+        int range = GameSettings.Current.RealShadowRangeM;
+        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : plus ? range : Mathf.Min(range, 400));
         sun.DirectionalShadowMaxDistance = far;
         sun.DirectionalShadowSplit1 = 10f / far;
-        sun.DirectionalShadowSplit2 = 40f / far;
-        sun.DirectionalShadowSplit3 = 160f / far;
+        sun.DirectionalShadowSplit2 = Mathf.Min(40f / far, 0.3f);
+        sun.DirectionalShadowSplit3 = Mathf.Min(160f / far, 0.6f);
         sun.DirectionalShadowBlendSplits = plus && level == EffectLevel.High;
         sun.ShadowBlur = 1.5f;
         sun.ShadowBias = 0.1f;

@@ -461,6 +461,7 @@ public static partial class StyleKit
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
                 m.SetShaderParameter("tree_fade", TreeFade);
+                if (style is VisualStyle.RealisticLow or VisualStyle.RealisticHigh) m.SetShaderParameter(PShadowSprays, ShadowSprays);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
@@ -473,7 +474,7 @@ public static partial class StyleKit
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
-                m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("ssr_steps", EffectsOn && GameSettings.Current.RealReflections ? WaterSteps : 0);
                 break;
         }
         // the realistic shaders' textures, wherever they are drawn (Realistic+ borrows them)
@@ -661,9 +662,9 @@ public static partial class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, the realistic styles 80). "--tree-near m" overrides it in every style.
+    /// 220, the realistic styles their setting's, <see cref="RealTreeNear"/>). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? (StyleFinish == Finish.Realistic ? RealTreeNear : Pick(Applied, l => l.TreeNear).Value);
 
     private static readonly float? TreeNearArg = CmdArgs.Float("--tree-near");
 

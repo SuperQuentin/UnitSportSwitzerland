@@ -40,9 +40,6 @@ public enum WindowMode
     Fullscreen = 2,
 }
 
-/// <summary>How much of a costly effect is drawn (#2731).</summary>
-public enum EffectLevel { Off, Low, High }
-
 /// <summary>How the main view smooths its 3D edges (#768): none, FXAA, or MSAA with 2, 4 or 8 samples.</summary>
 public enum AntiAliasing
 {
@@ -92,7 +89,7 @@ public enum RideProfile
     Sim,
 }
 
-public sealed class GameSettings
+public sealed class GameSettings : RealSettings
 {
     private const string File = "user://settings.json";
 
@@ -123,25 +120,23 @@ public sealed class GameSettings
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
 
-    /// <summary>Realistic+'s costly light (#2731), each on its own; the other styles have none of them (<c>Styles/StyleKit.Realistic</c>).</summary>
-    public EffectLevel RealShadows { get; set; } = EffectLevel.High;
-    /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
-    public EffectLevel RealAmbient { get; set; } = EffectLevel.High;
-    /// <summary>Light bounced through the whole scene (SDFGI): off, at half size, in full.</summary>
-    public EffectLevel RealBounce { get; set; } = EffectLevel.Off;
-    /// <summary>Clouds: off, thin steps, full steps.</summary>
-    public EffectLevel RealClouds { get; set; } = EffectLevel.High;
-    /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
-    public bool RealReflections { get; set; } = true;
-    /// <summary>Light caught in the near air (volumetric fog).</summary>
-    public bool RealAirLight { get; set; } = true;
+    /// <summary>The preset for this machine's graphics card; High, the defaults, where there is none (headless).</summary>
+    public static GraphicsPreset SuggestedPreset()
+    {
+        if (DisplayServer.GetName() == "headless") return GraphicsPreset.High;
+        if (Platform.IsMobile) return GraphicsPreset.Low;
+        return GraphicsPresets.For(RenderingServer.GetVideoAdapterName(),
+            RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu);
+    }
 
-    /// <summary>The realistic styles' grass, flowers and stones near the eye (#2732, <see cref="Terrain.GroundScatter"/>): how thick, 0 (none) to 1.</summary>
-    public double GrassDensity { get; set; } = 1;
-
-    /// <summary>How far that grass is drawn, metres.</summary>
-    public int GrassReachM { get; set; } = 50;
-    public const int MinGrassReachM = 20, MaxGrassReachM = 100;
+    /// <summary>The suggested preset's options, unless one was chosen already. The style is never touched.</summary>
+    private void GiveSuggestedPreset()
+    {
+        if (Real != GraphicsPresets.Defaults) return;
+        var preset = SuggestedPreset();
+        Real = GraphicsPresets.Options(preset)!;
+        GD.Print($"[settings] realistic styles: {preset} for {RenderingServer.GetVideoAdapterName()}");
+    }
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -778,6 +773,7 @@ public sealed class GameSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                if (WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
             }
@@ -1015,6 +1011,7 @@ public sealed class GameSettings
     {
         var s = new GameSettings();
         if (Platform.IsMobile) s.UsePhoneDefaults();
+        s.GiveSuggestedPreset();
         return s;
     }
 
@@ -1061,8 +1058,7 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
-        GrassDensity = Math.Clamp(GrassDensity, 0, 1);
-        GrassReachM = Math.Clamp(GrassReachM, MinGrassReachM, MaxGrassReachM);
+        ClampReal();
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
@@ -1137,6 +1133,8 @@ public sealed class GameSettings
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
                 case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
+                // the realistic styles' options of a preset for this run (#2791), whatever the card
+                case "--graphics" when Enum.TryParse<GraphicsPreset>(v, true, out var gp) && GraphicsPresets.Options(gp) is { } real: Real = real; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;
