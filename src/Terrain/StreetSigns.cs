@@ -452,6 +452,9 @@ public partial class StreetSigns : Node
     /// <summary>Each tile node's furnishing count: a plan that comes back after its tile was unfurnished or furnished again is dropped.</summary>
     private readonly Dictionary<ulong, int> _generation = new();
 
+    /// <summary>A leaf's roads alone, in its anchor frame (<c>EarthLeaves.RoadsOf</c>); null on the flat world.</summary>
+    public Func<CubeKey, RoadTile?>? LeafRoads { get; init; }
+
     public StreetSigns(IWorldGround ground)
     {
         Name = "StreetSigns";
@@ -502,18 +505,21 @@ public partial class StreetSigns : Node
     {
         try
         {
-            var addresses = await source.LoadAddressesAsync(id).ConfigureAwait(false);
+            // the roads and buildings first: a leaf's are at hand right after its furnishing (#2707)
             var roads = await source.LoadRoadsAsync(id).ConfigureAwait(false);
             var buildings = await source.LoadBuildingsAsync(id).ConfigureAwait(false);
             // Swiss signs on Swiss tiles: Ontario's street blades are its own (#2223)
             if (buildings == null || buildings.Profile != RulesProfileId.Switzerland) return;
+            var addresses = await source.LoadAddressesAsync(id).ConfigureAwait(false);
+            // the streets that start past the tile's edge at its junctions (#2707)
+            var beyond = roads != null ? await BeyondAsync(source, id, roads, LeafRoads).ConfigureAwait(false) : null;
             var plan = await Task.Run(() =>
             {
                 var grids = StreetSignBuilder.GridsOf(buildings.Buildings);
-                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses, doors, grids) : new();
+                var names = roads != null ? StreetSignPlan.Names(roads, buildings.Buildings, addresses, doors, grids, beyond) : new();
                 var numbers = StreetSignPlan.Numbers(buildings.Buildings, addresses, doors, grids);
-                var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
-                if (roads != null && !StreetSignBuilder.ZonesOff) posts.AddRange(StreetSignPlan.Zones(roads));   // #2523
+                var posts = roads != null ? StreetSignPlan.OneWays(roads, beyond) : new();
+                if (roads != null && !StreetSignBuilder.ZonesOff) posts.AddRange(StreetSignPlan.Zones(roads, beyond));   // #2523
                 return (names, numbers, posts, style: PlateStyle.Of(BuildingMeshBuilder.CantonOf(buildings)));
             }).ConfigureAwait(false);
             Callable.From(() => Attach(id, node, generation, plan.names, plan.numbers, plan.posts, plan.style)).CallDeferred();
@@ -522,6 +528,19 @@ public partial class StreetSigns : Node
         {
             GD.PushError($"[signs] planning a tile's street signs failed: {ex}");
         }
+    }
+
+    /// <summary>The neighbouring tiles' streets at a tile's junctions near its edges, in its frame (<see cref="Leaves.RoadsBeyond"/>).</summary>
+    public static async Task<List<StreetSignPlan.BeyondStreet>> BeyondAsync(IChunkSource source, TileId id, RoadTile roads, Func<CubeKey, RoadTile?>? leafRoads)
+    {
+        var beyond = new List<StreetSignPlan.BeyondStreet>();
+        foreach (var t in Leaves.RoadsBeyond.Tiles(id, roads, StreetSignPlan.MouthReach))
+        {
+            var theirs = Leaves.LeafTileName.TryLeaf(t, out var leaf) ? await Task.Run(() => leafRoads?.Invoke(leaf)).ConfigureAwait(false)
+                : await source.LoadRoadsAsync(t).ConfigureAwait(false);
+            if (theirs != null) beyond.AddRange(Leaves.RoadsBeyond.Into(id, roads, t, theirs));
+        }
+        return beyond;
     }
 
     private void Attach(TileId id, ChunkNode node, int generation, List<WallPlate> names, List<WallPlate> numbers, List<PostSign> posts, PlateStyle style)
@@ -534,7 +553,7 @@ public partial class StreetSigns : Node
         if (_told < 5)
         {
             _told++;
-            GD.Print($"[signs] {id}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
+            GD.Print($"[signs] {Leaves.LeafTileName.FileStem(id)}: {names.Count} name plates, {numbers.Count} house numbers, {posts.Count(p => p.Kind == StreetSignKind.OneWay)} one-way, " +
                 $"{posts.Count(p => p.Kind == StreetSignKind.NoEntry)} no-entry, {posts.Count(p => p.Kind >= StreetSignKind.Zone30)} zone signs");
         }
         // --signname <text>: where this tile's plates of that street went (as --signcheck prints them, tile-local)

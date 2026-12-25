@@ -6,8 +6,8 @@ cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
-export GAMING_GUARD_DIR=/nonexistent
-unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
+export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
+unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
 part() { D=$T/$1; mkdir -p "$D"; export D BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock; . tools/lib/guard.sh; }
 
@@ -46,11 +46,13 @@ check "a second small build counts the first one's RAM too (2400 MB free: $a, 26
 
 ( part two
 # 2. two small builds beside one of the game, never three small ones; what they leave behind
-: > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
+: > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; echo "$DOTNET_PROCESSOR_COUNT $DOTNET_TieredPGO" > "$D/cores"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
 bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 small=(); for i in 1 2 3; do BUILD_LANE=small bash tools/build.sh -- bash -c "$two" 2>/dev/null & small+=($!); done; wait "${small[@]}"
 check "small builds run beside the game's, two at a time" '[ "$(wc -l < "$D/seq")" -eq 3 ] && [ ! -e "$D/overlap" ] && kill -0 $game'
 check "no compiler server or node left by them ($(cat "$D/env"))" '[ "$(cat "$D/env")" = false1 ]'
+got="$(cat "$D/cores"), $(unset DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=4; _guard_build_cores; echo "${DOTNET_PROCESSOR_COUNT:-all}"), $(DOTNET_PROCESSOR_COUNT=3; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT"), $(BUILD_CORES=10; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT")"
+check "six processors at most, fewer on a small machine or when asked ($got)" '[ "$got" = "6 0, all, 3, 10" ]'
 _guard_kill_tree $game ) 2>/dev/null &
 
 ( part front
@@ -62,6 +64,19 @@ _guard_kill_tree $game; for _ in $(seq 40); do [ "$(wc -l < "$D/order" 2>/dev/nu
 check "a build under a heavy slot is next in line ($(tr '\n' ' ' < "$D/order"))" '[ "$(tr "\n" " " < "$D/order")" = "slot waited " ] && grep -q "front of the build queue" "$D/err"'
 wait; t0=$SECONDS; BUILD_LANE=small bash tools/build.sh -- env BUILD_LANE=game bash tools/build.sh -- true 2>/dev/null; rc=$?
 check "a build inside one of the other lane does not wait ($(( SECONDS - t0 ))s)" '[ $rc = 0 ] && [ $(( SECONDS - t0 )) -le 20 ]' ) 2>/dev/null &
+
+( part moves
+# 4. while a person plays a small build waits in the game's lane; when the game is over it goes to its own (#2770)
+export GAMING_GUARD_DIR=$D/gg GUARD_GAME_DIR=$D/gg; mkdir -p "$D/gg"
+playing() { printf 'beat=%s\ngame=%s\nlevel=%s\nroom=1\nowner=\n' "$(date +%s)" "$1" "$2" > "$D/gg/s"; mv -f "$D/gg/s" "$D/gg/state"; }
+playing "" idle; bash tools/build.sh -- sleep 90 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+playing Doom game
+BUILD_LANE=small bash tools/build.sh -- touch "$D/done" 2> "$D/err" & small=$!; BUILD_LANE=game bash tools/build.sh -- touch "$D/big" 2>/dev/null & big=$!
+until [ "$(ls "$D/build.queue" 2>/dev/null | wc -l)" -ge 2 ]; do sleep 0.2; done; playing Doom game; sleep 3
+check "a small build waits in the game's lane while a person plays" '[ ! -e "$D/done" ] && [ "$(ls "$D/build.queue" | wc -l)" = 2 ]'
+playing "" idle; wait $small; rc=$?
+check "and goes on in the small lane after the game ($rc, $(ls "$D/build.queue" | wc -l) left waiting)" '[ $rc = 0 ] && [ -e "$D/done" ] && kill -0 $game && [ ! -e "$D/big" ] && [ "$(ls "$D/build.queue" | wc -l)" = 1 ] && grep -q "goes on in the small lane" "$D/err"'
+_guard_kill_tree $big; _guard_kill_tree $game ) 2>/dev/null &
 wait
 
 if [ -e "$T/fails" ]; then echo "RESULT: FAILED ($(wc -l < "$T/fails"))"; else echo "RESULT: ok"; fi

@@ -7,9 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>UnitSport.Terrain.Format</RootNamespace>
     <AssemblyName>TerrainFormat</AssemblyName>
-    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning here is a bug there.
-         The analyzer only: the assembly is not marked trimmable, so no untrimmed build changes. -->
-    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- #2088: trim-safe for the browser's RoadGen (tools/RoadGenWasm): a trim warning is a bug there.
+         Its analyzer runs in that build only (tools/traffic-web/build.sh, or -p:EnableTrimAnalyzer=true) -->
   </PropertyGroup>
 
   <ItemGroup>
