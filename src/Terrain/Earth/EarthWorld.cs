@@ -178,7 +178,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _patches.Rebuild(_ => true);
         _nextPlan = 0;
         GD.Print($"[earth] {why}: {_near.Count} loaded leaves read again");
+        _terrainReplaced?.Invoke(null);
     }
+
+    /// <summary>
+    /// Raised by <see cref="Reread"/> (<see cref="IWorldGround.TerrainReplaced"/>, #2670): what was read from a leaf (its trees,
+    /// its streams) is asked again. The leaves themselves stay solid while they are read again: nobody is put down anew.
+    /// </summary>
+    private Action<Func<GroundTile, bool>?>? _terrainReplaced;
 
     /// <summary>
     /// What stands on some leaves changed, not their ground (#1736: the server's landings arrived, their piers): those
@@ -1331,6 +1338,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public void RemoveAnchor(Node3D anchor) => w.RemoveAnchor(anchor);
         public bool HasAnchor(Node3D anchor) => w.HasAnchor(anchor);
         public IReadOnlyList<Node3D> Anchors => w._anchors;
+        public IReadOnlyCollection<Node3D> CollisionAnchors => w._collisionAnchors;
         public int Version => w.GroundVersion;
 
         public event Action<GroundTile>? TileEntered
@@ -1357,7 +1365,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             remove => w.TileUnfurnished -= value;
         }
 
-        // replacement comes with PR 3 (generated leaves): never raised yet
-        public event Action<Func<GroundTile, bool>?>? TerrainReplaced { add { } remove { } }
+        public event Action<Func<GroundTile, bool>?>? TerrainReplaced
+        {
+            add => w._terrainReplaced += value;
+            remove => w._terrainReplaced -= value;
+        }
     }
 }

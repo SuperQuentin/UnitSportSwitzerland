@@ -128,7 +128,7 @@ public sealed partial class EarthWorld
                 if (shells.Cranes.Count > 0) f.Cranes = shells.Cranes.Select(c => Construction.CraneRig.Make(c, prop)).ToArray();
             }
             if (m.Building is { } buildingMaterial
-                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1) is { } buildingData)
+                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
                 var parts = BuildingOcclusion.SplitByCell(buildingData);
@@ -235,7 +235,6 @@ public sealed partial class EarthWorld
         node.StreetLife = f.StreetLife;
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
-        flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);
         if (f.Trees != null)
         {
             node.SetTrees(f.Trees);
@@ -250,7 +249,6 @@ public sealed partial class EarthWorld
     private void Unfurnish(CubeKey key, ChunkNode node)
     {
         TileUnfurnished?.Invoke(GroundTile.FromLeaf(key), node);
-        Flat?.RaiseUnfurnished(GroundTile.FromLeaf(key), node);
         DoorIndex.ClearTile(LeafStandIn.Id(key));
         node.QueueFree();
         FurnishedCount--;

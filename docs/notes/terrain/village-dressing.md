@@ -33,8 +33,9 @@ chunk build from the tile's own buildings, doors and roads.
   resampled and quantised, its roads blended in already.
 - `tools/earthdresscheck.sh` (stops `village`, `vineyard`): the server and a client meet the planned solid faces with rays from
   their fronts, and must print the same hash of the plan.
-- **Where it lies** (`TileArea.PlaceOf`, `CantonOf`): canton, region and the communes' flags go by the LV95 tile the leaf's
-  anchor lies in, never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights
+- **Where it lies**: the canton is the leaf's one canton (`BuildingPlace.TileCanton`, #2697: most of its buildings'; with no
+  building, by its anchor), region and the communes' flags go by the LV95 tile the leaf's anchor lies in
+  (`TileArea.PlaceOf`), never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights
   stand on the ellipsoid, ~50 m more).
 - **Swiss places only**: a tile whose rules profile has another street look (Ontario, which exists on leaves alone) is left bare.
 - The village ground (`street-ground`, `VillageGround.OnLeaf`) is remapped on the leaf's own lattice (`LeafStand.Cover`), what

@@ -78,6 +78,6 @@ public sealed class TileArea
         catch { return null; }
     });
 
-    /// <summary>The canton's code ("VD", "VS"...) of a tile by where it lies, or null outside the country map (abroad).</summary>
+    /// <summary>The canton's code ("VD", "VS"...) of a tile by where it lies (<see cref="PlaceOf"/>), or null outside the country map (abroad).</summary>
     public static string? CantonOf(TileId id) => Country.Value?.CantonAt(PlaceOf(id).Tile)?.Code;
 }

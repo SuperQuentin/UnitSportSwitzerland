@@ -645,18 +645,8 @@ public partial class CdLibrary : Node
     /// <summary>The CDs listed in a folder's index whose audio is still there.</summary>
     private static List<CdInfo> LoadIndex(string directory)
     {
-        try
-        {
-            string path = Path.Combine(directory, IndexFile);
-            if (!File.Exists(path)) return new();
-            var list = System.Text.Json.JsonSerializer.Deserialize<List<CdInfo>>(File.ReadAllText(path), IndexJson) ?? new();
-            return list.Where(cd => File.Exists(Path.Combine(directory, $"{cd.Id}.ogg"))).ToList();
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[cd] could not read {directory}: {e.Message}");
-            return new();
-        }
+        return Core.JsonStore.Load<List<CdInfo>>(Path.Combine(directory, IndexFile), IndexJson)
+            .Where(cd => File.Exists(Path.Combine(directory, $"{cd.Id}.ogg"))).ToList();
     }
 
     private static void SaveIndex(string directory, Dictionary<int, CdInfo> cds)

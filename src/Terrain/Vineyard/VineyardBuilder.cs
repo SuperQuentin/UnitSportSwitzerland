@@ -80,7 +80,7 @@ public static class VineyardBuilder
                 if (b is { } x) boxes.Add((x.Center, x.AxisU, x.Width, x.Depth));
         }
         var layout = Planned(id, grid, cover!, roads, boxes, wallsOnly: !drawn);
-        return layout.VineyardCells == 0 ? null : new Dressing(layout, VillageBuilder.CantonOf(id) == "VS");
+        return layout.VineyardCells == 0 ? null : new Dressing(layout, VillageBuilder.CantonOf(id, buildings) == "VS");
     }
 
     /// <summary>The terrace walls' collision faces, in the tile's frame.</summary>

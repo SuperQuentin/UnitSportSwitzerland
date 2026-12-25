@@ -128,7 +128,7 @@ public static class VillageBuilder
             var (e, n) = id.Global(p.X, p.Y);
             return (float)grid.SampleMeshHeight(e, n);
         }
-        canton = CantonOf(id);
+        canton = CantonOf(id, tile);
         // a leaf's canton, region and commune by where it lies, not by its stand-in's name (#2676)
         var (place, seaLevel) = TileArea.PlaceOf(id);
         var region = VillageSense.RegionOf(canton, place, Ground(new Vector2(500, 500)) - seaLevel);
@@ -182,6 +182,11 @@ public static class VillageBuilder
         Enabled && tile is { Buildings.Count: > 0 } && Swiss(tile) && tile.Buildings.Any(b => b.Kind == BuildingKind.Agricultural)
         && VillagePlan.Candidates(tile, out _).Any(i => tile.Buildings[i].Kind == BuildingKind.Agricultural);
 
-    /// <summary>The canton's code ("VD", "VS"...) of a tile (an earth leaf's by where it lies, #2676), or null outside the country map (abroad).</summary>
-    public static string? CantonOf(TileId id) => TileArea.CantonOf(id);
+    /// <summary>
+    /// The canton's code ("VD", "VS"...) of a tile, or null abroad: the one lookup of a whole tile's canton
+    /// (<see cref="BuildingPlace.TileCanton"/>, #2697: a leaf's is most of its buildings'), or by where the tile lies when it has
+    /// no building to ask (#2676).
+    /// </summary>
+    public static string? CantonOf(TileId id, BuildingTile? tile) =>
+        tile != null && BuildingPlace.TileCanton(tile) is { Length: > 0 } canton ? canton : TileArea.CantonOf(id);
 }

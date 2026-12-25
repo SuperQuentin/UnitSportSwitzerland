@@ -11,6 +11,7 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>The conversation core (#2345): the validator against hostile text, the prompt, memory, the written small talk, the news rules, and the engine's order and first-answer-wins, all with a fake model.</summary>
+[Collection(TimingTests.Collection)]
 public class NpcTalkTests
 {
     private static readonly NpcTables Tables = NpcTables.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "people.json")));
@@ -1066,18 +1067,26 @@ public class NpcTalkTests
         Assert.Equal(1, rig.Engine.Stats.Fallback);
     }
 
+    /// <summary>The greeting prepared for an NPC has been made. The engine tells nobody, so this looks inside.</summary>
+    private static bool GreetingReady(TalkEngine engine, string npcId)
+    {
+        const System.Reflection.BindingFlags inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var sessions = (System.Collections.IDictionary)typeof(TalkEngine).GetField("_sessions", inside)!.GetValue(engine)!;
+        lock (typeof(TalkEngine).GetField("_gate", inside)!.GetValue(engine)!)
+            return sessions[npcId] is { } s && s.GetType().GetField("Greeting", inside)!.GetValue(s) is Task { IsCompletedSuccessfully: true };
+    }
+
     [Fact]
     public void TheGreetingIsPreparedWhenAPlayerIsNearAndIsThereAtOnceOnOpening()
     {
         var server = new FakeModel { Delay = TimeSpan.FromMilliseconds(150), Reply = (_, _) => TurnJson("PREP") };
         using var rig = new Rig(server, patience: 5);
         rig.Engine.Prepare(1, "npc:5");
-        Assert.True(rig.WaitFor(() => server.Requests.Count == 1));
-        Thread.Sleep(300);                                                  // the player walks up and the model finishes
-        var t0 = DateTime.UtcNow;
+        Assert.True(rig.WaitFor(() => GreetingReady(rig.Engine, "npc:5")), "the greeting is prepared");   // the player walks up and the model finishes
+        Assert.Equal(0, rig.Count());                                       // nothing is said before the player talks
         rig.Engine.Open(1, "npc:5");
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Assert.True((DateTime.UtcNow - t0).TotalSeconds < 0.1, "the prepared greeting is shown at once");
+        Assert.True(rig.Count() == 1, "the prepared greeting is shown at once");   // before Open returns: no clock needed (#2789)
+        Assert.Equal(TalkBy.ServerModel, rig.Last().Turn.By);
         lock (server.Requests) Assert.Single(server.Requests, r => r.Messages.Count == TalkPrompt.ExampleMessages + 1);   // no second request for the greeting
         Assert.StartsWith(Ctx(5).Sheet.Greeting + "! ", rig.Last().Turn.Line);                  // the greeting in front, in code
     }
@@ -1125,7 +1134,8 @@ public class NpcTalkTests
         using var rig = new Rig(server, patience: 10, parallel: 1);
         rig.Engine.Open(1, "npc:5");
         Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Thread.Sleep(100);
+        Assert.True(rig.WaitFor(() => server.Requests.Count >= 2), "one reply is prepared");
+        Thread.Sleep(100);                                                  // a third one would leave no other trace
         Assert.Equal(2, server.Requests.Count);                             // the greeting and only one reply on a small model
     }
 

@@ -50,6 +50,71 @@ public static partial class TileRewriter
             _ends.AddOrUpdate(net, map);
         }
 
+        /// <summary>Where a crossing lies on the cut between two links of one line, within this (m), it is the cut's (#2725).</summary>
+        private const double CutTolerance = 0.01;
+        private int _sharedLines, _holes;
+
+        /// <summary>The lines read under several links (<see cref="SpanOf"/>), and the stretches of them under none (#2725), for the log.</summary>
+        public string SpansReport() => $"  OSM crossings along their lines (#2725): {_sharedLines:N0} lines shared out among several links, {_holes:N0} stretches of them under no link (holes or ends over {LineSpans.GapM:F0} m)"
+            + string.Concat(_longestHoles.Select(h => $"; {h.Length:F0} m on {h.Uuid} from {h.From:F0} to {h.To:F0} m, mid at {h.Mid.X:F1},{h.Mid.Y:F1}"));
+
+        private readonly List<(double Length, string Uuid, double From, double To, Vec2 Mid)> _longestHoles = new();
+
+        /// <summary>The point <paramref name="along"/> m along a polyline (for the log).</summary>
+        private static Vec2 PointAlong(Vec2[] plan, double along)
+        {
+            for (int i = 1; i < plan.Length; i++)
+            {
+                double len = Math.Sqrt((plan[i] - plan[i - 1]).LengthSquared);
+                if (along <= len && len > 1e-9) return plan[i - 1] + (plan[i] - plan[i - 1]) * (along / len);
+                along -= len;
+            }
+            return plan[^1];
+        }
+
+        /// <summary>Each block network's links' stretches of their source lines (<see cref="SpanOf"/>).</summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<int, (double Lo, double Hi, bool Forward)>> _spans = new();
+
+        /// <summary>
+        /// Link <paramref name="linkId"/>'s stretch of its source line (#2725), as distances along it, and whether the link runs the
+        /// line's way. The line's links share it end to end: the first from the line's start, the last to its end, each cut between
+        /// two in the middle of the gap their ends leave (a junction's nodes lie a few metres apart), where it is at most
+        /// <see cref="LineSpans.GapM"/>; across a longer hole, or a line's end further off, the link's own end. A line under one link is
+        /// its whole.
+        /// </summary>
+        private (double Lo, double Hi, bool Forward) SpanOf(RoadNetwork net, int linkId, Source source, double lineEnd)
+        {
+            var spans = _spans.GetValue(net, n =>
+            {
+                var map = new Dictionary<int, (double, double, bool)>();
+                foreach (var group in Enumerable.Range(0, n.Links.Count).Where(i => n.Links[i].Tag is Source).GroupBy(i => (Source)n.Links[i].Tag!))
+                {
+                    var src = group.Key;
+                    double end = src.AlongOf(src.Plan[^1]);
+                    var spans = LineSpans.Of(end, group.Select(i => (i, src.AlongOf(n.Links[i].Centreline[0]), src.AlongOf(n.Links[i].Centreline[^1])))).ToList();
+                    foreach (var (id, span) in spans) map[id] = span;
+                    if (spans.Count < 2) continue;
+                    Interlocked.Increment(ref _sharedLines);
+                    var ordered = spans.Select(x => x.Span).OrderBy(x => x.Lo).ToList();
+                    var holes = new List<(double From, double To)>();
+                    if (ordered[0].Lo > 0) holes.Add((0, ordered[0].Lo));
+                    for (int k = 1; k < ordered.Count; k++) if (ordered[k].Lo > ordered[k - 1].Hi) holes.Add((ordered[k - 1].Hi, ordered[k].Lo));
+                    if (ordered[^1].Hi < end) holes.Add((ordered[^1].Hi, end));
+                    if (holes.Count == 0) continue;
+                    Interlocked.Add(ref _holes, holes.Count);
+                    lock (_longestHoles)
+                        foreach (var (from, to) in holes)
+                        {
+                            _longestHoles.Add((to - from, src.Key?.Uuid ?? "?", from, to, PointAlong(src.Plan, (from + to) * 0.5)));
+                            _longestHoles.Sort((x, y) => y.Length.CompareTo(x.Length));
+                            if (_longestHoles.Count > 3) _longestHoles.RemoveAt(3);
+                        }
+                }
+                return map;
+            });
+            return spans.TryGetValue(linkId, out var span) ? span : (0, lineEnd, true);
+        }
+
         private static double Mouth(JunctionArm a) => a.TrimWasClamped ? 0 : a.Trim;
         public int Count { get; private set; }
         /// <summary>The pedestrian crossovers (#2231, <c>crossing_ref=pxo*</c>): their rows and types, wherever they lie on a line.</summary>
@@ -91,15 +156,25 @@ public static partial class TileRewriter
                 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
             var nearEnd = PriorityPlanner.EndAt(net, j, a);
             bool atEnd = nearEnd == LinkEnd.End;
-            double m = key.FromM + source.AlongOf(atEnd ? source.Plan[^1] : source.Plan[0]);
-            double length = source.AlongOf(source.Plan[^1]) - source.AlongOf(source.Plan[0]);
+            // measured along the line over the link's own stretch of it (#2725): an OSM way runs on through its junctions, one line
+            // under several links, and read from the line's ends every inner junction took the crossings by the way's ends. A line
+            // under one link (TLM's end at their junctions) is that link's whole, read as before. Either way round: a link may be
+            // drawn against its line.
+            double lineEnd = source.AlongOf(source.Plan[^1]);
+            var (lo, hi, forward) = SpanOf(net, a.LinkId, source, lineEnd);
+            double nearS = atEnd == forward ? hi : lo, farS = atEnd == forward ? lo : hi, sign = farS >= nearS ? 1 : -1;
+            double m = key.FromM + nearS;
+            double length = hi - lo;
+            // where the line goes on behind the junction, what lies behind its node is the other link's: a crossing on the cut
+            // itself (within a centimetre) goes to the link running on from it along the line: one arm, never both, never neither
+            bool behindIsLine = nearS > 0 && nearS < lineEnd;
             // where each end's junction stops the road, read the same from both ends so that their tests mirror each other; a
             // network nobody described (Ends) falls back on the link's trims, no lights known
             var ends = _ends.TryGetValue(net, out var map) ? map : null;
             var farEnd = atEnd ? LinkEnd.Start : LinkEnd.End;
             var near = ends?.GetValueOrDefault((a.LinkId, nearEnd)) ?? new LinkEndAt(Mouth(a), false);
             var far = ends is null ? new LinkEndAt(atEnd ? link.TrimStart : link.TrimEnd, false) : ends.GetValueOrDefault((a.LinkId, farEnd));
-            double Out(OsmNodesReader.Entry e) => atEnd ? m - e.Along : e.Along - m;   // out from the junction node along the arm
+            double Out(OsmNodesReader.Entry e) => (e.Along - m) * sign;   // out from the junction node along the arm
             // the crossing a lit end draws: its first marked one; one further out stays with the plain rule, or nobody would draw it
             // (#2567: Geneva, a signalled crossing beside an unlit square went to the lights, whose arm had its own at the mouth)
             double litFirst = double.MaxValue;
@@ -119,7 +194,7 @@ public static partial class TileRewriter
                 // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
                 if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : length - d) <= litFirst + 0.01
                     && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
-                if (d < -1 || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
+                if ((!behindIsLine ? d < -1 : sign > 0 ? d < -CutTolerance : d <= CutTolerance) || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
                 if (best is null || d < best) best = d;
             }
             return best - a.Trim;
