@@ -119,7 +119,7 @@ internal sealed record CarLook
     };
     private static readonly CarLook Saloon = Coupe with
     {
-        Nose = 0.51f, RearTop = -0.29f, RearFoot = -0.56f, Tail = 0.70f, DarkFrames = false, Lean = 0.14f, Lamps = LampKind.Slant, LampFrom = 0.40f, LampTo = 0.78f, LampWrap = 0.12f,
+        Nose = 0.51f, RearTop = -0.36f, RearFoot = -0.64f, Tail = 0.70f, DarkFrames = false, Lean = 0.14f, Lamps = LampKind.Slant, LampFrom = 0.40f, LampTo = 0.78f, LampWrap = 0.12f,
         Grille = 0.34f, Mouth = 0.5f, MouthFrom = 0.23f, MouthTo = 0.42f, Rims = RimKind.SixSpoke, TailWrap = 0.1f, TailTo = 0.8f,
     };
     private static readonly CarLook Open = Coupe with
@@ -135,7 +135,7 @@ internal sealed record CarLook
     private static readonly CarLook Tall = Coupe with
     {
         Nose = 0.50f, BonnetArc = 1.25f, Tail = 0.62f, RearTop = -0.72f, RearFoot = -0.93f, RearBow = 0.03f, NoseRound = 0.55f, NoseSquare = 2.5f, TailRound = 0.3f, Lean = 0.13f, NoseRake = 0.12f,
-        Lamps = LampKind.Almond, LampFrom = 0.42f, LampTo = 0.8f, LampWrap = 0.30f, LampHeight = 0.17f, Grille = 0.2f, Mouth = 0.5f, MouthFrom = 0.22f, MouthTo = 0.38f, Tails = TailKind.Tall, TailFrom = 0.56f,
+        Lamps = LampKind.Almond, LampFrom = 0.42f, LampTo = 0.8f, LampWrap = 0.12f, LampHeight = 0.17f, Grille = 0.2f, Mouth = 0.5f, MouthFrom = 0.22f, MouthTo = 0.38f, Tails = TailKind.Tall, TailFrom = 0.56f,
         TailTo = 0.8f, TailWrap = 0.1f, TailHeight = 0.34f, TailDown = 0.05f, CreaseDepth = 0.006f, DarkFrames = false, Rims = RimKind.EightSpoke, RoofFront = 0.05f, RoofRear = 0.05f, FrontBumper = 0.52f,
     };
     private static readonly CarLook Lift = Tall with
@@ -175,7 +175,7 @@ internal sealed record CarLook
         ["NB8C Roadster"] = Open with { Lamps = LampKind.Almond, LampFrom = 0.46f, LampTo = 0.74f, LampWrap = 0.1f, LampHeight = 0.13f, TailHeight = 0.15f, TailWrap = 0.08f },
         ["XP90 Yaris"] = Tall,
         ["XW20 Prius"] = Lift,
-        ["XW30 Prius"] = Lift with { LampHeight = 0.19f, LampWrap = 0.34f, Crease = 0.66f, CreaseDepth = 0.012f, NoseSquare = 2.7f, Mouth = 0.55f, Rims = RimKind.FiveSpoke },
+        ["XW30 Prius"] = Lift with { LampHeight = 0.19f, LampWrap = 0.16f, Crease = 0.66f, CreaseDepth = 0.012f, NoseSquare = 2.7f, Mouth = 0.55f, Rims = RimKind.FiveSpoke },
     };
 
     public static CarLook For(CarBody b)

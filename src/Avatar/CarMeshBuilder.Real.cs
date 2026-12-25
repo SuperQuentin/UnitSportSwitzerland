@@ -55,7 +55,7 @@ public static partial class CarMeshBuilder
         var d = For(body, wheelbase);
         var car = new RealCar(body, d, detail, closed: false);
         car.Build();
-        var cabin = BuildCabin(car.Shell, body, d, d.Width - 0.2f, gauges, round: true, real: true);
+        var cabin = BuildCabin(car.Shell, body, d, d.Width - 0.2f, gauges, round: detail == CarDetail.Full, real: true);
         float ax = wheelbase * 0.5f;
         var parts = new CarParts(car.Shell.Build(), car.Head.Build(), car.Tail.Build(), car.Wheel().Build(), d.WheelR, ax, -ax, d.Track * 0.5f,
             car.Doors.ToArray(), body.Drop, body.Underglow, cabin) { Real = true };
@@ -80,8 +80,8 @@ public static partial class CarMeshBuilder
     {
         public static Sampling Of(CarDetail d) => d switch
         {
-            CarDetail.Full => new(0.055f, 0.13f, 18, 10, 2, 40, true, true, true),
-            CarDetail.Medium => new(0.13f, 0.3f, 10, 5, 1, 22, true, true, true),
+            CarDetail.Full => new(0.08f, 0.2f, 14, 7, 3, 28, true, true, true),
+            CarDetail.Medium => new(0.2f, 0.7f, 6, 3, 1, 14, true, true, true),
             CarDetail.Low => new(0.24f, 0.6f, 6, 3, 1, 12, false, false, false),
             _ => new(0.6f, 2f, 2, 1, 0, 8, false, false, false),
         };
@@ -108,7 +108,8 @@ public static partial class CarMeshBuilder
         private readonly CarDetail _detail;
         private readonly bool _closed, _open;
         private readonly CarOutline _line;
-        private readonly (float Z0, float Z1, bool Rear)[] _spans;
+        /// <summary>The catalogue's doors, and the panels drawn for them: clear of the arches.</summary>
+        private readonly (float Z0, float Z1, bool Rear)[] _hinged, _spans;
         private readonly float _hl, _hw, _axle, _arch, _belt, _noseY, _tailY, _rearFoot, _rearTop, _roofPeak;
         private readonly Color _paint, _lower;
 
@@ -137,7 +138,9 @@ public static partial class CarMeshBuilder
             _roofPeak = Mathf.Lerp(_rearTop, d.WsTop, 0.55f);
             _paint = body.Paint;
             _lower = body.Lower ?? body.Paint;
-            _spans = DoorSpans(body.Shape, d);
+            _hinged = DoorSpans(body.Shape, d);
+            float clear = _axle - _arch - 0.03f;
+            _spans = _hinged.Select(x => (Mathf.Max(x.Z0, -clear), Mathf.Min(x.Z1, clear), x.Rear)).ToArray();
             // an end is never longer than what is left ahead of the arch and a little more
             _line = new CarOutline(Half, _hl, Mathf.Min(_k.NoseRound, _hl - _axle - 0.05f), _k.NoseSquare,
                 -_hl, Mathf.Min(_k.TailRound, _hl - _axle - 0.05f), _k.TailSquare);
@@ -189,7 +192,7 @@ public static partial class CarMeshBuilder
         private float RearBumper => Mathf.Min(_k.RearBumper, TailBottom - 0.02f);
 
         private (float Nose, float Tail) Ends(float z) =>
-            (Smooth(_axle + _arch, _hl - 0.2f, z), Smooth(-_axle - _arch, -_hl + 0.16f, z));
+            (Smooth(_axle + _arch, Mathf.Max(_hl - _k.NoseRound * 0.7f, _axle + _arch + 0.12f), z), Smooth(-_axle - _arch, -_hl + 0.16f, z));
 
         /// <summary>The heights the skirt's rows hang on at <paramref name="s"/>: eight, bottom to top.</summary>
         private void Keys(float s, Span<float> y)
@@ -324,7 +327,7 @@ public static partial class CarMeshBuilder
             // how many steps each band takes: bottom, mouth, bumper, step, lamp, over it, the roll
             int[] steps = _detail switch
             {
-                CarDetail.Full => new[] { 3, 2, 3, 2, 4, 1, 4 },
+                CarDetail.Full => new[] { 2, 1, 2, 2, 3, 1, 3 },
                 CarDetail.Medium => new[] { 1, 1, 1, 1, 2, 1, 2 },
                 CarDetail.Low => new[] { 1, 1, 1, 1, 1, 1, 1 },
                 _ => new[] { 1, 1, 1, 1, 1, 1, 1 },
@@ -464,7 +467,7 @@ public static partial class CarMeshBuilder
         /// <summary>A door on one side: the skirt's piece between its slits, a card inside it, and (from <see cref="Greenhouse"/>) its window.</summary>
         private CarDoor Door(int door, float side, CarSheet[] edges)
         {
-            var span = _spans[door];
+            var span = _hinged[door];
             var style = span.Rear && _b.Doors is not (DoorStyle.Conventional or DoorStyle.Suicide) ? DoorStyle.Conventional : _b.Doors;
             float midY = (SillY1 + D.Belt) * 0.5f, midZ = (span.Z0 + span.Z1) * 0.5f;
             var hinge = style switch
@@ -482,7 +485,7 @@ public static partial class CarMeshBuilder
             if (_windows.TryGetValue(door, out var draws))
                 foreach (var draw in draws) draw(m, sides, hinge);
             // the handle in its dish, the armrest, the grab
-            float hz = span.Z0 + 0.17f, hy = _belt - 0.13f;
+            float hz = _spans[door].Z0 + 0.17f, hy = _belt - 0.13f;
             var at = Skin(_line.AtZ(hz), hy);
             var way = Way(_line.AtZ(hz));
             m.RoundedBox(Mirrored(at + way * 0.002f, side) - hinge, new Vector3(0.012f, 0.045f, 0.17f), Trim);
@@ -506,7 +509,7 @@ public static partial class CarMeshBuilder
         // ---- bonnet and boot ----
 
         private float ScreenFoot => D.WsBase + 0.10f;
-        private float RearGlassFoot => Mathf.Max(_rearFoot - 0.08f, -_hl + 0.05f);
+        private float RearGlassFoot => Mathf.Max(_rearFoot - 0.08f, Edge(_line.Length).Z + 0.05f);
 
         /// <summary>A lid's middle over its edge, at a share f in from the edge.</summary>
         private float Over(float z, float f, bool front)
@@ -578,8 +581,9 @@ public static partial class CarMeshBuilder
 
         private float RoofY(float z)
         {
-            float q = z > _roofPeak ? (z - _roofPeak) / (D.WsTop - _roofPeak) : (_roofPeak - z) / (_roofPeak - _rearTop);
-            return D.Roof - (z > _roofPeak ? _k.RoofFront : _k.RoofRear) * q * q;
+            float to = z > _roofPeak ? D.WsTop - _roofPeak : _roofPeak - _rearTop, q = Mathf.Abs(z - _roofPeak) / to;
+            // a short roof sinks less: the same curve, not a hump
+            return D.Roof - Mathf.Min(z > _roofPeak ? _k.RoofFront : _k.RoofRear, to * to / 7f) * q * q;
         }
 
         private enum Band { Screen, Pillar, Corner, Door, DoorPost, Quarter, RearPillar, RearGlass }
@@ -656,12 +660,15 @@ public static partial class CarMeshBuilder
 
             float[] rows = _detail switch
             {
-                CarDetail.Full => new[] { 0f, 0.05f, 0.2f, 0.4f, 0.6f, 0.8f, 0.945f, 1f },
-                CarDetail.Medium => new[] { 0f, 0.05f, 0.35f, 0.65f, 0.945f, 1f },
+                CarDetail.Full => new[] { 0f, 0.05f, 0.3f, 0.55f, 0.8f, 0.945f, 1f },
+                CarDetail.Medium => new[] { 0f, 0.05f, 0.5f, 0.945f, 1f },
                 CarDetail.Low => new[] { 0f, 0.5f, 1f },
                 _ => new[] { 0f, 1f },
             };
-            const float under = 0.08f;   // the roof's edge under its middle, the rolled gutter included
+            // the roof's edge under its middle, the rolled gutter included: along the sides, not over the screens
+            float Upright(float run) => (D.Roof - _belt) / new Vector2(run, D.Roof - _belt).Length();
+            float front = Mathf.Lerp(0.014f, 0.05f, Upright(ScreenFoot - D.WsTop)), rear = Mathf.Lerp(0.014f, 0.05f, Upright(_rearTop - RearGlassFoot));
+            float Under(Vector2 way) => Mathf.Lerp(0.08f, way.Y > 0f ? front : rear, Mathf.Abs(way.Y));
             Vector3 Wall(int c, float v)
             {
                 var (fs, rs, _, _) = columns[c];
@@ -669,7 +676,7 @@ public static partial class CarMeshBuilder
                 var (ra, ro) = roof[rs];
                 bool front = fa.Y > 0f;
                 var a = new Vector3(fa.X, Mathf.Abs(fo.Y) > 0.05f ? LidY(fa.X, fa.Y, front) - 0.004f : TopAt(fa.Y) - 0.002f, fa.Y);
-                var b = new Vector3(ra.X, RoofY(ra.Y) - under, ra.Y);
+                var b = new Vector3(ra.X, RoofY(ra.Y) - Under(ro), ra.Y);
                 float end = Mathf.Abs(fo.Y), bow = Mathf.Lerp(0.014f, front ? _k.ScreenBow : _k.RearBow, end);
                 var way = new Vector3(fo.X, 0.55f * end, fo.Y).Normalized();
                 return a.Lerp(b, v) + way * (bow * 4f * v * (1f - v));
@@ -733,7 +740,7 @@ public static partial class CarMeshBuilder
                 var b = a + along * 0.03f;
                 var e = b - way * 0.05f;
                 e.X = Mathf.Max(e.X, 0f);
-                e.Y = RoofY(a.Z) - under + 0.042f;
+                e.Y = RoofY(e.Z) - Mathf.Lerp(0.038f, 0.003f, Mathf.Abs(o.Y));
                 return a.Lerp(b, t).Lerp(b.Lerp(e, t), t);
             }
             int turns = _detail == CarDetail.Full ? 4 : _detail == CarDetail.Medium ? 2 : 1;
@@ -793,7 +800,13 @@ public static partial class CarMeshBuilder
                 new CarSheet(2, n, (r, i) => { var p = Rim(i, 0f); return new Vector3(tub, r == 0 ? p.Y : Bottom, p.Z); }, new Vector3(-9f, 0.4f, ax)).Draw(Shell, (_, _) => Trim);
                 // its two ends, sill to axle
                 foreach (int e in new[] { 0, n - 1 })
-                    new CarSheet(2, 2, (r, i) => { var p = Rim(e, 0.01f); return new Vector3(i == 0 ? p.X : tub, r == 0 ? p.Y : Bottom, p.Z); },
+                    new CarSheet(4, 2, (r, i) =>
+                    {
+                        // under the skin all the way down, where it tucks in
+                        var p = Rim(e, 0.01f);
+                        float y = Mathf.Lerp(p.Y, Bottom, r / 3f);
+                        return new Vector3(i == 0 ? Skin(_line.AtZ(p.Z), y, 0.012f).X : tub, y, p.Z);
+                    },
                         new Vector3(_hw * 0.8f, 0.3f, ax + (e == 0 ? -9f : 9f))).Draw(Shell, (_, _) => Trim);
             }
             // the floor: as wide as the car but for the wheels
@@ -838,7 +851,7 @@ public static partial class CarMeshBuilder
         /// <summary>A round thing on the skin at <paramref name="at"/>, facing <paramref name="way"/>: a rim, a dished face.</summary>
         private void Round(MeshScratch m, Vector3 at, Vector3 way, float radius, float dish, Color colour)
         {
-            int n = _detail == CarDetail.Full ? 20 : 12, rings = _detail == CarDetail.Full ? 4 : 2;
+            int n = _detail == CarDetail.Full ? 16 : 10, rings = _detail == CarDetail.Full ? 3 : 1;
             var right = Vector3.Up.Cross(way).Normalized();
             var up = way.Cross(right);
             foreach (float side in new[] { 1f, -1f })
@@ -1196,7 +1209,7 @@ public static partial class CarMeshBuilder
                             for (int e = 0; e < 2; e++)
                             {
                                 var p = e == 0 ? a : b;
-                                Vector2 One(int q) { var (u, v) = (half[Mathf.Clamp(q, 0, half.Length - 2)], half[Mathf.Clamp(q + 1, 1, half.Length - 1)]); return new Vector2(v.R - u.R, u.X - v.X).Normalized(); }
+                                Vector2 One(int q) { var (u, v) = (half[Mathf.Clamp(q, 0, half.Length - 2)], half[Mathf.Clamp(q + 1, 1, half.Length - 1)]); return new Vector2(u.R - v.R, v.X - u.X).Normalized(); }
                                 var own = One(k);
                                 var next = e == 0 ? One(k - 1) : One(k + 1);
                                 var nn = own.Dot(next) > 0.6f ? (own + next).Normalized() : own;
@@ -1209,22 +1222,19 @@ public static partial class CarMeshBuilder
             }
             // tread to bead, the shoulder rounded and the sidewall full
             if (_q.Seams && !_b.Slicks)
-                Lathe(Rubber, 1f, (0f, r - 0.007f), (0.006f, r - 0.007f), (0.008f, r), (h * 0.42f, r - 0.0005f), (h * 0.44f, r - 0.007f), (h * 0.52f, r - 0.007f), (h * 0.54f, r - 0.001f), (h * 0.8f, r - 0.004f),
-                    (h * 0.93f, r - 0.014f), (h * 1.0f, Mathf.Lerp(rim, r, 0.62f)), (h * 0.985f, Mathf.Lerp(rim, r, 0.3f)), (h * 0.9f, rim + 0.006f), (h * 0.86f, rim));
+                Lathe(Rubber, 1f, (0f, r), (h * 0.40f, r - 0.0005f), (h * 0.43f, r - 0.007f), (h * 0.52f, r - 0.007f), (h * 0.55f, r - 0.001f), (h * 0.82f, r - 0.005f),
+                    (h * 0.95f, r - 0.018f), (h, Mathf.Lerp(rim, r, 0.55f)), (h * 0.88f, rim));
             else
                 Lathe(Rubber, 1f, (0f, r), (h * 0.8f, r - 0.003f), (h, Mathf.Lerp(rim, r, 0.6f)), (h * 0.88f, rim));
             var metal = _b.Rim;
             if (_detail == CarDetail.Far) { Lathe(metal, 1f, (h * 0.8f, rim), (h * 0.7f, 0f)); return m; }
             // the rim's lip and barrel, then the disc behind the spokes
-            Lathe(metal, 1f, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.86f, rim - 0.012f), (h * 0.6f, rim - 0.02f));
-            Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.6f, rim - 0.02f), (0f, rim - 0.03f));
-            if (_q.Seams)
-            {
-                Lathe(Steel, 1f, (h * 0.2f, rim * 0.8f), (h * 0.24f, rim * 0.78f), (h * 0.24f, 0.07f));
-                Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.5f, 0.075f), (h * 0.24f, 0.08f));
-            }
+            Lathe(metal, 1f, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.84f, rim - 0.014f));
+            Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.84f, rim - 0.014f), (0f, rim - 0.03f));
+            n = n * 2 / 3;
+            if (_q.Seams) Lathe(Steel, 1f, (h * 0.24f, rim * 0.8f), (h * 0.24f, 0.05f));
             else Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.2f, rim - 0.02f), (h * 0.2f, 0f));
-            Lathe(metal, 1f, (h * 0.52f, 0.062f), (h * 0.66f, 0.052f), (h * 0.7f, 0.03f), (h * 0.7f, 0f));
+            Lathe(metal, 1f, (h * 0.52f, 0.062f), (h * 0.68f, 0.05f), (h * 0.7f, 0f));
 
             var (spokes, twin, foot, tip) = _k.Rims switch
             {
@@ -1239,7 +1249,7 @@ public static partial class CarMeshBuilder
                     foreach (float off in twin > 0f ? new[] { -twin, twin } : new[] { 0f })
                     {
                         float a = Mathf.Tau * i / spokes;
-                        int steps = _detail == CarDetail.Full ? 3 : 1;
+                        int steps = _detail == CarDetail.Full ? 2 : 1;
                         var rings = new List<Vector3[]>();
                         for (int k = 0; k <= steps; k++)
                         {
@@ -1253,13 +1263,13 @@ public static partial class CarMeshBuilder
                         }
                         m.Loft(rings, Enumerable.Repeat(metal, 6).ToArray(), metal, averaged: true);
                     }
-            if (_q.Seams)
+            if (_detail == CarDetail.Full)
                 foreach (float side in new[] { 1f, -1f })
                     for (int i = 0; i < 5; i++)
                     {
                         float a = Mathf.Tau * (i + 0.5f) / 5f;
                         var at = new Vector3(side * h * 0.6f, 0.045f * Mathf.Cos(a), 0.045f * Mathf.Sin(a));
-                        m.Tube(at, at + new Vector3(side * h * 0.12f, 0, 0), 0.007f, Steel, 6);
+                        m.Tube(at, at + new Vector3(side * h * 0.12f, 0, 0), 0.007f, Steel, 5);
                     }
             return m;
         }

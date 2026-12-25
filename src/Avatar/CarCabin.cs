@@ -183,7 +183,9 @@ public static partial class CarMeshBuilder
             c.Box(new Vector3(0, FloorY + 0.005f, (sills + firewall) * 0.5f), new Vector3(well * 2f, 0.01f, firewall - sills), Carpet);
         c.Box(new Vector3(0, (FloorY + SillY1) * 0.5f, firewall - 0.015f), new Vector3(well * 2f, SillY1 - FloorY, 0.03f), Dash);
         c.Box(new Vector3(0, (SillY1 + d.Belt) * 0.5f, firewall - 0.015f), new Vector3(inner * 2f, d.Belt - SillY1 - 0.01f, 0.03f), Dash);
-        c.Box(new Vector3(0, (FloorY + d.Belt) * 0.5f, back + 0.015f), new Vector3(inner * 2f, d.Belt - FloorY - 0.01f, 0.03f), Cabin);
+        // (a realistic body's tail is round: what closes the cabin stands inside it, the seats where they are, #310)
+        float inside = real ? d.Length * -0.5f + 0.3f : float.MinValue;
+        c.Box(new Vector3(0, (FloorY + d.Belt) * 0.5f, Mathf.Max(back + 0.015f, inside)), new Vector3(inner * 2f, d.Belt - FloorY - 0.01f, 0.03f), Cabin);
         // the tunnel between the bulkheads and on the carpet: through them, its ends lay in their
         // outer faces and its underside in the floor's (#755)
         c.Box(new Vector3(0, FloorY + 0.01f + 0.075f, mid), new Vector3(0.24f, 0.15f, len - 0.06f), Cabin);
@@ -220,7 +222,7 @@ public static partial class CarMeshBuilder
                 float cushionY = FloorY + 0.22f;
                 c.RoundedBox(new Vector3(0, cushionY, (front + rear) * 0.5f + 0.04f), new Vector3(inner * 2f - 0.06f, 0.12f, front - rear - 0.08f), Seat);
                 float h = d.Belt + 0.12f - cushionY;
-                c.RoundedBox(new Vector3(0, cushionY + h * 0.5f, rear + 0.02f), new Vector3(inner * 2f - 0.06f, h, 0.1f), Seat,
+                c.RoundedBox(new Vector3(0, cushionY + h * 0.5f, Mathf.Max(rear + 0.02f, inside + 0.06f)), new Vector3(inner * 2f - 0.06f, h, 0.1f), Seat,
                     new Basis(Vector3.Right, -0.25f));
             }
         }
@@ -309,7 +311,7 @@ public static partial class CarMeshBuilder
         float mirrorRoof = d.RoofAt(d.WsTop);
         var rearView = new Vector3(0, mirrorRoof - 0.05f - 0.09f, d.WsTop + 0.01f);
         // the stem comes down from the headlining to the back of the housing, not through the glass
-        c.Tube(new Vector3(0, mirrorRoof - 0.06f, d.WsTop + 0.05f), rearView - CockpitKit.Facing(eye, rearView) * 0.03f, 0.008f, Trim, 4);
+        c.Tube(real ? new Vector3(0, mirrorRoof - 0.085f, d.WsTop - 0.01f) : new Vector3(0, mirrorRoof - 0.06f, d.WsTop + 0.05f), rearView - CockpitKit.Facing(eye, rearView) * 0.03f, 0.008f, Trim, 4);
         Mirror("MirrorRear", c, rearView, new Vector2(0.18f, 0.05f), Trim, 0.03f);
         foreach (float sx in new[] { -1f, 1f })
         {

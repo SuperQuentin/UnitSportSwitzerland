@@ -492,7 +492,7 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     }
 
     /// <summary>A realistic lamp (#310): a coloured lens the sun lights like the rest, that glows when it is on.</summary>
-    private static StandardMaterial3D LitLamp(Color glow) => new()
+    internal static StandardMaterial3D LitLamp(Color glow) => new()
     {
         VertexColorUseAsAlbedo = true,
         Roughness = 0.12f,
