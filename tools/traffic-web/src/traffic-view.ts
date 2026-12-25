@@ -1,7 +1,10 @@
 // #2085: the traffic simulation (src/sim/) on the lights page: the cars drawn on the plan view, the seed, a restart and the counts.
 // #2101: riders, walkers and trams too (#2181: buses), each mode with its toggle (made and drawn only when on) and its count.
+// #2757: a mover is drawn between where the last two steps had it (ten steps a second looked like it), worked out once a step and only
+// for those in view.
 // The lights and the movers share one clock: with traffic on, the page's clock is the simulation's (main.ts reads `time`).
 
+import type { Box } from "./plan.ts";
 import type { Region } from "./region.ts";
 import { BUS, CAR, RIDER, TRAM, WALKER, buildGraph } from "./sim/graph.ts";
 import type { Graph, Mode } from "./sim/graph.ts";
@@ -19,6 +22,12 @@ const TRAM_BODY = "#f2efe6", TRAM_BAND = "#2f6f9f";
 const BUS_BODY = "#c8763a", BUS_ROOF = "#f2efe6";
 
 const MODE_WORDS: Record<number, [string, string]> = { [CAR]: ["car", "cars"], [RIDER]: ["rider", "riders"], [WALKER]: ["walker", "walkers"], [TRAM]: ["tram", "trams"], [BUS]: ["bus", "buses"] };
+
+/** A mover as drawn: its middle, its heading, and its sections' corners (none as a dot). */
+interface Pose { x: number; y: number; dx: number; dy: number; parts: number[][] }
+
+/** The longest a frame spends on steps (ms), one at least: past it the simulation runs slower than the clock, the page goes on. */
+const STEP_BUDGET = 25;
 
 export interface TrafficControls {
   toggle: HTMLInputElement;
@@ -60,6 +69,7 @@ export class Traffic {
   load(region: Region, t: number): void {
     this.graph = null;
     this.sim = null;
+    this.reach = [];
     this.reason = "";
     if (!region.carGraph && !region.laneGraph) this.reason = `This region.json is schema ${region.version}: no lane graph (RoadGen export 2 or later, #2085).`;
     else {
@@ -83,6 +93,7 @@ export class Traffic {
     this.load(region, old?.t ?? 0);
     if (!old || !this.graph || this.graph.generators.length === 0) return;
     this.sim = carry(old, this.graph);
+    this.now.clear(); this.before.clear();
     this.sim.record = false;
     this.sim.modes = this.modes;
     this.show();
@@ -96,6 +107,7 @@ export class Traffic {
     const seed = Math.max(0, Math.floor(Number(this.ui.seed.value) || 0));
     this.ui.seed.value = String(seed);
     this.sim = new Simulation(this.graph, seed, { start: t });
+    this.now.clear(); this.before.clear();
     this.sim.record = false;
     this.sim.modes = this.modes;
     this.carry = 0;
@@ -106,8 +118,18 @@ export class Traffic {
   advance(seconds: number, maxSteps = 60): void {
     if (!this.active || !this.sim) return;
     this.carry += seconds;
+    const dt = this.sim.dt, start = performance.now();
     let n = 0;
-    while (this.carry >= this.sim.dt && n < maxSteps) { this.sim.step(); this.carry -= this.sim.dt; n++; }
+    while (this.carry >= dt && n < maxSteps) {
+      // the last step of the frame: from where the movers drawn stand before it
+      if (this.carry < 2 * dt && n > 0) for (const c of this.before.keys()) this.pose(c);
+      [this.before, this.now] = [this.now, new Map()];
+      this.sim.step();
+      this.carry -= dt;
+      n++;
+      // a page out of sight has no frames to keep: it runs all its steps
+      if (!document.hidden && performance.now() - start > STEP_BUDGET) { this.carry = Math.min(this.carry, dt * 0.99); break; }
+    }
     if (n === maxSteps) this.carry = 0;
     this.show();
   }
@@ -136,35 +158,72 @@ export class Traffic {
   }
 
   /** Draws the movers in plan coordinates (the context already in the plan's transform: x east, -y north; `scale` px per m). */
-  draw(ctx: CanvasRenderingContext2D, scale: number, box: { x0: number; y0: number; x1: number; y1: number }): void {
+  draw(ctx: CanvasRenderingContext2D, scale: number, box: Box): void {
     if (!this.active || !this.sim) return;
     const sim = this.sim, on = this.modes;
     // too far out to see a shape: a dot each; walkers first, then riders, cars and trams over them
-    const dots = scale < 1.2;
+    const dots = scale < 1.2, part = Math.min(1, this.carry / sim.dt);
     ctx.lineWidth = Math.max(0.08, 0.6 / scale);
     for (const order of [WALKER, RIDER, CAR, BUS, TRAM] as Mode[]) {
       if (!(on & order)) continue;
+      const byColour = new Map<string, Path2D>();
       for (const c of sim.cars) {
-        if (c.mode !== order) continue;
-        const b = sim.body(c);
+        if (c.mode !== order || !this.near(c, box)) continue;
+        const b = this.between(c, part);
         if (b.x < box.x0 - 30 || b.x > box.x1 + 30 || b.y < box.y0 - 30 || b.y > box.y1 + 30) continue;
-        if (dots) this.dot(ctx, c, b.x, b.y, scale);
-        else if (c.mode === CAR) this.car(ctx, c, b.corners);
-        else if (c.mode === BUS) this.bus(ctx, c, b.corners);
-        else if (c.mode === RIDER) this.rider(ctx, c, b.corners, scale);
+        if (dots) this.dot(byColour, c, b.x, b.y, scale);
+        else if (c.mode === CAR) this.car(ctx, c, b.parts[0]);
+        else if (c.mode === BUS) this.bus(ctx, c, b.parts[0]);
+        else if (c.mode === RIDER) this.rider(ctx, c, b.parts[0], scale);
         else if (c.mode === WALKER) this.walker(ctx, c, b.x, b.y, b.dx, b.dy, scale);
         else this.tram(ctx, c, b.parts);
       }
+      for (const [colour, path] of byColour) { ctx.fillStyle = colour; ctx.fill(path); }
     }
   }
 
-  private dot(ctx: CanvasRenderingContext2D, c: Car, x: number, y: number, scale: number): void {
-    ctx.fillStyle = c.mode === CAR ? PAINT[c.habit % PAINT.length] : c.mode === RIDER ? JERSEY[c.habit % JERSEY.length]
+  /** The movers' poses at the last step and the one before it, those drawn. */
+  private now = new Map<Car, Pose>();
+  private before = new Map<Car, Pose>();
+  /** Each lane's box in the plan (x0, y0, x1, y1), made when first asked for. */
+  private reach: [number, number, number, number][] = [];
+
+  /** Whether a mover on its lane may be in the box (its body reaches back at most a tram's length). */
+  private near(c: Car, box: Box): boolean {
+    let r = this.reach[c.lane];
+    if (!r) {
+      const p = this.sim!.graph.lanes[c.lane].pts;
+      r = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i + 1 < p.length; i += 2) {
+        r[0] = Math.min(r[0], p[i]); r[2] = Math.max(r[2], p[i]); r[1] = Math.min(r[1], p[i + 1]); r[3] = Math.max(r[3], p[i + 1]);
+      }
+      this.reach[c.lane] = r;
+    }
+    return r[0] < box.x1 + 60 && r[2] > box.x0 - 60 && r[1] < box.y1 + 60 && r[3] > box.y0 - 60;
+  }
+
+  private pose(c: Car): Pose {
+    let p = this.now.get(c);
+    if (!p) { const b = this.sim!.body(c); this.now.set(c, p = { x: b.x, y: b.y, dx: b.dx, dy: b.dy, parts: b.parts }); }
+    return p;
+  }
+
+  /** The mover `part` of a step past the step before (where that one is not known, or it jumped: where it is). */
+  private between(c: Car, part: number): Pose {
+    const b = this.pose(c), a = this.before.get(c);
+    if (!a || part >= 1 || a.parts.length !== b.parts.length || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 12) return b;
+    const mid = (u: number, v: number) => u + (v - u) * part;
+    return { x: mid(a.x, b.x), y: mid(a.y, b.y), dx: mid(a.dx, b.dx), dy: mid(a.dy, b.dy),
+      parts: b.parts.map((k, i) => k.map((v, j) => mid(a.parts[i][j], v))) };
+  }
+
+  private dot(byColour: Map<string, Path2D>, c: Car, x: number, y: number, scale: number): void {
+    const colour = c.mode === CAR ? PAINT[c.habit % PAINT.length] : c.mode === RIDER ? JERSEY[c.habit % JERSEY.length]
       : c.mode === WALKER ? COAT[c.habit % COAT.length] : c.mode === BUS ? BUS_BODY : TRAM_BAND;
     const r = c.mode === CAR || c.mode === TRAM || c.mode === BUS ? Math.max(1.2, 1.6 / scale) : Math.max(0.6, 1.0 / scale);
-    ctx.beginPath();
-    ctx.arc(x, -y, r, 0, Math.PI * 2);
-    ctx.fill();
+    let p = byColour.get(colour); if (!p) byColour.set(colour, p = new Path2D());
+    p.moveTo(x + r, -y);
+    p.arc(x, -y, r, 0, Math.PI * 2);
   }
 
   private quad(ctx: CanvasRenderingContext2D, k: number[]): void {
