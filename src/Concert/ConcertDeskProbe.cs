@@ -154,6 +154,23 @@ public partial class ConcertDeskProbe : Node
         await Press(PlayerInput.InteractMount);
         await Wait(0.5);
         Check(ui.IsOpen, "E opens the desk again");
+
+        // Program view: one press closes the desk and shows the camera on air, also when the view was already on behind it
+        foreach (bool already in new[] { false, true })
+        {
+            if (already) ConcertService.RunLocal("/concert view on");
+            ui.SelectTab("cameras");
+            await Click("Program view", 0.5);
+            Check(!ui.IsOpen && ConcertBroadcast.Instance is { Showing: true }, $"'Program view' closes the desk and shows the view (already on: {already})");
+            Check(ConcertCameras.ProgramWanted == 1, $"and only the view asks for the program render ({ConcertCameras.ProgramWanted})");
+            if (!already) Shot("desk_program_view.png");
+            await Press("ui_cancel");
+            await Wait(0.3);
+            Check(ConcertBroadcast.Instance is { Showing: false } && ConcertCameras.ProgramWanted == 0, $"Esc leaves the view ({ConcertCameras.ProgramWanted})");
+            await Press(PlayerInput.InteractMount);
+            await Wait(0.5);
+            Check(ui.IsOpen, "E opens the desk after the view");
+        }
     }
 
     /// <summary>

@@ -95,58 +95,77 @@ public sealed class UrbanField(Facades facades)
     private float[] Build(long westNode, long southNode, int side)
     {
         int size = side + 2 * Margin;
-        // wall[] over the tile and its margin; index (row north, column east)
-        var wall = new int[(size + 1) * (size + 1)];   // summed-area table, one row/column of zeros
+        // wall[] over the tile and its margin; index (row north, column east). Both tables are kept for the next block: their
+        // first row and column stay zero, the rest is written before it is read
+        var wall = _wall ??= new int[(size + 1) * (size + 1)];   // summed-area table, one row/column of zeros
         for (int r = 0; r < size; r++)
         {
-            long gy = southNode - Margin + r;
+            long gy = southNode - Margin + r, block = long.MinValue;
+            ulong row = 0;
+            int sum = 0;
+            var up = wall.AsSpan(r * (size + 1) + 1, size);
+            var to = wall.AsSpan((r + 1) * (size + 1) + 1, size);
             for (int c = 0; c < size; c++)
             {
                 long gx = westNode - Margin + c;
-                int w = WallAt(gx, gy) ? 1 : 0;
-                wall[(r + 1) * (size + 1) + c + 1] = w + wall[r * (size + 1) + c + 1] + wall[(r + 1) * (size + 1) + c] - wall[r * (size + 1) + c];
+                if (gx >> BlockBits != block) row = WallRow(block = gx >> BlockBits, gy);   // one look-up for the 64 cells it holds
+                sum += (int)(row >> (int)(gx & (BlockCells - 1))) & 1;
+                to[c] = up[c] + sum;
             }
         }
-        int Box(int[] sat, int stride, int r0, int c0, int r1, int c1) =>
-            sat[(r1 + 1) * stride + c1 + 1] - sat[r0 * stride + c1 + 1] - sat[(r1 + 1) * stride + c0] + sat[r0 * stride + c0];
-
         // near over the tile and a City margin
         int inner = side + 2 * City;
-        var near = new int[(inner + 1) * (inner + 1)];
+        var near = _near ??= new int[(inner + 1) * (inner + 1)];
         for (int r = 0; r < inner; r++)
-            for (int c = 0; c < inner; c++)
+        {
+            // a node's square in wall[]: rows r to r + 2 Near, as many columns (Margin - City = Near)
+            var south = wall.AsSpan(r * (size + 1), size + 1);
+            var north = wall.AsSpan((r + 2 * Near + 1) * (size + 1), size + 1);
+            var up = near.AsSpan(r * (inner + 1) + 1, inner);
+            var to = near.AsSpan((r + 1) * (inner + 1) + 1, inner);
+            int sum = 0;
+            for (int c = 0; c < to.Length; c++)
             {
-                int rr = r + Near, cc = c + Near;   // in wall[] coordinates (Margin - City = Near)
-                int v = Box(wall, size + 1, rr - Near, cc - Near, rr + Near, cc + Near) > 0 ? 1 : 0;
-                near[(r + 1) * (inner + 1) + c + 1] = v + near[r * (inner + 1) + c + 1] + near[(r + 1) * (inner + 1) + c] - near[r * (inner + 1) + c];
+                if (north[c + 2 * Near + 1] - south[c + 2 * Near + 1] - north[c] + south[c] > 0) sum++;
+                to[c] = up[c] + sum;
             }
+        }
 
         var density = new float[side * side];
         float all = (2 * Window + 1) * (2 * Window + 1), allCity = (2 * City + 1) * (2 * City + 1);
         float scale = (float)(UrbanAt / CityAt);
         for (int r = 0; r < side; r++)
+        {
+            // both squares are centred on the node: the window's edge rows, then the city's
+            var south = near.AsSpan((r + City - Window) * (inner + 1), inner + 1);
+            var north = near.AsSpan((r + City + Window + 1) * (inner + 1), inner + 1);
+            var citySouth = near.AsSpan(r * (inner + 1), inner + 1);
+            var cityNorth = near.AsSpan((r + 2 * City + 1) * (inner + 1), inner + 1);
             for (int c = 0; c < side; c++)
             {
-                int rr = r + City, cc = c + City;
-                float local = Box(near, inner + 1, rr - Window, cc - Window, rr + Window, cc + Window) / all;
-                float city = Box(near, inner + 1, rr - City, cc - City, rr + City, cc + City) / allCity;
+                int w = c + City - Window, e = c + City + Window + 1, cw = c, ce = c + 2 * City + 1;
+                float local = (north[e] - south[e] - north[w] + south[w]) / all;
+                float city = (cityNorth[ce] - citySouth[ce] - cityNorth[cw] + citySouth[cw]) / allCity;
                 density[r * side + c] = Math.Max(local, city * scale);
             }
+        }
         return density;
     }
+
+    private int[]? _wall, _near;
 
     /// <summary>The global lattice column of a tile's west edge and the row of its south edge (tiles are a whole number of cells).</summary>
     private long WestNode(TileId id) => (long)Math.Round(_units.West(id) / Cell);
     private long SouthNode(TileId id) => (long)Math.Round(_units.South(id) / Cell);
 
     /// <summary>
-    /// Whether a wall stands in the global 2 m cell [gx, gx+1) x [gy, gy+1) (gy counting north), memoised in blocks of
-    /// 64 x 64 cells (#1699): neighbouring tiles' margins read the same cells, and on a frame's plane (FrameUnits) the
+    /// Where walls stand in row gy (counting north) of the global 2 m cells from <c>block * 64</c> east, a bit a cell [gx, gx+1) x
+    /// [gy, gy+1), memoised in blocks of 64 x 64 cells (#1699): neighbouring tiles' margins read the same cells, and on a frame's plane (FrameUnits) the
     /// tile holding a cell costs a cube projection, every leaf's 1 km square overlapping its neighbours'.
     /// </summary>
-    private bool WallAt(long gx, long gy)
+    private ulong WallRow(long block, long gy)
     {
-        var key = (gx >> BlockBits, gy >> BlockBits);
+        var key = (block, gy >> BlockBits);
         if (!_walls.TryGetValue(key, out var bits))
         {
             bits = new ulong[BlockCells];
@@ -160,7 +179,7 @@ public sealed class UrbanField(Facades facades)
             }
             _walls[key] = bits;
         }
-        return (bits[(int)(gy & (BlockCells - 1))] & (1UL << (int)(gx & (BlockCells - 1)))) != 0;
+        return bits[(int)(gy & (BlockCells - 1))];
     }
 
     private const int BlockBits = 6, BlockCells = 1 << BlockBits;

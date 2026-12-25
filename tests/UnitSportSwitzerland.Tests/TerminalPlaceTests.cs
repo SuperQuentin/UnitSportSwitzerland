@@ -65,7 +65,7 @@ public class TerminalPlaceTests
         try
         {
             var keys = TerminalGround.Leaves(p, 14);
-            TerminalGround.Add(p);
+            TerminalGround.Add(p, TerminalPlanner.Plan(p.Input, out _)!);
             Assert.NotEmpty(keys);
             var key = CubeKey.FromEcef(p.Frame.Origin, 14);
             Assert.Contains(key, keys);
@@ -145,8 +145,8 @@ public class TerminalPlaceTests
         var (old, next) = (Fixture, Fixture);
         try
         {
-            TerminalGround.Add(old);
-            TerminalGround.Add(next);
+            TerminalGround.Add(old, TerminalPlanner.Plan(old.Input, out _)!);
+            TerminalGround.Add(next, TerminalPlanner.Plan(next.Input, out _)!);
             Assert.Same(next, Assert.Single(TerminalGround.Places));
             Assert.False(TerminalGround.Has(old));
             TerminalGround.Remove(next.Key);

@@ -31,13 +31,13 @@ tickets and who may pass (9).
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
 - **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | random:N | random:=SEED>...`
   draws one PNG per terminal and prints its problems; non-zero exit when there are any. Real outlines (OSM, ODbL):
-  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich).
+  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich). The unit tests build it (#2911): a new dependency of the planner breaks there.
 - **Cost**: 0.5 to 3.5 s of CPU per terminal, mostly the rooms. Plan once per airport, on a worker thread.
 
 ## In the world
 
 - **From the network**: `TerminalPlace.Of(site)` turns an `AirportSite` (#2580) into one `TerminalInput` per terminal, in the
-  plane touching the Earth at its middle, its floor at `SiteTerminal.Base`. No kerb while another terminal has one: a
+  plane touching the Earth at its middle, its floor where the next section says. No kerb while another terminal has one: a
   satellite. A bridge's root is its stand's door. **A plan is in its own frame**, the street always on the same side, and
   gives the turn back as `TerminalPlan.Frame`: the building stands at `TerminalPlace.Stand(plan)` in the terminal's place,
   and a point of the network goes through `plan.Frame.In` before it is compared with one of the plan. (Left out once, the
@@ -47,7 +47,7 @@ tickets and who may pass (9).
   only what is solid (`SolidOnly`) and only round its bots.
 - **The old building goes when the new one is ready**: `TerminalGround.Add`, then `EarthWorld.Redress(leaves)` reads those
   leaves again: the data's solid (55 % of its faces inside) and the trees inside go, the ground is laid 5 cm under the
-  floor and led back over 14 m. An outline no terminal fits (`Plan` answers null) keeps its solid. Never lay the ground
+  floor and, outside, as `TerminalApron` says. An outline no terminal fits (`Plan` answers null) keeps its solid. Never lay the ground
   before the plan is there: a refused outline would leave a hole.
 - **Every peer must plan the same terminal**: `src/Airports/Terminal` uses `PlanMath`, never the C library's sine, arc
   tangent or exponential, whose last bit differs between Linux and Windows and can turn a tie. `TerminalPlan.Fingerprint()`
@@ -64,6 +64,35 @@ tickets and who may pass (9).
   this copy's own networks.
 - **A network is planned as its file gives it**: `SitePointConverter` rounds to the centimetre, so one built in memory and the same
   one sent plan two terminals. `FixtureChunkSource` hands out the read-back copy; anything else that makes a network must too.
+
+## Floors on a slope (#2653)
+
+- **`SiteTerminal.Base` is the lowest ground anywhere round the outline**: never put a floor there. Geneva's Terminal 1 has it
+  1.4 m under its kerb and 6.4 m under its apron.
+- **`TerminalLevelling`**: K = the kerb's ground (`SiteKerb.Ground`), A = the median ground of the contact stands (without any,
+  of the wall's far half from the kerb). Nearer to 0 than to a storey (4.4 to 6.5 m) apart: one floor half way between. Else the upper
+  floor is the higher side's (`TerminalInput.Uphill`, `Storey`), if the building has 50 x 36 m and the height for it. Leftovers are
+  halved between both sides. Uphill apron: gates and bus gates on level 1, level 0 has no door to it. Uphill street: the
+  entrances are on level 1. Geneva T1: 4.96 m, so level 1 is the apron's.
+- **A side is not one height**: entrances, bus doors and outside staff doors go where the ground at their own stretch of wall is within
+  1.5 m of their floor (`OffGround`). By the side alone, two of Geneva's upstairs bus doors opened 5 m above a lower part of the apron.
+- **`SiteTerminal.Round`** (a height every 5 m of wall, 4.5 m out) and the kerbs' `Ground` are in the network. A file from before
+  has neither: `AirportSites.Read` fills them from the folder's own leaves (`SiteLevels.Fill`, once a run), and the server's go to
+  its clients, so all plan the same. LV95 folders have no leaves: such a network keeps `Base` for its floor until rebuilt.
+- **`TerminalApron`**: outside, the ground has its own height; level with the floor where less than 0.5 m apart and for 3.5 m before
+  doors one walks out of, blended over 14 m. Its points are 1.2 m apart, so within 1.75 m of a wall it must stay under the
+  floor inside: where the apron is higher, a **slab** 3.5 m wide (solid) carries the height to the wall.
+- **The slab is a piece of the ground** (#2737): a mesh of its own (`Slab`) with the leaves' material and pattern space, in the
+  asphalt of `TerminalGround.Paving`; the leaves' cover is set to the same under it and one cell past its edge (`Paved`), whatever
+  the data has there. Its faces must run clockwise from above: they once faced down, were culled, and the wall seen
+  through the gap passed for a pale slab in the pictures. Walks do not see that (collision has both sides);
+  `TheSlabIsSeenFromAboveInGroundOfItsOwnColour` does.
+- Two terminals wall to wall (`Beside`): neither lays ground or slab in the other, and what is under a floor stays under it.
+- **No door opens into a neighbour** (`Shut`): bus, staff and street doors skip walls with a `Beside` building right in front.
+  Three of Zurich's bus doors did, one with a 1.4 m step. `NobodyStepsDownAtADoor` measures the sill and every step 6 m out of
+  each ground door, on the same slab faces the game draws (`TerminalApron.Faces`).
+- `TerminalLevelTests` runs it over Geneva, Zurich and London with their real ground (`fixtures/airports/airport_ground_*.json.gz`;
+  Zurich's from swissALTI3D 2 m). `--terminalcheck tests/.../gva-t1-slope.txt` walks Geneva's.
 
 ## The building
 

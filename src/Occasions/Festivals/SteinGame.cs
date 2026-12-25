@@ -161,8 +161,10 @@ public partial class SteinGame : Node3D, IOriginContainer
         _there = new AudioStreamPlayer3D { Name = "There", Bus = SfxBus.Name, MaxDistance = 80f, UnitSize = 8f };
         AddChild(_own);
         AddChild(_there);
-        // touch the banks now, so the first beat does not stall the frame it is heard in
-        _ = SteinSounds.Drum; _ = SteinSounds.Accent; _ = SteinSounds.Grunt; _ = SteinSounds.Thud; _ = SteinSounds.Slip;
+        // the banks before the first beat, which would stall the frame it is heard in: on a worker, a dozen sounds
+        // synthesised at every start (#2844), and not at all where nothing is heard
+        if (DisplayServer.GetName() != "headless")
+            Task.Run(() => { _ = SteinSounds.Drum; _ = SteinSounds.Accent; _ = SteinSounds.Grunt; _ = SteinSounds.Thud; _ = SteinSounds.Slip; });
         SetProcess(true);
     }
 

@@ -36,7 +36,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     private Action<VehicleState>? _pendingClaim;
     private readonly HashSet<string> _claimed = new();
     /// <summary>Server: vehicles each peer took out of the world and has not put back yet.</summary>
-    private readonly Dictionary<long, int> _driving = new();
+    private readonly VehicleLedger _driving = new();
 
     /// <summary>
     /// Server: may this peer put a vehicle into the world that it did not take out of it, i.e. one
@@ -337,17 +337,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         long sender = Multiplayer.GetRemoteSenderId();
         var parked = VehicleState.FromDict(data);
 
-        // A vehicle a player got out of is one they got into, and those are counted; anything
-        // beyond that was spawned from the menu, which the client only offers an admin. A client
-        // that offers it anyway is refused here, where the answer cannot be edited.
-        if (_driving.TryGetValue(sender, out int driving) && driving >= parked.Units)
-            _driving[sender] = driving - parked.Units;
-        else if (MayPark != null && !MayPark(sender, parked))
-        {
-            GD.Print($"[vehicles] peer {sender} may not spawn a {parked.Kind}; not parked");
-            RpcId(sender, MethodName.ParkRefused, parked.Kind.ToString());
-            return;
-        }
+        if (!GiveUp(sender, parked)) return;
 
         var state = parked with
         {
@@ -359,24 +349,56 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     }
 
     /// <summary>
+    /// Server: <paramref name="peer"/> gives up the vehicle it says it drives, to be parked or handed to a passenger.
+    /// One it got out of is one it got into, and those are on the book by kind (<see cref="VehicleLedger"/>); anything
+    /// else was spawned from the menu, which the client only offers an admin. A client that offers it anyway is refused
+    /// here, where the answer cannot be edited: false, logged, and the peer told.
+    /// </summary>
+    public bool GiveUp(long peer, VehicleState state)
+    {
+        string held = _driving.Describe(peer);
+        if (_driving.Remove(peer, state.Kind, state.Train) || MayPark == null || MayPark(peer, state)) return true;
+        GD.Print($"[vehicles] peer {peer} may not spawn a {state.Kind}{(state.Train != 0 ? $" (train {state.Train})" : "")}; not parked (it took {held})");
+        // it may have left the game: its vehicle was going to its passengers
+        if (Multiplayer.GetPeers().Contains((int)peer)) RpcId(peer, MethodName.ParkRefused, state.Kind.ToString());
+        return false;
+    }
+
+    /// <summary>
     /// Server: puts a vehicle into the world for <paramref name="owner"/>, who simulates it, as if it
     /// had asked to park it: a host whose passengers had all gone by the time it got out (#158).
+    /// The caller has asked <see cref="GiveUp"/>.
     /// </summary>
     public void ParkFor(long owner, VehicleState parked)
     {
         if (!Multiplayer.IsServer() || _spawner == null) return;
-        if (_driving.TryGetValue(owner, out int driving)) _driving[owner] = Math.Max(0, driving - parked.Units);
         Spawn(parked with { Owner = owner, Name = $"veh_{owner}_{++_counter}", SpawnedAt = VehicleState.Now });
     }
 
     /// <summary>
-    /// Server: a vehicle being driven moved from one player to another (a passenger who goes on with
-    /// it, #158): the right to put it back into the world goes with it.
+    /// Server: a vehicle being driven moved to another player (a passenger who goes on with it, #158),
+    /// its last one having given it up (<see cref="GiveUp"/>): the right to put it back into the world goes with it.
     /// </summary>
-    public void TransferDriving(long from, long to, int units)
+    public void HandDriving(long to, VehicleState state) => _driving.Add(to, state.Kind, state.Train);
+
+    /// <summary>How near a parked vehicle's hull a driver may be to take another one behind theirs (a trailer, a boat): a train's length, m.</summary>
+    private const float TrainReach = 30f;
+
+    /// <summary>Server: whether the peer is at this vehicle, or why not, for the log.</summary>
+    private bool MayClaim(long peer, VehicleBody vehicle, out string why)
     {
-        if (_driving.TryGetValue(from, out int had)) _driving[from] = Math.Max(0, had - units);
-        _driving[to] = _driving.GetValueOrDefault(to) + units;
+        why = "";
+        if (GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()
+            .FirstOrDefault(p => p.Name == peer.ToString()) is not { } asker) { why = "it has no body"; return false; }
+        // a sphere round everything it is made of: the door, the cab at the far end or the tank may be any of it
+        float hull = 0f;
+        foreach (var (pose, centre, size) in vehicle.Ride.ExtraBoxes().Prepend((Transform3D.Identity, vehicle.Ride.ParkedBox.Centre, vehicle.Ride.ParkedBox.Size)))
+            hull = Mathf.Max(hull, (pose * centre).Length() + size.Length() * 0.5f);
+        float reach = hull + (asker.Ride == Player.RideKind.OnFoot ? Player.FootPlayer.EnterReach : TrainReach);
+        float speed = asker.CarriedSpeed + vehicle.Velocity.Length();
+        if (Net.ServerReach.Within(asker.Global, vehicle.Global, reach, speed)) return true;
+        why = System.FormattableString.Invariant($"{asker.Global.DistanceTo(vehicle.Global):F0} m away, {Net.ServerReach.Limit(reach, speed):F0} m allowed");
+        return false;
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -389,13 +411,20 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
             RpcId(sender, MethodName.ClaimRefused);
             return;
         }
+        if (!MayClaim(sender, vehicle, out string why))
+        {
+            _claimed.Remove(name);
+            GD.Print($"[vehicles] peer {sender} may not take {name} ({vehicle.Ride.Kind}): {why}");
+            RpcId(sender, MethodName.ClaimRefused);
+            return;
+        }
         var state = vehicle.Capture();
         // off the containers' book before anyone has it (#689): a crash now must not bring it back
         Removing?.Invoke(vehicle);
         TrainTaken(vehicle, World.TransitService.Instance?.KeyOfPeer(sender));
         vehicle.QueueFree();   // the spawner removes it on every client
         _claimed.Remove(name);
-        _driving[sender] = _driving.GetValueOrDefault(sender) + state.Units;
+        _driving.Add(sender, state.Kind, state.Train);
         RpcId(sender, MethodName.ClaimGranted, state.ToDict());
     }
 
@@ -474,7 +503,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// </summary>
     public void ForgetOwner(long peer)
     {
-        _driving.Remove(peer);
+        _driving.Forget(peer);
         var handOver = new List<VehicleState>();
         foreach (var node in GetChildren())
             if (node is VehicleBody v && v.Owner == peer)

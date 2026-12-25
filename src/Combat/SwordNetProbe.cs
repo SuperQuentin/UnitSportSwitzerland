@@ -93,7 +93,7 @@ public partial class SwordNetProbe : ChatProbe
         _items.Inventory.Put(0, new ItemStack(ItemId.Sword, 1));
         _items.Inventory.Select(0);
         if (!await LogIn(Password)) return;
-        if (!Expect2(await Until(() => me.SwordDrawn, 5), "the sword is drawn")) return;
+        if (!Expect2(await Until(() => me.Sword.Drawn, 5), "the sword is drawn")) return;
 
         Chat!.Send("/dummy");
         if (!Expect2(await Until(() => Svc.Dummies.Count == 1, 10), "A's /dummy stands in front of it")) return;
@@ -129,7 +129,7 @@ public partial class SwordNetProbe : ChatProbe
         Input.ActionRelease(PlayerInput.UseItem);
         await Until(() => _landed.Skip(before).Any(s => s.Move == SwordMove.Charged), 3);
         Expect(_landed.Skip(before).Any(s => s.Move == SwordMove.Charged), "a held attack lands the charged blow");
-        float stamina = me.SwordState.Stamina.Points;
+        float stamina = me.Sword.Machine.Stamina.Points;
         Expect(stamina < SwordStamina.Max, $"the charged blow cost stamina ({stamina:F0})");
         Say("charged");
         await Seconds(0.8);
@@ -137,7 +137,7 @@ public partial class SwordNetProbe : ChatProbe
         // a dodge: moves the body, costs stamina
         var from = me.GlobalPosition;
         await Tap(PlayerInput.SwordDodge);
-        Expect(await Until(() => me.SwordState.Move == SwordMove.Dodge, 1), "the dodge button starts a dodge");
+        Expect(await Until(() => me.Sword.Machine.Move == SwordMove.Dodge, 1), "the dodge button starts a dodge");
         await Seconds(0.5);
         float moved = (me.GlobalPosition - from).Length();
         Expect(moved > 0.8f, $"the dodge carried A {moved:F1} m");
@@ -237,7 +237,7 @@ public partial class SwordNetProbe : ChatProbe
         var look = dummy.GlobalPosition - me.GlobalPosition;
         me.LookYaw = Mathf.Atan2(-look.X, -look.Z);
         bool windowed = DisplayServer.GetName() != "headless";
-        Expect2(await Until(() => Copy() is { SwordShown: not SwordMove.None }, 20), "A's copy swings (its sword is drawn turning)");
+        Expect2(await Until(() => Copy() is { Sword.Shown: not SwordMove.None }, 20), "A's copy swings (its sword is drawn turning)");
         if (windowed) { await Seconds(0.05); GD.Print($"{Log} shot {Shot("B_swing")}"); await RemoteGripShots(me); }
         float lean = 0f;
         Expect2(await Until(() => (lean = Mathf.Max(lean, dummy.Lean)) > 0.1f, 20), $"the dummy recoils on B's screen (lean {lean:F2})");

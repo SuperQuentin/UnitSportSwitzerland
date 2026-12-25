@@ -257,8 +257,10 @@ public static partial class TileRewriter
             // shorter storage before no pocket); then line them up again as they fitted and fit once more. An exit that cannot
             // hold its hatch takes the pocket feeding it (its through lane would jog a lane across the junction; moving the pocket
             // all to the far side would jog the oncoming traffic as much: a share stays at most half), and all again
+            int fitted = 0;
             foreach (var jp in plans)
             {
+                BuildProgress.Within(pass * plans.Count + fitted++, 2 * plans.Count);
                 // (a roundabout's entries are not lined up across it: each meets the ring)
                 bool ring = jp.Merged?.Ring is not null;
                 for (int round = 0; round < 6; round++)
@@ -356,7 +358,9 @@ public static partial class TileRewriter
         double StopOf(ArmPlan? a) => a is null ? 0 : planOf[a].Exterior.FirstOrDefault(x => x.Arm == a)?.Bars
             .Where(b => b.Kind is BarKind.StopLine or BarKind.PocketBar or BarKind.GiveWay).Select(b => b.To).DefaultIfEmpty(0).Max() ?? 0;
         foreach (var t in plans.SelectMany(p => p.Arms).Select(a => a.Transition).OfType<Transition>().Distinct())
-            t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile), planOf[t.Arm].Lights,
+            t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
+                    .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
+                planOf[t.Arm].Lights,
                 t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap

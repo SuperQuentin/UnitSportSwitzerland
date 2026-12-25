@@ -4,17 +4,6 @@ using UnitSport.Core;
 
 namespace UnitSport.Styles;
 
-/// <summary>How the world looks (docs/plans/visual-styles.md). Client-only: never on the wire.</summary>
-public enum VisualStyle
-{
-    Ps1,
-    Cartoon,
-    /// <summary>Textures and lit materials on the Mobile renderer.</summary>
-    RealisticLow,
-    /// <summary>Realistic− plus Forward+ effects; needs the Forward+ renderer.</summary>
-    RealisticHigh,
-}
-
 /// <summary>
 /// How finely the mesh builders work for a style: rounder tubes, more segments, overhangs. Tile
 /// builds carry it to their builders, which only implement <see cref="Low"/> so far.
@@ -464,12 +453,14 @@ public static partial class StyleKit
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
-    internal static string ReloadShaders(string? root)
+    internal static string ReloadShaders(string? root, string? only)
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
-        string said = LookLab.Reload(paths, root);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
+        string said = LookLab.Reload(paths, root, only);
         Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
     }
 #endif
@@ -528,7 +519,7 @@ public static partial class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 
@@ -576,7 +567,7 @@ public static partial class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;

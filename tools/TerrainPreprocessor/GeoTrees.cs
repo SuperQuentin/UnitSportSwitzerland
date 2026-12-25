@@ -12,7 +12,8 @@ namespace UnitSport.Tools.Preprocessor;
 /// A crown top is a leaf lattice vertex that is
 /// <list type="bullet">
 /// <item>at least <see cref="MinHeightM"/> over the ground and the highest within <see cref="CrownRadiusM"/>;</item>
-/// <item>off every building of the leaf (and <see cref="BuildingMarginM"/> round it), off the water, off the roads' clearance;</item>
+/// <item>off every building of the leaf and its neighbours (<see cref="LeafNeighbourBuildings"/>, #2696; and
+/// <see cref="BuildingMarginM"/> round it), off the water, off the roads' clearance;</item>
 /// <item>a crown, not a structure: most of the disc round it is canopy (<see cref="FillShare"/> of the vertices within
 /// <see cref="FillRadiusM"/> at half its height or more: a wire or a pole is a line or a point), and it peaks
 /// (<see cref="PeakM"/> over the ring at <see cref="CrownRadiusM"/>: a bridge deck or a flat roof the footprints miss
