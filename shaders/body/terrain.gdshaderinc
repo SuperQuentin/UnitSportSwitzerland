@@ -124,6 +124,9 @@ instance uniform float facet_m = 1.0;
 // eye stood still and shimmering as it moved. Where a triangle is smaller than a pixel these are what the pixel shows.
 varying flat vec4 flat_colour;
 varying flat vec3 flat_smooth_n;
+#ifdef STYLE_REAL
+varying flat vec3 flat_pos;   // the corner those two are from (#2732)
+#endif
 #if defined(STANDALONE) && defined(STYLE_CARTOON)
 #define VERTEX_FINISH
 // a standalone headset (#1112): the ground's colour finished per vertex (rock, grade, paint), not per
@@ -162,6 +165,9 @@ void vertex() {
     flat_colour = COLOR;
     flat_smooth_n = smooth_n;
 #ifdef STYLE_REAL
+    flat_pos = world_pos;
+#endif
+#ifdef STYLE_REAL
     // a tile's mesh runs from its NW corner, x east and z south, 1000 m each: the photo's frame
     tile_uv = clamp(VERTEX.xz / 1000.0, vec2(0.0), vec2(1.0));
 #endif
@@ -199,6 +205,11 @@ void fragment() {
     float cells = max(length(dFdx(world_pos)), length(dFdy(world_pos))) / max(facet_m, 0.5);
     // past a quarter of a facet a pixel, the varyings that MSAA would extrapolate are read flat
     float sub_pixel = smoothstep(0.25, 0.5, cells);
+#ifdef STYLE_REAL
+    // the far levels' triangles are larger than facet_m says (Terrain/Earth/LeafLods): read flat they stood there as a
+    // checkerboard. Only a triangle smaller than a pixel has every point within a pixel or two of the corner
+    sub_pixel *= 1.0 - smoothstep(1.5, 3.0, length(world_pos - flat_pos) / max(max(length(dFdx(world_pos)), length(dFdy(world_pos))), 1e-4));
+#endif
     vec4 colour = mix(COLOR, flat_colour, sub_pixel);
     vec3 smooth_normal = mix(smooth_n, flat_smooth_n, sub_pixel);
     vec3 n = facet_normal(VERTEX, INV_VIEW_MATRIX);

@@ -72,6 +72,15 @@ check "with its traps run" '[[ $out == *trapped* ]]'
 check "and its children dead" '! ps -ef | grep -q "[s]leep 5[12]"'
 check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'
 
+# what a run is started with (#2853): a game its budget, one that measures its own none, dotnet test a few processors
+got=; for a in "godot --headless --path ." "/c/x/Godot_v4.7.2_console.exe --path . -- --shot-queue q" "godot --path . -- --perflog" "dotnet test --no-build x" "dotnet build x" "bash tools/x.sh godot-notes.md"; do
+  _guard_run_kind_into $a; got="$got${_guard_run_kind:-none} "; done
+check "a run's kind ($got)" '[ "$got" = "game game none tests none game " ]'
+d=$(mktemp -d); printf '#!/usr/bin/env bash\necho "$DOTNET_GCgen0size $DOTNET_PROCESSOR_COUNT $(nice)"\n' | tee "$d/godot" > "$d/dotnet"; chmod +x "$d/godot" "$d/dotnet"
+for a in "godot --path ." "godot --perflog" "dotnet test x"; do
+  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 guard_run 30 "$d/log" "$d/"$a ); cat "$d/log"; done > "$d/all" 2>&1
+check "a run's settings ($(tr '\n' ',' < "$d/all"))" '[ "$(tr -d " " < "$d/all" | tr "\n" ,)" = "$GUARD_GEN0""0,0,40," ]'; rm -rf "$d"
+
 # an old tools/test.sh is told of the fast one (#2798), today's and other scripts are not
 h=$(mktemp -d); mkdir "$h/tools"; printf '. "%s"\ndone < tools/lib/checkmap.txt\n' "$PWD/tools/lib/guard.sh" > "$h/tools/test.sh"
 sed '1s/^/select_checks() { :; }\n/' "$h/tools/test.sh" > "$h/test.sh"; cp "$h/tools/test.sh" "$h/other.sh"

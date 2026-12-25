@@ -518,16 +518,23 @@ public static class BuildingFootprint
 
         // the roof laid flat: what is under the building and what is not (#577), so a wall on the
         // inside of an L or round a courtyard faces out of the building, not away from its box
-        var roof = new List<(Vector2 A, Vector2 B, Vector2 C)>();
+        // each with its bounds (#2844): a big roof has thousands of triangles and every wall asks about four points
+        var roof = new List<(Vector2 A, Vector2 B, Vector2 C, Vector2 Lo, Vector2 Hi)>();
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var (a, c, d) = b.Tri(t);
             var n = (c - a).Cross(d - a);
             float len = n.Length();
             if (len < 1e-6f || Mathf.Abs(n.Y / len) < BuildingTriangles.RoofNormalY) continue;
-            roof.Add((new Vector2(a.X, a.Z), new Vector2(c.X, c.Z), new Vector2(d.X, d.Z)));
+            Vector2 ra = new(a.X, a.Z), rb = new(c.X, c.Z), rc = new(d.X, d.Z), slack = new(0.05f, 0.05f);
+            roof.Add((ra, rb, rc, ra.Min(rb).Min(rc) - slack, ra.Max(rb).Max(rc) + slack));
         }
-        bool Under(Vector2 p) => roof.Any(r => InTriangle(p, r.A, r.B, r.C));
+        bool Under(Vector2 p)
+        {
+            foreach (var r in roof)
+                if (p.X >= r.Lo.X && p.X <= r.Hi.X && p.Y >= r.Lo.Y && p.Y <= r.Hi.Y && InTriangle(p, r.A, r.B, r.C)) return true;
+            return false;
+        }
 
         // the courtyards the roof closes round (#1304): a door there opens where no one from the street
         // stands, and the plan inside never has a room on that wall, so none goes there
@@ -1757,6 +1764,8 @@ public static class BuildingFootprint
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var (a, c, d) = b.Tri(t);
+            // most are nowhere near (#2844): outside the triangle's bounds by more than the 12 cm and the slack below allow
+            if (Outside(p.X, a.X, c.X, d.X) || Outside(p.Z, a.Z, c.Z, d.Z) || Outside(p.Y, a.Y, c.Y, d.Y)) continue;
             var n = (c - a).Cross(d - a);
             float len = n.Length();
             if (len < 1e-6f) continue;
@@ -1773,6 +1782,12 @@ public static class BuildingFootprint
             if (v >= -0.02f && w >= -0.02f && v + w <= 1.02f) return true;
         }
         return false;
+
+        static bool Outside(float p, float a, float b, float c)
+        {
+            float lo = Math.Min(a, Math.Min(b, c)), hi = Math.Max(a, Math.Max(b, c)), slack = 0.15f + (hi - lo) * 0.1f;
+            return p < lo - slack || p > hi + slack;
+        }
     }
 
     private sealed class Facet

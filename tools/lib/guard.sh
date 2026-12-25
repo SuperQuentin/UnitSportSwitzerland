@@ -622,13 +622,13 @@ _guard_small2_ok() {
 _guard_small_turn() {
   local f name line small due my_due= mine=${_guard_ticket##*/} oldest=
   _guard_now_into
-  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done < "$_guard_ticket" 2>/dev/null
+  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done 2>/dev/null < "$_guard_ticket"
   for f in "$GUARD_QUEUE_DIR"/*; do   # by age
     name=${f##*/} small=0 due=
     [ "$name" = "$mine" ] && { [ -n "$my_due" ] || return 0; oldest=1; continue; }
     while IFS= read -r line; do
       case $line in small=1) small=1 ;; due=*) due=${line#due=} ;; esac
-    done < "$f" 2>/dev/null
+    done 2>/dev/null < "$f"
     [ "$small" = 1 ] || continue
     if [ -n "$my_due" ] && [ -n "$oldest" ]; then   # does it go before us? if not, no look at its process
       [ -n "$due" ] || continue
@@ -1081,6 +1081,24 @@ _guard_import_copied() { # <the run's arguments>
   echo "$said"
 }
 
+# What guard_run starts, into _guard_run_kind (#2853): "game", a Godot that measures neither frame time nor allocations, gets
+# $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
+# still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
+# suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
+# (At the games' low priority it got 0.7 of a processor and took over 15 min instead of 5.)
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4}
+_guard_run_kind_into() {
+  local a
+  _guard_run_kind=
+  [ "${1##*/} ${2:-}" = "dotnet test" ] && { _guard_run_kind=tests; return 0; }
+  for a; do
+    case $a in
+      --perf*|--bench*|--allocs|--memtrace) _guard_run_kind=; return 0 ;;
+      *) [[ ${a##*[/\\]} == [Gg][Oo][Dd][Oo][Tt]* ]] && _guard_run_kind=game ;;
+    esac
+  done
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
@@ -1105,6 +1123,12 @@ guard_run() {
   fi
   # a headless check is over before .NET's profiling pays for itself: 7-13 % less CPU without (#2813)
   for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
+  _guard_run_kind_into "$@"
+  # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
+  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
+  elif [ "$_guard_run_kind" = tests ]; then
+    [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
+  fi
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &

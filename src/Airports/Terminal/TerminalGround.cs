@@ -14,6 +14,8 @@ public static class TerminalGround
 {
     /// <summary>The ground is this far under the floor, and back at its own height this far from the walls, metres.</summary>
     public const float Under = TerminalApron.Under, Blend = TerminalApron.Blend;
+    /// <summary>What an apron's slab is, and the ground at its edge.</summary>
+    public const CoverClass Paving = CoverClass.Runway;
     /// <summary>A solid of the data with this much of its faces inside the outline is that terminal's, and goes whole.</summary>
     private const float Same = 0.55f;
     /// <summary>A leaf's points are within this of its anchor, m (a level-14 leaf is ~610 m a side).</summary>
@@ -74,7 +76,11 @@ public static class TerminalGround
         double reach = LeafReach + p.Radius + Blend;
         if (dx * dx + dy * dy + dz * dz > reach * reach) return;
         var into = Into(anchor, p.Frame);
-        if (leaf.Heights is { } ground && Level(ground, p, into, cap) is { } level) leaf.Heights = level;
+        if (leaf.Heights is { } ground)
+        {
+            if (!cap && leaf.Cover is { } cover && Pave(ground, cover, p, into) is { } paved) leaf.Cover = paved;
+            if (Level(ground, p, into, cap) is { } level) leaf.Heights = level;
+        }
         if (cap) return;
         Vector2 At(float x, float z) { var q = into * new Vector3(x, 0, z); return new Vector2(q.X, q.Z); }
         if (leaf.Buildings is { } tile)
@@ -113,6 +119,25 @@ public static class TerminalGround
             kept = drop.SelectMany((d, i) => d ? [] : t.Skip(i * 9).Take(9)).ToArray();
         }
         return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = kept };
+    }
+
+    /// <summary>The leaf's cover with <see cref="Paving"/> round the slab, null when there is none on it.</summary>
+    private static byte[]? Pave(CubeTile ground, byte[] cover, TerminalPlace p, Transform3D into)
+    {
+        if (p.Laid is not { } laid || cover.Length < ground.Side * ground.Side) return null;
+        var (apron, frame) = laid;
+        const float reach = TerminalApron.Flat + TerminalApron.Flange + TerminalApron.Low;
+        var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+        byte[]? paved = null;
+        var (lo, hi) = (p.Outline.Min - new Vector2(reach, reach), p.Outline.Max + new Vector2(reach, reach));
+        for (int k = 0; k < ground.Side * ground.Side; k++)
+        {
+            if (float.IsNaN(ground.Heights[k])) continue;
+            var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
+            if (q.X < lo.X || q.Z < lo.Y || q.X > hi.X || q.Z > hi.Y || !apron.Paved(frame.In(new Vector2(q.X, q.Z)))) continue;
+            (paved ??= [.. cover])[k] = (byte)Paving;
+        }
+        return paved;
     }
 
     /// <summary>The leaf's ground laid under the terminal, null when it does not reach it.</summary>

@@ -829,6 +829,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private bool HasCockpit => _ride is Car or Truck or Airstairs or Airliner or Excavator or WheelLoader or CompactRoller or Telehandler or MiniDumper or Train;
 
     private Rideable? _ride;
+
+    /// <summary>The sword in this body's hand (#1371): its moves, its lock, what a blow does to the body.</summary>
+    public PlayerSword Sword => _sword ??= new PlayerSword(this);
+    private PlayerSword? _sword;
     private RideMotion _motion;
     private float _slipCam;
     private Node3D? _visual;
@@ -2217,11 +2221,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // seated on a stand (#885): the hands rest in the lap, holding nothing
         if (_walker == null || PoseKind == PoseSit) { HandLocal = null; return; }
         // mounts are already turned to face -Z, where the figure's right is +X
-        var hand = SwordDrawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
+        var hand = Sword.Drawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
-        GripLocal = SwordDrawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
-        if (SwordDrawn)
+        GripLocal = Sword.Drawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
+        if (Sword.Drawn)
         {
             // an audit: how far the hand's frame the item used to be placed from (HandBasis, from the other arm's direction and the world's up) is from the
             // skinned hand bone's real frame, and from the closed fist's ring centre
@@ -2571,7 +2575,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         StepMic(dt);
         var danced = StepDance(dt);
         // a fighter's pose (#495) over any dance, which eases out underneath
-        var dance = DrawnDance = StepSwordPose(dt) ?? StepFightPose(dt) ?? StepAuraPose(dt) ?? StepSchwingPose(dt) ?? danced;
+        var dance = DrawnDance = Sword.StepPose(dt) ?? StepFightPose(dt) ?? StepAuraPose(dt) ?? StepSchwingPose(dt) ?? danced;
         var arm = _itemArmCur;
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
@@ -2854,7 +2858,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z);
 
         var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch);
-        float shake = CameraShake + SwordShake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
+        float shake = CameraShake + Sword.Shake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
         if (shake > 0f)
         {
             // two incommensurate wobbles per axis: a tremble, not a wave
@@ -3957,9 +3961,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (UnitSport.Core.UiFocus.TextEntryActive) return;
 
         // the sword in the hand (#1371): the lock-on takes the middle button and R3 before the shoulder swap and the view switch
-        if (SwordDrawn && IsMultiplayerAuthority() && !@event.IsEcho() && @event.IsActionPressed(PlayerInput.SwordLock))
+        if (Sword.Drawn && IsMultiplayerAuthority() && !@event.IsEcho() && @event.IsActionPressed(PlayerInput.SwordLock))
         {
-            SwordToggleLock();
+            Sword.ToggleLock();
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -4286,8 +4290,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float dt = (float)delta;
         // inside another player (a shared spawn): ease apart rather than be shoved out (#203)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Separate, Bot)) SeparateFromPlayers(dt);
-        // the sword in the hand (#1371, FootPlayer.Sword.cs): its machine, the dodge and lunge steps, a blow's push
-        SwordStep(dt, IsOnFloor());
+        // the sword in the hand (#1371, PlayerSword): its machine, the dodge and lunge steps, a blow's push
+        Sword.Step(dt, IsOnFloor());
         var velocity = Velocity;
         bool onFloor = IsOnFloor();
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Health, Bot))
@@ -4376,7 +4380,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         bool running = sprintDown || _sprintLatch;
         bool crouchHeld = keys ? PlayerInput.Held(PlayerInput.CrouchSlide) : acts.Crouch;
         // a sword in hand: the pad's B is the dodge (#1371), so the pad's crouch and slide wait until it is put away
-        if (keys && SwordDrawn && PlayerInput.LastDevice == InputDevice.Gamepad) crouchHeld = false;
+        if (keys && Sword.Drawn && PlayerInput.LastDevice == InputDevice.Gamepad) crouchHeld = false;
         // a prop (#1268): walks at its cap, never runs, jumps or slides (the Sprint key is its burst, PropWalk's answer)
         float? propWalk = PropWalk?.Invoke(this);
         if (propWalk != null) running = sprintDown = _sprintLatch = crouchHeld = false;
@@ -4817,9 +4821,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         // winding up a throw: square up to where the view points, whatever the feet do
         // swinging the sword, or locked on to a target (#1371): face where the blow goes
-        if (SwordFaceYaw is { } swordYaw)
+        if (Sword.FaceYaw is { } swordYaw)
         {
-            Rotation = new Vector3(0, SwordFaceSnap ? swordYaw : Mathf.LerpAngle(Rotation.Y, swordYaw, MathX.Damp(26f, dt)), 0);
+            Rotation = new Vector3(0, Sword.FaceSnap ? swordYaw : Mathf.LerpAngle(Rotation.Y, swordYaw, MathX.Damp(26f, dt)), 0);
             return;
         }
         if (_throwBlend > 0.05f || SquareToView)
@@ -5990,8 +5994,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _camera.Fov = Mathf.Lerp(_camera.Fov, zoom, MathX.Damp(14f, dt));
             return;
         }
-        // a finisher's or a full charge's hit punches the view in a few degrees and back (#1371, SwordFovKick)
-        if (SwordFovKick > 0f) _camera.Fov = Mathf.Lerp(_camera.Fov, targetFov - SwordFovKick, MathX.Damp(30f, dt));
+        // a finisher's or a full charge's hit punches the view in a few degrees and back (#1371, Sword.FovKick)
+        if (Sword.FovKick > 0f) _camera.Fov = Mathf.Lerp(_camera.Fov, targetFov - Sword.FovKick, MathX.Damp(30f, dt));
         else _camera.Fov = Mathf.Lerp(_camera.Fov, targetFov, MathX.Damp(5f, dt));
     }
 }
