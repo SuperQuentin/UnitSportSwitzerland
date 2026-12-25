@@ -50,6 +50,6 @@ vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, vec2 parc
     vec3 cut = parcel.x > 0.0 ? mix(vec3(1.0), vec3(1.13, 1.06, 1.18), parcel.x) : mix(vec3(1.0), vec3(0.80, 0.88, 0.82), -parcel.x);
     col *= mix(vec3(1.0), cut * (1.0 + parcel.y * 0.03), meadow);
     // a photo's meadow is less pure than the palette's
-    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), 0.12 * green) * (1.0 - 0.1 * meadow);
+    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), mix(0.12, 0.22, meadow) * green) * mix(vec3(1.0), vec3(1.04, 0.96, 1.06), meadow);
 }
 #endif

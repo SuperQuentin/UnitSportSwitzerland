@@ -27,7 +27,7 @@ void vertex() {
     // each tuft goes at its own distance: the layer thins out instead of ending on a ring
     float gone = 1.0 - smoothstep(0.0, 0.22, 1.0 - dist / reach - own * 0.7);
     along = UV.x;
-    merged = smoothstep(6.0, min(28.0, reach * 0.6), dist);
+    merged = smoothstep(3.0, min(20.0, reach * 0.45), dist);
     petal = min(UV2.x, 1.0);
     vec3 p = VERTEX;
     p *= 1.0 - gone;   // to nothing: a tuft only flattened leaves its blades lying there
@@ -45,7 +45,9 @@ void vertex() {
 
     vec3 up = normalize(MODEL_MATRIX[1].xyz);
     vec3 side = normalize(mat3(MODEL_MATRIX) * NORMAL);
-    NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(up, side, (0.22 + petal * 0.3) * (1.0 - merged))), 0.0)).xyz);
+    // the side one sees: leaning to a side of its own, a blade in full evening sun was black
+    side *= dot(side, CAMERA_POSITION_WORLD - w) < 0.0 ? -1.0 : 1.0;
+    NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(up, side, (0.12 + petal * 0.4) * (1.0 - merged))), 0.0)).xyz);
 
     float c = cos(cell_pattern.z), s = sin(cell_pattern.z);
     vec2 l = INSTANCE_CUSTOM.zw;
@@ -70,7 +72,7 @@ void fragment() {
     if (portal_clipped(at_world, CAMERA_POSITION_WORLD)) {
         discard;
     }
-    // a blade is lit from the sky on both its sides: the engine turns a back face's normal to the ground, which drew it black
+    // the normal is already the seen side's: the engine turns a back face's, sky and all, to the ground
     if (!FRONT_FACING) {
         NORMAL = -NORMAL;
     }
@@ -80,5 +82,5 @@ void fragment() {
     SPECULAR = 0.05;   // as the ground's: a low sun drew a wet streak over the meadow
     AO = mix(mix(0.7, 1.0, along), 1.0, merged);
     AO_LIGHT_AFFECT = 0.3;
-    BACKLIGHT = tint * vec3(0.55, 0.6, 0.25) * along * (1.0 - merged);
+    BACKLIGHT = tint * vec3(0.8, 0.85, 0.35) * mix(0.4, 1.0, along) * (1.0 - merged);
 }

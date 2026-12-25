@@ -14,3 +14,5 @@
 - Options: Settings > Video, "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
   half the thickness and at most 35 m; a lean or headless run none.
 - Drawn only: no collision, nothing on the network, so nothing for bots, pads or VR to do.
+- **A blade is lit on the side one sees** (its normal leans to the viewer, the light through it is `BACKLIGHT`): leaning to a fixed side, blades in
+  full evening sun were black. Judge grass with a low sun behind the camera as well as ahead.
