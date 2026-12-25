@@ -22,8 +22,10 @@
 - **Calm and ruffled lanes** (`lanes`, some 300 m wide, noise that comes round every 9.6 km) scale the wind on lakes, not on rivers or a rough lake.
   A calm lane is only pale because it mirrors the clear day's pale horizon: the sky from 8° up is as dark as the lake. So the sky is read at two
   heights (`sky_span` the lower one), and below 4° only by a high sun and past 200 m to 1.5 km.
-- **Reflections far out:** the ray meets what lies just under a far lake (its bed, the globe's level ground) and once drew a band of white
-  dots along the horizon. A hit must stand above the water, the Earth's bulge counted; all fade out from 2.5 to 6 km.
+- **Reflections far out:** the throw of the dice per patch (`lean`) is for near water only (gone by 300 m). Far out it made single pixels meet
+  a shore or hazy land some 19 km behind (the march reaches 12 times its start, so from 1.6 km on, with a hard edge) and drew a band of white glints
+  under the Lavaux horizon. Now: the middle slope, a weaker picture, and a hit fades out 3 to 8 km behind the water. What lies under the lake is no hit.
+- **Near by there are no lanes** (they come in from 100 to 700 m): a calm lane at one's feet mirrors the blue sky and hides the green of the Cully photo.
 - **Not water:** the flat blue patches by the shore are mapped bathing grounds (`CoverClass.Pool`), painted by the terrain.
 - **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
   Realistic+; Realistic− keeps the sky alone.

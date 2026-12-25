@@ -41,7 +41,7 @@ uniform vec3 take_river = vec3(1.00, 0.50, 0.52);
 uniform vec3 take_glacier = vec3(0.95, 0.42, 0.40);
 // and the share of the light falling on it that deep water sends back
 uniform vec3 back_stream = vec3(0.012, 0.022, 0.018);
-uniform vec3 back_lake = vec3(0.045, 0.086, 0.070);
+uniform vec3 back_lake = vec3(0.046, 0.084, 0.060);
 uniform vec3 back_river = vec3(0.085, 0.190, 0.165);
 uniform vec3 back_glacier = vec3(0.060, 0.215, 0.215);
 
@@ -214,6 +214,7 @@ void fragment() {
         float lane = lane_noise(vec2(dot(g, vec2(16.0, 24.0)) + gust * 0.35, dot(g, vec2(-8.0, 8.0)))) * 0.6
             + lane_noise(vec2(dot(g, vec2(24.0, 56.0)) + gust * 0.5, dot(g, vec2(-16.0, 8.0))) + 3.0) * 0.4;
         float ruffled = mix(lanes.x, lanes.y, smoothstep(0.38, 0.68, lane));
+        ruffled = mix(1.0, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
         ruffled = mix(ruffled, 1.0, max(sea, told ? smoothstep(0.0, 0.05, length(water_flow)) : 0.0));   // nor has a river
         wind *= ruffled;
         var *= min(ruffled * ruffled, 1.0);
@@ -356,8 +357,10 @@ void fragment() {
     vec3 reflected = vec3(0.0);
     float shine = 1.0 - max(wet * 0.75, foam * 0.85);
     if (ssr_steps > 0 && dist < 6000.0) {
-        // each patch by the slope it happens to have, so a far shore smears down over the water
-        float lean = (roll + wd_hash(id.yx + 17.3) - 1.0) * 2.2 * sigma * smoothstep(20.0, 200.0, dist);
+        // each patch by the slope it happens to have, so a shore smears down over the water; farther out a pixel holds many patches,
+        // and a throw for each would be white specks: the middle slope, and a weaker picture
+        float many = smoothstep(60.0, 300.0, dist);
+        float lean = (roll + wd_hash(id.yx + 17.3) - 1.0) * 2.2 * sigma * smoothstep(20.0, 200.0, dist) * (1.0 - many);
         vec3 rs = reflect(eye, normalize(n - vec3(away.x, 0.0, away.y) * lean));
         rs.y = max(abs(rs.y), 0.01);
         vec3 rv = (VIEW_MATRIX * vec4(normalize(rs), 0.0)).xyz;
@@ -392,7 +395,8 @@ void fragment() {
                     continue;
                 }
                 float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
-                float hit = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(2500.0, 6000.0, dist));
+                // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
+                float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.45, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
                 reflected = textureLod(water_screen_texture, uv, clamp(sigma * 28.0, 0.0, 4.0)).rgb * hit;
                 mirror = 1.0 - hit;
