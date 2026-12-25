@@ -633,7 +633,7 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         var top = Flow(col);
         Btn(top, "Auto", "The director cuts between the cameras on the music's bars.", "/concert cue camera auto", () => Run("/concert cue camera auto"));
-        Btn(top, "Program view", "Show the camera on air full screen on this machine.", "/concert view", () => Run("/concert view"));
+        Btn(top, "Program view", "Show the camera on air full screen on this machine: the desk closes and the view opens.", "/concert view on", ShowProgram);
         _camStatus = Text(top, "", UiTheme.FontSmall, UiTheme.TextDim);
         _camStatus.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
@@ -692,6 +692,13 @@ public partial class ConcertDeskUi : CanvasLayer
             grid.AddChild(c.Box);
             _cards.Add(c);
         }
+    }
+
+    /// <summary>The program full screen: the desk is drawn over the view, so it closes. "on", never the toggle: a view left on behind the desk must not go off.</summary>
+    private void ShowProgram()
+    {
+        Close();
+        Run("/concert view on");
     }
 
     /// <summary>Operate takes the camera and closes the desk (the viewfinder is full screen); Leave frees it.</summary>
