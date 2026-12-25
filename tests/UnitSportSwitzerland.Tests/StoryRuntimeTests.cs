@@ -264,6 +264,17 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void Who_joins_a_friend_instead_of_starting_a_mission_of_their_own()
+    {
+        Assert.True(StoryRules.JoinsInstead(true, true, false, 2));       // both on the start, the friend was looked at first
+        Assert.True(StoryRules.JoinsInstead(true, true, false, StoryRules.JoinM));
+        Assert.False(StoryRules.JoinsInstead(false, true, false, 2));     // nobody in the party plays one
+        Assert.False(StoryRules.JoinsInstead(true, true, false, 61));     // too far to be taken in: starts its own
+        Assert.False(StoryRules.JoinsInstead(true, false, false, 2));     // not adventuring
+        Assert.False(StoryRules.JoinsInstead(true, true, true, 2));       // helps another already
+    }
+
+    [Fact]
     public void Who_joins_and_who_stays()
     {
         Assert.True(StoryRules.Joins(true, true, false, false, 59));

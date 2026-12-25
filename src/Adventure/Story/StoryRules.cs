@@ -99,6 +99,14 @@ public static class StoryRules
     public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
         inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
 
+    /// <summary>
+    /// Whether somebody on a mission's start leaves it be, because they join a party member's attempt at the next look instead: two
+    /// who arrive together play one mission, not one each (#2659). The test is <see cref="Joins"/> itself, so nobody waits for a join that
+    /// never comes.
+    /// </summary>
+    public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM) =>
+        memberHosts && Joins(true, adventuring, false, helpsAnother, distanceM);
+
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
         inParty && adventuring && (insideArea ?? distanceToHostM <= StayM);

@@ -440,6 +440,7 @@ public partial class StoryService : Node
         {
             if (chain.Next(q) is not { Story: { } story } next || !_adventure.Quests.Playable(next) || !Here(next)) continue;
             if (!Within(at, story.StartAt, StoryRules.SlackM)) continue;
+            if (JoinsFriend(peer, at)) return;
             atAny = true;
             if (story.Window is { } w && !w.Open(Hour(at)))
             {
@@ -458,6 +459,19 @@ public partial class StoryService : Node
         if (atAny) return;
         _toldWaiting.Remove(peer);
         _toldRide.Remove(peer);
+    }
+
+    /// <summary>A party member's attempt takes this peer in at its next look (<see cref="WatchMembers"/>): it starts none of its own.</summary>
+    private bool JoinsFriend(long peer, GlobalPos at)
+    {
+        if (PartyOf?.Invoke(peer) is not { } party) return false;
+        foreach (long m in party)
+        {
+            if (m == peer) continue;
+            double d = _adventure.PositionOf?.Invoke(m) is { } host ? at.HorizontalDistanceTo(host) : double.PositiveInfinity;
+            if (StoryRules.JoinsInstead(_byHost.ContainsKey(m) && _adventure.Active(m), _adventure.Active(peer), _hostOf.ContainsKey(peer), d)) return true;
+        }
+        return false;
     }
 
     private void WatchAttempt(Attempt a, PlayerProgress hp, QuestsProgress q, double now)
