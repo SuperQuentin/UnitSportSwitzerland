@@ -81,61 +81,20 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private const float RunFov = 76f;
     private const float SlideFov = 86f;
 
-    /// <summary>Ground speed is scaled down on steep ground — this is alpine terrain.</summary>
-    private const float MaxClimbSlowdown = 0.45f;
-
     // --- steep ground (#883) ---
     /// <summary>
     /// A facet up to this counts as floor to the physics. The terrain's 1 m facets tilt with the
     /// height data's noise: a 40° hillside is full of 53-60° ones, and at a 52° limit each stood
     /// in the way as a wall (Godot stops a grounded body dead at one) or popped the body into the
-    /// air. Whether the ground can be stood on is <see cref="StandMaxDeg"/>'s, over a few metres.
+    /// air. Whether the ground can be stood on is <see cref="PlayerWalk.StandMaxDeg"/>'s, over a few metres.
     /// </summary>
     private const float FacetFloorDeg = 66f;
-    /// <summary>Ground steeper than this, averaged over ±<see cref="SteepReachM"/>, cannot be stood on: it carries you down.</summary>
-    private const float StandMaxDeg = 52f;
-    private const float SteepReachM = 2f;
-    /// <summary>The fastest steep ground carries you down: a scramble down scree, slow enough for floor snapping to keep you on bumpy ground (at 9 m/s every crest launched you).</summary>
-    private const float SteepSlideMax = 4.5f;
 
     // --- body dimensions ---
-    private const float StandHeight = 1.78f;
-    private const float SlideHeight = 0.90f;
-    private const float BodyRadius = 0.32f;
+    internal const float StandHeight = 1.78f;
+    internal const float SlideHeight = 0.90f;
+    internal const float BodyRadius = 0.32f;
     private const float SlideEyeHeight = 0.72f;
-
-    // --- slide tuning ---
-    private const float SlideEntrySpeed = 2.6f;     // must be moving at least this fast to start
-    private const float SlideMinSpeed = 2.0f;       // below this the slide gives out
-    private const float SlideFriction = 2.4f;       // m/s² lost on flat ground
-    private const float SlideSteer = 3.2f;          // lateral accel from A/D while sliding
-    private const float SlideMaxTime = 3.0f;        // stops a downhill slide becoming a ski run
-    private const float SlideCooldown = 0.35f;      // stops slide-spam being a movement mode
-
-    // --- wall jump tuning ---
-    /// <summary>
-    /// A surface counts as a wall below this |normal.y| (~70° from horizontal). Deliberately
-    /// stricter than <c>FloorMaxAngle</c>: a 55° scree slope is not floor, but bouncing off it
-    /// like a climbing wall would look absurd.
-    /// </summary>
-    private const float WallMaxNormalY = 0.35f;
-    private const int MaxWallJumps = 2;             // per airtime, reset on landing
-    /// <summary>Two walls must differ by this much to both be jumpable — no ladder-climbing one flat face.</summary>
-    private const float WallSimilarity = 0.85f;
-
-    /// <summary>
-    /// How long a wall is still jumpable after contact is lost. Measured, not guessed:
-    /// pressed flat against a building face, the solver reports contact on roughly every
-    /// other frame, so a strict same-frame test simply misses half of all attempts.
-    /// </summary>
-    private const float WallCoyoteTime = 0.18f;
-
-    /// <summary>How early a jump press still counts, so arriving at a wall a frame late still works.</summary>
-    private const float JumpBufferTime = 0.14f;
-
-    // --- air momentum ---
-    private const float AirSteer = 1.6f;    // how fast a launch can be aimed
-    private const float AirDrag = 1.1f;     // m/s² bleeding a launch back to RunSpeed
 
     // --- mounts ---
     /// <summary>
@@ -976,9 +935,6 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Touched down; the argument is the downward speed that was arrested, m/s.</summary>
     public event Action<float>? Landed;
     public event Action? Jumped;
-    public event Action? WallJumped;
-    public event Action? SlideStarted;
-    public event Action? Mantled;
     /// <summary>A mounted collision; the argument is the speed it took off, m/s.</summary>
     public event Action<float>? Impacted;
 
@@ -1006,7 +962,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public void EnterInterior(string key, Vector3 at, float yaw)
     {
-        if (_sliding) EndSlide();
+        if (Walk.Sliding) Walk.EndSlide();
         InteriorKey = key;
         RequestReplacement();
         _placed = true;
@@ -1156,9 +1112,6 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The look input turns the craft instead of looking around it (helicopter).</summary>
     private bool LookSteersRide => _ride is Flyer { LookSteers: true };
 
-    /// <summary>Base-jump deploy needs this much air under the feet, m.</summary>
-    private const float DeployClearance = 12f;
-
     /// <summary>A landing verdict or trick name to show; true for a good one.</summary>
     public event Action<string, bool>? Announced;
 
@@ -1288,7 +1241,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public Func<(Vector3 Wish, bool Run)>? WalkControls { get; set; }
     /// <summary>On foot, on the ground, moving with the run intent (Shift, pad L3, a bot's Run): the item holsters on its start (#1369).</summary>
-    public bool SprintIntent { get; private set; }
+    public bool SprintIntent { get; internal set; }
 
     /// <summary>
     /// Jump and crouch for a body that reads no keys (an <see cref="Npc"/>, a server-run bot, #837),
@@ -1357,52 +1310,16 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private float _fallSpeed;
     private float _speedSmoothed;
 
-    // --- slide / wall jump state ---
-    private bool _sliding;
-    private float _slideTime;
-    private float _slideCooldown;
     private float _slideBlend;      // 0 standing, 1 fully down — drives the camera only
-    private bool _jumpHeld;
-    private bool _crouchHeld;
-
-    /// <summary>
-    /// Pad sprint is a click of L3 that lasts until the stick is let go, the convention on every
-    /// console shooter: holding a stick button down while also steering with it is a cramp.
-    /// </summary>
-    private bool _sprintLatch;
-    private bool _sprintHeld;
-    private int _wallJumps;
-    private Vector3 _lastWallNormal = Vector3.Zero;
-    private float _wallCoyote;
-    private Vector3 _coyoteNormal = Vector3.Zero;
-    private float _jumpBuffer;
-
-    /// <summary>
-    /// Ground coyote time: a jump pressed just after running off an edge still counts. Without
-    /// it a jump timed to a lip lands a frame late and the player simply walks off the edge,
-    /// the commonest "the controls ate my input" complaint there is.
-    /// </summary>
-    private float _groundCoyote;
-
     /// <summary>Seconds of being dazed after a crash: no movement input, on foot.</summary>
     private float _stunTimer;
-    private const float GroundCoyoteTime = 0.12f;
-
-    // --- mantle: pulling up onto a ledge ---
-    private bool _mantling;
-    private float _mantleT;
-    private Vector3 _mantleFrom, _mantleRise, _mantleTo, _mantleForward;
-    private float _mantleExitSpeed;
-    private const float MantleMin = 0.45f;   // below this it is a step, and floor snapping takes it
-    private const float MantleMax = 2.1f;    // a hand over a wall a head taller than you
-    private const float MantleTime = 0.36f;
 
     public Camera3D Camera => _camera!;
     /// <summary>The camera when this body has one: never a remote copy, an NPC or a bot (#837).</summary>
     public Camera3D? CameraOrNull => _camera;
 
     /// <summary>True while sliding — for footstep/scrape audio and third-person poses.</summary>
-    public bool IsSliding => _sliding;
+    public bool IsSliding => Walk.Sliding;
 
     /// <summary>Rises to 1 with each footfall — hook sounds or footstep effects here.</summary>
     public float StepPhase => _bobPhase;
@@ -1425,12 +1342,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // a teleport mid-slide would otherwise land you crouched in the new place, with the
         // capsule still short and no ground contact to end the slide against
-        if (_sliding && _body is not null)
-        {
-            _sliding = false;
-            _slideCooldown = 0;
-            SetBodyHeight(StandHeight);
-        }
+        if (_body is not null) Walk.Teleported();
     }
 
     /// <summary>Turns the view (a probe's look around, e.g. aft down a hold), radians, + left.</summary>
@@ -2351,7 +2263,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // a fighter (#495) is drawn by the dance layer, which lays over the stride only, in the air too
-        PoseKind = InDuel ? PoseStride : _sliding ? PoseTucked
+        PoseKind = InDuel ? PoseStride : Walk.Sliding ? PoseTucked
             : _airTime > 0.12f ? (_fallSpeed > FlailFallSpeed ? PoseFall : PoseAir) : PoseStride;
         if (PoseKind == PoseStride) _stridePhase = Avatar.HumanMeshBuilder.AdvancePhase(_stridePhase, speed, dt);
         Anim = new Vector4(speed, _stridePhase, 0f, 0f);
@@ -2382,7 +2294,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             && (!Indoors || Audio.Cd.CdLibrary.IsRatBeat(music.CdId)));
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
-    public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !_sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
+    public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !Walk.Sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
         && PropWalk?.Invoke(this) == null;
 
     /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
@@ -2399,7 +2311,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private Avatar.DanceParams? StepDance(float dt)
     {
         Items.RadioManager.Music? music = null;
-        bool want = DanceId != 0 && Ride == RideKind.OnFoot && !KnockedOut && !_sliding;
+        bool want = DanceId != 0 && Ride == RideKind.OnFoot && !KnockedOut && !Walk.Sliding;
         if (want)
         {
             // a remote copy tolerates a wider ring: its position lags the owner's a little
@@ -2971,7 +2883,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a swimmer may take a boat (#1777): it starts afloat at the surface where they are
         // (BeginBoat); anything else needs the floor under it. The same rule for a bot's server body.
         bool afloat = _swimming && Boat.IsBoat(kind);
-        if ((!IsOnFloor() && !afloat) || _sliding || Indoors || Ragdolled) return false;
+        if ((!IsOnFloor() && !afloat) || Walk.Sliding || Indoors || Ragdolled) return false;
         // no car, motorbike or truck conjured in water deeper than it could wade (#299; boats are #302)
         if (World.WaterField.Submersion(GlobalPosition) > 0.45f && Rideable.Create(kind) is Car or Motorbike or Truck) return false;
 
@@ -3037,12 +2949,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             return true;
         }
         // a Battle Royale crate at your feet (#194), indoors or out: a death box falls where its owner did
-        if (_ride == null && !_mantling && _deadTimer <= 0 && BattleRoyale.BrCrates.Instance?.TryOpen(this) == true) return true;
+        if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && BattleRoyale.BrCrates.Instance?.TryOpen(this) == true) return true;
         // a zipline's top post, a ladder's foot, a launch pad (#275)
-        if (_ride == null && !_mantling && _deadTimer <= 0 && !Indoors && Items.ItemController.Instance?.GadgetTool.TryInteract(this) == true) return true;
+        if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && !Indoors && Items.ItemController.Instance?.GadgetTool.TryInteract(this) == true) return true;
 
         // what the view points at and the border outlines (#206): a dropped item is picked up
-        if (_ride == null && !_mantling && _deadTimer <= 0 && Items.Highlight.Pointed is Items.DroppedItem dropped
+        if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && Items.Highlight.Pointed is Items.DroppedItem dropped
             && IsInstanceValid(dropped) && Items.ItemController.Instance is { } items)
         {
             items.PickUp(dropped);
@@ -3053,7 +2965,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // but a car parked in the garage is got into like anywhere else
         if (Indoors)
         {
-            if (_ride == null && !_mantling && _deadTimer <= 0 && TryVehicleAt()) return true;
+            if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && TryVehicleAt()) return true;
             var interiors = Interiors.InteriorManager.Instance;
             // an elevator's call button or cabin, a flat's front door (#557)
             if (_ride == null && interiors?.TryInside(this) == true) return true;
@@ -3077,7 +2989,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             }
             return interiors?.TryDoor(this) ?? true;
         }
-        if (_ride != null || _mantling || _deadTimer > 0) return false;
+        if (_ride != null || Walk.Mantling || _deadTimer > 0) return false;
         // a bus door's button within reach, inside or out (#162), before anything else here
         if (TryDoorButton()) return true;
         // walking about in a vehicle: a seat, or the wheel (#162)
@@ -3221,7 +3133,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // where the driver stood: a parked train is driven from the cab they got in at (#2135)
         var standing = GlobalPosition;
         _rideName = state.Name;
-        if (_sliding) EndSlide();
+        if (Walk.Sliding) Walk.EndSlide();
         // off the bus's deck and out of every deck now, not in the next _Process: a physics step in
         // between stood the bus just got into on its own parked deck, 0.7 m up, then on its roof (#323)
         if (Aboard) LeaveDeck(keepVelocity: false);
@@ -3750,10 +3662,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void OnOriginShifted(Core.OriginShift shift)
     {
         _lastSafe = shift.Point(_lastSafe);
-        _mantleFrom = shift.Point(_mantleFrom);
-        _mantleRise = shift.Point(_mantleRise);
-        _mantleTo = shift.Point(_mantleTo);
-        _mantleForward = shift.Direction(_mantleForward);
+        Walk.OnOriginShifted(shift);
         _camFwd = shift.Direction(_camFwd);
         Velocity = shift.Direction(Velocity);
         ShiftCameraState(shift);
@@ -3935,7 +3844,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         FloorSnapLength = _ride switch { Flyer => 0.05f, Boat => 0f, Car or Motorbike or Truck => 1.2f, _ => 0.5f };
 
         // the body is the machine's size while in it — a helicopter is not a 0.3 m person
-        if (_capsule != null && !_sliding)
+        if (_capsule != null && !Walk.Sliding)
         {
             float radius = _ride?.BodyRadius ?? BodyRadius;
             // A body that just grew starts partly inside a slope: lift it clear, and let it
@@ -4329,9 +4238,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a vehicle into this body on foot (#751 playtest): knocked over, limp from the next step
         if (KnockedByVehicle(dt)) return;
 
-        if (_mantling)
+        if (Walk.Mantling)
         {
-            StepMantle(dt);
+            Walk.StepMantle(dt);
             return;
         }
 
@@ -4361,322 +4270,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             return;
         }
 
-        // an NPC or a bot reads no keys (#837): its walk comes from WalkControls, its jump and
-        // crouch from FootActions
-        bool keys = !Npc;
-        var acts = keys ? default : FootActions?.Invoke() ?? default;
-        var input = keys ? PlayerInput.Move : Vector2.Zero;
-        // a steering wheel's pedals walk forward and back
-        if (keys && input == Vector2.Zero) input.Y = PlayerInput.WheelWalk;
-        if (_stunTimer > 0)
-        {
-            _stunTimer -= dt;
-            input = Vector2.Zero;
-        }
-
-        bool sprintDown = keys && PlayerInput.Held(PlayerInput.Sprint);
-        if (sprintDown && !_sprintHeld && PlayerInput.LastDevice == InputDevice.Gamepad) _sprintLatch = true;
-        _sprintHeld = sprintDown;
-        if (input.LengthSquared() < 0.09f) _sprintLatch = false;   // stick let go: back to a walk
-
-        bool running = sprintDown || _sprintLatch;
-        bool crouchHeld = keys ? PlayerInput.Held(PlayerInput.CrouchSlide) : acts.Crouch;
-        // a sword in hand: the pad's B is the dodge (#1371), so the pad's crouch and slide wait until it is put away
-        if (keys && Sword.Drawn && PlayerInput.LastDevice == InputDevice.Gamepad) crouchHeld = false;
-        // a prop (#1268): walks at its cap, never runs, jumps or slides (the Sprint key is its burst, PropWalk's answer)
-        float? propWalk = PropWalk?.Invoke(this);
-        if (propWalk != null) running = sprintDown = _sprintLatch = crouchHeld = false;
-
-        // Wall jumps and slide entries need the *edge*, not the state: the ground jump below
-        // polls, so holding Space bunny-hops, and a polled wall jump would rocket you up a
-        // cliff one physics frame at a time.
-        //
-        // Ctrl is edge-triggered for a related reason found by measuring it: a spent slide
-        // ends at ~2 m/s, the walk accelerates you back over the entry threshold in about a
-        // second, and a held key starts the next one — so holding Ctrl became a permanent
-        // 7 m/s crouch-run. A slide is one move; you re-press to take another.
-        bool spaceDown = (keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump) && propWalk == null;
-        // the pad's A is the phone's while it is out (#1825): no jump (the keyboard's Space still jumps)
-        if (keys && PhoneState is PhoneFoldedState or PhoneOpenState && PlayerInput.LastDevice == InputDevice.Gamepad) spaceDown = false;
-        bool jumpPressed = spaceDown && !_jumpHeld;
-        _jumpHeld = spaceDown;
-        // downed (#475): a crawl, nothing more
-        if (Downed) running = crouchHeld = spaceDown = jumpPressed = _sprintLatch = false;
-        // the concert pogo's beat (#1150): the press is the QTE's, the dance does the jumping
-        if (keys && JumpTaken) spaceDown = jumpPressed = false;
-
-        bool crouchPressed = crouchHeld && !_crouchHeld;
-        _crouchHeld = crouchHeld;
-
-        // A stick asks for part of the speed: tilt it halfway and you amble. The direction stays
-        // unit length for the climb and wall-jump maths that use it.
-        float moveAmount = Mathf.Min(input.Length(), 1f);
-        // relative to the view, which is the body in first person and the camera in third
-        var view = new Basis(Vector3.Up, _viewYaw);
-        var direction = (view * new Vector3(input.X, 0, input.Y)).Normalized();
-        if (WalkControls?.Invoke() is { } walk)
-        {
-            moveAmount = Mathf.Min(walk.Wish.Length(), 1f);
-            direction = moveAmount > 0.01f ? walk.Wish.Normalized() : Vector3.Zero;
-            running = walk.Run;
-        }
-        // drunk (#1271): the intent lags and drifts, whatever made it
-        if (Drunk is { } drunk)
-        {
-            var w = drunk.Walk(direction * moveAmount, dt);
-            moveAmount = Mathf.Min(w.Length(), 1f);
-            direction = moveAmount > 0.01f ? w.Normalized() : Vector3.Zero;
-        }
-        // holding hands or roped (#1266): the soft follow constraint, on the intent (a bot's too)
-        if (Tethered?.Invoke((direction * moveAmount, running)) is { } tied)
-        {
-            moveAmount = Mathf.Min(tied.Wish.Length(), 1f);
-            direction = moveAmount > 0.01f ? tied.Wish.Normalized() : Vector3.Zero;
-            running = tied.Run;
-        }
-        if (_slideCooldown > 0) _slideCooldown -= dt;
-        SprintIntent = running && moveAmount > 0.1f && onFloor;
-        // sprinting in a fight costs stamina (#1225); out of one it is free. Empty or winded: a run is a walk
-        if (running && moveAmount > 0.1f && onFloor && InCombat && !SpendStamina(StaminaKind.SprintCombat, dt)) running = false;
-
-        // Remember the last usable wall, and the last jump press, for a moment each. Contact
-        // and input almost never line up on the same physics frame otherwise.
-        _jumpBuffer = jumpPressed ? JumpBufferTime : Mathf.Max(0f, _jumpBuffer - dt);
-        _wallCoyote = Mathf.Max(0f, _wallCoyote - dt);
-        if (IsOnWall())
-        {
-            var contact = GetWallNormal();
-            var flatContact = new Vector3(contact.X, 0, contact.Z);
-            if (Mathf.Abs(contact.Y) <= WallMaxNormalY && flatContact.LengthSquared() > 0.0001f)
-            {
-                _coyoteNormal = flatContact.Normalized();
-                _wallCoyote = WallCoyoteTime;
-            }
-        }
-
-        // --- mantle -----------------------------------------------------------------------
-        // Pushing into a wall with a ledge in reach: in the air it pulls you up on its own (jump
-        // at a wall and you climb it, which is what a player means by jumping at it); on the
-        // ground it takes a jump press, or walking into every garden wall would vault it.
-        _groundCoyote = onFloor ? GroundCoyoteTime : Mathf.Max(0f, _groundCoyote - dt);
-        if (!_sliding && _wallCoyote > 0 && direction != Vector3.Zero
-            && direction.Dot(-_coyoteNormal) > 0.5f && (!onFloor || jumpPressed)
-            && TryBeginMantle(-_coyoteNormal, MathX.FlatLength(velocity)))
-        {
-            _jumpBuffer = 0;
-            return;
-        }
-
-        // --- free climbing (#1225, FootPlayer.Climb.cs) ----------------------------------------
-        // pushing into a climbable face grabs it (a low ledge still vaults, above); Space then climb-jumps
-        if (TryBeginClimb(dt, direction, onFloor, acts.Climb)) { _jumpBuffer = 0; return; }
-
-        // --- enter / leave the slide -------------------------------------------------
-        float flatSpeed = MathX.FlatLength(velocity);
-
-        if (!_sliding && crouchPressed && onFloor && _slideCooldown <= 0
-            && flatSpeed >= SlideEntrySpeed)
-        {
-            BeginSlide(ref velocity, flatSpeed);
-        }
-
-        if (_sliding)
-        {
-            _slideTime += dt;
-
-            // A slide is committed movement: you steer it, you do not drive it. Only the
-            // downhill pull and friction change your speed, which is the whole point —
-            // it is how a descent turns into distance.
-            if (onFloor)
-            {
-                var n = GetFloorNormal();
-                var downhill = new Vector3(n.X, 0, n.Z);   // horizontal part of the normal points downhill
-                velocity.X += downhill.X * Gravity * dt;
-                velocity.Z += downhill.Z * Gravity * dt;
-
-                // lateral steering only, so you can carve round a rock without pumping speed
-                var lateral = view.X * input.X;
-                velocity.X += lateral.X * SlideSteer * dt;
-                velocity.Z += lateral.Z * SlideSteer * dt;
-
-                var flat = new Vector3(velocity.X, 0, velocity.Z);
-                float sp = flat.Length();
-                if (sp > 0.001f)
-                {
-                    sp = Mathf.Max(0f, sp - SlideFriction * dt);
-                    flat = flat.Normalized() * sp;
-                    velocity.X = flat.X;
-                    velocity.Z = flat.Z;
-                }
-                flatSpeed = sp;
-            }
-
-            bool wantEnd = jumpPressed || !crouchHeld || !onFloor
-                || flatSpeed < SlideMinSpeed || _slideTime > SlideMaxTime;
-
-            // Ending needs headroom, so releasing Ctrl inside a culvert keeps you down
-            // rather than shoving the capsule up through the roof. That also means you
-            // cannot jump out of a slide you could not stand up in.
-            if (wantEnd && EndSlide() && jumpPressed)
-            {
-                velocity.Y = JumpVelocity;   // horizontal momentum is kept: only Y changes
-                Jumped?.Invoke();
-            }
-        }
-
-        // too steep to stand on: no jumping up it, and it carries you down (below)
-        var steepDown = Vector3.Zero;
-        bool steep = onFloor && !_sliding && TooSteep(out steepDown);
-
-        // --- gravity and the ordinary jump -------------------------------------------
-        if (!onFloor)
-        {
-            velocity.Y -= Gravity * dt;
-            _fallSpeed = Mathf.Max(_fallSpeed, -velocity.Y);
-
-            // Base jump: Jump again while falling, with height under you, and the wingsuit opens.
-            // Not against a wall (that is a wall jump) and not on the way up (that is a hop).
-            if (jumpPressed && _wallCoyote <= 0 && velocity.Y < -3f && _groundCoyote <= 0
-                && Terrain != null && Terrain.TryGetHeight(GlobalPosition, out float below)
-                && GlobalPosition.Y - below > DeployClearance)
-            {
-                ApplyRide(RideKind.Wingsuit, velocity);
-                Announced?.Invoke("WINGSUIT", true);
-                return;
-            }
-
-            // just off an edge and not already rising from a jump: still a ground jump
-            if (_groundCoyote > 0 && jumpPressed && velocity.Y <= 0.5f && !_sliding)
-            {
-                velocity.Y = JumpVelocity;
-                _groundCoyote = 0;
-                _jumpBuffer = 0;
-                Jumped?.Invoke();
-            }
-            else if (_jumpBuffer > 0 && TryWallJump(ref velocity, direction)) _jumpBuffer = 0;
-        }
-        else
-        {
-            _wallJumps = 0;
-            _lastWallNormal = Vector3.Zero;
-            if (!_sliding && spaceDown && !steep)
-            {
-                // a friend's leg-up (#1266, Räuberleiter): a free climb-jump of 2.6 m, winded or not
-                velocity.Y = jumpPressed && LegUp?.Invoke() == true ? Mathf.Sqrt(2f * Gravity * Adventure.Together.TogetherService.LegUpHeight) : JumpVelocity;
-                _groundCoyote = 0;
-                // a held Space re-jumps on every landing; each is a jump worth hearing
-                Jumped?.Invoke();
-                _jumpBuffer = 0;   // spent here, so it cannot also fire a wall jump on the way up
-            }
-        }
-
-        // --- ordinary walking / running ----------------------------------------------
-        if (!_sliding)
-        {
-            // an admin's /movespeed (#1485) is in RunSpeed and WalkSpeed already
-            float speed = Downed ? CrawlSpeed * SpeedFactor * moveAmount
-                : propWalk is float cap ? cap * SpeedFactor * moveAmount
-                : (running ? RunSpeed : WalkSpeed) * moveAmount * WadePace(running);   // wading (#380)
-
-            // climbing costs speed: scale by how much of the move is uphill
-            if (onFloor && direction != Vector3.Zero)
-            {
-                var floorNormal = GetFloorNormal();
-                float climb = -direction.Dot(new Vector3(floorNormal.X, 0, floorNormal.Z));
-                if (climb > 0)
-                    speed *= Mathf.Lerp(1f, MaxClimbSlowdown, Mathf.Clamp(climb * 1.6f, 0f, 1f));
-            }
-
-            var flat = new Vector3(velocity.X, 0, velocity.Z);
-            float sp = flat.Length();
-
-            if (steep)
-            {
-                // it carries you down; the input only steers across it, never up
-                var across = new Vector3(-steepDown.Z, 0, steepDown.X).Normalized();
-                float steer = direction.Dot(across) * moveAmount;
-                flat += (steepDown * Gravity + across * steer * SlideSteer) * dt;
-                if (flat.Length() > SteepSlideMax) flat = flat.Normalized() * SteepSlideMax;
-                velocity.X = flat.X;
-                velocity.Z = flat.Z;
-            }
-            else if (!onFloor && sp > RunSpeed * 1.05f)
-            {
-                // Airborne above running pace means a slide launch or a wall jump is in
-                // flight. Steering it must not brake it, or every launch dies in the first
-                // half second and the moves are pointless. Speed bleeds back to RunSpeed on
-                // its own, so this adds distance, never a new top speed.
-                if (direction != Vector3.Zero)
-                    flat = (flat.Normalized() + direction * AirSteer * dt).Normalized() * sp;
-                sp = Mathf.MoveToward(sp, RunSpeed, AirDrag * dt);
-                flat = flat.Normalized() * sp;
-                velocity.X = flat.X;
-                velocity.Z = flat.Z;
-            }
-            else
-            {
-                // ease into the target velocity rather than snapping, so starts and stops read
-                // a faster /movespeed (#1485) gets there as quickly as a normal start
-                float accel = (onFloor ? 12f : 2.5f) * Mathf.Max(1f, SpeedFactor);
-                velocity.X = Mathf.MoveToward(velocity.X, direction.X * speed, accel * dt);
-                velocity.Z = Mathf.MoveToward(velocity.Z, direction.Z * speed, accel * dt);
-            }
-        }
-
-        // roped (#1266): a fall is caught at the rope's length round a partner who stands
-        if (!onFloor && RopeHold?.Invoke(velocity, dt) is { Held: true } rope)
-        {
-            velocity = rope.Velocity;
-            _fallSpeed = 0f;
-        }
-        Velocity = velocity;
-        // an open doorway: let through the building's shell to the sill, then carried across it
-        var interiors = Interiors.InteriorManager.Instance;
-        var before = GlobalPosition;
-        interiors?.BeforeMove(this);
-        MoveAndSlide();
-        interiors?.AfterMove(this, before);
-
-        // wedged in the air between steep faces (a crevice in the 1 m ground, #883): held where it
-        // is, so no fall builds up, and none is owed as a landing on the way out
-        if (!IsOnFloor() && Velocity.Y < -1f && GetSlideCollisionCount() > 1 && GlobalPosition.Y > before.Y - 0.005f)
-        {
-            Velocity = Velocity with { Y = 0f };
-            _fallSpeed = 0f;
-        }
-
-        // a slide that ran into a wall has no speed left to give
-        if (_sliding && MathX.FlatLength(Velocity) < SlideMinSpeed * 0.5f)
-            EndSlide();
-
-        if (_thirdPerson) FaceTravel(dt, direction);
-        UpdateCameraFeel(dt, running, onFloor);
-    }
-
-    /// <summary>
-    /// Whether the floor under the feet is too steep to stand on (#883), and which way is down it:
-    /// the horizontal part of the facet's normal, the sine of its slope long. Both the facet and,
-    /// on the terrain, the ground's slope over ±<see cref="SteepReachM"/> must be past
-    /// <see cref="StandMaxDeg"/>: one steep facet in a hillside does not slide you, and neither does
-    /// a cliff beside flat ground (the average alone carried a body off a cliff's top edge). Anywhere
-    /// else (a roof, a rock, a prop: the feet well off the drawn ground) the facet alone.
-    /// </summary>
-    private bool TooSteep(out Vector3 downhill)
-    {
-        var n = GetFloorNormal();
-        downhill = new Vector3(n.X, 0, n.Z);
-        if (n.Y >= SteepNormalY) return false;
-        // a deck's slopes are its stairs and ladders, built to be climbed (the shuttle's is 59°, #1493): only the floor's limit
-        if (Aboard) return false;
-        var p = GlobalPosition;
-        float r = SteepReachM;
-        if (Terrain != null && Terrain.TryGetHeight(p, out float g) && Mathf.Abs(p.Y - g) < 0.6f
-            && Terrain.TryGetHeight(p + new Vector3(r, 0, 0), out float east)
-            && Terrain.TryGetHeight(p - new Vector3(r, 0, 0), out float west)
-            && Terrain.TryGetHeight(p + new Vector3(0, 0, r), out float south)
-            && Terrain.TryGetHeight(p - new Vector3(0, 0, r), out float north))
-            return new Vector3((west - east) / (2 * r), 1f, (north - south) / (2 * r)).Normalized().Y < SteepNormalY;
-        return true;
+        Walk.Step(dt, velocity, onFloor);
     }
 
     private float _footDrop;
@@ -4703,123 +4297,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         return Mathf.Min(BodyRadius * (1f / ny - 1f), MaxFootDrop);
     }
 
-    private static readonly float SteepNormalY = Mathf.Cos(Mathf.DegToRad(StandMaxDeg));
-
-    /// <summary>
-    /// Looks for a ledge in front: open air above it at reach height, a walkable top between
-    /// <see cref="MantleMin"/> and <see cref="MantleMax"/> above the feet, and room to stand on
-    /// it. Starts the pull-up when all three hold.
-    /// </summary>
-    private bool TryBeginMantle(Vector3 forward, float speed, float beyond = 0.45f)
-    {
-        var space = Space;
-        var exclude = new Godot.Collections.Array<Rid> { GetRid() };
-        var feet = GlobalPosition;
-        float reach = MantleMax + 0.25f;
-
-        // nothing in the way at the height the hands reach over, or it is a wall, not a ledge
-        var high = feet + Vector3.Up * reach;
-        var over = high + forward * (BodyRadius + beyond);
-        if (space.IntersectRay(PhysicsRayQueryParameters3D.Create(high, over, CollisionMask, exclude)).Count > 0)
-            return false;
-
-        // down onto the top
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
-            over, over - Vector3.Up * (reach - MantleMin + 0.05f), CollisionMask, exclude));
-        if (hit.Count == 0) return false;
-        var top = hit["position"].AsVector3();
-        if (hit["normal"].AsVector3().Y < 0.7f) return false;   // a slope, not something to stand on
-        float height = top.Y - feet.Y;
-        if (height < MantleMin || height > MantleMax) return false;
-
-        // standing room once up there
-        _standProbe ??= new CapsuleShape3D { Radius = BodyRadius - 0.03f, Height = StandHeight };
-        var room = new PhysicsShapeQueryParameters3D
-        {
-            Shape = _standProbe,
-            Transform = new Transform3D(Basis.Identity, top + Vector3.Up * (StandHeight * 0.5f + 0.06f)),
-            CollisionMask = CollisionMask,
-            Exclude = exclude,
-        };
-        if (space.IntersectShape(room, 1).Count > 0) return false;
-
-        // and a clear way there: the pull-up moves the body directly, so nothing else stops it.
-        // Under a low ceiling (a car in a garage, a wall up to a room's ceiling) the rays above
-        // start on its far side and take its top for a ledge: this sweep meets its underside.
-        var rise = new Vector3(feet.X, top.Y + 0.08f, feet.Z);
-        var to = top + forward * 0.3f + Vector3.Up * 0.05f;
-        if (!ClearSweep(space, feet + Vector3.Up * 0.3f, rise, exclude)
-            || !ClearSweep(space, rise, to, exclude))
-            return false;
-
-        _mantling = true;
-        _mantleT = 0;
-        _mantleForward = forward;
-        _mantleFrom = feet;
-        _mantleRise = rise;
-        _mantleTo = to;
-        _mantleExitSpeed = Mathf.Max(speed, 2.5f);
-        Velocity = Vector3.Zero;
-        Mantled?.Invoke();
-        return true;
-    }
-
-    /// <summary>
-    /// Whether a standing body (radius shaved 3 cm, clear of the face it is pressed against)
-    /// moves from feet at <paramref name="from"/> to feet at <paramref name="to"/> without
-    /// touching anything. The start is tested on its own: a cast ignores what it starts inside.
-    /// </summary>
-    private bool ClearSweep(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 to,
-        Godot.Collections.Array<Rid> exclude)
-    {
-        _standProbe ??= new CapsuleShape3D { Radius = BodyRadius - 0.03f, Height = StandHeight };
-        var sweep = new PhysicsShapeQueryParameters3D
-        {
-            Shape = _standProbe,
-            Transform = new Transform3D(Basis.Identity, from + Vector3.Up * (StandHeight * 0.5f + 0.03f)),
-            CollisionMask = CollisionMask,
-            Exclude = exclude,
-        };
-        if (space.IntersectShape(sweep, 1).Count > 0) return false;
-        sweep.Motion = to - from;
-        return space.CastMotion(sweep)[0] >= 1f;
-    }
-
-    /// <summary>
-    /// The pull-up itself: straight up the face, then over the lip. Moved directly rather than
-    /// through the solver: the capsule is pressed against the very wall it is climbing, which is
-    /// exactly the contact MoveAndSlide exists to stop it passing.
-    /// </summary>
-    private void StepMantle(float dt)
-    {
-        _mantleT += dt / MantleTime;
-        float t = Mathf.Min(_mantleT, 1f);
-        const float split = 0.6f;
-        GlobalPosition = t < split
-            ? _mantleFrom.Lerp(_mantleRise, Smooth(t / split))
-            : _mantleRise.Lerp(_mantleTo, Smooth((t - split) / (1 - split)));
-        Velocity = Vector3.Zero;
-
-        if (_thirdPerson) FaceTravel(dt, _mantleForward);
-        UpdateCameraFeel(dt, false, false);
-
-        if (_mantleT >= 1f)
-        {
-            _mantling = false;
-            // step off the top still moving, so a mantle mid-run keeps the run going
-            Velocity = _mantleForward * _mantleExitSpeed;
-        }
-
-        static float Smooth(float x) => x * x * (3 - 2 * x);
-    }
-
     /// <summary>
     /// Third person: the body turns to face where it is going. Toward the input while there is
     /// some, so a turn starts the moment the stick moves rather than once the velocity has
     /// caught up; toward the velocity otherwise (a slide, a wall-jump launch); and it holds its
     /// heading standing still rather than spinning back to the camera.
     /// </summary>
-    private void FaceTravel(float dt, Vector3 moveDirection)
+    internal void FaceTravel(float dt, Vector3 moveDirection)
     {
         // winding up a throw: square up to where the view points, whatever the feet do
         // swinging the sword, or locked on to a target (#1371): face where the blow goes
@@ -4835,7 +4319,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         var flat = new Vector3(Velocity.X, 0, Velocity.Z);
         Vector3 facing;
-        if (!_sliding && moveDirection.LengthSquared() > 0.01f) facing = moveDirection;
+        if (!Walk.Sliding && moveDirection.LengthSquared() > 0.01f) facing = moveDirection;
         else if (flat.LengthSquared() > 0.25f) facing = flat.Normalized();
         else return;
 
@@ -4983,8 +4467,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float tr = keys ? PlayerInput.Strength(PlayerInput.TriggerRight) : 0f;
         float tl = keys ? PlayerInput.Strength(PlayerInput.TriggerLeft) : 0f;
         bool jumpDown = keys && PlayerInput.Held(PlayerInput.Jump);
-        bool action = jumpDown && !_jumpHeld;
-        _jumpHeld = jumpDown;
+        bool action = jumpDown && !Walk.JumpHeld;
+        Walk.JumpHeld = jumpDown;
         bool downHeld = keys && PlayerInput.Held(PlayerInput.CrouchSlide);
 
         // a wingsuit or canopy also leans toward where the free look points (#207)
@@ -5411,8 +4895,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // every frame, and only from the ground - there is nothing to push against in the air.
         // Speed and heading are untouched: a hop carries the bike's momentum, it does not add any.
         bool spaceDown = !Npc && PlayerInput.Held(PlayerInput.Jump);
-        bool hop = (spaceDown && !_jumpHeld || _hopWanted) && onFloor && _ride.CanHop;
-        _jumpHeld = spaceDown;
+        bool hop = (spaceDown && !Walk.JumpHeld || _hopWanted) && onFloor && _ride.CanHop;
+        Walk.JumpHeld = spaceDown;
         _hopWanted = false;
         if (hop) { velocity.Y = RideJumpVelocity; Jumped?.Invoke(); }
         LastRideInput = input;
@@ -5797,93 +5281,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>A/D or the left stick as -1..1. Zero while a text field has the keyboard.</summary>
     private static float SteerInput() => PlayerInput.Steer;
 
-    /// <summary>
-    /// Drops into a slide, launching at <see cref="SlideSpeed"/> unless you arrived faster —
-    /// a slide must never cost you speed you already had, or chaining one off a wall jump
-    /// would be a downgrade.
-    /// </summary>
-    private void BeginSlide(ref Vector3 velocity, float flatSpeed)
-    {
-        _sliding = true;
-        _slideTime = 0;
-        SlideStarted?.Invoke();
-
-        var flat = new Vector3(velocity.X, 0, velocity.Z);
-        var dir = flatSpeed > 0.01f ? flat / flatSpeed : -GlobalTransform.Basis.Z;
-        float launch = Mathf.Max(flatSpeed, SlideSpeed);
-        velocity.X = dir.X * launch;
-        velocity.Z = dir.Z * launch;
-
-        SetBodyHeight(SlideHeight);
-    }
-
-    /// <summary>
-    /// Stands back up. Returns false — and stays sliding — when something is in the way,
-    /// which is what stops the capsule being forced through a tunnel roof or a bridge soffit.
-    /// </summary>
-    private bool EndSlide()
-    {
-        if (!HasHeadroom()) return false;
-
-        _sliding = false;
-        _slideCooldown = SlideCooldown;
-        SetBodyHeight(StandHeight);
-        return true;
-    }
-
-    private void SetBodyHeight(float height)
+    internal void SetBodyHeight(float height)
     {
         _capsule.Height = height;
         _body.Position = new Vector3(0, height * 0.5f, 0);
-    }
-
-    /// <summary>
-    /// Tests whether a standing capsule fits where the crouched one is. The radius is shaved
-    /// slightly so resting against a wall mid-slide does not read as "blocked".
-    /// </summary>
-    private bool HasHeadroom()
-    {
-        if (_capsule.Height >= StandHeight - 0.01f) return true;
-
-        _standProbe ??= new CapsuleShape3D { Radius = BodyRadius - 0.03f, Height = StandHeight };
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = _standProbe,
-            Transform = new Transform3D(Basis.Identity, GlobalPosition + Vector3.Up * (StandHeight * 0.5f)),
-            CollisionMask = CollisionMask,
-            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-        };
-        return Space.IntersectShape(query, 1).Count == 0;
-    }
-
-    /// <summary>
-    /// Kicks off a wall if one is being touched. Capped per airtime and refused on a wall too
-    /// similar to the last one, so you cannot climb a single flat face like a ladder — but two
-    /// opposing walls in a gully still chimney, which is the move worth having.
-    /// </summary>
-    private bool TryWallJump(ref Vector3 velocity, Vector3 lookDirection)
-    {
-        if (_wallJumps >= MaxWallJumps || _wallCoyote <= 0) return false;
-
-        var away = _coyoteNormal;
-        if (_lastWallNormal != Vector3.Zero && away.Dot(_lastWallNormal) > WallSimilarity) return false;
-
-        // aim it slightly with the look/move direction, but never back into the wall
-        var push = lookDirection != Vector3.Zero
-            ? (away * 0.75f + lookDirection * 0.25f).Normalized()
-            : away;
-        if (push.Dot(away) < 0.35f) push = away;
-
-        velocity.X = push.X * WallJumpPush;
-        velocity.Z = push.Z * WallJumpPush;
-        velocity.Y = WallJumpUp;
-
-        _wallJumps++;
-        WallJumped?.Invoke();
-        _lastWallNormal = away;
-        _wallCoyote = 0f;  // one jump per contact — the memory must not fire twice
-        _fallSpeed = 0f;   // the wall arrested the fall; no landing thump is owed
-        return true;
     }
 
     /// <summary>
@@ -5893,7 +5294,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Where a body with no camera left the floor (#837): its landing's damage is capped by the drop from here.</summary>
     private float _leftFloorY;
 
-    private void UpdateCameraFeel(float dt, bool running, bool onFloor)
+    internal void UpdateCameraFeel(float dt, bool running, bool onFloor)
     {
         if (_camera == null)
         {
@@ -5919,11 +5320,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // the eye drops faster than it rises: going down should feel like a commitment,
         // coming up like recovering your feet
-        float blendRate = _sliding ? 16f : 9f;
-        _slideBlend = Mathf.Lerp(_slideBlend, _sliding ? 1f : 0f, MathX.Damp(blendRate, dt));
+        float blendRate = Walk.Sliding ? 16f : 9f;
+        _slideBlend = Mathf.Lerp(_slideBlend, Walk.Sliding ? 1f : 0f, MathX.Damp(blendRate, dt));
 
         // step cadence scales with speed, so running steps land faster and harder
-        if (onFloor && !_sliding && groundSpeed > 0.15f)
+        if (onFloor && !Walk.Sliding && groundSpeed > 0.15f)
         {
             float cadence = Mathf.Lerp(1.5f, 2.6f, Mathf.Clamp(groundSpeed / RunSpeed, 0f, 1f));
             _bobPhase += groundSpeed * cadence * dt;

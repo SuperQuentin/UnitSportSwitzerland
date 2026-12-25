@@ -131,7 +131,7 @@ public partial class FootPlayer
     }
 
     /// <summary>Spends a rate (the body's own paths call it). False: not enough, the act does not happen.</summary>
-    private bool SpendStamina(StaminaKind kind, float dt, float scale = 1f, bool loose = false) =>
+    internal bool SpendStamina(StaminaKind kind, float dt, float scale = 1f, bool loose = false) =>
         _stamina.Spend(kind, dt, scale, loose);
 
     /// <summary>
@@ -163,7 +163,7 @@ public partial class FootPlayer
         if (_ride is Pigeon) return Pigeon.ModeOf(_flight) == PigeonFlight.Mode.Air ? StaminaRest.None : StaminaRest.Perched;
         if (_ride is Flyer) return StaminaRest.None;
         if (_ride != null) return StaminaRest.Riding;
-        if (_climbing || _swimming || _mantling) return StaminaRest.None;
+        if (_climbing || _swimming || Walk.Mantling) return StaminaRest.None;
         return onFloor ? StaminaRest.Floor : StaminaRest.None;
     }
 }

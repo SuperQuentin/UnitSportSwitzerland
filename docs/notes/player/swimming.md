@@ -19,7 +19,7 @@
     `exp(-(2.5 + 0.25 |v|) dt)`; a body bobbing above its floating depth and not plunging falls
     under gravity. **The water brakes a plunge from the moment the feet are in**: an early
     version only braked past 1.07 m and a 30 m drop into 1.6 m of water hit the bed at 21 m/s.
-  - **Climbing out**: pushing into a wall at the surface runs `TryBeginMantle` (no Jump needed, as
+  - **Climbing out**: pushing into a wall at the surface runs `PlayerWalk.TryMantleInto` (no Jump needed, as
     in the air). Feet are 1.42 m down, so a ledge up to ~0.7 m above the water climbs as it is,
     ~1 m with a lunge.
 - **Water landings**: no special case, the drag does it. Hitting the bed faster than 11 m/s hurts

@@ -10,7 +10,8 @@ namespace UnitSport.Player;
 /// (must not). Then the same under a ceiling built like an interior's (one face, solid from both
 /// sides): a car in a garage (no room on its roof: must stay down), a wall up to a room's ceiling,
 /// and a block under a high ceiling (room to stand: must climb). The feet must never get near the
-/// ceiling. Drives the real input actions, so it tests the whole path from the button to the
+/// ceiling. Then a slide out of a run (launched faster than the run, over by itself with the key still
+/// held) and a jump off a 6 m wall (thrown back from it, once per face). Drives the real input actions, so it tests the whole path from the button to the
 /// pull-up; exits non-zero if any verdict is wrong.
 /// </summary>
 public partial class MantleProbe : Node
@@ -57,6 +58,8 @@ public partial class MantleProbe : Node
             _player.GlobalPosition = new Vector3(at.X, _ground + 1f, at.Z);
             return;
         }
+        if (_case == Cases.Length) { Slide(at, (float)delta); return; }
+        if (_case > Cases.Length) { WallJump((float)delta); return; }
         if (_block == null)
         {
             // each case starts standing still on the ground
@@ -90,15 +93,80 @@ public partial class MantleProbe : Node
         _block = null;
         _ceiling?.QueueFree();
         _ceiling = null;
-        if (++_case >= Cases.Length)
-        {
-            GD.Print(_ok ? "[mantle] RESULT: ok" : "[mantle] RESULT: FAILED");
-            Finish(_ok ? 0 : 1);
-            return;
-        }
-        // back to the start for the next block
-        _player.GlobalPosition = new Vector3(at.X, _ground + 0.5f, at.Z);
+        _case++;
+        BackToStart(at);
+    }
+
+    /// <summary>Back to the start for the next case, at rest.</summary>
+    private void BackToStart(Vector3 at)
+    {
+        _player!.GlobalPosition = new Vector3(at.X, _ground + 0.5f, at.Z);
         _player.Velocity = Vector3.Zero;
+        _t = 0;
+    }
+
+    // --- the slide and the wall jump, after the blocks ---
+    private float _runSpeed, _slideTop, _slideFor, _kick;
+    private int _slides, _kicks;
+    private bool _wasSliding, _started;
+    private Vector3 _slideFrom, _slideTo;
+
+    /// <summary>Runs 1.5 s, then holds the slide key 4 s: one slide, faster than the run, that gives out by itself.</summary>
+    private void Slide(Vector3 at, float dt)
+    {
+        if (!_started) { if (!_player!.IsOnFloor()) return; _started = true; _t = 0; }
+        _t += dt;
+        Input.ActionPress(PlayerInput.MoveForward);
+        Input.ActionPress(PlayerInput.Sprint);
+        float speed = MathX.FlatLength(_player!.Velocity);
+        if (_t < 1.5) { _runSpeed = speed; return; }
+        Input.ActionPress(PlayerInput.CrouchSlide);
+        bool sliding = _player.IsSliding;
+        if (sliding && !_wasSliding) { _slides++; _slideFrom = _player.GlobalPosition; }
+        if (sliding) { _slideTop = Mathf.Max(_slideTop, speed); _slideFor += dt; _slideTo = _player.GlobalPosition; }
+        _wasSliding = sliding;
+        if (_t < 5.5) return;
+        foreach (var key in new[] { PlayerInput.MoveForward, PlayerInput.Sprint, PlayerInput.CrouchSlide }) Input.ActionRelease(key);
+        float far = MathX.FlatLength(_slideTo - _slideFrom);
+        bool right = _slides == 1 && !sliding && _slideTop > _runSpeed + 1f && _slideFor < 3.1f;
+        GD.Print(FormattableString.Invariant($"[mantle] slide out of a {_runSpeed:F2} m/s run: {_slides} slide, {_slideTop:F2} m/s at most, {_slideFor:F2} s, {far:F2} m{(right ? "  ok" : "  WRONG")}"));
+        _ok &= right;
+        _started = false;
+        _case++;
+        BackToStart(at);
+    }
+
+    /// <summary>Walks at a 6 m wall and presses jump four times: one kick off the face, thrown back from it, and no second.</summary>
+    private void WallJump(float dt)
+    {
+        if (!_started)
+        {
+            if (!_player!.IsOnFloor()) return;
+            _started = true;
+            _t = 0;
+            var p = _player.GlobalPosition;
+            _block = new StaticBody3D();
+            _block.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4, 6, 3) } });
+            AddChild(_block);
+            _block.GlobalPosition = new Vector3(p.X, p.Y + 3f, p.Z - 1.6f - 1.5f);
+        }
+        _t += dt;
+        Input.ActionPress(PlayerInput.MoveForward);
+        // off the ground at the wall, then a press every 0.2 s in the air
+        bool press = _t > 1.0 && _t < 1.8 && (_t - 1.0) % 0.2 < 0.1;
+        if (press) Input.ActionPress(PlayerInput.Jump);
+        else Input.ActionRelease(PlayerInput.Jump);
+        float back = _player!.Velocity.Z;
+        if (back > 3f && _kick <= 3f) _kicks++;
+        _kick = back;
+        _highest = Mathf.Max(_kicks > 0 ? _highest : 0f, back);
+        if (_t < 2.5) return;
+        Input.ActionRelease(PlayerInput.MoveForward);
+        bool right = _kicks == 1 && _highest > 4f;
+        GD.Print(FormattableString.Invariant($"[mantle] wall jump: {_kicks} off one face, thrown back at {_highest:F2} m/s{(right ? "  ok" : "  WRONG")}"));
+        _ok &= right;
+        GD.Print(_ok ? "[mantle] RESULT: ok" : "[mantle] RESULT: FAILED");
+        Finish(_ok ? 0 : 1);
     }
 
     private float _blockBase;
@@ -142,6 +210,8 @@ public partial class MantleProbe : Node
     {
         Input.ActionRelease(PlayerInput.MoveForward);
         Input.ActionRelease(PlayerInput.Jump);
+        Input.ActionRelease(PlayerInput.Sprint);
+        Input.ActionRelease(PlayerInput.CrouchSlide);
         SetPhysicsProcess(false);
         GetTree().Quit(code);
     }

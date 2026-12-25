@@ -104,7 +104,7 @@ public partial class FootPlayer
         if (!WaterField.TryLevelAt(at, out float level)) return false;
         if (_ride != null) ApplyRide(RideKind.OnFoot, velocity);
         if (Ragdolled) EndRagdoll();
-        _mantling = false;
+        Walk.DropMantle();
         GlobalPosition = at;
         Velocity = velocity;
         BeginSwim(level, velocity);
@@ -143,7 +143,7 @@ public partial class FootPlayer
 
     private void BeginSwim(float level, Vector3 velocity)
     {
-        if (_sliding) { _sliding = false; SetBodyHeight(StandHeight); }
+        Walk.DropSlide();
         _swimming = true;
         WadeDepth = 0f;
         SwimTime = 0f;
@@ -217,16 +217,12 @@ public partial class FootPlayer
         bool limp = KnockedOut || Npc;
         var input = limp ? Vector2.Zero : PlayerInput.Move;
         if (_stunTimer > 0) { _stunTimer -= dt; input = Vector2.Zero; }
-        bool sprintDown = !limp && PlayerInput.Held(PlayerInput.Sprint);
-        if (sprintDown && !_sprintHeld && PlayerInput.LastDevice == InputDevice.Gamepad) _sprintLatch = true;
-        _sprintHeld = sprintDown;
-        if (input.LengthSquared() < 0.09f) _sprintLatch = false;
-        bool sprint = sprintDown || _sprintLatch;
+        bool sprint = Walk.Sprints(!limp && PlayerInput.Held(PlayerInput.Sprint), input);
         bool dive = !limp && PlayerInput.Held(PlayerInput.CrouchSlide);
         bool jumpDown = !limp && PlayerInput.Held(PlayerInput.Jump);
-        bool jumpPressed = jumpDown && !_jumpHeld;
-        _jumpHeld = jumpDown;
-        _crouchHeld = dive;
+        bool jumpPressed = jumpDown && !Walk.JumpHeld;
+        Walk.JumpHeld = jumpDown;
+        Walk.CrouchHeld = dive;
 
         float amount = Mathf.Min(input.Length(), 1f);
         var yaw = new Basis(Vector3.Up, _viewYaw);
@@ -256,19 +252,8 @@ public partial class FootPlayer
         wish = ClearOfHull(wish);   // #378, FootPlayer.Boat.cs
 
         // --- climbing out: push into a ledge in reach and the mantle pulls you up --------
-        _wallCoyote = Mathf.Max(0f, _wallCoyote - dt);
-        if (IsOnWall())
-        {
-            var contact = GetWallNormal();
-            var flatContact = new Vector3(contact.X, 0, contact.Z);
-            if (Mathf.Abs(contact.Y) <= WallMaxNormalY && flatContact.LengthSquared() > 0.0001f)
-            {
-                _coyoteNormal = flatContact.Normalized();
-                _wallCoyote = WallCoyoteTime;
-            }
-        }
-        if (!deep && !limp && _wallCoyote > 0 && flat != Vector3.Zero && flat.Dot(-_coyoteNormal) > 0.5f
-            && TryBeginMantle(-_coyoteNormal, Mathf.Max(pace, 1.5f)))
+        Walk.FeelWall(dt);
+        if (!deep && !limp && Walk.TryMantleInto(flat, Mathf.Max(pace, 1.5f)))
         {
             EndSwim();
             return;

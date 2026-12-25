@@ -300,7 +300,7 @@ public partial class FootPlayer
     /// <summary>Sat in seat <paramref name="seat"/> of <paramref name="host"/>'s vehicle (boarded, or the vehicle changed hands).</summary>
     public void BoardAs(int host, int seat)
     {
-        if (_sliding) EndSlide();
+        if (Walk.Sliding) Walk.EndSlide();
         if (Aboard) LeaveDeck(keepVelocity: false);
         _deckWait = 0f;
         bool boarding = RidingWith == 0;

@@ -12,6 +12,6 @@
   standing body (radius shaved 3 cm) up the face and over the lip; each sweep's start is tested
   on its own, because a Jolt cast ignores a shape it starts inside (starting 0.3 m up, the head
   was already in the ceiling and the cast saw nothing).
-- Check: `<godot> --path . -- --mantlecheck` (1.4 m and 2.8 m must climb, 3.6 m not; under a
+- Check: `<godot> --path . -- --mantlecheck --world flat` (also the slide and the wall jump; 1.4 m and 2.8 m must climb, 3.6 m not; under a
   one-face ceiling like an interior's, a 1.4 m block under 2.6 m and a wall up to a 2.5 m ceiling
   must not, a 1.4 m block under 3.5 m must; jumping again on top must not pass the ceiling).

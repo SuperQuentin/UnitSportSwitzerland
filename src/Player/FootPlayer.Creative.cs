@@ -67,8 +67,8 @@ public partial class FootPlayer
                 CreativeFlying = !CreativeFlying;
                 _creativeLastPress = -1;
                 // the walk must not see this press as a fresh one (a wall jump, the wingsuit)
-                _jumpHeld = true;
-                if (CreativeFlying) { _jumpBuffer = 0; _fallSpeed = 0; }
+                Walk.JumpHeld = true;
+                if (CreativeFlying) { Walk.SpendJump(); _fallSpeed = 0; }
             }
             else _creativeLastPress = now;
         }

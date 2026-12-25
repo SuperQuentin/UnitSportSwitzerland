@@ -142,10 +142,10 @@ public partial class FootPlayer
     /// <see cref="ClimbGroundPush"/> s and only where the face rises past the mantle's reach). True when
     /// the climb began. An NPC or a bot asks with <paramref name="botClimb"/> instead of pushing.
     /// </summary>
-    private bool TryBeginClimb(float dt, Vector3 direction, bool onFloor, bool botClimb)
+    internal bool TryBeginClimb(float dt, Vector3 direction, bool onFloor, bool botClimb)
     {
         bool pushing = direction != Vector3.Zero;
-        if (!pushing || (Npc && !botClimb) || GameClock.Now < _climbAgainAt || !ClimbingAllowed || _sliding || Downed || KnockedOut || _stunTimer > 0f || Indoors)
+        if (!pushing || (Npc && !botClimb) || GameClock.Now < _climbAgainAt || !ClimbingAllowed || Walk.Sliding || Downed || KnockedOut || _stunTimer > 0f || Indoors)
         {
             _climbPush = 0f;
             return false;
@@ -174,7 +174,7 @@ public partial class FootPlayer
             _climbPush += dt;
             if (_climbPush < ClimbGroundPush) return false;
             // a garden wall still wants Jump to mantle: the face must rise past the mantle's reach
-            var high = GlobalPosition + Vector3.Up * (MantleMax + 0.2f);
+            var high = GlobalPosition + Vector3.Up * (PlayerWalk.MantleMax + 0.2f);
             if (!ProbeFace(high, direction, 3f, out _, out _, out _, out _)) { _climbPush = 0f; return false; }
         }
         if (_stamina.Winded) { ClimbRefused = "winded"; return false; }
@@ -184,7 +184,7 @@ public partial class FootPlayer
 
     private void BeginClimb(Vector3 normal, bool loose)
     {
-        if (_sliding) { _sliding = false; SetBodyHeight(StandHeight); }
+        Walk.DropSlide();
         _climbing = true;
         _climbNormal = normal;
         _climbLoose = loose;
@@ -193,7 +193,7 @@ public partial class FootPlayer
         _climbSlip = 0f;
         _climbJump = 0f;
         _fallSpeed = 0f;
-        _wallJumps = 0;
+        Walk.ForgetWallJumps();
         ClimbTime = 0f;
         ClimbRefused = null;
         DanceId = 0;
@@ -235,11 +235,11 @@ public partial class FootPlayer
         var stick = keys ? PlayerInput.Move : Vector2.Zero;
         bool jumpDown = keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump;
         if (keys && JumpTaken) jumpDown = false;
-        bool jumpPressed = jumpDown && !_jumpHeld;
-        _jumpHeld = jumpDown;
+        bool jumpPressed = jumpDown && !Walk.JumpHeld;
+        Walk.JumpHeld = jumpDown;
         bool crouchDown = keys ? PlayerInput.Held(PlayerInput.CrouchSlide) : acts.Crouch;
-        bool crouchPressed = crouchDown && !_crouchHeld;
-        _crouchHeld = crouchDown;
+        bool crouchPressed = crouchDown && !Walk.CrouchHeld;
+        Walk.CrouchHeld = crouchDown;
         if (_stunTimer > 0f) { _stunTimer -= dt; stick = Vector2.Zero; jumpPressed = false; }
 
         // the face's axes: up along it, right across it (seen from the climber)
@@ -276,9 +276,7 @@ public partial class FootPlayer
             _climbAgainAt = GameClock.Now + ClimbRegrab;
             var outward = new Vector3(n.X, 0, n.Z).Normalized();
             Velocity = outward * KickOut + Vector3.Up * KickUp;
-            _groundCoyote = 0f;
-            _wallCoyote = 0f;
-            _jumpBuffer = 0f;
+            Walk.ForgetJumps();
             Jumped?.Invoke();
             return true;
         }
@@ -380,7 +378,7 @@ public partial class FootPlayer
         _fallSpeed = 0f;
 
         // down onto ground you can stand on: walking again
-        if (sUp < 0f && IsOnFloor() && !TooSteep(out _))
+        if (sUp < 0f && IsOnFloor() && !Walk.TooSteep(out _))
         {
             EndClimb();
             return true;
@@ -396,7 +394,7 @@ public partial class FootPlayer
     private bool TopOut(Vector3 forward)
     {
         foreach (float beyond in TopOutReach)
-            if (TryBeginMantle(forward, 1.5f, beyond)) return true;
+            if (Walk.TryMantle(forward, 1.5f, beyond)) return true;
         return false;
     }
 

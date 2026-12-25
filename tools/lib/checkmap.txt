@@ -18,6 +18,13 @@ src/Net/                 quick  --interestcheck
 src/Player/FootPlayer.cs  quick  --vrposecheck
 src/Player/FootPlayer.cs  quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
 src/Player/SlopeWalkProbe quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
+# #2817: the walk on foot (the slide, the wall jump, the mantle), what the water and the climb share with it
+src/Player/PlayerWalk     quick  --mantlecheck --world flat
+src/Player/MantleProbe    quick  --mantlecheck --world flat
+src/Player/PlayerWalk     quick  --slopewalk --at 2563500,1112500 --systems terrain,generated
+src/Player/PlayerWalk     quick  --creativecheck --world flat
+src/Player/PlayerWalk     quick  --swimcheck --chunks fixture:lake
+src/Player/PlayerWalk     quick  --climbcheck --chunks fixture:crag --systems ui,physics,adventure
 # #833: first person keeps your figure for the shadow and the mirrors
 src/Player/FootPlayer.cs  quick  --ownbodycheck --world flat
 # #1002: creative mode, no damage, the double-jump flight

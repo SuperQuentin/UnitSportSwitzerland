@@ -56,7 +56,7 @@ public partial class FootPlayer
     public bool Placed => _placed;
 
     /// <summary>For checks: the states that take the walk over.</summary>
-    public string WalkState => $"wait {_deckWait:F2} mantle {_mantling} stun {_stunTimer:F2} slide {_sliding} placed {_placed} walk {(WalkControls != null)}";
+    public string WalkState => $"wait {_deckWait:F2} mantle {Walk.Mantling} stun {_stunTimer:F2} slide {Walk.Sliding} placed {_placed} walk {(WalkControls != null)}";
 
 
     /// <summary>Knocked down (a hard hit, a vehicle's hard brake): lying, no control, for a moment.</summary>
