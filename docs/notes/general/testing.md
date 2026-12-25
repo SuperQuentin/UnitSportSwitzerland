@@ -242,6 +242,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **A library is compiled once, whichever lane builds it (#2896, Dec 25 2026)**: the lanes set the analysers differently, and MSBuild compiles again
   when that changes, so each change between a test build and a game build compiled TerrainFormat, RoadGen, TerrainPreprocessor and MapCore again
   (57 and 31 s; now 7 and 8, nothing compiled). `tools/Directory.Build.props` gives them one setting: a new switch for one lane only belongs there too.
+- **A commit compiles nothing again (#2896)**: .NET writes the commit hash into every assembly, so any commit, even one of notes only, compiled
+  the game and its 7 libraries again (138 s; 104 of a day's 357 commits held no code). `Directory.Build.props` leaves it out; for a build's commit, ask git.
 - **A game build prepares while it waits (#2896)**: it reads the sources and compiles its out-of-date libraries in the small lane
   (`_guard_build_warm`, `BUILD_WARM=0` not), so its turn is mostly the game's own compile.
 - **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
