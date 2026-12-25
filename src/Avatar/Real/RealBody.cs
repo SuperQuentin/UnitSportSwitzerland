@@ -52,6 +52,8 @@ public readonly record struct RealSpec
     /// <summary>The face's genome (<see cref="Face.FaceGenome.Code"/>).</summary>
     public int GenomeLow { get; init; }
     public int GenomeHigh { get; init; }
+    /// <summary>How old the face is: 0 in its twenties, 0.5 around fifty, 1 past seventy.</summary>
+    public float Age { get; init; }
     /// <summary>The finest level built: 0 a figure's nearest, 1 the light style's, 2 only the farthest.</summary>
     public int Level { get; init; }
     public GripId GripL { get; init; }
@@ -106,7 +108,7 @@ public sealed partial class RealBody
         public int Col;
     }
 
-    private readonly Part _eyeL, _eyeR, _teeth, _browF, _browM, _lash;
+    private readonly Part _eyeL, _eyeR, _teeth, _lash;
     private readonly Dictionary<string, Part> _hair = new();
 
     private sealed class ShoeMesh
@@ -120,6 +122,69 @@ public sealed partial class RealBody
         public float Top, Rim;
         /// <summary>How far it is from the shin's axis at the leg grid's rows, for the trouser leg over it.</summary>
         public float[,] Round = null!;
+        /// <summary>Each vertex on the foot: metres across from its middle line, share along it from the heel to the toe (the shader's seams and laces).</summary>
+        public Vector2[] Foot = null!;
+        /// <summary>How far it stands out from the shin's axis, by height (<see cref="Step"/> each) and direction: what a hem comes to rest on.</summary>
+        public float[,] Out = null!;
+        public const float Step = 0.005f;
+        public const int Steps = 40;
+
+        /// <summary>How far out the shoe is at a point beside the right shin's foot (<paramref name="d"/> from the ankle's axis).</summary>
+        public float OutAt(float y, Vector2 d)
+        {
+            int r = Mathf.RoundToInt(y / Step);
+            if (r < 0 || r >= Steps) return 0f;
+            float a = Mathf.PosMod(d.Angle() / Mathf.Tau, 1f) * Grid.Round;
+            int i = (int)a % Grid.Round;
+            return Mathf.Lerp(Out[r, i], Out[r, (i + 1) % Grid.Round], a - Mathf.Floor(a));
+        }
+    }
+
+    private Vector3 _ankle;   // the right one
+
+    /// <summary>The shoes as the shader draws them (real_person.gdshaderinc's RP_SHOE), in its order.</summary>
+    private static readonly string[] ShoeKinds = { "sneaker", "leather", "maryjane", "combat", "platform" };
+
+    // the seams' coordinates and the shoe's outline round the ankle, both feet alike (the left one mirrored)
+    private static void Measure(ShoeMesh s, Vector3 ankle)
+    {
+        var right = Enumerable.Range(0, s.Pos.Length).Where(i => s.Pos[i].X > 0f && s.Pos[i].Y < 0.06f && !s.Sock[i]).Select(i => s.Pos[i]).ToArray();
+        float heel = right.Min(p => p.Z), toe = right.Max(p => p.Z);
+        float Mid(Func<Vector3, bool> of) { var q = right.Where(of); return (q.Min(p => p.X) + q.Max(p => p.X)) * 0.5f; }
+        float back = Mid(p => p.Z < heel + 0.05f), front = Mid(p => p.Z > toe - 0.06f);
+        s.Foot = s.Pos.Select(p =>
+        {
+            float t = (p.Z - heel) / (toe - heel);
+            return new Vector2(Mathf.Abs(p.X) - Mathf.Lerp(back, front, t), t);
+        }).ToArray();
+        s.Out = new float[ShoeMesh.Steps, Grid.Round];
+        var tri = s.Tri[0];
+        for (int i = 0; i < tri.Length; i += 3)
+        {
+            if (s.Sock[tri[i]] || s.Pos[tri[i]].X < 0f) continue;
+            // (its triangles are a centimetre wide: points on them are close enough)
+            for (int u = 0; u <= 6; u++)
+                for (int v = 0; u + v <= 6; v++)
+                {
+                    var p = (s.Pos[tri[i]] * u + s.Pos[tri[i + 1]] * v + s.Pos[tri[i + 2]] * (6 - u - v)) / 6f;
+                    int r = Mathf.RoundToInt(p.Y / ShoeMesh.Step);
+                    if (r < 0 || r >= ShoeMesh.Steps) continue;
+                    var d = new Vector2(p.X - ankle.X, p.Z - ankle.Z);
+                    int a = Mathf.RoundToInt(Mathf.PosMod(d.Angle() / Mathf.Tau, 1f) * Grid.Round) % Grid.Round;
+                    s.Out[r, a] = Mathf.Max(s.Out[r, a], d.Length());
+                }
+        }
+        // no gap between the samples, and no step a hem would follow
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var o = (float[,])s.Out.Clone();
+            for (int r = 0; r < ShoeMesh.Steps; r++)
+                for (int a = 0; a < Grid.Round; a++)
+                {
+                    float x = o[r, (a + 1) % Grid.Round], y = o[r, (a + Grid.Round - 1) % Grid.Round];
+                    s.Out[r, a] = Mathf.Max(o[r, a], (x + y) * 0.5f);
+                }
+        }
     }
 
     private readonly Dictionary<string, ShoeMesh> _shoes = new();
@@ -150,7 +215,7 @@ public sealed partial class RealBody
         for (int r = 0; r < MorphRows; r++) Morphs.Add(Vector3.Zero);
         _morphCol = Columns(pack.Points("body.morph"), _n);
         _eyeL = Card("eye_l", false); _eyeR = Card("eye_r", false); _teeth = Card("teeth", false);
-        _browF = Card("brow_f", true); _browM = Card("brow_m", true); _lash = Card("lash", true);
+        _lash = Card("lash", true);
         HairNames = pack.Names("hair.names");
     }
 
@@ -283,6 +348,8 @@ public sealed partial class RealBody
             };
             s.Sock = SockOf(pos, s.Tri[0]);
             s.Rim = Enumerable.Range(0, pos.Length).Where(i => !s.Sock[i]).Max(i => pos[i].Y);
+            _ankle = AxisAt(Region.Leg, 2f, 1f).Item1;
+            Measure(s, _ankle);
             s.Round = new float[LegRows, Grid.Round];
             Span<float> ring = stackalloc float[Grid.Round];
             for (int r = 0; r < LegRows; r++)
@@ -507,16 +574,50 @@ public sealed partial class RealBody
         var who = Who(s);
         Array.Fill(k.Hidden, -1f);
         if (s.Head)
+        {
             for (int i = 0; i < _n; i++)
                 if (_w[i * 7 + WFace] > 0f) k.P[i] += Moved(_ident, _n, i, who);
+            k.Nor = Reshaded(naked, k.P);
+        }
         if (s.Body) Dress(k);
-        Skin(k);
+        Skin(k, who);
         m.Form = FormOf(k);
         m.Form.Neck = naked.Neck;
         if (s.Body && s.Collar != NoCollar) Collar(k);
         if (s.Head && !s.Covered) HeadParts(k, sex, who);
         if (s.Head && s.Helmet != NoHelmet) Helmet(k);
         return m;
+    }
+
+    /// <summary>
+    /// The normals of a head of its own shape: the finest sculpture's, turned by as much as this shape turns the mesh's own. With the mean head's
+    /// every nose and cheek was lit alike (#309).
+    /// </summary>
+    private Vector3[] Reshaded(Naked naked, Vector3[] now)
+    {
+        var o = (Vector3[])naked.Nor.Clone();
+        var turn = new Vector3[_n * 2];
+        var t = _tri[0];
+        for (int i = 0; i < t.Length; i += 3)
+        {
+            int a = t[i], b = t[i + 1], c = t[i + 2];
+            if (_w[a * 7 + WFace] <= 0f && _w[b * 7 + WFace] <= 0f && _w[c * 7 + WFace] <= 0f) continue;
+            for (int k = 0; k < 2; k++)
+            {
+                var p = k == 0 ? naked.P : now;
+                // Godot's winding: the cross product points in
+                var n = (p[c] - p[a]).Cross(p[b] - p[a]);
+                turn[_weld[a] * 2 + k] += n; turn[_weld[b] * 2 + k] += n; turn[_weld[c] * 2 + k] += n;
+            }
+        }
+        for (int i = 0; i < _n; i++)
+        {
+            float f = _w[i * 7 + WFace];
+            Vector3 was = turn[_weld[i] * 2], to = turn[_weld[i] * 2 + 1];
+            if (f <= 0f || was.LengthSquared() < 1e-16f || to.LengthSquared() < 1e-16f) continue;
+            o[i] = (o[i].Normalized() + (to.Normalized() - was.Normalized()) * Mathf.Min(f, 1f)).Normalized();
+        }
+        return o;
     }
 
     // how much of each identity row this head has: from the skin's tone and the face's own number
@@ -534,23 +635,72 @@ public sealed partial class RealBody
         float dark = Mathf.SmoothStep(0.30f, 0.12f, lum);
         float some = Next();
         // (an even share is the mean head)
-        float african = dark * 0.95f, asian = (1f - dark) * (some > 0.45f ? 0.85f : 0.1f) * Mathf.SmoothStep(0.10f, 0.3f, lum);
+        float african = dark * 0.95f, asian = (1f - dark) * (some > AsianFrom ? 0.85f : 0.1f) * Mathf.SmoothStep(0.10f, 0.3f, lum);
         float european = Mathf.Max(0f, 1f - african - asian);
         (o[0], o[1], o[2]) = (african, asian, european);
         bool man = s.Build >= 2;
-        o[3] = Next() * 1.0f;                                   // the nose: broad, long, humped
-        o[4] = Next() * 1.0f;
-        o[5] = Next() * 0.85f + (man ? 0.15f : -0.1f);
-        o[6] = Next() * 0.55f + (man ? 0.2f : -0.1f);           // the chin
-        o[7] = Next() * 0.4f;
-        o[8] = Next() * 0.9f;                                   // cheeks
-        o[9] = Next() * 0.6f + (s.Build == 4 ? 0.55f : s.Build == 3 ? -0.25f : 0f);
-        o[10] = Next() * 0.9f;                                  // the mouth
-        o[11] = Next() * 0.75f + dark * 0.2f;
-        o[12] = Next() * 0.9f + (man ? -0.1f : 0.25f);
-        o[13] = Next() * 0.4f;
-        o[14] = Mathf.Max(0f, Next()) * 0.7f;
+        // (small amounts each: a face is told from another by many small things, and one large one is a caricature)
+        o[3] = Next() * 0.55f;                                  // the nose: broad, long, humped
+        o[4] = Next() * 0.5f - 0.1f;
+        o[5] = Next() * 0.5f + (man ? 0.1f : -0.15f);
+        o[6] = Next() * 0.35f + (man ? 0.15f : -0.15f);         // the chin
+        o[7] = Next() * 0.25f;
+        o[8] = Next() * 0.5f;                                   // cheeks
+        o[9] = Next() * 0.35f + (s.Build == 4 ? 0.4f : s.Build == 3 ? -0.2f : 0f);
+        o[10] = Next() * 0.5f;                                  // the mouth
+        o[11] = Next() * 0.45f + dark * 0.2f;
+        o[12] = Next() * 0.4f + (man ? 0.45f : 0.75f) - 0.2f * s.Age;   // (the mean head's eyes are a little small)
+        o[13] = Next() * 0.25f;
+        o[14] = Mathf.Max(0f, Next()) * 0.15f + 0.35f * s.Age;
+        if (o.Length < 35) return o;
+        // the outline: one of five, a little of a second (0 an even head)
+        int shape = (int)((Next() * 0.5f + 0.5f) * 4.999f);
+        if (shape < 3) o[16 + shape] = 0.24f + 0.16f * Next();
+        o[34] = -0.12f + (shape == 3 ? 0.15f : Next() * 0.08f);
+        o[15] = 0.45f * s.Age;                                  // years: what they do to the whole head, the lids and the corners of the mouth
+        o[19] = Next() * 0.2f;                                  // the jaw and the chin
+        o[20] = Next() * 0.3f + (man ? 0.15f : -0.2f);
+        o[21] = Next() * 0.35f;
+        o[22] = Next() * 0.45f;                                 // cheekbones
+        o[23] = Next() * 0.3f;                                  // the nose again: its wings, tip, bridge, how far it stands out
+        o[24] = Next() * 0.35f - 0.15f * s.Age;
+        o[25] = Next() * 0.35f;
+        o[26] = Next() * 0.25f - 0.1f;
+        o[27] = Next() * 0.35f;                                 // the eyes: their tilt, the fold over them, how far apart
+        o[28] = Next() * 0.25f - 0.15f + 0.5f * s.Age;
+        o[29] = Next() * 0.3f;
+        o[30] = Mathf.Max(0f, Next()) * 0.25f + 0.6f * s.Age;
+        o[31] = Mathf.Max(0f, Next()) * 0.2f + 0.7f * s.Age;
+        o[32] = Next() * 0.3f;
+        o[33] = -0.45f + Next() * 0.15f + 0.25f * s.Age;        // (the mean mouth's corners hang)
         return o;
+    }
+
+    /// <summary>The pack's face pictures (<see cref="SkinPicture"/>): the shader's <c>real_face_mean</c> has as many.</summary>
+    public const int FacePictures = 12;
+
+    private const float AsianFrom = 0.45f;
+
+    /// <summary>
+    /// The face's picture (build_people.py's FACES): a woman's or a man's, pale, dark or asian as the head's own shape is, young or in middle age.
+    /// </summary>
+    private int SkinPicture(in RealSpec s, float[] who)
+    {
+        int kind = who[0] > 0.45f ? 1 : who[1] > 0.5f ? 2 : 0;
+        return (s.Age > 0.35f ? 6 : 0) + kind * 2 + (s.Build < 2 ? 0 : 1);
+    }
+
+    /// <summary>
+    /// What the shader draws of a face that no vertex carries, in its second UV: the hair's colour (8 bits a channel, linear's square root), and the
+    /// genome's high half with its drawn-only bits given over: 2-3 and 12 the brow's shape, 13-15 the age in sevenths (rp_age), the rest as it was.
+    /// </summary>
+    private static Vector2 FaceCode(in RealSpec s, Color hair)
+    {
+        static int Q(float c) => Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(c, 0f)) * 255f), 0, 255);
+        int brow = (int)(((uint)s.GenomeLow * 2654435761u ^ (uint)(s.GenomeHigh & 0xFF0)) * 2246822519u >> 30) + (s.Build < 2 ? 0 : 4);
+        int age = Mathf.RoundToInt(Mathf.Clamp(s.Age, 0f, 1f) * 7f);
+        int high = s.GenomeHigh & ~0xF00C | (brow & 3) << 2 | (brow >> 2) << 12 | age << 13;
+        return new Vector2(Q(hair.R) << 16 | Q(hair.G) << 8 | Q(hair.B), high);
     }
 
     private static Vector3 Moved(Vector3[] rows, int n, int i, float[] who)
@@ -564,7 +714,7 @@ public sealed partial class RealBody
 
     private static readonly Color Gum = new(0.20f, 0.035f, 0.035f);
 
-    private void Skin(Work k)
+    private void Skin(Work k, float[] who)
     {
         var s = k.S;
         var m = k.M;
@@ -574,8 +724,8 @@ public sealed partial class RealBody
         skin.A = 1f;
         var hair = s.Hair.SrgbToLinear();
         var scalp = s.HairName is { } name && !s.Covered ? Rooted(name, s.Build < 2 ? 0 : 1) : null;
-        float lum = skin.Luminance;
-        int layer = (lum < 0.22f ? 2 : 0) + (s.Build < 2 ? 0 : 1);
+        int layer = SkinPicture(s, who);
+        var code = FaceCode(s, hair);
         for (int lod = s.Level; lod < 3; lod++)
         {
             var t = _tri[lod];
@@ -602,22 +752,29 @@ public sealed partial class RealBody
             if (_inner[v]) return map[v] = m.Add(k.P[v], k.Nor[v], Gum, RealKind.Mouth, default, _bones[v]);
             if (f > 0.02f && uv.X > -0.02f && uv.X < 1.02f && uv.Y > -0.02f && uv.Y < 1.02f)
             {
-                var col = skin;
-                if (scalp != null) col = skin.Lerp(new Color(hair.R * 0.5f, hair.G * 0.5f, hair.B * 0.5f), scalp[v] * 0.85f);
-                return map[v] = m.Add(k.P[v], k.Nor[v], col, RealKind.Face, MoveMark(_morphCol[v], k.Nor[v]), _bones[v],
-                    new Vector2(uv.X + layer * 2f, uv.Y), new Vector2(s.GenomeLow, s.GenomeHigh));
+                // how much hair grows there rides along: the shader ends it in strands
+                var (mark, n) = MoveMark(_morphCol[v], k.Nor[v], scalp == null ? 0f : Mathf.Clamp(scalp[v], 0f, 1f));
+                return map[v] = m.Add(k.P[v], n, skin, RealKind.Face, mark, _bones[v], new Vector2(uv.X + layer * 2f, uv.Y), code);
             }
             return map[v] = Labelled(m, m.Add(k.P[v], k.Nor[v], skin, RealKind.Skin, default, _bones[v]), v);
         }
     }
 
     /// <summary>A moving vertex's mark: its column, and its rest normal folded on an octahedron (author space).</summary>
-    private static Vector3 MoveMark(int col, Vector3 n)
+    /// <summary>
+    /// A moved vertex's mark: its column in the face's moves, its rest normal (an octahedron's two coordinates, 12 bits each in one number), the hair's
+    /// share there; and that normal as it is read back, which the mesh takes so that both sides build the same tangent.
+    /// </summary>
+    private static (Vector3 Mark, Vector3 Normal) MoveMark(int col, Vector3 n, float share = 0f)
     {
         n /= Mathf.Abs(n.X) + Mathf.Abs(n.Y) + Mathf.Abs(n.Z);
         var o = new Vector2(n.X, n.Y);
         if (n.Z < 0f) o = new Vector2((1f - Mathf.Abs(n.Y)) * (n.X < 0f ? -1f : 1f), (1f - Mathf.Abs(n.X)) * (n.Y < 0f ? -1f : 1f));
-        return new Vector3(col, o.X, o.Y);
+        float x = Mathf.Round((o.X * 0.5f + 0.5f) * 4095f), y = Mathf.Round((o.Y * 0.5f + 0.5f) * 4095f);
+        o = new Vector2(x, y) / 4095f * 2f - Vector2.One;
+        var back = new Vector3(o.X, o.Y, 1f - Mathf.Abs(o.X) - Mathf.Abs(o.Y));
+        if (back.Z < 0f) (back.X, back.Y) = ((1f - Mathf.Abs(o.Y)) * (o.X < 0f ? -1f : 1f), (1f - Mathf.Abs(o.X)) * (o.Y < 0f ? -1f : 1f));
+        return (new Vector3(col, x * 4096f + y, share), back.Normalized());
     }
 
     private readonly Dictionary<(string, int), float[]> _roots = new();
@@ -668,7 +825,7 @@ public sealed partial class RealBody
         iris.A = 1f;
         var hair = s.Hair.SrgbToLinear();
         hair.A = 1f;
-        var genome = new Vector2(s.GenomeLow, s.GenomeHigh);
+        var genome = FaceCode(s, hair);
         foreach (var eye in new[] { _eyeL, _eyeR })
         {
             var p = Placed(eye, sex, who);
@@ -682,12 +839,8 @@ public sealed partial class RealBody
         var teeth = Placed(_teeth, sex, who);
         Solid(_teeth, 0, 1, i => m.Add(teeth[i], _teeth.Nrm[sex][i].Normalized(), new Color(0.62f, 0.57f, 0.48f), RealKind.Mouth, new Vector3(1f, 0f, 0f), head));
 
-        // brows in the hair's colour, never pale as a dyed head's
-        var brown = new Color(0.045f, 0.026f, 0.016f);
-        var brow = hair.Luminance > 0.25f ? hair.Lerp(brown, 0.55f) : hair.Lerp(brown, 0.3f);
-        var part = sex == 0 ? _browF : _browM;
-        MovingCard(part, sex == 0 ? 0f : 1f, brow, 2);
-        MovingCard(_lash, 2f, new Color(0.012f, 0.009f, 0.008f), 0);
+        // (the brows are in the skin's own colour: rp_surface)
+        MovingCard(_lash, 0f, new Color(0.012f, 0.009f, 0.008f), 0);
 
         if (s.HairName is { } name) Hair(k, name, sex, who, hair);
 
@@ -710,7 +863,8 @@ public sealed partial class RealBody
             {
                 // a hair's breadth off the skin
                 var n = part.Nrm[sex][i].Normalized();
-                return m.Add(p[i] + n * 0.0009f + new Vector3(0f, 0f, 0.0011f), n, colour, RealKind.Brow, MoveMark(part.Col + i, n), head,
+                var (mark, normal) = MoveMark(part.Col + i, n);
+                return m.Add(p[i] + n * 0.0009f + new Vector3(0f, 0f, 0.0011f), normal, colour, RealKind.Brow, mark, head,
                     new Vector2(Mathf.Clamp(part.UV[i].X, 0f, 1f) + layer * 2f, part.UV[i].Y), genome);
             });
         }
@@ -793,7 +947,7 @@ public sealed partial class RealBody
                 bones = Bones4.Mix(bones, body, Mathf.SmoothStep(1.52f, 1.38f, q.Y) * 0.85f);
             }
             return map[v] = m.Add(q, h.Nrm[sex][v].Normalized(), colour, RealKind.Hair, new Vector3(layer, Mathf.Clamp(off / 0.05f, 0f, 1f), 0f), bones, h.UV[v],
-                new Vector2(s.GenomeLow, s.GenomeHigh));
+                FaceCode(s, colour));
         }
     }
 

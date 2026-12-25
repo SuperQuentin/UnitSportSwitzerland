@@ -85,7 +85,7 @@ public static partial class HumanMeshBuilder
             agree += Mathf.Sign(geometric.Dot(away));
         }
         h.Orient = agree >= 0f ? 1f : -1f;
-        h.Grid = new TriangleGrid(v, t3, 0.02f);
+        h.Grid = new TriangleGrid(v, t3, 0.02f) { Layered = skin.Look.Real != RealNone };
         h.Tris = t3;
 
         // the lips: the front-most point of the drawn head on the middle line at the height of the human mouth (a muzzle or a beard is in front of it)
@@ -125,7 +125,7 @@ public static partial class HumanMeshBuilder
         if (!grid.Nearest(p, 0.30f, out int tri, out var at)) return 0.30f;
         float d = p.DistanceTo(at);
         var n = grid.Normal(tri, orient);
-        bool outside = (p - at).Dot(n) >= 0f;
+        bool outside = (p - at).Dot(n) >= 0f || grid.Layered && !grid.Encloses(p);
         outward = outside && d > 1e-5f ? (p - at) / d : n;
         return outside ? d : -d;
     }

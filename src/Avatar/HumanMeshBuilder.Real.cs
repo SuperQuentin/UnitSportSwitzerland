@@ -107,10 +107,13 @@ public static partial class HumanMeshBuilder
                 GarmentShape.PlatformBoots => "platform",
                 _ => top?.Shape == GarmentShape.SpaceSuit ? "combat" : racing || b.Shoes.Luminance > 0.35f ? "sneaker" : "leather",
             },
-            Body = look.Body, Head = look.Head, Legs = look.Legs, GenomeLow = low, GenomeHigh = high, Level = Mathf.Max(look.Real - 1, 0),
+            Age = look.Age > 0f ? look.Age : GreyHair(b.Hair) ? 0.8f : 0.1f, Body = look.Body, Head = look.Head, Legs = look.Legs, GenomeLow = low, GenomeHigh = high, Level = Mathf.Max(look.Real - 1, 0),
             GripL = HandGrip.Closes(grip, true) ? grip : GripId.None, GripR = HandGrip.Closes(grip, false) ? grip : GripId.None, Point = look.Point,
         };
     }
+
+    /// <summary>One of the menu's two grey heads.</summary>
+    private static bool GreyHair(Color c) => c == Appearance.HairColours[7] || c == Appearance.HairColours[8];
 
     /// <summary>The menu's natural hair colours as hair has them: a fair head is far greyer and darker than the drawn styles' yellow. Dyed ones stay.</summary>
     private static Color NaturalHair(Color c)

@@ -33,6 +33,11 @@ public readonly record struct FigureLook(HumanPalette Palette, bool Legs = true,
     /// <see cref="HumanMeshBuilder.RealFar"/> for a crowd's, <see cref="HumanMeshBuilder.RealNone"/> for who has none (a child).</summary>
     public int Finest { get; init; } = HumanMeshBuilder.RealFull;
 
+    /// <summary>
+    /// How old a realistic face is (<see cref="Real.RealSpec.Age"/>); 0 leaves it to the hair: grey is past sixty, any other a young adult's (#309).
+    /// </summary>
+    public float Age { get; init; }
+
     /// <summary>The same look as the style in use builds it (<see cref="HumanMeshBuilder.FigureDetail"/>).</summary>
     public FigureLook InStyle() => this with { Smooth = HumanMeshBuilder.SmoothFigures, Real = HumanMeshBuilder.RealOf(this) };
 

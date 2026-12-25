@@ -518,6 +518,23 @@ public static partial class HumanMeshBuilder
             return best;
         }
 
+        /// <summary>A realistic person's surface: hems turned in, hair in sheets, an open collar. The nearest triangle's side then says little, so
+        /// <see cref="Encloses"/> has the last word on what is inside.</summary>
+        public bool Layered { get; init; }
+
+        /// <summary>Whether the surface goes round <paramref name="p"/>: the solid angle all its triangles take up from there, half a turn or more.</summary>
+        public bool Encloses(Vector3 p)
+        {
+            double sum = 0;
+            for (int i = 0; i < _t.Length; i += 3)
+            {
+                Vector3 a = _v[_t[i]] - p, b = _v[_t[i + 1]] - p, c = _v[_t[i + 2]] - p;
+                float la = a.Length(), lb = b.Length(), lc = c.Length();
+                sum += 2.0 * Math.Atan2(a.Dot(b.Cross(c)), la * lb * lc + a.Dot(b) * lc + b.Dot(c) * la + c.Dot(a) * lb);
+            }
+            return Math.Abs(sum) > 2.0 * Math.PI;
+        }
+
         /// <summary>The geometric normal of the triangle starting at index <paramref name="tri"/>, turned by <paramref name="orient"/> (-1 for a surface wound the other way).</summary>
         public Vector3 Normal(int tri, float orient) => (_v[_t[tri + 1]] - _v[_t[tri]]).Cross(_v[_t[tri + 2]] - _v[_t[tri]]).Normalized() * orient;
 

@@ -26,12 +26,19 @@ import mh
 from simplify import simplify
 
 # the triangles of the whole body without its feet, near to far
-BODY_LODS = (7600, 2100, 1150)
+BODY_LODS = (8200, 2700, 1150)
 MORPHS = ['blink_l', 'blink_r', 'jaw', 'smile', 'frown', 'wide', 'pucker', 'brow_up', 'brow_down']
 X = 'expression/units/caucasian/'
 # what tells one head from another: rows the game mixes from a face's own seed (offsets in metres, +1 the whole target)
 IDENT = ['african', 'asian', 'caucasian', 'nose_volume', 'nose_long', 'nose_hump', 'chin_width', 'chin_height', 'cheeks', 'fat',
-         'mouth_wide', 'lips', 'eyes_big', 'narrow', 'age']
+         'mouth_wide', 'lips', 'eyes_big', 'narrow', 'age',
+         # (from here on: what a face is remembered by, and what years do to it)
+         'old', 'round', 'square', 'oval', 'jaw_long', 'jaw_bones', 'chin_out', 'cheekbones', 'nose_wide', 'nose_tip_up', 'nose_curve', 'nose_out',
+         'eyes_tilt', 'eyes_fold', 'eyes_apart', 'eye_bags', 'laugh_lines', 'philtrum', 'lip_corners', 'head_long']
+# the brows' shapes, a woman's four and a man's four: painted into the skin, not cards
+BROWS = ['001', '008', '002', '007', '004', '005', '012', '010']
+# where they are on the face's picture (FACE_BOX's share, rows from the top): real_person.gdshaderinc's RP_BROWS
+BROW_BOX = (0.492, 0.405, 0.556, 0.617)
 # the sole's thickness each shoe is brought to: the sheet's shoes stand their sole under the ground, ours on it
 SOLES = {'platform': 0.048, 'combat': 0.024, 'leather': 0.012}
 # (file of the asset under the downloads, name in the game, triangles near to far)
@@ -51,10 +58,16 @@ SHOES = [('sys/clothes/shoes05/shoes05', 'sneaker'), ('sys/clothes/shoes04/shoes
          ('shoes01/clothes/toigo_mj_cloth_shoes/toigo_mj_cloth_shoes', 'maryjane'),
          ('shoes01/clothes/toigo_ankle_boots_male/toigo_ankle_boots_male', 'combat'),
          ('shoes01/clothes/toigo_ankle_boots_female/toigo_ankle_boots_female', 'platform')]
-SHOE_LODS = (1000, 320, 130)   # both feet
+SHOE_LODS = (1700, 620, 170)   # both feet
 FACE_BOX = (0.66, 0.14, 0.98, 0.84)   # u0, v0, u1, v1 of the head on the body's texture sheet
+# a woman's and a man's of each: pale, dark, asian, then the same three in middle age (RealBody.Skins)
 FACES = ['young_caucasian_female/young_lightskinned_female_diffuse', 'young_caucasian_male2/young_lightskinned_male_diffuse2',
-         'young_african_female/young_darkskinned_female_diffuse', 'young_african_male/young_darkskinned_male_diffuse']
+         'young_african_female/young_darkskinned_female_diffuse', 'young_african_male/young_darkskinned_male_diffuse',
+         'young_asian_female/young_lightskinned_female_diffuse3', 'young_asian_male/young_lightskinned_male_diffuse3',
+         'middleage_caucasian_female/middleage_lightskinned_female_diffuse', 'middleage_caucasian_male/middleage_lightskinned_male_diffuse',
+         'middleage_african_female/middleage_darkskinned_female_diffuse', 'middleage_african_male/middleage_darkskinned_male_diffuse',
+         'middleage_asian_female/middleage_lightskinned_female_diffuse2', 'middleage_asian_male/middleage_lightskinned_male_diffuse2']
+FACE_SIZE = (640, 1408)   # the sheets have 655 x 1434 there
 
 
 def knot(ps, tt, uv):
@@ -141,7 +154,7 @@ def webp(im, q=88):
 
 
 def part(src, only):
-    """One part of the pack: 'body', 'faces', 'hair.<name>' or 'shoe.<name>'."""
+    """One part of the pack: 'body', 'faces', 'brows', 'hair.<name>' or 'shoe.<name>'."""
     t0 = time.time()
     b = mh.Base(src)
     pk = Pack()
@@ -153,7 +166,7 @@ def part(src, only):
 
     # ---- the face's moves, as offsets in metres (author space, the head upright)
     two = lambda *n: sum(b.target(X + x) for x in n)
-    raw = [two('eye-left-closure'), two('eye-right-closure'), two('mouth-open'), two('mouth-corner-puller') + 0.5 * two('mouth-parling'),
+    raw = [two('eye-left-closure'), two('eye-right-closure'), two('mouth-open'), two('mouth-corner-puller'),
            two('mouth-depression'), two('mouth-retraction'), two('mouth-pursing') + 0.6 * two('mouth-protusion'),
            two('eyebrows-left-up', 'eyebrows-right-up'), two('eyebrows-left-down', 'eyebrows-right-down')]
     # (MakeHuman's left is our +X; the game's "L" side is -X: HumanMeshBuilder's ShoulderL)
@@ -173,6 +186,13 @@ def part(src, only):
            whole('chin/chin-width-incr'), whole('chin/chin-height-incr'), whole('cheek/{e}-cheek-volume-incr'), whole('head/head-fat-incr'),
            whole('mouth/mouth-scale-horiz-incr'), whole('mouth/mouth-lowerlip-volume-incr') + whole('mouth/mouth-upperlip-volume-incr'),
            whole('eyes/{e}-eye-scale-incr'), whole('head/head-scale-horiz-decr'), whole('head/head-age-incr')]
+    old = sum(b.target(f'macrodetails/{e}-{g}-old') - b.target(f'macrodetails/{e}-{g}-young') for e in ('african', 'asian', 'caucasian') for g in ('female', 'male')) / 6
+    who += [old - old[skull].mean(0), whole('head/head-round'), whole('head/head-square'), whole('head/head-oval'), whole('chin/chin-jaw-drop-incr'),
+            whole('chin/chin-bones-incr'), whole('chin/chin-prominent-incr'), whole('cheek/{e}-cheek-bones-incr'), whole('nose/nose-nostrils-width-incr') + whole('nose/nose-width3-incr'),
+            whole('nose/nose-point-up'), whole('nose/nose-curve-convex'), whole('nose/nose-scale-depth-incr'), whole('eyes/{e}-eye-corner2-up'), whole('eyes/{e}-eye-eyefold-down'),
+            whole('eyes/{e}-eye-trans-out'), whole('eyes/{e}-eye-bag-incr'), whole('mouth/mouth-laugh-lines-in'), whole('mouth/mouth-philtrum-volume-incr'), whole('mouth/mouth-angles-down'),
+            whole('head/head-scale-vert-incr')]
+    assert len(who) == len(IDENT)
     # (a whole-body target also moves the head up or down: only its shape is wanted)
     who = np.stack([(w - w[skull].mean(0) if i < 3 else w) * on_head[:, None] * k for i, w in enumerate(who)])
 
@@ -198,7 +218,12 @@ def part(src, only):
         # what matters most to the eye keeps its triangles: the face's front, then the hands
         yy, zz = y[V], np.mean([p[:, 2] for p in P], 0)
         front = face * np.clip(zz / 0.06, 0, 1)
-        imp = 1 + 90 * front + 14 * face + 10 * W['hand'] + 3 * W['neck']
+        imp = 1 + 240 * front + 24 * face + 10 * W['hand'] + 3 * W['neck']
+        # the lips and the lids most of all: thinned apart, two that touch leave a slit between them
+        fx, fy = (UV[:, 0] - FACE_BOX[0]) / (FACE_BOX[2] - FACE_BOX[0]), 1 - (UV[:, 1] - FACE_BOX[1]) / (FACE_BOX[3] - FACE_BOX[1])
+        spot = lambda at, size: np.exp(-((fx - at[0]) / size[0]) ** 2 - ((fy - at[1]) / size[1]) ** 2)
+        fine = spot((0.787, 0.512), (0.032, 0.105)) + 0.8 * spot((0.715, 0.512), (0.018, 0.045)) + spot((0.545, 0.445), (0.026, 0.050)) + spot((0.545, 0.579), (0.026, 0.050))
+        imp = imp + 1500 * np.clip(fine * 1.6 - 0.3, 0, 1) * (front > 0.2)
         inner = (UV[:, 0] < 0.6) & (face > 0.9)   # the mouth's inside, the eye sockets' backs
         imp[inner] = 0.3
         mean = np.mean(P, 0)
@@ -320,12 +345,9 @@ def part(src, only):
         return f, [len(t) for t in ls], len(us)
 
     if only == 'body':
-        say('brows', card('sys/eyebrows/eyebrow001/eyebrow001', 'brow_f', None)[1:])
-        say('brows', card('sys/eyebrows/eyebrow010/eyebrow010', 'brow_m', None)[1:])
         say('lashes', card('sys/eyelashes/eyelashes01/eyelashes01', 'lash', None)[1:])
         alpha = lambda p, size: Image.open(folder + p).convert('RGBA').resize(size, Image.LANCZOS)
-        for nm, p in (('brow_f', 'eyebrows/eyebrow001/eyebrow001.png'), ('brow_m', 'eyebrows/eyebrow010/eyebrow010.png'), ('lash', 'eyelashes/eyelashes01/eyelashes01.png')):
-            pk.add(f'tex.{nm}', webp(alpha(p, (512, 512)), 90))
+        pk.add('tex.lash', webp(alpha('eyelashes/eyelashes01/eyelashes01.png', (512, 512)), 90))
 
     if only.startswith('hair.'):
         path, name = next(x for x in HAIR if x[1] == only[5:])
@@ -373,19 +395,51 @@ def part(src, only):
         pk.add(f'shoe.{name}.lum', np.clip(px / max(np.median(px), 1), 0, 2), '<f4')
         say('shoe', name, [len(t) for t in ls], len(us), q.min(0).round(3), q.max(0).round(3))
 
+    if only == 'brows':
+        # ---- each brow's card laid flat on the face's picture: soft at every distance, and it moves with the skin it grows from
+        at = np.full((b.n, 2), np.nan)
+        c = np.array([q for f in b.groups['body'] for q in f])
+        at[c[:, 0]] = b.vt[c[:, 1]]
+        box = np.array(FACE_BOX)
+        at = (at - box[:2]) / (box[2:] - box[:2])
+        at[:, 1] = 1 - at[:, 1]
+        W, H = 256, 1024
+        for i, n in enumerate(BROWS):
+            f = mh.Fitted(f'{folder}eyebrows/eyebrow{n}', f'eyebrow{n}')
+            pic = np.asarray(Image.open(f.picture).convert('RGBA')).astype(float)[..., 3] / 255
+            uv = (at[f.idx] * f.w[:, :, None]).sum(1)
+            uv = (uv - BROW_BOX[:2]) / (np.array(BROW_BOX[2:]) - BROW_BOX[:2]) * (W * 2, H * 2)
+            big = np.zeros((H * 2, W * 2))
+            for t in mh.triangles(f.faces):
+                q, e = uv[t[:, 0]], f.vt[t[:, 1]] * (1, -1) + (0, 1)
+                lo, hi = np.maximum(np.floor(q.min(0)).astype(int), 0), np.minimum(np.ceil(q.max(0)).astype(int) + 1, (W * 2, H * 2))
+                if (hi <= lo).any():
+                    continue
+                gx, gy = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+                m = np.linalg.inv(np.array([[*x, 1] for x in q]).T)
+                k = np.einsum('ij,jyx->iyx', m, np.stack([gx, gy, np.ones_like(gx)]))
+                inside = (k > -1e-6).all(0)
+                x, y = [np.clip((np.tensordot(e[:, a], k, 1) * pic.shape[1 - a]).astype(int), 0, pic.shape[1 - a] - 1) for a in (0, 1)]
+                part_ = big[lo[1]:hi[1], lo[0]:hi[0]]
+                np.maximum(part_, np.where(inside, pic[y, x], 0), out=part_)
+            small = big.reshape(H, 2, W, 2).mean((1, 3))
+            ys, xs = np.nonzero(small > 0.1)
+            say('brow', n, 'in its box', (xs.min() / W).round(2), (ys.min() / H).round(2), (xs.max() / W).round(2), (ys.max() / H).round(2))
+            pk.add(f'tex.brow{i}', webp(Image.fromarray((small * 255).astype(np.uint8)).convert('RGB'), 85))
+
     if only == 'faces':
         # ---- the faces' pictures: the head's part of the sheet only
         for i, n in enumerate(FACES):
             im = Image.open(f'{folder}skins/{n}.png').convert('RGB')
             S = im.size[0]
             u0, v0, u1, v1 = FACE_BOX
-            pk.add(f'tex.face{i}', webp(im.crop((int(u0 * S), int((1 - v1) * S), int(u1 * S), int((1 - v0) * S))).resize((512, 1024), Image.LANCZOS), 90))
+            pk.add(f'tex.face{i}', webp(im.crop((int(u0 * S), int((1 - v1) * S), int(u1 * S), int((1 - v0) * S))).resize(FACE_SIZE, Image.LANCZOS), 88))
     return pk
 
 
 def main(src, out, only=()):
     os.makedirs(src + '/cache', exist_ok=True)
-    names = ['body', 'faces'] + ['hair.' + n for _, n in HAIR] + ['shoe.' + n for _, n in SHOES]
+    names = ['body', 'faces', 'brows'] + ['hair.' + n for _, n in HAIR] + ['shoe.' + n for _, n in SHOES]
     kept = lambda n: f'{src}/cache/part_{n}.bin'
     todo = [n for n in names if (n in only or 'all' in only) or not os.path.exists(kept(n))]
     with concurrent.futures.ProcessPoolExecutor(4) as pool:

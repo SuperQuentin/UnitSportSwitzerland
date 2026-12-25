@@ -168,7 +168,7 @@ pack's own page and, where the file itself names a licence, in the file. Nobody'
 | Source | Used for |
 |---|---|
 | MakeHuman base mesh and targets, CC0 since September 2020 | the body, its builds, the faces' shapes and moves |
-| [System assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html): skins young caucasian female and male 2, young african female and male; eyebrows 001 and 010; eyelashes 01; short01-04, bob01-02, long01, ponytail01, braid01, afro01; shoes04 and 05 | faces, brows, lashes, hair (the bun is ponytail01 with a knot of our own), leather shoes and sneakers |
+| [System assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html): twelve skins (young and middle-aged, african, asian and caucasian, female and male); eyebrows 001, 002, 004, 005, 007, 008, 010 and 012; eyelashes 01; short01-04, bob01-02, long01, ponytail01, braid01, afro01; shoes04 and 05 | faces, brows, lashes, hair (the bun is ponytail01 with a knot of our own), leather shoes and sneakers |
 | [hair01](https://static.makehumancommunity.org/assets/assetpacks/hair01.html): blunt bob with bangs (MargaretToigo); straight bangs, short messy hair, shaggy hair (Cortu) | hair |
 | [shoes01](https://static.makehumancommunity.org/assets/assetpacks/shoes01.html): MJ cloth shoes, ankle boots male and female (MargaretToigo) | shoes and boots |
 

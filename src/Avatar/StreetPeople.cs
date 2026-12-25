@@ -125,7 +125,8 @@ public static class StreetPeople
         // one in five a grey head (the older walkers, slower), the rest their own
         bool older = Next(5) == 0;
         if (older) a = a with { HairColour = Next(2) == 0 ? 7 : 8, Hair = a.Build >= BodyBuild.Broad ? HairStyle.Short : HairStyle.Bob };
-        if (HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone) a = Everyday(a, index, older);
+        bool real = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone;
+        if (real) a = Everyday(a, index, older);
         bool masc = a.Build >= BodyBuild.Broad;
         var items = new List<ItemId>(5);
         // a top: a T-shirt, a polo, a long sleeve, a hoodie or a jacket in the crowd's colours (none: the plain jersey)
@@ -174,7 +175,7 @@ public static class StreetPeople
             < 29 => StreetBag.Messenger, < 36 => StreetBag.ShoulderTote, < 43 => StreetBag.Handbag, < 47 => StreetBag.PaperBag,
             < 51 => StreetBag.ClothBag, < 54 => StreetBag.BeltBag, _ => StreetBag.None,
         };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealLight }.InStyle(), scale, pace, false)
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealFull, Age = real ? AgeOf(index, older) : 0f }.InStyle(), scale, pace, false)
             { Bearing = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone ? BearingOf(index, older) : default };
         AdultCache[index] = p;
         return p;
@@ -196,7 +197,16 @@ public static class StreetPeople
         var cut = cuts[Next(cuts.Length)];
         // a man in ten is bald, twice as many of the older
         if (masc && Next(older ? 5 : 12) == 0) cut = HairStyle.None;
-        return a with { Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cut };
+        // a plain face, one in five freckled if pale, two men in five with a few days' beard
+        int face = masc && Next(5) < 2 ? 7 : skin < 3 && Next(5) == 0 ? 4 : 1;
+        return a with { Face = face, Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cut };
+    }
+
+    /// <summary>A stranger's age as their face has it: twenty to fifty-five, the grey ones sixty to eighty.</summary>
+    private static float AgeOf(int index, bool older)
+    {
+        float t = Hash(index, 0xA6E1u) % 1000u / 999f;
+        return older ? 0.7f + 0.3f * t : 0.02f + 0.55f * t;
     }
 
     private static Bearing BearingOf(int index, bool older)

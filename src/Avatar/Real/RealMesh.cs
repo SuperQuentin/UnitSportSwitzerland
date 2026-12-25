@@ -7,18 +7,18 @@ public enum RealKind
 {
     /// <summary>x: metres to the garment's edge; y: how loose it hangs (folds); z: 0 trunk, 1 arm, 2 leg.</summary>
     Cloth = 10,
-    /// <summary>The head's skin: x the vertex's column in the face's moves, y, z its rest normal; UV on the face's picture, UV2 the face.</summary>
+    /// <summary>The head's skin: x the vertex's column in the face's moves, y its rest normal (<c>RealBody.MoveMark</c>), z how much hair grows there; UV on the face's picture, UV2 the face (<c>RealBody.FaceCode</c>).</summary>
     Face = 11,
     Skin = 12,
     /// <summary>xyz: from the eye's middle over its radius. The colour is the iris.</summary>
     Eye = 13,
     /// <summary>Teeth and the inside of the mouth.</summary>
     Mouth = 14,
-    /// <summary>A brow or the lashes (a card): as <see cref="Face"/>; UV2.y 0 woman's brow, 1 man's, 2 lashes.</summary>
+    /// <summary>The lashes (a card): as <see cref="Face"/>. The brows are drawn on the skin.</summary>
     Brow = 15,
     /// <summary>A hair card: x its picture's layer, y how near the roots.</summary>
     Hair = 16,
-    /// <summary>x the light and dark of the shoe's picture there; y 1 on the sole.</summary>
+    /// <summary>x the light and dark of the shoe's picture there; z 1 on a shoe (UV its place on the foot, UV2 which shoe and its sole's colour), 0 on a boot's shaft.</summary>
     Shoe = 17,
     /// <summary>A helmet: y 0 lacquer, 1 its visor, 2 rubber and foam.</summary>
     Shell = 18,

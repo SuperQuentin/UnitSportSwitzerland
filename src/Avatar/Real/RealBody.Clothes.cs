@@ -187,6 +187,8 @@ public sealed partial class RealBody
         public float Loose;
         /// <summary>How far the hem goes on past the cut (trousers over the shoes), and how thick the edge looks.</summary>
         public float Longer, Thick = 0.004f;
+        /// <summary>The shoes such a hem comes to rest on.</summary>
+        public ShoeMesh? Over;
     }
 
     private void Dress(Work k)
@@ -195,7 +197,8 @@ public sealed partial class RealBody
         int n = _n;
         bool trousers = s.LegTo > 1.7f, tall = s.BootFrom < 1.85f;
         var shoe = ShoeOf(s.Shoe);
-        float legEnd = tall ? Mathf.Min(s.LegTo, s.BootFrom + 0.04f) : s.LegTo;
+        // (trousers are cut above where the body ends, it has no feet: past that edge there is nothing to hang a hem on)
+        float legEnd = tall ? Mathf.Min(s.LegTo, s.BootFrom + 0.04f) : Mathf.Min(s.LegTo, TrouserCut);
 
         // ---- on the skin: stockings, gloves, a boot's shaft
         if (s.Legwear is { } legwear && s.Legs)
@@ -244,7 +247,7 @@ public sealed partial class RealBody
         float[,]? under = null;
         float band = SpineHeight(Mathf.Min(s.Waistband, 4f));
         {
-            var c = new Cut { F = new float[n], Q = new Vector3[n], Colour = Linear(s.Bottom), Loose = s.BottomLoose, Longer = trousers && !tall ? 0.035f : 0f };
+            var c = new Cut { F = new float[n], Q = new Vector3[n], Colour = Linear(s.Bottom), Loose = s.BottomLoose, Longer = trousers && !tall ? 0.035f + 0.425f * Mathf.Max(s.LegTo - TrouserCut, 0f) : 0f, Over = s.Legs ? shoe : null };
             float loose = Mathf.Max(s.BottomLoose, 0.05f);
             Drape(k.Trunk, 0.004f + 0.004f * loose, 0.30f, band, 0.7f);
             Drape(k.Leg, 0.003f + 0.006f * loose, 0.095f / Mathf.Max(loose, 0.3f), 0.05f, 0.8f, s.Legs && !tall ? shoe.Round : null);
@@ -261,6 +264,7 @@ public sealed partial class RealBody
                 if (!s.Legs && leg > 0.7f) f = -1f;
                 c.F[i] = f;
                 c.Q[i] = Hung(k, i, 0.003f + 0.003f * loose, c.F[i]);
+                if (c.Longer > 0f && c.Over != null && c.Q[i].Y < 0.2f) c.Q[i] = Clear(c.Over, c.Q[i]);
             }
             Emit(k, c);
             under = (float[,])k.Trunk.D.Clone();
@@ -449,7 +453,17 @@ public sealed partial class RealBody
             into.Add(b0); into.Add(a0); into.Add(a2); into.Add(b0); into.Add(a2); into.Add(b2);
         }
 
-        int Longer(int at) => Other(at, 1, (p, q) => p - q.In * c.Longer);
+        // (trousers: straight down, not along the edge each point was cut on, or they would spread into a fringe; in front only as far as the instep)
+        int Longer(int at) => Other(at, 1, (p, q) => Falls(p, c.Longer));
+
+        Vector3 Falls(Vector3 p, float by)
+        {
+            if (c.Over == null) return p + Vector3.Down * by;
+            float side = p.X < 0f ? -1f : 1f;
+            var d = new Vector2(p.X * side - _ankle.X, p.Z - _ankle.Z);
+            float front = Mathf.SmoothStep(0.2f, 0.95f, d.Y / Mathf.Max(d.Length(), 1e-4f));
+            return Clear(c.Over, p + Vector3.Down * (by * (1f - 0.7f * front)));
+        }
         int Again(int at) => Other(at, 2, (p, q) => p);
         int Turned(int at) => Other(at, 3, (p, q) => p.Lerp(q.Skin, Mathf.Min(1f, Mathf.Max(c.Thick / Mathf.Max(p.DistanceTo(q.Skin), 1e-4f), 0.9f))) + q.In * 0.006f);
 
@@ -461,9 +475,22 @@ public sealed partial class RealBody
             var to = place(p, q);
             var mark = m.Mark[at];
             o = m.Add(to, -q.In, m.Col[at], c.Kind, new Vector3(mark.X, mark.Y, mark.Z), m.Bones[at]);
-            turn[o] = what == 1 ? (q.Skin - q.In * c.Longer, q.In, 0f) : q;
+            turn[o] = what == 1 ? (q.Skin + (to - p), Vector3.Up, 0f) : q;
             return cuts[(at, -what)] = o;
         }
+    }
+
+    private const float ShoeClear = 0.006f, TrouserCut = 1.90f;
+
+    /// <summary>A trouser leg's point brought out over the shoe, or the instep would show through its front.</summary>
+    private Vector3 Clear(ShoeMesh shoe, Vector3 p)
+    {
+        float side = p.X < 0f ? -1f : 1f;
+        var d = new Vector2(p.X * side - _ankle.X, p.Z - _ankle.Z);
+        float own = d.Length(), to = Mathf.Min(shoe.OutAt(p.Y, d) + ShoeClear, own + 0.045f);
+        if (to <= own || own < 1e-4f) return p;
+        d *= to / own;
+        return new Vector3((_ankle.X + d.X) * side, p.Y, _ankle.Z + d.Y);
     }
 
     private void Shod(Work k, ShoeMesh shoe)
@@ -472,10 +499,13 @@ public sealed partial class RealBody
         var m = k.M;
         var upper = Linear(s.Shoes);
         var sole = Linear(s.Sole);
-        float line = s.Shoe switch { "platform" => 0.050f, "combat" => 0.028f, "leather" => 0.014f, _ => 0.022f };
         // tights go down into the shoe; a sock is the legwear's colour, or a plain one
         bool socks = s.Legwear == null || s.LegwearFrom > 1.5f;
         var sock = Linear(s.Legwear ?? (s.Shoe == "sneaker" ? new Color(0.86f, 0.86f, 0.84f) : new Color(0.15f, 0.15f, 0.17f)));
+        int kind = Mathf.Max(Array.IndexOf(ShoeKinds, s.Shoe), 0);
+        static int Q(float x) => Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Max(x, 0f)) * 255f), 0, 255);
+        // the sole's edge is a line of the shader's, not of the triangles': its colour rides along
+        var second = new Vector2(kind, Q(sole.R) << 16 | Q(sole.G) << 8 | Q(sole.B));
         var map = new int[shoe.Pos.Length];
         Array.Fill(map, -1);
         for (int lod = s.Level; lod < 3; lod++)
@@ -491,10 +521,9 @@ public sealed partial class RealBody
                     if (map[v] < 0)
                     {
                         var p = shoe.Pos[v];
-                        bool low = p.Y < line;
                         map[v] = shoe.Sock[v]
                             ? m.Add(p, shoe.Nrm[v].Normalized(), sock, RealKind.Cloth, new Vector3(0.1f, 0f, 2f), shoe.Bones[v])
-                            : m.Add(p, shoe.Nrm[v].Normalized(), low ? sole : upper, RealKind.Shoe, new Vector3(shoe.Lum[v], low ? 1f : 0f, 0f), shoe.Bones[v]);
+                            : m.Add(p, shoe.Nrm[v].Normalized(), upper, RealKind.Shoe, new Vector3(shoe.Lum[v], 0f, 1f), shoe.Bones[v], shoe.Foot[v], second);
                     }
                     m.Tri[lod].Add(map[v]);
                 }

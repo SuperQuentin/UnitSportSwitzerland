@@ -836,7 +836,7 @@ public static partial class HumanMeshBuilder
             foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
             // the head as drawn (a suit's muzzle, a beard, a hat): the grille and the handle may not sink into it (rule 7)
             float headClear = float.MaxValue;
-            var headGrid = new TriangleGrid(posed, g.Head.Tris, 0.03f, 0.05f);
+            var headGrid = new TriangleGrid(posed, g.Head.Tris, 0.03f, 0.05f) { Layered = g.Skin.Look.Real != RealNone };
             foreach (var v in obj.V) headClear = Mathf.Min(headClear, HeadClearAt(headGrid, g.Head.Orient, v));
             group.HeadClear = Mathf.Min(group.HeadClear, headClear);
             if (headClear < GripBodyClear) bad.Add("through the head");
@@ -877,7 +877,7 @@ public static partial class HumanMeshBuilder
         {
             t[i * 3] = g.Tri[g.BodyTris[i]]; t[i * 3 + 1] = g.Tri[g.BodyTris[i] + 1]; t[i * 3 + 2] = g.Tri[g.BodyTris[i] + 2];
         }
-        return new TriangleGrid(posed, t, 0.03f, 0.05f);
+        return new TriangleGrid(posed, t, 0.03f, 0.05f) { Layered = g.Skin.Look.Real != RealNone };
     }
 
     /// <summary>How far a point is from the head and trunk's surface: 0 or below if it is on or past it (judged by the nearest triangle's side), the distance otherwise.</summary>
@@ -886,7 +886,7 @@ public static partial class HumanMeshBuilder
         if (!body.Nearest(p, 0.05f, out int tri, out var at)) return 0.05f;
         float d = p.DistanceTo(at);
         var n = body.Normal(tri, orient);
-        return (p - at).Dot(n) >= 0f ? d : -d;
+        return (p - at).Dot(n) >= 0f || body.Layered && !body.Encloses(p) ? d : -d;
     }
 
     /// <summary>The old placement (#2501): the item hand where MicArms put it, open, and the microphone aimed from the hand mount at the mouth. The rules must see that it is wrong.</summary>

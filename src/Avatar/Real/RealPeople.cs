@@ -66,9 +66,9 @@ public static class RealPeople
 
     // ---- the pictures --------------------------------------------------------------------------------------------------------------
 
-    private static readonly StringName Faces = "real_faces", FaceMean = "real_face_mean", Hair = "real_hair", Brows = "real_brows", Moves = "real_moves";
+    private static readonly StringName Faces = "real_faces", FaceMean = "real_face_mean", Hair = "real_hair", Brows = "real_brows", Lash = "real_lash", Moves = "real_moves";
     private static Texture2DArray? _faces, _hair, _brows;
-    private static ImageTexture? _moves;
+    private static ImageTexture? _moves, _lash;
     private static Vector3[] _mean = [];
     private static bool _drawn, _halved;
 
@@ -80,11 +80,12 @@ public static class RealPeople
         {
             double from = Core.RealClock.Now;
             (_drawn, _halved) = (true, half);
-            var faces = Pictures(["tex.face0", "tex.face1", "tex.face2", "tex.face3"], Image.Format.Rgb8, half);
+            var faces = Pictures(Enumerable.Range(0, RealBody.FacePictures).Select(i => "tex.face" + i).ToArray(), Image.Format.Rgb8, half);
             _mean = faces.Select(Cheeks).ToArray();
             _faces = Array(faces);
             _hair = Array(Pictures(_body!.HairNames.Select(n => "tex.hair." + n).ToArray(), Image.Format.La8, half));
-            _brows = Array(Pictures(["tex.brow_f", "tex.brow_m", "tex.lash"], Image.Format.La8, false));
+            _brows = Array(Pictures(Enumerable.Range(0, 8).Select(i => "tex.brow" + i).ToArray(), Image.Format.L8, false));
+            _lash = ImageTexture.CreateFromImage(Pictures(["tex.lash"], Image.Format.La8, false)[0]);
             _moves ??= MovesOf(_body);
             GD.Print($"[people] pictures in {(Core.RealClock.Now - from) * 1000.0:F0} ms, hair at {_hair?.GetWidth()} px");
         }
@@ -92,6 +93,7 @@ public static class RealPeople
         m.SetShaderParameter(FaceMean, _mean);
         m.SetShaderParameter(Hair, _hair!);
         m.SetShaderParameter(Brows, _brows!);
+        m.SetShaderParameter(Lash, _lash!);
         m.SetShaderParameter(Moves, _moves!);
     }
 

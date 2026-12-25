@@ -88,6 +88,31 @@ public sealed partial class RealBody
                 if (fist) q = Clear(grip, q);
                 p[i] = wrist + OutOf(q);
             }
+            if (!fist) continue;
+            // its flat triangles are chords of the handle: where one still cuts into it, its corners go out by as much
+            var push = new Dictionary<int, float>();
+            for (int pass = 0; pass < 8; pass++)
+            {
+                push.Clear();
+                var tri = _tri[0];
+                for (int t = 0; t < tri.Length; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    if (p[a].X * side < 0f || _w[a * 7 + WHand] < 0.02f && _finger[a].X < 0f) continue;
+                    Vector3 qa = In(p[a]), qb = In(p[b]), qc = In(p[c]);
+                    float deep = 0f;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var q = k == 0 ? (qa + qb + qc) / 3f : k == 1 ? (qa + qb) * 0.5f : k == 2 ? (qb + qc) * 0.5f : (qc + qa) * 0.5f;
+                        deep = Mathf.Max(deep, Clear(grip, q).DistanceTo(q));
+                    }
+                    if (deep < 0.0005f) continue;
+                    foreach (int v in new[] { _weld[a], _weld[b], _weld[c] }) push[v] = Mathf.Max(push.GetValueOrDefault(v), deep);
+                }
+                if (push.Count == 0) break;
+                for (int i = 0; i < _n; i++)
+                    if (push.TryGetValue(_weld[i], out float by) && p[i].X * side > 0f) p[i] = wrist + OutOf(Clear(grip, In(p[i]), by));
+            }
         }
     }
 
@@ -103,7 +128,7 @@ public sealed partial class RealBody
     }
 
     // out of the handle to its surface (a tube a hand's width long)
-    private static Vector3 Clear(in HandGrip grip, Vector3 q)
+    private static Vector3 Clear(in HandGrip grip, Vector3 q, float more = 0f)
     {
         Vector3 c = V(grip.Centre), axis = V(grip.Axis);
         float t = (q - c).Dot(axis);
@@ -111,6 +136,7 @@ public sealed partial class RealBody
         var at = c + axis * t;
         var off = q - at;
         float r = off.Length(), clear = grip.HandleRadius + 0.0004f;
+        if (more > 0f) return r < 1e-5f || r > clear + 0.012f ? q : at + off * ((Mathf.Max(r, clear) + more) / r);
         return r >= clear ? q : r < 1e-5f ? at - new Vector3(0f, 0f, clear) : at + off * (clear / r);
     }
 
