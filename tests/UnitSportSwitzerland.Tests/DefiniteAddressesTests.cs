@@ -107,7 +107,6 @@ public class DefiniteAddressesTests
             CachingChunkSource.DefiniteAddressesAsync(never, Coppet, cts.Token, Quick));
     }
 
-    /// <summary>A source with no address layer: the interface's own address answers.</summary>
     [Fact]
     public async Task An_earth_leaf_read_from_the_files_beneath_is_known_only_once_they_all_are()
     {
@@ -120,14 +119,17 @@ public class DefiniteAddressesTests
             Fails = 1,
             Tile = new AddressTile { Id = Coppet, Streets = ["Grand-Rue"], Entrances = [new(808001, 0, "2", (float)x, (float)z)] },
         };
-        var source = new Terrain.Leaves.StandInChunkSource(inner, _ => null, _ => null);
-        var id = Terrain.Leaves.LeafStandIn.Id(leaf);
-        Assert.False((await source.LoadAddressesDefiniteAsync(id)).Known);
-        var tile = await CachingChunkSource.DefiniteAddressesAsync(source, id, CancellationToken.None, Quick);
-        Assert.Equal(808001u, Assert.Single(tile!.Entrances).Egid);
-        Assert.Equal(id, tile.Id);
+        var on = new Terrain.Leaves.SourceOnLeaf(Terrain.Leaves.LeafFrames.Swiss, leaf, Lv95Source.Instance);
+        // Coppet's file is lost once, then comes; the leaf's other files have none
+        Task<AddressAnswer> Load(TileId t) => t == Coppet ? inner.LoadAddressesDefiniteAsync(t) : Task.FromResult(new AddressAnswer(null, true));
+        Assert.False((await Terrain.Leaves.AddressesOnLeaf.FromFilesAsync(on, Load)).Known);   // the first fetch was lost
+        var answer = await Terrain.Leaves.AddressesOnLeaf.FromFilesAsync(on, Load);
+        Assert.True(answer.Known);
+        Assert.Equal(808001u, Assert.Single(answer.Tile!.Entrances).Egid);
+        Assert.Equal(Terrain.Leaves.LeafStandIn.Id(leaf), answer.Tile.Id);
     }
 
+    /// <summary>A source with no address layer: the interface's own address answers.</summary>
     private sealed class NoAddressLayerSource : IChunkSource
     {
         public Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) => Task.FromResult<ChunkGrid?>(null);

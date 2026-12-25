@@ -71,16 +71,8 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
         if ((await Task.Run(() => leaves(leaf), ct).ConfigureAwait(false))?.Addresses is { } own)
             return new(AddressesOnLeaf.OfSection(leaf, own), true);
         var on = await Task.Run(() => new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), ct).ConfigureAwait(false);
-        var tiles = new List<AddressTile>();
-        bool known = true;
-        foreach (var t in AddressesOnLeaf.Tiles(on))
-        {
-            var answer = definite ? await Inner.LoadAddressesDefiniteAsync(t, ct).ConfigureAwait(false)
-                : new(await Inner.LoadAddressesAsync(t, ct).ConfigureAwait(false), true);
-            known &= answer.Known;
-            if (answer.Tile is { } tile) tiles.Add(tile);
-        }
-        return new(AddressesOnLeaf.Of(on, tiles), known);
+        return await AddressesOnLeaf.FromFilesAsync(on, async t => definite ? await Inner.LoadAddressesDefiniteAsync(t, ct).ConfigureAwait(false)
+            : new(await Inner.LoadAddressesAsync(t, ct).ConfigureAwait(false), true)).ConfigureAwait(false);
     }
 
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
