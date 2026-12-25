@@ -626,6 +626,8 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private readonly List<Card> _cards = new();
     private Label _camStatus = null!;
+    private Button _record = null!;
+    private int _recordShown = -2;
     private ConcertCameras? _thumbCams;
     private int _thumbAir = -1;
 
@@ -634,6 +636,10 @@ public partial class ConcertDeskUi : CanvasLayer
         var top = Flow(col);
         Btn(top, "Auto", "The director cuts between the cameras on the music's bars.", "/concert cue camera auto", () => Run("/concert cue camera auto"));
         Btn(top, "Program view", "Show the camera on air full screen on this machine: the desk closes and the view opens.", "/concert view on", ShowProgram);
+        _record = Btn(top, "Record", "Record the camera on air with the concert's sound to an MP4 (1080p) on this machine; it goes on with the desk closed. Press again to stop.", "/concert record", () => Run("/concert record"));
+        _record.Name = "record";
+        _record.CustomMinimumSize = new Vector2(132, 36);   // the time counts up in it: the row stays put
+        Btn(top, "Recordings", "Open the folder the recordings are in.", "/concert record folder", () => Run("/concert record folder")).Name = "recordings";
         _camStatus = Text(top, "", UiTheme.FontSmall, UiTheme.TextDim);
         _camStatus.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
@@ -724,6 +730,13 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private void RefreshCameras()
     {
+        var recorder = ConcertBroadcast.Instance?.Recorder;
+        int rec = recorder is { Recording: true } ? (int)recorder.Seconds : -1;
+        if (rec != _recordShown)
+        {
+            _recordShown = rec;
+            _record.Text = rec < 0 ? "Record" : $"Stop · {Clock(rec)}";
+        }
         var cams = _rig?.Cameras;
         var svc = ConcertService.Instance;
         int air = cams?.OnAir ?? -1;
