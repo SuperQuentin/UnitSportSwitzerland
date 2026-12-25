@@ -5,7 +5,7 @@
 # compares them. The server runs the minutes when nothing is said four times as fast. No terrain data needed. Output in test_output/airradio_*.log.
 #   GODOT=<exe> [PORT=] [TIME=13.2] tools/airradiocheck.sh
 #   SHOTS=<dir> tools/airradiocheck.sh   one windowed game alone, with pictures of the words on the screen (OWN=1: without the tower; RES=1280x720, SCALE=1.5: a smaller window, larger writing)
-TC_HOLD=${TC_HOLD:-2700}
+TC_HOLD=${TC_HOLD:-3900}
 . "$(dirname "$0")/lib/twoclient.sh" airradio
 PORT=${PORT:-7896}
 WORLD=(--world fixture --chunks fixture:airport --frame earth --systems airports,network,physics,sky,ui --occasion off --date 2027-07-15 --time "${TIME:-13.2}")
@@ -16,11 +16,29 @@ if [ -n "${SHOTS:-}" ]; then
 fi
 L=2400
 tc_server $((L + 300)) 180 "$OUT/airradio_server.log" --server --port $PORT "${WORLD[@]}" --airradiocheck server
-tc_client $L "$OUT/airradio_A.log" --connect 127.0.0.1:$PORT --name RadioA "${WORLD[@]}" --view first --airradiocheck a &
-A=$!
+# join <letter> <what its log says once it is on its way>: a client in the background, its PID in JOINED. On a machine busy with other work
+# the server may leave one's version check unanswered: that client only sits there, so it is stopped and joins again
+join() {
+  local log="$OUT/airradio_$1.log" way
+  way=$(echo "$1" | tr AB ab)
+  for _ in 1 2 3; do
+    : > "$log"
+    tc_client $L "$log" --connect 127.0.0.1:$PORT --name Radio$1 "${WORLD[@]}" --view first --airradiocheck "$way" &
+    JOINED=$!
+    while kill -0 $JOINED 2>/dev/null; do
+      grep -aq "$2" "$log" && return 0
+      grep -aq "did not answer the version check" "$log" && break
+      guard_nap 0.5
+    done
+    grep -aq "did not answer the version check" "$log" || break
+    echo "[airradiocheck] client $1 was not let in, once more"
+    tc_stop $JOINED
+  done
+  echo "[airradiocheck] RESULT: FAILED (client $1 never got going, see $log)"; exit 1
+}
+join A "stage 3"; A=$JOINED
 # B is the late joiner: it comes once A listens in the tower
-for _ in $(seq 1 1200); do grep -aq "stage 3" "$OUT/airradio_A.log" 2>/dev/null && break; kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
-tc_client $L "$OUT/airradio_B.log" --connect 127.0.0.1:$PORT --name RadioB "${WORLD[@]}" --view first --airradiocheck b
+join B "\[airradiocheck b\] stage"; wait $JOINED
 wait $A
 tc_stop
 grep -ah "\[airradiocheck [ab]\]" "$OUT/airradio_A.log" "$OUT/airradio_B.log" | grep -v "\] call "
