@@ -53,5 +53,6 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   `VehicleMaterial(plain: true)` is for what wore the plain `Material()`, whose PS1 and Cartoon pixels it keeps.
   See-through glass (`StyleKit.Glass`) gets an additive next pass that mirrors the sky. What still wears `Material()` or
   `StyleKit.Solid` (items, birds, trams' bodies) is one PBR surface of roughness 0.55.
-- **Not yet:** higher-detail car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
+- **Cars** have their own bodies (`avatar/realistic-car-bodies`, #310).
+- **Not yet:** higher-detail avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.

@@ -285,6 +285,7 @@ public static partial class CarMeshBuilder
         private float LampS1 => _k.LampWrap > 0f ? _line.AtZ(_hl - _k.NoseRound * 0.7f - _k.LampWrap) : _line.NoseX(_k.LampTo * _hw / 0.85f);
         private float TailS0 => _k.Tails == TailKind.FullWidth && _k.TailFrom <= 0f ? _line.Length : _line.TailX(_k.TailFrom * _hw / 0.85f);
         private float TailS1 => _k.TailWrap > 0f ? _line.AtZ(-_hl + _k.TailRound * 0.6f + _k.TailWrap) : _line.TailX(_k.TailTo * _hw / 0.85f);
+        private static readonly Color Smoke = new(0.13f, 0.035f, 0.04f);
         private static readonly float[] TailParts = { 0.52f, 0.72f, 0.88f };
         private float DoorS(float z) => _line.AtZ(z);
 
@@ -568,7 +569,7 @@ public static partial class CarMeshBuilder
             var bonnet = Lid(true, f);
             float whole = _line.AtZ(D.WsBase - 0.02f);
             bonnet.Draw(Shell, (r, c) => Slit(c) && r > 1 ? Trim
-                : _k.Vents && f[c] > 0.38f && f[c + 1] < 0.8f && r > bonnet.Rows * 0.62f && r < bonnet.Rows * 0.72f ? Trim
+                : _k.Vents && f[c] > _k.VentFrom && f[c + 1] < _k.VentTo && r > bonnet.Rows * 0.62f && r < bonnet.Rows * 0.72f ? Trim
                 : f[c] < 0.115f ? _paint : _b.Bonnet ?? _paint);
             var boot = Lid(false, f);
             bool hatch = _k.RearFoot < -0.6f;
@@ -1003,7 +1004,14 @@ public static partial class CarMeshBuilder
             float x0 = _hw * 0.50f, x1 = _hw * 0.86f, z1 = _hl - 0.17f, z0 = z1 - 0.23f;
             // a corner that is rounded away takes the lamp back with it
             while (Edge(_line.AtZ(z1)).X < x1 + 0.03f && z1 > _axle + 0.1f) { z1 -= 0.02f; z0 -= 0.02f; }
-            Vector3 P(float u, float v, float lift) { float x = Mathf.Lerp(x0, x1, u), z = Mathf.Lerp(z1, z0, v); return new Vector3(x, LidY(x, z, true) + lift, z); }
+            Vector3 P(float u, float v, float lift)
+            {
+                // the square drawn in at its corners
+                float a = 2f * u - 1f, b = 2f * v - 1f, k = _k.LidRound * 0.5f;
+                (u, v) = (0.5f + 0.5f * a * Mathf.Sqrt(Mathf.Max(0f, 1f - k * b * b)), 0.5f + 0.5f * b * Mathf.Sqrt(Mathf.Max(0f, 1f - k * a * a)));
+                float x = Mathf.Lerp(x0, x1, u), z = Mathf.Lerp(z1, z0, v);
+                return new Vector3(x, LidY(x, z, true) + lift, z);
+            }
             int n = _q.Fine + 2;
             var under = new Vector3((x0 + x1) * 0.5f, -3f, (z0 + z1) * 0.5f);
             if (_q.Seams) new CarSheet(n, n, (r, c) => P(-0.03f + 1.06f * c / (n - 1f), -0.045f + 1.09f * r / (n - 1f), 0.0025f), under).Draw(Shell, (_, _) => Trim);
@@ -1056,8 +1064,8 @@ public static partial class CarMeshBuilder
                     float f = (Mid(c0 + c) - s0) / Mathf.Min(width, 0.42f);
                     return _k.Tails == TailKind.Tall ? 0 : f < TailParts[0] ? 0 : f < TailParts[1] ? 1 : f < TailParts[2] ? 2 : 3;
                 }
-                cover.Draw(Tail, (r, c) => (_k.Tails == TailKind.Tall ? r != 1 : Part(c) is 0 or 3) ? CarMeshBuilder.Tail : null, lift: -0.005f);
-                cover.Draw(Shell, (r, c) => (_k.Tails == TailKind.Tall ? r == 1 : Part(c) is 1 or 2) ? _k.Tails == TailKind.Tall || Part(c) == 2 ? FogLamp : Amber : null, lift: -0.005f);
+                cover.Draw(Tail, (r, c) => (_k.Tails == TailKind.Tall ? r != 1 : Part(c) is 0 || Part(c) == 3 && !_k.Smoked) ? CarMeshBuilder.Tail : null, lift: -0.005f);
+                cover.Draw(Shell, (r, c) => (_k.Tails == TailKind.Tall ? r == 1 : Part(c) is 1 or 2 || Part(c) == 3 && _k.Smoked) ? _k.Tails == TailKind.Tall || Part(c) == 2 ? FogLamp : Part(c) == 3 ? Smoke : Amber : null, lift: -0.005f);
             }
             Plate(false);
             for (int i = 0; i < _k.Pipes; i++)
@@ -1144,7 +1152,7 @@ public static partial class CarMeshBuilder
                     }).ToArray()).ToList(), Enumerable.Repeat(colour, 8).ToArray(), colour, averaged: true);
             }
 
-            if (_b.Scoop)
+            if (_b.Scoop && !_k.Vents)
             {
                 // its mouth over the middle of the bonnet, running out toward the screen
                 float zm = Mathf.Lerp(D.WsBase, _hl, 0.52f), zb = D.WsBase + 0.2f;

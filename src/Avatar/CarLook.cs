@@ -107,15 +107,21 @@ internal sealed record CarLook
     public bool RubStrip { get; init; }
     /// <summary>The door windows' frames in black (a frameless coupé's seals) or in the paint.</summary>
     public bool DarkFrames { get; init; } = true;
-    /// <summary>Two vents pressed in the bonnet.</summary>
+    /// <summary>Two flat vents in the bonnet, instead of the catalogue's raised scoop, between these shares of the way from its edge to the middle.</summary>
     public bool Vents { get; init; }
+    public float VentFrom { get; init; } = 0.38f;
+    public float VentTo { get; init; } = 0.8f;
+    /// <summary>How round a pop-up lamp's lid is: 0 a rectangle, 1 an ellipse.</summary>
+    public float LidRound { get; init; } = 0.12f;
+    /// <summary>The panel between full-width tail lamps is smoked, not red.</summary>
+    public bool Smoked { get; init; }
 
     private static readonly CarLook Coupe = new();
     private static readonly CarLook Hatch = Coupe with { RearTop = -0.42f, RearFoot = -0.86f, Tail = 0.64f, TailRound = 0.26f, TailRake = 0.03f };
     private static readonly CarLook Fast = Coupe with
     {
         Nose = 0.46f, RearTop = -0.30f, RearFoot = -0.80f, RearBow = 0.045f, Tail = 0.66f, NoseRound = 0.55f, NoseSquare = 2.6f, TailRound = 0.42f,
-        TailSquare = 2.8f, Lean = 0.17f, Lamps = LampKind.PopUp, Grille = 0f, Mouth = 0.45f, Sidewall = 0.095f,
+        TailSquare = 2.8f, Lean = 0.17f, Lamps = LampKind.PopUp, Grille = 0f, Mouth = 0.45f, Sidewall = 0.095f, LidRound = 0.35f,
     };
     private static readonly CarLook Saloon = Coupe with
     {
@@ -150,7 +156,7 @@ internal sealed record CarLook
         ["AE86 hatch"] = Hatch with { Nose = 0.47f, NoseSquare = 4f, NoseRound = 0.3f, RubStrip = true, Grille = 0f, Mouth = 0.5f, Fogs = 0f, Rims = RimKind.EightSpoke, TailWrap = 0.08f, TailTo = 0.72f, Lamps = LampKind.PopUp, BumperOut = 0.035f },
         ["AE86 coupe"] = Coupe with { Nose = 0.47f, NoseSquare = 4f, NoseRound = 0.3f, RubStrip = true, Grille = 0f, Mouth = 0.5f, Fogs = 0f, Rims = RimKind.EightSpoke, TailWrap = 0.08f, TailTo = 0.72f, Lamps = LampKind.PopUp, BumperOut = 0.035f },
         ["AE85 Levin"] = Coupe with { Nose = 0.47f, NoseSquare = 4f, NoseRound = 0.3f, RubStrip = true, Grille = 0f, Mouth = 0.5f, Fogs = 0f, TailWrap = 0.08f, TailTo = 0.72f, Lamps = LampKind.PopUp, BumperOut = 0.035f },
-        ["FD3S"] = Fast with { Nose = 0.44f, NoseSquare = 2.3f, NoseRound = 0.7f, TailRound = 0.55f, TailSquare = 2.4f, Waist = 0.035f, Wings = 0.035f, CreaseDepth = 0f, BumperOut = 0.008f, Mouth = 0.36f, MouthFrom = 0.23f, MouthTo = 0.37f, Fogs = 0.58f, Tails = TailKind.FullWidth, TailFrom = 0f, TailHeight = 0.12f, PlateHigh = false, TailDown = 0.06f },
+        ["FD3S"] = Fast with { Nose = 0.44f, NoseSquare = 2.3f, NoseRound = 0.7f, TailRound = 0.55f, TailSquare = 2.4f, Waist = 0.035f, Wings = 0.035f, CreaseDepth = 0f, BumperOut = 0.008f, Mouth = 0.36f, MouthFrom = 0.23f, MouthTo = 0.37f, Fogs = 0.58f, Tails = TailKind.FullWidth, TailFrom = 0f, TailHeight = 0.12f, PlateHigh = false, TailDown = 0.06f, LidRound = 0.7f, Smoked = true },
         ["FC3S"] = Fast with { NoseSquare = 3.2f, NoseRound = 0.42f, Waist = 0.02f, TailFrom = 0.36f, TailTo = 0.78f, TailWrap = 0.06f, Rims = RimKind.Mesh, Crease = 0.6f },
         ["RPS13 180SX"] = Fast with { NoseSquare = 2.8f, TailFrom = 0.34f, TailTo = 0.78f, TailWrap = 0.1f, PlateHigh = true },
         ["PS13 Sileighty"] = Fast with { NoseSquare = 2.8f, Lamps = LampKind.Slant, LampFrom = 0.36f, LampTo = 0.76f, LampHeight = 0.10f, LampWrap = 0.08f, Grille = 0.28f, TailFrom = 0.34f, TailTo = 0.78f, TailWrap = 0.1f, Rims = RimKind.TwinSpoke },
@@ -167,11 +173,11 @@ internal sealed record CarLook
         ["GC8 rally saloon"] = Saloon with { LampHeight = 0.13f, Fogs = 0.52f, Rims = RimKind.FiveSpoke, NoseSquare = 2.8f, Waist = 0.02f },
         ["CE9A Evo III"] = Saloon with { NoseSquare = 3.2f, LampHeight = 0.12f, Mouth = 0.56f, Fogs = 0f, Vents = true },
         ["CN9A Evo IV"] = Saloon with { LampFrom = 0.36f, LampHeight = 0.13f, Fogs = 0.55f, Mouth = 0.4f, Vents = true, TailFrom = 0.45f, TailHeight = 0.18f },
-        ["CT9A Evo VII"] = Saloon with { NoseSquare = 3f, LampFrom = 0.38f, LampHeight = 0.16f, LampWrap = 0.16f, Mouth = 0.52f, MouthTo = 0.45f, Fogs = 0f, Vents = true, TailFrom = 0.48f, TailHeight = 0.2f, Waist = 0.03f, Sidewall = 0.085f, Crease = 0.8f },
+        ["CT9A Evo VII"] = Saloon with { NoseSquare = 3f, LampFrom = 0.38f, LampHeight = 0.16f, LampWrap = 0.16f, Mouth = 0.52f, MouthTo = 0.45f, Fogs = 0f, Vents = true, VentFrom = 0.52f, VentTo = 0.93f, TailFrom = 0.48f, TailHeight = 0.2f, Waist = 0.03f, Sidewall = 0.085f, Crease = 0.8f },
         ["NA1 NSX"] = Mid with { NoseSquare = 2.8f, NoseRound = 0.6f, RearTop = -0.30f, RearFoot = -0.62f, Rims = RimKind.FiveSpoke, Waist = 0.015f, Mouth = 0.4f },
         ["SW20 MR2"] = Mid with { TailFrom = 0.3f, Tails = TailKind.Box, TailTo = 0.76f, TailHeight = 0.13f, PlateHigh = true },
         ["ZZW30 MR-S"] = Open with { NoseRound = 0.5f, Lamps = LampKind.Almond, LampFrom = 0.46f, LampTo = 0.76f, LampWrap = 0.16f, LampHeight = 0.17f, Tails = TailKind.Tall, TailFrom = 0.54f, TailTo = 0.74f, TailWrap = 0.06f, TailHeight = 0.2f },
-        ["NA6CE Roadster"] = Open with { Lamps = LampKind.PopUp, Rims = RimKind.EightSpoke, TailHeight = 0.14f, TailWrap = 0.05f },
+        ["NA6CE Roadster"] = Open with { Lamps = LampKind.PopUp, LidRound = 0.3f, Rims = RimKind.EightSpoke, TailHeight = 0.14f, TailWrap = 0.05f },
         ["NB8C Roadster"] = Open with { Lamps = LampKind.Almond, LampFrom = 0.46f, LampTo = 0.74f, LampWrap = 0.1f, LampHeight = 0.13f, TailHeight = 0.15f, TailWrap = 0.08f },
         ["XP90 Yaris"] = Tall,
         ["XW20 Prius"] = Lift,
