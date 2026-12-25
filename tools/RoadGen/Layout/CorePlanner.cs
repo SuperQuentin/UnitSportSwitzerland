@@ -934,18 +934,22 @@ public static class CorePlanner
             double t = (double)k / steps, mt = 1 - t;
             s.Add(from * (mt * mt * mt) + c1 * (3 * mt * mt * t) + c2 * (3 * mt * t * t) + to * (t * t * t));
         }
-        var edges = connectors.SelectMany(c => c.Left.Concat(c.Right)).ToList();
         var kerb = new List<Vec2>(steps - 1);
         for (int k = 1; k < steps; k++)
         {
             var along = (s[k + 1] - s[k - 1]).Normalized();
             var outward = -along.Perp;
             double half = s[k + 1].DistanceTo(s[k - 1]) * 0.5, push = 0;
-            foreach (var p in edges)
+            var here = s[k];
+            void Push(List<Vec2> edge)
             {
-                var d = p - s[k];
-                if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                foreach (var p in edge)
+                {
+                    var d = p - here;
+                    if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                }
             }
+            foreach (var c in connectors) { Push(c.Left); Push(c.Right); }
             // (a few centimetres, a lane edge's mitred points along the kerb, within the outline's tolerance: no push, else the
             // kerb and the bands carried along it wave, J9)
             kerb.Add(s[k] + outward * (push > OutsideTolerance ? push + 0.02 : 0));

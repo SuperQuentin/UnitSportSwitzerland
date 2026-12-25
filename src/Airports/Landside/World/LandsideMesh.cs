@@ -54,6 +54,8 @@ public static class LandsideMesh
     /// <summary>The lowest blade's lower edge (over a head), a blade's height, thickness, and the step from one to the next, metres.</summary>
     public const float Lowest = 2.3f, Blade = 0.24f, Thick = 0.03f, StepUp = 0.27f;
     private const float PoleSide = 0.08f, Tip = 0.16f, Letter = 0.066f, LetterScale = 1.75f;
+    /// <summary>How far print stands off its panel, and letters off it, metres: under 8 mm two faces flicker (<c>--zfightcheck</c>).</summary>
+    private const float Proud = 0.011f, LettersProud = 0.013f;
     private static readonly Color Pole = new(0.42f, 0.44f, 0.46f), Edge = new(0.30f, 0.31f, 0.33f);
 
     /// <summary>One blade: what it says and the way it points, as an angle about the post (0 along +X, turning to -Z).</summary>
@@ -176,11 +178,11 @@ public static class LandsideMesh
             {
                 var (n, right) = (side * face, along * face);
                 // the arrow's head, in its own colour
-                var proud = at + n * (Thick / 2 + 0.006f);
+                var proud = at + n * (Thick / 2 + Proud);
                 b.Polygon([proud + along * (end - Tip - 0.05f) + Vector3.Up * (h * 0.55f), proud + along * (end - 0.05f), proud + along * (end - Tip - 0.05f) - Vector3.Up * (h * 0.55f)], n, look.Arrow);
                 float text = from + 0.06f, room = length - Tip - 0.12f;
                 if (f.Plane) { DrawPlane(b, proud + along * (text + 0.12f), right, Vector3.Up, 0.19f, MathF.PI / 4, look.Ink); text += 0.24f; room -= 0.24f; }
-                root.AddChild(Words(f.Text, at + n * (Thick / 2 + 0.008f) + along * (text + room / 2), n, room + 0.1f, look.Ink, LetterScale));
+                root.AddChild(Words(f.Text, at + n * (Thick / 2 + LettersProud) + along * (text + room / 2), n, room + 0.1f, look.Ink, LetterScale));
             }
         }
         root.AddChild(b.Node("Post"));
@@ -208,12 +210,12 @@ public static class LandsideMesh
             }
             float at = -w / 2 + 0.38f;
             // the front of a train: body, window, lamps, the rail
-            Rect(at, 0.03f, 0.32f, 0.38f, 0.052f, white);
-            Rect(at, 0.10f, 0.24f, 0.13f, 0.060f, field);
-            Rect(at - 0.10f, -0.09f, 0.05f, 0.05f, 0.060f, field);
-            Rect(at + 0.10f, -0.09f, 0.05f, 0.05f, 0.060f, field);
-            Rect(at, -0.22f, 0.44f, 0.035f, 0.052f, white);
-            root.AddChild(Words(word, right * (0.29f) + Vector3.Up * y + n * 0.055f, n, w - 0.75f, white, 2.6f));
+            Rect(at, 0.03f, 0.32f, 0.38f, 0.045f + Proud, white);
+            Rect(at, 0.10f, 0.24f, 0.13f, 0.045f + 2 * Proud, field);
+            Rect(at - 0.10f, -0.09f, 0.05f, 0.05f, 0.045f + 2 * Proud, field);
+            Rect(at + 0.10f, -0.09f, 0.05f, 0.05f, 0.045f + 2 * Proud, field);
+            Rect(at, -0.22f, 0.44f, 0.035f, 0.045f + Proud, white);
+            root.AddChild(Words(word, right * (0.29f) + Vector3.Up * y + n * (0.045f + LettersProud), n, w - 0.75f, white, 2.6f));
         }
         root.AddChild(b.Node("Board"));
         return root;
@@ -227,13 +229,14 @@ public static class LandsideMesh
         var root = new Node3D { Name = $"Kerb{use}" };
         var b = new Build();
         string word = look.Word(use);
+        const float face = 0.035f;   // the plate's front
         float h = 0.5f, y = 3f + h / 2;   // (over the fingerposts beside it)
         b.Box(new(0, (y + h / 2 - 0.5f) / 2, -0.04f), new(PoleSide, y + h / 2 + 0.5f, PoleSide), Pole);
         var (plate, ink) = use == KerbUse.Taxi ? (new Color(0.98f, 0.80f, 0.08f), new Color(0.07f, 0.07f, 0.08f)) : (new Color(0.05f, 0.28f, 0.62f), new Color(0.97f, 0.97f, 0.97f));
-        var label = Words(word, new(0, y, 0.046f), Vector3.Back, 6, ink, 2.2f);
+        var label = Words(word, new(0, y, face + LettersProud), Vector3.Back, 6, ink, 2.2f);
         float w = Math.Max(0.6f, WidthOf(label) + 0.2f);
         b.Box(new(0, y, 0.02f), new(w, h, 0.03f), Edge);
-        b.Polygon([new(-w / 2 + 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y - h / 2 + 0.02f, 0.041f), new(w / 2 - 0.02f, y + h / 2 - 0.02f, 0.041f), new(-w / 2 + 0.02f, y + h / 2 - 0.02f, 0.041f)], Vector3.Back, plate);
+        b.Polygon([new(-w / 2 + 0.02f, y - h / 2 + 0.02f, face + Proud), new(w / 2 - 0.02f, y - h / 2 + 0.02f, face + Proud), new(w / 2 - 0.02f, y + h / 2 - 0.02f, face + Proud), new(-w / 2 + 0.02f, y + h / 2 - 0.02f, face + Proud)], Vector3.Back, plate);
         root.AddChild(b.Node("Post"));
         root.AddChild(label);
         return root;

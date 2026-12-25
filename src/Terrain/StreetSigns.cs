@@ -101,11 +101,15 @@ public static class StreetSignBuilder
     /// <summary>An enamel name plate: the frame, the field and the name, sized to the name.</summary>
     public static void NamePlate(WallPlate p, PlateStyle style, SignMesh body, SignMesh ink)
     {
-        float band = NameBand, textW = TextWidth(p.Text, band), margin = 0.08f;
-        if (textW + 2 * margin > NameMaxW) { band *= (NameMaxW - 2 * margin) / textW; textW = TextWidth(p.Text, band); }
-        float w = textW + 2 * margin, h = band + 0.11f;
+        const float margin = 0.08f;
+        var lines = StreetSignPlan.NameLines(p.Text);
+        float band = NameBand, textW = lines.Max(l => TextWidth(l, NameBand));
+        if (textW + 2 * margin > NameMaxW) { band *= (NameMaxW - 2 * margin) / textW; textW = NameMaxW - 2 * margin; }
+        float step = band * (StreetSignPlan.NameLineStep / NameBand);
+        float w = textW + 2 * margin, h = band + step * (lines.Length - 1) + 0.11f;
         Plate(Frame(p), w, h, style, body);
-        Text(Frame(p), p.Text, band, 0.012f, style.Ink, ink);
+        for (int i = 0; i < lines.Length; i++)
+            Text(Frame(p).TranslatedLocal(new Vector3(0, step * ((lines.Length - 1) / 2f - i), 0)), lines[i], band, 0.012f, style.Ink, ink);
     }
 
     /// <summary>A house number's small enamel plate.</summary>
