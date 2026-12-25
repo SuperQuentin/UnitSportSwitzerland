@@ -53,6 +53,7 @@ public class SkyModelTests
     }
 
     [Fact]
+    [Trait("Reads", "Repo")]
     public void TheShaderHasTheSameNumbers()
     {
         string dir = Path.GetDirectoryName(typeof(SkyModelTests).Assembly.Location)!;
