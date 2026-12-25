@@ -344,16 +344,28 @@ unit_one() { # name log args...: one dotnet test run
   local name=$1 log=$2 t0=$SECONDS v code; shift 2
   if passed_before "$name"; then printf 'resumed\t%s\n' "$name" >> "$OUT/.unit.rows"; return; fi
   # passed on exactly these files already (tools/lib/unit_passed.sh): nothing to learn from ~5 min of processor time
-  local suite="$*" when
+  local suite="$*" when program="" rest="" a
   if when=$(unit_passed_when "$suite" "$UNIT_TREE"); then printf 'same\t%s\t%s\n' "$name" "$when" >> "$OUT/.unit.rows"; return; fi
   # the compile takes its turn among the machine's builds (guard_build, #2611), the tests run outside it
   guard_build guard_run "$BUILD_TIMEOUT" "$log" dotnet build "$1" -v q -nologo; code=$?
-  [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "$@"; code=$?; }
+  # the built test program is the one that passed (a change to code it does not contain): only the tests that read the
+  # repository's own files can answer otherwise, and those carry the trait Reads=Repo (#2848, RepoReadersTests)
+  a=("$@")
+  if [ $code = 0 ] && [ "$1" = tests/UnitSportSwitzerland.Tests ]; then
+    program=$(unit_program "$1/bin/Debug/net8.0")
+    if rest=$(unit_passed_when "$suite program" "$program"); then
+      if [ "${2:-}" = --filter ]; then a=("$1" --filter "($3)&(Reads=Repo)"); else a=("$1" --filter "Reads=Repo"); fi
+    fi
+  fi
+  [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "${a[@]}"; code=$?; }
   v=$(verdict $code "$log")
-  [ "$v" = PASS ] && unit_passed_note "$suite" "$UNIT_TREE"
+  if [ "$v" = PASS ]; then
+    unit_passed_note "$suite" "$UNIT_TREE"
+    [ -n "$program" ] && [ -z "$rest" ] && [ "$(unit_program "$1/bin/Debug/net8.0")" = "$program" ] && unit_passed_keep "$suite program" "$program"
+  fi
   result_line "$name" "$v" $((SECONDS - t0)) "$log"
   printf '%s\t%s\t%s\t%s\n' "$name" "$v" $((SECONDS - t0)) "$log" >> "$OUT/.unit.rows"
-  echo "[test] $name: $v ($((SECONDS - t0))s) $(grep -aE "^(Passed|Failed)!" "$log" | tail -1)"
+  echo "[test] $name: $v ($((SECONDS - t0))s) $(grep -aE "^(Passed|Failed)!" "$log" | tail -1)${rest:+ (the tests that read the repository; the others passed on this same test program, $rest)}"
 }
 unit_stage() {
   : > "$OUT/.unit.rows"
