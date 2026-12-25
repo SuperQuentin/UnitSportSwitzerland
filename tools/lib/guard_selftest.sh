@@ -37,7 +37,7 @@ kill $over 2>/dev/null; wait $over 2>/dev/null
 # 4. a live, beating owner is waited for, then the lock passes on
 ( guard_lock; sleep 6; guard_unlock ) & live=$!; sleep 1
 t=$(took)
-check "live lock waited for (${t}s)" '[ "$t" -ge 4 ] && [ "$t" -le 12 ]'
+check "live lock waited for (${t}s)" '[ "$t" -ge 4 ] && [ "$t" -le 25 ]'
 wait $live 2>/dev/null
 
 # 4b. slots (#1008): with two, a second run takes slot 1 at once while slot 0 is held, and says so
@@ -49,25 +49,25 @@ wait $live 2>/dev/null
 GUARD_LOCK_DIR=$_guard_lock_base; ( GUARD_SLOTS=2; GUARD_LOCK_DIR=$(_guard_slot_dir 1); _guard_drop_lock )
 
 # 5. RAM watchdog: with the floor above the machine's free RAM, guard_run kills the run (and its
-#    child) within a few seconds and returns 137; guard_watch does the same for a PID it watches
+#    child) within a few seconds (a full PC: 8, #2819; the runs last 50, so the limits are 30) and returns 137; guard_watch does the same for a PID it watches
 log=${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-selftest.$$.log
 t0=$SECONDS
 GUARD_MIN_FREE_MB=999999999 guard_run 60 "$log" bash -c 'sleep 50 & wait' 2>/dev/null; rc=$?
-check "guard_run killed at the RAM floor (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 137 ] && [ $(( SECONDS - t0 )) -le 6 ]'
+check "guard_run killed at the RAM floor (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 137 ] && [ $(( SECONDS - t0 )) -le 30 ]'
 check "guard_run logged why" 'grep -q "floor" "$log"'
 check "its child died with it" '! ps -ef | grep -q "[s]leep 50"'
 bash -c 'sleep 50' & victim=$!
 t0=$SECONDS
 w=$(guard_watch "$victim" 999999999 2>/dev/null)
 wait "$victim" 2>/dev/null
-check "guard_watch killed its PID at the floor ($(( SECONDS - t0 ))s)" '[ $(( SECONDS - t0 )) -le 6 ]'
+check "guard_watch killed its PID at the floor ($(( SECONDS - t0 ))s)" '[ $(( SECONDS - t0 )) -le 30 ]'
 kill "$w" 2>/dev/null; rm -f "$log"
 # a script watching itself ($$, as tools/lib/twoclient.sh does) loses its children, then exits 143:
 # killed outright it exited 0 with no RESULT line, which tools/test.sh read as a pass
 t0=$SECONDS
 out=$(GUARD_MIN_FREE_MB=999999999 bash -c '. tools/lib/guard.sh; guard_watch $$ > /dev/null; trap "echo trapped" TERM EXIT
   sleep 51 & sleep 52; wait' 2>/dev/null); rc=$?
-check "guard_watch \$\$ ends its script 143 (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 143 ] && [ $(( SECONDS - t0 )) -le 10 ]'
+check "guard_watch \$\$ ends its script 143 (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 143 ] && [ $(( SECONDS - t0 )) -le 30 ]'
 check "with its traps run" '[[ $out == *trapped* ]]'
 check "and its children dead" '! ps -ef | grep -q "[s]leep 5[12]"'
 check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'

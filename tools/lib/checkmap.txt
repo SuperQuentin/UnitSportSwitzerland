@@ -629,6 +629,9 @@ src/Core/Permissions     net    tools/arrivalcheck.sh
 src/Core/PlaceSearchUi   net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
+# #2679: a hosted server saves before it ends
+src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
 src/Ui/WorldPick         net    tools/worldpicknetcheck.sh
