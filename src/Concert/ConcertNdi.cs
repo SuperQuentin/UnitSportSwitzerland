@@ -462,6 +462,9 @@ public partial class ConcertBroadcast : CanvasLayer
 
     public bool Viewing => _viewing;
 
+    /// <summary>The full-screen picture is on this screen now (the program or a viewfinder).</summary>
+    public bool Showing => _view.Visible;
+
     public ConcertBroadcast()
     {
         Name = "ConcertBroadcast";
@@ -499,8 +502,9 @@ public partial class ConcertBroadcast : CanvasLayer
         switch (args.Length == 0 ? "" : args[0])
         {
             case "view":
-                _viewing = !_viewing;
-                ConcertCameras.ProgramWanted += _viewing ? 1 : -1;
+                bool want = args.Length > 1 ? args[1] != "off" : !_viewing;
+                if (want != _viewing) ConcertCameras.ProgramWanted += want ? 1 : -1;
+                _viewing = want;
                 return _viewing ? "Program view on: the camera on air full screen (Esc or '/concert view' to leave)." : "Program view off.";
             case "ndi":
                 if (args.Length > 1 && args[1] == "check")
