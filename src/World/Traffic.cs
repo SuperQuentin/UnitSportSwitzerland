@@ -2104,7 +2104,10 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         for (int k = i; k < legs.Count && measured < BoxRule.Reach; k++)
         {
             var (e, f) = legs[k];
-            if (e.Connector || e.Path is not null) { open = false; break; }
+            // (#2717) the core of the next junction a few metres on (a divided road's two crossings, a junction split in two): no room
+            // in it, its cars counted, and the road past it measured on, as far as a stop line or the reach. Stopped at that core, the
+            // exit was the 4 m between the two and held a car at its line through every green (Lausanne, 2537633,1152966: 12 s and on)
+            if (e.Connector || e.Path is not null) { _exitRoom.Add((legs[k], 0f, 0)); continue; }
             // (#2381, the user: "cars on the left lane kinda get stuck during their green phase") a road with two lanes its way holds
             // two queues: the cars on it count from both, so its room is its length per lane (the leg of a next approach whose lanes
             // count apart, below, keeps one lane's)
