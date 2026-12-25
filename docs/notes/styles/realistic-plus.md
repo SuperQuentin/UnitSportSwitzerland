@@ -25,7 +25,8 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   - *No SDFGI*: not a setting. In Nyon everything in shade went pitch black, still 12 s after it came on, also with `SdfgiReadSkyLight` on and its
     occlusion off (Dec 25 2026; the cause was not found). A floating-origin shift also re-voxelises every cascade in one frame
     (25-37 ms of GPU instead of 8-12 on an RTX 4070; `core/floating-origin`). `--sdfgi` still forces it, to look into it.
-  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0004 over 200 m: 0.0015 over 300 m turned aerials milky).
+  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0001 over 200 m: its far end veils all that is behind, 0.0004 like 4 km of haze; never on the sky,
+    where it scattered the moon over a whole clear night).
   - Door portals draw without SDFGI, SSIL and volumetric fog (`DayNight.Flat`).
 - **Greyed out in the settings** (`StyleKit.InDevelopment`) while it is unfinished: on some machines
   it renders nothing. `--style real+` still picks it; a saved `RealisticHigh` still loads.

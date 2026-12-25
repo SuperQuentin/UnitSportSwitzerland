@@ -92,7 +92,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F7 | cover after the roads | `TP --out $NEW --temp $NEWT --tlm $GPKG --cover-only` | 5-18 min | not logged | yes |
 | C2 | leaf buildings, town blocks, classes | `TP --cube-buildings --cube-out $CNEW --buildings-gdb <90 zips> --gwr $GWR --settlement-tiles $NEW --temp E:/…/gdb --cube-box $BOX` | about 10 min (Nov 5: 253 s for 2,547 leaves) | 3.7 GB | yes |
 | C3 | leaf addresses (section 13) | `TP --cube-addresses --cube-out $CNEW --gwr $GWR --cube-box $BOX` | about 2 min | small | yes |
-| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --frames-parallel 1 --block 8` (8 is the default; E measures 4) | 69 min to 8 h 13 | 9.4 GB | no: needs the RAM |
+| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --frames-parallel 1 --block 8` (the default; at Carouge block 4 saved only 0.6 GB, 6.4 -> 5.8, and changed Roads in 5 of 11 leaves: never mix block sizes in one build) | 69 min to 8 h 13 | 9.4 GB | no: needs the RAM |
 | C5 | leaf cover network | `TP --cube-cover-network --cube-out $CNEW` | 6 min | small | yes |
 | C6 | leaf trees | `TP --cube-trees --cube-out $CNEW --tlm $GPKG` | 2.5-20 min | 1.7 GB | yes |
 | X1 | format checks | `RG --format-check`, `--rail-check`, `--platform-check --chunks $NEW` | 2 min | small | yes |

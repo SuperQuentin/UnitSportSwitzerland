@@ -150,6 +150,8 @@ public sealed class CameraRig
     public float Yaw, Pitch, Fov = 45f;
     /// <summary>The player operating it (a peer id; offline 1), 0 when it runs on its own.</summary>
     public long Operator;
+    /// <summary>This frame the camera looks and zooms at once where its shot wants (a cut onto it): never its place.</summary>
+    public bool FramedNow;
 
     /// <summary>Where the lens is for the current state.</summary>
     public Vector3 Position => Kind switch
@@ -286,7 +288,7 @@ public sealed class CameraRig
         // past the pivot no swing sees them clear of the arm: it looks on past its own head instead, out from the pivot
         if (Kind == RigKind.Jib && ArmInView(Position, aim)) aim = (Position * 2f - A) with { Y = Position.Y };
         var (yaw, pitch) = Look(aim);
-        if (snap) _motion.ResetLook(yaw, pitch, fov, style.Roll);
+        if (snap || FramedNow) _motion.ResetLook(yaw, pitch, fov, style.Roll);
         (Yaw, Pitch) = _motion.Aim(yaw, pitch, limits.Pan, dt);
         Fov = _motion.Zoom(fov, limits.Zoom, dt);
         Roll = _motion.Roll(style.Roll, limits.Roll, dt);
