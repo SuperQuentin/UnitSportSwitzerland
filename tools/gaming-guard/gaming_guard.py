@@ -409,6 +409,8 @@ class Guard:
                         s.session = session_of(s.p)   # now: the shell in between may be gone later
                     if s.batch:
                         self.behind(s)
+                    if not self.game:
+                        self.unidle(s)
                 except (psutil.Error, OSError):
                     self.seen.setdefault(pid, None)
         front = self.seen.get(foreground_pid())
@@ -420,6 +422,27 @@ class Guard:
         if not self.dry and read_override() != "off" and s.p.nice() in (
                 psutil.NORMAL_PRIORITY_CLASS, psutil.ABOVE_NORMAL_PRIORITY_CLASS, psutil.HIGH_PRIORITY_CLASS):
             s.p.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+
+    def own_nice(self, s):
+        """The priority a process has without the game's cap. Idle is never its own: a capped process started it, and it was born with
+        that (#2769). Noted as its own, it kept a compile idle for 25 min after a game, 26 builds waiting behind it."""
+        nice = s.p.nice()
+        if nice != psutil.IDLE_PRIORITY_CLASS:
+            return nice
+        try:
+            parent = self.seen.get(s.p.ppid())
+            if parent and parent.start <= s.start:
+                nice = parent.p.nice() if parent.nice is None else parent.nice
+                if nice == psutil.BELOW_NORMAL_PRIORITY_CLASS:   # the one other priority Windows hands down
+                    return nice
+        except (psutil.Error, OSError):
+            pass
+        return psutil.BELOW_NORMAL_PRIORITY_CLASS if s.batch else psutil.NORMAL_PRIORITY_CLASS
+
+    def unidle(self, s):
+        """No game: a project process still idle was started by a capped one and never capped itself (a compiler cache, a late child)."""
+        if s.kind in ("godot", "tool", "cache") and not self.dry and s.p.nice() == psutil.IDLE_PRIORITY_CLASS:
+            s.p.nice(self.own_nice(s))
 
     def forget(self, pid):
         s = self.seen.pop(pid)
@@ -561,7 +584,7 @@ class Guard:
                     if not s.job.add(m):
                         log(f"  no memory limit on {self.seen[m].name} {m} (error {C.get_last_error()})")
                     try:
-                        self.seen[m].nice = self.seen[m].p.nice()
+                        self.seen[m].nice = self.own_nice(self.seen[m])
                         self.seen[m].p.nice(psutil.IDLE_PRIORITY_CLASS)
                     except (psutil.Error, OSError):
                         pass
@@ -585,6 +608,11 @@ class Guard:
         for s in self.seen.values():
             if s and (s.job or s.suspended or s.nice is not None):
                 self.loosen(s)
+        for s in sorted((s for s in self.seen.values() if s), key=lambda s: s.start):   # parents first
+            try:
+                self.unidle(s)
+            except (psutil.Error, OSError):
+                pass
         self.save_paused()
 
     # -- what guard.sh reads: one key=value a line, `beat` so a dead service is never obeyed

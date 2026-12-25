@@ -849,6 +849,8 @@ setInterval(() => { if (document.hidden) frame(performance.now()); }, 500);
   apply: (label: string, fn: (d: Design) => void) => edit(label, fn),
   ops: { moveNode, toggleSignal, toggleCrossing, addRoad, deleteRoad, insertPoint, addStretch, usesAt, isRoadEnd, signalAt },
   get running() { return builder.running; },
+  /** #2757: how often the build's static picture was drawn (editor-fps.mjs). */
+  pictures: () => renderer.built.renders,
   get selection() { return selection; },
   view, toScreen: (p: Pt) => renderer.toScreen(p), select, setTool, undo, redo, fit,
   open: (text: string) => openText(text, "a text"),
