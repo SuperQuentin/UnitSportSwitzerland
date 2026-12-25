@@ -26,3 +26,9 @@
 - **Without the pack** (no Git LFS, a dedicated server) every style draws today's figure; the log says `[people] no pack` or the reason.
 - **Rebuild the pack**: `python tools/realistic/people/build_people.py <downloads> assets/realistic/people/people.bin [part ...]`. Check a licence in the asset's own
   file as well as on its page: two hair and shoe files said AGPL3 against CC0 on the page, and were replaced.
+- **Compare with the classic figure**: `--classicpeople` keeps today's figure in the realistic styles, for a before picture or a measure in one build.
+- **Traps met**: the thighs touch and pass the middle, so a leg's side comes from what hangs together below the crotch (`RealBody.Sides`), never from the sign
+  of x (shorts tore open when the legs spread). A closed body's triangles are turned all alike (`OrientedWhole`): one sliver turned by its own normals is a hole.
+  A skirt clears a leg by its widest radius and over the rings beside it (`LegClear`, `Clearance`), or the knee comes through in a run. A coarse level
+  draws no sock under trousers. A hat sits 1.6 cm lower on the profile table than on the drawn head (`HatLower`), as a real forehead is higher.
+- **A figure alone in its mesh** (`Build`: a portrait, a still) gets the style's own size with its levels; one drawn into another mesh (a bus's passengers) the light one.
