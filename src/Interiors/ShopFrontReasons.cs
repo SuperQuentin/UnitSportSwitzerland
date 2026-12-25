@@ -23,7 +23,7 @@ internal static class ShopFrontReasons
     [
         ("before", false, false, false, false, false), ("whole runs", true, false, false, false, false), ("glass slides", false, true, false, false, false),
         ("side fronts", false, false, true, false, false), ("venue shares", false, false, false, true, false), ("all unchecked", true, true, true, true, false),
-        ("all", true, true, true, true, true),
+        ("all, side streets not held", true, true, true, true, true), ("all", true, true, true, true, true),
     ];
 
     private static readonly ConcurrentDictionary<string, byte> Fronted = new();
@@ -31,14 +31,18 @@ internal static class ShopFrontReasons
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
+        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft;
+        public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
-        public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new();
+        public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new(), Streets = new(), Signs = new(), Behind = new();
         public void Add(Tally o)
         {
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
-            foreach (var (a, b) in new[] { (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
+            WrongLevel += o.WrongLevel; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
+            (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
+            foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
                 foreach (var (k, v) in b) a[k] = a.GetValueOrDefault(k) + v;
         }
         public void Print(StringBuilder sb, string name)
@@ -50,6 +54,10 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    plain off the street {PlainNoStreet.Values.Sum()}: {By(PlainNoStreet)}");
             sb.AppendLine($"    units with no door {Unplaced.Values.Sum()}: {By(Unplaced)}");
             sb.AppendLine($"    mapped shops not shown {Unshown.Values.Sum()}: {By(Unshown)}");
+            sb.AppendLine($"    unit fronts by place and street: {By(Streets)}");
+            sb.AppendLine($"    shops the map does not name: {By(Signs)}");
+            sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}");
+            if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
             if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}");
         }
     }
@@ -79,7 +87,7 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
         // the buildings the rules can touch: units, a venue or a mapped shop. Found once, on the rules before
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (false, false, false, false);
-        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = false;
+        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = false;
         BuildingFootprint.UnplacedWhy = new();
         BuildingFootprint.StreetFronts = new();
         var touched = tiles.Select(at => (List<int>)[]).ToArray();
@@ -99,10 +107,11 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] {touched.Sum(t => t.Count)} of {tiles.Sum(t => t.Tile.Buildings.Count)} buildings to count, {clock.Elapsed.TotalSeconds:F0} s");
         foreach (var pass in Passes)
         {
-            if (withRooms && pass.Name is not ("before" or "all unchecked" or "all")) continue;
+            if (withRooms && pass.Name is not ("before" or "all")) continue;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) =
                 (pass.Runs, pass.Slides, pass.Sides, pass.Venues);
             (BuildingFootprint.DoorwayCheck, BuildingFootprint.OfficeUnits) = (pass.Checked, pass.Checked);
+            BuildingFootprint.QuietSides = pass.Name == "all";
             BuildingFootprint.PlainWhy = new();
             BuildingFootprint.UnplacedWhy = new();
             var tallies = new Tally[tiles.Length];
@@ -118,13 +127,30 @@ internal static class ShopFrontReasons
             GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
-        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = true;
+        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = true;
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
         for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i]}:").Append(perTile[i]);
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.AppendLine(l);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
+        if (CmdArgs.Has("--cost"))
+        {
+            // the doors' build time, one thread, the two rule sets in turn, the least of five: what a tile costs without the machine's load
+            var least = new[] { double.MaxValue, double.MaxValue };
+            for (int k = 0; k < 10; k++)
+            {
+                bool on = k % 2 == 1;
+                (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
+                BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
+                long t0 = Stopwatch.GetTimestamp();
+                foreach (var at in tiles) BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid);
+                least[k % 2] = Math.Min(least[k % 2], Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            }
+            string cost = $"  cost: every door of {tiles.Length} tile(s) on one thread, least of 5: before {least[0]:F0} ms, all {least[1]:F0} ms";
+            sb.AppendLine(cost);
+            File.AppendAllText(outPath, cost + "\n");
+        }
         GD.Print(sb.ToString());
         GD.Print($"RESULT shopfrontreasons PASS (fronts with no doorway behind: {locked0} before, {locked1} after)");
         return 0;
@@ -199,6 +225,29 @@ internal static class ShopFrontReasons
         t.GlassM = doors.Where(d => VenueFront.Has(d) && street(d.Position, d.Outward) <= StreetShops.FacingM
             && StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z) is SettlementClass.OldTown or SettlementClass.CityCentre).Sum(d => d.Span);
         t.Invented -= t.Shown;
+        var streetOf = BuildingFootprint.StreetOf(roads);
+        var dressed = doors.Where(ShopDress.Has).ToList();
+        foreach (var d in dressed.Where(d => d.Unit))
+        {
+            string where = $"{StreetShops.PlaceAt(tile, d.Position.X, d.Position.Z)} {(streetOf(d.Position, d.Outward) is not { } st ? "no street" : StreetShops.IsMain(st.Class) ? "main" : "side")}";
+            t.Streets[where] = t.Streets.GetValueOrDefault(where) + 1;
+        }
+        // the trades of the fronts the map does not name: each building's fronts less the shops it holds, second windows with their shop
+        foreach (var g in dressed.GroupBy(d => (d.Index, d.Front)))
+        {
+            int held = StreetShops.HeldBy(tile, g.Key.Index).Count(h => StreetShops.Localise(h.Kind, StreetShops.PlaceAt(tile, h.X, h.Z)) == g.Key.Front);
+            int left = g.Count(d => BuildingFootprint.PlainWhy!.GetValueOrDefault(BuildingFootprint.PlainKey($"{stem}_{d.Index}", d)) != BuildingFootprint.SecondFront) - held;
+            if (left > 0) t.Signs[g.Key.Front.ToString()] = t.Signs.GetValueOrDefault(g.Key.Front.ToString()) + left;
+        }
+        var signs = dressed.Select(d => (At: new Vector2(d.Position.X, d.Position.Z), d.Index, d.Front)).ToList();
+        var variants = StreetShops.SignVariants(signs);
+        for (int i = 0; i < signs.Count; i++)
+        {
+            var near = Enumerable.Range(0, signs.Count).Where(j => signs[j].Index != signs[i].Index && signs[j].Front == signs[i].Front
+                && signs[j].At.DistanceTo(signs[i].At) < StreetShops.RepeatM).ToList();
+            if (near.Count > 0) t.Repeats++;
+            if (near.Any(j => variants[j] == variants[i])) t.RepeatsLeft++;
+        }
         // the level shops only the new rules front, with their LV95: somewhere to stand for a picture or a walk (--interiorcheck --at)
         foreach (var d in doors.Where(d => d.Unit && ShopDress.Has(d) && d.Span >= VenueFront.MinSpan && d.Steps == 0))
         {
@@ -211,18 +260,43 @@ internal static class ShopFrontReasons
             }
         }
         if (!rooms) return t;
-        Parallel.ForEach(doors.Where(d => d.Unit && ShopDress.Has(d)).GroupBy(d => d.Index), g =>
+        var mainY = doors.Where(d => d.Slot == 0).GroupBy(d => d.Index).ToDictionary(g => g.Key, g => g.First().Position.Y);
+        Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
         {
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
             BuildingKey.TryParse($"{id}_{g.Key}", out var building);
             foreach (var d in g)
             {
                 var e = l.EntranceOf(new DoorKey(building, d.Slot).ToString());
-                if (e == null || InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e) is not int room)
+                int? behind = e == null ? null : InteriorGenerator.EntryRoom(l.GroundFloor.Rooms, e);
+                if (!d.Unit)
+                {
+                    // a main-door front: the building's own plan is behind it (a shop's room, a house's hall)
+                    lock (t)
+                    {
+                        if (behind == null) t.MainShut++; else t.MainOpen++;
+                        string room0 = behind is int m ? l.GroundFloor.Rooms[m].Type.ToString() : "nothing";
+                        t.Behind[room0] = t.Behind.GetValueOrDefault(room0) + 1;
+                    }
+                    continue;
+                }
+                if (e == null || behind is not int room)
                 {
                     Interlocked.Increment(ref t.Locked);
                     lines.Add($"  {pass}: no doorway behind {stem} #{g.Key} door {d.Slot} at {d.Position.X:F0},{d.Position.Z:F0}, front {d.Span:F1} m {d.Front}, plan {l.Type}");
                     continue;
+                }
+                var (depth, area) = InteriorGenerator.Behind(l.GroundFloor.Rooms[room], e);
+                lock (t)
+                {
+                    (t.DepthLeast, t.AreaLeast) = (Math.Min(t.DepthLeast, depth), Math.Min(t.AreaLeast, area));
+                    if (depth < InteriorGenerator.ShopDepthMin || area < InteriorGenerator.ShopAreaMin)
+                    {
+                        t.Small++;
+                        lines.Add($"  {pass}: a room {depth:F1} m deep, {area:F0} m2 behind {stem} #{g.Key} door {d.Slot}, front {d.Span:F1} m {d.Front}");
+                    }
+                    if (l.EntranceFloor(e) != l.Below) t.WrongLevel++;
+                    if (mainY.TryGetValue(g.Key, out float y) && Math.Abs(d.Position.Y - y) > 0.35f) t.StoopsHigh++;
                 }
                 Interlocked.Increment(ref t.Opened);
                 if (l.GroundFloor.Rooms[room].Type != RoomType.Shop) Interlocked.Increment(ref t.WrongRoom);

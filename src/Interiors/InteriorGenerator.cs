@@ -326,9 +326,18 @@ public static partial class InteriorGenerator
         if (ShopFloor(fp, b, flats, dining) is not { } l) return open;
         foreach (var d in fp.Extra)
             if (d.Unit && l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is { } e
-                && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop) open.Add(d.Slot);
+                && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop
+                && Behind(l.GroundFloor.Rooms[room], e) is { Depth: >= ShopDepthMin, Area: >= ShopAreaMin }) open.Add(d.Slot);
         return open;
     }
+
+    /// <summary>The least room behind a shop window, m in from its door and m² (#2715): less is a cupboard, and the front gets no glass.</summary>
+    internal const float ShopDepthMin = 2.5f, ShopAreaMin = 10f;
+
+    /// <summary>How far a room goes straight in from its street door, m, and its size, m².</summary>
+    internal static (float Depth, float Area) Behind(RoomPlan r, EntrancePlan e) =>
+        (Math.Abs(e.InX) >= Math.Abs(e.InZ) ? (e.InX > 0 ? r.X1 - e.X : e.X - r.X0) : e.InZ > 0 ? r.Z1 - e.Z : e.Z - r.Z0,
+            (r.X1 - r.X0) * (r.Z1 - r.Z0));
 
     /// <summary>A block of flats planned as far as its ground floor's shops (#1292); null when the planner has no block for it.</summary>
     private static InteriorLayout? ShopFloor(Footprint fp, Building b, BuildingType flats, bool dining)

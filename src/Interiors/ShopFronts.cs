@@ -62,13 +62,16 @@ public static class ShopDress
     public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetLanguage region, Material prop, Material letters)
     {
         // the fronts by cell, in door order (the meshes' bytes follow the doors)
-        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame)>>();
-        foreach (var d in doors)
+        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame, string Word)>>();
+        var shown = doors.Where(Has).ToList();
+        var variants = StreetShops.SignVariants(shown.Select(d => (new Vector2(d.Position.X, d.Position.Z), d.Index, d.Front)).ToList());
+        for (int i = 0; i < shown.Count; i++)
         {
-            if (!Has(d) || VenueSigns.Frame(d) is not { } frame) continue;
+            var d = shown[i];
+            if (VenueSigns.Frame(d) is not { } frame) continue;
             var key = ((int)MathF.Floor(d.Position.X / CellM), (int)MathF.Floor(d.Position.Z / CellM));
             if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
-            list.Add((d, frame));
+            list.Add((d, frame, StreetShops.Word(d.Front, region, variants[i])));
         }
         if (cells.Count == 0) return null;
         var root = new Node3D { Name = "ShopDress" };
@@ -77,7 +80,7 @@ public static class ShopDress
             var props = new MeshScratch();
             var words = new SurfaceTool();
             words.Begin(Mesh.PrimitiveType.Triangles);
-            foreach (var (d, frame) in list) Add(d, frame, region, props, words);
+            foreach (var (d, frame, word) in list) Add(d, frame, word, props, words);
             if (props.Build() is { } propMesh && propMesh.GetSurfaceCount() > 0)
                 root.AddChild(new MeshInstance3D
                 {
@@ -101,7 +104,7 @@ public static class ShopDress
     }
 
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
-    private static void Add(DoorSpot d, Transform3D frame, StreetLanguage region, MeshScratch props, SurfaceTool words)
+    private static void Add(DoorSpot d, Transform3D frame, string word, MeshScratch props, SurfaceTool words)
     {
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
@@ -111,7 +114,7 @@ public static class ShopDress
         var (fascia, ink) = StreetShops.Colors(d.Front);
 
         // the word, centred on the fascia's face
-        Word(StreetShops.Word(d.Front, region), frame, d.Span, top + VenueFront.FasciaH / 2, 0.08f + WordProud, ink, words);
+        Word(word, frame, d.Span, top + VenueFront.FasciaH / 2, 0.08f + WordProud, ink, words);
 
         // a pharmacy's green cross, out from the wall at the front's end, lit at night
         if (d.Front == ShopFrontKind.Pharmacy)
@@ -128,7 +131,6 @@ public static class ShopDress
         {
             float x = -half + 0.35f, y = top + VenueFront.FasciaH + SignOver;
             var board = PropColors.Matte(fascia.R, fascia.G, fascia.B);
-            string word = StreetShops.Word(d.Front, region);
             if (sign == Projecting.Board)
             {
                 // the bracket out from a wall plate, a strut under it, a scroll at its end; the board hung from two rings

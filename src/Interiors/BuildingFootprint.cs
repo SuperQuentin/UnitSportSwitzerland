@@ -1051,7 +1051,7 @@ public static class BuildingFootprint
             ? (float)MeshHeight(grid, tile.Id, xz)
             : b.MinY + 0.8f;
         var own = OwnDoors(tile, index, map, built, ranked, Covered, Under, Courtyard, GroundOf, box.Eave, d => Settle(d, out _),
-            (at, o) => StreetAhead(roads.Streets, roads.Paths, at, o), segments);
+            (at, o) => StreetIn(roads.Streets, roads.Paths, at, o), segments);
         if (own.Count > 0) built = built with { Extra = extras.Concat(own).ToList() };
         // every venue behind a door of its own: the main door is free to be a shop's (a venue left on it keeps it)
         if (venueFirst && main != null && map.DiningOf(index).All(v => own.Any(d => d.Venue == v + 1)))
@@ -1184,16 +1184,28 @@ public static class BuildingFootprint
         return (pos, outward) => StreetAhead(streets, paths, new Vector2(pos.X, pos.Z), new Vector2(outward.X, outward.Z));
     }
 
+    /// <summary>The street in front of a door, its class too, for the survey (#2715).</summary>
+    internal static Func<Vector3, Vector3, StreetShops.Street?> StreetOf(RoadTile? roads)
+    {
+        var streets = RoadPoints.Build(roads);
+        var paths = RoadPoints.Build(roads, paths: true);
+        return (pos, outward) => StreetIn(streets, paths, new Vector2(pos.X, pos.Z), new Vector2(outward.X, outward.Z));
+    }
+
     /// <summary>How far the nearest street or lane stands in front of a wall point facing <paramref name="outward"/>, m; 99 where
     /// none is within 40 m in front (#2432).</summary>
-    private static float StreetAhead(RoadPoints streets, RoadPoints paths, Vector2 p, Vector2 outward)
+    private static float StreetAhead(RoadPoints streets, RoadPoints paths, Vector2 p, Vector2 outward) =>
+        StreetIn(streets, paths, p, outward)?.Distance ?? 99f;
+
+    /// <summary>The nearest street or lane in front of a wall point, or null with none within 40 m.</summary>
+    private static StreetShops.Street? StreetIn(RoadPoints streets, RoadPoints paths, Vector2 p, Vector2 outward)
     {
         var o = outward.Normalized();
-        float best = 99f;
+        StreetShops.Street? best = null;
         foreach (var r in new[] { streets, paths })
         {
-            float a = r.NearestStreet(p + o * 1.5f, 40f)?.Distance ?? 99f, b = r.NearestStreet(p - o * 1.5f, 40f)?.Distance ?? 99f;
-            if (a < b) best = Math.Min(best, a);
+            if (r.NearestStreet(p + o * 1.5f, 40f) is not { } a) continue;
+            if (a.Distance < (r.NearestStreet(p - o * 1.5f, 40f)?.Distance ?? 99f) && a.Distance < (best?.Distance ?? 99f)) best = a;
         }
         return best;
     }
@@ -1243,6 +1255,9 @@ public static class BuildingFootprint
     /// <summary>Also #2715's: a front only where the plan opens a doorway behind it, and offices under a city's tall blocks (<see cref="StreetShops.IsOffice"/>).</summary>
     internal static bool DoorwayCheck = !PlainUnits, OfficeUnits = !PlainUnits;
 
+    /// <summary>Also #2715's: a residential quarter's side streets stay mostly plain (<see cref="StreetShops.IsQuiet"/>).</summary>
+    internal static bool QuietSides = !PlainUnits;
+
     /// <summary><see cref="PlainWhy"/>'s mark on a shop's second front, for the counts.</summary>
     internal const string SecondFront = "a shop's second front";
 
@@ -1276,9 +1291,12 @@ public static class BuildingFootprint
     /// </summary>
     private static List<DoorSpot> OwnDoors(BuildingTile tile, int index, BuildingTypeMap map, Footprint fp,
         List<Cand> ranked, Func<Vector2, bool> covered, Func<Vector2, bool> under, Func<Vector2, Vector2, bool> courtyard,
-        Func<Vector2, float> groundAt, float eave, Func<DoorSpot, DoorSpot> settle, Func<Vector2, Vector2, float> streetAhead,
+        Func<Vector2, float> groundAt, float eave, Func<DoorSpot, DoorSpot> settle, Func<Vector2, Vector2, StreetShops.Street?> streetIn,
         List<(Vector2 A, Vector2 B, Vector2 Normal)> segments)
     {
+        float streetAhead(Vector2 at, Vector2 o) => streetIn(at, o)?.Distance ?? 99f;
+        // a residential quarter's side street in front of a door or a wall point (#2715)
+        bool Quiet(Vector2 at, Vector2 o) => QuietSides && streetIn(at, o) is { } st && StreetShops.IsQuiet(StreetShops.PlaceAt(tile, at.X, at.Y), st.Class);
         var b = tile.Buildings[index];
         var extra = new List<DoorSpot>();
         var dining = map.DiningOf(index);
@@ -1640,7 +1658,8 @@ public static class BuildingFootprint
                             if (at < min - 1e-3f || at > max + 1e-3f) continue;
                             // glass round the unit's first door on each side (#2715), the shop's second window; the side's others
                             // stay plain: a real side street has one shop window and a back door, not a row of the same shop
-                            bool glass = SideFronts && side >= 0 && (glazedSides & 1 << side) == 0;
+                            bool glass = SideFronts && side >= 0 && (glazedSides & 1 << side) == 0
+                                && !Quiet(c.Normal * c.Offset + t * at, c.Normal);
                             if (At(c, at, glass ? 2 * Math.Min(at - lo, hi - at) - 0.4f : 0f) is not { } d) continue;
                             d = glass ? ClearOfFronts(d) : d with { Span = 0f, FrontTop = 0f };
                             Add(d);
@@ -1677,8 +1696,22 @@ public static class BuildingFootprint
             if (free.Count > 0)
             {
                 var kinds = StreetShops.Assign(tile, index, free.Select(i => new Vector2(extra[i].Position.X, extra[i].Position.Z)).ToList(),
-                    free.Select(i => $"{fp.Key}|{extra[i].Slot}").ToList(), OfficeUnits ? storeys : 0);
-                for (int k = 0; k < free.Count; k++) extra[free[k]] = extra[free[k]] with { Front = kinds[k] };
+                    free.Select(i => $"{fp.Key}|{extra[i].Slot}").ToList(), OfficeUnits ? storeys : 0, out var mapped);
+                for (int k = 0; k < free.Count; k++)
+                {
+                    int i = free[k];
+                    // on a residential quarter's side street the shops the map names, and one in four of the others; a corner shop
+                    // keeps its window on the main street (#2715)
+                    int shop = sides.Any(w => w.Side == i) ? sides.First(w => w.Side == i).Front : i;
+                    if (!mapped[k] && !sides.Any(w => w.Front == shop) && Quiet(Flat(extra[i]), new Vector2(extra[i].Outward.X, extra[i].Outward.Z))
+                        && Fnv.Unit($"{fp.Key}|{extra[i].Slot}|quiet") >= StreetShops.QuietShare)
+                    {
+                        extra[i] = extra[i] with { Span = 0f, FrontTop = 0f };
+                        if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), extra[i])] = "a quiet side street";
+                        continue;
+                    }
+                    extra[i] = extra[i] with { Front = kinds[k] };
+                }
             }
             // a unit's side fronts show its one shop: its front door's, or where that has no glass its first side front's (#2715)
             foreach (var (si, fi) in sides)
