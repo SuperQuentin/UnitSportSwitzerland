@@ -10,7 +10,7 @@ using UnitSport.Terrain.Stadiums;
 namespace UnitSport.Concert;
 
 /// <summary>What an operator's cue does to the desk on every peer.</summary>
-public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8, Emoji = 9 }
+public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8, Emoji = 9, Motion = 10 }
 
 /// <summary>
 /// Hosting a set and running it live (#885), at <c>World/Concerts</c> on the server and every client.
@@ -68,6 +68,8 @@ public partial class ConcertService : Node
         /// <summary>How many lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
         public float Emoji = 1f;
         public int Camera = -1;
+        /// <summary>The parts of the CDs' tracked performances the show uses.</summary>
+        public MotionUse Motion;
         /// <summary>Server: the screens' effect pick (#2597), for late joiners.</summary>
         public int ScreenFx;
         public double BpmAt;
@@ -105,6 +107,7 @@ public partial class ConcertService : Node
     public override void _ExitTree()
     {
         Input?.Dispose();
+        if (_cds != null) _cds.TrackSaid -= TrackSaid;
         ConcertMvrTool.Xchange(new[] { "off" }, null);
         if (Instance == this) Instance = null;
     }
@@ -144,6 +147,15 @@ public partial class ConcertService : Node
 
     /// <summary>The emoji level held at a stadium (#2552), if a set is hosted there.</summary>
     public float? EmojiOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Emoji : null;
+
+    /// <summary>The tracked parts a stadium's show uses; none without a hosted set.</summary>
+    public MotionUse MotionOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Motion : MotionUse.None;
+
+    /// <summary>Turns tracked parts on or off, as a cue of the desk: its operator's.</summary>
+    public void AskMotion(int stadium, MotionUse part, bool on) => SendCue(stadium, CueKind.Motion, MotionCue(part, on), ClockSync.ServerNow % 86400.0);
+
+    /// <summary>The cue's value: the parts, negative to turn them off.</summary>
+    private static float MotionCue(MotionUse part, bool on) => on ? (int)part : -(int)part;
 
     public long OperatorOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Operator : 0;
 
@@ -223,6 +235,16 @@ public partial class ConcertService : Node
                     case "music": ServeCue(stadium, (int)CueKind.Music, arg, when); return $"Music {arg:F2}.";
                     // the emoji over the crowd and on the screens for what the words lean to (#2552)
                     case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Lyric emoji {EmojiRules.Level(arg):F2}.";
+                    // the CD's tracked performance (docs/notes/concert/tracked-performance.md), a part at a time
+                    case "dance" or "lips" or "stage":
+                    {
+                        var part = what == "dance" ? MotionUse.Dance : what == "lips" ? MotionUse.Lips : MotionUse.Stage;
+                        string how = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
+                        if (how is not ("tracked" or "default")) return $"/concert cue {what} tracked|default (now {((hc.Motion & part) != 0 ? "tracked" : "default")}).";
+                        ServeCue(stadium, (int)CueKind.Motion, MotionCue(part, how == "tracked"), when);
+                        return how == "default" ? $"The lead's {what}: the game's own."
+                            : $"The lead's {what}: the tracked performance where the song has one{(PlayingCd(stadium) is { Motion: null } none ? $" (\"{none.Title}\" has none: '/concert track <link>')" : "")}.";
+                    }
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
                     case "fx":
                         // the screens' video effect (#2597), held until changed: it travels as a shot of an effect whose number is past the rig's groups
@@ -243,14 +265,16 @@ public partial class ConcertService : Node
                     case "pyro": ServeCue(stadium, (int)CueKind.Fx, (int)RigGroup.Airbursts, when); return "Airbursts!";
                     default:
                         if (Enum.TryParse<ShowSection>(what, true, out var sec)) { ServeCue(stadium, (int)CueKind.Section, (int)sec, when); return $"Held: {sec}."; }
-                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | emoji <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..12|auto> | fx <name|auto|off>";
+                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | emoji <0..1> | dance|lips|stage tracked|default | flames|co2|confetti|gerbs|pyro | camera <1..12|auto> | fx <name|auto|off>";
                 }
+            case "track":
+                return ServeTrack(sender, stadium, rest.TrimStart()["track".Length..].Trim(), admin);
             case "status":
                 return _hosted.TryGetValue(stadium, out var h) && h.Seed >= 0
                     ? $"{name}: set {h.Seed} ({ConcertPlanner.Plan(StadiumCatalog.All[stadium], h.Seed).Artist}), operator {h.Operator}"
                     : $"{name}: tonight's show; '/concert host [seed]' takes it";
             default:
-                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto]; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
+                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto] | track <link...>|off; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
         }
     }
 
@@ -306,7 +330,7 @@ public partial class ConcertService : Node
     private void SendState(long peer, int stadium)
     {
         var h = _hosted.GetValueOrDefault(stadium) ?? new Hosted();
-        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector3(h.Voice, h.Music, h.Emoji));
+        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector3(h.Voice, h.Music, h.Emoji), (int)h.Motion);
     }
 
     /// <summary>Server: what a joining player must know (<c>ServerWorld.OnPeerAccepted</c>).</summary>
@@ -500,6 +524,11 @@ public partial class ConcertService : Node
             case CueKind.Voice: h.Voice = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Music: h.Music = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Emoji: h.Emoji = EmojiRules.Level(value); break;
+            case CueKind.Motion:
+                if (!float.IsFinite(value) || Math.Abs(value) > 255f) return;
+                var parts = (MotionUse)(int)Math.Abs(value) & ConcertMotion.All;
+                h.Motion = value > 0 ? h.Motion | parts : h.Motion & ~parts;
+                break;
             case CueKind.Camera: h.Camera = value < 0 ? -1 : Math.Clamp((int)value, 0, ConcertCameras.Names.Length - 1); break;
             case CueKind.Fx:
                 // a held screen effect is also kept, for who joins later
@@ -531,13 +560,13 @@ public partial class ConcertService : Node
     // ---- the clients ------------------------------------------------------------------------------
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector3 mix)
+    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector3 mix, int motion)
     {
         if (seed < 0) { _hosted.Remove(stadium); _rigs.Remove(stadium); }
         else _hosted[stadium] = new Hosted
         {
             Seed = seed, Operator = op, Held = held, Blackout = blackout, Master = master, Bpm = bpm, BpmAt = bpmAt, Camera = camera,
-            Voice = mix.X, Music = mix.Y, Emoji = mix.Z,
+            Voice = mix.X, Music = mix.Y, Emoji = mix.Z, Motion = (MotionUse)motion & ConcertMotion.All,
         };
         ApplyState(stadium);
     }
@@ -588,6 +617,7 @@ public partial class ConcertService : Node
         if (!text.StartsWith("/concert ", StringComparison.OrdinalIgnoreCase)) return null;
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || Instance is not { } svc) return null;
+        svc._say = say ?? svc._say;
         return parts[1] switch
         {
             "input" => svc.InputCommand(parts.Skip(2).ToArray()),

@@ -169,13 +169,15 @@ public partial class Handshake : Node
     /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
     /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
     /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
-    public const int Protocol = 119;
+    /// 120: World/ConcertService State carries which parts of a CD's tracked performance the show uses (MotionUse), CueKind.Motion, a CD's
+    /// motion entry in its dictionary and its file over AssetKind.Cd (TileId.N 3).
+    public const int Protocol = 120;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "119:6a654947d146a64b";
+    public const string RpcFingerprint = "120:4ce8e61b311384d6";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

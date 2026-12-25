@@ -1,0 +1,39 @@
+# A song's tracked performance: the lead as in the video
+
+A CD may carry `<id>.motion` beside its Ogg: the lead performer of a video of that song as **positions only** (joints, mouth,
+place on the stage, `src/Audio/Cd/Motion/MotionTrack.cs` has the format), made by `tools/video-track.py`. A show can use it for
+the lead's **dance**, **lips** and **place**, each switched on its own; everything not seen, or off, is the game's own.
+
+## Getting one
+
+- `/concert track <link> [more links]`: tracks the song the venue is on, several clips make one file. YouTube links only
+  (`CdLibrary.AllowedSource`, as a burn); a **file** (`"C:/my clips/a.mp4"`, quotes for spaces) only offline or from the server's console.
+  The permission is a burn's, one job at a time; replacing a track, and `/concert track off`, are the show's operator's or an admin's.
+- `CdLibrary.Motion.cs` runs it: `python video-track.py <inputs> --song <ogg> --out <file>`, an argument list on a worker, `bin/video-track.py`
+  beside an export or `tools/` in the project; without it or Python a line in the chat and nothing else. Progress is `[track] 37% text`.
+  Its working folder and TMP are one temp folder **deleted afterwards**: no video is kept.
+- `CdInfo.Motion` (`CdMotion`: SHA-256, size, shares, cameras) is in the CD's list entry, so clients know before fetching. The file goes over the Ogg's
+  stream (`AssetKind.Cd`, part 3), is checked against the hash and 6 MB, and a client caches it under a name with the hash. Deleting the CD deletes it.
+
+## Switching
+
+`/concert cue dance|lips|stage tracked|default`, or `ConcertMotion.Ask` (the desk): `CueKind.Motion`, kept in the hosted set and sent in `State`
+(protocol 120), so a late joiner has it. Default: none. `ConcertMotion.For(cd)` is the file (asking fetches it), `UseAt(stadium)` what is on.
+
+## Playing (`ConcertPerformers.Tracked.cs`, the lead only)
+
+- At the time this listener hears the song. `MotionTrack`'s weight fades each part 0.3 s at a gap; a switch or a duet eases as long.
+- **Dance**: `HumanMeshBuilder.Tracked.cs` builds a rig (hands and feet where seen, the figure's own bones between, soles on the deck) and
+  mixes it over the default one. While the blocking carries the lead the legs are its steps (`TrackedPose.Legs`); standing feet are held (`FootHold`).
+  The microphone hand is at the mouth while the CD's vocal is sung, the tracked hand otherwise. A duet partner takes the lead back to
+  the game's moves; a strobe's poses stay. A DJ dances it at the decks; the jazz quartet and the other artists never.
+- **Lips**: `DanceFace.Tracked` over jaw, width, smile and brows; the eyes stay the music's.
+- **Place**: `TrackedBlocking`, a blocking like the others, so feet, cameras (`PlanFor`) and lights need nothing special. Laid on the free band
+  before the band, scaled down if too wide, held to walking speed. In a gap the lead walks to the plan and back to be there in time; a gap
+  too short for both walks (about 8 beats and the way) is spent in place. The other artists step aside of all its width.
+- **The track's x is the audience's, the deck's is the artist's** (stage +x is the artist's own right): `TrackedBlocking` turns x and yaw over.
+
+## Checks
+
+`TrackedBlockingTests`, `CdMotionTests`; `--concertmotioncheck --systems ui` (off = a CD with none, on = on the track, gaps, switches, strobe, DJ);
+`tools/concertmotioncheck.sh` (switches and file on a remote and a late client). `--motionfixture` gives a check's fixture CDs a made-up track.

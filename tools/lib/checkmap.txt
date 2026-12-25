@@ -197,6 +197,16 @@ src/Concert/StageGuest net tools/singnetcheck.sh
 src/Concert/LeadGaze net tools/singnetcheck.sh
 src/Player/FootPlayer.Sing net tools/singnetcheck.sh
 src/Concert/             net   tools/concertnetcheck.sh
+# a CD's tracked performance: the lead on it, its gaps and switches; the file and the switches on the other peers
+src/Concert/ConcertPerformers quick --concertmotioncheck --systems ui
+src/Concert/ConcertMotion quick --concertmotioncheck --systems ui
+src/Concert/Tracked       quick --concertmotioncheck --systems ui
+src/Avatar/HumanMeshBuilder.Tracked quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      net   tools/concertmotioncheck.sh
+src/Audio/Cd/CdLibrary.Motion net tools/concertmotioncheck.sh
+src/Concert/ConcertMotion net   tools/concertmotioncheck.sh
+src/Concert/ConcertService net  tools/concertmotioncheck.sh
 # #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
 src/Concert/ConcertService net tools/concertsongcheck.sh
 src/Concert/ConcertMusic  net tools/concertsongcheck.sh
