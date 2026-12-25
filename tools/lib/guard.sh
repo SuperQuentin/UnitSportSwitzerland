@@ -1215,6 +1215,9 @@ _guard_build_cores() {
   [ "$max" -gt 0 ] && [ "$n" -gt "$max" ] && [ -z "${DOTNET_PROCESSOR_COUNT:-}" ] && export DOTNET_PROCESSOR_COUNT=$max   # decimal, though most DOTNET_ numbers are hex
   return 0
 }
+# a small build leaves the code analysers out (#2809): xUnit's and .NET's took 40 % of the unit tests' build, 211 s of CPU
+# against 121. RunAnalyzers=true runs them (MSBuild reads the variable). The game keeps its own: Godot's report real errors
+_guard_build_analysers() { [ "$_guard_lane" = small ] && export RunAnalyzers=${RunAnalyzers:-false}; return 0; }
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1261,6 +1264,7 @@ guard_build() (
     GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
     if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
     _guard_build_cores
+    _guard_build_analysers
     # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
     [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
     "$@"
