@@ -274,7 +274,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
 
     private static readonly StringName GivesWay = "gives_way";
 
-    private static ShaderMaterial NewGroundMaterial()
+    internal static ShaderMaterial NewGroundMaterial()
     {
         var m = Styles.StyleKit.Material(Styles.MaterialRole.Terrain);
         // the leaves are the globe's last level: they never dissolve into it as the flat tiles do
