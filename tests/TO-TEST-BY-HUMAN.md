@@ -20,6 +20,12 @@ On the default Earth world, real leaves, Cartoon:
 - [ ] Walk along and jump off the terrace walls on the Corniche (`--at 2546522,1149226`), then walk a vine row from end to end → walls hold you, vines appear without a visible pop and stand on the ground
 - [ ] The same walls online with bots about → a bot goes round or stops at them, never through
 
+## Town paving graded between street and facade ([#2673](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2673))
+
+- [ ] Walk the pavement in Renens (`--at 2535365,1154878`), Servette (`--at 2499506,1118630`) and Cully (`--at 2545561,1148901`) from the street to the shop doors → an even slope, no hump to climb, no grey bank at the street's edge, doors and steps where they were
+- [ ] Drive slowly onto a paved forecourt there, then online with a second player watching → the car rolls on the ground both see, no bump at a leaf's edge
+- [ ] The same walk with `--nopavinggrade` → the old humps come back (the switch works)
+
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
 At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
