@@ -267,7 +267,7 @@ internal sealed class CycleParts(bool fine)
         else
         {
             // two faces of quads, one left out in turn for each hole, and the band's two edges
-            int n = 48;
+            int n = radius > 0.1f ? 48 : 36;
             foreach (float side in new[] { -1f, 1f })
                 Sheet(4, n, (r, c) => centre + new Vector3(side * half, 0, 0) + Way(c / (float)n + r * 0.004f) * (inner + band * r switch { 0 => 0f, 1 => 0.36f, 2 => 0.64f, _ => 1f }),
                     _ => centre, (r, c) => r == 1 && c % 3 == 0 ? null : Steel, round: true);
@@ -312,7 +312,8 @@ internal sealed class CycleParts(bool fine)
         foreach (float side in bothSides ? new[] { -1f, 1f } : new[] { -1f })
             Sheet(2, n, (r, c) => centre + new Vector3(side * thick * 0.5f, 0, 0) + (r == 0 ? Way(c / (float)n) * inner : Edge(c)),
                 _ => centre, (_, _) => colour, round: true);
-        Sheet(2, n, (r, c) => centre + new Vector3((r - 0.5f) * thick, 0, 0) + Edge(c), r => centre, (_, _) => colour, round: true);
+        // a cog among others shows no edge
+        if (bothSides) Sheet(2, n, (r, c) => centre + new Vector3((r - 0.5f) * thick, 0, 0) + Edge(c), r => centre, (_, _) => colour, round: true);
     }
 
     /// <summary>
