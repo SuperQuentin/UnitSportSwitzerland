@@ -41,6 +41,8 @@ public sealed class RoadGenResult
     public int NearEndsJoined { get; init; }
     /// <summary>Crossroads cut through a shared vertex (<see cref="NetworkBuilder.SharedVerticesNoded"/>, #2835).</summary>
     public int SharedVerticesNoded { get; init; }
+    public int SharedStretchVertices { get; init; }
+    public double ShortestSharedPiece { get; init; } = double.PositiveInfinity;
 }
 
 /// <summary>
@@ -125,6 +127,8 @@ public static class Pipeline
             GraphStats = graphStats,
             NearEndsJoined = builder.NearEndsJoined,
             SharedVerticesNoded = builder.SharedVerticesNoded,
+            SharedStretchVertices = builder.SharedStretchVertices,
+            ShortestSharedPiece = builder.ShortestSharedPiece,
         };
     }
 

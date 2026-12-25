@@ -98,6 +98,35 @@ public class SharedVertexCrossingTests
     }
 
     [Fact]
+    public void Two_links_along_a_shared_stretch_are_not_cut_on_it_nor_at_its_ends()
+    {
+        // two ways that run together over three vertices (a road twice in the data, overlapping ways) and part again
+        var (net, builder) = Build(true,
+            (new[] { V(-100, -40), V(-40, 0), V(0, 0), V(40, 0), V(100, -40) }, 0, Car),
+            (new[] { V(-100, 40), V(-40, 0), V(0, 0), V(40, 0), V(100, 40) }, 0, Car));
+        Assert.Equal(0, builder.SharedVerticesNoded);
+        Assert.Equal(3, builder.SharedStretchVertices);
+        Assert.Equal(2, net.Links.Count);
+
+        // the same stretch beside a real crossing on one of them: only the crossing is cut
+        var (net2, builder2) = Build(true,
+            (new[] { V(-100, -40), V(-40, 0), V(0, 0), V(40, 0), V(100, -40) }, 0, Car),
+            (new[] { V(-100, 40), V(-40, 0), V(0, 0), V(40, 0), V(100, 40) }, 0, Car),
+            (new[] { V(80, -100), V(70, -20), V(60, 100) }, 0, Car));
+        Assert.Equal(0, builder2.SharedVerticesNoded);   // the third crosses inside segments: the existing crossing pass's
+        Assert.Equal(3, builder2.SharedStretchVertices);
+    }
+
+    [Fact]
+    public void The_shortest_piece_is_reported()
+    {
+        var (_, builder) = Build(true,
+            (new[] { V(-30, 0), V(0, 0), V(100, 0) }, 0, Car),
+            (new[] { V(0, -100), V(0, 0), V(0, 100) }, 0, Car));
+        Assert.Equal(30, builder.ShortestSharedPiece, 6);
+    }
+
+    [Fact]
     public void A_kind_the_predicate_leaves_out_keeps_todays_behaviour()
     {
         var (net, builder) = Build(true,

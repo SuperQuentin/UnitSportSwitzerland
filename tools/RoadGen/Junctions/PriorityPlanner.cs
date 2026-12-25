@@ -622,7 +622,8 @@ public static class PriorityPlanner
     public sealed class Stats
     {
         public readonly int[] Kinds = new int[Enum.GetValues<Kind>().Length];
-        public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined, SharedVerticesNoded;
+        public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined, SharedVerticesNoded, SharedStretchVertices;
+        public double ShortestSharedPiece = double.PositiveInfinity;
         public readonly SortedDictionary<string, int> Placed = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> Rejected = new(StringComparer.Ordinal);
         /// <summary>The control beyond the priority plan (#2231).</summary>

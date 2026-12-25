@@ -41,6 +41,15 @@ public sealed class NetworkBuilder
     /// <summary>Places where <see cref="NodeSharedVertices"/> cut two or more links in the last build.</summary>
     public int SharedVerticesNoded { get; private set; }
 
+    /// <summary>
+    /// Shared vertices left uncut in the last build because two of their links also share a neighbouring vertex: they run
+    /// along each other there (a road twice in the data, overlapping ways), which is no crossing (#2835).
+    /// </summary>
+    public int SharedStretchVertices { get; private set; }
+
+    /// <summary>The shortest piece <see cref="NodeSharedVertices"/> left in the last build, in metres; infinity when it cut nothing.</summary>
+    public double ShortestSharedPiece { get; private set; } = double.PositiveInfinity;
+
     /// <summary>How near two vertices lie to be one OSM node: the same node projects to the same point in both ways.</summary>
     public const double SharedVertexTolerance = 0.01;
 
@@ -304,6 +313,25 @@ public sealed class NetworkBuilder
                     foreach (var item in list) yield return item;
         }
 
+        bool SharesNeighbour(List<(int Link, int Vertex)> group)
+        {
+            foreach (var a in group)
+            foreach (var b in group)
+            {
+                if (a.Link >= b.Link) continue;
+                var pa = net.Links[a.Link].Centreline; var pb = net.Links[b.Link].Centreline;
+                foreach (int da in new[] { -1, 1 })
+                foreach (int db in new[] { -1, 1 })
+                {
+                    int ia = a.Vertex + da, ib = b.Vertex + db;
+                    if (ia >= 0 && ia < pa.Count && ib >= 0 && ib < pb.Count && pa[ia].DistanceTo(pb[ib]) <= SharedVertexTolerance) return true;
+                }
+            }
+            return false;
+        }
+
+        SharedStretchVertices = 0;
+        ShortestSharedPiece = double.PositiveInfinity;
         var cuts = new Dictionary<int, List<double>>();
         var done = new HashSet<(int, int)>();
         var arcs = new Dictionary<int, double[]>();
@@ -320,12 +348,17 @@ public sealed class NetworkBuilder
             foreach (var x in group) done.Add(x);
             if (group.Select(x => x.Link).Distinct().Count() < 2) continue;
             if (Near(ends, p).Any(e => e.Layer == layer && e.P.DistanceTo(p) <= SharedVertexTolerance)) continue;
+            // two links that also share a neighbouring vertex run along each other: no cut anywhere on that stretch, its ends included
+            if (SharesNeighbour(group)) { SharedStretchVertices++; continue; }
             // one cut per link and place: a line through the place twice (a loop) is cut at its first pass only
             foreach (var x in group.GroupBy(x => x.Link).Select(g => g.First()))
                 AddCut(cuts, x.Link, Arc(x.Link)[x.Vertex], Arc(x.Link)[^1]);
             places++;
         }
+        int before = net.Links.Count;
         ApplyCuts(net, cuts);
+        foreach (var l in cuts.Keys.Select(id => net.Links[id]).Concat(net.Links.Skip(before)))
+            ShortestSharedPiece = Math.Min(ShortestSharedPiece, Polyline.Length(l.Centreline));
         return places;
     }
 
