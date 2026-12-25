@@ -20,6 +20,8 @@ namespace UnitSport.Airports.Radio;
 /// follows a landing and a departure there, comes down and asks for its own take-off from an aeroplane; <b>b</b>, who comes late, does it from
 /// the cockpit of an aircraft that leaves.</item>
 /// <item><c>--airradiocheck shots [--airradiodir dir]</c>, windowed and offline: the same way with pictures of the words on the screen.</item>
+/// <item><c>--airradiocheck stress [--airradiostress on|made|off] [--airradiofor seconds]</c>, headless and offline: hundreds of exchanges, one cut
+/// off by the next, to provoke a crash; <c>made</c>: the sounds are made and never given to the engine, <c>off</c>: the same scene without any.</item>
 /// </list>
 /// </summary>
 public partial class AirRadioCheck : Node
@@ -183,6 +185,7 @@ public partial class AirRadioCheck : Node
                 if (!radio.Listening) { if (since > 10) Finish(false, $"no radio in the cab"); return; }
                 Log($"in the cab {me.GlobalPosition.Y - (TowerCabs.Door(f.Code)?.At.Y ?? 0):F1} m up, {radio.TunedText}");
                 if (Shots && !Take("cab")) return;
+                if (Stress) { radio.Forced = true; Go(9, $"stress, radio {StressHow}"); break; }
                 Go(3, $"listening in the tower");
                 break;
             case 3:
@@ -230,6 +233,9 @@ public partial class AirRadioCheck : Node
                 if (!radio.Listening) { if (since > 20) Finish(false, $"no radio in the aeroplane"); return; }
                 Pilot(radio, since);
                 break;
+            case 9:
+                Hammer(radio, f, since);
+                break;
             case 8 when Shots:
                 Cockpit(radio, air, f, me, since, 0);
                 break;
@@ -237,6 +243,30 @@ public partial class AirRadioCheck : Node
                 Cockpit(radio, air, f, me, since, _stage - 20);
                 break;
         }
+    }
+
+    private static bool Stress => Role == "stress";
+    private static string StressHow => CmdArgs.Value("--airradiostress", notFlag: true) ?? "on";
+    private int _put, _hammered;
+    private double _tellAt;
+    private Task<float[]>? _made;
+
+    /// <summary>One exchange after the other, each cut off a tenth of a second into its sound; the aircraft fly on at four times the speed.</summary>
+    private void Hammer(AirRadio radio, AirTraffic.Field f, double since)
+    {
+        Speed(4);
+        if (since > _tellAt) { _tellAt += 30; Log($"{since:F0} s, {_put} exchanges, {radio.Played} played, collections {GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)}"); }
+        if (since > CmdArgs.Double("--airradiofor", 420)) { Finish(StressHow != "on" || radio.Played > 50, $"radio {StressHow}: {_put} exchanges, {radio.Played} played in {since:F0} s"); return; }
+        if (StressHow == "on" && radio.Played != _hammered) { (_hammered, _nextTry) = (radio.Played, _wait + 0.1); return; }
+        if (StressHow == "off" || _wait < _nextTry) return;
+        if (StressHow == "made" ? _made is { IsCompleted: false } : _put > radio.Played && since < _pressed + 5) return;
+        (_nextTry, _pressed) = (_wait + 0.1, since);
+        var kinds = Enum.GetValues<RadioKind>();
+        var call = new RadioCall((RadioChannel)(_put % 4), kinds[_put % kinds.Length], AirTraffic.Clock, SimClock.Scale, (ushort)(1 + _put % 9), $"Swiss {100 + _put % 800}",
+            Runway: "27", Stand: "4", Via: "A A3", Other: "Porto", Hold: "A3", WindFrom: 220, WindKnots: 9);
+        _put++;
+        if (StressHow == "made") { var lines = RadioWords.Lines(call, radio.Station(f)); _made = Terminal.TerminalBuilding.Aside(() => RadioSounds.Render(call, lines)); }
+        else radio.Force(call);
     }
 
     /// <summary>Start-up, taxi, take-off, each asked by the key once the one before is answered.</summary>

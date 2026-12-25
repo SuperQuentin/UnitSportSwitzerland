@@ -87,9 +87,23 @@ public partial class AirRadio
     {
         _sentTo[(f.Code, call.Number)] = Station(f).At(call.Next ?? call.Channel);
         if (_sentTo.Count > 600) _sentTo.Clear();
-        if (_field != f) return;
+        if (_field != f || Forced && !_forcing) return;
         var lines = RadioWords.Lines(call, Station(f));
         _onAir[(int)call.Channel] = new Heard { Call = call, Lines = lines, Times = RadioWords.Times(call, lines), Sound = TerminalBuilding.Aside(() => RadioSounds.Render(call, lines)) };
+    }
+
+    /// <summary>A check's: only what it puts on the air is heard (<see cref="Force"/>).</summary>
+    public bool Forced { get; set; }
+    private bool _forcing;
+
+    /// <summary>A check's: this exchange now, in place of the one being heard.</summary>
+    public void Force(RadioCall call)
+    {
+        Stop();
+        Array.Clear(_onAir);
+        (Forced, _forcing) = (true, true);
+        Keep(_field!, call);
+        _forcing = false;
     }
 
     // ---- where one listens -----------------------------------------------------------------------------
