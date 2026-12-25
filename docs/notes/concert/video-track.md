@@ -29,7 +29,7 @@ Parts in `tools/video_track/`. `detect` is the only one that sees pictures; its 
 ## What is kept
 
 Body, lips and stage are judged apart, at least 0.7 s long, holes up to 0.2 s closed, and drawn over a cut when both sides agree.
-Body needs the legs in the picture; `--half-body` also keeps torso and arms, on plain standing legs, at lower confidence.
+With only the legs out of the picture, torso and arms are kept on plain standing legs, at lower confidence; `--full-body` drops those.
 Lips need a face over 34 px, less than 49 degrees from the camera, with nothing in front of the mouth.
 No stage where the camera's movement is not known (black background, flashes in a pan) or no cut ties it in.
 
@@ -39,7 +39,7 @@ Share of the video kept (Dec 2026), judged by eye on drawn-over frames, not agai
 
 | Video | body | lips | stage |
 |---|---|---|---|
-| TV performance, one singer, slow cuts, 234 s | 7 % (33 % with `--half-body` on a 40 s part) | 79 % | 20 % |
+| TV performance, one singer, slow cuts, 234 s | 35 % (7 % with `--full-body`) | 79 % | 20 % |
 | Stadium concert, many dancers, a cut every 1.2 to 2.5 s, three parts of 60 s | 7, 8, 15 % | 14, 15, 20 % | 2, 3, 10 % |
 
 - In the concert the lead is somewhere else or tiny in most shots. In one part looked at shot by shot, 2 of 18 chosen people were dancers
@@ -48,3 +48,6 @@ Share of the video kept (Dec 2026), judged by eye on drawn-over frames, not agai
 - Depth on the stage is the weakest number: a camera that travels while it zooms reads as the lead walking to or fro (7 % was refused
   for it, a TV studio still came out 14 m deep). Hardly any camera was recognised again in the concert: each shot hangs on its two cuts.
 - About 1 s of work per second of 1080p on 4 processes, up to twice that on a busy machine.
+- **MediaPipe sends usage statistics to Google** (seen: a connection to a Google address each run, no switch in the Python API).
+  `video_track/quiet.py` gives the process a dead proxy before it loads, checked on Windows with `netstat`; on Linux and macOS untested.
+  `tools/refsheet` loads MediaPipe without it.

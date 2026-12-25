@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from . import quiet
 from .common import FPS, Fail, ffmpeg
 
 CACHE = Path.home() / ".cache" / "refsheet"    # shared with tools/refsheet
@@ -41,6 +42,7 @@ def get_models():
 
 class MediaPipe:
     def __init__(self):
+        quiet.no_network()
         from mediapipe.tasks.python import BaseOptions, vision
         base = lambda name: BaseOptions(model_asset_buffer=(CACHE / name).read_bytes())
         self.pose = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
