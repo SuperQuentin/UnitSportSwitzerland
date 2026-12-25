@@ -118,7 +118,7 @@ public sealed partial class RealBody
     public RealBody(RealPack pack)
     {
         _pack = pack;
-        _uv = pack.Pairs("body.uv");
+        _uv = Upright(pack.Pairs("body.uv"));
         _n = _uv.Length;
         var p = pack.Points("body.pos");
         var q = pack.Points("body.nrm");
@@ -141,6 +141,13 @@ public sealed partial class RealBody
         _eyeL = Card("eye_l", false); _eyeR = Card("eye_r", false); _teeth = Card("teeth", false);
         _browF = Card("brow_f", true); _browM = Card("brow_m", true); _lash = Card("lash", true);
         HairNames = pack.Names("hair.names");
+    }
+
+    // the pack counts a picture's rows from the bottom, a texture from the top
+    private static Vector2[] Upright(Vector2[] uv)
+    {
+        for (int i = 0; i < uv.Length; i++) uv[i].Y = 1f - uv[i].Y;
+        return uv;
     }
 
     // a column for each vertex something moves; the still ones share column 0
@@ -167,7 +174,7 @@ public sealed partial class RealBody
             : [Oriented(_pack.Ints(name + ".tri"), pos[1], nrm[1])];
         var o = new Part
         {
-            Tri = tri, Pos = pos, Nrm = nrm, UV = _pack.Has(name + ".uv") ? _pack.Pairs(name + ".uv") : new Vector2[pos[0].Length],
+            Tri = tri, Pos = pos, Nrm = nrm, UV = _pack.Has(name + ".uv") ? Upright(_pack.Pairs(name + ".uv")) : new Vector2[pos[0].Length],
             Ident = _pack.Points(name + ".ident"), Col = Morphs.Count / MorphRows,
         };
         if (moves)
@@ -283,6 +290,14 @@ public sealed partial class RealBody
         float la = a.Length(), lb = b.Length();
         a /= la; b /= lb;
         return (p - joint).Dot((a + b).Normalized()) < 0f ? (p - root).Dot(a) / la : 1f + (p - joint).Dot(b) / lb;
+    }
+
+    /// <summary>The bones of a point on an arm's or a leg's cloth, bending at the joint as the sleeve does: for what is laid over it.</summary>
+    public static Bones4 LimbBones(Vector3 p, bool arm)
+    {
+        Span<float> w = stackalloc float[7];
+        w[arm ? WArm : WLeg] = 1f;
+        return Weigh(p, w);
     }
 
     private static Bones4 Weigh(Vector3 p, ReadOnlySpan<float> w)
@@ -573,7 +588,7 @@ public sealed partial class RealBody
         var brow = hair.Luminance > 0.25f ? hair.Lerp(brown, 0.55f) : hair.Lerp(brown, 0.3f);
         var part = sex == 0 ? _browF : _browM;
         MovingCard(part, sex == 0 ? 0f : 1f, brow, 2);
-        MovingCard(_lash, 2f, new Color(0.012f, 0.009f, 0.008f), 1);
+        MovingCard(_lash, 2f, new Color(0.012f, 0.009f, 0.008f), 0);
 
         if (s.HairName is { } name) Hair(k, name, sex, who, hair);
 
@@ -632,6 +647,7 @@ public sealed partial class RealBody
         form.HairTop = Mathf.Clamp(top, 0.004f, 0.04f);
         var map = new int[p.Length];
         Array.Fill(map, -1);
+        var free = new float[p.Length];
         for (int lod = s.Level; lod < 3; lod++)
         {
             var t = h.Tri[lod];
@@ -639,7 +655,8 @@ public sealed partial class RealBody
             {
                 int a = Corner(t[i]), b = Corner(t[i + 1]), c = Corner(t[i + 2]);
                 m.Tri[lod].Add(a); m.Tri[lod].Add(b); m.Tri[lod].Add(c);
-                // seen from inside as well
+                // what hangs free is seen from inside as well; what lies on the skull never is
+                if (Mathf.Max(free[t[i]], Mathf.Max(free[t[i + 1]], free[t[i + 2]])) < 0.016f) continue;
                 m.Tri[lod].Add(a); m.Tri[lod].Add(c); m.Tri[lod].Add(b);
             }
         }
@@ -650,6 +667,7 @@ public sealed partial class RealBody
             var q = p[v];
             float scalp = ScalpAt(form, q);
             float off = new Vector2(q.X, q.Z).Length() - scalp;
+            free[v] = q.Y < HeadBase + form.Chin + 0.05f ? 1f : off;
             if (s.UnderHat && q.Y > seat - 0.03f)
             {
                 // pressed onto the skull under the band and the crown

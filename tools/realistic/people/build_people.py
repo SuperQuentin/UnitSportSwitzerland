@@ -26,7 +26,7 @@ import mh
 from simplify import simplify
 
 # the triangles of the whole body without its feet, near to far
-BODY_LODS = (9000, 3300, 1000)
+BODY_LODS = (7600, 2100, 900)
 MORPHS = ['blink_l', 'blink_r', 'jaw', 'smile', 'frown', 'wide', 'pucker', 'brow_up', 'brow_down']
 X = 'expression/units/caucasian/'
 # what tells one head from another: rows the game mixes from a face's own seed (offsets in metres, +1 the whole target)
@@ -44,17 +44,53 @@ HAIR = [
     ('hair01/hair/cortu_straight_bangs/cortu_straight_bangs', 'bangs'),
     ('hair01/hair/cortu_short_messy_hair/cortu_short_messy_hair', 'messy'),
     ('hair01/hair/cortu_shaggy_green_hair/cortu_shaggy_green_hair', 'shaggy'),
-    ('hair01/hair/rehmanpolanski_hair_bun_brown/rehmanpolanski_hair_bun_brown', 'bun'),
+    ('sys/hair/ponytail01/ponytail01', 'bun'),   # its tail taken off, a knot of our own in its place (knot())
 ]
-HAIR_LODS = (2400, 800, 260)
+HAIR_LODS = (1900, 520, 220)
 SHOES = [('sys/clothes/shoes05/shoes05', 'sneaker'), ('sys/clothes/shoes04/shoes04', 'leather'),
          ('shoes01/clothes/toigo_mj_cloth_shoes/toigo_mj_cloth_shoes', 'maryjane'),
          ('shoes01/clothes/toigo_ankle_boots_male/toigo_ankle_boots_male', 'combat'),
-         ('shoes01/clothes/scailman_gogo_platform_boots/scailman_gogo_platform_boots', 'platform')]
-SHOE_LODS = (1500, 520, 150)   # both feet
+         ('shoes01/clothes/toigo_ankle_boots_female/toigo_ankle_boots_female', 'platform')]
+SHOE_LODS = (1000, 320, 130)   # both feet
 FACE_BOX = (0.66, 0.14, 0.98, 0.84)   # u0, v0, u1, v1 of the head on the body's texture sheet
 FACES = ['young_caucasian_female/young_lightskinned_female_diffuse', 'young_caucasian_male2/young_lightskinned_male_diffuse2',
          'young_african_female/young_darkskinned_female_diffuse', 'young_african_male/young_darkskinned_male_diffuse']
+
+
+def knot(ps, tt, uv):
+    """A bun out of the ponytail: the hair without its tail, and a wound knot where that was tied. What it adds: triangles, positions (a woman's,
+    a man's) and picture coordinates, each vertex riding on the hair's nearest one."""
+    _, w = np.unique(ps[0].round(4), axis=0, return_inverse=True)
+    w = w.ravel()
+    lab = np.arange(w.max() + 1)
+    while True:   # what hangs together, over the picture's seams
+        old = lab.copy()
+        np.minimum.at(lab, w[tt].ravel(), np.repeat(lab[w[tt]].min(1), 3))
+        if (old == lab).all():
+            break
+    part = lab[w[tt[:, 0]]]
+    tail = [c for c in np.unique(part) if ps[0][tt[part == c]][..., 2].max() < -0.085]
+    gone = np.isin(part, tail)
+    around, rows = 14, 8
+    a = np.arange(around + 1) / around * 2 * np.pi
+    f = np.linspace(0.06, 0.94, rows) * np.pi
+    dirs = np.stack([np.outer(np.sin(f), np.cos(a)), np.outer(np.sin(f), np.sin(a)), -np.repeat(np.cos(f)[:, None], around + 1, 1)[::-1]], 2).reshape(-1, 3)
+    # the strands wind round it: along the one full lock of the sheet and back, so its ends meet
+    lock = np.stack([np.repeat(np.linspace(0.474, 0.506, rows), around + 1), np.tile(0.20 + 0.20 * np.abs(np.linspace(-1, 1, around + 1)), rows)], 1)
+    swirl = 1 + 0.05 * np.sin(np.tile(a, rows) * 2 + np.repeat(f, around + 1) * 5)
+    out = []
+    for p in ps:
+        top = p[tt[gone]].reshape(-1, 3)
+        at = top[top[:, 1] > top[:, 1].max() - 0.012].mean(0) + [0, -0.006, -0.004]
+        out.append(at + dirs * [0.043, 0.041, 0.030] * swirl[:, None])
+    i = (np.arange(rows - 1)[:, None] * (around + 1) + np.arange(around)).ravel()
+    q = np.concatenate([np.stack([i, i + 1, i + around + 1], 1), np.stack([i + 1, i + around + 2, i + around + 1], 1)])
+    c = np.cross(out[0][q[:, 1]] - out[0][q[:, 0]], out[0][q[:, 2]] - out[0][q[:, 0]])
+    flip = (c * dirs[q].sum(1)).sum(1) < 0
+    q[flip] = q[flip][:, ::-1]
+    kept = np.unique(tt[~gone])
+    near = kept[((ps[0][kept][None] - out[0][:, None]) ** 2).sum(2).argmin(1)]
+    return tt[~gone], q + len(ps[0]), out, lock, near, dirs
 
 
 class Pack:
@@ -258,16 +294,23 @@ def part(src, only):
         f = mh.Fitted(src + '/' + os.path.dirname(path), os.path.basename(path))
         pr, tt = corners(mh.triangles(f.faces))
         ps = [H(bi)(f.on(shapes[bi]))[pr[:, 0]] for bi in (0, 2)]
-        ls = simplify(ps[0], tt, [x for x in lods_], None, None, extra=(ps[1],)) if lods_ else [tt]
+        uv = f.vt[pr[:, 1]]
+        ns = [mh.normals(H(bi)(f.on(shapes[bi])), mh.triangles(f.faces)[:, :, 0])[pr[:, 0]] for bi in (0, 2)]
+        if name == 'hair.bun':
+            tt, bun, add, lock, near, dirs = knot(ps, tt, uv)
+            ls = [np.concatenate([x, bun]) for x in simplify(ps[0], tt, [int(x * 0.6) for x in lods_], None, None, extra=(ps[1],))]
+            ps, uv, pr = [np.concatenate([p, a]) for p, a in zip(ps, add)], np.concatenate([uv, lock]), np.concatenate([pr, pr[near]])
+            ns = [np.concatenate([x, dirs]) for x in ns]
+        else:
+            ls = simplify(ps[0], tt, [x for x in lods_], None, None, extra=(ps[1],)) if lods_ else [tt]
         us = np.unique(np.concatenate(ls))
         nn = np.full(len(pr), -1); nn[us] = np.arange(len(us))
         for i, t in enumerate(ls):
             pk.add(f'{name}.tri{i}', nn[t], '<u2')
-        for tag, p in zip('fm', ps):
-            n = mh.normals(H(0)(f.on(shapes[0])) if tag == 'f' else H(2)(f.on(shapes[2])), mh.triangles(f.faces)[:, :, 0])[pr[:, 0]]
+        for tag, p, n in zip('fm', ps, ns):
             pk.add(f'{name}.pos.{tag}', p[us], '<f4')
             pk.add(f'{name}.nrm.{tag}', n[us], '<f2')
-        pk.add(f'{name}.uv', f.vt[pr[us, 1]], '<f4')
+        pk.add(f'{name}.uv', uv[us], '<f4')
         # what of the head's moves it follows (brows and lashes ride on the face)
         base = f.idx[pr[us, 0]]
         ride = lambda rows: np.stack([(m[base] * f.w[pr[us, 0]][:, :, None]).sum(1) for m in rows])

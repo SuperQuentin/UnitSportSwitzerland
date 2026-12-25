@@ -162,3 +162,18 @@ its author, cropped to the screen's 2.39:1 and scaled to 960x402 (`InteriorNode.
 ## `skins/` (the menus, #1135)
 
 The menu skins as JSON (`docs/notes/ui/menu-skins.md`): written here, no third-party content.
+
+## `realistic/people/people.bin` (Realistic−, Realistic+)
+
+The realistic people's body, faces, hair and shoes (#309), fitted and packed by `tools/realistic/people/build_people.py`
+(`docs/notes/avatar/realistic-people.md`). All from [MakeHuman](https://static.makehumancommunity.org/assets/assetpacks.html), all **CC0 1.0** on the
+pack's own page and, where the file itself names a licence, in the file. Nobody's likeness: the bodies and faces are MakeHuman's generic ones.
+
+| Source | Used for |
+|---|---|
+| MakeHuman base mesh and targets, CC0 since September 2020 | the body, its builds, the faces' shapes and moves |
+| [System assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html): skins young caucasian female and male 2, young african female and male; eyebrows 001 and 010; eyelashes 01; short01-04, bob01-02, long01, ponytail01, braid01, afro01; shoes04 and 05 | faces, brows, lashes, hair (the bun is ponytail01 with a knot of our own), leather shoes and sneakers |
+| [hair01](https://static.makehumancommunity.org/assets/assetpacks/hair01.html): blunt bob with bangs (MargaretToigo); straight bangs, short messy hair, shaggy hair (Cortu) | hair |
+| [shoes01](https://static.makehumancommunity.org/assets/assetpacks/shoes01.html): MJ cloth shoes, ankle boots male and female (MargaretToigo) | shoes and boots |
+
+Left out on purpose: `rehmanpolanski_hair_bun_brown` and `scailman_gogo_platform_boots`, CC0 on the pack's page but AGPL3 in their own files.
