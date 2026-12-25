@@ -654,6 +654,7 @@ public partial class Globe : Node
         var morph = new Vector2(MorphOff ? 0f : (float)(focal / _splitPx), Earth ? (float)FarReachM : 0f);
         if (morph != _morph) RenderingServer.GlobalShaderParameterSet(MorphGlobal, _morph = morph);
         _want.Clear();
+        _farSplitting.Clear();
         _distance.Clear();
         _asked = 0;
         _planNo++;
@@ -697,6 +698,8 @@ public partial class Globe : Node
         bool split = key.Level < _maxLevel && (holds || far || cell / distance * focal > _splitPx);
         if (split)
         {
+            // its children may be past the pyramid's levels: built from their ancestors, as under a near leaf (#2878)
+            if (far) _farSplitting.Add(key);
             bool all = true;
             foreach (var child in key.Children())
                 if (!_patches.ContainsKey(child) && !_drawnLeaves.Contains(child)) { all = false; Request(child); }
@@ -883,7 +886,15 @@ public partial class Globe : Node
     /// at level 4, a tile ~600 km wide) the split never came, and the coarse tile stayed drawn over the leaves, its
     /// every-8th-vertex ground up to 317 m over them in the Himalaya.
     /// </summary>
-    private bool Bridges(CubeKey key) => key.Level > 0 && _holdsDrawn.ContainsKey(key.Parent);
+    private bool Bridges(CubeKey key) => key.Level > 0 && (_holdsDrawn.ContainsKey(key.Parent) || _farSplitting.Contains(key.Parent));
+
+    /// <summary>
+    /// The tiles this plan splits for the far band (<see cref="FarSplit"/>, #2878): outside Switzerland the pyramid stops at
+    /// level 4, so the children on the way down to a region's far leaves are built from their ancestors (<see cref="Synthesise"/>).
+    /// Before, only a near leaf's ancestors were: London's far band never reached past the four children of each of them, and
+    /// a level-9 cell with no near leaf (F4/L9/87_60) stayed bare ground beside the town.
+    /// </summary>
+    private readonly HashSet<CubeKey> _farSplitting = new();
 
     /// <summary>
     /// A tile the pyramid does not hold, built from its coarser levels alone (#1800): every height from the nearest
