@@ -164,7 +164,7 @@ public static partial class CarMeshBuilder
     /// The cabin, built into <paramref name="s"/> (the shell) where it is part of the body — the
     /// outside mirrors — and into meshes of its own otherwise.
     /// </summary>
-    private static CarCabin BuildCabin(MeshScratch s, CarBody body, Dims d, float cw, CarGauges gauges, bool round = false)
+    private static CarCabin BuildCabin(MeshScratch s, CarBody body, Dims d, float cw, CarGauges gauges, bool round = false, bool real = false)
     {
         var seat = SeatFor(d, body.LeftHandDrive);
         // a rounded car's cabin (#760): the seats, dash and stack rounded boxes, the wheel round
@@ -304,7 +304,7 @@ public static partial class CarMeshBuilder
         // ---- mirrors: inside at the top of the windscreen, outside on the doors' front corners ----
         var mirrors = new List<CarMirror>();
         void Mirror(string name, MeshScratch into, Vector3 at, Vector2 size, Color housing, float depth) =>
-            mirrors.Add(CockpitKit.Mirror(into, eye, Kit, name, at, size, housing, depth));
+            mirrors.Add(CockpitKit.Mirror(into, eye, Kit, name, at, size, housing, depth, rounded: real));
         // (under an arched roof, where the arc is at the screen's top)
         float mirrorRoof = d.RoofAt(d.WsTop);
         var rearView = new Vector3(0, mirrorRoof - 0.05f - 0.09f, d.WsTop + 0.01f);

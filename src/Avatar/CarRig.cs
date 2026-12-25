@@ -55,6 +55,8 @@ public enum DoorStyle { Conventional, Suicide, Scissor, Butterfly, GullWing }
 public sealed record CarBody
 {
     public BodyShape Shape { get; init; } = BodyShape.Coupe;
+    /// <summary>The catalogue's label, set by the catalogue: which <c>CarLook</c> a realistic body wears (#310). Empty: its shape's.</summary>
+    public string Model { get; init; } = "";
     public float Length { get; init; } = 4.3f;
     public float Width { get; init; } = 1.7f;
     public float Height { get; init; } = 1.3f;
@@ -231,6 +233,8 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     private StandardMaterial3D _tailMaterial = null!, _headMaterial = null!;
     private Node3D? _top, _windows, _flaps, _flapLamps;
     private float _roof, _pods;   // 0 closed .. 1 open
+    private float _flapTurn;      // realistic pods tip up instead of rising (#310)
+    private bool _real;
     private bool _settled;
     private bool _hydraulics;
     private float _bodyY;
@@ -303,8 +307,10 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     {
         var body = HumanMeshBuilder.VehicleMaterial();
         var glass = _glass = GlassMaterial();
-        _headMaterial = TrafficMeshBuilder.LampMaterial();
-        _tailMaterial = TrafficMeshBuilder.LampMaterial();
+        _real = p.Real;
+        _flapTurn = p.FlapTurn;
+        _headMaterial = _real ? LitLamp(new Color(1f, 0.95f, 0.85f)) : TrafficMeshBuilder.LampMaterial();
+        _tailMaterial = _real ? LitLamp(new Color(1f, 0.05f, 0.03f)) : TrafficMeshBuilder.LampMaterial();
         MeshInstance3D Part(string name, ArrayMesh mesh, Vector3 at)
         {
             var part = new MeshInstance3D { Name = name, Mesh = mesh, Position = at };
@@ -320,6 +326,8 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         _body.AddChild(Part("Shell", p.Body, offset));
         _body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = _headMaterial, Position = offset });
         _body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = _tailMaterial, Position = offset });
+        if (p.NeonStrip is { } strip)
+            _body.AddChild(new MeshInstance3D { Name = "Neon", Mesh = strip, MaterialOverride = TrafficMeshBuilder.LampMaterial(), Position = offset });
         if (p.Glow is { } glow)
             // the neon strip is in the lamp mesh; this is the pool of its colour on the road
             _body.AddChild(new OmniLight3D
@@ -483,8 +491,25 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         return best;
     }
 
+    /// <summary>A realistic lamp (#310): a coloured lens the sun lights like the rest, that glows when it is on.</summary>
+    private static StandardMaterial3D LitLamp(Color glow) => new()
+    {
+        VertexColorUseAsAlbedo = true,
+        Roughness = 0.12f,
+        EmissionEnabled = true,
+        Emission = glow,
+        EmissionEnergyMultiplier = 0f,
+    };
+
     private void ApplyLamps()
     {
+        if (_real)
+        {
+            // running lights with the headlamps, the brakes over them
+            _tailMaterial.EmissionEnergyMultiplier = BrakeLights ? 2.2f : Headlights ? 0.6f : 0f;
+            _headMaterial.EmissionEnergyMultiplier = Headlights ? 3f : 0f;
+            return;
+        }
         _tailMaterial.AlbedoColor = BrakeLights ? Colors.White : new Color(0.42f, 0.42f, 0.42f);
         _headMaterial.AlbedoColor = Headlights ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
     }
@@ -508,7 +533,9 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         }
         if (_flaps != null && _flapLamps != null)
         {
-            _flaps.Scale = new Vector3(1f, Mathf.Lerp(FoldedPod, 1f, Mathf.SmoothStep(0f, 1f, _pods)), 1f);
+            float up = Mathf.SmoothStep(0f, 1f, _pods);
+            if (_flapTurn != 0f) _flaps.Rotation = new Vector3(_flapTurn * up, 0f, 0f);
+            else _flaps.Scale = new Vector3(1f, Mathf.Lerp(FoldedPod, 1f, up), 1f);
             _flapLamps.Visible = _pods > 0.15f;
         }
     }

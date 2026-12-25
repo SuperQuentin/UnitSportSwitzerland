@@ -56,6 +56,8 @@ public sealed class MeshScratch
     private readonly List<Vector3> _glassVertices = new();
     private readonly List<Color> _glassColors = new();
     private readonly List<int> _glassIndices = new();
+    // filled only once a curved pane is drawn (GlassPoint, #310): flat panes carry no normals
+    private readonly List<Vector3> _glassNormals = new();
 
     /// <summary>The name <see cref="Build(Vector3)"/> gives the surface <see cref="Pane"/> fills.</summary>
     public const string GlassSurface = "glass";
@@ -807,12 +809,42 @@ public sealed class MeshScratch
         {
             _glassVertices.Add(c);
             _glassColors.Add(linear);
+            if (_glassNormals.Count > 0) _glassNormals.Add(NoNormal);
         }
         for (int i = 1; i < corners.Length - 1; i++)
         {
             _glassIndices.Add(start); _glassIndices.Add(start + i); _glassIndices.Add(start + i + 1);
             _glassIndices.Add(start); _glassIndices.Add(start + i + 1); _glassIndices.Add(start + i);
         }
+    }
+
+    /// <summary>
+    /// One vertex of a surface a builder works out itself (the realistic car bodies, #310), its colour already linear;
+    /// join them with <see cref="Join"/>. <paramref name="glass"/>: on the panes' surface.
+    /// </summary>
+    internal int Point(Vector3 position, Vector3 normal, Color linear, bool glass = false)
+    {
+        if (!glass)
+        {
+            Add(position, linear, normal);
+            return _vertices.Count - 1;
+        }
+        while (_glassNormals.Count < _glassVertices.Count) _glassNormals.Add(NoNormal);
+        _glassVertices.Add(position);
+        _glassColors.Add(linear);
+        _glassNormals.Add(normal);
+        return _glassVertices.Count - 1;
+    }
+
+    /// <summary>A triangle of three <see cref="Point"/>s, wound so that it is seen from the side its normals point to; slivers dropped.</summary>
+    internal void Join(int a, int b, int c, bool glass = false)
+    {
+        var (v, n, to) = glass ? (_glassVertices, _glassNormals, _glassIndices) : (_vertices, _normals, _indices);
+        var cross = (v[b] - v[a]).Cross(v[c] - v[a]);
+        if (cross.LengthSquared() < 1e-14f) return;
+        // clockwise from outside is a cross product pointing in
+        if (cross.Dot(n[a] + n[b] + n[c]) > 0f) (b, c) = (c, b);
+        to.Add(a); to.Add(b); to.Add(c);
     }
 
     /// <summary>
@@ -853,6 +885,7 @@ public sealed class MeshScratch
         for (int i = 0; i < _vertices.Count; i++) { var v = _vertices[i]; _vertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
         for (int i = 0; i < _normals.Count; i++) { var n = _normals[i]; _normals[i] = new Vector3(-n.X, n.Y, -n.Z); }
         for (int i = 0; i < _glassVertices.Count; i++) { var v = _glassVertices[i]; _glassVertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
+        for (int i = 0; i < _glassNormals.Count; i++) { var n = _glassNormals[i]; _glassNormals[i] = new Vector3(-n.X, n.Y, -n.Z); }
         for (int i = 0; i < _rest.Count; i++) { var v = _rest[i]; _rest[i] = new Vector3(-v.X, v.Y, -v.Z); }
     }
 
@@ -867,7 +900,7 @@ public sealed class MeshScratch
         Core.ShowcaseTrace.Mark();
         var mesh = new ArrayMesh();
         AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter, _fur);
-        AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, pivot, GlassSurface);
+        AddSurface(mesh, _glassVertices, _glassColors, _glassNormals, null, null, null, _glassIndices, pivot, GlassSurface);
         return mesh;
     }
 
@@ -879,7 +912,7 @@ public sealed class MeshScratch
     {
         _vertices.Clear(); _colors.Clear(); _indices.Clear(); _normals.Clear(); _uvs.Clear(); _uv2s.Clear(); _rest.Clear();
         _bones.Clear(); _weights.Clear(); _flutter.Clear(); _fur.Clear();
-        _glassVertices.Clear(); _glassColors.Clear(); _glassIndices.Clear();
+        _glassVertices.Clear(); _glassNormals.Clear(); _glassColors.Clear(); _glassIndices.Clear();
     }
 
     /// <summary>
@@ -892,7 +925,7 @@ public sealed class MeshScratch
         Core.ShowcaseTrace.Mark();
         mesh.ClearSurfaces();
         AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter, _fur);
-        AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
+        AddSurface(mesh, _glassVertices, _glassColors, _glassNormals, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
         return mesh;
     }
 
