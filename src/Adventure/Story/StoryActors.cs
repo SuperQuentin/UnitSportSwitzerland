@@ -121,6 +121,12 @@ public partial class StoryActors : Node3D
         return null;
     }
 
+    /// <summary>The story check's: this one was walking until now, as after a follower's move.</summary>
+    public void Walking(string cast)
+    {
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) e.Speed = (float)StoryPhasing.WalkMps;
+    }
+
     /// <summary>The cutscene is over for a cast member: back at its place in the story, posed as it was, drawn by distance again.</summary>
     public void GiveBack(string cast)
     {
@@ -310,8 +316,11 @@ public partial class StoryActors : Node3D
         }
     }
 
-    /// <summary>A follower (the escort's cast, walked by the server) eases to each move; everyone else is put at its place.</summary>
-    private static bool Follows(Entry e) => e.Idle == CastIdle.Stand && (e.Actor.Follows || e.Actor.Speed > 0 || e.Speed > 0);
+    /// <summary>
+    /// A follower (the escort's cast, walked by the server) eases to each move; everyone else is put at its place. It is one until
+    /// its last ease is over: the stop that came with the end of the escort left it where it was, part way and off the ground (#2659).
+    /// </summary>
+    private static bool Follows(Entry e) => e.Idle == CastIdle.Stand && (e.Actor.Follows || e.Actor.Speed > 0 || e.Speed > 0 || e.From != e.To);
 
     /// <summary>The escorted cast member: eases from where it was to where the server walked it, mid-stride while it moves.</summary>
     private void Follow(Entry e, double now, float delta, bool pose, WorldOrigin? origin)
@@ -333,6 +342,7 @@ public partial class StoryActors : Node3D
         }
         float t = Mathf.Clamp((float)((now - e.MovedAt) / EaseSeconds), 0f, 1f);
         e.Holder.Position = e.From.Lerp(e.To, t);
+        if (t >= 1f) e.From = e.To;
         if (e.Figure == null) return;
         bool moving = e.Speed > 0.05f && t < 1f;
         if (moving)

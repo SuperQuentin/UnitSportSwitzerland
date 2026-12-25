@@ -368,10 +368,15 @@ public partial class StoryCheck
     /// <summary>The way down as a player runs it: from where the cutscene ends, by the easy side, to the last rock before the ice.</summary>
     private static readonly AreaTarget[] Way = [new("way 1", 2648810, 1141090, 20), new("way 2", 2648670, 1141300, 20), new("way 3", 2648580, 1141630, 20)];
 
+    private static readonly AreaTarget[] RoundTheStation = [new("the station's east end", 2649120, 1140092, 4), new("the terrace", 2649090, 1140114, 4)];
+
     private async Task WalkDown(AreaTarget to)
     {
         bool down = to == StoryPrologue.LastRock;
-        var way = down ? Way : [];
+        // a jump that finds the terrace not loaded yet is put down behind the station: from there a player walks round its east wing
+        bool round = !down && Me!.Global.HorizontalDistanceTo(Pos(StoryPrologue.Station).WithAlt(Me.Global.Alt)) > 20;
+        var way = down ? Way : round ? RoundTheStation : [];
+        if (round) GD.Print($"{Log} from behind the station, at {Me!.Global}");
         double from = GameClock.Now;
         int point = 0, stuck = 0, hops = 0, picture = 0;
         string walk = down ? "way" : "edge";
@@ -431,7 +436,7 @@ public partial class StoryCheck
         Input.ActionRelease(PlayerInput.Jump);
         double took = GameClock.Now - from;
         GD.Print(FormattableString.Invariant($"{Log} the way to {to.Name}: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, {hops} hops, stuck {stuck} times"));
-        if (!down) Expect(took < 60 && stuck == 0, FormattableString.Invariant($"a short walk ({took:F0} s, stuck {stuck})"));
+        if (!down) Expect(took < (round ? 100 : 60) && stuck == 0, FormattableString.Invariant($"a short walk ({took:F0} s, stuck {stuck})"));
         else Expect(took is > 100 and < 330 && stuck == 0, FormattableString.Invariant($"the way down is a run of two to five and a half minutes, never stuck ({took:F0} s, {stuck})"));
     }
 

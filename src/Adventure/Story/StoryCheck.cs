@@ -296,6 +296,7 @@ public partial class StoryCheck : ChatProbe
         GlobalPos? sepp = null;   // his place while the talk is on (the attempt over, there is no walker to ask)
         Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return panel.Leads; }, 15), "Sepp talks at D");
         await Settles("sepp");
+        await StopsAtTheEnd("sepp");
         panel.Skip();
         Expect(panel.Leads, "one press on Skip skips nothing");
         Input.ActionPress(PlayerInput.Jump);
@@ -548,6 +549,28 @@ public partial class StoryCheck : ChatProbe
         actors.GlobalTransform = was;
         actors.Again();
         Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} is back as before ({Over():F2} m)");
+    }
+
+    /// <summary>
+    /// A follower whose last step and stop come as the escort ends still walks that step to its end (#2659): it stayed part way,
+    /// 27 cm in the rock on the slope above the ice.
+    /// </summary>
+    private async Task StopsAtTheEnd(string cast)
+    {
+        var a = Story.ShownMissionCast(cast)!;
+        var node = StoryActors.Instance!.Undirected(cast)!;
+        var (at, follows, speed) = (a.At, a.Follows, a.Speed);
+        var from = node.GlobalPosition;
+        float Gone() { var d = node.GlobalPosition - from; return new Vector2(d.X, d.Z).Length(); }
+        a.At = at.Moved(1.5, 0);
+        (a.Speed, a.Follows) = (0, false);
+        a.Moves++;
+        // one that walked until now: the ease is on, and nothing says "follower" any more
+        StoryActors.Instance.Walking(cast);
+        Expect(await Until(() => Mathf.Abs(Gone() - 1.5f) < 0.05f, 5), $"{cast} walks the last step to its end ({Gone():F2} of 1.50 m)");
+        (a.At, a.Speed, a.Follows) = (at, speed, follows);
+        a.Moves++;
+        Expect(await Until(() => Gone() < 0.05f, 5), $"{cast} is back at his place ({Gone():F2} m off)");
     }
 
     /// <summary>Puts the body at an area's centre (and <paramref name="east"/> metres east), on the flat ground, and lets the physics settle.</summary>

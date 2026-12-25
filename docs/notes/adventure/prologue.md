@@ -37,6 +37,8 @@ Sepp is four minutes and his lines sit close together.
 - The cable car and the gondola keep their names on a map without `ropeways.json` (`World/Ropeways/KnownLifts`).
 - A film's stage and everyone at rest follow the ground as finer tiles arrive (`StoryCutscenePlayer.Lay`, `StoryActors.Settle`): both
   checks look that nobody stands over it.
+- A follower stays one until its last ease is over (`StoryActors.Follows`): the stop that came as the escort ended froze Sepp part way, 27 cm in the rock at the rope talk.
+- A jump to the Bettmergrat whose ground loads slowly can end behind the station's east wing (`GroundStart` takes the nearest clear spot it can see): the walk is then round it, ~75 m more.
 - **The start map** offers Betten Talstation while the story is on and that map is built: first, with the marker on it, for someone new (`MapScreen.OffersStory`).
 
 ## Checks
