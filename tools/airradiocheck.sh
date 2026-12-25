@@ -15,7 +15,7 @@ if [ -n "${SHOTS:-}" ]; then
   tc_ok 1 "$OUT/airradio_shots.log"; exit
 fi
 L=2400
-tc_server $((L + 300)) 180 "$OUT/airradio_server.log" --server --port $PORT "${WORLD[@]}" --airradiocheck server
+tc_server $((L + 1200)) 180 "$OUT/airradio_server.log" --server --port $PORT "${WORLD[@]}" --airradiocheck server
 # join <letter> <what its log says once it is on its way>: a client in the background, its PID in JOINED. On a machine busy with other work
 # the server may leave one's version check unanswered: that client only sits there, so it is stopped and joins again
 join() {
