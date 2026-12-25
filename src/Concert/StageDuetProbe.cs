@@ -249,11 +249,16 @@ public partial class StageDuetProbe : Node
         var zones = plan.SafeZones;
         int same = 0, joined = 0, inZone = 0;
         int frames = 0;
+        ulong stepped = Time.GetTicksMsec();
         float worstPhase = 0f, worstStep = 0f, stepFrame = 0f, arrivedAt = -1f, dz = 9f;
         void Step(float moved)
         {
-            if (moved > worstStep) (worstStep, stepFrame) = (moved, (float)GetProcessDeltaTime());
-            if (moved > 0.3f) Log($"  step {F(moved)} m in {F((float)GetProcessDeltaTime(), 3)} s at {F((float)(Net.ClockSync.ServerNow - _begin), 1)} s, partner {artists.Partner}, speed {F(artists.LeadState.Speed)}, frames {frames}");
+            ulong now = Time.GetTicksMsec();
+            float real = (now - stepped) / 1000f;
+            stepped = now;
+            // the figures follow the shared clock: after a stall (the views' first draw) they are where they would have walked to
+            if (real > 0.5f) { if (moved > 0.3f) Log($"  a stall of {F(real)} s, the lead {F(moved)} m on"); return; }
+            if (moved > worstStep) (worstStep, stepFrame) = (moved, real);
         }
         Vector3 last = figure.Position;
         int glance = 0, glanceOk = 0, jumpFrames = 0, jumpMoves = 0, faceOk = 0;
