@@ -184,21 +184,30 @@ def main(server, a, b, real=False):
     return 0 if ok else 1
 
 
-LOOK = re.compile(r"\[trafficnetcheck (\w+)\] look (\d+) (\d+)")
+LOOK = re.compile(r"\[trafficnetcheck (\w+)\] look (\d+) (\d+) (\S+)")
 
 
 def looks(server, a, b):
-    """Every car a client drew is the model and paint the server's is (#2746), so both clients draw the same car."""
+    """Every car a client drew is the model and paint the server's is (#2746), so both clients draw the same car. A look counts
+    from its time on: a server's traffic that emptied and came back gives the same ids to other cars."""
     def of(path):
+        out = {}
         with open(path, encoding="utf-8", errors="replace") as f:
-            return {int(m.group(2)): int(m.group(3)) for m in map(LOOK.search, f) if m}
+            for m in map(LOOK.search, f):
+                if m:
+                    out.setdefault(int(m.group(2)), []).append((float(m.group(4)), int(m.group(3))))
+        return out
     truth, ok = of(server), True
     for name, path in (("A", a), ("B", b)):
-        got = of(path)
-        # one here and gone between two of the server's instants is not in its log
-        wrong = [i for i, look in got.items() if i in truth and truth[i] != look]
-        print(f"[trafficnetcheck] {name}: {len(got)} cars' looks, {len({v & 255 for v in got.values()})} models, {len(wrong)} unlike the server's")
-        ok &= not wrong and (not truth or len(set(got) & set(truth)) * 2 > len(got))
+        got = [(i, t, look) for i, seen in of(path).items() for t, look in seen]
+        held = wrong = 0
+        for i, t, look in got:
+            # the server logs at its instants, 0.5 s apart: what the car was at the last one before, or became just after
+            then = [k for at, k in truth.get(i, ()) if at <= t][-1:] + [k for at, k in truth.get(i, ()) if t < at <= t + 1.0]
+            held += bool(then)   # one here and gone between two of the server's instants is not in its log
+            wrong += bool(then) and look not in then
+        print(f"[trafficnetcheck] {name}: {held} cars' looks held against the server's (of {len(got)} drawn), {len({k & 255 for _, _, k in got})} models, {wrong} unlike")
+        ok &= not wrong and held > 0 and held * 2 > len(got)
     return ok
 
 
