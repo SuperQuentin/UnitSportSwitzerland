@@ -250,15 +250,17 @@ public partial class StageDuetProbe : Node
         int same = 0, joined = 0, inZone = 0;
         int frames = 0;
         ulong stepped = Time.GetTicksMsec();
-        float worstPhase = 0f, worstStep = 0f, stepFrame = 0f, arrivedAt = -1f, dz = 9f;
+        float worstPhase = 0f, worstStep = 0f, stepFrame = 0f, frameBefore = 0f, arrivedAt = -1f, dz = 9f;
         void Step(float moved)
         {
             ulong now = Time.GetTicksMsec();
             float real = (now - stepped) / 1000f;
             stepped = now;
-            // the figures follow the shared clock: after a stall (the views' first draw) they are where they would have walked to
-            if (real > 0.5f) { if (moved > 0.3f) Log($"  a stall of {F(real)} s, the lead {F(moved)} m on"); return; }
-            if (moved > worstStep) (worstStep, stepFrame) = (moved, real);
+            // the figure is placed at a frame's start and read at its end, so the walk of a long frame shows in the next one, a short one:
+            // what counts is how far past a brisk walk over the two they are
+            float past = moved - 2f * (real + frameBefore);
+            frameBefore = real;
+            if (past > worstStep) (worstStep, stepFrame) = (past, real);
         }
         Vector3 last = figure.Position;
         int glance = 0, glanceOk = 0, jumpFrames = 0, jumpMoves = 0, faceOk = 0;
@@ -406,7 +408,7 @@ public partial class StageDuetProbe : Node
         if (!dj) Check(artists.Partner == 0 && back < 0.05f, $"the duet over, the lead is back on the show's plan ({F(back)} m off it)");
         await Wait(1.0);
         Check(MathF.Abs(me.DrawnFigure!.Gaze) < 0.01f && me.DrawnFigure.Basis.IsEqualApprox(Basis.Identity), "and the player's figure is turned back as before");
-        Check(worstStep <= 0.3f, $"the lead never jumps ({F(worstStep)} m in a frame at most, a frame of {F(stepFrame)} s)");
+        Check(worstStep <= 0.3f, $"the lead never jumps ({F(worstStep)} m past a walk in a frame at most, a frame of {F(stepFrame)} s)");
         Finish();
     }
 
