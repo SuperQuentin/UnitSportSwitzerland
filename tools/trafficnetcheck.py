@@ -180,9 +180,10 @@ def looks(server, a, b):
     truth, ok = of(server), True
     for name, path in (("A", a), ("B", b)):
         got = of(path)
-        wrong = [i for i, look in got.items() if truth.get(i) != look]
+        # one here and gone between two of the server's instants is not in its log
+        wrong = [i for i, look in got.items() if i in truth and truth[i] != look]
         print(f"[trafficnetcheck] {name}: {len(got)} cars' looks, {len({v & 255 for v in got.values()})} models, {len(wrong)} unlike the server's")
-        ok &= bool(got) and not wrong
+        ok &= not wrong and (not truth or len(set(got) & set(truth)) * 2 > len(got))
     return ok
 
 

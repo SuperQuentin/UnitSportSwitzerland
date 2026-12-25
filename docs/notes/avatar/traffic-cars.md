@@ -18,8 +18,8 @@ model, generated from its triangles**; never add a generic stand-in or a level d
 | level | to | what |
 |---|---|---|
 | near | 35 m | the model's own parts merged: shell, doors, cabin, glass, soft top up, pods raised; wheels that turn, a driver |
-| mid | 75 m | the same triangles, less those no eye outside sees and the loose bits under 5 cm; the glass opaque |
-| far | 190 m | a hull through the measured outline (3 cm), each face in the mean colour the model shows there; wheels, lamps |
+| mid | 90 m | the same triangles, less those no eye outside sees and the loose bits under 5 cm; the glass opaque |
+| far | 190 m | a hull through the measured outline (3 cm), each face in the colour of the larger part the model shows there (paint or not); wheels, lamps |
 | speck | 600 m | the same, coarser (9 cm) |
 
 - Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near.

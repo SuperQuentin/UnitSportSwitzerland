@@ -50,7 +50,7 @@ public static class CarLevels
     /// Where each level ends (m at the walking view, <see cref="Styles.LodScale"/> carries it to any zoom): the next one is then
     /// under two pixels off it at 1080 lines (Mid keeps to 2 cm, Far to 6 cm, Speck to 15 cm).
     /// </summary>
-    public static readonly float[] Until = { 35f, 75f, 190f, 600f };
+    public static readonly float[] Until = { 35f, 90f, 190f, 600f };
 
     private static readonly Dictionary<(ushort, bool), CarLevelSet> Sets = new();
     private static Task _queue = Task.CompletedTask;
