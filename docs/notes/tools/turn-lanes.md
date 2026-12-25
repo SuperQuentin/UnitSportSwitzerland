@@ -10,6 +10,11 @@ Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `int
   Major or Road, with a yielding car road (class up to Lane) leaving to the approaching driver's
   left at more than 30 deg from straight on. A yielding road to the right as well makes the new
   lane's arrows straight + right. Where OSM has `turn:lanes` at the junction end it decides instead (#700, `lane-data-intersections`): which pockets, how many lanes, the arrows.
+- **No guessed right pocket in Ontario** (#2772, `RulesProfile.GuessesRightPockets`, false there): the rule's right pocket
+  (`NeedsOf`'s `wantRight`, at the lights at any speed since #971) is not built; a right pocket needs `turn:lanes`. In London
+  123 of 163 approaches wider than OSM's lanes tag ended in it, and none of 21 checked against aerials had one; the guessed
+  left pocket stays (most sampled ones were real painted centre turn lanes). The test region's design check folds a
+  designed `|R` into the lane beside it under such rules (`ReportPlans`' `rulesAt`).
 - **Shape**: the ribbon keeps one width per segment, so the approach widens by one 3 m lane on
   the driver's right as a flush `APRP` `Pavement` strip (new `AreaPropType.Pavement = 4`,
   Height 0) along the segment's edge: a taper, then storage to the junction mouth, as long as
