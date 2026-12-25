@@ -68,3 +68,33 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
 - **Not done:** OSM's pedestrian *areas* (`area=yes` polygons, `place=square`) are not matched to TLM lines; TLM's
   `Platz` lines stay the squares (paving).
 - `--no-osm-surface` draws the stand-in alone (before/after shots).
+
+## The town paving graded (#2673, S37)
+
+- **Why:** the preprocessor's `TownPaving` lies on the raw terrain beside a street's level band. Measured headless on earth
+  leaves, it swelled by 1-3 m (Renens 293 cm, Servette 192) and stood as bare banks at the band's edge (wedges, 2-2.8 m).
+- **What:** `PavingGrade` (pure, `src/Terrain`, `PavingGradeTests`) on a lattice of walked heights.
+  - A paved point with a facade within 6 m grades evenly from the nearest street's edge (its band height) to the facade's
+    foot. The foot keeps its height: doors, steps and the buildings' feet do not move.
+  - Open paving, with no facade that near, goes to the least-squares plane through the paved and road ground within 10 m,
+    and no point moves more than 50 cm.
+  - Two 3x3 passes take out the seams where the nearest source changes.
+- **Where:** `LeafPaving.Grade` in `LeafCollision.Prepare`, on the bare vertices before `LeafStand.Make`. So the collision,
+  the stand-in grid (doors, furniture, the village dressing, the street's people) and the drawn ground (`prepared.Bare`)
+  all start from it, on the server and on every client.
+  - A leaf reads 20 m (`MarginM`) of its eight neighbours' heights, cover and buildings from the leaf store, so two leaves
+    grade a shared edge alike. Within 10 m of a leaf's edge lay 0-28 % of the humps, so fading toward the edge would have
+    left too many of them.
+  - A neighbour the store lacks, or one on another cube face, is missing ground: the grade fades out toward it (2 m held, 8 m fade).
+- **Followers:** `prepared.PavingLift` (vertex to metres) moves the leaf's own trees, which carry the preprocessor's heights.
+  Everything planned on the stand-in grid, and what is placed by a ray on the collision, follows by itself. `StadiumLeaves`
+  and `TerminalGround` read the raw heights: a stadium or a terminal on graded paving is off by the move.
+- **Cover after:** `VillageGround.OnLeaf` (#2676) reads the graded slopes, so town paving still steeper than 25 % becomes a
+  grass bank.
+- **Flat frame:** not graded (the flat runtime goes at D3, #1500). The call would go where a flat tile's heights are
+  dequantised, before `ComputeRoadBlend`.
+- **Cost:** 100-190 ms a paved leaf on its worker. `[earth] leaves prepared:` in the log every 50 leaves gives the whole
+  preparation and the grade's share.
+- **Switch:** `--nopavinggrade` turns it off, every peer alike: the way back, and the "before" of a pair of pictures.
+- **Left, later:** the facades' feet along the wall (smoothed between doors) and low walls on the banks over 25 %, never
+  before a door. Most of the humps over 25 cm left after the grade are at feet.
