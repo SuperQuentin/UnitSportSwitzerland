@@ -15,6 +15,7 @@ namespace UnitSport.Terrain.Fixture;
 /// <item><c>narrow</c>: a winding 4 m road with a trunk every 5 m on both edges: no verge to use;</item>
 /// <item><c>junction</c>: a 9 m road through a T junction and a crossroads with 6 m side roads, 16 m kerb radii;</item>
 /// <item><c>verge</c>: two bends with 6 m of grass verge then a tree line on each side.</item>
+/// <item><c>forest</c> (#2731): a footpath through conifers on a slope, with a clearing.</item>
 /// <item><c>lake</c> (#299): a 2.6 x 2 km lake east of the start, with a beach, a 150 m shelf, a
 /// drop-off to 25 m and a river coming in from the west; a slipway road runs into it.</item>
 /// <item><c>airport</c> (#422): a full small airport (#2580), flat: a 2.7 km runway, a taxiway, a terminal with eight stands,
@@ -31,7 +32,7 @@ public sealed class FixtureCourse
     public List<(RoadClass Class, List<(double X, double Y, double Z)> Points)> Roads { get; } = new();
     public List<(double X, double Y, double Z, float Height)> Trees { get; } = new();
 
-    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town" };
+    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "forest" };
 
     /// <summary>The ground as a function, instead of following the roads; null: <see cref="Ground"/>'s roads.</summary>
     public Func<double, double, double>? Terrain { get; init; }
@@ -201,8 +202,39 @@ public sealed class FixtureCourse
         "hamlet" => Hamlet(),
         "fun" => FunCourse.Create(),
         "town" => Town(),
+        "forest" => Forest(),
         _ => null,
     };
+
+    /// <summary>
+    /// A mountain forest (#2731): a footpath along a slope that falls to the south, conifers of all sizes about 6 m apart
+    /// on both sides, a clearing east of the middle, open grass round it all. For the light under trees.
+    /// </summary>
+    private static FixtureCourse Forest()
+    {
+        static double Slope(double x, double y) => FlatHeight + 40 * Math.Tanh(y / 160) + 1.2 * Math.Sin(x / 23) * Math.Sin(y / 31);
+        static double Way(double x) => 7 * Math.Sin(x / 38);
+        static bool Clearing(double x, double y) => (x - 95) * (x - 95) / (28 * 28) + (y + 6) * (y + 6) / (18 * 18) < 1;
+        static bool Wooded(double x, double y) => x is > -170 and < 230 && y is > -110 and < 110 && !Clearing(x, y);
+        var c = new FixtureCourse
+        {
+            Name = "forest", Terrain = Slope, Extent = (-450, -450, 550, 450),
+            Cover = (x, y) => Wooded(x, y) ? CoverClass.Forest : CoverClass.Open,
+        };
+        var path = new List<(double X, double Y, double Z)>();
+        for (double x = -200; x <= 260; x += 2) path.Add((x, Way(x), Slope(x, Way(x))));
+        c.Road(RoadClass.Path, path);
+        var random = new Random(2731);
+        for (double gx = -168; gx < 230; gx += 6)
+            for (double gy = -108; gy < 110; gy += 6)
+            {
+                double x = gx + 4.4 * random.NextDouble(), y = gy + 4.4 * random.NextDouble();
+                float height = (float)(10 + 19 * Math.Sqrt(random.NextDouble()));
+                if (random.NextDouble() < 0.12 || !Wooded(x, y) || Math.Abs(y - Way(x)) < 2.4) continue;
+                c.Trees.Add((x, y, Slope(x, y), height));
+            }
+        return c;
+    }
 
     /// <summary>
     /// The flat course with a hamlet round the fixture chapel (#1268, Versteckis): ten blocks (the chapel, seven

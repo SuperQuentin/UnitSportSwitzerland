@@ -131,6 +131,12 @@ public static partial class StyleKit
         if (on && Sdfgi) RenderingServer.GISetUseHalfResolution(true);
     }
 
+    /// <summary>The world's exposure under trees (<c>World/CanopyEye</c>); written when it moves by a quarter percent.</summary>
+    public static void ExposeForCanopy(Godot.Environment env, float gain)
+    {
+        if (StyleFinish == Finish.Realistic && Mathf.Abs(env.TonemapExposure - Exposure * gain) > 0.0025f * Exposure) env.TonemapExposure = Exposure * gain;
+    }
+
     private static bool _bigAtlas;
 
     /// <summary>A finer shadow map and a better filter while Realistic+ runs; the project's own again after.</summary>
