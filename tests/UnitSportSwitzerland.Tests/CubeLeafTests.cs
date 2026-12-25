@@ -127,6 +127,7 @@ public class CubeLeafTests
         Pistes = CubeLeafSamples.Pistes(Side),
         Fields = CubeLeafSamples.Fields(),
         Photo = Photo(),
+        Settlement = Enumerable.Range(0, LeafSettlement.Cells).Select(i => (SettlementClass)(i % 8)).ToArray(),
     };
 
     [Fact]
@@ -218,6 +219,8 @@ public class CubeLeafTests
         Assert.Equal(content.Water!.Fetch, back.Water!.Fetch);
         Assert.Equal(content.Trees, back.Trees);
         Assert.Equal(content.Photo!.Image, back.Photo!.Image);
+        Assert.Equal(content.Settlement, back.Settlement);
+        Assert.Equal(content.Settlement, back.Buildings!.Settlement);
         AssertRoad(content.Roads!, back.Roads!);
         AssertPistes(content.Pistes!, back.Pistes!);
         AssertFields(content.Fields!, back.Fields!);
