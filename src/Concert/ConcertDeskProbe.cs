@@ -11,7 +11,7 @@ namespace UnitSport.Concert;
 /// the front-of-house console, E opens the light desk's screen (the key's own path), its buttons host
 /// the set, hold the peak, fire the confetti and pull the master down, each checked on the service
 /// and the rig; the MVR-xchange row pulls a rig from a loopback station (#960); Esc closes it.
-/// Windowed, it saves <c>test_output/concert/desk_*.png</c>.
+/// Windowed, it saves <c>test_output/concert/desk_*.png</c>. <c>--concertdeskcheck tracking</c>: the Tracking tab only.
 /// </summary>
 public partial class ConcertDeskProbe : Node
 {
@@ -89,6 +89,7 @@ public partial class ConcertDeskProbe : Node
         await Wait(0.5);
         Check(ConcertDeskUi.Instance?.IsOpen == true, $"E opens the light desk");
         Shot("desk_open.png");
+        if (CmdArgs.Value("--concertdeskcheck") == "tracking") { await Tracking(); Finish(null); return; }
 
         await Click("Host this set");
         var svc = ConcertService.Instance;
@@ -113,6 +114,7 @@ public partial class ConcertDeskProbe : Node
         await Xchange(svc);
         await Cameras();
         await Music();
+        await Tracking();
         await Tabs();
 
         await Press("ui_cancel");
@@ -227,6 +229,71 @@ public partial class ConcertDeskProbe : Node
         ConcertSound.SetVolume(FormattableString.Invariant($"{mine:F2}"));
         await Click("Tonight's set", 0.6);
         Check(svc?.SetOf(0) == null, "'Tonight's set' gives the venue its set from the seed back");
+    }
+
+    /// <summary>
+    /// The Tracking tab on a made-up track (<see cref="Audio.Cd.Motion.MotionTrack.Synth"/>, nothing seen from 10 to 12 s): a song
+    /// without one, then seen, fading and unseen moments, the switches, the strip, and the page at a small window's size.
+    /// </summary>
+    private async Task Tracking()
+    {
+        var ui = ConcertDeskUi.Instance!;
+        var show = new ConcertDeskUi.TrackingPreview { Title = "Probe song", Duration = 60 };
+        bool windowed = DisplayServer.GetName() != "headless";
+        var before = DisplayServer.WindowGetSize();
+        async Task At(double t)
+        {
+            show.Time = t;
+            ui.SelectTab("tracking");
+            await Wait(0.4);
+        }
+        try
+        {
+            ui.SelectTab("tracking");
+            await Wait(0.4);
+            Check(ui.TrackingText.Contains("/concert track <link>"), $"the Tracking tab on the show's own song says how to get a track ({ui.TrackingText})");
+            ConcertDeskUi.Preview = show;
+            await At(5);
+            Check(ui.TrackingText.Contains("No tracked performance") && ui.TrackingText.Contains("/concert track <link>"), $"a song without a track says so ({ui.TrackingText})");
+            Check(Enumerable.Range(0, 3).All(i => ui.Switch(i).Disabled && ui.Switch(i).Text == "Default" && ui.PartInfo(i).Contains("no track")), $"its switches are off, with the reason ({ui.PartInfo(0)})");
+            Shot("desk_tracking_none.png");
+
+            show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40));
+            await At(5);
+            Check(Enumerable.Range(0, 3).All(i => !ui.Switch(i).Disabled && ui.Switch(i).Text == "Default"), "with a track the three switches can be used, on Default");
+            Check(ui.PartInfo(0) == "Seen in 60% of the song", $"the share is of the song, not of the track: 36 of 60 s ({ui.PartInfo(0)})");
+            Check(ui.Motion.StateText(0) == "Tracked, switched off", $"a part seen but switched off says both ({ui.Motion.StateText(0)})");
+            for (int i = 0; i < 3; i++) ui.Switch(i).ButtonPressed = true;
+            await Wait(0.4);
+            Check(show.Use == (MotionUse.Dance | MotionUse.Lips | MotionUse.Stage) && ui.Switch(1).Text == "Tracked", $"the switches ask for each part ({show.Use})");
+            foreach (var (t, state, words) in new[] { (5.0, MotionState.Tracked, "Tracked"), (9.9, MotionState.Fading, "Fading"), (11.0, MotionState.Unseen, "Default (not seen here)") })
+            {
+                await At(t);
+                if (windowed) Check(Enumerable.Range(0, 3).All(i => ui.Motion.StateOf(i) == state && ui.Motion.StateText(i) == words), $"at {t} s every part is {state} ({ui.Motion.StateText(0)})");
+                Check(ui.TrackingText.Contains($"shot {(int)(t / 4) + 1} ") && ui.TrackingText.Contains("3 cameras"), $"at {t} s the shot is told ({ui.TrackingText})");
+                Check(MathF.Abs(ui.Strip.Playhead - (float)t / 60f) < 0.01f, $"at {t} s the playhead is there ({ui.Strip.Playhead:F3})");
+                Shot(FormattableString.Invariant($"desk_tracking_{t:F0}{(state == MotionState.Fading ? "_fading" : "")}.png"));
+            }
+            Check(ui.Strip.Runs(0).Count == 3 && ui.Strip.Runs(0)[0] == (0f, 10f) && ui.Strip.Runs(0)[1] == (12f, 30f) && ui.Strip.Cuts.Count == 9, $"the strip has the spans seen and the cuts ({string.Join(" ", ui.Strip.Runs(0))}, {ui.Strip.Cuts.Count} cuts)");
+            ui.Switch(1).ButtonPressed = false;
+            await Wait(0.4);
+            Check(show.Use == (MotionUse.Dance | MotionUse.Stage) && ui.Switch(1).Text == "Default", $"a switch turns its part back to the game's own ({show.Use})");
+            if (!windowed) return;
+            foreach (var size in new[] { new Vector2I(1280, 720), new Vector2I(800, 600), new Vector2I(1920, 1080) })
+            {
+                DisplayServer.WindowSetSize(size);
+                await Wait(1.0);
+                await At(3.2);
+                var r = ui.PanelRect;
+                Check(r.Position.X >= 0 && r.End.X <= ui.ViewSize.X + 0.5f && r.End.Y <= ui.ViewSize.Y + 0.5f && ui.Motion.GetGlobalRect().End.X <= r.End.X, $"tracking at {size.X}x{size.Y}: the panel fits ({r.Size} in {ui.ViewSize}), scrolls: {ui.Scrolls}");
+                Shot($"desk_tracking_{size.X}x{size.Y}.png");
+            }
+        }
+        finally
+        {
+            ConcertDeskUi.Preview = null;
+            if (windowed) DisplayServer.WindowSetSize(before);
+        }
     }
 
     /// <summary>Every tab at the window sizes asked: the panel inside the window, an info bubble, a shot of each.</summary>
