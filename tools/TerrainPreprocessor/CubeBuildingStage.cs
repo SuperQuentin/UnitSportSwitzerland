@@ -182,7 +182,7 @@ public static class CubeBuildingStage
             {
                 var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value }) };
                 // the flat world's classes over the leaf (#2697): its buildings keep their flat class, lamps and walkers too
-                if (settlement != null) list.Add(LeafSettlement.Encode(LeafSettlement.Sample(kv.Key, settlement.Map)));
+                if (settlement != null) list.Add(LeafSettlement.Encode(LeafSettlement.Sample(kv.Key, settlement.Map, LeafSettlement.Own(kv.Value))));
                 sections[kv.Key] = list;
             });
             writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));

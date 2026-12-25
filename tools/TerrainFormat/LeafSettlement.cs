@@ -38,10 +38,28 @@ public static class LeafSettlement
     }
 
     /// <summary>
-    /// The leaf's cells from the flat world's maps: each cell's middle in the stand-in square, through the leaf's anchor to
-    /// LV95, read off the map of the LV95 tile holding it (<paramref name="mapOf"/>; null where there is no tile: open country).
+    /// A leaf's own map, as the game computes it from the leaf's buildings alone (anchor frame, shifted onto the stand-in
+    /// square): the cells the flat world does not cover.
     /// </summary>
-    public static SettlementClass[] Sample(CubeKey leaf, Func<TileId, SettlementMap?> mapOf)
+    public static SettlementMap Own(IReadOnlyList<Building> leafBuildings)
+    {
+        var list = new List<Building>(leafBuildings.Count);
+        foreach (var b in leafBuildings)
+        {
+            var t = (float[])b.Triangles.Clone();
+            for (int k = 0; k + 2 < t.Length; k += 3) { t[k] += (float)Offset; t[k + 2] += (float)Offset; }
+            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t });
+        }
+        return SettlementMap.Of(new BuildingTile { Buildings = list });
+    }
+
+    /// <summary>
+    /// The leaf's cells from the flat world's maps: each cell's middle in the stand-in square, through the leaf's anchor to
+    /// LV95, read off the map of the LV95 tile holding it (<paramref name="mapOf"/>). Where there is no tile (France, a Swiss
+    /// tile the flat build left out) the cell keeps the leaf's own class (<paramref name="own"/>, its buildings' map as the
+    /// game would compute it; null: open country).
+    /// </summary>
+    public static SettlementClass[] Sample(CubeKey leaf, Func<TileId, SettlementMap?> mapOf, SettlementMap? own = null)
     {
         var cells = new SettlementClass[Cells];
         var anchor = leaf.Anchor;
@@ -52,7 +70,7 @@ public static class LeafSettlement
                 var (e, n, _) = SwissGeodesy.FromEcef(anchor.ToEcef(x, 0, z));
                 var id = TileId.FromLv95(e, n);
                 var (lx, lz) = id.Local(e, n);
-                cells[r * SettlementMap.Side + c] = mapOf(id)?.At((float)lx, (float)lz) ?? SettlementClass.OpenCountry;
+                cells[r * SettlementMap.Side + c] = mapOf(id)?.At((float)lx, (float)lz) ?? own?.Cell(r, c) ?? SettlementClass.OpenCountry;
             }
         return cells;
     }

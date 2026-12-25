@@ -43,6 +43,7 @@ public class LeafSettlementTests(ITestOutputHelper o)
         var cells = Pattern();
         Assert.Equal(cells, LeafSettlement.Decode(LeafSettlement.Encode(cells)));
         Assert.Equal(LeafStandIn.Offset, LeafSettlement.Offset);
+        o.WriteLine($"a patterned section: {LeafSettlement.Encode(cells).Payload.Length} bytes");
 
         var key = LeafFrames.LeafAt(Lat, Lon);
         var house = new Building { Kind = BuildingKind.House, Floors = 2, MinY = 0f, MaxY = 9f, Triangles = Box(0, 0, 10, 8, 0f, 9f) };
@@ -131,6 +132,31 @@ public class LeafSettlementTests(ITestOutputHelper o)
         }
         var tile = new BuildingTile { Buildings = list, Profile = RulesProfileId.Switzerland, Settlement = cells };
         return LeafStandIn.Buildings(tile, LeafStandIn.Id(leaf));
+    }
+
+    [Fact]
+    public void Outside_the_flat_tiles_a_cell_keeps_the_leaf_s_own_class()
+    {
+        var (flat, leaf, _, _) = TownEdge();
+        var standIn = OnLeaf(flat, leaf, null);
+        // the leaf's buildings in its anchor frame, as the leaf build holds them
+        var anchored = standIn.Buildings.Select(b =>
+        {
+            var t = (float[])b.Triangles.Clone();
+            for (int k = 0; k + 2 < t.Length; k += 3) { t[k] -= (float)LeafSettlement.Offset; t[k + 2] -= (float)LeafSettlement.Offset; }
+            return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t };
+        }).ToList();
+        var own = LeafSettlement.Own(anchored);
+        var ownGame = SettlementMap.For(standIn, standIn.Id);
+        Assert.Equal(ownGame.Histogram(), own.Histogram());
+        // no flat tile anywhere: the leaf's own map, cell for cell
+        var cells = LeafSettlement.Sample(leaf, _ => null, own);
+        for (int r = 0; r < SettlementMap.Side; r++)
+            for (int c = 0; c < SettlementMap.Side; c++)
+                Assert.Equal(own.Cell(r, c), cells[r * SettlementMap.Side + c]);
+        // a real leaf's section, measured
+        var flatMap = SettlementMap.For(flat, flat.Id);
+        o.WriteLine($"the town edge's section: {LeafSettlement.Encode(LeafSettlement.Sample(leaf, id => id == flat.Id ? flatMap : null, own)).Payload.Length} bytes");
     }
 
     [Fact]
