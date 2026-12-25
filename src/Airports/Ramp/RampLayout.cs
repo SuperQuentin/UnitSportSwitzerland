@@ -310,13 +310,16 @@ public sealed class RampLayout
             select new RampStop(RampTask.Power, size.Kind, new RampPose(new Vector2(aside, s.NoseZ - 0.9f + off), turn).Move(size.Rear), -1, point));
     }
 
-    /// <summary>The bar from the nose wheel to the tug's bumper, m.</summary>
-    public float Towbar => Type.NoseGear + 0.8f;
+    /// <summary>From the nose wheel to the tug's bumper, m: the bar's length; a tug that holds the wheel itself where a building leaves no room for one.</summary>
+    public float Towbar { get; private set; }
+    public const float NoBar = 0.6f;
 
     private void Tug()
     {
         var size = RampKit.Of(RampVehicle.Tug);
-        Put([new RampStop(RampTask.Push, size.Kind, new RampPose(new Vector2(0, Type.Wheelbase + Towbar + size.Front), MathF.PI), 1, new Vector3(0, 0.4f, Type.Wheelbase))]);
+        float[] bars = [Type.NoseGear + 0.8f, NoBar];
+        Put(bars.Select(b => new RampStop(RampTask.Push, size.Kind, new RampPose(new Vector2(0, Type.Wheelbase + b + size.Front), MathF.PI), 1, new Vector3(0, 0.4f, Type.Wheelbase))));
+        Towbar = For(RampTask.Push) is { } s ? s.Pose.At.Y - size.Front - Type.Wheelbase : bars[0];
     }
 
     /// <summary>The panels' place, as far back as the A320's (31.3 of 37.57 m).</summary>

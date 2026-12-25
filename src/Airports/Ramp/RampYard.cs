@@ -370,10 +370,11 @@ public sealed class RampYard
         foreach (var (_, gate) in likely.OrderBy(l => l.Far).ThenBy(l => l.Gate.Wall.At.X).ThenBy(l => l.Gate.Wall.At.Y).ThenBy(l => l.Gate.Wall.Heading))
         {
             if (seen.Any(s => s.DistanceTo(gate.Wall.At) < 14)) continue;
+            int serves = RampTurn.Serves(gate, layout, free, 1500);
+            if (serves == 0) continue;
             seen.Add(gate.Wall.At);
-            int serves = RampTurn.Serves(gate, layout, free, 1200);
             if (serves > most) (best, most) = (new RampGate(gate.Wall with { At = gate.Wall.At - shift }), serves);
-            if (serves >= 9 || ++tried >= 7) break;
+            if (serves >= RampTurn.Best || ++tried >= 7) break;
         }
         return best;
     }

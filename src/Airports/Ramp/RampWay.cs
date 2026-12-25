@@ -142,7 +142,7 @@ public static class RampRouter
         {
             var b = new RampBox(p, rear, front, width);
             for (int i = 0; i < standing.Count; i++) if (standing[i].Touches(b, 0.2f)) return FormattableString.Invariant($"what stands at {standing[i].At.X:0.0} {standing[i].At.Y:0.0}");
-            return "the aircraft";
+            return flipped ? "the ground, going" : "the ground, coming";
         }
         // straight away from the place until it is clear of the aircraft
         int way = gear < 0 ? -1 : 1;
@@ -160,7 +160,7 @@ public static class RampRouter
         var backing = goal.Move(end);
         bool ahead = true, back = gear != 0;
         for (float e = 0; e <= end + 0.01f; e += 1f) (ahead, back) = (ahead && Free(goal.Move(-e), false), back && Free(goal.Move(e), false));
-        if (!ahead && !back) { Why = "its slot is blocked"; return null; }
+        if (!ahead && !back) { Why = $"its slot is blocked by {Blocker(goal)}"; return null; }
 
         var far = ground.From(ahead ? arrive.At : backing.At, width / 2 + Gap);
         int Left(in RampPose p) => RampGround.IndexOf(p.At) is >= 0 and var i ? far[i] : int.MaxValue;

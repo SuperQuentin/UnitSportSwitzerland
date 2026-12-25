@@ -157,7 +157,9 @@ public sealed class RampTurn
             // who found none waits for room, and then looks less long
             _most = v.Waited == 0 ? 9000 : 2000;
             var next = comes ? null : visits.Where(o => o.Car == v.Car && o.From >= v.Job.To && !gone.Contains(o)).MinBy(o => o.From);
-            bool Stands(Visit o) => o != v && !gone.Contains(o) && o.Car != v.Car && (o.There || (comes ? o.From < at + 5 && o.To > at - 40 : o.From < at + 40 && o.To > at - 5));
+            // a belt does not wait for the carts that wait for it
+            bool Waits(Visit o) => comes && !o.There && v.Job.Task is RampTask.HoldForward or RampTask.HoldAft && RampLayout.Pair(o.Job.Task) == RampLayout.Pair(v.Job.Task);
+            bool Stands(Visit o) => o != v && !Waits(o) && !gone.Contains(o) && o.Car != v.Car && (o.There || (comes ? o.From < at + 5 && o.To > at - 40 : o.From < at + 40 && o.To > at - 5));
             var standing = visits.Where(Stands).SelectMany(o => o.Stop.Boxes()).ToList();
             var parked = _slots.Where((_, i) => Cars[i] != v.Car).ToList();
             standing.AddRange(parked);
@@ -261,16 +263,31 @@ public sealed class RampTurn
         return (free, low);
     }
 
-    /// <summary>How well a door serves a stand: how many ways a lorry to the galley, a train to the hold and one for the tail have, there and back.</summary>
+    private static readonly RampTask[] Tried = [RampTask.CaterFront, RampTask.TrainForward, RampTask.TrainAft, RampTask.Waste, RampTask.Water, RampTask.Push];
+    public static readonly int Best = Tried.Length * 2;
+
+    /// <summary>How well a door serves a stand: how many ways the lorries, the trains and the tug have, there and back; 0 where whoever comes out has no room beside those at work.</summary>
     public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most)
     {
         var turn = new RampTurn { Layout = layout, Stay = default };
         (turn._ground, turn._under) = Grounds(new RampGround(free), layout);
         turn._most = most;
-        int n = 0;
-        foreach (var task in new[] { RampTask.CaterFront, RampTask.TrainForward, RampTask.TrainAft, RampTask.Waste, RampTask.Push })
+        foreach (var stop in layout.Stops)
         {
-            if (layout.For(task) is not { } stop) continue;
+            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            var z = stop.Size;
+            foreach (var pose in new[] { slot.Exit, slot.Entry })
+            {
+                // more than the search asks for: another type's ground falls otherwise on the cells
+                var box = new RampBox(pose, z.Rear, z.Front, z.WidthMost);
+                if (!turn._ground.Clear(box, 0.9f)) return 0;
+                foreach (var o in layout.Stops) foreach (var b in o.Boxes()) if (b.Touches(box, 0.4f)) return 0;
+            }
+        }
+        int n = 0;
+        foreach (var task in Tried)
+        {
+            if (layout.For(task) is not { } stop) { n += 2; continue; }
             var slot = RampSlot.Behind(stop.Vehicle, gate);
             if (turn.To(stop, slot, []) == null) continue;
             n++;
