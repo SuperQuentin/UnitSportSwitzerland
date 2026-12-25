@@ -892,6 +892,9 @@ public sealed class GameSettings
             if (whenGrown && mb < _printedPeakMb + 64) return;
             _printedPeakMb = mb;
             GD.Print($"[mem] peak {mb} MB");
+            // (#2813) what .NET spent compiling the game's code this launch, of all the CPU it took
+            if (!whenGrown) GD.Print($"[jit] {System.Runtime.JitInfo.GetCompiledMethodCount()} methods in {System.Runtime.JitInfo.GetCompilationTime().TotalSeconds:0.0} s, "
+                + $"{self.TotalProcessorTime.TotalSeconds:0.0} s of CPU in all");
         }
         catch (Exception) { }
     }

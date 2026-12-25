@@ -235,7 +235,6 @@ public sealed partial class EarthWorld
         node.StreetLife = f.StreetLife;
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
-        flat?.RaiseFurnished(GroundTile.FromLeaf(key), node, f.Doors);
         if (f.Trees != null)
         {
             node.SetTrees(f.Trees);
@@ -250,7 +249,6 @@ public sealed partial class EarthWorld
     private void Unfurnish(CubeKey key, ChunkNode node)
     {
         TileUnfurnished?.Invoke(GroundTile.FromLeaf(key), node);
-        Flat?.RaiseUnfurnished(GroundTile.FromLeaf(key), node);
         DoorIndex.ClearTile(LeafStandIn.Id(key));
         node.QueueFree();
         FurnishedCount--;

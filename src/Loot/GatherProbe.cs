@@ -20,6 +20,7 @@ namespace UnitSport.Loot;
 public partial class GatherProbe : Node
 {
     private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly Gathering _gathering;
     private readonly ItemController _items;
@@ -28,9 +29,10 @@ public partial class GatherProbe : Node
     private bool _ok = true;
     private int _tested;
 
-    public GatherProbe(ChunkManager chunks, WorldOrigin origin, Gathering gathering, ItemController items, string? shot)
+    public GatherProbe(ChunkManager chunks, IWorldGround ground, WorldOrigin origin, Gathering gathering, ItemController items, string? shot)
     {
         _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _gathering = gathering;
         _items = items;
@@ -53,7 +55,8 @@ public partial class GatherProbe : Node
 
         // look for one of each over the 5x5 tiles around the spawn, nearest tiles first
         // kept in LV95: the origin moves when the player is put down near them (#185)
-        (GlobalPos Stand, GlobalPos Face)? water = null, stone = null, tree = null;
+        (GlobalPos Stand, GlobalPos Face)? stone = null, tree = null;
+        List<(GlobalPos Stand, GlobalPos Face)>? water = null;
         var tiles = new List<TileId>();
         for (int r = 0; r <= 2; r++)
             for (int dx = -r; dx <= r; dx++)
@@ -87,9 +90,13 @@ public partial class GatherProbe : Node
                     // a shore: dry ground with open water two metres east
                     if (water == null && c is CoverClass.Open or CoverClass.Wetland
                         && (CoverClass)cover[row * size + col + 2] == CoverClass.Water
+                        && (CoverClass)cover[row * size + col + 3] == CoverClass.Water
                         && (CoverClass)cover[row * size + col + 4] == CoverClass.Water)
-                        // in it, wading: water is only collected standing in it (#380)
-                        water = (World(id, grid, col + 3, row), World(id, grid, col + 5, row));
+                        // in it, wading: water is only collected standing in it (#380). At the bank the ground can still
+                        // stand over the water's level (#2670), so further in as well, for as long as the raster is water
+                        water = WaterSteps.Where(d => col + d + 2 < size
+                                && Enumerable.Range(2, d).All(k => (CoverClass)cover[row * size + col + k] == CoverClass.Water))
+                            .Select(d => (World(id, grid, col + d, row), World(id, grid, col + d + 2, row))).ToList();
                     // rock in the middle of a rock field, so the step ahead is rock too
                     if (stone == null && c is CoverClass.Scree or CoverClass.Rock or CoverClass.LooseScree or CoverClass.Quarry
                         && (CoverClass)cover[row * size + col + 3] == c && (CoverClass)cover[(row + 3) * size + col] == c
@@ -105,17 +112,19 @@ public partial class GatherProbe : Node
             }
         }
 
-        _player = new FootPlayer { Name = "GatherProbe", Terrain = _chunks?.Ground };
+        _player = new FootPlayer { Name = "GatherProbe", Terrain = _ground };
         AddChild(_player);
         _gathering.PlayerOverride = () => _player;
 
-        await Visit("water", water, Gathering.Resource.Water, ItemId.WaterBottle);
+        if (water == null) await Visit("water", null, Gathering.Resource.Water, ItemId.WaterBottle);
+        for (int i = 0; water != null && i < water.Count; i++)
+            if (await Visit("water", water[i], Gathering.Resource.Water, i < water.Count - 1, ItemId.WaterBottle)) break;
         await Visit("stone", stone, Gathering.Resource.Stone, ItemId.Stone, ItemId.SandBag);
         await Visit("tree", tree, Gathering.Resource.TreeWood, ItemId.Firewood);
 
         Check(_tested > 0, $"found {_tested} kind(s) of resource near the spawn");
         GD.Print(_ok ? "[gather] RESULT: ok" : "[gather] RESULT: FAILED");
-        _chunks.RemoveAnchor(_player);
+        _ground.RemoveAnchor(_player);
         for (int i = 0; i < 600 && !_chunks.Settled; i++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GetTree().Quit(_ok ? 0 : 1);
@@ -136,14 +145,21 @@ public partial class GatherProbe : Node
         return GlobalPos.FromLv95(e, n, grid.HeightMetersAt(col, row));
     }
 
-    private async Task Visit(string what, (GlobalPos Stand, GlobalPos Face)? spot, Gathering.Resource expected, params ItemId[] gives)
+    /// <summary>How far past the shore cell the water is tried, m, nearest first.</summary>
+    private static readonly int[] WaterSteps = { 3, 6, 10, 15 };
+
+    private Task<bool> Visit(string what, (GlobalPos Stand, GlobalPos Face)? spot, Gathering.Resource expected, params ItemId[] gives) =>
+        Visit(what, spot, expected, false, gives);
+
+    /// <summary>Stands the player there and harvests. False when nothing was offered: a failure, unless <paramref name="more"/>
+    /// spots of the same kind are still to be tried.</summary>
+    private async Task<bool> Visit(string what, (GlobalPos Stand, GlobalPos Face)? spot, Gathering.Resource expected, bool more, params ItemId[] gives)
     {
         if (spot is not { } s)
         {
             GD.Print($"[gather] (no {what} near the spawn: not tested)");
-            return;
+            return true;
         }
-        _tested++;
         GD.Print($"[gather] {what}: standing at {s.Stand}");
         var stand = _origin.ToWorld(s.Stand);
         var face = _origin.ToWorld(s.Face) - stand;
@@ -151,16 +167,23 @@ public partial class GatherProbe : Node
         _player!.LeaveInterior(stand + Vector3.Up * 1.5f, yaw);
         _player.Velocity = Vector3.Zero;
 
-        // wait for collision under the new spot, then for the gatherer to notice
-        double t = 0;
+        // wait for collision under the new spot, then for the gatherer to notice; with another spot to try, not for long
+        double t = 0, stood = 0;
         while (t < 30 && !(_player.IsOnFloor() && _gathering.Target == expected))
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             t += GetProcessDeltaTime();
-            if (t > 20 && !_player.IsOnFloor()) break;
+            stood = _player.IsOnFloor() || _player.IsSwimming ? stood + GetProcessDeltaTime() : 0;
+            if (t > 20 && stood == 0 || more && stood > 3) break;
         }
-        Check(_gathering.Target == expected, $"{what}: offered {_gathering.Target} (want {expected}) at {_player.GlobalPosition:F1}, moved {_origin.ToGlobal(_player.GlobalPosition).HorizontalDistanceTo(s.Stand):F1} m");
-        if (_gathering.Target != expected) return;
+        bool offered = _gathering.Target == expected;
+        string at = $"{what}: offered {_gathering.Target} (want {expected}) at {_player.GlobalPosition:F1}, moved {_origin.ToGlobal(_player.GlobalPosition).HorizontalDistanceTo(s.Stand):F1} m";
+        if (expected == Gathering.Resource.Water)
+            at += $", wading {_player.WadeDepth:F2} m{(_player.IsSwimming ? ", swimming" : "")}; {UnitSport.World.WaterField.Describe(_player.GlobalPosition, UnitSport.World.WaterField.Now)}";
+        if (!offered && more) { GD.Print($"[gather] {at}; trying further in"); return false; }
+        _tested++;
+        Check(offered, at);
+        if (!offered) return false;
 
         if (_shot != null && expected == Gathering.Resource.TreeWood)
         {
@@ -173,6 +196,7 @@ public partial class GatherProbe : Node
         Check(_gathering.DebugHarvest(_player), $"{what}: harvested");
         int gained = gives.Sum(Count) - before;
         Check(gained > 0, $"{what}: pack gained {gained}");
+        return true;
     }
 
     private int Count(ItemId id)
