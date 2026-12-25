@@ -359,7 +359,8 @@ public static partial class TileRewriter
             .Where(b => b.Kind is BarKind.StopLine or BarKind.PocketBar or BarKind.GiveWay).Select(b => b.To).DefaultIfEmpty(0).Max() ?? 0;
         foreach (var t in plans.SelectMany(p => p.Arms).Select(a => a.Transition).OfType<Transition>().Distinct())
             t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
-                    .WithTracks(segmentOf[t.Arm.LinkId].Segment, t.Arm.AtEnd), planOf[t.Arm].Lights,
+                    .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
+                planOf[t.Arm].Lights,
                 t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap

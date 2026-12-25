@@ -45,11 +45,11 @@ public readonly record struct StreetPaint(bool CentreLine, bool SolidCentre, boo
     /// </summary>
     public static bool TrackLined(RoadSide s) => s.Bike == BikeKind.Track && s.BufferDm == 0 && s.SidewalkDm > 0;
 
-    /// <summary>This paint with <paramref name="seg"/>'s lined paths (<see cref="TrackLined"/>) as traffic arriving at a junction at the
-    /// segment's end (<paramref name="junctionAtEnd"/>) or its start sees them; an explicit section's none.</summary>
-    public StreetPaint WithTracks(RoadSegment seg, bool junctionAtEnd)
+    /// <summary>This paint with the lined paths (<see cref="TrackLined"/>) of a street with attributes <paramref name="a"/> (its sides
+    /// as built at the arm's end, as its sections are planned) as traffic arriving at a junction at the drawing's end
+    /// (<paramref name="junctionAtEnd"/>) or its start sees them; an explicit section's none.</summary>
+    public StreetPaint WithTracks(RoadAttributes a, bool junctionAtEnd)
     {
-        var a = seg.Attributes;
         if (a.Explicit is not null) return this;
         var (left, right) = junctionAtEnd ? (a.Left, a.Right) : (a.Right, a.Left);
         return this with { TrackLeft = TrackLined(left) ? left : null, TrackRight = TrackLined(right) ? right : null };
