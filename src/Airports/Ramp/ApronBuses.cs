@@ -179,7 +179,7 @@ public sealed class ApronBuses
             if (stops.Any(o => new RampBox(o.Mine, Bus.Rear, Bus.Front + 12, Bus.Width).Touches(box, 0.3f) || new RampBox(p, Bus.Rear, Bus.Front + 12, Bus.Width).Touches(At(o.Mine), 0.3f))) continue;
             var there = Out(p);
             if (_roads.Hits(At(there), Bus.Height, 0.4f, stand.Id) != null || !_roads.Paved(there.At) || !_roads.Paved(there.Move(Bus.Front).At)) continue;
-            if (++tries > 14) break;
+            if (++tries > 30) break;
             List<RampWay> Ways(bool come) => [.. hubs.Select(h => come ? Near(h, there) : Near(there, h)).OfType<RampWay>()];
             if (Ways(false) is not { Count: > 0 } away || Ways(true) is not { Count: > 0 } here) continue;
             stops.Add((p, new BusStop(there, here, away)));
@@ -266,10 +266,12 @@ public sealed class ApronBuses
             for (int i = 0; i < n; i++)
             {
                 ServiceRun? run = null;
-                for (int k = 0; k < stops.Count && run == null; k++)
+                // at the other stop, or a little later, when it meets somebody
+                for (int k = 0; k < stops.Count * 3 && run == null; k++)
                 {
                     int spot = (i + k) % stops.Count;
-                    run = Trip(plan, free, v, stand, stops[spot], Math.Max(door, busy[spot] + 25), load, gate?.Invoke(v.Flight));
+                    run = Trip(plan, free, v, stand, stops[spot], Math.Max(door, busy[spot] + 25) + k / stops.Count * 25, load, gate?.Invoke(v.Flight));
+                    if (run != null && !plan.Fits(run)) run = null;
                     if (run != null) busy[spot] = run.Legs[v.Arrives ? 1 : 2].From;
                 }
                 if (run == null) continue;

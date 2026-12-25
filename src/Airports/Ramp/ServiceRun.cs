@@ -53,6 +53,8 @@ public sealed class ServiceRun
     public required int Number { get; init; }
     /// <summary>Whom it is for: a flight, a runway.</summary>
     public string For { get; init; } = "";
+    /// <summary>When what it is out for happens: the aircraft it salutes passes.</summary>
+    public double Moment { get; init; }
     public readonly List<ServiceLeg> Legs = [];
     public double Begins => Legs[0].From;
     public double Ends => Legs[^1].To;
@@ -88,7 +90,7 @@ public sealed class ServiceRun
     /// <summary>The same outing so much later.</summary>
     public ServiceRun Later(double by)
     {
-        var r = new ServiceRun { Vehicle = Vehicle, Number = Number, For = For };
+        var r = new ServiceRun { Vehicle = Vehicle, Number = Number, For = For, Moment = Moment + by };
         foreach (var l in Legs) r.Legs.Add(l with { From = l.From + by });
         return r;
     }
@@ -146,7 +148,7 @@ public static class RunwayGaps
 public sealed class ServicePlan
 {
     public readonly List<ServiceRun> Runs = [];
-    /// <summary>Whoever is back stays where its run ends, and is in the way there.</summary>
+    /// <summary>Whoever has not begun or has ended stands there, and is in the way.</summary>
     public bool Stays { get; init; }
 
     /// <summary>The first moment from <paramref name="from"/> on when a drive meets nobody, three seconds later each try; NaN: none.</summary>
@@ -162,16 +164,27 @@ public sealed class ServicePlan
         return double.NaN;
     }
 
+    /// <summary>Whether a whole outing, with all its waiting, meets nobody.</summary>
+    public bool Fits(ServiceRun run)
+    {
+        foreach (var o in Runs)
+            for (double t = Math.Ceiling(Math.Max(run.Begins, o.Begins)); t <= Math.Min(run.Ends, o.Ends); t += 1)
+                if (run.Box(t) is { } a && o.Box(t) is { } b && a.Touches(b, 0.2f)) return false;
+        return true;
+    }
+
     private bool Meets(RampSize z, RampWay way, double at, double stands, ServiceRun? but)
     {
         double end = at + way.Seconds + stands;
+        // where it stands then, somebody may still have to pass
+        if (Stays) foreach (var o in Runs) if (o != but) end = Math.Max(end, o.Ends);
         foreach (var o in Runs)
         {
-            if (o == but || o.Ends < at && !Stays || o.Begins > end) continue;
-            for (double t = Math.Max(at, o.Begins); t <= (Stays ? end : Math.Min(end, o.Ends)); t += 1)
+            if (o == but || !Stays && (o.Ends < at || o.Begins > end)) continue;
+            for (double t = Stays ? at : Math.Max(at, o.Begins); t <= (Stays ? end : Math.Min(end, o.Ends)); t += 1)
             {
                 var mine = new RampBox(way.At(way.After((float)(t - at)).S), z.Rear, z.Front, z.WidthMost);
-                if (o.Box(Math.Min(t, o.Ends)) is { } theirs && theirs.Touches(mine, 0.5f)) return true;
+                if (o.Box(Math.Clamp(t, o.Begins, o.Ends)) is { } theirs && theirs.Touches(mine, 0.5f)) return true;
             }
         }
         return false;

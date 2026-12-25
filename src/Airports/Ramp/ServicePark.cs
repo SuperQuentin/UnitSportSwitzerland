@@ -24,7 +24,7 @@ public static class ServicePark
                 if (roads.Quiet(near + new Vector2(x, y) * step)) spots.Add((x * x + y * y, near + new Vector2(x, y) * step));
         spots.Sort((a, b) => a.Far != b.Far ? a.Far.CompareTo(b.Far) : a.At.X != b.At.X ? a.At.X.CompareTo(b.At.X) : a.At.Y.CompareTo(b.At.Y));
         var turns = headings.SelectMany(h => new[] { h, h + MathF.PI / 2, h + MathF.PI, h - MathF.PI / 2 }).Select(RampPose.Wrap).Distinct().ToList();
-        float pitch = size.WidthMost + 1.4f;
+        float pitch = size.WidthMost + (size.WidthMost > 4 ? 2.2f : 1.4f);
         RampBox Stands(in RampPose p) => new(p, size.Rear, size.Front, size.WidthMost);
         RampBox Needs(in RampPose p) => new(p, size.Rear + behind, size.Front + ahead, size.WidthMost);
         bool Good(in RampPose p)

@@ -3,7 +3,7 @@
 
 # The turnaround of an aircraft on its stand (#2818, epic #2578)
 
-Plan: `docs/plans/airports.md`, phase 10, first part. Chocks and cones, ground power, belt and container loaders with their trains, galley trucks,
+Plan: `docs/plans/airports.md`, phase 10. First part: Chocks and cones, ground power, belt and container loaders with their trains, galley trucks,
 fuel, water, waste, cleaners, the tug, the marshaller. `src/Airports/Ramp/` decides (engine-free, tier 0: `RampTests`, `RampAirportTests`),
 `Ramp/World/` shows. **Nothing is sent**: every peer works the same turnaround out from the network, the type and the flight's times.
 
@@ -47,7 +47,35 @@ from the nose wheel's stop. Use `PlanMath`, never `MathF.Sin`: the search must c
   (`HandGrip.Cart`); a seat's wheel is built from the same `DriverSeat` as its driver.
 - Look: the model viewer's `Ramp: …` and `Ramp crew: …`. Cost and "no mesh once shown": `--rampcheck`.
 
+## The airport's own vehicles (part 2)
+
+Engine-free like the rest (`ServiceTests`), from the airport's data, no airport named; not joined to the traffic yet either. All give `ServiceRun`s: drives
+and what is done between them, `At(t)` on the planner's clock. `ServiceView.Create(runs)` / `Show(t, eye)` draws them, standing in their places in between.
+
+- **`ServiceRoads`**: the whole airport as a 4 m grid (aprons, taxiways, runways, their strips). `Way` drives from pose to pose, keeping right; the ends
+  by a local search (`Turn`), led by the way round what stands there. Aircraft count as on every stand, except on the one it goes to and those that
+  exclude it (by the network, or because the two would stand in each other). `Why` says why there is none.
+- **`ApronBuses`**: for passenger stands with no bridge or gate and over 70 m from a terminal; 75 people a bus, 16 buses at most; what finds no place is in `Left`.
+- **`FireService`**: 1, 2 or 3 engines by the largest stand (ICAO's categories in short), in the station's bays; `To` is the time to a runway's end from
+  the bell; `DrillOf` once a day in a gap of the traffic; `Salute` one flight in 250, two engines beside a straight 60 m of its taxi way.
+- **`AirfieldPatrol`**: `Follow` leads general aviation and one airliner in eight, 45 m ahead of the nose wheel, off before the stand; `Birds` about every
+  hour and a half of daylight, as long a piece of a runway as the traffic leaves time for, then a stop beside the strip.
+- **`WinterNeeds`** (from `DayWeather` at the airport's height): `Deicing` seconds go into `RampStay.Ice`: on the stand, last before the push, everything
+  else done sooner; 2 lorries, 4 round a wide one (`RampLayout.Ice`). `Ploughings`: the hours at which runways are cleared.
+- **`Ploughs`**: 2 to 8 lorries in echelon, 4 m each, down one half and up the other; the order out and home follows who stands in whose way
+  (`Order`). Whole runway, halves or thirds; a small yard sends fewer, who clear the middle.
+- **`RunwayGaps`**: nobody is in a runway's strip from 75 s before to 45 s after a movement. `TaxiTrack` is what the traffic has to give for an aircraft.
+- **Measured** (unit tests, busy PC): stands with buses LSGG 34 of 42, LSZH 17 of 24 of those a road leads to; first engine at a runway's end 113 to 227 s (the rule is 180: the far
+  ends are over it, along mapped taxiways). Planning a day's buses takes about one to two minutes on a busy PC, the rest seconds: off the main thread, stand by stand.
+- **Sizes**: bus 13.8 x 3.0 x 3.1 m (COBUS 3000), engine 11.8 x 3.0 x 3.75 m and 120 km/h (Panther 6x6), de-icer's reach 21 m (Vestergaard BETA), ploughs of
+  6.4 to 8.5 m (Boschung, Zurich): published. Pick-ups, turning circles, category to engines, the gaps' seconds: by rule.
+
 ## Known limits
+
+- At LSZH eleven western stands are joined to the rest only over ground that is not mapped as pavement: no bus. CYXU's second runway is not ploughed (no room to
+  line up). A busy runway (a movement every 4 to 5 minutes) is not ploughed at all: the real airport closes it, and the traffic must learn to.
+- Ploughs, buses and patrols do not see each other's kinds; nor do they see aircraft that taxi. That is for the joining.
+- Nobody is drawn at these vehicles' wheels, and no sound yet.
 
 - Vehicles of two stands do not see each other. Vehicles from a far gate appear and disappear there.
 - On tight real stands about a tenth of the jobs find no place or no way, the tug among them at some nose-in stands.

@@ -181,7 +181,7 @@ public sealed class FireService
                 var (way, home) = (Out(bay, there)!, Home(bay, there)!);
                 double t = plan.Free(RampVehicle.FireEngine, way, passes - 150 - way.Seconds - i * 15, 200, 20);
                 if (double.IsNaN(t) || t + way.Seconds > passes - 40) break;
-                var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = bay, For = flight };
+                var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = bay, For = flight, Moment = passes };
                 run.Legs.Add(new(t, way, ServiceAct.Wait, ServiceAct.Salute));
                 plan.Runs.Add(run);
                 double back = plan.Free(RampVehicle.FireEngine, home, passes + 60 + i * 20, 0, 60, run);
