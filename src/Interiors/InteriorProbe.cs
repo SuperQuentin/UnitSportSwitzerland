@@ -338,8 +338,9 @@ public partial class InteriorProbe : Node, Core.IOriginShiftAware
 
             case 3:
                 if (_t < 1.5) return;
-                // online the server says so: a round trip after the step over the sill
-                Check(interiors.SpaceOf(Me) == interiors.Current?.Key, "the player's space is the building walked into");
+                // online the server says so: a round trip after the step over the sill, seconds long on a busy machine (#2715)
+                if (interiors.SpaceOf(Me) != interiors.Current?.Key && _t < 20) return;
+                Check(interiors.SpaceOf(Me) == interiors.Current?.Key, $"the player's space is the building walked into ({_t:F1} s)");
                 {
                     // on the floor of the door walked in by: the ground floor, or a raised door's (#827)
                     var cur = interiors.Current!;
@@ -546,7 +547,8 @@ public partial class InteriorProbe : Node, Core.IOriginShiftAware
             case 10:
             {
                 bool open = interiors.IsOpen(_door.Key.ToString());
-                if (open && _t < 75) return;
+                // a minute of the server's own time, which runs behind ours when its frames are long (#2715)
+                if (open && _t < 180) return;
                 Check(!open, $"the door shut by itself with nobody near ({_t:F1} s)");
                 if (_church == null) { GD.Print("[interior] (no church nearby: churches not tested live)"); Finish(); }
                 else Next();
@@ -1227,12 +1229,15 @@ public partial class InteriorProbe : Node, Core.IOriginShiftAware
         // a floor's height is FloorY, never floor * StoreyHeight: floor 0 of a house with a
         // cellar is a storey below the ground, and the ray missed the flight entirely (#213)
         float y0 = l.FloorY(at);
-        var local = new Vector3((f.X0 + f.X1) / 2, y0, (f.ZBottom + f.ZTop) / 2);
+        var (fx, fz) = f.Point((f.X0 + f.X1) / 2, (f.ZBottom + f.ZTop) / 2);
+        var local = new Vector3(fx, y0, fz);
         var from = node.GlobalTransform * (local + Vector3.Up * (l.StoreyHeight - 0.5f));
         var to = node.GlobalTransform * (local + Vector3.Down * 0.5f);
         var hit = node.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to));
         float y = hit.Count > 0 ? node.ToLocal(hit["position"].AsVector3()).Y - y0 : -1;
-        Check(y > l.StoreyHeight * 0.3f && y < l.StoreyHeight * 0.7f, $"floor {at} stair ramp under mid-flight at {y:F2} m of {l.StoreyHeight:F2}");
+        // an apartment house's flight climbs half a storey to a landing (#2715): the middle of what this one climbs
+        float mid = l.StoreyHeight * (f.From + f.To) / 2, off = l.StoreyHeight * (f.To - f.From) * 0.2f;
+        Check(y > mid - off && y < mid + off, $"floor {at} stair ramp under mid-flight at {y:F2} m, {mid:F2} expected (storey {l.StoreyHeight:F2})");
     }
 
     private int _lootIndex = -1, _lootBefore, _lootPhase;
