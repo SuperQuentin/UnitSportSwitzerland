@@ -33,8 +33,6 @@ public class MeshRebuildDisciplineTests
     /// <summary>The methods a frame runs.</summary>
     private static readonly Regex PerFrame = new(@"^(_Process|_PhysicsProcess|Step\w*|Animate\w*|Apply\w*Pose|Steer\w*)$", RegexOptions.Compiled);
 
-    private static readonly Regex Comment = new(@"//.*?$|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline);
-    private static readonly Regex Strings = new(@"@?""(?:[^""\\\n]|\\.)*""", RegexOptions.Compiled);
 
     // a method: its name, its parameter list, then a body or an arrow
     private static readonly Regex Method = new(
@@ -148,13 +146,15 @@ public class MeshRebuildDisciplineTests
     /// Every method (<c>file:Method</c>) that builds a mesh on a per-frame path (a per-frame method or
     /// a same-class callee of one), with the path and the build.
     /// </summary>
-    private static Dictionary<string, string> Offenders(string root)
+    private static Dictionary<string, string> Offenders() => Found.Value;
+    private static readonly Lazy<Dictionary<string, string>> Found = new(FindOffenders);
+
+    private static Dictionary<string, string> FindOffenders()
     {
-        string src = Path.Combine(root, "src");
         var byClass = new Dictionary<string, List<string>>();
-        foreach (string file in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories))
+        foreach (var file in GameSources.Files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (IsHarness(relative)) continue;
             string key = ClassOf(relative);
             if (!byClass.TryGetValue(key, out var files)) byClass[key] = files = new List<string>();
@@ -168,7 +168,7 @@ public class MeshRebuildDisciplineTests
             var fileOf = new Dictionary<string, string>();
             foreach (string relative in files)
             {
-                string text = Strings.Replace(Comment.Replace(File.ReadAllText(Path.Combine(root, relative)), ""), "\"\"");
+                string text = GameSources.Find(relative)!.Bare;
                 foreach (var (name, list) in Bodies(text))
                 {
                     if (!bodies.TryGetValue(name, out var all)) bodies[name] = all = new List<string>();
@@ -208,8 +208,7 @@ public class MeshRebuildDisciplineTests
     [Fact]
     public void No_per_frame_path_builds_a_mesh_without_a_stated_reason()
     {
-        string root = Root();
-        var offenders = Offenders(root).Where(e => !Allowed.ContainsKey(e.Key)).Select(e => $"{e.Key}: {e.Value}").OrderBy(s => s).ToList();
+        var offenders = Offenders().Where(e => !Allowed.ContainsKey(e.Key)).Select(e => $"{e.Key}: {e.Value}").OrderBy(s => s).ToList();
         Assert.True(offenders.Count == 0,
             "These per-frame paths build a mesh. Nothing that moves rebuilds its mesh: a figure is a\n"
             + "SkinnedFigure posed by its bones, a moving rigid part is a node (turned, scaled, sheared), cloth\n"
@@ -222,7 +221,7 @@ public class MeshRebuildDisciplineTests
     public void The_allow_list_has_no_stale_entries()
     {
         string root = Root();
-        var offenders = Offenders(root);
+        var offenders = Offenders();
         var stale = Allowed.Keys.Where(k => !offenders.ContainsKey(k))
             .Select(k => File.Exists(Path.Combine(root, k[..k.LastIndexOf(':')])) ? $"{k}: no per-frame build there any more, drop the entry" : $"{k}: no such file")
             .ToList();

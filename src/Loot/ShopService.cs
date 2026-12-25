@@ -626,16 +626,9 @@ public partial class ShopService : Node
 
     private ShopLedger.TileState? LoadTile(string tile)
     {
-        try
-        {
-            string path = PathFor(tile);
-            return File.Exists(path) ? JsonSerializer.Deserialize<ShopLedger.TileState>(File.ReadAllText(path)) : null;
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[shop] {tile}: {e.Message}");
-            return null;
-        }
+        ShopLedger.TileState? state = null;
+        JsonStore.Read(PathFor(tile), json => state = JsonSerializer.Deserialize<ShopLedger.TileState>(json) ?? throw new JsonException("the file says null"));
+        return state;
     }
 
     private void SaveTile(string tile, ShopLedger.TileState state)

@@ -107,119 +107,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// <summary>Players on the server, for the pause menu's status line (null offline).</summary>
     public int? Players => _networked && _players != null ? _players.GetChildCount() : null;
 
-    private static bool Has(string flag) => Array.IndexOf(OS.GetCmdlineUserArgs(), flag) >= 0;
-
-    /// <summary>The value after <c>--soundcheck</c> (its output directory), or null.</summary>
-    private static string? SoundcheckDir
-    {
-        get
-        {
-            var args = OS.GetCmdlineUserArgs();
-            int i = Array.IndexOf(args, "--soundcheck");
-            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
-        }
-    }
-
-    private static int Verdict(string tag, bool ok)
-    {
-        GD.Print(ok ? $"[{tag}] RESULT: ok" : $"[{tag}] RESULT: FAILED");
-        return ok ? 0 : 1;
-    }
-
-    /// <summary>Self-checks that build no world: the first one requested runs, and the game quits with its exit code.</summary>
-    private (Func<bool> Requested, Func<int> Run)[] QuickChecks => new (Func<bool>, Func<int>)[]
-    {
-        (() => SoundcheckDir != null, () => Audio.Soundcheck.Run(SoundcheckDir!)),
-        (() => Has("--driftcheck"), Player.DriftCheck.Run),
-        (() => Has("--tuningcheck"), Player.GarageProbe.Check),
-        (() => Has("--meshcheck"), Avatar.MeshScratch.Check),
-        (() => Has("--skincheck"), Avatar.HumanMeshBuilder.SkinCheck),
-        (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
-        (() => Has("--stagegaitcheck"), Concert.StageGaitCheck.Run),
-        (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(this)),
-        (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
-        (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
-        (() => Has("--cockpitcheck"), Player.CockpitCheck.Run),
-        (() => Has("--kartcheck"), Player.KartCheck.Run),
-        (() => Has("--spincheck"), Player.DriftCheck.Spin),
-        (() => Has("--setupcheck"), Player.CarSetups.Check),
-        (() => Has("--motocheck"), Player.Motorbike.Check),
-        (() => Has("--truckcheck"), Player.HeavyCheck.Run),
-        (() => Has("--cargearcheck"), Player.CarGearboxCheck.Run),
-        (() => Items.IconSheet.Requested, Items.IconSheet.Run),
-        (() => Loot.LootChanceCheck.Requested, Loot.LootChanceCheck.Run),
-        (() => Loot.ShopCheck.Requested, Loot.ShopCheck.Run),
-        (() => Interiors.DoorCheck.Requested, Interiors.DoorCheck.Run),
-        (() => Interiors.GarageLeafCheck.Requested, Interiors.GarageLeafCheck.Run),
-        (() => Interiors.FlatCheck.Requested, Interiors.FlatCheck.Run),
-        (() => Interiors.ShapedCheck.Requested, Interiors.ShapedCheck.Run),
-        (() => Interiors.OutlineSurvey.Requested, Interiors.OutlineSurvey.Run),
-        (() => Interiors.ShopSurvey.Requested, Interiors.ShopSurvey.Run),
-        (() => Interiors.ShopFrontSurvey.Requested, Interiors.ShopFrontSurvey.Run),
-        (() => Terrain.WallWhy.Requested, Terrain.WallWhy.Run),
-        (() => World.LaneQuery.Requested, World.LaneQuery.Run),
-        (() => World.BusMemoryCheck.Requested, () => World.BusMemoryCheck.Run(this)),
-        (() => Terrain.Construction.ConstructionCheck.Requested, Terrain.Construction.ConstructionCheck.Run),
-        (() => Terrain.Construction.PitSurvey.Requested, Terrain.Construction.PitSurvey.Run),
-        (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
-        (() => Terrain.GroundCheck.Requested, Terrain.GroundCheck.Run),
-        (() => Terrain.Stadiums.StadiumCheck.Requested, Terrain.Stadiums.StadiumCheck.Run),
-        (() => Concert.ConcertCheck.Requested, Concert.ConcertCheck.Run),
-        (() => Items.InventoryCheck.Requested, Items.InventoryCheck.Run),
-        (() => ChatCheck.Requested, () => ChatCheck.Run(this)),
-        (() => StyleKit.ReportRequested, StyleKit.Report),
-        (() => BattleRoyale.BrCheck.Requested, BattleRoyale.BrCheck.Run),
-        (() => Occasions.OccasionProbe.Requested, Occasions.OccasionProbe.Run),
-        (() => Player.WheelProbe.CheckRequested, () => Player.WheelProbe.Check(GetParent())),
-        // the news packs synced from a loopback server into a scratch folder (#2347)
-        (() => Npc.News.NewsCheck.Requested, Npc.News.NewsCheck.Run),
-        // one request to the model the settings name; needs the real llama-server and model, so tools/npc-local-check.sh, never the quick tier (#2377)
-        (() => Npc.Check.NpcModelCheck.Requested, Npc.Check.NpcModelCheck.Run),
-        // the network rules' own self-checks: vision interest and remote interpolation
-        (() => Has("--interestcheck"), () => Verdict("interestcheck", Interest.SelfCheck() & RemoteInterpolator.SelfCheck())),
-        // --frame earth's line of sight on the real cube pyramid (#1513): Mont Blanc from La Dôle, valley floors hidden
-        (() => Has("--earthsightcheck"), () => Verdict("earthsightcheck", EarthSight.RealCheck(World.Globe.DataSource))),
-        // the CD beat analyser's self-test: synthetic clicks at known tempos
-        (() => Has("--beatcheck"), () => Verdict("beatcheck", Audio.Cd.BeatAnalyzer.SelfCheck() & Audio.Cd.HardDance.SelfCheck() & Audio.Cd.VocalSeparator.SelfCheck() & Audio.Cd.SongMoodReader.SelfCheck())),
-        // a copy of a CD library read: tempo, hard verdict and mood per section (#2501)
-        (() => Has("--cdtable"), () => Verdict("cdtable", Audio.Cd.CdTable.Run(CmdArgs.Value("--cdtable")))),
-        // a real song's vocal separated both ways, written to test_output/vocal (#1153)
-        (() => Has("--vocalstem"), () => Verdict("vocalstem", Audio.Cd.CdBurner.VocalStemProbe(CmdArgs.Value("--vocalstem")))),
-        // a song's words transcribed and scored into test_output/lyrics, or fixed sentences scored (#2552)
-        (() => Has("--lyrictable"), () => Verdict("lyrictable", Audio.Cd.Lyrics.LyricTable.Run(CmdArgs.Value("--lyrictable")))),
-        // a VR player's hands packed into the pose and back (#439)
-        (() => Has("--vrposecheck"), () => Verdict("vrposecheck", Player.FootPlayer.VrPoseSelfCheck())),
-#if PLAYTEST
-        // the playtest suite's scenarios, MCP endpoint and ledger (#751)
-        (() => Playtest.PlaytestCheck.Requested, Playtest.PlaytestCheck.Run),
-        (() => Playtest.PlaytestCheck.ListRequested, Playtest.PlaytestCheck.List),
-        // the playtest recorder's offline top view and report (#844)
-        (() => Playtest.TopView.TopViewCli.Requested, Playtest.TopView.TopViewCli.Run),
-        (() => Playtest.TopView.TopViewCli.ReportRequested, Playtest.TopView.TopViewCli.Report),
-#endif
-    };
-
     public override async void _Ready()
     {
         // which world this is (#999): every path, course and save below reads it
         WorldChoice.Active = Launch.World;
         if (WorldChoice.FunActive) World.Fun.FunWorld.Enter(CourseOnLeaves);
         Audio.SfxBus.Ensure();
-        foreach (var (requested, run) in QuickChecks)
-            if (requested())
-            {
-                // a check that throws fails and quits, rather than leaving the game running headless
-                int code;
-                try { code = run(); }
-                catch (Exception ex)
-                {
-                    GD.PrintErr(ex.ToString());
-                    GD.Print("RESULT: FAILED (the check threw)");
-                    code = 1;
-                }
-                GetTree().Quit(code);
-                return;
-            }
+        if (Probes.QuickChecks.Run(this)) return;
         if (OriginCheck.Requested)
         {
             OriginCheck.Run(this);
@@ -245,215 +139,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             return;
         }
 
-        // a hand-made street to show the door portals: no terrain, no server
-        if (Interiors.PortalDemo.ParseArgs() is { Requested: true } portalDemo)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.PortalDemo(portalDemo.Shot) { Name = "PortalDemo" });
-            return;
-        }
-        // venue terraces in front of a hand-made door (#1243)
-        if (Interiors.TerraceProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.TerraceProbe { Name = "TerraceProbe" });
-            return;
-        }
-        // the venues' tracker modules (#1244)
-        if (Audio.Tracker.TrackerProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Audio.Tracker.TrackerProbe { Name = "TrackerProbe" });
-            return;
-        }
-        // restaurants, cafés, bars and clubs in hand-made buildings (#1242)
-        if (Interiors.DiningProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.DiningProbe { Name = "DiningProbe" });
-            return;
-        }
-        // the four pinball tables built and played through their nodes (#1325)
-        if (Interiors.Pinball.PinballProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Pinball.PinballProbe { Name = "PinballProbe" });
-            return;
-        }
-        // the arcade's machines with a screen, their small games drawn into it (#1326)
-        if (Interiors.Games.Cabinet.CabinetProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.Cabinet.CabinetProbe { Name = "CabinetProbe" });
-            return;
-        }
-        // a claw machine played by a bot through its rig (#1326)
-        if (Interiors.Games.Claw.ClawProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.Claw.ClawProbe { Name = "ClawProbe" });
-            return;
-        }
-        // the arcade's coins, tickets and prize counter (#1326)
-        if (Interiors.Games.PrizeProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.PrizeProbe { Name = "PrizeProbe" });
-            return;
-        }
-        // an air hockey table played by two bots through its rig (#1326)
-        if (Interiors.Games.AirHockey.AirHockeyProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.AirHockey.AirHockeyProbe { Name = "AirHockeyProbe" });
-            return;
-        }
-        // a table football table played by two bots through its rig (#1324)
-        if (Interiors.Games.Foosball.FoosballProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.Foosball.FoosballProbe { Name = "FoosballProbe" });
-            return;
-        }
-        // a dartboard played by two bots through its rig (#1324)
-        if (Interiors.Games.Darts.DartsProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.Darts.DartsProbe { Name = "DartsProbe" });
-            return;
-        }
-        // a pool table played by two bots through its rig (#1324)
-        if (Interiors.Games.Pool.PoolProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.Games.Pool.PoolProbe { Name = "PoolProbe" });
-            return;
-        }
-        // arcades planned in hand-made buildings (#1240)
-        if (Interiors.ArcadeProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.ArcadeProbe { Name = "ArcadeProbe" });
-            return;
-        }
-        // the cinema projection POC's cost in a real hall (#1250), windowed
-        if (Interiors.ProjectionPerfProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.ProjectionPerfProbe { Name = "ProjectionPerfProbe" });
-            return;
-        }
-        // a video on a cinema hall's screen (#1298), windowed: shots of the picture, the projector light, the booth
-        if (Interiors.CinemaVideoShot.ParseArgs() is { } videoShot)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.CinemaVideoShot(videoShot[0], videoShot[1]) { Name = "CinemaVideoShot" });
-            return;
-        }
-        // what this machine can share in a cinema hall (#1298 phase 3), tried for real
-        if (Interiors.CinemaCaptureCheck.ParseArgs() is { } captureDir)
-        {
-            AddChild(new Interiors.CinemaCaptureCheck(captureDir) { Name = "CinemaCaptureCheck" });
-            return;
-        }
-        // what E's outline draws, interiors planned in hand-made buildings (#1286)
-        if (Items.InteractOutlineCheck.Requested)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Items.InteractOutlineCheck { Name = "InteractOutlineCheck" });
-            return;
-        }
-        // cinemas planned in hand-made buildings (#1238)
-        if (Interiors.CinemaProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.CinemaProbe { Name = "CinemaProbe" });
-            return;
-        }
-        // balls rolled into the pins, each deck in its own physics space (#1323)
-        if (Interiors.BowlingRollProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.BowlingRollProbe { Name = "BowlingRollProbe" });
-            return;
-        }
-        // bowling centres planned in hand-made buildings (#1235)
-        if (Interiors.BowlingProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.BowlingProbe { Name = "BowlingProbe" });
-            return;
-        }
-        // the venue list, its rules on a hand-made tile, and the real tiles when there are any (#1232)
-        if (Interiors.VenueProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.VenueProbe { Name = "VenueProbe" });
-            return;
-        }
-        // the nine IKEA stores and one store built in code (#501): no terrain, no server
-        if (Interiors.IkeaProbe.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.IkeaProbe { Name = "IkeaProbe" });
-            return;
-        }
-        // the street signs' plan on real tiles (#2462): no world, no server
-        if (Terrain.StreetSignCheck.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Terrain.StreetSignCheck { Name = "StreetSignCheck" });
-            return;
-        }
-        // what balconies and regional looks cost on real tiles (#2255): no world, no server
-        if (Terrain.BalconyCheck.ParseArgs())
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Terrain.BalconyCheck { Name = "BalconyCheck" });
-            return;
-        }
-        // a house drawn on the web is the interior the game plans (#1186)
-        if (Interiors.HouseLayoutCheck.Requested)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.HouseLayoutCheck { Name = "HouseLayoutCheck" });
-            return;
-        }
-        // whether a block of flats' stairwells can be climbed, from their collision (#571)
-        if (Interiors.StairWalkCheck.Requested)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.StairWalkCheck { Name = "StairWalkCheck" });
-            return;
-        }
-        // an apartment block's inside, hand-made (#557): no terrain, no server
-        if (Interiors.FlatTour.ParseArgs() is { Requested: true } flatTour)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.FlatTour(flatTour.Shot, Interiors.FlatTour.BlockArg()) { Name = "FlatTour" });
-            return;
-        }
-        // the five industrial sites, hand-made (#497): no terrain, no server
-        if (Interiors.SiteProbe.ParseArgs() is { Requested: true } siteCheck)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.SiteProbe(siteCheck.Shot) { Name = "SiteProbe" });
-            return;
-        }
-        // ramp-first garage survey over real tiles (#694): reads the tile files itself, no terrain system
-        if (Interiors.RampFirstProbe.ParseArgs() is { Requested: true } rampFirst)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.RampFirstProbe(rampFirst.Shot) { Name = "RampFirstProbe" });
-            return;
-        }
-        // a hand-made church whose radio plays the chess type beat (#370): no terrain, no server
-        if (Interiors.ChurchStageProbe.ParseArgs() is { Requested: true } churchStage)
-        {
-            MouseCapture.Disabled = true;
-            AddChild(new Interiors.ChurchStageProbe(churchStage.Shot) { Name = "ChurchStageProbe" });
-            return;
-        }
+        if (Probes.StandaloneProbes.Run(this)) return;
 
         // a test world whose tiles are built on this machine (the traffic lights region, #999)
         if (WorldChoice.Active is { Prepared: false } testWorld)
@@ -667,18 +353,17 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // tap Alt: the mouse is free to click what is on screen, the game going on (#654)
         AddChild(new CursorToggle(() => MenuOpen?.Invoke() == true));
         Audio.Surfaces.Origin = origin;
-        var chunksForAudio = _chunks;
         if (Systems.On(Systems.Audio))
         {
             // the listener is the local body's head, not the camera (#375)
             AddChild(new Audio.Ears(() => Adventure.Story.StoryCutscenePlayer.Hears ? null : LocalPlayer));   // a cutscene is heard from its camera (#2622)
-            AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, chunksForAudio)
+            AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, Ground!)
                 { Name = "ReverbZones" });
-            _ambience = new Audio.Ambience(chunksForAudio, EarNode)
+            _ambience = new Audio.Ambience(Ground!, EarNode)
                 { Name = "Ambience", Origin = origin, Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume) };
             AddChild(_ambience);
             // the hammering, vibrator, grinder, beeper, radio and crane motor of a working building site (#617)
-            AddChild(new Terrain.Construction.SiteSounds(chunksForAudio, EarNode));
+            AddChild(new Terrain.Construction.SiteSounds(Ground!, EarNode));
         }
         await Breathe();
         if (!IsInsideTree()) return;
@@ -849,17 +534,17 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // their props, dressed onto each tile as its buildings load
             AddChild(new Occasions.OccasionDecor(Ground!, origin));
             // …the creatures in the air around the camera, and their sounds
-            AddChild(new Occasions.OccasionCreatures(_chunks, origin, () => GetViewport().GetCamera3D()));
-            AddChild(new Occasions.OccasionAmbience(_chunks, origin, EarNode));
+            AddChild(new Occasions.OccasionCreatures(Ground!, origin, () => GetViewport().GetCamera3D()));
+            AddChild(new Occasions.OccasionAmbience(Ground!, origin, EarNode));
             // …and snow falling round the camera, except indoors and above the cloud layer (#1637)
             AddChild(new Occasions.OccasionPrecip(origin, at => Ground is { } gr && gr.TryGetSurface(at, out float y) ? y : null));
             // the UFO sightings (#863): the server's plans played back here, their beams, their landings
             Occasions.UfoSightings.Create(this, Ground!, origin, dedicated: false);
             // the festivals' closing shows (#1269 part 2): the server's start and seed played from the shared clock
-            Occasions.Festivals.Fireworks.Create(this, _chunks, origin);
-            Occasions.Festivals.Sechselaeuten.BooggStage.Create(this, _chunks, origin);
-            Combat.SchwingRing.Create(this, _chunks, origin);
-            if (Occasions.SightingShots.Dir != null) AddChild(new Occasions.SightingShots(_chunks, origin, () => LocalPlayer));
+            Occasions.Festivals.Fireworks.Create(this, Ground, origin);
+            Occasions.Festivals.Sechselaeuten.BooggStage.Create(this, Ground, origin);
+            Combat.SchwingRing.Create(this, Ground, origin);
+            if (Occasions.SightingShots.Dir != null) AddChild(new Occasions.SightingShots(Ground, origin, () => LocalPlayer));
         }
         // the ski slopes' snow (#887): the weather alone offline, plus the server's word online;
         // the slopes drawn on the terrain material near the camera
@@ -878,21 +563,21 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the ski lifts (#912): the lines from the road tiles, the carriers on the shared clock
         if (Systems.On(Systems.Lifts))
         {
-            var lifts = World.Ropeways.RopewayService.Create(this, () => _chunks?.Source, Ground!);
-            AddChild(new World.Ropeways.RopewayLayer(lifts, _chunks));
+            var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
+            AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(_chunks));
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(Ground!));
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
-        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(_chunks!.Ground));   // street names, house numbers, one-way signs (#2462)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(Ground!));   // glazed fronts of shop units and venues (#1292)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(Ground!));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(Ground!) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null });   // street names, house numbers, one-way signs (#2462), on tiles and leaves (#2707)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
         if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(Ground!));
         // tonight's concert in each stadium (#885)
         AddChild(new Concert.ConcertDirector(Ground!));
 
@@ -1047,223 +732,11 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.BusProbe(_traffic, bcam, origin, bcheck.Shot));
         }
 
-        var chunks = _chunks;
-        var cache = _cache;
-        // The verification tools that start in place of a spawn, in the order they are tried: one list
-        // says both whether one runs (placedByTool) and how it starts (at the end of _Ready).
-        ToolRun[] tools =
-        {
-            new(() => World.TrafficProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
-            new(() => World.BusProbe.ParseArgs().Requested, ToolAnchor.Own, null),   // started above, with its own camera
-            // pure analysis: it loads the tiles it needs itself, so it neither waits for streaming
-            // nor cares where the spectator is
-            new(() => Gpx.Cinema.CinemaProbe.ParseArgs() != null, ToolAnchor.Own, _ => new Gpx.Cinema.CinemaProbe(
-                Gpx.Cinema.CinemaProbe.ParseArgs()!, origin, streamedSource, manifest.Tiles.Select(t => t.Id).ToHashSet())),
-            new(() => Vehicles.VehicleProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Vehicles.VehicleProbe(chunks, origin, Vehicles.VehicleProbe.ParseArgs().Shot)),
-            new(() => Loot.GatherProbe.ParseArgs().Requested, ToolAnchor.Dropped,
-                k => new Loot.GatherProbe(chunks, origin, k.Gathering, k.Items, Loot.GatherProbe.ParseArgs().Shot)),
-            new(() => Birds.BirdProbe.ParseArgs().Requested, ToolAnchor.Dropped,
-                k => new Birds.BirdProbe(Ground!, origin, k.Birds, k.Items, Birds.BirdProbe.ParseArgs().Shot)),
-            // tables only: no terrain wanted, and quitting mid-stream races the tile workers
-            new(() => Loot.LootProbe.ParseArgs() != null, ToolAnchor.Dropped, _ => new Loot.LootProbe(cache, chunks, Loot.LootProbe.ParseArgs()!.Value)),
-            new(() => Interiors.InteriorProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Interiors.InteriorProbe(Ground!, origin, cache, Interiors.InteriorProbe.ParseArgs().Shot)),
-            new(() => Interiors.DoorWatchProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Interiors.DoorWatchProbe(chunks, origin, Interiors.DoorWatchProbe.ParseArgs().Shot)),
-            new(() => Interiors.GarageLinkProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Interiors.GarageLinkProbe(chunks, origin, Interiors.GarageLinkProbe.ParseArgs().Shot)),
-            new(() => Birds.BirdStrikeProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                k => new Birds.BirdStrikeProbe(chunks, origin, k.Birds, Birds.BirdStrikeProbe.ParseArgs().Shot)),
-            new(() => Combat.CombatProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Combat.CombatProbe(chunks, origin, Combat.CombatProbe.ParseArgs().Shot)),
-            // the shuttle's mission at Geneva, filmed (#1497)
-            new(() => ShuttleFilm.Requested, ToolAnchor.AtTarget, _ => new ShuttleFilm(chunks, origin)),
-            new(() => FlightCheckProbe.ParseArgs() != null, ToolAnchor.AtTarget, _ =>
-            {
-                var f = FlightCheckProbe.ParseArgs()!.Value;
-                return new FlightCheckProbe(chunks, origin, f.Kind, f.Shot, Ground);
-            }),
-            new(HitboxProbe.Requested, ToolAnchor.Own, _ => new HitboxProbe(chunks, origin)),
-            // the earth world on real leaves (#1510): collision, streaming and the re-anchor
-            new(Terrain.Earth.EarthCheck.Requested, ToolAnchor.AtTarget, _ => EarthCheckFor(origin)),
-            // the doors round the start against their buildings, far from Switzerland too (#1799)
-            new(() => Interiors.DoorFrameCheck.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Interiors.DoorFrameCheck(Ground!, origin, Interiors.DoorFrameCheck.ParseArgs().Shot)),
-            // every drawn door opens: the warden left out those with no doorway inside (#1766)
-            new(Interiors.DoorWardenCheck.Requested, ToolAnchor.AtTarget, _ => new Interiors.DoorWardenCheck(Ground!, origin)),
-            // the fill far away (another face, Asia) against the globe round it (#1800)
-            new(Terrain.Earth.FarFillCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.Earth.FarFillCheck(Ground!, origin,
-                () => _earthGlobe != null && IsInstanceValid(_earthGlobe) ? _earthGlobe : null, () => _earth != null && EarthIdle, () => EarthStatus,
-                () => _earth?.Leaves.Pyramid)),
-            // G2 D's bar (#1710): no pop at a re-anchor; a long drive and a long flight across many
-            new(ReanchorCheck.Requested, ToolAnchor.AtTarget, _ => ReanchorCheckFor(origin)),
-            new(LongDriveCheck.Requested, ToolAnchor.AtTarget, _ => new LongDriveCheck(Ground!, origin, _earth == null ? null : _earth.Leaves.RoadsOf)),
-            new(LongFlightCheck.Requested, ToolAnchor.AtTarget, _ => new LongFlightCheck(Ground, origin)),
-            // the spectator's view across many turning re-anchors: level, no snap at the next look (#1800)
-            new(SpectatorTurnCheck.Requested, ToolAnchor.AtTarget, _ => new SpectatorTurnCheck(_spectator!, origin)),
-            // the player's own camera across the earth ground's re-anchor, on foot and in a car (#1763)
-            new(ReanchorCamCheck.Requested, ToolAnchor.AtTarget, _ => new ReanchorCamCheck(Ground!, origin)),
-            new(SyncProbe.Requested, ToolAnchor.AtTarget, _ => new SyncProbe(chunks, origin)),
-            new(MantleProbe.Requested, ToolAnchor.AtTarget, _ => new MantleProbe(chunks, origin)),
-            new(SlopeWalkProbe.Requested, ToolAnchor.AtTarget, _ => new SlopeWalkProbe(Ground!, _earth == null ? chunks : null, origin)),
-            // the far horizon at its corners, across origin shifts (#1429)
-            new(Terrain.HorizonCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.HorizonCheck(chunks, origin)),
-            new(Terrain.SpaceBandCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.SpaceBandCheck(chunks, origin)),
-            // the ground gameplay asks, against the streamer's own answers, and its cost (#1532)
-            // the real shooting ranges' layout, models and placement on the fixture's tiles (#2407)
-            new(ShootingRange.RangeCheck.Requested, ToolAnchor.AtTarget, _ =>
-            {
-                if (!ShootingRange.RangeRayCheck.Requested()) return new ShootingRange.RangeCheck(Ground!, origin);
-                FreeSpectator();
-                return new ShootingRange.RangeRayCheck(Ground!, origin, _spectator!,
-                    () => _earth != null ? EarthIdle : chunks.SettledNear(_spectator!.GlobalPosition, 2) && chunks.CompleteNear(_spectator.GlobalPosition, 2),
-                    p => _earth == null || _earth.IsReal(Terrain.Format.CubeKey.FromEcef(p, Terrain.Leaves.LeafFrames.LeafLevel)));
-            }),
-            new(Terrain.WorldGroundCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.WorldGroundCheck(Ground!, chunks, _earth, origin)),
-            // a GPX course drawn and run where it belongs, across origin shifts (#1429)
-            new(Gpx.GpxCheck.Requested, ToolAnchor.AtTarget, _ => new Gpx.GpxCheck(Ground!, origin)),
-            // the replay mode itself, its route survey, road snap and export, on the world's ground (#1752)
-            new(Gpx.ReplayCheck.Requested, ToolAnchor.AtTarget, _ => new Gpx.ReplayCheck(Ground!, origin, () => _gpx,
-                path => { _gpx!.Load(path); EnterMode(GameMode.GpxReplay); })),
-            new(VoidProbe.Requested, ToolAnchor.AtTarget, _ => new VoidProbe(Ground!, origin)),
-            new(() => RoadPerfProbe.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var roadPerf = RoadPerfProbe.ParseArgs()!.Value;
-                return new RoadPerfProbe(roadPerf.Dir, roadPerf.Label);
-            }),
-            new(RoadStandProbe.Requested, ToolAnchor.AtTarget, _ => new RoadStandProbe(chunks, origin)),
-            new(() => DriveProbe.ParseArgs().Requested, ToolAnchor.AtTarget, _ =>
-            {
-                var d = DriveProbe.ParseArgs();
-                return new DriveProbe(chunks, origin, d.Shot, d.Car, d.Seconds, Ground);
-            }),
-            new(() => World.ArrivalProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new World.ArrivalProbe(chunks, origin, World.ArrivalProbe.ParseArgs().Prefix)),
-            new(() => World.TreeCheck.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new World.TreeCheck(chunks, origin, World.TreeCheck.ParseArgs().Shot)),
-            // the trees on the ground, drawn and as their tiles hold them, before and after a flight across re-anchors (#1776)
-            new(() => World.TreeSeatCheck.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new World.TreeSeatCheck(Ground!, origin, World.TreeSeatCheck.ParseArgs().Shot)),
-            new(() => TruckProbe.Requested, ToolAnchor.AtTarget, _ => new TruckProbe(chunks, origin)),
-            // the pit of a building site driven, walked and dropped into (#619)
-            new(() => Terrain.Construction.PitCheck.Requested, ToolAnchor.AtTarget, _ => new Terrain.Construction.PitCheck(chunks, origin, Ground, _earth)),
-            // the fun course's ski slope and marina boats, on either frame (#1735)
-            new(World.Snow.PisteCheck.Requested, ToolAnchor.AtTarget, _ => new World.Snow.PisteCheck(Ground!, origin, World.Snow.PisteCheck.ParseArgs().Shot)),
-            new(() => Terrain.ParkingProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Terrain.ParkingProbe(chunks, origin, Terrain.ParkingProbe.ParseArgs().Shot, Ground)),
-            new(() => Vehicles.WakeProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new Vehicles.WakeProbe(chunks, origin, Vehicles.WakeProbe.ParseArgs().Shot, Ground)),
-            // the anchor on the spawn, so the tile under the rider arrives with collision: without
-            // it the probe drops through an empty world and measures gravity
-            // creative flight with the boost held, frame times and what the earth world spent in the worst (#1773)
-            new(() => CreativeFlyProbe.Requested, ToolAnchor.AtTarget, _ => new CreativeFlyProbe(Ground, origin, _earth)),
-            new(() => RideProbe.ParseArgs() != null, ToolAnchor.AtTarget, _ =>
-            {
-                var r = RideProbe.ParseArgs()!.Value;
-                return new RideProbe(chunks, origin, r.Kind, r.Seconds, r.Shot, Ground);
-            }),
-            new(() => TunnelProbe.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var probe = TunnelProbe.ParseArgs()!;
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                double e = double.Parse(probe[0], inv), n = double.Parse(probe[1], inv);
-                // park the anchor on the portal so its chunk streams in with collision
-                _spectator!.Position = origin.ToWorld(e, n, 1200);
-                return new TunnelProbe(chunks, origin, e, n, double.Parse(probe[2], inv));
-            }),
-            new(() => Terrain.WaterProbe.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var w = Terrain.WaterProbe.ParseArgs()!;
-                // the anchor on the point, so its tile streams in with collision
-                _spectator!.Position = origin.ToWorld(w[0], w[1], 1200);
-                return new Terrain.WaterProbe(Ground!, origin, w[0], w[1], w[2], w.Length > 3 ? w[3] : 0);
-            }),
-            new(() => World.SkyShot.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                // the sun, the moon or the light's direction from a height (#1798)
-                var s = World.SkyShot.ParseArgs()!;
-                FreeSpectator();
-                return new World.SkyShot(_spectator!, origin, s[0],
-                    float.Parse(s[1], System.Globalization.CultureInfo.InvariantCulture), s[2]);
-            }),
-            new(() => World.TerminatorCheck.Requested, ToolAnchor.Own, _ =>
-            {
-                // the terminator, the sky and north from 400 and 20,000 km against NOAA (#1845)
-                FreeSpectator();
-                return new World.TerminatorCheck(_spectator!, origin, () => _earth == null || EarthIdle);
-            }),
-            new(() => FlightProbe.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var fly = FlightProbe.ParseArgs()!;
-                // --flyinput flies it by its own controls (#1796)
-                if (!CmdArgs.Has("--flyinput")) FreeSpectator();
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                return new FlightProbe(_spectator!, chunks,
-                    new Vector3(float.Parse(fly[0], inv), float.Parse(fly[1], inv), float.Parse(fly[2], inv)),
-                    float.Parse(fly[3], inv), float.Parse(fly[4], inv), double.Parse(fly[5], inv))
-                { Status = () => EarthStatus };
-            }),
-            // the globe's pops on a climb from the ground to orbit (#1656)
-            new(() => World.GlobeClimb.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var c = World.GlobeClimb.ParseArgs()!;
-                FreeSpectator();
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                return new World.GlobeClimb(_spectator!, origin, double.Parse(c[0], inv), double.Parse(c[1], inv), double.Parse(c[2], inv))
-                {
-                    HoldS = c.Length > 3 ? double.Parse(c[3], inv) : World.GlobeClimb.DefaultHoldS,
-                };
-            }),
-            new(() => StreetFlight.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var (speed, seconds) = StreetFlight.ParseArgs()!.Value;
-                FreeSpectator();
-                return new StreetFlight(_spectator!, chunks, origin, speed, seconds);
-            }),
-#if TRAILER
-            // the trailer (#706): stages and films its shots, moving the spectator camera from place to place
-            new(() => Trailer.TrailerDirector.Requested, ToolAnchor.Own, _ =>
-            {
-                FreeSpectator();
-                return new Trailer.TrailerDirector(_spectator!, chunks, origin) { RunCommand = line => _chat?.Send(line) };
-            }),
-#endif
-            new(() => ShotRunner.ParseArgs() != null, ToolAnchor.Own, _ =>
-            {
-                var shot = ShotRunner.ParseArgs()!;
-                FreeSpectator();
-                // InvariantCulture: this project is developed on a fr-CH machine where the
-                // default decimal separator would reject "1500.5"
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                return new ShotRunner(_spectator!,
-                    new Vector3(float.Parse(shot[0], inv), float.Parse(shot[1], inv), float.Parse(shot[2], inv)),
-                    float.Parse(shot[3], inv), float.Parse(shot[4], inv), double.Parse(shot[5], inv), shot[6])
-                {
-                    Origin = _worldOrigin,
-                    // settled on the tiles, not a fixed time (#924), as the trailer director stages
-                    TilesComplete = at => _earth != null ? EarthIdle : (chunks.SettledNear(at, 3) && chunks.CompleteNear(at, 3)),
-                    TilesStatus = () => EarthStatus,
-                };
-            }),
-            // --oldphoto (#2639): a queue of one, from an old photo's stand
-            new(() => ShotRunner.ParseQueueArg() != null || OldPhotoShot.Requested != null, ToolAnchor.Own, _ =>
-            {
-                FreeSpectator();
-                var runner = ShotRunner.ForQueue(_spectator!, ShotRunner.ParseQueueArg() ?? OldPhotoShot.Queue(OldPhotoShot.Requested!, _worldOrigin!), _worldOrigin);
-                runner.GroundHeight = at => Ground is { } gr && gr.TryGetSurface(at, out float h) ? h : null;
-                runner.TilesComplete = at => _earth != null ? EarthIdle : (chunks.SettledNear(at, 3) && chunks.CompleteNear(at, 3));
-                runner.TilesStatus = () => EarthStatus;
-                runner.RunCommand = line => _chat?.Send(line);
-                runner.SpawnPuppet = spec => { if (_worldOrigin != null) Movie.FilmPuppet.Spawn(this, _worldOrigin, spec); };
-                return runner;
-            }),
-        };
         // Start somewhere with something to look at, not at the world origin: after a
         // large import that is usually empty space. "--at E,N" overrides it (LV95 metres).
         // --shot and --probe place the camera themselves, and a spawn drop would fight
         // them for the height.
-        bool placedByTool = tools.Any(t => t.Requested());
+        bool placedByTool = Probes.WorldTools.Requested;
         // --wheelwatch spawns normally, but must not grab the pointer either
         MouseCapture.Disabled |= Player.WheelProbe.WatchRole != null;
         // a check running in a window must leave the pointer to whoever is using the machine
@@ -1272,6 +745,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _spectator = new SpectatorCamera { Name = "SpectatorCamera" };
         AddChild(_spectator);
         Ground?.AddAnchor(_spectator);
+        var probes = new Probes.ProbeContext
+        {
+            World = this, Origin = origin, Chunks = _chunks, Cache = _cache, Streamed = streamedSource, Manifest = manifest,
+            Earth = _earth, Globe = _earthGlobe, WorldSource = () => WorldSource, Spectator = _spectator,
+            Player = () => LocalPlayer, OnFoot = () => _onFoot, Players = () => _players, ToggleMode = ToggleMode, EnterMode = EnterMode,
+            Gpx = () => _gpx, Chat = () => _chat, EarthIdle = () => EarthIdle, EarthStatus = () => EarthStatus,
+            Networked = Launch.Networked, Start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), InRegion = InRegion,
+            Toast = Toast, OpenPlaceSearch = () => _places?.SetOpen(true),
+            Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true,
+        };
 
         if (!placedByTool)
         {
@@ -1295,7 +778,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         var trainer = new Trainer.TrainerLink { Name = Trainer.TrainerLink.NodeName };
         trainer.Said += Toast;
         AddChild(trainer);
-        var training = new Trainer.TrainingSession(_chunks, origin, () => LocalPlayer);
+        var training = new Trainer.TrainingSession(Ground!, origin, () => LocalPlayer);
         training.Said += Toast;
         AddChild(training);
 
@@ -1320,114 +803,27 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _garage = Vehicles.GarageUi.Create();
         _garage.ActivePlayer = () => _onFoot ? LocalPlayer : null;
         AddChild(_garage);
-        if (Player.GarageProbe.ParseArgs() is { } garageRole) AddChild(new Player.GarageProbe(garageRole, () => LocalPlayer));
-        // a forklift forks a hall pallet and sets it down in the yard; the other client watches (#583)
-        if (Items.PalletNetProbe.ParseArgs() is { } palletRole) AddChild(new Items.PalletNetProbe(palletRole, () => LocalPlayer));
-        if (Player.HeavyNetProbe.ParseArgs() is { } heavyRole) AddChild(new Player.HeavyNetProbe(heavyRole, () => LocalPlayer));
-        if (Player.CrashNetProbe.ParseArgs() is { } crashRole) AddChild(new Player.CrashNetProbe(crashRole, () => LocalPlayer));
-        if (Player.PassengerProbe.ParseArgs() is { } passengerRole) AddChild(new Player.PassengerProbe(passengerRole, () => LocalPlayer));
-        if (Player.DeckProbe.ParseArgs() is { } deckRole) AddChild(new Player.DeckProbe(deckRole, () => LocalPlayer));
-        if (Player.ExitProbe.Requested) AddChild(new Player.ExitProbe(() => LocalPlayer));
-        if (Audio.EarsProbe.Requested) AddChild(new Audio.EarsProbe(() => LocalPlayer));
-        if (Items.RadioPanelProbe.Requested) AddChild(new Items.RadioPanelProbe(() => LocalPlayer));
-        if (Player.EmoteWheelProbe.Requested) AddChild(new Player.EmoteWheelProbe(() => LocalPlayer));
-        if (Concert.PogoProbe.Requested) AddChild(new Concert.PogoProbe(() => LocalPlayer));
-        if (Concert.SingProbe.Requested) AddChild(new Concert.SingProbe(() => LocalPlayer));
-        if (Player.SitProbe.Requested) AddChild(new Player.SitProbe(() => LocalPlayer));
-        if (Player.ChairProbe.Requested) AddChild(new Player.ChairProbe(() => LocalPlayer));
-        if (Concert.ConcertDeskProbe.Requested) AddChild(new Concert.ConcertDeskProbe(() => LocalPlayer));
-        if (Concert.ConcertHardProbe.Requested) AddChild(new Concert.ConcertHardProbe(() => LocalPlayer));
-        if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
-        if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
-        if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
-        if (Concert.ScreenFxShots.Requested) AddChild(new Concert.ScreenFxShots());
-        if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
-        if (Phone.PhoneProbe.Requested) AddChild(new Phone.PhoneProbe(() => LocalPlayer));
-        if (Trainer.TrainingProbe.Requested && _chunks != null && _worldOrigin != null) AddChild(new Trainer.TrainingProbe(() => LocalPlayer, _chunks, _worldOrigin));
-        if (SpectatorSwitchCheck.Requested) AddChild(new SpectatorSwitchCheck(() => LocalPlayer, () => _spectator));
-        if (EnterSpectatorCheck.Requested) AddChild(new EnterSpectatorCheck(() => LocalPlayer, () => _spectator));
-        if (NearBaseCheck.Requested) AddChild(new NearBaseCheck(() => _spectator));
-        if (SpaceLandingCheck.Requested && Ground is { } landGround) AddChild(new SpaceLandingCheck(() => LocalPlayer, () => _spectator, ToggleMode, landGround));
-        if (Phone.PhoneVrProbe.Requested) AddChild(new Phone.PhoneVrProbe(() => LocalPlayer));
-        if (Items.SparkleProbe.Requested) AddChild(new Items.SparkleProbe(() => LocalPlayer));
-        if (Items.RadioFocusProbe.Requested) AddChild(new Items.RadioFocusProbe(() => LocalPlayer));
-        if (Items.BeatFieldProbe.Requested) AddChild(new Items.BeatFieldProbe(() => LocalPlayer));
-        if (World.WaterCheck.Requested) AddChild(new World.WaterCheck(() => LocalPlayer));
-        if (World.SignalNetProbe.Requested) AddChild(new World.SignalNetProbe(server: false));
+        Probes.PlayerProbes.StartWithPlayer(probes);
         // boarding the vehicles the server runs on lines (#2105); offline this world is the server and its players are its own
         World.TransitService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
         // who drives which timetabled train trip (#76 T3): the same path on the server and every client
         World.TrainService.Create(this, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>());
-        if (Player.TrainServiceCheck.Requested) AddChild(new Player.TrainServiceCheck(() => LocalPlayer, () => Stage == LoadStage.Ready));
-        if (Player.TrainServiceNetCheck.Role?.Split(',')[0] == "B") AddChild(new Player.TrainServiceNetCheck(() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>()));
-        if (World.TransitCheck.Role is { } transitRole and not "server") AddChild(new World.TransitCheck(transitRole, () => LocalPlayer));
-        if (World.BoardCheck.Role is { } boardRole and not "server") AddChild(new World.BoardCheck(boardRole, () => _onFoot ? LocalPlayer : null));
-        if (World.TrafficNetCheck.Role is { } trafficRole and not "server") AddChild(new World.TrafficNetCheck(trafficRole, () => LocalPlayer));
-        if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: false));
-        if (_earth != null && Terrain.Earth.FillAgreeProbe.Point is var (fillE, fillN)) AddChild(new Terrain.Earth.FillAgreeProbe(_earth, server: false, fillE, fillN));
-        if (_earth != null && Terrain.Earth.DressCheck.Stop is var (dressE, dressN)) AddChild(new Terrain.Earth.DressCheck(_earth, server: false, dressE, dressN));
-        if (Player.BoatCheck.Role is { } boatRole) AddChild(new Player.BoatCheck(boatRole, () => LocalPlayer));
-        if (Player.BoatTrailerCheck.Role is { } trailerRole) AddChild(new Player.BoatTrailerCheck(trailerRole, () => LocalPlayer));
-        if (Player.TractorCheck.Role is { } tractorRole) AddChild(new Player.TractorCheck(tractorRole, () => LocalPlayer));
-        if (Player.SteamerCheck.Role is { } steamerRole) AddChild(new Player.SteamerCheck(steamerRole, () => LocalPlayer));
-        if (World.Steamers.SteamerLineCheck.Requested) AddChild(new World.Steamers.SteamerLineCheck(() => LocalPlayer));
-        if (World.RailSwitchShots.Arg is { Requested: true } switchShots) AddChild(new World.RailSwitchShots(switchShots.Dir));
-        if (World.TunnelShots.Arg is { Requested: true } tunnelShots) AddChild(new World.TunnelShots(tunnelShots.Dir, () => _chunks));   // #2193
-        if (Player.SwimCheck.Requested) AddChild(new Player.SwimCheck(() => LocalPlayer));
-        if (Player.ClimbCheck.Requested) AddChild(new Player.ClimbCheck(() => LocalPlayer));   // #1225
-        if (Items.Fishing.FishProbe.Requested) AddChild(new Items.Fishing.FishProbe(() => LocalPlayer));
-        if (Player.CabinCheck.Requested) AddChild(new Player.CabinCheck(() => LocalPlayer));
-        if (Player.ShuttleAboardCheck.Requested) AddChild(new Player.ShuttleAboardCheck(() => LocalPlayer));
-        if (Player.FreighterCheck.Requested) AddChild(new Player.FreighterCheck(() => LocalPlayer));
-        if (Player.An124Check.Requested) AddChild(new Player.An124Check(() => LocalPlayer));
-        if (Player.HoldCheck.Requested) AddChild(new Player.HoldCheck(() => LocalPlayer));
-        if (Player.AirstairsCheck.Requested) AddChild(new Player.AirstairsCheck(() => LocalPlayer));
-        if (World.AirportCheck.Requested) AddChild(new World.AirportCheck(() => LocalPlayer));
-        if (Airports.Traffic.AirTrafficShots.Requested) AddChild(new Airports.Traffic.AirTrafficShots(() => LocalPlayer));
-        if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") AddChild(new Airports.Traffic.AirTrafficCheck(airRole, () => LocalPlayer));
-        if (Airports.Airfield.AirfieldCheck.Requested) AddChild(new Airports.Airfield.AirfieldCheck(() => LocalPlayer, () => Ground));
-        if (World.AirportSitesCheck.Requested) AddChild(new World.AirportSitesCheck());   // #2580
+        Probes.PlayerProbes.StartWithServices(probes);
 
         // The inventory is this machine's, not the player node's: it outlives a respawn or a
         // reconnect, and the player it acts on is resolved per frame like the picker's. One save per
         // server (Launch.Networked), the shared offline one otherwise (#1100). A check gets a
         // scratch one, the starter kit never saved: the player's own save is neither changed by it
-        // nor fills up and fails it with "No room" (#932). Every verification tool (placedByTool)
-        // does; the probes started further down are listed.
-        var inventory = placedByTool || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
-            || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
-            || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
-            || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
-            || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested
-            || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
-            || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
-            || World.ContainerNetProbe.Role != null || Adventure.AdventureCheck.Requested || Adventure.AdventureNetProbe.Role != null
-            || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null
-            || Occasions.Birthdays.BirthdayCheck.Requested || Occasions.Birthdays.BirthdayNetProbe.Role != null
-            || Occasions.Festivals.Chalanda.ChalandaCheck.Requested || Occasions.Festivals.Chalanda.ChalandaNetProbe.Role != null
-            || Occasions.Festivals.Escalade.EscaladeCheck.Requested || Occasions.Festivals.Escalade.EscaladeNetProbe.Role != null
-            || Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested || Occasions.Festivals.Zibelemaerit.ZibeleNetProbe.Role != null
-            || Occasions.Festivals.MontreuxJazz.JazzCheck.Requested || Occasions.Festivals.MontreuxJazz.JazzNetProbe.Role != null
-            || Occasions.Festivals.Fasnacht.FasnachtCheck.Requested || Occasions.Festivals.Fasnacht.FasnachtNetProbe.Role != null
-            || Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested || Occasions.Festivals.Sechselaeuten.SechselaeutenNetProbe.Role != null
-            || Occasions.Festivals.August1.August1Check.Requested || Occasions.Festivals.August1.August1NetProbe.Role != null
-            || Occasions.Festivals.Christmas.ChristmasCheck.Requested || Occasions.Festivals.Christmas.ChristmasNetProbe.Role != null
-            || Adventure.Rewards.RewardCheck.Requested || Adventure.Rewards.RewardNetProbe.Role != null || World.Locate.LocateNetProbe.Role != null
-            || Interiors.SiteOfficeNetProbe.Role != null || Interiors.SiteUpperNetProbe.Role != null || Interiors.CinemaNetProbe.Role != null || Interiors.BowlingNetProbe.Role != null || Interiors.Pinball.PinballNetProbe.Role != null || Interiors.Games.Pool.PoolNetProbe.Role != null || Interiors.Games.TableNetProbe.Role != null
-            || Player.TractorNetProbe.Role != null || Farming.FarmProbe.Requested || Farming.HandFarmCheck.Requested || Farming.FarmNetProbe.Role != null || Farming.SellNetProbe.Role != null || Farming.CoopNetProbe.Role != null
+        // nor fills up and fails it with "No room" (#932).
+        var inventory = Probes.PlayerProbes.WantScratchInventory
             ? Items.Inventory.Scratch() : Items.Inventory.Load(Launch.Networked ? Launch.Endpoint : null);
-        if (Crafting.CampfireProbe.Requested || Crafting.CampfireNetProbe.Role != null) Crafting.CampfireProbe.Stock(inventory);
-        if (Items.PlantProbe.Role != null) inventory.Put(Items.Inventory.HotbarSize - 1, new Items.ItemStack(Items.ItemId.SwissFlag, 1));   // on the hotbar for --hold
-        if (Items.ShotgunProbe.Role != null) { inventory.Put(Items.Inventory.HotbarSize - 1, new Items.ItemStack(Items.ItemId.Shotgun, 1)); inventory.Add(Items.ItemId.Shells, 25); }   // on the hotbar for --hold
-        if (Items.PvpProbe.Role != null) Items.PvpProbe.Stock(inventory);
-        if (Bots.BotProbe.Role != null) Bots.BotProbe.Stock(inventory);
-        if (Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null) Build.BuildProbe.Stock(inventory);
+        Probes.PlayerProbes.Stock(inventory);
         // the account claimed cash goes to: the server's online, this machine's offline. Made
         // before the items, whose panel shows the balance from its first frame.
         Items.Bank.Create(this, inventory);
         var items = new Items.ItemController(inventory, origin)
         {
-            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse ? LocalPlayer : null,
+            ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,
         };
         AddChild(items);
         _items = items;
@@ -1444,118 +840,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the phone (#889): Up on foot, or the quick menu's Phone
         AddChild(new Phone.PhoneController(() => _onFoot ? LocalPlayer : null, () => MenuOpen?.Invoke() == true || _places is { IsOpen: true } || ShootingRange.RangeSession.Held,
             () => _places, () => GetNodeOrNull<Net.ChatManager>(Net.ChatManager.NodeName)));
-        if (Items.InventoryUiProbe.Requested) AddChild(new Items.InventoryUiProbe(items));
-        if (Loot.LootSyncProbe.Role != null) AddChild(new Loot.LootSyncProbe(items, origin));
-        if (Interiors.SiteOfficeNetProbe.Role != null) AddChild(new Interiors.SiteOfficeNetProbe(items, origin));
-        if (Interiors.CinemaNetProbe.Role != null) AddChild(new Interiors.CinemaNetProbe(items, origin));
-        if (Interiors.Pinball.PinballNetProbe.Role != null) AddChild(new Interiors.Pinball.PinballNetProbe(items, origin));
-        if (Interiors.Games.Pool.PoolNetProbe.Role != null) AddChild(new Interiors.Games.Pool.PoolNetProbe(items, origin));
-        if (Interiors.Games.TableNetProbe.Role != null) AddChild(new Interiors.Games.TableNetProbe(items, origin));
-        if (Interiors.BowlingNetProbe.Role != null) AddChild(new Interiors.BowlingNetProbe(items, origin));
-        if (Interiors.SiteUpperNetProbe.Role != null) AddChild(new Interiors.SiteUpperNetProbe(items, origin));
-        if (Loot.LockSyncProbe.Role != null) AddChild(new Loot.LockSyncProbe(items, origin));
-        if (Interiors.LiftSyncProbe.Role != null) AddChild(new Interiors.LiftSyncProbe(items, origin));
-        if (Interiors.HallCarProbe.Role != null) AddChild(new Interiors.HallCarProbe(items, origin));
-        if (Loot.BankProbe.Role != null) AddChild(new Loot.BankProbe(items, origin));
-        if (Net.IdsNetProbe.Role != null) AddChild(new Net.IdsNetProbe(items));
-        if (Loot.ShopProbe.Role != null) AddChild(new Loot.ShopProbe(items, origin));
-        if (Player.WheelProbe.WatchRole != null) AddChild(new Player.WheelProbe { Name = "WheelProbe" });
-        if (Items.PlacedProbe.Role != null) AddChild(new Items.PlacedProbe(items));
-        if (Birds.BirdNetProbe.Role != null) AddChild(new Birds.BirdNetProbe(items));
-        if (Birds.PigeonNetProbe.Role != null) AddChild(new Birds.PigeonNetProbe(items));
-        if (Player.UfoNetProbe.Role != null) AddChild(new Player.UfoNetProbe(items));
-        if (Player.OrbitNetProbe.Role != null) AddChild(new Player.OrbitNetProbe(items));
-        if (World.Bodies.MoonNetProbe.Role != null) AddChild(new World.Bodies.MoonNetProbe(items));
-        if (World.Moon.ColonyNetProbe.Role != null) AddChild(new World.Moon.ColonyNetProbe(items));
-        if (Trainer.GroupRideNetProbe.Role != null && _chunks != null && _worldOrigin != null)
-            AddChild(new Trainer.GroupRideNetProbe(items, () => LocalPlayer, _chunks, _worldOrigin));
-        if (Player.ShuttleNetProbe.Role != null) AddChild(new Player.ShuttleNetProbe(items));
-        if (Player.AirlinerNetProbe.Role != null) AddChild(new Player.AirlinerNetProbe(items));
-        if (Player.StairsNetProbe.Role != null) AddChild(new Player.StairsNetProbe(items));
-        if (Player.TractorNetProbe.Role != null) AddChild(new Player.TractorNetProbe(items));
-        if (Player.ExcavatorNetProbe.Role != null) AddChild(new Player.ExcavatorNetProbe(items));
-        if (Items.SitePalletNetProbe.Role != null) AddChild(new Items.SitePalletNetProbe(items));
-        if (Terrain.Construction.CraneNetProbe.Role != null) AddChild(new Terrain.Construction.CraneNetProbe(items));
-        if (World.Locate.LocateNetProbe.Role != null) AddChild(new World.Locate.LocateNetProbe(items));
-        if (Loot.YardLootNetProbe.Role != null) AddChild(new Loot.YardLootNetProbe(items));
-        if (Items.BedNetProbe.Role != null) AddChild(new Items.BedNetProbe(items));
-        if (Player.FreighterNetProbe.Role != null) AddChild(new Player.FreighterNetProbe(items));
-        if (Player.An124NetProbe.Role != null) AddChild(new Player.An124NetProbe(items));
-        if (Player.HoldNetProbe.Role != null) AddChild(new Player.HoldNetProbe(items));
-        if (Items.UseAnimProbe.Role != null) AddChild(new Items.UseAnimProbe(items));
-        if (Avatar.FursuitNetProbe.Role != null) AddChild(new Avatar.FursuitNetProbe(items));
-        if (Items.PhotoProbe.Requested) AddChild(new Items.PhotoProbe(items));
-        if (Items.ShotgunProbe.Role != null) AddChild(new Items.ShotgunProbe(items));
-        if (Items.PlantProbe.Role != null) AddChild(new Items.PlantProbe(items));
-        if (Items.PvpProbe.Role != null) AddChild(new Items.PvpProbe(items));
-        if (Bots.BotProbe.Role != null) AddChild(new Bots.BotProbe(items));
-        if (Bots.BotIndoorProbe.Role != null) AddChild(new Bots.BotIndoorProbe(items));
-        if (Bots.BotIndoorSolo.Requested) AddChild(new Bots.BotIndoorSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
-        if (Bots.BotJunctionSolo.Requested) AddChild(new Bots.BotJunctionSolo(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }));
-        if (Bots.ShuttleBotCheck.Requested) AddChild(new Bots.ShuttleBotCheck(() => _onFoot ? LocalPlayer : null, () => { if (!_onFoot) ToggleMode(); }, () => { if (_onFoot) ToggleMode(); }));
-        if (Build.BuildProbe.Requested) AddChild(new Build.BuildProbe(items));
-        if (Build.BuildNetProbe.Role != null) AddChild(new Build.BuildNetProbe(items));
-        if (Build.GadgetProbe.Requested) { Build.GadgetProbe.Stock(items.Inventory); AddChild(new Build.GadgetProbe(items)); }
-        if (Build.GadgetNetProbe.Role != null) AddChild(new Build.GadgetNetProbe(items));
-        // waking a dormant car over the network (#499), checked on the remote peer
-        if (Vehicles.ParkingNetProbe.Mode() is { } parkingNet && _chunks.Origin is { } parkingOrigin)
-            AddChild(new Vehicles.ParkingNetProbe(parkingNet, _chunks, Ground!, parkingOrigin));
-        if (World.ContainerNetProbe.Role is { } containerNet && _chunks.Origin is { } containerOrigin)
-            AddChild(new World.ContainerNetProbe(containerNet, _chunks, containerOrigin));
-        if (BattleRoyale.PrefabProbe.Requested) AddChild(new BattleRoyale.PrefabProbe());
-        if (BattleRoyale.BrProbe.Role != null) AddChild(new BattleRoyale.BrProbe(items));
-        if (BattleRoyale.BrBotProbe.Requested) AddChild(new BattleRoyale.BrBotProbe(items));
-        if (Bots.BotFilmProbe.Requested) AddChild(new Bots.BotFilmProbe(items));
-        if (Bots.ShuttleBotNetProbe.Requested) AddChild(new Bots.ShuttleBotNetProbe(items));
-        if (Crafting.CampfireProbe.Requested) AddChild(new Crafting.CampfireProbe(items));
-        if (Items.TelescopeProbe.Requested) AddChild(new Items.TelescopeProbe(items));
-        if (World.SkyProbe.Requested) AddChild(new World.SkyProbe());
-        if (World.LocalTimeProbe.Requested) AddChild(new World.LocalTimeProbe());   // #1801
-        if (Items.TelescopeNetProbe.Role != null) AddChild(new Items.TelescopeNetProbe(items));
-        if (ShootingRange.RangeNetProbe.Role != null) AddChild(new ShootingRange.RangeNetProbe(items));   // #2407
-        if (ShootingRange.RangePlayShots.Role != null) AddChild(new ShootingRange.RangePlayShots(items));
-        if (Crafting.CampfireNetProbe.Role != null) AddChild(new Crafting.CampfireNetProbe(items));
-        if (Player.SwimNetProbe.Role != null) AddChild(new Player.SwimNetProbe(items));
-        if (Player.ClimbNetProbe.Role != null) AddChild(new Player.ClimbNetProbe(items));   // #1225
-        if (Player.EmoteNetProbe.Role != null) AddChild(new Player.EmoteNetProbe(items));
-        if (Player.MoveSpeedNetProbe.Role != null) AddChild(new Player.MoveSpeedNetProbe(items));   // #1485
-        if (Player.NameTagNetProbe.Role != null) AddChild(new Player.NameTagNetProbe(items));
-        if (Player.EBikeNetProbe.Role != null) AddChild(new Player.EBikeNetProbe(items));
-        if (Player.TrainNetProbe.Role != null) AddChild(new Player.TrainNetProbe(items));
-        if (Occasions.SightingNetProbe.Role != null) AddChild(new Occasions.SightingNetProbe(items));
-        if (Concert.ConcertNetProbe.Role != null) AddChild(new Concert.ConcertNetProbe(items));
-        if (Concert.SingNetProbe.Role != null) AddChild(new Concert.SingNetProbe(items));
-        if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) AddChild(new Concert.ConcertSongProbe(items, () => LocalPlayer));   // #2126
-        if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) AddChild(new Audio.Cd.Lyrics.LyricNetProbe(items));   // #2552
-        if (Phone.PhoneNetProbe.Role != null) AddChild(new Phone.PhoneNetProbe(items));
-        if (Player.FightNetProbe.Role != null) AddChild(new Player.FightNetProbe(items));
-        if (Combat.SchwingNetProbe.Role != null) AddChild(new Combat.SchwingNetProbe(items));
-        if (Combat.SwordNetProbe.Role != null) AddChild(new Combat.SwordNetProbe(items));   // #1371
-        if (Combat.SwordDebug.On) AddChild(new Combat.SwordDebug { Name = "SwordDebug" });
-        if (Combat.SwordClipProbe.Scenario != null) AddChild(new Combat.SwordClipProbe(items));
-        if (Player.AuraNetProbe.Role != null) AddChild(new Player.AuraNetProbe(items));
-        if (Net.InviteProbe.Role != null) AddChild(new Net.InviteProbe(items));
-        if (Items.SwissNetProbe.Role != null) AddChild(new Items.SwissNetProbe(items));
-        if (Items.Fishing.FishNetProbe.Role != null) AddChild(new Items.Fishing.FishNetProbe(items));
-        if (World.ClockNetProbe.Role != null) AddChild(new World.ClockNetProbe(items));
-        if (Airports.Flights.FlightsBoardLog.Requested) AddChild(new Airports.Flights.FlightsBoardLog { Name = "FlightsBoardLog" });   // #2581
-        if (Airports.Info.InfoBoardLog.Requested) AddChild(new Airports.Info.InfoBoardLog { Name = "InfoBoardLog" });   // #2608
-        if (Airports.Flights.FlightsNetProbe.Role != null) AddChild(new Airports.Flights.FlightsNetProbe(items));
-        if (World.LocalTimeNetProbe.Role != null) AddChild(new World.LocalTimeNetProbe(items));   // #1801
-        if (World.Ropeways.LiftNetProbe.Role != null) AddChild(new World.Ropeways.LiftNetProbe(items));
-        if (World.Coasters.CoasterProbe.Requested) AddChild(new World.Coasters.CoasterProbe(items));   // #2585
-        if (Airports.Terminal.TerminalNetProbe.Role != null) AddChild(new Airports.Terminal.TerminalNetProbe(items));
-        if (Airports.Landside.LandsideNetProbe.Role != null) AddChild(new Airports.Landside.LandsideNetProbe(items));
-        if (SpeedNetProbe.Role != null) AddChild(new SpeedNetProbe(items));
-        if (AutoUpdateNetProbe.Role != null) AddChild(new AutoUpdateNetProbe(items));
-        if (Net.SleeperProbe.Role != null) AddChild(new Net.SleeperProbe(items));
-        if (Net.ArrivalProbe.Role != null) AddChild(new Net.ArrivalProbe(items));
-        if (Net.TransferProbe.Role != null) AddChild(new Net.TransferProbe(items));
-        if (Player.BoatNetProbe.Role != null) AddChild(new Player.BoatNetProbe(items));
-        if (Player.SteamerNetProbe.Role != null) AddChild(new Player.SteamerNetProbe(items));
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "solo") > Array.IndexOf(OS.GetCmdlineUserArgs(), "--dropcheck")
-            && Items.DropCheck.Requested && Items.DropCheck.Create(() => LocalPlayer, () => _players, items) is { } soloDrop)
-            AddChild(soloDrop);
+        probes.Items = items;
+        Probes.PlayerProbes.StartWithItems(probes);
         Vehicles.VehicleManager.Refused += Toast;
         Movie.MovieSession.Said += Toast;
         Trainer.FtpWatch.Said += Toast;
@@ -1637,137 +923,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
         Net.FarMarkers.CreateClient(this);
-        // player birthdays (#1423): the gift, the wishes, the cake's slices, the birthday fireworks; offline this client plays the server
-        var birthdays = Occasions.Birthdays.BirthdayService.Create(this, origin, server: false, networked: Launch.Networked);
-        birthdays.Me = () => _onFoot ? LocalPlayer : null;
-        birthdays.BodyOf = peer => peer == Multiplayer.GetUniqueId() || !Launch.Networked && peer == 1
-            ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
-        birthdays.NameOf = _ => GameSettings.Current.PlayerName;
-        birthdays.Toast = Toast;
-        birthdays.Give = stack => items.Give(stack);
-        if (Occasions.Birthdays.BirthdayCheck.Requested) AddChild(new Occasions.Birthdays.BirthdayCheck(items, () => LocalPlayer));
-        if (Occasions.Birthdays.BirthdayNetProbe.Role != null) AddChild(new Occasions.Birthdays.BirthdayNetProbe(items));
+        Occasions.Birthdays.BirthdaysClient.Start(probes);   // #1423
         // players who left, asleep where they were, and waking at our own (#644)
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
-        // the Adventure layer (#1223): the server keeps this player's progress and quests, offline this client
-        // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
-        if (Systems.On(Systems.Adventure))
-        {
-            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
-            var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
-            adventure.GiveItems = items.Give;
-            adventure.Pack = inventory;
-            adventure.NameOf = _ => GameSettings.Current.PlayerName;
-            adventure.PositionOf = _ => LocalPlayer is { } me ? me.Global : null;
-            AddChild(new Ui.QuestTracker(() => LocalPlayer is { } me ? new Ui.QuestTracker.FootPlayerView(me.Global, me.WorldVelocity.Length()) : null));
-            AddChild(new Ui.QuestToasts());
-            if (Adventure.AdventureCheck.Requested) AddChild(new Adventure.AdventureCheck(items, () => LocalPlayer));
-            if (Adventure.AdventureNetProbe.Role != null) AddChild(new Adventure.AdventureNetProbe(items));
-            // places (#1224): stamps, fog, viewpoints; offline this client finds its own places
-            Func<double, double, float?> ground = (e, n) => Ground is { } gr && _worldOrigin is { } o && gr.TryGetHeight(o.ToWorld(e, n, 0), out float h) ? h : null;
-            var places = Adventure.Places.PlacesService.Create(adventure, server: false, networked: Launch.Networked);
-            places.BodyOf = _ => LocalPlayer is { } me ? Adventure.Places.PlacesBodies.Of(me, me.Global, _ => null, ground) : null;
-            AddChild(new Adventure.Places.StampToast());
-            AddChild(new Adventure.Places.PoiMarkers(() => _onFoot ? LocalPlayer : null, () => _worldOrigin,
-                p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
-            Adventure.Places.AtlasPage.Register();
-            Adventure.Places.AdventureMap.Me = () => LocalPlayer is { } me
-                ? (me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
-            Adventure.Places.AdventureMap.PlaceSearch = () => _places?.SetOpen(true);
-            if (Adventure.Places.PlacesCheck.Requested) AddChild(new Adventure.Places.PlacesCheck(items, () => LocalPlayer));
-            if (Adventure.Places.PlacesNetProbe.Role != null) AddChild(new Adventure.Places.PlacesNetProbe(items));
-            // rewards (#1227): chests, edelweiss and cairns, seals, guides, trials, photo spots; offline this client checks its own claims
-            var start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            var rewards = Adventure.Rewards.RewardService.Create(adventure, server: false, networked: Launch.Networked, () => _chunks?.Source, start);
-            rewards.Occupied = (e, n, radius, except) => Adventure.Rewards.RewardWorld.DroppedOn(e, n, radius);
-            Func<Vector3, float?> groundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
-            AddChild(new Adventure.Rewards.RewardWorld(() => _onFoot ? LocalPlayer : null, () => _worldOrigin, groundAt));
-            AddChild(new Adventure.Rewards.GuideNode(() => _worldOrigin, groundAt));
-            AddChild(new Adventure.Rewards.TrialRunner(() => LocalPlayer, () => _worldOrigin, () => Ground));
-            AddChild(new Adventure.Rewards.ChestRevealUi());
-            AddChild(new Adventure.Rewards.RewardHud(() => LocalPlayer));
-            Adventure.Rewards.CollectionPage.Register();
-            Adventure.Rewards.FaunaPage.Register();
-            if (Adventure.Rewards.RewardCheck.Requested) AddChild(new Adventure.Rewards.RewardCheck(items, () => LocalPlayer));
-            if (Adventure.Rewards.RewardNetProbe.Role != null) AddChild(new Adventure.Rewards.RewardNetProbe(items));
-            if (Adventure.Rewards.RewardStats.Requested) AddChild(new Adventure.Rewards.RewardStats());
-            // festivals (#1269): the running list from the server (offline: this client's own), the Journal's Festival tab
-            var festivals = Occasions.Festivals.FestivalService.Create(adventure, server: false, networked: Launch.Networked);
-            festivals.InRegion = (e, n) => _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
-            festivals.Start = () => _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            Occasions.Festivals.FestivalPage.Register();
-            // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
-            Occasions.Festivals.SteinService.Create(festivals, adventure, server: false, networked: Launch.Networked);
-            if (_worldOrigin is { } steinOrigin)
-                Occasions.Festivals.SteinGame.Create(this, () => LocalPlayer, steinOrigin, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
-            if (Occasions.Festivals.SteinCheck.Requested) AddChild(new Occasions.Festivals.SteinCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.SteinNetProbe.Role != null) AddChild(new Occasions.Festivals.SteinNetProbe(items));
-            AddChild(new Occasions.Festivals.Horn.HornGame(() => LocalPlayer, () => _worldOrigin, () => _chunks));
-            // the Désalpe's herd and its game (#1269 part 7): dress the cows, drive them down, vote at the fair
-            AddChild(new Occasions.Festivals.Desalpe.DesalpeHerd(() => _worldOrigin, () => Ground));
-            AddChild(new Occasions.Festivals.Desalpe.DesalpeGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Desalpe.DesalpeCheck.Requested) AddChild(new Occasions.Festivals.Desalpe.DesalpeCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Desalpe.DesalpeNetProbe.Role != null) AddChild(new Occasions.Festivals.Desalpe.DesalpeNetProbe(items));
-            // the Christmas market (#1348): E at a stall tastes or buys, E at the Samichlaus takes his bag
-            AddChild(new Occasions.Festivals.Christmas.ChristmasGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Christmas.ChristmasCheck.Requested) AddChild(new Occasions.Festivals.Christmas.ChristmasCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Christmas.ChristmasNetProbe.Role != null) AddChild(new Occasions.Festivals.Christmas.ChristmasNetProbe(items));
-            // Montreux Jazz (#1394): E at the stage-front rail marks the listener, jump on the beat claps the band back for the bis
-            AddChild(new Occasions.Festivals.MontreuxJazz.JazzGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.MontreuxJazz.JazzCheck.Requested) AddChild(new Occasions.Festivals.MontreuxJazz.JazzCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.MontreuxJazz.JazzNetProbe.Role != null) AddChild(new Occasions.Festivals.MontreuxJazz.JazzNetProbe(items));
-            // the Zibelemärit (#1373): E at a stall tastes or buys; confetti eggs and Räppli thrown on the square count
-            AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested) AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Zibelemaerit.ZibeleNetProbe.Role != null) AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleNetProbe(items));
-            // the Escalade (#1351): E at the marmite smashes it, at the pot ladles the soupe, at the start line begins the Course
-            AddChild(new Occasions.Festivals.Escalade.EscaladeGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Escalade.EscaladeCheck.Requested) AddChild(new Occasions.Festivals.Escalade.EscaladeCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Escalade.EscaladeNetProbe.Role != null) AddChild(new Occasions.Festivals.Escalade.EscaladeNetProbe(items));
-            // the Fasnacht (#1357): E at the Larven stall, the Morgestraich lantern or the Guggenmusik stage; Räppli with the item's Use
-            AddChild(new Occasions.Festivals.Fasnacht.FasnachtGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Fasnacht.FasnachtCheck.Requested) AddChild(new Occasions.Festivals.Fasnacht.FasnachtCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Fasnacht.FasnachtNetProbe.Role != null) AddChild(new Occasions.Festivals.Fasnacht.FasnachtNetProbe(items));
-            // the Sechseläuten (#1358): E at the pyre bets (Use steps the minute) or grills, at the Weibel takes the purse
-            AddChild(new Occasions.Festivals.Sechselaeuten.SechseGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested) AddChild(new Occasions.Festivals.Sechselaeuten.SechselaeutenCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Sechselaeuten.SechselaeutenNetProbe.Role != null) AddChild(new Occasions.Festivals.Sechselaeuten.SechselaeutenNetProbe(items));
-            // the Chalandamarz (#1356): E at the stand begins the procession, E on the march beat rings the Treichel
-            AddChild(new Occasions.Festivals.Chalanda.ChalandaGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Chalanda.ChalandaCheck.Requested) AddChild(new Occasions.Festivals.Chalanda.ChalandaCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Chalanda.ChalandaNetProbe.Role != null) AddChild(new Occasions.Festivals.Chalanda.ChalandaNetProbe(items));
-            // the 1 August (#1355): the lampion stand, the fireworks stand and the walk's post on E, the Höhenfeuer on the summits, a box of fireworks on the use key
-            AddChild(new Occasions.Festivals.August1.August1Game(() => _onFoot ? LocalPlayer : null));
-            AddChild(new Occasions.Festivals.August1.Hoehenfeuer(() => _worldOrigin, () => GetViewport().GetCamera3D()));
-            if (Occasions.Festivals.August1.August1Check.Requested) AddChild(new Occasions.Festivals.August1.August1Check(items, () => LocalPlayer));
-            if (Occasions.Festivals.August1.August1NetProbe.Role != null) AddChild(new Occasions.Festivals.August1.August1NetProbe(items));
-            if (Occasions.Festivals.Horn.HornCheck.Requested) AddChild(new Occasions.Festivals.Horn.HornCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Horn.HornNetProbe.Role != null) AddChild(new Occasions.Festivals.Horn.HornNetProbe(items));
-            if (Occasions.Festivals.FestivalCheck.Requested) AddChild(new Occasions.Festivals.FestivalCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.FireworksCheck.Requested) AddChild(new Occasions.Festivals.FireworksCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Fahnen.FahnenCheck.Requested) AddChild(new Occasions.Festivals.Fahnen.FahnenCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.FestivalNetProbe.Role != null) AddChild(new Occasions.Festivals.FestivalNetProbe(items));
-            if (Occasions.Festivals.Fahnen.FahnenNetProbe.Role != null) AddChild(new Occasions.Festivals.Fahnen.FahnenNetProbe(items));
-            AddNavigation(adventure, items, ground);
-            AddTogether(adventure, items);   // #1266, ClientWorld.Together.cs
-            AddAlcohol(adventure, items);    // #1271, ClientWorld.Alcohol.cs
-            AddErrands(adventure, items);   // #1267, ClientWorld.Errands.cs
-            AddStory(adventure, items);     // #2445, ClientWorld.Story.cs
-        }
-        // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
-        // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
-        var versteckis = Adventure.Versteckis.VersteckisManager.CreateClient(origin);
-        versteckis.LocalPlayer = () => _onFoot ? LocalPlayer : null;
-        versteckis.Inventory = () => _items?.Inventory;
-        versteckis.Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true;
-        versteckis.AddAnchor = node => Ground?.AddAnchor(node);
-        versteckis.RemoveAnchor = node => Ground?.RemoveAnchor(node);
-        versteckis.Source = () => _chunks?.Source;
-        versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
-        AddChild(versteckis);
-        if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
-        if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
-        if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));
+        // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
+        if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
+        Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)
         {
@@ -1799,20 +960,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // shops and PAUSA vending machines (#273): same node path as the server's, which keeps the sold counts
         if (Systems.On(Systems.Loot)) Loot.ShopService.Create(this).Items = items;
         if (Interiors.Games.TableGames.Instance is { } tableGames) tableGames.Items = items;   // the arcade's coins and tickets (#1326)
-        // selling farm produce (#494): World/FarmSales and World/FarmStands, same paths as the server's; offline this client plays it
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmSales.Create(this, origin, server: false, items);
-            var stands = Farming.FarmStands.Create(this, origin, server: false);
-            stands.Items = items;
-            stands.Source = () => TileFiles;
-            // the specialty buyers' offices and signs, beside their access roads
-            Farming.FarmBuyerYards.Create(this, origin, () => _chunks?.Source, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
-            if (Farming.SellCheck.Requested) AddChild(new Farming.SellCheck(items, origin));
-            if (Farming.BuyerCheck.Requested) AddChild(new Farming.BuyerCheck(origin));
-            if (Farming.SellNetProbe.Role != null) AddChild(new Farming.SellNetProbe(items));
-            if (Farming.CoopNetProbe.Role != null) AddChild(new Farming.CoopNetProbe(items));
-        }
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartSales(probes);
         // the radio's panel: CDs to play, burn a new one, pick it up (opened from FootPlayer.TryInteract)
         _radioUi = Items.RadioUi.Create(() => LocalPlayer, items.Inventory);
         // a concert's light desk (#885), opened at its front-of-house console
@@ -1828,19 +976,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // ...and from the land itself: stone, water, firewood (hold G / pad X outdoors)
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
-        if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(_chunks, origin, items));
-        // farm fields (#494): the worked cells near the camera, drawn, and the hoe / seeds / harvest by hand.
-        // World/Farm, same path as the server's, which owns the cells; offline this client does
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmField.Create(this, _chunks?.Source, origin, _chunks, dedicated: false, earth: _earth?.Ground);
-            // the herds on the pastures (#863): worked out here from the fields, drawn, beamed up by the server
-            Farming.Herds.Create(this, Ground!, origin, dedicated: false);
-            AddChild(new Farming.HandFarming(items, origin));
-            if (Farming.FarmProbe.Requested) AddChild(new Farming.FarmProbe(items, origin));
-            if (Farming.HandFarmCheck.Requested) AddChild(new Farming.HandFarmCheck(items, origin));
-            if (Farming.FarmNetProbe.Role != null) AddChild(new Farming.FarmNetProbe(items, origin));
-        }
+        if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(Ground!, origin, items));
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartFields(probes);
         // birds around the player, from the real land cover; the shotgun hunts them (J: journal)
         Birds.BirdLife birds = null!;
         if (Systems.On(Systems.Birds))
@@ -1853,7 +990,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (_chunks != null && DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(_chunks, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1863,7 +1000,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
 
         // solid trunks around whatever asks for collision
-        var trees = new World.TreeColliders(_chunks, origin);
+        var trees = new World.TreeColliders(Ground!, origin);
         AddChild(trees);
 
         // Everything that kept what it read from tiles forgets it when the world under them
@@ -1878,7 +1015,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             _traffic?.Forget();
             trees.Forget();
             Occasions.OccasionTowns.Reload();
-            if (LocalPlayer is { } player
+            // the leaves are read again in place, solid all the while: nobody is put down anew on them
+            if (_earth == null && LocalPlayer is { } player
                 && (affected == null || affected(Ground!.TileAt(player.GlobalPosition))))
                 player.RequestReplacement();
         };
@@ -1914,10 +1052,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         // G opens a GPX track for playback; the session owns its own camera and HUD
         // on the world's ground in either frame (#1752): the leaves and their stand-ins under --frame earth
-        var replayWorld = _earth != null
-            ? new ReplayWorld { Ground = Ground!, Idle = () => EarthIdle, IdleStatus = () => EarthStatus }
-            : ReplayWorld.OnFlat(_chunks);
-        _gpx = GpxSession.Create(replayWorld, origin, _spectator);
+        _gpx = GpxSession.Create(Replay!, origin, _spectator);
         _gpx.ExitRequested += () => EnterMode(GameMode.Explore);
         AddChild(_gpx);
 
@@ -1933,36 +1068,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // camera back for itself.
         StartLaunch(placedByTool);
 
-        var kit = new ToolKit(items, gathering, birds);
-        foreach (var tool in tools)
-        {
-            if (tool.Start == null || !tool.Requested()) continue;
-            if (tool.Anchor == ToolAnchor.AtTarget)
-            {
-                var (e, n) = SpawnPoint.ParseTarget(Launch);
-                _spectator.Position = origin.ToWorld(e, n, 1200);
-            }
-            else if (tool.Anchor == ToolAnchor.Dropped) Ground?.RemoveAnchor(_spectator);
-            AddChild(tool.Start(kit));
-            return;
-        }
-    }
-
-    /// <summary>Where a verification tool wants the streaming anchor: on the <c>--at</c> spot, gone, or left to the tool.</summary>
-    private enum ToolAnchor { AtTarget, Dropped, Own }
-
-    /// <summary>A verification tool: whether the command line asks for it, and how it starts (null: started elsewhere).</summary>
-    private readonly record struct ToolRun(Func<bool> Requested, ToolAnchor Anchor, Func<ToolKit, Node>? Start);
-
-    /// <summary>What some tools need that only exists once the items are built.</summary>
-    private readonly record struct ToolKit(Items.ItemController Items, Loot.Gathering Gathering, Birds.BirdLife Birds);
-
-    /// <summary>A tool that drives the spectator camera itself: no fly controls, the pointer free.</summary>
-    private void FreeSpectator()
-    {
-        _spectator!.SetProcess(false);
-        _spectator.SetProcessUnhandledInput(false);
-        MouseCapture.Mode = Input.MouseModeEnum.Visible;
+        probes.Gathering = gathering; probes.Birds = birds;
+        Probes.WorldTools.Run(probes, Launch);
     }
 
     /// <summary>
@@ -2031,7 +1138,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (_bootDone && !_seatAsked && Launch.Mode == GameMode.Explore && SeatStart.Requested is { } seatKind)
         {
             _seatAsked = true;
-            _seatStart = new SeatStart(this, seatKind);
+            _seatStart = new SeatStart(this, seatKind) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null };
         }
         if (_seatStart is { Done: false } seating && Stage is LoadStage.Ready or LoadStage.Failed) seating.Step(delta);
         if (!_bootDone || Stage is LoadStage.Ready or LoadStage.Failed || _chunks == null) return;
@@ -2095,7 +1202,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 AddChild(_player = new FootPlayer { Name = "Player", Terrain = Ground });
                 EnterFootMode(_player);
                 _groundStart = new GroundStart(Ground!, _player);
-                if (_worldOrigin != null) _seatStart?.Attach(_player, _chunks, _worldOrigin);
+                if (_worldOrigin != null) _seatStart?.Attach(_player, Ground!, _worldOrigin);
             }
         }
         if (_groundStart is { Done: false } ground && !ground.Step(delta))
@@ -2185,33 +1292,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// online (the server stands on its own copy, #1683). What stands on it is laid as the leaves are (#1649, #1648).
     /// </summary>
     private bool CourseOnLeaves => GameSettings.Current.Frame == WorldFrame.Earth;
-
-    /// <summary>
-    /// <c>--earthcheck</c>: on a fixture course along its longest reach from the start, 300 m into the leaves' margin
-    /// (on <c>straight</c> past the 3 km re-anchor), at 60 m/s; on a region north-east for 4.5 km.
-    /// </summary>
-    private Terrain.Earth.EarthCheck EarthCheckFor(WorldOrigin origin)
-    {
-        if (_earth?.Leaves.IsFixture != true || Systems.FixtureCourse is not { } name || Terrain.Fixture.FixtureCourse.Create(name) is not { } course)
-            return new Terrain.Earth.EarthCheck(Ground!, origin) { Earth = _earth, Source = WorldSource };
-        var (minX, minY, maxX, maxY) = course.Bounds(0);
-        // course metres east and north; the world's x east, -z north
-        var (reach, dir) = new[] { (maxX, Vector3.Right), (-minX, Vector3.Left), (maxY, Vector3.Forward), (-minY, Vector3.Back) }.MaxBy(r => r.Item1);
-        return new Terrain.Earth.EarthCheck(Ground!, origin) { Earth = _earth, Source = WorldSource, ExpectTown = false, Direction = dir, TravelM = (float)reach + 300f, LegM = (float)reach + 300f, Speed = 60f };
-    }
-
-    /// <summary>
-    /// <c>--reanchorcheck</c> (#1710): on a fixture course along its longest reach from the start (legs that long, 200 m
-    /// short of its end); on a region north-east, in 3 km legs.
-    /// </summary>
-    private ReanchorCheck ReanchorCheckFor(WorldOrigin origin)
-    {
-        if (_earth?.Leaves.IsFixture != true || Systems.FixtureCourse is not { } name || Terrain.Fixture.FixtureCourse.Create(name) is not { } course)
-            return new ReanchorCheck(Ground!, origin);
-        var (minX, minY, maxX, maxY) = course.Bounds(0);
-        var (reach, dir) = new[] { (maxX, Vector3.Right), (-minX, Vector3.Left), (maxY, Vector3.Forward), (-minY, Vector3.Back) }.MaxBy(r => r.Item1);
-        return new ReanchorCheck(Ground!, origin) { Direction = dir, LegM = Mathf.Max(500f, (float)reach - 200f) };
-    }
 
     /// <summary>
     /// The earth world's leaves (#1510, G2 C1 PR 3): a fixture course's alone, or the region's and, with the generator,
@@ -2356,41 +1436,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     private void Toast(string message) => _items?.Ui.Toast(message);
-
-    /// <summary>
-    /// The adventure's navigation (#1226): the travel network and pins (the server's, offline this client's), the
-    /// compass, the target marker, the guiding gust, the travel signs, the departure board, the map's pins and points.
-    /// </summary>
-    private void AddNavigation(Adventure.AdventureService adventure, Items.ItemController items, Func<double, double, float?> ground)
-    {
-        var travel = Adventure.Navigation.AdventureTravel.Create(adventure, server: false, networked: Launch.Networked);
-        travel.GroundAt = ground;
-        travel.UnlockedPoint += poi => Adventure.Places.StampToast.Instance?.Post("Travel point unlocked",
-            $"{poi.Name} · {Adventure.Navigation.TravelNetwork.LineName(Adventure.Navigation.TravelNetwork.KindOf(poi.Kind))}");
-        travel.Refused += why => Toast(why);
-        Adventure.Navigation.NavTarget.GroundAt = ground;
-        Adventure.Navigation.AdventureCompass.Me = () => _onFoot && LocalPlayer is { } me ? me.Global : null;
-        Adventure.Navigation.AdventureCompass.PeerAt = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
-        Adventure.Navigation.TargetMarker.Origin = () => _worldOrigin;
-        Avatar.AircraftCockpit.Origin = () => _worldOrigin;
-        Adventure.Navigation.GuidingWind.Body = () => _onFoot ? LocalPlayer : null;
-        Adventure.Navigation.GuidingWind.Hint = Toast;
-        Adventure.Navigation.DepartureBoard.BodyState = () => LocalPlayer is { } me
-            ? (me.Down != 0 || me.KnockedOut, me.RidingWith != 0 || !Adventure.Navigation.TravelNetwork.MayTravelAs(me.RideKindId)) : (false, false);
-        AddChild(new Adventure.Navigation.AdventureCompass());
-        AddChild(new Adventure.Navigation.TargetMarker());
-        AddChild(new Adventure.Navigation.GuidingWind());
-        AddChild(new Adventure.Navigation.TravelCurtain());
-        AddChild(new Adventure.Navigation.TravelSigns(() => _onFoot ? LocalPlayer : null, () => _worldOrigin,
-            p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
-        Adventure.Navigation.DepartureBoard.Register();
-        Adventure.Navigation.NavMapOverlay.Register();
-        // the point the chat's Map button shows (#1277)
-        World.Locate.LocateMapPin.Register();
-        if (Adventure.Navigation.NavCheck.Requested) AddChild(new Adventure.Navigation.NavCheck(items, () => LocalPlayer));
-        if (Adventure.Navigation.TravelCheck.Requested) AddChild(new Adventure.Navigation.TravelCheck(items, () => LocalPlayer));
-        if (Adventure.Navigation.NavNetProbe.Role != null) AddChild(new Adventure.Navigation.NavNetProbe(items));
-    }
 
     /// <summary>Boarding a Battle Royale on the fly camera (#425): back into the body, where it stands; out of creative mode.</summary>
     private void OnPermissionsChanged()
@@ -2670,7 +1715,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         // The points of interest (#1224): the server's, from the cache dir the sync wrote it to
         _terrainSync.PoisReceived += () =>
-            Callable.From(() => Adventure.Places.PoiCatalogueHost.Load(_chunks?.Source, _fixtureStart)).CallDeferred();
+            Callable.From(() => Adventure.Places.PoiCatalogueHost.Load(TileFiles, _fixtureStart)).CallDeferred();
 
         // The landings (#377): the server's, and the tiles holding a pier build it again
         _terrainSync.LandingsReceived += index =>
@@ -2825,6 +1870,22 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// <summary>The movie studio (#638): the player it freezes while open, and the terrain it streams round its camera.</summary>
     public FootPlayer? StudioPlayer => LocalPlayer;
     public ChunkManager? Chunks => _chunks;
+
+    /// <summary>The world's ground, for what is made outside this class (the studio).</summary>
+    public IWorldGround? WorldGround => Ground;
+
+    /// <summary>The node that streams <see cref="WorldGround"/>.</summary>
+    public Node? TerrainNode => (Node?)_earth ?? _chunks;
+
+    /// <summary>The world a GPX replay and a video export run on, flat or the leaves (#1752); null before it is built.</summary>
+    public ReplayWorld? Replay => _earth != null
+        ? new ReplayWorld { Ground = _earth.Ground, Idle = () => EarthIdle, IdleStatus = () => EarthStatus }
+        : _chunks != null ? ReplayWorld.OnFlat(_chunks) : null;
+
+    /// <summary>Whether a place (LV95 notation) stands on the region's own data, as the server asks it (<c>ServerWorld.InRegion</c>).</summary>
+    private bool InRegion(double e, double n) => _earth != null
+        ? _earth.Leaves.InRegion(e, n)
+        : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>My own networked player node, once the server has spawned it.</summary>
     // not while the link is down: GetUniqueId on a dead peer logs an error, and this runs every frame (#211)

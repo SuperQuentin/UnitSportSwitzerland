@@ -145,6 +145,10 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `/time` parsing (also under a French locale), the fixture courses (`FixtureCourseTests`: tile
   splits, valid tiles, ground under the road, hairpin grade).
 - The game csproj excludes `tests/**`; `tests/.gdignore` keeps it out of the Godot import.
+- **The game's Debug build is optimized too (#2813)**, with `TerrainFormat`, `MapCore` and `TerrainPreprocessor`: Godot's SDK
+  leaves Debug unoptimized, so every check ran slower code than a player's. DEBUG and its asserts stay. To step through it in
+  a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
+  `guard_run` turns .NET's profiling off for headless runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -152,6 +156,16 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
   (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
+- Work several tests share is done once a run (#2804), in one more static `Lazy` each: `PlannedTerminals.Airport("LSGG")` and
+  `.Sample("yxu")` for the airports' planned terminals, `GameSources.Files` for a rule held over all of `src/` (36 MB: read it
+  once; `.Text` as written, `.Bare` without comments and strings). Only for what no test changes.
+- `Assert.True(ok, $"...")` builds its message only when it fails (`LazyAssert.cs`, the test project's `Assert`), so an
+  assertion in a simulation's loop is cheap however much it says. A `{hole}` must therefore not do anything the test needs.
+- **A test that waits on timers or `Task.Run`, or measures a speed, joins `[Collection(TimingTests.Collection)]`** (#2789):
+  that collection runs alone after the others. Beside them the suite's computing tests hold the thread pool: on Dec 24, 2026 an
+  empty `Task.Run` waited up to 38 s for a thread, longer than the 30 s the NPC talk tests allow. Still wait for the event, never
+  a time (`check-waits`); a fixed sleep only where nothing shows ("no third request"). Zips compared byte for byte need a fixed
+  `LastWriteTime`: a zip stores it to 2 s.
 
 ## Path-to-check map: `tools/lib/checkmap.txt`
 
@@ -199,11 +213,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
-  without a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
+  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
   2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
-  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A rule "wait for 6 GB free,
+  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A build gets 6 processors at most (`BUILD_CORES`, #2787): as fast, and test runs keep their CPU. A rule "wait for 6 GB free,
   then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
   later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
   `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
@@ -227,6 +242,15 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
   `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
   it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+  **Short ones first (#2823)**: the turn goes to the lowest queue time + 6 x the duration the job says, so a `~40 s` bench
+  passes the 8 min checks that came up to ~45 min earlier, and none waits for ever. Say it in `GUARD_WHAT` as `(~40 s)`,
+  `(~3 min)` or `(~6-12 min)` (the upper one counts), or `GUARD_SMALL_S`; a job that says nothing counts as 5 min.
+  **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
+  limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
+  `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.
+- **No process per row in a script's loop (#2798, Dec 24 2026)**: on Git Bash a `$(...)`, a pipe or a `grep` costs 50-300 ms on a
+  loaded PC. `tools/test.sh` took over 90 s to choose its checks from `checkmap.txt` that way; one `awk` over the table
+  takes under 1 s of CPU. `TEST_LIST=1 tools/test.sh quick` prints the choice and stops: time it after a change there.
 - **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
   waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
   priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every

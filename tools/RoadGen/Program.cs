@@ -258,6 +258,7 @@ else if (ArgValue("--design-progress") is { } progressFile)
 }
 else if (ArgValue("--design") is { } designFile)
 {
+    DebugJunctionArg();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Build(designFile,
         ArgValue("--out") ?? throw new ArgumentException("--design needs --out DIR"), ArgValue("--temp"),
         int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),

@@ -422,17 +422,13 @@ public partial class FestivalService : Node
     {
         if (_boards.TryGetValue(instance, out var board)) return board;
         board = new FestivalBoard { Instance = instance, Festival = festival };
-        try
+        JsonStore.Read(BoardPath(instance), json =>
         {
-            string path = BoardPath(instance);
-            if (System.IO.File.Exists(path))
-            {
-                board = FestivalBoard.FromJson(System.IO.File.ReadAllText(path));
-                board.Instance = instance;
-                board.Festival = festival;
-            }
-        }
-        catch (Exception e) { GD.PushWarning($"[festival] board {instance}: {e.Message}"); }
+            var read = FestivalBoard.FromJson(json);
+            read.Instance = instance;
+            read.Festival = festival;
+            board = read;
+        });
         return _boards[instance] = board;
     }
 
@@ -449,13 +445,7 @@ public partial class FestivalService : Node
         foreach (string instance in _boardsDirty)
         {
             if (!_boards.TryGetValue(instance, out var board)) continue;
-            try
-            {
-                System.IO.Directory.CreateDirectory(BoardDir);
-                string path = BoardPath(instance);
-                System.IO.File.WriteAllText(path + ".tmp", board.ToJson());
-                System.IO.File.Move(path + ".tmp", path, overwrite: true);
-            }
+            try { JsonStore.SaveText(BoardPath(instance), board.ToJson()); }
             catch (Exception e) { GD.PushWarning($"[festival] saving board {instance}: {e.Message}"); }
         }
         _boardsDirty.Clear();

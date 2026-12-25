@@ -85,6 +85,13 @@ public sealed class BuildingTile
     /// Switzerland for an LV95 tile.
     /// </summary>
     public RulesProfileId Profile { get; set; }
+
+    /// <summary>
+    /// The settlement classes the leaf build sampled from the flat world over this tile (#2697, <see cref="LeafSettlement"/>):
+    /// not in the tile's bytes, set as a leaf's buildings are read and carried to its stand-in. <see cref="SettlementMap.Of"/>
+    /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
+    /// </summary>
+    public SettlementClass[]? Settlement { get; set; }
 }
 
 public static class BuildingFormat
