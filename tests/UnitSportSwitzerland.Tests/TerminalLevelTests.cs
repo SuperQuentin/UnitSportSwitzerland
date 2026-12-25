@@ -133,7 +133,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("CYXU")]
     public void TheSlabIsSeenFromAboveInGroundOfItsOwnColour(string icao)
     {
-        int slabs = 0, feet = 0;
+        int slabs = 0, feet = 0, steep = 0;
         foreach (var p in TerminalPlace.Of(Site(icao)))
         {
             if (Plan(p) is not { } plan) continue;
@@ -147,7 +147,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
                 if (!foot)
                 {
                     slabs++;
-                    Assert.True(away.Y < -0.5f, $"{p.Terminal.Name}: a slab at {a} faces {-away}");
+                    // (one cut short at the next wall may be a sliver as steep as a wall)
+                    if (away.Y > -0.5f) steep++;
+                    Assert.True(away.Y < 0.001f, $"{p.Terminal.Name}: a slab at {a} faces {-away}");
                     continue;
                 }
                 feet++;
@@ -163,8 +165,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             }
             Assert.False(apron.Paved(plan.Outline.Max + new Vector2(20, 20)));
         }
-        output.WriteLine($"{icao}: {slabs} faces of slab, {feet} of the walls' feet");
+        output.WriteLine($"{icao}: {slabs} faces of slab, {steep} of them steep, {feet} of the walls' feet");
         Assert.True(icao != "LSGG" || slabs > 1000);
+        Assert.True(steep * 50 <= slabs, $"{steep} of {slabs} faces of slab are steep");
     }
 
     /// <summary>What a foot goes up or down at once, metres: a kerb's height.</summary>
