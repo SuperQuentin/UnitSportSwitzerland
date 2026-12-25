@@ -1032,9 +1032,33 @@ _guard_need_wait() {
   done
 }
 
+# A Godot asset import, `... --path <dir> --import`, in a worktree without all its imported assets (#2819): copied from
+# the other worktrees by tools/lib/import_seed.py (main's, where this checkout has none). True when that made the cache
+# whole, so no Godot has to scan the project for minutes. A whole one before it: Godot runs, for new scripts' .uid files.
+_guard_import_copied() { # <the run's arguments>
+  local a dir=. path=0 import=0 py said seed
+  for a; do
+    [ "$path" = 1 ] && { dir=$a path=0; continue; }
+    case $a in --path) path=1 ;; --import) import=1 ;; --) break ;; esac
+  done
+  [ "$import" = 1 ] || return 1
+  for py in python3 python ''; do [ -n "$py" ] && "$py" -c '' 2>/dev/null && break; done
+  [ -n "$py" ] || return 1
+  seed=${BASH_SOURCE[0]%/*}/import_seed.py
+  [ -f "$seed" ] || seed=$dir/tools/lib/import_seed.py
+  if [ -f "$seed" ]; then said=$("$py" "$seed" "$dir" 2>&1)
+  else said=$(set -o pipefail; git -C "$dir" show origin/main:tools/lib/import_seed.py 2>/dev/null | "$py" - "$dir" 2>&1); fi || { echo "$said"; return 1; }
+  [[ $said == *copied* ]] || return 1
+  echo "$said"
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
+  if _guard_import_copied "$@"; then
+    mkdir -p "$(dirname "$log")"; echo "[guard] the import cache was copied from other worktrees, Godot not started" | tee "$log"
+    return 0
+  fi
   if [ -d "$GUARD_GAME_DIR" ]; then
     for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { kind=godot; break; }; done
     _guard_game_wait $kind || return 75
