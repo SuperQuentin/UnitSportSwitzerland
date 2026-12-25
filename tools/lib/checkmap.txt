@@ -32,6 +32,9 @@ src/Core/Probes/WorldTools quick --worldgroundcheck --chunks fixture:lake
 src/Core/Probes/PlayerProbes quick --swimcheck --chunks fixture:lake
 src/Core/Probes/ProbeContext quick --worldgroundcheck --chunks fixture:lake
 src/Core/Probes/ProbeContext quick --swimcheck --chunks fixture:lake
+# #2812: what the game areas start from
+src/Core/ClientContext    quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Core/ClientContext    quick  --travelcheck --world fixture --systems ui,physics,adventure --pois fixture --adventure-travel network
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck
@@ -1317,7 +1320,6 @@ tools/adventurenetcheck.sh net  tools/adventurenetcheck.sh
 src/Adventure/Story/     quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
-src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
 # #2639: the old photos: the ghost and then/now on the phone, the server's judge
 src/Adventure/Rewards/OldPhotos quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
