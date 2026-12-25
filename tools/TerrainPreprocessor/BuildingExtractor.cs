@@ -161,7 +161,7 @@ public sealed class BuildingExtractor
             var p = new GwrPoint(
                 (uint)r.GetInt64(0), r.GetDouble(1), r.GetDouble(2),
                 r.IsDBNull(3) ? null : r.GetInt32(3),
-                EntranceYear.LastYear(r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(7) ? null : r.GetInt32(7)),
+                BuildingYears.Stored(r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(7) ? null : r.GetInt32(7)),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.IsDBNull(6) ? null : r.GetInt32(6));
             _gwr.Add(p);

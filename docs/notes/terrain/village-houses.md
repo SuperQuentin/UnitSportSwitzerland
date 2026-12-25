@@ -56,6 +56,7 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     those 14,611: the houses wearing an old look though built after 1945 go from 8764 to 630; 2734 from before 1946 lose it
     until the rebuild. `--no-age-gate` puts the looks back as before, for shots.
   - A wall standing bare far below its storeys (one base under a hill town) is #2777, not this.
+- **The years in built tiles without a rebuild of the buildings (#2775):** `TerrainPreprocessor --building-years --gwr data.sqlite --out CHUNKS [--tiles-file F]` (`BuildingYearsStage`, `BuildingYears`) gives each `.bldg` building its register year by EGID, the same rule as the extractor (`BuildingYears.Stored`: GBAUJ, else the last year of the GBAUP period), and changes nothing else; French buildings (no EGID) keep their marker. Re-extracting would drop the French buildings of the border tiles, and putting them back with `--france` merges French roads into rewritten road tiles too. On D:'s 626 tiles (E: copy, Dec 25): 25,711 years changed, Swiss buildings with a year 56,458 -> 82,169, 18 s; a second run changes nothing. The rebuild runbook: `docs/plans/street-life-rebuild.md`.
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
   facing south), 40 % of the length, 7-14 m. Per wall triangle `Frame` writes where the barn is along that run in facade u.
   The barn's door needs 4.95 m of barn on its wall run (`DoorRoom`; an Engadin gate 3.85): without it `Frame` puts the
