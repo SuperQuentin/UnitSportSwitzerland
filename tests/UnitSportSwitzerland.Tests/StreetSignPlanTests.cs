@@ -228,7 +228,7 @@ public class StreetSignPlanTests
     };
 
     /// <summary>A flat-roofed box from (x0, z0) to (x1, z1), <paramref name="h"/> high, standing on y = 0: walls, roof, floor.</summary>
-    private static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
+    internal static Building Box(float x0, float z0, float x1, float z1, float h, uint egid)
     {
         var t = new List<float>();
         void Tri(Vector3 a, Vector3 b, Vector3 c) => t.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z]);

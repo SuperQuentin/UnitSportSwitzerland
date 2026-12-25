@@ -61,7 +61,7 @@ public static class StreetSignPlan
     public const float DoorMatch = 9f;
 
     /// <summary>The street classes whose arms are named and signed: town streets, not motorways, tracks or paths.</summary>
-    public static bool Street(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
+    public static bool Street(RoadClass c) => RoadFormat.CanCarryName(c);
 
     // ---- house numbers -------------------------------------------------------------------------------------------
 
@@ -293,7 +293,11 @@ public static class StreetSignPlan
         IReadOnlyList<SignDoor>? doors = null, Func<int, IReadOnlyList<FacadeGrid>>? grids = null, IReadOnlyList<BeyondStreet>? beyond = null)
     {
         var plates = new List<WallPlate>();
-        if (addresses == null || addresses.Entrances.Length == 0) return plates;
+        // the official names where the tile has them (#2771), a street without one unnamed; else the guess from the addresses.
+        // By the tile the junction is in, never mixed within one
+        bool official = (roads.Flags & RoadTileFlags.StreetNames) != 0;
+        if (!official && (addresses == null || addresses.Entrances.Length == 0)) return plates;
+        string? NameAt(Junction j, Arm a) => official ? a.Segment.Attributes.Name : NameOf(j, a, addresses!);
         var walls = new WallCache(buildings, grids);
         foreach (var j in Junctions(roads, _ => true, beyond))
         {
@@ -301,10 +305,10 @@ public static class StreetSignPlan
             if (ends < 2 || ends < 3 && !j.Arms.Any(a => a.Segment.Attributes.OneWay != 0)) continue;
             var named = new List<(Arm Arm, string Name)>();
             foreach (var arm in j.Arms)
-                if (NameOf(j, arm, addresses) is { } n) named.Add((arm, n));
+                if (NameAt(j, arm) is { } n) named.Add((arm, n));
             if (named.Count == 0) continue;
             // the houses across count toward two streets meeting; they get no plate, as they are as often on the street behind
-            if (named.Select(x => x.Name).Concat(j.Outer.Select(a => NameOf(j, a, addresses)).OfType<string>()).Distinct().Count() < 2) continue;
+            if (named.Select(x => x.Name).Concat(j.Outer.Select(a => NameAt(j, a)).OfType<string>()).Distinct().Count() < 2) continue;
             float y = j.Centre.Y + NameUp;
             foreach (var g in named.GroupBy(x => x.Name))
             {
@@ -343,7 +347,7 @@ public static class StreetSignPlan
     public static WallPlate? Place(CornerWall c, float y, string text, WallCache walls, IReadOnlyList<SignDoor>? doors,
         List<WallPlate> plates)
     {
-        float hw = NameWidth(text) / 2, hh = NameHeight / 2;
+        float hw = NameWidth(text) / 2, hh = NameHeightOf(text) / 2;
         var bd = walls.Buildings[c.Building];
         var grids = walls.Grids(c.Building);
         // the wall as long as the builder's run of it when that is longer (a TIN cut can end a run of ours early)
@@ -399,7 +403,36 @@ public static class StreetSignPlan
     /// A name plate's width, near enough for the plan: <see cref="StreetSignBuilder"/> sets the text at 0.15 m
     /// (about 0.083 m a letter) with 0.08 m margins, and shrinks a long name to 1.5 m.
     /// </summary>
-    public static float NameWidth(string text) => MathF.Min(1.5f, text.Length * 0.083f + 0.16f);
+    public static float NameWidth(string text) => MathF.Min(1.5f, NameLines(text).Max(l => l.Length) * 0.083f + 0.16f);
+
+    /// <summary>A second line's step on a name plate.</summary>
+    public const float NameLineStep = 0.17f;
+
+    /// <summary>A name plate's height with its lines (<see cref="NameLines"/>).</summary>
+    public static float NameHeightOf(string text) => NameHeight + NameLineStep * (NameLines(text).Length - 1);
+
+    /// <summary>A name longer than this many letters goes on two lines: on one, a 1.5 m plate's letters would shrink under 10 cm.</summary>
+    public const int LongName = 24;
+
+    /// <summary>
+    /// The lines of a name plate (#2771): a street with two official names has one under the other, as Biel/Bienne's plates do
+    /// (swissTLM3D writes <c>Salzhausstrasse / Rue de la Gabelle</c>); a long name breaks at the space or hyphen that
+    /// leaves the shorter lines; any other name is one line.
+    /// </summary>
+    public static string[] NameLines(string text)
+    {
+        int both = text.IndexOf(" / ", StringComparison.Ordinal);
+        if (both > 0 && both + 3 < text.Length) return [text[..both], text[(both + 3)..]];
+        if (text.Length <= LongName) return [text];
+        int at = -1, longest = int.MaxValue;
+        for (int i = 1; i < text.Length - 1; i++)
+        {
+            if (text[i] is not (' ' or '-')) continue;
+            int first = text[i] == '-' ? i + 1 : i, l = Math.Max(first, text.Length - i - 1);
+            if (l < longest) (at, longest) = (i, l);
+        }
+        return at < 0 ? [text] : [text[..(text[at] == '-' ? at + 1 : at)], text[(at + 1)..]];
+    }
 
     /// <summary>The gap a plate keeps from a window's or a door's opening: its frame and the surround drawn round it.</summary>
     public const float OpeningMargin = 0.22f;
@@ -481,7 +514,7 @@ public static class StreetSignPlan
     /// <summary>Whether a plate <paramref name="hw"/> half wide at <paramref name="b"/> would overlap one already up on the same wall.</summary>
     private static bool Clash(WallPlate a, WallPlate b, float hw) =>
         a.Outward.Dot(b.Outward) > 0.9f && Flat(a.Position).DistanceTo(Flat(b.Position)) < hw + NameWidth(a.Text) / 2 + 0.1f
-        && MathF.Abs(a.Position.Y - b.Position.Y) < StackStep - 0.02f;
+        && MathF.Abs(a.Position.Y - b.Position.Y) < (NameHeightOf(a.Text) + NameHeightOf(b.Text)) / 2 + StackStep - NameHeight - 0.02f;
 
     /// <summary>
     /// A register's street name as its plate writes it: a word in capitals of four letters or more (the register's
