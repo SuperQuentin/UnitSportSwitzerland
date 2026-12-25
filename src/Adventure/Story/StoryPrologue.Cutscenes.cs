@@ -118,7 +118,7 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 5.5,
-                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.25f, 1.7f, 1.5f), 56)],
+                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.25f, 1.85f, 1.5f), 40)],   // he stands 1.9 m above the tin
                 Shake = 0.2f,
                 Lines = [new CutLine("sepp", "Leave it. It'll be somebody's lunch. They throw everything in.") { At = 0.4 }],
                 Acts = [CutAct.Put(0, "sepp", -0.9f, 3.6f, 180), CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],

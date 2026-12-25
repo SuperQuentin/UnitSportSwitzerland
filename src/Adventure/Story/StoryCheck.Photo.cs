@@ -122,7 +122,7 @@ public partial class StoryCheck
     {
         double from = RealClock.Now;
         int still = 0;
-        while (still < 3 && RealClock.Now - from < 240)
+        while (still < 3 && RealClock.Now - from < 540)
         {
             still = _loaded() ? still + 1 : 0;
             await Seconds(0.5);
