@@ -753,6 +753,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             Gpx = () => _gpx, Chat = () => _chat, EarthIdle = () => EarthIdle, EarthStatus = () => EarthStatus,
             Networked = Launch.Networked, Start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), InRegion = InRegion,
             Toast = Toast, OpenPlaceSearch = () => _places?.SetOpen(true),
+            Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true,
         };
 
         if (!placedByTool)
@@ -922,34 +923,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
         Net.FarMarkers.CreateClient(this);
-        // player birthdays (#1423): the gift, the wishes, the cake's slices, the birthday fireworks; offline this client plays the server
-        var birthdays = Occasions.Birthdays.BirthdayService.Create(this, origin, server: false, networked: Launch.Networked);
-        birthdays.Me = () => _onFoot ? LocalPlayer : null;
-        birthdays.BodyOf = peer => peer == Multiplayer.GetUniqueId() || !Launch.Networked && peer == 1
-            ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
-        birthdays.NameOf = _ => GameSettings.Current.PlayerName;
-        birthdays.Toast = Toast;
-        birthdays.Give = stack => items.Give(stack);
-        if (Occasions.Birthdays.BirthdayCheck.Requested) AddChild(new Occasions.Birthdays.BirthdayCheck(items, () => LocalPlayer));
-        if (Occasions.Birthdays.BirthdayNetProbe.Role != null) AddChild(new Occasions.Birthdays.BirthdayNetProbe(items));
+        Occasions.Birthdays.BirthdaysClient.Start(probes);   // #1423
         // players who left, asleep where they were, and waking at our own (#644)
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
         // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
         if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
-        // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
-        // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
-        var versteckis = Adventure.Versteckis.VersteckisManager.CreateClient(origin);
-        versteckis.LocalPlayer = () => _onFoot ? LocalPlayer : null;
-        versteckis.Inventory = () => _items?.Inventory;
-        versteckis.Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true;
-        versteckis.AddAnchor = node => Ground?.AddAnchor(node);
-        versteckis.RemoveAnchor = node => Ground?.RemoveAnchor(node);
-        versteckis.Source = () => TileFiles;
-        versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
-        AddChild(versteckis);
-        if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
-        if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
-        if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));
+        Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)
         {
@@ -981,20 +960,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // shops and PAUSA vending machines (#273): same node path as the server's, which keeps the sold counts
         if (Systems.On(Systems.Loot)) Loot.ShopService.Create(this).Items = items;
         if (Interiors.Games.TableGames.Instance is { } tableGames) tableGames.Items = items;   // the arcade's coins and tickets (#1326)
-        // selling farm produce (#494): World/FarmSales and World/FarmStands, same paths as the server's; offline this client plays it
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmSales.Create(this, origin, server: false, items);
-            var stands = Farming.FarmStands.Create(this, origin, server: false);
-            stands.Items = items;
-            stands.Source = () => TileFiles;
-            // the specialty buyers' offices and signs, beside their access roads
-            Farming.FarmBuyerYards.Create(this, origin, () => TileFiles, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
-            if (Farming.SellCheck.Requested) AddChild(new Farming.SellCheck(items, origin));
-            if (Farming.BuyerCheck.Requested) AddChild(new Farming.BuyerCheck(origin));
-            if (Farming.SellNetProbe.Role != null) AddChild(new Farming.SellNetProbe(items));
-            if (Farming.CoopNetProbe.Role != null) AddChild(new Farming.CoopNetProbe(items));
-        }
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartSales(probes);
         // the radio's panel: CDs to play, burn a new one, pick it up (opened from FootPlayer.TryInteract)
         _radioUi = Items.RadioUi.Create(() => LocalPlayer, items.Inventory);
         // a concert's light desk (#885), opened at its front-of-house console
@@ -1011,18 +977,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
         if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(Ground!, origin, items));
-        // farm fields (#494): the worked cells near the camera, drawn, and the hoe / seeds / harvest by hand.
-        // World/Farm, same path as the server's, which owns the cells; offline this client does
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmField.Create(this, TileFiles, origin, _chunks, dedicated: false, earth: _earth?.Ground);
-            // the herds on the pastures (#863): worked out here from the fields, drawn, beamed up by the server
-            Farming.Herds.Create(this, Ground!, origin, dedicated: false);
-            AddChild(new Farming.HandFarming(items, origin));
-            if (Farming.FarmProbe.Requested) AddChild(new Farming.FarmProbe(items, origin));
-            if (Farming.HandFarmCheck.Requested) AddChild(new Farming.HandFarmCheck(items, origin));
-            if (Farming.FarmNetProbe.Role != null) AddChild(new Farming.FarmNetProbe(items, origin));
-        }
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartFields(probes);
         // birds around the player, from the real land cover; the shotgun hunts them (J: journal)
         Birds.BirdLife birds = null!;
         if (Systems.On(Systems.Birds))
