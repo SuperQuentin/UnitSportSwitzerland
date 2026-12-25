@@ -1,9 +1,20 @@
 # What a busy airport's aircraft cost (#2645)
 
 The limits: 1 ms of the main thread a frame seen from the apron, 3 ms from inside a terminal, no frame over 8 ms from air traffic.
-Measured at Geneva at 10:42 UTC on 15 July 2027, 30 to 34 aircraft on the ground, with `--airtrafficbusy`.
+Measured at Geneva at 08:43 UTC on 15 July 2027, 28 to 32 aircraft, with `--airtrafficbusy`, on 25 Dec 2026: the airport without the city and its
+street trees, the PC 96 % busy with other work.
 
-Numbers: see PR #2667 until they are final.
+| | main thread, ms a frame | whole frame with and without |
+|---|---|---|
+| from the apron | 0.65 (quarters 0.28 to 1.23) | 13.43 and 12.77 |
+| from a gate in the terminal | 0.82 (0.01 to 1.51) | 16.40 and 15.81 |
+| at a run along 14 stands | 0.29, 99 % 0.62, worst 6.7: air traffic's own code, without the drawing | |
+
+The worker takes 1 ms for each half second (worst 1.6 s, on the full PC). 21 models made ahead: 10.4 MB.
+
+**Not within the limit: waking up.** 1 to 3 frames of 8 to 32 ms, once, in the first three seconds of an airport's aircraft: the first news, the first drawing, the
+first body, the first stairs. In the measured runs the loading screen was up or had just gone; flying in from elsewhere was not measured.
+After it, no frame was over 8 ms (26,000 looked at). Compiling ahead showed no clear gain at Geneva (3 and 1 frames with it, 2 without).
 
 ## Rules that keep it there
 
@@ -27,6 +38,8 @@ Numbers: see PR #2667 until they are final.
 
 ## Measuring it
 
+- **Where the player stands counts**: aircraft wait for whoever is on their taxiway, for as long as it takes, and the others queue behind them. A check
+  that measures flights puts its player clear of the lines (`--at`).
 - `--airtrafficbusy <dir>`: at a gate in the terminal, on the apron, then at a run along 14 stands; a picture of each, and RESULT against the limits.
 - `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with.
 - **By the main thread's own cycles** (`Core.CpuClock`), never by the wall: on a PC with other work the wall counted 39 idle frames over 8 ms, the
