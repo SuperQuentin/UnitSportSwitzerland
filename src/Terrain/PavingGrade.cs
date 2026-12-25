@@ -10,7 +10,7 @@ namespace UnitSport.Terrain;
 /// <list type="bullet">
 /// <item>with a facade within <see cref="FacadeM"/>: an even grade from the street's edge (its height) to the facade's foot
 /// (which keeps the height it has: doors, thresholds, steps and the buildings' feet do not move);</item>
-/// <item>open paving (no facade that near): the ground smoothed over <see cref="OpenM"/>, no point moved more than
+/// <item>open paving (no facade that near): the plane through the ground over <see cref="OpenM"/>, no point moved more than
 /// <see cref="OpenMoveM"/>.</item>
 /// </list>
 /// What is steeper than <c>VillageGround.BankSlope</c> after the grade is a bank, not paving: the cover rule there reads the
@@ -51,7 +51,10 @@ public static class PavingGrade
     /// nothing does). Only the points in the window <paramref name="i0"/>..<paramref name="i1"/>, <paramref name="j0"/>..
     /// <paramref name="j1"/> (inclusive) are asked; the rest is read.
     /// </summary>
-    public static float[]? Grade(in Ground g, int i0, int j0, int i1, int j1)
+    /// <summary>What <see cref="Grade"/> did to a point, as its optional <c>why</c> reports (for probes and tests).</summary>
+    public enum Why : byte { None, Foot, Forecourt, Open, FarFromStreet, OpenTooFew, Held, Road, Building }
+
+    public static float[]? Grade(in Ground g, int i0, int j0, int i1, int j1, Why[]? why = null)
     {
         int W = g.W, H = g.H;
         var xyz = g.Xyz;
@@ -113,18 +116,40 @@ public static class PavingGrade
             }
         var (goneD, _) = Nearest(gone, w, h, step, _ => 0f);
 
-        // open paving's mean over the window: summed areas of the paved and road heights
+        // open paving's plane over the window: summed areas of the paved and road points' moments (i, j and height), so the
+        // least-squares plane through them is a few lookups a point
         int half = Math.Max(1, (int)MathF.Round(OpenM * 0.5f / step));
-        var sum = new double[(w + 1) * (h + 1)];
-        var num = new int[(w + 1) * (h + 1)];
+        int sw = w + 1;
+        var m0 = new double[sw * (h + 1)]; var mi = new double[m0.Length]; var mj = new double[m0.Length];
+        var mii = new double[m0.Length]; var mij = new double[m0.Length]; var mjj = new double[m0.Length];
+        var my = new double[m0.Length]; var miy = new double[m0.Length]; var mjy = new double[m0.Length];
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
             {
-                int c = j * w + i, s = (j + 1) * (w + 1) + i + 1;
+                int c = j * w + i, s0 = (j + 1) * sw + i + 1, sl = s0 - 1, su = s0 - sw, sd = su - 1;
                 bool use = paved[c] || road[c];
-                sum[s] = sum[s - 1] + sum[s - (w + 1)] - sum[s - (w + 1) - 1] + (use ? Y(K(i, j)) : 0);
-                num[s] = num[s - 1] + num[s - (w + 1)] - num[s - (w + 1) - 1] + (use ? 1 : 0);
+                double yy = use ? Y(K(i, j)) : 0, one = use ? 1 : 0;
+                void Add(double[] a, double v) => a[s0] = a[sl] + a[su] - a[sd] + v;
+                Add(m0, one); Add(mi, one * i); Add(mj, one * j); Add(mii, one * i * i); Add(mij, one * i * j); Add(mjj, one * j * j);
+                Add(my, yy); Add(miy, yy * i); Add(mjy, yy * j);
             }
+        // the plane's height at (i, j) through the window's points, or NaN with too few or all in a line
+        float Plane(int i, int j)
+        {
+            int a0 = Math.Max(0, i - half), a1 = Math.Min(w - 1, i + half), b0 = Math.Max(0, j - half), b1 = Math.Min(h - 1, j + half);
+            int s00 = b0 * sw + a0, s10 = b0 * sw + a1 + 1, s01 = (b1 + 1) * sw + a0, s11 = (b1 + 1) * sw + a1 + 1;
+            double Q(double[] a) => a[s11] - a[s10] - a[s01] + a[s00];
+            double n0 = Q(m0);
+            if (n0 < 8) return float.NaN;
+            // about the window's centroid, so the sums stay well conditioned
+            double ci = Q(mi) / n0, cj = Q(mj) / n0, cy = Q(my) / n0;
+            double sii = Q(mii) - n0 * ci * ci, sij = Q(mij) - n0 * ci * cj, sjj = Q(mjj) - n0 * cj * cj;
+            double siy = Q(miy) - n0 * ci * cy, sjy = Q(mjy) - n0 * cj * cy;
+            double det = sii * sjj - sij * sij;
+            if (det < 1e-6 * n0 * n0) return (float)cy;
+            double gi = (siy * sjj - sjy * sij) / det, gj = (sjy * sii - siy * sij) / det;
+            return (float)(cy + gi * (i - ci) + gj * (j - cj));
+        }
 
         var target = new float[cells];
         var open = new bool[cells];
@@ -135,22 +160,25 @@ public static class PavingGrade
                 if (missing[c]) continue;
                 float y = Y(K(i, j));
                 target[c] = y;
+                if (why != null)
+                    why[K(i, j)] = inside[c] ? Why.Building : road[c] ? Why.Road : foot[c] && g.Cover[K(i, j)] == paving ? Why.Foot : Why.None;
                 if (!paved[c] || foot[c]) continue;
+                if (why != null) why[K(i, j)] = footD[c] <= FacadeM ? Why.FarFromStreet : Why.OpenTooFew;
                 if (footD[c] <= FacadeM && roadD[c] <= StreetM)
                 {
+                    if (why != null) why[K(i, j)] = Why.Forecourt;
                     // the forecourt: an even grade from the street's edge to the facade's foot
                     float t = roadD[c] / (roadD[c] + footD[c]);
                     target[c] = roadH[c] + (footH[c] - roadH[c]) * t;
                 }
                 else if (footD[c] > FacadeM)
                 {
-                    // open paving: the window's mean
-                    int a0 = Math.Max(0, i - half), a1 = Math.Min(w - 1, i + half), b0 = Math.Max(0, j - half), b1 = Math.Min(h - 1, j + half);
-                    int s00 = b0 * (w + 1) + a0, s10 = b0 * (w + 1) + a1 + 1, s01 = (b1 + 1) * (w + 1) + a0, s11 = (b1 + 1) * (w + 1) + a1 + 1;
-                    int m = num[s11] - num[s10] - num[s01] + num[s00];
-                    if (m < 4) continue;
-                    target[c] = (float)((sum[s11] - sum[s10] - sum[s01] + sum[s00]) / m);
+                    // open paving: the plane through the window's ground
+                    float p = Plane(i, j);
+                    if (float.IsNaN(p)) continue;
+                    target[c] = p;
                     open[c] = true;
+                    if (why != null) why[K(i, j)] = Why.Open;
                 }
             }
         // two light passes over the graded points, the roads, feet and buildings held: no seam where the nearest source changes
@@ -184,7 +212,7 @@ public static class PavingGrade
                 int c = (j - bj0) * w + (i - bi0), k = j * W + i;
                 if (!paved[c] || foot[c]) continue;
                 float f = Math.Clamp((goneD[c] - EdgeM) / FadeM, 0f, 1f);
-                if (f <= 0) continue;
+                if (f <= 0) { if (why != null) why[k] = Why.Held; continue; }
                 float y = Y(k), d = target[c] - y;
                 // open paving moves no more than the limit, the smoothing included
                 if (open[c]) d = Math.Clamp(d, -OpenMoveM, OpenMoveM);

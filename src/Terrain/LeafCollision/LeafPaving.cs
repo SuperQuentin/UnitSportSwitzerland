@@ -31,7 +31,7 @@ public static class LeafPaving
     /// itself where nothing moves. <paramref name="bands"/>: the leaf's road bands (null: no road reaches it).
     /// </summary>
     public static float[] Grade(CubeLeafContent leaf, float[] bare, int n, LeafRoadBlend.Bands? bands,
-        Func<CubeKey, CubeLeafContent?>? neighbours)
+        Func<CubeKey, CubeLeafContent?>? neighbours, PavingGrade.Why[]? why = null)
     {
         if (leaf.Cover is not { } cover || cover.Length != n * n || Array.IndexOf(cover, (byte)CoverClass.TownPaving) < 0
             || leaf.Heights is not { } heights)
@@ -101,7 +101,12 @@ public static class LeafPaving
             for (int g = 0; g < W * W; g++)
                 if (!float.IsNaN(xyz[g * 3 + 1])) road[g] = LeafRoadBlend.UnderRoad(bands, xyz[g * 3], xyz[g * 3 + 2]);
         }
-        var graded = PavingGrade.Grade(new PavingGrade.Ground(W, W, step, xyz, cov, road, building), m, m, m + n - 1, m + n - 1);
+        var all = why != null ? new PavingGrade.Why[W * W] : null;
+        var graded = PavingGrade.Grade(new PavingGrade.Ground(W, W, step, xyz, cov, road, building), m, m, m + n - 1, m + n - 1, all);
+        if (all != null)
+            for (int lj = 0; lj < n; lj++)
+                for (int li = 0; li < n; li++)
+                    why![lj * n + li] = all[(lj + m) * W + li + m];
         if (graded == null) return bare;
         var result = (float[])bare.Clone();
         for (int lj = 0; lj < n; lj++)
