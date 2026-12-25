@@ -783,6 +783,10 @@ guard_lock() {
   _guard_ticket_new "$what" "$hold"
   while :; do
     _guard_try_slots "$what" "$hold" && break
+    if [ -n "${_guard_moves:-}" ]; then   # a small build in the game's lane while a person plays: is the game over?
+      GUARD_GAME_DIR=$_guard_moves guard_game_into
+      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; return 76; }
+    fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
       _guard_ticket_drop
@@ -1134,17 +1138,19 @@ _guard_build_is_small() {
 
 # the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
 # folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
-# while a person plays, where two compilers side by side are too many
+# while a person plays, where two compilers side by side are too many: _guard_moves then names the folder that says so,
+# and the wait for the game's lane ends with the video game, for the small lane (#2770)
 _guard_build_lane_into() {
   local small=0
-  _guard_lane=game
+  _guard_lane=game _guard_moves=
   case ${BUILD_LANE:-} in
     game) return 0 ;;
     small) small=1 ;;
     *) _guard_build_is_small "$@" && small=1 ;;
   esac
   [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
-  guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small
+  guard_game_into
+  if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
   return 0
 }
 # the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
@@ -1175,7 +1181,15 @@ guard_build() (
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
-  guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
+  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  if [ "$code" = 76 ]; then
+    echo "[guard] the video game is over: this build goes on in the small lane" >&2
+    _guard_lane=small _guard_moves=
+    _guard_build_env small
+    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  fi
+  _guard_moves=
+  [ "$code" = 0 ] || exit 75
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
     if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
