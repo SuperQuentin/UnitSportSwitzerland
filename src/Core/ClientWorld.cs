@@ -677,7 +677,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 },
             };
             // the earth world (#1636): its graphs from the leaves round the view
-            if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
+            if (_earth != null) { _traffic.LeafRoads = _earth.Leaves.RoadsOf; _traffic.LeafStreets = _earth.Leaves.StreetOf; }   // #2709: the walkers' classes
             AddChild(_traffic);
             // where the rules let a driver turn right on its red, a HUD line says so (#2228)
             AddChild(new World.RedTurnHint(() => LocalPlayer));
