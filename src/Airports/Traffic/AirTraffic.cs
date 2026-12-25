@@ -85,6 +85,8 @@ public partial class AirTraffic : Node
         public byte Epoch { get; internal set; }
         public Dictionary<ushort, Craft> Craft { get; } = [];
         internal Host? Host;
+        /// <summary>The frame it woke up in: it is drawn from the next one on, and moved from the one after that (#2645).</summary>
+        internal ulong Woke;
     }
 
     /// <summary>An aircraft on this peer.</summary>
@@ -260,7 +262,7 @@ public partial class AirTraffic : Node
         if (_ground.Origin is { } origin)
             foreach (var f in _fields)
             {
-                if (f.Craft.Count == 0) continue;
+                if (f.Craft.Count == 0 || Engine.GetProcessFrames() <= f.Woke + 1) continue;
                 _here.Clear();
                 foreach (var p in _players())
                     if (IsInstanceValid(p) && p.Global.Body == BodyId.Earth)
@@ -401,7 +403,11 @@ public partial class AirTraffic : Node
     {
         if (airport < 0 || airport >= _fields.Count) return;
         var f = _fields[airport];
-        if (fresh) Clear(f);
+        if (fresh)
+        {
+            Clear(f);
+            f.Woke = Engine.GetProcessFrames();
+        }
         else if (f.Epoch != (byte)epoch) return;
         f.Epoch = (byte)epoch;
         foreach (var card in AircraftWire.ReadCards(cards)) Meet(f, card);

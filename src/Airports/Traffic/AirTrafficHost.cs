@@ -46,6 +46,9 @@ public partial class AirTraffic
         /// <summary>The vehicles standing about, in the site's plane, and the one to look at first next time.</summary>
         public readonly Dictionary<ulong, (Vector3 At, int Origin, int Ground, Obstacle? O)> Ways = [];
         public int WayFrom;
+        /// <summary>What the next step is made of, one piece a frame (<see cref="Launch"/>).</summary>
+        public Func<FlightPlanBook>? Book;
+        public List<Obstacle>? Way;
         public double StepMs, WorstMs, Seconds;
     }
 
@@ -235,6 +238,7 @@ public partial class AirTraffic
         h.Said.Clear();
         h.Until = double.NegativeInfinity;
         h.Traffic = null;
+        (h.Book, h.Way) = (null, null);
     }
 
     private void Launch(Field f, Host h, double to)
@@ -242,14 +246,20 @@ public partial class AirTraffic
         if (h.Running != null) return;
         var origin = _ground.Origin;
         int version = AirportFlights.Version;
-        Func<FlightPlanBook>? book = null;
-        if (h.Traffic == null || h.BookVersion != version)
+        // one piece a frame: the flights, what is in the way, the step itself
+        if (h.BookVersion != version || h.Traffic == null && h.Book == null)
         {
-            book = AirportFlights.Maker(f.Code);
-            if (book == null) return;
-            h.BookVersion = version;
+            h.Book = AirportFlights.Maker(f.Code);
+            if (h.Book != null) h.BookVersion = version;
+            return;
         }
-        var obstacles = origin == null ? [] : Obstacles(f, h, origin);
+        if (h.Way == null)
+        {
+            h.Way = origin == null ? [] : Obstacles(f, h, origin);
+            return;
+        }
+        var (book, obstacles) = (h.Book, h.Way);
+        (h.Book, h.Way) = (null, null);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
         var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
@@ -319,6 +329,7 @@ public partial class AirTraffic
             h.Beyond.Clear();
             h.Said.Clear();
             f.Epoch++;
+            f.Woke = Engine.GetProcessFrames();
         }
         h.Until = w.Until;
         foreach (var (n, c) in w.Made)

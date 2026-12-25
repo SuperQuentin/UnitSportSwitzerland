@@ -58,7 +58,8 @@ public partial class AirTraffic
         _madeOne = false;
         _frame++;
         foreach (var f in _fields)
-            foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
+            if (Engine.GetProcessFrames() > f.Woke)
+                foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
         Took("drawing them", t0);
         _pickIn -= delta;
         if (_pickIn <= 0)
