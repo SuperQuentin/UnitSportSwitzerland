@@ -26,6 +26,7 @@ At a switch the car's pixels change by 0.3 % on average at 35 m, 5.5 % at 90 m (
 1080 lines, from three sides). At 75 m the hull was 6 % off (worst 12 %), so mid goes to 90 m.
 
 - A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
+- `Avatar/TrafficWorker`: every mesh is made there, one job at a time; it is waited for as the tree goes (a mesh made after is a crash at exit).
 - Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near.
 - A model is built once in a marker paint; each vertex keeps its share of paint, so a second paint only recolours.
 - Lit as the model is: a model without normals gives levels without normals (else the switch shows as a change of light).

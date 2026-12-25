@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Godot;
 using UnitSport.Player;
 
@@ -53,7 +52,6 @@ public static class CarLevels
     public static readonly float[] Until = { 35f, 90f, 190f, 600f };
 
     private static readonly Dictionary<(ushort, bool), CarLevelSet> Sets = new();
-    private static Task _queue = Task.CompletedTask;
 
     /// <summary>A look's meshes: at once, <see cref="CarLevelSet.Ready"/> when a worker has built them. Main thread.</summary>
     public static CarLevelSet For(ushort look)
@@ -66,12 +64,7 @@ public static class CarLevels
         if (Core.RenderGate.Active) return set;
         // the shared materials are made here, on the main thread
         _ = (BodyMaterial, GlassMaterial);
-        // one at a time: a filling road asks for a dozen looks at once
-        _queue = _queue.ContinueWith(_ =>
-        {
-            try { Build(set); }
-            catch (Exception x) { GD.PushError($"[traffic] no levels for {TrafficCars.Models[TrafficCars.ModelOf(set.Look)].Name}: {x}"); }
-        }, TaskScheduler.Default);
+        TrafficWorker.Run(TrafficCars.Models[TrafficCars.ModelOf(look)].Name, () => Build(set));
         return set;
     }
 
@@ -130,6 +123,7 @@ public static class CarLevels
     private static CarTriangles SourceOf(int model, bool smooth)
     {
         if (Sources.TryGetValue((model, smooth), out var done)) return done;
+        TrafficWorker.Check();
         var m = TrafficCars.Models[model];
         var src = new CarTriangles();
         if (m.Car is { } car)
@@ -200,51 +194,69 @@ public static class CarLevels
         var src = SourceOf(TrafficCars.ModelOf(set.Look), set.Smooth);
         var paint = TrafficCars.Colours[TrafficCars.PaintOf(set.Look)].SrgbToLinear();
         var near = new ArrayMesh();
-        Surface(near, src.Solid, paint, src.Lit, BodyMaterial);
-        Surface(near, src.Glass, paint, false, GlassMaterial);
+        Surface(src, near, src.Solid, paint, src.Lit, BodyMaterial);
+        Surface(src, near, src.Glass, paint, false, GlassMaterial);
         set.Body[Near] = near;
-        set.Body[Mid] = Surface(new ArrayMesh(), src.Mid, paint, src.Lit, BodyMaterial);
-        set.Body[Far] = Surface(new ArrayMesh(), src.Far, paint, src.Lit, BodyMaterial);
-        set.Body[Speck] = Surface(new ArrayMesh(), src.Speck, paint, src.Lit, BodyMaterial);
-        set.Lamps[Near] = set.Lamps[Mid] = Surface(new ArrayMesh(), src.LampsReal, paint, false, null);
-        set.Lamps[Far] = set.Lamps[Speck] = Surface(new ArrayMesh(), src.LampsFar, paint, false, null);
-        set.Wheels = src.Wheels.Select(w => (Surface(new ArrayMesh(), w.Tris, paint, src.Lit, BodyMaterial), w.Hub)).ToArray();
+        set.Body[Mid] = Surface(src, new ArrayMesh(), src.Mid, paint, src.Lit, BodyMaterial);
+        set.Body[Far] = Surface(src, new ArrayMesh(), src.Far, paint, src.Lit, BodyMaterial);
+        set.Body[Speck] = Surface(src, new ArrayMesh(), src.Speck, paint, src.Lit, BodyMaterial);
+        set.Lamps[Near] = set.Lamps[Mid] = Surface(src, new ArrayMesh(), src.LampsReal, paint, false, null);
+        set.Lamps[Far] = set.Lamps[Speck] = Surface(src, new ArrayMesh(), src.LampsFar, paint, false, null);
+        set.Wheels = src.Wheels.Select(w => (Surface(src, new ArrayMesh(), w.Tris, paint, src.Lit, BodyMaterial), w.Hub)).ToArray();
         (set.Seat, set.SeatOffset) = (src.Seat, src.SeatOffset);
         set.Ready = true;
     }
 
-    private static ArrayMesh Surface(ArrayMesh mesh, List<CarCorner> tris, Color paint, bool lit, Material? material)
+    /// <summary>
+    /// A surface in <paramref name="paint"/>. Its corners are joined and indexed once a model (<see cref="CarTriangles.Indexed"/>): a
+    /// second paint only recolours them.
+    /// </summary>
+    private static ArrayMesh Surface(CarTriangles src, ArrayMesh mesh, List<CarCorner> tris, Color paint, bool lit, Material? material)
     {
+        TrafficWorker.Check();
         if (tris.Count == 0) return mesh;
-        var ids = new Dictionary<CarCorner, int>(tris.Count);
-        var index = new int[tris.Count];
-        var at = new List<Vector3>();
-        var normals = new List<Vector3>();
-        var colours = new List<Color>();
-        var uvs = new List<Vector2>();
-        for (int i = 0; i < tris.Count; i++)
+        if (!src.Indexed.TryGetValue(tris, out var done)) src.Indexed[tris] = done = new CarSurface(tris);
+        var colours = new Color[done.Corners.Length];
+        for (int i = 0; i < colours.Length; i++)
         {
-            var c = tris[i];
-            if (!ids.TryGetValue(c, out int id))
-            {
-                ids[c] = id = at.Count;
-                at.Add(c.At);
-                normals.Add(c.Normal);
-                colours.Add(new Color(c.Rest.R + c.Paint * paint.R, c.Rest.G + c.Paint * paint.G, c.Rest.B + c.Paint * paint.B, c.Rest.A));
-                uvs.Add(new Vector2(c.Lamp, 0f));
-            }
-            index[i] = id;
+            var c = done.Corners[i];
+            colours[i] = new Color(c.Rest.R + c.Paint * paint.R, c.Rest.G + c.Paint * paint.G, c.Rest.B + c.Paint * paint.B, c.Rest.A);
         }
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colours.ToArray();
-        if (lit) arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
-        if (material == null) arrays[(int)Mesh.ArrayType.TexUV] = uvs.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = index;
+        arrays[(int)Mesh.ArrayType.Vertex] = done.At;
+        arrays[(int)Mesh.ArrayType.Color] = colours;
+        if (lit) arrays[(int)Mesh.ArrayType.Normal] = done.Normals;
+        if (material == null) arrays[(int)Mesh.ArrayType.TexUV] = done.Lamps;
+        arrays[(int)Mesh.ArrayType.Index] = done.Index;
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         if (material != null) mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
         return mesh;
+    }
+}
+
+/// <summary>One surface's corners joined where they are the same, whatever the paint.</summary>
+public sealed class CarSurface
+{
+    public readonly CarCorner[] Corners;
+    public readonly Vector3[] At, Normals;
+    public readonly Vector2[] Lamps;
+    public readonly int[] Index;
+
+    public CarSurface(List<CarCorner> tris)
+    {
+        var ids = new Dictionary<CarCorner, int>(tris.Count);
+        Index = new int[tris.Count];
+        for (int i = 0; i < tris.Count; i++)
+        {
+            if (!ids.TryGetValue(tris[i], out int id)) ids[tris[i]] = id = ids.Count;
+            Index[i] = id;
+        }
+        Corners = new CarCorner[ids.Count];
+        foreach (var (corner, id) in ids) Corners[id] = corner;
+        At = Array.ConvertAll(Corners, c => c.At);
+        Normals = Array.ConvertAll(Corners, c => c.Normal);
+        Lamps = Array.ConvertAll(Corners, c => new Vector2(c.Lamp, 0f));
     }
 }
 
@@ -253,4 +265,6 @@ public sealed partial class CarTriangles
     /// <summary>The driver's seat, in the car's own frame, and where that lies in this one.</summary>
     public DriverSeat? Seat;
     public Vector3 SeatOffset;
+    /// <summary>Its surfaces, joined and indexed for every paint.</summary>
+    internal readonly Dictionary<List<CarCorner>, CarSurface> Indexed = new();
 }

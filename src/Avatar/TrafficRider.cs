@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Godot;
 using UnitSport.Player;
 using UnitSport.Styles;
@@ -154,13 +153,15 @@ public partial class TrafficRider : Node3D
         void Thin()
         {
             // a bike is thin tubes: welded across it hard, in its own plane finely, so its wheels and frame keep their lines
+            TrafficWorker.Check();
             look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
+            TrafficWorker.Check();
             look.Far[frame] = MeshThinner.Build((person, new Vector3(0.08f, 0.08f, 0.08f)), (bike, new Vector3(0.3f, 0.045f, 0.045f)));
             lock (look)
                 if (Array.TrueForAll(look.Far, m => m != null)) look.Ready = true;
         }
         if (wait) Thin();
-        else _ = Task.Run(Thin);
+        else TrafficWorker.Run($"cyclist frame {frame}", Thin);
     }
 
     /// <summary>For the model viewer: every rider near, and the first three (one a bike) at each of their levels.</summary>
