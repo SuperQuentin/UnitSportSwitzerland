@@ -4620,8 +4620,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // ease into the target velocity rather than snapping, so starts and stops read
                 // a faster /movespeed (#1485) gets there as quickly as a normal start
                 float accel = (onFloor ? 12f : 2.5f) * Mathf.Max(1f, SpeedFactor);
-                velocity.X = Mathf.MoveToward(velocity.X, direction.X * speed, accel * dt);
-                velocity.Z = Mathf.MoveToward(velocity.Z, direction.Z * speed, accel * dt);
+                // along the way walked, never each axis by itself: from rest at a wall that pushed along the world's diagonal,
+                // straight into a slanted wall, and the body stood there instead of sliding along it (#2871)
+                var eased = flat.MoveToward(direction * speed, accel * dt);
+                velocity.X = eased.X;
+                velocity.Z = eased.Z;
             }
         }
 
