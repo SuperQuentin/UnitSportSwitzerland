@@ -2666,7 +2666,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             ct.ThrowIfCancellationRequested();
                             if (cells)
                             {
-                                var parts = BuildingOcclusion.SplitByCell(buildingData);
+                                var owners = BuildingOcclusion.OwnersOf(bTile);
+                                var parts = BuildingOcclusion.SplitByCell(buildingData, owners);
                                 buildingCells = new ArrayMesh?[parts.Length];
                                 for (int c = 0; c < parts.Length; c++)
                                     if (parts[c] is { } part) buildingCells[c] = ChunkNode.ToArrayMesh(part, buildingMaterial);
@@ -2674,7 +2675,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                                 // the far stand-ins, cut into the same cells (#1112, every device since #1216)
                                 if (BuildingMeshBuilder.BuildProxies(bTile) is { } proxyData)
                                 {
-                                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData);
+                                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData, owners);
                                     buildingProxies = new ArrayMesh?[proxyParts.Length];
                                     for (int c = 0; c < proxyParts.Length; c++)
                                         if (proxyParts[c] is { } part) buildingProxies[c] = ChunkNode.ToArrayMesh(part, buildingMaterial);

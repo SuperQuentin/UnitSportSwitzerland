@@ -718,6 +718,7 @@ public partial class ChunkNode : Node3D
             whole.Dispose();
         }
         var list = new List<MeshInstance3D>();
+        if (proxies != null) ShareRangeBoxes(cells, proxies);
         for (int c = 0; c < cells.Length; c++)
         {
             if (cells[c] is not { } mesh) continue;
@@ -746,6 +747,22 @@ public partial class ChunkNode : Node3D
             occluder.SetArrays(occluderVertices, occluderIndices);
             _occluder = new OccluderInstance3D { Name = "Occluder", Occluder = occluder };
             AddChild(_occluder);
+        }
+    }
+
+    /// <summary>
+    /// One box for a cell's full mesh and its stand-in (#2839): Godot measures a visibility range to the
+    /// instance's box centre, so two boxes of their own switched the pair at two distances, and for a
+    /// few metres of approach neither or both drew. The shared box is the two meshes' union.
+    /// </summary>
+    public static void ShareRangeBoxes(ArrayMesh?[] cells, ArrayMesh?[] proxies)
+    {
+        for (int c = 0; c < cells.Length && c < proxies.Length; c++)
+        {
+            if (cells[c] is not { } full || proxies[c] is not { } proxy) continue;
+            var box = full.GetAabb().Merge(proxy.GetAabb());
+            full.CustomAabb = box;
+            proxy.CustomAabb = box;
         }
     }
 

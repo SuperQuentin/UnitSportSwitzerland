@@ -131,14 +131,15 @@ public sealed partial class EarthWorld
                 && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
-                var parts = BuildingOcclusion.SplitByCell(buildingData);
+                var owners = BuildingOcclusion.OwnersOf(buildings);
+                var parts = BuildingOcclusion.SplitByCell(buildingData, owners);
                 f.BuildingCells = new ArrayMesh?[parts.Length];
                 for (int c = 0; c < parts.Length; c++)
                     if (parts[c] is { } part) f.BuildingCells[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
                 if (BuildingOcclusion.Occluders(buildings) is var (ov, oi)) (f.OccluderVertices, f.OccluderIndices) = (ov, oi);
                 if (BuildingMeshBuilder.BuildProxies(buildings) is { } proxyData)
                 {
-                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData);
+                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData, owners);
                     f.Proxies = new ArrayMesh?[proxyParts.Length];
                     for (int c = 0; c < proxyParts.Length; c++)
                         if (proxyParts[c] is { } part) f.Proxies[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
