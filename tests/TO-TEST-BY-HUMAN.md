@@ -47,6 +47,7 @@ At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD t
 - [ ] Walk onto the deck and press E near the singer ("Dance with ...") → you dance their moves, they walk over, and it reads as two people dancing together, not two copies side by side
 - [ ] Watch the glances and a drop from the front rows → the eye contact, the face-to-face wind-up and the jump land with the music
 - [ ] The same with a pad (Y) and in VR (the pad's interact, and the wheel's Duet): the prompt shows, walking off ends it; in VR the lead looks at you and nothing moves your view
+- [ ] Watch the big screens (or `/concert camera program`) through a glance and a drop → the pictures cut with the duet, never crop one of you, and the changes feel like a director's
 - [ ] With two or three players dancing, and one of them watching another from a second client → everybody in unison, the singer with one of them
 
 ## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))

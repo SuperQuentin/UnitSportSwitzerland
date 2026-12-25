@@ -452,6 +452,7 @@ public partial class ConcertPerformers : Node3D
                     MarkX = person.MarkX, MarkZ = person.MarkZ, Roam = person.Roam, Phase = person.Phase, MinX = minX, MaxX = maxX, MinZ = minZ, MaxZ = maxZ,
                 };
                 stepQ = Math.Floor(roamT * RoamPath.Rate * PerBeat) / PerBeat;
+                if (p != Singer) path.Aside(AsideFor(person.MarkX, person.MarkZ, person.Roam), stepQ);
             }
             float beatFrac = (float)(gridBeats - Math.Floor(gridBeats));
             int move = -1, frame = 0;

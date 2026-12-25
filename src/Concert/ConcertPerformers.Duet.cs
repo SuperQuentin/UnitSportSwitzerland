@@ -24,6 +24,8 @@ public partial class ConcertPerformers
     internal DanceParams? LeadDanceNow { get; private set; }
     /// <summary>The duet's choreography now (<see cref="StageDuet"/>), the same whether or not the lead has a partner.</summary>
     internal DuetState DuetNow { get; private set; }
+    /// <summary>The choreography's beat now: the song's own, or the desk's made-up one's.</summary>
+    internal double DuetBeat { get; private set; }
     /// <summary>The duet player the lead dances with, 0 none.</summary>
     internal ulong Partner { get; private set; }
     /// <summary>The plan's own place for the lead now, for the checks: where they go back to.</summary>
@@ -93,7 +95,8 @@ public partial class ConcertPerformers
             _place = null;
         }
         if (_duet == null) { EndDuet(); return; }
-        DuetNow = _duet.At((cd != null ? gridBeats : _desk.Beat) - _duetOffset);
+        DuetBeat = (cd != null ? gridBeats : _desk.Beat) - _duetOffset;
+        DuetNow = _duet.At(DuetBeat);
 
         var partner = PartnerNow();
         if (GuestId != 0 && GuestId != Partner && GuestAttention > JoinAttention
@@ -118,6 +121,37 @@ public partial class ConcertPerformers
         if (StageDuet.Place(_floor, _shown.X, _shown.Z, x, z) is { } at)
             _place = new DuetPlace(_duet, _song!, _duetOffset, at.X, at.Z, _floor.Round);
     }
+
+    /// <summary>The choreography of what plays, partner or not (the checks).</summary>
+    internal StageDuet? Choreography => _duet;
+
+    /// <summary>The duet as the cameras film it: the choreography, the two places (stage frame) and the partner.</summary>
+    internal readonly record struct DuetPairing(StageDuet Duet, double Offset, object Place, float LeadX, float LeadZ, float X, float Z, FootPlayer Partner);
+
+    /// <summary>The duet once the lead has arrived beside their partner; null before, and with none.</summary>
+    internal DuetPairing? Pairing => _place != null && ReferenceEquals(Blocking, _place) && PartnerNow() is { } p
+        ? new DuetPairing(_duet!, _duetOffset, _place, _place.X, _place.Z, _partnerX, _partnerZ, p) : null;
+
+    /// <summary>Where the lead is going in the duet, the plan a camera looks ahead on; null with no partner.</summary>
+    internal IStageBlocking? DuetPlaceNow => _place;
+
+    /// <summary>How far a backing artist is kept to the side of the two, m, past their own roam.</summary>
+    private const float OutOfWay = 2.2f;
+
+    /// <summary>
+    /// The x a backing artist whose mark is at (<paramref name="x"/>, <paramref name="z"/>) steps aside while the lead dances a duet: those
+    /// roaming between the two or behind them (<see cref="InDuetsWay"/>), to the nearer side; 0 for the rest.
+    /// </summary>
+    private float AsideFor(float x, float z, float roam)
+    {
+        if (_place == null || !InDuetsWay(x, z, roam, _place.X, _place.Z, _partnerX)) return 0f;
+        float left = MathF.Min(_place.X, _partnerX) - OutOfWay - roam, right = MathF.Max(_place.X, _partnerX) + OutOfWay + roam;
+        return (x - left < right - x ? left : right) - x;
+    }
+
+    /// <summary>Whether someone roaming about (x, z) comes between the two or right behind them as the front sees it.</summary>
+    internal static bool InDuetsWay(float x, float z, float roam, float leadX, float leadZ, float partnerX) =>
+        x + roam > MathF.Min(leadX, partnerX) - 0.5f && x - roam < MathF.Max(leadX, partnerX) + 0.5f && z - roam * 0.55f < leadZ + 1.5f;
 
     /// <summary>The partner while they still dance on the deck.</summary>
     private FootPlayer? PartnerNow() =>

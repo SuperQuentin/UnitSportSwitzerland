@@ -59,6 +59,31 @@ public sealed class StageDuet
         }
     }
 
+    /// <summary>A drop: its beat, when the turn to each other starts and when both are back to the crowd.</summary>
+    public (double At, double From, double To) DropAt(int k) => (_drops[k].At, _drops[k].At - Approach, _drops[k].At + 3 + _drops[k].Pogo + 4);
+
+    /// <summary>The drop whose sequence the beats <paramref name="from"/>..<paramref name="to"/> overlap (of two, the one whose jump is still to come); -1 none.</summary>
+    public int DropOver(double from, double to)
+    {
+        int found = -1;
+        for (int k = 0; k < _drops.Count; k++)
+        {
+            var d = DropAt(k);
+            if (d.To <= from || d.From >= to) continue;
+            found = k;
+            if (d.At + 2 > from) break;
+        }
+        return found;
+    }
+
+    /// <summary>Whether the beats <paramref name="from"/>..<paramref name="to"/> hold a beat of a glance (the end of every second cell).</summary>
+    public static bool GlanceIn(double from, double to)
+    {
+        for (long c = Math.Max(0, (long)(from / Cell)); c * Cell < to; c++)
+            if ((c & 1) == 1 && Math.Min(to, c * Cell + GlanceOff) - Math.Max(from, c * Cell + GlanceOn) >= 1.0) return true;
+        return false;
+    }
+
     private static float Smooth(double x)
     {
         float t = (float)Math.Clamp(x, 0.0, 1.0);

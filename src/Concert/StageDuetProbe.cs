@@ -14,6 +14,12 @@ namespace UnitSport.Concert;
 /// E (<see cref="FootPlayer.TryInteract"/>). Every frame: the two figures draw the same move at the same phase, the lead never jumps and keeps their feet
 /// out of the safe zones; at the glances each head is on the other, at the drop both face each other and jump; then the duet ends and the lead goes back to
 /// the plan. Pictures of each moment from two angles into <c>test_output/duet/</c>.
+/// <para>
+/// The program too (the camera on air, what the screens and a recording show): through a drop's sequence both heads in and
+/// neither hidden, both whole at the jump, both heads in at the glances; the shares of its shots; pictures <c>program_*.png</c>.
+/// <c>--stageduetblind</c> measures the director as it was before it knew the duet. <c>--stageduetcheck none</c>: no CD, the
+/// desk's made-up songs; a concert whose lead keeps to the decks (a DJ, <c>--concert 9</c>) checks the unison only.
+/// </para>
 /// </summary>
 public partial class StageDuetProbe : Node
 {
@@ -65,6 +71,79 @@ public partial class StageDuetProbe : Node
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
 
+    /// <summary>What the program showed through the duet.</summary>
+    private sealed class Program
+    {
+        public int Sequence, SequenceHeads, SequenceClear, Jump, JumpWhole, Glance, GlanceHeads, Paired, CutsAtJump;
+        public readonly Dictionary<ShotKind, int> Kinds = new();
+        public float LeadUp, PlayerUp, Hands = 9f, StandLead = 9f, StandPlayer = 9f, Highest;
+        public int Cam = -1;
+        public ShotKind Kind;
+        public readonly HashSet<string> Taken = new();
+    }
+
+    private static float Ankle(Avatar.SkinnedFigure f) =>
+        MathF.Min((f.GlobalTransform * f.BoneAt(Avatar.HumanMeshBuilder.BoneFootL)).Y, (f.GlobalTransform * f.BoneAt(Avatar.HumanMeshBuilder.BoneFootR)).Y) - f.GlobalPosition.Y;
+
+    private async Task Watch(Program p, string folder, double beat, double held)
+    {
+        var cams = _rig!.Cameras;
+        var artists = cams.Performers!;
+        var me = _me!;
+        if (me.DrawnFigure is not { } mine || artists.Lead is not { } lead) return;
+        var duet = artists.DuetNow;
+        var shot = cams.OnAirShot;
+        bool cut = shot.Cam != p.Cam || shot.Kind != p.Kind;
+        (p.Cam, p.Kind) = (shot.Cam, shot.Kind);
+        float leadAnkle = Ankle(lead), myAnkle = Ankle(mine);
+        if (duet.Move is StageMove.StepTouch or StageMove.HeadNodGroove) (p.StandLead, p.StandPlayer) = (MathF.Min(p.StandLead, leadAnkle), MathF.Min(p.StandPlayer, myAnkle));
+        if (artists.Pairing == null || artists.Choreography is not { } plan) return;
+        p.Paired++;
+        p.Kinds[shot.Kind] = p.Kinds.GetValueOrDefault(shot.Kind) + 1;
+        if (!cams.ReadDuet(mine, out var seen)) return;
+        int k = plan.DropOver(beat, beat + 0.001);
+        if (k >= 0)
+        {
+            double at = plan.DropAt(k).At;
+            p.Sequence++;
+            if (seen.Heads) p.SequenceHeads++;
+            if (seen.Clear) p.SequenceClear++;
+            if (cut && beat > at - 1 && beat < at + 1) p.CutsAtJump++;
+        }
+        if (duet.Move == StageMove.JumpOnDrop)
+        {
+            p.Jump++;
+            if (seen.Whole) p.JumpWhole++;
+            p.LeadUp = MathF.Max(p.LeadUp, leadAnkle - p.StandLead);
+            p.PlayerUp = MathF.Max(p.PlayerUp, myAnkle - p.StandPlayer);
+        }
+        if (duet.Move == StageMove.Pogo)
+            foreach (int a in new[] { Avatar.HumanMeshBuilder.BoneHandL, Avatar.HumanMeshBuilder.BoneHandR })
+                foreach (int b in new[] { Avatar.HumanMeshBuilder.BoneHandL, Avatar.HumanMeshBuilder.BoneHandR })
+                    p.Hands = MathF.Min(p.Hands, (lead.GlobalTransform * lead.BoneAt(a)).DistanceTo(mine.GlobalTransform * mine.BoneAt(b)));
+        bool glance = k < 0 && held > 0.35;
+        if (glance)
+        {
+            p.Glance++;
+            if (seen.Heads) p.GlanceHeads++;
+        }
+
+        string? name = null;
+        float up = MathF.Min(leadAnkle - p.StandLead, myAnkle - p.StandPlayer);
+        if (shot.Kind == ShotKind.Guest && p.Taken.Add("single_player")) name = "single_player";
+        else if (glance && held > 0.5 && shot.Kind == ShotKind.PairClose && p.Taken.Add("glance")) name = "glance";
+        else if (duet.Move == StageMove.CrouchToCrowd && duet.MoveBeats > 2f && p.Taken.Add("windup")) name = "windup";
+        else if (duet.Move == StageMove.JumpOnDrop && up > p.Highest + 0.02f) (p.Highest, name) = (up, "jump");
+        else if (duet.Move == StageMove.Pogo && duet.MoveBeats > 2.5f && p.Taken.Add("pogo")) name = "pogo";
+        else if (k < 0 && !duet.Eyes && shot.Kind == ShotKind.Pair && duet.MoveBeats > 3f && p.Taken.Add("unison")) name = "unison";
+        if (name == null) return;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        cams.ProgramTexture.GetImage().SavePng(Path.Combine(folder, $"program_{name}.png"));
+        Log($"  program {name} at beat {F((float)beat, 1)}: {shot.Kind} on {CameraRig.Names[shot.Cam]}, {duet.Move}, heads {seen.Heads}, whole {seen.Whole}, clear {seen.Clear}, feet up {F(up)} m");
+    }
+
+    private static string Share(int n, int of) => of == 0 ? "no frame" : $"{n}/{of} ({F(100f * n / of, 1)} %)";
+
     private double SongT() => _t0 + Net.ClockSync.ServerNow - _begin;
 
     public override void _Process(double delta)
@@ -84,10 +163,11 @@ public partial class StageDuetProbe : Node
             CdInfo? cd;
             try { cd = CdInfo.FromJson(File.ReadAllText(file)); }
             catch (Exception) { continue; }
-            if (cd?.Analysis?.Drops is not { Length: > 0 } drops || cd.Bpm < 1f) continue;
-            double drop = drops.FirstOrDefault(d => d > Lead && d < cd.Duration - 15);
-            if (drop <= 0) continue;
-            (_cd, _drop, _t0) = (cd, drop, drop - Lead);
+            if (cd?.Analysis == null || cd.Bpm < 1f) continue;
+            double drop = cd.Analysis.Drops?.FirstOrDefault(d => d > Lead && d < cd.Duration - 15) ?? 0;
+            // without a drop (only when asked for by name): from the middle of the song
+            if (drop <= 0 && only.Length == 0) continue;
+            (_cd, _drop, _t0) = (cd, drop, drop > 0 ? drop - Lead : cd.Duration * 0.3);
             Log($"CD {cd.Id} \"{cd.Title}\", {F(cd.Bpm, 0)} bpm, drop at {F((float)drop, 1)} s");
             return true;
         }
@@ -114,8 +194,13 @@ public partial class StageDuetProbe : Node
         }
         if (_me == null || _rig?.Plan is not { } plan) { Check(false, "a player and a concert"); Finish(); return; }
         string cds = CmdArgs.Value("--stageduetcheck");
-        if (!Choose(cds)) { Check(false, "a CD with a drop in " + cds); Finish(); return; }
-        CdLibrary.Instance?.AddForCheck(_cd!);
+        bool desk = cds == "none";
+        if (!desk && !Choose(cds)) { Check(false, "a CD with a drop in " + cds); Finish(); return; }
+        if (_cd != null) CdLibrary.Instance?.AddForCheck(_cd);
+        ConcertCameras.DuetBlind = CmdArgs.Has("--stageduetblind");
+        ConcertCameras.ProgramWanted++;
+        bool dj = plan.Event.Genre is Genre.Electronic;
+        Log($"{plan.Event.Genre} concert, {(desk ? "no CD" : "a CD")}{(ConcertCameras.DuetBlind ? ", the director blind to the duet" : "")}");
         _begin = Net.ClockSync.ServerNow;
         var me = _me;
         var artists = _rig.Cameras.Performers!;
@@ -124,9 +209,12 @@ public partial class StageDuetProbe : Node
 
         float deck = plan.Event.DeckHeight, leadZ = -plan.Event.Depth * 0.35f;
         me.DebugThirdPerson(true);
-        me.GlobalPosition = _rig.ToGlobal(plan.StagePoint(1.8f, deck, leadZ + 2.4f)) + Vector3.Up * 0.05f;
+        // beside the lead as they stand: the desk's own songs have them walking from the start
+        var (atX, atZ) = desk ? (artists.LeadState.X + 1.8f, MathF.Min(artists.LeadState.Z + 2.4f, leadZ + 2.4f)) : (1.8f, leadZ + 2.4f);
+        me.GlobalPosition = _rig.ToGlobal(plan.StagePoint(atX, deck, atZ)) + Vector3.Up * 0.05f;
         me.Velocity = Vector3.Zero;
         await Wait(1.5);
+        Log($"at the start: {_rig.Desk.Section}, CD {_rig.Music.Song?.Id}, desk music {_rig.Desk.Music != null}, lead dancing {artists.LeadDanceNow != null}, {F(me.GlobalPosition.DistanceTo(artists.Lead!.GlobalPosition))} m away");
         Check(me.DuetInteraction()?.Text == $"Dance with {plan.Event.Artist}", $"the prompt offers the duet ({me.DuetInteraction()?.Text})");
         me.TryInteract();
         await Frame();
@@ -137,9 +225,14 @@ public partial class StageDuetProbe : Node
         foreach (var old in DirAccess.GetFilesAt(folder)) if (old.EndsWith(".png")) DirAccess.RemoveAbsolute(Path.Combine(folder, old));
         var views = new[] { View("front"), View("side") };
 
-        double per = 60.0 / _cd!.Bpm, first = _cd.BeatOffset + (_cd.Analysis?.Downbeat ?? 0) * per;
-        double dropBeat = Math.Round((_drop - first) / per);
-        double Beat() => ConcertPerformers.GridBeats(_cd, SongT() - _rig.Music.HeardDelay);
+        double dropBeat = double.PositiveInfinity;
+        if (_cd != null && _drop > 0)
+        {
+            double per = 60.0 / _cd.Bpm, first = _cd.BeatOffset + (_cd.Analysis?.Downbeat ?? 0) * per;
+            dropBeat = Math.Round((_drop - first) / per);
+        }
+        double Beat() => _cd != null ? ConcertPerformers.GridBeats(_cd, SongT() - _rig.Music.HeardDelay) : artists.DuetBeat;
+        var seen = new Program();
 
         var figure = artists.Lead!;
         var zones = plan.SafeZones;
@@ -150,7 +243,8 @@ public partial class StageDuetProbe : Node
         float worstGlance = 0f, worstFace = 0f;
         var taken = new HashSet<string>();
         double start = Net.ClockSync.ServerNow, held = 0;
-        while (Beat() < dropBeat + 16)
+        // past the drop's sequence and a few cuts more, or the same length with none
+        while (Net.ClockSync.ServerNow - start < 100 && (double.IsInfinity(dropBeat) ? Net.ClockSync.ServerNow - start < 60 : Beat() < dropBeat + 48))
         {
             await Frame();
             double beat = Beat();
@@ -174,6 +268,11 @@ public partial class StageDuetProbe : Node
                 worstPhase = MathF.Max(worstPhase, off);
                 if (mine.Move == theirs.Move && mine.Bar == theirs.Bar && off < 0.001f) same++;
             }
+            // the desk's made-up song: its next drop, as it comes
+            if (double.IsInfinity(dropBeat) && desk && artists.Choreography is { } made && made.DropOver(beat, beat + 40) is >= 0 and var next
+                && made.DropAt(next).At > beat + 12) dropBeat = made.DropAt(next).At;
+            held = duet.Eyes && duet.Face < 0.5f ? held + GetProcessDeltaTime() : 0;
+            await Watch(seen, folder, beat, held);
             if (!beside) continue;
             joined++;
             if (arrivedAt < 0)
@@ -192,7 +291,6 @@ public partial class StageDuetProbe : Node
                 Off(-mineFig.GlobalBasis.Z, figure.GlobalPosition - mineFig.GlobalPosition));
             bool drop = beat >= dropBeat && beat < dropBeat + 2;
             // a glance, once its eyes have had a third of a second to get there
-            held = duet.Eyes && duet.Face < 0.5f ? held + GetProcessDeltaTime() : 0;
             if (held > 0.35)
             {
                 glance++;
@@ -234,12 +332,37 @@ public partial class StageDuetProbe : Node
             }
         }
 
-        Check(arrivedAt >= 0 && dz < 0.35f, $"the lead comes beside the player, at their depth ({F(dz)} m)");
-        Check(joined > 300 && frames > 0 && same == frames, $"both figures draw the same move at the same phase ({same}/{frames} frames, worst phase {F(worstPhase, 4)})");
-        Check(glance > 20 && glanceOk >= glance * 0.95f, $"at a glance each head is on the other within 15 deg ({glanceOk}/{glance} frames, worst {F(worstGlance, 0)})");
-        Check(jumpFrames > 5 && faceOk == jumpFrames, $"at the drop both face each other within 20 deg ({faceOk}/{jumpFrames} frames, worst {F(worstFace, 0)})");
-        Check(jumpFrames > 5 && jumpMoves == jumpFrames, $"and both jump ({jumpMoves}/{jumpFrames} frames)");
-        Check(inZone == 0, $"no foot of the lead in a safe zone ({inZone} frames)");
+        if (dj)
+            Check(frames > 300 && same == frames && artists.Pairing == null && seen.Paired == 0, $"the DJ keeps to the decks and the player dances their move at their phase ({same}/{frames} frames, worst phase {F(worstPhase, 4)})");
+        else
+        {
+            Check(arrivedAt >= 0 && dz < 0.35f, $"the lead comes beside the player, at their depth ({F(dz)} m)");
+            Check(joined > 300 && frames > 0 && same == frames, $"both figures draw the same move at the same phase ({same}/{frames} frames, worst phase {F(worstPhase, 4)})");
+            Check(glance > 20 && glanceOk >= glance * 0.95f, $"at a glance each head is on the other within 15 deg ({glanceOk}/{glance} frames, worst {F(worstGlance, 0)})");
+            if (jumpFrames > 0 || _drop > 0)
+            {
+                Check(jumpFrames > 5 && faceOk == jumpFrames, $"at the drop both face each other within 20 deg ({faceOk}/{jumpFrames} frames, worst {F(worstFace, 0)})");
+                Check(jumpFrames > 5 && jumpMoves == jumpFrames, $"and both jump ({jumpMoves}/{jumpFrames} frames)");
+            }
+            Check(inZone == 0, $"no foot of the lead in a safe zone ({inZone} frames)");
+
+            int two = seen.Kinds.GetValueOrDefault(ShotKind.Pair) + seen.Kinds.GetValueOrDefault(ShotKind.PairClose) + seen.Kinds.GetValueOrDefault(ShotKind.TwoShot);
+            Log($"program: {seen.Paired} frames in the duet: {string.Join(", ", seen.Kinds.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {F(100f * x.Value / seen.Paired, 1)} %"))}; two-shots {Share(two, seen.Paired)}");
+            Log($"program: jump {F(seen.LeadUp)} m (lead) and {F(seen.PlayerUp)} m (player) off the deck; the hands come within {F(seen.Hands)} m in the pogo");
+            void Program(bool good, string what)
+            {
+                if (ConcertCameras.DuetBlind) Log("before: " + what);
+                else Check(good, what);
+            }
+            if (seen.Sequence > 0 || _drop > 0)
+            {
+                Program(seen.Sequence > 100 && seen.SequenceHeads >= seen.Sequence * 0.95f, $"the program holds both heads through the drop's sequence ({Share(seen.SequenceHeads, seen.Sequence)})");
+                Program(seen.SequenceClear >= seen.Sequence * 0.95f, $"neither hidden there ({Share(seen.SequenceClear, seen.Sequence)})");
+                Program(seen.Jump > 5 && seen.JumpWhole == seen.Jump, $"both whole at the jump ({Share(seen.JumpWhole, seen.Jump)})");
+                Program(seen.CutsAtJump == 0, $"no cut within a beat of the jump ({seen.CutsAtJump})");
+            }
+            Program(seen.Glance > 20 && seen.GlanceHeads >= seen.Glance * 0.95f, $"both heads in the picture at the glances ({Share(seen.GlanceHeads, seen.Glance)})");
+        }
 
         // the end: E was how it began, the player walking off ends it as any emote
         me.DanceId = 0;
@@ -251,9 +374,9 @@ public partial class StageDuetProbe : Node
             worstStep = MathF.Max(worstStep, (figure.Position - last).Length());
             last = figure.Position;
             if (artists.PlanNow is { } p) back = new Vector2(artists.LeadState.X - p.X, artists.LeadState.Z - p.Z).Length();
-            if (artists.Partner == 0 && back < 0.05f) break;
+            if (dj || artists.Partner == 0 && back < 0.05f) break;
         }
-        Check(artists.Partner == 0 && back < 0.05f, $"the duet over, the lead is back on the show's plan ({F(back)} m off it)");
+        if (!dj) Check(artists.Partner == 0 && back < 0.05f, $"the duet over, the lead is back on the show's plan ({F(back)} m off it)");
         await Wait(1.0);
         Check(MathF.Abs(me.DrawnFigure!.Gaze) < 0.01f && me.DrawnFigure.Basis.IsEqualApprox(Basis.Identity), "and the player's figure is turned back as before");
         Check(worstStep <= 0.3f, $"the lead never jumps ({F(worstStep)} m in a frame at most)");
