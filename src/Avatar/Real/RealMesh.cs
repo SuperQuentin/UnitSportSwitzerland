@@ -27,7 +27,7 @@ public enum RealKind
 /// <summary>A realistic figure standing at rest (author space, +Z forward), every vertex on up to four bones; three levels of triangles.</summary>
 public sealed class RealMesh
 {
-    public readonly List<Vector3> P = new(), N = new();
+    public readonly List<Vector3> P = new(), Nor = new();
     /// <summary>Linear, the cloth's finish in its alpha.</summary>
     public readonly List<Color> Col = new();
     public readonly List<Vector2> UV = new(), UV2 = new();
@@ -40,7 +40,7 @@ public sealed class RealMesh
 
     public int Add(Vector3 p, Vector3 n, Color c, RealKind kind, Vector3 mark, in Bones4 b, Vector2 uv = default, Vector2 uv2 = default)
     {
-        P.Add(p); N.Add(n); Col.Add(c); UV.Add(uv); UV2.Add(uv2); Bones.Add(b);
+        P.Add(p); Nor.Add(n); Col.Add(c); UV.Add(uv); UV2.Add(uv2); Bones.Add(b);
         Mark.Add(new Vector4(mark.X, mark.Y, mark.Z, -(int)kind));
         return P.Count - 1;
     }

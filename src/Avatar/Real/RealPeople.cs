@@ -45,14 +45,14 @@ public static class RealPeople
             if (_tried) return;
             try
             {
-                ulong from = Time.GetTicksMsec();
+                double from = Core.RealClock.Now;
                 if (CmdArgs.Has("--classicpeople")) GD.Print("[people] --classicpeople: the realistic styles keep the classic figures (a before picture, a measure)");
                 else if (!Godot.FileAccess.FileExists(File)) GD.Print("[people] no pack: the realistic styles keep the classic figures");
                 else
                 {
                     _pack = new RealPack(Godot.FileAccess.GetFileAsBytes(File));
                     _body = new RealBody(_pack);
-                    GD.Print($"[people] pack read in {Time.GetTicksMsec() - from} ms");
+                    GD.Print($"[people] pack read in {(Core.RealClock.Now - from) * 1000.0:F0} ms");
                 }
             }
             catch (Exception e)
@@ -78,7 +78,7 @@ public static class RealPeople
         if (DisplayServer.GetName() == "headless" || !Ready) return;
         if (!_drawn || _halved != half)
         {
-            ulong from = Time.GetTicksMsec();
+            double from = Core.RealClock.Now;
             (_drawn, _halved) = (true, half);
             var faces = Pictures(["tex.face0", "tex.face1", "tex.face2", "tex.face3"], Image.Format.Rgb8, half);
             _mean = faces.Select(Cheeks).ToArray();
@@ -86,7 +86,7 @@ public static class RealPeople
             _hair = Array(Pictures(_body!.HairNames.Select(n => "tex.hair." + n).ToArray(), Image.Format.La8, half));
             _brows = Array(Pictures(["tex.brow_f", "tex.brow_m", "tex.lash"], Image.Format.La8, false));
             _moves ??= MovesOf(_body);
-            GD.Print($"[people] pictures in {Time.GetTicksMsec() - from} ms, hair at {_hair?.GetWidth()} px");
+            GD.Print($"[people] pictures in {(Core.RealClock.Now - from) * 1000.0:F0} ms, hair at {_hair?.GetWidth()} px");
         }
         m.SetShaderParameter(Faces, _faces!);
         m.SetShaderParameter(FaceMean, _mean);

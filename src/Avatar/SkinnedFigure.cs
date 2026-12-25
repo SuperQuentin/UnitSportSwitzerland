@@ -355,7 +355,8 @@ public partial class SkinnedFigure : MeshInstance3D
                 arrays[(int)Mesh.ArrayType.Bones] = default;
                 arrays[(int)Mesh.ArrayType.Weights] = default;
             }
-            baked.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null,
+            baked.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null,
+                s == 0 && Skin.Thin is { } thin ? new Godot.Collections.Dictionary { [Real.RealThin.Edge] = thin } : null,
                 format & ~(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights));
             baked.SurfaceSetName(s, mesh.SurfaceGetName(s));
         }

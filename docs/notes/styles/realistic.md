@@ -13,10 +13,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
   the grain, the baked cover colour keeps the land readable and every style's palette the same.
   The texture is divided by its own last mip, so it averages to 1.
-- **Terrain:** the cover family is read back from the baked colour (grey: rock, scree, paved;
-  dark green: forest floor; very bright: snow; else grass); a second scale 7.3x coarser breaks
-  the tiling as the ground recedes; top-projected normal maps up close (`style_ground_normal`);
-  cliffs triplanar rock. Roughness 0.92.
+- **Terrain:** its own note, `styles/realistic-ground`; the grass on it, `styles/realistic-grass`.
 - **Towns** (#2733): the packed sets of `assets/realistic/materials` (`<set>_ah` colour + height, `<set>_nr` normal +
   roughness), laid in metres by `real_lay` (`common/real_surface`): the baked colour gives the hue, the set its grain, relief
   and roughness. What a set shows at an eighth of its size is divided out, or its stains come back every few metres. A
@@ -27,6 +24,12 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     siding, tile or slate), the piece of the picture comes from the building's own colour, never the 24 m cell (it changes along a
     facade). `real_bare` tells wall from what is painted over it by comparing with `rs.wall`: a new wall function must set it, or its
     trim gets brick relief. Course heights are whole numbers of the picture's: change a size only with its crop.
+  - **No two houses alike:** the baked wall colour is shared by many, so `rs_house` (vertex, from storey height and count) goes into
+    the seed. Tile red is not kept: `real_clay` gives brown-grey to dull orange by the place on the map. Baked leaf colours pick the
+    front doors, `real_door` paints one of eight by the leaf's corner: change those colours in the mesh and here together. An opened
+    door's swinging leaf is interior code and keeps the old one. The driveway is in the house mesh: `real_drive` knows its four colours.
+  - **Unpaved paths:** `body/path_real`, the ground's surface, called for warm upward faces. Its ragged edge is painted, never cut: the
+    drawn ground lies 0.35 m under a road (`terrain/earth-world`), a hole there is a trench.
   - **Panes:** roughness 0.04 mirroring the sky map and SSR; `ROOM_REAL_GLASS` takes the painted sky out of `room_behind`. Shop fronts
     have a role of their own, `ShopGlass`.
   - **Streets** (`body/road_real`): the kind is the ribbon's style id and baked colour. Width in metres comes from derivatives

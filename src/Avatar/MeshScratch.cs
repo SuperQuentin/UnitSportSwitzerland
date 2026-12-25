@@ -885,7 +885,7 @@ public sealed class MeshScratch
     {
         _vertices.Clear(); _colors.Clear(); _indices.Clear(); _normals.Clear(); _uvs.Clear(); _uv2s.Clear(); _rest.Clear();
         _bones.Clear(); _weights.Clear(); _flutter.Clear(); _fur.Clear();
-        _tangents.Clear(); _levels.Clear(); _ownFrom = _ownCount = 0;
+        _tangents.Clear(); _levels.Clear(); _ownFrom = _ownCount = 0; Thin = null;
         _glassVertices.Clear(); _glassColors.Clear(); _glassIndices.Clear();
     }
 
@@ -1150,7 +1150,7 @@ public sealed class MeshScratch
         for (int i = 0; i < m.P.Count; i++)
         {
             _vertices.Add(m.P[i]);
-            _normals.Add(m.N[i]);
+            _normals.Add(m.Nor[i]);
             _colors.Add(m.Col[i]);
             _uvs.Add(m.UV[i]);
             _uv2s.Add(m.UV2[i]);
@@ -1159,7 +1159,7 @@ public sealed class MeshScratch
             var k = m.Mark[i];
             // the surface turns every mark round with the figure: only an eye's is a direction, the others are turned back here
             _flutter.Add(k.W == -(int)Real.RealKind.Eye ? k : new Vector4(-k.X, k.Y, -k.Z, k.W));
-            var up = Real.RealMesh.Tangent(m.N[i]);
+            var up = Real.RealMesh.Tangent(m.Nor[i]);
             _tangents.Add(up.X); _tangents.Add(up.Y); _tangents.Add(up.Z); _tangents.Add(1f);
             var b = m.Bones[i];
             _bones.Add(b.A); _bones.Add(b.B); _bones.Add(b.C); _bones.Add(b.D);
@@ -1177,8 +1177,9 @@ public sealed class MeshScratch
     /// <summary>The lighter levels' index lists by the edge length each may be drawn from, with what lies over the figure; null without a realistic figure.</summary>
     private Godot.Collections.Dictionary? Levels()
     {
-        if (_levels.Count == 0) return null;
+        if (_ownCount == 0 || _bones.Count == 0) return null;
         var o = new Godot.Collections.Dictionary();
+        var last = _indices;
         foreach (var (edge, tri) in _levels)
         {
             var all = new List<int>(tri.Count + _indices.Count - _ownCount);
@@ -1186,9 +1187,14 @@ public sealed class MeshScratch
             all.AddRange(tri);
             all.AddRange(_indices.GetRange(_ownFrom + _ownCount, _indices.Count - _ownFrom - _ownCount));
             o[edge] = all.ToArray();
+            last = all;
         }
+        o[Real.RealThin.Edge] = Thin = Real.RealThin.Of(last, _vertices, _colors, _flutter, _bones, _weights);
         return o;
     }
+
+    /// <summary>After a build, a skinned realistic figure's triangles for far off, all it wears included (<see cref="Real.RealThin"/>); null for any other mesh.</summary>
+    internal int[]? Thin { get; private set; }
 
     /// <summary>
     /// Adds <paramref name="figure"/> (a skinned one at rest) as <paramref name="bones"/> pose it (author space, from its rest): a figure

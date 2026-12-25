@@ -67,6 +67,9 @@ varying vec3 local_vertex;
 void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef REAL_BESIDE
+    real_beside = vec2(COLOR.a, world_pos.y);   // the ground beside an unpaved path (body/path_real)
+#endif
     local_vertex = VERTEX;
     surf = UV;
     style = UV2.x;
@@ -240,6 +243,7 @@ void fragment() {
     AO = rs.rough > 0.0 ? rs.ao : 1.0;
     AO_LIGHT_AFFECT = 0.35;
     METALLIC = rs_metal;
+    SPECULAR = s == 4 ? 0.2 : 0.5;   // loose stone shades itself: no sky mirrored at a low angle, it went violet far off
     ROUGHNESS = min(rough, rs.rough > 0.0 ? rs.rough : 0.6);
 #else
     NORMAL = style_view_normal(VIEW_MATRIX, n);

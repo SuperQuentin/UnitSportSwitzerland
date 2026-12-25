@@ -1681,7 +1681,7 @@ public static partial class HumanMeshBuilder
                 case HairStyle.Mohawk:
                 {
                     // the sides shaved: a scalp just darker than the skin, then a crest front to back
-                    Cap(s, skin.Lerp(colour, 0.35f), 0.007f, 0.150f);
+                    if (_form == null) Cap(s, skin.Lerp(colour, 0.35f), 0.007f, 0.150f);   // (a realistic scalp is its own)
                     if (hat) break;
                     ReadOnlySpan<Vector2> crest = [new(0.215f, 90f), new(0.245f, 90f), new(0.262f, 90f), new(0.262f, 270f), new(0.245f, 270f), new(0.215f, 270f), new(0.180f, 270f)];
                     foreach (var c in crest) Spike(s, colour, c.X, c.Y, 0.11f, 0.88f, 0.026f);

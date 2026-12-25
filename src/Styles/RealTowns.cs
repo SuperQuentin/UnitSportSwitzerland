@@ -31,10 +31,10 @@ public static class RealTowns
         {
             _tried = true;
             _halved = half;
-            ulong from = Time.GetTicksMsec();
+            double from = Core.RealClock.Now;
             _ah = Pack("_ah.webp", half);
             _nr = Pack("_nr.jpg", half);
-            if (_ah != null && _nr != null) GD.Print($"[towns] {Layers.Length} materials at {_ah.GetWidth()} px in {Time.GetTicksMsec() - from} ms");
+            if (_ah != null && _nr != null) GD.Print($"[towns] {Layers.Length} materials at {_ah.GetWidth()} px in {(Core.RealClock.Now - from) * 1000:F0} ms");
         }
         if (_ah == null || _nr == null) return;
         m.SetShaderParameter(ColourHeight, _ah);

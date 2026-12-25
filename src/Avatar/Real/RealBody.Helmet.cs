@@ -163,7 +163,7 @@ public sealed partial class RealBody
             var n = (m.P[b] - m.P[a]).Cross(m.P[c] - m.P[a]);
             if (n.LengthSquared() < 1e-14f) return;
             // clockwise seen from outside, as every face here
-            bool turn = n.Dot(m.N[a] + m.N[b] + m.N[c]) > 0f;
+            bool turn = n.Dot(m.Nor[a] + m.Nor[b] + m.Nor[c]) > 0f;
             var tri = m.Tri[lod];
             tri.Add(a); tri.Add(turn ? c : b); tri.Add(turn ? b : c);
             if (!both) return;

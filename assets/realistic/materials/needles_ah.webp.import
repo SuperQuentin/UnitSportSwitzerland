@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://db76dou6oyox0"
-path.bptc="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.bptc.ctex"
-path.astc="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.astc.ctex"
+path.s3tc="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.s3tc.ctex"
+path.etc2="res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/needles_ah.webp"
-dest_files=["res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.bptc.ctex", "res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.astc.ctex"]
+dest_files=["res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.s3tc.ctex", "res://.godot/imported/needles_ah.webp-f1fe5e2b182b2a358ba6c0fca36eddae.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

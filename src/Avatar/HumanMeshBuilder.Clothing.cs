@@ -437,8 +437,8 @@ public static partial class HumanMeshBuilder
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
                 if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
-                s.Box(t.Front(2.22f, 0.004f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, 0.014f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
-                foreach (float x in stackalloc[] { -0.03f, 0.03f })
+                s.Box(t.Front(2.22f, drawn ? 0.004f : 0.001f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, drawn ? 0.014f : 0.006f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
+                if (drawn) foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
                 break;
             }
@@ -734,7 +734,8 @@ public static partial class HumanMeshBuilder
                     break;
             }
         }
-        if (feet == null) return;
+        // (a realistic shoe has its own collar, cuff and strap; only the platform boot's buckles are laid on it)
+        if (feet == null || p.Form != null && feet.Shape != GarmentShape.PlatformBoots) return;
         var b = Cols.Of(feet);
         switch (feet.Shape)
         {

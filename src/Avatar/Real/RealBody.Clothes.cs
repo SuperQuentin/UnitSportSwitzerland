@@ -206,7 +206,7 @@ public sealed partial class RealBody
                 float leg = _w[i * 7 + WLeg] + _w[i * 7 + WFoot];
                 float from = (k.LegT[i] - s.LegwearFrom) * 0.425f;
                 c.F[i] = leg > 0.5f || s.LegwearFrom < 0.1f && k.P[i].Y < 1.0f && _w[i * 7 + WTrunk] > 0.3f ? Mathf.Max(from, s.LegwearFrom < 0.1f ? 0.02f : -1f) : -1f;
-                c.Q[i] = k.P[i] + k.N[i] * (s.LegwearOver ? 0.0025f : 0.0018f);
+                c.Q[i] = k.P[i] + k.Nor[i] * (s.LegwearOver ? 0.0025f : 0.0018f);
             }
             Emit(k, c, hides: !s.LegwearOver);
         }
@@ -219,7 +219,7 @@ public sealed partial class RealBody
                 float f = (k.ArmT[i] - s.GloveFrom) * 0.245f;
                 if (s.Fingerless && _finger[i].X >= 0f) f = Mathf.Min(f, (0.9f - _finger[i].Y) * 0.03f);
                 c.F[i] = on ? f : -1f;
-                c.Q[i] = k.P[i] + k.N[i] * 0.0018f;
+                c.Q[i] = k.P[i] + k.Nor[i] * 0.0018f;
             }
             Emit(k, c);
         }
@@ -315,7 +315,7 @@ public sealed partial class RealBody
     /// show, it may cut across a swell), and out to where it hangs from what is above it.</summary>
     private Vector3 Hung(Work k, int i, float off, float inside)
     {
-        var p = k.P[i] + k.N[i] * off;
+        var p = k.P[i] + k.Nor[i] * off;
         float arm = Mathf.Clamp(_w[i * 7 + WArm] + _w[i * 7 + WHand], 0f, 1f), leg = Mathf.Clamp(_w[i * 7 + WLeg] + _w[i * 7 + WFoot], 0f, 1f);
         float side = _side[i];
         var o = p;
@@ -403,7 +403,7 @@ public sealed partial class RealBody
             {
                 if (done[i] || sum[i].LengthSquared() < 1e-16f) continue;
                 done[i] = true;
-                m.N[from + i] = sum[i].Normalized();
+                m.Nor[from + i] = sum[i].Normalized();
             }
         }
         if (hides)
@@ -416,7 +416,7 @@ public sealed partial class RealBody
         {
             int w = _weld[v];
             if (map[w] > 0) return map[w] - 1;
-            int at = Labelled(m, m.Add(c.Q[w], k.N[w], c.Colour, c.Kind, Mark(c.F[w], w), _bones[w]), w);
+            int at = Labelled(m, m.Add(c.Q[w], k.Nor[w], c.Colour, c.Kind, Mark(c.F[w], w), _bones[w]), w);
             map[w] = at + 1;
             return at;
         }
@@ -429,7 +429,7 @@ public sealed partial class RealBody
             float t = Mathf.Clamp(c.F[u] / (c.F[u] - c.F[v]), 0f, 1f);
             // a cut against a vertex the garment does not know (-1) stays by the edge it has
             if (c.F[v] <= -0.99f) t = Mathf.Min(t, 0.5f);
-            at = m.Add(c.Q[u].Lerp(c.Q[v], t), k.N[u].Lerp(k.N[v], t).Normalized(), c.Colour, c.Kind, Mark(0f, u), Bones4.Mix(_bones[u], _bones[v], t));
+            at = m.Add(c.Q[u].Lerp(c.Q[v], t), k.Nor[u].Lerp(k.Nor[v], t).Normalized(), c.Colour, c.Kind, Mark(0f, u), Bones4.Mix(_bones[u], _bones[v], t));
             turn[at] = (k.P[u].Lerp(k.P[v], t), (c.Q[u] - c.Q[v]).Normalized(), 0f);
             return cuts[(u, v)] = at;
         }

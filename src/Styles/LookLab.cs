@@ -54,14 +54,17 @@ public static class LookLab
 
     /// <summary>
     /// Reads every shader the live materials use again from <paramref name="root"/> (a checkout's folder; null: this
-    /// one's), its includes written into it, so an edit in another worktree can be seen too. The count, or what failed.
+    /// one's), its includes written into it, so an edit in another worktree can be seen too. With <paramref name="only"/>
+    /// (names, comma between) just the shaders whose file name holds one: a lane's own, beside the others as built. The
+    /// count, or what failed.
     /// </summary>
-    internal static string Reload(IEnumerable<string> paths, string? root)
+    internal static string Reload(IEnumerable<string> paths, string? root, string? only)
     {
         root ??= ProjectSettings.GlobalizePath("res://");
         int n = 0;
         foreach (string path in new HashSet<string>(paths))
         {
+            if (only != null && !System.Array.Exists(only.Split(','), o => Path.GetFileName(path).Contains(o, System.StringComparison.OrdinalIgnoreCase))) continue;
             string file = Path.Combine(root, path["res://".Length..]);
             if (!File.Exists(file)) return $"No {file}.";
             try { Reloaded[path] = new Shader { ResourceName = path, Code = Inline(file, root, 0) }; }
@@ -105,6 +108,8 @@ public static class LookLab
         int dot = p[1].IndexOf('.');
         if (p.Length != 3 || dot <= 0) return Usage;
         string group = p[1][..dot].ToLowerInvariant(), name = p[1][(dot + 1)..];
+        // the engine knows its own properties in snake case only; the C# name is what one reads in the code
+        if (group is "env" or "sun") name = name.ToSnakeCase();
         if (group is not ("env" or "sky" or "sun" or "global" or "day") && !System.Enum.TryParse<MaterialRole>(group, true, out _)) return Usage;
         if (group == "day") return Day(name, p[2].Trim());
         Set[(group, name)] = p[2].Trim();

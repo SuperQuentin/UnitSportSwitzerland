@@ -51,6 +51,8 @@ public sealed class FigureSkin
     internal HumanMeshBuilder.SkinBody Body { get; init; } = null!;
     /// <summary>How many bones it is posed by: the body's, and a skirt's when it has one.</summary>
     public int BoneCount => BindInverse.Length;
+    /// <summary>A realistic figure's triangles for far off (<see cref="Real.RealThin"/>), for the copies baked from it; null for any other.</summary>
+    internal int[]? Thin { get; init; }
     /// <summary>Whether its hem flutters in the wind (a skirt, robe or dress): the shader's <c>skirt_flutter</c>.</summary>
     public bool Flutters { get; init; }
 }
@@ -200,9 +202,10 @@ public static partial class HumanMeshBuilder
     private static FigureSkin BuildSkin(in FigureLook look)
     {
         var (scratch, body, inverse) = Compose(look);
+        var mesh = scratch.Build();
         return new FigureSkin
         {
-            Look = look, Mesh = scratch.Build(), BindInverse = inverse, Body = body,
+            Look = look, Mesh = mesh, Thin = scratch.Thin, BindInverse = inverse, Body = body,
             Flutters = Flutters(look.Palette.Outfit),
         };
     }

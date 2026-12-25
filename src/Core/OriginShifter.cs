@@ -618,7 +618,13 @@ public partial class OriginShifter : Node
 
     private void PushPatternOffset()
     {
-        double e = _origin.E % PatternPeriodM, n = _origin.N % PatternPeriodM;
-        RenderingServer.GlobalShaderParameterSet("world_origin_offset", new Vector2((float)e, (float)-n));
+        RenderingServer.GlobalShaderParameterSet("world_origin_offset", PatternOffset(_origin));
+    }
+
+    /// <summary>What a flat world adds to a world point (x, z) for its pattern point: the shaders' <c>world_origin_offset</c>.</summary>
+    internal static Vector2 PatternOffset(WorldOrigin origin)
+    {
+        double e = origin.E % PatternPeriodM, n = origin.N % PatternPeriodM;
+        return new Vector2((float)e, (float)-n);
     }
 }

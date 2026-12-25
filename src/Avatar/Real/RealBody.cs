@@ -436,7 +436,7 @@ public sealed partial class RealBody
     {
         public RealSpec S;
         public RealMesh M = null!;
-        public Vector3[] P = null!, N = null!;
+        public Vector3[] P = null!, Nor = null!;
         /// <summary>The largest of the garments' inside distances at each vertex: where it is well over 0 the skin is hidden.</summary>
         public float[] Hidden = null!;
         public float[] ArmT = null!, LegT = null!;
@@ -446,7 +446,7 @@ public sealed partial class RealBody
     /// <summary>A build's naked body with its hands as a look holds them, and the rings round it: the same for every look of that build.</summary>
     private sealed class Naked
     {
-        public Vector3[] P = null!, N = null!;
+        public Vector3[] P = null!, Nor = null!;
         public float[] ArmT = null!, LegT = null!;
         public float[,] Trunk = null!, Arm = null!, Leg = null!;
         public float Neck;
@@ -459,7 +459,7 @@ public sealed partial class RealBody
         lock (_naked)
         {
             if (_naked.TryGetValue((build, left, right, point), out var o)) return o;
-            o = new Naked { P = (Vector3[])_pos[build].Clone(), N = (Vector3[])_nrm[build].Clone(), ArmT = new float[_n], LegT = new float[_n] };
+            o = new Naked { P = (Vector3[])_pos[build].Clone(), Nor = (Vector3[])_nrm[build].Clone(), ArmT = new float[_n], LegT = new float[_n] };
             var head = _pos[build < 2 ? 0 : 2];
             for (int i = 0; i < _n; i++)
             {
@@ -473,7 +473,7 @@ public sealed partial class RealBody
             o.Trunk = Slices(o.P, Region.Trunk);
             o.Arm = Slices(o.P, Region.Arm);
             o.Leg = Slices(o.P, Region.Leg);
-            Hands(o.P, o.N, build, left, right, point);
+            Hands(o.P, o.Nor, build, left, right, point);
             var r = new float[24];
             Slice(o.P, Only(_tri[1], t => _w[t * 7 + WNeck] + _w[t * 7 + WFace] > 0.3f && o.P[t].Y < 1.585f), null, new Vector3(0f, 1.535f, 0f), Vector3.Up, Vector3.Right, Vector3.Back, r);
             o.Neck = r.Max() * 0.9f;
@@ -501,7 +501,7 @@ public sealed partial class RealBody
         var naked = NakedOf(build, s.GripL, s.GripR, s.Point);
         var k = new Work
         {
-            S = s, M = m, Hidden = new float[_n], ArmT = naked.ArmT, LegT = naked.LegT, P = (Vector3[])naked.P.Clone(), N = naked.N,
+            S = s, M = m, Hidden = new float[_n], ArmT = naked.ArmT, LegT = naked.LegT, P = (Vector3[])naked.P.Clone(), Nor = naked.Nor,
             Trunk = GridOf(Region.Trunk, naked.Trunk), Arm = GridOf(Region.Arm, naked.Arm), Leg = GridOf(Region.Leg, naked.Leg),
         };
         var who = Who(s);
@@ -599,15 +599,15 @@ public sealed partial class RealBody
             if (map[v] >= 0) return map[v];
             float f = _w[v * 7 + WFace] + _w[v * 7 + WNeck];
             var uv = _uv[v];
-            if (_inner[v]) return map[v] = m.Add(k.P[v], k.N[v], Gum, RealKind.Mouth, default, _bones[v]);
+            if (_inner[v]) return map[v] = m.Add(k.P[v], k.Nor[v], Gum, RealKind.Mouth, default, _bones[v]);
             if (f > 0.02f && uv.X > -0.02f && uv.X < 1.02f && uv.Y > -0.02f && uv.Y < 1.02f)
             {
                 var col = skin;
                 if (scalp != null) col = skin.Lerp(new Color(hair.R * 0.5f, hair.G * 0.5f, hair.B * 0.5f), scalp[v] * 0.85f);
-                return map[v] = m.Add(k.P[v], k.N[v], col, RealKind.Face, MoveMark(_morphCol[v], k.N[v]), _bones[v],
+                return map[v] = m.Add(k.P[v], k.Nor[v], col, RealKind.Face, MoveMark(_morphCol[v], k.Nor[v]), _bones[v],
                     new Vector2(uv.X + layer * 2f, uv.Y), new Vector2(s.GenomeLow, s.GenomeHigh));
             }
-            return map[v] = Labelled(m, m.Add(k.P[v], k.N[v], skin, RealKind.Skin, default, _bones[v]), v);
+            return map[v] = Labelled(m, m.Add(k.P[v], k.Nor[v], skin, RealKind.Skin, default, _bones[v]), v);
         }
     }
 

@@ -5,7 +5,7 @@
 
 A launch of the real world costs minutes and a turn in the machine's queue; a line in an open game costs a second. Debug builds only.
 
-- **`/style reload [checkout]`** (`Styles/LookLab`): every world material's shader is read again from disk, its includes written
+- **`/style reload [checkout] [names]`** (`Styles/LookLab`; `terrain,grass`: only the shaders whose file name holds one): every world material's shader is read again from disk, its includes written
   into it, from this checkout or another worktree's. One lab can show several branches' shaders in turn. A shader that does
   not compile draws nothing: its error is in `lab.log`.
 - **`/look <group>.<name> <value>`** sets a number over what `StyleKit` gives, each frame: `env.` (`Environment` properties),
@@ -19,4 +19,4 @@ A launch of the real world costs minutes and a turn in the machine's queue; a li
   --sheet out.jpg` shoots every view beside its photo; `--from <checkout>` first resets the look and loads that worktree's shaders. The table's photos are not in the repo: its links are.
 - **`tools/realistic/import.sh`**: new textures or models imported in the small-job slot, minutes instead of hours.
 - **New material sets:** a row in `tools/realistic/materials.txt`, `fetch_materials.py <raw dir> assets/realistic/materials --only <name>`,
-  `import.sh`, then `import_settings.py` (BC7, mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.
+  `import.sh`, then `import_settings.py` (standard VRAM compression, never `high_quality`: it takes minutes and gigabytes; mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.

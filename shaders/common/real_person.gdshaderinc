@@ -322,7 +322,8 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         s.spec = 0.16;
         s.light = base * 0.10;
     } else if (kind == RP_SHOE) {
-        s.albedo = base * clamp(mark.x, 0.25, 1.7);
+        // (white leather gives back three quarters of the light, or its shape is lost in the sun)
+        s.albedo = base * 0.78 * clamp(mark.x, 0.25, 1.25);
         s.rough = mark.y > 0.5 ? 0.88 : 0.68;
         s.spec = 0.25;
     } else if (kind == RP_SHELL) {
