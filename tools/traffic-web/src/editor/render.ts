@@ -4,7 +4,8 @@
 // signals and crossings as markers, errors, the selection's handles, the road being drawn and the snap mark.
 
 import type { Region } from "../region.ts";
-import { drawLayers, drawLit, type Layer, type Lit } from "../plan.ts";
+import { StaticPicture } from "../picture.ts";
+import { drawLit, type Box, type Layer, type Lit } from "../plan.ts";
 import type { Design, DesignError, Pt, Road } from "./design.ts";
 import { errorTarget } from "./design.ts";
 import { dist, length, offset, pointAlong, slice } from "./geom.ts";
@@ -67,6 +68,9 @@ export class Renderer {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   view: View;
+  /** #2757: the build and an edit's preview, as bitmaps. */
+  readonly built = new StaticPicture();
+  private readonly preview = new StaticPicture();
   constructor(canvas: HTMLCanvasElement, view: View) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
@@ -83,6 +87,10 @@ export class Renderer {
   toPlan(x: number, y: number): Pt {
     const v = this.view;
     return [v.x + (x - this.canvas.clientWidth / 2) / v.scale, v.y - (y - this.canvas.clientHeight / 2) / v.scale];
+  }
+
+  private picture(of: StaticPicture, layers: Layer[], s: number) {
+    of.draw(this.ctx, layers, this.view.x, this.view.y, s, this.canvas.width, this.canvas.height);
   }
 
   private planTransform() {
@@ -105,13 +113,14 @@ export class Renderer {
     const all = sc.stale === "all" || !sc.built;
     if (sc.built) {
       if (all) { ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45; }
-      drawLayers(ctx, sc.built.layers, s);
-      if (!all) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s);
+      const hw = canvas.clientWidth / 2 / this.view.scale, hh = canvas.clientHeight / 2 / this.view.scale;
+      const box = { x0: this.view.x - hw, x1: this.view.x + hw, y0: this.view.y - hh, y1: this.view.y + hh };
+      this.picture(this.built, sc.built.layers, s);
+      if (!all) drawLit(ctx, sc.built.region, sc.built.lit, sc.t, -1, s, box);
       ctx.filter = "none"; ctx.globalAlpha = 1;
-      if (!all) this.poles(sc.built.region, s);
+      if (!all) this.poles(sc.built.region, s, box);
       if (sc.cars) {
-        const hw = this.canvas.clientWidth / 2 / this.view.scale, hh = this.canvas.clientHeight / 2 / this.view.scale;
-        sc.cars(ctx, s, { x0: this.view.x - hw, x1: this.view.x + hw, y0: this.view.y - hh, y1: this.view.y + hh });
+        sc.cars(ctx, s, box);
         ctx.lineWidth = 1; ctx.globalAlpha = 1;
       }
     }
@@ -128,12 +137,12 @@ export class Renderer {
         ctx.fillStyle = "#dfe8cf";
         ctx.fill();
         ctx.filter = "grayscale(1)"; ctx.globalAlpha = 0.45;
-        drawLayers(ctx, sc.built!.layers, s);
+        this.picture(this.built, sc.built!.layers, s);
         ctx.filter = "none"; ctx.globalAlpha = 1;
         if (sc.preview) {
           // #2150: RoadGen's preview of the edit's roads, hatched: its junctions are the planner's, but what lies beyond it was
           // left out, so it is not the result (the label says so in words too, in the status)
-          drawLayers(ctx, sc.preview.layers, s);
+          this.picture(this.preview, sc.preview.layers, s);
           // the stripes in screen pixels whatever the zoom (the clip stays where it was set)
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.fillStyle = this.hatch();
@@ -356,10 +365,11 @@ export class Renderer {
     void s;
   }
 
-  private poles(region: Region, s: number) {
+  private poles(region: Region, s: number, box: Box) {
     const { ctx } = this;
     ctx.fillStyle = "#222";
     for (const sg of region.signals) for (const p of sg.poles) {
+      if (p.at[0] < box.x0 - 1 || p.at[0] > box.x1 + 1 || p.at[1] < box.y0 - 1 || p.at[1] > box.y1 + 1) continue;
       ctx.beginPath(); ctx.arc(p.at[0], -p.at[1], Math.max(0.3, 2 / s), 0, Math.PI * 2); ctx.fill();
     }
   }

@@ -16,9 +16,7 @@ public partial class ClientWorld
         story.HourAt = World.WorldClock.LocalHourAt;
         story.RideOf = _ => LocalPlayer is { } me ? StoryRides.Of(me, _ => null) : null;
         story.OverGround = _ => LocalPlayer is { } me && Ground is { } ground && ground.TryGetHeight(me.GlobalPosition, out float h) ? me.GlobalPosition.Y - h : null;
-        story.OnMap = (e, n) => _earth != null
-            ? ServerWorld.InRegion(_earth.Leaves, Terrain.Format.CubeKey.FromEcef(GlobalPos.FromLv95(e, n, 0).ToEcef(), Terrain.Leaves.LeafFrames.LeafLevel))
-            : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
+        story.OnMap = InRegion;
         StoryMapOverlay.Register(story);
         // phasing (#2483): the story actors the server sent this player, as figures and props
         AddChild(new StoryActors(() => LocalPlayer, () => _worldOrigin,

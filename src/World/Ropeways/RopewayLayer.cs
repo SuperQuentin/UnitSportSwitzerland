@@ -26,7 +26,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     private const float BarFloor = 0f;
 
     private readonly RopewayService _service;
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly ShaderMaterial _material;
     private readonly Dictionary<long, Drawn> _drawn = new();
     private readonly List<long> _gone = new();
@@ -47,11 +47,11 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
         public bool Near;
     }
 
-    public RopewayLayer(RopewayService service, ChunkManager chunks)
+    public RopewayLayer(RopewayService service, IWorldGround ground)
     {
         Name = "RopewayLayer";
         _service = service;
-        _chunks = chunks;
+        _ground = ground;
         _material = StyleKit.Material(MaterialRole.Prop);
         _material.SetShaderParameter("flicker", 0f);
     }
@@ -72,7 +72,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
 
     public override void _Process(double delta)
     {
-        if (_chunks.Origin is not { } origin || GetViewport()?.GetCamera3D() is not { } cam) return;
+        if (_ground.Origin is not { } origin || GetViewport()?.GetCamera3D() is not { } cam) return;
         _sincePoll += delta;
         if (_sincePoll >= 1.0)
         {
@@ -167,7 +167,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     /// </summary>
     private void PlaceStations(RopewayLine line, Node3D into)
     {
-        if (_chunks.Origin is not { } origin) return;
+        if (_ground.Origin is not { } origin) return;
         bool drag = line.Kind is RopewayKind.TBar or RopewayKind.RopeTow;
         float width = line.Side + (drag ? 3f : 5f);
         float length = line.Kind == RopewayKind.CableCar ? 14f : drag ? 4f : 9f;
@@ -177,7 +177,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             // the side track runs to the left of the way up: the shed is centred between the two
             double ce = e - dn * line.Side * 0.5, cn = n + de * line.Side * 0.5;
             var at = origin.ToWorld(ce, cn, alt);
-            float ground = _chunks.Ground.TryGetHeight(at, out float g) ? g : alt - 4f;
+            float ground = _ground.TryGetHeight(at, out float g) ? g : alt - 4f;
             float roof = Mathf.Max(alt + 1.2f, ground + 3f) - ground;
             float yaw = Mathf.Atan2(top ? de : -de, top ? -dn : dn);
             into.AddChild(new MeshInstance3D
@@ -207,7 +207,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
     /// <summary>The line's box in world space, generous: the carriers hang below it and the down side runs beside it.</summary>
     private Aabb Bounds(RopewayLine line)
     {
-        var origin = _chunks.Origin!;
+        var origin = _ground.Origin!;
         var box = new Aabb(origin.ToWorld(line.E[0], line.N[0], line.Alt[0]), Vector3.Zero);
         for (int i = 1; i < line.E.Length; i++) box = box.Expand(origin.ToWorld(line.E[i], line.N[i], line.Alt[i]));
         return box.Grow(15f);
@@ -226,7 +226,7 @@ public partial class RopewayLayer : Node3D, IOriginShiftAware
             if (d.Bar is { } barNode)
             {
                 // a T-bar: the rod reaches down to the rider's hip on the way up, wound in on the way down
-                float ground = _chunks.Ground.TryGetHeight(at, out float h) ? h : at.Y - 6f;
+                float ground = _ground.TryGetHeight(at, out float h) ? h : at.Y - 6f;
                 float reach = up ? Mathf.Max(0.5f, at.Y - (ground + BarFloor) - 0.75f) : 0.8f;
                 main.SetInstanceTransform(i, new Transform3D(basis.Scaled(new Vector3(1, reach, 1)), at));
                 barNode.Multimesh.SetInstanceTransform(i, new Transform3D(basis, at - new Vector3(0, reach + 0.75f, 0)));
