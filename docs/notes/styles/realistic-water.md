@@ -14,7 +14,12 @@
   of tiles over 9.6 km, so the floating origin cannot move it. The long waves push the small tiles about: no lattice.
 - **Far away** a pixel holds many waves. The tile's blue channel is slope squared, so the mipmaps give the variance lost: it becomes
   roughness and leans the normal to the eye. A flat normal there gives a mirror, which no lake is.
-- **Sky:** Godot's own reflection (the light lane's sky). **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
+- **Sky:** the sky one sees, not the engine's light map: that map is kept neutral and stronger for the scene's light (`realistic.md`), by a high
+  sun 4 times too bright in green and 8 in red low over the horizon, and made every lake pale grey. `StyleKit.FillWaterSky` writes the seen sky's
+  colours by direction into an 8x8 texture (`sky_drawn`) when the sky changes; the shader puts it in `RADIANCE` by `sky_seen` (0: the map alone).
+  Its share leaves the map's clouds and low sun in, and fades out under a closing deck and above 8 km. **A retuned sky** (`deep`, `lights`...)
+  needs the same numbers in `SkyModel.Sky`: `SkyModelTests` compares them. The lakes' `back_lake` is fitted with it on, on Cully and Lavaux.
+- **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
   Realistic+; Realistic− keeps the sky alone.
 - **Sun:** `light()`, Beckmann, with `lit_glint` breaking the far path into flashes.
 - **The current is in the mesh** (`Terrain/WaterCurrents`, `UV2` and `COLOR`; layout at the top of the shader): a 16 m field from the mapped

@@ -4,7 +4,7 @@
 //   colour   what the water takes out and throws back per metre, by body: a clear stream, Lake Geneva, the Aare, a glacier lake
 //   surface  waves.png (tools/realistic/water_waves.py) at four sizes on turned lattices, each running at its own speed;
 //            what a pixel is too coarse to show becomes roughness instead of a flat mirror
-//   sky      Godot's own reflection of the sky, bent the way a rough surface leans to the eye; the shore by screen-space
+//   sky      the sky one sees (sky_drawn) over Godot's own reflection of it, bent the way a rough surface leans to the eye; the shore by screen-space
 //            reflections where ssr_steps > 0 (Realistic+)
 //   sun      its own light(): glitter near, a broad path far
 //   streams  a bed of its own, ripples along the current, white water where it is steep
@@ -24,6 +24,11 @@ uniform float refraction = 0.06;
 uniform vec2 wind_slope = vec2(0.055, 0.12);
 uniform float capillary = 0.0012;
 uniform float glitter = 1.0;
+// How far the water mirrors the sky one sees instead of the engine's light map, which the light lane keeps whiter and stronger (it
+// stands for the ground's light too): by a high sun its foot is 4 times too bright in green, 8 in red. 0 is the light map alone.
+uniform float sky_seen = 1.0;
+// the seen sky's colour and its share, by the direction from the sun and the height (StyleKit.FillWaterSky)
+uniform sampler2D sky_drawn : hint_default_transparent, repeat_disable, filter_linear;
 uniform float foam_amount = 1.0;
 // one metre of water: what it takes (red, green, blue), by body
 uniform vec3 take_stream = vec3(0.42, 0.12, 0.10);
@@ -32,7 +37,7 @@ uniform vec3 take_river = vec3(1.00, 0.50, 0.52);
 uniform vec3 take_glacier = vec3(0.95, 0.42, 0.40);
 // and the share of the light falling on it that deep water sends back
 uniform vec3 back_stream = vec3(0.012, 0.022, 0.018);
-uniform vec3 back_lake = vec3(0.032, 0.066, 0.064);
+uniform vec3 back_lake = vec3(0.045, 0.086, 0.070);
 uniform vec3 back_river = vec3(0.085, 0.190, 0.165);
 uniform vec3 back_glacier = vec3(0.060, 0.215, 0.215);
 
@@ -411,6 +416,10 @@ void fragment() {
     }
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
     ALBEDO = occasion_mist(mix(colour * (1.0 - fresnel), vec3(0.78, 0.80, 0.80), foam), mist_at, dist);
+    // (the last 4 degrees are yellow under a low sun, and a shore stands before them)
+    vec2 sun_flat = world_sky_sun.xz / max(length(world_sky_sun.xz), 1e-5);
+    vec4 sky = textureLod(sky_drawn, vec2(0.5 - 0.5 * dot(r.xz / max(length(r.xz), 1e-5), sun_flat), sqrt(max(r.y, 0.07))), 0.0);
+    RADIANCE = vec4(sky.rgb, sky.a * sky_seen);
     float f = mirror * shine;
     lit_bed *= (1.0 - fresnel) * (1.0 - foam) * (1.0 - wet);
     SPECULAR = 0.354 * sqrt(max(f, 0.0));

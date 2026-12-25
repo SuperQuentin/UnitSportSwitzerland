@@ -52,6 +52,26 @@ public class SkyModelTests
         Assert.True(before < 1e-3f);
     }
 
+    [Theory]
+    [InlineData(55f, 0.1f)]
+    [InlineData(10f, 0.3f)]
+    [InlineData(50f, 1f)]
+    [InlineData(-8f, 0.1f)]
+    public void WaterMirrorsTheSkyOneSees(float up, float cover)
+    {
+        foreach (float y in new[] { 0.004f, 0.1f, 0.5f, 0.99f })
+        {
+            var dir = new Vector3(Mathf.Sqrt(1f - y * y), y, 0f);
+            var (seen, map) = SkyModel.Sky(dir, Up(up), Km, Haze, cover, 2.4f, 1f, new Vector3(0.002f, 0.003f, 0.008f));
+            var (colour, share) = SkyModel.WaterSky(seen, map);
+            Assert.True(share is >= 0f and <= 1f && colour.X >= 0f && colour.Y >= 0f && colour.Z >= 0f, $"{colour} {share}");
+            Assert.True((map * (1f - share) + colour * share - seen).Length() < 1e-3f);
+            // the light map is the whiter and brighter one by a high sun, and close to the sky seen under a deck
+            if (up == 55f && y == 0.1f) Assert.True(map.X > 4f * seen.X);
+            if (cover == 1f) Assert.InRange(SkyModel.Luminance(map) / SkyModel.Luminance(seen), 0.9f, 1.3f);
+        }
+    }
+
     [Fact]
     [Trait("Reads", "Repo")]
     public void TheShaderHasTheSameNumbers()
@@ -66,5 +86,14 @@ public class SkyModelTests
         }
         Assert.Contains("AIR_GAIN = 1.5;", shader);
         Assert.Contains("AirGain = 1.5f;", model);
+        // what the water mirrors is the sky as the shader draws and maps it
+        foreach (string set in new[] { "0.53, 1.15, 0.50", "1.0, 1.14, 1.62", "0.25, 1.85", "0.6, 1.1" })
+        {
+            Assert.Contains($"vec{set.Split(',').Length}({set})", shader);
+            Assert.Contains("(" + set.Replace(",", "f,") + "f)", model);
+        }
+        Assert.Contains("vivid = 1.35;", shader);
+        Assert.Contains("deep_high = 0.35;", shader);
+        Assert.Contains("Vivid = 1.35f, DeepHigh = 0.35f;", model);
     }
 }
