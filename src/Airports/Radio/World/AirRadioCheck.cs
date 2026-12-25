@@ -301,6 +301,14 @@ public partial class AirRadioCheck : Node
 
     private static void Key(string action) => XR.XrPad.Tap(action);
 
+    /// <summary>When an aircraft leaves its stand by the timetable; the end of time for one that does not soon.</summary>
+    private static DateTime Leaves(AirTraffic.Field f, AirTraffic.Craft c)
+    {
+        var now = AirTraffic.At(AirTraffic.Clock);
+        return AirportFlights.Book(f.Code)?.Between(now.AddMinutes(-10), now.AddHours(3)).Where(x => x.Direction == FlightDirection.Departure && x.Callsign == c.Card.Callsign)
+            .Select(x => x.Blocks).DefaultIfEmpty(DateTime.MaxValue).Min() ?? DateTime.MaxValue;
+    }
+
     // ---- the cockpit of one that leaves ----------------------------------------------------------------
 
     private void Cockpit(AirRadio radio, AirTraffic air, AirTraffic.Field f, FootPlayer me, double since, int stage)
@@ -314,8 +322,8 @@ public partial class AirRadioCheck : Node
                 {
                     if (Shots && _nextTry == 0) { me.SetRide(RideKind.OnFoot); _nextTry = 1; }
                     if (Shots) Speed(4);
-                    // one whose doors are open, and that was not spoken to yet
-                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Dress.Type.Walkable && !_left.Contains(c.Card.Number) && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => c.Card.Number);
+                    // the first due to leave of those with open doors: no waiting for a whole turnaround
+                    _ride = f.Craft.Values.Where(c => c.Track.Any && c.Dress.Type.Walkable && !_left.Contains(c.Card.Number) && (c.Track.At(now).Look & TrafficLook.DoorsOpen) != 0).MinBy(c => (Leaves(f, c), c.Card.Number));
                     if (_ride == null || VehicleManager.Instance?.Origin is not { } origin) { _ride = null; return; }
                     Speed(Shots ? 1 : SimClock.Scale);
                     var s = _ride.Track.At(now);

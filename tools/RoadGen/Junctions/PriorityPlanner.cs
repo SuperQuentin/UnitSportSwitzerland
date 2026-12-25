@@ -622,7 +622,8 @@ public static class PriorityPlanner
     public sealed class Stats
     {
         public readonly int[] Kinds = new int[Enum.GetValues<Kind>().Length];
-        public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined;
+        public int MainWithSideRoad, YieldingArms, YieldNoApproach, TeethRows, Teeth, NoTeethUnpaved, CentreLines, Guides, NearEndsJoined, SharedVerticesNoded, SharedStretchVertices;
+        public double ShortestSharedPiece = double.PositiveInfinity;
         public readonly SortedDictionary<string, int> Placed = new(StringComparer.Ordinal);
         public readonly SortedDictionary<string, int> Rejected = new(StringComparer.Ordinal);
         /// <summary>The control beyond the priority plan (#2231).</summary>
@@ -644,7 +645,7 @@ public static class PriorityPlanner
             sb.Append(c, $"equal ranks {Kinds[(int)Kind.Unresolved]:N0}, motorway/ramp {Kinds[(int)Kind.HighSpeed]:N0}, ");
             sb.Append(c, $"one car road {Kinds[(int)Kind.Minor]:N0}, no road {Kinds[(int)Kind.NotRoad]:N0}\n");
             sb.Append(Controls.Format());
-            sb.Append(c, $"      yielding arms {YieldingArms:N0} (+{YieldNoApproach:N0} one-way away), Wartelinien {TeethRows:N0} ({Teeth:N0} teeth), unpaved no teeth {NoTeethUnpaved:N0}, main centre lines {CentreLines:N0} and {Guides:N0} edge guide lines, near ends joined {NearEndsJoined:N0}\n");
+            sb.Append(c, $"      yielding arms {YieldingArms:N0} (+{YieldNoApproach:N0} one-way away), Wartelinien {TeethRows:N0} ({Teeth:N0} teeth), unpaved no teeth {NoTeethUnpaved:N0}, main centre lines {CentreLines:N0} and {Guides:N0} edge guide lines, near ends joined {NearEndsJoined:N0}, crossroads on a shared vertex {SharedVerticesNoded:N0} (#2835)\n");
             sb.Append("      signs placed ");
             sb.Append(string.Join(", ", Placed.Select(kv => $"{kv.Key} {kv.Value:N0}")));
             sb.Append("; rejected ");

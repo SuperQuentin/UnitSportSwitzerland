@@ -328,14 +328,14 @@ void fragment() {{
     private void StepTrail()
     {
         bool on = _shown == ItemId.Sword && _player != null
-            && _player.SwordTrailState(out var move, out int variant, out int seed, out float reveal, out float fade);
+            && _player.Sword.TrailState(out var move, out int variant, out int seed, out float reveal, out float fade);
         if (!on)
         {
             if (_ribbon != null && _ribbon.Visible) _ribbon.Visible = false;
             _ribbonPinned = false;
             return;
         }
-        _player!.SwordTrailState(out var m, out int v, out int sd, out float rev, out float fd);
+        _player!.Sword.TrailState(out var m, out int v, out int sd, out float rev, out float fd);
         if (_ribbon == null)
         {
             _ribbonMat = SwordTrails.NewMaterial();
@@ -374,8 +374,8 @@ void fragment() {{
 
     private void StepGlint()
     {
-        bool full = _shown == ItemId.Sword && _player != null && _player.SwordShown == SwordMove.Charge && _player.SwordState.Charging
-            && _player.SwordState.ChargeShare(GameClock.Now) >= 0.99f;
+        bool full = _shown == ItemId.Sword && _player != null && _player.Sword.Shown == SwordMove.Charge && _player.Sword.Machine.Charging
+            && _player.Sword.Machine.ChargeShare(GameClock.Now) >= 0.99f;
         if (full == _glintOn) return;
         _glintOn = full;
         if (_glint == null)
@@ -603,7 +603,7 @@ void fragment() {{
     private Transform3D SwordSwing()
     {
         if (_shown != ItemId.Sword || _player == null) return Transform3D.Identity;
-        _player.SwordWristNow(out float pitch, out float yaw, out float roll, out float forward);
+        _player.Sword.WristNow(out float pitch, out float yaw, out float roll, out float forward);
         return new Transform3D(Basis.FromEuler(new Vector3(pitch, yaw, roll)), new Vector3(0, 0, forward));
     }
 

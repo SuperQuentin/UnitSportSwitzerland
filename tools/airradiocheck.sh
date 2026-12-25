@@ -8,11 +8,22 @@
 TC_HOLD=${TC_HOLD:-3900}
 . "$(dirname "$0")/lib/twoclient.sh" airradio
 PORT=${PORT:-7896}
+# two clients: early enough that B, who comes last, still boards the departure of 13:20 (a slow machine takes eight minutes to have both in)
+[ -n "${SHOTS:-}" ] || TIME=${TIME:-13.1}
 WORLD=(--world fixture --chunks fixture:airport --frame earth --systems airports,network,physics,sky,ui --occasion off --date 2027-07-15 --time "${TIME:-13.2}")
+rm -f "$OUT"/airradio_{server,A,B,shots}.log
+# failed <why>: ends the check; a run the guard stopped for memory (it says so in the log of the peer it stopped) proves nothing: 137, run it again
+failed() {
+  if grep -ahE "^\[guard\] (only .*killing|stopped by the gaming guard)" "$OUT"/airradio_{server,A,B,shots}.log 2>/dev/null; then
+    echo "[airradiocheck] RESULT: FAILED (stopped by the guard, not judged)"; exit 137
+  fi
+  echo "[airradiocheck] RESULT: FAILED ($1)"; exit 1
+}
 if [ -n "${SHOTS:-}" ]; then
   tc_godot 2400 "$OUT/airradio_shots.log" --resolution "${RES:-1600x900}" --path . -- "${WORLD[@]}" --view first --render-scale 1 --aa Fxaa --airradiocheck shots --airradiodir "$SHOTS" ${OWN:+--airradioown} ${SCALE:+--airradioscale "$SCALE"}
   grep -ah "\[airradiocheck" "$OUT/airradio_shots.log" | grep -v "\] call " | tail -60
-  tc_ok 1 "$OUT/airradio_shots.log"; exit
+  tc_ok 1 "$OUT/airradio_shots.log" || failed "see $OUT/airradio_shots.log"
+  exit 0
 fi
 L=2400
 tc_server $((L + 1200)) 180 "$OUT/airradio_server.log" --server --port $PORT "${WORLD[@]}" --airradiocheck server
@@ -34,7 +45,7 @@ join() {
     echo "[airradiocheck] client $1 was not let in, once more"
     tc_stop $JOINED
   done
-  echo "[airradiocheck] RESULT: FAILED (client $1 never got going, see $log)"; exit 1
+  failed "client $1 never got going, see $log"
 }
 join A "stage 3"; A=$JOINED
 # B is the late joiner: it comes once A listens in the tower
@@ -46,4 +57,4 @@ if tc_ok 2 "$OUT/airradio_A.log" "$OUT/airradio_B.log" \
    && python tools/airradiocheck.py "$OUT/airradio_server.log" "$OUT/airradio_A.log" "$OUT/airradio_B.log"; then
   echo "[airradiocheck] RESULT: ok"; exit 0
 fi
-echo "[airradiocheck] RESULT: FAILED (see $OUT/airradio_*.log)"; exit 1
+failed "see $OUT/airradio_*.log"

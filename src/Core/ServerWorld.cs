@@ -182,9 +182,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
             _chunks.Initialize(source, origin, manifest, null);
             if (fallback != null) _chunks.UseFallback(fallback, source.Invalidate);
             AddChild(_chunks);
-            // solid trunks around the bots, the same pool the clients keep round their own body (#837); on leaves with PR 2
-            AddChild(new World.TreeColliders(_chunks, origin));
         }
+        // solid trunks around the bots, the same pool the clients keep round their own body (#837), on either ground (#2670)
+        AddChild(new World.TreeColliders(Ground!, origin));
         // what the world's tiles hold, by name (#1684): the flat streamer's source, or the leaves' stand-ins over it
         var content = Ground!.Content ?? source;
         // the water (#299): the server answers water queries too, and owns the sea state
@@ -218,9 +218,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 if (fallback != null) c.UseFallback(fallback, source.Invalidate);
                 return (c, c.Ground);
             },
-            MakeExtras = (terrain, frame) => terrain is ChunkManager c ? new World.TreeColliders(c, frame)
+            MakeExtras = (terrain, ground, frame) =>
+            {
+                var trunks = new World.TreeColliders(ground, frame);
                 // the airports (#2579, #2607), solid round the region's bots
-                : Systems.On(Systems.Airports) ? AirportSolids(null, terrain as Terrain.Earth.EarthWorld, frame) : null,
+                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+            },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
         });
@@ -786,6 +789,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     /// <summary>The client that started this server from its menu, if any: the server goes when it does.</summary>
     private int? _parentPid;
+    private double _sinceStopCheck;
     private double _sinceParentCheck;
 
     /// <summary>
@@ -845,6 +849,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _sinceClockSave = 0;
             World.WorldClock.Save();
+        }
+        // hosted from a menu: its player left (#2679). A normal quit, so every system saves on its way out of the tree
+        if ((_sinceStopCheck += delta) >= 0.1)
+        {
+            _sinceStopCheck = 0;
+            if (HostedServer.StopAsked)
+            {
+                GD.Print("[server] the client that hosted this server asked it to stop; saving");
+                GetTree().Quit(0);
+                return;
+            }
         }
         if (_parentPid is { } parent && (_sinceParentCheck += delta) >= 1)
         {
@@ -965,10 +980,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);
@@ -1053,12 +1069,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
     /// <c>--frame earth</c> (#1684), else a real LV95 tile.
     /// </summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? InRegion(_earth.Leaves, Terrain.Format.CubeKey.FromEcef(GlobalPos.FromLv95(e, n, 0).ToEcef(), Terrain.Leaves.LeafFrames.LeafLevel))
+        ? _earth.Leaves.InRegion(e, n)
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
-
-    /// <summary>A real leaf, or a fixture course's own (the course is the region, as its tile is on the flat world: #1683).</summary>
-    private static bool InRegion(Terrain.Leaves.EarthLeaves leaves, Terrain.Format.CubeKey key) =>
-        leaves.IsReal(key) || (leaves.IsFixture && leaves.Has(key));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>
     private byte[]? _placesOverride;
