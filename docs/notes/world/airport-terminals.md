@@ -31,7 +31,7 @@ tickets and who may pass (9).
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
 - **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | random:N | random:=SEED>...`
   draws one PNG per terminal and prints its problems; non-zero exit when there are any. Real outlines (OSM, ODbL):
-  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich).
+  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich). The unit tests build it (#2911): a new dependency of the planner breaks there.
 - **Cost**: 0.5 to 3.5 s of CPU per terminal, mostly the rooms. Plan once per airport, on a worker thread.
 
 ## In the world
