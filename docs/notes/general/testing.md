@@ -153,7 +153,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
 - **A test that waits on timers or `Task.Run`, or measures a speed, joins `[Collection(TimingTests.Collection)]`** (#2789):
-  that collection runs alone after the others. Beside them the suite's computing tests hold the thread pool: on Dec 25, 2026 an
+  that collection runs alone after the others. Beside them the suite's computing tests hold the thread pool: on Dec 24, 2026 an
   empty `Task.Run` waited up to 38 s for a thread, longer than the 30 s the NPC talk tests allow. Still wait for the event, never
   a time (`check-waits`); a fixed sleep only where nothing shows ("no third request"). Zips compared byte for byte need a fixed
   `LastWriteTime`: a zip stores it to 2 s.
