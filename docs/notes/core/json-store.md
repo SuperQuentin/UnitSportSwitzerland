@@ -9,7 +9,8 @@
 - Never build `new JsonSerializerOptions { ... }` per save: use the file's own
   `private static readonly JsonSerializerOptions`, `JsonStore.Indented`, or none (compact, default naming).
 - `path` may be an OS path or `user://...`; `Save` creates the folder. It **throws**: keep the
-  caller's `try/catch` + `GD.PushWarning`. Reading stays as it is (`FileAccess`/`File.ReadAllText`).
+  caller's `try/catch` + `GD.PushWarning`. Text a store builds itself: `JsonStore.SaveText`.
+- Reading goes through `JsonStore.Load<T>` / `JsonStore.Read` (`unreadable-stores`): a file that does not read is kept aside.
 
 ## Why
 

@@ -87,7 +87,9 @@ public partial class ShotRunner : Node
     public System.Func<Vector3, bool>? TilesComplete { get; set; }
 
     /// <summary>How long the ground must have stayed complete, s; how long to wait for it at most, wall s.</summary>
-    public const double CompleteHold = 1.0, CompleteTimeout = 150;
+    public const double CompleteHold = 1.0;
+    /// <summary>150 s, or <c>--shot-wait</c>: a loaded machine needs longer for a real town.</summary>
+    public static readonly double CompleteTimeout = CmdArgs.Int("--shot-wait") ?? 150;
     private double _completeFor, _settleWall = -1;
     private string? _waitedOn;
 

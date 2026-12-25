@@ -89,6 +89,13 @@ public static class OsmCommands
             log("    " + LaneWidths(build));
             if (outDir is not null) File.WriteAllLines(Path.Combine(outDir, name + ".build.txt"), build.Log);
             if (thrown is not null || failures > 0) { log($"[osm-check] {name}: FAILED, the planners fell back"); bad++; }
+            // (a roundabout refused by the ring's planner is a star of asphalt; one it laid paves its ring, #2759)
+            else if (build.Stats.Network.LayoutWrite is { } rings && rings.RingsPlain.Concat(rings.RingsUnpaved.Select(v => v.At)).Distinct().ToList() is { Count: > 0 } broken)
+            {
+                log(string.Create(CultureInfo.InvariantCulture, $"[osm-check] {name}: FAILED, {broken.Count} roundabouts not laid as a ring or not all paved: "
+                    + $"{string.Join(" ", broken.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}")))}"));
+                bad++;
+            }
         }
         log(bad == 0 ? "[osm-check] RESULT: ok" : $"[osm-check] RESULT: FAILED {bad}");
         return bad == 0 ? 0 : 2;

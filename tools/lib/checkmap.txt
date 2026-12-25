@@ -25,6 +25,16 @@ src/Player/FootPlayer.cs  quick  --creativecheck --world flat
 src/Player/FootPlayer.Creative quick --creativecheck --world flat
 src/Player/CreativeCheck  quick  --creativecheck --world flat
 src/Core/ClientWorld.cs   quick  --creativecheck --world flat
+# #2801: the tables that start the checks, one check each
+src/Core/Probes/QuickChecks quick --interestcheck
+src/Core/Probes/Standalone quick --ikeacheck --systems ui
+src/Core/Probes/WorldTools quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/PlayerProbes quick --swimcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --swimcheck --chunks fixture:lake
+# #2812: what the game areas start from
+src/Core/ClientContext    quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
+src/Core/ClientContext    quick  --travelcheck --world fixture --systems ui,physics,adventure --pois fixture --adventure-travel network
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck
@@ -619,6 +629,9 @@ src/Core/Permissions     net    tools/arrivalcheck.sh
 src/Core/PlaceSearchUi   net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
+# #2679: a hosted server saves before it ends
+src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
 src/Ui/WorldPick         net    tools/worldpicknetcheck.sh
@@ -925,6 +938,9 @@ src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
 src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the ramp's turnarounds (#2818): what twenty stands cost a frame, nothing built while they are shown
+src/Airports/Ramp/        quick  --rampcheck
+src/Avatar/HumanMeshBuilder.Ramp quick --rampcheck
 # the airfield's paint, lights and signs (#2607)
 src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
@@ -1025,7 +1041,7 @@ src/Avatar/HumanMeshBuilder.Fight net tools/fightnetcheck.sh
 # the sword (#1371): moves, hits, dummies and bots between two clients
 src/Combat/Sword         net    tools/swordnetcheck.sh
 src/Combat/TrainingDummy net    tools/swordnetcheck.sh
-src/Player/FootPlayer.Sword net tools/swordnetcheck.sh
+src/Player/PlayerSword    net tools/swordnetcheck.sh
 src/Bots/BotHands        net    tools/swordnetcheck.sh
 # aura battles (#907): plan, cut on the beat, the server grades
 src/Combat/Aura          net    tools/auranetcheck.sh
@@ -1038,7 +1054,7 @@ src/Vehicles/VehicleBody.Hold net tools/holdnetcheck.sh
 src/Player/FootPlayer.Overlap net tools/holdnetcheck.sh
 src/Player/TractorCheck  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/Truck.Farm    quick  --tractorcheck --chunks fixture:flat --traffic 0
-src/Player/FootPlayer.Fa quick  --tractorcheck --chunks fixture:flat --traffic 0
+src/Player/PlayerFarmwork quick --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/FootPlayer.He quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/HeavyTrain    quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TrailerCatal  quick  --tractorcheck --chunks fixture:flat --traffic 0
@@ -1048,7 +1064,7 @@ src/Farming/MachineLoad  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Terrain/Fixture/FixtureCourse quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TractorNetPro net    tools/tractornetcheck.sh
 src/Player/Truck.Farm    net    tools/tractornetcheck.sh
-src/Player/FootPlayer.Fa net    tools/tractornetcheck.sh
+src/Player/PlayerFarmwork net   tools/tractornetcheck.sh
 src/Farming/             quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Loot/Shop            quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Items/Place          quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
@@ -1263,6 +1279,8 @@ src/Player/EBikeNetProbe  net    tools/ebikenetcheck.sh
 UnitSportSwitzerland.csproj  quick  tools/apksizecheck.sh
 tools/ci/export_presets.cfg  quick  tools/apksizecheck.sh
 tools/release.sh             quick  tools/apksizecheck.sh
+# #2880: a zip read without unzip (Git Bash)
+tools/lib/unzip              quick  tools/lib/unzip_test.sh
 tools/apksizecheck.sh        quick  tools/apksizecheck.sh
 # #1224 adventure places: the POI catalogue loads at boot (fixture POIs) and from a pois.bin through the chunk source
 src/Adventure/Places/     quick  --poischeck --world fixture --pois fixture
@@ -1310,7 +1328,6 @@ tools/adventurenetcheck.sh net  tools/adventurenetcheck.sh
 src/Adventure/Story/     quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Quests/QuestEngine quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Ui/QuestTracker      quick  --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
-src/Core/ClientWorld.Story quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
 src/Adventure/Story/     net    tools/storynetcheck.sh
 # #2639: the old photos: the ghost and then/now on the phone, the server's judge
 src/Adventure/Rewards/OldPhotos quick --storycheck --world fixture --chunks fixture:flat --systems ui,physics,adventure
