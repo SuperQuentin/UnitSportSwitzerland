@@ -55,7 +55,22 @@ public static partial class TileRewriter
         private int _sharedLines, _holes;
 
         /// <summary>The lines read under several links (<see cref="SpanOf"/>), and the stretches of them under none (#2725), for the log.</summary>
-        public string SpansReport() => $"  OSM crossings along their lines (#2725): {_sharedLines:N0} lines shared out among several links, {_holes:N0} stretches of them under no link (holes or ends over {LineSpans.GapM:F0} m)";
+        public string SpansReport() => $"  OSM crossings along their lines (#2725): {_sharedLines:N0} lines shared out among several links, {_holes:N0} stretches of them under no link (holes or ends over {LineSpans.GapM:F0} m)"
+            + string.Concat(_longestHoles.Select(h => $"; {h.Length:F0} m on {h.Uuid} from {h.From:F0} to {h.To:F0} m, mid at {h.Mid.X:F1},{h.Mid.Y:F1}"));
+
+        private readonly List<(double Length, string Uuid, double From, double To, Vec2 Mid)> _longestHoles = new();
+
+        /// <summary>The point <paramref name="along"/> m along a polyline (for the log).</summary>
+        private static Vec2 PointAlong(Vec2[] plan, double along)
+        {
+            for (int i = 1; i < plan.Length; i++)
+            {
+                double len = Math.Sqrt((plan[i] - plan[i - 1]).LengthSquared);
+                if (along <= len && len > 1e-9) return plan[i - 1] + (plan[i] - plan[i - 1]) * (along / len);
+                along -= len;
+            }
+            return plan[^1];
+        }
 
         /// <summary>Each block network's links' stretches of their source lines (<see cref="SpanOf"/>).</summary>
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<int, (double Lo, double Hi, bool Forward)>> _spans = new();
@@ -81,9 +96,19 @@ public static partial class TileRewriter
                     if (spans.Count < 2) continue;
                     Interlocked.Increment(ref _sharedLines);
                     var ordered = spans.Select(x => x.Span).OrderBy(x => x.Lo).ToList();
-                    int holes = (ordered[0].Lo > 0 ? 1 : 0) + (ordered[^1].Hi < end ? 1 : 0);
-                    for (int k = 1; k < ordered.Count; k++) if (ordered[k].Lo > ordered[k - 1].Hi) holes++;
-                    if (holes > 0) Interlocked.Add(ref _holes, holes);
+                    var holes = new List<(double From, double To)>();
+                    if (ordered[0].Lo > 0) holes.Add((0, ordered[0].Lo));
+                    for (int k = 1; k < ordered.Count; k++) if (ordered[k].Lo > ordered[k - 1].Hi) holes.Add((ordered[k - 1].Hi, ordered[k].Lo));
+                    if (ordered[^1].Hi < end) holes.Add((ordered[^1].Hi, end));
+                    if (holes.Count == 0) continue;
+                    Interlocked.Add(ref _holes, holes.Count);
+                    lock (_longestHoles)
+                        foreach (var (from, to) in holes)
+                        {
+                            _longestHoles.Add((to - from, src.Key?.Uuid ?? "?", from, to, PointAlong(src.Plan, (from + to) * 0.5)));
+                            _longestHoles.Sort((x, y) => y.Length.CompareTo(x.Length));
+                            if (_longestHoles.Count > 3) _longestHoles.RemoveAt(3);
+                        }
                 }
                 return map;
             });
