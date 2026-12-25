@@ -37,6 +37,7 @@ public static class CubeBuildingStage
     {
         string? dir = null, gpkg = null, gwr = null, temp = null, france = null, tilesFile = null;
         string? odb = null, osmPbf = null, dsmSpec = null, dtmSpec = null;
+        string? settlementTiles = null;
         (double S, double W, double N, double E)? geoBox = null;
         var gdb = new List<string>();
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
@@ -59,6 +60,7 @@ public static class CubeBuildingStage
                 case "--osm-pbf": osmPbf = args[++i]; break;
                 case "--geo-dsm": dsmSpec = args[++i]; break;
                 case "--geo-dtm": dtmSpec = args[++i]; break;
+                case "--settlement-tiles": settlementTiles = args[++i]; break;
                 case "--cube-geo-box":
                     var g = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (g.Length != 4) { Console.Error.WriteLine("--cube-geo-box S,W,N,E (degrees)"); return 2; }
@@ -138,7 +140,9 @@ public static class CubeBuildingStage
         }
 
         var driver = new FrameDriver(wanted, margin, RegionHeights.SeaLevelOf(dir), manifest.BundleLevel);
-        var writer = new LeafWriter(dir, manifest.BundleLevel, new[] { LeafKind.Buildings });
+        var writer = new LeafWriter(dir, manifest.BundleLevel,
+            settlementTiles != null ? new[] { LeafKind.Buildings, LeafKind.Settlement } : new[] { LeafKind.Buildings });
+        var settlement = settlementTiles != null ? new FlatSettlement(settlementTiles) : null;
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
         var franceStats = new FranceBuildings.Stats();
@@ -175,7 +179,12 @@ public static class CubeBuildingStage
 
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
-                sections[kv.Key] = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value }) });
+            {
+                var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value }) };
+                // the flat world's classes over the leaf (#2697): its buildings keep their flat class, lamps and walkers too
+                if (settlement != null) list.Add(LeafSettlement.Encode(LeafSettlement.Sample(kv.Key, settlement.Map)));
+                sections[kv.Key] = list;
+            });
             writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
 
             foreach (var b in byLeaf.Values.SelectMany(l => l))
@@ -215,6 +224,7 @@ public static class CubeBuildingStage
                 + string.Join(", ", geoStats.ByEra.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value:N0}"))); Console.WriteLine($"  geo: {franceStats.Reversed:N0} rings turned round in their tile's frame (ran clockwise there)"); }
         Console.WriteLine("  by kind: " + string.Join(", ", byKind.Select(kv => $"{kv.Key}={kv.Value}")));
         if (gwr != null && extractor != null) Console.WriteLine($"  town blocks and blocks of houses under a minor record read as buildings: {blocks}");
+        if (settlement != null) Console.WriteLine($"  settlement classes from the flat tiles in {settlementTiles} on every leaf with buildings (#2697)");
         return 0;
     }
 

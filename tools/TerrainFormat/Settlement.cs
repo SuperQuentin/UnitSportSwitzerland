@@ -1,3 +1,5 @@
+        // a leaf's classes sampled from the flat world (#2697): its town's edge and its altitude as there
+        if (tile?.Settlement is { Length: Side * Side } given) return FromCells(tile.Id, given);
 namespace UnitSport.Terrain.Format;
 
 /// <summary>

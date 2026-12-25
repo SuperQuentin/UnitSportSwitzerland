@@ -374,6 +374,9 @@ public sealed class CubeLeafContent
     public List<FieldPolygon>? Fields { get; set; }
     public CubePhoto? Photo { get; set; }
 
+    /// <summary>The flat world's classes over the stand-in square (<see cref="LeafSettlement"/>), also handed to <see cref="Buildings"/>.</summary>
+    public SettlementClass[]? Settlement { get; set; }
+
     /// <summary>Sections <see cref="Decode"/> left out: unknown kinds, or codec versions newer than this build reads.</summary>
     public List<LeafKind> Skipped { get; } = new();
 
@@ -392,6 +395,7 @@ public sealed class CubeLeafContent
         LeafKind.Pistes => LeafPistes.Version,
         LeafKind.Fields => LeafFields.Version,
         LeafKind.Photo => LeafPhoto.Version,
+        LeafKind.Settlement => LeafSettlement.Version,
         _ => null,
     };
 
@@ -419,11 +423,14 @@ public sealed class CubeLeafContent
                 case LeafKind.Pistes: c.Pistes = LeafPistes.Decode(s); break;
                 case LeafKind.Fields: c.Fields = LeafFields.Decode(s); break;
                 case LeafKind.Photo: c.Photo = LeafPhoto.Decode(s); break;
+                case LeafKind.Settlement: c.Settlement = LeafSettlement.Decode(s); break;
             }
         }
         // the leaf's profile on what is read from it (#2216): the traffic and the builders see it there
         if (c.Roads != null) c.Roads.Profile = leaf.Profile;
         if (c.Buildings != null) c.Buildings.Profile = leaf.Profile;
+        // the flat classes ride with the buildings (#2697), so every stand-in made from them reads them
+        if (c.Buildings != null) c.Buildings.Settlement = c.Settlement;
         return c;
     }
 
@@ -449,6 +456,7 @@ public sealed class CubeLeafContent
         if (Pistes is { } pistes) list.Add(LeafPistes.Encode(pistes, Bits));
         if (Fields is { } fields) list.Add(LeafFields.Encode(fields));
         if (Photo is { } photo) list.Add(LeafPhoto.Encode(photo));
+        if (Settlement is { } settlement) list.Add(LeafSettlement.Encode(settlement));
         return list;
     }
 

@@ -32,6 +32,9 @@ public enum LeafKind : ushort
     RoadKeys = 11,
     /// <summary>Raw (a temporary <c>.cubl</c>): the car park rings the network stage lays out (<see cref="LeafParking"/>).</summary>
     Parking = 12,
+    // 13: Addresses, taken by #2707/#2708 (not merged yet)
+    /// <summary>The flat world's settlement classes over the leaf's stand-in square, 40 x 40 cells (<see cref="LeafSettlement"/>, #2697).</summary>
+    Settlement = 14,
 }
 
 /// <summary>What a kind is for (#1507).</summary>
