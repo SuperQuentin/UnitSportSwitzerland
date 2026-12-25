@@ -17,7 +17,12 @@ uniform float vivid = 1.35;              // the sky as a camera draws it, its bl
 // skies of Cully, London, Nyon, Bettmerhorn and the Aletsch glacier, from the horizon to 40 degrees up
 uniform vec3 deep = vec3(0.53, 1.15, 0.50);
 uniform vec3 deep_tone = vec3(1.0, 1.14, 1.62);
-uniform float deep_high = 0.35;          // darker still by this share at 3 km and up
+uniform float deep_high = 0.35;          // darker still by this share over the haze's top, 2.6 km
+// the last degrees over the horizon, where so much air is in the way that no blue of its own is left: a soft pale blue
+uniform vec3 deep_low = vec3(0.78, 1.03, 1.20);
+// the valleys' summer haze and its light, a thin veil over all the sky from under its top (1.9 to 2.6 km)
+uniform float milk = 0.06;
+uniform vec3 milk_light = vec3(0.62, 0.76, 0.95);
 // what lights the scene: its share of the sky's colour, its strength. Under a clear sky the sunlit ground, walls and leaves throw
 // much of it back, near white: shaded asphalt is a dull grey 1.5 to 2 stops under the sunlit, not blue. A deck lights evenly
 uniform vec2 lights = vec2(0.25, 1.85);
@@ -216,10 +221,12 @@ vec3 deepen(vec3 c, float sun_up) {
 	float by = smoothstep(0.08, 0.45, sun_up) * (1.0 - smoothstep(0.55, 0.95, cover)) * smoothstep(20.0, 8.0, altitude);
 	vec3 plain = vivify(c);
 	float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
-	// less where the air has no blue of its own: the tone turned the last degree over the horizon mauve, a clear day has a pale band there
-	by *= mix(0.45, 1.0, smoothstep(0.9, 2.2, c.b / max(c.r, 1e-5)));
-	float much = deep.x * (1.0 - deep_high * smoothstep(0.5, 3.0, altitude)) * pow(l * exposure / 0.4, deep.z) * 0.4 / max(exposure, 1e-3);
-	return mix(plain, much * deep_tone * pow(max(c, vec3(0.0)) / l, vec3(deep.y)), by);
+	// the tone turned a colourless horizon mauve, and leaving it out left a hard white band there (#2731)
+	float blue = smoothstep(0.9, 2.6, c.b / max(c.r, 1e-5));
+	vec3 hue = mix(deep_low, max(c, vec3(0.0)) / l, blue);
+	float much = deep.x * (1.0 - deep_high * blue * smoothstep(1.0, 2.6, altitude)) * pow(l * exposure / 0.4, deep.z) * 0.4 / max(exposure, 1e-3);
+	float veil = milk * (1.0 - smoothstep(1.9, 2.6, altitude));
+	return mix(plain, mix(much * deep_tone * pow(hue, vec3(deep.y)), milk_light / max(exposure, 1e-3), veil), by);
 }
 
 vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {
