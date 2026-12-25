@@ -58,7 +58,28 @@ vec3 real_new_wood(vec3 col, float house, float share) {
     return house > 0.0 && fract(house * 57.0) < share ? mix(vec3(0.62, 0.25, 0.06), vec3(0.47, 0.19, 0.055), fract(house * 211.0)) : col;
 }
 
-// Molasse ashlar, 37 cm courses; a third of the picture's hue, each building's stone being its own colour.
+// A town front's molasse, finely cut: 32 cm courses of blocks half a metre to 90 cm long, joints of 6 mm. Drawn, not laid: the
+// picture's joints (real_ashlar) are a castle's. A joint is gone at a centimetre and a half a pixel, some 15 m off; the blocks'
+// slight differences of tone stay on till they would flicker.
+vec3 real_molasse(vec3 col, vec2 p, inout RealSurf s) {
+    vec3 c = mix(col, real_lay(T_RENDER, p, 2.2, col, 0.4, 0.4, s), 0.6);
+    s.rough = 0.88;
+    float px = max(max(abs(s.dx.x) + abs(s.dy.x), abs(s.dx.y) + abs(s.dy.y)), 0.0002);
+    const float course = 0.32;
+    float row = floor(p.y / course);
+    float size = mix(0.50, 0.90, real_hash(vec2(row, s.shift.x + 3.0)));
+    float along = p.x / size + real_hash(vec2(row, s.shift.y + 11.0)) * 7.0;
+    float block = floor(along);
+    float tone = real_hash(vec2(block + row * 13.0, row + s.shift.x));
+    float seen = 1.0 - smoothstep(0.02, 0.10, px);
+    c *= mix(vec3(1.0), mix(vec3(0.915, 0.92, 0.93), vec3(1.07, 1.065, 1.045), tone), seen);
+    vec2 edge = vec2(min(along - block, block + 1.0 - along) * size, min(p.y - row * course, (row + 1.0) * course - p.y));
+    float joint = 1.0 - smoothstep(0.003, 0.003 + max(px, 0.002), min(edge.x, edge.y));
+    c *= 1.0 - 0.34 * joint * (1.0 - smoothstep(0.004, 0.015, px));
+    return c * mix(0.88, 1.07, real_noise((p + s.shift) / vec2(4.3, 2.2)));
+}
+
+// Large rough ashlar, 37 cm courses with deep joints: a castle's. A third of the picture's hue, each building's stone being its own.
 vec3 real_ashlar(vec3 col, vec2 p, inout RealSurf s) {
     vec3 c = mix(col, real_lay(T_ASHLAR, p, 3.0, col, 0.7, 0.8, s), 0.75);
     return c * mix(0.86, 1.08, real_noise((p + s.shift) / vec2(4.3, 2.2)));

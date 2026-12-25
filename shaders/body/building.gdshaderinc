@@ -1576,9 +1576,11 @@ void fragment() {
         // Ontario building lays its brick or siding below
         if (ont == 0 && rs.rough < 0.0) {
             if (garage_flag < -0.5) col = real_concrete(col, rs_p, rs);
-            else if (relief_dress > 2.5 && relief_dress < 99.5 && rs_seed < 0.55 && col.g > 0.79 * col.r) {
-                col = real_ashlar(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.62) * 0.70, rs_p, rs);   // molasse is greyer than lime
-                rs.trim = vec3(0.50, 0.455, 0.355);
+            else if (relief_dress > 2.5 && relief_dress < 99.5 && col.g > 0.79 * col.r
+                    && (rs_seed < 0.25 || rs_seed < 0.60 && facade.y >= 0.0 && facade.y < 1.0)) {
+                // one historic front in four is cut stone to the eave, one in three over its ground floor only
+                col = real_molasse(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.80) * 0.50, rs_p, rs);   // greyer than lime
+                rs.trim = rs_seed < 0.25 ? vec3(0.335, 0.300, 0.232) : vec3(0.300, 0.272, 0.215);   // a little lighter than the wall
             } else {
                 // surrounds darker than a pale wall, paler than a dark one
                 rs.trim = dot(col, vec3(0.2126, 0.7152, 0.0722)) > 0.36 ? vec3(0.300, 0.272, 0.215) : vec3(0.52, 0.475, 0.375);

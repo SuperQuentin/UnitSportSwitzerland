@@ -37,7 +37,9 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     Nyon, Geneva, Riex and Cully: hue 35 to 46 degrees, 8 to 19 % saturated (hazy Riex 6 %). The tone curve takes about half the saturation away, so
     albedos are written stronger than they look; a wall in shade turns blue whatever its paint.
   - **Dressed stone** (corners, surrounds, string courses) has its own colour, `RealSurf.trim`: made from the wall's it vanished on a
-    pale one. Half the historic fronts that are not pink are ashlar.
+    pale one. Of the historic fronts that are not pink, one in four is cut stone to the eave and one in three over its ground floor.
+  - **Molasse** (`real_molasse`) is drawn, not laid: 32 cm courses, 6 mm joints gone by 1.5 cm a pixel (some 15 m off). The picture
+    (`real_ashlar`) has a castle's deep joints: a town front laid with it reads as a fortress.
   - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
     made a village look like bare concrete.
   - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs
