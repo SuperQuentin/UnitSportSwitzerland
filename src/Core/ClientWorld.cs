@@ -451,7 +451,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)

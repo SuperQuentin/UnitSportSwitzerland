@@ -18,6 +18,7 @@ public class CheckMapWorldTests
         return dir!.FullName;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_flat_world_row_names_a_probe_TestWorld_runs()
     {

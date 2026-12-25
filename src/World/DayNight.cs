@@ -366,6 +366,9 @@ public partial class DayNight : Node
             // no air, no sky light (#2024): the shadows of a figure, a rover, a colony are near black; what fills them is
             // the lit ground round them, a little
             if (moved && airless) _environment.AmbientLightEnergy *= AirlessAmbient;
+#if DEBUG
+            Styles.LookLab.Drive(_environment, Sun);
+#endif
         }
         // the sky draws the light's disc only while the light is the sun (#1798): at night it is the moon's shading,
         // lifted to 25° and night-tinted, and the procedural sky drew it as a dim blue blob where no body is (the moon

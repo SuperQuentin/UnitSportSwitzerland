@@ -20,6 +20,7 @@ public sealed class RoadDesignTests
         return dir!.FullName;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_example_is_the_test_regions_design()
     {

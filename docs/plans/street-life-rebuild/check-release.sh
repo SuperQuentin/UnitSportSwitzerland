@@ -13,7 +13,12 @@ S=${S:-E:/UnitSportSwitzerland/rebuild-street}
 REL=${REL:?REL=<the unzipped release folder, e.g. E:/UnitSportSwitzerland/releases/v0.294.0>}
 EXPECT=${EXPECT:-load}
 O=$S/check-release/$(basename "$REL"); mkdir -p "$O"
-EXE=$(ls "$REL"/*.exe 2>/dev/null | grep -iv console | head -1)
+# REL is an unzipped release (its .exe), or a worktree at the release's tag with the game built (project.godot), run by
+# Godot with --path: the same code without the download, e.g.
+#   git worktree add --detach E:/UnitSportSwitzerland/rebuild-street-v0294 v0.294.0 && (cd there && tools/build.sh UnitSportSwitzerland.csproj)
+G="C:/ProgramData/chocolatey/lib/godot-mono/tools/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe"
+if [ -f "$REL/project.godot" ]; then EXE=$G; PATHARG=(--path "$REL")
+else EXE=$(ls "$REL"/*.exe 2>/dev/null | grep -iv console | head -1); PATHARG=(); fi
 [ -n "$EXE" ] || { echo "no game .exe in $REL: download and unzip the release first (see the head of this script)"; exit 3; }
 [ -f "$S/logs/X1.done" ] || [ -f "$S/logs/C3.done" ] || { echo "the run is not finished ($S/logs)"; exit 3; }
 source C:/Users/Nicolas/git/UnitSportSwitzerland/tools/lib/guard.sh
@@ -26,7 +31,7 @@ run() {
   local q="$O/$name.queue" log="$O/$name.log"
   printf '/time set 11:00\n0,g1.7,0,-3,0,20,%s\nquit\n' "$O/$name.png" > "$q"
   rm -f "$O/$name.png"
-  guard_run 900 "$log" "$EXE" --resolution 640x360 --audio-driver Dummy -- --chunks "$S/flat" --at "$at" --origin "$at" "$@" \
+  guard_run 900 "$log" "$EXE" --resolution 640x360 --audio-driver Dummy "${PATHARG[@]}" -- --chunks "$S/flat" --at "$at" --origin "$at" "$@" \
     --date 2027-07-15 --time 11 --occasion none --weather clear --traffic 0 --walkers 0 --shot-queue "$q" < /dev/null
   local rc=$? bad
   bad=$(grep -icE "error|exception|unsupported|unknown version|refus" "$log")
