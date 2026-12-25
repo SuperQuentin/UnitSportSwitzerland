@@ -322,7 +322,7 @@ public partial class SteamerNetProbe : ChatProbe
         if (Ship() is { } h)
         {
             var by = Point(h, SteamerMeshBuilder.LadderX + 1.0f, SteamerMeshBuilder.LadderFoot + 0.7f, SteamerMeshBuilder.LadderAt);
-            me.StartSwimmingAtSurface(by);
+            me.Swim.StartAtSurface(by);
             bool on = me.TryInteract() && me.OnShipLadder;
             Expect(on, $"B swimming by the hull's ladder gets onto it ({me.GlobalPosition})");
             if (on)

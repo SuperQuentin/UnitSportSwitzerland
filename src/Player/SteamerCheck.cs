@@ -725,7 +725,7 @@ public partial class SteamerCheck : Node
         if (swimming && Parked() is { } ship) await HullContact(me, ship);
         // back up the boarding ladder on the hull (#384), forward climbing it as a rope ladder
         float lx = SteamerMeshBuilder.LadderX, la = SteamerMeshBuilder.LadderAt;
-        if (Deck(me, lx + 1.2f, d, la) is { } foot) me.StartSwimmingAtSurface(foot);
+        if (Deck(me, lx + 1.2f, d, la) is { } foot) me.Swim.StartAtSurface(foot);
         await Wait(0.5);
         bool swimmingThere = me.IsSwimming, grabbed = swimmingThere && me.TryInteract();
         Expect(swimmingThere && grabbed && me.OnShipLadder,
@@ -753,7 +753,7 @@ public partial class SteamerCheck : Node
         var swim = HullTouch.Swim(this, me, ship, 10, along: 20f);
         if (_shots)
         {
-            await Until(() => me.GetSlideCollisionCount() > 0 && !me.HeadUnderwater, 8);
+            await Until(() => me.GetSlideCollisionCount() > 0 && !me.Swim.HeadUnderwater, 8);
             float side = Mathf.Sign((me.GlobalPosition - ship.GlobalPosition).Dot(ship.GlobalTransform.Basis.X));
             // beside the swimmer, from out on the water; then the whole ship abeam, at the water
             await Shot("hull_touch", () =>

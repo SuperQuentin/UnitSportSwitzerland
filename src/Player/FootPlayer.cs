@@ -76,7 +76,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public WorldOrigin? Origin { get => _origin ?? Terrain?.Origin; set => _origin = value; }
     private WorldOrigin? _origin;
 
-    private const float EyeHeight = 1.68f;   // average adult eye level
+    internal const float EyeHeight = 1.68f;   // average adult eye level
     public const float BaseFov = 68f;
     private const float RunFov = 76f;
     private const float SlideFov = 86f;
@@ -1847,7 +1847,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         if (Net.NetLink.Dropped(this)) return;   // freed with the link a frame later
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Wade, Bot))
-            TickWade((float)delta);   // wading's spray and strides, every peer (#380, FootPlayer.Wade.cs)
+            WadeLook.Tick((float)delta);   // wading's spray and strides, every peer (#380)
         _punch *= Mathf.Exp(-12f * (float)delta);
         _jolt *= Mathf.Exp(-9f * (float)delta);
         if (IsMultiplayerAuthority())
@@ -2246,7 +2246,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (DanceId != 0 && !DanceAllowed()) DanceId = 0;
         if (Sitting) { DanceId = 0; PublishSitPose(); return; }
         if (AtRange) { DanceId = 0; PublishRangePose(); return; }   // #2407
-        if (_swimming) { PublishSwimPose(dt); return; }
+        if (Swim.Active) { _airTime = 0f; Swim.PublishPose(dt); return; }
         if (Floating) { PublishFloatPose(dt); return; }   // #1493
         if (_climbing) { PublishClimbPose(dt); return; }   // #1225
         if (CreativeFlying) { PublishFlyPose(dt); return; }
@@ -2294,7 +2294,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             && (!Indoors || Audio.Cd.CdLibrary.IsRatBeat(music.CdId)));
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
-    public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !Walk.Sliding && !_swimming && !_carried && _deadTimer <= 0 && !InDuel
+    public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !Walk.Sliding && !Swim.Active && !_carried && _deadTimer <= 0 && !InDuel
         && PropWalk?.Invoke(this) == null;
 
     /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
@@ -2889,7 +2889,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (kind == (RideKind)RideKindId) return true;
         // a swimmer may take a boat (#1777): it starts afloat at the surface where they are
         // (BeginBoat); anything else needs the floor under it. The same rule for a bot's server body.
-        bool afloat = _swimming && Boat.IsBoat(kind);
+        bool afloat = Swim.Active && Boat.IsBoat(kind);
         if ((!IsOnFloor() && !afloat) || Walk.Sliding || Indoors || Ragdolled) return false;
         // no car, motorbike or truck conjured in water deeper than it could wade (#299; boats are #302)
         if (World.WaterField.Submersion(GlobalPosition) > 0.45f && Rideable.Create(kind) is Car or Motorbike or Truck) return false;
@@ -3734,7 +3734,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             Health = Mathf.Min(MaxHealth, Health + 12f * dt);
 
         _safeTimer += dt;
-        if (_safeTimer > 2 && _ride == null && onFloor && !_swimming && Health > 30f && _stunTimer <= 0
+        if (_safeTimer > 2 && _ride == null && onFloor && !Swim.Active && Health > 30f && _stunTimer <= 0
             && Velocity.LengthSquared() < 40f)
         {
             _safeTimer = 0;
@@ -3785,7 +3785,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The local human rider, whose bike rides the hidden FTP test watches (#902): no NPC, bot or copy.</summary>
     private bool FtpRider => IsMultiplayerAuthority() && !Npc && !Bot && !Puppet && !NetProxy;
 
-    private void ApplyRide(RideKind kind, Vector3 velocity, long tuning = 0, int setup = 0)
+    internal void ApplyRide(RideKind kind, Vector3 velocity, long tuning = 0, int setup = 0)
     {
         // off the bike: that ride is over, and the hidden FTP test reads it (#902)
         if (_ride is Bicycle && kind != RideKind.RoadBike && FtpRider) Trainer.FtpWatch.RideEnded();
@@ -3797,7 +3797,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // from its own deck had its hull inside that deck's boxes for a physics step and was shot
         // into the sky by the solver
         if (kind != RideKind.OnFoot) LeaveDecksNow();
-        LeaveWater();
+        Swim.Leave();
         EndClimb();   // #1225: no climbing on any ride
         DropPhoneBackdrop();
         _ride = CarSetups.Ride(kind, CarSetups.Clamp(setup), tuning);
@@ -4258,8 +4258,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // on a face (#1225, FootPlayer.Climb.cs)
         if (ClimbPhysics(dt, onFloor)) return;
-        // in the water (#301, FootPlayer.Swim.cs)
-        if (SwimPhysics(dt, onFloor)) return;
+        // in the water (#301, PlayerSwim)
+        if (Swim.Physics(dt, onFloor)) return;
         // in a fist fight (#495, PlayerFight)
         if (Fight.Physics(dt, onFloor)) return;
         // in a Schwingen bout (#1269, PlayerSchwing)
@@ -4467,7 +4467,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     private void FlyPhysics(float dt, bool onFloor, Flyer flyer)
     {
-        if (FlyerIntoWater(flyer)) return;
+        if (Swim.FlyerInto(flyer)) return;
         // an NPC or a bot reads no keys (#837): it flies through FlyControls. A dedicated server has no
         // input actions at all, and every read logs an error with its backtrace (seen: 60-400 ms frames)
         bool keys = !Npc;

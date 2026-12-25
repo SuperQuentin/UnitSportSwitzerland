@@ -167,7 +167,7 @@ public partial class FootPlayer
     /// </summary>
     private void IntoWater(Vector3 at, Vector3 velocity)
     {
-        if (StartSwimmingAtSurface(at)) { Velocity = velocity; return; }
+        if (Swim.StartAtSurface(at)) { Velocity = velocity; return; }
         if (WaterField.TryLevelAt(at, out float level)) at.Y = Mathf.Max(at.Y, level - 0.2f);
         GlobalPosition = at;
     }
@@ -181,7 +181,7 @@ public partial class FootPlayer
     /// (<see cref="ClearOfHull"/>): stroking into the steamer's side, or lifted into it by a crest,
     /// the flare slid the swimmer down under the water and held its head there.
     /// </summary>
-    private void OutFromUnderHull()
+    internal void OutFromUnderHull()
     {
         _overhang = Vector3.Zero;
         for (int i = 0; i < GetSlideCollisionCount(); i++)
@@ -213,7 +213,7 @@ public partial class FootPlayer
     private Vector3 _overhang;
 
     /// <summary>The stroke, less what drives it in under an overhanging hull.</summary>
-    private Vector3 ClearOfHull(Vector3 wish)
+    internal Vector3 ClearOfHull(Vector3 wish)
     {
         if (_overhang == Vector3.Zero) return wish;
         float into = wish.Dot(_overhang);

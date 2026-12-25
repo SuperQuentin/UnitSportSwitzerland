@@ -6,42 +6,29 @@ using UnitSport.World;
 namespace UnitSport.Player;
 
 /// <summary>
-/// Wading (#380): the walk slows with the water's depth over the feet, from the knees to the waist
-/// (<see cref="Wading"/>), and the legs throw spray and leave foam on the moving surface, heard
-/// stride by stride. The owner's depth is set by the water's turn in the physics
-/// (<see cref="SwimPhysics"/>); the fx run on every peer from its own copy of the waves.
+/// The look of wading (#380): the legs throw spray and leave foam on the moving surface, on every peer from its own
+/// copy of the waves. How deep the owner stands and what it costs its pace: <see cref="PlayerSwim.WadeDepth"/>.
 /// </summary>
-public partial class FootPlayer
+internal sealed class WadeFx(FootPlayer body)
 {
-    /// <summary>Metres from the moving surface down to the feet while on foot and not swimming (owner); 0 out of the water.</summary>
-    public float WadeDepth { get; private set; }
-
-    /// <summary>The walk's pace in the water (<see cref="Wading.SpeedFactor"/>): 1 out of it.</summary>
-    internal float WadePace(bool running) => Wading.SpeedFactor(WadeDepth, running);
+    private readonly FootPlayer _body = body;
 
     private GpuParticles3D? _wadeSpray, _wadeFoam;
     private Vector2 _wadeSprayWater, _wadeFoamWater;
     private float _shownWadeSpray = -1f, _shownWadeFoam = -1f;
 
-    /// <summary>The owner's depth this physics step (from <see cref="SwimPhysics"/>), and no sliding deeper than the knees.</summary>
-    private void StepWade(bool wet, float sub)
-    {
-        WadeDepth = wet && sub > 0f ? sub : 0f;
-        if (Walk.Sliding && WadeDepth > Wading.Knee) Walk.EndSlide();
-    }
-
     /// <summary>
     /// Per frame, every peer: spray round the legs of a wader and foam left on the water, and on a
     /// remote copy its strides are heard through <c>Audio.BodySteps</c> (the owner's through <c>PlayerFeel</c>).
     /// </summary>
-    private void TickWade(float dt)
+    internal void Tick(float dt)
     {
-        if (_wadeSpray == null && (DisplayServer.GetName() == "headless" || !IsInsideTree())) return;
-        bool owner = IsMultiplayerAuthority();
-        bool walking = RideKindId == (int)RideKind.OnFoot && !IsSwimming && !IsClimbing && !Ragdolled && RidingWith == 0 && Visible;
+        if (_wadeSpray == null && (DisplayServer.GetName() == "headless" || !_body.IsInsideTree())) return;
+        bool owner = _body.IsMultiplayerAuthority();
+        bool walking = _body.RideKindId == (int)RideKind.OnFoot && !_body.IsSwimming && !_body.IsClimbing && !_body.Ragdolled && _body.RidingWith == 0 && _body.Visible;
         float depth = 0f, level = 0f;
-        if (walking && WaterField.TryLevelAt(GlobalPosition, out level)) depth = Mathf.Max(0f, level - GlobalPosition.Y);
-        float speed = owner ? MathX.FlatLength(Velocity) : PoseKind == PoseStride ? Anim.X : 0f;
+        if (walking && WaterField.TryLevelAt(_body.GlobalPosition, out level)) depth = Mathf.Max(0f, level - _body.GlobalPosition.Y);
+        float speed = owner ? MathX.FlatLength(_body.Velocity) : _body.PoseKind == FootPlayer.PoseStride ? _body.Anim.X : 0f;
         float spray = Wading.Spray(depth, speed);
         if (spray <= 0f && _wadeSpray == null) return;
         BuildWadeFx();
@@ -49,9 +36,9 @@ public partial class FootPlayer
         SetEmitting(_wadeSpray!, spray, ref _shownWadeSpray);
         SetEmitting(_wadeFoam!, foam, ref _shownWadeFoam);
         // a little ahead of the feet, where the shins push into the water
-        var ahead = speed > 0.1f ? (owner ? Velocity with { Y = 0 } : -GlobalTransform.Basis.Z).Normalized() * 0.18f : Vector3.Zero;
-        if (spray > 0f) WakeFoam.OnSurface(_wadeSpray!, GlobalPosition + ahead, 0.02f, ref _wadeSprayWater);
-        if (foam > 0f) WakeFoam.OnSurface(_wadeFoam!, GlobalPosition + ahead * 0.5f, 0.01f, ref _wadeFoamWater);
+        var ahead = speed > 0.1f ? (owner ? _body.Velocity with { Y = 0 } : -_body.GlobalTransform.Basis.Z).Normalized() * 0.18f : Vector3.Zero;
+        if (spray > 0f) WakeFoam.OnSurface(_wadeSpray!, _body.GlobalPosition + ahead, 0.02f, ref _wadeSprayWater);
+        if (foam > 0f) WakeFoam.OnSurface(_wadeFoam!, _body.GlobalPosition + ahead * 0.5f, 0.01f, ref _wadeFoamWater);
     }
 
     private static void SetEmitting(GpuParticles3D p, float amount, ref float shown)
@@ -105,7 +92,7 @@ public partial class FootPlayer
             LocalCoords = false, TopLevel = true,
             VisibilityAabb = new Aabb(new Vector3(-4, -2, -4), new Vector3(8, 5, 8)),
         };
-        AddChild(p);
+        _body.AddChild(p);
         return p;
     }
 

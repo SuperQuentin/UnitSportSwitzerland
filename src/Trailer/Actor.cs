@@ -114,7 +114,7 @@ public sealed class Actor
                 if (_swimWait > 20.0) Failed = "no water at its spot";
                 return;
             }
-            if (!Body.StartSwimmingAtSurface(into with { Y = surface }))
+            if (!Body.Swim.StartAtSurface(into with { Y = surface }))
             {
                 if (_swimWait > 20.0) Failed = "it could not start swimming there";
                 return;

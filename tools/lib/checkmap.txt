@@ -552,6 +552,8 @@ src/Player/FootPlayer.Wa quick  --watercheck --chunks fixture:lake
 src/Vehicles/VehicleBody quick  --watercheck --chunks fixture:lake
 # swimming (#301): walk in, swim, waves, dive, climb out, wade out, drown, a sunk car's driver, high dives, a wingsuit
 src/Player/FootPlayer.Sw quick  --swimcheck --chunks fixture:lake
+src/Player/PlayerSwim    quick  --swimcheck --chunks fixture:lake
+src/Player/WadeFx        quick  --swimcheck --chunks fixture:lake
 src/Player/FootPlayer.Wa quick  --swimcheck --chunks fixture:lake
 src/Player/FootPlayer.cs quick  --swimcheck --chunks fixture:lake
 src/Player/SwimCheck     quick  --swimcheck --chunks fixture:lake

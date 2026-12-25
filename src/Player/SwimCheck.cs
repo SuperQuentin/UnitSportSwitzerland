@@ -179,7 +179,7 @@ public partial class SwimCheck : Node
     private async Task FloatAt(double x, double y)
     {
         ReleaseAll();
-        Expect(_me.StartSwimmingAtSurface(At(x, y)), $"put in the water at {x:F0} m");
+        Expect(_me.Swim.StartAtSurface(At(x, y)), $"put in the water at {x:F0} m");
         await Wait(0.8);
     }
 
@@ -205,8 +205,8 @@ public partial class SwimCheck : Node
         Expect(_me.IsSwimming, $"swimming once off the shelf's chest-deep water ({(_me.GlobalPosition - At(Lake.ShoreX, 0)).Slide(Vector3.Up).Length():F0} m out)");
         Expect(entered > 1.3f && entered < 1.6f, $"it starts with the chest under: feet {entered:F2} m down");
         await Wait(2.5);
-        Expect(_me.IsSwimming && !_me.HeadUnderwater, $"head out at the surface (feet {_me.SwimDepth:F2} m down)");
-        Expect(_me.Air >= FootPlayer.AirMax - 0.01f, $"air full ({_me.Air:F1} s)");
+        Expect(_me.IsSwimming && !_me.Swim.HeadUnderwater, $"head out at the surface (feet {_me.Swim.Depth:F2} m down)");
+        Expect(_me.Swim.Air >= PlayerSwim.AirMax - 0.01f, $"air full ({_me.Swim.Air:F1} s)");
         Expect(_me.PoseKind == FootPlayer.PoseSwim && (int)_me.Anim.Z == (int)Avatar.SwimStyle.Crawl,
             $"the pose is the crawl (pose {_me.PoseKind}, style {_me.Anim.Z})");
         if (ShotsMode) await Shot("swim_crawl_third", yaw: YawOf(East) + 1.2f, pitch: -0.25f);
@@ -219,14 +219,14 @@ public partial class SwimCheck : Node
         var from = _me.GlobalPosition;
         await Wait(4);
         float easy = (_me.GlobalPosition - from).Slide(Vector3.Up).Length() / 4f;
-        Expect(easy > _me.SprintSwimSpeed * 0.75f && easy < _me.SprintSwimSpeed * 1.2f,
-            $"the sprint stroke makes {easy:F2} m/s (sprint {_me.SprintSwimSpeed:F1})");
+        Expect(easy > _me.Swim.SprintSpeed * 0.75f && easy < _me.Swim.SprintSpeed * 1.2f,
+            $"the sprint stroke makes {easy:F2} m/s (sprint {_me.Swim.SprintSpeed:F1})");
         _run = false;
         await Wait(1.5);
         from = _me.GlobalPosition;
         await Wait(3);
         float pace = (_me.GlobalPosition - from).Slide(Vector3.Up).Length() / 3f;
-        Expect(pace > _me.SwimSpeed * 0.75f && pace < _me.SwimSpeed * 1.25f, $"the easy stroke makes {pace:F2} m/s (swim {_me.SwimSpeed:F2})");
+        Expect(pace > _me.Swim.Speed * 0.75f && pace < _me.Swim.Speed * 1.25f, $"the easy stroke makes {pace:F2} m/s (swim {_me.Swim.Speed:F2})");
 
         // a gamey swell out in the deep: the swimmer rides it
         await SeaState("gamey", 1f);
@@ -243,7 +243,7 @@ public partial class SwimCheck : Node
         }
         Expect(hi - lo > 0.4f, $"gamey: the swell lifts and drops the swimmer {hi - lo:F2} m");
         Expect(err < 0.4f, $"gamey: it rides the surface (worst {err:F2} m off its floating depth)");
-        Expect(!_me.HeadUnderwater || err < 0.4f, "gamey: head out");
+        Expect(!_me.Swim.HeadUnderwater || err < 0.4f, "gamey: head out");
         Expect((int)_me.Anim.Z == (int)Avatar.SwimStyle.Tread, $"still: treading water (style {_me.Anim.Z})");
         if (ShotsMode)
         {
@@ -279,7 +279,7 @@ public partial class SwimCheck : Node
         await Wait(2);
         float down = y0 - _me.GlobalPosition.Y;
         Expect(down > 1.2f, $"looking down, the stroke goes down ({down:F2} m in 2 s)");
-        Expect(_me.HeadUnderwater, "head under");
+        Expect(_me.Swim.HeadUnderwater, "head under");
         Expect((int)_me.Anim.Z == (int)Avatar.SwimStyle.Under, $"the underwater stroke (style {_me.Anim.Z})");
         Press(PlayerInput.MoveForward, false);
         _me.LookPitch = -0.2f;
@@ -295,8 +295,8 @@ public partial class SwimCheck : Node
         }
         bool reached = await Until(() => _me.IsOnFloor() || _me.GlobalPosition.Y - bed < 0.15f, 12);
         Expect(reached, $"crouch dives to the bed ({_me.GlobalPosition.Y - bed:F2} m above it)");
-        float air = _me.Air;
-        Expect(air < FootPlayer.AirMax - 2f, $"the air drains under water ({air:F1} s left)");
+        float air = _me.Swim.Air;
+        Expect(air < PlayerSwim.AirMax - 2f, $"the air drains under water ({air:F1} s left)");
         Expect(_me.IsSwimming, "still swimming on the bed (too deep to stand)");
         if (ShotsMode)
         {
@@ -314,11 +314,11 @@ public partial class SwimCheck : Node
         Expect(_me.GlobalPosition.Y - y1 > 1.2f, $"Jump rises ({_me.GlobalPosition.Y - y1:F2} m in 1.5 s)");
         Press(PlayerInput.Jump, false);
         // idle, buoyancy brings it up
-        bool up = await Until(() => !_me.HeadUnderwater, 20);
+        bool up = await Until(() => !_me.Swim.HeadUnderwater, 20);
         Expect(up, "left alone, it floats back up to the surface");
-        float low = _me.Air;
+        float low = _me.Swim.Air;
         await Wait(1.5);
-        Expect(_me.Air > low + 5f, $"the air refills at the surface ({low:F1} -> {_me.Air:F1} s)");
+        Expect(_me.Swim.Air > low + 5f, $"the air refills at the surface ({low:F1} -> {_me.Swim.Air:F1} s)");
     }
 
     private async Task ClimbOut()
@@ -387,9 +387,9 @@ public partial class SwimCheck : Node
         var beach = _me.GlobalPosition;
         float health = _me.Health;
         await FloatAt(Lake.ShoreX + 165, 0);
-        _me.DebugSetAir(4f);
+        _me.Swim.DebugSetAir(4f);
         Press(PlayerInput.CrouchSlide, true);
-        await Until(() => _me.HeadUnderwater, 3);
+        await Until(() => _me.Swim.HeadUnderwater, 3);
         await Wait(3);
         if (ShotsMode)
         {
@@ -408,7 +408,7 @@ public partial class SwimCheck : Node
         await Wait(1);
         Expect(woke && !_me.IsSwimming && _me.GlobalPosition.DistanceTo(beach) < 4f,
             $"wakes up on the beach where it last stood ({_me.GlobalPosition.DistanceTo(beach):F1} m from it, swimming {_me.IsSwimming})");
-        Expect(await Until(() => _me.Air >= FootPlayer.AirMax - 0.01f, 7), $"its breath comes back ({_me.Air:F1} s)");
+        Expect(await Until(() => _me.Swim.Air >= PlayerSwim.AirMax - 0.01f, 7), $"its breath comes back ({_me.Swim.Air:F1} s)");
     }
 
     private async Task CarSinks()
@@ -425,8 +425,8 @@ public partial class SwimCheck : Node
         await Wait(0.1);
         Expect(_me.IsSwimming, "the driver comes out swimming");
         await Wait(2);
-        Expect(_me.IsSwimming && !_me.HeadUnderwater && Mathf.Abs(_me.SwimDepth - 1.42f) < 0.35f,
-            $"at the surface ({_me.SwimDepth:F2} m feet down, head under {_me.HeadUnderwater})");
+        Expect(_me.IsSwimming && !_me.Swim.HeadUnderwater && Mathf.Abs(_me.Swim.Depth - 1.42f) < 0.35f,
+            $"at the surface ({_me.Swim.Depth:F2} m feet down, head under {_me.Swim.HeadUnderwater})");
     }
 
     private async Task HighDives()
@@ -529,7 +529,7 @@ public partial class SwimCheck : Node
                 _run = running;
                 await Wait(1.2);
                 var from = _me.GlobalPosition;
-                float wade = _me.WadeDepth;
+                float wade = _me.Swim.WadeDepth;
                 await Wait(2.5);
                 float pace = (_me.GlobalPosition - from).Slide(Vector3.Up).Length() / 2.5f;
                 float full = running ? _me.RunSpeed : _me.WalkSpeed;
@@ -603,7 +603,7 @@ public partial class SwimCheck : Node
         Expect(swimAt > 0 && swimAt - upAt >= 2.2, $"afloat a while as a ragdoll before coming round ({swimAt - upAt:F1} s)");
         Expect(swimAt > 0 && swimAt - wetAt < 9, "then swims");
         await Wait(1.5);
-        Expect(_me.IsSwimming && !_me.HeadUnderwater, $"swimming at the surface (feet {_me.SwimDepth:F2} m down)");
+        Expect(_me.IsSwimming && !_me.Swim.HeadUnderwater, $"swimming at the surface (feet {_me.Swim.Depth:F2} m down)");
         Expect(Gather?.Target != Loot.Gathering.Resource.Water, $"swimming: no water offered ({Gather?.Target})");
         await SeaState("calm", 0f);
     }

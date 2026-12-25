@@ -163,7 +163,7 @@ public partial class FootPlayer
         if (_ride is Pigeon) return Pigeon.ModeOf(_flight) == PigeonFlight.Mode.Air ? StaminaRest.None : StaminaRest.Perched;
         if (_ride is Flyer) return StaminaRest.None;
         if (_ride != null) return StaminaRest.Riding;
-        if (_climbing || _swimming || Walk.Mantling) return StaminaRest.None;
+        if (_climbing || Swim.Active || Walk.Mantling) return StaminaRest.None;
         return onFloor ? StaminaRest.Floor : StaminaRest.None;
     }
 }
