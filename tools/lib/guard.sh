@@ -1295,8 +1295,13 @@ _guard_build_cores() {
   return 0
 }
 # a small build leaves the code analysers out (#2809): xUnit's and .NET's took 40 % of the unit tests' build, 211 s of CPU
-# against 121. RunAnalyzers=true runs them (MSBuild reads the variable). The game keeps its own: Godot's report real errors
-_guard_build_analysers() { [ "$_guard_lane" = small ] && export RunAnalyzers=${RunAnalyzers:-false}; return 0; }
+# against 121. RunAnalyzers=true runs them (MSBuild reads the variables). The game keeps Godot's, which report real errors, and
+# leaves out .NET's own (the CA rules, #2862): 519 s of CPU against 610
+_guard_build_analysers() {
+  if [ "$_guard_lane" = small ]; then export RunAnalyzers=${RunAnalyzers:-false}
+  elif [ "${RunAnalyzers:-}" != true ]; then export EnableNETAnalyzers=${EnableNETAnalyzers:-false}; fi
+  return 0
+}
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
