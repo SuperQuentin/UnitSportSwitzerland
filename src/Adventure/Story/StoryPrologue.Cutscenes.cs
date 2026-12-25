@@ -113,12 +113,12 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 5, FadeIn = 0.5,
-                Keys = [new Key(0, Pt.Set(0.4f, 2.2f, 3.6f), Pt.Set(0, 0.05f, 0), 28), new Key(5, Pt.Set(0.3f, 1.15f, 1.6f), Pt.Set(0, 0.05f, 0), 30)],
+                Keys = [new Key(0, Pt.Set(0.4f, 1.8f, 2.9f), Pt.Set(0, 0.05f, 0), 32), new Key(5, Pt.Set(0.18f, 0.72f, 0.95f), Pt.Set(0, 0.05f, 0), 40)],
             },
             new CutShot
             {
                 Seconds = 5.5,
-                Keys = [new Key(0, Pt.Set(0.7f, 1.2f, -3.6f), Pt.Set(-0.25f, 1.85f, 1.5f), 40)],   // he stands 1.9 m above the tin
+                Keys = [new Key(0, Pt.Set(0.7f, 0.9f, -3.6f), Pt.Set(-0.25f, 1.77f, 1.5f), 40)],   // he stands 1.9 m above the tin
                 Shake = 0.2f,
                 Lines = [new CutLine("sepp", "Leave it. It'll be somebody's lunch. They throw everything in.") { At = 0.4 }],
                 Acts = [CutAct.Put(0, "sepp", -0.9f, 3.6f, 180), CutAct.Put(0, Me, 0.1f, 0.75f, 0), CutAct.Pose(0.3, Me, CutPose.Reach)],
@@ -201,7 +201,7 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 6, FadeIn = 0.4,
-                Keys = [new Key(0, Pt.Set(0.9f, 3.1f, 3.2f), Pt.On("ruppen-heli", 0, 0, 0), 35)],   // the ground rises 1.8 m behind them
+                Keys = [new Key(0, Pt.Set(1.7f, 3.1f, 3.2f), Pt.On("ruppen-heli", 0, 0, 0), 35)],   // the ground rises 1.8 m behind them; near the middle, or he leans
                 Smooth = 0.3f,
             },
             new CutShot

@@ -340,8 +340,14 @@ public static class StoryCastLooks
     {
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
-        var alu = new Color("8c9094");
-        var lid = new Color("7c8084");
+        // the meltwater it lies in: without a dark ground it is grey on white. It reaches down for ice that slopes
+        var wet = new Color("9cc3dd");
+        var water = new Color("2f5f86");
+        s.Tube(new Vector3(0.02f, -0.12f, 0.01f), new Vector3(0.02f, 0.006f, 0.01f), 0.3f, 0.27f, wet, 9);
+        s.Tube(new Vector3(0, -0.12f, 0), new Vector3(0, 0.012f, 0), 0.24f, 0.21f, water, 8);
+        s.Tube(new Vector3(0.13f, -0.12f, 0.1f), new Vector3(0.13f, 0.011f, 0.1f), 0.14f, 0.12f, water, 7);
+        var alu = new Color("a4a9ad");
+        var lid = new Color("b4b9bd");
         s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
         s.Box(new Vector3(0, 0.054f, 0), new Vector3(0.196f, 0.012f, 0.126f), lid);
         // the dent: a corner pushed in
