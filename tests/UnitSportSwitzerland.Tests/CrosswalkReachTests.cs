@@ -8,6 +8,7 @@ namespace UnitSport.Tests;
 /// #2567: an OSM crossing node belongs to the junction arm it lies on by its distance from the arm's mouth, not from the junction
 /// node. Where the node sits deep inside a wide junction (#2492's merged dual carriageways cross at the middle of their median),
 /// the crossing by the kerb is further from the node than <c>CrossingReach</c>, and the arm lost its crosswalk.
+/// #2725: and along the arm's own link, where one line runs on through several junctions (OSM's ways).
 /// </summary>
 public sealed class CrosswalkReachTests
 {
@@ -125,6 +126,60 @@ public sealed class CrosswalkReachTests
             .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > 505 && c.N < 525).ToList();
         Assert.Single(onLink);
     }
+
+    // #2725: an OSM way runs on through its junctions, so one source line holds several links. A crossing is measured along the
+    // line from the arm's own link, not from the line's end: the cross street below sits on the north street's single line.
+
+    [Fact]
+    public void A_crossing_by_the_lights_is_not_copied_to_a_junction_further_along_the_same_line()
+    {
+        // the lights' crossing 14 m up; the unlit cross street 40 m up read it 14 m out on its north arm, from the line's start
+        var design = WideCrossroads(crossingAlong: 14);
+        CrossStreetOnOneLine(design);
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        var north = OnNorthStreet(tile, 505, 600);
+        Assert.True(north.Count == 1 && north[0].N < 530, $"one crosswalk, by the lights (found at N {string.Join(", ", north.Select(c => $"{c.N:F1}"))})");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_crossing_just_past_a_junction_on_a_line_running_through_it_is_drawn(bool drawnSouthward)
+    {
+        // 12 m past the cross street (52 m up the line): too far from the line's start for either junction to read it
+        var design = WideCrossroads(crossingAlong: 52);
+        CrossStreetOnOneLine(design, reversed: drawnSouthward);
+        if (drawnSouthward) design.Crossings[0].Along = 400 - 52;
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        var north = OnNorthStreet(tile, 541, 600);
+        Assert.True(north.Count == 1 && north[0].N > 545 && north[0].N < 560, $"one crosswalk just north of the cross street (found at N {string.Join(", ", north.Select(c => $"{c.N:F1}"))})");
+    }
+
+    [Fact]
+    public void A_crossing_at_a_cut_between_two_links_of_one_line_is_drawn_once()
+    {
+        // OSM's crossing node on the junction node itself: both links of the line end there; one arm draws it, not both
+        var design = WideCrossroads(crossingAlong: 40);
+        design.Crossings[0].Kind = "marked";
+        CrossStreetOnOneLine(design);
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        var near = OnNorthStreet(tile, 520, 565);
+        Assert.True(near.Count == 1, $"one crosswalk at the cross street (found at N {string.Join(", ", near.Select(c => $"{c.N:F1}"))})");
+    }
+
+    /// <summary>The cross street of <see cref="CrossStreet"/>, the north street left one line through it as OSM's ways run on.</summary>
+    private static void CrossStreetOnOneLine(RoadDesign design, double at = 40, bool reversed = false)
+    {
+        var north = design.Roads.Single(r => r.Id == "N");
+        if (reversed) north.Points = [new(500, 900), new(500, 500)];
+        foreach (var (id, x) in new[] { ("QW", 300.0), ("QE", 700.0) })
+            design.Roads.Add(new DesignRoad { Id = id, Points = [new(x, 500 + at), new(500, 500 + at)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
+    }
+
+    /// <summary>The crosswalks across the north street between <paramref name="from"/> and <paramref name="to"/> m north.</summary>
+    private static List<(double E, double N)> OnNorthStreet(RoadTile tile, double from, double to) =>
+        tile.Paint.Where(p => p.Type == PaintType.YellowSolid && p.Shape == PaintShape.Triangles)
+            .Select(p => Centroid(p, tile.Id)).Where(c => Math.Abs(c.E - 500) < 10 && c.N > from && c.N < to).ToList();
 
     /// <summary>
     /// An unlit cross street <paramref name="at"/> m up the north street: the north street ends there and goes on as another line, as TLM's lines end at

@@ -269,26 +269,19 @@ public partial class AdventureService : Node
 
     private PlayerProgress? ReadFile(string key)
     {
-        string path = ProjectSettings.GlobalizePath(PathOf(key));
-        try
+        PlayerProgress? read = null;
+        // one that does not read is kept beside (StoreFile): the next save writes fresh progress over the original name
+        JsonStore.Read(PathOf(key), json =>
         {
-            if (!File.Exists(path)) return null;
-            var p = AdventureBook.FromJson(File.ReadAllText(path));
+            var p = AdventureBook.FromJson(json);
             // a file renamed by hand under another identity never gives that identity its progress
-            if (p.Key != key) return null;
+            if (p.Key != key) throw new InvalidDataException("it is another player's progress");
             // the sections that held LV95 places migrate now (#1503, G2 A2b): written back in Earth places at the next save
             if (p.Has(Navigation.PinBook.Section.Id)) p.Get(Navigation.PinBook.Section);
             if (p.Has(Navigation.TravelBook.Section.Id)) p.Get(Navigation.TravelBook.Section);
-            return p;
-        }
-        catch (Exception e)
-        {
-            // kept beside, as it was: the next save writes fresh progress over the original name
-            GD.PushWarning($"[adventure] {path}: {e.Message} (kept as {System.IO.Path.GetFileName(path)}.unreadable)");
-            try { File.Copy(path, path + ".unreadable", overwrite: true); }
-            catch (Exception copy) { GD.PushWarning($"[adventure] {path}: {copy.Message}"); }
-            return null;
-        }
+            read = p;
+        });
+        return read;
     }
 
     private string PathOf(string key)

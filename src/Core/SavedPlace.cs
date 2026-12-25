@@ -142,6 +142,7 @@ public static class SavedPlace
         else if (root is JsonObject o && o["places"] is JsonArray places)
             foreach (var node in places)
                 if (node != null) list.Add(Of(node));
+        if (root is not JsonArray and not JsonObject) throw new JsonException("not a list of places");
         return list;
     }
 }

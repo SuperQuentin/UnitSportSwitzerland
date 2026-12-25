@@ -162,14 +162,23 @@ public class AirportTrafficTests
     {
         var fac = SiteFacilities.Of(Site(icao), null)!;
         var site = fac.Map.Site;
-        // the walls of terminals and other buildings, a point every half metre
-        var walls = new List<(string What, SitePoint At)>();
+        // the walls of terminals and other buildings, a point every half metre, by the 32 m square they stand in: an aircraft
+        // is only tried against those it can reach (all of them at every step was 27 s of CPU)
+        const double square = 32;
+        static int Square(double v) => (int)Math.Floor(v / square);
+        var walls = new Dictionary<(int X, int Y), List<(string What, SitePoint At)>>();
         foreach (var (what, ring) in site.Terminals.Select(t => ($"terminal {t.Name}", t.Outline.Outer)).Concat(site.Buildings.Select(b => ($"{b.Role} {b.Id}", b.Outline.Outer))))
             for (int i = 0; i < ring.Count; i++)
             {
                 SitePoint a = ring[i], b = ring[(i + 1) % ring.Count];
                 int n = Math.Max(1, (int)(a.DistanceTo(b) * 2));
-                for (int k = 0; k < n; k++) walls.Add((what, new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n)));
+                for (int k = 0; k < n; k++)
+                {
+                    var at = new SitePoint(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n);
+                    var key = (Square(at.X), Square(at.Y));
+                    if (!walls.TryGetValue(key, out var here)) walls[key] = here = [];
+                    here.Add((what, at));
+                }
             }
         Assert.NotEmpty(walls);
         var planner = new RailPlanner(fac.Map);
@@ -185,8 +194,12 @@ public class AirportTrafficTests
                         {
                             var p = rail.At(s);
                             var f = new Footprint(frame, p.X, p.Y, p.Heading);
-                            foreach (var (what, at) in walls)
-                                if (f.Touches(at.X, at.Y, 0.05, tall: true)) crossed.Add($"stand {stand.Id} {way}, {rail.PartAt(s)}: {what}");
+                            double reach = f.Radius + 0.05;
+                            for (int x = Square(p.X - reach); x <= Square(p.X + reach); x++)
+                                for (int y = Square(p.Y - reach); y <= Square(p.Y + reach); y++)
+                                    if (walls.TryGetValue((x, y), out var near))
+                                        foreach (var (what, at) in near)
+                                            if (f.Touches(at.X, at.Y, 0.05, tall: true)) crossed.Add($"stand {stand.Id} {way}, {rail.PartAt(s)}: {what}");
                         }
         }
         Assert.True(crossed.Count == 0, string.Join("; ", crossed));
