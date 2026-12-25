@@ -1,0 +1,269 @@
+using System.Globalization;
+using System.Text;
+using Godot;
+using UnitSport.Core;
+using UnitSport.Interiors;
+using UnitSport.Terrain.Format;
+
+namespace UnitSport.Terrain;
+
+/// <summary>
+/// <c>godot --headless --path . -- --barewallaudit OUT.csv --chunks D:/.../terrain_chunks [--tiles E,N;E,N...]</c> (#2777, S44): which
+/// rule dresses each wall that stands bare below a solid's storeys where the ground drops. Every tile (or the listed ones) is
+/// built as a near tile is (town blocks, floor lift, doors, <see cref="Styles.MeshDetail.High"/> over its ground). Per solid:
+/// its storeys' height (the larger of its floors × 3.3 + 1 m and the median eave over the ground under its roofs, as #2777
+/// measured), and per wall triangle the ground under it, so the wall from the ground up to its top less the storeys is its
+/// bare foot. That foot's area is tallied by what the mesh gives the wall: a window grid, a regional look, no storeys, a run
+/// too short, a garage, a blind hall, a castle; and whether it stands against a neighbouring solid (a party wall, right to
+/// stay blank). Writes a row per solid with a foot of 3 m or more and prints the totals and a RESULT line. Real data only.
+/// </summary>
+public static class BareWallAudit
+{
+    public static bool Requested => CmdArgs.Has("--barewallaudit");
+
+    /// <summary>The reasons a wall triangle is dressed as it is, in the CSV's column order.</summary>
+    private static readonly string[] Reasons =
+        ["windows", "look", "no storeys", "too short", "garage", "blind hall", "castle", "party"];
+
+    private const float Storey = 3.3f, PartyReach = 0.5f, MinFootArea = 20f;
+
+    public static int Run()
+    {
+        string outPath = CmdArgs.Value(CmdArgs.All, "--barewallaudit") ?? "test_output/barewalls.csv";
+        string dir = CmdArgs.Value(CmdArgs.All, "--chunks") ?? "terrain_chunks";
+        var src = new LocalChunkSource(dir);
+        var ids = new List<TileId>();
+        if (CmdArgs.Value(CmdArgs.All, "--tiles") is { } list)
+            foreach (var t in list.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var p = t.Split(',');
+                ids.Add(new TileId(int.Parse(p[0]), int.Parse(p[1])));
+            }
+        else
+            foreach (var f in System.IO.Directory.EnumerateFiles(dir, "buildings_*.bldg"))
+            {
+                var p = System.IO.Path.GetFileNameWithoutExtension(f)["buildings_".Length..].Split('_');
+                if (p.Length == 2 && int.TryParse(p[0], out int e) && int.TryParse(p[1], out int n)) ids.Add(new TileId(e, n));
+            }
+        ids.Sort((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
+
+        var inv = CultureInfo.InvariantCulture;
+        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look\n");
+        var total = new double[Reasons.Length];
+        var buckets = new int[4];   // excess over 3, 6, 10, 20 m
+        var bucketFoot = new double[4, Reasons.Length];
+        int tiles = 0, solids = 0;
+        foreach (var id in ids)
+        {
+            var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult();
+            var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
+            if (tile == null || tile.Buildings.Count == 0 || grid == null || grid.Stride != 1) continue;
+            var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
+            var addresses = src.LoadAddressesAsync(id).GetAwaiter().GetResult();
+            TownBlocks.Apply(tile, addresses);
+            FloorLift.Apply(tile, grid, roads);
+            var doors = BuildingFootprint.ComputeDoors(tile, roads, grid);
+            var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
+            if (mesh == null) continue;
+            tiles++;
+            var walk = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
+            var types = BuildingTypes.For(tile);
+            var tops = TopIndex(tile);
+            int v = 0;
+            for (int bi = 0; bi < tile.Buildings.Count; bi++)
+            {
+                var b = tile.Buildings[bi];
+                if (!BuildingMeshBuilder.Drawn(b)) continue;
+                int first = v;
+                v += b.TriangleCount * 3;
+                if (v > mesh.Vertices.Length) break;
+                float storeys = StoreysHeight(b, walk);
+                var foot = new double[Reasons.Length];
+                float excess = 0f;
+                for (int t = 0; t < b.TriangleCount; t++)
+                {
+                    int k = first + t * 3;
+                    Vector3 a = mesh.Vertices[k], c = mesh.Vertices[k + 1], d = mesh.Vertices[k + 2];
+                    var normal = (c - a).Cross(d - a);
+                    if (normal.Length() < 0.1f) continue;
+                    var nh = new Vector2(normal.X, normal.Z);
+                    if (nh.Length() < 0.9f * normal.Length()) continue;   // a roof or a sloped face
+                    var centre = (a + c + d) / 3f;
+                    float g = walk.Sample(centre.X, centre.Z);
+                    if (float.IsNaN(g)) continue;
+                    float top = Mathf.Max(a.Y, Mathf.Max(c.Y, d.Y));
+                    float footTop = top - storeys;
+                    if (footTop <= g + 0.5f) continue;
+                    float area = BandArea(a, c, d, g, footTop);
+                    if (area < 0.05f) continue;
+                    excess = Mathf.Max(excess, footTop - g);
+                    int reason = Against(tile, tops, bi, centre, nh.Normalized()) ? 7 : ReasonOf(mesh, k, b);
+                    foot[reason] += area;
+                }
+                double sum = foot.Sum();
+                if (sum < MinFootArea) continue;
+                solids++;
+                for (int r = 0; r < Reasons.Length; r++) total[r] += foot[r];
+                for (int q = 0; q < 4; q++)
+                    if (excess > (q == 0 ? 3f : q == 1 ? 6f : q == 2 ? 10f : 20f))
+                    {
+                        buckets[q]++;
+                        for (int r = 0; r < Reasons.Length; r++) bucketFoot[q, r] += foot[r];
+                    }
+                if (excess < 3f) continue;
+                string look = LookName(tile, types, bi, b);
+                csv.Append(string.Create(inv, $"{id},{bi},{b.Egid},{b.Kind},{b.Floors},{b.YearBuilt},{storeys:F1},{excess:F1},{sum:F0}"));
+                foreach (var f in foot) csv.Append(string.Create(inv, $",{f:F0}"));
+                csv.Append(',').Append(look).Append('\n');
+            }
+        }
+        string outDir = System.IO.Path.GetDirectoryName(outPath) ?? ".";
+        if (outDir.Length > 0) System.IO.Directory.CreateDirectory(outDir);
+        System.IO.File.WriteAllText(outPath, csv.ToString());
+        double all = total.Sum();
+        GD.Print(string.Create(inv, $"[barewalls] {tiles} tiles: {solids} solids with {MinFootArea:F0} m² or more of wall below their storeys, {all:F0} m² in all"));
+        for (int r = 0; r < Reasons.Length; r++)
+            GD.Print(string.Create(inv, $"[barewalls]   {Reasons[r],-11} {total[r],10:F0} m² ({(all > 0 ? total[r] / all * 100 : 0):F1} %)"));
+        for (int q = 0; q < 4; q++)
+        {
+            var sb = new StringBuilder(string.Create(inv, $"[barewalls] excess over {(q == 0 ? 3 : q == 1 ? 6 : q == 2 ? 10 : 20)} m: {buckets[q]} solids;"));
+            double s = 0;
+            for (int r = 0; r < Reasons.Length; r++) s += bucketFoot[q, r];
+            for (int r = 0; r < Reasons.Length; r++)
+                if (bucketFoot[q, r] > 0) sb.Append(string.Create(inv, $" {Reasons[r]} {bucketFoot[q, r] / Math.Max(1, s) * 100:F0} %"));
+            GD.Print(sb.ToString());
+        }
+        GD.Print($"[barewalls] solids with 3 m or more: {outPath}");
+        GD.Print("RESULT barewallaudit PASS");
+        return 0;
+    }
+
+    // the triangle's dress, as WallWhy reads it from the mesh: its window grid (v >= 0 somewhere), its flag, its look
+    private static int ReasonOf(BuildingMeshBuilder.MeshData mesh, int k, Building b)
+    {
+        var uv2 = mesh.Uv2s[k];
+        float storey = mesh.Frames[k * 4 + 2];
+        bool windowed = mesh.Uvs[k].Y >= 0f || mesh.Uvs[k + 1].Y >= 0f || mesh.Uvs[k + 2].Y >= 0f;
+        if (uv2.Y >= 4f) return 6;
+        if (!windowed && storey <= 0f) return 2;
+        if (uv2.Y == BuildingMeshBuilder.BlankWallFlag) return 3;
+        if (uv2.Y == BuildingMeshBuilder.GarageWallFlag) return 4;
+        if (uv2.Y == BuildingMeshBuilder.BlindGroundFlag) return 5;
+        // a regional look rides in the wall colour's alpha (RegionalLooks.Alpha); a dressed look's stone in the dress
+        return mesh.Colors[k].A < 0.999f ? 1 : 0;
+    }
+
+    /// <summary>The solid's storeys' height over the ground, as #2777 measured: its floors × 3.3 + 1 m, or its median eave.</summary>
+    private static float StoreysHeight(Building b, FloorLift.Walk walk)
+    {
+        var eaves = new List<float>();
+        for (int t = 0; t < b.TriangleCount; t++)
+        {
+            var (a, c, d) = b.Tri(t);
+            var n = (c - a).Cross(d - a);
+            if (n.Length() < 0.1f || Mathf.Abs(n.Y) < 0.3f * n.Length()) continue;   // a wall
+            var centre = (a + c + d) / 3f;
+            float g = walk.Sample(centre.X, centre.Z);
+            if (!float.IsNaN(g)) eaves.Add(Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)) - g);
+        }
+        eaves.Sort();
+        float eave = eaves.Count > 0 ? eaves[eaves.Count / 2] : 0f;
+        return Mathf.Max(b.Floors > 0 ? b.Floors * Storey + 1f : 0f, eave);
+    }
+
+    // the area of a triangle's part between the heights lo and hi
+    private static float BandArea(Vector3 a, Vector3 c, Vector3 d, float lo, float hi)
+    {
+        var poly = new List<Vector3> { a, c, d };
+        poly = Clip(poly, lo, above: true);
+        poly = Clip(poly, hi, above: false);
+        if (poly.Count < 3) return 0f;
+        var sum = Vector3.Zero;
+        for (int i = 1; i + 1 < poly.Count; i++) sum += (poly[i] - poly[0]).Cross(poly[i + 1] - poly[0]);
+        return sum.Length() * 0.5f;
+    }
+
+    private static List<Vector3> Clip(List<Vector3> poly, float y, bool above)
+    {
+        var res = new List<Vector3>(poly.Count + 2);
+        for (int i = 0; i < poly.Count; i++)
+        {
+            var p = poly[i];
+            var q = poly[(i + 1) % poly.Count];
+            bool pin = above ? p.Y >= y : p.Y <= y, qin = above ? q.Y >= y : q.Y <= y;
+            if (pin) res.Add(p);
+            if (pin != qin) res.Add(p + (q - p) * ((y - p.Y) / (q.Y - p.Y)));
+        }
+        return res;
+    }
+
+    // the tile's solids' upward faces in 4 m cells: a point is under a solid when one of its faces covers it from above
+    private const float Cell = 4f;
+
+    private static Dictionary<(int, int), List<(int Building, int Tri)>> TopIndex(BuildingTile tile)
+    {
+        var index = new Dictionary<(int, int), List<(int, int)>>();
+        for (int bi = 0; bi < tile.Buildings.Count; bi++)
+        {
+            var b = tile.Buildings[bi];
+            for (int t = 0; t < b.TriangleCount; t++)
+            {
+                var (a, c, d) = b.Tri(t);
+                var n = (c - a).Cross(d - a);
+                if (n.Length() < 0.01f || Mathf.Abs(n.Y) < 0.3f * n.Length()) continue;
+                int x0 = (int)MathF.Floor(Mathf.Min(a.X, Mathf.Min(c.X, d.X)) / Cell), x1 = (int)MathF.Floor(Mathf.Max(a.X, Mathf.Max(c.X, d.X)) / Cell);
+                int z0 = (int)MathF.Floor(Mathf.Min(a.Z, Mathf.Min(c.Z, d.Z)) / Cell), z1 = (int)MathF.Floor(Mathf.Max(a.Z, Mathf.Max(c.Z, d.Z)) / Cell);
+                for (int x = x0; x <= x1; x++)
+                    for (int z = z0; z <= z1; z++)
+                    {
+                        if (!index.TryGetValue((x, z), out var l)) index[(x, z)] = l = new List<(int, int)>(4);
+                        l.Add((bi, t));
+                    }
+            }
+        }
+        return index;
+    }
+
+    // a wall triangle against another solid: just past it, on either side, another solid's top covers the point above it
+    private static bool Against(BuildingTile tile, Dictionary<(int, int), List<(int Building, int Tri)>> tops, int self, Vector3 centre, Vector2 normal)
+    {
+        foreach (float side in (ReadOnlySpan<float>)[PartyReach, -PartyReach])
+        {
+            float x = centre.X + normal.X * side, z = centre.Z + normal.Y * side;
+            if (!tops.TryGetValue(((int)MathF.Floor(x / Cell), (int)MathF.Floor(z / Cell)), out var l)) continue;
+            foreach (var (bi, t) in l)
+            {
+                if (bi == self) continue;
+                var (a, c, d) = tile.Buildings[bi].Tri(t);
+                if (Inside(x, z, a, c, d) && Mathf.Max(a.Y, Mathf.Max(c.Y, d.Y)) > centre.Y) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool Inside(float x, float z, Vector3 a, Vector3 b, Vector3 c)
+    {
+        float d1 = (x - b.X) * (a.Z - b.Z) - (a.X - b.X) * (z - b.Z);
+        float d2 = (x - c.X) * (b.Z - c.Z) - (b.X - c.X) * (z - c.Z);
+        float d3 = (x - a.X) * (c.Z - a.Z) - (c.X - a.X) * (z - a.Z);
+        bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+        return !(neg && pos);
+    }
+
+    // the solid's regional look, as the mesh picks it (None for castles, parts, special types)
+    private static string LookName(BuildingTile tile, Interiors.BuildingTypeMap types, int bi, Building b)
+    {
+        string canton = BuildingPlace.Canton(tile, bi);
+        if (canton.Length == 0 || types.CastleOf(bi) >= 0 || types.PartOf(bi) != BuildingPart.None || types.TypeOf(bi) != BuildingType.None) return "";
+        bool pitched = false;
+        for (int t = 0; t < b.TriangleCount && !pitched; t++)
+        {
+            var (a, c, d) = b.Tri(t);
+            var n = (c - a).Cross(d - a);
+            pitched = n.Length() > 0.1f && n.Y > 0.3f * n.Length() && n.Y < 0.97f * n.Length();
+        }
+        var look = RegionalLooks.Pick(canton, BuildingPlace.Of(tile, bi).Altitude, RegionalLooks.PlaceOf(tile, b), b, pitched,
+            BuildingPlace.Seed(tile, bi), out _, BuildingPlace.Engadin(tile, bi), tile, bi);
+        return look == RegionalLook.None ? "" : look.ToString();
+    }
+}
