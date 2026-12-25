@@ -79,6 +79,12 @@ public static class CarLevels
     public static CarLevelSet Now(ushort look)
     {
         var set = For(look);
+        // the worker has it: two builds of one model at a time would share its triangles
+        while (!set.Ready && !set.Dropped && !TrafficWorker.Idle)
+        {
+            RenderingServer.ForceSync();
+            System.Threading.Thread.Sleep(1);
+        }
         if (!set.Ready) { set = new CarLevelSet { Look = set.Look, For = set.For }; Build(set); }
         return set;
     }

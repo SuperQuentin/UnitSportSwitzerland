@@ -46,7 +46,10 @@ public static class TrafficWorker
     /// </summary>
     public static Scope Hold()
     {
-        Monitor.Enter(Engines);
+        // a job holding it may be reading a mesh back, which the main thread answers: that one never just waits (the viewer hung)
+        if (OS.GetThreadCallerId() == OS.GetMainThreadId())
+            while (!Monitor.TryEnter(Engines, 1)) RenderingServer.ForceSync();
+        else Monitor.Enter(Engines);
         if (!_stopping) return default;
         Monitor.Exit(Engines);
         throw new OperationCanceledException();
