@@ -10,6 +10,9 @@
     <!-- optimized in Debug too (#2813): every check, probe and picture runs the Debug build, and Godot's SDK leaves it
          unoptimized; the DEBUG constant and its asserts stay. For a debugger: dotnet build -p:Optimize=false -->
     <Optimize Condition=" '$(Configuration)' == 'Debug' ">true</Optimize>
+    <!-- .NET's CA rules stay out as in tools/build.sh (#2862), so a plain build or the editor's after one of the queue's does not
+         compile the whole game again for the change of setting (#2896). RunAnalyzers=true runs them -->
+    <EnableNETAnalyzers Condition=" '$(EnableNETAnalyzers)' == '' and '$(RunAnalyzers)' != 'true' ">false</EnableNETAnalyzers>
     <!-- SDL3 (steering wheel, SteeringWheel.cs) is a C API: its handles are pointers -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- keep the offline tools, the tests and the data folders out of the game assembly's wildcard compile -->
