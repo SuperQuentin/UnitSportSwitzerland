@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using UnitSport.Airports.Airfield;
+using UnitSport.Airports.Fleet;
+using UnitSport.Airports.Ramp;
+using UnitSport.Terrain.Format.Airports;
+using UnitSport.World.Snow;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace UnitSport.Tests.Ramp;
+
+/// <summary>The airport's own vehicles (#2818) on three real airports: every drive on pavement, clear of buildings and of aircraft, and of one another.</summary>
+public class ServiceTests(ITestOutputHelper log)
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<(AirportSite Site, AirfieldPlan Field)>> Sites = new();
+    private static (AirportSite Site, AirfieldPlan Field) Airport(string icao) => Sites.GetOrAdd(icao, c => new(() => { var s = RampTests.Site(c); return (s, AirfieldPlan.Of(s)); })).Value;
+
+    private void Overlaps(ServicePlan plan, string what)
+    {
+        var runs = plan.Runs;
+        for (int i = 0; i < runs.Count; i++)
+            for (int k = i + 1; k < runs.Count; k++)
+                for (double t = Math.Max(runs[i].Begins, runs[k].Begins); t < Math.Min(runs[i].Ends, runs[k].Ends); t += 1)
+                    if (runs[i].Box(t) is { } a && runs[k].Box(t) is { } b)
+                        Assert.False(a.Touches(b, 0), $"{what}: {runs[i].Vehicle} {runs[i].Number} for {runs[i].For} in {runs[k].Vehicle} {runs[k].Number} for {runs[k].For} at {t:0}: {a.At}");
+    }
+
+    [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
+    public void BusesServeTheStandsWithoutABridge(string icao)
+    {
+        var (site, _) = Airport(icao);
+        var watch = Stopwatch.StartNew();
+        var roads = new ServiceRoads(site);
+        log.WriteLine($"{icao}: roads in {watch.ElapsedMilliseconds} ms");
+        var buses = new ApronBuses(roads);
+        var need = site.Stands.Where(buses.NeedsBus).ToList();
+        log.WriteLine($"{icao}: {need.Count} stands need buses, {buses.Kerbs.Count} kerbs, {buses.Park.Count} in the park at {(buses.Park.Count > 0 ? buses.Park[0].At : default)}, {watch.ElapsedMilliseconds} ms");
+        if (need.Count == 0) { Assert.Empty(buses.Kerbs); return; }
+        // each of the stands once, somebody every four minutes, one in, one out
+        var visits = new List<BusVisit>();
+        for (int i = 0; i < need.Count; i++)
+        {
+            var t = RampYard.Largest(need[i].Size);
+            visits.Add(new($"F{i:00}", need[i].Id, t, (int)RampStay.Of(t, 60).Seats, 3600 + i * 240, i % 2 == 0));
+        }
+        var plan = buses.Plan(visits);
+        log.WriteLine($"{icao}: {plan.Runs.Count} runs, {watch.ElapsedMilliseconds} ms; left: {string.Join("; ", buses.Left)}");
+        foreach (var r in plan.Runs.Take(4)) log.WriteLine($"{r.For} bus {r.Number}: {string.Join(", ", r.Legs.Select(l => $"{l.From:0}-{l.To:0} {l.Way.Length:0} m {l.Then}"))}");
+        Overlaps(plan, icao);
+        int served = visits.Count(v => plan.Runs.Any(r => r.For == v.Flight));
+        // where the ground is joined at all: some stands are reached only over a runway or by a road that is not mapped
+        int joined = visits.Count(v => !buses.Left.Any(l => l.StartsWith(v.Flight + ":", StringComparison.Ordinal) && l.Contains("no ground leads there")));
+        log.WriteLine($"{icao}: {served} served of {joined} joined, {visits.Count} in all");
+        Assert.True(served >= joined * 0.7 && joined > 0, $"{served} of {joined}");
+        foreach (var r in plan.Runs)
+        {
+            var v = visits.First(v => v.Flight == r.For);
+            // with an arrival after it stands, with a departure before its doors close
+            if (v.Arrives) Assert.True(r.Legs[0].To > v.At, $"{r.For} is there {v.At - r.Legs[0].To:0} s before the aircraft");
+            else Assert.True(r.Legs[2].From < v.At - 60, $"{r.For} leaves {v.At - r.Legs[2].From:0} s before off blocks");
+        }
+        // the same again
+        string Told(ServicePlan p) => string.Join("|", p.Runs.Select(r => $"{r.For} {r.Number} {string.Join(",", r.Legs.Select(l => $"{l.From:R} {l.Way.End}"))}"));
+        Assert.Equal(Told(plan), Told(new ApronBuses(new ServiceRoads(site)).Plan(visits)));
+    }
+
+    // ---- the field ------------------------------------------------------------------------------------
+
+    private static List<RunwayUse> Busy(double every)
+    {
+        var l = new List<RunwayUse>();
+        for (double t = 6 * 3600; t < 86400; t += every) l.Add(new(null, t));
+        return l;
+    }
+
+    private static void KeepsClear(IEnumerable<ServiceRun> runs, IReadOnlyList<RunwayUse> uses, ServiceRoads roads)
+    {
+        foreach (var r in runs)
+            foreach (var (runway, from, to) in r.OnRunways(roads))
+                Assert.True(RunwayGaps.Free(uses, runway, from, to), $"{r.Vehicle} {r.Number} is on {runway} from {from:0} to {to:0}");
+    }
+
+    private static void Drives(IEnumerable<ServiceRun> runs)
+    {
+        foreach (var r in runs)
+            for (int i = 1; i < r.Legs.Count; i++)
+            {
+                Assert.True(r.Legs[i].From >= r.Legs[i - 1].To - 0.01, $"{r.Vehicle} {r.Number}: leg {i} begins before the one before is over");
+                Assert.True(r.Legs[i].Way.Start.At.DistanceTo(r.Legs[i - 1].Way.End.At) < 0.3f, $"{r.Vehicle} {r.Number} jumps {r.Legs[i].Way.Start.At.DistanceTo(r.Legs[i - 1].Way.End.At):0.0} m at leg {i}");
+                Assert.True(MathF.Abs(RampPose.Wrap(r.Legs[i].Way.Start.Heading - r.Legs[i - 1].Way.End.Heading)) < 0.1f, $"{r.Vehicle} {r.Number} turns on the spot at leg {i}");
+            }
+    }
+
+    [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
+    public void TheFireServiceReachesEveryRunwayEnd(string icao)
+    {
+        var (site, field) = Airport(icao);
+        var roads = new ServiceRoads(site);
+        var fire = new FireService(roads, field);
+        Assert.InRange(fire.Bays.Count, 1, FireService.Engines(site));
+        foreach (var r in site.Runways)
+            foreach (var e in new[] { r.A, r.B })
+            {
+                double? s = fire.To(r, e);
+                log.WriteLine($"{icao} {e.Designator}: {s:0} s");
+                // three minutes is the rule; over the mapped taxiways some ends are further
+                Assert.True(s < FireService.Response * 1.35, $"{e.Designator}: {s:0} s {fire.Why}");
+            }
+        foreach (var uses in new[] { [], Busy(300) })
+        {
+            var drill = fire.DrillOf(1000, 0, uses);
+            log.WriteLine($"{icao} drill: {string.Join("; ", drill.Select(r => $"{r.Number} {r.Begins:0}-{r.Ends:0}"))}");
+            Assert.True(drill.Count >= Math.Min(2, fire.Bays.Count));
+            Assert.All(drill, r => Assert.Equal(2, r.Legs.Count));
+            Drives(drill);
+            KeepsClear(drill, uses, roads);
+            var plan = new ServicePlan();
+            plan.Runs.AddRange(drill);
+            Overlaps(plan, icao);
+        }
+    }
+
+    [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
+    public void ThePatrolAndThePloughsKeepOffABusyRunway(string icao)
+    {
+        var (site, field) = Airport(icao);
+        var roads = new ServiceRoads(site);
+        var fire = new FireService(roads, field);
+        var taken = fire.Bays.Select(b => new RampBox(b, 20, 40, 8)).ToList();
+        var patrol = new AirfieldPatrol(roads, fire.Bays[0], taken);
+        Assert.Equal(3, patrol.Posts.Count);
+        foreach (var uses in new[] { [], Busy(260) })
+        {
+            var birds = patrol.Birds(1000, 7 * 3600, 17 * 3600, uses);
+            log.WriteLine($"{icao} birds: {string.Join("; ", birds.Select(r => $"{r.Begins:0}-{r.Ends:0}"))}");
+            Assert.True(birds.Count >= 4);
+            Drives(birds);
+            KeepsClear(birds, uses, roads);
+        }
+        taken.AddRange(patrol.Posts.Select(p => new RampBox(p, 20, 20, 6)));
+        var ploughs = new Ploughs(roads, fire.Bays[0], taken);
+        Assert.Equal(Ploughs.Lorries(site), ploughs.Park.Count);
+        var day = ploughs.Day([6 * 3600.0, 12 * 3600], [new(null, 7 * 3600), new(null, 12.3 * 3600)]);
+        log.WriteLine($"{icao} ploughs: {day.Count} runs; left: {string.Join("; ", ploughs.Left)}");
+        Assert.NotEmpty(day);
+        Drives(day);
+        KeepsClear(day, [new(null, 7 * 3600), new(null, 12.3 * 3600)], roads);
+        var one = new ServicePlan();
+        one.Runs.AddRange(day.Take(Ploughs.Lorries(site)));
+        Overlaps(one, icao);
+        // a busy day leaves no quarter of an hour: nobody drives before an aircraft
+        KeepsClear(ploughs.Day([12 * 3600.0], Busy(260)), Busy(260), roads);
+    }
+
+    /// <summary>The shortest way over the taxi graph from a runway to a stand.</summary>
+    private static List<Vector2>? Taxi(AirportSite site, SiteStand stand)
+    {
+        var g = site.Taxi;
+        var from = new Dictionary<int, (int Node, TaxiEdge Edge)>();
+        var cost = new Dictionary<int, double> { [stand.Node] = 0 };
+        var open = new PriorityQueue<int, double>();
+        open.Enqueue(stand.Node, 0);
+        while (open.TryDequeue(out int n, out double c))
+        {
+            if (c > cost[n]) continue;
+            if (g.Nodes[n].Kind == TaxiNodeKind.Runway && c > 500)
+            {
+                var line = new List<SitePoint> { g.Nodes[n].At };
+                while (from.TryGetValue(n, out var f)) { line.AddRange(f.Edge.A == n ? f.Edge.Via : Enumerable.Reverse(f.Edge.Via)); n = f.Node; line.Add(g.Nodes[n].At); }
+                return [.. line.Select(p => new Vector2((float)p.X, (float)p.Y))];
+            }
+            foreach (var e in g.Edges)
+            {
+                if (e.Kind == TaxiEdgeKind.Runway || e.A != n && e.B != n) continue;
+                int o = e.A == n ? e.B : e.A;
+                var line = new List<SitePoint> { g.Nodes[e.A].At };
+                line.AddRange(e.Via);
+                line.Add(g.Nodes[e.B].At);
+                double next = c + SiteGeometry.Length(line);
+                if (cost.TryGetValue(o, out double had) && had <= next) continue;
+                (cost[o], from[o]) = (next, (n, e));
+                open.Enqueue(o, next);
+            }
+        }
+        return null;
+    }
+
+    [Theory, InlineData("LSGG"), InlineData("LSZH")]
+    public void TheFollowMeCarLeadsAndTheEnginesSalute(string icao)
+    {
+        var (site, field) = Airport(icao);
+        var roads = new ServiceRoads(site);
+        var fire = new FireService(roads, field);
+        var patrol = new AirfieldPatrol(roads, fire.Bays[0], [.. fire.Bays.Select(b => new RampBox(b, 20, 40, 8))]);
+        var visits = new List<FollowVisit>();
+        var stands = site.Stands.Where(s => s.Use == ApronUse.General && s.Node >= 0).OrderBy(s => s.Id, StringComparer.Ordinal).Take(6).Concat(site.Stands.Where(s => s.Use == ApronUse.Passenger && s.Node >= 0).OrderBy(s => s.Id, StringComparer.Ordinal).Take(12)).ToList();
+        for (int i = 0; i < stands.Count; i++)
+            if (Taxi(site, stands[i]) is { Count: > 2 } line) visits.Add(new($"V{i}", TaxiTrack.Even(line, 3600 + i * 900, 8), ApronUse.General));
+        var plan = patrol.Follow(visits);
+        log.WriteLine($"{icao}: {plan.Runs.Count} of {visits.Count} led");
+        Assert.True(plan.Runs.Count >= visits.Count * 0.6, $"{plan.Runs.Count} of {visits.Count}");
+        Drives(plan.Runs);
+        foreach (var r in plan.Runs)
+        {
+            var track = visits.First(v => v.Flight == r.For).Track;
+            var led = r.Legs[1];
+            for (double t = led.From; t <= led.To; t += 2)
+            {
+                float gap = r.At(t)!.Value.Pose.At.DistanceTo(track.At(track.After(t)).At);
+                Assert.InRange(gap, 18, AirfieldPatrol.Lead + 25);
+            }
+        }
+        int saluted = 0;
+        foreach (var v in visits)
+        {
+            var runs = fire.Salute(v.Flight, v.Track, 36);
+            if (runs.Count == 0) continue;
+            saluted++;
+            Assert.Equal(2, runs.Count);
+            Drives(runs);
+            // the aircraft passes between them, clear of both
+            for (double t = v.Track.T[0]; t < v.Track.T[^1]; t += 1)
+            {
+                var wings = new RampBox(v.Track.At(v.Track.After(t)), 34, 4, 36);
+                foreach (var r in runs) if (r.Box(t) is { } b) Assert.False(b.Touches(wings, 2), $"{v.Flight}: engine {r.Number} in the aircraft's way at {t:0}");
+            }
+        }
+        log.WriteLine($"{icao}: {saluted} of {visits.Count} could be saluted");
+        Assert.True(saluted > 0);
+    }
+
+    [Fact]
+    public void WinterAsksForDeicingAndPloughs()
+    {
+        var clear = new DayWeather(1, 0, 0, 0, 0, 4, 12, 0.2f);
+        Assert.Equal(0, WinterNeeds.Deicing(clear, 12, 430, false));
+        Assert.Empty(WinterNeeds.Ploughings(clear, 430));
+        // −12 °C in the morning at 2000 m is −2 at the airport
+        var frost = new DayWeather(2, 0, 0, 0, 0, -12, -4, 0.1f);
+        Assert.True(WinterNeeds.Deicing(frost, 7, 430, false) > 0);
+        Assert.Equal(0, WinterNeeds.Deicing(frost, 14, 430, false));
+        var snow = new DayWeather(3, 12, 10, 10, 15, -14, -11, 0.9f);
+        Assert.True(WinterNeeds.Deicing(snow, 12, 430, true) > WinterNeeds.Deicing(snow, 12, 430, false));
+        var hours = WinterNeeds.Ploughings(snow, 430);
+        log.WriteLine(string.Join(" ", hours));
+        Assert.InRange(hours.Count, 4, 9);
+        Assert.Equal(6, hours[0]);
+        for (int i = 1; i < hours.Count; i++) Assert.True(hours[i] - hours[i - 1] >= 0.75);
+        // the same snow as rain
+        Assert.Empty(WinterNeeds.Ploughings(snow with { TMin2000 = -2, TMax2000 = 2 }, 430));
+    }
+
+    [Fact]
+    public void ARunwayIsTakenOnlyBetweenTwoAircraft()
+    {
+        List<RunwayUse> uses = [new("a", 1000), new("b", 1200), new("a", 1400)];
+        Assert.Equal(1000 + RunwayGaps.After, RunwayGaps.First(uses, "a", 950, 3000, 200));
+        Assert.Equal(1400 + RunwayGaps.After, RunwayGaps.First(uses, "a", 950, 3000, 400));
+        Assert.Null(RunwayGaps.First(uses, "a", 950, 1300, 400));
+        Assert.False(RunwayGaps.Free(uses, "b", 1000, 1150));
+        Assert.True(RunwayGaps.Free(uses, "b", 1000, 1100));
+    }
+}
