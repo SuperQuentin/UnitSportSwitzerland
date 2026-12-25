@@ -2547,6 +2547,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test ch
 - [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
 - [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
 
+## Server request checks (PR [#2685](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2685), [#2677](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2677))
+
+Two players over the internet (a real ping, not loopback) on the dedicated server, neither an admin. Afterwards its log must hold no `may not take`, `may not spawn`, `may not pick up`, `[drop] refused` or `crossing of … refused` for them:
+- [ ] Run up to a parked car and get in without stopping, drive, get out, ten times; the same with a trailer hitched on the road → never refused, the vehicle is never lost
+- [ ] Drive with a passenger, give them the wheel, get out while rolling, quit the game at the wheel → the passenger goes on with it
+- [ ] Drop things and pick them up at a run, and aboard a moving steamer; drive a car into a garage; run in and out of a house → all go through
+
 ## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
 
 Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2504080,1130191`), Cartoon, `--date 2027-07-15 --time 11 --occasion none`:
