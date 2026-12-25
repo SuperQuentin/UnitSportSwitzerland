@@ -75,7 +75,7 @@ public static class LuggageModel
         foreach (int x in new[] { -1, 1 })
             foreach (int z in new[] { -1, 1 })
                 s.Tube(new Vector3(x * (size.X / 2 - 0.045f) - 0.012f, 0.03f, z * (size.Z / 2 - 0.05f)), new Vector3(x * (size.X / 2 - 0.045f) + 0.012f, 0.03f, z * (size.Z / 2 - 0.05f)), 0.03f, Rubber, 8);
-        s.Box(new Vector3(0, wheels, 0), new Vector3(size.X * 0.8f, 2 * Rib, size.Z * 0.85f), Dark);
+        s.Box(new Vector3(0, wheels, 0), new Vector3(size.X - 0.04f, 2 * Rib, size.Z * 0.85f), Dark);
         // the pulled-up handle: two rods and the bar between them, where the hand closes
         foreach (int z in new[] { -1, 1 }) s.Tube(new Vector3(0, wheels + size.Y - 0.02f, z * 0.075f), new Vector3(0, HumanMeshBuilder.CaseHandleY, z * 0.075f), 0.007f, Steel, 6);
         s.Tube(new Vector3(0, HumanMeshBuilder.CaseHandleY, -0.085f), new Vector3(0, HumanMeshBuilder.CaseHandleY, 0.085f), HandGrip.Case.HandleRadius, Dark, 12);

@@ -44,10 +44,11 @@ public static partial class A320MeshBuilder
         foreach (int sg in new[] { 1, -1 })
         {
             m.Loft(new[] { WingRing(sg, 0.6f, 1f), WingRing(sg, WingRootX, 1f), WingRing(sg, WingKinkX, 1f), WingRing(sg, WingTipX, 1f) }, edges, Edge);
-            float y = Ymid(WingTipX), up = SharkletHeight, xt = WingTipX + 0.12f * up;
+            // the sharklet's foot: just clear of the wing's end face in front, and of its underside behind
+            float y = Ymid(WingTipX) + 0.006f, up = SharkletHeight, xt = WingTipX + 0.12f * up;
             m.Loft(new[]
             {
-                new[] { new Vector3(sg * WingTipX, y, WingTipLeadingZ), new Vector3(sg * (WingTipX + 0.1f), y, WingTipTrailingZ), new Vector3(sg * (WingTipX - 0.1f), y, WingTipTrailingZ) },
+                new[] { new Vector3(sg * (WingTipX + 0.015f), y, WingTipLeadingZ), new Vector3(sg * (WingTipX + 0.1f), y, WingTipTrailingZ), new Vector3(sg * (WingTipX - 0.1f), y, WingTipTrailingZ) },
                 new[] { new Vector3(sg * xt, y + up, WingTipLeadingZ - 0.55f * up), new Vector3(sg * (xt + 0.05f), y + up, WingTipTrailingZ - 0.15f * up), new Vector3(sg * (xt - 0.05f), y + up, WingTipTrailingZ - 0.15f * up) },
             }, Rep(tail, 3), tail);
             Vector3[] Ring(float x) => new[] { StabPt(sg, x, 0f, 0), StabPt(sg, x, 0.3f, 1), StabPt(sg, x, 1f, 1), StabPt(sg, x, 1f, -1), StabPt(sg, x, 0.3f, -1) };
