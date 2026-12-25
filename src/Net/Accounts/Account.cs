@@ -219,18 +219,7 @@ public static class Account
                 Url = AccountRules.NormalizeUrl(CmdArgs.Value("--account-url") ?? "http://127.0.0.1:7350"),
                 ServerKey = CmdArgs.Value("--account-key") ?? "",
             };
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(File);
-            return System.IO.File.Exists(path)
-                ? JsonSerializer.Deserialize<AccountFile>(System.IO.File.ReadAllText(path), Options) ?? new AccountFile()
-                : new AccountFile();
-        }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            GD.PushWarning($"[accounts] {File} unreadable, offline: {e.Message}");
-            return new AccountFile();
-        }
+        return JsonStore.Load<AccountFile>(File, Options);
     }
 
     private static void Save()

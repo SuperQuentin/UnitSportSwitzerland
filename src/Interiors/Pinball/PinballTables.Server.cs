@@ -231,28 +231,14 @@ public partial class PinballTables
 
     private static PinballScoreBook LoadBook()
     {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(ScoresFile);
-            if (File.Exists(path))
-            {
-                var book = PinballScoreBook.FromJson(File.ReadAllText(path));
-                GD.Print("[pinball] high scores read");
-                return book;
-            }
-        }
-        catch (Exception e) { GD.PushWarning($"[pinball] {ScoresFile} unreadable: {e.Message}"); }
-        return new PinballScoreBook();
+        PinballScoreBook? book = null;
+        if (JsonStore.Read(ScoresFile, json => book = PinballScoreBook.FromJson(json))) GD.Print("[pinball] high scores read");
+        return book ?? new PinballScoreBook();
     }
 
     private void SaveBook()
     {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(ScoresFile);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, Book.ToJson());
-        }
+        try { JsonStore.SaveText(ScoresFile, Book.ToJson()); }
         catch (Exception e) { GD.PushWarning($"[pinball] {ScoresFile} not saved: {e.Message}"); }
     }
 
