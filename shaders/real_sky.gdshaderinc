@@ -216,6 +216,8 @@ vec3 deepen(vec3 c, float sun_up) {
 	float by = smoothstep(0.08, 0.45, sun_up) * (1.0 - smoothstep(0.55, 0.95, cover)) * smoothstep(20.0, 8.0, altitude);
 	vec3 plain = vivify(c);
 	float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+	// less where the air has no blue of its own: the tone turned the last degree over the horizon mauve, a clear day has a pale band there
+	by *= mix(0.45, 1.0, smoothstep(0.9, 2.2, c.b / max(c.r, 1e-5)));
 	float much = deep.x * (1.0 - deep_high * smoothstep(0.5, 3.0, altitude)) * pow(l * exposure / 0.4, deep.z) * 0.4 / max(exposure, 1e-3);
 	return mix(plain, much * deep_tone * pow(max(c, vec3(0.0)) / l, vec3(deep.y)), by);
 }
