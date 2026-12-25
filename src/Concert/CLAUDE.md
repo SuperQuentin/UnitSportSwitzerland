@@ -11,6 +11,7 @@ touches its topic; search with `grep -ril <word> docs/notes/concert`.
 - `cd-vocal` (audio) — the lead artist lip-syncs the CD's vocal at the listener's delay, melody runs lift and tint the heads, long notes put the spots on the singer, `/concert cue voice|music`
 - `camera-work` — #2597: cameras travel within speed limits (never jump), cut techniques by rig capability, walking Steadicam operators
 - `lyric-mood` (audio) — emoji for the emotion of the words sung, over the crowd (`ConcertEmoji`, phase D) and on the stage's screens (`ConcertScreenEmoji`, phase E), the desk's "Lyric emoji" fader, `/concert cue emoji`, bars in `/concert debug`, `--concertemojicheck`
+- `stage-duet` — #2888: the Duet emote: dance the lead's moves on their beat, they walk over, eye contact and drops, the director's two-shots; `--stageduetcheck`
 - `sing-along-stage` — #2501 part C: singer-led camera shots, the guest on the deck (spot, cameras, the lead turning), the key light on the lead, `--concertstagecheck`.
 - `stage-blocking` — #2597: the singer's feet on the beat (`StageFeet`), the song's stage plan (`ShowBlocking`), stage moves and microphone, playing to a lens; `--stagegaitcheck`, `--stagesheet`
 - `mvr` — MVR/GDTF (#941): `/concert export` (rig + GDTFs + stage glTF to `user://concert/mvr/`), `/concert import <file> [stage|stadium]|off` on a hosted set (checked, replicated `RigSet`, protocol 42), the desk's MVR row, frames and axes, mapping anyone's GDTF onto our attributes and kinds, `MvrTests`, pymvr-checked

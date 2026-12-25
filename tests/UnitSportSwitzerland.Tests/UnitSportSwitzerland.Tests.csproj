@@ -28,6 +28,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
+    <!-- built only, not linked: it takes its sources from src/Airports, and nothing else would notice that it no longer compiles -->
+    <ProjectReference Include="..\..\tools\TerminalPlans\TerminalPlans.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
@@ -176,6 +178,8 @@
     <Compile Include="..\..\src\Concert\StageBlocking.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageDuet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\DuetShots.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\CameraMotion.cs" Link="Game\%(Filename)%(Extension)" />

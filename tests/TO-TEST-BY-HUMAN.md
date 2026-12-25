@@ -41,6 +41,15 @@ At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --tim
 - [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
 - [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
 
+## Concerts: dance with the artist on the stage ([#2888](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2888))
+
+At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD that has drops:
+- [ ] Walk onto the deck and press E near the singer ("Dance with ...") → you dance their moves, they walk over, and it reads as two people dancing together, not two copies side by side
+- [ ] Watch the glances and a drop from the front rows → the eye contact, the face-to-face wind-up and the jump land with the music
+- [ ] The same with a pad (Y) and in VR (the pad's interact, and the wheel's Duet): the prompt shows, walking off ends it; in VR the lead looks at you and nothing moves your view
+- [ ] Watch the big screens (or `/concert camera program`) through a glance and a drop → the pictures cut with the duet, never crop one of you, and the changes feel like a director's
+- [ ] With two or three players dancing, and one of them watching another from a second client → everybody in unison, the singer with one of them
+
 ## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
 
 In a city on real tiles, Cartoon (walkers on):

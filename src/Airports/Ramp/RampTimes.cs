@@ -17,7 +17,8 @@ public readonly record struct RampJob(RampTask Task, double From, double To, dou
 /// <param name="Off">Seconds from on to off blocks; null: it stays.</param>
 /// <param name="In">It came in with people or cargo to unload; false: it stood there already.</param>
 /// <param name="Ways">Doors people use at once.</param>
-public readonly record struct RampStay(int Seats, bool Wide, bool Cargo, bool In, double? Off, int Ways)
+/// <param name="Ice">Seconds it is de-iced before it goes, when all else is done; 0: not (<see cref="WinterNeeds"/>).</param>
+public readonly record struct RampStay(int Seats, bool Wide, bool Cargo, bool In, double? Off, int Ways, double Ice = 0)
 {
     /// <summary>A type's usual one: seats by its cabin's floor (an A320 has 156), <paramref name="minutes"/> from on to off blocks.</summary>
     public static RampStay Of(Fleet.AircraftType t, double? minutes, bool arrives = true, bool cargo = false) =>
@@ -63,10 +64,13 @@ public static class RampTimes
     /// <summary>The jobs in the order they begin; for a lone departure all times are before off blocks (negative).</summary>
     public static List<RampJob> Of(RampStay s, RampLayout l)
     {
+        // de-icing takes the last minutes: all else is done so much sooner
+        double ice = s.Off != null ? s.Ice / 60 : 0;
+        if (ice > 0) s = s with { Off = s.In ? s.Off - s.Ice : s.Off };
         double need = Needed(s), have = s.Off is { } o ? o / 60 : double.PositiveInfinity;
         double k = Hurry(s);
         bool leaves = s.Off != null, late = leaves && (!s.In || have > need + 40);
-        double off = s.In ? have : 0;
+        double off = s.In ? have : -ice;
         var jobs = new List<RampJob>();
         // after on blocks, before off blocks: minutes to seconds, hurried
         double A(double m) => m * k * 60;
@@ -123,7 +127,10 @@ public static class RampTimes
         {
             double fuel = Ready + Fuelling(s) + Pack, at = late ? from : from - 1;
             Add(RampTask.Fuel, T(at, fuel), T(at + fuel, fuel), T(at + Ready, fuel), T(at + fuel - Pack, fuel));
-            Add(RampTask.Push, D(9), D(0), D(4), D(0));
+            // the tug is there while it is sprayed, and pushes at the end
+            Add(RampTask.Push, D(9), D(0) + ice * 60, D(4) + ice * 60, D(0) + ice * 60);
+            if (ice > 0)
+                foreach (var stop in l.Ice) Add(stop.Task, D(3), D(0) + ice * 60 - 150, D(2.2), D(0) + ice * 60 - 170);
         }
         if (!s.Cargo && s.In)
         {

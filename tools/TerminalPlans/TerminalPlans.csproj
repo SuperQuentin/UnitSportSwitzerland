@@ -13,8 +13,9 @@
 
   <ItemGroup>
     <PackageReference Include="GodotSharp" Version="4.7.2" />
-    <!-- (what reads the network and the leaves needs the terrain library) -->
-    <Compile Include="..\..\src\Airports\Terminal\*.cs" Exclude="..\..\src\Airports\Terminal\TerminalPlace.cs;..\..\src\Airports\Terminal\TerminalGround.cs;..\..\src\Airports\Terminal\ApronStrip.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the levelling reads an airport's network; what reads the leaves or stands in the world stays out -->
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+    <Compile Include="..\..\src\Airports\Terminal\*.cs" Exclude="..\..\src\Airports\Terminal\TerminalPlace.cs;..\..\src\Airports\Terminal\TerminalGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Info\Way*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
   </ItemGroup>

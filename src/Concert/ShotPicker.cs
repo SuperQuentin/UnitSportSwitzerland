@@ -6,7 +6,7 @@ using UnitSport.Audio.Cd;
 namespace UnitSport.Concert;
 
 /// <summary>What a camera frames (#2501). <see cref="Default"/> is the rig's own framing; the rest are on the singer or a guest.</summary>
-public enum ShotKind : byte { Default, Face, Bust, Full, Guest, TwoShot }
+public enum ShotKind : byte { Default, Face, Bust, Full, Guest, TwoShot, Pair, PairClose }
 
 /// <summary>A shot of the program: which camera, what it frames, and the side (-1..1) its slow move drifts to.</summary>
 public readonly record struct Shot(int Cam, ShotKind Kind, float Side)
@@ -17,7 +17,8 @@ public readonly record struct Shot(int Cam, ShotKind Kind, float Side)
     /// <summary>How tall a view the shot keeps at its subject, m; 0 for the rig's own framing.</summary>
     public float View => Kind switch
     {
-        ShotKind.Face => 0.55f, ShotKind.Bust => 1.25f, ShotKind.Full => 2.5f, ShotKind.Guest => 1.6f, ShotKind.TwoShot => 3.4f, _ => 0f,
+        ShotKind.Face => 0.55f, ShotKind.Bust => 1.25f, ShotKind.Full => 2.5f, ShotKind.Guest => 1.6f, ShotKind.TwoShot => 3.4f,
+        ShotKind.Pair => DuetShots.WholeView, ShotKind.PairClose => DuetShots.CloseView, _ => 0f,
     };
 }
 
