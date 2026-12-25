@@ -17,6 +17,9 @@ public static partial class RoadMeshBuilder
         /// <see cref="FacetLit"/> for what the shader lights by its facet. Null: every vertex is facet lit.
         /// </summary>
         public Vector3[]? Normals { get; init; }
+
+        /// <summary>The vertex ranges of what lies on the ground, the only ones given ground normals (#2674; the road perf probe's).</summary>
+        public List<(int Start, int End)>? Lying { get; init; }
     }
 
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
@@ -97,6 +100,9 @@ public static partial class RoadMeshBuilder
             if ((seg.Flags & RoadFlags.Bridge) != 0 && BridgeBuilder.KindOf(seg) == BridgeBuilder.Kind.Plain)
                 AppendBridgeStructure(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
         }
+        // what lies on the ground, for its ground normals (#2674): the caps and carriageways above, the islands, widenings,
+        // sidewalks and fittings below; signs, poles, wires, railings, shelters and bridges are lit by their facets
+        var lying = new List<(int Start, int End)>(5) { (0, vertices.Count) };
         var id = tile.Id;
         ground ??= grid is null ? null : (x, z) =>
         {
@@ -106,8 +112,10 @@ public static partial class RoadMeshBuilder
         BridgeBuilder.Append(tile, BridgeLift, ground, vertices, colors, uvs, uv2s, indices);   // road bridges (#2194)
         RoadWallBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // retaining walls (#125)
         RailingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // guardrails and fences (#126)
+        int lyingAt = vertices.Count;
         IslandBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);     // roundabout islands (#122)
         PavementBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // turn lane widenings (#123)
+        lying.Add((lyingAt, vertices.Count));
         RoadSignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // junction signs (#121)
         CatenaryBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // overhead lines (#1052)
         Rail.RailSwitchBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // switches, crossings, buffer stops (#2087, RNOD #2063)
@@ -115,17 +123,19 @@ public static partial class RoadMeshBuilder
         ParkingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // car park barrier, kiosk, shelter, P (#499)
         StopBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);       // stop shelters, benches, bins (#2071)
         SignalBuilder.Append(tile, vertices, colors, uvs, uv2s, indices, rounded: detail == Styles.MeshDetail.High);   // traffic-light poles and heads (#350)
+        lyingAt = vertices.Count;
         RoadStreetBuilder.Append(tile, oldTown, vertices, colors, uvs, uv2s, indices); // sidewalks (#119), paved in an old town (#2276)
         StreetFittings.Append(tile, vertices, colors, uvs, uv2s, indices);    // manhole covers and drain grates (#2276)
+        lying.Add((lyingAt, vertices.Count));
 
         if (vertices.Count == 0) return null;
         var verts = vertices.ToArray();
         var idx = indices.ToArray();
         long normalsAt = System.Diagnostics.Stopwatch.GetTimestamp();
         var normals = grid is null || FacetOnly ? null
-            : GroundNormals(verts, idx, (x, z) => { var (e, n) = id.Global(x, z); return grid.SampleHeight(e, n); });
+            : GroundNormals(verts, idx, (x, z) => { var (e, n) = id.Global(x, z); return grid.SampleHeight(e, n); }, lying);
         System.Threading.Interlocked.Add(ref _normalsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - normalsAt);
-        return new MeshData(verts, colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), idx) { Normals = normals };
+        return new MeshData(verts, colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), idx) { Normals = normals, Lying = lying };
     }
 
     /// <summary><c>--road-facet-lit</c> (#2674): no ground normals, every road lit by its facets as before (a rollback, and the

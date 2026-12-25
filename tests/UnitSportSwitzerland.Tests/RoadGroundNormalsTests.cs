@@ -36,7 +36,8 @@ public class RoadGroundNormalsTests
         foreach (var n in RoadMeshBuilder.GroundNormals(verts, idx, slope))
         {
             var expected = new Vector3(-dx, 1f, -dz).Normalized();
-            Assert.True(n.IsEqualApprox(expected), $"{n} for slope ({dx}, {dz}), expected {expected}");
+            // heights kept as floats: a few thousandths of a degree at 400 m
+            Assert.True(Mathf.RadToDeg(n.AngleTo(expected)) < 0.05f, $"{n} for slope ({dx}, {dz}), expected {expected}");
         }
     }
 

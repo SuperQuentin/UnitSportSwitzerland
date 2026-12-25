@@ -43,7 +43,7 @@ public partial class RoadPerfProbe : Node
             if (File.Exists(chunk)) using (var s = File.OpenRead(chunk)) grid = ChunkCodec.Decode(s);
 
             double blend = 0, mesh = 0, normals = 0, paint = 0, faces = 0, shape = 0;
-            int meshTris = 0, paintTris = 0, collTris = 0;
+            int meshTris = 0, paintTris = 0, collTris = 0, meshVerts = 0, lyingVerts = 0;
             for (int pass = 0; pass < 3; pass++)
             {
                 var clock = Stopwatch.StartNew();
@@ -55,7 +55,7 @@ public partial class RoadPerfProbe : Node
                 clock.Restart();
                 // the ground normals again on their own: their share of the road mesh (#2674)
                 if (m is not null && grid is not null)
-                    RoadMeshBuilder.GroundNormals(m.Vertices, m.Indices, (x, z) => { var (e, n) = tile.Id.Global(x, z); return grid.SampleHeight(e, n); });
+                    RoadMeshBuilder.GroundNormals(m.Vertices, m.Indices, (x, z) => { var (e, n) = tile.Id.Global(x, z); return grid.SampleHeight(e, n); }, m.Lying);
                 double no = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
                 var pm = RoadPaintBuilder.Build(tile);
@@ -74,16 +74,18 @@ public partial class RoadPerfProbe : Node
                 if (pass == 0) continue;
                 blend += b / 2; mesh += me / 2; normals += no / 2; paint += pa / 2; faces += fa / 2; shape += shp / 2;
                 meshTris = (m?.Indices.Length ?? 0) / 3;
+                meshVerts = m?.Vertices.Length ?? 0;
+                lyingVerts = m?.Lying?.Sum(r => r.End - r.Start) ?? 0;
                 paintTris = (pm?.Indices.Length ?? 0) / 3;
                 collTris = f.Length / 3;
             }
-            rows.Add([blend, mesh, normals, meshTris, paint, paintTris, faces, collTris, shape]);
+            rows.Add([blend, mesh, normals, meshTris, meshVerts, lyingVerts, paint, paintTris, faces, collTris, shape]);
             csv.Append(string.Create(CultureInfo.InvariantCulture,
                 $"{tile.Id.E}_{tile.Id.N},{tile.Segments.Count},{blend:F2},{mesh:F2},{normals:F2},{meshTris},{paint:F2},{paintTris},{faces:F2},{collTris},{shape:F2}\n"));
         }
         Directory.CreateDirectory("test_output");
         File.WriteAllText($"test_output/roadperf_{_label}.csv", csv.ToString());
-        string[] names = ["blend ms", "road mesh ms", "of it normals ms", "road mesh tris", "paint ms", "paint tris", "collision faces ms", "collision tris", "shape ms"];
+        string[] names = ["blend ms", "road mesh ms", "of it normals ms", "road mesh tris", "road mesh verts", "of it lying verts", "paint ms", "paint tris", "collision faces ms", "collision tris", "shape ms"];
         GD.Print($"[roadperf] {_label}: {rows.Count} tiles from {_dir}");
         for (int k = 0; k < names.Length; k++)
         {
