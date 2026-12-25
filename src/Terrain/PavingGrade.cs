@@ -46,14 +46,14 @@ public static class PavingGrade
     /// </summary>
     public readonly record struct Ground(int W, int H, float Step, float[] Xyz, byte[] Cover, bool[] Road, bool[] Building);
 
+    /// <summary>What <see cref="Grade"/> did to a point, as its optional <c>why</c> reports (for probes and tests).</summary>
+    public enum Why : byte { None, Foot, Forecourt, Open, FarFromStreet, OpenTooFew, Held, Road, Building }
+
     /// <summary>
     /// The graded heights: for every point of <paramref name="g"/> its new height, NaN where it does not move (or null when
     /// nothing does). Only the points in the window <paramref name="i0"/>..<paramref name="i1"/>, <paramref name="j0"/>..
     /// <paramref name="j1"/> (inclusive) are asked; the rest is read.
     /// </summary>
-    /// <summary>What <see cref="Grade"/> did to a point, as its optional <c>why</c> reports (for probes and tests).</summary>
-    public enum Why : byte { None, Foot, Forecourt, Open, FarFromStreet, OpenTooFew, Held, Road, Building }
-
     public static float[]? Grade(in Ground g, int i0, int j0, int i1, int j1, Why[]? why = null)
     {
         int W = g.W, H = g.H;
