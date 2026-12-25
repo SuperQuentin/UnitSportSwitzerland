@@ -1051,7 +1051,7 @@ src/Vehicles/VehicleBody.Hold net tools/holdnetcheck.sh
 src/Player/FootPlayer.Overlap net tools/holdnetcheck.sh
 src/Player/TractorCheck  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/Truck.Farm    quick  --tractorcheck --chunks fixture:flat --traffic 0
-src/Player/FootPlayer.Fa quick  --tractorcheck --chunks fixture:flat --traffic 0
+src/Player/PlayerFarmwork quick --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/FootPlayer.He quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/HeavyTrain    quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TrailerCatal  quick  --tractorcheck --chunks fixture:flat --traffic 0
@@ -1061,7 +1061,7 @@ src/Farming/MachineLoad  quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Terrain/Fixture/FixtureCourse quick  --tractorcheck --chunks fixture:flat --traffic 0
 src/Player/TractorNetPro net    tools/tractornetcheck.sh
 src/Player/Truck.Farm    net    tools/tractornetcheck.sh
-src/Player/FootPlayer.Fa net    tools/tractornetcheck.sh
+src/Player/PlayerFarmwork net   tools/tractornetcheck.sh
 src/Farming/             quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Loot/Shop            quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store
 src/Items/Place          quick  --sellcheck --systems ui,physics,loot,farming --farmmonth 7 --selldir test_output/sellcheck_store

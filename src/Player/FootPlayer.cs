@@ -829,6 +829,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private bool HasCockpit => _ride is Car or Truck or Airstairs or Airliner or Excavator or WheelLoader or CompactRoller or Telehandler or MiniDumper or Train;
 
     private Rideable? _ride;
+
+    /// <summary>Working the fields from a machine, and its sacks taken on foot (#494).</summary>
+    public PlayerFarmwork Farm => _farm ??= new PlayerFarmwork(this);
+    private PlayerFarmwork? _farm;
     private RideMotion _motion;
     private float _slipCam;
     private Node3D? _visual;
@@ -1755,7 +1759,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// otherwise be a bicycle-shaped hole where the rider is.
     /// </para>
     /// </summary>
-    private void RefreshVisual(bool force = false)
+    internal void RefreshVisual(bool force = false)
     {
         var kind = (RideKind)RideKindId;
         // a car is redrawn when its preset or garage parts change too (the garage's live preview, a remote tune)
@@ -2984,7 +2988,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     // getting in and out
     // ------------------------------------------------------------------------------------
 
-    private VehicleManager? Vehicles => VehicleManager.Instance;
+    internal VehicleManager? Vehicles => VehicleManager.Instance;
 
     /// <summary>
     /// E / Y. In a vehicle: get out. On foot next to one: get in. Otherwise false, and the caller
@@ -3138,7 +3142,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the festival ground's alphorn row (#1269): a seat in the song
         if (Occasions.Festivals.Horn.HornGround.TryInteract(this)) return true;
         // a loaded tipping trailer or combine tank at hand: a sack of it (#494)
-        if (TryFarmTank()) return true;
+        if (Farm.TryTank()) return true;
         // the door (or the machine) you are at, worked precisely (#261): no more "whatever is in 3.5 m"
         if (TryVehicleAt()) return true;
         // a building site's skip or materials faced (#627): searched in the loot panel, before a door
@@ -3782,7 +3786,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _schwingCamRight = shift.Direction(_schwingCamRight);
         if (!float.IsNaN(_phoneSeen.Origin.X)) _phoneSeen = shift.Apply(_phoneSeen);
         _sitStand = shift.Point(_sitStand);
-        if (_workLast is { } work) _workLast = shift.Point(work);
+        _farm?.OnOriginShifted(shift);
     }
 
     private void RememberSafe(Vector3 at)
@@ -4294,7 +4298,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         {
             TickHealth(dt, onFloor);
             TickStamina(dt, onFloor);   // #1225, FootPlayer.Stamina.cs
-            TickFarmFoot(dt);
+            Farm.TickFoot(dt);
             TickTogether(dt);   // #1266, FootPlayer.Together.cs: a held E at a friend or the rope
         }
         using var walkTime = Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Walk, Bot);
@@ -5423,8 +5427,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the sections behind a truck's cab follow it, and report what they hit
         if (_ride is Truck train) StepSections(train, dt);
         else if (_ride is Car car) TiltCar(car, dt);
-        // a farm machine works the ground under its bar (#494, FootPlayer.Farm.cs)
-        if (_ride is Truck { Spec.Farm: true } farm) StepFarm(farm, dt);
+        // a farm machine works the ground under its bar (#494, PlayerFarmwork)
+        if (_ride is Truck { Spec.Farm: true } farm) Farm.Step(farm, dt);
 
         // Hitting something has to cost the speed, or the vehicle grinds along the wall at
         // 50 km/h and shoots off the moment the wall ends.

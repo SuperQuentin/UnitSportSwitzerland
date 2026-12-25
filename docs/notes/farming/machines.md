@@ -29,11 +29,11 @@ radius, `SpinRadius`). Preview: `--avatars 3 out.png --cockpit --heavy 6|7 --sid
 - **Draft** (`Body.Draft`, a force against the motion, `Truck.DraftOf` from `MachineLoad`, ASABE
   D497): plough ~28 kN at 7 km/h (tractor tops out at ~12 km/h ploughing), drill ~10 kN, mower
   1 kN + PTO. A raised implement pulls nothing.
-- **Soil only** (`FootPlayer.FarmSoil.cs`): before each step the driver's peer looks under the
+- **Soil only** (`PlayerFarmwork.SenseSoil`): before each step the driver's peer looks under the
   lowered implement's bar (`Truck.WorkBarNode`): a field cell (`FarmWork.CellAt`) or grass / woodland
   floor (`Audio.Surfaces.At`, cached per truck: a road wins over the cover) is soil. Over tarmac,
   paving, gravel, rock, water or a deck `Truck.OnSoil` is false: no draft, `WorkTool` None (nothing
-  swept), and one toast per stretch, "Raise the plough on the road" (`FarmToast`). Not replicated:
+  swept), and one toast per stretch, "Raise the plough on the road" (`Toast`). Not replicated:
   only the driver's peer steps the train and sweeps.
 - **Acceleration** (Sim, flat): the tractor alone 0-39 km/h 17.2 s, top 39.2; with the tipper and
   10 t of grain (23 t) 0-24 11.8 s, 12 % from rest 18.7 km/h after 40 s; the combine 0-24 22.3 s.
@@ -59,9 +59,9 @@ radius, `SpinRadius`). Preview: `--avatars 3 out.png --cockpit --heavy 6|7 --sid
   the cab door (`EntryPoint`, reach 1.6 m): E could not get back in. `--tractorcheck` now gets out
   and expects the combine in reach.
 
-## Working (local driver's peer only, `FootPlayer.Farm.cs`)
+## Working (local driver's peer only, `Player/PlayerFarmwork.cs`, `player.Farm`)
 
-- Lowered and moving: `StepFarm` once per physics tick calls `MachineWork.Sweep` (=
+- Lowered and moving: `PlayerFarmwork.Step` once per physics tick calls `MachineWork.Sweep` (=
   `FarmWork.Sweep`, or the check's `FakeSweep`) with the bar's middle from last tick to this one
   (`Truck.WorkBarNode`), the width, the tool (plough Plough, drill Sow, mower Mow, header Harvest).
 - **Drill**: the first seed in the pack (`FarmTables.CropOf`, hotbar first); `MachineLoad.SeedDue`
