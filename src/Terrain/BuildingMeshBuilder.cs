@@ -625,11 +625,11 @@ public static partial class BuildingMeshBuilder
             // High: an Engadin house's oriel over its door, on about half of them (#2544)
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
-            // the flat roof's extent in the axis frame (along, across); most large flat roofs
-            // have panels, a church never
+            // the flat roof's extent in the axis frame (along, across); the profile's share of large flat
+            // roofs have panels (most in Switzerland, few in Ontario: #2778), a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
             bool solar = flatArea >= SolarRoofArea && part == BuildingPart.None && !castle
-                && (uint)(bi * 2654435761u + tile.Buildings.Count) % 10 < 7;
+                && RulesProfile.Of(tile.Profile).SolarRoofs.Carries(bi, tile.Buildings.Count);
             Vector2 flatMin = new(float.MaxValue, float.MaxValue), flatMax = new(float.MinValue, float.MinValue);
             for (int t = 0; solar && t < b.TriangleCount; t++)
             {
