@@ -95,17 +95,7 @@ bool flat_hidden(vec2 xz, vec2 frag) {
 
 
 #ifdef STYLE_REAL
-// CC0 ground sets (assets/realistic/textures, Styles/StyleKit), picked by land cover
-uniform sampler2D tex_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_forest : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_gravel : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_rock : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_snow : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nrm_grass : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nrm_forest : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D nrm_gravel : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float tex_scale = 4.0;          // metres per repeat, near
-uniform float tex_color_weight = 0.35;  // how much of the texture's own colour shows
+#include "res://shaders/body/terrain_real.gdshaderinc"
 // SWISSIMAGE (Terrain/PhotoLayer): one layer per tile near the camera, the tile's own layer in
 // photo_slot (-1: none). Blended in with distance and with height over the ground, so walkers
 // see the cover textures and pilots the real patchwork of fields.
@@ -228,6 +218,13 @@ void fragment() {
     if (UV2.x > 0.0) {
         n = normalize(smooth_normal);
     }
+#ifdef STYLE_REAL
+    // no facets in a photo (#2732): the smoothed normal everywhere, the relief from the materials
+    n = normalize(smooth_normal);
+    if (n.y < 0.0) {
+        n = -n;
+    }
+#endif
 
 #ifdef VERTEX_FINISH
     vec3 col = mix(v_col, v_col_flat, sub_pixel);
@@ -260,12 +257,14 @@ void fragment() {
                 float line = max(step(0.46, f.x), step(0.47, f.y) * step(0.25, f.x));
                 col = mix(col, bay_color, line * legible * 0.85);
             }
-        } else if (pattern == 2) {                // vine rows
+#ifndef STYLE_REAL
+        } else if (pattern == 2) {                // vine rows (the realistic ground lays its own, real_ground)
             float legible = clamp(1.0 - detail / 0.5, 0.0, 1.0);
             if (legible > 0.0) {
                 float f = abs(fract(ground.x / vine_row_spacing) - 0.5);
                 col = mix(col, vine_color, smoothstep(0.20, 0.42, f) * legible * 0.75);
             }
+#endif
         } else if (pattern == 3) {                // mown stripes on turf
             float legible = clamp(1.0 - detail / 1.5, 0.0, 1.0);
             float band = step(0.5, fract(ground.y / mow_stripe));
@@ -281,45 +280,9 @@ void fragment() {
     // steep faces read as bare rock whatever the mapped cover says
     float rockiness = smoothstep(0.62, 0.38, n.y);
 #ifdef STYLE_REAL
+    float rough = 0.92, real_spec = 0.3, real_cavity = 1.0;
     {
-        // the cover family from the baked colour (CoverPalette): grey = rock, scree and paved;
-        // dark green = forest floor; very bright = snow; anything else = grass. Farmland and
-        // vineyards are only faintly green (0.02-0.04), so grey starts below that.
-        vec3 srgb = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
-        float green = srgb.g - max(srgb.r, srgb.b);
-        float luma = dot(srgb, vec3(0.333));
-        float w_snow = smoothstep(0.72, 0.80, luma);
-        float w_grey = (1.0 - smoothstep(-0.01, 0.015, green)) * (1.0 - w_snow);
-        float w_forest = smoothstep(0.08, 0.12, green) * (1.0 - smoothstep(0.26, 0.32, luma));
-        float w_grass = max(0.0, 1.0 - w_grey - w_forest - w_snow);
-        vec2 ground = pattern_xz(world_pos);
-        vec2 uv = ground / tex_scale;
-        // a second, coarser scale breaks the tiling as the ground recedes
-        float near = 1.0 - smoothstep(60.0, 900.0, length(VERTEX));
-        vec2 uv_far = ground / (tex_scale * 7.3);
-        vec3 grass = mix(style_tinted(tex_grass, uv_far, col, tex_color_weight),
-                         style_tinted(tex_grass, uv, col, tex_color_weight), near);
-        vec3 forest = style_tinted(tex_forest, uv, col, tex_color_weight * 0.5);
-        vec3 grey = style_tinted(tex_gravel, uv, col, 0.1) * 0.85;
-        vec3 snow = style_tinted(tex_snow, uv, col, 0.6);
-        col = grass * w_grass + forest * w_forest + grey * w_grey + snow * w_snow;
-        // up close, the ground's relief from its normal maps
-        if (near > 0.0) {
-            vec3 nn = style_ground_normal(n, nrm_grass, uv, 0.6) * w_grass
-                    + style_ground_normal(n, nrm_forest, uv, 0.6) * w_forest
-                    + style_ground_normal(n, nrm_gravel, uv, 0.6) * (w_grey + w_snow);
-            n = normalize(mix(n, nn, near * (1.0 - rockiness)));
-        }
-        // cliffs: rock, triplanar so it does not smear down the face
-        if (rockiness > 0.01) {
-            vec3 bw = pow(abs(n), vec3(4.0));
-            bw /= bw.x + bw.y + bw.z;
-            float rs = tex_scale * 2.0;
-            vec3 rock = texture(tex_rock, vec2(ground.y, world_pos.y) / rs).rgb * bw.x
-                      + texture(tex_rock, ground / rs).rgb * bw.y
-                      + texture(tex_rock, vec2(ground.x, world_pos.y) / rs).rgb * bw.z;
-            col = mix(col, rock * 0.9, rockiness);
-        }
+        real_ground(col, n, world_pos, pattern_xz(world_pos), length(VERTEX), pattern, rough, real_spec, real_cavity);
         if (use_photos && photo_slot >= 0) {
             // the photo carries its own sun and shade: kept out of cliffs, where the rock is
             // better, and lit on top like any albedo
@@ -336,9 +299,7 @@ void fragment() {
 #endif
 
     // ski slopes (#887): their snow, by the hour's state, over whatever the cover was
-#ifdef STYLE_REAL
-    float rough = 0.92;
-#else
+#ifndef STYLE_REAL
     float rough = 1.0;
 #endif
     col = piste_snow(col, local_vertex.xz, local_vertex.y, n, normalize(world_sun_dir), rough);
@@ -375,6 +336,11 @@ void fragment() {
     ALBEDO = col;
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     ROUGHNESS = rough;
+#ifdef STYLE_REAL
+    SPECULAR = real_spec;
+    AO = real_cavity;
+    AO_LIGHT_AFFECT = 0.35;
+#endif
 #else
     float ndl = clamp(dot(n, normalize(world_sun_dir)), 0.0, 1.0);
     // cliffs get a harder light ramp so faceting reads as rock rather than soft ground

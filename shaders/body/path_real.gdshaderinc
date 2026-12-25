@@ -2,12 +2,13 @@
 // trodden earth, darker and damp along the middle, its edge ragged and grown over instead of cut with a knife.
 // surf.y is -1..1 across, width the ribbon's in metres (0: unknown, a junction's cap: no edge there).
 
-// Whether this point is past the ragged edge: discard it, the ground lies right under.
-bool real_path_gone(vec2 p, vec2 surf, float width, float pixel) {
-    if (width <= 0.0 || width > 5.0) return false;
+// How far past its ragged edge a point is, 0..1. Painted as grass, never discarded: the drawn ground lies 0.35 m under
+// every road (docs/notes/terrain/earth-world.md), a hole there is a trench.
+float real_path_past(vec2 p, vec2 surf, float width, float pixel) {
+    if (width <= 0.0 || width > 5.0) return 0.0;
     float edge = (1.0 - abs(surf.y)) * width * 0.5;
     float bite = (real_noise(p / 0.9) * 0.55 + real_noise(p / 0.27) * 0.45) * min(0.55, width * 0.2);
-    return edge < bite * (1.0 - smoothstep(0.10, 0.35, pixel));
+    return 1.0 - smoothstep(-0.03 - pixel, 0.03 + pixel, edge - bite);
 }
 
 vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
@@ -33,5 +34,9 @@ vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float grown = known * (1.0 - smoothstep(0.10, 0.55, edge + (n2 - 0.5) * 0.5));
     c = mix(c, vec3(0.070, 0.088, 0.030) * mix(0.7, 1.3, real_noise(p / 0.07)), grown * 0.75);
     s.rough = max(s.rough, 0.9);
-    return c * mix(0.85, 1.10, n1);
+    c *= mix(0.85, 1.10, n1);
+    // the meadow's own colour (common/real_land), blade by blade as far as one sees them
+    float pixel = max(length(s.dx), length(s.dy));
+    float blades = mix(1.0, mix(0.55, 1.35, real_noise(p / vec2(0.02, 0.06)) * 0.6 + real_noise(p / 0.11) * 0.4), 1.0 - smoothstep(0.01, 0.05, pixel));
+    return mix(c, vec3(0.105, 0.125, 0.034) * blades, real_path_past(p, surf, width, pixel));
 }

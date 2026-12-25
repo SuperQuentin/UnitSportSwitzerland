@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cww88qudsmvud"
-path.bptc="res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.bptc.ctex"
-path.astc="res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.astc.ctex"
+path.s3tc="res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.s3tc.ctex"
+path.etc2="res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/moss_ah.webp"
-dest_files=["res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.bptc.ctex", "res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.astc.ctex"]
+dest_files=["res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.s3tc.ctex", "res://.godot/imported/moss_ah.webp-dc1a1eee5933f4426c256719f47ab96c.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

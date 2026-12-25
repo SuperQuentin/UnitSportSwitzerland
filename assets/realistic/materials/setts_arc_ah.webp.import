@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgcxs33knrpji"
-path.bptc="res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.bptc.ctex"
-path.astc="res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.astc.ctex"
+path.s3tc="res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.s3tc.ctex"
+path.etc2="res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/setts_arc_ah.webp"
-dest_files=["res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.bptc.ctex", "res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.astc.ctex"]
+dest_files=["res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.s3tc.ctex", "res://.godot/imported/setts_arc_ah.webp-e22b87c7598ee5d822b04d14ca802148.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
