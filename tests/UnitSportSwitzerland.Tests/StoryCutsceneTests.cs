@@ -150,6 +150,18 @@ public class StoryCutsceneTests
     }
 
     [Fact]
+    public void Only_the_host_waits_long_for_the_ground_close_by_and_nobody_with_a_helper_comes_far_too_late()
+    {
+        Assert.Equal(CutStart.HereSeconds, CutStart.LoadMost(host: true, here: false));
+        Assert.Equal(CutStart.HorizonSeconds, CutStart.LoadMost(host: true, here: true));   // only the horizon is missing
+        double helper = CutStart.LoadMost(host: false, here: false);
+        Assert.Equal(CutStart.HorizonSeconds, helper);
+        // the helper ready at its latest, the server starts it without the host, who loads as long as it may; and the other way round
+        Assert.True(CutStart.HereSeconds - (helper + CutStart.LoadSeconds) <= 3);
+        Assert.True(helper - CutStart.LoadSeconds <= 3);
+    }
+
+    [Fact]
     public void The_camera_looks_at_someone_by_name_and_a_stage_point()
     {
         // (the camera itself is a node: only its keys here)

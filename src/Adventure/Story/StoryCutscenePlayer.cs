@@ -11,7 +11,7 @@ namespace UnitSport.Adventure.Story;
 /// Plays the story's cutscenes on this client (#2622, <c>docs/notes/adventure/story-cutscenes.md</c>): the runtime's
 /// <see cref="StoryHooks.Cutscene"/>. A cue goes through <see cref="Phase.Waiting"/> (a free moment: no menu open, on one's feet
 /// again), <see cref="Phase.Loading"/> (black, the ground round the stage streams in, never longer than
-/// <see cref="LoadSeconds"/>, then this client says it is ready), <see cref="Phase.Playing"/> (from the server's start, on the shared
+/// <see cref="CutStart.LoadMost"/>, then this client says it is ready), <see cref="Phase.Playing"/> (from the server's start, on the shared
 /// clock) and back. Everything it takes is given back in one place, <see cref="GiveBack"/>, whatever ended it: the end, a skip, a
 /// failure, a match, a knock-out, the world closing.
 ///
@@ -28,11 +28,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     public enum Phase { Idle, Waiting, Loading, Playing }
 
-    /// <summary>
-    /// Real seconds the place has to load before it plays as it is, horizon and all; how long it stays black at most while the
-    /// ground, the houses and the forest right here are still coming (a cold start); and simulated ones the server has to start it.
-    /// </summary>
-    private const double LoadSeconds = 15, HereSeconds = 30, StartSeconds = CutStart.LoadSeconds + 8;
+    /// <summary>Real seconds the stage has to be found, and simulated ones the server has to start it (loading: <see cref="CutStart.LoadMost"/>).</summary>
+    private const double LoadSeconds = CutStart.HorizonSeconds, StartSeconds = CutStart.LoadSeconds + 8;
     public const float HoldSeconds = 0.8f;
     private const double AgainSeconds = 2.5;
 
@@ -534,7 +531,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         if (!_asked)
         {
             bool actors = Actors(), there = _anchored && _level && _world.Loaded(_at) && actors;
-            if (!there && waited < (_anchored && _level && _world.Here(_at) ? LoadSeconds : HereSeconds)) return;
+            if (!there && waited < CutStart.LoadMost(_cue!.Host, _anchored && _level && _world.Here(_at))) return;
             _asked = true;
             _askedAt = ClockSync.SimNow;
             GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s{(there ? "" : $" (actors {(actors ? "there" : "missing")}; {_world.Status?.Invoke()})")}");

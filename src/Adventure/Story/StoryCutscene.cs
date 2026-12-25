@@ -447,6 +447,16 @@ public static class StoryCutscenes
 public static class CutStart
 {
     public const double LoadSeconds = 12, LeadSeconds = 0.4, GraceSeconds = 12;
+    /// <summary>Real seconds a client loads at most, horizon and all, and while what stands close by is still coming.</summary>
+    public const double HorizonSeconds = 15, HereSeconds = 30;
+
+    /// <summary>
+    /// How long a client keeps it black at most before it plays as it is. The long wait (a cold start: the forest is not there yet)
+    /// is only for the host, so for whoever is alone: a helper is ready after <see cref="HorizonSeconds"/>, and with it the server
+    /// starts at most <see cref="LoadSeconds"/> later, so that nobody comes more than 3 s late into a scene begun without them.
+    /// </summary>
+    public static double LoadMost(bool host, bool here) => host && !here ? HereSeconds : HorizonSeconds;
+
     /// <summary>With less than this left, someone who comes late does not begin it.</summary>
     public const double WorthSeconds = 2;
 
