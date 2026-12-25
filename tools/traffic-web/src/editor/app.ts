@@ -30,6 +30,7 @@ const renderer = new Renderer(canvas, view);
 const panelEl = $<HTMLDivElement>("inspector");
 const statusEl = $<HTMLDivElement>("status");
 const statusDot = $<HTMLSpanElement>("state");
+const progressEl = $<HTMLDivElement>("progress");
 const errorsEl = $<HTMLUListElement>("errors");
 const attributionEl = $<HTMLDivElement>("attribution");
 const logEl = $<HTMLPreElement>("log");
@@ -76,6 +77,7 @@ const trafficLog: { t: number; kept: number; dropped: number; why: Record<string
 
 const builder = new Builder({
   state(s, detail) { buildState = s; setStatus(detail); },
+  progress: showProgress,
   checked(list, text) {
     if (text !== current) return;
     errors = list; errorsFor = text;
@@ -156,6 +158,22 @@ function setStatus(detail: string) {
   statusEl.textContent = detail;
   statusDot.dataset.state = buildState;
 }
+
+/** #2760: the build's bar: its stage, its share and how long it has run. The share is RoadGen's estimate, so no time left is promised. */
+let progressAt: { since: number; done: number; stage: string } | null = null;
+function showProgress(done: number | null, stage: string) {
+  progressAt = done === null ? null : { since: progressAt?.since ?? performance.now(), done, stage };
+  tickProgress();
+}
+function tickProgress() {
+  progressEl.hidden = progressAt === null;
+  if (!progressAt) return;
+  const percent = Math.floor(progressAt.done * 100), s = Math.floor((performance.now() - progressAt.since) / 1000);
+  const time = s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  progressEl.querySelector("progress")!.value = progressAt.done;
+  progressEl.querySelector("span")!.textContent = `${progressAt.stage}: ${percent} %, ${time} so far`;
+}
+setInterval(() => { if (progressAt) tickProgress(); }, 1000);
 
 /** The scene's design: the draft while dragging, else the design. */
 const shown = () => draft ?? design;
