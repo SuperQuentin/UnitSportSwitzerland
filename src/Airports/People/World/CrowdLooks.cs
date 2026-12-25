@@ -32,7 +32,7 @@ public static class CrowdLooks
     public static int Of(CrowdPerson p) => p.Role != CrowdRole.Staff ? p.Look
         : Travellers + UniformBuilds * (p.Post switch { ServerKind.Lane => 1, ServerKind.Booth or ServerKind.EGate => 2, null => 3, _ => 0 }) + (int)(p.Track.Id % UniformBuilds);
 
-    public static StreetPerson Person(int look) => People[look] ??= look < Travellers ? StreetPeople.Adult(look * 3 + 1) : Uniform((look - Travellers) / UniformBuilds, (look - Travellers) % UniformBuilds);
+    public static StreetPerson Person(int look) => People[look] ??= look < Travellers ? StreetPeople.Unbagged(StreetPeople.Adult(look * 3 + 1)) : Uniform((look - Travellers) / UniformBuilds, (look - Travellers) % UniformBuilds);
 
     /// <summary>
     /// A uniform of no company's, one a trade: navy with a light scarf at the desks and gates, a dark vest with light bands over a grey
@@ -52,7 +52,7 @@ public static class CrowdLooks
         {
             Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, HatTint = new Color("2b3a2f"), Outfit = Outfit.Of(items),
         }).With(a);
-        return new StreetPerson(new FigureLook(palette), build == 0 ? 0.97f : 1.02f, 1, StreetBag.None, Colors.White, false);
+        return new StreetPerson(new FigureLook(palette), build == 0 ? 0.97f : 1.02f, 1, false);
     }
 
     /// <summary>The skin of a look with those fists; a few milliseconds the first time.</summary>

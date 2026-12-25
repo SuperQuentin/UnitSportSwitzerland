@@ -229,16 +229,16 @@ public static class CubeBuildingStage
         var (minE, minN, maxE, maxN) = space.SourceBox(Lv95Source.Instance);
         var placed = AddressStage.Read(gwr, minE, minN, maxE, maxN)
             .Where(r => !TownBlockRule.Secondary(r.Number))
-            .Select(r => (r.Egid, P: space.FromSource(Lv95Source.Instance, r.E, r.N, 0))).ToList();
+            .Select(r => (r.Egid, r.Year, r.Class, P: space.FromSource(Lv95Source.Instance, r.E, r.N, 0))).ToList();
         int count = 0;
         foreach (var (leaf, list) in byLeaf)
         {
             if (!TownBlockRule.Candidates(list)) continue;
             var doors = new List<Entrance>();
-            foreach (var (egid, p) in placed)
+            foreach (var (egid, year, cls, p) in placed)
             {
                 var (x, _, z) = space.ToLocal(leaf, p.X, p.Y, 0);
-                if (Math.Abs(x) <= 700 && Math.Abs(z) <= 700) doors.Add(new Entrance(egid, 0, "", x, z));
+                if (Math.Abs(x) <= 700 && Math.Abs(z) <= 700) doors.Add(new Entrance(egid, 0, "", x, z, year, cls));
             }
             count += TownBlockRule.ApplyOnLeaf(list, doors);
         }

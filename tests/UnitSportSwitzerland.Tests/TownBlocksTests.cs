@@ -146,6 +146,42 @@ public class TownBlocksTests
     }
 
     [Fact]
+    public void Each_entrance_names_the_solid_it_is_a_door_of()
+    {
+        // #2711: the door rule the blocks of houses, the house rows and the age gate share. Inside a solid or within reach of
+        // it, the solid; no EGID, a sub-number (a garage) or out of reach, none
+        var row = Box(BuildingKind.Annex, 280016782, 100, 100, 180, 120, 14f);
+        var barn = Box(BuildingKind.Agricultural, 190000001, 300, 300, 330, 320, 12f);
+        var tile = new BuildingTile { Id = new TileId(2504, 1130), Buildings = [row, barn] };
+        Entrance[] doors =
+        [
+            new(808001, 0, "2", 110f, 100.6f),   // inside the solid, on its facade line
+            new(808002, 0, "4", 130f, 99.2f),    // 0.8 m out in front
+            new(280016782, 0, "6", 150f, 100.5f),// the record's own door: its solid's too
+            new(808003, 0, "6.1", 160f, 100.5f), // a sub-number
+            new(0, 0, "8", 170f, 100.5f),        // no EGID
+            new(190000002, 0, "1", 315f, 296f),  // 4 m off the barn
+            new(190000001, 0, "3", 315f, 310f),  // inside the barn
+        ];
+        Assert.Equal([0, 0, 0, -1, -1, -1, 1], TownBlockRule.DoorOwners(tile, doors));
+        Assert.Empty(TownBlockRule.DoorOwners(tile, []));
+    }
+
+    [Fact]
+    public void Only_street_buildings_doors_count_where_the_class_is_known()
+    {
+        // #2724: a works hall holding two other works' doors (Lancy, Morges) is not a block of houses; two houses' doors are, and
+        // so are doors whose class the file does not know (files before version 2)
+        var hall = Box(BuildingKind.Industrial, 280000001, 100, 100, 180, 120, 14f);
+        var tile = new BuildingTile { Id = new TileId(2497, 1114), Buildings = [hall] };
+        Entrance Door(uint egid, string number, float x, ushort cls) => new(egid, 0, number, x, 100.6f, EntranceYear.Unknown, cls);
+        Assert.Equal([0], TownBlockRule.OtherEntrances(tile, [Door(901, "2", 110, 1251), Door(902, "4", 130, 1252)]));
+        Assert.Equal([2], TownBlockRule.OtherEntrances(tile, [Door(901, "2", 110, 1122), Door(902, "4", 130, 1230)]));
+        Assert.Equal([2], TownBlockRule.OtherEntrances(tile, [Door(901, "2", 110, EntranceClass.Unknown), Door(902, "4", 130, 0)]));
+        Assert.Equal([1], TownBlockRule.OtherEntrances(tile, [Door(901, "2", 110, 1110), Door(902, "4", 130, 1263)]));
+    }
+
+    [Fact]
     public void The_leaf_build_writes_only_blocks_of_houses_in_the_leafs_own_frame()
     {
         // a leaf's anchor frame is centred: the solid at -40..40 m, its doors in the same frame
