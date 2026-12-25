@@ -28,6 +28,14 @@
   Which rock: `Styles/RockRegions`, a small map (limestone north of a Mont Blanc - Sion - Jungfrau - Calanda line, gneiss south),
   placed by the globals `real_rock_x`/`_y`, set again at every origin shift. Outside the map: `rock_region`.
 - **Summer snow** (`melted`) lies on gentle ground only, on less the lower; steep white cover is rock, or every peak is a white cone.
+- **Debris by the ice** (`Terrain/Earth/IceDebris`): loose or unmapped ground within ~40 m of a glacier (fading out to 120 m) gets a vertex
+  colour no cover has (red over green by 0.065), read as `debris`: bare grey stones, no heath. The mapped islands in a glacier are its medial
+  moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
+- **Alpine turf** (`rg_alpine`, shared with the blades) from ~2000 m: greyer, with dark dwarf shrubs and straw. Heath's edges widen with the
+  pixel; a cut edge on n1's cells drew worms on far slopes.
+- **Far ground is darker than near ground** (`own_shade`, 150-600 m): the shade between tufts and stones is too fine to draw there. The light
+  lane inverted the tonemapper on lab pictures and photos (#2731): exposure right, haze under 3 % at 2 km, but our slopes grew lighter with
+  distance and a photo's darker. Albedo a photo implies at 1-2 km: Aletsch rock 0.11,0.10,0.08; Riederalp's grass slope 0.09,0.10,0.04.
 - **Mapped rock and scree under ~2,500 m** is half heath and turf (`heath`). **Steep paving under ~900 m** is a grass bank (`bank`), and soil
   holds on steeper slopes there: a town's cutting is no cliff. Without the height limit, far grey mountains turned green.
 - **`common/real_land`** holds the noise and the cover's photo colour; the grass uses the same, so blades match the land.

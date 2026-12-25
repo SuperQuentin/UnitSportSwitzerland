@@ -945,6 +945,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
         // with such levels have their variety from their materials
         bool even = Styles.StyleKit.GroundErrorPx > 0;
+        var ice = even ? IceDebris.Distances(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -956,7 +957,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normal = normal.IsFinite() && normal.LengthSquared() > 0 ? normal.Normalized() : Vector3.Up;
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
-                colours[k] = ColourAt(cover, n, i, j, alt, even).SrgbToLinear();
+                var painted = ColourAt(cover, n, i, j, alt, even);
+                if (ice != null && alt < CoverPalette.SnowLine && IceDebris.Of((CoverClass)cover![k], ice[k]) is > 0f and var bare)
+                    painted = painted.Lerp(IceDebris.Mark with { A = painted.A }, bare);
+                colours[k] = painted.SrgbToLinear();
                 if (photo != null && photo.Value.Own[k] < 1f)
                 {
                     var (grid, rect, own) = photo.Value;

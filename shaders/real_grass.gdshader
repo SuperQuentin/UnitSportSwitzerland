@@ -54,6 +54,7 @@ void vertex() {
     vec2 pat = cell_pattern.xy + vec2(l.x * c + l.y * s, -l.x * s + l.y * c);
     float n1 = rg_noise(pat, 5.0, 3.0), n2 = rg_noise(pat, 32.0, 4.0), n3 = rg_noise(pat, 160.0, 5.0);
     tint = rg_land_colour(COLOR.rgb, 1.0, 1.0, 0.0, rg_parcel(pat, normalize(MODEL_MATRIX[1].xyz).y, root.y), n1, n2, n3);
+    tint = rg_alpine(tint, root.y, n1, n2, n3);
     // a blade in five is last year's straw, and no two are of one green
     float straw = step(0.84, fract(UV.y * 7.31 + own));
     vec3 land = tint;

@@ -11,8 +11,8 @@ uniform float ground_scale = 1.0;        // over every material's own size
 uniform float ground_own_colour = 1.0;   // over how much of a material's own colour shows, near
 uniform float ground_relief = 1.0;       // over every material's normal strength
 uniform float ground_gain = 1.0;         // the ground's albedo
-uniform vec3 rock_limestone : source_color = vec3(0.56, 0.54, 0.50);
-uniform vec3 rock_gneiss : source_color = vec3(0.45, 0.42, 0.375);
+uniform vec3 rock_limestone : source_color = vec3(0.54, 0.52, 0.485);
+uniform vec3 rock_gneiss : source_color = vec3(0.425, 0.405, 0.375);
 uniform float rock_region = 0.7;         // 0 limestone, 1 gneiss: where rock_map does not reach
 uniform sampler2D rock_map : filter_linear, repeat_disable, hint_default_black; // Styles/RockRegions: x the kind, y 1 where it is known
 global uniform vec3 real_rock_x;         // world x, z, 1 to the map's u
@@ -44,7 +44,7 @@ const int G_COUNT = 19;
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
 const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 2.0, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
-const float G_OWN[19] = { 0.28, 0.4, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
+const float G_OWN[19] = { 0.28, 0.4, 0.22, 0.8, 0.7, 0.35, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.35, 0.35, 0.45 };
 // the material's own colour, brought to the light the others are taken in
 const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
@@ -189,7 +189,12 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // on its way to the permanent snow's white (CoverPalette.SnowLine) rock passes through a paving's grey: a pale band
     // along one height, toothed by the mesh. Nothing is paved up there
     float cap = paved * smoothstep(2850.0, 2900.0, pos.y);
+    // and ice mixed with the stones beside it is paving's grey too, a pale line round every island in a glacier. Up there
+    // nothing laid is that light but a gallery's concrete roof, which turns to stone with it
+    float rim = paved * smoothstep(0.52, 0.56, luma) * smoothstep(1500.0, 1700.0, pos.y);
     paved -= cap;
+    rim = min(rim, paved);
+    paved -= rim;
     float dry = rest * smoothstep(0.19, 0.24, rb) * (1.0 - smoothstep(-0.03, 0.0, gr));
     rest -= dry;
     float stone = rest * (1.0 - smoothstep(-0.028, -0.008, gr));
@@ -202,8 +207,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float bared = rest * smoothstep(0.01, 0.03, gr) * max(smoothstep(0.49, 0.56, luma) * (1.0 - smoothstep(0.13, 0.2, rb)),
                   smoothstep(0.27, 0.40, luma + (n1 - 0.5) * 0.06) * (1.0 - smoothstep(0.0, 0.03, rb)));
     rest -= bared;
-    stone += bared + cap;
-    bared += cap;
+    stone += bared + cap + rim;
+    bared += cap + rim;
+    // what a glacier carries and has just laid down: Terrain/Earth/IceDebris marks it by a red no cover has
+    float debris = stone * smoothstep(0.040, 0.055, -gr);
     // the wood's edge wanders by some metres, grass under its last trees
     // brightness alone does not tell a wood from a dark vertex of a meadow (it did: brown blobs all over them); a wood is
     // also less red against its blue. Wood 0.21-0.29, meadow and park 0.35-0.40, the jitter 0.03
@@ -215,8 +222,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float yard = stone * smoothstep(0.09, 0.115, rb);
     stone -= yard;
     // mapped rock and scree under the last plants' height is heath and turf with boulders and bare places between
-    float heath = stone * smoothstep(0.38, 0.52, n1 * 0.45 + n2 * 0.4 + n3 * 0.15 + (n0 - 0.5) * 0.12) * (1.0 - smoothstep(2350.0, 2750.0, pos.y + (n3 - 0.5) * 300.0))
-                  * smoothstep(0.70, 0.84, n.y);
+    // from afar one sees through it to the stones: a cut edge there drew worms
+    float soft = 0.10 * smoothstep(0.8, 5.0, pixel);
+    float heath = stone * smoothstep(0.36 - soft, 0.56 + soft, n1 * 0.28 + n2 * 0.42 + n3 * 0.30 + (n0 - 0.5) * 0.22) * (1.0 - smoothstep(2350.0, 2750.0, pos.y + (n3 - 0.5) * 300.0))
+                  * smoothstep(0.76, 0.92, n.y + (n1 - 0.5) * 0.10) * (1.0 - smoothstep(0.0, 0.6, debris));
     stone -= heath;
 
     float w[19];
@@ -234,10 +243,11 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     w[G_PASTURE] += bank;
     w[G_MOSS] = forest * smoothstep(0.62, 0.8, n1);
     // a vineyard: bare soil under the vines, grass sown between every other row
+    float strip = 0.0;
     if (vine > 0.0) {
         float row = abs(fract(p.x / vine_row_spacing) - 0.5) * 2.0;
         float legible = 1.0 - smoothstep(0.3, 1.2, pixel);
-        float strip = mix(0.18, smoothstep(0.66, 0.90, row + (n1 - 0.5) * 0.3), legible);   // in leaf, the rows nearly close
+        strip = mix(0.30, smoothstep(0.55, 0.85, row + (n1 - 0.5) * 0.3), legible);   // in leaf, the rows nearly close
         w[G_SOIL] = vine * strip;
         w[G_PASTURE] += vine * (1.0 - strip);
     }
@@ -269,10 +279,15 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
     cover = mix(cover, vec3(0.20, 0.185, 0.155), bared);
     cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, rg_parcel(p, n.y, pos.y) * grass, n1, n2, n3);
-    // a vineyard is its leaves, the soil only between them
-    cover = mix(cover, vec3(0.060, 0.115, 0.018) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.14 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3), vine * 0.85);
+    cover = mix(cover, rg_alpine(cover, pos.y, n1, n2, n3), grass + turf);
+    // stones as light as the palette's shone like sand: weathered they are a fifth white, and never one tone over a slope
+    cover *= mix(1.0, 0.74 * (1.0 + (n3 - 0.5) * 0.35 + (n2 - 0.5) * 0.30), (stone + heath) * (1.0 - bared));
+    cover = mix(cover, vec3(0.135, 0.125, 0.108) * (1.0 + (n2 - 0.5) * 0.3), min(debris * 1.2, 1.0));
+    // a vineyard is its leaves, and the brown soil between them
+    vec3 leaves = vec3(0.052, 0.092, 0.020) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.25 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3);
+    cover = mix(cover, mix(leaves, vec3(0.115, 0.088, 0.058), strip * 0.85), vine * 0.9);
     cover = mix(cover, vec3(0.090, 0.125, 0.035), bank);
-    cover = mix(cover, mix(vec3(0.030, 0.046, 0.015), vec3(0.070, 0.078, 0.032), smoothstep(0.35, 0.7, n2)), heath * 0.9);
+    cover = mix(cover, mix(vec3(0.034, 0.042, 0.022), vec3(0.074, 0.074, 0.046), smoothstep(0.35, 0.7, n2)), heath * 0.85);
     cover = mix(cover, vec3(0.24, 0.23, 0.215), dirty * 0.85);
     cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow);
 
@@ -305,15 +320,15 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         crack *= smoothstep(0.985, 0.93, n.y) * smoothstep(0.42, 0.62, rg_noise(p, 24.0, 12.0) * 0.6 + n2 * 0.4) * (1.0 - smoothstep(0.7, 3.5, pixel));
         // grit melted out of the ice, in long smears and by the hundreds of metres
         float grit = smoothstep(0.42, 0.66, n3 * 0.45 + rg_noise(p, 60.0, 13.0) * 0.3 + n1 * 0.25);
-        vec3 body = mix(vec3(0.36, 0.42, 0.46), vec3(0.20, 0.19, 0.17), grit * 0.7);
+        vec3 body = mix(vec3(0.33, 0.37, 0.41), vec3(0.155, 0.15, 0.14), grit * 0.7);
         // the moraines the ice carries down with it, dark bands along its flow; none where fresh snow still feeds it
         vec2 fx = pattern_turn(vec2(1.0, 0.0));
         vec2 down = vec2(dot(n.xz, fx), dot(n.xz, vec2(-fx.y, fx.x)));
         float flows = smoothstep(0.012, 0.035, length(down)) * smoothstep(0.82, 0.92, n.y) * (1.0 - smoothstep(2700.0, 3000.0, pos.y));
         if (flows > 0.0) {
             float band = rg_streaks(p, down / max(length(down), 1e-4), 51.0) + (n1 - 0.5) * 0.10;
-            body = mix(body, vec3(0.13, 0.12, 0.105), smoothstep(0.54, 0.66, band) * 0.85 * flows);
-            body *= 1.0 - 0.25 * flows * smoothstep(0.40, 0.54, band);
+            body = mix(body, vec3(0.095, 0.088, 0.078), smoothstep(0.52, 0.62, band) * 0.9 * flows);
+            body *= 1.0 - 0.35 * flows * smoothstep(0.38, 0.52, band);
         }
         body = mix(body, vec3(0.10, 0.27, 0.36), crack * 0.85);
         g = mix(g, body * clamp(rg_lum(g) / max(rg_lum(cover), 0.05), 0.5, 1.5) , ice * 0.85);
@@ -367,7 +382,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
             rg_tap(G_ROCKFAR, uv + lean, far_size, ux, uy, fc, fn);
             float fg = rg_lum(fc.rgb) / rg_lum(far_mean);
             float wg = rg_lum(textureGrad(ground_ah, vec3((uv + lean * 3.0) / wide + 0.3, float(G_ROCKFACE)), ux / wide, uy / wide).rgb) / rg_lum(rg_mean(G_ROCKFACE));
-            t = vec3(mix(1.0, fg, 0.6) * mix(1.0, wg, 0.5));
+            t = vec3(mix(1.0, fg, 0.8) * mix(1.0, wg, 0.8));
             vec2 slope = (fn.xy * 2.0 - 1.0) * 0.9;
             if (close > 0.0) {
                 float size = G_SIZE[face];
@@ -410,7 +425,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     }
     // a normal turned away from a low sun's side by the relief must still face up from the ground
     n = ground_n;
-    col = g * ground_gain;
+    // The tufts', bushes' and stones' own shade, too fine to be drawn from afar, is part of the land's colour there: measured in
+    // photos, a slope 1 km off is 0.6 of the same ground at one's feet. Snow, ice and paving have none; the vines' colour has some
+    float own_shade = mix(0.63, 0.80, vine) + (1.0 - mix(0.63, 0.80, vine)) * max(snow, paved) * (1.0 - rock);
+    col = g * ground_gain * mix(1.0, own_shade, smoothstep(150.0, 600.0, dist));
     // Only ice, snow, paving and rock shine. The pictures' own roughness is not to be trusted for that (the pasture's is
     // 0.26): under a low sun a meadow threw its light back like a wet road
     float bare = 1.0 - rock;
