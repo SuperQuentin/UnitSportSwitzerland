@@ -52,13 +52,19 @@ public static partial class TileRewriter
 
         /// <summary>Where a crossing lies on the cut between two links of one line, within this (m), it is the cut's (#2725).</summary>
         private const double CutTolerance = 0.01;
+        private int _sharedLines, _holes;
+
+        /// <summary>The lines read under several links (<see cref="SpanOf"/>), and the stretches of them under none (#2725), for the log.</summary>
+        public string SpansReport() => $"  OSM crossings along their lines (#2725): {_sharedLines:N0} lines shared out among several links, {_holes:N0} stretches of them under no link (holes or ends over {LineSpans.GapM:F0} m)";
+
         /// <summary>Each block network's links' stretches of their source lines (<see cref="SpanOf"/>).</summary>
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<int, (double Lo, double Hi, bool Forward)>> _spans = new();
 
         /// <summary>
         /// Link <paramref name="linkId"/>'s stretch of its source line (#2725), as distances along it, and whether the link runs the
         /// line's way. The line's links share it end to end: the first from the line's start, the last to its end, each cut between
-        /// two in the middle of the gap their ends leave (a junction's nodes lie a few metres apart). A line under one link is
+        /// two in the middle of the gap their ends leave (a junction's nodes lie a few metres apart), where it is at most
+        /// <see cref="LineSpans.GapM"/>; across a longer hole, or a line's end further off, the link's own end. A line under one link is
         /// its whole.
         /// </summary>
         private (double Lo, double Hi, bool Forward) SpanOf(RoadNetwork net, int linkId, Source source, double lineEnd)
@@ -70,14 +76,14 @@ public static partial class TileRewriter
                 {
                     var src = group.Key;
                     double end = src.AlongOf(src.Plan[^1]);
-                    var links = group.Select(i => (Id: i, A: src.AlongOf(n.Links[i].Centreline[0]), B: src.AlongOf(n.Links[i].Centreline[^1])))
-                        .OrderBy(x => Math.Min(x.A, x.B) + Math.Max(x.A, x.B)).ToList();
-                    for (int k = 0; k < links.Count; k++)
-                    {
-                        double from = k == 0 ? 0 : (Math.Max(links[k - 1].A, links[k - 1].B) + Math.Min(links[k].A, links[k].B)) * 0.5;
-                        double to = k == links.Count - 1 ? end : (Math.Max(links[k].A, links[k].B) + Math.Min(links[k + 1].A, links[k + 1].B)) * 0.5;
-                        map[links[k].Id] = (from, to, links[k].B >= links[k].A);
-                    }
+                    var spans = LineSpans.Of(end, group.Select(i => (i, src.AlongOf(n.Links[i].Centreline[0]), src.AlongOf(n.Links[i].Centreline[^1])))).ToList();
+                    foreach (var (id, span) in spans) map[id] = span;
+                    if (spans.Count < 2) continue;
+                    Interlocked.Increment(ref _sharedLines);
+                    var ordered = spans.Select(x => x.Span).OrderBy(x => x.Lo).ToList();
+                    int holes = (ordered[0].Lo > 0 ? 1 : 0) + (ordered[^1].Hi < end ? 1 : 0);
+                    for (int k = 1; k < ordered.Count; k++) if (ordered[k].Lo > ordered[k - 1].Hi) holes++;
+                    if (holes > 0) Interlocked.Add(ref _holes, holes);
                 }
                 return map;
             });
