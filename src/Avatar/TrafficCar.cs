@@ -71,7 +71,7 @@ public partial class TrafficCar : AnimatableBody3D
         _brake = slowing ? BrakeHold : Mathf.Max(0f, _brake - dt);
         LightUp(new Vector4(1f, _brake > 0f ? TailBraking : TailDim, turn < 0 ? _phase : 0f, turn > 0 ? _phase : 0f));
 
-        if (_set.Smooth != HumanMeshBuilder.SmoothFigures) (_set, _level) = (CarLevels.For(Look), -1);
+        if (_set.For != CarLevels.Current || _set.Dropped) (_set, _level) = (CarLevels.For(Look), -1);
         if (!_set.Ready) return;
         float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 3f);
         int level = _level < 0 ? CarLevels.Speck : _level;

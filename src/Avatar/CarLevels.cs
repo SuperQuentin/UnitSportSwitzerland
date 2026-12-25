@@ -13,8 +13,11 @@ namespace UnitSport.Avatar;
 public sealed class CarLevelSet
 {
     public required ushort Look { get; init; }
-    public required bool Smooth { get; init; }
+    /// <summary>What it is built for: a restyle is another set (the realistic styles have bodies of their own, #310).</summary>
+    public required (Styles.VisualStyle Style, bool Smooth) For { get; init; }
     public volatile bool Ready;
+    /// <summary>The style changed while it was built: given up, to be built again if that style comes back.</summary>
+    public volatile bool Dropped;
     /// <summary>The body by level, <see cref="CarLevels.Near"/> first; its materials are on its surfaces.</summary>
     public readonly ArrayMesh[] Body = new ArrayMesh[CarLevels.Count];
     public readonly ArrayMesh[] Lamps = new ArrayMesh[CarLevels.Count];
@@ -51,15 +54,19 @@ public static class CarLevels
     /// </summary>
     public static readonly float[] Until = { 35f, 90f, 190f, 600f };
 
-    private static readonly Dictionary<(ushort, bool), CarLevelSet> Sets = new();
+    private static readonly Dictionary<(ushort, (Styles.VisualStyle, bool)), CarLevelSet> Sets = new();
+
+    /// <summary>What a set is built for now.</summary>
+    public static (Styles.VisualStyle Style, bool Smooth) Current => (Styles.StyleKit.Applied, HumanMeshBuilder.SmoothFigures);
+
 
     /// <summary>A look's meshes: at once, <see cref="CarLevelSet.Ready"/> when a worker has built them. Main thread.</summary>
     public static CarLevelSet For(ushort look)
     {
         look = TrafficCars.Look(TrafficCars.ModelOf(look), TrafficCars.PaintOf(look));
-        bool smooth = HumanMeshBuilder.SmoothFigures;
-        if (Sets.TryGetValue((look, smooth), out var set)) return set;
-        Sets[(look, smooth)] = set = new CarLevelSet { Look = look, Smooth = smooth };
+        var now = Current;
+        if (Sets.TryGetValue((look, now), out var set) && !set.Dropped) return set;
+        Sets[(look, now)] = set = new CarLevelSet { Look = look, For = now };
         // a headless run draws nothing, and its mesh store is not for two threads (RenderGate): never ready there
         if (Core.RenderGate.Active) return set;
         // the shared materials are made here, on the main thread
@@ -72,7 +79,7 @@ public static class CarLevels
     public static CarLevelSet Now(ushort look)
     {
         var set = For(look);
-        if (!set.Ready) { set = new CarLevelSet { Look = set.Look, Smooth = set.Smooth }; Build(set); }
+        if (!set.Ready) { set = new CarLevelSet { Look = set.Look, For = set.For }; Build(set); }
         return set;
     }
 
@@ -89,7 +96,7 @@ public static class CarLevels
 
     // ---- triangles ------------------------------------------------------------------------------------------------------
 
-    private static readonly Dictionary<(int, bool), CarTriangles> Sources = new();
+    private static readonly Dictionary<(int, (Styles.VisualStyle, bool)), CarTriangles> Sources = new();
 
     /// <summary>The paint a model is built in, found again in its vertices: a colour nothing on a car has.</summary>
     private static readonly Color Marker = new(1f, 0f, 0.8f);
@@ -120,9 +127,9 @@ public static class CarLevels
         }
     }
 
-    private static CarTriangles SourceOf(int model, bool smooth)
+    private static CarTriangles? SourceOf(int model, (Styles.VisualStyle, bool) style)
     {
-        if (Sources.TryGetValue((model, smooth), out var done)) return done;
+        if (Sources.TryGetValue((model, style), out var done)) return done;
         TrafficWorker.Check();
         var m = TrafficCars.Models[model];
         var src = new CarTriangles();
@@ -134,7 +141,7 @@ public static class CarLevels
                 Paint = Marker, Lower = null, Bonnet = null, LeftHandDrive = true, Hydraulics = false, Scoop = false,
                 Wing = car.Body.Shape == BodyShape.Sedan ? WingSize.None : car.Body.Wing,
             };
-            var p = CarMeshBuilder.Build(look, car.FrontAxle + car.RearAxle, null, smooth);
+            var p = CarMeshBuilder.Build(look, car.FrontAxle + car.RearAxle, null);
             var down = Vector3.Up * -p.Drop;
             void Part(ArrayMesh? mesh, Vector3 at) => Take(src, src.Solid, src.Glass, mesh, at + down);
             Part(p.Body, Vector3.Zero);
@@ -183,15 +190,18 @@ public static class CarLevels
                 src.Wheels.Add((tris, w.Hub + to));
             }
         }
+        // the builder reads the style itself, here on a worker: a restyle meanwhile mixes two
+        if (Current != style) return null;
         src.Simplify();
-        return Sources[(model, smooth)] = src;
+        return Sources[(model, style)] = src;
     }
 
     // ---- meshes ---------------------------------------------------------------------------------------------------------
 
     private static void Build(CarLevelSet set)
     {
-        var src = SourceOf(TrafficCars.ModelOf(set.Look), set.Smooth);
+        var src = Current == set.For ? SourceOf(TrafficCars.ModelOf(set.Look), set.For) : null;
+        if (src == null) { set.Dropped = true; return; }
         var paint = TrafficCars.Colours[TrafficCars.PaintOf(set.Look)].SrgbToLinear();
         var near = new ArrayMesh();
         Surface(src, near, src.Solid, paint, src.Lit, BodyMaterial);
