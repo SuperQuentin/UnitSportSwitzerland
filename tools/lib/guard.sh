@@ -206,6 +206,11 @@ _guard_windows() { [ -n "${WINDIR:-}" ] || [ -n "${windir:-}" ]; }
 # user://test_window.cfg, which only a test's own user:// holds. no_focus: the window is made without
 # taking focus and never takes it later; the Dummy driver still mixes (as headless), nothing is heard;
 # unitsport/test_window: the game never captures the pointer (MouseCapture.TestWindow), whatever the probe.
+# On Windows the window also starts minimized, or it stands in front of the person's while Godot starts;
+# Core/BackgroundWindow then shows it behind the others (#2747). Only a project with the window_behind
+# feature (project.godot) reads that line: elsewhere nothing would show the window again.
+GUARD_WINDOW_BEHIND=
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GUARD_WINDOW_BEHIND=$'window/size/mode.window_behind=1\n' ;; esac
 guard_quiet_godot() {
   local ud
   case "$(uname -s)" in
@@ -214,7 +219,7 @@ guard_quiet_godot() {
     *) ud="$1/godot/app_userdata/UnitSportSwitzerland" ;;
   esac
   mkdir -p "$ud"
-  printf '[display]\n\nwindow/size/no_focus=true\n\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' > "$ud/test_window.cfg"
+  printf '[display]\n\nwindow/size/no_focus=true\n%s\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' "$GUARD_WINDOW_BEHIND" > "$ud/test_window.cfg"
 }
 
 # Docker answering within 15 s (#1407): with Docker Desktop's engine down `docker info` hangs instead of
