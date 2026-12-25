@@ -85,6 +85,8 @@ public sealed class PlayerWalk(FootPlayer body)
     private int _wallJumps;
     private Vector3 _lastWallNormal = Vector3.Zero;
     private float _wallCoyote;
+    /// <summary>A pull-up has just ended: the wall contact is the climbed face's, from before it.</summary>
+    private bool _climbed;
     private Vector3 _coyoteNormal = Vector3.Zero;
     private float _jumpBuffer;
 
@@ -399,6 +401,8 @@ public sealed class PlayerWalk(FootPlayer body)
     internal void FeelWall(float dt)
     {
         _wallCoyote = Mathf.Max(0f, _wallCoyote - dt);
+        // a pull-up moves the body directly, so the engine still says it is on the face it climbed
+        if (_climbed) { _climbed = false; _wallCoyote = 0f; return; }
         if (!_body.IsOnWall()) return;
         var contact = _body.GetWallNormal();
         var flat = new Vector3(contact.X, 0, contact.Z);
@@ -576,6 +580,9 @@ public sealed class PlayerWalk(FootPlayer body)
         if (_mantleT >= 1f)
         {
             Mantling = false;
+            // up on the ledge: a jump from here is a jump off the ground, not off the face just climbed
+            _climbed = true;
+            _groundCoyote = GroundCoyoteTime;
             // step off the top still moving, so a mantle mid-run keeps the run going
             _body.Velocity = _mantleForward * _mantleExitSpeed;
         }

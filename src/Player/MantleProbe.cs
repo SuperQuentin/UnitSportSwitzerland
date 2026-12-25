@@ -75,8 +75,11 @@ public partial class MantleProbe : Node
 
         _t += delta;
         _highest = Mathf.Max(_highest, _player.GlobalPosition.Y - _blockBase);
-        // walk at it, press jump just short of it, and again once on top (into the ceiling)
-        if (_t > 0.05) Input.ActionPress(PlayerInput.MoveForward);
+        // walk at it, press jump just short of it, and again once on top (into the ceiling): on the 1.4 m block
+        // that press comes just as the pull-up ends, and must not kick off the face just climbed
+        // (then stop: the block is 3 m deep, and a climb leaves the body running on)
+        if (_t > 0.05 && _t < 1.5) Input.ActionPress(PlayerInput.MoveForward);
+        else Input.ActionRelease(PlayerInput.MoveForward);
         if ((_t > 0.55 && _t < 0.65) || (_t > 1.4 && _t < 1.5)) Input.ActionPress(PlayerInput.Jump);
         else Input.ActionRelease(PlayerInput.Jump);
 
@@ -152,8 +155,8 @@ public partial class MantleProbe : Node
             var p = _player.GlobalPosition;
             _block = new StaticBody3D();
             _block.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4, 6, 3) } });
+            _block.Position = new Vector3(p.X, p.Y + 3f, p.Z - 1.6f - 1.5f);
             AddChild(_block);
-            _block.GlobalPosition = new Vector3(p.X, p.Y + 3f, p.Z - 1.6f - 1.5f);
         }
         _t += dt;
         Input.ActionPress(PlayerInput.MoveForward);
@@ -186,8 +189,9 @@ public partial class MantleProbe : Node
         _block = new StaticBody3D();
         _block.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(4, c.Block, 3) } });
         _block.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(4, c.Block, 3) } });
+        // placed before it is added: a body added at the origin shoves the player standing there
+        _block.Position = new Vector3(p.X, p.Y + c.Block * 0.5f, p.Z - 1.6f - 1.5f);
         AddChild(_block);
-        _block.GlobalPosition = new Vector3(p.X, p.Y + c.Block * 0.5f, p.Z - 1.6f - 1.5f);
         if (c.Ceiling > 0)
         {
             // as InteriorNode builds it: a single face (seen from below), solid from both sides
@@ -205,8 +209,8 @@ public partial class MantleProbe : Node
                     BackfaceCollision = true,
                 },
             });
+            _ceiling.Position = new Vector3(p.X, p.Y + c.Ceiling, p.Z);
             AddChild(_ceiling);
-            _ceiling.GlobalPosition = new Vector3(p.X, p.Y + c.Ceiling, p.Z);
         }
         _t = 0;
     }
