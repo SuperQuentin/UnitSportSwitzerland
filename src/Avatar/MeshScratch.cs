@@ -65,6 +65,7 @@ public sealed class MeshScratch
     /// <summary>The name <see cref="Build(Vector3)"/> gives the surface <see cref="Pane"/> fills.</summary>
     public const string GlassSurface = "glass";
 
+    internal int VertexCount => _vertices.Count;
     public int TriangleCount => (_indices.Count + _glassIndices.Count) / 3;
 
     /// <summary>How many triangles the body surface has so far (the order of its index array: <c>--gripcheck</c> labels a hand's parts by range).</summary>
@@ -981,10 +982,19 @@ public sealed class MeshScratch
             for (int i = 0; i < turned.Length; i += 4) { turned[i] = -turned[i]; turned[i + 2] = -turned[i + 2]; }
             arrays[(int)Mesh.ArrayType.Tangent] = turned;
         }
+        else if (normals is { Count: > 0 } && RealFiguresOn())
+        {
+            // the realistic figure shader turns a face's moves by the tangents, and warns of every mesh in its material that has none (a bike)
+            var flat = new float[vertices.Count * 4];
+            for (int i = 0; i < flat.Length; i += 4) flat[i] = flat[i + 3] = 1f;
+            arrays[(int)Mesh.ArrayType.Tangent] = flat;
+        }
         if (levels != null) mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, levels, flags);
         else mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
         mesh.SurfaceSetName(mesh.GetSurfaceCount() - 1, name);
     }
+
+    private static bool RealFiguresOn() => HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone;
 
     /// <summary>
     /// Gives <paramref name="instance"/> <paramref name="body"/> on its solid surface and

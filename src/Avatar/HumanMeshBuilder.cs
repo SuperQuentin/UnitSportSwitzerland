@@ -574,10 +574,10 @@ public static partial class HumanMeshBuilder
     /// the right grip (X is mirrored for the left), <paramref name="peg"/> the right footpeg.
     /// </summary>
     /// <remarks><paramref name="fullFace"/> false: no helmet, the bare head (a jetski's rider, #302).</remarks>
-    public static void AppendRider(MeshScratch scratch, HumanPalette palette, Vector3 seat, Vector3 grip, Vector3 peg, bool fullFace = true)
+    public static void AppendRider(MeshScratch scratch, HumanPalette palette, Vector3 seat, Vector3 grip, Vector3 peg, bool fullFace = true, bool helmet = false)
     {
         // the full-face helmet is sized to the head it goes round (AppendRig)
-        AppendRig(scratch, palette, RiderRig(seat, grip, peg), includeLegs: true, helmet: false, fullFace: fullFace);
+        AppendRig(scratch, palette, RiderRig(seat, grip, peg), includeLegs: true, helmet: helmet, fullFace: fullFace);
     }
 
     /// <summary>Camera mounts for <see cref="AppendRider"/>'s figure, flipped to face −Z like the mesh.</summary>

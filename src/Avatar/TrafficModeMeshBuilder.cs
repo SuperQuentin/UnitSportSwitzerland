@@ -64,7 +64,8 @@ public static class TrafficModeMeshBuilder
     public static int WalkerLooks => Clothes.Length * Skins.Length;
     public static int RiderLooks => Bikes.Length * Skins.Length;
 
-    private static readonly Dictionary<int, ArrayMesh> Walkers = new(), Riders = new();
+    private static readonly Dictionary<int, ArrayMesh> Walkers = new();
+    private static readonly Dictionary<(int Look, bool Real), ArrayMesh> Riders = new();
     private static readonly Dictionary<(int, float, bool, bool, bool, bool), (ArrayMesh, ArrayMesh)> Trams = new();
 
     /// <summary>A walker, 0.5 x 1.7 x 0.4 m, in look <paramref name="look"/> (any int, wrapped). Shared: do not change it.</summary>
@@ -98,11 +99,12 @@ public static class TrafficModeMeshBuilder
     public static ArrayMesh Rider(int look)
     {
         look = (int)((uint)look % (uint)RiderLooks);
-        if (!Riders.TryGetValue(look, out var mesh)) Riders[look] = mesh = BuildRider(look);
+        bool real = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone;
+        if (!Riders.TryGetValue((look, real), out var mesh)) Riders[(look, real)] = mesh = BuildRider(look, real);
         return mesh;
     }
 
-    private static ArrayMesh BuildRider(int look)
+    private static ArrayMesh BuildRider(int look, bool real)
     {
         var (frame, jersey) = Bikes[look % Bikes.Length];
         var skin = Skins[look / Bikes.Length % Skins.Length];
@@ -142,6 +144,12 @@ public static class TrafficModeMeshBuilder
         s.Box(seat + new Vector3(0f, 0.04f, 0.02f), new Vector3(0.12f, 0.05f, 0.22f), Dark);        // saddle
         foreach (float x in new[] { -0.12f, 0.12f })
             s.Box(crank + new Vector3(x, 0f, 0f), new Vector3(0.1f, 0.04f, 0.11f), Dark);           // pedals
+        if (real)
+        {
+            // a person in the realistic styles (#309), light, on the same saddle, bars and pedals
+            HumanMeshBuilder.AppendRider(s, HumanPalette.ForRider(look), seat + new Vector3(0f, 0.05f, -0.02f), bars + new Vector3(0.2f, 0.02f, 0f), crank + new Vector3(0.12f, 0.02f, 0f), fullFace: false, helmet: true);
+            return s.Build();
+        }
         // the rider: sitting, leaning to the bars
         var hip = seat + new Vector3(0f, 0.12f, 0f);
         var shoulder = new Vector3(0f, 1.36f, 0.12f);

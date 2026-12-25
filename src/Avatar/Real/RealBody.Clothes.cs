@@ -416,7 +416,7 @@ public sealed partial class RealBody
         {
             int w = _weld[v];
             if (map[w] > 0) return map[w] - 1;
-            int at = m.Add(c.Q[w], k.N[w], c.Colour, c.Kind, Mark(c.F[w], w), _bones[w]);
+            int at = Labelled(m, m.Add(c.Q[w], k.N[w], c.Colour, c.Kind, Mark(c.F[w], w), _bones[w]), w);
             map[w] = at + 1;
             return at;
         }

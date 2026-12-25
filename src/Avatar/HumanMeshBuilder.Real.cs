@@ -16,6 +16,8 @@ public static partial class HumanMeshBuilder
 
     [ThreadStatic] private static int? _realOverride;
     [ThreadStatic] private static RealMesh? _real;
+    /// <summary>For the grip check: where the last realistic figure's vertices begin in its mesh, and the hand's part each is on.</summary>
+    [ThreadStatic] private static (int From, Dictionary<int, int>? Parts) RealHands;
 
     /// <summary>The realistic figure of the style in use: none, the full one (Realistic+) or the light one (Realistic−).</summary>
     public static int RealFigures => _realOverride ?? RealPeople.Tier;
@@ -142,6 +144,7 @@ public static partial class HumanMeshBuilder
     private static Fit AppendReal(MeshScratch s, BodyLook look, Rig r, RealMesh real, bool body, bool head, HairCover cover)
     {
         var fit = new Fit(r, OnForm(real.Form));
+        if (HandPartLog != null) RealHands = (s.VertexCount, real.HandPart);
         s.Take(real);
         if (body && look.Belt is { } belt)
             using (s.Resting(TrunkRest(r))) fit.Torso.Band(s, look.Waistband - 0.13f, look.Waistband, belt, inflate: 0.007f);

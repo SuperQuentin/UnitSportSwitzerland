@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Avatar.Real;
 using UnitSport.Combat;
 using UnitSport.Items;
 
@@ -51,8 +52,10 @@ public static partial class HumanMeshBuilder
         if (_gripSkins.TryGetValue(name, out var cached)) return cached;
         var log = HandPartLog = new List<(string, int, int)>();
         FigureSkin skin;
+        RealHands = default;
+        RealBody.LabelHands = true;
         try { skin = BuildSkin(look); }
-        finally { HandPartLog = null; }
+        finally { HandPartLog = null; RealBody.LabelHands = false; }
         var g = new GripSkin { Name = name, Skin = skin };
         var a = skin.Mesh.SurfaceGetArrays(0);
         g.Rest = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -72,6 +75,13 @@ public static partial class HumanMeshBuilder
             g.Parts[h] = new int[GripPartNames.Length][];
             for (int p = 0; p < GripPartNames.Length; p++)
             {
+                if (RealHands.Parts is { } real && maps[h].Count == 0)
+                {
+                    // a realistic hand is one skin: a triangle is on the part all its corners are on, or the finger any of them is on
+                    int bone = (h == 0 ? BoneArmL : BoneArmR) + 3;
+                    g.Parts[h][p] = Enumerable.Range(0, g.Tri.Length / 3).Select(t => t * 3).Where(t => Dominant(g, g.Tri[t]) == bone && RealPartOf(real, g.Tri, t) == p).ToArray();
+                    continue;
+                }
                 if (!maps[h].TryGetValue(GripPartNames[p], out var range)) { g.Parts[h][p] = []; continue; }
                 var list = new int[range.Item2 - range.Item1];
                 for (int i = 0; i < list.Length; i++) list[i] = (range.Item1 + i) * 3;
@@ -120,6 +130,13 @@ public static partial class HumanMeshBuilder
         g.Head = HeadOf(skin);
         GD.Print($"[gripcheck] {name}: {g.Rest.Length} vertices, hand parts (triangles) L {string.Join('/', g.Parts[0].Select(x => x.Length))} R {string.Join('/', g.Parts[1].Select(x => x.Length))}, body {g.BodyTris.Length}, forearm {g.ForearmTris.Length}");
         return _gripSkins[name] = g;
+    }
+
+    private static int RealPartOf(Dictionary<int, int> parts, int[] tri, int t)
+    {
+        int most = -1;
+        for (int k = 0; k < 3; k++) most = Math.Max(most, parts.GetValueOrDefault(tri[t + k] - RealHands.From, -1));
+        return most;
     }
 
     private static int Dominant(GripSkin g, int vertex)
@@ -745,6 +762,8 @@ public static partial class HumanMeshBuilder
         }
         if (mislabelled > 0) { failed++; GD.Print($"[gripcheck] FAIL {mislabelled} triangles labelled as a hand's part are not on its bone: the labels are off"); }
 
+        // nothing measured is not a pass (a hand whose parts are not found)
+        if (only == null && groups.Sum(x => x.Cases) + items.Count == 0) { failed++; GD.Print("[gripcheck] FAIL no hand was found on any look: nothing was measured"); }
         failed += CompareKnownGaps(items, update);
         GD.Print($"[gripcheck] {groups.Sum(x => x.Cases) + items.Count} cases in {sw.ElapsedMilliseconds} ms");
         GD.Print(failed == 0 ? "[gripcheck] RESULT: ok" : $"[gripcheck] RESULT: FAILED — {failed} groups off");

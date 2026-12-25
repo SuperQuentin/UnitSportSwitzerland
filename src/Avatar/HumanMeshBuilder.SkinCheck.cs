@@ -427,7 +427,7 @@ public static partial class HumanMeshBuilder
             var p = Vector3.Zero;
             for (int k = 0; k < 4; k++)
                 if (bw[v * 4 + k] > 0f) p += bones[bi[v * 4 + k]] * rest[v] * bw[v * 4 + k];
-            if (custom != null && custom[v * 4 + 3] != 0f) p.Y = Mathf.Max(p.Y, floor);
+            if (custom != null && custom[v * 4 + 3] is > 0f or -1f) p.Y = Mathf.Max(p.Y, floor);   // (a realistic figure marks its other vertices -10 and below)
             // the same vertex where it was rebuilt, or (a facet turned round its limb) the surface near it
             float gap = sameCount ? p.DistanceTo(target[v]) : float.MaxValue;
             if (gap > 0.001f) gap = Mathf.Min(gap, (grid ??= new TriangleGrid(target, tris, 0.02f)).Distance(p, 0.03f));

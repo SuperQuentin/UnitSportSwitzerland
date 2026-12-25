@@ -473,9 +473,22 @@ public sealed partial class RealBody
         }
     }
 
+    /// <summary>Set while the grip check builds a figure: <see cref="RealMesh.HandPart"/> is filled.</summary>
+    [ThreadStatic] public static bool LabelHands;
+
+    /// <summary>Notes which part of a hand mesh vertex <paramref name="at"/>, made from body vertex <paramref name="v"/>, is on.</summary>
+    private int Labelled(RealMesh m, int at, int v)
+    {
+        if (m.HandPart is not { } parts) return at;
+        int f = (int)Mathf.Round(_finger[v].X);
+        if (f >= 0) parts[at] = f % 5 == 0 ? 5 : f % 5;
+        else if (_w[v * 7 + WHand] > 0.6f) parts[at] = 0;
+        return at;
+    }
+
     public RealMesh Make(in RealSpec s)
     {
-        var m = new RealMesh();
+        var m = new RealMesh { HandPart = LabelHands ? new() : null };
         int build = Mathf.Clamp(s.Build, 0, 4), sex = build < 2 ? 0 : 1;
         var naked = NakedOf(build, s.GripL, s.GripR, s.Point);
         var k = new Work
@@ -581,7 +594,7 @@ public sealed partial class RealBody
                 return map[v] = m.Add(k.P[v], k.N[v], col, RealKind.Face, MoveMark(_morphCol[v], k.N[v]), _bones[v],
                     new Vector2(uv.X + layer * 2f, uv.Y), new Vector2(s.GenomeLow, s.GenomeHigh));
             }
-            return map[v] = m.Add(k.P[v], k.N[v], skin, RealKind.Skin, default, _bones[v]);
+            return map[v] = Labelled(m, m.Add(k.P[v], k.N[v], skin, RealKind.Skin, default, _bones[v]), v);
         }
     }
 

@@ -118,6 +118,13 @@ public partial class AvatarPreview : Node3D
             return;
         }
 
+        // "--crowdbench [near,far]" (#309): street people walking, and what they cost
+        if (CmdArgs.Has("--crowdbench"))
+        {
+            BuildCrowd();
+            return;
+        }
+
         // "--bodies [builds|looks|faces|walk]" (#394): the refined figure next to the current one
         if (CmdArgs.Has("--bodies"))
         {
@@ -1129,6 +1136,7 @@ public partial class AvatarPreview : Node3D
     public override void _Process(double delta)
     {
         _elapsed += delta;
+        StepCrowd((float)delta);
         if (_dance is { } dance) UpdateDance(dance.Style, dance.Move, (float)delta);
         // the riders' convoy rides to −X, the way they all face
         if (_convoy != null) _convoy.Position += Vector3.Left * _convoySpeed * (float)delta;

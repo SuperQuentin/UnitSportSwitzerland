@@ -33,6 +33,8 @@ public sealed class RealMesh
     public readonly List<Bones4> Bones = new();
     public readonly List<int>[] Tri = [new(), new(), new()];
     public RealForm Form = null!;
+    /// <summary>For the grip check only (null otherwise): the hand's part of the vertices on one, 0 the palm, 1-4 index to little finger, 5 the thumb.</summary>
+    public Dictionary<int, int>? HandPart;
 
     public int Add(Vector3 p, Vector3 n, Color c, RealKind kind, Vector3 mark, in Bones4 b, Vector2 uv = default, Vector2 uv2 = default)
     {
