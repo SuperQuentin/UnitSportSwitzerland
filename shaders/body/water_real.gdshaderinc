@@ -358,7 +358,7 @@ void fragment() {
                     t *= 1.32;
                     continue;
                 }
-                float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y * 0.3, 1.0 - uv.y));
+                float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
                 float hit = smoothstep(0.0, 0.08, rim);
                 // rougher water, a softer picture
                 reflected = textureLod(water_screen_texture, uv, clamp(sigma * 28.0, 0.0, 4.0)).rgb * hit;

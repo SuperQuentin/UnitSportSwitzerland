@@ -2,10 +2,16 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
+uid="uid://dpl4wwtw4p02n"
+path="res://.godot/imported/waves.png-f9afe7f24a296defe38c6f18f94ce380.ctexarray"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/realistic/water/waves.png"
+dest_files=["res://.godot/imported/waves.png-f9afe7f24a296defe38c6f18f94ce380.ctexarray"]
 
 [params]
 
