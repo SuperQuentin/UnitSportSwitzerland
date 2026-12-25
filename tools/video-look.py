@@ -141,11 +141,11 @@ def lifts(db):
 
 # ---------------------------------------------------------------- picture
 
-def watch(video, t0, dur, cache):
-    """Every scan frame's light colour, brightness and layout: read in four parts side by side, and kept for the next run."""
-    at = video.stat()
+def watch(video, t0, dur, cache=None):
+    """Every scan frame's light colour, brightness and layout: read in four parts side by side, and kept in `cache` for the next run."""
+    at = Path(video).stat()
     key = np.array([at.st_size, at.st_mtime, t0, dur, FPS])
-    if cache.is_file():
+    if cache and cache.is_file():
         with np.load(cache) as old:
             if np.array_equal(old["key"], key):
                 return old["rgb"], old["luma"], old["small"].astype(np.float32)
@@ -157,7 +157,8 @@ def watch(video, t0, dur, cache):
         keep = np.minimum(np.arange(part * FPS), len(g[0]) - 1)
         got[i] = [x[keep] for x in g]
     rgb, luma, small = (np.concatenate(x) for x in zip(*got))
-    np.savez(cache, key=key, rgb=rgb, luma=luma, small=small)
+    if cache:
+        np.savez(cache, key=key, rgb=rgb, luma=luma, small=small)
     return rgb, luma, small.astype(np.float32)
 
 

@@ -32,7 +32,7 @@ class Clip:
 
     def cut(self):
         """Shots, from the cuts tools/video-look.py finds."""
-        rgb, luma, small = look.watch(self.path, f"{self.start:.4f}", self.n / FPS)
+        rgb, luma, small = look.watch(self.path, round(self.start, 4), self.n / FPS)
         self.n = min(self.n, len(luma))
         cuts = [round(c * FPS) for c in look.see(rgb, luma, small)[1]]
         self.edges = [0, *[c for c in cuts if 0 < c < self.n], self.n]
