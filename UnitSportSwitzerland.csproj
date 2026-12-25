@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- optimized in Debug too (#2813): every check, probe and picture runs the Debug build, and Godot's SDK leaves it
+         unoptimized; the DEBUG constant and its asserts stay. For a debugger: dotnet build -p:Optimize=false -->
+    <Optimize Condition=" '$(Configuration)' == 'Debug' ">true</Optimize>
     <!-- SDL3 (steering wheel, SteeringWheel.cs) is a C API: its handles are pointers -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- keep the offline tools, the tests and the data folders out of the game assembly's wildcard compile -->

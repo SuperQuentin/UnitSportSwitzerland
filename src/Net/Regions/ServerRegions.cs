@@ -61,8 +61,8 @@ public partial class ServerRegions : Node
     /// its bots from that body's heights, the same the clients stand on (<c>ServerBodyGround</c>). Null: no region off the Earth.
     /// </summary>
     public Func<WorldOrigin, (Node Terrain, IWorldGround Ground)?>? MakeBodyGround { get; set; }
-    /// <summary>Whatever else a region holds beside its terrain (its trunks), or null.</summary>
-    public Func<Node, WorldOrigin, Node?>? MakeExtras { get; set; }
+    /// <summary>Whatever else a region holds beside its terrain (its trunks, its airports), over its ground.</summary>
+    public Func<Node, IWorldGround, WorldOrigin, Node[]>? MakeExtras { get; set; }
 
     public ServerRegion Main { get; }
     public IEnumerable<ServerRegion> All => _regions.Values;
@@ -284,7 +284,8 @@ public partial class ServerRegions : Node
         AddChild(root);
         var (terrain, ground) = offEarth ? MakeBodyGround!(origin)!.Value : MakeGround!(origin);
         root.AddChild(terrain);
-        if (!offEarth && MakeExtras?.Invoke(terrain, origin) is { } extras) root.AddChild(extras);
+        if (!offEarth && MakeExtras?.Invoke(terrain, ground, origin) is { } extras)
+            foreach (var extra in extras) root.AddChild(extra);
         // the body's own gravity in its space (#1852): what falls there (a prop, a ragdoll) falls as on that body
         if (offEarth) PhysicsServer3D.AreaSetParam(world.Space, PhysicsServer3D.AreaParameter.Gravity, (float)CelestialBody.Of(anchor.Body).GroundGravity);
         var region = new ServerRegion(id, origin, terrain, ground, world, root);

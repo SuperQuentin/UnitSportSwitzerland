@@ -1,5 +1,4 @@
 using Godot;
-using FileAccess = Godot.FileAccess;
 using UnitSport.Core;
 using FaceGenome = UnitSport.Avatar.Face.FaceGenome;
 
@@ -7,7 +6,7 @@ namespace UnitSport.Avatar;
 
 /// <summary>
 /// <c>user://looks.json</c> (#2550, <see cref="SavedLooks"/>): read when the Character menu opens, so a look the refsheet tool
-/// installed while the game ran shows up; written through <see cref="JsonStore"/>. Never throws: a bad file is an empty list.
+/// installed while the game ran shows up; written through <see cref="JsonStore"/>. Never throws: a bad file is an empty list, and kept aside.
 /// </summary>
 public static class SavedLooksStore
 {
@@ -18,15 +17,12 @@ public static class SavedLooksStore
 
     public static SavedLooks Load()
     {
-        string? text = null;
-        if (FileAccess.FileExists(Path))
+        var looks = SavedLooks.Parse(null, Limits);
+        JsonStore.Read(Path, json =>
         {
-            using var f = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-            if (f == null) GD.PushWarning($"[looks] cannot read {Path}: {FileAccess.GetOpenError()}");
-            else text = f.GetAsText();
-        }
-        var looks = SavedLooks.Parse(text, Limits);
-        if (looks.Warning != null) GD.PushWarning($"[looks] {Path} ignored: {looks.Warning}");
+            looks = SavedLooks.Parse(json, Limits);
+            if (looks.Warning != null) throw new System.IO.InvalidDataException(looks.Warning);
+        });
         return looks;
     }
 

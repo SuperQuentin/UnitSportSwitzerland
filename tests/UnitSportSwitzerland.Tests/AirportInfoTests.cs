@@ -31,7 +31,7 @@ public class AirportInfoTests
     [MemberData(nameof(RealOnes))]
     public void WhoOnlyReadsTheSignsFindsEveryGateAndTheStreet(string name)
     {
-        var ways = Ways(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", name + ".txt")));
+        var ways = new WayPlan(PlannedTerminals.Sample(name));
         var (trips, lost) = WalkAll(ways);
         Assert.True(lost.Count == 0, $"{name}: {lost.Count} of {trips} lost: {string.Join("; ", lost.Take(5))}");
         // every gate from every way in, and the street from every gate
@@ -52,7 +52,7 @@ public class AirportInfoTests
     [MemberData(nameof(RealOnes))]
     public void EveryBoardHangsUnderItsCeiling(string name)
     {
-        var plan = TerminalPlanner.Plan(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", name + ".txt")), out _)!;
+        var plan = PlannedTerminals.Sample(name);
         var high = new List<string>();
         foreach (var a in plan.Of(AnchorKind.Board))
             foreach (float x in new[] { -0.5f, 0, 0.5f })
@@ -85,7 +85,7 @@ public class AirportInfoTests
     [Fact]
     public void TheReaderNeedsTheSigns()
     {
-        var ways = Ways(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", "yxu.txt")));
+        var ways = new WayPlan(PlannedTerminals.Sample("yxu"));
         ways.Signs.Clear();
         Assert.True(WalkAll(ways).Lost.Count > 15);
     }

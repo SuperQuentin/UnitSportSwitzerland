@@ -254,6 +254,7 @@ public sealed class KerbParkingTests
         return File.ReadAllText(Path.Combine(dir!.FullName, "tools/RoadGen/Design/examples", name));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void An_explicit_designs_parking_strips_are_cut_into_bays()
     {

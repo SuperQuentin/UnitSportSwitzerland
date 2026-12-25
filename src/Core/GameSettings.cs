@@ -742,12 +742,10 @@ public sealed class GameSettings
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
         {
-            if (Godot.FileAccess.FileExists(File))
+            // a file that does not read is kept aside (#2679), and this run starts from the defaults
+            if (Godot.FileAccess.FileExists(File)) JsonStore.Read(File, text =>
             {
-                using var file = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-                string text = file.GetAsText();
-                file.Close();
-                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? new();
+                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object");
                 // a file from before G2 A2b (LV95 places): converted in place, the file itself (not this run's flags) written back (#1503)
                 if (EarthSaves.Settings(root))
                 {
@@ -764,7 +762,7 @@ public sealed class GameSettings
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
-            }
+            });
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
         catch (Exception e)
@@ -883,6 +881,9 @@ public sealed class GameSettings
             if (whenGrown && mb < _printedPeakMb + 64) return;
             _printedPeakMb = mb;
             GD.Print($"[mem] peak {mb} MB");
+            // (#2813) what .NET spent compiling the game's code this launch, of all the CPU it took
+            if (!whenGrown) GD.Print($"[jit] {System.Runtime.JitInfo.GetCompiledMethodCount()} methods in {System.Runtime.JitInfo.GetCompilationTime().TotalSeconds:0.0} s, "
+                + $"{self.TotalProcessorTime.TotalSeconds:0.0} s of CPU in all");
         }
         catch (Exception) { }
     }
@@ -1011,9 +1012,8 @@ public sealed class GameSettings
     {
         try
         {
-            var root = Godot.FileAccess.FileExists(File)
-                ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
-                : null;
+            System.Text.Json.Nodes.JsonObject? root = null;
+            JsonStore.Read(File, json => root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object"));
             // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
             // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
             root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
