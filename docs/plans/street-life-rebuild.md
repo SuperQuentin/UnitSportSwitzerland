@@ -105,17 +105,20 @@ The order rules:
 
 ### F5, the building years: a small new step
 
-#2785 changes only how a building's year is read (GBAUJ, else the end of the GBAUP period). Re-extracting the flat buildings
-for it would also drop the French buildings merged into the border tiles. Putting them back means `--france`, which also
-merges French roads into the road tiles the rewrite writes. So the step re-reads only the year:
-- for every `.bldg`, each building with an EGID gets `EntranceYear.LastYear(GBAUJ, GBAUP)` from the GWR;
-- everything else stays byte for byte, French buildings (year marker 1) included.
+#2785 stores the register's ages in the building files: the exact year (GBAUJ) stays `YearBuilt`, and the raw period
+(GBAUP) is kept beside it by EGID, never folded into the year (the register fills whole communes with one: Gy's old core
+is all 1971-80). The looks read the exact year only, so they stay as on main; a finer rule on the periods later needs no
+rebuild. Re-extracting the flat buildings for it would also drop the French buildings merged into the border tiles, and
+putting them back means `--france`, which also merges French roads into the road tiles the rewrite writes. So the step
+re-reads only the ages:
+- for every `.bldg`, each building with an EGID gets its GBAUJ and GBAUP from the GWR (`RegisterAge`);
+- everything else stays byte for byte, French buildings (year marker 1) included; older readers read the new files.
 
-It is on #2785 (`BuildingYearsStage`, `BuildingYears`; the extractor uses the same `BuildingYears.Stored`), with a test that a
-tile changes in its years alone. Measured on an E: copy of D:'s 626 tiles (391 MB):
-- 25,711 years changed, and Swiss buildings with a year went from 56,458 to 82,169;
+It is on #2785 (`BuildingYearsStage`, `BuildingYears`), with tests that a tile changes in its ages alone and that Gy's 18
+core houses keep main's looks. Measured on an E: copy of D:'s 626 tiles (391 MB, Dec 25):
+- exact years 56,458, the same as D:'s (the years of an earlier period-reading build put back), 81,924 with a period;
 - no EGID was missing from the register;
-- 18 s, and a second run changes nothing.
+- 102 s, and a second run changes nothing (12 s).
 
 **Street names (#2776, confirmed by E from its code, Dec 25):**
 - **Written:** only `--cube-sources` writes `street_names.tsv`, into the cube temp (or `--cube-temp DIR`). The flat side

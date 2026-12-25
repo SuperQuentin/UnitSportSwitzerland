@@ -17,6 +17,7 @@ public class SwissReliefTests
         return SwissRelief.Load(Path.Combine(dir!.FullName, "src", "Terrain", "swiss_relief.gz"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Riddes_valley_and_the_ridge_above_La_Tzoumaz_stand_at_their_heights()
     {
@@ -27,6 +28,7 @@ public class SwissReliefTests
         Assert.InRange(relief.Lv95(2588000, 1106500), 2_000, 3_000);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Heights_come_back_ellipsoidal_at_the_points_place()
     {
@@ -40,6 +42,7 @@ public class SwissReliefTests
         Assert.Equal(relief.Lv95(2583250, 1113000) + undulation, h, 0.5);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Off_the_map_it_says_nothing_and_near_its_edge_it_hands_over()
     {
