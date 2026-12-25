@@ -85,14 +85,31 @@ public static partial class OsmRoads
     private static string NameOf(Part p) => p.Tags.GetValueOrDefault("name") ?? "";
 
     /// <summary>
-    /// How well <paramref name="o"/> may be <paramref name="p"/>'s other carriageway by name: 0 the same name, 1 one of the two has
-    /// none (#2872: London's Wellington Rd at Grand Ave, its northbound side mapped with no name), -1 no partner (two names).
+    /// How well <paramref name="o"/> may be <paramref name="p"/>'s other carriageway by name: 0 the same name, 1 one name with a
+    /// direction word (<see cref="BaseName"/>, #2900: London's Wellington Road / Wellington Road South, West Springbank Gate
+    /// Northbound / Southbound), 2 one of the two has none (#2872: London's Wellington Rd at Grand Ave, its northbound side mapped
+    /// with no name), -1 no partner (two streets' names).
     /// </summary>
     private static int NameRank(Part p, Part o)
     {
         if (!SameKind(p, o)) return -1;
         string a = NameOf(p), b = NameOf(o);
-        return a == b ? 0 : (a.Length == 0) != (b.Length == 0) ? 1 : -1;
+        if (a == b) return 0;
+        if (a.Length == 0 || b.Length == 0) return 2;
+        return BaseName(a) == BaseName(b) ? 1 : -1;
+    }
+
+    private static readonly string[] DirectionWords =
+        ["North", "South", "East", "West", "Northbound", "Southbound", "Eastbound", "Westbound"];
+
+    /// <summary>
+    /// A street name without one trailing direction word (#2900): "Wellington Road South" is "Wellington Road". The street type stays,
+    /// so "Medway Park Drive" and "Medway Park Court" are two streets, and so are a couplet's two names.
+    /// </summary>
+    internal static string BaseName(string name)
+    {
+        int space = name.LastIndexOf(' ');
+        return space > 0 && Array.IndexOf(DirectionWords, name[(space + 1)..]) >= 0 ? name[..space] : name;
     }
 
     /// <summary>A carriageway's right of its traffic (the kerb side): a sidewalk there, its <c>cycleway</c> value; its traffic against the way's drawing (<see cref="Flow"/>).</summary>
@@ -247,10 +264,11 @@ public static partial class OsmRoads
         }
 
         // 1. pairs: 15 stations per way, each the nearest way of the same road running the other way within the bounds; a way of the
-        // same name first, else one where only one of the two has a name (#2872), which counts only where each way picked the other
+        // same name first, then one name with a direction word (#2900), then one where only one of the two has a name (#2872); the
+        // looser two count only where each way picked the other
         var paired = new bool[cand.Count];
         var edges = new Dictionary<(int, int), int>();
-        var unnamedSeen = new HashSet<(int From, int To)>();
+        var looseSeen = new HashSet<(int From, int To)>();
         for (int w = 0; w < cand.Count; w++)
         {
             var p = cand[w];
@@ -279,15 +297,16 @@ public static partial class OsmRoads
                 }
                 if (best < 0) continue;
                 matches++;
-                if (bestRank > 0) unnamedSeen.Add((w, best));
+                if (bestRank > 0) looseSeen.Add((w, best));
                 var key = (Math.Min(w, best), Math.Max(w, best));
                 edges[key] = edges.GetValueOrDefault(key) + 1;
             }
             paired[w] = matches * 2 >= PairSamples;
         }
-        // a named way that picked a way of its own name never pairs with an unnamed one beside it too: each must have picked the other
+        // a way that picked a way of its own name never pairs with a looser one beside it too (another direction word, or no name): each
+        // must have picked the other
         foreach (var key in edges.Keys.ToList())
-            if (NameRank(cand[key.Item1], cand[key.Item2]) > 0 && !(unnamedSeen.Contains(key) && unnamedSeen.Contains((key.Item2, key.Item1))))
+            if (NameRank(cand[key.Item1], cand[key.Item2]) > 0 && !(looseSeen.Contains(key) && looseSeen.Contains((key.Item2, key.Item1))))
                 edges.Remove(key);
         stats.Paired = paired.Count(x => x);
 
