@@ -218,7 +218,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
-  starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
+  starts it, in one of two lanes; 75 when its turn or the RAM never came. The game's leave .NET's own analysers out (the CA rules,
+  #2862: 15 % of its CPU) and keep Godot's; `RunAnalyzers=true` runs all. **Use it instead of a bare `dotnet build`, in
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`

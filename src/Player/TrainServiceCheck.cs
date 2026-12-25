@@ -185,6 +185,8 @@ public partial class TrainServiceCheck : Node
         Expect(me.Trips.LastSheet is { } sheet && sheet.Stops.Count == run.Rated.Count, $"the sheet: {me.Trips.LastSheet?.Text().Replace('\n', '|')}");
         Expect(TrainService.Instance?.Kept.Count > 0 || Multiplayer.MultiplayerPeer is not OfflineMultiplayerPeer, "the server kept the sheet");
         Expect(!TrainService.IsTaken(offer.Line, offer.Trip), "the trip is free again");
+        // a watching player (TrainServiceNetCheck) still has to see the train stand at the last board: stay until it left
+        await Until(() => !GetTree().GetNodesInGroup(FootPlayer.Group).Any(n => n is FootPlayer { Npc: false } p && !p.IsMultiplayerAuthority()), 15);
         if (Relief && _card is { } card && Adventure.AdventureService.Instance is { } adv)
         {
             var quests = adv.Mine.Get(Adventure.QuestsProgress.Section);
