@@ -93,7 +93,10 @@ for s in "${ORDER[@]}"; do
     F1) step F1 2 "rm -rf '${NEW:?}' '${NEWT:?}' && cp -r $D/terrain_chunks '$NEW' && mkdir -p '$NEWT' && for x in $D/terrain_chunks_temp/*; do [ -L \"\$x\" ] || cp -r \"\$x\" '$NEWT'/; done" ;;
     C1) step C1 2 "rm -rf '${CNEW:?}' '${CNEWT:?}' && cp -r $D/test_b3/b4/terrain_chunks_cube '$CNEW' && cp -r $D/test_b3/b4/terrain_chunks_cube_temp '$CNEWT'" ;;
     F2) step F2 4 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --osm-overlay '$PBF'" ;;
-    F3) step F3 4 "$TP --cube-sources --cube-out '$CNEW' --tlm '$GPKG' --osm-pbf '$PBF' && cp '$CNEWT/street_names.tsv' '$NEWT/street_names.tsv'" ;;
+    # the official street names (#2776) alone: --cube-sources into a scratch temp, without the OSM extract (pointed at the
+    # real temp it would rewrite tram_stops.tsv and rail_stations.tsv too), then beside the flat overlay, where the rewrite
+    # (RoadGen --temp) and the leaf network (--osm) read it
+    F3) step F3 4 "rm -rf '${S:?}/names_temp' && $TP --cube-sources --cube-out '$CNEW' --tlm '$GPKG' --cube-temp '$S/names_temp' && cp '$S/names_temp/street_names.tsv' '$NEWT/street_names.tsv'" ;;
     F4) step F4 2 "$TP --addresses --gwr '$GWR' --out '$NEW'" ;;
     F5) step F5 2 "$TP --building-years --gwr '$GWR' --out '$NEW'" ;;
     F6) step F6 10 "$RG --rewrite --chunks '$NEW' --temp '$NEWT'" ;;
@@ -103,7 +106,8 @@ for s in "${ORDER[@]}"; do
     C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --frames-parallel 1" ;;
     C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
     C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
-    X1) step X1 2 "$RG --format-check --chunks '$NEW' && $RG --rail-check --chunks '$NEW' && $RG --platform-check --chunks '$NEW'" ;;
+    # the format checks, and the names read by both road stages ("no street_names.tsv" would mean guessed names again)
+    X1) step X1 2 "$RG --format-check --chunks '$NEW' && $RG --rail-check --chunks '$NEW' && $RG --platform-check --chunks '$NEW' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/F6.log' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
   esac
 done
 say "ALL DONE${SHORT:+ (short)}: next, check-release.sh and the checks of the runbook, then swap.sh after the user's yes"

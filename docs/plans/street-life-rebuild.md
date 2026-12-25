@@ -81,7 +81,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F1 | copy the flat tiles | `cp -r D:/…/terrain_chunks $NEW`; the temp without its links | 16-36 min | small | yes |
 | C1 | copy the leaves | `cp -r` the cube folder and its temp | 1.5 min | small | yes |
 | F2 | OSM overlay (v10: zones, speeds, surface) | `TP --out $NEW --temp $NEWT --tlm $GPKG --osm-overlay $PBF` | 3 min | not logged, under 2 GB (`cube-nas-run`: sources 1.8 GB) | yes |
-| F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --osm-pbf $PBF`, then `cp $CNEWT/street_names.tsv $NEWT/` | about 4 min | under 2 GB | yes |
+| F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --cube-temp $S/names_temp` (no `--osm-pbf`), then `cp $S/names_temp/street_names.tsv $NEWT/` | seconds | small | yes |
 | F4 | addresses v2 | `TP --addresses --gwr $GWR --out $NEW` | minutes (#2726: 2 s on 5 tiles) | small | yes |
 | F5 | building years | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below) | 18 s (measured) | small | yes |
 | F6 | road rewrite | `RG --rewrite --chunks $NEW --temp $NEWT` (from `roads_raw`, never twice) | 52 min to 2 h 23 | not logged | RAM-heavy: not while gaming |
@@ -115,8 +115,20 @@ tile changes in its years alone. Measured on an E: copy of D:'s 626 tiles (391 M
 - no EGID was missing from the register;
 - 18 s, and a second run changes nothing.
 
-**#2776 is not merged yet:** confirm on its branch that `street_names.tsv` is written only by `--cube-sources` and read from
-beside the overlay (`RegionData.StreetNames`). If it gets a flat command of its own, F3 uses that.
+**Street names (#2776, confirmed by E from its code, Dec 25):**
+- **Written:** only `--cube-sources` writes `street_names.tsv`, into the cube temp (or `--cube-temp DIR`). The flat side
+  (`--osm-overlay`, MapSetup) does not.
+- **Read:** RoadGen reads it from the folder of `osm_overlay.tsv`. That is the flat rewrite's `--temp`, and the leaf
+  network's `--osm` folder when one is passed (else the cube temp). So F3 writes it into a scratch temp and copies it into
+  `NEWT`.
+- **Why a scratch temp:** pointed at the real cube temp, `--cube-sources` would also rewrite `tram_stops.tsv` and
+  `rail_stations.tsv`. Without `--osm-pbf` it does no OSM work.
+- **Area:** the file holds names only for the km cells the region's leaves reach. A flat tile outside them would be marked
+  "names looked up" with none, and would lose its plates. D:'s manifest lists the same 825 tiles as B4
+  (`tools/regions/d2-server.tiles`), none outside. If a later run's flat tiles stick out, E adds a flat way to write the file.
+- **Check:** both F6 and C4 must log `official street names (#2771): N named lines`. X1 fails otherwise. "no
+  street_names.tsv" means the file was not beside the overlay, and the game goes on guessing from the addresses.
+- RoadGen and TerrainPreprocessor must both be built with #2776 in.
 
 ## The checks before the swap
 
