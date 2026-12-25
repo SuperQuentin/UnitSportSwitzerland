@@ -21,7 +21,7 @@ internal static class PathBeside
         CoverClass.Open => altitude < 1700f ? Meadow : altitude < 2600f ? Turf : Stones,
         CoverClass.Vineyard or CoverClass.Orchard or CoverClass.Nursery or CoverClass.Allotment or CoverClass.Park or CoverClass.Cemetery
             or CoverClass.SportsField or CoverClass.Golf or CoverClass.GrassStrip or CoverClass.Campsite or CoverClass.Leisure
-            or CoverClass.Institution or CoverClass.LushGround => Meadow,
+            or CoverClass.Institution or CoverClass.Pool or CoverClass.LushGround => Meadow,
         _ => Stones,
     };
 

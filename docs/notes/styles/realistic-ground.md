@@ -31,6 +31,8 @@
 - **Debris by the ice** (`Terrain/Earth/IceDebris`): loose or unmapped ground within ~40 m of a glacier (fading out to 120 m) gets a vertex
   colour no cover has (red over green by 0.065), read as `debris`: bare grey stones, no heath. The mapped islands in a glacier are its medial
   moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
+- **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
+  OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
 - **Alpine turf** (`rg_alpine`, shared with the blades) from ~2000 m: greyer, with dark dwarf shrubs and straw. Heath's edges widen with the
   pixel; a cut edge on n1's cells drew worms on far slopes.
 - **Far ground is darker than near ground** (`own_shade`, 150-600 m): the shade between tufts and stones is too fine to draw there. The light

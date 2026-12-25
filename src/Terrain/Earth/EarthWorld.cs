@@ -945,6 +945,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
         // with such levels have their variety from their materials
         bool even = Styles.StyleKit.GroundErrorPx > 0;
+        if (even) cover = BathingGround.Dress(cover, n, content.Profile);
         var ice = even ? IceDebris.Distances(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
