@@ -14,6 +14,7 @@ cascade it touches (Cartoon and PS1 still do). In the realistic styles:
 - The sun's shadow has its own mesh (`LeafLods.Caster`), cells to 8 steps, laid 0.35 m low so that it does not shade the dips it passes over.
 - `body/terrain` reads a triangle smaller than a pixel in one flat colour (#1987), told by the fine cells' size: a far level's large cells then
   stood there as a checkerboard. The realistic styles also ask how far the pixel is from the triangle's corner (`flat_pos`).
+- Their leaves are coloured without the palette's jitter: it is by the vertex, and a far level keeps every eighth, so grain became blotches.
 - Collision, heights and covers are not read from any of it.
 - A style changed in play builds the loaded leaves again, one by one, each drawn until its new one lands.
 - `--leaflod 0` draws them whole again, `--leaflod 2` allows half the error; `--groundshadow off` takes the ground out of the shadow.

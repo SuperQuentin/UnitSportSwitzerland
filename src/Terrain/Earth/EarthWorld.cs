@@ -942,6 +942,9 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         var cover = ground is { } cells && cells.Length >= n * n ? cells : null;
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
+        // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
+        // with such levels have their variety from their materials
+        bool even = Styles.StyleKit.GroundErrorPx > 0;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -953,13 +956,13 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normal = normal.IsFinite() && normal.LengthSquared() > 0 ? normal.Normalized() : Vector3.Up;
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
-                colours[k] = ColourAt(cover, n, i, j, alt).SrgbToLinear();
+                colours[k] = ColourAt(cover, n, i, j, alt, even).SrgbToLinear();
                 if (photo != null && photo.Value.Own[k] < 1f)
                 {
                     var (grid, rect, own) = photo.Value;
                     float u = rect.X + i / (float)(n - 1) * rect.Z, w = rect.Y + j / (float)(n - 1) * rect.W;
                     var away = World.GlobeGround.Colour(World.GlobeGround.Dry(World.GlobeGround.Sample(grid, u, w)), alt,
-                        CoverPalette.Hash(i, j), World.GlobeGround.SampleColour(grid, u, w), 0f);
+                        even ? 0.5f : CoverPalette.Hash(i, j), World.GlobeGround.SampleColour(grid, u, w), 0f);
                     var c = colours[k];
                     colours[k] = new Color(Mathf.Lerp(away.R, c.R, own[k]), Mathf.Lerp(away.G, c.G, own[k]), Mathf.Lerp(away.B, c.B, own[k]), c.A);
                 }
@@ -1059,12 +1062,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// <summary>
     /// A lattice vertex's ground colour (sRGB), as <see cref="TerrainMeshBuilder"/>'s boundary blend at stride 1: its
     /// cover's, averaged with each 4-neighbour's of another class, so a class edge is a soft step, not a hard line.
+    /// <paramref name="even"/>: without the palette's jitter.
     /// </summary>
-    internal static Color ColourAt(byte[]? cover, int n, int i, int j, float alt)
+    internal static Color ColourAt(byte[]? cover, int n, int i, int j, float alt, bool even = false)
     {
-        if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, CoverPalette.Hash(i, j));
+        float Jitter(int x, int y) => even ? 0.5f : CoverPalette.Hash(x, y);
+        if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, Jitter(i, j));
         byte centre = cover[j * n + i];
-        var sum = CoverPalette.ColorFor((CoverClass)centre, alt, CoverPalette.Hash(i, j));
+        var sum = CoverPalette.ColorFor((CoverClass)centre, alt, Jitter(i, j));
         int count = 1;
         for (int q = 0; q < 4; q++)
         {
@@ -1072,7 +1077,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             if ((uint)ni >= n || (uint)nj >= n) continue;
             byte other = cover[nj * n + ni];
             if (other == centre) continue;
-            sum += CoverPalette.ColorFor((CoverClass)other, alt, CoverPalette.Hash(ni, nj));
+            sum += CoverPalette.ColorFor((CoverClass)other, alt, Jitter(ni, nj));
             count++;
         }
         return count == 1 ? sum : sum / count;
