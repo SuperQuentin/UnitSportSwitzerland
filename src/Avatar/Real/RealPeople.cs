@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 using UnitSport.Styles;
 
 namespace UnitSport.Avatar.Real;
@@ -45,7 +46,8 @@ public static class RealPeople
             try
             {
                 ulong from = Time.GetTicksMsec();
-                if (!Godot.FileAccess.FileExists(File)) GD.Print("[people] no pack: the realistic styles keep the classic figures");
+                if (CmdArgs.Has("--classicpeople")) GD.Print("[people] --classicpeople: the realistic styles keep the classic figures (a before picture, a measure)");
+                else if (!Godot.FileAccess.FileExists(File)) GD.Print("[people] no pack: the realistic styles keep the classic figures");
                 else
                 {
                     _pack = new RealPack(Godot.FileAccess.GetFileAsBytes(File));

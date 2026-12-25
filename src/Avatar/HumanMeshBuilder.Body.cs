@@ -1431,7 +1431,10 @@ public static partial class HumanMeshBuilder
         /// above the brow (0.178), where the head is as wide as the band, a little higher over hair;
         /// back a little, as the skull is deeper behind than in front.
         /// </summary>
-        public Vector3 Seat(bool hair) => Centre(hair ? 0.192f : 0.184f) - Fwd * 0.008f * K;
+        public Vector3 Seat(bool hair) => Centre((hair ? 0.192f : 0.184f) - (_form != null ? HatLower : 0f)) - Fwd * 0.008f * K;
+
+        /// <summary>A real forehead is higher than the drawn one: a hat goes down to the same place over the brow.</summary>
+        private const float HatLower = 0.016f;
 
         /// <summary>The hats' radii (authored for a band of about 0.11 m) on this head.</summary>
         public float HatScale(bool hair)
@@ -1439,7 +1442,7 @@ public static partial class HumanMeshBuilder
             if (_form is not { } form) return ClassicHatScale(hair);
             // the band goes round this skull and the hair pressed under it (the classic head's mean radius there is 0.088)
             float mean = 0f;
-            for (int k = 0; k < 8; k++) mean += form.HeadAt(0.184f, Mathf.Tau * k / 8f) / 8f;
+            for (int k = 0; k < 8; k++) mean += form.HeadAt(0.184f - HatLower, Mathf.Tau * k / 8f) / 8f;
             return K * (mean + (hair ? 0.004f : 0f)) / 0.086f;
         }
 

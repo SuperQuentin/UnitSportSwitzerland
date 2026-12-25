@@ -325,7 +325,7 @@ public sealed partial class RealBody
         if (arm > 0.05f) o += (Out(k.Arm, p, k.ArmT[i], side, under) - p) * arm * Mathf.SmoothStep(0.05f, 0.25f, k.ArmT[i]);
         if (leg > 0.05f) o += (Out(k.Leg, p, k.LegT[i], side, under) - p) * leg * Mathf.SmoothStep(0.93f, 0.86f, p.Y);
         // one trouser leg never reaches into the other
-        if (leg > 0.5f && p.Y < 0.86f) o.X = side * Mathf.Max(side * o.X, 0.002f);
+        if (leg > 0.5f && p.Y < 0.86f) o.X = side * Mathf.Max(side * o.X, 0.0035f);
         return o;
     }
 

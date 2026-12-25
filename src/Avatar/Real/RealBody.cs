@@ -124,7 +124,7 @@ public sealed partial class RealBody
         var p = pack.Points("body.pos");
         var q = pack.Points("body.nrm");
         for (int b = 0; b < 5; b++) (_pos[b], _nrm[b]) = (p[(b * _n)..((b + 1) * _n)], q[(b * _n)..((b + 1) * _n)]);
-        for (int i = 0; i < 3; i++) _tri[i] = Oriented(pack.Ints($"body.tri{i}"), _pos[2], _nrm[2]);
+        for (int i = 0; i < 3; i++) _tri[i] = OrientedWhole(pack.Ints($"body.tri{i}"), _pos[2], _nrm[2]);
         _w = pack.Floats("body.w");
         _inner = pack.Floats("body.inner").Select(x => x > 0f).ToArray();
         _ident = pack.Points("body.ident");
@@ -322,6 +322,20 @@ public sealed partial class RealBody
         return t;
     }
 
+    /// <summary>
+    /// The same for a closed body, all its triangles alike as most of them say: a sliver of a coarse level can lie against its corners'
+    /// normals, and turned by itself it was a hole (a slit in the shorts, #309).
+    /// </summary>
+    private static int[] OrientedWhole(int[] t, Vector3[] p, Vector3[] n)
+    {
+        float most = 0f;
+        for (int i = 0; i < t.Length; i += 3)
+            most += (p[t[i + 1]] - p[t[i]]).Cross(p[t[i + 2]] - p[t[i]]).Dot(n[t[i]] + n[t[i + 1]] + n[t[i + 2]]);
+        if (most > 0f)
+            for (int i = 0; i < t.Length; i += 3) (t[i + 1], t[i + 2]) = (t[i + 2], t[i + 1]);
+        return t;
+    }
+
     // ---- where a point is along the body ----------------------------------------------------------------------------------
 
     /// <summary>The spine's place (0 crotch … 4 neck) at a height, carried on past both ends.</summary>
@@ -443,6 +457,8 @@ public sealed partial class RealBody
             {
                 o.P[i] = o.P[i].Lerp(head[i], Mathf.Clamp(_w[i * 7 + WFace], 0f, 1f));
                 float side = _side[i];
+                // touching thighs press against each other, they do not pass
+                if (_w[i * 7 + WLeg] > 0.5f && o.P[i].Y < 0.86f) o.P[i].X = side * Mathf.Max(side * o.P[i].X, 0.0005f);
                 o.ArmT[i] = LimbAt(o.P[i], Sided(Shoulder, side), Sided(Elbow, side), Sided(Wrist, side));
                 o.LegT[i] = LimbAt(o.P[i], Sided(Hip, side), Sided(Knee, side), Sided(Ankle, side));
             }
@@ -690,7 +706,7 @@ public sealed partial class RealBody
         var form = m.Form;
         var p = Placed(h, sex, who);
         int layer = Array.IndexOf(HairNames, name);
-        float seat = HeadBase + form.HeadY(0.178f);
+        float seat = HeadBase + form.HeadY(0.162f);
         // how thick it lies, for what is worn over it
         float side = 0f, top = 0f;
         int sides = 0;
