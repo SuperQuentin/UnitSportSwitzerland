@@ -79,7 +79,7 @@ public partial class Main : Node
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)
 		ClipRecorder.StartFromArgs(GetTree());
 
-		// the quick self-checks (--interestcheck, --beatcheck…) run in ClientWorld.QuickChecks
+		// the quick self-checks (--interestcheck, --beatcheck…) run in Probes.QuickChecks
 
 		// LAN discovery probe: browse mDNS for dedicated servers, list them, quit (docs/notes/net/lan-discovery.md)
 		int dc = Array.IndexOf(CmdArgs.All, "--discovercheck");
