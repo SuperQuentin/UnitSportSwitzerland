@@ -7,7 +7,7 @@ T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
 export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
-unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
+unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
 part() { D=$T/$1; mkdir -p "$D"; export D BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock; . tools/lib/guard.sh; }
 
@@ -50,8 +50,8 @@ check "a second small build counts the first one's RAM too (2400 MB free: $a, 26
 bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 small=(); for i in 1 2 3; do BUILD_LANE=small bash tools/build.sh -- bash -c "$two" 2>/dev/null & small+=($!); done; wait "${small[@]}"
 check "small builds run beside the game's, two at a time" '[ "$(wc -l < "$D/seq")" -eq 3 ] && [ ! -e "$D/overlap" ] && kill -0 $game'
-got=$(for _guard_lane in small game; do ( _guard_build_analysers; echo "$_guard_lane:${RunAnalyzers:-as-set}" ); done; RunAnalyzers=true _guard_lane=small; _guard_build_analysers; echo "asked:$RunAnalyzers")
-check "no analysers in a small build, the game's kept, and all when asked ($(echo $got))" '[ "$(echo $got)" = "small:false game:as-set asked:true" ]'
+got=$(for _guard_lane in small game; do ( _guard_build_analysers; echo "$_guard_lane:${RunAnalyzers:-as-set},${EnableNETAnalyzers:-as-set}" ); done; RunAnalyzers=true; for _guard_lane in small game; do _guard_build_analysers; done; echo "asked:$RunAnalyzers,${EnableNETAnalyzers:-as-set}")
+check "no analysers in a small build, only Godot's in the game's, and all when asked ($(echo $got))" '[ "$(echo $got)" = "small:false,as-set game:as-set,false asked:true,as-set" ]'
 check "no compiler server or node left by them ($(cat "$D/env"))" '[ "$(cat "$D/env")" = false1 ]'
 got="$(cat "$D/cores"), $(unset DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=4; _guard_build_cores; echo "${DOTNET_PROCESSOR_COUNT:-all}"), $(DOTNET_PROCESSOR_COUNT=3; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT"), $(BUILD_CORES=10; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT")"
 check "six processors at most, fewer on a small machine or when asked ($got)" '[ "$got" = "6 0, all, 3, 10" ]'
