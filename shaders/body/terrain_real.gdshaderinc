@@ -132,6 +132,27 @@ float rg_beds(float y, vec2 p, float fine) {
     return b + mix(0.125, rg_line(h / 2.7, 9.0) * 0.25, fine);
 }
 
+// Streaks along the way the ice flows, which is down its slope: 0..1, some 45 m wide and ten times as long. Eight fixed
+// directions, blended by how near the slope is to each. They are whole numbers, so a point 9600 m on reads the same
+const vec2 FLOW[8] = { vec2(1.0, 0.0), vec2(2.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 2.0), vec2(0.0, 1.0), vec2(-1.0, 2.0), vec2(-1.0, 1.0), vec2(-2.0, 1.0) };
+float rg_streaks(vec2 p, vec2 down, float seed) {
+    float sum = 0.0, all = 1e-4;
+    for (int i = 0; i < 8; i++) {
+        vec2 v = FLOW[i];
+        float len = length(v), w = smoothstep(0.90, 1.0, abs(dot(down, v)) / len);
+        if (w <= 0.0) continue;
+        float cell = len < 1.2 ? 48.0 : len < 2.0 ? 64.0 : 96.0;
+        float n = 960.0 / cell;   // the lattice's own period, both ways
+        vec2 q = vec2(dot(p, v) / (cell * 10.0), dot(p, vec2(-v.y, v.x)) / cell);
+        vec2 c = floor(q), f = q - c;
+        f = f * f * (3.0 - 2.0 * f);
+        vec4 k = mod(vec4(c, c + 1.0), n) + seed + float(i) * 23.0;
+        sum += w * mix(mix(rg_hash(k.xy), rg_hash(k.zy), f.x), mix(rg_hash(k.xw), rg_hash(k.zw), f.x), f.y);
+        all += w;
+    }
+    return sum / all;
+}
+
 // Everything the ground is here. `n` comes in as the smoothed world normal and leaves with the material's relief.
 // `pattern`: CoverPalette's code (2: a vineyard). `turn`: the pattern space's x axis in the mesh's frame.
 void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int pattern, out float rough, out float spec, out float cavity) {
@@ -215,9 +236,12 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         w[G_PASTURE] += vine * (1.0 - strip);
     }
     w[G_DIRT] = dry;
-    w[G_SCREE] = stone;   // the bared ground too
+    // gravel and grit lie in pockets between the big stones
+    float fines = smoothstep(0.52, 0.72, n1 * 0.6 + rg_noise(p, 15.0, 17.0) * 0.4);
+    w[G_SCREE] = stone * (1.0 - fines * 0.8);   // the bared ground too
+    w[G_GRAVEL] = stone * fines * 0.8;
     w[G_ROCKFAR] = stone * smoothstep(0.45, 0.7, n2) * 0.9;
-    w[G_GRAVEL] = yard;
+    w[G_GRAVEL] += yard;
     w[G_PEBBLES] = bed;
     w[G_SNOW] = snow - ice;
     w[G_ICE] = ice;
@@ -275,7 +299,16 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         crack *= smoothstep(0.985, 0.93, n.y) * smoothstep(0.42, 0.62, rg_noise(p, 24.0, 12.0) * 0.6 + n2 * 0.4) * (1.0 - smoothstep(0.7, 3.5, pixel));
         // grit melted out of the ice, in long smears and by the hundreds of metres
         float grit = smoothstep(0.42, 0.66, n3 * 0.45 + rg_noise(p, 60.0, 13.0) * 0.3 + n1 * 0.25);
-        vec3 body = mix(vec3(0.47, 0.52, 0.56), vec3(0.20, 0.19, 0.17), grit * 0.8);
+        vec3 body = mix(vec3(0.36, 0.42, 0.46), vec3(0.20, 0.19, 0.17), grit * 0.7);
+        // the moraines the ice carries down with it, dark bands along its flow; none where fresh snow still feeds it
+        vec2 fx = pattern_turn(vec2(1.0, 0.0));
+        vec2 down = vec2(dot(n.xz, fx), dot(n.xz, vec2(-fx.y, fx.x)));
+        float flows = smoothstep(0.012, 0.035, length(down)) * smoothstep(0.82, 0.92, n.y) * (1.0 - smoothstep(2700.0, 3000.0, pos.y));
+        if (flows > 0.0) {
+            float band = rg_streaks(p, down / max(length(down), 1e-4), 51.0) + (n1 - 0.5) * 0.10;
+            body = mix(body, vec3(0.13, 0.12, 0.105), smoothstep(0.54, 0.66, band) * 0.85 * flows);
+            body *= 1.0 - 0.25 * flows * smoothstep(0.40, 0.54, band);
+        }
         body = mix(body, vec3(0.10, 0.27, 0.36), crack * 0.85);
         g = mix(g, body * clamp(rg_lum(g) / max(rg_lum(cover), 0.05), 0.5, 1.5) , ice * 0.85);
         rough = mix(rough, 0.45, ice * 0.6);
@@ -286,6 +319,8 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float edge = (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.10 + (ah.a - 0.5) * 0.08 * near;
     // in the low country soil and grass hold on banks where a mountain's would be rock
     float held = 0.14 * (1.0 - smoothstep(500.0, 1000.0, pos.y)) * (1.0 - stone);
+    // far off the mesh is coarse: a green crest cut across its cells turned into a comb of rock teeth. The map knows real walls
+    held = max(held, 0.20 * smoothstep(150.0, 600.0, dist) * (grass + turf + forest));
     float rock = (1.0 - smoothstep(0.50, 0.66, n.y + edge + held + snow * 0.08)) * (1.0 - bank);
     // in summer snow lies only where it is not steep, on less and less the lower: a peak is dark rock with white between
     float lies = mix(0.95, 0.76, smoothstep(2900.0, 4100.0, pos.y)) + (n3 - 0.5) * 0.10 + (n2 - 0.5) * 0.06;
