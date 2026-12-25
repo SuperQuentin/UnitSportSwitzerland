@@ -12,6 +12,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Settings › Video › "Realistic+ effects" in Realistic+, each row from Off to High with the mouse, then a pad → the picture changes at once, no flicker or black frame; in another style the rows are greyed out
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
+- [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
 
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 

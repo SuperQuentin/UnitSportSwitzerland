@@ -106,7 +106,7 @@ public partial class ThermalCues : Node3D
         _next = now + Every;
         var cam = GetViewport().GetCamera3D();
         int n = 0;
-        if (cam != null && (Styles.StyleKit.Style is Styles.VisualStyle.Ps1 or Styles.VisualStyle.Cartoon || _flying()))
+        if (cam != null && ThermalCueRule.Shown(Styles.StyleKit.Style, _flying()))
         {
             AirLiftField.Use(_ground, _origin);
             n = AirLiftField.ThermalsNear(cam.GlobalPosition, Reach, _found);
