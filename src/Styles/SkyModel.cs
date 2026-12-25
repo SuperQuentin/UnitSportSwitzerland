@@ -101,9 +101,10 @@ public static class SkyModel
     public static float Luminance(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
 
     // real_sky.gdshaderinc's uniforms: the sky as it is drawn, and as it lights the scene
-    private const float Vivid = 1.35f, DeepHigh = 0.35f;
-    private static readonly Vector3 Deep = new(0.53f, 1.15f, 0.50f), DeepTone = new(1.0f, 1.14f, 1.62f);
-    private static readonly Vector2 Lights = new(0.25f, 1.85f), LightsDeck = new(0.6f, 1.1f);
+    private const float Vivid = 1.35f;
+    private static readonly Vector3 Deep = new(0.53f, 1.15f, 0.50f), DeepTone = new(1.0f, 1.14f, 1.62f),
+        DeepLow = new(0.78f, 1.03f, 1.20f), MilkLight = new(0.62f, 0.76f, 0.95f);
+    private static readonly Vector2 DeepHigh = new(0.52f, 0.25f), Milk = new(0.06f, 0.2f), Lights = new(0.25f, 1.85f), LightsDeck = new(0.6f, 1.1f);
 
     /// <summary>
     /// The clear sky in a direction as the eye sees it and as the engine's light map holds it (real_sky's <c>real_sky()</c> with and
@@ -117,11 +118,15 @@ public static class SkyModel
         var li = Lights.Lerp(LightsDeck, deck);
         var map = grey.Lerp(c, li.X) * li.Y;
         var plain = grey.Lerp(c, Vivid).Max(Vector3.Zero);
-        float by = Mathf.SmoothStep(0.08f, 0.45f, sun.Y) * (1f - deck) * Low(altitudeKm)
-            * Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(0.9f, 2.2f, c.Z / Mathf.Max(c.X, 1e-5f)));
-        float much = Deep.X * (1f - DeepHigh * Mathf.SmoothStep(0.5f, 3f, altitudeKm)) * Mathf.Pow(l * exposure / 0.4f, Deep.Z) * 0.4f / Mathf.Max(exposure, 1e-3f);
-        var tone = new Vector3(Mathf.Pow(Mathf.Max(c.X, 0f) / l, Deep.Y), Mathf.Pow(Mathf.Max(c.Y, 0f) / l, Deep.Y), Mathf.Pow(Mathf.Max(c.Z, 0f) / l, Deep.Y));
-        return (plain.Lerp(DeepTone * tone * much, by) * exposure, map * exposure);
+        // its deepen()
+        float by = Mathf.SmoothStep(0.08f, 0.45f, sun.Y) * (1f - deck) * Low(altitudeKm);
+        float blue = Mathf.SmoothStep(0.9f, 2.6f, c.Z / Mathf.Max(c.X, 1e-5f)), up = Mathf.SmoothStep(1f, 2f, altitudeKm);
+        var hue = DeepLow.Lerp(c.Max(Vector3.Zero) / l, blue);
+        float much = Deep.X * (1f - DeepHigh.X * blue * up) * Mathf.Pow(l * exposure / 0.4f, Deep.Z + DeepHigh.Y * blue * up) * 0.4f / Mathf.Max(exposure, 1e-3f);
+        float veil = Milk.X * (1f - 0.75f * up) + Milk.Y * Mathf.SmoothStep(0.05f, 0.5f, cover);
+        var clear = DeepTone * new Vector3(Mathf.Pow(hue.X, Deep.Y), Mathf.Pow(hue.Y, Deep.Y), Mathf.Pow(hue.Z, Deep.Y)) * much;
+        var seen = plain.Lerp(clear * (1f - 0.3f * veil) + MilkLight * (veil / Mathf.Max(exposure, 1e-3f)), by);
+        return (seen * exposure, map * exposure);
     }
 
     /// <summary>1 down in the air, 0 from where the sky is seen as from space.</summary>

@@ -87,13 +87,12 @@ public class SkyModelTests
         Assert.Contains("AIR_GAIN = 1.5;", shader);
         Assert.Contains("AirGain = 1.5f;", model);
         // what the water mirrors is the sky as the shader draws and maps it
-        foreach (string set in new[] { "0.53, 1.15, 0.50", "1.0, 1.14, 1.62", "0.25, 1.85", "0.6, 1.1" })
+        foreach (string set in new[] { "0.53, 1.15, 0.50", "1.0, 1.14, 1.62", "0.78, 1.03, 1.20", "0.62, 0.76, 0.95", "0.52, 0.25", "0.06, 0.2", "0.25, 1.85", "0.6, 1.1" })
         {
             Assert.Contains($"vec{set.Split(',').Length}({set})", shader);
             Assert.Contains("(" + set.Replace(",", "f,") + "f)", model);
         }
         Assert.Contains("vivid = 1.35;", shader);
-        Assert.Contains("deep_high = 0.35;", shader);
-        Assert.Contains("Vivid = 1.35f, DeepHigh = 0.35f;", model);
+        Assert.Contains("Vivid = 1.35f;", model);
     }
 }
