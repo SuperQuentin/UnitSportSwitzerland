@@ -56,6 +56,23 @@ public static class AddressesOnLeaf
             : new AddressTile { Id = LeafStandIn.Id(on.Leaf), Streets = streets.ToArray(), Entrances = entrances.ToArray() };
     }
 
+    /// <summary>
+    /// A leaf's entrances read from the LV95 files beneath (#2712): <paramref name="load"/> gives each file's answer; the leaf's
+    /// is known only once every file's is, so a lost fetch of one is never taken for a leaf without doors.
+    /// </summary>
+    public static async Task<AddressAnswer> FromFilesAsync(SourceOnLeaf on, Func<TileId, Task<AddressAnswer>> load)
+    {
+        var tiles = new List<AddressTile>();
+        bool known = true;
+        foreach (var t in Tiles(on))
+        {
+            var answer = await load(t).ConfigureAwait(false);
+            known &= answer.Known;
+            if (answer.Tile is { } tile) tiles.Add(tile);
+        }
+        return new(Of(on, tiles), known);
+    }
+
     private static (double MinE, double MinN, double MaxE, double MaxN) Reach(SourceOnLeaf on)
     {
         var (minE, minN, maxE, maxN) = on.Box();
