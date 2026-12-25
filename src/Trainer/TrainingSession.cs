@@ -35,7 +35,7 @@ public sealed partial class TrainingSession : Node, IOriginShiftAware
 
     public enum Phase { Idle, Loading, Ready, Travelling, Mounting, Riding, Finished }
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly Func<FootPlayer?> _player;
 
@@ -108,9 +108,9 @@ public sealed partial class TrainingSession : Node, IOriginShiftAware
 
     public event Action<string>? Said;
 
-    public TrainingSession(ChunkManager chunks, WorldOrigin origin, Func<FootPlayer?> player)
+    public TrainingSession(IWorldGround ground, WorldOrigin origin, Func<FootPlayer?> player)
     {
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _player = player;
         Name = NodeName;
@@ -179,7 +179,7 @@ public sealed partial class TrainingSession : Node, IOriginShiftAware
             CourseName = string.IsNullOrWhiteSpace(track.Name) ? CourseName : track.Name;
             Status = "Snapping it to the roads...";
             // one network for the matcher and the junctions, a kilometre round the course for the roads off it
-            var source = _chunks.Source;
+            var source = _ground.Content;
             MatchResult? match = null;
             _net = null;
             if (source != null)
@@ -320,7 +320,7 @@ public sealed partial class TrainingSession : Node, IOriginShiftAware
         {
             // the body to the start, on its feet, then onto the bike once it stands
             me.RideControls = null;
-            float ground = _chunks.Ground.TryGetHeight(start, out float h) ? h : start.Y;
+            float ground = _ground.TryGetHeight(start, out float h) ? h : start.Y;
             me.DebugLaunch(new Vector3(start.X, ground + 1.2f, start.Z), Vector3.Zero);
             me.Rotation = new Vector3(0, yaw, 0);
             _way = CourseFrom(0);
