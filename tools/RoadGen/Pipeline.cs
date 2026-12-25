@@ -26,7 +26,9 @@ public sealed record PipelineOptions(
     Func<RoadLink, bool>? IsFootpath = null,
     Func<RoadLink, bool>? IsCarRoad = null,
     /// <summary>Lines that run through a node of their own kind uncut, no junction (#1057: a tram switch); null = none.</summary>
-    Func<RoadLink, bool>? ThroughNode = null);
+    Func<RoadLink, bool>? ThroughNode = null,
+    /// <summary>Links cut where they cross through a vertex they share (<see cref="NetworkBuilder.NodeSharedVertices"/>, #2835); null = never.</summary>
+    Func<RoadLink, bool>? NodeSharedVertices = null);
 
 public sealed class RoadGenResult
 {
@@ -37,6 +39,8 @@ public sealed class RoadGenResult
     public required QualityReport Report { get; init; }
     public required NetworkBuilder.Stats GraphStats { get; init; }
     public int NearEndsJoined { get; init; }
+    /// <summary>Crossroads cut through a shared vertex (<see cref="NetworkBuilder.SharedVerticesNoded"/>, #2835).</summary>
+    public int SharedVerticesNoded { get; init; }
 }
 
 /// <summary>
@@ -63,6 +67,7 @@ public static class Pipeline
             JoinNearEnds = opts.JoinNearEnds,
             IsFootpath = opts.IsFootpath,
             IsCarRoad = opts.IsCarRoad,
+            NodeSharedVertices = opts.NodeSharedVertices,
         };
         var graphStats = builder.Build(net);
 
@@ -119,6 +124,7 @@ public static class Pipeline
             Report = report,
             GraphStats = graphStats,
             NearEndsJoined = builder.NearEndsJoined,
+            SharedVerticesNoded = builder.SharedVerticesNoded,
         };
     }
 

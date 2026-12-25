@@ -609,8 +609,11 @@ public static partial class TileRewriter
                     IsCarRoad: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class),
                     // tracks meeting at a switch run on through it uncut (#1057 trams; #2063 every rail: a junction trimmed them back,
                     // a gap in the track at every switch, under a cap of ballast)
-                    ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway }));
+                    ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway },
+                    // OSM's crossroads on a point of both ways (#2835); a 3 m road (OSM service) and paths stay as they were
+                    NodeSharedVertices: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) && s.Segment.Class != RoadClass.Lane));
                 netStats.Priority.NearEndsJoined += result.NearEndsJoined;
+                netStats.Priority.SharedVerticesNoded += result.SharedVerticesNoded;
                 // traffic lights: from OSM where the overlay covers a junction, else where two main
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
