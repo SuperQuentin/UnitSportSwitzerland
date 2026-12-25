@@ -51,7 +51,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **The sky seen is not the sky that lights:** `deepen` (`deep`) makes a high sun's clear sky darker and bluer, fitted on eleven points of
     the photos' clear skies (Cully, London, Nyon, Bettmerhorn, Aletsch); a low sun, a deck and the air from space are left alone. The light map does not have it.
     The last degrees over the horizon have no blue left to deepen: they take `deep_low`, a soft pale blue (left out of the deepening they were a hard white band).
-    `milk` is the valleys' summer haze, under 1.9-2.6 km only.
+    `milk` pales it: a little in the valleys (gone by 2 km up), more on a day with clouds. A photo with a pale sky is weather, not altitude: Riederalp's has clouds, the glacier's at the same height is deep blue.
   - **Far ground too bright?** Compare near and far first: haze is 0.5-3 % at 0.4-2 km, and the exposure is right when near grass and white walls match the photo. It is then the far albedo (Dec 2026).
   - **Haze:** depth fog in the colour 20 km of level air add (`Haze`), as dense as the day's air (`HazePerKm`: 0.017 a km fair, more under cloud;
     `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
