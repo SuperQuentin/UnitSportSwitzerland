@@ -2,6 +2,7 @@
 shader_type sky;
 #define AIR_STEPS 8
 #define CLOUD_STEPS 6
+#define CLOUD_FINE 1
 #define CLOUD_LIGHT_STEPS 2
 #include "res://shaders/real_sky.gdshaderinc"
 

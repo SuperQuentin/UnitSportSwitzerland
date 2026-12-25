@@ -127,8 +127,6 @@ public sealed class GameSettings
     public EffectLevel RealShadows { get; set; } = EffectLevel.High;
     /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
     public EffectLevel RealAmbient { get; set; } = EffectLevel.High;
-    /// <summary>Light bounced through the whole scene (SDFGI): off, at half size, in full.</summary>
-    public EffectLevel RealBounce { get; set; } = EffectLevel.Off;
     /// <summary>Clouds: off, thin steps, full steps.</summary>
     public EffectLevel RealClouds { get; set; } = EffectLevel.High;
     /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
