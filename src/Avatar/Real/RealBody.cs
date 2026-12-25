@@ -199,7 +199,8 @@ public sealed partial class RealBody
         for (int b = 0; b < 5; b++) (_pos[b], _nrm[b]) = (p[(b * _n)..((b + 1) * _n)], q[(b * _n)..((b + 1) * _n)]);
         for (int i = 0; i < 3; i++) _tri[i] = OrientedWhole(pack.Ints($"body.tri{i}"), _pos[2], _nrm[2]);
         _w = pack.Floats("body.w");
-        _inner = pack.Floats("body.inner").Select(x => x > 0f).ToArray();
+        // (the mouth's lining is painted just below the face's own part of the sheet)
+        _inner = pack.Floats("body.inner").Select((x, i) => x > 0f || _w[i * 7 + WFace] > 0.9f && _uv[i].Y > 1.02f).ToArray();
         _ident = pack.Points("body.ident");
         _idents = _ident.Length / _n;
         _finger = pack.Pairs("body.finger");
@@ -557,7 +558,7 @@ public sealed partial class RealBody
         if (m.HandPart is not { } parts) return at;
         int f = (int)Mathf.Round(_finger[v].X);
         if (f >= 0) parts[at] = f % 5 == 0 ? 5 : f % 5;
-        else if (_w[v * 7 + WHand] > 0.6f) parts[at] = 0;
+        else if (_w[v * 7 + WHand] > 0.3f) parts[at] = 0;   // (wherever the hand's bone can lead: the check asks after every triangle of it)
         return at;
     }
 
@@ -726,6 +727,7 @@ public sealed partial class RealBody
         var scalp = s.HairName is { } name && !s.Covered ? Rooted(name, s.Build < 2 ? 0 : 1) : null;
         int layer = SkinPicture(s, who);
         var code = FaceCode(s, hair);
+        float mouthTop = Placed(_teeth, s.Build < 2 ? 0 : 1, who).Max(p => p.Y) + 0.02f;   // (the eyes' sockets are inside too)
         for (int lod = s.Level; lod < 3; lod++)
         {
             var t = _tri[lod];
@@ -749,6 +751,12 @@ public sealed partial class RealBody
             if (map[v] >= 0) return map[v];
             float f = _w[v * 7 + WFace] + _w[v * 7 + WNeck];
             var uv = _uv[v];
+            if (_inner[v] && k.P[v].Y < mouthTop)
+            {
+                // the mouth's lining moves with the jaw like the lip it hangs on, or it is torn across the opening. Its mark: a hair share below nothing
+                var (mark, n) = MoveMark(_morphCol[v], k.Nor[v], -1f);
+                return map[v] = m.Add(k.P[v], n, skin, RealKind.Face, mark, _bones[v], new Vector2(0.787f + layer * 2f, 0.512f), code);
+            }
             if (_inner[v]) return map[v] = m.Add(k.P[v], k.Nor[v], Gum, RealKind.Mouth, default, _bones[v]);
             if (f > 0.02f && uv.X > -0.02f && uv.X < 1.02f && uv.Y > -0.02f && uv.Y < 1.02f)
             {

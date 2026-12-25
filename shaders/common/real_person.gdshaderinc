@@ -249,6 +249,16 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
             vec2 at = vec2(uv.x - 2.0 * float(layer), uv.y);
             vec3 mean = max(real_face_mean[layer], vec3(0.01));
             vec3 pic = clamp(texture(real_faces, vec3(at, float(layer))).rgb / mean, 0.0, 1.9);
+            // a lowered lid was folded away at rest, and its normal with it: there the surface itself says where it faces
+            vec3 facing = normalize(cross(dFdx(view_pos), dFdy(view_pos)));
+            float lids = smoothstep(0.30, 0.65, rp_spot(at, vec2(0.545, 0.567), vec2(0.030, 0.046)));
+            if (lids > 0.0) {
+                facing *= dot(facing, view_pos) > 0.0 ? -1.0 : 1.0;
+                normal = normalize(mix(normal, facing, 0.85 * lids * (1.0 - smoothstep(0.35, 0.80, dot(normal, facing)))));
+                s.normal = normal;
+                // and what the picture paints dark on it (lashes, the slit) would be a hole
+                pic = mix(pic, max(pic, vec3(0.80, 0.73, 0.71)), lids);
+            }
             int hi = int(round(code.y));
             float seed = rp_seed(code);
             float age = rp_age(code);
@@ -356,6 +366,14 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         // the blood under it shows where the light ends
         s.light = base * vec3(0.090, 0.038, 0.024);
         s.sss = 0.25;
+        if (kind == RP_FACE && mark.z < -0.02) {
+            // the mouth's lining (RealBody.Skin): dark and matt, no sky in it
+            float deep = smoothstep(0.02, 0.30, -mark.z);
+            s.albedo = mix(s.albedo, vec3(0.11, 0.028, 0.025), deep);
+            s.light *= 1.0 - deep;
+            s.rough = mix(s.rough, 0.9, deep);
+            s.spec *= 1.0 - deep;
+        }
     } else if (kind == RP_EYE) {
         vec3 d = normalize(mark);
         float seed = rp_seed(code);
@@ -396,11 +414,13 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         float open = max(smoothstep(0.12, 0.35, face_mouth.y), step(0.5, face_extra.x));
         s.albedo = base * (mark.x > 0.5 ? mix(0.10, 0.85, open) : 0.6);
         s.rough = 0.35;
-        s.spec = 0.4 * open;
+        s.spec = 0.2 * open;
     } else if (kind == RP_BROW) {
         // the lashes thin out with distance, or they close over the eye as one dark bar
         vec4 t = texture(real_lash, uv);
-        s.gone = t.a < 0.42 + clamp(length(fwidth(uv)) * 40.0, 0.0, 0.5);
+        float wide = length(fwidth(uv));
+        // (and gone in the shadow maps, whose pixels are as wide as the card: it laid the whole eye in shadow)
+        s.gone = wide > 0.05 || t.a < 0.42 + clamp(wide * 40.0, 0.0, 0.5);
         s.albedo = base;
         s.rough = 0.75;
     } else if (kind == RP_HAIR) {
