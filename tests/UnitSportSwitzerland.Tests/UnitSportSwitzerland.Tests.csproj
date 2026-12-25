@@ -223,6 +223,8 @@
     <Compile Include="..\..\src\Terrain\GroundTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildPolicy.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleSlot.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Vehicles\VehicleLedger.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\ServerReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\ContainerRules.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1726 G2 D2: the earth stores' paths and keys (leaf file names, building names), what the migrations write -->
     <Compile Include="..\..\src\Core\EarthStores.cs" Link="Game\%(Filename)%(Extension)" />

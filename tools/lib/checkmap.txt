@@ -1279,6 +1279,8 @@ src/Player/EBikeNetProbe  net    tools/ebikenetcheck.sh
 UnitSportSwitzerland.csproj  quick  tools/apksizecheck.sh
 tools/ci/export_presets.cfg  quick  tools/apksizecheck.sh
 tools/release.sh             quick  tools/apksizecheck.sh
+# #2880: a zip read without unzip (Git Bash)
+tools/lib/unzip              quick  tools/lib/unzip_test.sh
 tools/apksizecheck.sh        quick  tools/apksizecheck.sh
 # #1224 adventure places: the POI catalogue loads at boot (fixture POIs) and from a pois.bin through the chunk source
 src/Adventure/Places/     quick  --poischeck --world fixture --pois fixture

@@ -11,7 +11,7 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
 - [ ] Record two or three minutes from the desk's Cameras tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
-- [ ] While recording, talk in voice chat and walk about → neither is heard in the file; walk far from the stage → the file's sound follows what you hear (the ears are yours, not the camera's)
+- [ ] While recording, talk in voice chat, walk about and far from the stage, turn your own concert volume down → the file has the music alone, clean and at one level: no crowd, echo or voices (#2886); the game itself sounds as before
 - [ ] Press Record and Stop with a pad and with the VR laser; in VR, the REC mark is readable and not in the way
 
 ## No saved data lost silently (PR [#2681](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2681), [#2679](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2679))
@@ -2546,6 +2546,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test ch
 - [ ] On a phone: the "Old photo" button; a finger dragged right, then left on the picture moves the line and the page stays open
 - [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
 - [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
+
+## Server request checks (PR [#2685](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2685), [#2677](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2677))
+
+Two players over the internet (a real ping, not loopback) on the dedicated server, neither an admin. Afterwards its log must hold no `may not take`, `may not spawn`, `may not pick up`, `[drop] refused` or `crossing of … refused` for them:
+- [ ] Run up to a parked car and get in without stopping, drive, get out, ten times; the same with a trailer hitched on the road → never refused, the vehicle is never lost
+- [ ] Drive with a passenger, give them the wheel, get out while rolling, quit the game at the wheel → the passenger goes on with it
+- [ ] Drop things and pick them up at a run, and aboard a moving steamer; drive a car into a garage; run in and out of a house → all go through
 
 ## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
 
