@@ -27,7 +27,10 @@
 - **Rock** is what is steep, whatever the map says: triplanar, a near picture and two far ones, beds, stains, rust, grass on ledges.
   Which rock: `Styles/RockRegions`, a small map (limestone north of a Mont Blanc - Sion - Jungfrau - Calanda line, gneiss south),
   placed by the globals `real_rock_x`/`_y`, set again at every origin shift. Outside the map: `rock_region`.
+- **Summer snow** (`melted`) lies on gentle ground only, on less the lower; steep white cover is rock, or every peak is a white cone.
+- **Mapped rock and scree under ~2,500 m** is half heath and turf (`heath`). **Steep paving under ~900 m** is a grass bank (`bank`), and soil
+  holds on steeper slopes there: a town's cutting is no cliff. Without the height limit, far grey mountains turned green.
 - **`common/real_land`** holds the noise and the cover's photo colour; the grass uses the same, so blades match the land.
 - **Not there:** medial moraines (they follow the flow, which nothing in the data gives), wet shores, seasons of the crops.
 - **Tuning:** `/look terrain.ground_scale|ground_own_colour|ground_relief|ground_gain|rock_region`. `/look` cannot set an array: the
-  lab's build must have `RealGround`.
+  lab's build must have `RealGround`. **Judge colour in the lab's real places:** a meadow made paler on a bench scene came out 30 too blue there.
