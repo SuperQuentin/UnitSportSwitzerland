@@ -17,6 +17,12 @@ Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `int
   secondary/primary approaches, 3 of 11 tertiary/residential) where OSM gives a lane count toward the junction; without
   one (no lanes tag, an odd two-way count) the left guess stays in every class. The test region's design check folds a
   designed `|R` into the lane beside it under such rules (`ReportPlans`' `rulesAt`).
+- **Unmarked lanes in Ontario** (#2183, #2821, `RulesProfile.UnmarkedLanesLeaveTurns`, `DataLanes.Unmarked`): a lane OSM leaves
+  unmarked (`none` or empty) makes no turn a marked lane makes, and a turn no marked lane makes goes to the outer lane on its
+  side alone (left to the leftmost, right to the rightmost) if that lane is unmarked; the unmarked lanes between go straight
+  on, so `left|none|none` is Left | Through | Through+Right with no arrow on the middle lane. A turn whose outer lane is marked
+  for something else is no lane's (the network log lists them). With no straight on (a T's stem) every unmarked lane keeps
+  the moves left. Swiss tiles: every allowed move. London before: 157 of 411 tagged approaches turned from an inner lane.
 - **Shape**: the ribbon keeps one width per segment, so the approach widens by one 3 m lane on
   the driver's right as a flush `APRP` `Pavement` strip (new `AreaPropType.Pavement = 4`,
   Height 0) along the segment's edge: a taper, then storage to the junction mouth, as long as
