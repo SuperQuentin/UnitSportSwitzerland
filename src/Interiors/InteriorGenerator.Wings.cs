@@ -93,7 +93,10 @@ public static partial class InteriorGenerator
             l.InnerDoors.Clear();
             l.Entrances.Clear();
         }
-        return TryBlock(l, fp, kind, above, type, rng, new AptOptions());
+        bool block = TryBlock(l, fp, kind, above, type, rng, new AptOptions());
+        // with other doors the wings may hold together after all: such a building is planned anew (#2715)
+        if (wings is { Count: >= 1 }) DoorsAgain = null;
+        return block;
     }
 
     /// <summary>

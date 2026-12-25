@@ -1411,7 +1411,7 @@ public static class BuildingFootprint
             var sides = new List<(int Side, int Front)>();   // a unit's glazed side doors and its front door (#2715)
             var mainOut = new Vector2(fp.Door.Outward.X, fp.Door.Outward.Z);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0);
+            var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0, out var shopPlan);
             var refusals = new List<string>();
             // --why (#2432): the run nearest a unit with none, on any side: how far it turns from the side, how far in, how much overlaps
             string NearestRun(RectPlan u)
@@ -1682,7 +1682,7 @@ public static class BuildingFootprint
             if (DoorwayCheck && extra.Any(d => d.Span > 0 && d.Venue == 0))
             {
                 long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Select(Venues.At).ToList());
+                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Select(Venues.At).ToList(), shopPlan);
                 for (int i = 0; i < extra.Count; i++)
                     if (extra[i].Span > 0 && extra[i].Venue == 0 && !open.Contains(extra[i].Slot))
                     {

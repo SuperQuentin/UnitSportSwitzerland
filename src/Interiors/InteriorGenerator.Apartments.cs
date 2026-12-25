@@ -75,6 +75,12 @@ public static partial class InteriorGenerator
     /// <summary>Set while <see cref="StreetUnits"/> plans a block: its floors up to the ground floor only. Per thread.</summary>
     [ThreadStatic] private static bool GroundOnly;
 
+    /// <summary>
+    /// Set by a <see cref="GroundOnly"/> plan of a building with no wings: opens the doorways of the same block again, for the same
+    /// building with other shop doors (#2715). A shop's own door changes nothing else in the plan, so this is the plan made anew. Per thread.
+    /// </summary>
+    [ThreadStatic] private static Action<Footprint>? DoorsAgain;
+
     /// <summary>A way into a region: a stretch of a circulation room's wall it may open a door in.</summary>
     private sealed record Way(int Room, float Lo, float Hi);
 
@@ -322,6 +328,14 @@ public static partial class InteriorGenerator
 
         AptEntrances(a, fp);
         for (int f = below; f < l.Floors.Count; f++) AddWindows(l, l.Floors[f], f - below);
+        if (GroundOnly)
+            DoorsAgain = other =>
+            {
+                // the windows were cut round the doorways: both go, the doorways first again
+                foreach (var r in l.GroundFloor.Rooms) r.Openings.RemoveAll(q => q.Kind is OpeningKind.Entry or OpeningKind.Window);
+                AptEntrances(a, other);
+                AddWindows(l, l.GroundFloor, 0);
+            };
         return true;
     }
 

@@ -316,21 +316,41 @@ public static partial class InteriorGenerator
     /// as far as the flats, as <see cref="PlansGarageRamp"/> runs it, so the units and their doors agree: a unit's door
     /// (<see cref="DoorSpot.Unit"/>) changes nothing in the plan but the doorway it opens. Empty when the block plans no shops.
     /// </summary>
-    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining) =>
-        ShopFloor(fp, b, flats, dining) is { } l
+    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining, out ShopPlan? plan) =>
+        (plan = ShopFloor(fp, b, flats, dining)) is { L: var l }
             ? l.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList() : [];
+
+    /// <summary>A block's ground floor as <see cref="StreetUnits"/> planned it, and how to give it other shop doors; null: plan it anew.</summary>
+    internal sealed record ShopPlan(InteriorLayout L, Action<Footprint>? Doors);
+
+    /// <summary>The doorway check starts from <see cref="StreetUnits"/>' plan where it can; false (<c>--cost</c>) plans every block twice.</summary>
+    internal static bool ReuseShopPlan = true;
+
+    /// <summary>The doorway check's time in Stopwatch ticks, the plan and the outline fit, and its blocks, those planned anew, for <c>--cost</c>.</summary>
+    internal static long CheckPlanTicks, CheckFitTicks, CheckBlocks, CheckAnew;
 
     /// <summary>
     /// The slots of a block's unit doors (#2715) that open into a sales floor in <see cref="StreetUnits"/>' plan, the doors now in
     /// <paramref name="fp"/>, once its venues took their rooms and the rooms are fitted to the outline, as <see cref="Generate(Footprint, Building, bool, BuildingType, VenueRecord?, IReadOnlyList{VenueRecord}?)"/>
     /// does it: a front goes only round a door with a shop behind it.
     /// </summary>
-    internal static HashSet<int> UnitDoorways(Footprint fp, Building b, BuildingType flats, IReadOnlyList<VenueRecord> dining)
+    internal static HashSet<int> UnitDoorways(Footprint fp, Building b, BuildingType flats, IReadOnlyList<VenueRecord> dining, ShopPlan? plan)
     {
         var open = new HashSet<int>();
-        if (ShopFloor(fp, b, flats, dining.Count > 0) is not { } l) return open;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        Interlocked.Increment(ref CheckBlocks);
+        if (ReuseShopPlan && plan?.Doors != null) plan.Doors(fp);
+        else
+        {
+            Interlocked.Increment(ref CheckAnew);
+            plan = ShopFloor(fp, b, flats, dining.Count > 0);
+        }
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+        Interlocked.Add(ref CheckPlanTicks, t1 - t0);
+        if (plan is not { L: var l }) return open;
         DiningUnits(l, fp, dining);
         FitRooms(l, fp, FollowOutlines ? OutlineOf(fp, b) : null);
+        Interlocked.Add(ref CheckFitTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t1);
         foreach (var d in fp.Extra)
             if (d.Unit && l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is { } e
                 && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop
@@ -347,7 +367,7 @@ public static partial class InteriorGenerator
             r.FloorArea);
 
     /// <summary>A block of flats planned as far as its ground floor's shops (#1292); null when the planner has no block for it.</summary>
-    private static InteriorLayout? ShopFloor(Footprint fp, Building b, BuildingType flats, bool dining)
+    private static ShopPlan? ShopFloor(Footprint fp, Building b, BuildingType flats, bool dining)
     {
         var (h, n) = Storeys(b);
         var layout = new InteriorLayout
@@ -361,11 +381,16 @@ public static partial class InteriorGenerator
         var rng = new Random(StableHash(fp.Key.ToString()));
         DiningShops = dining;
         GroundOnly = true;
+        DoorsAgain = null;
         try
         {
-            return TryApartments(layout, fp, b, b.Kind, n, flats, rng) ? layout : null;
+            return TryApartments(layout, fp, b, b.Kind, n, flats, rng) ? new(layout, DoorsAgain) : null;
         }
-        finally { DiningShops = GroundOnly = false; }
+        finally
+        {
+            DiningShops = GroundOnly = false;
+            DoorsAgain = null;
+        }
     }
 
     // ---- several ways in (#498) -------------------------------------------------------------

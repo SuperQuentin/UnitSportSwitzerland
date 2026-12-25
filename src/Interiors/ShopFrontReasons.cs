@@ -12,7 +12,8 @@ namespace UnitSport.Interiors;
 /// <c>--shopfrontsurvey[,out.txt] --reasons [--tiles ...]</c> (#2715): why a planned shop unit shows no front. Each tile's doors with
 /// #2715's rules off (main before it), each rule alone, and all of them: the unit doors that face a street and have no glass, by
 /// reason, the planned units with no door at all, by reason, the mapped shops shown, and the glass on the town's street fronts;
-/// with <c>--rooms</c>, the first and the last pass only, and what is behind each front: a doorway into a sales floor, or none.
+/// with <c>--rooms</c>, the first and the last pass only, and what is behind each front: a doorway into a sales floor, or none;
+/// with <c>--cost</c>, only what the doors cost.
 /// </summary>
 internal static class ShopFrontReasons
 {
@@ -78,6 +79,7 @@ internal static class ShopFrontReasons
             Terrain.FloorLift.Apply(tile, grid, roads);
             return (Id: id, Tile: tile, Roads: roads, Grid: grid);
         }).ToArray();
+        if (CmdArgs.Has("--cost")) return Cost(tiles, outPath);
         var sb = new StringBuilder();
         var perTile = tiles.Select(_ => new StringBuilder()).ToArray();
         var lines = new ConcurrentBag<string>();
@@ -134,30 +136,53 @@ internal static class ShopFrontReasons
         foreach (var l in lines.OrderBy(l => l, StringComparer.Ordinal)) sb.AppendLine(l);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
         File.WriteAllText(outPath, sb.ToString());
-        if (CmdArgs.Has("--cost"))
-        {
-            // the doors' build time, one thread, the rule sets in turn, the least of four: what a tile costs without the machine's load
-            var least = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
-            double check = double.MaxValue;
-            for (int k = 0; k < 12; k++)
-            {
-                bool on = k % 3 > 0, last = k % 3 == 2;
-                (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
-                BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
-                BuildingFootprint.DoorwayCheck = last;
-                long t0 = Stopwatch.GetTimestamp(), u0 = BuildingFootprint.StreetUnitsTicks;
-                foreach (var at in tiles) BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid);
-                least[k % 3] = Math.Min(least[k % 3], Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-                if (last) check = Math.Min(check, (BuildingFootprint.StreetUnitsTicks - u0) * 1000.0 / Stopwatch.Frequency);
-            }
-            BuildingFootprint.DoorwayCheck = true;
-            string cost = $"  cost: every door of {tiles.Length} tile(s) on one thread, least of 4: before {least[0]:F0} ms, all but the doorway check {least[1]:F0} ms, all {least[2]:F0} ms (its two ground floor plans {check:F0} ms)";
-            sb.AppendLine(cost);
-            File.AppendAllText(outPath, cost + "\n");
-        }
         GD.Print(sb.ToString());
         GD.Print($"RESULT shopfrontreasons PASS (fronts with no doorway behind: {locked0} before, {locked1} after)");
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--cost</c>: what every door of the tiles costs, on one thread, in processor time (another program's load does not count):
+    /// main before #2715, its rules without the doorway check, with it, and with every block planned twice. The least of four turns.
+    /// Fails when the check gives another door than a block planned anew would.
+    /// </summary>
+    private static int Cost((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] tiles, string outPath)
+    {
+        string[] names = ["before", "all but the doorway check", "all", "all, every block planned twice"];
+        var least = Enumerable.Repeat(double.MaxValue, names.Length).ToArray();
+        var split = new string[names.Length];
+        var doors = new List<DoorSpot>[names.Length];
+        var self = Process.GetCurrentProcess();
+        double Cpu() { self.Refresh(); return self.TotalProcessorTime.TotalMilliseconds; }
+        static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        for (int k = 0; k < 4 * names.Length; k++)
+        {
+            int n = k % names.Length;
+            bool on = n > 0;
+            (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
+            BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
+            BuildingFootprint.DoorwayCheck = n >= 2;
+            InteriorGenerator.ReuseShopPlan = n != 3;
+            InteriorGenerator.CheckPlanTicks = InteriorGenerator.CheckFitTicks = InteriorGenerator.CheckBlocks = InteriorGenerator.CheckAnew = 0;
+            BuildingFootprint.StreetUnitsTicks = 0;
+            double t0 = Cpu();
+            doors[n] = tiles.SelectMany(at => BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid))
+                .Where(fp => fp != null).SelectMany(fp => fp!.Doors).ToList();
+            double ms = Cpu() - t0;
+            if (ms >= least[n]) continue;
+            least[n] = ms;
+            split[n] = $"planning the units and checking {Ms(BuildingFootprint.StreetUnitsTicks):F0} ms, of it the check's plans {Ms(InteriorGenerator.CheckPlanTicks):F0} ms and fits {Ms(InteriorGenerator.CheckFitTicks):F0} ms, "
+                + $"{InteriorGenerator.CheckBlocks} blocks checked, {InteriorGenerator.CheckAnew} planned anew";
+        }
+        BuildingFootprint.DoorwayCheck = InteriorGenerator.ReuseShopPlan = true;
+        int other = doors[2].Count != doors[3].Count ? -1 : doors[2].Zip(doors[3]).Count(p => !p.First.Equals(p.Second));
+        var sb = new StringBuilder();
+        for (int n = 0; n < names.Length; n++)
+            sb.AppendLine($"cost: {names[n]}: {least[n]:F0} ms for {tiles.Length} tile(s) ({100 * (least[n] / least[0] - 1):F0} % over before); {split[n]}");
+        File.WriteAllText(outPath, sb.ToString());
+        GD.Print(sb.ToString());
+        GD.Print($"RESULT shopfrontcost {(other == 0 ? "PASS" : "FAIL")} ({doors[2].Count} doors, {other} different when every block is planned twice)");
+        return other == 0 ? 0 : 1;
     }
 
     /// <summary>The footprints of some of a tile's buildings, a few at a time on every core: a pure function of the tile.</summary>
