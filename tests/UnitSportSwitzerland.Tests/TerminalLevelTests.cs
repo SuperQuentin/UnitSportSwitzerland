@@ -126,9 +126,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     public void TheSlabIsSeenFromAboveInGroundOfItsOwnColour(string icao)
     {
         int slabs = 0, feet = 0, steep = 0;
-        foreach (var p in TerminalPlace.Of(Site(icao)))
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
         {
-            if (Plan(p) is not { } plan) continue;
+            if (made is not { } plan) continue;
             var apron = new TerminalApron(plan);
             foreach (var (a, b, c, d, foot) in apron.Faces())
             {
