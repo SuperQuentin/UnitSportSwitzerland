@@ -21,7 +21,8 @@ public class IceDebrisTests
         Assert.InRange(At(165), 0.3f, 0.7f);
         Assert.Equal(0f, At(99 + IceDebris.Reach));
         Assert.Equal(0f, IceDebris.Of(CoverClass.Forest, 3));
-        Assert.Equal(0f, IceDebris.Of(CoverClass.Rock, 3));
+        Assert.Equal(1f, IceDebris.Of(CoverClass.Rock, 3));
+        Assert.Equal(0f, IceDebris.Of(CoverClass.Water, 3));
         Assert.Null(IceDebris.Distances(new byte[n * n], n));
         Assert.Null(IceDebris.Distances(null, n));
     }

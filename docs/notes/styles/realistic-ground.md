@@ -33,6 +33,13 @@
   moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
 - **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
+- **Vineyards past 80-170 m** (`in_leaf`): the ground stands for the rows, which end at 180-220 m: leaves only, no soil strips, and 0.62
+  as light from above, where the shade between rows shows; seen along the slope the rows are as light as a leaf (`facing`). Measured on the
+  vines lane's rows: judge any change with rows and ground in one picture, from above and from low.
+- **Moraines and crevasses** (`Terrain/Earth/IceRelief`, `ice_baked`): the glacier's own heights over a plane through ~50 m of ice, averaged
+  along its fall: ridges along the flow are moraines (debris shields the ice under it), the rest crevasses. In the leaf mesh's UV, metres.
+  Worked out per leaf, so a band may step a little at an edge. Other meshes' UVs are something else: `ice_baked` is the leaves' material's.
+- **A path among stones above ~2,000 m** is drawn about half its mapped width and in the rock's grey (`real_path_high`).
 - **Alpine turf** (`rg_alpine`, shared with the blades) from ~2000 m: greyer, with dark dwarf shrubs and straw. Heath's edges widen with the
   pixel; a cut edge on n1's cells drew worms on far slopes.
 - **Far ground is darker than near ground** (`own_shade`, 150-600 m): the shade between tufts and stones is too fine to draw there. The light

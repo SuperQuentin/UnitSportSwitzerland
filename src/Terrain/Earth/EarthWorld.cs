@@ -281,13 +281,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// </summary>
     public ShaderMaterial GroundMaterial => _material ??= NewGroundMaterial();
 
-    private static readonly StringName GivesWay = "gives_way";
+    private static readonly StringName GivesWay = "gives_way", IceBaked = "ice_baked";
 
     internal static ShaderMaterial NewGroundMaterial()
     {
         var m = Styles.StyleKit.Material(Styles.MaterialRole.Terrain);
         // the leaves are the globe's last level: they never dissolve into it as the flat tiles do
         m.SetShaderParameter(GivesWay, false);
+        m.SetShaderParameter(IceBaked, true);   // their UVs are a glacier's relief (IceRelief); only the realistic styles read it
         return m;
     }
 
@@ -1017,6 +1018,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         arrays[(int)Godot.Mesh.ArrayType.Custom1] = custom1;
         arrays[(int)Godot.Mesh.ArrayType.Custom2] = custom2;
         arrays[(int)Godot.Mesh.ArrayType.Index] = index;
+        if (even && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
         return arrays;
     }
 

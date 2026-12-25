@@ -166,6 +166,7 @@ void vertex() {
     flat_smooth_n = smooth_n;
 #ifdef STYLE_REAL
     flat_pos = world_pos;
+    ice_relief = UV;
 #endif
 #ifdef STYLE_REAL
     // a tile's mesh runs from its NW corner, x east and z south, 1000 m each: the photo's frame
@@ -259,6 +260,8 @@ void fragment() {
         float detail = max(fwidth(world_pos.x), fwidth(world_pos.z));
         vec2 ground = pattern_xz(world_pos);
 
+#ifndef STYLE_REAL
+        // the code is interpolated: from nothing (0) to a vineyard (2) it passes through 1, and no cover asks for bays (#499)
         if (pattern == 1) {                       // parking bays
             float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0);
             if (legible > 0.0) {
@@ -268,15 +271,15 @@ void fragment() {
                 float line = max(step(0.46, f.x), step(0.47, f.y) * step(0.25, f.x));
                 col = mix(col, bay_color, line * legible * 0.85);
             }
-#ifndef STYLE_REAL
         } else if (pattern == 2) {                // vine rows (the realistic ground lays its own, real_ground)
             float legible = clamp(1.0 - detail / 0.5, 0.0, 1.0);
             if (legible > 0.0) {
                 float f = abs(fract(ground.x / vine_row_spacing) - 0.5);
                 col = mix(col, vine_color, smoothstep(0.20, 0.42, f) * legible * 0.75);
             }
+        } else
 #endif
-        } else if (pattern == 3) {                // mown stripes on turf
+        if (pattern == 3) {                // mown stripes on turf
             float legible = clamp(1.0 - detail / 1.5, 0.0, 1.0);
             float band = step(0.5, fract(ground.y / mow_stripe));
             col *= mix(1.0, mix(0.92, 1.08, band), legible);
@@ -293,7 +296,7 @@ void fragment() {
 #ifdef STYLE_REAL
     float rough = 0.92, real_spec = 0.3, real_cavity = 1.0;
     {
-        real_ground(col, n, world_pos, pattern_xz(world_pos), length(VERTEX), pattern, rough, real_spec, real_cavity);
+        real_ground(col, n, world_pos, pattern_xz(world_pos), length(VERTEX), dot(n, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), pattern, rough, real_spec, real_cavity);
         if (use_photos && photo_slot >= 0) {
             // the photo carries its own sun and shade: kept out of cliffs, where the rock is
             // better, and lit on top like any albedo

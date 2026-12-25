@@ -8,11 +8,18 @@
 #define REAL_BESIDE
 varying vec2 real_beside;
 
+// 1 on a mountain's stones, 0 in the valleys and where plants grow beside it.
+float real_path_high() {
+    return (1.0 - smoothstep(0.05, 0.3, real_beside.x > 0.9 ? 0.0 : real_beside.x)) * smoothstep(1700.0, 2200.0, real_beside.y);
+}
+
 // How far past its ragged edge a point is, 0..1. Painted as the ground beside it, never discarded: the drawn ground lies
 // 0.35 m under every road (docs/notes/terrain/earth-world.md), a hole there is a trench.
 float real_path_past(vec2 p, vec2 surf, float has_edge) {
     float in_ = 1.0 - abs(surf.y);
     float bite = real_noise(p / 0.9) * 0.24 + real_noise(p / 0.27) * 0.18;
+    // high among the stones it is a track one walker wide, whatever breadth the map's class gives it
+    bite += 0.30 * real_path_high();
     float soft = max(fwidth(surf.y), 0.03);
     return has_edge * (1.0 - smoothstep(-soft, soft, in_ - bite));
 }
@@ -21,6 +28,7 @@ vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float n1 = real_noise(p / 4.7), n2 = real_noise(p / 1.1);
     // the baked sand, brought to a mountain path's grey
     vec3 grit = mix(col * vec3(0.66, 0.68, 0.72), vec3(0.235, 0.215, 0.185), 0.65);
+    grit = mix(grit, vec3(0.165, 0.150, 0.128), real_path_high() * 0.8);   // the rock's own grit, no sand
     float stony = smoothstep(0.42, 0.66, n1 * 0.6 + n2 * 0.4);
     RealSurf other = s;
     vec3 dirt = real_lay(T_DIRT, p, 2.4, grit * vec3(0.86, 0.82, 0.76), 0.5, 1.0, s);
@@ -45,7 +53,7 @@ vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float blades = mix(1.0, mix(0.55, 1.35, real_noise(p / vec2(0.02, 0.06)) * 0.6 + real_noise(p / 0.11) * 0.4), 1.0 - smoothstep(0.01, 0.05, pixel));
     // a meadow's own colour (common/real_land) low down, dry and olive on the mountain: nothing is lush at 2000 m
     vec3 plants = mix(vec3(0.105, 0.125, 0.034), vec3(0.090, 0.082, 0.036), max(smoothstep(0.75, 0.55, beside), smoothstep(1500.0, 2000.0, height)));
-    vec3 loose = mix(c, vec3(0.20, 0.185, 0.155) * grain, 0.6);              // the scree's own grey (body/terrain_real)
+    vec3 loose = mix(c, vec3(0.19, 0.175, 0.15) * grain, 0.85);              // the scree's own grey (body/terrain_real)
     vec3 litter = vec3(0.060, 0.044, 0.027) * mix(0.7, 1.3, real_noise(p / 0.05));   // needles and leaves
     float woods = smoothstep(0.05, 0.25, beside) * (1.0 - smoothstep(0.35, 0.5, beside));
     float green = smoothstep(0.35, 0.55, beside);
