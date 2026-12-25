@@ -59,9 +59,15 @@ public class HouseRowRuleTests
         for (int i = 0; i < 3; i++) lignon.Add((EntranceYear.Of(null, 8013), 1122));
         for (int i = 0; i < 2; i++) lignon.Add((EntranceYear.Of(null, 8019), 1122));
         Assert.Equal(Verdict.OneDesign, Read(Box(BuildingKind.Commercial, 280000777, 100, 100, 1400, 120, 74f), Doors([.. lignon])));
-        // a row of houses with two 1970s replacements is not: 4 of 6 in one window
-        Assert.Equal(Verdict.MixedYears, Read(Row, Doors((Y(1930), 1122), (P1919_45, 1122), (P1919_45, 1122), (P1919_45, 1122),
-            (EntranceYear.Of(null, 8015), 1122), (EntranceYear.Of(null, 8015), 1122))));
+        // a shorter row's odd house is a real one: a 1966 block with an 1896 house at its end is split
+        Assert.Equal(Verdict.MixedYears, Read(Row, Doors((Y(1966), 1122), (Y(1966), 1122), (Y(1966), 1122), (Y(1896), 1122))));
+        // wide periods meet any window: an old street of "before 1919" and "1919-1945" houses is no slab of one design
+        var street = new List<(ushort, ushort)>();
+        for (int i = 0; i < 6; i++) street.Add((Before1919, 1122));
+        for (int i = 0; i < 6; i++) street.Add((P1919_45, 1122));
+        street.Add((Y(1903), 1122));
+        street.Add((Y(1958), 1122));
+        Assert.NotEqual(Verdict.OneDesign, Read(Box(BuildingKind.Apartment, 280000778, 100, 100, 400, 120, 14f), Doors([.. street])));
         // Chêne-Bourg, Rue de Genève: an estate built in phases, 1970 to 1980, all flats
         Assert.Equal(Verdict.OneDesign, Read(Row, Doors((Y(1970), 1122), (Y(1972), 1122), (Y(1978), 1122), (Y(1980), 1122))));
         // Chemin de Bédex: terraced houses of 1991-95; their 2010 shed is no street building and widens nothing

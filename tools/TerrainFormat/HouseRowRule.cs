@@ -95,31 +95,42 @@ public static class HouseRowRule
         int spread = Math.Max(0, latestStart - earliestEnd);
         if (median < OldBefore) return Verdict.OldRow;
         if (spread <= OneDesignYears) return Verdict.OneDesign;
-        // most of them built within a few years, the rest the register's strays: Le Lignon's 64 stairwells (1963-1971) read
-        // 1961-1970 and 1971-1980 for 51, before 1919 for 8, 1946-1960 for 3, 1996-2000 for 2
-        if (CoreCount(street) >= CoreShare * known) return Verdict.OneDesign;
+        // a slab most of whose many stairwells were built within a few years, the rest the register's strays: Le Lignon's 64
+        // (1963-1971) read 1961-1970 and 1971-1980 for 51, before 1919 for 8, 1946-1960 for 3, 1996-2000 for 2. Not in a
+        // shorter row: there the odd house is a real one (1896 beside a 1966 block), its own stretch (JoinDesigns)
+        if (known >= CoreHouses && CoreCount(street) >= CoreShare * known) return Verdict.OneDesign;
         if (median >= PhasedFrom && classes.Count == 1 && spread <= PhasedYears) return Verdict.OneDesign;
         return Verdict.MixedYears;
     }
 
     /// <summary>Kinds whose own old record never makes a row on its own (a works, a school, a shop hall): 13 of the fallback's 292.</summary>
-    /// <summary>The share of a solid's dated houses that, inside one <see cref="PhasedYears"/> window, make it one design.</summary>
+    /// <summary>
+    /// The share of a solid's dated houses that, inside one <see cref="PhasedYears"/> window and each dated to
+    /// <see cref="DesignPeriodYears"/> or better, make it one design, once it has <see cref="CoreHouses"/> dated houses.
+    /// </summary>
     public const float CoreShare = 0.75f;
 
-    // the most dated houses whose years meet one window of PhasedYears, the windows starting at each house's first year
+    /// <summary>The dated houses a solid needs before its odd years are taken for the register's strays (<see cref="CoreShare"/>).</summary>
+    public const int CoreHouses = 12;
+
+    // the most houses dated to DesignPeriodYears or better whose years lie in one window of PhasedYears, the windows starting
+    // at each such house's first year; a wide period ("before 1919", "1919-1945") meets any window and counts for none
     private static int CoreCount(List<(ushort Year, ushort Class)> houses)
     {
         int best = 0;
         foreach (var (y, _) in houses)
         {
-            if (!EntranceYear.Known(y)) continue;
+            if (!Narrow(y)) continue;
             int from = EntranceYear.Range(y).From, to = from + PhasedYears, n = 0;
             foreach (var (z, _) in houses)
-                if (EntranceYear.Known(z) && EntranceYear.Range(z) is var (z0, z1) && z0 <= to && z1 >= from) n++;
+                if (Narrow(z) && EntranceYear.Range(z) is var (z0, z1) && z0 <= to && z1 >= from) n++;
             best = Math.Max(best, n);
         }
         return best;
     }
+
+    private static bool Narrow(ushort year) =>
+        EntranceYear.Known(year) && EntranceYear.Range(year) is var (a, b) && b - a <= DesignPeriodYears;
 
     private static bool NeverRow(BuildingKind kind) =>
         kind is BuildingKind.Industrial or BuildingKind.Civic or BuildingKind.Commercial or BuildingKind.Sacral;
