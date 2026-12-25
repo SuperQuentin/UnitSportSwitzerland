@@ -48,8 +48,10 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 
 - `SOLO=1 tools/jetbridgecheck.sh`: one game: in on an aircraft, out to the lounge, back in, a seat, then carried in the tunnel and in
   the doorway as a bridge leaves. `SHOTS=<dir>` writes pictures. `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"`: a real airport. The walk takes the nearest terminal where
-  a walkable aircraft is due at a bridge within 45 min, so `TIME` picks the terminal: Geneva on 2027-07-15, `11.0` is Terminal 1 (A1 at 11:07, A2 at
-  11:11, none at a satellite before 12:07), `10.7` satellite 30 (stand 31 at 10:45).
+  a walkable aircraft is due at a bridge within 45 min, so `TIME` picks the terminal; which stands flights get depends on the parked aircraft of
+  `airports.json` (`AirTrafficHost.Under`). **Geneva's An-124 on stand 19 takes 18 of the 69 stands, all five with a bridge at Terminal 1 among
+  them: no flight ever comes to those.** To walk there, `--airports <file with {"airports":[]}>` in `WHERE` and `TIME=11.0` (2027-07-15: A1 at 11:07, A2 at
+  11:11). With the parked aircraft `11.0` is satellite 40 (stand 42 at 11:47).
 - `tools/jetbridgecheck.sh`: a server and two clients, B watches A; `jetbridgecheck.py` compares both peers' bridges.
 - Models "Jet bridge" in the viewer. `BridgeTests` walks a rider through whole trips at four airports.
 
