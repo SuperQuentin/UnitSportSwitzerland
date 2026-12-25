@@ -617,27 +617,30 @@ _guard_small2_ok() {
 
 # Whose turn it is among the small jobs (#2823): the lowest `due`, the time it queued plus six times how long it says it
 # takes, so a 40 s bench passes the 8 min checks that came up to three quarters of an hour before it, and no job waits
-# for ever. While a waiter with a guard.sh from before is there, who goes by age alone, all do: two rules at once
-# could each wait for the other.
+# for ever. A waiter with a guard.sh from before has no `due` and goes by age alone: it is let through once it is the
+# oldest small job of all, and passed until then. Never the two rules against each other, each waiting for the other.
 _guard_small_turn() {
-  local f name line small due my_due= mine=${_guard_ticket##*/} older=0 sooner=0
+  local f name line small due my_due= mine=${_guard_ticket##*/} oldest=
   _guard_now_into
   while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done < "$_guard_ticket" 2>/dev/null
-  for f in "$GUARD_QUEUE_DIR"/*; do
+  for f in "$GUARD_QUEUE_DIR"/*; do   # by age
     name=${f##*/} small=0 due=
-    [ "$name" = "$mine" ] && continue
+    [ "$name" = "$mine" ] && { [ -n "$my_due" ] || return 0; oldest=1; continue; }
     while IFS= read -r line; do
       case $line in small=1) small=1 ;; due=*) due=${line#due=} ;; esac
     done < "$f" 2>/dev/null
     [ "$small" = 1 ] || continue
-    # one that is ahead of us by neither rule, and tells of no old waiter, needs no look at its process
-    [ -n "$due" ] && [[ $name > $mine ]] && [ "$due" -gt "${my_due:-0}" ] && continue
+    if [ -n "$my_due" ] && [ -n "$oldest" ]; then   # does it go before us? if not, no look at its process
+      [ -n "$due" ] || continue
+      [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; } || continue
+    fi
     _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] || continue
-    [ -n "$due" ] || my_due=
-    [[ $name < $mine ]] && older=1
-    [ -n "$my_due" ] && { [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; }; } && sooner=1
+    [ -n "$my_due" ] && [ -n "$due" ] || return 1   # by age: it is older than us, or the oldest of all
+    oldest=1
+    [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; } || continue
+    return 1
   done
-  if [ -n "$my_due" ]; then [ "$sooner" = 0 ]; else [ "$older" = 0 ]; fi
+  return 0
 }
 
 # how long a small job says it takes, in seconds, into _guard_says: GUARD_SMALL_S, or the "~40 s", "~3 min", "~6-12 min"
