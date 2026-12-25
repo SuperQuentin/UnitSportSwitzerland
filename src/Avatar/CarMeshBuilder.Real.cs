@@ -698,7 +698,7 @@ public static partial class CarMeshBuilder
             float Upright(float run) => (D.Roof - _belt) / new Vector2(run, D.Roof - _belt).Length();
             float front = Mathf.Lerp(0.014f, 0.05f, Upright(ScreenFoot - D.WsTop)), rear = Mathf.Lerp(0.014f, 0.05f, Upright(_rearTop - RearGlassFoot));
             // the roof's camber, flat over the heads (hair came through a rounder one); by the place alone: by column it left a step across the roof
-            float Crown(float x) => 0.002f + 0.036f * Mathf.Pow(Mathf.Min(x / (top0 - 0.05f), 1f), 6f);
+            float Crown(float x) => 0.001f + 0.037f * Mathf.Pow(Mathf.Min(x / (top0 - 0.05f), 1f), 8f);
             float Under(Vector2 way, float x) => Mathf.Max(Mathf.Lerp(0.08f, way.Y > 0f ? front : rear, Mathf.Abs(way.Y)), Crown(x) + 0.008f);
             Vector3 Wall(int c, float v)
             {
@@ -782,11 +782,11 @@ public static partial class CarMeshBuilder
             for (int i = 0; i < lip.N.Length; i++)
                 if (lip.N[i].Dot(lip.P[i] - centre) < 0f) lip.N[i] = -lip.N[i];
             lip.Draw(roofScratch, (_, _) => roofColour);
-            int across = Mathf.Max(_q.Lid * 2 / 3, 1);
+            int across = _detail == CarDetail.Medium ? 3 : Mathf.Max(_q.Lid * 2 / 3, 1);
             float zfront = lip[turns, 0].Z, zback = lip[turns, columns.Count - 1].Z;
             var cap = new CarSheet(columns.Count, across + 1, (r, c) =>
             {
-                float f = c / (float)across;
+                float f = Mathf.Pow(c / (float)across, 1.8f);   // closer together where it bends down: evenly, few columns cut under the curve, into the hair
                 var e = lip[turns, r];
                 float middle = Mathf.Lerp(zfront, zback, columns[r].Roof / roof.Length);
                 float z = middle + (e.Z - middle) * Mathf.Pow(1f - f, 2.4f);
