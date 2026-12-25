@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://cfopve15wpvnm"
+path="res://.godot/imported/lime_2.glb-076807391704d8e44d7d9113bfad97f2.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/lime_2.glb"
+dest_files=["res://.godot/imported/lime_2.glb-076807391704d8e44d7d9113bfad97f2.scn"]
 
 [params]
 

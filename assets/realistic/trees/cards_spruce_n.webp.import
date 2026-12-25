@@ -2,15 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://ojqakhei2hbj"
+path.s3tc="res://.godot/imported/cards_spruce_n.webp-d162a9a3618b83a24a6b19514f96e4fa.s3tc.ctex"
+path.etc2="res://.godot/imported/cards_spruce_n.webp-d162a9a3618b83a24a6b19514f96e4fa.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/trees/cards_spruce_n.webp"
+dest_files=["res://.godot/imported/cards_spruce_n.webp-d162a9a3618b83a24a6b19514f96e4fa.s3tc.ctex", "res://.godot/imported/cards_spruce_n.webp-d162a9a3618b83a24a6b19514f96e4fa.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

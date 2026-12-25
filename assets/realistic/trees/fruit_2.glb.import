@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://5ocpc76h4om7"
+path="res://.godot/imported/fruit_2.glb-d672e002a8bbdd914b13e82f0e9bcbcc.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/fruit_2.glb"
+dest_files=["res://.godot/imported/fruit_2.glb-d672e002a8bbdd914b13e82f0e9bcbcc.scn"]
 
 [params]
 

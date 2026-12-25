@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://bhop7uj284sbf"
+path="res://.godot/imported/larch_2.glb-7c9e9a79e89ed295a43e7db19c1594da.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/larch_2.glb"
+dest_files=["res://.godot/imported/larch_2.glb-7c9e9a79e89ed295a43e7db19c1594da.scn"]
 
 [params]
 

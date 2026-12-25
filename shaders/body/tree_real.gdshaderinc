@@ -24,6 +24,7 @@ uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
 uniform float sky_floor = 0.60;      // what still reaches the innermost leaves
+uniform float shadow_sprays = 0.5;   // the share of its sprays a tree some way off casts its shadow with
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
 
 varying flat vec3 tree_tint;
@@ -142,6 +143,10 @@ void vertex() {
             VERTEX = vec3(0.0);   // collapsed: the impostor stands here
         }
     }
+    // most of a forest's cost was its shadow maps: from 15 m on a tree casts its shadow with fewer of its sprays
+    if (IN_SHADOW_PASS && leaves && UV2.y > mix(1.0, shadow_sprays, smoothstep(15.0, 45.0, distance(MODEL_MATRIX[3].xyz, world_cam_pos)))) {
+        VERTEX = vec3(0.0);
+    }
     tree_tint = leaves ? tree_varied(code, species) : SPECIES_BARK[species];
     sky_seen = UV2.x;
     spray_tone = mix(0.74, 1.26, UV2.y);
@@ -229,7 +234,8 @@ void fragment() {
         vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
         float edge = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : abs(dot(face, normalize(VERTEX)));
         vec3 spot = leaf_spot;
-        if (pic.a < leaf_cut(spot, level_of(uv, vec2(textureSize(albedo_tex, 0)))) || edge < 0.04 + 0.14 * hash3(floor(spot * 60.0))) {
+        // a shadow needs no needle by needle cut, and its passes draw every card up to four times more
+        if (IN_SHADOW_PASS ? pic.a < 0.35 : pic.a < leaf_cut(spot, level_of(uv, vec2(textureSize(albedo_tex, 0)))) || edge < 0.04 + 0.14 * hash3(floor(spot * 60.0))) {
             discard;
         }
         leaf = 1.0;

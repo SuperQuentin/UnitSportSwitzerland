@@ -38,6 +38,9 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
     pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
     a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
+  - **Cost is the shadow maps:** a forest path was 20 ms in the bench and 3 without shadows. In `IN_SHADOW_PASS` the leaves take a
+    fixed cut, and from 15 m on a tree casts its shadow with part of its sprays (`shadow_sprays`, by UV2.y): 13 ms, no visible change.
+  - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.
 - **Light and air** (#2731, `StyleKit.Realistic.cs`): one physical day, so sun, sky, haze and exposure always agree.
   - `Styles/SkyModel` (C#) and `shaders/real_sky.gdshaderinc` do **the same sums**: Rayleigh, haze and ozone scattered once, a term for the
     rest, from the camera's altitude. `SkyModelTests` compares their constants: change both.

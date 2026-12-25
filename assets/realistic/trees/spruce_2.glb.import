@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://bvng6lsf5ir8c"
+path="res://.godot/imported/spruce_2.glb-7e611786ca009468780c5e00e11fe75f.scn"
 
 [deps]
 
 source_file="res://assets/realistic/trees/spruce_2.glb"
+dest_files=["res://.godot/imported/spruce_2.glb-7e611786ca009468780c5e00e11fe75f.scn"]
 
 [params]
 

@@ -2,15 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://1s4h65guiqpe"
+path.s3tc="res://.godot/imported/cards_arolla.webp-194ad4d016e7b42c512e72dc5780d9a1.s3tc.ctex"
+path.etc2="res://.godot/imported/cards_arolla.webp-194ad4d016e7b42c512e72dc5780d9a1.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/trees/cards_arolla.webp"
+dest_files=["res://.godot/imported/cards_arolla.webp-194ad4d016e7b42c512e72dc5780d9a1.s3tc.ctex", "res://.godot/imported/cards_arolla.webp-194ad4d016e7b42c512e72dc5780d9a1.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
