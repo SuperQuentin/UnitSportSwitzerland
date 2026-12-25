@@ -61,6 +61,25 @@ public sealed class LeafCollision
     public int Side => _n;
 
     /// <summary>
+    /// What preparing the leaves costs on their workers, and the paving grade's share of it (#2673): a line in the log every
+    /// <see cref="CostEvery"/> leaves.
+    /// </summary>
+    private static class Cost
+    {
+        private static long _leaves, _all, _grade;
+        public const int CostEvery = 50;
+
+        public static void Add(long all, long grade)
+        {
+            long n = Interlocked.Increment(ref _leaves);
+            long a = Interlocked.Add(ref _all, all), g = Interlocked.Add(ref _grade, grade);
+            if (n % CostEvery != 0) return;
+            double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            GD.Print($"[earth] leaves prepared: {n}, {a * ms / n:F0} ms a leaf on its worker, the paving grade {g * ms / n:F1} ms of it ({100.0 * g / Math.Max(1, a):F1} %, #2673)");
+        }
+    }
+
+    /// <summary>
     /// A leaf's collision from its content (heights needed; roads, holes and buildings when it has them) and its
     /// neighbours' roads (for the blend at its edges; null: its own only).
     /// </summary>
@@ -68,10 +87,14 @@ public sealed class LeafCollision
         Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true, Func<CubeKey, CubeLeafContent?>? neighbours = null)
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         int n = (1 << heights.Bits) + 1;
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
         // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
-        var bare = LeafPaving.Grade(leaf, CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights), n, bands, neighbours);
+        var vertices0 = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
+        long graded = System.Diagnostics.Stopwatch.GetTimestamp();
+        var bare = LeafPaving.Grade(leaf, vertices0, n, bands, neighbours);
+        graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
         var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0); }, drawn);
@@ -139,6 +162,7 @@ public sealed class LeafCollision
                 }
             }
         }
+        Cost.Add(System.Diagnostics.Stopwatch.GetTimestamp() - started, graded);
         return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare);
     }
 
