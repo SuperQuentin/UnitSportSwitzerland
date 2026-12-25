@@ -105,6 +105,15 @@ if [ "${_guard_is_copy:-0}" != 1 ]; then
   fi
 fi
 
+# This file reaches every checkout by itself, tools/test.sh only with a merge of main. One from before #2798 starts some
+# 5,000 processes to choose its checks, minutes on a loaded PC and most of the virus scanner's work: its user is told.
+_guard_old_test_sh() { # <script>: it is a tools/test.sh from before #2798
+  [ "${1##*/}" = test.sh ] && [ -f "$1" ] && grep -q checkmap.txt "$1" && ! grep -q '^select_checks()' "$1"
+}
+if [ "${TEST_RUN:-}" = "" ] && _guard_old_test_sh "$0"; then
+  echo "[guard] this checkout's tools/test.sh is old and takes minutes to choose its checks (#2798). Before the next run: git fetch && git checkout origin/main -- tools/test.sh (or merge main)" >&2
+fi
+
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
 # .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
