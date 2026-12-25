@@ -12,7 +12,32 @@ vec3 real_render(vec3 col, vec2 p, bool old, inout RealSurf s) {
     vec2 q = p + s.shift;
     float cloud = real_noise(q / 3.1) * 0.6 + real_noise(q / 0.9 + 7.0) * 0.4;
     s.rough = max(s.rough, 0.8);
-    return c * mix(old ? 0.80 : 0.88, old ? 1.08 : 1.05, cloud);
+    return c * mix(old ? 0.90 : 0.93, 1.04, cloud);
+}
+
+// The render of a village house. The builder bakes every house, block of flats, Vaud farm and old village house from one to
+// four creams (BuildingMeshBuilder.WallColor, RegionalLooks.Wall); a real village is white, cream, grey and pinkish side by
+// side. baked its colour (linear); house its own number, 0 a piece with none (a far stand-in, a soffit): the mean of them.
+// village: one of those two looks. r < 0: a colour chosen for the building (a town's palette, sheet metal), kept.
+vec3 real_plaster(vec3 baked, float house, bool village) {
+    vec3 g = 1.055 * pow(max(baked, vec3(0.0001)), vec3(1.0 / 2.4)) - 0.055;
+    // ApplyAge darkens all three and warms red against blue: red x blue over green squared stays the kind's own
+    float hue = g.r * g.b / max(g.g * g.g, 0.01), warm = g.r / max(g.g, 0.01);
+    bool home = abs(hue - 0.9228) < 0.010 && warm > 1.068 && warm < 1.155 && g.g > 0.60 && g.g < 0.775;
+    bool flats = abs(hue - 0.9693) < 0.008 && warm > 1.031 && warm < 1.115 && g.g > 0.57 && g.g < 0.735;
+    if (!home && !flats && !village) return vec3(-1.0);
+    float aged = clamp(g.g / (home ? 0.76 : flats ? 0.72 : 0.82), 0.8, 1.05);
+    float k = fract(house * 131.0);
+    vec3 c = house <= 0.0 ? vec3(0.625, 0.576, 0.495)
+        : k < 0.27 ? vec3(0.730, 0.706, 0.650) : k < 0.45 ? vec3(0.665, 0.605, 0.490) : k < 0.58 ? vec3(0.625, 0.600, 0.550)
+        : k < 0.70 ? vec3(0.509, 0.479, 0.423) : k < 0.79 ? vec3(0.539, 0.546, 0.539) : k < 0.90 ? vec3(0.590, 0.480, 0.410)
+        : vec3(0.600, 0.490, 0.320);
+    return c * mix(1.0, aged, 0.6);
+}
+
+// A chalet of the last decades: larch still honey-coloured, among the burnt ones. house its number, share how many are.
+vec3 real_new_wood(vec3 col, float house, float share) {
+    return house > 0.0 && fract(house * 57.0) < share ? mix(vec3(0.62, 0.25, 0.06), vec3(0.47, 0.19, 0.055), fract(house * 211.0)) : col;
 }
 
 // Molasse ashlar, 37 cm courses; a third of the picture's hue, each building's stone being its own colour.
@@ -76,13 +101,17 @@ vec3 real_concrete(vec3 col, vec2 p, inout RealSurf s) {
 }
 
 // What a tile roof's red turns to outdoors: brown-grey to a dull orange, by the place on the map alone (smooth over two or
-// three houses), so a far stand-in has its house's. Other colours are kept. p the plan.
-vec3 real_clay(vec3 col, vec2 p) {
+// three houses), so a far stand-in has its house's. Other colours are kept. p the plan, alt the altitude: a chalet's roof
+// (RegionalLooks.Roof's brown) is slate or grey shingles, and up in the resorts no roof is red.
+vec3 real_clay(vec3 col, vec2 p, float alt) {
+    float slate = smoothstep(0.35, 0.65, real_noise(p / 34.0 + 19.0));
+    vec3 grey = mix(vec3(0.100, 0.092, 0.081), vec3(0.070, 0.074, 0.082), slate);
+    if (all(lessThan(abs(col - vec3(0.1190, 0.0782, 0.0595)), vec3(0.005)))) return grey;
     float red = smoothstep(1.7, 3.2, col.r / max(col.b, 0.01));
     float hue = smoothstep(0.32, 0.68, real_noise(p / 30.0));
     float age = smoothstep(0.2, 0.8, real_noise(p / 9.0 + 41.0));
     vec3 laid = mix(vec3(0.112, 0.086, 0.068), vec3(0.200, 0.106, 0.060), hue) * mix(0.62, 1.18, age);
-    return mix(col, laid, red);
+    return mix(col, mix(laid, grey, smoothstep(1150.0, 1350.0, alt)), red);
 }
 
 // Stone plates of a Valais or Ticino roof: thick gneiss, grey, no two alike, lichen on the old ones.
@@ -174,15 +203,17 @@ float real_sash(vec2 q, vec2 size, float px) {
     return 1.0 - smoothstep(-0.5 * e, 0.5 * e, d);
 }
 
-// What weather leaves on a wall: splash and damp at the foot, soot under the eave, faint runs down it. y metres over the
+// What weather leaves on a wall: splash and damp at the foot, soot under the eave and short faint runs out of it (most of
+// the wall stays clean: runs down its whole height made every house look like bare concrete). y metres over the
 // floor, top the wall's height, old 0..1.
 vec3 real_weather(vec3 col, vec2 p, float top, float old, vec2 shift) {
     vec2 q = p + shift;
     float foot = 1.0 - smoothstep(0.1, 0.9 + 0.7 * real_noise(vec2(q.x / 0.8, 1.7)), p.y);
     vec3 c = col * mix(vec3(1.0), vec3(0.66, 0.64, 0.58), foot * mix(0.6, 1.0, old));
-    float run = smoothstep(0.55, 0.9, real_noise(vec2(q.x / 0.35, q.y / 5.0)));
-    c *= 1.0 - run * mix(0.09, 0.24, old);
-    if (top > 1.0) c *= mix(1.0, 0.84, exp(-max(top - p.y, 0.0) / 0.35) * mix(0.5, 1.0, old));
+    float below = max(top - p.y, 0.0);
+    float run = smoothstep(0.6, 0.95, real_noise(vec2(q.x / 0.35, q.y / 5.0))) * exp(-below / (0.5 + 1.6 * real_noise(vec2(q.x / 0.6, 5.3))));
+    if (top > 1.0) c *= 1.0 - run * mix(0.05, 0.14, old);
+    if (top > 1.0) c *= mix(1.0, 0.84, exp(-below / 0.35) * mix(0.5, 1.0, old));
     return c;
 }
 

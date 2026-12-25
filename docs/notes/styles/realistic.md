@@ -28,6 +28,16 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     the seed. Tile red is not kept: `real_clay` gives brown-grey to dull orange by the place on the map. Baked leaf colours pick the
     front doors, `real_door` paints one of eight by the leaf's corner: change those colours in the mesh and here together. An opened
     door's swinging leaf is interior code and keeps the old one. The driveway is in the house mesh: `real_drive` knows its four colours.
+  - **Village render** (`real_plaster`, vertex): houses, blocks of flats, Vaud farms and old village houses are baked in a few creams;
+    each house gets white, cream, grey, pinkish or ochre from `rs_house`. Told by the baked hue (red x blue over green squared, which
+    `ApplyAge` keeps): change `WallColor`'s House or Apartment and change it there. A town's palette (`FacadeColours`) is kept.
+    A far stand-in has no storeys, so it wears the mean of them.
+  - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
+    made a village look like bare concrete.
+  - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs
+    part dark slate, and red tiles turn grey between 1,150 and 1,350 m (`real_clay`), all by the place on the map.
+  - A mesh wearing the figures' material needs normals and tangents in the realistic styles (the face's moves read them, #309):
+    `MeshScratch` adds them, a builder of its own must (`PalletNode`), or the renderer warns once per mesh.
   - **Unpaved paths:** `body/path_real`, the ground's surface, called for warm upward faces. Its ragged edge is painted, never cut: the
     drawn ground lies 0.35 m under a road (`terrain/earth-world`), a hole there is a trench.
   - **Panes:** roughness 0.04 mirroring the sky map and SSR; `ROOM_REAL_GLASS` takes the painted sky out of `room_behind`. Shop fronts
