@@ -89,7 +89,8 @@ public static partial class HumanMeshBuilder
         if (_real == null && scratch.Weigher == null && RealTier(palette, RealFigures) != RealNone)
         {
             AppendRealStill(scratch, new FigureLook(palette, includeLegs, helmet, hat, body, head, fullFace, rig.PointDirR != Vector3.Zero, Grip: rig.Grip)
-                { Smooth = true, Real = RealFar }, rig, palette.Wind);
+                // alone in its mesh (a portrait, a preview, a sleeper) as fine as anyone, with its levels; in another's (a bike, a bus) light
+                { Smooth = true, Real = scratch.TriangleCount == 0 ? RealTier(palette, RealFigures) : RealLight }, rig, palette.Wind);
             return;
         }
         // the figure only: a vehicle drawn into the same scratch keeps its own look
@@ -836,7 +837,7 @@ public static partial class HumanMeshBuilder
             {
                 float lt = j / 7f;
                 var q = Along(hip, knee, ankle, lt);
-                body[n++] = new Vector4(q.X, q.Y, q.Z, LegRadius(fit.Shape, lt) + 0.014f);
+                body[n++] = new Vector4(q.X, q.Y, q.Z, LegClear(fit.Shape, lt));
             }
         }
         body = body[..n];
@@ -866,8 +867,8 @@ public static partial class HumanMeshBuilder
                 foreach (var b in body)
                 {
                     var q = new Vector3(b.X, b.Y, b.Z) - c;
-                    if (Mathf.Abs(q.Dot(axis)) > reach) continue;
-                    need = Mathf.Max(need, q.Dot(d) + b.W);
+                    float round = Clearance(fit.Shape, b.W, Mathf.Abs(q.Dot(axis)) - reach);
+                    if (round >= 0f) need = Mathf.Max(need, q.Dot(d) + round);
                 }
                 radius[k] = need;   // never in again below
                 var p = c + d * need;

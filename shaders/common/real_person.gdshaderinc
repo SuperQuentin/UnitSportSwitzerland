@@ -103,13 +103,13 @@ float rp_noise(vec3 p) {
 float rp_folds(vec3 p, float loose, float part) {
     float hang = rp_noise(vec3(p.x * 26.0, p.y * 5.0, p.z * 26.0) + 3.7) - 0.5;
     float drift = rp_noise(p * vec3(11.0, 15.0, 11.0) + 9.1) - 0.5;
-    float h = (hang * 0.0042 + drift * 0.0050) * clamp(loose, 0.0, 1.6);
+    float h = (hang * 0.0080 + drift * 0.0085) * clamp(loose, 0.0, 1.6);
     if (part > 0.5) {
         float joint = part > 1.5 ? 0.50 : 1.175;
         float reach = part > 1.5 ? 0.13 : 0.10;
         float near = exp(-pow((p.y - joint) / reach, 2.0));
         float across = rp_noise(vec3(p.x * 13.0, p.y * 62.0 + p.z * 14.0, p.z * 13.0)) - 0.5;
-        h += across * 0.0042 * near * clamp(loose + 0.35, 0.0, 1.3);
+        h += across * 0.0070 * near * clamp(loose + 0.35, 0.0, 1.3);
     }
     return h;
 }
@@ -245,13 +245,13 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         // the smaller pictures average the gaps in: keep as much hair at every distance
         s.gone = t.a * (1.0 + lod * 0.30) < 0.42;
         s.albedo = base * clamp(t.r / 0.43, 0.25, 2.0) * mix(0.45, 1.05, smoothstep(0.0, 0.5, mark.y));
-        s.rough = 0.52;
-        s.spec = 0.42;
+        s.rough = 0.60;
+        s.spec = 0.28;
         s.light = base * 0.10;
     } else if (kind == RP_SHOE) {
         s.albedo = base * clamp(mark.x, 0.25, 1.7);
-        s.rough = mark.y > 0.5 ? 0.85 : 0.55;
-        s.spec = 0.35;
+        s.rough = mark.y > 0.5 ? 0.88 : 0.68;
+        s.spec = 0.25;
     }
     return s;
 }

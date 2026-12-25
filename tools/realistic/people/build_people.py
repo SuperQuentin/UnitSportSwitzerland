@@ -26,7 +26,7 @@ import mh
 from simplify import simplify
 
 # the triangles of the whole body without its feet, near to far
-BODY_LODS = (7600, 2100, 900)
+BODY_LODS = (7600, 2100, 1150)
 MORPHS = ['blink_l', 'blink_r', 'jaw', 'smile', 'frown', 'wide', 'pucker', 'brow_up', 'brow_down']
 X = 'expression/units/caucasian/'
 # what tells one head from another: rows the game mixes from a face's own seed (offsets in metres, +1 the whole target)

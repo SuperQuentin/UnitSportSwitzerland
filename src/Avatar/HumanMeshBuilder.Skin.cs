@@ -621,7 +621,7 @@ public static partial class HumanMeshBuilder
             {
                 float lt = j / 7f;
                 var q = Along(hip, knee, ankle, lt);
-                points[n++] = new Vector4(q.X, q.Y, q.Z, LegRadius(shape, lt) + 0.014f);
+                points[n++] = new Vector4(q.X, q.Y, q.Z, LegClear(shape, lt));
             }
         }
         points = points[..n];
@@ -640,8 +640,8 @@ public static partial class HumanMeshBuilder
                 foreach (var b in points)
                 {
                     var v = new Vector3(b.X, b.Y, b.Z) - c;
-                    if (Mathf.Abs(v.Dot(axis)) > reach) continue;
-                    want = Mathf.Max(want, v.Dot(d) + b.W);
+                    float round = Clearance(shape, b.W, Mathf.Abs(v.Dot(axis)) - reach);
+                    if (round >= 0f) want = Mathf.Max(want, v.Dot(d) + round);
                 }
                 need[q] = want;
             }

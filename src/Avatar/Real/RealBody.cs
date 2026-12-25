@@ -82,6 +82,7 @@ public sealed partial class RealBody
     private readonly Vector2[] _finger;
     private readonly Vector3[] _joints;
     private readonly Bones4[] _bones;
+    private readonly float[] _side;
     private readonly int[] _morphCol;
     /// <summary>The face's moves: column major, 9 rows a column; column 0 moves nothing. For the shader's texture.</summary>
     public readonly List<Vector3> Morphs = new();
@@ -133,14 +134,71 @@ public sealed partial class RealBody
         _weld = new int[_n];
         var first = new Dictionary<Vector3, int>();
         for (int i = 0; i < _n; i++) _weld[i] = first.TryGetValue(_pos[0][i], out int at) ? at : first[_pos[0][i]] = i;
+        _side = Sides();
         _bones = new Bones4[_n];
-        for (int i = 0; i < _n; i++) _bones[i] = Weigh(_pos[2][i], _w.AsSpan(i * 7, 7));
+        var soft = Softened();
+        for (int i = 0; i < _n; i++) _bones[i] = Weigh(_pos[2][i], soft.AsSpan(i * 7, 7), _side[i]);
 
         for (int r = 0; r < MorphRows; r++) Morphs.Add(Vector3.Zero);
         _morphCol = Columns(pack.Points("body.morph"), _n);
         _eyeL = Card("eye_l", false); _eyeR = Card("eye_r", false); _teeth = Card("teeth", false);
         _browF = Card("brow_f", true); _browM = Card("brow_m", true); _lash = Card("lash", true);
         HairNames = pack.Names("hair.names");
+    }
+
+    /// <summary>
+    /// Which leg (−1 the left one, +1 the right) each vertex is on, by what hangs together below the crotch: thighs touch and pass the
+    /// middle a little, and by their place alone those would go with the other leg.
+    /// </summary>
+    private float[] Sides()
+    {
+        var part = new int[_n];
+        for (int i = 0; i < _n; i++) part[i] = i;
+        int Root(int v) { while (part[v] != v) v = part[v] = part[part[v]]; return v; }
+        bool On(int v) => _pos[2][v].Y < 0.875f && _w[v * 7 + WLeg] + _w[v * 7 + WFoot] > 0.3f;
+        for (int i = 0; i < _n; i++) part[Root(i)] = Root(_weld[i]);
+        var t = _tri[0];
+        for (int i = 0; i < t.Length; i += 3)
+        {
+            if (!On(t[i]) || !On(t[i + 1]) || !On(t[i + 2])) continue;
+            part[Root(t[i + 1])] = Root(t[i]);
+            part[Root(t[i + 2])] = Root(t[i]);
+        }
+        var sum = new float[_n];
+        for (int i = 0; i < _n; i++) sum[Root(i)] += _pos[2][i].X;
+        var o = new float[_n];
+        for (int i = 0; i < _n; i++) o[i] = (On(i) ? sum[Root(i)] : _pos[2][i].X) < 0f ? -1f : 1f;
+        return o;
+    }
+
+    /// <summary>The parts' weights with the armpit's evened out, so a raised arm draws the side out instead of tearing it.</summary>
+    private float[] Softened()
+    {
+        var o = (float[])_w.Clone();
+        var sum = new float[_n * 7];
+        var count = new int[_n];
+        var t = _tri[0];
+        for (int round = 0; round < 8; round++)
+        {
+            Array.Clear(sum);
+            Array.Clear(count);
+            for (int i = 0; i < t.Length; i++)
+            {
+                int a = _weld[t[i]], b = _weld[t[i % 3 == 2 ? i - 2 : i + 1]];
+                for (int c = 0; c < 7; c++) { sum[a * 7 + c] += o[b * 7 + c]; sum[b * 7 + c] += o[a * 7 + c]; }
+                count[a]++;
+                count[b]++;
+            }
+            for (int i = 0; i < _n; i++)
+            {
+                var p = _pos[2][i];
+                int w = _weld[i];
+                float share = 0.6f * Mathf.SmoothStep(0.09f, 0.13f, Mathf.Abs(p.X)) * Mathf.SmoothStep(1.20f, 1.28f, p.Y) * Mathf.SmoothStep(0.26f, 0.22f, Mathf.Abs(p.X));
+                if (share <= 0f || count[w] == 0) continue;
+                for (int c = 0; c < 7; c++) o[i * 7 + c] = Mathf.Lerp(o[i * 7 + c], sum[w * 7 + c] / count[w], share);
+            }
+        }
+        return o;
     }
 
     // the pack counts a picture's rows from the bottom, a texture from the top
@@ -297,10 +355,10 @@ public sealed partial class RealBody
     {
         Span<float> w = stackalloc float[7];
         w[arm ? WArm : WLeg] = 1f;
-        return Weigh(p, w);
+        return Weigh(p, w, p.X < 0f ? -1f : 1f);
     }
 
-    private static Bones4 Weigh(Vector3 p, ReadOnlySpan<float> w)
+    private static Bones4 Weigh(Vector3 p, ReadOnlySpan<float> w, float side)
     {
         var o = new Bones4();
         void Trunk(ref Bones4 b, float k)
@@ -323,8 +381,7 @@ public sealed partial class RealBody
             b.Add(first + 2, k * low);
             b.Add(first, k * (1f - ring - low));
         }
-        bool left = p.X < 0f;
-        float side = left ? -1f : 1f;
+        bool left = side < 0f;
         if (w[WTrunk] > 0f) Trunk(ref o, w[WTrunk]);
         // the neck: its base goes with the trunk, its top with the head
         if (w[WNeck] > 0f)
@@ -385,7 +442,7 @@ public sealed partial class RealBody
             for (int i = 0; i < _n; i++)
             {
                 o.P[i] = o.P[i].Lerp(head[i], Mathf.Clamp(_w[i * 7 + WFace], 0f, 1f));
-                float side = o.P[i].X < 0f ? -1f : 1f;
+                float side = _side[i];
                 o.ArmT[i] = LimbAt(o.P[i], Sided(Shoulder, side), Sided(Elbow, side), Sided(Wrist, side));
                 o.LegT[i] = LimbAt(o.P[i], Sided(Hip, side), Sided(Knee, side), Sided(Ankle, side));
             }
@@ -667,6 +724,9 @@ public sealed partial class RealBody
             var q = p[v];
             float scalp = ScalpAt(form, q);
             float off = new Vector2(q.X, q.Z).Length() - scalp;
+            // a fringe ends over the eyes: what hangs lower in front of them is drawn up
+            float front = Mathf.SmoothStep(0.030f, 0.055f, q.Z) * Mathf.SmoothStep(0.070f, 0.050f, Mathf.Abs(q.X)), brow = HeadBase + form.Eyes + 0.048f;
+            if (front > 0f && q.Y < brow) q.Y = Mathf.Lerp(q.Y, brow - (brow - q.Y) * 0.22f, front);
             free[v] = q.Y < HeadBase + form.Chin + 0.05f ? 1f : off;
             if (s.UnderHat && q.Y > seat - 0.03f)
             {

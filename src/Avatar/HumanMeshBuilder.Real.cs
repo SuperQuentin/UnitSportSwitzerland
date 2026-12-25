@@ -90,7 +90,7 @@ public static partial class HumanMeshBuilder
                 GarmentShape.MaryJanes => "maryjane",
                 GarmentShape.CombatBoots => "combat",
                 GarmentShape.PlatformBoots => "platform",
-                _ => top?.Shape == GarmentShape.SpaceSuit ? "combat" : racing ? "sneaker" : "leather",
+                _ => top?.Shape == GarmentShape.SpaceSuit ? "combat" : racing || b.Shoes.Luminance > 0.35f ? "sneaker" : "leather",
             },
             Body = look.Body, Head = look.Head, Legs = look.Legs, GenomeLow = low, GenomeHigh = high, Level = Mathf.Max(look.Real - 1, 0),
             GripL = HandGrip.Closes(grip, true) ? grip : GripId.None, GripR = HandGrip.Closes(grip, false) ? grip : GripId.None, Point = look.Point,
@@ -101,14 +101,14 @@ public static partial class HumanMeshBuilder
     private static string? HairOf(HairStyle style, BodyBuild build) => style switch
     {
         HairStyle.Spiky => "messy",
-        HairStyle.Bob => build >= BodyBuild.Broad ? "short04" : "bob02",
+        HairStyle.Bob => build >= BodyBuild.Broad ? "short04" : "blunt",
         HairStyle.Ponytail => "ponytail01",
         HairStyle.Long => "long01",
-        HairStyle.Short => "short03",
+        HairStyle.Short => "short02",
         HairStyle.Quiff => "short01",
         HairStyle.Shaggy => "shaggy",
         HairStyle.BluntBangs => "bangs",
-        HairStyle.SideSwept => "bob01",
+        HairStyle.SideSwept => "bob02",
         HairStyle.Twintails => "braid01",
         HairStyle.Bun => "bun",
         _ => null,
@@ -121,6 +121,22 @@ public static partial class HumanMeshBuilder
         ThighTop: f.LimbRadius(false, 0f), ThighMid: f.LimbRadius(false, 0.4f), Knee: f.LimbRadius(false, 1f), Calf: f.LimbRadius(false, 1.3f), Ankle: f.LimbRadius(false, 1.9f),
         Deltoid: f.LimbRadius(true, 0.1f), UpperArm: f.LimbRadius(true, 0.3f), Elbow: f.LimbRadius(true, 1f), Forearm: f.LimbRadius(true, 1.3f), Wrist: f.LimbRadius(true, 1.95f),
         Hand: 1f, Head: 1f) { Form = f };
+
+    /// <summary>How far out of the leg's axis a skirt hangs over it: a real leg is not round, so its widest there.</summary>
+    private static float LegClear(Physique shape, float t)
+    {
+        if (shape.Form is not { } form) return LegRadius(shape, t) + 0.014f;
+        float most = 0f;
+        for (int k = 0; k < 8; k++) most = Mathf.Max(most, form.LimbAt(false, t, Mathf.Tau * k / 8f));
+        return most + 0.020f;
+    }
+
+    /// <summary>
+    /// How much a point of radius <paramref name="w"/> asks of a skirt's ring it lies <paramref name="past"/> beyond the reach of (negative: within);
+    /// below 0 nothing. A real knee is round over the rings above and under it too, or it comes through between them.
+    /// </summary>
+    private static float Clearance(Physique shape, float w, float past) =>
+        past <= 0f ? w : shape.Form == null || past >= w ? -1f : Mathf.Sqrt(w * w - past * past);
 
     /// <summary>The realistic figure in place of <see cref="AppendBody"/>'s tubes, and what of the look is still drawn over it.</summary>
     private static Fit AppendReal(MeshScratch s, BodyLook look, Rig r, RealMesh real, bool body, bool head, HairCover cover)

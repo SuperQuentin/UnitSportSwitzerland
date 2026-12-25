@@ -248,6 +248,9 @@ public sealed partial class RealBody
             float loose = Mathf.Max(s.BottomLoose, 0.05f);
             Drape(k.Trunk, 0.004f + 0.004f * loose, 0.30f, band, 0.7f);
             Drape(k.Leg, 0.003f + 0.006f * loose, 0.095f / Mathf.Max(loose, 0.3f), 0.05f, 0.8f, s.Legs && !tall ? shoe.Round : null);
+            if (trousers && !tall)
+                for (int r = 0; r < k.Leg.Rows; r++)
+                    for (int a = 0; a < Grid.Round; a++) k.Leg.D[r, a] += 0.009f * Mathf.SmoothStep(1.70f, 1.90f, k.Leg.From + k.Leg.Step * r);
             for (int i = 0; i < n; i++)
             {
                 float leg = _w[i * 7 + WLeg] + _w[i * 7 + WFoot], arm = _w[i * 7 + WArm] + _w[i * 7 + WHand];
@@ -314,13 +317,15 @@ public sealed partial class RealBody
     {
         var p = k.P[i] + k.N[i] * off;
         float arm = Mathf.Clamp(_w[i * 7 + WArm] + _w[i * 7 + WHand], 0f, 1f), leg = Mathf.Clamp(_w[i * 7 + WLeg] + _w[i * 7 + WFoot], 0f, 1f);
-        float side = p.X < 0f ? -1f : 1f;
+        float side = _side[i];
         var o = p;
         float under = inside > 0.045f ? off + 0.006f : off * 0.6f;
         float trunk = (1f - arm) * (1f - Mathf.SmoothStep(0.3f, 0.8f, leg) * Mathf.SmoothStep(0.93f, 0.88f, p.Y)) * Mathf.SmoothStep(1.43f, 1.37f, p.Y);
         if (trunk > 0f) o += (Out(k.Trunk, p, p.Y, 1f, under) - p) * trunk;
         if (arm > 0.05f) o += (Out(k.Arm, p, k.ArmT[i], side, under) - p) * arm * Mathf.SmoothStep(0.05f, 0.25f, k.ArmT[i]);
         if (leg > 0.05f) o += (Out(k.Leg, p, k.LegT[i], side, under) - p) * leg * Mathf.SmoothStep(0.93f, 0.86f, p.Y);
+        // one trouser leg never reaches into the other
+        if (leg > 0.5f && p.Y < 0.86f) o.X = side * Mathf.Max(side * o.X, 0.002f);
         return o;
     }
 
@@ -478,7 +483,8 @@ public sealed partial class RealBody
             var tri = shoe.Tri[lod];
             for (int i = 0; i < tri.Length; i += 3)
             {
-                if (!socks && shoe.Sock[tri[i]]) continue;
+                // under trousers a coarse level's sock would only come through them
+                if (shoe.Sock[tri[i]] && (!socks || lod > 0 && s.LegTo > 1.7f && s.BootFrom >= 1.85f)) continue;
                 for (int e = 0; e < 3; e++)
                 {
                     int v = tri[i + e];
