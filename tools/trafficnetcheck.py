@@ -44,6 +44,19 @@ def read(path):
     return rows
 
 
+STALL = re.compile(r"\[stall\] the main thread stood (\d+) ms.*?on the CPU (\d+) ms of it; the process (\d+) ms of CPU; the machine (\d+) % busy")
+
+
+def starved(name, path):
+    """How long a client's main thread stood, and how much processor it got meanwhile: little of it is a starved PC, not slow code."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        rows = [tuple(map(int, m.groups())) for m in map(STALL.search, f) if m]
+    if rows:
+        wall, cpu, process, busy = (sum(c) for c in zip(*rows))
+        print(f"[trafficnetcheck] {name}: {len(rows)} stalls, {wall / 1000:.1f} s in all; its main thread had {cpu / 1000:.1f} s of processor "
+              f"meanwhile ({100 * cpu / max(1, wall):.0f} %), the process {process / 1000:.1f} s, the PC {busy / len(rows):.0f} % busy")
+
+
 def pct(xs, p):
     xs = sorted(xs)
     return xs[min(len(xs) - 1, int(p * len(xs)))] if xs else float("nan")
@@ -51,6 +64,8 @@ def pct(xs, p):
 
 def main(server, a, b, real=False):
     p95, worst = (REAL_P95, REAL_WORST) if real else (P95, WORST)
+    starved("A", a)
+    starved("B", b)
     if real:
         print(f"[trafficnetcheck] a real region: drawn within {p95} m of the truth (95%), worst {worst} m")
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
