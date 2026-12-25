@@ -154,6 +154,12 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
   glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
   building with a front and says what is behind each (slow: one tile at a time). `--cost`: only the doors' and the building
   stage's processor time by rule set, before #2715 and after.
+- Measured Dec 25 2026 on the six Geneva tiles (2499_1115, 2499_1118, 2500_1117, 2500_1118, 2501_1117, 2498_1118), before -> after:
+  unit fronts 2,187 -> 3,283 (main streets 1,189 -> 2,043, side streets 843 -> 1,028, of them residential 120 -> 61);
+  mapped shops shown 681 -> 835 of 1,217; shops the map does not name 1,453 -> 1,549, and 556 offices, 299 second windows;
+  glass 12,221 -> 19,933 m. 88 of the 3,283 have no shop behind them, and the door warden takes their glass off.
+  Same trade and same word within 60 m: 13 -> 8 fronts. Servette (2499_1118), least of six: doors 1,953 -> 1,828 ms,
+  building stage 3,000 -> 3,219 ms (+7 %; an earlier run +5 %): the glass of half as many fronts again.
 - `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
   use it on one side of a connection.
 - Plan version 47.
