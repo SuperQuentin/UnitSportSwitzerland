@@ -100,8 +100,8 @@ void fragment() {
         if (IN_SHADOW_PASS ? pic.a < 0.4 : pic.a < cut) {
             discard;
         }
-        // a card seen along its edge is a smear of leaves: it gives way to the others
-        if (!IN_SHADOW_PASS && abs(dot(facing, VIEW)) < 0.10 + 0.22 * threshold && row_apart > 0.0 && lod_in.x < 0.0) {
+        // a card seen along its edge is a smear of leaves: it gives way to the others, a leaf's size at a time
+        if (!IN_SHADOW_PASS && abs(dot(facing, VIEW)) < 0.10 + 0.22 * hash3(floor(spot * 16.0)) && row_apart > 0.0 && lod_in.x < 0.0) {
             discard;
         }
         // a card in the lens is cut away whole, each at a distance of its own

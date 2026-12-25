@@ -83,8 +83,8 @@ void fragment() {
     float rough = clamp(nr.z + 0.12, 0.6, 1.0);
     if (earth) {
         // weeds and grass, the soil between them: the ground's own vineyard colour from afar
-        float grown = smoothstep(0.25, 0.65, n2 * 0.6 + n3 * 0.25 + n1 * 0.3);
-        col = mix(vec3(0.105, 0.070, 0.040) * g, vec3(0.075, 0.115, 0.026) * mix(0.7, 1.35, n3) * mix(vec3(1.0), g, 0.4), grown);
+        float grown = smoothstep(0.12, 0.62, n2 * 0.45 + n3 * 0.4 + n1 * 0.3);
+        col = mix(vec3(0.088, 0.070, 0.043) * mix(vec3(lum(g)), g, 0.4), vec3(0.075, 0.115, 0.026) * mix(0.7, 1.35, n3) * mix(vec3(1.0), g, 0.4), grown);
         rough = 0.95;
     } else {
         // weather: broad stains, dark runs down the face, and moss where it stays damp: the foot, the joints and the north side

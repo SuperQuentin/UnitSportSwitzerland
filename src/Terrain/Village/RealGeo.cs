@@ -22,7 +22,7 @@ public sealed partial class RealGeo
     public enum Kind { Laid, Slab, Earth }
 
     // linear, as the vertices take them: old mortared limestone, its coping, cast concrete; the Valais' schist; the Jura's pale stone
-    public static readonly Color Lavaux = new(0.285f, 0.238f, 0.175f), Schist = new(0.205f, 0.190f, 0.165f), Jura = new(0.330f, 0.295f, 0.230f);
+    public static readonly Color Lavaux = new(0.285f, 0.238f, 0.175f), Schist = new(0.235f, 0.208f, 0.163f), Jura = new(0.330f, 0.295f, 0.230f);
     public static readonly Color Coping = new(0.205f, 0.185f, 0.150f), Cement = new(0.225f, 0.207f, 0.172f);
 
     private sealed class Surface
