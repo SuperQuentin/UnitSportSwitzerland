@@ -86,6 +86,15 @@ public partial class ConcertCameras
         }
     }
 
+    /// <summary>A dolly with no cut waits at its track's end away from the two: its rider rode across the two-shot's line.</summary>
+    private void Park(CameraRig r)
+    {
+        if (!PairNow(out var lead, out var other)) return;
+        var mid = (lead + other) * 0.5f;
+        r.ShotS = Flat(r.A, mid) > Flat(r.B, mid) ? 0f : 1f;
+        (r.ShotBlend, r.ShotView, r.ShotMove) = (1f, 0f, true);
+    }
+
     private Vector3 MoverDir(CameraRig r) => _pairFront.Rotated(Vector3.Up, r.Kind == RigKind.Wire ? -Aside : Aside);
     private static readonly int[] PairFallbacks = { 7, 8, 9 };
 

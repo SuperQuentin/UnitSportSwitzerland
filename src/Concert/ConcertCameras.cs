@@ -917,7 +917,11 @@ public partial class ConcertCameras : Node3D
             if (i == OnAir) Frame(r, now, how, progress, 0f, dt, snap);
             else if (i == next.Cam) Frame(r, next, howNext, 0f, (1f - progress) * _cutSeconds, dt, snap);
             else if (i == after.Cam) Frame(r, after, howAfter, 0f, (2f - progress) * _cutSeconds, dt, snap);
-            else Frame(r, none, Technique.LockedOn, 0f, 0f, dt, snap);
+            else
+            {
+                Frame(r, none, Technique.LockedOn, 0f, 0f, dt, snap);
+                if (_pairing != null && r.Kind == RigKind.Rail) Park(r);
+            }
         }
     }
 
