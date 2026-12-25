@@ -46,14 +46,14 @@ public partial class IkeaPylon : Node
     /// <summary>Height of the mast, and the slab's size: it has to read from the motorway.</summary>
     private const float MastHeight = 14f, SlabWidth = 4.4f, SlabHeight = 3.0f;
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private StandardMaterial3D _blue = null!;
     private StandardMaterial3D _grey = null!;
 
-    public IkeaPylon(ChunkManager chunks)
+    public IkeaPylon(IWorldGround ground)
     {
         Name = NodeName;
-        _chunks = chunks;
+        _ground = ground;
     }
 
     public IkeaPylon() : this(null!) { }
@@ -66,16 +66,16 @@ public partial class IkeaPylon : Node
             AlbedoColor = BuildingMeshBuilder.IkeaBlue,
         };
         _grey = Styles.StyleKit.Figure(new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.56f, 0.58f) });
-        if (_chunks == null) return;
-        _chunks.Ground.TileFurnished += OnFurnished;
-        _chunks.Ground.TileUnfurnished += OnUnfurnished;
+        if (_ground == null) return;
+        _ground.TileFurnished += OnFurnished;
+        _ground.TileUnfurnished += OnUnfurnished;
     }
 
     public override void _ExitTree()
     {
-        if (_chunks == null) return;
-        _chunks.Ground.TileFurnished -= OnFurnished;
-        _chunks.Ground.TileUnfurnished -= OnUnfurnished;
+        if (_ground == null) return;
+        _ground.TileFurnished -= OnFurnished;
+        _ground.TileUnfurnished -= OnUnfurnished;
     }
 
     /// <summary>The tile shed its buildings (#553): the pylon stands with its store.</summary>
@@ -100,7 +100,7 @@ public partial class IkeaPylon : Node
             var along = new Vector3(outward.Z, 0, -outward.X);
             var at = d.Position + outward * StandOff + along * AlongFacade;
             var world = node.ToGlobal(at);
-            if (!_chunks.Ground.TryGetHeight(world, out float ground)) continue;
+            if (!_ground.TryGetHeight(world, out float ground)) continue;
             at = node.ToLocal(world with { Y = ground });
 
             // the slab's faces look back along the door's outward, so it is readable from the road

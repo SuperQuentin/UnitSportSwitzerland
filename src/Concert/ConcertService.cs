@@ -594,7 +594,7 @@ public partial class ConcertService : Node
             "patch" => svc.ExportPatch(),
             "desk" => ConcertDeskUi.Instance?.OpenAnywhere() ?? "The light desk is not here.",
             "volume" => ConcertSound.SetVolume(string.Join(' ', parts.Skip(2))),
-            "view" or "ndi" or "snap" or "camera" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray()) ?? "The broadcast is not running here.",
+            "view" or "ndi" or "snap" or "camera" or "record" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray(), say) ?? "The broadcast is not running here.",
             "imag" => ConcertCameras.ImagCommand(parts.Skip(2).ToArray()),
             "debug" => ConcertBeatDebug.Instance?.Command(parts.Skip(1).ToArray()) ?? "The beat debug window is not here.",
             "export" => ConcertMvrTool.Export(),

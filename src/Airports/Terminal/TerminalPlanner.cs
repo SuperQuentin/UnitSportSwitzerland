@@ -24,6 +24,10 @@ public static partial class TerminalPlanner
         return why.Length == 0 ? w.Finish() : null;
     }
 
+    /// <summary>Whether a building this high has the floor for a storey at this height, and headroom over it.</summary>
+    public static bool Stacks(TerminalInput input, float height, float storey) =>
+        input.Role == TerminalRole.Main && height >= storey + 4.2f && new Work(input).Wide();
+
     internal static bool Meet(Turn fa, Rect a, Turn fb, Rect b) => Work.Meets(fa, a, fb, b);
 
     /// <summary>A part of the outline beyond the processor.</summary>
@@ -91,6 +95,10 @@ public static partial class TerminalPlanner
             Fittings();
             return null;
         }
+
+        public bool Wide() => _in.Outline.Count >= 3 && FrameUp() == null && FindCore() == null && _core.W >= MinStackW && _core.D >= MinStackD;
+
+        private const float MinStackW = 50, MinStackD = 36;
 
         // ---- frame ----------------------------------------------------------------------------------------------------
 
@@ -396,12 +404,14 @@ public static partial class TerminalPlanner
         {
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY), w = _core.W, d = _core.D;
             int levels = _in.Levels is { } given ? Math.Clamp(given, 1, 2) : height >= 9.5f && _outline.Area >= 12000 && w >= 60 && d >= 45 ? 2 : 1;
-            if (levels == 2 && (height < 8.6f || w < 50 || d < 36)) { levels = 1; _notes.Add("two levels mapped, but the building is too low or too narrow for them"); }
+            bool sloped = _in.Uphill != UphillSide.None && w >= MinStackW && d >= MinStackD;
+            if (sloped) levels = 2;
+            else if (levels == 2 && (height < 8.6f || w < MinStackW || d < MinStackD)) { levels = 1; _notes.Add("two levels mapped, but the building is too low or too narrow for them"); }
             _top = levels - 1;
             if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Math.Min(12, height - N.Slab)));
             else
             {
-                float y1 = Math.Clamp(height * 0.42f, 4.4f, 6.5f);
+                float y1 = sloped ? _in.Storey : Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);
                 _levels.Add(new TerminalLevel(0, 0, y1 - N.Slab));
                 _levels.Add(new TerminalLevel(1, y1, Math.Min(14, height - y1 - N.Slab)));
             }

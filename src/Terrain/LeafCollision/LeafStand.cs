@@ -49,6 +49,12 @@ public sealed class LeafStand
     /// <summary>The doors of the buildings (in the tile's frame), as <c>BuildingFootprint.ComputeDoors</c> gives a tile's; null without buildings.</summary>
     public DoorSpot[]? Doors { get; init; }
 
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRows"/>), from the leaf's own address section
+    /// (#2708) in the tile's frame; null without one, so a leaf built before that section draws its solids whole.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Rows { get; init; }
+
     /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
     public List<StreetLight>? StreetLights { get; init; }
 
@@ -159,7 +165,9 @@ public sealed class LeafStand
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Sites = sites, Pits = pits, Doors = doors,
+            Rows = buildings != null && leaf.Addresses is { } addresses ? HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses)) : null,
+            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 
