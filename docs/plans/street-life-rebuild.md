@@ -22,6 +22,31 @@ it once every piece is merged. It is written from the last rebuild (#2374, `D:/U
 
 Before the run, both open PRs must be merged: #2785 (with the years step below) and #2776.
 
+## The scripts
+
+`run.sh`, `check-release.sh` and `swap.sh` are in `docs/plans/street-life-rebuild/`. Copy them to
+`E:/UnitSportSwitzerland/rebuild-street/` and run them from there with `W=<the worktree of main>`.
+
+**`run.sh` restarts where it stopped.**
+- A step that ends with exit 0 leaves `logs/<step>.done` and is skipped next time. `FROM=<step>` redoes that step and every
+  later one.
+- A step that was stopped (a restart of the PC, a kill, a game) starts over. Every step starts from its own inputs: the
+  copies from an emptied target, the rewrite from `roads_raw`, and the address, years, cover and leaf steps rewrite what they
+  own, the years step proven to change nothing on a second run. So a step run twice gives the same files.
+
+**It stops for a video game.**
+- Before each step, and every 10 s during one, it reads the gaming guard's state file (as `tools/gaming-guard/wait.sh` does).
+- When a game runs, it ends the step's process tree by the step's own PID, marks nothing done, and exits 75.
+  `AUTO_RESUME=1` instead waits for the game's end and goes on by itself.
+- **Not verified:** that `taskkill //T` ends the step's tree. In the self-test (a 120 s dummy step, a game written into a
+  scratch state file 15 s in), the run exited 75 with nothing marked done, but only when the step ended by itself.
+  A direct check of the kill was refused in this session. So a step may run to its end before the stop.
+  - The gaming guard (#2611) caps or stops our processes during a game anyway.
+  - A step it stops exits non-zero, is not marked done, and starts over on the next run.
+
+**Peaks.** It waits for the RAM a step needs: 12 GB for the leaf network, 10 GB for the rewrite, 2-6 GB for the rest. It
+logs each step's peak working set in `progress.log`.
+
 ## Where it is built
 
 - **Staging on E:**, under `E:/UnitSportSwitzerland/rebuild-street` (E: had 103 GB free on Dec 25). Today's rebuilds staged
@@ -58,7 +83,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F2 | OSM overlay (v10: zones, speeds, surface) | `TP --out $NEW --temp $NEWT --tlm $GPKG --osm-overlay $PBF` | 3 min | not logged, under 2 GB (`cube-nas-run`: sources 1.8 GB) | yes |
 | F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --osm-pbf $PBF`, then `cp $CNEWT/street_names.tsv $NEWT/` | about 4 min | under 2 GB | yes |
 | F4 | addresses v2 | `TP --addresses --gwr $GWR --out $NEW` | minutes (#2726: 2 s on 5 tiles) | small | yes |
-| F5 | building years | `TP --building-years --gwr $GWR --out $NEW` (new, see below) | minutes | small | yes |
+| F5 | building years | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below) | 18 s (measured) | small | yes |
 | F6 | road rewrite | `RG --rewrite --chunks $NEW --temp $NEWT` (from `roads_raw`, never twice) | 52 min to 2 h 23 | not logged | RAM-heavy: not while gaming |
 | F7 | cover after the roads | `TP --out $NEW --temp $NEWT --tlm $GPKG --cover-only` | 5-18 min | not logged | yes |
 | C2 | leaf buildings, town blocks, classes | `TP --cube-buildings --cube-out $CNEW --buildings-gdb <90 zips> --gwr $GWR --settlement-tiles $NEW --temp E:/…/gdb --cube-box $BOX` | about 10 min (Nov 5: 253 s for 2,547 leaves) | 3.7 GB | yes |
@@ -84,8 +109,11 @@ merges French roads into the road tiles the rewrite writes. So the step re-reads
 - for every `.bldg`, each building with an EGID gets `EntranceYear.LastYear(GBAUJ, GBAUP)` from the GWR;
 - everything else stays byte for byte, French buildings (year marker 1) included.
 
-It is about a hundred lines, and is to be added to #2785 with a test that a tile changes in its years alone. The 626 `.bldg`
-files are 391 MB.
+It is on #2785 (`BuildingYearsStage`, `BuildingYears`; the extractor uses the same `BuildingYears.Stored`), with a test that a
+tile changes in its years alone. Measured on an E: copy of D:'s 626 tiles (391 MB):
+- 25,711 years changed, and Swiss buildings with a year went from 56,458 to 82,169;
+- no EGID was missing from the register;
+- 18 s, and a second run changes nothing.
 
 **#2776 is not merged yet:** confirm on its branch that `street_names.tsv` is written only by `--cube-sources` and read from
 beside the overlay (`RegionData.StreetNames`). If it gets a flat command of its own, F3 uses that.
@@ -117,7 +145,11 @@ All of them run on the staging folders, with this build, at below-normal priorit
    - the four zone entries from #2534;
    - Saillon's bourg for the setts (#2576);
    - the leaf seam at Carouge (#2786: no doubled lamps).
-5. **An older release:**
+5. **An older release** (`check-release.sh`):
+   - `REL=E:/UnitSportSwitzerland/releases/v0.294.0 bash check-release.sh`: one small-window launch per spot and frame, 8 in
+     all (Carouge, Gy, Saillon, Hermance; flat and earth), through the guard.
+   - Each launch takes a picture at the spot and reads the log for load errors. It ends with `[release] RESULT pass`.
+   - The release (280 MB) is downloaded only with the user's OK. The commands are at the head of the script.
    - **v0.294.0** (the latest, Dec 24) has #2726. It must load the new flat tiles and leaves, flat and earth, unchanged
      otherwise: it skips sections 13 and 14 and SNAM.
    - **v0.293.0 and older refuse the v2 `.adr` files** (#2726: "ship together"). That is expected: say so to the user.
@@ -133,7 +165,8 @@ All of them run on the staging folders, with this build, at below-normal priorit
     `terrain_chunks.newSL_temp` (`roads_raw`, `parking_raw`, the OSM and street-name files), and the leaves to
     `test_b3/b4/terrain_chunks_cube.newSL` (+ `_temp`);
   - about 36 min and **about 5.5 GB on D:**, which leaves about 25 GB free.
-- **Then the renames, seconds** (`rebuild2374/swap.sh`, with `SL` for `2374`):
+- **Then the renames, seconds** (`swap.sh swap`, after `swap.sh copy`; built like `rebuild2374/swap.sh`. It refuses while a
+  process names D:'s tiles or leaves on its command line, or while a Godot runs):
   - `terrain_chunks` becomes `terrain_chunks.preSL`, and `.newSL` takes its place;
   - in `terrain_chunks_temp`, `roads_raw` and `parking_raw` and the OSM files become `*.preSL`, and the new ones go in, plus
     `street_names.tsv`;
@@ -141,8 +174,7 @@ All of them run on the staging folders, with this build, at below-normal priorit
     their place.
   - Nothing is deleted.
 - **Kept as `.preSL`:** the flat tiles, the leaves and their temp, and the replaced temp entries. They are the way back.
-- **The way back:** the same renames reversed (`unswap.sh`, written beside `swap.sh`, with the same checks that nothing reads
-  D:), seconds. The `.newSL` folders stay until the user says otherwise.
+- **The way back:** `swap.sh back`, the same renames reversed with the same check that nothing reads D:, seconds. The `.newSL` folders stay until the user says otherwise.
 - **Older copies on D:** `terrain_chunks.pre1874`, `.pre1934`, `.pre2063`, `.pre2163` and `.pre2374` (2.4 GB each), three
   `terrain_chunks.new*_temp` folders, and the leaves' `.pre1874`-`.pre2374` and `.new*_temp`. Deleting them would free about
   20 GB, but only on the user's OK; this rebuild does not need it.
