@@ -19,8 +19,8 @@
   `placedByTool` is derived from that table. Never add to a hand-kept OR list again.
 - A probe that plays the local player (`Requested` or a net check's `Role`) is one line in `Core/Probes/PlayerProbes`,
   in the method of what it needs: the player, the transit services or the items. It gets a scratch inventory by its
-  name in `WantScratchInventory`. The ones of a feature with a service of its own (festivals, farming, adventure)
-  still start beside that service in `ClientWorld`.
+  name in `WantScratchInventory`. The ones of a feature with a service of its own start beside that
+  service, in its area's start file (`area-starts`; farming's still in `ClientWorld`).
 - All of them take what they need from `ProbeContext` (`w`), never from `ClientWorld`'s private fields: a value that is
   made late or replaced is a function there. `ClientWorld` only says when each table runs (#2801, it lost 750 lines).
 
