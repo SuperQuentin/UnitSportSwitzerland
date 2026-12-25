@@ -46,7 +46,7 @@ Banter =
 the pad's Start menu, the VR wrist menu. It waits for a free moment (no talk, cutscene or match), then rings 25 s. Answered, the line is
 spoken without a place. Declined, missed or answered when it cannot be heard (a round began, a friend's talk is on), a toast says so and the **Journal keeps the line** while that next mission waits; nothing
 is stored for it (`StoryChain.Journal` derives it). The card is this client's own: its ids start at 2^30, no server knows it, and it works
-offline, where `ClientWorld.Story` makes the invite service.
+offline, where `StoryClient` makes the invite service.
 
 ## The load and the rope
 

@@ -3,6 +3,7 @@ shader_type sky;
 render_mode use_half_res_pass;
 #define AIR_STEPS 16
 #define CLOUD_STEPS 22
+#define CLOUD_FINE 4
 #define CLOUD_LIGHT_STEPS 4
 #include "res://shaders/real_sky.gdshaderinc"
 

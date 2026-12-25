@@ -20,7 +20,7 @@ Deploying the dedicated Linux server is a separate step: [`docs/notes/general/li
 ## 1. One-time machine setup
 
 1. **Tools**: Git Bash (Windows) or WSL, `gh` logged in (`gh auth login`), the .NET SDK that matches the csproj
-   `TargetFramework`, `curl`, `unzip`, `tar`, `xz`, and `zip` (PowerShell `Compress-Archive` is used when `zip` is missing).
+   `TargetFramework`, `curl`, `unzip` (on Windows its own `tar.exe` stands in when missing), `tar`, `xz`, and `zip` (PowerShell `Compress-Archive` is used when `zip` is missing).
 2. **Godot 4.7.2 mono**, the same version as the csproj's `Godot.NET.Sdk`. The script uses the Chocolatey install path by
    default; override it with `GODOT=/path/to/godot_console.exe` (on WSL: `GODOT=godot`). See
    [`docs/notes/general/godot-exe.md`](docs/notes/general/godot-exe.md).

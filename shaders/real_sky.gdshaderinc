@@ -2,7 +2,7 @@
 // (Rayleigh, haze, ozone) with a cheap term for the light scattered again, from the camera's altitude, so noon's blue, the
 // pale horizon, the red low sun, the Earth's shadow and the blue hour all come out of the sun's height and the haze.
 // Kilometres everywhere. The same sums in C#: Styles/SkyModel (the sun's colour, the ambient, the haze); keep them alike.
-// A wrapper defines AIR_STEPS, CLOUD_STEPS and CLOUD_LIGHT_STEPS, and REAL_SKY_HALF where clouds are drawn at half size.
+// A wrapper defines AIR_STEPS, CLOUD_STEPS and CLOUD_LIGHT_STEPS, and CLOUD_FINE: into how many a step is cut inside a cloud (1: none).
 
 global uniform vec3 world_sky_sun;       // toward the true sun, night too (World/DayNight), every frame
 global uniform float water_time;         // seconds, for the clouds' drift: a material's own uniform would redo the radiance
@@ -17,7 +17,15 @@ uniform float vivid = 1.35;              // the sky as a camera draws it, its bl
 // skies of Cully, London, Nyon, Bettmerhorn and the Aletsch glacier, from the horizon to 40 degrees up
 uniform vec3 deep = vec3(0.53, 1.15, 0.50);
 uniform vec3 deep_tone = vec3(1.0, 1.14, 1.62);
-uniform float deep_high = 0.35;          // darker still by this share at 3 km and up
+// over the valleys' air, from 1 to 2 km up: darker by this share, and by this much steeper from the horizon to the zenith
+// (Bettmerhorn, Aletsch glacier)
+uniform vec2 deep_high = vec2(0.52, 0.25);
+// the last degrees over the horizon, where so much air is in the way that no blue of its own is left: a soft pale blue
+uniform vec3 deep_low = vec3(0.78, 1.03, 1.20);
+// a thin pale veil over all the sky: the valleys' summer haze (x, a quarter of it from 2 km up, or the zenith there loses all its red)
+// and the moist air of a day with clouds (y)
+uniform vec2 milk = vec2(0.06, 0.2);
+uniform vec3 milk_light = vec3(0.62, 0.76, 0.95);
 // what lights the scene: its share of the sky's colour, its strength. Under a clear sky the sunlit ground, walls and leaves throw
 // much of it back, near white: shaded asphalt is a dull grey 1.5 to 2 stops under the sunlit, not blue. A deck lights evenly
 uniform vec2 lights = vec2(0.25, 1.85);
@@ -154,13 +162,26 @@ vec4 clouds(vec3 dir, vec3 sun, float dither) {
 	float phase = mix(hg(c, 0.75), hg(c, -0.15), 0.6) * 12.566371;
 	float left = 1.0;
 	vec3 sum = vec3(0.0);
-	for (int i = 0; i < CLOUD_STEPS; i++) {
-		float t = t0 + (float(i) + dither) * dt;
+	// long steps to find a cloud, short ones inside: a long one there is all but opaque, and its dither showed as grain
+	float t = t0 + dither * dt, part = dt / float(CLOUD_FINE);
+	int clear = CLOUD_FINE;   // short steps since the last cloud; at CLOUD_FINE long ones again
+	for (int i = 0; i < CLOUD_STEPS + (CLOUD_FINE - 1) * 12 && t < t1; i++) {
 		vec3 p = dir * t;
 		float h = sqrt(r0 * r0 + 2.0 * r0 * dir.y * t + t * t) - RG;
 		float f = (h - base) / thick;
 		float d = cloud_density(vec3(p.x, h, p.z), f, lod);
-		if (d <= 0.0) continue;
+		if (d <= 0.0) {
+			if (clear < CLOUD_FINE) { clear++; t += part; }
+			else t += dt;
+			continue;
+		}
+		if (clear >= CLOUD_FINE && CLOUD_FINE > 1) {
+			// its edge lies somewhere in the long step just made: back to its start
+			clear = 0;
+			t = max(t - dt + part, t0);
+			continue;
+		}
+		clear = CLOUD_FINE > 1 ? 0 : clear;
 		float shade = 0.0;
 		float ls = 0.10;
 		vec3 q = vec3(p.x, h, p.z);
@@ -173,7 +194,8 @@ vec4 clouds(vec3 dir, vec3 sun, float dither) {
 		// the straight light, and the light that found its way round (two softer octaves)
 		float direct = exp(-tau) * phase * 0.42 + exp(-tau * 0.25) * 0.22 + exp(-tau * 0.06) * 0.10;
 		vec3 s = light * direct + cloud_ambient * (0.45 + 0.55 * f);
-		float a = 1.0 - exp(-d * dt * 26.0);
+		float a = 1.0 - exp(-d * part * 26.0);
+		t += part;
 		sum += left * a * s;
 		left *= 1.0 - a;
 		if (left < 0.02) break;
@@ -216,10 +238,15 @@ vec3 deepen(vec3 c, float sun_up) {
 	float by = smoothstep(0.08, 0.45, sun_up) * (1.0 - smoothstep(0.55, 0.95, cover)) * smoothstep(20.0, 8.0, altitude);
 	vec3 plain = vivify(c);
 	float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
-	// less where the air has no blue of its own: the tone turned the last degree over the horizon mauve, a clear day has a pale band there
-	by *= mix(0.45, 1.0, smoothstep(0.9, 2.2, c.b / max(c.r, 1e-5)));
-	float much = deep.x * (1.0 - deep_high * smoothstep(0.5, 3.0, altitude)) * pow(l * exposure / 0.4, deep.z) * 0.4 / max(exposure, 1e-3);
-	return mix(plain, much * deep_tone * pow(max(c, vec3(0.0)) / l, vec3(deep.y)), by);
+	// the tone turned a colourless horizon mauve, and leaving it out left a hard white band there (#2731)
+	float blue = smoothstep(0.9, 2.6, c.b / max(c.r, 1e-5));
+	vec3 hue = mix(deep_low, max(c, vec3(0.0)) / l, blue);
+	float up = smoothstep(1.0, 2.0, altitude);
+	float much = deep.x * (1.0 - deep_high.x * blue * up) * pow(l * exposure / 0.4, deep.z + deep_high.y * blue * up) * 0.4 / max(exposure, 1e-3);
+	float veil = milk.x * (1.0 - 0.75 * up) + milk.y * smoothstep(0.05, 0.5, cover);
+	// light added more than blue taken away: mixed in, a day with some cloud was a dull grey-blue
+	vec3 clear_air = much * deep_tone * pow(hue, vec3(deep.y));
+	return mix(plain, clear_air * (1.0 - 0.3 * veil) + milk_light * veil / max(exposure, 1e-3), by);
 }
 
 vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-test of the small-job slot (GUARD_SMALL=1 in guard.sh; no Godot, a private lock, ~1 min): who may use it, its
 # number, its order, both limits, RAM, a game, the off switch, builds, and a waiter on guard.sh from before it.
-# Usage: bash tools/lib/guard_small_test.sh [part...]   (who second mem two time ram order build old)   -> prints RESULT: ok / RESULT: FAILED
+# Usage: bash tools/lib/guard_small_test.sh [part...]   (who second mem two time ram order short build old)   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 wanted=" $* "; want() { [ "$wanted" = "  " ] || [[ $wanted == *" $1 "* ]]; }
@@ -78,6 +78,25 @@ want order && ( part order; : > "$T/seq"; big
   for i in 1 2; do ( GUARD_SMALL=1; guard_lock 60 300 && echo "s$i" >> "$T/seq"; sleep 1; guard_unlock ) 2>/dev/null & until [ "$(ls "$GUARD_QUEUE_DIR" | wc -l)" -ge $(( i + 1 )) ]; do sleep 0.2; done; done
   for _ in $(seq 40); do [ "$(wc -l < "$T/seq" 2>/dev/null || echo 0)" -ge 2 ] && break; sleep 1; done
   got=$(tr '\n' ' ' < "$T/seq"); report "small jobs in their order, past a long one waiting ($got)" '[ "$got" = "s1 s2 " ]'
+  end ) &
+want short && ( part short; : > "$T/short"; big
+  # behind a small job that runs: a long one, then a bench; the bench goes first
+  ( GUARD_SMALL=1; guard_lock 30 300; sleep 8; guard_unlock ) 2>/dev/null & until [ -s "$T/short.lock.small/info" ]; do sleep 0.2; done
+  n=0; for w in "checks (~6-10 min)" "bench (~40 s)"; do n=$(( n + 1 ))
+    ( GUARD_SMALL=1 GUARD_WHAT=$w; guard_lock 60 300 && echo "${w%% *}" >> "$T/short"; sleep 1; guard_unlock ) 2>/dev/null & until [ "$(ls "$GUARD_QUEUE_DIR" | wc -l)" -ge $n ]; do sleep 0.2; done; done
+  for _ in $(seq 40); do [ "$(wc -l < "$T/short")" -ge 2 ] && break; sleep 1; done
+  got=$(tr '\n' ' ' < "$T/short"); report "a bench passes the long one before it ($got)" '[ "$got" = "bench checks " ]'
+  got=$(for w in "x (~40 s)" "x (~3 min)" "x (~6-12 min)" "~1 min" "x"; do _guard_small_says_into "$w"; printf '%s ' "$_guard_says"; done; GUARD_SMALL_S=90; _guard_small_says_into "x (~3 min)"; echo "$_guard_says")
+  report "what a job says it takes ($got)" '[ "$got" = "40 180 600 60 300 90" ]'
+  # turns told from tickets alone; every PID is this live shell's
+  Q=$T/turns; mkdir -p "$Q"; me=$BASHPID; now=$(date +%s)
+  ticket() { printf 'pid=%s\nwhat=x\nsmall=1\n%s' "$me" "${2:+due=$2
+}" > "$Q/$(printf '%020d' "$1")-$me"; }
+  turn() { ( GUARD_QUEUE_DIR=$Q; _guard_ticket=$Q/$(printf '%020d' "$1")-$me; _guard_small_turn && echo yes || echo no ); }
+  ticket 1 $(( now + 3600 )); ticket 2 $(( now + 900 )); ticket 3 $(( now + 4000 ))
+  got="$(turn 1) $(turn 2) $(turn 3)"; report "the lowest due has the turn, alone ($got)" '[ "$got" = "no yes no" ]'
+  ticket 4; got="$(turn 1) $(turn 2) $(turn 3) $(turn 4)"; report "a waiter from before, younger than others: passed ($got)" '[ "$got" = "no yes no no" ]'
+  ticket 0; got="$(turn 0) $(turn 1) $(turn 2) $(turn 3) $(turn 4)"; report "the oldest of all: its turn, alone ($got)" '[ "$got" = "yes no no no no" ]'
   end ) &
 want build && ( part build
   ( export GUARD_SMALL=1 BUILD_LOCK_DIR=$T/b.lock BUILD_NEED_MB=1

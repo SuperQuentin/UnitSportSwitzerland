@@ -22,13 +22,9 @@ public static class PhoneWallpaper
 
     public static Choice Load()
     {
-        try
-        {
-            if (File.Exists(FilePath) && JsonSerializer.Deserialize<Choice>(File.ReadAllText(FilePath)) is { } c)
-                return c with { Lock = Valid(c.Lock), Home = Valid(c.Home) };
-        }
-        catch (Exception e) { GD.PushWarning($"[phone] cannot read {FilePath}: {e.Message}"); }
-        return new Choice();
+        var choice = new Choice();
+        Core.JsonStore.Read(FilePath, json => choice = JsonSerializer.Deserialize<Choice>(json) ?? throw new JsonException("the file says null"));
+        return choice with { Lock = Valid(choice.Lock), Home = Valid(choice.Home) };
 
         static string? Valid(string? id) => id != null && PhotoStore.Has(id) ? id : null;
     }

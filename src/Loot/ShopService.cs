@@ -471,7 +471,8 @@ public partial class ShopService : Node
     {
         var def = ItemDefs.Get((ItemId)id);
         Vector3? where = at;
-        if (Online) where = GetParent()?.GetNodeOrNull<Node3D>($"Players/{peer}")?.GlobalPosition;
+        // in the doors' frame: on the server the peer's body may be in another region's (#1456)
+        if (Online) where = GetParent()?.GetNodeOrNull<FootPlayer>($"Players/{peer}") is { } body ? InteriorManager.Instance?.WorldOf(body) ?? body.GlobalPosition : null;
         long total = def == null || !Farming.FarmTables.IsHarvest((ItemId)id) || count is <= 0 or > Farming.FarmMarket.MaxLoad ? 0 : ShopTables.DeliveryPrice(def.Category, def.Value, count);
         float reach = Farming.FarmMarket.DeliverReach + (Online ? Farming.FarmMarket.ServerSlack : 0f);
         string? coop = null;
@@ -626,16 +627,9 @@ public partial class ShopService : Node
 
     private ShopLedger.TileState? LoadTile(string tile)
     {
-        try
-        {
-            string path = PathFor(tile);
-            return File.Exists(path) ? JsonSerializer.Deserialize<ShopLedger.TileState>(File.ReadAllText(path)) : null;
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[shop] {tile}: {e.Message}");
-            return null;
-        }
+        ShopLedger.TileState? state = null;
+        JsonStore.Read(PathFor(tile), json => state = JsonSerializer.Deserialize<ShopLedger.TileState>(json) ?? throw new JsonException("the file says null"));
+        return state;
     }
 
     private void SaveTile(string tile, ShopLedger.TileState state)

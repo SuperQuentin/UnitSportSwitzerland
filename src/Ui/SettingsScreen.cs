@@ -733,8 +733,6 @@ public partial class SettingsScreen : Screen
                 "How far, how fine and how soft the sun's shadows are"),
             UiKit.OptionRow(into, "Contact shading", levels, (int)s.RealAmbient, i => GameSettings.Current.RealAmbient = (EffectLevel)i,
                 "Shade in corners and under things; High also bounces light between near surfaces"),
-            UiKit.OptionRow(into, "Bounced light", levels, (int)s.RealBounce, i => GameSettings.Current.RealBounce = (EffectLevel)i,
-                "Sunlight thrown back by walls and ground through the whole street; the most costly effect"),
             UiKit.OptionRow(into, "Clouds", levels, (int)s.RealClouds, i => GameSettings.Current.RealClouds = (EffectLevel)i,
                 "Low draws them in fewer steps"),
             UiKit.ToggleRow(into, "Reflections", s.RealReflections, on => GameSettings.Current.RealReflections = on,

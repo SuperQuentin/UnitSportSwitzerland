@@ -124,12 +124,12 @@ public static partial class StyleKit
         env.VolumetricFogLength = 200f;
         env.VolumetricFogSkyAffect = 0f;   // the sky has its own air: the moon in this fog turned a whole clear night lilac
         // a floating-origin shift re-voxelises every cascade in one frame (core/floating-origin)
-        env.SdfgiEnabled = on && (Sdfgi || s.RealBounce != EffectLevel.Off);
-        env.SdfgiReadSkyLight = true;   // off by default: a street in shade lost the sky's light and went black
-        env.SdfgiUseOcclusion = false;  // it only ever darkens, and SSAO has the corners
+        env.SdfgiEnabled = on && Sdfgi;
+        env.SdfgiReadSkyLight = true;
+        env.SdfgiUseOcclusion = false;
         env.SdfgiCascades = 6;
         env.SdfgiMinCellSize = 0.4f;
-        if (on) RenderingServer.GISetUseHalfResolution(s.RealBounce != EffectLevel.High);
+        if (on && Sdfgi) RenderingServer.GISetUseHalfResolution(true);
     }
 
     private static bool _bigAtlas;

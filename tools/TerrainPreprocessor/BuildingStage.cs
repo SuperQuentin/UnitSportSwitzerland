@@ -62,7 +62,7 @@ public static class BuildingStage
                 continue;
             }
             using (var fs = File.Create(path))
-                BuildingCodec.Encode(new BuildingTile { Id = id, Buildings = buildings }, fs);
+                BuildingCodec.Encode(new BuildingTile { Id = id, Buildings = buildings, RegisterYears = extractor.RegisterYears, Periods = extractor.PeriodsOf(buildings) }, fs);
 
             foreach (var b in buildings)
             {
