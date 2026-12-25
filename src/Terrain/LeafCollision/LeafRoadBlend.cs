@@ -106,6 +106,18 @@ public static class LeafRoadBlend
         return ((float)(b.Lo[k] - cl), (float)(b.Hi[k] - cl));
     }
 
+    /// <summary>
+    /// Whether an anchor-frame point lies under a road's level band (its nearest grid cell's band is a single height), as the
+    /// paving grade asks (#2673).
+    /// </summary>
+    public static bool UnderRoad(Bands b, double x, double z)
+    {
+        double gx = x + Offset, gz = z + Offset;
+        if (gx < 0 || gz < 0 || gx > N - 1 || gz > N - 1) return false;
+        int k = (int)Math.Round(gz) * N + (int)Math.Round(gx);
+        return !float.IsNaN(b.Lo[k]) && b.Hi[k] - b.Lo[k] < 1e-3f;
+    }
+
     /// <summary>A copy of a leaf's roads in <paramref name="to"/>'s anchor frame (from <paramref name="from"/>'s; null: the same), shifted onto the grid.</summary>
     private static RoadTile Shifted(RoadTile tile, EnuFrame? from, EnuFrame to)
     {

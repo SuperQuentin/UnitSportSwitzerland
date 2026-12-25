@@ -64,6 +64,8 @@
     <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the town paving graded (#2673): pure, over TerrainFormat -->
+    <Compile Include="..\..\src\Terrain\PavingGrade.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BikeCorrals.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetLife.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\StreetDwellerPlan.cs" Link="Game\%(Filename)%(Extension)" />

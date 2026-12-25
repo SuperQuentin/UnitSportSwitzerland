@@ -65,12 +65,13 @@ public sealed class LeafCollision
     /// neighbours' roads (for the blend at its edges; null: its own only).
     /// </summary>
     public static LeafCollision Prepare(CubeLeafContent leaf, Func<CubeKey, RoadTile?>? neighbourRoads, LeafFrames? frames = null,
-        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true)
+        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true, Func<CubeKey, CubeLeafContent?>? neighbours = null)
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
         int n = (1 << heights.Bits) + 1;
-        var bare = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
+        // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
+        var bare = LeafPaving.Grade(leaf, CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights), n, bands, neighbours);
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
         var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0); }, drawn);
@@ -287,7 +288,7 @@ public sealed class LeafCollisionSource(Func<CubeKey, CubeLeafContent?> leaves, 
         // the unpinned ones past the kept: dropped together (a pinned leaf is held by its own entry)
         if (_prepared.Count - _pinned.Count > KeptLeaves) Trim();
         var lazy = _prepared.GetOrAdd(leaf, k => new Lazy<LeafCollision?>(() =>
-            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn) : null));
+            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn, leaves) : null));
         var value = lazy.Value;
         if (value == null) _prepared.TryRemove(new KeyValuePair<CubeKey, Lazy<LeafCollision?>>(leaf, lazy));
         return value;
