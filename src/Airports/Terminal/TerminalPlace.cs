@@ -35,6 +35,9 @@ public sealed class TerminalPlace
     /// <summary>How its ground meets its walls once it is planned: what <see cref="TerminalGround"/> lays round it.</summary>
     public (TerminalApron Apron, Turn Frame)? Laid { get; set; }
 
+    /// <summary>The ground between its walls and an apron that stops short of them, null where there is none.</summary>
+    public required ApronStrip? Strip { get; init; }
+
     /// <summary>A point of the airport's plan in the terminal's.</summary>
     public Vector2 In(SitePoint p) => In(Frame, Site, p);
 
@@ -99,7 +102,8 @@ public sealed class TerminalPlace
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
-            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = new Region(outline, holes), Radius = outline.Max(p => p.Length()), Floor = geo.H });
+            var region = new Region(outline, holes);
+            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Strip = ApronStrip.Of(site, t, region, P), Radius = outline.Max(p => p.Length()), Floor = geo.H });
         }
         return all;
     }
