@@ -48,6 +48,17 @@ Everything is placed from data, never at random.
 - **Zone signs** need the roads' zones (#2523). Tiles and leaves built before it have none, in either world.
 - Nothing here collides, so the server plans nothing.
 
+## Data: the official street names (#2771)
+
+- **Source:** swissTLM3D's `tlm_strassen_strasse.strassenname`, the national street register's name of each road line. About 9 in
+  10 lines of the 4 to 10 m classes have one, half of the 3 m ones.
+- **Stage:** `--cube-sources` writes `street_names.tsv` (`uuid name`, `StreetNameStage`) into the region's temp, for the classes
+  that carry plates (`RoadFormat.CanCarryName`). `--cube-network` joins it by the line's uuid and writes the names into the road
+  tile (`SNAM`, `road-format-v3`). No file: no names and no flag, the leaf as before.
+- **Older games** skip the section and ignore the flag, and go on guessing. Leaves from before it need no rebuild, but only a
+  rebuilt one has the names.
+- Nothing for bots: they do not read plates.
+
 ## Placement (`src/Terrain/StreetSignPlan.cs`, pure, unit-tested)
 
 - **Numbers:** each entrance goes to the nearest walk-in door of its building, within 9 m, one number per door. The
@@ -55,8 +66,10 @@ Everything is placed from data, never at random.
   right, then left of the door, then higher.
 - **Junctions:** a ground-level junction mesh of the road tile, with the town streets (Major to Lane, Square) whose
   ends lie in it. It must have 3 arms or more, or a one-way arm.
-- **Naming an arm:** an arm is named by the register's street that most entrances along it are on (within 60 m along
-  and 28 m aside, nearer ones counting more). Roads carry no names in Swiss tiles.
+- **Naming an arm (#2771):** by its road piece's own official name (`RoadAttributes.Name`) where the tile has official names
+  (`RoadTileFlags.StreetNames`). A street without one then gets no plate: the guess is never mixed in, and the choice is
+  made by the tile the junction is in. A tile from before #2771 keeps the guess: the register's street that most entrances along
+  the arm are on (within 60 m along and 28 m aside, nearer ones counting more).
 - **Name plates:**
   - One plate per street per junction, and only where two differently named streets meet.
   - It goes on the wall nearest the junction that faces one of that street's arms, 2.75 m over the junction. It sits
@@ -77,6 +90,10 @@ Everything is placed from data, never at random.
   - A second street on the same corner moves off the first, usually under it.
   - Walls come from cutting the building's wall triangles at plate height. Each triangle is oriented once (the TIN's
     winding is not consistent) and the pieces of a plane are merged into runs (`WallCache`).
+- **Two lines (`NameLines`, #2771):** a street with two official names has one under the other. swissTLM3D writes both in one
+  name, German first (`Salzhausstrasse / Rue de la Gabelle`); in the middle of Biel/Bienne 83 % of the named lines are so. The
+  register has two names for a street only there and in Courgevaux, Courtepin and Ederswiler. Fribourg and the Romansh towns have one language per street. A name of more
+  than 24 letters breaks at the space or hyphen that leaves the shorter lines, else its letters would shrink under 10 cm.
 - **Spelling:** a word in capitals of 4 letters or more is set in capital and small letters (the register writes
   "Place De-GRENUS").
 - **One-way signs:**

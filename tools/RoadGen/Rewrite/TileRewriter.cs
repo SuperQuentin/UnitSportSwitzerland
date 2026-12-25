@@ -406,6 +406,8 @@ public static partial class TileRewriter
         public List<MotorwaySite>? MotorwaySites { get; init; }
         /// <summary>The region's street names and mapped furniture on the inputs' plane (#2242); null = none.</summary>
         public StreetData? Streets { get; init; }
+        /// <summary>The official street names by swissTLM3D uuid (#2771); null = never looked up, and the tiles say so.</summary>
+        public Dictionary<string, string>? StreetNames { get; init; }
         /// <summary>The plane the inputs are on and its tiles (#1507); LV95 unless a frame says otherwise.</summary>
         public IUnits Units { get; init; } = Lv95Units.Instance;
     }
@@ -793,6 +795,10 @@ public static partial class TileRewriter
 
                     attributes = attributes with { Flags = attributes.Flags | priority.FlagsOf(linkId) };   // #121
                     attributes = controls.Apply(attributes, linkId, plan);   // #2231
+                    // the official street name (#2771), in the attributes so every cut and copy of the piece keeps it
+                    if (inputs.StreetNames is { } official && source.Key is { } nameKey && RoadFormat.CanCarryName(source.Segment.Class)
+                        && official.TryGetValue(nameKey.Uuid, out var officialName))
+                        attributes = attributes with { Name = officialName };
                     var segment = ToSegment(plan, source, attributes);
                     // kerbside parking (#2258): an urban street with room at its kerbs gets its parking strips as an explicit section,
                     // so its mouths, its TRNS, its paint and its bays come from them (band streets alike, as their own block plans them)
@@ -1276,6 +1282,7 @@ public static partial class TileRewriter
                 if (!loaded.ContainsKey(id) || !wanted.Contains(id)) continue;
                 // a tile read with no roads left in it is still written: the stage's output, empty (as before #1660)
                 if (!finished.TryGetValue(id, out var tile)) tile = new RoadTile { Id = id, Segments = [], Flags = RoadTileFlags.Network | RoadTileFlags.Bikes };
+                if (inputs.StreetNames is not null) tile.Flags |= RoadTileFlags.StreetNames;   // #2771
                 streetStats.Tiles++;
                 built.Add(tile);
             }
