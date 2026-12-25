@@ -23,6 +23,8 @@ uniform float refraction = 0.06;
 // the wind's waves over a calm sea's and a rough one's; the ripples too small to draw, as slope variance
 uniform vec2 wind_slope = vec2(0.055, 0.12);
 uniform float capillary = 0.0012;
+// the crisp small ripples near by on a lake, as a share of the wind's waves; gone by 120 m
+uniform float ripples = 0.5;
 uniform float glitter = 1.0;
 // the lanes of calm and ruffled water on a lake: the wind's share left in a calm one, and in a ruffled one
 uniform vec2 lanes = vec2(0.10, 0.60);
@@ -255,6 +257,12 @@ void fragment() {
         vec4 w = wind * vec4(1.0, 1.0, 0.85 * mix(0.4, 1.0, open), 0.5 * open);
         slope = a.s * w.x + b.s * w.y + c.s * w.z + d.s * w.w;
         var += dot(vec4(a.var, b.var, c.var, d.var), w * w);
+        float near_by = run > 0.05 ? 0.0 : wind * ripples * (1.0 - smoothstep(30.0, 120.0, dist));
+        if (near_by > 0.0) {
+            Slope e = wave_layer(pushed, vec2(14250.0, -6320.0));    // 0.6 m
+            slope += e.s * near_by;
+            var += e.var * near_by * near_by;
+        }
         // the physical waves flattened with distance are still there
         crest = a.h * 0.7 + b.h * 0.7;
         slope = pattern_turn(slope);
@@ -359,7 +367,7 @@ void fragment() {
     if (ssr_steps > 0 && dist < 6000.0) {
         // each patch by the slope it happens to have, so a shore smears down over the water; farther out a pixel holds many patches,
         // and a throw for each would be white specks: the middle slope, and a weaker picture
-        float many = smoothstep(60.0, 300.0, dist);
+        float many = smoothstep(40.0, 180.0, dist);
         float lean = (roll + wd_hash(id.yx + 17.3) - 1.0) * 2.2 * sigma * smoothstep(20.0, 200.0, dist) * (1.0 - many);
         vec3 rs = reflect(eye, normalize(n - vec3(away.x, 0.0, away.y) * lean));
         rs.y = max(abs(rs.y), 0.01);
