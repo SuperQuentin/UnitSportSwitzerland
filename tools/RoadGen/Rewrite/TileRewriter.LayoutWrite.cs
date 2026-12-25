@@ -811,6 +811,17 @@ public static partial class TileRewriter
                         var (pf, pe) = sp.TowardJunction ? (to - e, to - f) : (f - from, e - from);
                         int n = t.Strips.Count;
                         int boundary = (sp.TowardJunction ? l.Boundary : n - l.Boundary) + leftAdded;
+                        if (l.Lift > 0)
+                        {
+                            // a separated path's line (#2850): at the sidewalk's height, as plain vertices (the file rebuilds a
+                            // transition's own lines on the carriageway)
+                            var raised = RoadPaintGeometry.AlongTransition(rt, boundary, RoadPaint.FileOffset(sp.TowardJunction ? l.Offset : -l.Offset), (float)pf, (float)pe);
+                            if (raised.Length < 6) continue;
+                            for (int k = 1; k < raised.Length; k += 3) raised[k] += l.Lift;
+                            into.Add(new RoadPaint { Shape = PaintShape.Polyline, Type = l.Type, Rgba = l.Rgba, Width = l.Width, Dash = l.Dash, Gap = l.Gap, Vertices = raised });
+                            stats.Lines++;
+                            continue;
+                        }
                         if (l.OffsetTo is { } offTo)
                         {
                             // an easing line (#2381, an edge line onto the road's own): free, its points between the line at each end's offset
