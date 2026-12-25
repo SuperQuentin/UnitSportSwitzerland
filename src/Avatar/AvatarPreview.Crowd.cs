@@ -10,7 +10,7 @@ namespace UnitSport.Avatar;
 /// </summary>
 public partial class AvatarPreview
 {
-    private readonly List<(SkinnedFigure Figure, float Phase)> _crowdNear = new();
+    private readonly List<(SkinnedFigure Figure, Bearing Bearing, float Phase)> _crowdNear = new();
     private readonly List<(MeshInstance3D Node, StreetPerson Who, float Phase)> _crowdFar = new();
     private double _crowdSum, _crowdCpu, _crowdGpu;
     private int _crowdFrames;
@@ -47,8 +47,10 @@ public partial class AvatarPreview
                 MaterialOverride = material, Position = new Vector3((col - 4.5f) * 0.82f + (row % 2) * 0.4f, 0f, -row * 7f), Rotation = new Vector3(0f, Mathf.Pi, 0f),
             };
             AddChild(figure);
-            figure.Show(StreetPeople.Skin(StreetPeople.Adult(i % StreetPeople.Adults)));
-            _crowdNear.Add((figure, i * 0.37f % 1f));
+            var who = StreetPeople.Adult(i % StreetPeople.Adults);
+            figure.Scale = Vector3.One * who.Scale;
+            figure.Show(StreetPeople.Skin(who));
+            _crowdNear.Add((figure, who.Bearing, i * 0.37f % 1f));
         }
         for (int i = 0; i < far; i++)
         {
@@ -71,10 +73,10 @@ public partial class AvatarPreview
         if (_crowdNear.Count == 0) return;
         for (int i = 0; i < _crowdNear.Count; i++)
         {
-            var (figure, phase) = _crowdNear[i];
+            var (figure, bearing, phase) = _crowdNear[i];
             phase = HumanMeshBuilder.AdvancePhase(phase, CrowdSpeed, delta);
-            HumanMeshBuilder.PoseStride(figure, CrowdSpeed, phase);
-            _crowdNear[i] = (figure, phase);
+            HumanMeshBuilder.PoseStride(figure, CrowdSpeed, phase, bearing: bearing);
+            _crowdNear[i] = (figure, bearing, phase);
         }
         for (int i = 0; i < _crowdFar.Count; i++)
         {

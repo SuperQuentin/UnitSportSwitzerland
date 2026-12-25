@@ -281,12 +281,12 @@ public static partial class HumanMeshBuilder
     /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger, an instrument's arms.</summary>
     public static void PoseStride(SkinnedFigure f, float speed, float phase, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f,
         DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, InstrumentPlay? instrument = null,
-        StageStep? step = null, float breath = 0f)
+        StageStep? step = null, float breath = 0f, Bearing bearing = default)
     {
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both; an instrument's arms over the item's
-        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr), point, PointReach(f.Skin?.Look.Real ?? RealNone));
+        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(Borne(GaitWithDance(speed, phase, dance, step), bearing), arm, armBlend, breath), hold), instrument), vr), point, PointReach(f.Skin?.Look.Real ?? RealNone));
         if (f.Skin is { } carrier && carrier.Look.Bag.Kind != StreetBag.None) rig = ApplyCarry(rig, carrier.Body);
         PoseRig(f, rig, wind, speed, phase);
     }
@@ -611,7 +611,7 @@ public static partial class HumanMeshBuilder
         for (float sp = 0f; sp < band - 0.05f; sp += 0.25f)
             for (int k = 0; k < 10; k++)
             {
-                var q = torso.Surface(sp, Mathf.Tau * k / 10f, 0.010f);
+                var q = torso.Surface(sp, Mathf.Tau * k / 10f, TrunkClear(shape));
                 points[n++] = new Vector4(q.X, q.Y, q.Z, 0f);
             }
         for (int leg = 0; leg < 2; leg++)

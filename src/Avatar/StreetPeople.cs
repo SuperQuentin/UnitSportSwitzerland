@@ -41,6 +41,9 @@ public readonly record struct StreetPerson(FigureLook Look, float Scale, float P
     /// <summary>The style's figure it was made for (<see cref="HumanMeshBuilder.FigureDetail"/>): another style's needs another look.</summary>
     public int Detail { get; private init; } = HumanMeshBuilder.FigureDetail;
 
+    /// <summary>How it carries itself (realistic styles only, #309; every other style walks as ever).</summary>
+    public Bearing Bearing { get; init; }
+
     /// <summary>The same person as the style in use draws them.</summary>
     public StreetPerson InStyle() => this with { Look = Look.InStyle(), Detail = HumanMeshBuilder.FigureDetail };
 }
@@ -106,6 +109,7 @@ public static class StreetPeople
         // one in five a grey head (the older walkers, slower), the rest their own
         bool older = Next(5) == 0;
         if (older) a = a with { HairColour = Next(2) == 0 ? 7 : 8, Hair = a.Build >= BodyBuild.Broad ? HairStyle.Short : HairStyle.Bob };
+        if (HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone) a = Everyday(a, index, older);
         bool masc = a.Build >= BodyBuild.Broad;
         var items = new List<ItemId>(5);
         // a top: a T-shirt, a polo, a long sleeve, a hoodie or a jacket in the crowd's colours (none: the plain jersey)
@@ -153,9 +157,35 @@ public static class StreetPeople
             < 29 => StreetBag.Messenger, < 36 => StreetBag.ShoulderTote, < 43 => StreetBag.Handbag, < 47 => StreetBag.PaperBag,
             < 51 => StreetBag.ClothBag, < 54 => StreetBag.BeltBag, _ => StreetBag.None,
         };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealLight }.InStyle(), scale, pace, false);
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealLight }.InStyle(), scale, pace, false)
+            { Bearing = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone ? BearingOf(index, older) : default };
         AdultCache[index] = p;
         return p;
+    }
+
+    /// <summary>The same adult with a Swiss street's hair, skin and eyes: natural colours (one head in forty dyed), everyday cuts (#309).</summary>
+    private static Appearance Everyday(in Appearance a, int index, bool older)
+    {
+        uint h = Hash(index, 0x4A1Eu);
+        int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
+        int skin = Next(100) switch { < 20 => 0, < 48 => 1, < 68 => 2, < 80 => 3, < 86 => 4, < 92 => 5, < 97 => 6, _ => 7 };
+        int hair = Next(40) == 0 ? 9 + Next(3) : skin >= 5 ? Next(4) == 0 ? 1 : 0
+            : Next(100) switch { < 14 => 0, < 46 => 1, < 74 => 2, < 80 => 3, < 83 => 5, < 97 => 6, _ => 8 };
+        bool masc = a.Build >= BodyBuild.Broad;
+        ReadOnlySpan<HairStyle> cuts = masc
+            ? [HairStyle.Short, HairStyle.Quiff, HairStyle.Short, HairStyle.Bob, HairStyle.Quiff, HairStyle.None, HairStyle.Short, HairStyle.Shaggy]
+            : [HairStyle.Ponytail, HairStyle.Long, HairStyle.Bob, HairStyle.SideSwept, HairStyle.Bun, HairStyle.Short, HairStyle.Ponytail, HairStyle.BluntBangs];
+        int eyes = skin >= 5 ? 0 : Next(100) switch { < 38 => 0, < 70 => 1, < 82 => 2, < 87 => 5, _ => 6 };
+        return a with { Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cuts[Next(cuts.Length)] };
+    }
+
+    private static Bearing BearingOf(int index, bool older)
+    {
+        uint h = Hash(index, 0xBEA2u);
+        float Next() { h = h * 1103515245u + 12345u; return (h >> 16) % 1000u / 999f; }
+        float stoop = Next() * Next() * 0.16f + (older ? 0.10f : 0f);
+        return new Bearing(Lean: (Next() - 0.4f) * 0.07f, Stoop: stoop, Nod: (Next() - 0.45f) * 0.22f, Swing: older ? 0.55f + 0.4f * Next() : 0.6f + 0.75f * Next(),
+            Splay: Next() * 0.07f, On: true);
     }
 
     /// <summary>Child look <paramref name="index"/> (any int, wrapped to <see cref="Children"/>): bright colours, most with a school bag.</summary>
@@ -223,11 +253,11 @@ public static class StreetPeople
             f.Show(p.Look.Real != HumanMeshBuilder.RealNone ? HumanMeshBuilder.Skin(p.Look with { Real = HumanMeshBuilder.RealFar }) : Skin(p));
             for (int i = 0; i < Frames; i++)
             {
-                HumanMeshBuilder.PoseStride(f, FrameSpeed, (i + 0.5f) / Frames);
+                HumanMeshBuilder.PoseStride(f, FrameSpeed, (i + 0.5f) / Frames, bearing: p.Bearing);
                 frames[i] = f.Baked();
             }
             // the last: standing (a walker waiting at a kerb)
-            HumanMeshBuilder.PoseStride(f, 0f, 0f);
+            HumanMeshBuilder.PoseStride(f, 0f, 0f, bearing: p.Bearing);
             frames[Frames] = f.Baked();
             f.Free();
             FramesKept[p.Look] = frames;

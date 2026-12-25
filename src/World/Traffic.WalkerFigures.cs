@@ -339,7 +339,7 @@ public partial class Traffic
             {
                 if (!p.StoodPosed)
                 {
-                    HumanMeshBuilder.PoseStride(p.Figure, 0f, 0f);
+                    HumanMeshBuilder.PoseStride(p.Figure, 0f, 0f, bearing: look.Bearing);
                     p.StoodPosed = true;
                 }
                 return true;
@@ -348,7 +348,7 @@ public partial class Traffic
             // within SmoothRange every tick; further a few times a second
             if (d > SmoothRange && _now - p.PosedAt < 1.0 / MidPoseHz) return true;
             p.PosedAt = _now;
-            HumanMeshBuilder.PoseStride(p.Figure, legs, p.Phase);
+            HumanMeshBuilder.PoseStride(p.Figure, legs, p.Phase, bearing: look.Bearing);
             return true;
         }
         if (p.Skinned)

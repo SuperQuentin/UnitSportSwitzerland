@@ -827,7 +827,7 @@ public static partial class HumanMeshBuilder
         for (float sp = 0f; sp < band - 0.05f; sp += 0.25f)
             for (int k = 0; k < 10; k++)
             {
-                var q = t.Surface(sp, Mathf.Tau * k / 10f, 0.010f);
+                var q = t.Surface(sp, Mathf.Tau * k / 10f, TrunkClear(fit.Shape));
                 body[n++] = new Vector4(q.X, q.Y, q.Z, 0f);
             }
         for (int leg = 0; leg < 2; leg++)

@@ -84,6 +84,8 @@ public static partial class HumanMeshBuilder
                 GarmentShape.Cargo => 1.6f,
                 _ => 0f,
             },
+            // under a long skirt the thighs are never seen, and in a run they would come through it
+            HideTo = top?.Shape == GarmentShape.Robe ? 0.80f : bottom?.Shape == GarmentShape.LongPleated ? 0.55f : 0f,
             Cuffed = top?.Shape is GarmentShape.Hoodie or GarmentShape.Sweatshirt or GarmentShape.FieldJacket or GarmentShape.SpaceSuit,
             HairName = cover == HairCover.Head ? null : HairOf(b.HairStyle, b.Build), UnderHat = cover == HairCover.Hat, Covered = cover == HairCover.Head,
             Shoe = o[WearSlot.Feet]?.Shape switch
@@ -130,8 +132,11 @@ public static partial class HumanMeshBuilder
         if (shape.Form is not { } form) return LegRadius(shape, t) + 0.014f;
         float most = 0f;
         for (int k = 0; k < 8; k++) most = Mathf.Max(most, form.LimbAt(false, t, Mathf.Tau * k / 8f));
-        return most + 0.020f;
+        return most + 0.030f;
     }
+
+    /// <summary>How far off the trunk a skirt hangs: a real hip swells over the thigh as it comes forward.</summary>
+    private static float TrunkClear(Physique shape) => shape.Form == null ? 0.010f : 0.022f;
 
     /// <summary>
     /// How much a point of radius <paramref name="w"/> asks of a skirt's ring it lies <paramref name="past"/> beyond the reach of (negative: within);

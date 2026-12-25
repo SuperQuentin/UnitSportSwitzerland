@@ -255,7 +255,7 @@ public sealed partial class RealBody
             {
                 float leg = _w[i * 7 + WLeg] + _w[i * 7 + WFoot], arm = _w[i * 7 + WArm] + _w[i * 7 + WHand];
                 float f = arm > 0.4f || _w[i * 7 + WNeck] + _w[i * 7 + WFace] > 0.4f ? -1f : band - k.P[i].Y;
-                float down = (legEnd - k.LegT[i]) * 0.425f;
+                float down = s.HideTo > 0f ? -1f : (legEnd - k.LegT[i]) * 0.425f;
                 // where the leg's own measure begins, a hand under the crotch's sides
                 if (leg > 0.3f) f = Mathf.Min(f, Mathf.Max(down, k.P[i].Y - 0.90f));
                 if (!s.Legs && leg > 0.7f) f = -1f;

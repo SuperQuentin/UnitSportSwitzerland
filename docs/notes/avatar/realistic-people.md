@@ -37,3 +37,7 @@
   `--classicpeople`: `[crowd]` gives the frame, the drawing and the GPU in ms. The flat test regions have no pedestrians, so a street picture there measures nothing.
 - **Checks**: `--gripcheck` finds the classic hand's parts by the order they are drawn in; the realistic hand is one skin, so `RealBody.LabelHands` has it name the part each
   vertex is on (`RealMesh.HandPart`). A run that finds no hand at all fails. `--skincheck` lifts only a skirt's vertices to the floor: a realistic vertex has a mark too.
+- **Street people** (`StreetPeople.Adult`) in the realistic styles only: natural hair, skin and eyes with everyday cuts (one head in forty dyed), and a `Bearing` each (lean, stoop,
+  nod, arm swing), given to `PoseStride` and baked into the far frames. Cartoon and PS1 keep their looks and the plain gait.
+- **Long skirts hide the thighs** (`RealSpec.HideTo`): under a robe the legs are not drawn to just above the knee, so none can come through in a run.
+- **Hair**: the pictures have broad bands of gloss painted in; the shader divides by the blurred picture, or the hair reads as a painted cap.

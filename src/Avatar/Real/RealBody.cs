@@ -29,6 +29,8 @@ public readonly record struct RealSpec
     /// <summary>How loose the top and the bottom hang: 0 on the skin, 1 a T-shirt or jeans, 2 and more a wide sweatshirt.</summary>
     public float TopLoose { get; init; }
     public float BottomLoose { get; init; }
+    /// <summary>How far down the legs a long skirt hides them (the leg's parameter): not drawn to there. 0: nothing hides them.</summary>
+    public float HideTo { get; init; }
     /// <summary>Sleeves gathered at the wrist.</summary>
     public bool Cuffed { get; init; }
     /// <summary>One of the pack's hairs, or none.</summary>
@@ -528,17 +530,17 @@ public sealed partial class RealBody
         float european = Mathf.Max(0f, 1f - african - asian);
         (o[0], o[1], o[2]) = (african, asian, european);
         bool man = s.Build >= 2;
-        o[3] = Next() * 0.7f;                                   // the nose: broad, long, humped
-        o[4] = Next() * 0.7f;
-        o[5] = Next() * 0.6f + (man ? 0.15f : -0.1f);
-        o[6] = Next() * 0.35f + (man ? 0.2f : -0.1f);           // the chin
-        o[7] = Next() * 0.25f;
-        o[8] = Next() * 0.6f;                                   // cheeks
-        o[9] = Next() * 0.35f + (s.Build == 4 ? 0.55f : s.Build == 3 ? -0.25f : 0f);
-        o[10] = Next() * 0.6f;                                  // the mouth
-        o[11] = Next() * 0.5f + dark * 0.2f;
-        o[12] = Next() * 0.7f + (man ? -0.1f : 0.25f);
-        o[13] = Next() * 0.25f;
+        o[3] = Next() * 1.0f;                                   // the nose: broad, long, humped
+        o[4] = Next() * 1.0f;
+        o[5] = Next() * 0.85f + (man ? 0.15f : -0.1f);
+        o[6] = Next() * 0.55f + (man ? 0.2f : -0.1f);           // the chin
+        o[7] = Next() * 0.4f;
+        o[8] = Next() * 0.9f;                                   // cheeks
+        o[9] = Next() * 0.6f + (s.Build == 4 ? 0.55f : s.Build == 3 ? -0.25f : 0f);
+        o[10] = Next() * 0.9f;                                  // the mouth
+        o[11] = Next() * 0.75f + dark * 0.2f;
+        o[12] = Next() * 0.9f + (man ? -0.1f : 0.25f);
+        o[13] = Next() * 0.4f;
         o[14] = Mathf.Max(0f, Next()) * 0.7f;
         return o;
     }
@@ -576,10 +578,13 @@ public sealed partial class RealBody
                 bool onHead = _w[a * 7 + WFace] + _w[b * 7 + WFace] + _w[c * 7 + WFace] > 1.5f;
                 float neck = (_w[a * 7 + WNeck] + _w[b * 7 + WNeck] + _w[c * 7 + WNeck]) / 3f;
                 if (onHead || neck > 0.5f ? !s.Head || onHead && s.Covered : !s.Body) continue;
+                if (s.HideTo > 0f && Veiled(a) && Veiled(b) && Veiled(c)) continue;
                 if (!s.Legs && _w[a * 7 + WLeg] + _w[a * 7 + WFoot] > 0.6f) continue;
                 m.Tri[lod].Add(Corner(a)); m.Tri[lod].Add(Corner(b)); m.Tri[lod].Add(Corner(c));
             }
         }
+
+        bool Veiled(int v) => _w[v * 7 + WLeg] > 0.5f && k.P[v].Y < 0.86f && k.LegT[v] < s.HideTo;
 
         int Corner(int v)
         {
@@ -697,7 +702,7 @@ public sealed partial class RealBody
             {
                 // a hair's breadth off the skin
                 var n = part.Nrm[sex][i].Normalized();
-                return m.Add(p[i] + new Vector3(0f, 0f, 0.0008f), n, colour, RealKind.Brow, MoveMark(part.Col + i, n), head,
+                return m.Add(p[i] + n * 0.0009f + new Vector3(0f, 0f, 0.0011f), n, colour, RealKind.Brow, MoveMark(part.Col + i, n), head,
                     new Vector2(Mathf.Clamp(part.UV[i].X, 0f, 1f) + layer * 2f, part.UV[i].Y), genome);
             });
         }
