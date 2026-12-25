@@ -26,6 +26,7 @@
   a shore or hazy land some 19 km behind (the march reaches 12 times its start, so from 1.6 km on, with a hard edge) and drew a band of white glints
   under the Lavaux horizon. Now: the middle slope, a weaker picture, and a hit fades out 3 to 8 km behind the water. What lies under the lake is no hit.
 - **Small ripples near by** (`ripples`, a 0.6 m tile, lakes only, gone by 120 m): the crisp ones of the diving-board photo. At 0.9 they show their rows and turn Cully green.
+- **Far out the lanes even out** (`lanes_far`, from 1 to 5 km): at full contrast they were white and dark streaks under the Lavaux horizon.
 - **Near by there are no lanes** (they come in from 100 to 700 m): a calm lane at one's feet mirrors the blue sky and hides the green of the Cully photo.
 - **Not water:** the flat blue patches by the shore are mapped bathing grounds (`CoverClass.Pool`), painted by the terrain.
 - **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on

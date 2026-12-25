@@ -27,7 +27,8 @@ uniform float capillary = 0.0012;
 uniform float ripples = 0.5;
 uniform float glitter = 1.0;
 // the lanes of calm and ruffled water on a lake: the wind's share left in a calm one, and in a ruffled one
-uniform vec2 lanes = vec2(0.10, 0.60);
+uniform vec2 lanes = vec2(0.20, 0.48);
+uniform float lanes_far = 0.65;          // how much of their contrast is gone some kilometres out, where they were white streaks
 // How far the water mirrors the sky one sees instead of the engine's light map, which the light lane keeps whiter and stronger (it
 // stands for the ground's light too): by a high sun its foot is 4 times too bright in green, 8 in red. 0 is the light map alone.
 uniform float sky_seen = 1.0;
@@ -210,12 +211,14 @@ void fragment() {
         // where the wind touches down and where it does not: long patches, the streaks a lake shows from above
         float gust = textureLod(waves_tex, vec3(dot(ground, vec2(5.0, 14.0)) / 9600.0, dot(ground, vec2(-6.0, 2.0)) / 9600.0, 4.0), 0.0).a
             + textureLod(waves_tex, vec3(dot(ground, vec2(-19.0, 31.0)) / 9600.0, dot(ground, vec2(-13.0, -8.0)) / 9600.0, 17.0), 0.0).a - 1.0;
+        float even = lanes_far * smoothstep(1000.0, 5000.0, dist);
+        gust *= 1.0 - even;
         float wind = mix(wind_slope.x, wind_slope.y, sea) * clamp(1.0 + gust * 1.9, 0.45, 1.6);
         // the broad lanes, ragged at their edges; a rough lake has none
         vec2 g = ground / 9600.0;
         float lane = lane_noise(vec2(dot(g, vec2(16.0, 24.0)) + gust * 0.35, dot(g, vec2(-8.0, 8.0)))) * 0.6
             + lane_noise(vec2(dot(g, vec2(24.0, 56.0)) + gust * 0.5, dot(g, vec2(-16.0, 8.0))) + 3.0) * 0.4;
-        float ruffled = mix(lanes.x, lanes.y, smoothstep(0.38, 0.68, lane));
+        float ruffled = mix(lanes.x, lanes.y, mix(smoothstep(0.38, 0.68, lane), 0.45, even));
         ruffled = mix(1.0, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
         ruffled = mix(ruffled, 1.0, max(sea, told ? smoothstep(0.0, 0.05, length(water_flow)) : 0.0));   // nor has a river
         wind *= ruffled;
