@@ -42,7 +42,9 @@ public partial class TrafficRider : Node3D
 
     private Look _look = null!;
     private int _index;
-    private MeshInstance3D _bike = null!, _cranks = null!, _far = null!;
+    private MeshInstance3D _far = null!;
+    // only near: a hidden node still moves with its body every tick
+    private MeshInstance3D? _bike, _cranks;
     private SkinnedFigure? _rider;
     private float _crank, _posedAgo = 1f;
     private int _crankShown = -1, _frameShown = -1, _level = -1;
@@ -52,12 +54,7 @@ public partial class TrafficRider : Node3D
         var r = new TrafficRider { Name = "Rider", _index = (int)((uint)look % Looks) };
         r._look = LookAt(r._index);
         r._crank = (look >> 8 & 255) / 255f * Mathf.Tau;
-        var figure = HumanMeshBuilder.FigureMaterial();
-        r._bike = new MeshInstance3D { Name = "Bike", MaterialOverride = figure, Visible = false };
-        r._cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = figure, Visible = false };
         r._far = new MeshInstance3D { Name = "Far", MaterialOverride = HumanMeshBuilder.Material(), Visible = false, VisibilityRangeEnd = drawn };
-        r.AddChild(r._bike);
-        r.AddChild(r._cranks);
         r.AddChild(ZoomRanges.Track(r._far));
         return r;
     }
@@ -90,6 +87,8 @@ public partial class TrafficRider : Node3D
         else
         {
             int f = Mathf.Min(Frames - 1, (int)(_crank / Mathf.Tau * Frames));
+            // a rider past MidTo is a dozen pixels high: every other frame does
+            if (level == 2) f &= ~1;
             if (f == _frameShown) return;
             _frameShown = f;
             _far.Mesh = level == 1 ? _look.Mid[f] : _look.Far[f];
@@ -103,14 +102,25 @@ public partial class TrafficRider : Node3D
         _posedAgo = 1f;
         bool near = level == 0;
         _far.Visible = !near;
-        _bike.Visible = _cranks.Visible = near;
         if (near)
         {
-            _bike.Mesh = BikeOf(_look);
-            if (_rider == null) AddChild(_rider = new SkinnedFigure { Name = "Figure", MaterialOverride = HumanMeshBuilder.FigureMaterial() });
+            var figure = HumanMeshBuilder.FigureMaterial();
+            if (_rider == null)
+            {
+                AddChild(_bike = new MeshInstance3D { Name = "Bike", MaterialOverride = figure });
+                AddChild(_cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = figure });
+                AddChild(_rider = new SkinnedFigure { Name = "Figure", MaterialOverride = figure });
+            }
+            _bike!.Mesh = BikeOf(_look);
             _rider.Show(_look.Person);
         }
-        if (_rider != null) _rider.Visible = near;
+        else if (_rider != null)
+        {
+            _bike!.QueueFree();
+            _cranks!.QueueFree();
+            _rider.QueueFree();
+            (_bike, _cranks, _rider) = (null, null, null);
+        }
     }
 
     private void Pose(float d, float dt, float speed)
@@ -122,7 +132,7 @@ public partial class TrafficRider : Node3D
         if (step == _crankShown) return;
         _posedAgo = 0f;
         _crankShown = step;
-        _cranks.Mesh = CranksOf(_look, step);
+        _cranks!.Mesh = CranksOf(_look, step);
         HumanMeshBuilder.PoseCyclist(_rider!, _look.Frame, RidingPosition.Hoods, RidingPosition.Hoods, 1f, step * Mathf.Tau / CrankSteps, 0f, Vector3.Zero);
     }
 
@@ -156,7 +166,7 @@ public partial class TrafficRider : Node3D
             TrafficWorker.Check();
             look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
             TrafficWorker.Check();
-            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.08f, 0.08f, 0.08f)), (bike, new Vector3(0.3f, 0.045f, 0.045f)));
+            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)));
             lock (look)
                 if (Array.TrueForAll(look.Far, m => m != null)) look.Ready = true;
         }
