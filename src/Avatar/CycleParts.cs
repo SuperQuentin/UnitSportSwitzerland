@@ -82,6 +82,30 @@ internal sealed class CycleParts(bool fine)
             }
     }
 
+    /// <summary>A clear, bent screen on the panes' surface, seen from both sides; the colour's alpha is its tint.</summary>
+    public void Screen(int rows, int cols, Func<float, float, Vector3> at, Color tint)
+    {
+        var c = tint.SrgbToLinear();
+        foreach (float face in new[] { 1f, -1f })
+        {
+            var index = new int[rows * cols];
+            for (int r = 0; r < rows; r++)
+                for (int k = 0; k < cols; k++)
+                {
+                    float t = r / (rows - 1f), s = k / (cols - 1f);
+                    var n = (at(t + 0.01f, s) - at(t - 0.01f, s)).Cross(at(t, s + 0.01f) - at(t, s - 0.01f)).Normalized() * face;
+                    index[r * cols + k] = M.Point(at(t, s) + n * 0.001f, n, c, glass: true);
+                }
+            for (int r = 0; r + 1 < rows; r++)
+                for (int k = 0; k + 1 < cols; k++)
+                {
+                    int i = r * cols + k;
+                    M.Join(index[i], index[i + 1], index[i + cols + 1], glass: true);
+                    M.Join(index[i], index[i + cols + 1], index[i + cols], glass: true);
+                }
+        }
+    }
+
     /// <summary>A flat fan closing a ring of points, seen from <paramref name="way"/>.</summary>
     private void Cap(ReadOnlySpan<Vector3> ring, Vector3 way, Color colour)
     {

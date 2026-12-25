@@ -106,7 +106,7 @@ public static class Tyre
 /// Split into the parts that move: the body (frame, engine, bodywork, and the rider, who does not
 /// move relative to it), the front end that steers about the raked axis, and two wheels that spin.
 /// </summary>
-public static class MotorbikeMeshBuilder
+public static partial class MotorbikeMeshBuilder
 {
     private static readonly Color Black = new(0.07f, 0.07f, 0.08f);
     private static readonly Color Metal = new(0.62f, 0.63f, 0.66f);
@@ -118,6 +118,8 @@ public static class MotorbikeMeshBuilder
     /// <summary>Frame, engine, tank, seat, bodywork, swingarm — and the rider when given a palette.</summary>
     public static ArrayMesh BuildBody(MotoLook k, HumanPalette? rider)
     {
+        // the realistic bodies (#2864) carry no baked rider: Motorcyclist gives everyone a figure of their own there
+        if (Real) return RealBody(k);
         var s = new MeshScratch();
         var rear = k.RearAxle;
         var top = k.TopClamp;
@@ -458,6 +460,7 @@ public static class MotorbikeMeshBuilder
     /// </summary>
     public static ArrayMesh BuildFront(MotoLook k)
     {
+        if (Real) return RealFront(k);
         var s = new MeshScratch();
         var p = k.TopClamp;
         var axle = k.FrontAxle - p;
@@ -650,6 +653,7 @@ public static class MotorbikeMeshBuilder
     /// <summary>One wheel about its own axle: tyre, rim, Y-spokes or wire spokes, hub, disc(s).</summary>
     public static ArrayMesh BuildWheel(MotoLook k, bool front)
     {
+        if (Real) return RealWheel(k, front);
         var s = new MeshScratch();
         float r = front ? k.FrontRadius : k.RearRadius;
         float w = front ? k.FrontWidth : k.RearWidth;
@@ -737,11 +741,17 @@ public partial class Motorcyclist : Node3D
     private void Assemble(HumanPalette? rider)
     {
         var k = _look;
+        _style = Styles.StyleKit.Applied;
+        _real = MotorbikeMeshBuilder.Real;
+        _palette = rider;
+        _rider = null;
+        _riderMesh = null;
         // a dressed rider (#251) is a skinned figure of their own (#1202), in the figure shader, posed
         // while a skirt blows; the plain one stays baked into the bike's single body mesh
-        bool dressed = rider is { Outfit.IsEmpty: false };
+        // (in the realistic styles every rider is: the bike there has materials of its own, #2864)
+        bool dressed = rider is { Outfit.IsEmpty: false } || _real && rider != null;
         // any rider has a face only the figure shader draws (#394)
-        Material material = HumanMeshBuilder.FigureMaterial(), machine = HumanMeshBuilder.VehicleMaterial(plain: rider == null);
+        Material material = HumanMeshBuilder.FigureMaterial(), machine = HumanMeshBuilder.VehicleMaterial(plain: _real || rider == null);
         // the rear contact, node space (rear is +Z); the frame under it sits back where it was
         var contact = Flip(new Vector3(0, 0, k.RearAxle.Z));
         _pivot = new Node3D { Name = "Pivot", Position = contact };
@@ -749,7 +759,10 @@ public partial class Motorcyclist : Node3D
         var frame = new Node3D { Name = "Frame", Position = -contact };
         _pivot.AddChild(frame);
         _frame = frame;
-        _frame.AddChild(new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider), MaterialOverride = rider != null && !dressed ? material : machine });
+        var body = new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider) };
+        if (_real) MeshScratch.Paint(body, machine, ScreenGlass);
+        else body.MaterialOverride = rider != null && !dressed ? material : machine;
+        _frame.AddChild(body);
         if (dressed)
         {
             _rider = rider;
@@ -772,6 +785,13 @@ public partial class Motorcyclist : Node3D
     }
 
     private Node3D _frame = null!;
+    private HumanPalette? _palette;
+    private Styles.VisualStyle _style;
+    private bool _real;
+
+    private static ShaderMaterial? _screenGlass;
+    /// <summary>The realistic screens' glass, the cars' own (#310): under 0.2 of alpha it is clear, over that a tinted pane.</summary>
+    private static ShaderMaterial ScreenGlass => _screenGlass ??= new ShaderMaterial { Shader = CarRig.RealGlass.Value };
 
     private HumanPalette? _rider;
     private SkinnedFigure? _riderMesh;
@@ -782,6 +802,18 @@ public partial class Motorcyclist : Node3D
     public override void _Process(double delta)
     {
         if (_steer == null) return;
+        if (_style != Styles.StyleKit.Applied)
+        {
+            _style = Styles.StyleKit.Applied;
+            // the realistic styles have bikes of their own (#2864): built again on the way in, out and between them
+            if (_real || MotorbikeMeshBuilder.Real)
+            {
+                _pivot.QueueFree();
+                _riderSmooth = HumanMeshBuilder.SmoothFigures;
+                _windKey = new Vector3(float.NaN, 0, 0);
+                Assemble(_palette);
+            }
+        }
         if (_rider is { } r && _riderMesh != null)
         {
             // a restyle to or from a lit style (#311) is a new look

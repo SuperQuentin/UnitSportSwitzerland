@@ -268,7 +268,12 @@ public partial class Cyclist : Node3D
             _rider.Show(Look);
             PoseRider();
         }
-        if (_bikeStyle != Styles.StyleKit.Applied) DressBike();
+        if (_bikeStyle != Styles.StyleKit.Applied)
+        {
+            // the other styles share one bike (#1202's material follows by itself)
+            if (BikeMeshBuilder.Real || _pedals != null) DressBike();
+            _bikeStyle = Styles.StyleKit.Applied;
+        }
         UpdatePosition((float)delta);
         // a skirt streams back in the wind of the ride (#251): measured from the bike's own motion
         if (Flutters)

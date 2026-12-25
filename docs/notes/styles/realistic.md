@@ -57,5 +57,6 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   See-through glass (`StyleKit.Glass`) gets an additive next pass that mirrors the sky. What still wears `Material()` or
   `StyleKit.Solid` (items, birds, trams' bodies) is one PBR surface of roughness 0.55.
 - **Cars** have their own bodies (`avatar/realistic-car-bodies`, #310).
+- **Bicycles and motorbikes** too (`avatar/realistic-bikes`, #2864).
 - **Not yet:** higher-detail avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.
