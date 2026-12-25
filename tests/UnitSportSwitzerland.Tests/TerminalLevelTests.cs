@@ -123,6 +123,50 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
             UnitSport.Interiors.RoomShapes.Contains([s.A, s.B, s.B + s.OutB * r.B, s.A + s.OutA * r.A], at);
     }
 
+    /// <summary>
+    /// A slab is seen from above and a wall's foot from outside (#2737): a material that draws one side draws clockwise. Every slab
+    /// faced down once, and one looked past it at the wall below. And the ground at its edge is paved as it is.
+    /// </summary>
+    [Theory]
+    [InlineData("LSGG")]
+    [InlineData("LSZH")]
+    [InlineData("CYXU")]
+    public void TheSlabIsSeenFromAboveInGroundOfItsOwnColour(string icao)
+    {
+        int slabs = 0, feet = 0;
+        foreach (var p in TerminalPlace.Of(Site(icao)))
+        {
+            if (Plan(p) is not { } plan) continue;
+            var apron = new TerminalApron(plan);
+            foreach (var (a, b, c, d, foot) in apron.Faces())
+            {
+                // (Godot's front: the normal of the corners in order points away from who sees it)
+                var away = (b - a).Cross(c - a) + (c - a).Cross(d - a);
+                if (away.Length() < 1e-4f) continue;
+                away = away.Normalized();
+                if (!foot)
+                {
+                    slabs++;
+                    Assert.True(away.Y < -0.5f, $"{p.Terminal.Name}: a slab at {a} faces {-away}");
+                    continue;
+                }
+                feet++;
+                var mid = (a + b + c + d) / 4 - away * 0.05f;
+                Assert.False(plan.Outline.Contains(new Vector2(mid.X, mid.Z)), $"{p.Terminal.Name}: a wall's foot at {a} faces in");
+            }
+            foreach (var s in apron.Strips())
+            {
+                var (at, o) = ((s.A + s.B) / 2, (s.OutA + s.OutB).Normalized());
+                var edge = at + o * (TerminalApron.Flat + TerminalApron.Flange);
+                if (apron.Reach(s) is not (TerminalApron.Flat + TerminalApron.Flange, TerminalApron.Flat + TerminalApron.Flange) || plan.Outline.Contains(edge)) continue;
+                Assert.Equal(apron.HeightAt(edge) > 0.02f, apron.Paved(edge));
+            }
+            Assert.False(apron.Paved(plan.Outline.Max + new Vector2(20, 20)));
+        }
+        output.WriteLine($"{icao}: {slabs} faces of slab, {feet} of the walls' feet");
+        Assert.True(icao != "LSGG" || slabs > 1000);
+    }
+
     /// <summary>What a foot goes up or down at once, metres: a kerb's height.</summary>
     private const float Kerb = 0.2f;
 
