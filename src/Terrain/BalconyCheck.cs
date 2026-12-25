@@ -75,7 +75,7 @@ public partial class BalconyCheck : Node
                 int tn = Count(tile, false, out double msn);
                 estatesBefore += tn; estatesAfter += te; estatesMsBefore += msn; estatesMsAfter += mse;
                 GD.Print($"[balcony] {e}_{n}: estates {marked} of {tile.Buildings.Count} buildings ({(adr == null ? "no address file" : $"{adr.Entrances.Length} doors")}), "
-                    + $"triangles {tn} -> {te} (+{Pct(tn, te)} %), build {msn:F0} -> {mse:F0} ms");
+                    + $"triangles {tn} -> {te} ({Signed(Pct(tn, te))} %), build {msn:F0} -> {mse:F0} ms");
             }
             var kinds = Enumerable.Range(0, tile.Buildings.Count).Select(i => BuildingMeshBuilder.DressOf(tile, i))
                 .GroupBy(d => $"{d.Look}/{d.Style.Kind}").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
@@ -111,13 +111,14 @@ public partial class BalconyCheck : Node
         if (read > 0)
             if (CmdArgs.Has("--profile")) GD.Print($"[balcony] profile, both builds summed: {Prof.Line()}; mesh hash {Hash:x16}");
             GD.Print($"[balcony] all {read} tiles: triangles {before} -> {after} (+{Pct(before, after)} %), build {msBefore:F0} -> {msAfter:F0} ms");
-        if (estatesAfter > 0) GD.Print($"[balcony] all tiles, estates: triangles {estatesBefore} -> {estatesAfter} (+{Pct(estatesBefore, estatesAfter)} %), build {estatesMsBefore:F0} -> {estatesMsAfter:F0} ms");
+        if (estatesAfter > 0) GD.Print($"[balcony] all tiles, estates: triangles {estatesBefore} -> {estatesAfter} ({Signed(Pct(estatesBefore, estatesAfter))} %), build {estatesMsBefore:F0} -> {estatesMsAfter:F0} ms");
         if (reliefAfter > 0) GD.Print($"[balcony] all tiles, relief: triangles {reliefBefore} -> {reliefAfter} (+{Pct(reliefBefore, reliefAfter)} %)");
         GD.Print($"[balcony] RESULT: {(ok && read > 0 ? "ok" : "FAILED")}");
         GetTree().Quit(ok && read > 0 ? 0 : 1);
     }
 
     private static string Pct(long a, long b) => a > 0 ? (100.0 * (b - a) / a).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "-";
+    private static string Signed(string pct) => pct.StartsWith('-') ? pct : "+" + pct;
 
     private static ulong Hash;
 

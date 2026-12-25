@@ -96,6 +96,11 @@ public sealed class LeafStand
         // the sites, the doors and the facades read the kinds, on every peer alike. A leaf carries no addresses, so its blocks
         // of houses come read from the leaf build; a record it read is a building, which this pass keeps
         if (buildings != null) TownBlocks.Apply(buildings);
+        // the leaf's own address section (#2707) in the stand-in's frame: its house rows (#2711) and its housing estates
+        // (#2675), whose blocks are read from the doors on them as a tile's are. A leaf built before the section has none:
+        // its estates are then only the ones its records make
+        var onLeaf = buildings != null && leaf.Addresses is { } section ? AddressesOnLeaf.OfSection(leaf.Key, section) : null;
+        if (onLeaf != null && !TownBlocks.EstatesOff) EstateRule.Mark(buildings!.Buildings, onLeaf.Entrances);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
@@ -166,7 +171,7 @@ public sealed class LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
-            Rows = buildings != null && leaf.Addresses is { } addresses ? HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses)) : null,
+            Rows = buildings != null && onLeaf != null ? HouseRows.For(buildings, onLeaf) : null,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
