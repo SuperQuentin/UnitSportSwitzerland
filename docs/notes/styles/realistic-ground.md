@@ -31,6 +31,9 @@
 - **Mapped rock and scree under ~2,500 m** is half heath and turf (`heath`). **Steep paving under ~900 m** is a grass bank (`bank`), and soil
   holds on steeper slopes there: a town's cutting is no cliff. Without the height limit, far grey mountains turned green.
 - **`common/real_land`** holds the noise and the cover's photo colour; the grass uses the same, so blades match the land.
-- **Not there:** medial moraines (they follow the flow, which nothing in the data gives), wet shores, seasons of the crops.
+- **Moraine bands** on the ice (`rg_streaks`) run down its slope, invented: the real ones need the flow, worked out when tiles are built.
+- **Far off** (150-600 m) green steep ground stays green unless the map says rock: a crest over the coarse mesh was a comb of rock teeth.
+- **Paths** are the road mesh, so the towns' `road_real` draws them; what they look like is `body/path_real` (`real_path`, `real_path_gone`).
+- **Not there:** the real medial moraines, wet shores, seasons of the crops.
 - **Tuning:** `/look terrain.ground_scale|ground_own_colour|ground_relief|ground_gain|rock_region`. `/look` cannot set an array: the
   lab's build must have `RealGround`. **Judge colour in the lab's real places:** a meadow made paler on a bench scene came out 30 too blue there.
