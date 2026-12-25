@@ -59,7 +59,14 @@ public static class HouseRowBench
                     if (rows[i] is { } row)
                     {
                         s++; h += row.Length;
-                        if (listed.Count < 6) listed.Add($"#{i} {row.Length} houses (egid {tile.Buildings[i].Egid}, {tile.Buildings[i].YearBuilt})");
+                        if (listed.Count < 12)
+                        {
+                            var bb = tile.Buildings[i];
+                            float cx = 0f, cz = 0f;
+                            for (int k = 0; k + 2 < bb.Triangles.Length; k += 3) { cx += bb.Triangles[k]; cz += bb.Triangles[k + 2]; }
+                            int nv = Math.Max(1, bb.Triangles.Length / 3);
+                            listed.Add($"#{i} {row.Length} houses (egid {bb.Egid}, {bb.YearBuilt}, at {cx / nv:F0},{cz / nv:F0})");
+                        }
                     }
             int v2 = 0, entrances = addresses?.Entrances.Length ?? 0;
             if (addresses != null) foreach (var e in addresses.Entrances) if (e.Class != EntranceClass.Unknown) v2++;
