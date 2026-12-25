@@ -85,21 +85,21 @@ public static partial class VillagePlan
                 if (count >= 2)
                 {
                     flags[0] = FlagSwiss;
-                    flags[1] = input.Canton != null ? FlagCanton : CommuneFlag(input.Id);
-                    flags[2] = CommuneFlag(input.Id);
+                    flags[1] = input.Canton != null ? FlagCanton : CommuneFlag(input.Place);
+                    flags[2] = CommuneFlag(input.Place);
                 }
                 else
                 {
                     float k = U(d.Index, SaltTownKind);
                     flags[0] = d.Use == TownUse.Bank || k < 0.45f ? FlagSwiss
-                        : k < 0.8f && input.Canton != null ? FlagCanton : CommuneFlag(input.Id);
+                        : k < 0.8f && input.Canton != null ? FlagCanton : CommuneFlag(input.Place);
                 }
                 for (int f = 0; f < count; f++)
                 {
                     // the middle one over the door, the others either side of it
                     float s = f == 0 ? 0 : (f % 2 == 1 ? -1 : 1) * FacadeFlagGap * ((f + 1) / 2);
                     var at = d.At + along * s;
-                    if (at.X < 1 || at.Y < 1 || at.X > ChunkFormat.TileSizeM - 1 || at.Y > ChunkFormat.TileSizeM - 1) continue;
+                    if (!input.Area.Contains(at, 1f)) continue;
                     items.Add(new DressItem(DressKind.FacadeFlag, at, d.Y, YawOf(outward), 0, flags[f], d.Index));
                 }
             }
@@ -152,11 +152,11 @@ public static partial class VillagePlan
                         o = Math.Max(o, (Nearest(other, p) - p).Dot(side) + Half(other) + 0.35f);
                         at = p + side * o;
                     }
-                    if (at.X < 0.5f || at.Y < 0.5f || at.X > ChunkFormat.TileSizeM - 0.5f || at.Y > ChunkFormat.TileSizeM - 0.5f) continue;
+                    if (!input.Area.Contains(at, 0.5f)) continue;
                     if (OnADeck(near, seg, at) || placed.Any(q => q.DistanceSquaredTo(at) < BridgePoleClear * BridgePoleClear)) continue;
                     placed.Add(at);
                     // the banner hangs over the deck's side, its arm along the road
-                    int flag = k % 3 == 1 && input.Canton != null ? FlagCanton : k % 3 == 2 ? CommuneFlag(input.Id) : FlagSwiss;
+                    int flag = k % 3 == 1 && input.Canton != null ? FlagCanton : k % 3 == 2 ? CommuneFlag(input.Place) : FlagSwiss;
                     items.Add(new DressItem(DressKind.Flagpole, at, y, YawOf(-side), 0, flag));
                     poles++;
                 }

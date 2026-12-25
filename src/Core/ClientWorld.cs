@@ -210,6 +210,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);
@@ -450,7 +451,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
@@ -677,7 +678,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 },
             };
             // the earth world (#1636): its graphs from the leaves round the view
-            if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
+            if (_earth != null) { _traffic.LeafRoads = _earth.Leaves.RoadsOf; _traffic.LeafStreets = _earth.Leaves.StreetOf; }   // #2709: the walkers' classes
             AddChild(_traffic);
             // where the rules let a driver turn right on its red, a HUD line says so (#2228)
             AddChild(new World.RedTurnHint(() => LocalPlayer));
@@ -751,6 +752,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
             Earth = _earth, Globe = _earthGlobe, WorldSource = () => WorldSource, Spectator = _spectator,
             Player = () => LocalPlayer, OnFoot = () => _onFoot, Players = () => _players, ToggleMode = ToggleMode, EnterMode = EnterMode,
             Gpx = () => _gpx, Chat = () => _chat, EarthIdle = () => EarthIdle, EarthStatus = () => EarthStatus,
+            Networked = Launch.Networked, Start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N), InRegion = InRegion,
+            Toast = Toast, OpenPlaceSearch = () => _places?.SetOpen(true),
+            Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true,
         };
 
         if (!placedByTool)
@@ -820,7 +824,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Bank.Create(this, inventory);
         var items = new Items.ItemController(inventory, origin)
         {
-            ActivePlayer = () => _onFoot && !Occasions.Festivals.Fahnen.FahnenGame.Swinging && !Occasions.Festivals.Desalpe.DesalpeGame.TakesUse && !Occasions.Festivals.Sechselaeuten.SechseGame.TakesUse ? LocalPlayer : null,
+            ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,
         };
         AddChild(items);
         _items = items;
@@ -920,137 +924,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
         Net.FarMarkers.CreateClient(this);
-        // player birthdays (#1423): the gift, the wishes, the cake's slices, the birthday fireworks; offline this client plays the server
-        var birthdays = Occasions.Birthdays.BirthdayService.Create(this, origin, server: false, networked: Launch.Networked);
-        birthdays.Me = () => _onFoot ? LocalPlayer : null;
-        birthdays.BodyOf = peer => peer == Multiplayer.GetUniqueId() || !Launch.Networked && peer == 1
-            ? LocalPlayer : _players?.GetNodeOrNull<FootPlayer>(PlayerReplication.NodeName(peer));
-        birthdays.NameOf = _ => GameSettings.Current.PlayerName;
-        birthdays.Toast = Toast;
-        birthdays.Give = stack => items.Give(stack);
-        if (Occasions.Birthdays.BirthdayCheck.Requested) AddChild(new Occasions.Birthdays.BirthdayCheck(items, () => LocalPlayer));
-        if (Occasions.Birthdays.BirthdayNetProbe.Role != null) AddChild(new Occasions.Birthdays.BirthdayNetProbe(items));
+        Occasions.Birthdays.BirthdaysClient.Start(probes);   // #1423
         // players who left, asleep where they were, and waking at our own (#644)
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
-        // the Adventure layer (#1223): the server keeps this player's progress and quests, offline this client
-        // does; the Journal's Quests tab, the tracked quest on the HUD and the quest toasts
-        if (Systems.On(Systems.Adventure))
-        {
-            if (Adventure.Story.StoryCheck.Requested) Adventure.Story.StoryCheck.Wipe();   // before the service loads it
-            var adventure = Adventure.AdventureService.Create(this, server: false, networked: Launch.Networked);
-            adventure.GiveItems = items.Give;
-            adventure.Pack = inventory;
-            adventure.NameOf = _ => GameSettings.Current.PlayerName;
-            adventure.PositionOf = _ => LocalPlayer is { } me ? me.Global : null;
-            AddChild(new Ui.QuestTracker(() => LocalPlayer is { } me ? new Ui.QuestTracker.FootPlayerView(me.Global, me.WorldVelocity.Length()) : null));
-            AddChild(new Ui.QuestToasts());
-            if (Adventure.AdventureCheck.Requested) AddChild(new Adventure.AdventureCheck(items, () => LocalPlayer));
-            if (Adventure.AdventureNetProbe.Role != null) AddChild(new Adventure.AdventureNetProbe(items));
-            // places (#1224): stamps, fog, viewpoints; offline this client finds its own places
-            Func<double, double, float?> ground = (e, n) => Ground is { } gr && _worldOrigin is { } o && gr.TryGetHeight(o.ToWorld(e, n, 0), out float h) ? h : null;
-            var places = Adventure.Places.PlacesService.Create(adventure, server: false, networked: Launch.Networked);
-            places.BodyOf = _ => LocalPlayer is { } me ? Adventure.Places.PlacesBodies.Of(me, me.Global, _ => null, ground) : null;
-            AddChild(new Adventure.Places.StampToast());
-            AddChild(new Adventure.Places.PoiMarkers(() => _onFoot ? LocalPlayer : null, () => _worldOrigin,
-                p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
-            Adventure.Places.AtlasPage.Register();
-            Adventure.Places.AdventureMap.Me = () => LocalPlayer is { } me
-                ? (me.Global, _worldOrigin is { } o ? o.TrueYaw(me.GlobalPosition, me.GlobalRotation.Y) : me.GlobalRotation.Y) : null;
-            Adventure.Places.AdventureMap.PlaceSearch = () => _places?.SetOpen(true);
-            if (Adventure.Places.PlacesCheck.Requested) AddChild(new Adventure.Places.PlacesCheck(items, () => LocalPlayer));
-            if (Adventure.Places.PlacesNetProbe.Role != null) AddChild(new Adventure.Places.PlacesNetProbe(items));
-            // rewards (#1227): chests, edelweiss and cairns, seals, guides, trials, photo spots; offline this client checks its own claims
-            var start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            var rewards = Adventure.Rewards.RewardService.Create(adventure, server: false, networked: Launch.Networked, () => TileFiles, start);
-            rewards.Occupied = (e, n, radius, except) => Adventure.Rewards.RewardWorld.DroppedOn(e, n, radius);
-            Func<Vector3, float?> groundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
-            AddChild(new Adventure.Rewards.RewardWorld(() => _onFoot ? LocalPlayer : null, () => _worldOrigin, groundAt));
-            AddChild(new Adventure.Rewards.GuideNode(() => _worldOrigin, groundAt));
-            AddChild(new Adventure.Rewards.TrialRunner(() => LocalPlayer, () => _worldOrigin, () => Ground));
-            AddChild(new Adventure.Rewards.ChestRevealUi());
-            AddChild(new Adventure.Rewards.RewardHud(() => LocalPlayer));
-            Adventure.Rewards.CollectionPage.Register();
-            Adventure.Rewards.FaunaPage.Register();
-            if (Adventure.Rewards.RewardCheck.Requested) AddChild(new Adventure.Rewards.RewardCheck(items, () => LocalPlayer));
-            if (Adventure.Rewards.RewardNetProbe.Role != null) AddChild(new Adventure.Rewards.RewardNetProbe(items));
-            if (Adventure.Rewards.RewardStats.Requested) AddChild(new Adventure.Rewards.RewardStats());
-            // festivals (#1269): the running list from the server (offline: this client's own), the Journal's Festival tab
-            var festivals = Occasions.Festivals.FestivalService.Create(adventure, server: false, networked: Launch.Networked);
-            festivals.InRegion = InRegion;
-            festivals.Start = () => _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            Occasions.Festivals.FestivalPage.Register();
-            // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
-            Occasions.Festivals.SteinService.Create(festivals, adventure, server: false, networked: Launch.Networked);
-            if (_worldOrigin is { } steinOrigin)
-                Occasions.Festivals.SteinGame.Create(this, () => LocalPlayer, steinOrigin, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
-            if (Occasions.Festivals.SteinCheck.Requested) AddChild(new Occasions.Festivals.SteinCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.SteinNetProbe.Role != null) AddChild(new Occasions.Festivals.SteinNetProbe(items));
-            AddChild(new Occasions.Festivals.Horn.HornGame(() => LocalPlayer, () => _worldOrigin, () => Ground));
-            // the Désalpe's herd and its game (#1269 part 7): dress the cows, drive them down, vote at the fair
-            AddChild(new Occasions.Festivals.Desalpe.DesalpeHerd(() => _worldOrigin, () => Ground));
-            AddChild(new Occasions.Festivals.Desalpe.DesalpeGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Desalpe.DesalpeCheck.Requested) AddChild(new Occasions.Festivals.Desalpe.DesalpeCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Desalpe.DesalpeNetProbe.Role != null) AddChild(new Occasions.Festivals.Desalpe.DesalpeNetProbe(items));
-            // the Christmas market (#1348): E at a stall tastes or buys, E at the Samichlaus takes his bag
-            AddChild(new Occasions.Festivals.Christmas.ChristmasGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Christmas.ChristmasCheck.Requested) AddChild(new Occasions.Festivals.Christmas.ChristmasCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Christmas.ChristmasNetProbe.Role != null) AddChild(new Occasions.Festivals.Christmas.ChristmasNetProbe(items));
-            // Montreux Jazz (#1394): E at the stage-front rail marks the listener, jump on the beat claps the band back for the bis
-            AddChild(new Occasions.Festivals.MontreuxJazz.JazzGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.MontreuxJazz.JazzCheck.Requested) AddChild(new Occasions.Festivals.MontreuxJazz.JazzCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.MontreuxJazz.JazzNetProbe.Role != null) AddChild(new Occasions.Festivals.MontreuxJazz.JazzNetProbe(items));
-            // the Zibelemärit (#1373): E at a stall tastes or buys; confetti eggs and Räppli thrown on the square count
-            AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Zibelemaerit.ZibeleCheck.Requested) AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Zibelemaerit.ZibeleNetProbe.Role != null) AddChild(new Occasions.Festivals.Zibelemaerit.ZibeleNetProbe(items));
-            // the Escalade (#1351): E at the marmite smashes it, at the pot ladles the soupe, at the start line begins the Course
-            AddChild(new Occasions.Festivals.Escalade.EscaladeGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Escalade.EscaladeCheck.Requested) AddChild(new Occasions.Festivals.Escalade.EscaladeCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Escalade.EscaladeNetProbe.Role != null) AddChild(new Occasions.Festivals.Escalade.EscaladeNetProbe(items));
-            // the Fasnacht (#1357): E at the Larven stall, the Morgestraich lantern or the Guggenmusik stage; Räppli with the item's Use
-            AddChild(new Occasions.Festivals.Fasnacht.FasnachtGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Fasnacht.FasnachtCheck.Requested) AddChild(new Occasions.Festivals.Fasnacht.FasnachtCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Fasnacht.FasnachtNetProbe.Role != null) AddChild(new Occasions.Festivals.Fasnacht.FasnachtNetProbe(items));
-            // the Sechseläuten (#1358): E at the pyre bets (Use steps the minute) or grills, at the Weibel takes the purse
-            AddChild(new Occasions.Festivals.Sechselaeuten.SechseGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Sechselaeuten.SechselaeutenCheck.Requested) AddChild(new Occasions.Festivals.Sechselaeuten.SechselaeutenCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Sechselaeuten.SechselaeutenNetProbe.Role != null) AddChild(new Occasions.Festivals.Sechselaeuten.SechselaeutenNetProbe(items));
-            // the Chalandamarz (#1356): E at the stand begins the procession, E on the march beat rings the Treichel
-            AddChild(new Occasions.Festivals.Chalanda.ChalandaGame(() => _onFoot ? LocalPlayer : null));
-            if (Occasions.Festivals.Chalanda.ChalandaCheck.Requested) AddChild(new Occasions.Festivals.Chalanda.ChalandaCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Chalanda.ChalandaNetProbe.Role != null) AddChild(new Occasions.Festivals.Chalanda.ChalandaNetProbe(items));
-            // the 1 August (#1355): the lampion stand, the fireworks stand and the walk's post on E, the Höhenfeuer on the summits, a box of fireworks on the use key
-            AddChild(new Occasions.Festivals.August1.August1Game(() => _onFoot ? LocalPlayer : null));
-            AddChild(new Occasions.Festivals.August1.Hoehenfeuer(() => _worldOrigin, () => GetViewport().GetCamera3D()));
-            if (Occasions.Festivals.August1.August1Check.Requested) AddChild(new Occasions.Festivals.August1.August1Check(items, () => LocalPlayer));
-            if (Occasions.Festivals.August1.August1NetProbe.Role != null) AddChild(new Occasions.Festivals.August1.August1NetProbe(items));
-            if (Occasions.Festivals.Horn.HornCheck.Requested) AddChild(new Occasions.Festivals.Horn.HornCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Horn.HornNetProbe.Role != null) AddChild(new Occasions.Festivals.Horn.HornNetProbe(items));
-            if (Occasions.Festivals.FestivalCheck.Requested) AddChild(new Occasions.Festivals.FestivalCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.FireworksCheck.Requested) AddChild(new Occasions.Festivals.FireworksCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.Fahnen.FahnenCheck.Requested) AddChild(new Occasions.Festivals.Fahnen.FahnenCheck(items, () => LocalPlayer));
-            if (Occasions.Festivals.FestivalNetProbe.Role != null) AddChild(new Occasions.Festivals.FestivalNetProbe(items));
-            if (Occasions.Festivals.Fahnen.FahnenNetProbe.Role != null) AddChild(new Occasions.Festivals.Fahnen.FahnenNetProbe(items));
-            AddNavigation(adventure, items, ground);
-            AddTogether(adventure, items);   // #1266, ClientWorld.Together.cs
-            AddAlcohol(adventure, items);    // #1271, ClientWorld.Alcohol.cs
-            AddErrands(adventure, items);   // #1267, ClientWorld.Errands.cs
-            AddStory(adventure, items);     // #2445, ClientWorld.Story.cs
-        }
-        // Versteckis (#1268): World/Versteckis on every client (RPCs route by path): the games, the disguises of the bodies
-        // met, its own game's HUD, decor and round kit; offline it draws only what a check gives it
-        var versteckis = Adventure.Versteckis.VersteckisManager.CreateClient(origin);
-        versteckis.LocalPlayer = () => _onFoot ? LocalPlayer : null;
-        versteckis.Inventory = () => _items?.Inventory;
-        versteckis.Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true;
-        versteckis.AddAnchor = node => Ground?.AddAnchor(node);
-        versteckis.RemoveAnchor = node => Ground?.RemoveAnchor(node);
-        versteckis.Source = () => TileFiles;
-        versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
-        AddChild(versteckis);
-        if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
-        if (Adventure.Versteckis.VersteckisNetProbe.Role != null && _items != null) AddChild(new Adventure.Versteckis.VersteckisNetProbe(_items));
-        if (Adventure.Versteckis.VersteckisBotProbe.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisBotProbe(_items));
+        // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
+        if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
+        Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)
         {
@@ -1082,20 +961,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // shops and PAUSA vending machines (#273): same node path as the server's, which keeps the sold counts
         if (Systems.On(Systems.Loot)) Loot.ShopService.Create(this).Items = items;
         if (Interiors.Games.TableGames.Instance is { } tableGames) tableGames.Items = items;   // the arcade's coins and tickets (#1326)
-        // selling farm produce (#494): World/FarmSales and World/FarmStands, same paths as the server's; offline this client plays it
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmSales.Create(this, origin, server: false, items);
-            var stands = Farming.FarmStands.Create(this, origin, server: false);
-            stands.Items = items;
-            stands.Source = () => TileFiles;
-            // the specialty buyers' offices and signs, beside their access roads
-            Farming.FarmBuyerYards.Create(this, origin, () => TileFiles, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
-            if (Farming.SellCheck.Requested) AddChild(new Farming.SellCheck(items, origin));
-            if (Farming.BuyerCheck.Requested) AddChild(new Farming.BuyerCheck(origin));
-            if (Farming.SellNetProbe.Role != null) AddChild(new Farming.SellNetProbe(items));
-            if (Farming.CoopNetProbe.Role != null) AddChild(new Farming.CoopNetProbe(items));
-        }
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartSales(probes);
         // the radio's panel: CDs to play, burn a new one, pick it up (opened from FootPlayer.TryInteract)
         _radioUi = Items.RadioUi.Create(() => LocalPlayer, items.Inventory);
         // a concert's light desk (#885), opened at its front-of-house console
@@ -1112,18 +978,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
         if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(Ground!, origin, items));
-        // farm fields (#494): the worked cells near the camera, drawn, and the hoe / seeds / harvest by hand.
-        // World/Farm, same path as the server's, which owns the cells; offline this client does
-        if (Systems.On(Systems.Farming))
-        {
-            Farming.FarmField.Create(this, TileFiles, origin, _chunks, dedicated: false, earth: _earth?.Ground);
-            // the herds on the pastures (#863): worked out here from the fields, drawn, beamed up by the server
-            Farming.Herds.Create(this, Ground!, origin, dedicated: false);
-            AddChild(new Farming.HandFarming(items, origin));
-            if (Farming.FarmProbe.Requested) AddChild(new Farming.FarmProbe(items, origin));
-            if (Farming.HandFarmCheck.Requested) AddChild(new Farming.HandFarmCheck(items, origin));
-            if (Farming.FarmNetProbe.Role != null) AddChild(new Farming.FarmNetProbe(items, origin));
-        }
+        if (Systems.On(Systems.Farming)) Farming.FarmingClient.StartFields(probes);
         // birds around the player, from the real land cover; the shotgun hunts them (J: journal)
         Birds.BirdLife birds = null!;
         if (Systems.On(Systems.Birds))
@@ -1583,41 +1438,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     private void Toast(string message) => _items?.Ui.Toast(message);
-
-    /// <summary>
-    /// The adventure's navigation (#1226): the travel network and pins (the server's, offline this client's), the
-    /// compass, the target marker, the guiding gust, the travel signs, the departure board, the map's pins and points.
-    /// </summary>
-    private void AddNavigation(Adventure.AdventureService adventure, Items.ItemController items, Func<double, double, float?> ground)
-    {
-        var travel = Adventure.Navigation.AdventureTravel.Create(adventure, server: false, networked: Launch.Networked);
-        travel.GroundAt = ground;
-        travel.UnlockedPoint += poi => Adventure.Places.StampToast.Instance?.Post("Travel point unlocked",
-            $"{poi.Name} · {Adventure.Navigation.TravelNetwork.LineName(Adventure.Navigation.TravelNetwork.KindOf(poi.Kind))}");
-        travel.Refused += why => Toast(why);
-        Adventure.Navigation.NavTarget.GroundAt = ground;
-        Adventure.Navigation.AdventureCompass.Me = () => _onFoot && LocalPlayer is { } me ? me.Global : null;
-        Adventure.Navigation.AdventureCompass.PeerAt = peer => _players?.GetNodeOrNull<FootPlayer>(peer.ToString()) is { } body ? body.Global : null;
-        Adventure.Navigation.TargetMarker.Origin = () => _worldOrigin;
-        Avatar.AircraftCockpit.Origin = () => _worldOrigin;
-        Adventure.Navigation.GuidingWind.Body = () => _onFoot ? LocalPlayer : null;
-        Adventure.Navigation.GuidingWind.Hint = Toast;
-        Adventure.Navigation.DepartureBoard.BodyState = () => LocalPlayer is { } me
-            ? (me.Down != 0 || me.KnockedOut, me.RidingWith != 0 || !Adventure.Navigation.TravelNetwork.MayTravelAs(me.RideKindId)) : (false, false);
-        AddChild(new Adventure.Navigation.AdventureCompass());
-        AddChild(new Adventure.Navigation.TargetMarker());
-        AddChild(new Adventure.Navigation.GuidingWind());
-        AddChild(new Adventure.Navigation.TravelCurtain());
-        AddChild(new Adventure.Navigation.TravelSigns(() => _onFoot ? LocalPlayer : null, () => _worldOrigin,
-            p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null));
-        Adventure.Navigation.DepartureBoard.Register();
-        Adventure.Navigation.NavMapOverlay.Register();
-        // the point the chat's Map button shows (#1277)
-        World.Locate.LocateMapPin.Register();
-        if (Adventure.Navigation.NavCheck.Requested) AddChild(new Adventure.Navigation.NavCheck(items, () => LocalPlayer));
-        if (Adventure.Navigation.TravelCheck.Requested) AddChild(new Adventure.Navigation.TravelCheck(items, () => LocalPlayer));
-        if (Adventure.Navigation.NavNetProbe.Role != null) AddChild(new Adventure.Navigation.NavNetProbe(items));
-    }
 
     /// <summary>Boarding a Battle Royale on the fly camera (#425): back into the body, where it stands; out of creative mode.</summary>
     private void OnPermissionsChanged()
@@ -2418,12 +2238,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {
@@ -2523,6 +2343,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // a stand's seat (#885), before the dance: E sits there first
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
+                // on a concert's stage beside the artist (#2888), before the music's own dance
+                else if (p.DuetInteraction() is { } duet) yield return (PlayerInput.InteractMount, duet.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
                     && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");

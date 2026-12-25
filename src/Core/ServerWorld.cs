@@ -787,6 +787,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     /// <summary>The client that started this server from its menu, if any: the server goes when it does.</summary>
     private int? _parentPid;
+    private double _sinceStopCheck;
     private double _sinceParentCheck;
 
     /// <summary>
@@ -846,6 +847,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _sinceClockSave = 0;
             World.WorldClock.Save();
+        }
+        // hosted from a menu: its player left (#2679). A normal quit, so every system saves on its way out of the tree
+        if ((_sinceStopCheck += delta) >= 0.1)
+        {
+            _sinceStopCheck = 0;
+            if (HostedServer.StopAsked)
+            {
+                GD.Print("[server] the client that hosted this server asked it to stop; saving");
+                GetTree().Quit(0);
+                return;
+            }
         }
         if (_parentPid is { } parent && (_sinceParentCheck += delta) >= 1)
         {
@@ -966,10 +978,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);

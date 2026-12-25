@@ -11,6 +11,6 @@ tc_server 300 120 "$OUT/econ_server.log" --server --port $PORT $WORLD --admin-pa
 tc_client 240 "$OUT/econ_client.log" --connect 127.0.0.1:$PORT --name Econ $WORLD --traffic 0 --econcheck econcheck
 tc_stop
 grep -h "\[econ\]" "$OUT/econ_client.log"
-grep -h "\[despawn\]\|\[vehicles\]" "$OUT/econ_server.log"
+grep -h "\[despawn\]\|\[vehicles\]\|\[drop\]" "$OUT/econ_server.log"
 if tc_ok 1 "$OUT/econ_client.log"; then echo "[econcheck] RESULT: ok"; exit 0; fi
 echo "[econcheck] RESULT: FAILED (see $OUT/econ_*.log)"; exit 1

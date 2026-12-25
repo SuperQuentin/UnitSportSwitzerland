@@ -39,6 +39,7 @@ public sealed partial class EarthWorld
         public ArrayMesh?[]? BuildingCells, Proxies, StreetLightCells, ClutterCells;
         public Vector3[]? OccluderVertices;
         public int[]? OccluderIndices;
+        public TileDressing.Meshes? Dressing;
         public ArrayMesh? Sites;
         public Construction.CraneRig[]? Cranes;
         public ChunkNode.TreeMeshes? Trees;
@@ -51,7 +52,8 @@ public sealed partial class EarthWorld
     public Transform3D StandInToWorld(CubeKey leaf) => LeafToWorld(leaf.Anchor) * LeafStand.TileInAnchor;
 
     /// <summary>A leaf's furniture, on a worker: as the flat world's chunk build makes a near tile's.</summary>
-    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side)
+    /// <param name="drawn">The leaf's drawn vertices (anchor frame), which a village's paths are laid on.</param>
+    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn)
     {
         var flat = Flat;
         if (flat == null || _gone) return null;
@@ -104,7 +106,14 @@ public sealed partial class EarthWorld
             f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
         // what the street's stationary people read (#2318)
         if (stand.Buildings is { } standBuildings)
-            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads);
+            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems);
+
+        // the village dressing (#2267) and the vineyards (#2530), planned with the stand-in (#2676)
+        if (stand.Dressing is { } dressing && m.Prop is { } dressProp)
+        {
+            try { f.Dressing = dressing.Draw(dressProp, () => { if (_gone) throw new OperationCanceledException(); }, new LeafSurface(drawn, side).At); }
+            catch (OperationCanceledException) { return null; }
+        }
 
         List<Construction.PitCut>? pits = null;
         if (stand.Buildings is { } buildings)
@@ -119,7 +128,7 @@ public sealed partial class EarthWorld
                 if (shells.Cranes.Count > 0) f.Cranes = shells.Cranes.Select(c => Construction.CraneRig.Make(c, prop)).ToArray();
             }
             if (m.Building is { } buildingMaterial
-                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1) is { } buildingData)
+                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
                 var parts = BuildingOcclusion.SplitByCell(buildingData);
@@ -222,6 +231,7 @@ public sealed partial class EarthWorld
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
         if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
         if (f.ClutterCells != null) node.SetStreetClutter(f.ClutterCells, flat?.Lod.StreetClutterToM ?? 200f);
+        f.Dressing?.Commit(node, flat?.PierMaterial);
         node.StreetLife = f.StreetLife;
         DoorIndex.SetTile(f.Id, node.Transform, f.Doors);
         TileFurnished?.Invoke(GroundTile.FromLeaf(key), node, f.Doors);
