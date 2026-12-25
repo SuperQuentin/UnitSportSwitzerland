@@ -46,6 +46,19 @@
     </ItemGroup>
   </Target>
 
+  <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
+       file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
+  <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">
+    <ItemGroup>
+      <_UnusedGenerator Include="@(Analyzer)" Condition=" '%(Filename)' == 'WinRT.SourceGenerator'
+        or '%(Filename)' == 'System.Windows.Forms.Analyzers' or '%(Filename)' == 'System.Windows.Forms.Analyzers.CSharp'
+        or '%(Filename)' == 'Microsoft.Extensions.Logging.Generators' or '%(Filename)' == 'Microsoft.Interop.ComInterfaceGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.JavaScript.JSImportGenerator' or '%(Filename)' == 'Microsoft.Interop.LibraryImportGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.SourceGeneration' " />
+      <Analyzer Remove="@(_UnusedGenerator)" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <!-- Tiles churn through the large-object heap (1-4 MB grids, covers, collision maps), which
          the GC never compacts by default: the heap grows with fragmentation, not live data.
