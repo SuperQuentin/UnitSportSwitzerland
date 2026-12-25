@@ -30,7 +30,7 @@ On the default Earth world, real leaves, Cartoon:
 ## Realistic vines, hedges and terrace walls ([#2885](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2885))
 
 On the default Earth world, Realistic+ (`--style real+`, July):
-- [ ] Walk a row at Lavaux (`--at 2546522,1149226`), then fly low over the slope → no pop and no edge where the rows change detail (about 22, 62 and 220 m), the posts and leaves do not shimmer
+- [ ] Walk a row at Lavaux (`--at 2546522,1149226`), then fly low over the slope → no pop and no edge where the rows change detail (about 22, 62 and 120-220 m), the posts and leaves do not shimmer
 - [ ] The same in the headset (Realistic−'s lighter rows) → leaves do not double between the eyes, the frame rate holds
 
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))

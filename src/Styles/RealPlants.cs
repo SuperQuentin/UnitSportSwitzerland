@@ -51,9 +51,9 @@ public static class RealPlants
         if (Hedge == null || HedgeEnd == null || System.Array.IndexOf(Modules, null) >= 0) return;   // not imported: Cartoon's pieces
 
         // where one level hands over to the next, and the last one sinks into the ground's painted rows
-        (float near, float mid, float far) = full ? (22f, 62f, 220f) : (14f, 45f, 120f);
+        (float near, float mid, float far) = full ? (22f, 62f, 220f) : (14f, 45f, 180f);
         Vector2[] into = [new(-2, -1), new(near * 0.75f, near), new(mid * 0.8f, mid)];
-        Vector2[] outOf = [new(near * 0.75f, near), new(mid * 0.8f, mid), new(far * 0.7f, far)];
+        Vector2[] outOf = [new(near * 0.75f, near), new(mid * 0.8f, mid), new(far * 0.55f, far)];
         _vines = new VineLevel[3];
         for (int i = 0; i < 3; i++)
         {
