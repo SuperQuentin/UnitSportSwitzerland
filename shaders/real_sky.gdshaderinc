@@ -12,7 +12,10 @@ uniform vec3 sun_white = vec3(1.0, 1.02, 1.08);
 uniform float exposure = 1.0;            // the eye's, by the hour (SkyModel.Adapt); the sun's light carries it too
 uniform float haze = 1.2;                // aerosols: 1 an alpine day, 3 a murky valley
 uniform float vivid = 1.35;              // the sky as a camera draws it, its blue a little deeper than the light it gives
-uniform vec2 lights = vec2(0.6, 1.1);    // what lights the scene: its share of that colour, its strength (walls and ground throw light back)
+// what lights the scene: its share of the sky's colour, its strength. Under a clear sky the sunlit ground, walls and leaves throw
+// much of it back, near white: shaded asphalt is a dull grey 1.5 to 2 stops under the sunlit, not blue. A deck lights evenly
+uniform vec2 lights = vec2(0.25, 1.85);
+uniform vec2 lights_deck = vec2(0.6, 1.1);
 uniform float altitude = 0.5;            // the camera's, km
 uniform float energy = 1.0;              // dimmed as the camera leaves the air (World/Globe/Atmosphere)
 uniform vec3 grade = vec3(1.0);          // an occasion's re-colouring
@@ -189,7 +192,8 @@ vec3 sun_disc(vec3 dir, vec3 sun, vec3 through) {
 	// the true disc, 0.27 degrees, its edge darker, in the glare a lens and an eye put round it: without that a white dot
 	float a = acos(clamp(dot(dir, sun), -1.0, 1.0));
 	vec3 light = through * sun_power * sun_white;
-	vec3 glare = light * (1.6 * exp(-a / 0.012) + 0.35 * exp(-a / 0.05) + 0.06 * exp(-a / 0.2));
+	// the glare is of the sun that reaches the eye: none once the Earth hides it, or the night's exposure (x32) lit half the sky
+	vec3 glare = sun_through(altitude, sun.y) * sun_power * sun_white * (1.6 * exp(-a / 0.012) + 0.35 * exp(-a / 0.05) + 0.06 * exp(-a / 0.2));
 	float r = a / 0.00465;
 	if (r > 1.6) return glare;
 	float limb = 1.0 - 0.5 * (1.0 - sqrt(max(1.0 - min(r, 1.0) * min(r, 1.0), 0.0)));
@@ -209,6 +213,7 @@ vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {
 	col = mix(col, high, thin * clamp(through.g, 0.0, 1.0));
 	col = col * (1.0 - cl.a) + cl.rgb;
 	float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-	col = with_disc ? max(mix(vec3(l), col, vivid), vec3(0.0)) : mix(vec3(l), col, lights.x) * lights.y;
+	vec2 li = mix(lights, lights_deck, smoothstep(0.55, 0.95, cover));
+	col = with_disc ? max(mix(vec3(l), col, vivid), vec3(0.0)) : mix(vec3(l), col, li.x) * li.y;
 	return col * exposure * grade * energy;
 }
