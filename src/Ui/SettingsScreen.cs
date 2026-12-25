@@ -92,6 +92,7 @@ public partial class SettingsScreen : Screen
             UiKit.ToggleRow(rows, "Sun rays", s.SunRays, on => GameSettings.Current.SunRays = on, "Light shafts when the sun is low behind ridges, trees and buildings");
             UiKit.ToggleRow(rows, "Speed lines", s.SpeedLines, on => GameSettings.Current.SpeedLines = on, "Streaks at the screen edge at speed");
             SkinRows(rows);
+            if (Platform.CanSpawnProcesses) RealisticRows(rows);
             // VR is a relaunch with OpenXR (#63); a standalone headset is always in it (#1112)
             if (Platform.CanSpawnProcesses || Platform.IsStandaloneVr)
             {
@@ -718,6 +719,40 @@ public partial class SettingsScreen : Screen
     private static void CinemaRow(Container into, string name, Interiors.CinemaVideo.Quality current, Action<Interiors.CinemaVideo.Quality> set) =>
         UiKit.OptionRow(into, name, new[] { "Low (480p)", "Medium (720p)", "High (1080p)" }, (int)current,
             i => set((Interiors.CinemaVideo.Quality)i), "A cinema's film decoded on this computer; higher is sharper and costs more CPU");
+
+    /// <summary>Realistic+'s costly light, a row an effect (#2731); greyed out in the styles that have none of it.</summary>
+    private static void RealisticRows(Container into)
+    {
+        var s = GameSettings.Current;
+        string[] levels = { "Off", "Low", "High" };
+        into.AddChild(UiKit.Spacer(6));
+        into.AddChild(UiKit.Section("Realistic+ effects"));
+        BaseButton[] rows =
+        {
+            UiKit.OptionRow(into, "Shadows", levels, (int)s.RealShadows, i => GameSettings.Current.RealShadows = (EffectLevel)i,
+                "How far, how fine and how soft the sun's shadows are"),
+            UiKit.OptionRow(into, "Contact shading", levels, (int)s.RealAmbient, i => GameSettings.Current.RealAmbient = (EffectLevel)i,
+                "Shade in corners and under things; High also bounces light between near surfaces"),
+            UiKit.OptionRow(into, "Clouds", levels, (int)s.RealClouds, i => GameSettings.Current.RealClouds = (EffectLevel)i,
+                "Low draws them in fewer steps"),
+            UiKit.ToggleRow(into, "Reflections", s.RealReflections, on => GameSettings.Current.RealReflections = on,
+                "Water and glass mirror what is on screen, not only the sky"),
+            UiKit.ToggleRow(into, "Light in the air", s.RealAirLight, on => GameSettings.Current.RealAirLight = on,
+                "The near air glows in the sun and darkens in shade"),
+        };
+        void Sync()
+        {
+            foreach (var row in rows) row.Disabled = Styles.StyleKit.Style != Styles.VisualStyle.RealisticHigh;
+        }
+        Sync();
+        Styles.StyleKit.ChoiceChanged += Sync;
+        GameSettings.Changed += Sync;   // the style row above
+        into.TreeExiting += () =>
+        {
+            Styles.StyleKit.ChoiceChanged -= Sync;
+            GameSettings.Changed -= Sync;
+        };
+    }
 
     private static void AntiAliasingRow(Container into, AntiAliasing current)
     {

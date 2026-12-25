@@ -1074,7 +1074,7 @@ _guard_import_copied() { # <the run's arguments>
   for py in python3 python ''; do [ -n "$py" ] && "$py" -c '' 2>/dev/null && break; done
   [ -n "$py" ] || return 1
   seed=${BASH_SOURCE[0]%/*}/import_seed.py
-  [ -f "$seed" ] || seed=$dir/tools/lib/import_seed.py
+  # the one beside this guard.sh, else main's, as guard.sh itself is: a worktree's own may lack a fix (#2907)
   if [ -f "$seed" ]; then said=$("$py" "$seed" "$dir" 2>&1)
   else said=$(set -o pipefail; git -C "$dir" show origin/main:tools/lib/import_seed.py 2>/dev/null | "$py" - "$dir" 2>&1); fi || { echo "$said"; return 1; }
   [[ $said == *copied* ]] || return 1
@@ -1316,8 +1316,9 @@ _guard_build_analysers() {
   return 0
 }
 # A build of the game gives way when RAM runs short (#2865). It had no floor, so it filled the RAM (5-6.5 GB) and the runs beside
-# it were stopped at theirs, after hours in the queue; a build is redone in 3 min. Under $BUILD_FLOOR_MB free (a twelfth of the
-# RAM, 2.7 GB of 32: above the small jobs' 2.5 and the long runs' 1.5) it is stopped, waits for its RAM again with its turn kept,
+# it were stopped at theirs, after hours in the queue; a build is redone in 3 min. Under $BUILD_FLOOR_MB free (a sixteenth
+# of the RAM, 2 GB of 32: over the long runs' 1.5, and what a build that started with its 6 GB free leaves by itself, as it
+# takes 4; at 2.7 one build was stopped twice in a row) it is stopped, waits for its RAM again with its turn kept,
 # and starts over; twice at most, then it runs to its end. Only a plain dotnet build: any other command may not be run twice
 _guard_build_restarts() {
   [ "$_guard_lane" = game ] && [ "$_guard_have_lock" = 1 ] || return 1
@@ -1325,7 +1326,7 @@ _guard_build_restarts() {
   [ "${1##*/} ${2:-}" = "dotnet build" ]
 }
 _guard_build_watched() { # <marker: made when it gave way> cmd...
-  local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 12 ))} pid wd code
+  local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 16 ))} pid wd code
   shift
   : > "$mark.start"
   "$@" <&0 &
@@ -1355,6 +1356,37 @@ _guard_build_watched() { # <marker: made when it gave way> cmd...
   rm -f "$mark.start"
   return 137
 }
+# What a build of the game does with its wait in the queue (#2896), so that its turn is mostly the game's own compile: it reads the
+# sources (a new file's first read goes through the virus scanner, ~30 ms each), and compiles the libraries the game refers to in
+# the small lane when they are out of date. $1.turn: our turn has come; $1.libs: the libraries' build has begun. Each side makes
+# its own file before it looks for the other's, so they never compile the same project at once.
+_guard_build_warm() { # <mark>
+  local lib=tools/MapCore/bin/Debug/net8.0/MapCore.dll new
+  find src tools -name obj -prune -o -name '*.cs' -print0 2>/dev/null | xargs -0 cat > /dev/null 2>&1
+  [ -e "$1.turn" ] && return 0
+  new=$(find tools/TerrainFormat tools/RoadGen tools/TerrainPreprocessor tools/MapCore tools/RideLink/src \( -name obj -o -name bin \) -prune -o \
+    \( -name '*.cs' -o -name '*.csproj' \) -newer "$lib" -print 2>/dev/null | head -1)
+  [ -e "$lib" ] && [ -z "$new" ] && return 0
+  BUILD_LANE=small BUILD_WHAT="libraries of $PWD, while its game build waits (~1 min)" guard_build _guard_build_libs "$1" "${RunAnalyzers:-}" > /dev/null 2>&1
+}
+_guard_build_libs() { # <mark> <the caller's RunAnalyzers>, in the small lane but set up as the game's build: any other setting of
+  # the analysers and its turn would compile them all again
+  local p
+  : > "$1.libs"
+  if [ -n "$2" ]; then export RunAnalyzers=$2; else unset RunAnalyzers; fi
+  _guard_lane=game _guard_build_analysers
+  for p in tools/MapCore/MapCore.csproj tools/RideLink/src/RideLink.Simulation/RideLink.Simulation.csproj; do
+    [ -e "$1.turn" ] && return 0
+    dotnet build "$p" -v q -nologo
+  done
+}
+# our turn: a library being compiled is waited for, anything else of the preparation is dropped
+_guard_build_warm_end() { # <mark> <its pid>
+  : > "$1.turn"
+  [ -e "$1.libs" ] || _guard_kill_tree "$2"
+  wait "$2" 2>/dev/null
+  rm -f "$1.turn" "$1.libs"
+}
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1374,7 +1406,16 @@ guard_build() (
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
+  warm=
+  if [ "$_guard_lane" = game ] && [ "${BUILD_WARM:-1}" = 1 ] && [ -f UnitSportSwitzerland.csproj ] && { [ -d "$GUARD_LOCK_DIR" ] || [ -n "$(ls "$GUARD_QUEUE_DIR" 2>/dev/null)" ]; }; then
+    mark=${TMPDIR:-${TEMP:-/tmp}}/guard_warm.$$.$BASHPID
+    ( trap - EXIT INT TERM; GUARD_GAME_DIR=$game GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue
+      _guard_build_warm "$mark" ) < /dev/null &
+    warm=$!
+    trap '_guard_kill_tree "$warm"; rm -f "$mark.turn" "$mark.libs"; exit 143' INT TERM
+  fi
   code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  [ -n "$warm" ] && { _guard_build_warm_end "$mark" "$warm"; trap 'exit 143' INT TERM; }
   if [ "$code" = 76 ]; then
     echo "[guard] the video game is over: this build goes on in the small lane" >&2
     _guard_lane=small _guard_moves=

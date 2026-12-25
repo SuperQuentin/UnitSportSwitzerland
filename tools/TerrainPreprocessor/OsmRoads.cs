@@ -775,6 +775,20 @@ public static partial class OsmRoads
         Way(20, T("highway", "secondary", "lanes", "6", "lanes:forward", "2", "lanes:backward", "3", "turn:lanes:both_ways", "left"), (803, 1500, 100), (804, 1700, 100));
         Way(21, T("highway", "secondary", "lanes", "4"), (805, 1500, 200), (806, 1700, 200));
         Way(22, T("highway", "secondary", "lanes", "5"), (807, 1500, 300), (808, 1700, 300));
+        // #2872: a one-way with no name beside a named one running the other way is its other carriageway; the merged road keeps the
+        // name (the unnamed side is the longer one, so it is the way kept)
+        var mainEast = Way(25, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "Main"), (901, 1400, 500), (902, 1700, 500));
+        var mainWest = Way(26, T("highway", "secondary", "oneway", "yes"), (903, 1710, 514), (904, 1390, 514));
+        // ... but a named one-way that has its own name's partner keeps it, and the unnamed one beside it stays a road of its own
+        Way(27, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (911, 1400, 800), (912, 1700, 800));
+        Way(28, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (913, 1700, 812), (914, 1400, 812));
+        var pineThird = Way(29, T("highway", "tertiary", "oneway", "yes"), (915, 1700, 788), (916, 1400, 788));
+        // #2899: a road twinned the way London's Wellington Rd was: the two-way road (lanes=5), a westbound carriageway into it with
+        // its tags copied (lanes=5, 50 km/h), continuing a 2-lane one-way, and an eastbound one mapped with no tags at all
+        Way(33, T("highway", "secondary", "name", "Well", "lanes", "5", "maxspeed", "50"), (941, 1300, 1257), (942, 1400, 1257));
+        Way(34, T("highway", "secondary", "oneway", "yes", "name", "Well", "lanes", "2", "maxspeed", "50"), (946, 1790, 1264), (943, 1700, 1264));
+        Way(35, T("highway", "secondary", "oneway", "yes", "name", "Well", "lanes", "5", "maxspeed", "50"), (943, 1700, 1264), (947, 1450, 1264), (942, 1400, 1257));
+        var wellEast = Way(36, T("highway", "secondary", "oneway", "yes"), (942, 1400, 1257), (948, 1450, 1250), (949, 1700, 1250));
         var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
@@ -799,7 +813,22 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
-        Expect(region.Dual.Roads == 3, $"three dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Dual.Roads == 6, $"six dual carriageways merged ({region.Dual.Roads})");
+        // the westbound side is kept (its continuation chains on, so it is the longer), merged with the untagged eastbound one
+        var well = region.Roads.Single(p => p.Merged is not null && p.Refs.Contains(947L));
+        Expect(!region.Roads.Contains(wellEast) && well.Tags.GetValueOrDefault("lanes") == "4"
+            && well.Tags.GetValueOrDefault("lanes:forward") == "2" && well.Tags.GetValueOrDefault("lanes:backward") == "2",
+            $"a carriageway with the old two-way road's lanes takes the lanes it continues, and its untagged partner the same (#2899: lanes {well.Tags.GetValueOrDefault("lanes")}, "
+            + $"{well.Tags.GetValueOrDefault("lanes:forward")} + {well.Tags.GetValueOrDefault("lanes:backward")})");
+        Expect(well.Tags.GetValueOrDefault("maxspeed:forward") == "50" && well.Tags.GetValueOrDefault("maxspeed:backward") == "50",
+            $"a carriageway with no limit takes its partner's (#2899: {well.Tags.GetValueOrDefault("maxspeed:forward")} / {well.Tags.GetValueOrDefault("maxspeed:backward")})");
+        Expect(!east.Tags.Keys.Any(k => k.StartsWith("maxspeed", StringComparison.Ordinal)) && east.Tags.GetValueOrDefault("lanes") == "4",
+            $"with no limit on either side none is made up, and lanes mapped on both sides stay (#2899: lanes {east.Tags.GetValueOrDefault("lanes")})");
+        Expect(region.Roads.Contains(mainWest) && !region.Roads.Contains(mainEast) && mainWest.Attr.OneWay == 0 && mainWest.Tags.GetValueOrDefault("name") == "Main",
+            $"a carriageway with no name is merged with its named partner and the road takes the name (#2872: {mainWest.Tags.GetValueOrDefault("name")})");
+        Expect(region.Roads.Contains(pineThird) && pineThird.Attr.OneWay != 0 && pineThird.Merged is null
+            && region.Roads.Count(q => q.Tags.GetValueOrDefault("name") == "Pine") == 1,
+            "a named pair stays one road and the unnamed one-way beside it a road of its own (#2872)");
         // #2472: the two merged roads cross at one node, where their middles cross, and nowhere else near it
         var wonder = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "Wonder").ToList();
         var southRd = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "South").ToList();
