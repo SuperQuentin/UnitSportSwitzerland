@@ -51,6 +51,11 @@ case $FRAME in
   flat)  WORLD=(--frame flat --globe off) ;;
   *) echo "[streetlook] FRAME is earth or flat, not '$FRAME'"; exit 2 ;;
 esac
+# a checkout Godot never imported starts and draws, with no font (every shop sign blank) and no imported picture (#2715)
+for f in assets/fonts/Saira-Variable.ttf assets/space/mars_2k.jpg; do
+  compgen -G ".godot/imported/$(basename $f)-*" > /dev/null && continue
+  echo "[streetlook] $PWD was never imported ($f): run '<godot> --headless --import --path .' there first"; exit 1
+done
 export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
 export GUARD_WHAT=${GUARD_WHAT:-"streetlook: street views, 6 spots a turn (~20 min)"}
 if [ -z "${GODOT:-}" ] && _guard_windows; then
