@@ -101,6 +101,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     // --- body dimensions ---
     private const float StandHeight = 1.78f;
     private const float SlideHeight = 0.90f;
+    /// <summary>
+    /// How far off straight at a wall a grounded body slides along it, rad (#2871). On foot always, slowly: Godot's own 15° stopped one dead
+    /// at every door post walked at nearly straight. What one rides keeps the 15°: a car that hits a wall head-on stands.
+    /// </summary>
+    private const float FootWallSlide = 0f, RideWallSlide = Mathf.Pi / 12f;
     private const float BodyRadius = 0.32f;
     private const float SlideEyeHeight = 0.72f;
 
@@ -1681,6 +1686,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         FloorMaxAngle = Mathf.DegToRad(FacetFloorDeg);
         FloorSnapLength = 0.5f;
         FloorBlockOnWall = true;
+        WallMinSlideAngle = FootWallSlide;
         SlideOnCeiling = true;
 
         if (IsMultiplayerAuthority() && Npc)
@@ -3935,6 +3941,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // Jura hump launch it for a second at 100 km/h, and a car in the air cannot steer
         // and a boat never: snapped, a hull in a metre of water sat on the bed
         FloorSnapLength = _ride switch { Flyer => 0.05f, Boat => 0f, Car or Motorbike or Truck => 1.2f, _ => 0.5f };
+        WallMinSlideAngle = _ride == null ? FootWallSlide : RideWallSlide;
 
         // the body is the machine's size while in it — a helicopter is not a 0.3 m person
         if (_capsule != null && !_sliding)
