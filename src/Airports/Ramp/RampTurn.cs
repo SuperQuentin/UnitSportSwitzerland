@@ -19,6 +19,11 @@ public sealed class RampCar
 {
     public required RampVehicle Vehicle { get; init; }
     public required RampPose Slot { get; init; }
+    /// <summary>The door it is behind while it has nothing to do; null: it waits beside the stand.</summary>
+    public RampGate? Gate { get; init; }
+
+    /// <summary>Behind its door, not to be seen.</summary>
+    public bool Away(double t) => Gate != null && (LegAt(t) is not { } leg || leg.Job == null && t > leg.To);
     public readonly List<RampLeg> Legs = [];
 
     /// <summary>What it is doing: its last drive begun, or null before the first.</summary>
@@ -35,9 +40,25 @@ public sealed class RampCar
         return (leg.Way.At(s), v, s, leg);
     }
 
+    /// <summary>What it stands at its place for, from when it is there until it leaves.</summary>
+    public (RampJob Job, RampStop Stop)? Standing(double t) =>
+        LegAt(t) is { Job: { } j, Stop: { } s } leg && t >= leg.To ? (j, s) : null;
+
+    /// <summary>Seconds its lift takes up, and down.</summary>
+    public const float Raise = 25;
+
+    /// <summary>How far its belt, deck or box is up, 0 to 1: up at once when it stands, down before it leaves.</summary>
+    public float Raised(double t)
+    {
+        if (LegAt(t) is not { Job: { } j } leg || t < leg.To) return 0;
+        double most = Math.Min(Raise, Math.Max(1, (j.To - leg.To) / 3));
+        return (float)Math.Clamp(Math.Min(t - leg.To, j.To - t) / most, 0, 1);
+    }
+
     /// <summary>What it takes up at a time, its carts where they follow.</summary>
     public void Boxes(double t, List<RampBox> to)
     {
+        if (Away(t)) return;
         var size = RampKit.Of(Vehicle);
         var (pose, _, s, leg) = At(t);
         to.Add(new RampBox(pose, size.Rear, size.Front, size.Width));
@@ -66,6 +87,9 @@ public sealed class RampTurn
     /// <summary>The apron as the vehicles find it with the aircraft there.</summary>
     private RampGround _ground = null!, _under = null!;
     private readonly List<RampBox> _slots = [];
+    private RampYard _yard = null!;
+    private Vector2 _shift;
+    private int _most = 9000;
 
     private sealed class Visit
     {
@@ -88,15 +112,14 @@ public sealed class RampTurn
     {
         // the yard is measured from the nose wheel, the aircraft from its main wheels
         var shift = new Vector2(0, Layout.Type.Wheelbase);
-        _ground = yard.Ground.Moved(shift);
-        // carts and belts pass where a wing is high enough
-        _under = new RampGround(_ground);
-        foreach (var b in Layout.Body.Boxes) { _ground.Shut(b.Box, 0.15f); if (b.Low < Under) _under.Shut(b.Box, 0.15f); }
-        foreach (var b in Layout.People) { _ground.Shut(b); _under.Shut(b); }
+        _yard = yard;
+        _shift = shift;
+        (_ground, _under) = Grounds(yard.Ground.Moved(shift), Layout);
         foreach (var s in yard.Slots)
         {
-            Cars.Add(new RampCar { Vehicle = s.Vehicle, Slot = s.Pose with { At = s.Pose.At + shift } });
-            _slots.Add(RampSlot.BoxAt(s.Vehicle, Cars[^1].Slot));
+            Cars.Add(new RampCar { Vehicle = s.Vehicle, Slot = s.Pose with { At = s.Pose.At + shift }, Gate = s.Gate is { } g ? new RampGate(g.Wall with { At = g.Wall.At + shift }) : null });
+            // whoever is behind a door is in nobody's way
+            _slots.Add(s.Gate == null ? RampSlot.BoxAt(s.Vehicle, Cars[^1].Slot) : new RampBox(new Vector2(1000, 1000), Vector2.Down, 0.1f, 0.1f));
         }
 
         var visits = new List<Visit>();
@@ -131,8 +154,10 @@ public sealed class RampTurn
                 if (!comes && belt && with.There && with.To + 20 > v.To) { v.To = with.To + 20; Plan(false, v); continue; }
             }
             double at = comes ? v.From : v.To;
+            // who found none waits for room, and then looks less long
+            _most = v.Waited == 0 ? 9000 : 2000;
             var next = comes ? null : visits.Where(o => o.Car == v.Car && o.From >= v.Job.To && !gone.Contains(o)).MinBy(o => o.From);
-            bool Stands(Visit o) => o != v && !gone.Contains(o) && o.Car != v.Car && (comes ? o.From < at + 5 && o.To > at - 40 : o.From < at + 40 && o.To > at - 5);
+            bool Stands(Visit o) => o != v && !gone.Contains(o) && o.Car != v.Car && (o.There || (comes ? o.From < at + 5 && o.To > at - 40 : o.From < at + 40 && o.To > at - 5));
             var standing = visits.Where(Stands).SelectMany(o => o.Stop.Boxes()).ToList();
             var parked = _slots.Where((_, i) => Cars[i] != v.Car).ToList();
             standing.AddRange(parked);
@@ -140,7 +165,8 @@ public sealed class RampTurn
             {
                 // already there from the door before?
                 if (v.There) { Plan(false, v); continue; }
-                var arrive = To(v.Stop, v.Car.Slot, standing);
+                var arrive = To(v.Stop, v.Car, standing);
+                if (arrive != null && ShutsIn(v, standing)) arrive = null;
                 double from = double.NaN;
                 if (arrive != null)
                 {
@@ -152,7 +178,7 @@ public sealed class RampTurn
                 {
                     // room later?
                     v.From += 45;
-                    if (v.Waited++ < 8) { Plan(true, v); continue; }
+                    if (v.Waited++ < 14) { Plan(true, v); continue; }
                     Skip(v, $"no way there ({RampRouter.Why})");
                     continue;
                 }
@@ -160,7 +186,6 @@ public sealed class RampTurn
                 if (late > 5 && v.Job.To < latest - 200) v.To = Math.Min(latest, v.Job.To + late);
                 v.From = from + arrive.Seconds;
                 if (v.From > v.To - 60) { Skip(v, "too late"); continue; }
-                if (v.Job.Task != RampTask.Push && From(v.Stop, v.Car.Slot, parked) == null) { Skip(v, $"no way back ({RampRouter.Why})"); continue; }
                 v.There = true;
                 v.Car.Legs.Add(new RampLeg(from, arrive, v.Job with { From = v.From, To = v.To, Work = Math.Max(v.Job.Work, v.From + 10), Done = Math.Min(v.Job.Done + v.To - v.Job.To, v.To) }, v.Stop));
                 if (v.Job.Task != RampTask.Push && double.IsFinite(v.To)) Plan(false, v);   // the tug goes with the aircraft
@@ -170,7 +195,7 @@ public sealed class RampTurn
                 RampWay? way = null;
                 bool on = next != null && next.Stop.Task != v.Stop.Task && next.From - v.To < 300 && next.Stop.Gear > 0 && (way = Across(v.Stop, next.Stop, standing)) != null;
                 double from = way == null ? double.NaN : Quiet(v.Car, way, v.To, 40);
-                if (double.IsNaN(from)) (on, way) = (false, From(v.Stop, v.Car.Slot, standing));
+                if (double.IsNaN(from)) (on, way) = (false, From(v.Stop, v.Car, standing));
                 if (!on && way != null) from = Quiet(v.Car, way, v.To, 40);
                 if (double.IsNaN(from))
                 {
@@ -195,6 +220,23 @@ public sealed class RampTurn
         var all = Cars.SelectMany(c => c.Legs).ToList();
         (Begins, Ends) = all.Count == 0 ? (0, 0) : (all.Min(l => l.From), all.Max(l => l.To));
 
+        // whoever comes must get away again, and leave the others their way: else they would wait for one another
+        bool ShutsIn(Visit v, List<RampBox> standing)
+        {
+            if (v.Job.Task != RampTask.Push && From(v.Stop, v.Car, standing) == null) return true;
+            foreach (var o in visits)
+            {
+                if (!o.There || o == v || o.Car == v.Car || o.Job.Task == RampTask.Push || o.Stop.Pose.At.DistanceTo(v.Stop.Pose.At) > 32) continue;
+                if (RampLayout.Pair(o.Job.Task) is not 0 and var pair && pair == RampLayout.Pair(v.Job.Task)) continue;
+                var there = visits.Where(x => x != o && (x == v || x.There) && (RampLayout.Pair(x.Job.Task) == 0 || RampLayout.Pair(x.Job.Task) != RampLayout.Pair(o.Job.Task))).SelectMany(x => x.Stop.Boxes()).ToList();
+                there.AddRange(_slots.Where((_, i) => Cars[i] != o.Car));
+                if (From(o.Stop, o.Car, there) != null) continue;
+                RampRouter.Why = $"it would shut in {o.Job.Task}";
+                return true;
+            }
+            return false;
+        }
+
         // without its loader a train has nothing to do
         void Skip(Visit v, string why)
         {
@@ -207,27 +249,66 @@ public sealed class RampTurn
 
     // ---- ways -----------------------------------------------------------------------------------------
 
-    private const float Straight = 1.5f, Under = 2.6f;
+    private const float Under = 2.6f;
     private RampGround On(RampSize s) => s.Height < 2 ? _under : _ground;
+
+    /// <summary>The ground with the aircraft on it, for what is high and for what is low: carts and belts pass where a wing is high enough.</summary>
+    private static (RampGround High, RampGround Low) Grounds(RampGround free, RampLayout layout)
+    {
+        var low = new RampGround(free);
+        foreach (var b in layout.Body.Boxes) { free.Shut(b.Box, 0.15f); if (b.Low < Under) low.Shut(b.Box, 0.15f); }
+        foreach (var b in layout.People) { free.Shut(b); low.Shut(b); }
+        return (free, low);
+    }
+
+    /// <summary>How well a door serves a stand: how many ways a lorry to the galley, a train to the hold and one for the tail have, there and back.</summary>
+    public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most)
+    {
+        var turn = new RampTurn { Layout = layout, Stay = default };
+        (turn._ground, turn._under) = Grounds(new RampGround(free), layout);
+        turn._most = most;
+        int n = 0;
+        foreach (var task in new[] { RampTask.CaterFront, RampTask.TrainForward, RampTask.TrainAft, RampTask.Waste, RampTask.Push })
+        {
+            if (layout.For(task) is not { } stop) continue;
+            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            if (turn.To(stop, slot, []) == null) continue;
+            n++;
+            if (turn.Return(stop.Size, stop.Pose, slot, stop.Gear == 0 ? 0 : -stop.Gear, stop.Gear == 0 ? 0 : Lead(stop), [], turn.Beside(stop)) != null) n++;
+        }
+        return n;
+    }
+
+    /// <summary>A vehicle's slot, from the main wheels.</summary>
+    private RampSlot SlotOf(RampCar car)
+    {
+        var s = _yard.Slots[Cars.IndexOf(car)];
+        return s with { Pose = car.Slot, Exit = s.Exit with { At = s.Exit.At + _shift }, Entry = s.Entry with { At = s.Entry.At + _shift } };
+    }
 
     private Func<RampBox, bool> Beside(RampStop s) => b =>
         Layout.Body.Hit(b, s.Size.Height, 0.05f, 0.2f, s.Vehicle is not (RampVehicle.BeltLoader or RampVehicle.ContainerLoader)) == null;
 
-    private static float Lead(RampStop s) => s.Gear == 0 ? s.Size.Tail : s.Gear > 0 ? 3 : 1;
+    private static float Lead(RampStop s) => s.Task == RampTask.Push ? 0.5f : s.Gear == 0 ? s.Size.Tail : s.Gear > 0 ? 3 : 1;
 
-    private RampWay? From(RampStop s, RampPose slot, IReadOnlyList<RampBox> standing)
+    /// <summary>Back to its slot: to where its way in begins, and in.</summary>
+    private RampWay? Return(RampSize size, RampPose from, RampSlot slot, int gear, float lead, IReadOnlyList<RampBox> standing, Func<RampBox, bool>? beside)
     {
-        var arcs = RampRouter.Find(On(s.Size), s.Size, s.Pose, slot, s.Gear == 0 ? 0 : -s.Gear, s.Gear == 0 ? 0 : Lead(s), s.Size.Carts > 0 ? s.Size.Tail : Straight, false, standing, Beside(s));
-        return arcs == null ? null : new RampWay(s.Pose, arcs, s.Size.Speed);
+        var arcs = RampRouter.Find(On(size), size, from, slot.Entry, gear, lead, 0, false, standing, beside, _most);
+        return arcs == null ? null : new RampWay(from, [.. arcs, .. slot.In], size.Speed);
     }
 
-    private RampWay? To(RampStop s, RampPose slot, IReadOnlyList<RampBox> standing)
+    private RampWay? From(RampStop s, RampCar car, IReadOnlyList<RampBox> standing) =>
+        Return(s.Size, s.Pose, SlotOf(car), s.Gear == 0 ? 0 : -s.Gear, s.Gear == 0 ? 0 : Lead(s), standing, Beside(s));
+
+    private RampWay? To(RampStop s, RampCar car, IReadOnlyList<RampBox> standing) => To(s, SlotOf(car), standing);
+
+    private RampWay? To(RampStop s, RampSlot slot, IReadOnlyList<RampBox> standing)
     {
         // searched from the place backwards, then turned round
-        var arcs = RampRouter.Find(On(s.Size), s.Size, s.Pose.Flipped(), slot.Flipped(), s.Gear == 0 ? 0 : s.Gear, Lead(s), Straight, true, standing, Beside(s));
+        var arcs = RampRouter.Find(On(s.Size), s.Size, s.Pose.Flipped(), slot.Exit.Flipped(), s.Gear == 0 ? 0 : s.Gear, Lead(s), 0, true, standing, Beside(s), _most);
         if (arcs == null) return null;
-        var (start, back) = RampWay.Reversed(s.Pose.Flipped(), arcs);
-        return new RampWay(start, back, s.Size.Speed);
+        return new RampWay(slot.Pose, [.. slot.Out, .. RampWay.Reversed(s.Pose.Flipped(), arcs).Arcs], s.Size.Speed);
     }
 
     /// <summary>From one door to the next without going home.</summary>
@@ -243,20 +324,16 @@ public sealed class RampTurn
     }
 
     /// <summary>The tug's way back to its slot from where it let the aircraft go.</summary>
-    public RampWay? Home(RampCar car, RampPose from)
-    {
-        var size = RampKit.Of(car.Vehicle);
-        var slots = _slots.Where((_, i) => Cars[i] != car).ToList();
-        var arcs = RampRouter.Find(On(size), size, from, car.Slot, -1, 2, Straight, false, slots);
-        return arcs == null ? null : new RampWay(from, arcs, size.Speed);
-    }
+    public RampWay? Home(RampCar car, RampPose from) =>
+        Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
 
     /// <summary>The first moment from which a drive meets nobody else on the move, trying some; NaN: there is none.</summary>
     private double Quiet(RampCar car, RampWay way, double from, int tries)
     {
         var mine = new List<RampBox>();
         var theirs = new List<RampBox>();
-        var probe = new RampCar { Vehicle = car.Vehicle, Slot = car.Slot };
+        var probe = new RampCar { Vehicle = car.Vehicle, Slot = car.Slot, Gate = car.Gate };
+        double latest = Cars.SelectMany(c => c.Legs).Select(l => l.To).DefaultIfEmpty(from).Max();
         for (int late = 0; late <= tries; late++)
         {
             double at = from + late * 3;
@@ -268,16 +345,18 @@ public sealed class RampTurn
 
         bool Meets(double at)
         {
-            for (double t = at; t <= at + way.Seconds; t += 0.5)
+            // on its way, and where it then stands as long as others are known to drive by
+            for (double t = at; t <= Math.Max(at + way.Seconds, latest); t += 0.5)
             {
+                bool stands = t > at + way.Seconds + 1;
                 mine.Clear();
                 probe.Boxes(t, mine);
                 foreach (var o in Cars)
                 {
-                    if (o == car || o.LegAt(t) is not { } leg) continue;
+                    if (o == car || o.LegAt(t) is not { } leg || stands && t > leg.To + 1) continue;
                     theirs.Clear();
                     o.Boxes(t, theirs);
-                    foreach (var a in mine) foreach (var b in theirs) if (a.Touches(b, 0.15f)) return true;
+                    foreach (var a in mine) foreach (var b in theirs) if (a.Touches(b, stands || t > leg.To ? 0.15f : 0.9f)) return true;
                 }
             }
             return false;

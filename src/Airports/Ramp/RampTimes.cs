@@ -52,11 +52,14 @@ public static class RampTimes
     private static double Rear(in RampStay s) => Ready + Pack + Trolley * Math.Max(1, Math.Round(s.Seats * (s.Wide ? 0.06 : 0.047)));
     private static double Catering(in RampStay s) => s.Cargo ? 0 : s.Wide ? Math.Max(Front(s), Rear(s)) : Front(s) + 2 + (s.Seats > 60 ? Rear(s) : 0);
 
+    /// <summary>How much quicker than without hurry everything goes, 0.35 to 1.</summary>
+    public static double Hurry(in RampStay s) => s.In && s.Off is { } off && off / 60 < Needed(s) ? Math.Max(0.35, off / 60 / Needed(s)) : 1;
+
     /// <summary>The jobs in the order they begin; for a lone departure all times are before off blocks (negative).</summary>
     public static List<RampJob> Of(RampStay s, RampLayout l)
     {
         double need = Needed(s), have = s.Off is { } o ? o / 60 : double.PositiveInfinity;
-        double k = s.In && have < need ? Math.Max(0.35, have / need) : 1;
+        double k = Hurry(s);
         bool leaves = s.Off != null, late = leaves && (!s.In || have > need + 40);
         double off = s.In ? have : 0;
         var jobs = new List<RampJob>();

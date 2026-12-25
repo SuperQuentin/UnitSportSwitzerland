@@ -65,12 +65,17 @@ public sealed class RampLayout
     public static RampLayout Of(AircraftType t, RampStand stand)
     {
         if (t.OwnStairs) stand = stand with { Bridge = false };
-        lock (Made) return Made.TryGetValue((t.Code, stand), out var l) ? l : Made[(t.Code, stand)] = new RampLayout(t, stand);
+        lock (Made) return Made.TryGetValue((t.Code, stand), out var l) ? l : Made[(t.Code, stand)] = new RampLayout(t, stand, null);
     }
 
-    private RampLayout(AircraftType t, RampStand stand)
+    /// <summary>The same on a stand's own ground (from the main wheels): what has a place there beside the neighbours and the buildings.</summary>
+    public static RampLayout On(AircraftType t, RampStand stand, RampGround ground) => new(t, t.OwnStairs ? stand with { Bridge = false } : stand, ground);
+
+    private readonly RampGround? _ground;
+
+    private RampLayout(AircraftType t, RampStand stand, RampGround? ground)
     {
-        (Type, Stand, Body) = (t, stand, RampBody.Of(t));
+        (Type, Stand, Body, _ground) = (t, stand, RampBody.Of(t), ground);
         Holds = HoldsOf(t);
         KeepForPeople();
         foreach (var h in Holds) Loader(h);
@@ -125,12 +130,15 @@ public sealed class RampLayout
 
     // ---- places ---------------------------------------------------------------------------------------
 
+    /// <summary>Trains, fuel and galleys out of one another's way too; where that cannot be, one waits for the other.</summary>
+    private bool _apart;
+
     /// <summary>Whether two are ever there at once: the water waits for the waste, the lorry at a galley for the carts beside it.</summary>
-    private static bool Together(RampTask a, RampTask b)
+    private bool Together(RampTask a, RampTask b)
     {
         bool Is(RampTask x, RampTask y) => a == x && b == y || a == y && b == x;
-        return !(Is(RampTask.Water, RampTask.Waste) || Is(RampTask.TrainForward, RampTask.CaterFront) || Is(RampTask.TrainAft, RampTask.CaterRear)
-        || Is(RampTask.TrainForward, RampTask.Fuel) || Is(RampTask.TrainAft, RampTask.Fuel));
+        return !(Is(RampTask.Water, RampTask.Waste) || !_apart && (Is(RampTask.TrainForward, RampTask.CaterFront) || Is(RampTask.TrainAft, RampTask.CaterRear)
+        || Is(RampTask.TrainForward, RampTask.Fuel) || Is(RampTask.TrainAft, RampTask.Fuel)));
     }
 
     /// <summary>What it needs to come and go: straight behind one that drove in, before one that backed in, both ways for a train.</summary>
@@ -139,7 +147,8 @@ public sealed class RampLayout
         var z = s.Size;
         const float room = 6;
         if (s.Gear >= 0) yield return new RampBox(s.Pose.Move(-z.Tail - room / 2), room / 2, room / 2, z.WidthMost);
-        if (s.Gear <= 0) yield return new RampBox(s.Pose.Move(z.Front + (s.Gear == 0 ? 1.5f : room / 2)), s.Gear == 0 ? 1.5f : room / 2, s.Gear == 0 ? 1.5f : room / 2, z.WidthMost);
+        if (s.Gear == 0) yield return new RampBox(s.Pose.Move(z.Front + 2), 2, 2, z.WidthMost);
+        if (s.Gear < 0) yield return new RampBox(s.Pose.Move(z.Front + room * 0.75f), room * 0.75f, room * 0.75f, z.WidthMost);
     }
 
     /// <summary>Null when it can stand there and come and go; else what is in the way.</summary>
@@ -150,6 +159,7 @@ public sealed class RampLayout
         foreach (var box in stop.Boxes())
         {
             if (Body.Hit(box, stop.Size.Height, Skin, fuselage: !loader) is { } hit) return hit.Part.ToString();
+            if (_ground?.Clear(box, 0.3f) == false) return "the ground";
             foreach (var p in People) if (p.Touches(box, Gap)) return "people";
             foreach (var o in others)
             {
@@ -161,7 +171,10 @@ public sealed class RampLayout
         }
         foreach (var run in Runs(stop))
         {
+            // (the tug comes from the side, where there is a building before the nose)
+            if (stop.Task == RampTask.Push) continue;
             if (Body.Hit(run, stop.Size.Height, 0.05f, 0.2f) is { } hit) return $"{hit.Part} on its way";
+            if (_ground?.Clear(run, 0.3f) == false) return "the ground on its way";
             foreach (var p in People) if (p.Touches(run, 0.1f)) return "people on its way";
             foreach (var o in others)
                 if (Pair(o.Task) != Pair(stop.Task) || Pair(o.Task) == 0)
@@ -182,10 +195,15 @@ public sealed class RampLayout
     {
         string? why = null;
         RampTask task = default;
-        foreach (var s in likely)
+        var all = likely.ToList();
+        foreach (bool apart in new[] { true, false })
         {
-            if (Blocked(s) is not { } b) { Stops.Add(s); return true; }
-            (why, task) = (why ?? b, s.Task);
+            _apart = apart;
+            foreach (var s in all)
+            {
+                if (Blocked(s) is not { } b) { Stops.Add(s); return true; }
+                (why, task) = (why ?? b, s.Task);
+            }
         }
         Without.Add($"{task}: {why}");
         return false;

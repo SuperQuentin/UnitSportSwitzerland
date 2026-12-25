@@ -118,6 +118,9 @@ public static class RampRouter
     private const float Step = 1.6f, Gap = 0.35f;
     private const int Turns = 24, Most = 9000;
 
+    /// <summary>Halves: how much more what is left counts than what is driven, for a way soon rather than the shortest.</summary>
+    internal static int Haste = 7;
+
     private readonly record struct Node(RampPose Pose, int Cost, int From, RampArc Arc);
 
     /// <param name="gear">The gear it leaves its place in, straight: 1, −1; 0: forwards all the way (a train).</param>
@@ -126,7 +129,7 @@ public static class RampRouter
     /// <param name="standing">Boxes that stand on the way besides the ground's.</param>
     /// <param name="ground">What the ground is for all.</param>
     /// <param name="end">Straight at the end, m.</param>
-    public static List<RampArc>? Find(RampGround ground, RampSize size, RampPose start, RampPose goal, int gear, float lead, float end, bool flipped, IReadOnlyList<RampBox> standing, Func<RampBox, bool>? onLead = null)
+    public static List<RampArc>? Find(RampGround ground, RampSize size, RampPose start, RampPose goal, int gear, float lead, float end, bool flipped, IReadOnlyList<RampBox> standing, Func<RampBox, bool>? onLead = null, int most = Most)
     {
         float rear = flipped ? size.Front : size.Rear, front = flipped ? size.Rear : size.Front, width = size.WidthMost, bend = 1 / size.Turn;
         bool Free(in RampPose p, bool lead)
@@ -161,13 +164,16 @@ public static class RampRouter
 
         var far = ground.From(ahead ? arrive.At : backing.At, width / 2 + Gap);
         int Left(in RampPose p) => RampGround.IndexOf(p.At) is >= 0 and var i ? far[i] : int.MaxValue;
+        // with bends no tighter than it can drive it is further than that: a train has to come round, others can also go back and forth
+        float share = gear == 0 ? 10 : 6;
+        int Still(in RampPose p, int left) => ahead ? Math.Max(left, (int)(Shortest(p, arrive, size.Turn, out _, out _, out _) * share)) : left;
         if (Left(from) == int.MaxValue) { Why = "nothing leads there"; return null; }
 
         var nodes = new List<Node> { new(from, 0, -1, new RampArc(s, 0, way)) };
         var open = new PriorityQueue<int, (int, int)>();
         var best = new Dictionary<int, int>();
         open.Enqueue(0, (Left(from), 0));
-        for (int seen = 0; open.TryDequeue(out int at, out _) && seen < Most; seen++)
+        for (int seen = 0; open.TryDequeue(out int at, out _) && seen < most; seen++)
         {
             var n = nodes[at];
             // straight onto the goal, when it is near or once in a while
@@ -202,7 +208,7 @@ public static class RampRouter
                     if (best.TryGetValue(key, out int had) && had <= cost) continue;
                     best[key] = cost;
                     nodes.Add(new(p, cost, at, arc));
-                    open.Enqueue(nodes.Count - 1, (cost + h * 3 / 2, nodes.Count));
+                    open.Enqueue(nodes.Count - 1, (cost + Still(p, h) * Haste / 2, nodes.Count));
                 }
         }
         Why = $"none in {nodes.Count} tries, {Left(from) / 10} m from it";
@@ -241,8 +247,14 @@ public static class RampRouter
     /// <summary>The shortest way forwards by a bend, a straight and a bend; null when there is none.</summary>
     internal static List<RampArc>? Onto(RampPose a, RampPose b, float turn)
     {
-        List<RampArc>? best = null;
+        float all = Shortest(a, b, turn, out int i, out int j, out var l);
+        return all == float.MaxValue ? null : [new(l.X, i / turn, 1), new(l.Y, 0, 1), new(l.Z, j / turn, 1)];
+    }
+
+    private static float Shortest(in RampPose a, in RampPose b, float turn, out int first, out int second, out Vector3 lengths)
+    {
         float shortest = float.MaxValue;
+        (first, second, lengths) = (0, 0, default);
         for (int i = -1; i <= 1; i += 2)
             for (int j = -1; j <= 1; j += 2)
             {
@@ -258,12 +270,11 @@ public static class RampRouter
                     along += i * Terminal.PlanMath.Atan2(2 * turn, straight);
                 }
                 if (far < 1e-4f && i == j) along = a.Heading;
-                float first = Over((along - a.Heading) * i), last = Over((b.Heading - along) * j), all = (first + last) * turn + straight;
+                float one = Over((along - a.Heading) * i) * turn, two = Over((b.Heading - along) * j) * turn, all = one + two + straight;
                 if (all >= shortest) continue;
-                shortest = all;
-                best = [new(first * turn, i / turn, 1), new(straight, 0, 1), new(last * turn, j / turn, 1)];
+                (shortest, first, second, lengths) = (all, i, j, new Vector3(one, straight, two));
             }
-        return best;
+        return shortest;
     }
 
     private static float Over(float a)
