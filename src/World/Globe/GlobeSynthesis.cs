@@ -10,8 +10,12 @@ namespace UnitSport.World;
 /// </summary>
 public static class GlobeSynthesis
 {
+    /// <summary>The leaves' level (<c>LeafFrames.LeafLevel</c>): a leaf missing from the data is never built for the far band.</summary>
+    public const int LeafLevel = 14;
+
     /// <param name="parentHoldsDrawn">The parent holds a near leaf the earth world draws.</param>
-    /// <param name="parentFarSplit">The parent is split for the far band in this plan.</param>
+    /// <param name="parentFarSplit">The parent is split for the far band in this plan. It fills only the pyramid's
+    /// missing levels: a level-13 tile at the data's rim, holding some real leaves and some none, stays whole as before.</param>
     public static bool Builds(CubeKey key, bool parentHoldsDrawn, bool parentFarSplit) =>
-        key.Level > 0 && (parentHoldsDrawn || parentFarSplit);
+        key.Level > 0 && (parentHoldsDrawn || parentFarSplit && key.Level < LeafLevel);
 }

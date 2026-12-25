@@ -59,8 +59,12 @@ public class GlobeSynthesisTests
     private static readonly CubeKey NearLeaf = new(4, LeafLevel, 2782, 1949);
     private static readonly CubeKey FarLeaf = new(4, LeafLevel, 2784, 1949);
 
+    // the far leaves fill their level-13 tile (1392_974), as inside a city; 2786_1949 is alone in its tile (the data's rim)
+    private static readonly CubeKey RimLeaf = new(4, LeafLevel, 2786, 1949);
+
     private static World London(bool farRule, int pyramidLevels = 4) =>
-        new(pyramidLevels, [NearLeaf, FarLeaf, new(4, LeafLevel, 2783, 1949)], [NearLeaf], farRule);
+        new(pyramidLevels, [NearLeaf, new(4, LeafLevel, 2783, 1949), FarLeaf, new(4, LeafLevel, 2785, 1949),
+            new(4, LeafLevel, 2784, 1948), new(4, LeafLevel, 2785, 1948), RimLeaf], [NearLeaf], farRule);
 
     [Fact]
     public void ASiblingCellWithNoNearLeafStayedOneTileAndNowSplitsDownToItsLeaves()
@@ -92,10 +96,22 @@ public class GlobeSynthesisTests
     }
 
     [Fact]
+    public void AtTheDataRimALevel13TileStaysWhole()
+    {
+        // a leaf missing from the data is never built: the rim leaf's level-13 tile is drawn whole, as Switzerland's rim is
+        var plan = Plan(London(farRule: true), Root);
+        Assert.Contains(RimLeaf.Parent.ToString(), plan);
+        Assert.DoesNotContain(RimLeaf.ToString(), plan);
+        Assert.DoesNotContain(new CubeKey(4, LeafLevel, 2787, 1949).ToString(), plan);
+    }
+
+    [Fact]
     public void ALevelZeroTileIsNeverBuiltFromAncestors()
     {
         Assert.False(GlobeSynthesis.Builds(new CubeKey(4, 0, 0, 0), true, true));
         Assert.True(GlobeSynthesis.Builds(new CubeKey(4, 9, 87, 60), false, true));
         Assert.False(GlobeSynthesis.Builds(new CubeKey(4, 9, 87, 60), false, false));
+        Assert.False(GlobeSynthesis.Builds(new CubeKey(4, LeafLevel, 2785, 1948), false, true));
+        Assert.True(GlobeSynthesis.Builds(new CubeKey(4, LeafLevel, 2785, 1948), true, false));
     }
 }
