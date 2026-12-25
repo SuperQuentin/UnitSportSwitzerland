@@ -443,6 +443,9 @@ public static partial class BuildingMeshBuilder
             var part = types.PartOf(bi);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
+            // a housing-estate block (#2675) is flats, whatever record named its solid (the Lignon snake's a shopping centre)
+            bool estate = b.Estate != EstateRule.Form.None && !StreetDressOff && part == BuildingPart.None && type == BuildingType.None;
+            if (estate) kind = BuildingKind.Apartment;
             // a castle's solid (#859), unless it is a church's nave or tower: dressed stone, no flats
             int castleOf = part == BuildingPart.None ? types.CastleOf(bi) : -1;
             bool castle = castleOf >= 0;
@@ -484,7 +487,7 @@ public static partial class BuildingMeshBuilder
             float spireFrom = part == BuildingPart.Tower ? (types.Boxes[bi]?.Eave ?? b.MaxY) + 0.3f : float.MaxValue;
             var uv2 = new Vector2(storeyCount, 0f);
             if (storeyCount > 0 && part == BuildingPart.None && Venues.Planned(Venues.HallOf(types, bi))) uv2.Y = BlindGroundFlag;
-            if (b.Kind == BuildingKind.Garage && !castle)
+            if (b.Kind == BuildingKind.Garage && !castle && !estate)
             {
                 // the painted stripe runs under the eave; a flat-roofed garage has its eave near
                 // the top, a pitched one lower down (same 0.78 split Storeys uses)
@@ -503,6 +506,8 @@ public static partial class BuildingMeshBuilder
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
                 ? TownBlocks.DressOf(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b)) : FacadeDress.None;
+            // a housing-estate block's balcony bands or loggias (#2675): drawn by the shader on its walls, no triangle of their own
+            if (estate && !ReliefOff && storey > 0f && storeyCount >= 2) relief = EstateDress(b);
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
@@ -590,7 +595,7 @@ public static partial class BuildingMeshBuilder
             // a row of houses drawn as one solid (#2711): its street walls a stretch per house; a plain town or village wall only
             var row = rows != null && bi < rows.Length && rows[bi] is { } houses && storey > 0f && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
-                && b.Kind != BuildingKind.Garage
+                && b.Kind != BuildingKind.Garage && !estate   // an estate block is one design, never cut into houses (#2675)
                 ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
             Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
             if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
@@ -610,7 +615,8 @@ public static partial class BuildingMeshBuilder
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
-                && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
+                && !VillageHouses.Farmhouse(look)   // no flower boxes on a barn's boards (#2529)
+                && !estate)                         // an estate block's bands and loggias are its dress, in the shader (#2675)
             {
                 var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
                 if (balconies.Kind != Balconies.BalconyKind.None)
@@ -636,6 +642,8 @@ public static partial class BuildingMeshBuilder
             // High: an Engadin house's oriel over its door, on about half of them (#2544)
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
+            // High: a housing-estate block's canopies over its doors and its plinth (#2675)
+            if (overhangs != null && estate && storey > 0f) AppendEstate(b, bi, doors, wall, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
@@ -1056,6 +1064,14 @@ public static partial class BuildingMeshBuilder
 
     public static (float Height, int Count) Storeys(Building b)
     {
+        // a housing-estate block (#2675): flats under a flat roof, whatever kind its record says; a merged solid's register
+        // storeys are its naming record's (the Lignon snake's 1), so its height counts them
+        if (b.Estate != EstateRule.Form.None && !StreetDressOff && b.MaxY - b.MinY >= 3f)
+        {
+            float usableE = (b.MaxY - b.MinY) * 0.94f;
+            int countE = b.Floors >= EstateRule.UnreliableStoreys ? b.Floors : Mathf.Max(1, Mathf.RoundToInt(usableE / 2.8f));
+            return (usableE / countE, countE);
+        }
         if (b.Kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Agricultural
             or BuildingKind.Industrial or BuildingKind.UnderConstruction)
             return (0f, 0);

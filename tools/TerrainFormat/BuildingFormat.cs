@@ -41,6 +41,12 @@ public sealed class Building
     /// </summary>
     public float FloorLift { get; set; }
 
+    /// <summary>
+    /// Whether it is a housing-estate block and its form (#2675, <see cref="EstateRule"/>): set once as the tile or leaf is
+    /// loaded, from its record and the register doors on it, on every peer alike; never stored in a file.
+    /// </summary>
+    public EstateRule.Form Estate { get; set; }
+
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
 

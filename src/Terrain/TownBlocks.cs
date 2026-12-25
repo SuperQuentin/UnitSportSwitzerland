@@ -40,11 +40,25 @@ public static class TownBlocks
     /// given, as <see cref="BuildingKind.Other"/>, and its village barns filed as garages as <see cref="BuildingKind.Agricultural"/>
     /// (#2531); returns how many (<see cref="TownBlockRule.Apply"/>).
     /// </summary>
-    public static int Apply(BuildingTile tile, AddressTile? addresses = null) =>
-        Off ? 0 : TownBlockRule.Apply(tile, addresses?.Entrances, barns: !RegionalLooks.LowlandOff);
+    public static int Apply(BuildingTile tile, AddressTile? addresses = null)
+    {
+        int n = Off ? 0 : TownBlockRule.Apply(tile, addresses?.Entrances, barns: !RegionalLooks.LowlandOff);
+        // the estate blocks (#2675), after the kinds are read: keyed by each building, on a tile or a leaf's stand-in alike
+        if (!EstatesOff) EstateRule.Mark(tile.Buildings, addresses?.Entrances);
+        return n;
+    }
+
+    /// <summary><c>--no-estates</c>: no building is read as an estate block (#2675), the before half of a pair.</summary>
+#if GODOT
+    public static bool EstatesOff { get => _estatesOff ??= CmdArgs.Has("--no-estates"); set => _estatesOff = value; }
+#else
+    public static bool EstatesOff { get => _estatesOff ?? false; set => _estatesOff = value; }
+#endif
+    private static bool? _estatesOff;
 
     /// <summary>Whether <see cref="Apply"/> could read anything in the tile again, so its entrances are worth loading.</summary>
-    public static bool WantsEntrances(BuildingTile tile) => !Off && TownBlockRule.Candidates(tile);
+    public static bool WantsEntrances(BuildingTile tile) =>
+        !Off && TownBlockRule.Candidates(tile) || !EstatesOff && EstateRule.Wants(tile.Buildings);
 
     /// <summary>Whether a solid filed as a garage, standing outside a town, is read as a barn (<see cref="TownBlockRule.ReadsBarn"/>).</summary>
     public static bool ReadsBarn(BuildingKind kind, float wallM, SettlementClass place, int year = 0) =>
@@ -90,6 +104,8 @@ public static class TownBlocks
 /// lintels, a broad string course over the ground floor, quoins at its corners and a deep moulded cornice.
 /// <see cref="Interwar"/> (before <see cref="TownBlocks.InterwarBefore"/>): flat surrounds, a plain string course, a
 /// plainer cornice. <see cref="Modern"/>: a thin slab edge at the roof, nothing on the walls. <see cref="None"/>: not a
-/// town block (a village, a chalet, a works, a church), whose walls keep their own look.
+/// town block (a village, a chalet, a works, a church), whose walls keep their own look. <see cref="EstateBand"/> and
+/// <see cref="EstateLoggia"/>: a housing estate's block (#2675, <see cref="EstateRule"/>), its concrete parapet along every
+/// storey over the ground floor, and on a loggia block the recess behind it and a fin every two window columns.
 /// </summary>
-public enum FacadeDress { None = 0, Modern = 1, Interwar = 2, Historic = 3 }
+public enum FacadeDress { None = 0, Modern = 1, Interwar = 2, Historic = 3, EstateBand = 4, EstateLoggia = 5 }

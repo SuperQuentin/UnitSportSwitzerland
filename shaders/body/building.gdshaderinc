@@ -254,6 +254,73 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
 varying float relief_dress;
 varying float relief_len;
 
+// 4, 5: a housing estate's block (#2675, BuildingMeshBuilder.EstateDress): over the ground floor a balcony along each
+// storey, its slab and concrete parapet standing estate_depth out of the wall; on a loggia block (5) a fin every two window
+// columns from the wall out to the front. None of it has a triangle of its own: each pixel of the wall follows the eye's ray
+// back out to the balconies' front plane (parallax), so seen along the facade from the pavement the parapets stand in front
+// of the windows, the slab's soffit shows from below and a fin's side from beside; the sun (in the wall's frame) throws the
+// slab's shadow down the wall behind and a fin's across it, and lights the parapet's coping. view_f: toward the eye, and
+// sun_f: toward the sun, both (along, up, out) in the wall's frame. cell_x is the window column, storeys the wall's count.
+const vec3 estate_concrete = vec3(0.58, 0.57, 0.53);
+const float estate_slab = 0.16, estate_parapet = 1.05, estate_fin = 0.18;
+
+vec3 estate_dress(vec3 col, int dress, vec2 q, float cell_y, float storey_h, float storeys, float cell_w, float u,
+        float run_len, float px, vec3 view_f, vec3 sun_f) {
+    if (run_len < 3.0 || storeys < 1.5) return col;
+    float depth = dress == 5 ? 1.6 : 1.5;
+    float k = fine_detail(0.05, px);
+    float vz = max(view_f.z, 0.06);
+    float rise = clamp(view_f.y / vz, -12.0, 12.0), slide = clamp(view_f.x / vz, -12.0, 12.0);
+    // where the ray from the eye through this point of the wall crosses the front plane: the storey there, and the height
+    // over its floor (from under its slab, -estate_slab, to under the next one)
+    float yd = q.y + depth * rise;
+    float shift = floor((yd + estate_slab) / storey_h);
+    float fd = yd - shift * storey_h;
+    float st = cell_y + shift;
+    bool banded = st > 0.5 && st < storeys - 0.5;       // a storey with a balcony at its floor
+    bool roofed = st + 1.0 < storeys - 0.5;             // and one over it (whose soffit and shadow it gets)
+    float bay = 2.0 * cell_w;
+    bool fins = dress == 5 && (banded || roofed && fd > estate_parapet);
+    vec3 lit_c = estate_concrete;
+    if (fins) {
+        float ud = u + depth * slide;
+        if (ud > 0.3 && ud < run_len - 0.3 && mod(ud, bay) < estate_fin)
+            return lit_c * (sun_f.z > 0.0 ? 1.0 : 0.8);                          // a fin's front edge
+        if (floor(ud / bay) != floor(u / bay) && u > 0.3 && u < run_len - 0.3) {
+            // the ray crossed a fin between the front and the wall: its side, lit when it faces the sun
+            float facing = sign(slide) * sun_f.x;
+            return lit_c * (facing > 0.05 ? 0.95 : 0.62);
+        }
+    }
+    if (banded && fd < estate_parapet) {
+        // the front: the slab's edge, the parapet's face, its coping lit from above
+        vec3 c = lit_c;
+        if (fd < 0.0) c *= 0.9;
+        else if (fd > estate_parapet - 0.06) c *= mix(1.0, 1.0 + 0.25 * clamp(sun_f.y, 0.0, 1.0), k);
+        return c;
+    }
+    // past the front, the ray meets what lies behind it: the slab overhead from below, the balcony's floor from above, or
+    // the wall at this very point (which is col)
+    float f0 = fd - depth * rise;
+    float soffit = storey_h - estate_slab;
+    if (roofed && f0 > soffit) return lit_c * 0.6;                                   // the slab over it, from below
+    if (banded && f0 < 0.0) return lit_c * (0.8 + 0.2 * clamp(sun_f.y, 0.0, 1.0));  // the balcony's floor, from above
+    if (!(banded || roofed)) return col;
+    // the wall behind the balcony: in the slab's shadow when the sun, seen from here, is behind the slab's edge; on a
+    // loggia block in a fin's too; a loggia's back wall a shade darker for its depth
+    float shade = dress == 5 ? 0.88 : 1.0;
+    if (sun_f.z > 0.02) {
+        float sz = max(sun_f.z, 0.02);
+        float up = f0 + depth * clamp(sun_f.y / sz, 0.0, 40.0);
+        if (roofed && up > soffit) shade *= 0.55;
+        if (dress == 5) {
+            float us = u + depth * clamp(sun_f.x / sz, -40.0, 40.0);
+            if (floor(us / bay) != floor(u / bay)) shade *= 0.6;
+        }
+    }
+    return col * shade;
+}
+
 vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
         float y_m, bool windowed, bool opening, float px, float legible) {
     // a moulding a shade lighter than its wall; on a pale wall (where lighter clips to white) a shade darker
@@ -1617,7 +1684,13 @@ void fragment() {
             col *= mix(1.0, 0.8, bands); // the shadow line under it
         }
         float base_m = facade.y * storey_h;
-        if (relief_dress > 0.5 && reg == 0)
+        if (relief_dress > 3.5 && relief_dress < 5.5 && reg == 0)
+        {
+            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
+            col = estate_dress(col, int(relief_dress + 0.5), q, cell.y, storey_h, storey_count, window_spacing, u, relief_len,
+                px, vec3(dot(eye, along), eye.y, dot(eye, out_n)), sun_f);
+        }
+        else if (relief_dress > 0.5 && reg == 0)
             col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
                 windowed && in_row && in_col, px, legible);
         if (base_m < plinth_height) {

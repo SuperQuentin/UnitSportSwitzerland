@@ -23,7 +23,7 @@ public static partial class BuildingMeshBuilder
     {
         FacadeDress.Historic => new(0.30f, 0.42f, 0.22f, 0.16f),
         FacadeDress.Interwar => new(0.24f, 0.28f, 0f, 0f),
-        FacadeDress.Modern => new(0.16f, 0.10f, 0f, 0f),
+        FacadeDress.Modern or FacadeDress.EstateBand or FacadeDress.EstateLoggia => new(0.16f, 0.10f, 0f, 0f),
         _ => default,
     };
 

@@ -139,9 +139,10 @@ public static class HouseRowRule
     /// The rows of a tile: for each of its solids, the houses in it when <see cref="Read"/> splits it, else null.
     /// <paramref name="entrances"/>: the tile's register entrances in its frame (null: none known, no row). A house is a
     /// street building's register record (or one whose class is unknown) with a door on the solid, the solid's own record
-    /// included when it is one; sorted by EGID so every peer cuts the same stretches.
+    /// included when it is one; sorted by EGID so every peer cuts the same stretches. <paramref name="estates"/>: leave a
+    /// housing estate's block whole (<see cref="EstateRule"/>; false only with the estates off, <c>--no-estates</c>).
     /// </summary>
-    public static House[]?[] Rows(BuildingTile tile, IReadOnlyList<Entrance>? entrances)
+    public static House[]?[] Rows(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool estates = true)
     {
         var rows = new House[]?[tile.Buildings.Count];
         if (entrances is not { Count: > 0 }) return rows;
@@ -152,6 +153,9 @@ public static class HouseRowRule
         for (int i = 0; i < rows.Length; i++)
         {
             if (doors[i] is not { Count: >= RowHouses } own || !Splits(Read(tile.Buildings[i], own))) continue;
+            // a housing estate's block (#2675) is one design whatever its stairwells' years: estates and rows never dress
+            // one wall. Marked at load (Building.Estate) or, before that, read here from the same doors
+            if (estates && (tile.Buildings[i].Estate != EstateRule.Form.None || EstateRule.Of(tile.Buildings[i], own) != EstateRule.Form.None)) continue;
             var houses = new SortedDictionary<uint, House>();
             foreach (var e in own)
             {

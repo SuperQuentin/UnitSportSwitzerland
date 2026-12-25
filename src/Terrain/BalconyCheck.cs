@@ -33,7 +33,8 @@ public partial class BalconyCheck : Node
         var tiles = CmdArgs.Value("--tiles") is { } list
             ? list.Split(';').Select(p => p.Split(',')).Select(p => (int.Parse(p[0]), int.Parse(p[1]))).ToArray()
             : Defaults;
-        long before = 0, after = 0, reliefBefore = 0, reliefAfter = 0;
+        long before = 0, after = 0, reliefBefore = 0, reliefAfter = 0, estatesBefore = 0, estatesAfter = 0;
+        double estatesMsBefore = 0, estatesMsAfter = 0;
         double msBefore = 0, msAfter = 0;
         int read = 0;
         foreach (var (e, n) in ok ? tiles : [])
@@ -60,6 +61,21 @@ public partial class BalconyCheck : Node
                     tile.Buildings[i].Kind, RegionalLooks.PlaceOf(tile, tile.Buildings[i])) != FacadeDress.None);
                 reliefBefore += tr; reliefAfter += t1;
                 GD.Print($"[balcony] {e}_{n}: relief triangles {tr} -> {t1} (+{Pct(tr, t1)} %), {dressed} of {tile.Buildings.Count} buildings in a town dress");
+            }
+            // --estates: the housing-estate blocks' share (#2675): the tile marked as it loads (its register doors when the data has
+            // them) against the same tile with none marked
+            if (CmdArgs.Has("--estates"))
+            {
+                string ap = Path.Combine(dir!, AddressFormat.FileName(tile.Id));
+                var adr = File.Exists(ap) ? AddressFormat.Read(ap) : null;
+                int marked = EstateRule.Mark(tile.Buildings, adr?.Entrances);
+                Count(tile, false, out _);
+                int te = Count(tile, false, out double mse);
+                foreach (var bb in tile.Buildings) bb.Estate = EstateRule.Form.None;
+                int tn = Count(tile, false, out double msn);
+                estatesBefore += tn; estatesAfter += te; estatesMsBefore += msn; estatesMsAfter += mse;
+                GD.Print($"[balcony] {e}_{n}: estates {marked} of {tile.Buildings.Count} buildings ({(adr == null ? "no address file" : $"{adr.Entrances.Length} doors")}), "
+                    + $"triangles {tn} -> {te} (+{Pct(tn, te)} %), build {msn:F0} -> {mse:F0} ms");
             }
             var kinds = Enumerable.Range(0, tile.Buildings.Count).Select(i => BuildingMeshBuilder.DressOf(tile, i))
                 .GroupBy(d => $"{d.Look}/{d.Style.Kind}").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
@@ -95,6 +111,7 @@ public partial class BalconyCheck : Node
         if (read > 0)
             if (CmdArgs.Has("--profile")) GD.Print($"[balcony] profile, both builds summed: {Prof.Line()}; mesh hash {Hash:x16}");
             GD.Print($"[balcony] all {read} tiles: triangles {before} -> {after} (+{Pct(before, after)} %), build {msBefore:F0} -> {msAfter:F0} ms");
+        if (estatesAfter > 0) GD.Print($"[balcony] all tiles, estates: triangles {estatesBefore} -> {estatesAfter} (+{Pct(estatesBefore, estatesAfter)} %), build {estatesMsBefore:F0} -> {estatesMsAfter:F0} ms");
         if (reliefAfter > 0) GD.Print($"[balcony] all tiles, relief: triangles {reliefBefore} -> {reliefAfter} (+{Pct(reliefBefore, reliefAfter)} %)");
         GD.Print($"[balcony] RESULT: {(ok && read > 0 ? "ok" : "FAILED")}");
         GetTree().Quit(ok && read > 0 ? 0 : 1);
