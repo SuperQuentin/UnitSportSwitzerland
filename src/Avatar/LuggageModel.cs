@@ -119,7 +119,7 @@ public static class LuggageModel
                 {
                     var root = new Node3D();
                     var f = new SkinnedFigure();
-                    f.Show(StreetPeople.Adult(3).Look with { Grip = cart ? GripId.Cart : GripId.Case });
+                    f.Show(StreetPeople.Unbagged(StreetPeople.Adult(3)).Look with { Grip = cart ? GripId.Cart : GripId.Case });
                     var at = HumanMeshBuilder.PoseLuggage(f, speed, 0.2f, cart);
                     root.AddChild(ModelViewer.Shaded(f.Baked(), figure: true));
                     f.Free();

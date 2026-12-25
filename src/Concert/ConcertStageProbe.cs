@@ -26,6 +26,10 @@ public partial class ConcertStageProbe : Node
     private string _style = "cartoon";
     private CdInfo? _cd;
     private double _t0, _span = 40, _begin;
+    /// <summary>The sung window comes round after this long: past the director's run, which a seek would cut in two.</summary>
+    private const double Loop = 60;
+    /// <summary>How far the key's beam axis may pass from a walking lead's chest, m: well inside its cone.</summary>
+    private const float KeyMiss = 0.6f;
     private FootPlayer? _me;
     private int _failed;
     private StagePlan? _plan;
@@ -52,7 +56,7 @@ public partial class ConcertStageProbe : Node
     private async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 
     /// <summary>The song's time now: the sung window, looped.</summary>
-    private double SongT() => _t0 + (Net.ClockSync.ServerNow - _begin) % _span;
+    private double SongT() => _t0 + (Net.ClockSync.ServerNow - _begin) % Loop;
 
     public override void _Process(double delta)
     {
@@ -103,6 +107,7 @@ public partial class ConcertStageProbe : Node
         CdLibrary.Instance?.AddForCheck(_cd!);
         _begin = Net.ClockSync.ServerNow;
         var me = _me;
+        if (CmdArgs.Has("--stagetally")) { await Wait(1.0); TallyRun(_rig.Cameras); Finish(); return; }
         if (CmdArgs.Has("--stagereal")) { await RealRun(plan); Finish(); return; }
         if (CmdArgs.Has("--stagecost")) { await CostRun(plan); await AllocRun(); Finish(); return; }
         // no stand-in music (#2501): the player hears the concert's own PA, as in a game (the first pictures were taken with a stand-in and hid a missing microphone)
@@ -111,9 +116,14 @@ public partial class ConcertStageProbe : Node
         foreach (var old in DirAccess.GetFilesAt(stage)) if (old.EndsWith(".png") && old.StartsWith(_style + "_")) DirAccess.RemoveAbsolute(Path.Combine(stage, old));
         var cams = _rig.Cameras;
         ConcertCameras.ProgramWanted++;
+        // the song starts in the middle: the lead is put where its plan has them, not walked there from between the songs
+        await Wait(0.5);
+        cams.Performers!.Rejoin();
         await Wait(3.0);
         await DirectorRun(cams);
         if (CmdArgs.Has("--stagedirector")) { ConcertCameras.ProgramWanted--; Finish(); return; }
+        // the guest's part asks whether the lead turns to them: asked of a lead on their mark, not of one walking past the guest and back
+        cams.Performers!.HoldAtHome();
         await GuestRun(cams, plan);
         ConcertCameras.ProgramWanted--;
         Finish();
@@ -132,7 +142,7 @@ public partial class ConcertStageProbe : Node
             catch (Exception) { continue; }
             if (cd == null) continue;
             var map = VocalMaps.For(cd);
-            for (double t = 12; t < cd.Duration - 45; t += 2)
+            for (double t = 12; t < cd.Duration - Loop - 5; t += 2)
             {
                 float share = map.Share(t, t + _span);
                 if (share > bestShare + 0.001) { bestShare = share; _cd = cd; _t0 = t; }
@@ -143,6 +153,22 @@ public partial class ConcertStageProbe : Node
         return true;
     }
 
+    /// <summary><c>--stagetally</c>: the director's rigs, framings and techniques over the whole song.</summary>
+    private void TallyRun(ConcertCameras cams)
+    {
+        var picks = cams.Tally(_cd!);
+        static string Counts(IEnumerable<string> of) => string.Join(", ", of.GroupBy(x => x).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"));
+        Log($"tally: {picks.Count} cuts over the song");
+        Log($"  rigs: {Counts(picks.Select(p => CameraRig.Names[p.Shot.Cam]))}");
+        Log($"  framings: {Counts(picks.Select(p => p.Shot.Kind.ToString()))}");
+        Log($"  techniques: {Counts(picks.Select(p => p.How.ToString()))}");
+        foreach (var kind in new[] { ShotKind.Face, ShotKind.Bust, ShotKind.Full })
+        {
+            Log($"  {kind}: {Counts(picks.Where(p => p.Shot.Kind == kind).Select(p => CameraRig.Names[p.Shot.Cam]))}");
+            Log($"  {kind} techniques: {Counts(picks.Where(p => p.Shot.Kind == kind).Select(p => p.How.ToString()))}");
+        }
+    }
+
     // ---- the director over a sung section ----------------------------------------------------------
 
     private async Task DirectorRun(ConcertCameras cams)
@@ -151,8 +177,10 @@ public partial class ConcertStageProbe : Node
         var seen = new HashSet<ShotKind>();
         Shot last = default;
         double shotStart = 0;
-        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0;
+        int cuts = 0, frames = 0, badAngle = 0, badFrame = 0, badCover = 0, repeats = 0, paired = 0, exempt = 0;
         float worstAngle = 0f, worstX = 0f, worstY = 0f;
+        int liveFrames = 0, unlit = 0, walked = 0, offBeam = 0;
+        float worstBeam = 0f;
         int arc = 0, lastBars = 0;
         double arcStart = -1, lastSong = 0;
         double end = Net.ClockSync.ServerNow + 44;
@@ -160,6 +188,21 @@ public partial class ConcertStageProbe : Node
         {
             await Frame();
             double now = Net.ClockSync.ServerNow;
+            // the key on a walking lead (#2597): how far its beam's axis passes from their chest, in every live section
+            if (_rig!.Desk.Section is not (ShowSection.Blackout or ShowSection.WalkIn) && cams.Performers?.Lead is { } figure && _rig.KeyLamp is { } key)
+            {
+                liveFrames++;
+                if (key.LightEnergy <= 0f) unlit++;
+                else if (cams.Performers.LeadState.Speed > 0.3f)
+                {
+                    walked++;
+                    var chest = figure.GlobalTransform * new Vector3(0f, 1.25f, 0f);
+                    float miss = (chest - key.GlobalPosition).Cross(-key.GlobalBasis.Z.Normalized()).Length();
+                    worstBeam = MathF.Max(worstBeam, miss);
+                    if (miss > KeyMiss && offBeam++ < 10)
+                        Log($"  key off by {F(miss)} m at song {F((float)SongT(), 2)} s (beat {F(_rig.Desk.Beat, 2)}, {_rig.Desk.Section}), {F((float)GetProcessDeltaTime() * 1000f, 0)} ms frame, lead at {figure.Position}, lamp at {key.GlobalPosition}, energy {F(key.LightEnergy)}");
+                }
+            }
             var shot = cams.OnAirShot;
             if (shot != last)
             {
@@ -177,15 +220,29 @@ public partial class ConcertStageProbe : Node
             }
             if (!cams.SingerLed || !cams.Read(out var rd)) continue;
             var rig = cams.Rigs[shot.Cam];
-            if (rig.ShotBlend < 0.99f) continue;
+            // a camera still on its way at its cut is a moving shot (#2597): measured once it has arrived
+            if (!rig.Settled) continue;
+            // a profile, a silhouette and their like are meant not to show the face from the front (ShotGrammar.Exempt)
+            if (ShotGrammar.Exempt(cams.OnAirTechnique)) { exempt++; continue; }
             frames++;
             float limit = shot.Kind == ShotKind.Full ? 70f : 50f;
             if (rd.AngleDeg > limit) badAngle++;
-            if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
-            if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
             worstAngle = MathF.Max(worstAngle, rd.AngleDeg);
             worstX = MathF.Max(worstX, MathF.Abs(rd.NdcX));
             worstY = MathF.Max(worstY, MathF.Abs(rd.NdcY));
+            if (rig.ShotPair > 0.5f)
+            {
+                // the shot has taken in somebody else standing in its frame: the lead shares it, deliberately
+                // off-centre, so the middle-of-the-frame and cover rules below do not apply to these frames
+                paired++;
+                if (MathF.Abs(rd.NdcX) > 0.95f || MathF.Abs(rd.NdcY) > 0.95f) badFrame++;
+                continue;
+            }
+            if (MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) badFrame++;
+            if (rd.Covered || rd.OtherSize > rd.LeadSize) badCover++;
+            // the first few of them, to know what to look at
+            if ((rd.AngleDeg > limit || MathF.Abs(rd.NdcX) > 0.45f || MathF.Abs(rd.NdcY) > 0.8f) && (badAngle + badFrame) % 10 == 1)
+                Log($"  off at song {F((float)SongT(), 1)} s: {CameraRig.Names[shot.Cam]} {shot.Kind} {cams.OnAirTechnique}, {F(rd.AngleDeg, 0)} deg, x {F(rd.NdcX)} y {F(rd.NdcY)}, {F((float)(now - shotStart), 1)} s into the cut, lead {cams.Performers!.LeadState.Move} at {F(cams.Performers.LeadState.Speed, 1)} m/s");
             double since = now - shotStart;
             if (!seen.Contains(shot.Kind) && since > 0.8 && shot.OnLead)
             {
@@ -200,17 +257,20 @@ public partial class ConcertStageProbe : Node
                 else if (arcStart != shotStart && arc > 0 && arc < 3) arc = 0;
             }
         }
-        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured, same camera twice running {repeats} time(s)");
+        Log($"director: {cuts} cuts in 44 s, {frames} close-shot frames measured ({paired} sharing the frame with somebody else, {exempt} more on techniques that are meant to differ), same camera twice running {repeats} time(s)");
         foreach (var kv in shots.OrderBy(k => k.Key)) Log($"  {kv.Key}: {kv.Value} cut(s)");
         Log($"worst angle {F(worstAngle, 0)} deg, worst head offset in frame x {F(worstX)} y {F(worstY)}; frames over the angle limit {badAngle}, off-centre {badFrame}, covered or out-sized {badCover}");
+        Log($"key light: {liveFrames} live frames, unlit in {unlit}; lead walking in {walked}, the beam's axis worst {F(worstBeam)} m from their chest, over {F(KeyMiss)} m in {offBeam}");
+        Check(liveFrames > 100 && unlit <= liveFrames / 50, $"the lead is kept lit through the live sections ({unlit} of {liveFrames} frames unlit)");
+        Check(walked > 100 && offBeam == 0, $"the key follows a walking lead: its axis within {F(KeyMiss)} m of their chest (worst {F(worstBeam)} m, {offBeam}/{walked} frames over)");
         Check(cuts >= 6, $"the director cut at least 6 times over a sung section ({cuts})");
         Check(frames > 100, $"close shots of the singer were on air ({frames} frames)");
         // the picker is a function of the cut alone: the cut after takes the other half of the rigs, but a kind only one rig can give (a Full from a
         // long-lens-only rig, then a Face) falls back to any rig, so a camera may come twice, rarely: logged above, and held to once in 44 s
         Check(repeats <= 1, $"the same camera twice running at most once in 44 s ({repeats})");
         Check(badAngle == 0, $"every frame of every close shot is within 50 deg of the face (70 for a full figure): worst {F(worstAngle, 0)}");
-        Check(badFrame == 0, $"the singer's head stays in the middle of the frame: worst x {F(worstX)} y {F(worstY)}");
-        Check(badCover == 0, "no other artist covers the singer or is bigger than them in frame");
+        Check(badFrame == 0, $"the singer's head stays in the middle of the frame (in it, when the shot films two): worst x {F(worstX)} y {F(worstY)}");
+        Check(badCover == 0, "no other artist covers the singer or is bigger than them in frame (frames filming two apart)");
         foreach (var kind in new[] { ShotKind.Face, ShotKind.Bust, ShotKind.Full })
             if (!seen.Contains(kind)) await ForcedPicture(cams, kind);
     }
@@ -482,6 +542,8 @@ public partial class ConcertStageProbe : Node
     {
         int sung = 0, near = 0, visible = 0, n = 0;
         float jawMin = 9f, jawMax = -9f, worst = 0f;
+        // (a suit's muzzle, a mask's nose puts the lips further out: the grille is held to them, #2546)
+        float reach = 0.15f + (me.MicAim - Avatar.HumanMeshBuilder.MicAtMouth).Length();
         for (int i = 0; i < 120; i++)
         {
             await Frame();
@@ -497,15 +559,15 @@ public partial class ConcertStageProbe : Node
                     var tip = mic.GlobalTransform * new Vector3(0f, Avatar.MicModel.HeadAt, 0f);
                     float away = tip.DistanceTo(me.MouthPoint);
                     worst = MathF.Max(worst, away);
-                    if (away < 0.15f) near++;
+                    if (away < reach) near++;
                 }
             }
             jawMin = MathF.Min(jawMin, me.FaceJaw);
             jawMax = MathF.Max(jawMax, me.FaceJaw);
         }
-        Log($"microphone: visible {visible}/{n} frames, sung frames {sung}, grille within 15 cm of the mouth in {near}, worst {F(worst * 100f, 0)} cm; lips jaw {F(jawMin)}..{F(jawMax)}; mic up {F(me.MicUp)} lowered {F(me.MicLowered)}");
+        Log($"microphone: visible {visible}/{n} frames, sung frames {sung}, grille within {F(reach * 100f, 0)} cm of the mouth in {near}, worst {F(worst * 100f, 0)} cm; lips jaw {F(jawMin)}..{F(jawMax)}; mic up {F(me.MicUp)} lowered {F(me.MicLowered)}");
         Check(visible >= n * 0.9f, $"the microphone node is visible ({visible}/{n} frames)");
-        Check(sung > 10 && near >= sung * 0.9f, $"the grille is at the mouth while the vocal is sung ({near}/{sung} frames, worst {F(worst * 100f, 0)} cm)");
+        Check(sung > 10 && near >= sung * 0.9f, $"the grille is at the mouth while the vocal is sung ({near}/{sung} frames, worst {F(worst * 100f, 0)} cm, at most {F(reach * 100f, 0)})");
         Check(jawMax - jawMin > 0.15f, $"the lips move ({F(jawMin)}..{F(jawMax)})");
     }
 
@@ -513,11 +575,14 @@ public partial class ConcertStageProbe : Node
     {
         var lead = cams.Performers!.Lead!;
         int stared = 0, samples = 0;
+        double held = 0;
         float best = 9f, want = 0f;
         float allowedFor = 15f;
-        for (int i = 0; i < 1000; i++)
+        for (int i = 0; i < 1500; i++)
         {
             await Frame();
+            // a glance back to the crowd and the turn there and back are not the turn to the guest: counted once the stare has held for 3 s
+            held = cams.Performers.Staring(Net.ClockSync.ServerNow) ? held + GetProcessDeltaTime() : 0;
             var head = lead.GlobalTransform * lead.HeadPose;
             var fwd = -head.Basis.Z;
             var to = me.GlobalPosition + Vector3.Up * 1.4f - head.Origin;
@@ -529,18 +594,21 @@ public partial class ConcertStageProbe : Node
             want = MathF.Acos(Math.Clamp(new Vector2(rest.X, rest.Z).Normalized().Dot(t2), -1f, 1f));
             if (i < 120) continue;
             allowedFor = 15f + Math.Max(0f, Mathf.RadToDeg(want) - Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax));
-            samples++;
             best = MathF.Min(best, err);
-            if (err < Mathf.DegToRad(allowedFor + 0.001f)) stared++;
+            if (held >= 3.0)
+            {
+                samples++;
+                if (err < Mathf.DegToRad(allowedFor + 0.001f)) stared++;
+            }
             if (i % 60 == 0) Log($"  {name}: error {F(Mathf.RadToDeg(err), 0)} deg (body {F(Mathf.RadToDeg(cams.Performers.Gaze.Body), 0)}, head {F(Mathf.RadToDeg(cams.Performers.Gaze.Head), 0)}, eyes {F(cams.Performers.Gaze.Eyes)})");
         }
         // up to what the neck and the waist allow: the head 55 deg and the body 70 deg
         float limit = Mathf.RadToDeg(LeadGaze.HeadMax + LeadGaze.BodyMax);
         float reachable = Math.Min(Mathf.RadToDeg(want), limit);
-        Log($"turn to a guest at the {name}: {F(Mathf.RadToDeg(want), 0)} deg off the crowd, reachable {F(reachable, 0)}; best error {F(Mathf.RadToDeg(best), 0)} deg, within 15 deg for {stared}/{samples} frames");
+        Log($"turn to a guest at the {name}: {F(Mathf.RadToDeg(want), 0)} deg off the crowd, reachable {F(reachable, 0)}; best error {F(Mathf.RadToDeg(best), 0)} deg, within 15 deg for {stared}/{samples} frames of a held stare");
         float allowed = 15f + Math.Max(0f, Mathf.RadToDeg(want) - limit);
         Check(Mathf.RadToDeg(best) <= allowed - 3f, $"the lead points at the guest at the {name} within {F(allowed, 0)} deg (best {F(Mathf.RadToDeg(best), 0)})");
-        Check(stared >= samples * 0.45f, $"and does so for most of the time, glances back to the crowd apart ({stared}/{samples})");
+        Check(samples > 100 && stared >= samples * 0.9f, $"and holds it for as long as they stare, glances back to the crowd apart ({stared}/{samples})");
     }
 
     /// <summary>The pictures of the guest at one attention: a two-shot and (from a little attention on) the guest alone, and a wide.</summary>

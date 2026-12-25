@@ -135,6 +135,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         (() => Has("--meshcheck"), Avatar.MeshScratch.Check),
         (() => Has("--skincheck"), Avatar.HumanMeshBuilder.SkinCheck),
         (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
+        (() => Has("--stagegaitcheck"), Concert.StageGaitCheck.Run),
         (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(this)),
         (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
         (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
@@ -666,18 +667,17 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // tap Alt: the mouse is free to click what is on screen, the game going on (#654)
         AddChild(new CursorToggle(() => MenuOpen?.Invoke() == true));
         Audio.Surfaces.Origin = origin;
-        var chunksForAudio = _chunks;
         if (Systems.On(Systems.Audio))
         {
             // the listener is the local body's head, not the camera (#375)
             AddChild(new Audio.Ears(() => Adventure.Story.StoryCutscenePlayer.Hears ? null : LocalPlayer));   // a cutscene is heard from its camera (#2622)
-            AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, chunksForAudio)
+            AddChild(new Audio.ReverbZones(EarNode, () => LocalPlayer?.Indoors == true, Ground!)
                 { Name = "ReverbZones" });
-            _ambience = new Audio.Ambience(chunksForAudio, EarNode)
+            _ambience = new Audio.Ambience(Ground!, EarNode)
                 { Name = "Ambience", Origin = origin, Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume) };
             AddChild(_ambience);
             // the hammering, vibrator, grinder, beeper, radio and crane motor of a working building site (#617)
-            AddChild(new Terrain.Construction.SiteSounds(chunksForAudio, EarNode));
+            AddChild(new Terrain.Construction.SiteSounds(Ground!, EarNode));
         }
         await Breathe();
         if (!IsInsideTree()) return;
@@ -848,17 +848,17 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // their props, dressed onto each tile as its buildings load
             AddChild(new Occasions.OccasionDecor(Ground!, origin));
             // …the creatures in the air around the camera, and their sounds
-            AddChild(new Occasions.OccasionCreatures(_chunks, origin, () => GetViewport().GetCamera3D()));
-            AddChild(new Occasions.OccasionAmbience(_chunks, origin, EarNode));
+            AddChild(new Occasions.OccasionCreatures(Ground!, origin, () => GetViewport().GetCamera3D()));
+            AddChild(new Occasions.OccasionAmbience(Ground!, origin, EarNode));
             // …and snow falling round the camera, except indoors and above the cloud layer (#1637)
             AddChild(new Occasions.OccasionPrecip(origin, at => Ground is { } gr && gr.TryGetSurface(at, out float y) ? y : null));
             // the UFO sightings (#863): the server's plans played back here, their beams, their landings
             Occasions.UfoSightings.Create(this, Ground!, origin, dedicated: false);
             // the festivals' closing shows (#1269 part 2): the server's start and seed played from the shared clock
-            Occasions.Festivals.Fireworks.Create(this, _chunks, origin);
-            Occasions.Festivals.Sechselaeuten.BooggStage.Create(this, _chunks, origin);
-            Combat.SchwingRing.Create(this, _chunks, origin);
-            if (Occasions.SightingShots.Dir != null) AddChild(new Occasions.SightingShots(_chunks, origin, () => LocalPlayer));
+            Occasions.Festivals.Fireworks.Create(this, Ground, origin);
+            Occasions.Festivals.Sechselaeuten.BooggStage.Create(this, Ground, origin);
+            Combat.SchwingRing.Create(this, Ground, origin);
+            if (Occasions.SightingShots.Dir != null) AddChild(new Occasions.SightingShots(Ground, origin, () => LocalPlayer));
         }
         // the ski slopes' snow (#887): the weather alone offline, plus the server's word online;
         // the slopes drawn on the terrain material near the camera
@@ -877,21 +877,21 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the ski lifts (#912): the lines from the road tiles, the carriers on the shared clock
         if (Systems.On(Systems.Lifts))
         {
-            var lifts = World.Ropeways.RopewayService.Create(this, () => _chunks?.Source, Ground!);
-            AddChild(new World.Ropeways.RopewayLayer(lifts, _chunks));
+            var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
+            AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(_chunks));
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.BankSigns(Ground!));
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(_chunks));   // glazed fronts of shop units and venues (#1292)
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(_chunks!.Ground));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
-        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(_chunks!.Ground));   // street names, house numbers, one-way signs (#2462)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(Ground!));   // glazed fronts of shop units and venues (#1292)
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(Ground!));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(Ground!) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null });   // street names, house numbers, one-way signs (#2462), on tiles and leaves (#2707)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
         if (Systems.On(Systems.Interiors)) AddChild(new World.StreetDwellers(Ground!));   // people on benches, at stops and windows (#2318)
         // the IKEA totem out by the road (#501), the same tile hook as the door signs
-        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(_chunks));
+        if (Systems.On(Systems.Interiors)) AddChild(new Interiors.IkeaPylon(Ground!));
         // tonight's concert in each stadium (#885)
         AddChild(new Concert.ConcertDirector(Ground!));
 
@@ -1061,7 +1061,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             new(() => Vehicles.VehicleProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
                 _ => new Vehicles.VehicleProbe(chunks, origin, Vehicles.VehicleProbe.ParseArgs().Shot)),
             new(() => Loot.GatherProbe.ParseArgs().Requested, ToolAnchor.Dropped,
-                k => new Loot.GatherProbe(chunks, origin, k.Gathering, k.Items, Loot.GatherProbe.ParseArgs().Shot)),
+                k => new Loot.GatherProbe(chunks, Ground!, origin, k.Gathering, k.Items, Loot.GatherProbe.ParseArgs().Shot)),
             new(() => Birds.BirdProbe.ParseArgs().Requested, ToolAnchor.Dropped,
                 k => new Birds.BirdProbe(Ground!, origin, k.Birds, k.Items, Birds.BirdProbe.ParseArgs().Shot)),
             // tables only: no terrain wanted, and quitting mid-stream races the tile workers
@@ -1140,7 +1140,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             new(() => World.ArrivalProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
                 _ => new World.ArrivalProbe(chunks, origin, World.ArrivalProbe.ParseArgs().Prefix)),
             new(() => World.TreeCheck.ParseArgs().Requested, ToolAnchor.AtTarget,
-                _ => new World.TreeCheck(chunks, origin, World.TreeCheck.ParseArgs().Shot)),
+                _ => new World.TreeCheck(Ground!, origin, World.TreeCheck.ParseArgs().Shot)),
             // the trees on the ground, drawn and as their tiles hold them, before and after a flight across re-anchors (#1776)
             new(() => World.TreeSeatCheck.ParseArgs().Requested, ToolAnchor.AtTarget,
                 _ => new World.TreeSeatCheck(Ground!, origin, World.TreeSeatCheck.ParseArgs().Shot)),
@@ -1294,7 +1294,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         var trainer = new Trainer.TrainerLink { Name = Trainer.TrainerLink.NodeName };
         trainer.Said += Toast;
         AddChild(trainer);
-        var training = new Trainer.TrainingSession(_chunks, origin, () => LocalPlayer);
+        var training = new Trainer.TrainingSession(Ground!, origin, () => LocalPlayer);
         training.Said += Toast;
         AddChild(training);
 
@@ -1339,6 +1339,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Concert.ConcertEmojiProbe.Requested) AddChild(new Concert.ConcertEmojiProbe(() => LocalPlayer));
         if (Concert.ConcertDanceProbe.Requested) AddChild(new Concert.ConcertDanceProbe(() => LocalPlayer));
         if (Concert.ConcertStageProbe.Requested) AddChild(new Concert.ConcertStageProbe(() => LocalPlayer));
+        if (Concert.ScreenFxShots.Requested) AddChild(new Concert.ScreenFxShots());
         if (Concert.ConcertCamProbe.Requested) AddChild(new Concert.ConcertCamProbe(() => LocalPlayer, () => GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) AddChild(new Phone.PhoneProbe(() => LocalPlayer));
         if (Trainer.TrainingProbe.Requested && _chunks != null && _worldOrigin != null) AddChild(new Trainer.TrainingProbe(() => LocalPlayer, _chunks, _worldOrigin));
@@ -1676,7 +1677,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             if (Adventure.Places.PlacesNetProbe.Role != null) AddChild(new Adventure.Places.PlacesNetProbe(items));
             // rewards (#1227): chests, edelweiss and cairns, seals, guides, trials, photo spots; offline this client checks its own claims
             var start = _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
-            var rewards = Adventure.Rewards.RewardService.Create(adventure, server: false, networked: Launch.Networked, () => _chunks?.Source, start);
+            var rewards = Adventure.Rewards.RewardService.Create(adventure, server: false, networked: Launch.Networked, () => TileFiles, start);
             rewards.Occupied = (e, n, radius, except) => Adventure.Rewards.RewardWorld.DroppedOn(e, n, radius);
             Func<Vector3, float?> groundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
             AddChild(new Adventure.Rewards.RewardWorld(() => _onFoot ? LocalPlayer : null, () => _worldOrigin, groundAt));
@@ -1691,7 +1692,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             if (Adventure.Rewards.RewardStats.Requested) AddChild(new Adventure.Rewards.RewardStats());
             // festivals (#1269): the running list from the server (offline: this client's own), the Journal's Festival tab
             var festivals = Occasions.Festivals.FestivalService.Create(adventure, server: false, networked: Launch.Networked);
-            festivals.InRegion = (e, n) => _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
+            festivals.InRegion = InRegion;
             festivals.Start = () => _fixtureStart ?? (SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N);
             Occasions.Festivals.FestivalPage.Register();
             // Steinstossen (#1269 part 3): the attempt's wire, the stone, its arc and its stakes
@@ -1700,7 +1701,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 Occasions.Festivals.SteinGame.Create(this, () => LocalPlayer, steinOrigin, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
             if (Occasions.Festivals.SteinCheck.Requested) AddChild(new Occasions.Festivals.SteinCheck(items, () => LocalPlayer));
             if (Occasions.Festivals.SteinNetProbe.Role != null) AddChild(new Occasions.Festivals.SteinNetProbe(items));
-            AddChild(new Occasions.Festivals.Horn.HornGame(() => LocalPlayer, () => _worldOrigin, () => _chunks));
+            AddChild(new Occasions.Festivals.Horn.HornGame(() => LocalPlayer, () => _worldOrigin, () => Ground));
             // the Désalpe's herd and its game (#1269 part 7): dress the cows, drive them down, vote at the fair
             AddChild(new Occasions.Festivals.Desalpe.DesalpeHerd(() => _worldOrigin, () => Ground));
             AddChild(new Occasions.Festivals.Desalpe.DesalpeGame(() => _onFoot ? LocalPlayer : null));
@@ -1760,7 +1761,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         versteckis.Teleport = (e, n, label) => _teleporter?.TeleportTo(e, n, label) == true;
         versteckis.AddAnchor = node => Ground?.AddAnchor(node);
         versteckis.RemoveAnchor = node => Ground?.RemoveAnchor(node);
-        versteckis.Source = () => _chunks?.Source;
+        versteckis.Source = () => TileFiles;
         versteckis.GroundAt = p => Ground is { } gr && gr.TryGetSurface(p, out float h) ? h : null;
         AddChild(versteckis);
         if (Adventure.Versteckis.VersteckisCheck.Requested && _items != null) AddChild(new Adventure.Versteckis.VersteckisCheck(_items, () => LocalPlayer));
@@ -1805,7 +1806,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             stands.Items = items;
             stands.Source = () => TileFiles;
             // the specialty buyers' offices and signs, beside their access roads
-            Farming.FarmBuyerYards.Create(this, origin, () => _chunks?.Source, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
+            Farming.FarmBuyerYards.Create(this, origin, () => TileFiles, p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null);
             if (Farming.SellCheck.Requested) AddChild(new Farming.SellCheck(items, origin));
             if (Farming.BuyerCheck.Requested) AddChild(new Farming.BuyerCheck(origin));
             if (Farming.SellNetProbe.Role != null) AddChild(new Farming.SellNetProbe(items));
@@ -1826,12 +1827,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // ...and from the land itself: stone, water, firewood (hold G / pad X outdoors)
         // (null only with loot or birds off, when no probe that needs them runs)
         Loot.Gathering gathering = null!;
-        if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(_chunks, origin, items));
+        if (Systems.On(Systems.Loot)) AddChild(gathering = new Loot.Gathering(Ground!, origin, items));
         // farm fields (#494): the worked cells near the camera, drawn, and the hoe / seeds / harvest by hand.
         // World/Farm, same path as the server's, which owns the cells; offline this client does
         if (Systems.On(Systems.Farming))
         {
-            Farming.FarmField.Create(this, _chunks?.Source, origin, _chunks, dedicated: false, earth: _earth?.Ground);
+            Farming.FarmField.Create(this, TileFiles, origin, _chunks, dedicated: false, earth: _earth?.Ground);
             // the herds on the pastures (#863): worked out here from the fields, drawn, beamed up by the server
             Farming.Herds.Create(this, Ground!, origin, dedicated: false);
             AddChild(new Farming.HandFarming(items, origin));
@@ -1851,7 +1852,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (_chunks != null && DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(_chunks, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1861,7 +1862,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
 
         // solid trunks around whatever asks for collision
-        var trees = new World.TreeColliders(_chunks, origin);
+        var trees = new World.TreeColliders(Ground!, origin);
         AddChild(trees);
 
         // Everything that kept what it read from tiles forgets it when the world under them
@@ -1876,7 +1877,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             _traffic?.Forget();
             trees.Forget();
             Occasions.OccasionTowns.Reload();
-            if (LocalPlayer is { } player
+            // the leaves are read again in place, solid all the while: nobody is put down anew on them
+            if (_earth == null && LocalPlayer is { } player
                 && (affected == null || affected(Ground!.TileAt(player.GlobalPosition))))
                 player.RequestReplacement();
         };
@@ -1912,10 +1914,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         // G opens a GPX track for playback; the session owns its own camera and HUD
         // on the world's ground in either frame (#1752): the leaves and their stand-ins under --frame earth
-        var replayWorld = _earth != null
-            ? new ReplayWorld { Ground = Ground!, Idle = () => EarthIdle, IdleStatus = () => EarthStatus }
-            : ReplayWorld.OnFlat(_chunks);
-        _gpx = GpxSession.Create(replayWorld, origin, _spectator);
+        _gpx = GpxSession.Create(Replay!, origin, _spectator);
         _gpx.ExitRequested += () => EnterMode(GameMode.Explore);
         AddChild(_gpx);
 
@@ -2029,7 +2028,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (_bootDone && !_seatAsked && Launch.Mode == GameMode.Explore && SeatStart.Requested is { } seatKind)
         {
             _seatAsked = true;
-            _seatStart = new SeatStart(this, seatKind);
+            _seatStart = new SeatStart(this, seatKind) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null };
         }
         if (_seatStart is { Done: false } seating && Stage is LoadStage.Ready or LoadStage.Failed) seating.Step(delta);
         if (!_bootDone || Stage is LoadStage.Ready or LoadStage.Failed || _chunks == null) return;
@@ -2093,7 +2092,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 AddChild(_player = new FootPlayer { Name = "Player", Terrain = Ground });
                 EnterFootMode(_player);
                 _groundStart = new GroundStart(Ground!, _player);
-                if (_worldOrigin != null) _seatStart?.Attach(_player, _chunks, _worldOrigin);
+                if (_worldOrigin != null) _seatStart?.Attach(_player, Ground!, _worldOrigin);
             }
         }
         if (_groundStart is { Done: false } ground && !ground.Step(delta))
@@ -2540,7 +2539,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new Items.EconomyProbe(_chat, _items.Inventory));
 
         // World/Invites and World/Parties on both sides (#840): what others ask of this player
-        AddChild(InviteService.CreateClient());
+        if (GetNodeOrNull(InviteService.NodeName) == null) AddChild(InviteService.CreateClient());   // offline the story's phone made it (#2662)
         AddChild(Parties.CreateClient());
 
         // World/Race on both sides; the client side puts this player on the grid and times the run
@@ -2668,7 +2667,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         // The points of interest (#1224): the server's, from the cache dir the sync wrote it to
         _terrainSync.PoisReceived += () =>
-            Callable.From(() => Adventure.Places.PoiCatalogueHost.Load(_chunks?.Source, _fixtureStart)).CallDeferred();
+            Callable.From(() => Adventure.Places.PoiCatalogueHost.Load(TileFiles, _fixtureStart)).CallDeferred();
 
         // The landings (#377): the server's, and the tiles holding a pier build it again
         _terrainSync.LandingsReceived += index =>
@@ -2823,6 +2822,22 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// <summary>The movie studio (#638): the player it freezes while open, and the terrain it streams round its camera.</summary>
     public FootPlayer? StudioPlayer => LocalPlayer;
     public ChunkManager? Chunks => _chunks;
+
+    /// <summary>The world's ground, for what is made outside this class (the studio).</summary>
+    public IWorldGround? WorldGround => Ground;
+
+    /// <summary>The node that streams <see cref="WorldGround"/>.</summary>
+    public Node? TerrainNode => (Node?)_earth ?? _chunks;
+
+    /// <summary>The world a GPX replay and a video export run on, flat or the leaves (#1752); null before it is built.</summary>
+    public ReplayWorld? Replay => _earth != null
+        ? new ReplayWorld { Ground = _earth.Ground, Idle = () => EarthIdle, IdleStatus = () => EarthStatus }
+        : _chunks != null ? ReplayWorld.OnFlat(_chunks) : null;
+
+    /// <summary>Whether a place (LV95 notation) stands on the region's own data, as the server asks it (<c>ServerWorld.InRegion</c>).</summary>
+    private bool InRegion(double e, double n) => _earth != null
+        ? _earth.Leaves.InRegion(e, n)
+        : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>My own networked player node, once the server has spawned it.</summary>
     // not while the link is down: GetUniqueId on a dead peer logs an error, and this runs every frame (#211)

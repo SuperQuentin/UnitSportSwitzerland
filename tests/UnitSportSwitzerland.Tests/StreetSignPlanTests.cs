@@ -28,6 +28,50 @@ public class StreetSignPlanTests
     }
 
     [Fact]
+    public void An_address_file_keeps_each_buildings_year_and_class_and_reads_version_1()
+    {
+        // #2724: year (a register year, a period's middle flagged as a period, or unknown) and GWR class per entrance
+        var tile = new AddressTile
+        {
+            Id = new TileId(2504, 1130),
+            Streets = ["Grand-Rue"],
+            Entrances =
+            [
+                new Entrance(808001, 0, "2", 110f, 100.6f, EntranceYear.Of(1782, null), 1121),
+                new Entrance(808002, 0, "4", 130f, 100.6f, EntranceYear.Of(null, 8012), 1122),
+                new Entrance(808003, 0, "6", 150f, 100.6f),
+            ],
+        };
+        using var ms = new MemoryStream();
+        AddressFormat.Write(ms, tile);
+        ms.Position = 0;
+        Assert.Equal(tile.Entrances, AddressFormat.Read(ms).Entrances);
+
+        Assert.Equal((1782, 1782), EntranceYear.Range(tile.Entrances[0].Year));
+        Assert.True(EntranceYear.IsPeriod(tile.Entrances[1].Year));
+        Assert.Equal(1932, EntranceYear.Middle(tile.Entrances[1].Year));
+        Assert.Equal((1919, 1945), EntranceYear.Range(tile.Entrances[1].Year));
+        Assert.False(EntranceYear.Known(tile.Entrances[2].Year));
+        Assert.Equal(EntranceClass.Unknown, tile.Entrances[2].Class);
+        Assert.Equal(EntranceYear.Unknown, EntranceYear.Of(0, null));
+        Assert.Equal(EntranceYear.Unknown, EntranceYear.Of(null, 9999));
+        Assert.True(EntranceClass.StreetBuilding(1110) && EntranceClass.StreetBuilding(1230) && !EntranceClass.StreetBuilding(1251));
+
+        // a version 1 file, written byte for byte as before #2724: both fields unknown
+        using var v1 = new MemoryStream();
+        using (var w = new BinaryWriter(v1, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(AddressFormat.Magic); w.Write((ushort)1); w.Write(2504); w.Write(1130);
+            w.Write(1); w.Write("Grand-Rue");
+            w.Write(1); w.Write(808001u); w.Write((ushort)0); w.Write("2"); w.Write(110f); w.Write(100.6f);
+        }
+        v1.Position = 0;
+        var old = AddressFormat.Read(v1);
+        Assert.Equal(new Entrance(808001, 0, "2", 110f, 100.6f), old.Entrances[0]);
+        Assert.Equal(v1.Length, v1.Position);
+    }
+
+    [Fact]
     public void Each_number_goes_by_the_door_its_entrance_is_at()
     {
         var b = Box(0, 0, 20, 10, 12, 1234);
@@ -122,6 +166,18 @@ public class StreetSignPlanTests
         Assert.True(lyon.Outward.Z < -0.9f && lyon.Position.X < 8f);
         Assert.True(wendt.Outward.X < -0.9f && wendt.Position.Z < 8f);
         Assert.InRange(lyon.Position.Y, StreetSignPlan.NameUp - 0.5f, StreetSignPlan.NameUp + 0.1f);
+    }
+
+    [Fact]
+    public void The_houses_at_the_head_of_a_T_name_the_junction_but_get_no_plate()
+    {
+        // a stem to the south, cut 6 m out, into a street along z = 0 that has no entrance of its own but the house across
+        var roads = Junction(Seg(new(0, 0), new(0, 6), 0), Seg(new(0, 6), new(0, 60), 0), Seg(new(0, 0), new(60, 0), 0), Seg(new(0, 0), new(-60, 0), 0));
+        Entrance[] stem = [new Entrance(7, 0, "1", 6, 20), new Entrance(8, 0, "3", 6, 45)];
+        AddressTile With(params Entrance[] more) => new() { Streets = ["Rue Blavignac", "Avenue Vibert"], Entrances = [.. stem, .. more] };
+        var blocks = new[] { Box(6, 6, 30, 30, 15, 7), Box(-15, -30, 15, -8, 15, 9) };
+        Assert.Equal("Rue Blavignac", Assert.Single(StreetSignPlan.Names(roads, blocks, With(new Entrance(9, 1, "2", 0, -12)))).Text);
+        Assert.Empty(StreetSignPlan.Names(roads, blocks, With()));   // one street only: nothing to tell apart
     }
 
     [Fact]
