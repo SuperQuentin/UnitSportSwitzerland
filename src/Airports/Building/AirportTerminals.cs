@@ -65,6 +65,9 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     public AirportTerminals() : this(null, null!, _ => { }, true) { }
 
+    /// <summary>What this world's ground is drawn with: the slabs at the walls are a piece of it. A client's.</summary>
+    public Func<Material>? GroundMaterial { get; init; }
+
     /// <summary>Whether the networks were read.</summary>
     public static bool Loaded { get; private set; }
     /// <summary>Every terminal of the networks, planned or not.</summary>
@@ -210,7 +213,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             // the data's own building goes as this one comes
             TerminalGround.Add(p, made.Shape.Plan);
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
-            var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly);
+            var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
             building.Eyes = _eyes;
             building.Bridges.Frame = _origin;
@@ -243,7 +246,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     {
         try
         {
-            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, UnitSport.Airports.Bridges.SiteBridges.Of(p, plan));
+            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, p, UnitSport.Airports.Bridges.SiteBridges.Of(p, plan));
             GD.Print($"[terminals] {p.Key} keeps its own building: {why}");
         }
         catch (Exception e) { GD.PushError($"[terminals] {p.Key}: {e}"); }

@@ -58,13 +58,15 @@ public partial class TerminalBuilding : Node3D
     public int Working { get; private set; }
 
     /// <param name="shell">Made with the shape off the main thread (<see cref="Prepare"/>).</param>
-    public static TerminalBuilding Create(TerminalShape shape, InteriorMeshBuilder.TerminalShellMesh shell, bool solidOnly = false)
+    /// <param name="ground">What the ground beside it is drawn with; null: the style's own.</param>
+    public static TerminalBuilding Create(TerminalShape shape, InteriorMeshBuilder.TerminalShellMesh shell, bool solidOnly = false, Material? ground = null)
     {
         var node = new TerminalBuilding { Name = "Terminal", _shape = shape, SolidOnly = solidOnly };
         foreach (var t in shape.Tiles) node._sections[t] = new Section();
         if (!solidOnly)
         {
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            if (shell.Slab.Vertices.Length > 0) node.AddChild(Slab(shell, ground ?? Terrain.Earth.EarthWorld.NewGroundMaterial()));
             foreach (var (t, b) in shell.Blinds)
             {
                 var pane = new MeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = $"Blind{t.Level}_{t.I}_{t.J}", Mesh = InteriorNode.BuildMesh(b, Avatar.HumanMeshBuilder.Material()) };
@@ -72,7 +74,7 @@ public partial class TerminalBuilding : Node3D
                 node._blinds[t] = pane;
             }
         }
-        node.AddChild(Body("ShellBody", shell.Outside.Collision));
+        node.AddChild(Body("ShellBody", [.. shell.Outside.Collision, .. shell.Slab.Collision]));
         // the lifts are always there: a few nodes, and a cabin that is somewhere whether anybody looks or not
         if (!solidOnly && shape.Plan.Links.Any(l => l.Kind == LinkKind.Lift)) node._liftLook = Lit(TerminalLights.Even, -1000);
         foreach (var l in shape.Plan.Links)
@@ -89,6 +91,27 @@ public partial class TerminalBuilding : Node3D
         return node;
     }
 
+    /// <summary>The slab at the walls, a piece of the ground: its material, its colour and its patterns, which run on across the edge.</summary>
+    private static MeshInstance3D Slab(InteriorMeshBuilder.TerminalShellMesh shell, Material ground)
+    {
+        var mesh = new ArrayMesh();
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = shell.Slab.Vertices;
+        arrays[(int)Mesh.ArrayType.Color] = shell.Slab.Colors;
+        // (up all over: its edge dips a little and is not to be seen)
+        var up = new Vector3[shell.Slab.Vertices.Length];
+        Array.Fill(up, Vector3.Up);
+        arrays[(int)Mesh.ArrayType.Normal] = up;
+        if (shell.SlabPattern is var (c1, c2))
+        {
+            arrays[(int)Mesh.ArrayType.Custom1] = c1;
+            arrays[(int)Mesh.ArrayType.Custom2] = c2;
+        }
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: shell.SlabPattern != null ? Terrain.Earth.LeafPattern.Flags : 0);
+        return new MeshInstance3D { Name = "Slab", Mesh = mesh, MaterialOverride = ground, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
     private static readonly Lazy<Terrain.BuildScheduler> Threads = new(() => new Terrain.BuildScheduler(2));
 
     /// <summary>
@@ -99,10 +122,28 @@ public partial class TerminalBuilding : Node3D
         : Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.DenyChildAttach, Threads.Value);
 
     /// <summary>The plan made ready and its outside meshed: a second or so, for a worker thread.</summary>
-    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
+    public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
+        IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
         var shape = new TerminalShape(plan) { Bridges = bridges ?? [] };
-        return (shape, InteriorMeshBuilder.TerminalShell(shape));
+        var shell = InteriorMeshBuilder.TerminalShell(shape);
+        if (place != null && shell.Slab.Vertices.Length > 0)
+        {
+            // the pattern of the leaf under its middle, carried on over its neighbours: two leaves' differ by whole periods
+            var leaf = Terrain.Format.CubeKey.FromEcef(place.Frame.Origin, Terrain.Leaves.LeafFrames.LeafLevel);
+            var (anchor, stand) = (leaf.Anchor, TerminalPlace.Stand(plan));
+            float shift = (float)Terrain.Leaves.LeafStandIn.Offset;
+            shell = shell with
+            {
+                SlabPattern = Terrain.Earth.LeafPattern.For(leaf).Bake(Array.ConvertAll(shell.Slab.Vertices, v =>
+                {
+                    var p = stand * v;
+                    var (x, y, z) = anchor.ToLocal(place.Frame.ToEcef(p.X, p.Y, p.Z));
+                    return new Vector3((float)x + shift, (float)y, (float)z + shift);
+                })),
+            };
+        }
+        return (shape, shell);
     }
 
     // its bridges still to stand, one a frame

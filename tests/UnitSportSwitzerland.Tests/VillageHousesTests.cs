@@ -167,6 +167,7 @@ public sealed class VillageHousesTests
         Assert.True(RegionalLooks.StoneRoof(RegionalLook.ValaisTimber, 0));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void A_Valais_row_varies_its_lime_wash_and_some_houses_are_bare_rubble()
     {

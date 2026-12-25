@@ -81,7 +81,12 @@ tickets and who may pass (9).
   its clients, so all plan the same. LV95 folders have no leaves: such a network keeps `Base` for its floor until rebuilt.
 - **`TerminalApron`**: outside, the ground has its own height; level with the floor where less than 0.5 m apart and for 3.5 m before
   doors one walks out of, blended over 14 m. Its points are 1.2 m apart, so within 1.75 m of a wall it must stay under the
-  floor inside: where the apron is higher, a **slab** 3.5 m wide (part of the shell's mesh and solid) carries the height to the wall.
+  floor inside: where the apron is higher, a **slab** 3.5 m wide (solid) carries the height to the wall.
+- **The slab is a piece of the ground** (#2737): a mesh of its own (`Slab`) with the leaves' material and pattern space, in the
+  asphalt of `TerminalGround.Paving`; the leaves' cover is set to the same under it and one cell past its edge (`Paved`), whatever
+  the data has there. Its faces must run clockwise from above: they once faced down, were culled, and the wall seen
+  through the gap passed for a pale slab in the pictures. Walks do not see that (collision has both sides);
+  `TheSlabIsSeenFromAboveInGroundOfItsOwnColour` does.
 - Two terminals wall to wall (`Beside`): neither lays ground or slab in the other, and what is under a floor stays under it.
 - **No door opens into a neighbour** (`Shut`): bus, staff and street doors skip walls with a `Beside` building right in front.
   Three of Zurich's bus doors did, one with a 1.4 m step. `NobodyStepsDownAtADoor` measures the sill and every step 6 m out of

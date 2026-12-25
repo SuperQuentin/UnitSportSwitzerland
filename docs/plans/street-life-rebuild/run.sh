@@ -107,7 +107,7 @@ for s in "${ORDER[@]}"; do
     F7) step F7 6 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --cover-only" ;;
     C2) step C2 6 "$TP --cube-buildings --cube-out '$CNEW' $(sheets) --gwr '$GWR' --settlement-tiles '$NEW' --temp '$GDB' --cube-box $BOX" ;;
     C3) step C3 2 "$TP --cube-addresses --cube-out '$CNEW' --gwr '$GWR' --cube-box $BOX" ;;
-    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --frames-parallel 1" ;;
+    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --frames-parallel 1 --block 8" ;;
     C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
     C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
     # the format checks, and the names read by both road stages ("no street_names.tsv" would mean guessed names again)
