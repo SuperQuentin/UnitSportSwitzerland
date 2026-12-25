@@ -357,7 +357,7 @@ unit_one() { # name log args...: one dotnet test run
       if [ "${2:-}" = --filter ]; then a=("$1" --filter "($3)&(Reads=Repo)"); else a=("$1" --filter "Reads=Repo"); fi
     fi
   fi
-  [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "${a[@]}"; code=$?; }
+  [ $code = 0 ] && { guard_run "${TEST_UNIT_TIMEOUT:-2400}" "$log" dotnet test --no-build "${a[@]}"; code=$?; }
   v=$(verdict $code "$log")
   if [ "$v" = PASS ]; then
     unit_passed_note "$suite" "$UNIT_TREE"

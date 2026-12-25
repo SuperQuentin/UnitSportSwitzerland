@@ -64,7 +64,9 @@ logs each step's peak working set in `progress.log`.
   `data/gwr/data.sqlite`, and the 90 sheet zips in `data/buildings3d` (the newest flight of each, as `cube-nas-chain.sh` picks
   them).
 - **Build:** a fresh worktree of `main` after the last piece merges, built Release (TerrainPreprocessor, RoadGen), outside the
-  project folders' `test_output` (`no-builds-inside-the-project`). The script runs at below-normal priority, waits for 6 GB of
+  project folders' `test_output` (`no-builds-inside-the-project`). Ready, Dec 25: `E:/UnitSportSwitzerland/rebuild-street-tools`,
+  detached at `288acbfd6` (#2785 merged; #2776, #2786 in), TerrainPreprocessor and RoadGen built Release, the game Debug for
+  the pictures; a later merge that touches the tools means a `git checkout --detach origin/main` and a rebuild there. The script runs at below-normal priority, waits for 6 GB of
   free RAM before each step, and keeps `<step>.done` markers so that a restart resumes, as `rebuild2374/run.sh` does.
 - **Peak memory:** each step's peak working set is logged. Today's runs logged it only for the leaf stages; the script samples
   the step's process every 10 s.
@@ -85,12 +87,12 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F2 | OSM overlay (v10: zones, speeds, surface) | `TP --out $NEW --temp $NEWT --tlm $GPKG --osm-overlay $PBF` | 3 min | not logged, under 2 GB (`cube-nas-run`: sources 1.8 GB) | yes |
 | F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --cube-temp $S/names_temp` (no `--osm-pbf`), then `cp $S/names_temp/street_names.tsv $NEWT/` | 2 min (Dec 25, merged #2776 on a B4 copy: 88,140 named lines) | small | yes |
 | F4 | addresses v2 | `TP --addresses --gwr $GWR --out $NEW` | minutes (#2726: 2 s on 5 tiles) | small | yes |
-| F5 | building years | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below) | 18 s (measured) | small | yes |
+| F5 | building ages | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below): exact years as today, periods beside them | 102 s (measured, Dec 25) | small | yes |
 | F6 | road rewrite | `RG --rewrite --chunks $NEW --temp $NEWT` (from `roads_raw`, never twice) | 52 min to 2 h 23 | not logged | RAM-heavy: not while gaming |
 | F7 | cover after the roads | `TP --out $NEW --temp $NEWT --tlm $GPKG --cover-only` | 5-18 min | not logged | yes |
 | C2 | leaf buildings, town blocks, classes | `TP --cube-buildings --cube-out $CNEW --buildings-gdb <90 zips> --gwr $GWR --settlement-tiles $NEW --temp E:/…/gdb --cube-box $BOX` | about 10 min (Nov 5: 253 s for 2,547 leaves) | 3.7 GB | yes |
 | C3 | leaf addresses (section 13) | `TP --cube-addresses --cube-out $CNEW --gwr $GWR --cube-box $BOX` | about 2 min | small | yes |
-| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --frames-parallel 1` | 69 min to 8 h 13 | 9.4 GB | no: needs the RAM |
+| C4 | leaf network | `TP --cube-network --cube-out $CNEW --cube-temp $CNEWT --osm $NEWT --frames-parallel 1 --block 8` (the default; at Carouge block 4 saved only 0.6 GB, 6.4 -> 5.8, and changed Roads in 5 of 11 leaves: never mix block sizes in one build) | 69 min to 8 h 13 | 9.4 GB | no: needs the RAM |
 | C5 | leaf cover network | `TP --cube-cover-network --cube-out $CNEW` | 6 min | small | yes |
 | C6 | leaf trees | `TP --cube-trees --cube-out $CNEW --tlm $GPKG` | 2.5-20 min | 1.7 GB | yes |
 | X1 | format checks | `RG --format-check`, `--rail-check`, `--platform-check --chunks $NEW` | 2 min | small | yes |
@@ -139,34 +141,37 @@ core houses keep main's looks. Measured on an E: copy of D:'s 626 tiles (391 MB,
 
 All of them run on the staging folders, with this build, at below-normal priority, through `tools/lib/guard.sh`.
 
-1. **Counts against today, per kind** (a small compare tool in the run folder, as `scratch/2697b/proof`):
-   - **flat:** per tile,
-     - the same building count and EGID set;
-     - years known before and after (after must be the larger);
-     - the `.adr` files all v2, with the entrance count unchanged;
-     - road segments within ±1% of today;
-     - zones, speed limits, bays (#2528's dump), surfaces and named streets counted from ATTR/SNAM.
-   - **leaves:**
-     - the section kinds per leaf: today Heights 2412, Cover 2397, Holes 238, Water 1013, Roads 1773, Buildings 1561,
-       Trees 1772;
-     - after: the same, plus Settlement 1561 and Addresses about 1,778;
-     - buildings 90,287, with EGIDs the same;
-     - the #2786 proof numbers again: Carouge's blank blocks 1 of 36, flat's class kept for about 288 of 315 and 287 of 317.
-   - Any count that drops by more than 1% stops the swap until it is explained.
+1. **Counts against today, per kind:** `compare` (`docs/plans/street-life-rebuild/compare/`, kept as `.txt` so the game's
+   build never compiles it: copy the two files to `E:/UnitSportSwitzerland/rebuild-street-scripts/compare/` without `.txt`,
+   `dotnet build -c Release`), 2 min:
+   `dotnet bin/Release/net8.0/compare.dll D:/UnitSportSwitzerland/terrain_chunks $S/flat D:/UnitSportSwitzerland/test_b3/b4/terrain_chunks_cube $S/cube`.
+   It ends with `[compare] RESULT pass`, or FAIL when a total drops by more than 1 % or a tile's or leaf's EGID set differs.
+   What today holds (Dec 25) and what the staged folders must show:
+   - **flat:** 825 tiles, the same set; buildings 86,520 and the same EGIDs; exact years 56,458, unchanged; periods 0 ->
+     about 81,924 and 626 tiles marked; `.adr` files 622, v2 0 -> 622, entrances 165,017 unchanged; road segments 188,231
+     within 1 %; parking bays 45,260 (#2528 adds some); signed zones, posted limits, OSM paving, official names and
+     "names looked up" tiles 0 today, each well above 0 after.
+   - **leaves:** 2,412 leaves; Heights 2412, Cover 2397, Holes 238, Water 1013, Roads 1773, Buildings 1561, Trees 1772,
+     the same after, plus Settlement 1561 and Addresses about 1,778; buildings 90,287 with the same EGIDs, periods 0 -> most
+     of them.
+   - the #2786 proof numbers again: Carouge's blank blocks 1 of 36, flat's class kept for about 288 of 315 and 287 of 317.
+   - Any count that drops by more than 1 % stops the swap until it is explained.
+   - Dry run, Dec 25: today against the E: test copies of #2785 passed (periods new, everything else equal).
 2. **The format checks** (X1) and the `RESULT` line of `--earthcheck` and `--origincheck` on `$NEW` and `$CNEW`.
 3. **A few tiles and leaves read by the game:** headless loads at Carouge, Gy, Saillon, Hermance and Lausanne, flat
    (`--chunks $NEW`) and earth (`--leaves $CNEW`), with no load error in the log.
-4. **Pictures**, Cartoon, 2027-07-15 11:00, `--occasion none`, today's folders against staging with the same build
-   (`tools/streetlook.sh`'s spots):
-   - Carouge, Servette, Saillon, Gy, Coinsins and Hermance on both frames;
-   - the four zone entries from #2534;
-   - Saillon's bourg for the setts (#2576);
-   - the leaf seam at Carouge (#2786: no doubled lamps).
+4. **Pictures** (`check-pictures.sh`, `W=<the tools worktree, game built>`): Cartoon, 2027-07-15 11:00, `--occasion none`,
+   today's folders against staging with the same build of main, one launch per frame and folder set (4 launches, every spot
+   in each through the queue's `at` lines): Carouge, Hermance, Saillon, Gy, Servette and Coinsins, two headings each.
+   Brig is not in it: it lies outside B4's box (east of 2,588,000), so the rebuild does not touch it. Then by eye:
+   - the zone entries from #2534, Saillon's bourg for the setts (#2576), the leaf seam at Carouge (#2786: no doubled lamps).
 5. **An older release** (`check-release.sh`):
    - `REL=E:/UnitSportSwitzerland/releases/v0.294.0 bash check-release.sh`: one small-window launch per spot and frame, 8 in
      all (Carouge, Gy, Saillon, Hermance; flat and earth), through the guard.
    - Each launch takes a picture at the spot and reads the log for load errors. It ends with `[release] RESULT pass`.
    - The release (280 MB) is downloaded only with the user's OK. The commands are at the head of the script.
+   - Without the download: `REL=E:/UnitSportSwitzerland/rebuild-street-v0294`, a worktree at the tag `v0.294.0` with the
+     game built and imported (ready, Dec 25), run by Godot with `--path`. The same code; not the exported build.
    - **v0.294.0** (the latest, Dec 24) has #2726. It must load the new flat tiles and leaves, flat and earth, unchanged
      otherwise: it skips sections 13 and 14 and SNAM.
    - **v0.293.0 and older refuse the v2 `.adr` files** (#2726: "ship together"). That is expected: say so to the user.
