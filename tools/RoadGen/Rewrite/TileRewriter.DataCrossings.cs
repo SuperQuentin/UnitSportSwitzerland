@@ -52,8 +52,37 @@ public static partial class TileRewriter
 
         /// <summary>Where a crossing lies on the cut between two links of one line, within this (m), it is the cut's (#2725).</summary>
         private const double CutTolerance = 0.01;
-        /// <summary>A link end this close to its line's end (m) is the line's end (#2725).</summary>
-        private const double LineEndSnap = 0.5;
+        /// <summary>Each block network's links' stretches of their source lines (<see cref="SpanOf"/>).</summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<int, (double Lo, double Hi, bool Forward)>> _spans = new();
+
+        /// <summary>
+        /// Link <paramref name="linkId"/>'s stretch of its source line (#2725), as distances along it, and whether the link runs the
+        /// line's way. The line's links share it end to end: the first from the line's start, the last to its end, each cut between
+        /// two in the middle of the gap their ends leave (a junction's nodes lie a few metres apart). A line under one link is
+        /// its whole.
+        /// </summary>
+        private (double Lo, double Hi, bool Forward) SpanOf(RoadNetwork net, int linkId, Source source, double lineEnd)
+        {
+            var spans = _spans.GetValue(net, n =>
+            {
+                var map = new Dictionary<int, (double, double, bool)>();
+                foreach (var group in Enumerable.Range(0, n.Links.Count).Where(i => n.Links[i].Tag is Source).GroupBy(i => (Source)n.Links[i].Tag!))
+                {
+                    var src = group.Key;
+                    double end = src.AlongOf(src.Plan[^1]);
+                    var links = group.Select(i => (Id: i, A: src.AlongOf(n.Links[i].Centreline[0]), B: src.AlongOf(n.Links[i].Centreline[^1])))
+                        .OrderBy(x => Math.Min(x.A, x.B) + Math.Max(x.A, x.B)).ToList();
+                    for (int k = 0; k < links.Count; k++)
+                    {
+                        double from = k == 0 ? 0 : (Math.Max(links[k - 1].A, links[k - 1].B) + Math.Min(links[k].A, links[k].B)) * 0.5;
+                        double to = k == links.Count - 1 ? end : (Math.Max(links[k].A, links[k].B) + Math.Min(links[k + 1].A, links[k + 1].B)) * 0.5;
+                        map[links[k].Id] = (from, to, links[k].B >= links[k].A);
+                    }
+                }
+                return map;
+            });
+            return spans.TryGetValue(linkId, out var span) ? span : (0, lineEnd, true);
+        }
 
         private static double Mouth(JunctionArm a) => a.TrimWasClamped ? 0 : a.Trim;
         public int Count { get; private set; }
@@ -96,20 +125,18 @@ public static partial class TileRewriter
                 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
             var nearEnd = PriorityPlanner.EndAt(net, j, a);
             bool atEnd = nearEnd == LinkEnd.End;
-            // measured along the line from the link's own ends (#2725): an OSM way runs on through its junctions, one line under
-            // several links, and read from the line's ends every inner junction took the crossings by the way's ends (TLM's lines
-            // end at their junctions: there the link is the line). Either way round: a link may be drawn against its line.
-            // (a link end by the line's end is its end, read as before: the shifted centreline ends a few cm off the plan's)
+            // measured along the line over the link's own stretch of it (#2725): an OSM way runs on through its junctions, one line
+            // under several links, and read from the line's ends every inner junction took the crossings by the way's ends. A line
+            // under one link (TLM's end at their junctions) is that link's whole, read as before. Either way round: a link may be
+            // drawn against its line.
             double lineEnd = source.AlongOf(source.Plan[^1]);
-            double OnLine(Vec2 p) => source.AlongOf(p) is var x && x < LineEndSnap ? 0 : x > lineEnd - LineEndSnap ? lineEnd : x;
-            double s0 = OnLine(link.Centreline[0]), s1 = OnLine(link.Centreline[^1]);
-            double nearS = atEnd ? s1 : s0, farS = atEnd ? s0 : s1, sign = farS >= nearS ? 1 : -1;
+            var (lo, hi, forward) = SpanOf(net, a.LinkId, source, lineEnd);
+            double nearS = atEnd == forward ? hi : lo, farS = atEnd == forward ? lo : hi, sign = farS >= nearS ? 1 : -1;
             double m = key.FromM + nearS;
-            double length = Math.Abs(farS - nearS);
+            double length = hi - lo;
             // where the line goes on behind the junction, what lies behind its node is the other link's: a crossing on the cut
-            // itself (within a centimetre, both links reading it there) goes to the link running on from it along the line: one arm,
-            // never both, never neither
-            bool behindIsLine = sign > 0 ? nearS > 0 : nearS < lineEnd;
+            // itself (within a centimetre) goes to the link running on from it along the line: one arm, never both, never neither
+            bool behindIsLine = nearS > 0 && nearS < lineEnd;
             // where each end's junction stops the road, read the same from both ends so that their tests mirror each other; a
             // network nobody described (Ends) falls back on the link's trims, no lights known
             var ends = _ends.TryGetValue(net, out var map) ? map : null;
