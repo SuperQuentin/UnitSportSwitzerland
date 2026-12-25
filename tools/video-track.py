@@ -274,6 +274,11 @@ def selfcheck():
     towards = np.abs(spot[:, 2] - synth.camera(18)[1]) < .75
     check("lips missed in the close-up", 100 * (~lips[(name == "close") & towards & ~((at > synth.HIDDEN[0] - .1) & (at < synth.HIDDEN[1] + .1))]).mean(), 30, "%")
     check("cameras, off by", abs(len(set(c.cam)) - 5), 0)
+    q = np.random.default_rng(1).uniform(.5, .9, (2, 500))   # two clips about as good, then the first one gone
+    q[0, 300:] = 0
+    used = work.best_source(q)
+    check("changes between two clips", np.count_nonzero(np.diff(used)), 1)
+    check("frames of a clip that has nothing", int((used[300:] == 0).sum()), 0)
     draw.sheet(r, out / "selfcheck.jpg")
     print(f"{'FAILED: ' + ', '.join(bad) if bad else 'RESULT: ok'} in {time.monotonic() - began:.0f} s, {out}")
     return 1 if bad else 0

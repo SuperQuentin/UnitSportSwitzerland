@@ -66,8 +66,8 @@ def upright(p):
     return np.eye(3) + k + k @ k / (1 + c)
 
 
-def judge(img, world, shot, width, height, facing):
-    """Which frames to believe. facing[i]: a face is seen. Returns a dict of arrays; `part` changes where a stretch must end."""
+def judge(img, world, shot, width, height, face_px):
+    """Which frames to believe. face_px: height of the face found on its own, nan for none. Returns a dict of arrays; `part` changes where a stretch must end."""
     n = len(img)
     has = ~np.isnan(img[:, 0, 0])
     out = {"p": np.zeros((n, 33, 3)), "scale": np.full(n, np.nan), "upper": np.zeros(n, bool), "whole": np.zeros(n, bool), "arms": np.zeros(n, bool),
@@ -84,12 +84,14 @@ def judge(img, world, shot, width, height, facing):
     inside = (im[..., 0] > -.01 * width) & (im[..., 0] < 1.01 * width) & (im[..., 1] > -.02 * height) & (im[..., 1] < 1.02 * height)
     seen = lambda pts, least: ((v[:, pts] > .5 * least) & inside[:, pts]).all(1) & (v[:, pts].mean(1) > least)
     steady = odd < .25
-    upper = seen([11, 12, 23, 24], .5) & steady & (scale > .02)
+    face = np.nan_to_num(face_px[has])
+    fits = (face < .8 * .51 * scale * height) & (unit(mid(p, 11, 12) - mid(p, 23, 24))[:, 1] > .1)    # a close-up gets a small body drawn on the face
+    upper = seen([11, 12, 23, 24], .5) & steady & fits & (scale > .02)
     arms = upper & seen([13, 14], .5) & (v[:, 15:17].max(1) > .4)
-    whole = upper & seen([25, 26], .5) & seen([27, 28], .35) & seen([13, 14], .3) & (v[:, 15:17].max(1) > .4)
+    whole = upper & seen([25, 26], .5) & (np.minimum(p[:, 27, 1], p[:, 28, 1]) < -.25) & seen([27, 28], .35) & seen([13, 14], .3) & (v[:, 15:17].max(1) > .4)
     q = np.clip(v[:, [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]].mean(1) * (1 - odd), 0, 1)
-    why = np.where(~steady, "bones not steady", np.where(~upper, "hips or shoulders not in the picture",
-                                                        np.where(~whole, "legs or arms not in the picture", ""))).astype(object)
+    why = np.where(~steady, "bones not steady", np.where(~fits, "not a likely figure", np.where(~upper, "hips or shoulders not in the picture",
+                                                        np.where(~whole, "legs or arms not in the picture", "")))).astype(object)
 
     # left and right change places, or the figure jumps to somebody else
     yaw = yaw_of(p)
@@ -118,7 +120,7 @@ def judge(img, world, shot, width, height, facing):
         if states[here].min() == states[here].max():
             continue
         side = (np.cos(yaw) > .2).astype(int) - (np.cos(yaw) < -.2)
-        front = [side[here & (states == k) & facing[has]].sum() for k in (0, 1)]
+        front = [side[here & (states == k) & (face > 0)].sum() for k in (0, 1)]
         right = int(front[1] > front[0]) if front[0] != front[1] else int((states[here] == 1).sum() > (states[here] == 0).sum())
         wrong = here & (states != right)
         upper[wrong] = whole[wrong] = arms[wrong] = False

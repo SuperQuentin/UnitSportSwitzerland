@@ -160,7 +160,7 @@ def understand(c, ncam, half=False):
     for e in c.edges[1:-1]:
         edge[max(0, e - 1):e + 1] = True
     c.img[edge], c.world[edge], c.raw[edge], c.face[edge] = np.nan, np.nan, np.nan, np.nan
-    j = body.judge(c.img, c.world, c.shot, c.w, c.h, ~np.isnan(c.face[:, 0]))
+    j = body.judge(c.img, c.world, c.shot, c.w, c.h, c.face[:, 1])
     c.why = j["why"]
     c.why[edge] = "at a cut"
     p = j["p"]
@@ -229,6 +229,12 @@ def on_stage(clips, ncam):
                 c.why_stage[at[o["good"]]] = "camera not tied to the others"
             else:
                 c.stage[at] = stage.place(np.full(len(at), c.cam[s]), o["x"], o["w"], o["yaw"], sol)
+            here = at[o["good"]]               # a camera that travels itself looks like a lead who races or crosses the stadium
+            if len(here) and c.placed_[here].all():
+                d = np.hypot(*(c.stage[here[13:], :2] - c.stage[here[:-13], :2]).T) * FPS / np.maximum(13, here[13:] - here[:-13])
+                if np.ptp(c.stage[here, :2], 0).max() > 10 or len(d) and np.percentile(d, 90) > 3.5:
+                    c.placed_[at] = False
+                    c.why_stage[here] = "the camera itself travels"
         steps, bad = [], np.zeros(c.shots)
         for s in range(c.shots - 1):           # what is left at a cut is shared out over the second on each side
             e = c.edges[s + 1]
