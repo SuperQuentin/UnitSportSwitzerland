@@ -78,8 +78,15 @@ got=; for a in "godot --headless --path ." "/c/x/Godot_v4.7.2_console.exe --path
 check "a run's kind ($got)" '[ "$got" = "game game none tests none game " ]'
 d=$(mktemp -d); printf '#!/usr/bin/env bash\necho "$DOTNET_GCgen0size $DOTNET_PROCESSOR_COUNT $(nice)"\n' | tee "$d/godot" > "$d/dotnet"; chmod +x "$d/godot" "$d/dotnet"
 for a in "godot --path ." "godot --perflog" "dotnet test x"; do
-  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 guard_run 30 "$d/log" "$d/"$a ); cat "$d/log"; done > "$d/all" 2>&1
+  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 GUARD_TEST_NEED_MB=0 guard_run 30 "$d/log" "$d/"$a ); cat "$d/log"; done > "$d/all" 2>&1
 check "a run's settings ($(tr '\n' ',' < "$d/all"))" '[ "$(tr -d " " < "$d/all" | tr "\n" ,)" = "$GUARD_GEN0""0,0,40," ]'; rm -rf "$d"
+
+# dotnet test waits for free RAM (#2865): starts at once with enough, after its longest wait without, and says so
+d=$(mktemp -d); printf '#!/usr/bin/env bash\necho ran\n' > "$d/dotnet"; chmod +x "$d/dotnet"; got=
+for need in 1 99999999; do t0=$SECONDS
+  GUARD_POLL=1 GUARD_NEED_WAIT=4 GUARD_TEST_NEED_MB=$need GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 guard_run 30 "$d/log" "$d/dotnet" test x 2>/dev/null
+  got="$got$(grep -c '^ran' "$d/log")$(grep -c 'the tests wait' "$d/log")$([ $(( SECONDS - t0 )) -ge 4 ] && echo late) "; done
+check "dotnet test waits for free RAM, then starts all the same ($got)" '[[ $got =~ ^10(late)?\ 11late\ $ ]]'; rm -rf "$d"
 
 # an old tools/test.sh is told of the fast one (#2798), today's and other scripts are not
 h=$(mktemp -d); mkdir "$h/tools"; printf '. "%s"\ndone < tools/lib/checkmap.txt\n' "$PWD/tools/lib/guard.sh" > "$h/tools/test.sh"

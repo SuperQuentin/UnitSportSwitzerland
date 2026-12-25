@@ -44,6 +44,25 @@ try() { ( export BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500 B
 a=$(try 2400); b=$(try 2600); _guard_kill_tree $first
 check "a second small build counts the first one's RAM too (2400 MB free: $a, 2600: $b)" '[ "$a $b" = "75 0" ]' ) 2>/dev/null &
 
+( part way
+# 5. a build of the game gives way when RAM runs short, and starts over (#2865): what stops it, how often, and what is left alone
+mkdir "$D/bin"; cat > "$D/bin/dotnet" <<'S'
+#!/usr/bin/env bash
+[ "$1" = build-server ] && { echo server >> "$D/log"; echo 5000 > "$D/free"; exit 0; }
+echo start >> "$D/log"; ls .godot/mono/temp/obj/x.dll >> "$D/left" 2>/dev/null
+[ "$(grep -c start "$D/log")" -le "$(cat "$D/short")" ] && { echo cut > .godot/mono/temp/obj/x.dll; echo 100 > "$D/free"; sleep 40; [ $SECONDS -ge 35 ] || exit 1; }   # stopped: a killed sleep says 0 on Windows
+echo done >> "$D/log"; exit 3
+S
+mkdir -p "$D/p/.godot/mono/temp/obj"; cd "$D/p" || exit 1; touch -d '1 hour ago' .godot/mono/temp/obj/old.dll
+chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH GUARD_MEM_EVERY=1 BUILD_FLOOR_MB=1000 BUILD_NEED_MB=3000
+guard_ram_cap_mb() { echo 0; }
+_guard_free_into() { GUARD_FREE=$(cat "$D/free"); }   # free RAM is what the file says; the server's end gives it back
+way() { echo "$1" > "$D/short"; echo 5000 > "$D/free"; : > "$D/log"; shift; ( guard_build "$@" ) 2>> "$D/err"; echo "$? $(tr '\n' ' ' < "$D/log")"; }
+got=$(way 0 dotnet build x); check "a build with room runs once, its exit code kept ($got)" '[ "$got" = "3 start done " ]'
+got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and starts over, without what it left half written ($got)" '[ "$got" = "3 start server start done " ] && [ ! -s "$D/left" ] && [ -e .godot/mono/temp/obj/old.dll ] && grep -q "gives way" "$D/err"'
+got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done " ]'
+got=$(way 9 dotnet publish x); check "another command is never run twice ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
+
 ( part two
 # 2. two small builds beside one of the game, never three small ones; what they leave behind
 : > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; echo "$DOTNET_PROCESSOR_COUNT $DOTNET_TieredPGO" > "$D/cores"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
