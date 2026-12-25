@@ -886,7 +886,8 @@ public partial class Globe : Node
     /// at level 4, a tile ~600 km wide) the split never came, and the coarse tile stayed drawn over the leaves, its
     /// every-8th-vertex ground up to 317 m over them in the Himalaya.
     /// </summary>
-    private bool Bridges(CubeKey key) => key.Level > 0 && (_holdsDrawn.ContainsKey(key.Parent) || _farSplitting.Contains(key.Parent));
+    private bool Bridges(CubeKey key) =>
+        key.Level > 0 && GlobeSynthesis.Builds(key, _holdsDrawn.ContainsKey(key.Parent), _farSplitting.Contains(key.Parent));
 
     /// <summary>
     /// The tiles this plan splits for the far band (<see cref="FarSplit"/>, #2878): outside Switzerland the pyramid stops at
