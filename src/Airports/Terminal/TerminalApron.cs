@@ -105,6 +105,13 @@ public sealed class TerminalApron
         return Mathf.Lerp(own, y - Under - (y > 0.02f && near < Flat - 0.5f ? Deeper : 0), w);
     }
 
+    /// <summary>The highest that ground or slab may stand at a point outside, where the apron farther out has the height <paramref name="own"/>: for what is to stand clear of it.</summary>
+    public float Top(Vector2 p, float own)
+    {
+        float y = HeightAt(p);
+        return _plan.Outline.EdgeDistance(p) <= Flat + Flange ? y : Math.Max(y, Ground(p, own) ?? own);
+    }
+
     /// <summary>Whether the ground has to be under this floor at a point: inside, and so near the wall that what it does there shows inside.</summary>
     public bool Covers(Vector2 p) => _plan.Outline.Contains(p) || _plan.Outline.EdgeDistance(p) < Low;
 

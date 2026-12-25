@@ -92,6 +92,7 @@ public static class BridgeRule
         float reach = (plan.Outline.Max - plan.Outline.Min).Length() / 2 + 120;
         var near = place.Site.Stands.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => On(place, plan, s, AirFrame.For(s.Size)))
             .Where(s => s.Sill.Edge.DistanceTo(middle) < reach).ToList();
+        var apron = new TerminalApron(plan);
         for (int g = 0; g < plan.Gates.Count; g++)
         {
             var gate = plan.Gates[g];
@@ -102,7 +103,7 @@ public static class BridgeRule
             // player can walk into first
             var fits = AircraftTypes.All.Where(t => (int)t.Size <= (int)own.Stand.Size).ToList();
             BridgeSill[] walked = [.. fits.Where(t => t.Walkable).Select(Sill)], all = [.. walked, .. fits.Where(t => !t.Walkable && (int)t.Size == (int)own.Stand.Size).Select(Sill)];
-            var best = Best(plan, g, own, all, near, taken, ref reason) ?? Best(plan, g, own, walked, near, taken, ref reason) ?? Best(plan, g, own, [], near, taken, ref reason);
+            var best = Best(plan, apron, g, own, all, near, taken, ref reason) ?? Best(plan, apron, g, own, walked, near, taken, ref reason) ?? Best(plan, apron, g, own, [], near, taken, ref reason);
             BridgeSill Sill(AircraftType t) => SillOn(place, plan, own.Stand, AirFrame.For(t));
             if (best is not { } b) { why?.Invoke($"gate {gate.Ref} stand {gate.Stand}: {reason}"); continue; }
             made.Add(b.Plan);
@@ -111,7 +112,7 @@ public static class BridgeRule
         return made;
     }
 
-    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
+    private static (BridgePlan Plan, Slab[] Room)? Best(TerminalPlan plan, TerminalApron apron, int g, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
     {
         var door = plan.Doors[plan.Gates[g].Door];
         float y0 = plan.Levels[door.Level].Y, top = own.Sill.Y + BridgeSize.AboveSill;
@@ -140,12 +141,12 @@ public static class BridgeRule
             }
         foreach (var (_, p) in tries.OrderBy(t => t.Cost))
             for (int n = 2; n <= 3; n++)
-                if (Stood(plan, p, n, own, also, near, taken, ref reason) is { } ok) return ok;
+                if (Stood(plan, apron, p, n, own, also, near, taken, ref reason) is { } ok) return ok;
         return null;
     }
 
     /// <summary>The bridge with its tunnels cut and its resting place found, when it can stand there and nothing is in its way.</summary>
-    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, BridgePlan p, int n, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
+    private static (BridgePlan, Slab[])? Stood(TerminalPlan plan, TerminalApron apron, BridgePlan p, int n, Parked own, BridgeSill[] also, List<Parked> near, List<Slab[]> taken, ref string reason)
     {
         float far = MathF.Max(p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * BridgeSize.CabOut),
             p.Rotunda.DistanceTo(own.Sill.Edge + own.Sill.Out * (BridgeSize.CabOut + BridgeSize.BackOff)));
@@ -162,6 +163,7 @@ public static class BridgeRule
         }
         reason = "something is in the tunnel's way";
         if (Tunnel(p, dock.At).Touches(plan.Outline) || Hits(Tunnel(p, dock.At), own, 0.35f) || Hits(Tunnel(p, dock.Off), own, 0.6f)) return null;
+        if (Sunk(apron, p)) { reason = "the ground is in the link's way"; return null; }
 
         // it waits as near to where it works as is out of everybody's way, short, its floor where it will be needed
         float link0 = Turn.Facing(p.LinkOut);
@@ -192,6 +194,26 @@ public static class BridgeRule
                 if (free) return (q, [.. room]);
             }
         return null;
+    }
+
+    /// <summary>
+    /// Whether the ground comes up through the link's floor somewhere: it is laid level before the gate's door, and rises to the
+    /// apron's own height from there on, which a long building's one floor can be metres under.
+    /// </summary>
+    private static bool Sunk(TerminalApron apron, BridgePlan p)
+    {
+        const float step = 0.5f;
+        float outward = p.Turn == 0 ? BridgeSize.Landing : p.Off + BridgeSize.Walk;
+        for (float d = step; d < outward; d += step) if (Under(p.DoorAt + p.DoorOut * d, p.DoorOut, p.DoorY)) return true;
+        float all = p.Run + p.Level + BridgeSize.Hinge;
+        for (float d = 0; d < all; d += step) if (Under(p.FlightAt + p.LinkOut * d, p.LinkOut, BridgeParts.FlightY(p, d))) return true;
+        return false;
+
+        bool Under(Vector2 at, Vector2 way, float floor)
+        {
+            var side = new Vector2(-way.Y, way.X) * BridgeSize.Walk;
+            return apron.Top(at - side, p.Ground) > floor + 0.02f || apron.Top(at + side, p.Ground) > floor + 0.02f;
+        }
     }
 
     private static bool Hits(in Slab s, Parked o, float gap)

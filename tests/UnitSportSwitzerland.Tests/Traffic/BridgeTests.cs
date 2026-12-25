@@ -69,12 +69,34 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
             foreach (var p in made)
                 output.WriteLine($"  gate {plan.Gates[p.Gate].Ref} stand {p.Stand}: ground {p.Ground:F1} door {p.DoorY:F1} rotunda {p.RotundaY:F1} usual {p.Usual.At.Y:F1}, run {p.Run:F1} turn {p.Turn} level {p.Level}");
             foreach (string s in none) output.WriteLine($"  none: {s}");
+            // (a long building has one floor on an apron that falls along it: 3.3 m at Zurich's Dock E)
+            var apron = new TerminalApron(plan);
             foreach (var p in made)
             {
-                Assert.True(p.DoorY > p.Ground - 1.5f, $"{code} {p.Stand}: its door at {p.DoorY:F1}, the apron at {p.Ground:F1}");
+                var way = LinkWay(p);
+                for (int i = 1; i < way.Length; i++)
+                    for (float u = 0; u <= 1; u += 0.02f)
+                    {
+                        var q = way[i - 1].Lerp(way[i], u);
+                        // before the door's own sill there is the building
+                        if (new Vector2(q.X, q.Z).DistanceTo(p.DoorAt) < 0.3f) continue;
+                        float top = apron.Top(new Vector2(q.X, q.Z), p.Ground);
+                        Assert.True(top < q.Y + 0.03f, $"{code} {p.Stand}: {top - q.Y:F2} m of ground over its link's floor, {new Vector2(q.X, q.Z).DistanceTo(p.DoorAt):F1} m from the door");
+                    }
                 Assert.True(p.RotundaY > p.Ground + BridgeSize.OverApron - 0.01f, $"{code} {p.Stand}: its rotunda at {p.RotundaY:F1}, the apron at {p.Ground:F1}");
             }
         }
+    }
+
+    /// <summary>The middle of a link's floor: the door, the corner where it has one, the flight's foot and head, the rotunda.</summary>
+    private static Vector3[] LinkWay(BridgePlan p)
+    {
+        var head = p.FlightAt + p.LinkOut * p.Run;
+        return
+        [
+            BridgeParts.At(p.DoorAt, p.DoorY), BridgeParts.At(p.Turn == 0 ? p.FlightAt : p.DoorAt + p.DoorOut * p.Off, p.DoorY),
+            BridgeParts.At(p.FlightAt, p.DoorY), BridgeParts.At(head, p.RotundaY), BridgeParts.At(p.Rotunda, p.RotundaY),
+        ];
     }
 
     [Theory]
