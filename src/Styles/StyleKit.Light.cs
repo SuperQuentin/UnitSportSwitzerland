@@ -21,38 +21,7 @@ public static partial class StyleKit
         };
         if (StyleFinish == Finish.Realistic)
         {
-            env.BackgroundMode = Godot.Environment.BGMode.Sky;
-            env.Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() };
-            env.TonemapMode = Godot.Environment.ToneMapper.Aces;
-            env.TonemapExposure = 0.8f;
-            env.AdjustmentEnabled = true;
-            env.AdjustmentContrast = 1.05f;
-            env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
-            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
-            env.FogEnabled = true;
-            env.FogMode = Godot.Environment.FogModeEnum.Exponential;
-            env.FogDensity = 0.00004f;
-            env.FogAerialPerspective = 0.8f;
-            env.FogSkyAffect = 0f;
-            env.GlowEnabled = true;
-            env.GlowIntensity = 0.4f;
-            env.GlowHdrThreshold = 1.2f;
-            if (EffectsOn)
-            {
-                // Realistic+ on Forward+: contact shadows, reflections on water and glass, and
-                // light in the air. SDFGI only with --sdfgi (~15-20 ms on the M1 Pro).
-                env.SsaoEnabled = true;
-                env.SsaoRadius = 1.5f;
-                env.SsaoIntensity = 1.6f;
-                env.SsrEnabled = true;
-                env.VolumetricFogEnabled = true;
-                env.VolumetricFogDensity = 0.0004f;
-                env.VolumetricFogLength = 200f;
-                env.SdfgiEnabled = Sdfgi;
-                env.SdfgiUseOcclusion = true;
-                env.SdfgiCascades = 6;
-                env.SdfgiMinCellSize = 0.4f;
-            }
+            NewRealistic(env);
         }
         if (StyleFinish == Finish.Cartoon)
         {
@@ -83,14 +52,18 @@ public static partial class StyleKit
     public static void DriveEnvironment(Godot.Environment env, DirectionalLight3D? sun, Vector3 shade,
         Color tint, Color sky, float night, float sunElevationDeg, bool paletteMoved)
     {
+        if (StyleFinish == Finish.Realistic)
+        {
+            DriveRealistic(env, sun, shade, tint, sky, night, paletteMoved);
+            return;
+        }
         if (sun != null)
         {
             // it shines along -shade, as the shaders light; the light's own -Z is where it shines
             var down = -shade.Normalized();
             sun.Basis = Basis.LookingAt(down, Mathf.Abs(down.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             sun.LightColor = tint;
-            // Realistic's sun is the scene's main light, the sky only fills
-            sun.LightEnergy = Mathf.Lerp(StyleFinish == Finish.Realistic ? 1.6f : 1.0f, 0.3f, night);
+            sun.LightEnergy = Mathf.Lerp(1.0f, 0.3f, night);
         }
         if (!paletteMoved) return;
         if (StyleFinish == Finish.Cartoon && env.Sky?.SkyMaterial is ProceduralSkyMaterial gradient)
@@ -116,21 +89,6 @@ public static partial class StyleKit
             env.BackgroundColor = sky;
             return;
         }
-        if (StyleFinish == Finish.Realistic && env.Sky?.SkyMaterial is ProceduralSkyMaterial real)
-        {
-            // a clear sky by day, the palette's own at dusk and night; it lights the scene
-            float dusk = Dusk(sunElevationDeg);
-            real.SkyTopColor = new Color(0.20f, 0.38f, 0.70f).Lerp(sky.Darkened(0.2f), dusk);
-            real.SkyHorizonColor = new Color(0.66f, 0.76f, 0.88f).Lerp(sky.Lightened(0.2f), dusk);
-            real.GroundHorizonColor = real.SkyHorizonColor;
-            real.GroundBottomColor = real.SkyHorizonColor.Darkened(0.4f);
-            // the palette's night sky is dark already: scaling it down as well gave a black screen
-            real.SkyEnergyMultiplier = 1f;
-            env.FogLightColor = new Color(0.66f, 0.76f, 0.88f).Lerp(sky.Lightened(0.15f), dusk);
-            env.AmbientLightSkyContribution = 1f;
-            env.AmbientLightEnergy = Mathf.Lerp(1.0f, 0.7f, night);
-            return;
-        }
         env.BackgroundColor = sky;
         env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
         env.AmbientLightColor = sky.Lerp(new Color(tint.R, tint.G, tint.B), 0.5f);
@@ -145,17 +103,15 @@ public static partial class StyleKit
     /// </summary>
     public static (Vector3 Ambient, Vector3 Sun) Daylight(Godot.Environment env)
     {
+        if (StyleFinish == Finish.Realistic) return RealisticMidday;
         var (tint, sky) = World.DayNight.Midday;
         Color ambient;
         float energy;
         if (StyleFinish == Finish.Cartoon && env.Sky?.SkyMaterial is ProceduralSkyMaterial)
             (ambient, energy) = (new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f), 0.8f);
-        else if (StyleFinish == Finish.Realistic && env.Sky?.SkyMaterial is ProceduralSkyMaterial)
-            (ambient, energy) = (env.AmbientLightColor, 1.0f);
         else
             (ambient, energy) = (sky.Lerp(new Color(tint.R, tint.G, tint.B), 0.5f), 1.0f);
-        float sun = StyleFinish == Finish.Realistic ? 1.6f : 1.0f;
-        return (new Vector3(ambient.R, ambient.G, ambient.B) * energy, new Vector3(tint.R, tint.G, tint.B) * sun);
+        return (new Vector3(ambient.R, ambient.G, ambient.B) * energy, new Vector3(tint.R, tint.G, tint.B));
     }
 
     /// <summary>How much more of the palette's sky Cartoon's shade takes at golden hour (#2336): by <see cref="Dusk"/>, gone
@@ -182,8 +138,9 @@ public static partial class StyleKit
     /// The applied style's sun, or null when it has none (PS1: the shaders light themselves from
     /// <c>world_sun_dir</c>). <c>World/DayNight</c> points and colours it every frame.
     /// </summary>
-    public static DirectionalLight3D? NewSun() => HasSun
-        ? new DirectionalLight3D
+    public static DirectionalLight3D? NewSun() => !HasSun ? null
+        : StyleFinish == Finish.Realistic ? NewRealisticSun()
+        : new DirectionalLight3D
         {
             Name = "Sun",
             ShadowEnabled = ShadowSplits > 0,
@@ -200,15 +157,14 @@ public static partial class StyleKit
             DirectionalShadowSplit2 = 0.1f,
             DirectionalShadowSplit3 = 0.35f,
             // filtered, not hard: the sun moves with the clock, and a hard edge's stair-steps crawled
-            // across the shadow map's texels, flickering along every shadow (#809). Real: 3; cartoon
+            // across the shadow map's texels, flickering along every shadow (#809). Cartoon
             // 2, its cel band still drawing a crisp edge (no hatching at the default filter quality).
             // In texels, so a bigger atlas makes it sharper and shimmer again.
-            ShadowBlur = Applied is VisualStyle.Cartoon ? 2f : 3f,
+            ShadowBlur = 2f,
             // the cel light reads attenuation as a hard band: any acne becomes stripes on the crowns
             ShadowBias = 0.2f,
             ShadowNormalBias = 4f,
             // an angular size (PCSS) washed the shadows out entirely in the prototype
             LightAngularDistance = 0f,
-        }
-        : null;
+        };
 }
