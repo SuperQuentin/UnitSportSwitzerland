@@ -24,13 +24,22 @@ public partial class TrafficRider : Node3D
     /// <summary>Metres a turn of the cranks takes a rider in the traffic.</summary>
     private const float Development = 5f;
 
+    /// <summary>A bicycle's meshes, shared by every look that rides it.</summary>
+    private sealed class BikeMeshes
+    {
+        public ArrayMesh? Bike;
+        public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        public (VisualStyle, bool) For;
+    }
+
+    private static readonly BikeMeshes?[] Bikes = new BikeMeshes?[BicycleCatalog.All.Length];
+
     private sealed class Look
     {
         public required FigureLook Person;
         public required BikeFrame Frame;
         public required BikePalette Bike;
-        public ArrayMesh? BikeMesh;
-        public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        public required BikeMeshes Meshes;
         /// <summary>The rider's bones at each step of the cranks, kept once solved.</summary>
         public readonly Transform3D[]?[] Poses = new Transform3D[]?[CrankSteps];
         public readonly ArrayMesh?[] Mid = new ArrayMesh?[Frames], Far = new ArrayMesh?[Frames];
@@ -41,7 +50,7 @@ public partial class TrafficRider : Node3D
     }
 
     private static readonly Look?[] Made = new Look?[Looks];
-    private static ulong _bakedAt = ulong.MaxValue;
+    private static ulong _bakedAt = ulong.MaxValue, _cranksAt = ulong.MaxValue;
 
     private Look _look = null!;
     private int _index;
@@ -67,11 +76,13 @@ public partial class TrafficRider : Node3D
     {
         var now = CarLevels.Current;
         if (Made[index] is { } look && look.For == now) return look;
-        var spec = BicycleCatalog.All[index % BicycleCatalog.All.Length];
+        int which = index % BicycleCatalog.All.Length;
+        var spec = BicycleCatalog.All[which];
+        if (Bikes[which] is not { } meshes || meshes.For != now) Bikes[which] = meshes = new BikeMeshes { For = now };
         var person = StreetPeople.Adult(index * 3 + 1).Look;
         return Made[index] = new Look
         {
-            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, For = now,
+            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, Meshes = meshes, For = now,
         };
     }
 
@@ -137,6 +148,13 @@ public partial class TrafficRider : Node3D
         int step = Mathf.Min(CrankSteps - 1, (int)(_crank / Mathf.Tau * CrankSteps));
         // standing at a light nothing moves
         if (step == _crankShown) return;
+        // cranks not built yet: one a drawn frame for all the riders (a realistic one takes milliseconds), the pose waits with them
+        if (_look.Meshes.Cranks[step] == null && _crankShown >= 0)
+        {
+            ulong now = Engine.GetProcessFrames();
+            if (_cranksAt == now) return;
+            _cranksAt = now;
+        }
         _posedAgo = 0f;
         _crankShown = step;
         _cranks!.Mesh = CranksOf(_look, step);
@@ -147,10 +165,10 @@ public partial class TrafficRider : Node3D
         _posed = true;
     }
 
-    private static ArrayMesh BikeOf(Look look) => look.BikeMesh ??= BikeMeshBuilder.Build(look.Bike, includeCranks: false, frame: look.Frame);
+    private static ArrayMesh BikeOf(Look look) => look.Meshes.Bike ??= BikeMeshBuilder.Build(look.Bike, includeCranks: false, frame: look.Frame);
 
     private static ArrayMesh CranksOf(Look look, int step) =>
-        look.Cranks[step] ??= BikeMeshBuilder.BuildCranks(look.Bike, step * Mathf.Tau / CrankSteps, look.Frame);
+        look.Meshes.Cranks[step] ??= BikeMeshBuilder.BuildCranks(look.Bike, step * Mathf.Tau / CrankSteps, look.Frame);
 
     /// <summary>The next of a look's far frames: posed and read here (at most one a drawn frame), thinned on a worker.</summary>
     private static void BakeOne(Look look)
