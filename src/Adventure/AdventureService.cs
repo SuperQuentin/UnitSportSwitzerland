@@ -253,6 +253,8 @@ public partial class AdventureService : Node
         else
         {
             p = ReadFile(key) ?? new PlayerProgress(key) { Created = now };
+            // a story check that starts at a later mission (--prologue-from), in its own folder only
+            if (_server && p.Created == now && CmdArgs.Has("--adventure-dir")) Story.StoryCheck.StartFrom(p.Get(QuestsProgress.Section));
             _book.Add(p);
         }
         p.Seen = now;

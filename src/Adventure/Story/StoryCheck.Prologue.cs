@@ -12,7 +12,8 @@ namespace UnitSport.Adventure.Story;
 /// given), offline, step by step as the server asks for them: it goes to each place, plays each talk, sees every cutscene to its
 /// end, walks Sepp down to the ice at a run with the time told, takes the photo, answers <c>keep</c> or <c>forget</c>. Every
 /// cast member must stand on open ground. Windowed: a picture of each shot and talk (<c>test_output/story_*.png</c>).
-/// <c>--prologue-from p2|p3</c> starts at a later mission. <c>--prologue-quick</c> skips the cutscenes and the walk.
+/// <c>--prologue-from p2|p3</c> starts at a later mission, the ones before it done (online the server is given it too, and hands
+/// it to whoever is new in its <c>--adventure-dir</c>); <c>--prologue-to p1|p2</c> ends after an earlier one. <c>--prologue-quick</c> skips the cutscenes and the walk.
 /// <c>--prologue-scout &lt;file&gt;</c>: orders read from a file while the game runs (<see cref="Scout"/>), to stage the scenes.
 /// Online with a helper: <c>tools/prologuenetcheck.sh</c>.
 /// <c>--prologue-again</c>: after "forget", the story started anyway and played to its other end.
@@ -23,21 +24,37 @@ public partial class StoryCheck
 
     private readonly HashSet<string> _looked = new(StringComparer.Ordinal);
 
+    /// <summary>The missions this run plays: all, or those <c>--prologue-from</c> and <c>--prologue-to</c> leave.</summary>
+    private static List<QuestDef> Played()
+    {
+        var all = StoryCatalog.Main.Missions.ToList();
+        int from = CmdArgs.Value("--prologue-from") is { } f ? all.FindIndex(m => m.Id == "story-" + f) : 0;
+        int to = CmdArgs.Value("--prologue-to") is { } t ? all.FindIndex(m => m.Id == "story-" + t) : all.Count - 1;
+        if (from < 0 || to < from) throw new ArgumentException("--prologue-from and --prologue-to take p1, p2 or p3, in that order");
+        return all.GetRange(from, to - from + 1);
+    }
+
+    /// <summary>With <c>--prologue-from</c>: the missions before it are done.</summary>
+    public static void StartFrom(QuestsProgress quests)
+    {
+        if (CmdArgs.Value("--prologue-from") is null) return;
+        string first = Played()[0].Id;
+        foreach (var m in StoryCatalog.Main.Missions.TakeWhile(m => m.Id != first)) quests.Done[m.Id] = 1;
+    }
+
     private async Task PlayPrologue()
     {
         string tin = CmdArgs.Value("--prologuecheck") == "forget" ? "forget" : "keep";
         bool quick = CmdArgs.Has("--prologue-quick");
         var chain = StoryCatalog.Main;
-        if (CmdArgs.Value("--prologue-from") is { } from)
+        var played = Played();
+        if (!Permissions.Online)
         {
-            foreach (var m in chain.Missions)
-            {
-                if (m.Id == "story-" + from) break;
-                Q.Done[m.Id] = 1;
-            }
+            StartFrom(Q);
             Svc.Progress(Local)?.Touch(QuestsProgress.Section);
             await Seconds(1);
         }
+        else Expect(await Until(() => chain.Next(Q)?.Id == played[0].Id, 60), $"the server has this player at {played[0].Id} ({chain.Next(Q)?.Id})");
         Story.Overheard += l => GD.Print($"{Log} said on the way: {l.Text}");
         double began = RealClock.Now;
         if (CmdArgs.Has("--prologue-help"))
@@ -59,6 +76,11 @@ public partial class StoryCheck
             return;
         }
         await PlayOn(tin, quick);
+        if (played[^1].Id != chain.Missions[^1].Id)
+        {
+            GD.Print(FormattableString.Invariant($"{Log} {played[0].Id} to {played[^1].Id} took {(RealClock.Now - began) / 60:F1} min"));
+            return;
+        }
         var line = chain.Journal(Q)?.Line;
         if (tin == "forget")
         {
@@ -89,9 +111,12 @@ public partial class StoryCheck
         var film = StoryCutscenePlayer.Instance!;
         var seen = new List<string>();
         var joined = new HashSet<string>(StringComparer.Ordinal);
+        var stood = new HashSet<string>(StringComparer.Ordinal);
         string? now = null;
         double end = RealClock.Now + 2400, lost = 0;
-        while (RealClock.Now < end && !Q.Done.ContainsKey(StoryCast.P3))
+        var played = Played();
+        string? ground = null;
+        while (RealClock.Now < end && !Q.Done.ContainsKey(played[^1].Id))
         {
             await Seconds(0.25);
             if (Net.InviteService.Client?.Incoming.FirstOrDefault(v => v.Kind == "party") is { } invite) Net.InviteService.Client.Accept(invite.Id);
@@ -100,6 +125,13 @@ public partial class StoryCheck
             if (film.Active || Net.Parties.Client?.InParty != true || Other() is not { } host) continue;
             // beside them on a mission; between two, near enough to join and not in the start's circle, which would make this one the host
             double far = Me!.Global.HorizontalDistanceTo(host.Global.WithAlt(Me.Global.Alt));
+            // without a map of their own: what they stand on is the server's ground, level with the host's
+            if (Q.Joined is { } on && on.Mission != ground && far < 8 && Me.IsOnFloor() && Math.Abs(Me.Global.Alt - host.Global.Alt) < 6)
+            {
+                ground = on.Mission;
+                stood.Add(ground);
+                GD.Print(FormattableString.Invariant($"{Log} stands beside the host on {ground}: {Me.Global.Alt:F1} m, the host {host.Global.Alt:F1} m"));
+            }
             if (Q.Joined != null ? far < 25 : far is > 28 and < 50) { lost = 0; continue; }
             if ((lost += 0.25) < 1) continue;   // the host is on the way
             lost = 0;
@@ -107,16 +139,18 @@ public partial class StoryCheck
             if (far < 60) await StepTo(to);
             else await Go(to, "the host");
         }
-        Expect(joined.SetEquals([StoryCast.P1, StoryCast.P2, StoryCast.P3]), $"helped on every mission ({string.Join(", ", joined)})");
-        var all = StoryCatalog.Main.Missions.SelectMany(m => m.Steps).Where(s => s is CutsceneStep && s.When is not { Is: "forget" }).Select(s => ((CutsceneStep)s).Cutscene).ToList();
+        Expect(joined.SetEquals(played.Select(m => m.Id)), $"helped on every mission ({string.Join(", ", joined)})");
+        Expect(stood.SetEquals(joined), $"stood on the server's ground beside the host on each ({string.Join(", ", stood)})");
+        var all = played.SelectMany(m => m.Steps).Where(s => s is CutsceneStep && s.When is not { Is: "forget" }).Select(s => ((CutsceneStep)s).Cutscene).ToList();
         Expect(seen.SequenceEqual(all), $"saw every cutscene ({string.Join(", ", seen)})");
-        Expect(StoryCatalog.Main.Missions.All(m => Q.Done.ContainsKey(m.Id)), $"each counts for the helper too ({string.Join(", ", Q.Done.Keys)})");
+        Expect(played.All(m => Q.Done.ContainsKey(m.Id)), $"each counts for the helper too ({string.Join(", ", Q.Done.Keys)})");
     }
 
     private async Task PlayOn(string tin, bool quick)
     {
         var chain = StoryCatalog.Main;
-        while (chain.Next(Q) is { } mission && _failures < 12)
+        var played = Played();
+        while (chain.Next(Q) is { } mission && played.Contains(mission) && _failures < 12)
         {
             GD.Print($"{Log} ---- {mission.Id} {mission.Title}");
             await Until(() => Story.Next != null, 5);
