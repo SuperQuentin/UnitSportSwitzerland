@@ -93,7 +93,9 @@ public static partial class TileRewriter
         bool fast = lit || (kmh > 0 ? kmh : town ? 50 : 80) > RightPocketSpeed;
         var wish = Assign(wished, ownLanes, rightPocketPossible: fast && right && ownLanes == 1);
         bool wantLeft = wish is null ? left && ownLanes == 1 : left && wish.Pocket.Length > 0;
-        bool wantRight = wish is null ? right && ownLanes == 1 && fast : wish.RightPocket;
+        // a guessed right pocket only where the place's rules guess one (#2772: in Ontario a right pocket needs turn:lanes)
+        bool guessRight = Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y)).GuessesRightPockets;
+        bool wantRight = wish is null ? right && ownLanes == 1 && fast && guessRight : wish.RightPocket;
 
         // a multi-lane approach without OSM lane data (#700, the user's review of J7; #711: at every junction, shared out
         // by the lanes each exit takes away, InferredLanes), with their arrows as OSM's would get

@@ -173,6 +173,11 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// unless no marked lane serves it (#2183, London trailer shot 8: Adelaide St N's <c>left|||right</c> turned right from three
 /// lanes, Kipps Ln's <c>left|none</c> at a T left from both). False: an unmarked lane makes every allowed move, as before.
 /// </param>
+/// <param name="GuessesRightPockets">
+/// Whether a one-lane approach with no <c>turn:lanes</c> gets a right-turn pocket by rule (#711; at the lights whatever the speed,
+/// #971). False (#2772, Ontario): a right pocket only where OSM tags one; none of 21 London approaches checked against aerials had
+/// one, though 123 had it guessed. The guessed left pocket is not affected.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -193,7 +198,8 @@ public sealed record RulesProfile(
     SpeechRule Speech,
     bool BikesByRule,
     AirportSignLook AirportSigns,
-    bool UnmarkedLanesLeaveTurns = false)
+    bool UnmarkedLanesLeaveTurns = false,
+    bool GuessesRightPockets = true)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -262,7 +268,9 @@ public sealed record RulesProfile(
         BikesByRule: false,
         AirportSigns: AirportSignLook.YellowPanel,
         // OSM's unmarked lanes go straight on beside the marked turn lanes (#2183; a lane marked for a turn is the turn's)
-        UnmarkedLanesLeaveTurns: true);
+        UnmarkedLanesLeaveTurns: true,
+        // a right-turn pocket needs OSM's turn:lanes (#2772: none of 21 London approaches had the one the rule guessed)
+        GuessesRightPockets: false);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];
