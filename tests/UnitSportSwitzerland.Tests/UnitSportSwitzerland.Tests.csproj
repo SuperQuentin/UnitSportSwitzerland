@@ -184,6 +184,7 @@
     <Compile Include="..\..\src\Concert\CameraRigs.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StagePlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ScreenFx.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\RecordPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />

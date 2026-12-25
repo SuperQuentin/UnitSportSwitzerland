@@ -68,6 +68,7 @@ internal static class PlayerProbes
         if (Player.SitProbe.Requested) w.Add(new Player.SitProbe(w.Player));
         if (Player.ChairProbe.Requested) w.Add(new Player.ChairProbe(w.Player));
         if (Concert.ConcertDeskProbe.Requested) w.Add(new Concert.ConcertDeskProbe(w.Player));
+        if (Concert.ConcertRecordProbe.Requested) w.Add(new Concert.ConcertRecordProbe(w.Player));
         if (Concert.ConcertHardProbe.Requested) w.Add(new Concert.ConcertHardProbe(w.Player));
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
