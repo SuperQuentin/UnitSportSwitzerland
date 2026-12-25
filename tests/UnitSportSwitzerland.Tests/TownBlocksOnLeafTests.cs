@@ -114,15 +114,31 @@ public class TownBlocksOnLeafTests
     }
 
     [Fact]
-    public void A_block_the_leaf_build_read_stays_as_it_is()
+    public void A_block_the_leaf_build_read_is_not_read_a_second_time()
     {
+        // a rebuilt leaf: its block of houses written as a building by `--cube-buildings`, and its own address section
         TownBlocks.Off = false;
         var (ce, cn) = Carouge.Global(520, 530);
         var leaf = SourceOnLeaf.LeafOf(Lv95Source.Instance, ce, cn);
         var doors = AddressesOnLeaf.Of(new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), [Doors()])!;
         var built = OnLeaf(Flat(), leaf);
-        Assert.Equal(1, TownBlockRule.ApplyOnLeaf(built.Buildings, doors.Entrances));   // the block of houses, as `--cube-buildings` writes it
-        Assert.Equal(1, TownBlocks.Apply(built, doors));                                // the town block only
+        Assert.Equal(1, TownBlockRule.ApplyOnLeaf(built.Buildings, doors.Entrances));
+        var block = built.Buildings[1];
+        Assert.Equal(BuildingKind.Other, block.Kind);
+        var owners = TownBlockRule.DoorOwners(built, doors.Entrances);
+
+        Assert.Equal(1, TownBlocks.Apply(built, doors));   // the town block, which the leaf build leaves to the game
+        Assert.Same(block, built.Buildings[1]);            // the very record: kind, year, floors, height and walls
+        Assert.Equal(owners, TownBlockRule.DoorOwners(built, doors.Entrances));
+
+        // the same whether the leaf build read it or the game does, and with or without the addresses
+        var game = OnLeaf(Flat(), leaf);
+        TownBlocks.Apply(game, doors);
+        var bare = OnLeaf(Flat(), leaf);
+        TownBlockRule.ApplyOnLeaf(bare.Buildings, doors.Entrances);
+        TownBlocks.Apply(bare);
+        foreach (var other in new[] { game, bare })
+            Assert.Equal(built.Buildings.Select(b => (b.Kind, Settlement.StoreysOf(b))), other.Buildings.Select(b => (b.Kind, Settlement.StoreysOf(b))));
         Assert.Equal(0, TownBlocks.Apply(built, doors));
     }
 }

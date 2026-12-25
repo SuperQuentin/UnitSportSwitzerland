@@ -22,7 +22,7 @@
     files, so storeys and doors agree.
   - Earth: a leaf with its own address section (#2708) runs the rule at load with it (`LeafStand.Make`, #2837), as a flat tile
     does with its file. The section is part of the leaf, so server and clients agree with no wait. A leaf without one does not
-    fetch the LV95 files for this: its ground and collision are made in the same step, and a lost fetch would hold them up.
+    fetch the LV95 files for this: its ground and collision are made in the same step, and a lost fetch would hold them up. Such a leaf keeps the reading it has.
     The leaf build (`--cube-buildings` with `--gwr`, `CubeBuildingStage.ReadBlocks`) runs
     the blocks-of-houses rule per leaf (`TownBlockRule.ApplyOnLeaf`, the entrances in the leaf's frame) and writes `Other`
     into those records; it reads no settlement map, and `Other` is not a minor kind, so the game's pass keeps them. The town
