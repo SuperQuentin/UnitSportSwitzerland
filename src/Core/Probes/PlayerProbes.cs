@@ -73,6 +73,7 @@ internal static class PlayerProbes
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
         if (Concert.ConcertStageProbe.Requested) w.Add(new Concert.ConcertStageProbe(w.Player));
+        if (Concert.StageDuetProbe.Requested) w.Add(new Concert.StageDuetProbe(w.Player));
         if (Concert.ScreenFxShots.Requested) w.Add(new Concert.ScreenFxShots());
         if (Concert.ConcertCamProbe.Requested) w.Add(new Concert.ConcertCamProbe(w.Player, () => w.World.GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) w.Add(new Phone.PhoneProbe(w.Player));

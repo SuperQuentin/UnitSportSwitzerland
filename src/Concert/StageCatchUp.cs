@@ -141,6 +141,21 @@ public sealed class RoamPath : IStageBlocking
     public const float Rate = 1.6f;
     private const float Wx = 0.33f, Wz = 0.21f;
     public required float MarkX, MarkZ, Roam, Phase, MinX, MaxX, MinZ, MaxZ;
+    /// <summary>A step aside (#2888, out of a duet's way): the x added to the roam, walked from one to the other.</summary>
+    private float _asideFrom, _aside;
+    private double _asideAt, _asideSteps = 1.0;
+
+    /// <summary>From <paramref name="step"/> on, walk to <paramref name="x"/> m aside of the roam (0 back), at about a metre a second.</summary>
+    public void Aside(float x, double step)
+    {
+        if (x == _aside) return;
+        _asideFrom = AsideAt(step);
+        _aside = x;
+        _asideAt = step;
+        _asideSteps = Math.Max(1.0, MathF.Abs(x - _asideFrom) * Rate);
+    }
+
+    private float AsideAt(double step) => _asideFrom + (_aside - _asideFrom) * (float)Math.Clamp((step - _asideAt) / _asideSteps, 0.0, 1.0);
 
     public StageState At(double step)
     {
@@ -151,7 +166,9 @@ public sealed class RoamPath : IStageBlocking
         float vz = z < MinZ || z > MaxZ ? 0f : Roam * 0.55f * Wz * MathF.Cos(az);
         // they face the audience with a slow look round
         float yaw = -0.3f * MathF.Sin((float)(t * 0.09 % Math.Tau) + Phase * 2.3f);
-        return new StageState(Math.Clamp(x, MinX, MaxX), Math.Clamp(z, MinZ, MaxZ), vx, vz, yaw, (float)(step * 0.5 % 1.0), Rate,
+        float aside = AsideAt(step);
+        if (step > _asideAt && step < _asideAt + _asideSteps) vx += (_aside - _asideFrom) * Rate / (float)_asideSteps;
+        return new StageState(Math.Clamp(x + aside, MinX, MaxX), Math.Clamp(z, MinZ, MaxZ), vx, vz, yaw, (float)(step * 0.5 % 1.0), Rate,
             StageMove.Dance, 0f, 0f);
     }
 }
