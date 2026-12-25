@@ -787,6 +787,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
 
     /// <summary>The client that started this server from its menu, if any: the server goes when it does.</summary>
     private int? _parentPid;
+    private double _sinceStopCheck;
     private double _sinceParentCheck;
 
     /// <summary>
@@ -846,6 +847,17 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             _sinceClockSave = 0;
             World.WorldClock.Save();
+        }
+        // hosted from a menu: its player left (#2679). A normal quit, so every system saves on its way out of the tree
+        if ((_sinceStopCheck += delta) >= 0.1)
+        {
+            _sinceStopCheck = 0;
+            if (HostedServer.StopAsked)
+            {
+                GD.Print("[server] the client that hosted this server asked it to stop; saving");
+                GetTree().Quit(0);
+                return;
+            }
         }
         if (_parentPid is { } parent && (_sinceParentCheck += delta) >= 1)
         {

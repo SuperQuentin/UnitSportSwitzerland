@@ -124,17 +124,29 @@ shoot() { # log name, then spots "name|E,N|yaw|high": one launch through them al
     ${ARGS:-} --shot-queue "$q" < /dev/null
 }
 
+# (#2709) is E,N inside the LV95 range of the leaves this log read? A region elsewhere leaves a Swiss spot on generated fill
+on_leaves() { # log E,N
+  local range e n w s ea no
+  range=$(sed -nE 's/.*\[earth\] leaves from LV95 (-?[0-9]+)\/(-?[0-9]+) to (-?[0-9]+)\/(-?[0-9]+).*/\1 \2 \3 \4/p' "$1" | head -1)
+  read -r w s ea no <<< "$range"; IFS=, read -r e n <<< "$2"
+  [ -n "$no" ] && [ "$e" -ge "$w" ] && [ "$e" -le "$ea" ] && [ "$n" -ge "$s" ] && [ "$n" -le "$no" ]
+}
+
 declare -A tried=()
 no_ram=0
 settle_up() { # log name, launch's exit code, its spots: says what each came to, and leaves in left[] what the next turn takes
-  local log=$1 rc=$2 s name stopped=0
+  local log=$1 rc=$2 s name at stopped=0
   shift 2
   # an earth world with no leaves draws the bare globe: stop rather than take every spot of it
   if [ "$FRAME" = earth ] && [ $rc != 75 ] && [ $rc != 137 ] && ! grep -q "\[earth\] [1-9][0-9]* leaves from" "$out/$log.log"; then
     echo "[streetlook] $log: no leaves were read ($out/$log.log): set LEAVES"; guard_unlock; exit 1
   fi
   for s; do
-    name=${s%%|*}
+    IFS='|' read -r name at _ <<< "$s"
+    if [ "$FRAME" = earth ] && [ -f "$out/$name-day.png" ] && ! on_leaves "$out/$log.log" "$at"; then
+      echo "[streetlook] $name: FAILED: no real leaf under $at ($(grep -m1 -oE 'leaves from LV95 [^;]*' "$out/$log.log")); its pictures are deleted"
+      rm -f "$out/$name-"{day,night}{,-high}.png; continue   # a gap in the contact sheet, not a view of the fill
+    fi
     if [ -f "$out/$name-night.png" ]; then echo "[streetlook] $name ok"
     elif [ $rc = 75 ]; then echo "[streetlook] $name: no RAM (exit 75), again next turn"; left+=("$s"); no_ram=1
     elif [ $stopped = 1 ]; then left+=("$s")   # behind the spot it stopped at: not its fault
