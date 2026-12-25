@@ -150,7 +150,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's Debug build is optimized too (#2813)**, with `TerrainFormat`, `MapCore` and `TerrainPreprocessor`: Godot's SDK
   leaves Debug unoptimized, so every check ran slower code than a player's. DEBUG and its asserts stay. To step through it in
   a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
-  `guard_run` turns .NET's profiling off for headless runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
+  `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs at the test games' low priority, on 6 processors at most** (#2853, `GUARD_TEST_NICE`,

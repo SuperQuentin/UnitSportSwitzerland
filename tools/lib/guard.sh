@@ -1123,7 +1123,8 @@ guard_run() {
   # a headless check is over before .NET's profiling pays for itself: 7-13 % less CPU without (#2813)
   for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
   _guard_run_kind_into "$@"
-  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0}
+  # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
+  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
     [ "$GUARD_TEST_NICE" -gt 0 ] && set -- nice -n "$GUARD_TEST_NICE" "$@"
