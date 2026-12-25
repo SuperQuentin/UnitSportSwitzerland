@@ -11,7 +11,7 @@ namespace UnitSport.Player;
 /// <list type="bullet">
 /// <item>waits for the lines to be mapped, picks the stop board nearest <c>--at</c> whose piece holds <c>stops</c> (3) mapped
 /// stops from it on and a trip leaving within 15 minutes, and puts the local player's train there facing the line's way;</item>
-/// <item>the cab lists the trips; the soonest is taken through <see cref="FootPlayer.TakeService"/>, the server grants it and the
+/// <item>the cab lists the trips; the soonest is taken through <see cref="PlayerTrainTrips.Take"/>, the server grants it and the
 /// trip's AI copy is gone and never spawned while taken;</item>
 /// <item><see cref="TrainDriver.Service"/> drives it (the route the trip's through every switch) for <c>stops</c> stops: each
 /// stop rated (arrival on time, the head within 2 m of the board, doors opened and shut), the sheet kept by the server.</item>
@@ -132,27 +132,27 @@ public partial class TrainServiceCheck : Node
         FootPlayer.PutNextAt = (board.Piece, board.Forward, board.Arc);
         me.RideControls = () => new RideInput(0f, 1f, 0f, false);
         Expect(me.SetRide(RideKind.Train), "in a train's cab at the platform");
-        if (!await Until(() => me.ServiceOffers.Count > 0, 5))
+        if (!await Until(() => me.Trips.Offers.Count > 0, 5))
         {
             Expect(false, "the cab lists the trips leaving here");
             return;
         }
-        var offer = me.ServiceOffers.FirstOrDefault(o => o.Line == board.Line && o.Stop == board.Stop);
-        if (offer.Number is null) offer = me.ServiceOffers[0];
+        var offer = me.Trips.Offers.FirstOrDefault(o => o.Line == board.Line && o.Stop == board.Stop);
+        if (offer.Number is null) offer = me.Trips.Offers[0];
         if (Relief)
         {
-            offer = me.ServiceOffers[0];
+            offer = me.Trips.Offers[0];
             Expect(offer.Relief && offer.Line == _card!.Trip!.Line && offer.Trip == _card.Trip.Trip, $"the cab offers the held trip first ({offer.Number} {offer.Destination}, relief {offer.Relief})");
         }
-        Expect(true, $"the cab lists {me.ServiceOffers.Count} trips, the soonest {offer.Number} {offer.Destination} in {offer.DepartAt - Traffic.BusClock():F0} s");
+        Expect(true, $"the cab lists {me.Trips.Offers.Count} trips, the soonest {offer.Number} {offer.Destination} in {offer.DepartAt - Traffic.BusClock():F0} s");
         bool aiBefore = traffic.AiRuns(offer.Line, offer.Trip);
-        me.TakeService(offer);
-        if (!await Until(() => me.Service != null, 10))
+        me.Trips.Take(offer);
+        if (!await Until(() => me.Trips.Current != null, 10))
         {
             Expect(false, "the server grants the trip");
             return;
         }
-        var run = me.Service!;
+        var run = me.Trips.Current!;
         Expect(TrainService.IsTaken(offer.Line, offer.Trip), $"the trip is taken (line {offer.Line} trip {offer.Trip}), {run.Plan.Last - run.Plan.From + 1} stops on its piece");
         await Until(() => false, 2);
         Expect(!traffic.AiRuns(offer.Line, offer.Trip), $"no AI copy of the trip runs ({(aiBefore ? "one ran and was dropped" : "none had spawned")})");
@@ -173,23 +173,23 @@ public partial class TrainServiceCheck : Node
                 say = GameClock.Now + 15;
                 GD.Print($"[trainservice] .. stop {run.Next} along {run.Along:F1} to board {run.ToBoard:F1} speed {dy.Speed:F1} stood {!double.IsNaN(run.StoodAt)} doors {run.DoorsOpened}/{run.DoorsShut} piece {pth.Piece.Id} fwd {pth.Forward} arc {pth.Arc:F0} dep in {run.Plan.Depart[System.Math.Min(run.Next, run.Plan.Last)] - Traffic.BusClock():F0}");
             }
-            return me.Service is null || run.Rated.Count >= want;
+            return me.Trips.Current is null || run.Rated.Count >= want;
         }, limit);
         Expect(done, $"{want} stops driven within {limit:F0} s ({run.Rated.Count} rated)");
-        if (me.Service != null) me.EndService(completed: run.Finished);
+        if (me.Trips.Current != null) me.Trips.End(completed: run.Finished);
         await Until(() => false, 1);
         Expect(!traffic.AiRuns(offer.Line, offer.Trip) || !TrainService.IsTaken(offer.Line, offer.Trip), "the AI copy stayed away while it was driven");
         foreach (var s in run.Rated)
             Expect(s.Accuracy is ServiceGrade.Good && s.Punctuality is not ServiceGrade.Poor && !float.IsNaN(s.BoardOff),
                 $"{s.Name}: head {s.BoardOff:+0.00;-0.00} m from the board ({s.Accuracy}), arr {TrainServiceRating.Lateness(s.ArriveLate)} dep {TrainServiceRating.Lateness(s.DepartLate)} ({s.Punctuality}), braking {s.PeakDecel:0.00} ({s.Smoothness})");
-        Expect(me.LastSheet is { } sheet && sheet.Stops.Count == run.Rated.Count, $"the sheet: {me.LastSheet?.Text().Replace('\n', '|')}");
+        Expect(me.Trips.LastSheet is { } sheet && sheet.Stops.Count == run.Rated.Count, $"the sheet: {me.Trips.LastSheet?.Text().Replace('\n', '|')}");
         Expect(TrainService.Instance?.Kept.Count > 0 || Multiplayer.MultiplayerPeer is not OfflineMultiplayerPeer, "the server kept the sheet");
         Expect(!TrainService.IsTaken(offer.Line, offer.Trip), "the trip is free again");
         if (Relief && _card is { } card && Adventure.AdventureService.Instance is { } adv)
         {
             var quests = adv.Mine.Get(Adventure.QuestsProgress.Section);
             Expect(await Until(() => quests.Done.ContainsKey(card.Id), 10), $"the relief card is done ({string.Join("; ", _toasts.TakeLast(3))})");
-            int score = me.LastSheet?.Score ?? 0;
+            int score = me.Trips.LastSheet?.Score ?? 0;
             int pay = Adventure.Errands.Relief.Pay(card.Chf, score, true);
             Expect(_toasts.Any(t => t == $"Relief driver: {score} / 100, CHF {pay}"), $"paid the base CHF {card.Chf} times {score} / 100: CHF {pay}");
         }

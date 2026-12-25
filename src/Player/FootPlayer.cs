@@ -4022,7 +4022,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // in a train's cab the engine switch takes a timetabled trip, or ends it (#76 T3)
         if (@event.IsActionPressed(PlayerInput.EngineToggle) && !@event.IsEcho() && _ride is Train && SeatIndex == 0)
         {
-            ServicePressed();
+            Trips.Pressed();
             GetViewport().SetInputAsHandled();
             return;
         }
