@@ -140,8 +140,7 @@ public static class CubeBuildingStage
         }
 
         var driver = new FrameDriver(wanted, margin, RegionHeights.SeaLevelOf(dir), manifest.BundleLevel);
-        var writer = new LeafWriter(dir, manifest.BundleLevel,
-            settlementTiles != null ? new[] { LeafKind.Buildings, LeafKind.Settlement } : new[] { LeafKind.Buildings });
+        var writer = new LeafWriter(dir, manifest.BundleLevel, LeafKinds.BuildingsStage);
         var settlement = settlementTiles != null ? new FlatSettlement(settlementTiles) : null;
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
