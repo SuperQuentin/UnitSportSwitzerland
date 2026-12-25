@@ -10,8 +10,19 @@
 #                                      first served (#2280): see "Queue" below. A slot a parent process
 #                                      holds counts as held: the call returns at once and owns nothing
 #   guard_unlock                       release it (put it in your EXIT trap)
+#   GUARD_SMALL=1 <script>             declares its hold a small job: at most 3 GB, all its processes together, and
+#                                      10 min; stopped over either. It may take the small-job slot too: see "Small jobs"
+#   guard_shared_compiler              true or false: whether a build may use the shared compiler server
 #                                      While a person plays a video game (#2611) guard_lock and guard_run first
 #                                      wait for the gaming guard's room (docs/notes/general/gaming-guard.md)
+#   guard_build cmd...                 run cmd (a function too, such as guard_run) in its turn among this machine's builds
+#                                      (#2611). Two lanes (#2700): the game's, one at a time with BUILD_NEED_MB (6144)
+#                                      free; and small ones, a dotnet command on a project that does not compile the game, two at
+#                                      a time with BUILD_SMALL_MB (2300) for each of them and 2.5 GB free. BUILD_LANE=game|small says it instead.
+#                                      Locks and queues of their own, apart from the heavy-run slots; from a command line:
+#                                      tools/build.sh. 75 when its turn or the RAM never came, else cmd's code.
+#                                      Build BEFORE guard_lock: a build under a heavy slot keeps it from everyone (it
+#                                      goes to the front of its lane for that reason, and says so)
 #   guard_status                       who holds the lock, since when, last heartbeat, then the queue in order
 #                                      (also `bash tools/lib/guard.sh status`)
 # Queue (#2280): a waiter drops a ticket, $GUARD_QUEUE_DIR/<20-digit ns time>-<pid> (its info; its mtime is the
@@ -51,6 +62,49 @@
 # leak: compression and swap kept them above the floor while a leaking client reached 128 GB (#837).
 # Works in Git Bash on Windows, on Linux and on macOS (vm_stat). Never kills by name: only the PIDs it started.
 
+# One guard.sh for every worktree (#2700). The rules hold only when everyone runs the same ones, and a fix reached a
+# session only when its branch merged main (14 versions on Dec 23 2026). So a checkout whose guard.sh is a version main
+# once had, sources origin/main's instead: kept in <git common dir>/unitsport-guard/<blob>.sh, new with the next fetch.
+# Its own file is used when the branch changed it, when it is main's already, without git or origin/main, or with
+# GUARD_OWN=1 (the self-tests). A run keeps its copy: its children get it in GUARD_COPY. Hence: never take a function or
+# a variable away from guard.sh that a script of an older checkout uses.
+_guard_copy_into() {
+  _guard_copy=
+  [ "${GUARD_OWN:-0}" = 1 ] && return 0
+  local dir=${BASH_SOURCE[0]%/*} key store= main= own= known= tmp
+  [ "$dir" = "${BASH_SOURCE[0]}" ] && dir=.
+  case $dir in /* | [A-Za-z]:*) key=$dir ;; *) key=$PWD/$dir ;; esac
+  if [ -n "${GUARD_COPY:-}" ] && [ "${GUARD_COPY%%|*}" = "$key" ] && [ -s "${GUARD_COPY#*|}" ]; then _guard_copy=${GUARD_COPY#*|}; return 0; fi
+  { read -r store; read -r main; } < <(git -C "$dir" rev-parse --path-format=absolute --git-common-dir origin/main:tools/lib/guard.sh 2>/dev/null) || true   # (a caller's set -e)
+  case $main in '' | *[!0-9a-f]*) return 0 ;; esac
+  read -r own < <(git -C "$dir" hash-object guard.sh 2>/dev/null) || true
+  [ -n "$own" ] && [ "$own" != "$main" ] || return 0
+  store=$store/unitsport-guard tmp=$main.$$.tmp
+  if [ ! -s "$store/$main.sh" ] || [ ! -s "$store/$main.known" ]; then   # each written whole, then named
+    mkdir -p "$store" 2>/dev/null || return 0
+    git -C "$dir" log --format= --raw --no-abbrev origin/main -- ':(top)tools/lib/guard.sh' 2>/dev/null | cut -d' ' -f4 > "$store/k.$tmp" &&
+      mv -f "$store/k.$tmp" "$store/$main.known"
+    git -C "$dir" cat-file blob "$main" > "$store/s.$tmp" 2>/dev/null && mv -f "$store/s.$tmp" "$store/$main.sh"
+    rm -f "$store/k.$tmp" "$store/s.$tmp"
+  fi
+  [ -s "$store/$main.sh" ] && [ -s "$store/$main.known" ] || return 0
+  read -r -d '' known < "$store/$main.known" || true
+  [[ $known == *"$own"* ]] || return 0
+  _guard_copy=$store/$main.sh
+  export GUARD_COPY="$key|$_guard_copy"
+  return 0
+}
+if [ "${_guard_is_copy:-0}" != 1 ]; then
+  _guard_copy_into
+  if [ -n "$_guard_copy" ]; then
+    [ "${BASH_SOURCE[0]}" = "$0" ] && GUARD_OWN=1 exec bash "$_guard_copy" "$@"
+    _guard_is_copy=1
+    . "$_guard_copy"
+    unset _guard_is_copy
+    return 0
+  fi
+fi
+
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
 # .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
@@ -74,7 +128,63 @@ if [ -z "${GUARD_SLOTS:-}" ]; then
   [ "$GUARD_SLOTS" -gt 4 ] && GUARD_SLOTS=4
 fi
 GUARD_SLOT=${GUARD_SLOT:-0}
-_guard_slot_dir() { if [ "$1" = 0 ]; then echo "$_guard_lock_base"; else echo "$_guard_lock_base.$1"; fi; }
+# Small jobs: one more slot, $GUARD_LOCK_DIR.small, for holds declared with GUARD_SMALL=1 (a 3 min import, a light
+# check), which else wait behind 60-80 min runs. Slot number 4 whatever GUARD_SLOTS is, so its ports (GUARD_SLOT *
+# 1000) are nobody's. The two tries at a third slot for everyone failed as runs grew to 6-7 GB after launch, so the
+# declaration is held to: over GUARD_SMALL_MB (all processes of the hold together) or GUARD_SMALL_S from its first run
+# its programs are killed and guard_run returns 137 or 124, in a normal slot too. Env may lower the two, not raise
+# them. It starts with GUARD_SMALL_MB + GUARD_SMALL_FLOOR_MB free and is killed under that floor, above the others'
+# 1500, so it goes before a long run does. No small slot while a person plays, under 24 GB of RAM, with GUARD_SLOTS
+# over 4, or while a file $GUARD_LOCK_DIR.nosmall exists (the machine's off switch). Code from before does not know it.
+GUARD_SMALL_SLOT=4
+_guard_small_max_mb=3072 _guard_small_max_s=600
+GUARD_SMALL_FLOOR_MB=${GUARD_SMALL_FLOOR_MB:-2500}
+GUARD_SMALL_EVERY=${GUARD_SMALL_EVERY:-10}
+# slot $1's directory into GUARD_LOCK_DIR
+_guard_slot_dir_into() {
+  if [ "$1" = 0 ]; then GUARD_LOCK_DIR=$_guard_lock_base
+  elif [ "$1" = "$GUARD_SMALL_SLOT" ] && [ "$GUARD_SLOTS" -le 4 ]; then GUARD_LOCK_DIR=$_guard_lock_base.small
+  else GUARD_LOCK_DIR=$_guard_lock_base.$1; fi
+}
+_guard_slot_dir() { ( _guard_slot_dir_into "$1"; echo "$GUARD_LOCK_DIR" ) }
+
+# What a poll asks, asked without starting a process (Dec 23 2026): on Git Bash every fork is a whole new bash.exe that
+# the virus scanner reads, and 14 waiters at ~17 a poll were half of the ~100 process starts a second that left the
+# builds no CPU. A waiter's poll now starts one, its sleep. What only a file's age can tell (a hung owner, a reused
+# PID) is asked once per a fraction of the time that makes it stale; a PID gone or a slot released is seen every poll.
+_guard_now=0
+_guard_now_into() { printf -v _guard_now '%(%s)T' -1 2>/dev/null || _guard_now=$(date +%s); }   # bash 3.2 (macOS) has no %()T
+_guard_seen=' '
+# $1 was found live less than its time ago (_guard_now set just before) / is live for $2 s more
+_guard_seen_live() {
+  [[ $_guard_seen == *" $1="* ]] || return 1
+  local v=${_guard_seen##*" $1="}
+  [ "$_guard_now" -lt "${v%% *}" ]
+}
+_guard_see() { [ "${#_guard_seen}" -gt 4000 ] && _guard_seen=' '; _guard_seen="$_guard_seen$1=$(( _guard_now + $2 )) "; }
+
+# slot $GUARD_LOCK_DIR is held by a live owner
+_guard_slot_held() {
+  [ -d "$GUARD_LOCK_DIR" ] || return 1
+  local pid=
+  { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
+  _guard_now_into
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && _guard_seen_live "$GUARD_LOCK_DIR:$pid" && return 0
+  _guard_stale_into
+  [ -z "$_guard_stale" ] || return 1
+  # a heartbeat of B cannot be stale before B + GUARD_STALE: no need to look at its age until then
+  [ -n "$pid" ] && _guard_see "$GUARD_LOCK_DIR:$pid" $(( _guard_beat_at > 0 ? _guard_beat_at + GUARD_STALE - _guard_now : GUARD_STALE / 4 ))
+  return 0
+}
+
+# why ticket $1 is stale into _guard_why, empty for a live one
+_guard_ticket_why_into() {
+  local name=${1##*/}
+  _guard_why=
+  kill -0 "${name##*-}" 2>/dev/null && _guard_seen_live "$name" && return 0
+  _guard_ticket_stale_into "$1" "$_guard_now"
+  [ -n "$_guard_why" ] || _guard_see "$name" $(( _guard_m > 0 ? _guard_m + GUARD_TICKET_STALE - _guard_now : GUARD_TICKET_STALE / 5 ))
+}
 # the waiters' tickets (#2280): $TEMP/unitsport-heavy.queue beside $TEMP/unitsport-heavy.lock
 GUARD_QUEUE_DIR=${GUARD_QUEUE_DIR:-${_guard_lock_base%.lock}.queue}
 # the most an auto lock may hold (#2280): 2700 s, the agreed slot per stage; GUARD_AUTO_HOLD only lowers it
@@ -96,6 +206,11 @@ _guard_windows() { [ -n "${WINDIR:-}" ] || [ -n "${windir:-}" ]; }
 # user://test_window.cfg, which only a test's own user:// holds. no_focus: the window is made without
 # taking focus and never takes it later; the Dummy driver still mixes (as headless), nothing is heard;
 # unitsport/test_window: the game never captures the pointer (MouseCapture.TestWindow), whatever the probe.
+# On Windows the window also starts minimized, or it stands in front of the person's while Godot starts;
+# Core/BackgroundWindow then shows it behind the others (#2747). Only a project with the window_behind
+# feature (project.godot) reads that line: elsewhere nothing would show the window again.
+GUARD_WINDOW_BEHIND=
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GUARD_WINDOW_BEHIND=$'window/size/mode.window_behind=1\n' ;; esac
 guard_quiet_godot() {
   local ud
   case "$(uname -s)" in
@@ -104,7 +219,7 @@ guard_quiet_godot() {
     *) ud="$1/godot/app_userdata/UnitSportSwitzerland" ;;
   esac
   mkdir -p "$ud"
-  printf '[display]\n\nwindow/size/no_focus=true\n\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' > "$ud/test_window.cfg"
+  printf '[display]\n\nwindow/size/no_focus=true\n%s\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' "$GUARD_WINDOW_BEHIND" > "$ud/test_window.cfg"
 }
 
 # Docker answering within 15 s (#1407): with Docker Desktop's engine down `docker info` hangs instead of
@@ -193,14 +308,49 @@ guard_wait_ram() {
   done
 }
 
-_guard_lock_pid() { cat "$GUARD_LOCK_DIR/pid" 2>/dev/null; }
-_guard_field() { sed -n "s/^$1=//p" "$GUARD_LOCK_DIR/info" 2>/dev/null; }
+# the lock's owner into _guard_pid, empty when there is none; read, not cat: a program costs ~0.1 s on a busy Windows
+_guard_pid=
+_guard_lock_pid_into() { _guard_pid=; { read -r _guard_pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null; return 0; }
+_guard_lock_pid() { _guard_lock_pid_into; [ -n "$_guard_pid" ] && echo "$_guard_pid"; }
+# the fields of a lock's info file or of a ticket ($1) into _guard_f_queued, _started, _max_hold, _what, _small
+_guard_fields_into() {
+  local line
+  _guard_f_queued= _guard_f_started= _guard_f_max_hold= _guard_f_what= _guard_f_small=
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      queued=*) _guard_f_queued=${line#*=} ;;
+      started=*) _guard_f_started=${line#*=} ;;
+      max_hold=*) _guard_f_max_hold=${line#*=} ;;
+      what=*) _guard_f_what=${line#*=} ;;
+      small=*) _guard_f_small=${line#*=} ;;
+    esac
+  done 2>/dev/null < "$1"
+  return 0
+}
+_guard_field() { [ -f "$GUARD_LOCK_DIR/info" ] || return 0; _guard_fields_into "$GUARD_LOCK_DIR/info"; local n=_guard_f_$1; echo "${!n}"; }
 # GNU, then BSD (macOS). Only a plain number counts: on GNU, `stat -f` is "file system status" and prints a
 # summary block, which broke the callers' arithmetic when `stat -c` failed on a file that had just been removed.
 _guard_mtime() {
   local t
   t=$(stat -c %Y "$1" 2>/dev/null) || t=$(stat -f %m "$1" 2>/dev/null) || t=
   case "$t" in ''|*[!0-9]*) echo 0 ;; *) echo "$t" ;; esac
+}
+
+# the mtimes of many files with one stat: _guard_mtimes_into <file>..., then _guard_mtime_of_into <file> puts one into
+# _guard_m, 0 for a file not read
+_guard_mtimes=
+_guard_mtimes_into() {
+  _guard_mtimes=
+  [ $# -gt 0 ] || return 0
+  _guard_mtimes=$(stat -c '%Y %n' "$@" 2>/dev/null)
+  [ -n "$_guard_mtimes" ] || _guard_mtimes=$(stat -f '%m %N' "$@" 2>/dev/null)
+  _guard_mtimes=$'\n'$_guard_mtimes$'\n'
+}
+_guard_mtime_of_into() {
+  _guard_m=${_guard_mtimes%%" $1"$'\n'*}
+  [ "$_guard_m" = "$_guard_mtimes" ] && _guard_m=0
+  _guard_m=${_guard_m##*$'\n'}
+  case $_guard_m in ''|*[!0-9]*) _guard_m=0 ;; esac
 }
 
 # (`ram` inside the slot: what #2305's first version left there; a holder on the code from before it could not
@@ -210,56 +360,79 @@ _guard_drop_lock() {
   rmdir "$GUARD_LOCK_DIR" 2>/dev/null
 }
 
-# why the current lock is stale, or nothing if it is live
-_guard_stale_reason() {
+# why the current lock is stale into _guard_stale, empty if it is live, and its heartbeat's time into _guard_beat_at
+# (0: not read). One stat; the listing calls it in a $(...), as it replaces the files' mtimes read before
+_guard_stale_reason() { _guard_stale_into; [ -z "$_guard_stale" ] || echo "$_guard_stale"; }
+_guard_stale_into() {
   local pid now beat started hold
-  pid=$(_guard_lock_pid); now=$(date +%s)
+  _guard_stale= _guard_beat_at=0
+  _guard_lock_pid_into; pid=$_guard_pid
+  _guard_now_into; now=$_guard_now
   if [ -z "$pid" ]; then
     # the pid file is written right after mkdir; 60 s, not less: a hand-written lock loop or a busy
     # machine can be slow to write it, and taking a live lock over runs two heavy jobs at once
-    [ $(( now - $(_guard_mtime "$GUARD_LOCK_DIR") )) -ge 60 ] && echo "no owner recorded for 60 s"
-    return
+    _guard_mtimes_into "$GUARD_LOCK_DIR"; _guard_mtime_of_into "$GUARD_LOCK_DIR"
+    [ $(( now - _guard_m )) -ge 60 ] && _guard_stale="no owner recorded for 60 s"
+    return 0
   fi
-  if ! kill -0 "$pid" 2>/dev/null; then echo "owner PID $pid is gone"; return; fi
-  beat=$(_guard_mtime "$GUARD_LOCK_DIR/beat")
+  if ! kill -0 "$pid" 2>/dev/null; then _guard_stale="owner PID $pid is gone"; return 0; fi
+  _guard_mtimes_into "$GUARD_LOCK_DIR/beat"; _guard_mtime_of_into "$GUARD_LOCK_DIR/beat"; beat=$_guard_m
   # an old-style lock without a heartbeat file is judged on the PID alone; an mtime of 0 is one not read (the
   # beat made between the stat and the -e by a new holder): unknown, never "no heartbeat" (#2369)
   if [ "$beat" -gt 0 ] && [ -e "$GUARD_LOCK_DIR/beat" ] && [ $(( now - beat )) -gt "$GUARD_STALE" ]; then
-    echo "no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return
+    _guard_stale="no heartbeat for $(( now - beat ))s (owner PID $pid reused or hung)"; return 0
   fi
-  started=$(_guard_field started); hold=$(_guard_field max_hold)
+  _guard_beat_at=$beat
+  _guard_fields_into "$GUARD_LOCK_DIR/info"; started=$_guard_f_started; hold=$_guard_f_max_hold
   if [ -n "$started" ] && [ -n "$hold" ] && [ $(( now - started )) -gt $(( hold + 120 )) ]; then
-    echo "held $(( now - started ))s, over its max of ${hold}s"; return
+    _guard_stale="held $(( now - started ))s, over its max of ${hold}s"
   fi
+  return 0
 }
 
+# One stat for every file of the listing and nothing else started (Dec 24 2026): it took nine processes a ticket, so with
+# 35 runs queued each new waiter started ~300 and was a minute at it, and the machine ~100 a second in all.
 guard_status() {
   local keep=$GUARD_LOCK_DIR s now held=0 why
-  now=$(date +%s)
+  _guard_now_into; now=$_guard_now
+  _guard_mtimes_into "$_guard_lock_base"/beat "$_guard_lock_base".[0-9]*/beat "$GUARD_QUEUE_DIR"/*
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
+    _guard_slot_dir_into "$s"
     [ -d "$GUARD_LOCK_DIR" ] || continue
     held=$(( held + 1 ))
-    echo "[guard] slot $s/$GUARD_SLOTS held by PID $(_guard_lock_pid) ($(_guard_field what)) for $(( now - $(_guard_field started 2>/dev/null || echo "$now") ))s," \
-      "heartbeat $(( now - $(_guard_mtime "$GUARD_LOCK_DIR/beat") ))s ago"
+    _guard_lock_pid_into; _guard_fields_into "$GUARD_LOCK_DIR/info"; _guard_mtime_of_into "$GUARD_LOCK_DIR/beat"
+    echo "[guard] slot $s/$GUARD_SLOTS held by PID $_guard_pid ($_guard_f_what) for $(( now - ${_guard_f_started:-$now} ))s," \
+      "heartbeat $(( now - _guard_m ))s ago"
     why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
   done
+  GUARD_LOCK_DIR=$_guard_lock_base.small
+  if [ -d "$GUARD_LOCK_DIR" ]; then
+    _guard_lock_pid_into; _guard_fields_into "$GUARD_LOCK_DIR/info"
+    echo "[guard] small-job slot held by PID $_guard_pid ($_guard_f_what) for $(( now - ${_guard_f_started:-$now} ))s"
+    why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
+  fi
   GUARD_LOCK_DIR=$keep
   [ "$held" = 0 ] && echo "[guard] lock free ($GUARD_SLOTS slots)"
   _guard_queue_status "$now"
   return 0
 }
 
-# the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it)
+# the queue in ticket order, oldest first; a dead or stale ticket is shown as such (the next waiter removes it).
+# The tickets' mtimes are those guard_status read; the rule is _guard_ticket_stale's
 _guard_queue_status() {
-  local now=$1 f name pid n=0 queued what note
+  local now=$1 f name pid n=0 note
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     n=$(( n + 1 )); name=${f##*/}; pid=${name##*-}
-    queued=$(sed -n 's/^queued=//p' "$f" 2>/dev/null); what=$(sed -n 's/^what=//p' "$f" 2>/dev/null)
-    note=
-    note=$(_guard_ticket_stale "$f" "$now"); [ -n "$note" ] && note=" (STALE: $note)"
-    echo "[guard] queue $n: PID $pid ($what), waiting $(( now - ${queued:-$now} ))s$note"
+    _guard_fields_into "$f"
+    note=; [ "$_guard_f_small" = 1 ] && _guard_f_what="$_guard_f_what, small"
+    if ! kill -0 "$pid" 2>/dev/null; then note=" (STALE: its PID is gone)"
+    else
+      _guard_mtime_of_into "$f"
+      [ "$_guard_m" -gt 0 ] && [ $(( now - _guard_m )) -gt "$GUARD_TICKET_STALE" ] &&
+        note=" (STALE: no poll for $(( now - _guard_m ))s, over ${GUARD_TICKET_STALE}s)"
+    fi
+    echo "[guard] queue $n: PID $pid ($_guard_f_what), waiting $(( now - ${_guard_f_queued:-$now} ))s$note"
   done
   [ "$n" = 0 ] && echo "[guard] queue empty"
   return 0
@@ -286,9 +459,10 @@ _guard_held_above() {
   while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do
     chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 ))
   done
-  for (( s = 0; s < GUARD_SLOTS; s++ )); do
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-    pid=$(_guard_lock_pid)
+  for (( s = 0; s <= GUARD_SLOTS; s++ )); do
+    [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
+    _guard_slot_dir_into "$s"
+    _guard_lock_pid_into; pid=$_guard_pid
     if [ -n "$pid" ] && [[ $chain == *" $pid "* ]] && [ -z "$(_guard_stale_reason)" ]; then GUARD_SLOT=$s; return 0; fi
   done
   GUARD_LOCK_DIR=$keep
@@ -296,14 +470,24 @@ _guard_held_above() {
 }
 
 # a new ticket for this waiter, at the back of the queue: _guard_ticket. $1 what, $2 max_hold
+# GUARD_KEEP_PLACE=<pid>: at the place of that PID's ticket instead, for a run stopped and started again to load a
+# newer guard.sh. Ends that ticket; only for one's own run, and only while the ticket is still there (stop the old
+# run after the new one queues, or start the new one before a waiter clears the dead ticket)
 _guard_ticket=
 _guard_ticket_new() {
   local ns me=${BASHPID:-$(exec sh -c 'echo $PPID')}
   ns=$(date +%s%N 2>/dev/null)
   case $ns in ''|*[!0-9]*) ns=$(date +%s)000000000 ;; esac   # macOS's date has no %N
+  [ "${_guard_front:-0}" = 1 ] && ns=$(( ns / 10 ))   # ahead of every ordinary ticket, in order among themselves (#2700)
+  if [ -n "${GUARD_KEEP_PLACE:-}" ]; then
+    local old; old=$(ls "$GUARD_QUEUE_DIR" 2>/dev/null | grep -E "^[0-9]{20}-$GUARD_KEEP_PLACE\$" | head -1)
+    if [ -n "$old" ]; then ns=$(( 10#${old%-*} )); rm -f "$GUARD_QUEUE_DIR/$old"; echo "[guard] queue: at the place of PID $GUARD_KEEP_PLACE" >&2
+    else echo "[guard] queue: PID $GUARD_KEEP_PLACE has no ticket, starting at the back" >&2; fi
+    unset GUARD_KEEP_PLACE
+  fi
   mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
   _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
-  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\n' "$me" "$(date +%s)" "$2" "$1" > "$_guard_ticket"
+  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" > "$_guard_ticket"
 }
 
 _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard_ticket=; }
@@ -313,33 +497,55 @@ _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard
 # $1 what, $2 max_hold (for a re-made ticket)
 # why a queue ticket ($1, at time $2) is stale, or nothing: its PID gone, or alive with no poll for over
 # GUARD_TICKET_STALE s. An mtime of 0 is one not read (stat failed to fork under load): unknown, kept (#2390)
-_guard_ticket_stale() {
-  local name=${1##*/} m
-  kill -0 "${name##*-}" 2>/dev/null || { echo "its PID is gone"; return; }
-  m=$(_guard_mtime "$1")
-  [ "$m" -gt 0 ] && [ $(( $2 - m )) -gt "$GUARD_TICKET_STALE" ] && echo "no poll for $(( $2 - m ))s, over ${GUARD_TICKET_STALE}s"
+# (into _guard_why, and the ticket's mtime into _guard_m)
+_guard_ticket_stale() { _guard_ticket_stale_into "$@"; [ -z "$_guard_why" ] || echo "$_guard_why"; }
+_guard_ticket_stale_into() {
+  local name=${1##*/}
+  _guard_why= _guard_m=0
+  kill -0 "${name##*-}" 2>/dev/null || { _guard_why="its PID is gone"; return 0; }
+  _guard_mtimes_into "$1"; _guard_mtime_of_into "$1"
+  [ "$_guard_m" -gt 0 ] && [ $(( $2 - _guard_m )) -gt "$GUARD_TICKET_STALE" ] && _guard_why="no poll for $(( $2 - _guard_m ))s, over ${GUARD_TICKET_STALE}s"
+  return 0
 }
 
+# It stops at the first GUARD_SLOTS live tickets ahead: they are enough to say no. Judging every ticket cost three
+# processes each, so 12 waiters started 40 a second between them, and the machine's builds got no CPU (Dec 23 2026).
+# _guard_nap is the time to the next poll: for who is next 2 s, and 5 s after 20 polls (the runs ahead last minutes);
+# up to GUARD_QUEUE_NAP (30) further back.
+_guard_next_polls=0
 _guard_my_turn() {
-  local why f name pid now ahead=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
-  [ -f "$_guard_ticket" ] && touch "$_guard_ticket" 2>/dev/null || { _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; }
-  now=$(date +%s)
+  local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
+  _guard_nap=2
+  _guard_now_into
+  # touch -c: a run that takes our place (GUARD_KEEP_PLACE) can remove the ticket just before the touch, which must not
+  # make it again, empty, at the place given up; a new one at the back then
+  if [ -f "$_guard_ticket" ] && ! _guard_seen_live "touched $mine"; then
+    touch -c "$_guard_ticket" 2>/dev/null; _guard_see "touched $mine" $(( GUARD_TICKET_STALE / 10 ))
+  fi
+  if [ ! -f "$_guard_ticket" ]; then _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; fi
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
-    [ "$name" = "$mine" ] && continue
-    pid=${name##*-}
-    why=$(_guard_ticket_stale "$f" "$now")
-    if [ -n "$why" ]; then
-      echo "[guard] queue: removing the ticket of PID $pid ($why)" >&2
+    [[ $name < $mine ]] || break   # the glob is in ticket order: only those behind us are left
+    place=$(( place + 1 ))
+    [ "$ahead" -ge "$GUARD_SLOTS" ] && continue
+    _guard_ticket_why_into "$f"
+    if [ -n "$_guard_why" ]; then
+      echo "[guard] queue: removing the ticket of PID ${name##*-} ($_guard_why)" >&2
       rm -f "$f"; continue
     fi
-    [[ $name < $mine ]] && ahead=$(( ahead + 1 ))
+    ahead=$(( ahead + 1 ))
   done
-  [ "$ahead" -ge "$GUARD_SLOTS" ] && return 1
+  if [ "$ahead" -ge "$GUARD_SLOTS" ]; then
+    _guard_nap=$(( 2 * (place - GUARD_SLOTS + 2) ))
+    [ "$_guard_nap" -gt "${GUARD_QUEUE_NAP:-30}" ] && _guard_nap=${GUARD_QUEUE_NAP:-30}
+    return 1
+  fi
+  _guard_next_polls=$(( _guard_next_polls + 1 ))
+  [ "$_guard_next_polls" -gt 20 ] && _guard_nap=5
   for (( s = 0; s < GUARD_SLOTS; s++ )); do
-    GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-    { [ ! -d "$GUARD_LOCK_DIR" ] || [ -n "$(_guard_stale_reason)" ]; } && free=$(( free + 1 ))
+    _guard_slot_dir_into "$s"
+    _guard_slot_held || free=$(( free + 1 ))
   done
   GUARD_LOCK_DIR=$keep
   [ "$ahead" -lt "$free" ]
@@ -347,6 +553,7 @@ _guard_my_turn() {
 
 # takes slot dir $GUARD_LOCK_DIR if it is free, or stale (then taken over); true on success
 _guard_take_slot() {
+  _guard_slot_held && return 1
   mkdir "$GUARD_LOCK_DIR" 2>/dev/null && return 0
   local why pid
   why=$(_guard_stale_reason)
@@ -358,6 +565,128 @@ _guard_take_slot() {
     _guard_drop_lock
   fi
   mkdir "$GUARD_LOCK_DIR" 2>/dev/null
+}
+
+# the small-job slot may be used by this hold, now
+_guard_small_ok() {
+  [ "${GUARD_SMALL:-0}" = 1 ] && [ "$GUARD_SLOTS" -le 4 ] && [ ! -e "$_guard_lock_base.nosmall" ] || return 1
+  [ "${_guard_gb:=$(_guard_total_gb)}" -ge "${GUARD_SMALL_MIN_GB:-24}" ] || return 1
+  guard_game_into; [ -z "$GUARD_GAME" ]
+}
+
+# no live small ticket is older than ours: first come, first served among the small jobs
+_guard_small_turn() {
+  local f name line mine=${_guard_ticket##*/}
+  _guard_now_into
+  for f in "$GUARD_QUEUE_DIR"/*; do
+    name=${f##*/}
+    [[ $name < $mine ]] || return 0
+    while IFS= read -r line; do
+      [ "$line" = small=1 ] || continue
+      _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] && return 1
+    done < "$f" 2>/dev/null
+  done
+  return 0
+}
+
+# one try for a slot, true with it in GUARD_LOCK_DIR and the caller's s: a small job's own first, which leaves the
+# normal ones to the long runs; then, in the queue's turn, the first free one, slot 0 first (a lone run keeps
+# today's lock and ports). $1 what, $2 max_hold
+_guard_try_slots() {
+  local small=0
+  if _guard_small_ok; then
+    small=10
+    if _guard_small_turn; then
+      small=4
+      s=$GUARD_SMALL_SLOT; _guard_slot_dir_into "$s"
+      _guard_take_slot && return 0
+      GUARD_LOCK_DIR=$_guard_lock_base
+    fi
+  fi
+  if _guard_my_turn "$1" "$2"; then
+    for (( s = 0; s < GUARD_SLOTS; s++ )); do
+      _guard_slot_dir_into "$s"
+      _guard_take_slot && return 0
+    done
+  fi
+  # the first small job looks at its slot more often than its place among all would have it
+  [ "$small" -gt 0 ] && [ "$_guard_nap" -gt "$small" ] && _guard_nap=$small
+  GUARD_LOCK_DIR=$_guard_lock_base
+  return 1
+}
+
+# its limits into _guard_small_mb and _guard_small_s: the env may lower them, never raise them
+_guard_small_limits_into() {
+  _guard_small_mb=${GUARD_SMALL_MB:-$_guard_small_max_mb} _guard_small_s=${GUARD_SMALL_S:-$_guard_small_max_s}
+  [ "$_guard_small_mb" -le "$_guard_small_max_mb" ] 2>/dev/null || _guard_small_mb=$_guard_small_max_mb
+  [ "$_guard_small_s" -le "$_guard_small_max_s" ] 2>/dev/null || _guard_small_s=$_guard_small_max_s
+}
+
+# a small job's hold: what its declaration allows, plus the wait for RAM and a minute to end
+_guard_small_hold() { echo $(( _guard_small_max_s + ${GUARD_NEED_WAIT:-600} + 60 )); }
+
+# starts the watcher of a small hold just taken (its info written), nothing for another; $1 the owner's PID
+_guard_small_pid=
+_guard_small_start() {
+  [ "${GUARD_SMALL:-0}" = 1 ] || return 0
+  rm -f "$GUARD_LOCK_DIR.over" "$GUARD_LOCK_DIR.from"   # the last hold's; here, not in the watcher: the first run writes .from
+  _guard_small_watch "$1" > /dev/null 2>&1 &
+  _guard_small_pid=$!
+}
+
+# Watches a small job (started with its hold, dies with its owner): every GUARD_SMALL_EVERY s the memory of all its
+# processes and the time since its first run started; over either, writes why to <slot dir>.over and kills what
+# the owner runs, all but its shells, again each round, so nothing goes on. $1 the owner's PID
+_guard_small_watch() {
+  local owner=$1 dir=$GUARD_LOCK_DIR over=$GUARD_LOCK_DIR.over from=$GUARD_LOCK_DIR.from hold mb s used t0 p name why=
+  hold="$owner $(_guard_field started)"
+  _guard_small_limits_into; mb=$_guard_small_mb s=$_guard_small_s
+  while kill -0 "$owner" 2>/dev/null && [ "$(cat "$dir/pid" 2>/dev/null)" = "$owner" ]; do
+    if [ -z "$why" ] && [ -s "$from" ]; then
+      t0=$(cat "$from"); used=$(_guard_hold_mb "$owner")
+      if [ "${used:-0}" -gt "$mb" ]; then why="137 it uses $used MB, a small job may use $mb"
+      elif [ $(( $(date +%s) - ${t0:-0} )) -gt "$s" ]; then why="124 it ran over ${s}s, all a small job may take"; fi
+      [ -n "$why" ] && { printf '%s\n%s\n' "$hold" "$why" > "$over"; }
+    fi
+    if [ -n "$why" ]; then
+      for p in $(_guard_tree "$owner"); do
+        [ "$p" = "$owner" ] && continue
+        name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+        name=${name##*/}
+        case ${name%.exe} in ''|bash|sh|sleep|ps|awk|cat|taskkill|powershell) ;; *) _guard_kill_tree "$p" ;; esac
+      done
+      sleep 1
+    else sleep "$GUARD_SMALL_EVERY"; fi
+  done
+}
+
+# the memory of a hold in whole MB: every process under its owner. On Windows the shells' children, then theirs as
+# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused
+_guard_hold_mb() {
+  _guard_windows || { _guard_mem_mb "$1"; return; }
+  local p w wins=
+  for p in $(_guard_tree "$1"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
+  [ -n "$wins" ] || { echo 0; return; }
+  powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
+    \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
+    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }
+    while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
+      foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
+    [int](\$sum / 1MB)" 2>/dev/null | tr -dc '0-9'
+}
+
+# this process's hold is a small job's (its own or a parent's): true, with its slot dir in _guard_small_dir
+_guard_in_small() {
+  [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 1
+  _guard_small_dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
+  grep -q '^small=1' "$_guard_small_dir/info" 2>/dev/null
+}
+
+# the code and reason this small hold was stopped with, into _guard_over (empty: it was not)
+_guard_small_over_into() {
+  local hold; _guard_over=
+  hold="$(cat "$_guard_small_dir/pid" 2>/dev/null) $(sed -n 's/^started=//p' "$_guard_small_dir/info" 2>/dev/null)"
+  [ -s "$_guard_small_dir.over" ] && [ "$(head -1 "$_guard_small_dir.over")" = "$hold" ] && _guard_over=$(sed -n 2p "$_guard_small_dir.over")
 }
 
 # this shell's PID, a subshell's too: BASHPID, or on bash 3.2 (macOS, no BASHPID) the parent of a
@@ -376,8 +705,33 @@ guard_game_into() {
   while IFS='=' read -r k v; do
     case $k in beat) beat=$v ;; game) GUARD_GAME=$v ;; room) GUARD_GAME_ROOM=$v ;; level) GUARD_GAME_LEVEL=$v ;; owner) GUARD_GAME_OWNER=$v ;; esac
   done 2>/dev/null < "$GUARD_GAME_DIR/state"
-  [ -n "$GUARD_GAME" ] && [ $(( $(date +%s) - ${beat:-0} )) -gt 60 ] && GUARD_GAME=
+  [ -n "$GUARD_GAME" ] && { _guard_now_into; [ $(( _guard_now - ${beat:-0} )) -gt 60 ] && GUARD_GAME=; }
   return 0
+}
+# Whether a build may use the shared compiler server (VBCSCompiler): prints true or false, also in GUARD_SHARED, the
+# reason in GUARD_SHARED_WHY. The caller's UseSharedCompilation wins; never while a game runs; else only with
+# GUARD_SHARED_COMPILER_MB free (10240: the server's 6 GB, a check and the floor), or 3072 when a server already runs:
+# any `dotnet build` by hand starts one, and its memory is then taken already.
+_guard_compiler_runs() {
+  if _guard_windows; then
+    [ -n "$(powershell -NoProfile -c "(Get-CimInstance Win32_Process -Filter \"Name='dotnet.exe' or Name='VBCSCompiler.exe'\" | Where-Object CommandLine -like '*VBCSCompiler*').ProcessId" 2>/dev/null | tr -dc '0-9')" ]
+  else pgrep -f VBCSCompiler > /dev/null 2>&1; fi
+}
+guard_shared_compiler() {
+  local need=${GUARD_SHARED_COMPILER_MB:-10240} server=
+  GUARD_SHARED=false
+  guard_game_into
+  if [ -n "${UseSharedCompilation:-}" ]; then
+    GUARD_SHARED=$UseSharedCompilation GUARD_SHARED_WHY="UseSharedCompilation is set"
+  elif [ -n "$GUARD_GAME" ]; then
+    GUARD_SHARED_WHY="a game is running"
+  else
+    _guard_free_into
+    if [ "$GUARD_FREE" -lt "$need" ] && _guard_compiler_runs; then need=3072 server=", its server already runs"; fi
+    [ "$GUARD_FREE" -ge "$need" ] && GUARD_SHARED=true
+    GUARD_SHARED_WHY="$GUARD_FREE MB free, $need needed$server"
+  fi
+  echo "$GUARD_SHARED"
 }
 # this checkout as the service names it: c:/users/.../unitsportswitzerland-123
 _guard_checkout_into() {
@@ -423,30 +777,28 @@ _guard_game_stopped() {
 }
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 s what=${GUARD_WHAT:-$0 $*}
+  local max=${1:-3600} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
     export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
     return 0
   fi
   _guard_game_wait lock || return 1   # before the queue: a waiter for a game must not block the others behind it
+  [ "${GUARD_SMALL:-0}" = 1 ] && hold=$(_guard_small_hold)
   _guard_ticket_new "$what" "$hold"
   while :; do
-    # our turn: the first free slot, slot 0 first (a lone run keeps today's lock and ports)
-    if _guard_my_turn "$what" "$hold"; then
-      for (( s = 0; s < GUARD_SLOTS; s++ )); do
-        GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-        _guard_take_slot && break 2
-      done
+    _guard_try_slots "$what" "$hold" && break
+    if [ -n "${_guard_moves:-}" ]; then   # a small build in the game's lane while a person plays: is the game over?
+      GUARD_GAME_DIR=$_guard_moves guard_game_into
+      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; return 76; }
     fi
-    GUARD_LOCK_DIR=$_guard_lock_base
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
       _guard_ticket_drop
       return 1
     fi
-    [ $(( waited % 120 )) -eq 0 ] && guard_status >&2
-    sleep 2; waited=$(( waited + 2 ))
+    [ "$waited" -ge "$told" ] && { guard_status >&2; told=$(( waited + 600 )); }
+    sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
   _guard_ticket_drop
   GUARD_SLOT=$s
@@ -456,24 +808,29 @@ guard_lock() {
   printf 'started=%s
 max_hold=%s
 what=%s
-' "$(date +%s)" "$hold" "${GUARD_WHAT:-$0 $*}" > "$GUARD_LOCK_DIR/info"
+small=%s
+' "$(date +%s)" "$hold" "${GUARD_WHAT:-$0 $*}" "${GUARD_SMALL:-0}" > "$GUARD_LOCK_DIR/info"
   touch "$GUARD_LOCK_DIR/beat"
   # heartbeat: dies with its owner, so a dead or PID-reused owner goes stale in GUARD_STALE s. A slot taken
   # over (held past max_hold + 120 s) is no longer this owner's: the beat stops touching the new holder's
   # file and kills the Godots the owner still runs, which would otherwise go on outside any slot (#2280)
   local owner=$_guard_my_pid
   ( while kill -0 "$owner" 2>/dev/null && [ -d "$GUARD_LOCK_DIR" ]; do
-      if [ "$(_guard_lock_pid)" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
-      touch "$GUARD_LOCK_DIR/beat" 2>/dev/null; sleep "$GUARD_BEAT"
+      _guard_lock_pid_into
+      if [ "$_guard_pid" != "$owner" ]; then _guard_kill_godots "$owner" "lost the slot (held past its max)"; break; fi
+      { echo > "$GUARD_LOCK_DIR/beat"; } 2>/dev/null; sleep "$GUARD_BEAT"   # written, not touched: no process
     done ) &
   _guard_beat_pid=$!
   _guard_have_lock=1
+  _guard_small_start "$owner"
 }
 
 guard_unlock() {
   [ "$_guard_have_lock" = 1 ] || return 0
   [ -n "$_guard_beat_pid" ] && kill "$_guard_beat_pid" 2>/dev/null
   _guard_beat_pid=
+  [ -n "$_guard_small_pid" ] && kill "$_guard_small_pid" 2>/dev/null
+  _guard_small_pid=
   # a Godot this holder started and left running would go on outside the slot (#2280)
   _guard_kill_godots "$_guard_my_pid" "released the slot"
   [ "$(_guard_lock_pid)" = "$_guard_my_pid" ] && _guard_drop_lock
@@ -557,7 +914,7 @@ guard_nap() { sleep "$1"; }
 GUARD_AUTO_LOCK=${GUARD_AUTO_LOCK:-1}
 _guard_auto_lock() {
   [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
-  local a godot=0 owner=$$ s waited=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
+  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
   for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
   [ "$godot" = 1 ] || return 0
   # a parent holds a slot (#2280): run under it
@@ -566,29 +923,29 @@ _guard_auto_lock() {
   hold=${GUARD_AUTO_HOLD:-$GUARD_AUTO_HOLD_CAP}
   case $hold in ''|*[!0-9]*) hold=$GUARD_AUTO_HOLD_CAP ;; esac
   [ "$hold" -gt "$GUARD_AUTO_HOLD_CAP" ] && hold=$GUARD_AUTO_HOLD_CAP
+  [ "${GUARD_SMALL:-0}" = 1 ] && hold=$(_guard_small_hold)
   _guard_ticket_new "$what" "$hold"
   while :; do
     # a sibling run of this same script took it already (the pid file is written just after mkdir)
-    for (( s = 0; s < GUARD_SLOTS; s++ )); do
-      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-      [ "$(_guard_lock_pid)" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
+    for (( s = 0; s <= GUARD_SLOTS; s++ )); do
+      [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
+      _guard_slot_dir_into "$s"; pid=
+      { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
+      [ "$pid" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
     done
-    _guard_my_turn "$what" "$hold" && for (( s = 0; s < GUARD_SLOTS; s++ )); do
-      GUARD_LOCK_DIR=$(_guard_slot_dir "$s")
-      if _guard_take_slot; then
-        echo "$owner" > "$GUARD_LOCK_DIR/pid"
-        _guard_ticket_drop
-        printf 'started=%s\nmax_hold=%s\nwhat=%s\n' "$(date +%s)" "$hold" "$what" > "$GUARD_LOCK_DIR/info"
-        touch "$GUARD_LOCK_DIR/beat"
-        owner_beat=$GUARD_LOCK_DIR
-        ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do touch "$owner_beat/beat" 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
-        GUARD_SLOT=$s
-        export GUARD_SLOT GUARD_LOCK_HELD=auto
-        echo "[guard] auto lock: heavy-run slot $s/$GUARD_SLOTS taken for $0 (PID $owner) after ${waited}s" >&2
-        return 0
-      fi
-    done
-    GUARD_LOCK_DIR=$_guard_lock_base
+    if _guard_try_slots "$what" "$hold"; then
+      echo "$owner" > "$GUARD_LOCK_DIR/pid"
+      _guard_ticket_drop
+      printf 'started=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n' "$(date +%s)" "$hold" "$what" "${GUARD_SMALL:-0}" > "$GUARD_LOCK_DIR/info"
+      touch "$GUARD_LOCK_DIR/beat"
+      owner_beat=$GUARD_LOCK_DIR
+      ( while kill -0 "$owner" 2>/dev/null && [ -d "$owner_beat" ]; do { echo > "$owner_beat/beat"; } 2>/dev/null; sleep "$GUARD_BEAT"; done ) > /dev/null 2>&1 &
+      _guard_small_start "$owner"
+      GUARD_SLOT=$s
+      export GUARD_SLOT GUARD_LOCK_HELD=auto
+      echo "[guard] auto lock: heavy-run slot $s/$GUARD_SLOTS taken for $0 (PID $owner) after ${waited}s" >&2
+      return 0
+    fi
     # a sibling may have just made the slot and not yet written its pid: look again shortly before queueing
     if [ "${quick:-0}" -lt 5 ]; then quick=$(( ${quick:-0} + 1 )); sleep 0.2; continue; fi
     if [ "$waited" -ge "$max" ]; then
@@ -596,8 +953,8 @@ _guard_auto_lock() {
       _guard_ticket_drop
       return 1
     fi
-    [ $(( waited % 120 )) -eq 0 ] && { echo "[guard] auto lock: waiting for a heavy-run slot for $0"; guard_status; } >&2
-    sleep 2; waited=$(( waited + 2 ))
+    [ "$waited" -ge "$told" ] && { told=$(( waited + 600 )); echo "[guard] auto lock: waiting for a heavy-run slot for $0"; guard_status; } >&2
+    sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
 }
 
@@ -609,7 +966,8 @@ _guard_auto_lock() {
 # know about defeats), and a marker another hold left is just not this hold's. Without a slot (test.sh admits
 # its jobs by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
 _guard_need_wait() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0
+  _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
   dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
@@ -620,7 +978,11 @@ _guard_need_wait() {
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while :; do
     _guard_free_into
-    if [ "$GUARD_FREE" -ge "$need" ]; then echo "$hold" > "$dir.ram" 2>/dev/null; return 0; fi
+    if [ "$GUARD_FREE" -ge "$need" ]; then
+      echo "$hold" > "$dir.ram" 2>/dev/null
+      [ "$small" = 1 ] && date +%s > "$dir.from"   # a small job's time counts from here, not from the wait
+      return 0
+    fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] holding slot ${GUARD_SLOT:-0}: only ${GUARD_FREE} MB free after ${waited}s, the run needs ${need} MB (GUARD_NEED_MB): not started" | tee -a "$log" >&2
       return 1
@@ -642,6 +1004,12 @@ guard_run() {
   mkdir -p "$(dirname "$log")"
   : > "$log"
   _guard_need_wait "$log" || return 75
+  local floor=$GUARD_MIN_FREE_MB small=0 _guard_small_dir _guard_over=
+  if _guard_in_small; then
+    small=1; [ "$floor" -lt "$GUARD_SMALL_FLOOR_MB" ] && floor=$GUARD_SMALL_FLOOR_MB
+    _guard_small_over_into
+    [ -n "$_guard_over" ] && { echo "[guard] not started, this small job was stopped: ${_guard_over#* }" | tee -a "$log" >&2; return "${_guard_over%% *}"; }
+  fi
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &
@@ -651,30 +1019,31 @@ guard_run() {
   pid=$!
   why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.$pid"
   rm -f "$why"
-  # the watchdog ticks once a second beside the run and writes its exit code before it kills it; the run's end
+  # the watchdog ticks every GUARD_MEM_EVERY s, and at the timeout, beside the run and writes its exit code before it kills it; the run's end
   # is seen at once by the wait below, not on a poll (#992)
   (
-    elapsed=0
+    elapsed=0 next_max=$GUARD_MAX_EVERY
     while kill -0 "$pid" 2>/dev/null; do
       if [ "$elapsed" -ge "$timeout_s" ]; then
         echo "[guard] timeout after ${timeout_s}s, killing PID $pid and its children" >> "$log"
         echo 124 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
-      if [ $(( elapsed % GUARD_MEM_EVERY )) -eq 0 ]; then
-        _guard_free_into; free=$GUARD_FREE
-        if [ "$free" -lt "$GUARD_MIN_FREE_MB" ]; then
-          echo "[guard] only ${free} MB free (floor ${GUARD_MIN_FREE_MB} MB): killing PID $pid and its children" | tee -a "$log" >&2
-          echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
-        fi
+      _guard_free_into; free=$GUARD_FREE
+      if [ "$free" -lt "$floor" ]; then
+        echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $pid and its children" | tee -a "$log" >&2
+        echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
-      if [ "$elapsed" -gt 0 ] && [ $(( elapsed % GUARD_MAX_EVERY )) -eq 0 ]; then
+      if [ "$elapsed" -ge "$next_max" ]; then
+        next_max=$(( elapsed + GUARD_MAX_EVERY ))
         used=$(_guard_mem_mb "$pid")
         if [ "${used:-0}" -gt "$GUARD_MAX_MB" ]; then
           echo "[guard] PID $pid uses ${used} MB (cap GUARD_MAX_MB ${GUARD_MAX_MB} MB): killing it and its children" | tee -a "$log" >&2
           echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
         fi
       fi
-      sleep 1; elapsed=$(( elapsed + 1 ))
+      tick=$GUARD_MEM_EVERY
+      [ $(( elapsed + tick )) -gt "$timeout_s" ] && [ "$timeout_s" -gt "$elapsed" ] && tick=$(( timeout_s - elapsed ))
+      sleep "$tick"; elapsed=$(( elapsed + tick ))
     done
   ) &
   wd=$!
@@ -684,6 +1053,10 @@ guard_run() {
   # its timeout, #2280); else it is still polling and goes
   if [ -s "$why" ]; then wait "$wd" 2>/dev/null; else kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null; fi
   [ -s "$why" ] && code=$(cat "$why")
+  if [ "$small" = 1 ]; then
+    _guard_small_over_into
+    [ -n "$_guard_over" ] && { code=${_guard_over%% *}; echo "[guard] this small job was stopped: ${_guard_over#* }" | tee -a "$log" >&2; }
+  fi
   if [ "$code" != 0 ] && [ "$code" != 137 ] && _guard_game_stopped "$since"; then
     # not a verdict on the check: test.sh runs a RAM-floor stop again, alone, at the end
     echo "[guard] stopped by the gaming guard, as at the RAM floor: $_guard_game_why" | tee -a "$log" >&2
@@ -693,6 +1066,157 @@ guard_run() {
   _guard_note_peak "$log"
   return "$code"
 }
+
+# One compiler at a time (#2611). Sessions that each waited for 6 GB free saw the same free memory within minutes and
+# started together; a compiler of the game only reaches 4-5 GB after a while, so eight of them left 0.6 GB (Dec 23
+# 2026). The build slot is the heavy lock's code on a lock of its own with one slot: queue, heartbeat and stale rules
+# are the same. RAM is waited for with the slot kept. cmd runs with the caller's own guard variables, so a guard_run
+# in it still knows the caller's heavy slot. Never take a heavy slot inside cmd: a check holding one may wait here.
+# Two lanes since #2700: 7 of 10 waiting builds were the unit tests or a tool, which never compile the game, behind
+# builds of the game that held the one slot for 20 min. Code from before knows the game's lane only, and goes there.
+_guard_build_env() { # game|small
+  local base=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock}
+  GUARD_SLOTS=1
+  [ "${1:-game}" = small ] && base=${base%.lock}-small.lock GUARD_SLOTS=${BUILD_SMALL_SLOTS:-2}
+  GUARD_LOCK_DIR=$base _guard_lock_base=$base GUARD_QUEUE_DIR=${base%.lock}.queue GUARD_SLOT=0 GUARD_SMALL=0
+}
+# the project a dotnet command compiles into _guard_project, what stands before the command (guard_run 2400 a.log) left
+# out; false when that is not plain (a solution, two projects, another command)
+_guard_build_project_into() {
+  _guard_project=
+  local a skip=0 at=
+  while [ $# -gt 0 ]; do a=${1//\\//}; case ${a##*/} in dotnet|dotnet.exe) break ;; esac; shift; done
+  case ${2:-} in build|publish|test|pack|restore) ;; *) return 1 ;; esac
+  shift 2
+  for a; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case $a in
+      -c|--configuration|-o|--output|-f|--framework|-r|--runtime|-v|--verbosity|--version-suffix|-a|--arch|--os|--artifacts-path|-l|--logger|--filter) skip=1 ;;
+      @*|-p|--property|-getProperty*) return 1 ;;
+      -*|/[a-z]*:*) ;;
+      *) [ -z "$at" ] || return 1; at=${a//\\//} ;;
+    esac
+  done
+  at=${at:-.}
+  if [ -d "$at" ]; then
+    set -- "$at"/*.csproj "$at"/*.sln "$at"/*.slnx
+    for a; do [ -e "$a" ] && { [ -z "$_guard_project" ] || return 1; _guard_project=$a; }; done
+  else _guard_project=$at; fi
+  [[ $_guard_project == *.csproj ]] && [ -f "$_guard_project" ]
+}
+
+# nothing the command compiles is the game: not its project or its whole src, in the project or in any it references.
+# Its unit tests are no such thing: they link the files they test and peak at 2.2 GB. What cannot be read for sure (a property in a path, an import, a wildcard) counts as the game
+_guard_build_is_small() {
+  _guard_build_project_into "$@" || return 1
+  local todo=("$_guard_project") seen=' ' f dir up text ref n=0
+  while [ "${#todo[@]}" -gt "$n" ]; do
+    f=${todo[n]}; n=$(( n + 1 )); [ "$n" -le 40 ] || return 1
+    dir=$(cd "$(dirname "$f")" 2>/dev/null && pwd) || return 1
+    f=$dir/${f##*/}
+    [[ $seen == *" $f|"* ]] && continue
+    seen="$seen $f|"
+    [ -f "$f" ] || return 1
+    case ${f##*/} in UnitSportSwitzerland.Tests.csproj) continue ;; [Uu]nit[Ss]port[Ss]witzerland*) return 1 ;; esac
+    # a project compiles every .cs under its own folder: the game's root, its src or a part of it is the game
+    up=$dir; while [ -n "$up" ]; do
+      [ -e "$up/project.godot" ] && case ${dir#"$up"}/ in /|/src/*) return 1 ;; esac
+      [[ $up == */* ]] || break
+      up=${up%/*}
+    done
+    text=$(tr '\n' ' ' < "$f" | sed 's/<!--[^>]*-->//g; s/</\n</g')
+    # an ahead-of-time compiler takes GBs whatever the size of the source
+    printf '%s\n' "$text" | grep -qiE '^<(Import |[a-z]*AOT[a-z]*( [^>]*)?>true)' && return 1
+    printf '%s\n' "$text" | grep -iE '^<Compile ' | grep -qiE 'src[\\/]+\*\*|\.\.[\\/]+\*\*|\$\(' && return 1
+    while IFS= read -r ref; do
+      [ -n "$ref" ] || continue
+      ref=${ref//\\//}
+      case $ref in *'$('*|*'*'*|*';'*) return 1 ;; esac
+      [[ $ref == /* || $ref == ?:* ]] || ref=$dir/$ref
+      todo+=("$ref")
+    done < <(printf '%s\n' "$text" | sed -nE "s/^<ProjectReference [^>]*Include *= *[\"']([^\"']*)[\"'].*/\1/Ip")
+    # one we could not read the path of
+    [ "$(printf '%s\n' "$text" | grep -ciE '^<ProjectReference ')" = "$(printf '%s\n' "$text" | grep -ciE "^<ProjectReference [^>]*Include *= *[\"'][^\"']+[\"']")" ] || return 1
+  done
+  return 0
+}
+
+# the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
+# folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
+# while a person plays, where two compilers side by side are too many: _guard_moves then names the folder that says so,
+# and the wait for the game's lane ends with the video game, for the small lane (#2770)
+_guard_build_lane_into() {
+  local small=0
+  _guard_lane=game _guard_moves=
+  case ${BUILD_LANE:-} in
+    game) return 0 ;;
+    small) small=1 ;;
+    *) _guard_build_is_small "$@" && small=1 ;;
+  esac
+  [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
+  guard_game_into
+  if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
+  return 0
+}
+# the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
+# for every small build in a slot, ours too (one just started has not grown yet), and 2.5 GB left for the others
+_guard_small_builds_need_into() {
+  local s n=0 keep=$GUARD_LOCK_DIR
+  for (( s = 0; s < GUARD_SLOTS; s++ )); do _guard_slot_dir_into "$s"; _guard_slot_held && n=$(( n + 1 )); done
+  GUARD_LOCK_DIR=$keep
+  [ "$n" -gt 0 ] || n=1
+  need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
+}
+guard_build() (
+  # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
+  _guard_game_wait tool || exit 75
+  _guard_build_lane_into "$@"
+  other=game; [ "$_guard_lane" = game ] && other=small
+  # a build inside one of the other lane goes on under it: waiting for a turn here, it could wait on itself
+  ( _guard_build_env "$other"; _guard_held_above ) && { ( trap - EXIT INT TERM; "$@" ); exit $?; }
+  # its caller holds a heavy slot, which stands idle until this build is done (47 min on Dec 23 2026): next in line
+  _guard_front=0
+  if [ -n "${GUARD_LOCK_HELD:-}" ] || [ "$_guard_have_lock" = 1 ] || ( _guard_held_above ); then
+    _guard_front=1
+    echo "[guard] this build runs under a heavy-run slot, idle meanwhile: it goes to the front of the build queue. Build before guard_lock instead (tools/build.sh)" >&2
+  fi
+  slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
+  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} need=${BUILD_NEED_MB:-6144} waited=0
+  _guard_build_env "$_guard_lane"
+  GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
+  trap guard_unlock EXIT
+  trap 'exit 143' INT TERM
+  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  if [ "$code" = 76 ]; then
+    echo "[guard] the video game is over: this build goes on in the small lane" >&2
+    _guard_lane=small _guard_moves=
+    _guard_build_env small
+    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  fi
+  _guard_moves=
+  [ "$code" = 0 ] || exit 75
+  cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
+    if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
+    _guard_free_into
+    [ "$GUARD_FREE" -ge "$need" ] && break
+    if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
+      echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB ($_guard_lane lane)" >&2
+      exit 75
+    fi
+    [ $(( waited % 300 )) -eq 0 ] && echo "[guard] our turn to build: ${GUARD_FREE} MB free, waiting for ${need} MB" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
+  done
+  (
+    trap - EXIT INT TERM
+    GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
+    GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
+    if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
+    [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
+    "$@"
+  )
+)
 
 # GUARD_PEAK_FILE (#1702): every guard_run appends the peak its Godot printed as it quit ("[mem] peak N MB",
 # GameSettings.PrintTestPeakMemory), one line in MB. tools/test.sh sets it per check, so a two-client script's
@@ -768,6 +1292,7 @@ guard_frame_check() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case ${1:-status} in
     status) guard_status ;;
-    *) echo "usage: bash tools/lib/guard.sh status" >&2; exit 2 ;;
+    builds) for _guard_lane in game small; do echo "[guard] == the $_guard_lane builds"; _guard_build_env "$_guard_lane"; guard_status; done ;;
+    *) echo "usage: bash tools/lib/guard.sh status|builds" >&2; exit 2 ;;
   esac
 fi

@@ -457,7 +457,8 @@ off, `--junctions new` plans and reports without writing.
   each mouth and the next (`InLineKerb`), else, where those cross, the mouths joined in their order round their centre; the
   outline pushed out (`MergedCore.Envelope`, up to `FallbackPush` 20 m; only a mouth's own line is never pushed) and its loops
   cut (a mouth may be cut away: its arm then ends inside the paved core). Only an outline crossing itself holds it back
-  (`JunctionPlan.CoreFails`). A ring failing its checks is written as laid (`JunctionCore.AsLaid`: its island, its teeth).
+  (`JunctionPlan.CoreFails`). A ring failing its checks is written as laid (`JunctionCore.AsLaid`: its island, its teeth) if
+  `RoundaboutCore` laid it (#2759).
   `FALLBACKDBG=1` prints each. 168 real tiles: 88 plain cores, 6 rings as laid; old layout 191 -> 128 (no check failure nor
   overlap left); JPTH points off their core 0 -> 24 (fallback cores, within 0.6 m near a mouth). A fallback core's mouths stand
   short of the first node where anything joins their street (`JoinLimit`, by that node's join margin), and a core whose only
@@ -478,6 +479,10 @@ off, `--junctions new` plans and reports without writing.
   (41 merged groups refused, 17 more sharing a transition with one); kerb check zebras 32 -> 35 and bike crossings 23 -> 19
   on a vertical kerb, signal check main heads missing 7 -> 11, bad junction paths 207 -> 194. Leaves pick it up from a
   `--cube-network` run (Geneva's frame F0/L9/249_254: 4 refused).
+- **A starred fallback is held near** (#2759): the mouths joined round their centre with one far out (two streets side by side, the
+  gore's nose tens of metres off) paved the field between them: 1,168 m2 at Sion's Etoile (2910773,1320621). Laid again with its
+  mouths at most 20 and 12 m out (not an arm's with a transition: its lanes start at its mouth), straight between them or in along both arms' kerbs; the smallest is written if it paves under
+  `RetryLessThan` 0.75 of the first, keeps every mouth and leaves no more points of its paths unpaved.
 - **Today's caps as cores** (#854, the user, Oct 20): what no plain core holds (a road joining within a join margin of the node,
   a path's or slip lane's stub meeting it) is written as today's cap by the planner (`CorePlanner.Cap`, `JunctionCore.IsCap`):
   the cap's boundary with each mouth at today's trim across the planner's carriageway there (its transition starts at the
@@ -516,8 +521,12 @@ off, `--junctions new` plans and reports without writing.
   halves (#682's rule), without lights only along the main road; a core's corner a band along its kerb (`CornerPlanner.Build`
   `bandOnly`); overlapping cores held apart at half the street first, merged only where that fails a check
   (`JunctionPlan.CoreFails`; #2625: a merged core is lit where any member is, its signal at the members' middle, so a lit and
-  an unlit junction held apart where both cores pass are no link of a merge group: London's lights at Talbot and York became
-  one 8-arm core with three driveways up Talbot, one of them joined to the next, the signal on the north mouth); the inner left-turn guide only
+  an unlit junction held apart are no link of a merge group unless the lit core fails: London's lights at Talbot and York became
+  one 8-arm core with three driveways up Talbot, one of them joined to the next, the signal on the north mouth; #2655: the
+  lights on Dundas St at 42.982546,-81.244080 took in a T 26 m west whose own core failed, the signal 13 m off its node, and the
+  T now falls back alone, unless it has more arms than the lights: then it is the crossing itself, unlit because its stop-line
+  signals stand beyond the 12 m reach, and the lights sit on a lesser node of the same junction; London at 42.929625,-81.279454,
+  the lights on a 3-arm node where the west road meets a slip lane, the 4-arm crossing of an 18 m divided road 13 m east); the inner left-turn guide only
   with an island on the exit, the outer one only beside a left-turning bike lane; an in-line kerb (`InLineKerb`) pushed only
   where a connector passes more than `OutsideTolerance` beyond it (lane edges' mitred points made it wave). Bike boxes per bike
   lane (`ExteriorPlanner.BikeBoxes`), merged where they touch, unfilled; the inner left guide needs a raised island. A

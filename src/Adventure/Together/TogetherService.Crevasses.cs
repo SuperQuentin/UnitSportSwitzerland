@@ -45,7 +45,7 @@ public partial class TogetherService
     {
         if (Me?.Invoke() is not { } me) return;
         if (_slot != null || me.InCrevasse) { StepSlot(me, dt); return; }
-        if (!Permissions.CrevassesOn || !me.IsOnFloor() || me.RideKindId != 0) return;
+        if (!Permissions.CrevassesOn || !me.IsOnFloor() || me.RideKindId != 0 || Story.StoryService.Instance is { Guided: true }) return;
         var g = me.Global;
         var lv = g.Lv95;   // the crevasse strips are hashed on the LV95 grid
         long cell = Crevasses.CellKey(lv.E, lv.N);

@@ -28,7 +28,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   none (...)` at exit from a process that built no world. `TEST_FRAME=earth tools/test.sh full` is G2 D's dry run;
   the earth net bar alone is `TEST_FRAME=earth TEST_ONLY=net tools/test.sh full`. The unit tier has no frame.
 - **A row longer than `TEST_TIMEOUT`** (600 s) starts with `@timeout=<s>` (the long drive and flight, `core/earth-bar-probes`).
-- **A test window never takes focus or the mouse and never makes a sound (#1378)**: a person works at
+- **A test window never takes focus or the mouse and never makes a sound (#1378), and opens behind
+  the other windows (#2747, `core/windows-launch-focus`)**: a person works at
   the machine while a tier runs. Every windowed Godot a check starts runs in a fresh `user://` of its own
   (`guard_test_userdata <dir>`, or `twoclient.sh`'s `tc_userdata`) holding `test_window.cfg`, which
   `project.godot`'s `application/config/project_settings_override` reads before the window exists:
@@ -183,6 +184,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 
 - Sourced by the runner, usable by any script: `guard_wait_ram <GB>`, `guard_lock`/`guard_unlock`,
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
+- **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
+  server, 6 GB, already runs from a build by hand) and no game
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
 - **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
@@ -190,6 +194,47 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   its own jobs). Before, scripts calling `guard_run` without `guard_lock` (earthcheck, shot queues, probes)
   ran beside locked checks; with ~10 sessions on 16 GB a two-client check died at the RAM floor 14 times.
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
+- **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
+  `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
+  starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
+  the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
+  a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
+  without a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
+  project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
+  it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
+  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A rule "wait for 6 GB free,
+  then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
+  later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
+  `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
+  `tools/lib/build_lanes_test.sh` (~1 min each).
+- **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
+  holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
+  `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
+  of its lane, so the slot stands idle for one build at most, and says so.
+- **One guard.sh for every worktree (#2700)**: a checkout whose `tools/lib/guard.sh` is a version main once had runs
+  origin/main's instead (as of the last `git fetch` in any worktree; kept in `.git/unitsport-guard/`), so a queue fix
+  reaches a session without merging main. A branch that changed the file runs its own; `GUARD_OWN=1` forces that (the
+  self-tests set it). So older scripts run with the newest guard.sh: never remove or rename a function or variable they
+  use. A worktree from before Dec 24 2026 gets this once it merges main; a run already waiting keeps what it loaded.
+  `tools/lib/guard_copy_test.sh`.
+- **Small-job slot (#2611, Dec 23 2026)**: `GUARD_SMALL=1 bash my-script.sh` declares the script's hold a small job
+  (one import, one light check; not `tools/test.sh`, which ignores it). It may use one more slot, number 4 (ports +4000),
+  so it does not wait behind 60-80 min runs; it still takes a normal slot when its turn comes first. The declaration is
+  enforced in either slot: **3 GB for all its processes together and 10 min from its first run**, else its programs are
+  killed and `guard_run` returns 137 or 124, the reason in its log. 414 of the 431 checks in `unitsport-check-peaks.tsv`
+  fit, each alone; a two-client script counts as its sum. It starts with 5.5 GB free and is stopped under 2.5 GB free
+  (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
+  `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
+  it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+- **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
+  waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
+  priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
+  2 s only when next (5 s after 20 polls), else up to `GUARD_QUEUE_NAP` (30) s, and reads a heartbeat's or a ticket's age only
+  once it could be stale, with one `stat` (Dec 24 2026). A poll starts one process, its `sleep` (5-8 ms instead of
+  0.8-2.3 s under load): keep `$(...)`, `date`, `cat` and `stat` out of it (`_guard_slot_held`, `_guard_seen_live`). A waiter keeps the guard.sh it started with: to load a
+  newer one, `git fetch && git checkout origin/main -- tools/lib/guard.sh`, start the run again with
+  `GUARD_KEEP_PLACE=<PID of its ticket>` (its place in the queue stays), then stop the old one. In `test.sh` a compile may take `TEST_BUILD_TIMEOUT` (2400) s.
 - **Fair queue (#2280, Dec 13 2026)**: `guard_lock` and the auto lock wait in a first-come, first-served queue.
   A waiter drops a ticket in `$TEMP/unitsport-heavy.queue/<ns time>-<pid>` and takes a free slot only when fewer
   live tickets are older than its own than there are free slots, so a loop that releases and retakes at once gets
@@ -313,7 +358,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
     a live shell that forgot to unlock.
 
   `tools/test.sh lock` (`guard_status`) shows who holds it, for how long, the last heartbeat and
-  whether it is stale. A waiter prints the same every 2 min. `tools/lib/guard_selftest.sh` (in
+  whether it is stale. A waiter prints the same when it queues, then every 10 min;
+  the listing starts one `stat` whatever the queue's length (#2740: nine processes a ticket cost each new waiter 20 s and more, and
+  a program start is ~0.1 s on a busy Windows: in code that waits, read files with builtins, never `$(cat ...)`). `tools/lib/guard_selftest.sh` (in
   `quick` for `tools/lib/`) checks the four cases (dead, stalled heartbeat, past max, live) and that a second run takes slot 1 at once.
   Never write your own `mkdir` lock loop: source `guard.sh`.
 - Timeouts kill only the run's own process tree: `taskkill /T /PID <its winpid>` on Windows (the

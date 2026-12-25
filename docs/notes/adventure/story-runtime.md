@@ -18,6 +18,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
 | `StoryMarkers.cs` | the map overlay (next points, the running mission's area) | yes |
 | `StoryScene.cs`, `StoryDialogue.cs`, `StorySpeech.cs`, `Babble.cs`, `StoryService.Dialogue.cs` | the dialogue: `story-dialogue` | see there |
+| `StoryBanter.cs`, `StoryService.Banter.cs`, `StoryPhone.cs`, `StoryRopeLine.cs` | lines on the way, a load, a rope, the ringing call: `story-banter` | see there |
 | `StoryCheck.cs`, `StoryNetProbe.cs` | `--storycheck`, `--storynet` | yes |
 
 `src/Core/ServerWorld.Story.cs` and `ClientWorld.Story.cs` wire the hooks (names, parties, the hour, rides).
@@ -27,7 +28,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 - A chain's missions play in their order. `chain.Next(progress)` is the first mission not done whose `StoryMission.When`
   flag conditions hold: a branch not taken is skipped, never offered. When no mission is left and an `Endings` entry's
   condition holds, `chain.Ended(progress)` is that ending ("the walk-away ending"); its `Resume` flag is what
-  `StoryService.Resume(peer, chainId)` writes ("Start the story anyway", the Journal button is the plan's piece 8).
+  `StoryService.Resume(peer, chainId)` writes ("Start the story anyway", the Journal's button; it can open a mission again: `story-banter`).
 - Story missions start only by walking into the next point: `QuestStart.Story`, never in the Journal's list,
   `QuestEngine.Start(..., given: true)` only from the service. One story mission at a time across every chain, not counted
   in `MaxActive`. `Plan = "story"`: with `--story off` (`StoryRules.ParseOn`; on by default everywhere, public servers
@@ -72,8 +73,7 @@ The story's step kinds (all `Plan = "story"`):
   players) and `ActorsFor(peer)`: the mission's `StoryActor`s on that step (`FromStep`/`ToStep`;
   `StoryActor.WaitingAtStart` = before the start, at the next point). The escort's cast follows through
   `StoryService.EscortWith(peer, cast, area)`: the server walks the cast member after the host and counts it inside the area (`story-cast`).
-- **The phone (piece 7)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one;
-  today it toasts.
+- **The phone (piece 7, #2662, built: `story-banter`)**: `StoryHooks.Call` gets the `StoryCall` (cast, line) after a mission when the next one has one; it rings.
 - **Rephotography (step 5, built: `rephotography`)**: `RephotoStep(photo)`, its event `Rephotographed`.
 
 ## Flags
