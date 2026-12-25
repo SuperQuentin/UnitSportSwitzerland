@@ -114,8 +114,13 @@ public partial class TrailerDirector : Node
     /// the actors come. A world merely drawn (some mesh on every tile) for <see cref="CompleteGrace"/>
     /// s without completing is filmed as it is, with a warning.
     /// </summary>
-    private const int SettleRings = 3;
-    private const double SettleHold = 3.0, CompleteGrace = 45;
+    /// <remarks><c>--trailer-settle-rings N</c> and <c>--trailer-settle-hold S</c> ask for more (#2294: a high shot whose
+    /// far rings showed bare ground).</remarks>
+    private static readonly int SettleRings =
+        int.TryParse(CmdArgs.Value("--trailer-settle-rings"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int sr) && sr > 0 ? sr : 3;
+    private static readonly double SettleHold =
+        double.TryParse(CmdArgs.Value("--trailer-settle-hold"), NumberStyles.Float, CultureInfo.InvariantCulture, out double sh) && sh > 0 ? sh : 3.0;
+    private const double CompleteGrace = 45;
 
     public TrailerDirector(Camera3D camera, ChunkManager chunks, WorldOrigin origin)
     {
@@ -724,6 +729,7 @@ public partial class TrailerDirector : Node
         _tracks = _tracksDir != null ? TrackDump.Start(_tracksDir, shot.Number) : null;
         foreach (var a in _actors) a.Go(Others);
         StartCoaches(shot);
+        PinLights(shot);
         _moving = 0;
         _preroll = 0;
         _shotCamera!.Reset();

@@ -133,9 +133,12 @@ public static class LondonScript
         // ---- intro: the title cards (bars 1-7) ---------------------------------------------------------
         Make(1, "Canada", 1, 2, 9.0,
         [
-            // high over the south of the city, looking north over it to the horizon
-            new(0, Spot.Geo(42.9420, -81.2420, 520), Spot.Geo(42.9900, -81.2450, 120), 24),
-            new(4.1, Spot.Geo(42.9460, -81.2420, 500), Spot.Geo(42.9940, -81.2450, 120), 24),
+            // 450 m over the south bank, looking north and 55 degrees down onto the Forks of the Thames and downtown:
+            // steep enough that the top of the frame lands about 800 m ahead, inside the built map, so neither its edge
+            // nor the bare ground beyond it shows (#2294: 40 degrees from 600 m still showed it along the top; from
+            // space the Earth outside the map has no lakes or land)
+            new(0, Spot.Geo(42.9794, -81.2530, 450), Spot.Geo(42.9822, -81.2530, 0), 24),
+            new(4.1, Spot.Geo(42.9799, -81.2530, 430), Spot.Geo(42.9826, -81.2530, 0), 24),
         ]) with { FadeIn = 1.0, Captions = [Card(0.6, 3.2, "CANADA")] },
 
         Make(2, "Ontario", 3, 2, 9.2,
@@ -183,18 +186,26 @@ public static class LondonScript
 
         Make(6, "LTC", 12, 2, 10.6,
         [
-            // Dundas and Adelaide from the corner: buses through the lights
-            // the south-west corner's sidewalk: Adelaide and Dundas are both about 14 m kerb to kerb
-            new(0, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 11).Up(3.5f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
-            new(3.9, DundasAdelaide.Ahead(GridS, 12).Ahead(GridW, 10).Up(4.0f), DundasAdelaide.Ahead(GridE, 15).Up(2), 28),
+            // Dundas east of Adelaide, low on the south sidewalk's kerb: the 2 comes down the far lane and passes
+            // about 15 m off at the end, a quarter of the frame wide (Adelaide and Dundas are both about 14 m kerb to kerb)
+            // (it starts past the corner's signal post, which filled the frame a metre east of here)
+            new(0, DundasAdelaide.Ahead(GridE, 12.5f).Ahead(GridS, 7.5f).Up(1.6f), DundasAdelaide.Ahead(GridE, 40).Ahead(GridN, 2).Up(2.4f), 28),
+            new(3.9, DundasAdelaide.Ahead(GridE, 13.5f).Ahead(GridS, 7.5f).Up(1.5f), DundasAdelaide.Ahead(GridE, 30).Ahead(GridN, 2).Up(2.2f), 28),
         ]) with
         {
+            // 5.3 s of pre-roll: the 2 (8 m/s, braking at 1.2 m/s² from 15 m along) enters the clip braking at 4 m/s on the
+            // amber and stands behind the stop line from 3.3 s; the lights are pinned so the heads in the frame turn red at
+            // 2.6 s, so it brakes for the amber and stands 0.6 s on the red before the cut
+            Preroll = 5.3,
+            LightsAt = DundasAdelaide.Ahead(GridE, 16),
+            RedAt = 2.6,
             Supers = [new(0.3, 3.3, "LONDON TRANSIT · DUNDAS ST AT ADELAIDE")],
-            // the 2 westbound comes toward the camera down Dundas, slowing for Adelaide, so its front sign reads
+            // the 2 westbound comes toward the camera down Dundas and stands 28 m east of Adelaide, clearly behind its stop
+            // line (Dundas has a red here), so its front sign reads
             // (front three-quarter); cars eastbound, walkers at the corners
             Coaches =
             [
-                Dundas2(DundasAdelaide.Ahead(GridE, 70).Ahead(GridN, 2.2f), DundasAdelaide.Ahead(GridW, 40).Ahead(GridN, 2.2f), 8f, 50f,
+                Dundas2(DundasAdelaide.Ahead(GridE, 70).Ahead(GridN, 2.2f), DundasAdelaide.Ahead(GridW, 40).Ahead(GridN, 2.2f), 8f, 42f,
                     "2B Natural Science via Dundas"),
             ],
             Cast =

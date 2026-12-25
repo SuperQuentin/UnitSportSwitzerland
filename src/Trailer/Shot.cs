@@ -322,6 +322,15 @@ public sealed record Shot : ICameraMove
     /// <summary>Seconds the actors move before the camera rolls (cars up to speed).</summary>
     public double Preroll { get; init; } = 2;
 
+    /// <summary>
+    /// Pins the traffic lights (#2294): the vehicle head nearest this place that faces the first key's eye turns red
+    /// <see cref="RedAt"/> s into the clip, every other junction on the same pinned clock; null leaves them on the server's.
+    /// </summary>
+    public Spot? LightsAt { get; init; }
+
+    /// <summary>With <see cref="LightsAt"/>: seconds into the clip the head turns from amber to red.</summary>
+    public double RedAt { get; init; }
+
     public IReadOnlyList<Caption> Captions { get; init; } = Array.Empty<Caption>();
     public IReadOnlyList<Line> Chat { get; init; } = Array.Empty<Line>();
     /// <summary>Comic speech bubbles over the actors' heads (#862), the films' dialogue.</summary>
