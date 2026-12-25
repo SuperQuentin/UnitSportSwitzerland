@@ -8,6 +8,7 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>An airport's network (#2580) read as its terminals' plans (#2579): the test world's, and what the ground loses to it.</summary>
+[Collection("TerminalGround")]
 public class TerminalPlaceTests
 {
     private static readonly CoursePlace Course = CoursePlace.Flat(2600000, 1200000);
