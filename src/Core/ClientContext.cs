@@ -54,6 +54,8 @@ internal class ClientContext
     /// <summary>A line on the screen for a moment.</summary>
     public required Action<string> Toast { get; init; }
 
+    /// <summary>Puts the player (or the fly camera) at an LV95 place, told by its name; false when it may not go.</summary>
+    public required Func<double, double, string?, bool> Teleport { get; init; }
     /// <summary>The place search, opened.</summary>
     public required Action OpenPlaceSearch { get; init; }
 
