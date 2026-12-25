@@ -337,7 +337,7 @@ public static partial class VillagePlan
         /// </summary>
         private bool Open(Vector2 p, Func<Vector2, Settlement> placeOf, Func<Vector2, bool> inGap, Vector2? goesOn = null)
         {
-            if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) return false;
+            if (!input.Area.Contains(p, 0.3f)) return false;
             // cheapest and most telling first: another street's edge, a building, a gap, what is laid; the settlement last
             if (roads.Edge(p) < FenceToRoad - 0.3f) return false;
             if (Blocked(p)) return false;

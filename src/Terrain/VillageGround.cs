@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Godot;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
@@ -77,9 +78,58 @@ public static class VillageGround
     /// <summary>The remap itself (pure, for the tests): null when nothing in a village was paved.</summary>
     public static byte[]? Remap(byte[] cover, SettlementMap map, FootprintGrid? footprints, TileId id, ChunkGrid? grid = null)
     {
-        int n = ChunkFormat.GridSize;
+        const float step = (float)ChunkFormat.SpacingM;
+        return Remap(cover, map, footprints, new Lattice(ChunkFormat.GridSize, step, (c, r) => new Vector2(c * step, r * step),
+            grid != null ? (c, r) => Slope(grid, c, r) : null,
+            // the yard's patch from its LV95 square, so it is the same on every peer and every LOD
+            (c, r) =>
+            {
+                var (ge, gn) = id.Global(c * step, r * step);
+                return ((int)Math.Floor(ge / PatchM), (int)Math.Floor(gn / PatchM));
+            }));
+    }
+
+    /// <summary>
+    /// An earth leaf's cover (#2676), on its own lattice (row-major from its south-west corner): as <see cref="Apply"/> does a
+    /// tile's, with the settlement map and the footprints of its stand-in's buildings. <paramref name="vertices"/> are its bare
+    /// ground's (anchor frame), as a tile's slopes are its own grid's; a yard's patches go by the cube face's lattice, so they
+    /// run on across a leaf's edge. The cover itself where nothing changes (or on another country's street look).
+    /// </summary>
+    public static byte[]? OnLeaf(byte[]? cover, BuildingTile? buildings, CubeKey leaf, TileId id, float[] vertices, int side)
+    {
+        if (cover is null || cover.Length != side * side || Array.IndexOf(cover, (byte)CoverClass.TownPaving) < 0
+            || buildings != null && RulesProfile.Of(buildings.Profile).Street != StreetLook.Swiss) return cover;
+        const float shift = (float)Leaves.LeafStandIn.Offset;
+        Vector3 V(int c, int r) { int k = (r * side + c) * 3; return new Vector3(vertices[k], vertices[k + 1], vertices[k + 2]); }
+        float step = V(0, side / 2).DistanceTo(V(side - 1, side / 2)) / (side - 1);
+        if (!float.IsFinite(step) || step <= 0) step = 1.2f;
+        int patch = Math.Max(1, (int)MathF.Round(PatchM / step));
+        long i0 = (long)leaf.X * (side - 1), j0 = (long)leaf.Y * (side - 1);
+        return Remap(cover, SettlementMap.For(buildings, id), buildings is null ? null : new FootprintGrid(buildings),
+            new Lattice(side, step, (c, r) => { var v = V(c, r); return new Vector2(v.X + shift, v.Z + shift); }, LeafSlope,
+                (c, r) => ((int)((i0 + c) / patch), (int)((j0 + r) / patch)))) ?? cover;
+
+        float LeafSlope(int c, int r)
+        {
+            var dx = V(Math.Min(c + 1, side - 1), r) - V(Math.Max(c - 1, 0), r);
+            var dz = V(c, Math.Min(r + 1, side - 1)) - V(c, Math.Max(r - 1, 0));
+            float gx = dx.Y / new Vector2(dx.X, dx.Z).Length(), gz = dz.Y / new Vector2(dz.X, dz.Z).Length();
+            float slope = MathF.Sqrt(gx * gx + gz * gz);
+            return float.IsNaN(slope) ? 0f : slope;   // beside a hole in the data
+        }
+    }
+
+    /// <summary>
+    /// The points a cover raster lies on: how many a side and how far apart (m), and by column and row a point's place in the
+    /// tile's frame, its ground's slope (null: none is steep) and the yard patch it is in.
+    /// </summary>
+    private readonly record struct Lattice(int Side, float Step, Func<int, int, Vector2> At, Func<int, int, float>? Slope, Func<int, int, (int, int)> Patch);
+
+    private static byte[]? Remap(byte[] cover, SettlementMap map, FootprintGrid? footprints, Lattice on)
+    {
+        int n = on.Side;
         if (cover.Length != n * n) return null;
-        float step = (float)ChunkFormat.SpacingM;
+        float step = on.Step;
         byte paving = (byte)CoverClass.TownPaving;
         bool any = false;
         var village = new bool[cover.Length];
@@ -90,9 +140,10 @@ public static class VillageGround
             {
                 int i = r * n + c;
                 if (cover[i] != paving) continue;
-                if (!IsVillage(map.At(c * step, r * step)))
+                var at = on.At(c, r);
+                if (!IsVillage(map.At(at.X, at.Y)))
                 {
-                    if (grid != null && Slope(grid, c, r) > BankSlope) bank.Add(i);
+                    if (on.Slope?.Invoke(c, r) > BankSlope) bank.Add(i);
                     continue;
                 }
                 village[i] = true;
@@ -114,7 +165,7 @@ public static class VillageGround
         if (footprints is { Solids: > 0 })
             for (int r = 0; r < n; r++)
                 for (int c = 0; c < n; c++)
-                    if (footprints.Inside(c * step, r * step)) { dist[r * n + c] = 0; queue.Enqueue(r * n + c); }
+                    if (on.At(c, r) is var at && footprints.Inside(at.X, at.Y)) { dist[r * n + c] = 0; queue.Enqueue(r * n + c); }
         while (queue.Count > 0)
         {
             int i = queue.Dequeue();
@@ -133,10 +184,8 @@ public static class VillageGround
         {
             if (!village[i]) continue;
             int r = i / n, c = i % n;
-            if (dist[i] > reach || grid != null && Slope(grid, c, r) > YardSlope) { copy[i] = (byte)CoverClass.Open; continue; }
-            // the yard's patch, hashed from its LV95 square so it is the same on every peer and every LOD
-            var (ge, gn) = id.Global(c * step, r * step);
-            int pe = (int)Math.Floor(ge / PatchM), pn = (int)Math.Floor(gn / PatchM);
+            if (dist[i] > reach || on.Slope?.Invoke(c, r) > YardSlope) { copy[i] = (byte)CoverClass.Open; continue; }
+            var (pe, pn) = on.Patch(c, r);
             float h = Hash(pe, pn);
             copy[i] = (byte)(h < GravelShare ? CoverClass.Gravel : h < GravelShare + AsphaltShare ? CoverClass.PavedArea : CoverClass.Open);
         }

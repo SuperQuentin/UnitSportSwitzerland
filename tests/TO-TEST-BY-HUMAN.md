@@ -7,11 +7,25 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
+
+At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
+- [ ] Record two or three minutes from the desk's Cameras tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
+- [ ] While recording, talk in voice chat and walk about → neither is heard in the file; walk far from the stage → the file's sound follows what you hear (the ears are yours, not the camera's)
+- [ ] Press Record and Stop with a pad and with the VR laser; in VR, the REC mark is readable and not in the way
+
 ## No saved data lost silently (PR [#2681](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2681), [#2679](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2679))
 
 In a window, on real tiles, Multiplayer › Host...:
 - [ ] Drop an item, leave to the title → "Saving your server's world" for a moment at most, then the title; host again on the same port at once → it starts, the item is still there
 - [ ] Drop an item, close the window with its X while hosting → the window goes without the system calling it frozen, no Godot process is left after a few seconds; host again → the item is there
+
+## Village dressing and vineyards on the Earth world ([#2676](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2676))
+
+On the default Earth world, real leaves, Cartoon:
+- [ ] Walk, then drive, into hedges, garden walls and fences in Chéserex (`--at 2502840,1140197`) → you stop where the piece is drawn, nothing invisible in the way, gates let you through
+- [ ] Walk along and jump off the terrace walls on the Corniche (`--at 2546522,1149226`), then walk a vine row from end to end → walls hold you, vines appear without a visible pop and stand on the ground
+- [ ] The same walls online with bots about → a bot goes round or stops at them, never through
 
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
@@ -2532,6 +2546,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test ch
 - [ ] On a phone: the "Old photo" button; a finger dragged right, then left on the picture moves the line and the page stays open
 - [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
 - [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
+
+## Server request checks (PR [#2685](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2685), [#2677](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2677))
+
+Two players over the internet (a real ping, not loopback) on the dedicated server, neither an admin. Afterwards its log must hold no `may not take`, `may not spawn`, `may not pick up`, `[drop] refused` or `crossing of … refused` for them:
+- [ ] Run up to a parked car and get in without stopping, drive, get out, ten times; the same with a trailer hitched on the road → never refused, the vehicle is never lost
+- [ ] Drive with a passenger, give them the wheel, get out while rolling, quit the game at the wheel → the passenger goes on with it
+- [ ] Drop things and pick them up at a run, and aboard a moving steamer; drive a car into a garage; run in and out of a house → all go through
 
 ## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
 

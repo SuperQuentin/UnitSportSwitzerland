@@ -205,6 +205,7 @@ public class MeshRebuildDisciplineTests
         return found;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void No_per_frame_path_builds_a_mesh_without_a_stated_reason()
     {
@@ -217,6 +218,7 @@ public class MeshRebuildDisciplineTests
             + string.Join("\n  ", offenders));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_allow_list_has_no_stale_entries()
     {

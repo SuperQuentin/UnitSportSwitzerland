@@ -622,13 +622,13 @@ _guard_small2_ok() {
 _guard_small_turn() {
   local f name line small due my_due= mine=${_guard_ticket##*/} oldest=
   _guard_now_into
-  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done < "$_guard_ticket" 2>/dev/null
+  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done 2>/dev/null < "$_guard_ticket"
   for f in "$GUARD_QUEUE_DIR"/*; do   # by age
     name=${f##*/} small=0 due=
     [ "$name" = "$mine" ] && { [ -n "$my_due" ] || return 0; oldest=1; continue; }
     while IFS= read -r line; do
       case $line in small=1) small=1 ;; due=*) due=${line#due=} ;; esac
-    done < "$f" 2>/dev/null
+    done 2>/dev/null < "$f"
     [ "$small" = 1 ] || continue
     if [ -n "$my_due" ] && [ -n "$oldest" ]; then   # does it go before us? if not, no look at its process
       [ -n "$due" ] || continue
@@ -1081,6 +1081,36 @@ _guard_import_copied() { # <the run's arguments>
   echo "$said"
 }
 
+# What guard_run starts, into _guard_run_kind (#2853): "game", a Godot that measures neither frame time nor allocations, gets
+# $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
+# still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
+# suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
+# (At the games' low priority it got 0.7 of a processor and took over 15 min instead of 5.)
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4}
+_guard_run_kind_into() {
+  local a
+  _guard_run_kind=
+  [ "${1##*/} ${2:-}" = "dotnet test" ] && { _guard_run_kind=tests; return 0; }
+  for a; do
+    case $a in
+      --perf*|--bench*|--allocs|--memtrace) _guard_run_kind=; return 0 ;;
+      *) [[ ${a##*[/\\]} == [Gg][Oo][Dd][Oo][Tt]* ]] && _guard_run_kind=game ;;
+    esac
+  done
+}
+
+# a dotnet test starts with $GUARD_TEST_NEED_MB free (0: at once), with a slot or without (#2865): the unit suite grows to 1.5 GB
+# above a floor of 1.5, and was stopped there after 3-5 min of work. After GUARD_NEED_WAIT s it starts all the same, as before
+_guard_tests_wait() { # <log>
+  local need=${GUARD_TEST_NEED_MB:-3500} max=${GUARD_NEED_WAIT:-600} waited=0 cap
+  cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  while _guard_free_into; [ "$GUARD_FREE" -lt "$need" ] && [ "$waited" -lt "$max" ]; do
+    [ "$waited" -eq 0 ] && echo "[guard] ${GUARD_FREE} MB free, the tests wait up to ${max}s for ${need} MB (GUARD_TEST_NEED_MB)" | tee -a "$1" >&2
+    sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
+  done
+  return 0
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
@@ -1105,6 +1135,13 @@ guard_run() {
   fi
   # a headless check is over before .NET's profiling pays for itself: 7-13 % less CPU without (#2813)
   for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
+  _guard_run_kind_into "$@"
+  # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
+  if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
+  elif [ "$_guard_run_kind" = tests ]; then
+    _guard_tests_wait "$log"
+    [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
+  fi
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &
@@ -1271,8 +1308,54 @@ _guard_build_cores() {
   return 0
 }
 # a small build leaves the code analysers out (#2809): xUnit's and .NET's took 40 % of the unit tests' build, 211 s of CPU
-# against 121. RunAnalyzers=true runs them (MSBuild reads the variable). The game keeps its own: Godot's report real errors
-_guard_build_analysers() { [ "$_guard_lane" = small ] && export RunAnalyzers=${RunAnalyzers:-false}; return 0; }
+# against 121. RunAnalyzers=true runs them (MSBuild reads the variables). The game keeps Godot's, which report real errors, and
+# leaves out .NET's own (the CA rules, #2862): 519 s of CPU against 610
+_guard_build_analysers() {
+  if [ "$_guard_lane" = small ]; then export RunAnalyzers=${RunAnalyzers:-false}
+  elif [ "${RunAnalyzers:-}" != true ]; then export EnableNETAnalyzers=${EnableNETAnalyzers:-false}; fi
+  return 0
+}
+# A build of the game gives way when RAM runs short (#2865). It had no floor, so it filled the RAM (5-6.5 GB) and the runs beside
+# it were stopped at theirs, after hours in the queue; a build is redone in 3 min. Under $BUILD_FLOOR_MB free (a sixteenth
+# of the RAM, 2 GB of 32: over the long runs' 1.5, and what a build that started with its 6 GB free leaves by itself, as it
+# takes 4; at 2.7 one build was stopped twice in a row) it is stopped, waits for its RAM again with its turn kept,
+# and starts over; twice at most, then it runs to its end. Only a plain dotnet build: any other command may not be run twice
+_guard_build_restarts() {
+  [ "$_guard_lane" = game ] && [ "$_guard_have_lock" = 1 ] || return 1
+  [ "$1" = guard_run ] && shift 3
+  [ "${1##*/} ${2:-}" = "dotnet build" ]
+}
+_guard_build_watched() { # <marker: made when it gave way> cmd...
+  local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 16 ))} pid wd code
+  shift
+  : > "$mark.start"
+  "$@" <&0 &
+  pid=$!
+  trap '_guard_kill_tree "$pid"; exit 143' INT TERM
+  (
+    trap - INT TERM
+    while kill -0 "$pid" 2>/dev/null; do
+      _guard_free_into
+      if [ "$GUARD_FREE" -lt "$floor" ]; then
+        echo "[guard] only $GUARD_FREE MB free: this build gives way to the runs (BUILD_FLOOR_MB $floor) and starts over when there is room" >&2
+        : > "$mark"; _guard_kill_tree "$pid"; exit 0
+      fi
+      sleep "$GUARD_MEM_EVERY"
+    done
+  ) &
+  wd=$!
+  wait "$pid" 2>/dev/null; code=$?
+  trap - INT TERM
+  [ -e "$mark" ] || kill "$wd" 2>/dev/null
+  wait "$wd" 2>/dev/null
+  [ -e "$mark" ] || { rm -f "$mark.start"; return "$code"; }
+  # the compiler server keeps what it had read for most of a minute: it goes too, once what others compile on it is done
+  [ "${UseSharedCompilation:-true}" = false ] || timeout 60 dotnet build-server shutdown --vbcscompiler > /dev/null 2>&1
+  # what it was writing may be cut short, and new enough for the next build to take it as done
+  find .godot/mono/temp/obj tools/*/obj -name '*.dll' -newer "$mark.start" -delete 2>/dev/null
+  rm -f "$mark.start"
+  return 137
+}
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1302,6 +1385,9 @@ guard_build() (
   _guard_moves=
   [ "$code" = 0 ] || exit 75
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
+  mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0
+  while :; do
+  rm -f "$mark"
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
     if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
     _guard_free_into
@@ -1313,6 +1399,8 @@ guard_build() (
     [ $(( waited % 300 )) -eq 0 ] && echo "[guard] our turn to build: ${GUARD_FREE} MB free, waiting for ${need} MB" >&2
     sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
   done
+  watched=
+  [ "$gave" -lt "${BUILD_GIVE_WAY:-2}" ] && _guard_build_restarts "$@" && watched=1
   (
     trap - EXIT INT TERM
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
@@ -1322,8 +1410,12 @@ guard_build() (
     _guard_build_analysers
     # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
     [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
-    "$@"
+    if [ -n "$watched" ]; then _guard_build_watched "$mark" "$@"; else "$@"; fi
   )
+  code=$?
+  [ -e "$mark" ] || exit "$code"
+  rm -f "$mark"; gave=$(( gave + 1 )) waited=0
+  done
 )
 
 # GUARD_PEAK_FILE (#1702): every guard_run appends the peak its Godot printed as it quit ("[mem] peak N MB",

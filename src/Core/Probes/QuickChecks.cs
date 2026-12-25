@@ -61,6 +61,7 @@ internal static class QuickChecks
         (() => Has("--gripcheck"), Avatar.HumanMeshBuilder.GripCheck),
         (() => Has("--stagegaitcheck"), Concert.StageGaitCheck.Run),
         (() => Avatar.ZFightCheck.Requested, () => Avatar.ZFightCheck.Run(host)),
+        (() => Airports.Ramp.RampCheck.Requested, () => Airports.Ramp.RampCheck.Run(host)),
         (() => Has("--outfitcheck"), Avatar.OutfitCheck.Run),
         (() => Has("--emotecheck"), Avatar.EmoteCheck.Run),
         (() => Has("--cockpitcheck"), Player.CockpitCheck.Run),

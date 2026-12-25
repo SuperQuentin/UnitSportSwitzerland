@@ -201,6 +201,7 @@ public class TransitLineTests
         Assert.All(trips, t => Assert.Equal("C", t.Headsign));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void LinesFile_ModesAndTheTypicalDay()
     {

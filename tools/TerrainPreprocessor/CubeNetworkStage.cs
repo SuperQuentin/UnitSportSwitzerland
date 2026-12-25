@@ -118,7 +118,7 @@ public static class CubeNetworkStage
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             // the rewrite's own log is left out, but for its line on OSM crossings' lines (#2725)
-            var stats = TileRewriter.Run(loop, options, line => { if (line.Contains("(#2725)")) Console.WriteLine($"  frame {plan.Cell.Describe()}:{line}"); });
+            var stats = TileRewriter.Run(loop, options, line => { if (line.Contains("(#2725)") || line.Contains("(#2835)")) Console.WriteLine($"  frame {plan.Cell.Describe()}:{line}"); });
             lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
             lock (bikes)
             {

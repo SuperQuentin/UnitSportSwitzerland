@@ -137,7 +137,7 @@ public partial class FootPlayer
     private Vector3 _micAim = HumanMeshBuilder.MicAtMouth;
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
-    internal GripId HeldGrip => SwordDrawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
+    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
 
     /// <summary>
     /// The extra layer the figure is drawn on while the face mirror shows it from third person (#2501), so the mirror's camera
