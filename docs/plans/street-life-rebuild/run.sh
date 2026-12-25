@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# The street life rebuild (docs/plans/street-life-rebuild.md), staged on E:. Run ONLY after the user's own yes, passed on
+# by the coordinator of #2250. Writes nothing to D: (reads its sources and copies today's folders from it).
+#
+#   W=<main worktree> bash run.sh            # every unfinished step, in order; again = resume
+#   SHORT=1 ...                              # the shorter way: buildings, addresses and classes only (no road steps)
+#   FROM=C4 ...                              # redo that step and every later one
+#   AUTO_RESUME=1 ...                        # after a stop for a game, wait for its end and go on by itself
+#
+# Restartable: a step that ends with exit 0 leaves logs/<step>.done and is skipped next time; a step that was stopped (a
+# game, a restart of the PC, a kill) starts over, and each step starts from its own inputs (the rewrite from roads_raw,
+# the copies from an emptied target), so a step run twice gives the same files.
+# Stops cleanly when the user starts a video game (the gaming guard's state file, as tools/gaming-guard/wait.sh reads
+# it): the running step's process tree is ended by its own PID, nothing is marked done, exit 75.
+set -uo pipefail
+
+W=${W:?W=<a worktree of main with the merged pieces, TerrainPreprocessor and RoadGen built -c Release>}
+D=D:/UnitSportSwitzerland
+S=${S:-E:/UnitSportSwitzerland/rebuild-street}
+NEW=$S/flat NEWT=$S/flat_temp CNEW=$S/cube CNEWT=$S/cube_temp GDB=$S/gdb LOGS=$S/logs
+TP="dotnet $W/tools/TerrainPreprocessor/bin/Release/net8.0/TerrainPreprocessor.dll"
+RG="dotnet $W/tools/RoadGen/bin/Release/net8.0/RoadGen.dll"
+GPKG=$D/data/tlm3d/SWISSTLM3D_2026_LV95_LN02.gpkg
+PBF=$D/data/osm/switzerland-latest.osm.pbf
+GWR=$D/data/gwr/data.sqlite
+BOX=2494000,1108000,2588000,1163000   # B4's 825 tiles (tools/regions/d2-server.tiles)
+STATE="${GAMING_GUARD_DIR:-$HOME/.unitsport-gaming-guard}/state"
+mkdir -p "$LOGS"
+powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass='BelowNormal'" >/dev/null 2>&1
+
+say() { echo "$(date '+%F %T') $*" | tee -a "$LOGS/progress.log"; }
+playing() {
+  local k v beat=0 game=
+  while IFS='=' read -r k v; do case $k in beat) beat=${v%%.*} ;; game) game=$v ;; esac; done 2>/dev/null < "$STATE"
+  [ -n "$game" ] && [ $(( $(date +%s) - beat )) -le 60 ]
+}
+free_gb() { powershell -NoProfile -c "[math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"; }
+# the newest flight of each swissBUILDINGS3D sheet (as tools/lib/cube-nas-chain.sh picks them)
+sheets() {
+  ls "$D"/data/buildings3d/swissbuildings3d_3_0_*.gdb.zip | sort |
+    awk '{ k = $0; sub(/.*swissbuildings3d_3_0_[0-9]+_/, "", k); last[k] = $0 } END { for (k in last) print last[k] }' | sort |
+    while read -r z; do printf -- '--buildings-gdb %s ' "$z"; done
+}
+
+ORDER=(F1 C1 F2 F3 F4 F5 F6 F7 C2 C3 C4 C5 C6 X1)
+[ -n "${SHORT:-}" ] && ORDER=(F1 C1 F4 F5 C2 C3)
+if [ -n "${FROM:-}" ]; then
+  hit=0; for s in "${ORDER[@]}"; do [ "$s" = "$FROM" ] && hit=1; [ $hit = 1 ] && rm -f "$LOGS/$s.done"; done
+  [ $hit = 1 ] || { say "FROM=$FROM is not a step of this run (${ORDER[*]})"; exit 2; }
+fi
+
+# step <name> <GB of free RAM it needs> <command...>
+step() {
+  local name=$1 need=$2; shift 2
+  [ -f "$LOGS/$name.done" ] && { say "$name: done earlier"; return 0; }
+  while :; do
+    if playing; then
+      [ -n "${AUTO_RESUME:-}" ] || { say "$name: not started, a video game is running; rerun to resume"; exit 75; }
+      say "$name: waiting for the video game to end"; bash "$W/tools/gaming-guard/wait.sh" > /dev/null
+      continue
+    fi
+    local free; free=$(free_gb)
+    [ "${free:-0}" -ge "$need" ] && break
+    say "$name: waiting for $need GB of free RAM ($free GB free)"; sleep 60
+  done
+  say "$name start: $*"
+  bash -c "$*" > "$LOGS/$name.log" 2>&1 &
+  local pid=$! winpid peak=0 m rc
+  winpid=$(cat /proc/$pid/winpid 2>/dev/null)
+  while kill -0 $pid 2>/dev/null; do
+    if playing; then
+      # end the step's whole process tree, by its own PID only
+      taskkill //T //F //PID "$winpid" > /dev/null 2>&1; wait $pid 2>/dev/null
+      say "$name: STOPPED for a video game (nothing marked done; it starts over on the next run)"
+      if [ -n "${AUTO_RESUME:-}" ]; then bash "$W/tools/gaming-guard/wait.sh" > /dev/null; step "$name" "$need" "$@"; return; fi
+      exit 75
+    fi
+    # the peak working set of the step's process tree (its largest process), sampled every 10 s
+    m=$(powershell -NoProfile -c "\$p=Get-CimInstance Win32_Process; \$k=@($winpid); do { \$n=\$k.Count; \$k=@(\$k + (\$p | ? { \$k -contains \$_.ParentProcessId } | % ProcessId) | select -Unique) } while (\$k.Count -gt \$n); [math]::Floor(((\$p | ? { \$k -contains \$_.ProcessId } | measure WorkingSetSize -Max).Maximum)/1MB)" 2>/dev/null)
+    [ "${m:-0}" -gt "$peak" ] 2>/dev/null && peak=$m
+    sleep 10
+  done
+  wait $pid; rc=$?
+  say "$name exit $rc, peak ${peak} MB"
+  [ $rc = 0 ] || { say "STOPPED at $name (exit $rc): read $LOGS/$name.log, fix, rerun"; exit $rc; }
+  touch "$LOGS/$name.done"
+}
+
+say "run from $(git -C "$W" rev-parse --short HEAD) (${SHORT:+short, }steps ${ORDER[*]})"
+for s in "${ORDER[@]}"; do
+  case $s in
+    # the copies start from an emptied target, so a copy stopped halfway is redone whole
+    F1) step F1 2 "rm -rf '${NEW:?}' '${NEWT:?}' && cp -r $D/terrain_chunks '$NEW' && mkdir -p '$NEWT' && for x in $D/terrain_chunks_temp/*; do [ -L \"\$x\" ] || cp -r \"\$x\" '$NEWT'/; done" ;;
+    C1) step C1 2 "rm -rf '${CNEW:?}' '${CNEWT:?}' && cp -r $D/test_b3/b4/terrain_chunks_cube '$CNEW' && cp -r $D/test_b3/b4/terrain_chunks_cube_temp '$CNEWT'" ;;
+    F2) step F2 4 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --osm-overlay '$PBF'" ;;
+    # the official street names (#2776) alone: --cube-sources into a scratch temp, without the OSM extract (pointed at the
+    # real temp it would rewrite tram_stops.tsv and rail_stations.tsv too), then beside the flat overlay, where the rewrite
+    # (RoadGen --temp) and the leaf network (--osm) read it
+    F3) step F3 4 "rm -rf '${S:?}/names_temp' && $TP --cube-sources --cube-out '$CNEW' --tlm '$GPKG' --cube-temp '$S/names_temp' && cp '$S/names_temp/street_names.tsv' '$NEWT/street_names.tsv'" ;;
+    F4) step F4 2 "$TP --addresses --gwr '$GWR' --out '$NEW'" ;;
+    F5) step F5 2 "$TP --building-years --gwr '$GWR' --out '$NEW'" ;;
+    F6) step F6 10 "$RG --rewrite --chunks '$NEW' --temp '$NEWT'" ;;
+    F7) step F7 6 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --cover-only" ;;
+    C2) step C2 6 "$TP --cube-buildings --cube-out '$CNEW' $(sheets) --gwr '$GWR' --settlement-tiles '$NEW' --temp '$GDB' --cube-box $BOX" ;;
+    C3) step C3 2 "$TP --cube-addresses --cube-out '$CNEW' --gwr '$GWR' --cube-box $BOX" ;;
+    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --frames-parallel 1" ;;
+    C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
+    C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
+    # the format checks, and the names read by both road stages ("no street_names.tsv" would mean guessed names again)
+    X1) step X1 2 "$RG --format-check --chunks '$NEW' && $RG --rail-check --chunks '$NEW' && $RG --platform-check --chunks '$NEW' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/F6.log' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
+  esac
+done
+say "ALL DONE${SHORT:+ (short)}: next, check-release.sh and the checks of the runbook, then swap.sh after the user's yes"

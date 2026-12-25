@@ -101,6 +101,20 @@ public partial class StreetDwellers : Node
         return (near, seen);
     }
 
+    /// <summary>
+    /// (#2665) The street people's looks within <paramref name="radius"/> m of <paramref name="at"/>, each look's nearest into
+    /// <paramref name="nearest"/> (indices of <c>StreetPeople.Adult</c>): a new walker wears none of them. Once a walker's spawn.
+    /// </summary>
+    public static void LooksWithin(Vector3 at, float radius, float[] nearest)
+    {
+        for (int i = Placed.Count - 1; i >= 0; i--)
+        {
+            var p = Placed[i];
+            if (!IsInstanceValid(p)) { Placed.RemoveAt(i); continue; }
+            p.LooksWithin(at, radius, nearest);
+        }
+    }
+
     private readonly List<VenuePatrons> _logged = new();
     private double _logAt;
 
