@@ -121,6 +121,7 @@ public partial class StoryCheck
             await Seconds(0.25);
             if (Net.InviteService.Client?.Incoming.FirstOrDefault(v => v.Kind == "party") is { } invite) Net.InviteService.Client.Accept(invite.Id);
             if (Q.Joined is { } j && joined.Add(j.Mission)) GD.Print($"{Log} helps on {j.Mission}, step {j.Step}");
+            if (Q.Joined == null && played.FirstOrDefault(m => Q.Active.ContainsKey(m.Id)) is { } own) { Fail($"began {own.Id} as its host: it helps nobody"); return; }
             if (film.Now == StoryCutscenePlayer.Phase.Playing && film.Scene != now) seen.Add(now = film.Scene ?? "");
             if (film.Active || Net.Parties.Client?.InParty != true || Other() is not { } host) continue;
             // beside them on a mission; between two, near enough to join and not in the start's circle, which would make this one the host

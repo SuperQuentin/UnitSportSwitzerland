@@ -15,8 +15,9 @@ TOM=("${NOTERRAIN[@]}"); [ -n "${TOM_CHUNKS:-}" ] && TOM=(--chunks "$TOM_CHUNKS"
 export DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-7} DOTNET_GCHighMemPercent=${DOTNET_GCHighMemPercent:-41}   # hex: 65 %
 M=${1:-} N=prologuenet${1:+_$1}
 case $M in
-  '') ONE= START=2649140,1135753 ;;
-  p1) ONE="--prologue-to p1" START=2649140,1135753 ;;
+  # 45 m from the platform: on it, each of the two began a P1 of their own before the party, and nobody helped
+  '') ONE= START=2649180,1135765 ;;
+  p1) ONE="--prologue-to p1" START=2649180,1135765 ;;
   p2) ONE="--prologue-from p2 --prologue-to p2" START=2648150,1137990 ;;
   p3) ONE="--prologue-from p3" START=2642300,1129900 ;;
   *) echo "p1, p2 or p3, not $M" >&2; exit 2 ;;
