@@ -84,6 +84,7 @@ public class MeshRebuildDisciplineTests
         ["src/Core/DebugOverlay.cs:Upload"] = "tool: the debug overlay, once a second while on",
         ["src/Terrain/LanePlanDebug.cs:Upload"] = "tool: the lane plan debug view",
         ["src/World/RailDebug.cs:Build"] = "tool: the rail tracks debug view, rebuilt on a new graph, 300 m of travel or an origin shift (#2063)",
+        ["src/Avatar/TrafficCar.cs:Step"] = "cache: a traffic driver, built once per person and model, a part a frame (TrafficDrivers)",
         ["src/World/Traffic.Debug.cs:StepDebugDraw"] = "tool: the traffic debug lines",
         ["src/World/Traffic.Buses.Debug.cs:StepBusDebug"] = "tool: the timetabled buses' debug lines (#2064), four times a second while a view is on",
         // ---- small lines while they show ----
