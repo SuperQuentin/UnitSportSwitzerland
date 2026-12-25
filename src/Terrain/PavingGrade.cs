@@ -80,11 +80,14 @@ public static class PavingGrade
         var paved = new bool[cells];
         var inside = new bool[cells];
         var missing = new bool[cells];
+        // the box's heights in one array (no delegate over the lattice: a captured local would live on the heap)
+        var yb = new float[cells];
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
             {
                 int c = j * w + i, k = K(i, j);
-                if (float.IsNaN(Y(k))) { missing[c] = true; continue; }
+                yb[c] = Y(k);
+                if (float.IsNaN(yb[c])) { missing[c] = true; continue; }
                 inside[c] = g.Building[k];
                 road[c] = !inside[c] && g.Road[k];
                 paved[c] = !inside[c] && !road[c] && g.Cover[k] == paving;
@@ -103,52 +106,63 @@ public static class PavingGrade
                         if ((uint)a < (uint)w && (uint)b < (uint)h && inside[b * w + a]) { foot[c] = true; break; }
                     }
             }
-        Func<int, float> height = c => Y(K(c % w, c / w));
-        var (roadD, roadH) = Nearest(road, w, h, step, height);
-        var (footD, footH) = Nearest(foot, w, h, step, height);
+        var (roadD, roadH) = Nearest(road, w, h, step, yb);
+        var (footD, footH) = Nearest(foot, w, h, step, yb);
         // how far each point is from missing ground (or the lattice's own end where it is not the box's): the fade
-        var gone = new bool[cells];
-        for (int j = 0; j < h; j++)
-            for (int i = 0; i < w; i++)
-            {
-                int c = j * w + i;
-                gone[c] = missing[c] || i == 0 && bi0 == 0 || j == 0 && bj0 == 0 || i == w - 1 && bi1 == W - 1 || j == h - 1 && bj1 == H - 1;
-            }
-        var (goneD, _) = Nearest(gone, w, h, step, _ => 0f);
+        // (the lattice's ends alone are a straight distance: the chamfer runs only where ground is missing)
+        float[] goneD;
+        if (Array.IndexOf(missing, true) < 0)
+        {
+            goneD = new float[cells];
+            const float far = float.PositiveInfinity;
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    float d = far;
+                    if (bi0 == 0) d = Math.Min(d, i * step);
+                    if (bj0 == 0) d = Math.Min(d, j * step);
+                    if (bi1 == W - 1) d = Math.Min(d, (w - 1 - i) * step);
+                    if (bj1 == H - 1) d = Math.Min(d, (h - 1 - j) * step);
+                    goneD[j * w + i] = d;
+                }
+        }
+        else
+        {
+            var gone = new bool[cells];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    int c = j * w + i;
+                    gone[c] = missing[c] || i == 0 && bi0 == 0 || j == 0 && bj0 == 0 || i == w - 1 && bi1 == W - 1 || j == h - 1 && bj1 == H - 1;
+                }
+            (goneD, _) = Nearest(gone, w, h, step, null);
+        }
 
-        // open paving's plane over the window: summed areas of the paved and road points' moments (i, j and height), so the
-        // least-squares plane through them is a few lookups a point
+        // open paving's plane over the window: the least-squares plane through the window's paved and road points, summed about
+        // the point itself (a few dozen points a point, only where open paving asks; the same sums from any box's corner, so two
+        // leaves grading a shared edge sum it alike)
         int half = Math.Max(1, (int)MathF.Round(OpenM * 0.5f / step));
-        int sw = w + 1;
-        var m0 = new double[sw * (h + 1)]; var mi = new double[m0.Length]; var mj = new double[m0.Length];
-        var mii = new double[m0.Length]; var mij = new double[m0.Length]; var mjj = new double[m0.Length];
-        var my = new double[m0.Length]; var miy = new double[m0.Length]; var mjy = new double[m0.Length];
-        for (int j = 0; j < h; j++)
-            for (int i = 0; i < w; i++)
-            {
-                int c = j * w + i, s0 = (j + 1) * sw + i + 1, sl = s0 - 1, su = s0 - sw, sd = su - 1;
-                bool use = paved[c] || road[c];
-                double yy = use ? Y(K(i, j)) : 0, one = use ? 1 : 0;
-                void Add(double[] a, double v) => a[s0] = a[sl] + a[su] - a[sd] + v;
-                Add(m0, one); Add(mi, one * i); Add(mj, one * j); Add(mii, one * i * i); Add(mij, one * i * j); Add(mjj, one * j * j);
-                Add(my, yy); Add(miy, yy * i); Add(mjy, yy * j);
-            }
-        // the plane's height at (i, j) through the window's points, or NaN with too few or all in a line
         float Plane(int i, int j)
         {
             int a0 = Math.Max(0, i - half), a1 = Math.Min(w - 1, i + half), b0 = Math.Max(0, j - half), b1 = Math.Min(h - 1, j + half);
-            int s00 = b0 * sw + a0, s10 = b0 * sw + a1 + 1, s01 = (b1 + 1) * sw + a0, s11 = (b1 + 1) * sw + a1 + 1;
-            double Q(double[] a) => a[s11] - a[s10] - a[s01] + a[s00];
-            double n0 = Q(m0);
+            double n0 = 0, si = 0, sj = 0, sy = 0, sii = 0, sij = 0, sjj = 0, siy = 0, sjy = 0;
+            for (int b = b0; b <= b1; b++)
+                for (int a = a0; a <= a1; a++)
+                {
+                    int q = b * w + a;
+                    if (!(paved[q] || road[q])) continue;
+                    double di = a - i, dj = b - j, yy = yb[q];
+                    n0++; si += di; sj += dj; sy += yy; sii += di * di; sij += di * dj; sjj += dj * dj; siy += di * yy; sjy += dj * yy;
+                }
             if (n0 < 8) return float.NaN;
             // about the window's centroid, so the sums stay well conditioned
-            double ci = Q(mi) / n0, cj = Q(mj) / n0, cy = Q(my) / n0;
-            double sii = Q(mii) - n0 * ci * ci, sij = Q(mij) - n0 * ci * cj, sjj = Q(mjj) - n0 * cj * cj;
-            double siy = Q(miy) - n0 * ci * cy, sjy = Q(mjy) - n0 * cj * cy;
+            double ci = si / n0, cj = sj / n0, cy = sy / n0;
+            sii -= n0 * ci * ci; sij -= n0 * ci * cj; sjj -= n0 * cj * cj;
+            siy -= n0 * ci * cy; sjy -= n0 * cj * cy;
             double det = sii * sjj - sij * sij;
             if (det < 1e-6 * n0 * n0) return (float)cy;
             double gi = (siy * sjj - sjy * sij) / det, gj = (sjy * sii - siy * sij) / det;
-            return (float)(cy + gi * (i - ci) + gj * (j - cj));
+            return (float)(cy + gi * -ci + gj * -cj);
         }
 
         var target = new float[cells];
@@ -158,7 +172,7 @@ public static class PavingGrade
             {
                 int c = j * w + i;
                 if (missing[c]) continue;
-                float y = Y(K(i, j));
+                float y = yb[c];
                 target[c] = y;
                 if (why != null)
                     why[K(i, j)] = inside[c] ? Why.Building : road[c] ? Why.Road : foot[c] && g.Cover[K(i, j)] == paving ? Why.Foot : Why.None;
@@ -213,7 +227,7 @@ public static class PavingGrade
                 if (!paved[c] || foot[c]) continue;
                 float f = Math.Clamp((goneD[c] - EdgeM) / FadeM, 0f, 1f);
                 if (f <= 0) { if (why != null) why[k] = Why.Held; continue; }
-                float y = Y(k), d = target[c] - y;
+                float y = yb[c], d = target[c] - y;
                 // open paving moves no more than the limit, the smoothing included
                 if (open[c]) d = Math.Clamp(d, -OpenMoveM, OpenMoveM);
                 d *= f;
@@ -227,13 +241,13 @@ public static class PavingGrade
     /// <summary>
     /// Every cell's distance to the nearest source (8-neighbour chamfer, two passes) and that source's height: +inf with none.
     /// </summary>
-    private static (float[] D, float[] H) Nearest(bool[] source, int w, int h, float step, Func<int, float> height)
+    private static (float[] D, float[] H) Nearest(bool[] source, int w, int h, float step, float[]? height)
     {
         var d = new float[w * h];
         var y = new float[w * h];
         float diag = step * 1.41421356f;
         for (int c = 0; c < d.Length; c++)
-            if (source[c]) { d[c] = 0; y[c] = height(c); }
+            if (source[c]) { d[c] = 0; y[c] = height?[c] ?? 0; }
             else d[c] = float.PositiveInfinity;
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)

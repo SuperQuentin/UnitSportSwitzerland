@@ -87,7 +87,8 @@ public sealed class LeafCollision
             long a = Interlocked.Add(ref _all, all), g = Interlocked.Add(ref _grade, grade);
             if (n % CostEvery != 0) return;
             double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            GD.Print($"[earth] leaves prepared: {n}, {a * ms / n:F0} ms a leaf on its worker, the paving grade {g * ms / n:F1} ms of it ({100.0 * g / Math.Max(1, a):F1} %, #2673)");
+            GD.Print($"[earth] leaves prepared: {n}, {a * ms / n:F0} ms a leaf on its worker, the paving grade {g * ms / n:F1} ms of it ({100.0 * g / Math.Max(1, a):F1} %, #2673: "
+                + $"footprints {LeafPaving.FootprintTicks * ms / n:F1}, lattice {LeafPaving.LatticeTicks * ms / n:F1}, bands {LeafPaving.BandTicks * ms / n:F1}, grade {LeafPaving.GradeTicks * ms / n:F1} ms)");
         }
     }
 
