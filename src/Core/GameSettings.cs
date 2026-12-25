@@ -40,6 +40,9 @@ public enum WindowMode
     Fullscreen = 2,
 }
 
+/// <summary>How much of a costly effect is drawn (#2731).</summary>
+public enum EffectLevel { Off, Low, High }
+
 /// <summary>How the main view smooths its 3D edges (#768): none, FXAA, or MSAA with 2, 4 or 8 samples.</summary>
 public enum AntiAliasing
 {
@@ -119,6 +122,17 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>Realistic+'s costly light (#2731), each on its own; the other styles have none of them (<c>Styles/StyleKit.Realistic</c>).</summary>
+    public EffectLevel RealShadows { get; set; } = EffectLevel.High;
+    /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
+    public EffectLevel RealAmbient { get; set; } = EffectLevel.High;
+    /// <summary>Clouds: off, thin steps, full steps.</summary>
+    public EffectLevel RealClouds { get; set; } = EffectLevel.High;
+    /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
+    public bool RealReflections { get; set; } = true;
+    /// <summary>Light caught in the near air (volumetric fog).</summary>
+    public bool RealAirLight { get; set; } = true;
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -735,12 +749,10 @@ public sealed class GameSettings
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
         {
-            if (Godot.FileAccess.FileExists(File))
+            // a file that does not read is kept aside (#2679), and this run starts from the defaults
+            if (Godot.FileAccess.FileExists(File)) JsonStore.Read(File, text =>
             {
-                using var file = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-                string text = file.GetAsText();
-                file.Close();
-                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? new();
+                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object");
                 // a file from before G2 A2b (LV95 places): converted in place, the file itself (not this run's flags) written back (#1503)
                 if (EarthSaves.Settings(root))
                 {
@@ -757,7 +769,7 @@ public sealed class GameSettings
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
-            }
+            });
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
         catch (Exception e)
@@ -876,6 +888,9 @@ public sealed class GameSettings
             if (whenGrown && mb < _printedPeakMb + 64) return;
             _printedPeakMb = mb;
             GD.Print($"[mem] peak {mb} MB");
+            // (#2813) what .NET spent compiling the game's code this launch, of all the CPU it took
+            if (!whenGrown) GD.Print($"[jit] {System.Runtime.JitInfo.GetCompiledMethodCount()} methods in {System.Runtime.JitInfo.GetCompilationTime().TotalSeconds:0.0} s, "
+                + $"{self.TotalProcessorTime.TotalSeconds:0.0} s of CPU in all");
         }
         catch (Exception) { }
     }
@@ -1004,9 +1019,8 @@ public sealed class GameSettings
     {
         try
         {
-            var root = Godot.FileAccess.FileExists(File)
-                ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
-                : null;
+            System.Text.Json.Nodes.JsonObject? root = null;
+            JsonStore.Read(File, json => root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object"));
             // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
             // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
             root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;

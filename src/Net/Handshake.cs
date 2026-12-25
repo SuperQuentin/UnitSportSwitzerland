@@ -171,6 +171,12 @@ public partial class Handshake : Node
     /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
     public const int Protocol = 119;
 
+    /// <summary>
+    /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
+    /// fails when they change without a bump, and says what to write here.
+    /// </summary>
+    public const string RpcFingerprint = "119:6a654947d146a64b";
+
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
 

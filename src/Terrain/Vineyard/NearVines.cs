@@ -15,7 +15,8 @@ namespace UnitSport.Terrain.Vineyard;
 ///
 /// <para>
 /// A child of the terrain (an origin container), so the floating origin moves it with the tiles; refilled in world space, its own
-/// transform back to the identity, as the trees' is. Flat tiles only: vineyards are not on the earth's leaves.
+/// transform back to the identity, as the trees' is. An earth leaf's node is turned by its place on the globe (#2676): the camera
+/// goes into the tile's frame, its modules come out through the tile's whole transform.
 /// </para>
 /// </summary>
 public partial class NearVines : Node3D, IOriginShiftAware
@@ -78,6 +79,16 @@ public partial class NearVines : Node3D, IOriginShiftAware
         if (Instance == this) Instance = null;
     }
 
+    /// <summary>An instance's transform (three rows of basis x, y, z and origin) turned by its tile's basis, in place.</summary>
+    private void Turn(in Basis basis, int d)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            var v = basis * new Vector3(_buf[d + k], _buf[d + 4 + k], _buf[d + 8 + k]);
+            (_buf[d + k], _buf[d + 4 + k], _buf[d + 8 + k]) = (v.X, v.Y, v.Z);
+        }
+    }
+
     public void OnOriginShifted(OriginShift shift) => _lastAt = new Vector3(float.MaxValue, 0, 0);
 
     public override void _Process(double delta)
@@ -100,8 +111,11 @@ public partial class NearVines : Node3D, IOriginShiftAware
         foreach (var (tile, cells) in Tiles)
         {
             if (!IsInstanceValid(tile) || !tile.IsInsideTree() || !tile.IsVisibleInTree() || !tile.ShowsTrees) continue;
-            var o = tile.GlobalPosition;
-            float lx = at.X - o.X, lz = at.Z - o.Z;
+            var place = tile.GlobalTransform;
+            var (o, basis) = (place.Origin, place.Basis);
+            bool turned = basis != Basis.Identity;
+            var local = turned ? place.AffineInverse() * at : at - o;
+            float lx = local.X, lz = local.Z;
             if (lx < -reach || lz < -reach || lx > 1000f + reach || lz > 1000f + reach) continue;
             int c0 = Math.Max(0, (int)((lx - reach) / cell)), c1 = Math.Min(VineyardBuilder.VineCells - 1, (int)((lx + reach) / cell));
             int r0 = Math.Max(0, (int)((lz - reach) / cell)), r1 = Math.Min(VineyardBuilder.VineCells - 1, (int)((lz + reach) / cell));
@@ -118,6 +132,7 @@ public partial class NearVines : Node3D, IOriginShiftAware
                         if (mx * mx + mz * mz > reach2) continue;
                         int d = n * FloatsPerInstance;
                         Array.Copy(src, s, _buf, d, FloatsPerInstance);
+                        if (turned) Turn(basis, d);
                         _buf[d + 3] += o.X;
                         _buf[d + 7] += o.Y;
                         _buf[d + 11] += o.Z;

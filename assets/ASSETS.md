@@ -87,6 +87,12 @@ in alpha, `<name>_nr.jpg` the normal's x and y (OpenGL) with the roughness in bl
 | `bark_oak_*.jpg` | EZ-Tree's bark, from [Poly Haven bark_brown_02](https://polyhaven.com/a/bark_brown_02) | CC0 |
 | `impostors*.webp` | pictures of the trees above, by `tools/trees/bake.sh` | as the trees |
 
+## `realistic/sky/` (Realistic−, Realistic+)
+
+| File | Source | Licence |
+|---|---|---|
+| `cloud_noise.png` | tiling cloud noise (64 slices, a 3D texture), made by `tools/realistic/cloud_noise.py` | ours |
+
 ## `audio/`
 
 | File | Source | Licence |

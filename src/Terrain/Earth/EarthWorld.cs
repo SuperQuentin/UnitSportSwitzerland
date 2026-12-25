@@ -54,7 +54,13 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Whether leaves are meshed and drawn: off on the dedicated server (#1513), which asks the leaves' heights and stands
     /// its bots on the collision patches, but draws nothing.
     /// </summary>
-    public bool BuildMeshes { get; init; } = true;
+    public bool BuildMeshes
+    {
+        get => _buildMeshes;
+        init => _collisionSource.Drawn = _buildMeshes = value;
+    }
+
+    private readonly bool _buildMeshes = true;
 
     /// <summary>Every leaf this world stands on: the region's, the fill's, a fixture course's.</summary>
     public EarthLeaves Leaves { get; }
@@ -172,7 +178,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _patches.Rebuild(_ => true);
         _nextPlan = 0;
         GD.Print($"[earth] {why}: {_near.Count} loaded leaves read again");
+        _terrainReplaced?.Invoke(null);
     }
+
+    /// <summary>
+    /// Raised by <see cref="Reread"/> (<see cref="IWorldGround.TerrainReplaced"/>, #2670): what was read from a leaf (its trees,
+    /// its streams) is asked again. The leaves themselves stay solid while they are read again: nobody is put down anew.
+    /// </summary>
+    private Action<Func<GroundTile, bool>?>? _terrainReplaced;
 
     /// <summary>
     /// What stands on some leaves changed, not their ground (#1736: the server's landings arrived, their piers): those
@@ -267,7 +280,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
 
     private static readonly StringName GivesWay = "gives_way";
 
-    private static ShaderMaterial NewGroundMaterial()
+    internal static ShaderMaterial NewGroundMaterial()
     {
         var m = Styles.StyleKit.Material(Styles.MaterialRole.Terrain);
         // the leaves are the globe's last level: they never dissolve into it as the flat tiles do
@@ -543,7 +556,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
-        var arrays = BuildMeshes ? Mesh(drawn, side, content, pits, out lods) : null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Stand.Cover, pits, out lods) : null;
         return new Near
         {
             Key = key,
@@ -554,7 +567,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Side = side,
             Arrays = arrays,
             Lods = lods,
-            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side) : null,
+            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
             World = this,
@@ -895,14 +908,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, byte[]? ground, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
     {
         lods = null;
         var pos = new Vector3[n * n];
         for (int k = 0; k < pos.Length; k++) pos[k] = new Vector3(v[3 * k], v[3 * k + 1], v[3 * k + 2]);
         var normals = new Vector3[n * n];
         var colours = new Color[n * n];
-        var cover = content.Cover is { } cells && cells.Length >= n * n ? cells : null;
+        var cover = ground is { } cells && cells.Length >= n * n ? cells : null;
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
@@ -1275,7 +1288,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     {
         cover = default;
         if (!LeafAt(worldPos, out var leaf, out double x, out double y, out double z)) return false;
-        if (leaf.Content.Cover is not { } cells || leaf.Lattice is not { } t) return false;
+        if (leaf.Prepared.Stand.Cover is not { } cells || leaf.Lattice is not { } t) return false;
         var (i, j, _) = t.LocalToLattice(x, y, z);
         int n = leaf.Side, ci = (int)Math.Round(i), cj = (int)Math.Round(j);
         if ((uint)ci >= n || (uint)cj >= n) return false;
@@ -1325,6 +1338,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public void RemoveAnchor(Node3D anchor) => w.RemoveAnchor(anchor);
         public bool HasAnchor(Node3D anchor) => w.HasAnchor(anchor);
         public IReadOnlyList<Node3D> Anchors => w._anchors;
+        public IReadOnlyCollection<Node3D> CollisionAnchors => w._collisionAnchors;
         public int Version => w.GroundVersion;
 
         public event Action<GroundTile>? TileEntered
@@ -1351,7 +1365,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             remove => w.TileUnfurnished -= value;
         }
 
-        // replacement comes with PR 3 (generated leaves): never raised yet
-        public event Action<Func<GroundTile, bool>?>? TerrainReplaced { add { } remove { } }
+        public event Action<Func<GroundTile, bool>?>? TerrainReplaced
+        {
+            add => w._terrainReplaced += value;
+            remove => w._terrainReplaced -= value;
+        }
     }
 }

@@ -11,6 +11,7 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>The conversation core (#2345): the validator against hostile text, the prompt, memory, the written small talk, the news rules, and the engine's order and first-answer-wins, all with a fake model.</summary>
+[Collection(TimingTests.Collection)]
 public class NpcTalkTests
 {
     private static readonly NpcTables Tables = NpcTables.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "people.json")));
@@ -132,6 +133,7 @@ public class NpcTalkTests
 
     // ---- the prompt ---------------------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ThePromptKeepsOneSharedPrefixAndNeverNamesTheLanguage()
     {
@@ -158,6 +160,7 @@ public class NpcTalkTests
             Assert.DoesNotContain(word, all);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ASubjectIsHeldForThreeTurnsAndTheNextOneIsBridgedTo()
     {
@@ -177,6 +180,7 @@ public class NpcTalkTests
         Assert.Contains("Name no place, river, lake or person you were not told.", TalkPrompt.System(c));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheModelReadsTheNewsRemarkAndNeverTheCheckedLine()
     {
@@ -206,6 +210,7 @@ public class NpcTalkTests
         Assert.Equal("The visitor asks: \"Why?\" Answer the question in one short sentence. Reply with {\"line\": ...} only.", aside);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheGoodbyeAndTheRemarkAskForTheLineAlone()
     {
@@ -238,6 +243,7 @@ public class NpcTalkTests
         Assert.False(TalkValidator.ParseLine(new string(' ', TalkLimits.ReplyChars + 1)).Ok);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task ALineAloneIsOneRequest()
     {
@@ -249,6 +255,7 @@ public class NpcTalkTests
         Assert.Single(inner.Requests);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WhatTheNpcRemembersIsInTheMessages()
     {
@@ -273,6 +280,7 @@ public class NpcTalkTests
         Assert.Contains($"You feel {memory.Mood}.", next.Messages[^1].Text);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ANumberTheModelWasNotGivenIsRefused()
     {
@@ -300,6 +308,7 @@ public class NpcTalkTests
         Assert.False(TalkValidator.Parse(Json("(shrugs).")).Ok);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task ATurnIsTwoRequestsWhereTheModelRuns()
     {
@@ -323,6 +332,7 @@ public class NpcTalkTests
         Assert.Equal(3, inner.Requests.Count);
     }
 
+    [Trait("Reads", "Repo")]
     [Theory]
     [InlineData("I bake at dawn. Do you like bread?", "I bake at dawn.")]
     [InlineData("Simple, you say? I like a *sturdy* gingerbread. And you...?", "I like a sturdy gingerbread.")]
@@ -347,6 +357,7 @@ public class NpcTalkTests
         Assert.Equal(kept == null ? 1 : 2, inner.Requests.Count);   // no answers are asked for a turn that will be refused
     }
 
+    [Trait("Reads", "Repo")]
     [Theory]
     [InlineData(1, 2, null)]
     [InlineData(2, 2, "an answer that repeats the instructions")]
@@ -384,6 +395,7 @@ public class NpcTalkTests
         Assert.Equal(echo ? "an answer that repeats the instructions" : null, TalkQuality.Problem(turn, []));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public async Task AModelThatIsStillLoadingIsNotAskedAndTheWrittenLineIsThereAtOnce()
     {
@@ -469,6 +481,7 @@ public class NpcTalkTests
 
     // ---- the written small talk ---------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryWrittenBeatIsWellFormed()
     {
@@ -490,6 +503,7 @@ public class NpcTalkTests
         foreach (var c in Written.Closers) Assert.Equal(3, c.Options.Length);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AConversationOfFourTurnsWorksWithNoModelForEverySheet()
     {
@@ -521,6 +535,7 @@ public class NpcTalkTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AGoodbyeOfTheModelNeverGetsAQuestionThatAnswersAnotherLine()
     {
@@ -530,6 +545,7 @@ public class NpcTalkTests
             Assert.DoesNotContain(Written.Close(Ctx(seed), new TalkMemory(), null, 0, seed, "", tail: true).Question, own);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheSmallTalkSpeaksToThePersonNotToEverybody()
     {
@@ -550,6 +566,7 @@ public class NpcTalkTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WrittenTurnsAreTheSameForTheSameConversation()
     {
@@ -599,6 +616,7 @@ public class NpcTalkTests
         Assert.InRange(n, 220, 380);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheLeadInNamesSubjectAndPlaceAndNoFigureOrTense()
     {
@@ -620,6 +638,7 @@ public class NpcTalkTests
         Assert.DoesNotContain("  ", TalkNews.Lead(c, Item("x:2", NewsKind.Other, "", "Line."), 1).Line);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void NewsIsPickedByPlaceAndNeverExpiredOrTaken()
     {
@@ -730,6 +749,7 @@ public class NpcTalkTests
 
     // ---- the request as sent to a player's model -----------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ARequestSurvivesTheWireAndAHostileOneIsNotRun()
     {
@@ -836,6 +856,7 @@ public class NpcTalkTests
     private static string TurnJson(string tag) =>
         JsonSerializer.Serialize(new { line = $"{tag} line about my work.", question = $"{tag} question about it?", options = new[] { $"{tag} yes.", $"{tag} why?", $"{tag} no." } });
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WithNoModelAtAllAConversationRunsOnWrittenLines()
     {
@@ -922,6 +943,7 @@ public class NpcTalkTests
         Assert.Equal(TalkAnswer.TooFar, rig.Engine.Answer(1, "npc:5", 0, 0));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ARapidSecondAnswerIsRefused()
     {
@@ -990,6 +1012,7 @@ public class NpcTalkTests
         Assert.Empty(rig.Refused);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AMutedPlayersModelIsNotAsked()
     {
@@ -1066,18 +1089,27 @@ public class NpcTalkTests
         Assert.Equal(1, rig.Engine.Stats.Fallback);
     }
 
+    /// <summary>The greeting prepared for an NPC has been made. The engine tells nobody, so this looks inside.</summary>
+    private static bool GreetingReady(TalkEngine engine, string npcId)
+    {
+        const System.Reflection.BindingFlags inside = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        var sessions = (System.Collections.IDictionary)typeof(TalkEngine).GetField("_sessions", inside)!.GetValue(engine)!;
+        lock (typeof(TalkEngine).GetField("_gate", inside)!.GetValue(engine)!)
+            return sessions[npcId] is { } s && s.GetType().GetField("Greeting", inside)!.GetValue(s) is Task { IsCompletedSuccessfully: true };
+    }
+
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheGreetingIsPreparedWhenAPlayerIsNearAndIsThereAtOnceOnOpening()
     {
         var server = new FakeModel { Delay = TimeSpan.FromMilliseconds(150), Reply = (_, _) => TurnJson("PREP") };
         using var rig = new Rig(server, patience: 5);
         rig.Engine.Prepare(1, "npc:5");
-        Assert.True(rig.WaitFor(() => server.Requests.Count == 1));
-        Thread.Sleep(300);                                                  // the player walks up and the model finishes
-        var t0 = DateTime.UtcNow;
+        Assert.True(rig.WaitFor(() => GreetingReady(rig.Engine, "npc:5")), "the greeting is prepared");   // the player walks up and the model finishes
+        Assert.Equal(0, rig.Count());                                       // nothing is said before the player talks
         rig.Engine.Open(1, "npc:5");
-        Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Assert.True((DateTime.UtcNow - t0).TotalSeconds < 0.1, "the prepared greeting is shown at once");
+        Assert.True(rig.Count() == 1, "the prepared greeting is shown at once");   // before Open returns: no clock needed (#2789)
+        Assert.Equal(TalkBy.ServerModel, rig.Last().Turn.By);
         lock (server.Requests) Assert.Single(server.Requests, r => r.Messages.Count == TalkPrompt.ExampleMessages + 1);   // no second request for the greeting
         Assert.StartsWith(Ctx(5).Sheet.Greeting + "! ", rig.Last().Turn.Line);                  // the greeting in front, in code
     }
@@ -1125,7 +1157,8 @@ public class NpcTalkTests
         using var rig = new Rig(server, patience: 10, parallel: 1);
         rig.Engine.Open(1, "npc:5");
         Assert.True(rig.WaitFor(() => rig.Count() == 1));
-        Thread.Sleep(100);
+        Assert.True(rig.WaitFor(() => server.Requests.Count >= 2), "one reply is prepared");
+        Thread.Sleep(100);                                                  // a third one would leave no other trace
         Assert.Equal(2, server.Requests.Count);                             // the greeting and only one reply on a small model
     }
 
@@ -1145,6 +1178,7 @@ public class NpcTalkTests
         Assert.Equal(0, rig.Last().TurnNo);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ModelTextOfAnEarlierTurnIsNotAcceptedForALaterOne()
     {
@@ -1188,6 +1222,7 @@ public class NpcTalkTests
 
     private static string All(NpcRequest r) => r.System + string.Join('\n', r.Messages.Select(m => m.Text));
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheFirstAnswerGetsTheModelsReplyAndTheNewsFollowsTheSecond()
     {
@@ -1205,6 +1240,7 @@ public class NpcTalkTests
         lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.EndsWith("in one short sentence. Reply with {\"line\": ...} only.") && r.Schema == TalkPrompt.LineSchema);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WithNoModelTheNewsRemarkFollowsAWrittenReaction()
     {
@@ -1217,6 +1253,7 @@ public class NpcTalkTests
         Assert.StartsWith(replies[0] + " ", remark.Turn.Line);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheCheckedLineComesOnlyOnRequestAndNoRequestEverHoldsIt()
     {
@@ -1238,6 +1275,7 @@ public class NpcTalkTests
             Assert.All(server.Requests, r => { Assert.DoesNotContain("test desk", All(r)); Assert.DoesNotContain("14:05", All(r)); });
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ADeclinedRemarkGetsItsOwnAnswerAndNoFullLine()
     {
@@ -1249,6 +1287,7 @@ public class NpcTalkTests
         Assert.DoesNotContain("closed", string.Join(" ", rig.Seen.Select(s => s.Turn.Line)));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void NewsThatExpiredBeforeItWasAskedForIsNotSaid()
     {
@@ -1280,6 +1319,7 @@ public class NpcTalkTests
 
     // ---- hand-written parts around a model's line ---------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheModelSaysGoodbyeAndTheClosingAnswersStayWritten()
     {
@@ -1295,6 +1335,7 @@ public class NpcTalkTests
         lock (server.Requests) Assert.Contains(server.Requests, r => r.Messages[^1].Text.Contains("say goodbye") && r.Schema == TalkPrompt.LineSchema);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WithoutTheModelTheGoodbyeIsTheWrittenOneAndSaysWhy()
     {
@@ -1327,6 +1368,7 @@ public class NpcTalkTests
 
     private static string Line(string line) => JsonSerializer.Serialize(new { line, question = "Bread?", options = new[] { "Yes.", "Why?", "No." } });
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AComposedLineKeepsAsManyWholeSentencesAsFit()
     {
@@ -1347,6 +1389,7 @@ public class NpcTalkTests
         Assert.Equal((TalkBy.Written, "refused: a line too long for what goes with it"), (none.Last().Turn.By, none.Last().Reason));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheStreamedWordsStartWithWhatGoesInFront()
     {
@@ -1363,6 +1406,7 @@ public class NpcTalkTests
         Assert.All(partial.Where(p => p.Turn is 1 or 2), p => Assert.StartsWith("M", p.Line));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AWrittenStandInStaysOnTheModelsSubjectOrSaysThatItChanges()
     {
@@ -1387,6 +1431,7 @@ public class NpcTalkTests
         Assert.True(stayed > 100, $"{stayed} stayed, {changed} changed");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheMemoryOfTheServerIsDroppedWhenNobodyIsNearForAFewMinutes()
     {
@@ -1406,6 +1451,7 @@ public class NpcTalkTests
         Assert.False(engine.Memory.Has("npc:5"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AtMostThreeNpcsAreWarmForOnePlayer()
     {

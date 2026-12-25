@@ -50,6 +50,14 @@ public partial class CameraGlobal : Node
     private static readonly StringName WorldCamPos = "world_cam_pos", WorldLodScale = "world_lod_scale",
         CurvatureParam = "world_curvature", CurveBlendParam = "world_curve_blend", GroundYParam = "world_ground_y",
         BaseFogMeta = "base_fog_density";
+
+    /// <summary>A new ground haze for a style whose air changes with the weather, kept thinned by the camera's altitude (metres).</summary>
+    public static void SetHaze(Godot.Environment env, float perMetre, double altitude)
+    {
+        env.SetMeta(BaseFogMeta, perMetre);
+        env.FogDensity = perMetre * HazeAt(altitude, World.Globe.Present);
+    }
+
     private float _groundY = float.NaN;
     private float _curveBlend = float.NaN, _fogScale = float.NaN;
     private Godot.Environment? _fogEnv;

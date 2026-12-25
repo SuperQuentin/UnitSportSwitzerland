@@ -6,8 +6,8 @@ cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 BUILD_NEED_MB=1 BUILD_SMALL_MIN_GB=0 BUILD_SMALL_MB=1 BUILD_SMALL_FLOOR_MB=1
-export GAMING_GUARD_DIR=/nonexistent
-unset GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
+export GAMING_GUARD_DIR=/nonexistent NUMBER_OF_PROCESSORS=16
+unset DOTNET_PROCESSOR_COUNT DOTNET_TieredPGO RunAnalyzers EnableNETAnalyzers BUILD_CORES GUARD_LOCK_HELD GUARD_SLOT GUARD_QUEUE_DIR BUILD_LANE UseSharedCompilation MSBUILDDISABLENODEREUSE
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; echo "$1" >> "$T/fails"; fi; }
 part() { D=$T/$1; mkdir -p "$D"; export D BUILD_LOCK_DIR=$D/build.lock GUARD_LOCK_DIR=$D/heavy.lock; . tools/lib/guard.sh; }
 
@@ -44,13 +44,55 @@ try() { ( export BUILD_LANE=small BUILD_SMALL_MB=1000 BUILD_SMALL_FLOOR_MB=500 B
 a=$(try 2400); b=$(try 2600); _guard_kill_tree $first
 check "a second small build counts the first one's RAM too (2400 MB free: $a, 2600: $b)" '[ "$a $b" = "75 0" ]' ) 2>/dev/null &
 
+( part way
+# 5. a build of the game gives way when RAM runs short, and starts over (#2865): what stops it, how often, and what is left alone
+mkdir "$D/bin"; cat > "$D/bin/dotnet" <<'S'
+#!/usr/bin/env bash
+[ "$1" = build-server ] && { echo server >> "$D/log"; echo 5000 > "$D/free"; exit 0; }
+echo start >> "$D/log"; ls .godot/mono/temp/obj/x.dll >> "$D/left" 2>/dev/null
+[ "$(grep -c start "$D/log")" -le "$(cat "$D/short")" ] && { echo cut > .godot/mono/temp/obj/x.dll; echo 100 > "$D/free"; sleep 40; [ $SECONDS -ge 35 ] || exit 1; }   # stopped: a killed sleep says 0 on Windows
+echo done >> "$D/log"; exit 3
+S
+mkdir -p "$D/p/.godot/mono/temp/obj"; cd "$D/p" || exit 1; touch -d '1 hour ago' .godot/mono/temp/obj/old.dll
+chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH GUARD_MEM_EVERY=1 BUILD_FLOOR_MB=1000 BUILD_NEED_MB=3000
+guard_ram_cap_mb() { echo 0; }
+_guard_free_into() { GUARD_FREE=$(cat "$D/free"); }   # free RAM is what the file says; the server's end gives it back
+way() { echo "$1" > "$D/short"; echo 5000 > "$D/free"; : > "$D/log"; shift; ( guard_build "$@" ) 2>> "$D/err"; echo "$? $(tr '\n' ' ' < "$D/log")"; }
+got=$(way 0 dotnet build x); check "a build with room runs once, its exit code kept ($got)" '[ "$got" = "3 start done " ]'
+got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and starts over, without what it left half written ($got)" '[ "$got" = "3 start server start done " ] && [ ! -s "$D/left" ] && [ -e .godot/mono/temp/obj/old.dll ] && grep -q "gives way" "$D/err"'
+got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done " ]'
+got=$(way 9 dotnet publish x); check "another command is never run twice ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
+
+( part warm
+# 6. a build of the game that waits compiles its libraries meanwhile, in the small lane, never beside its own compile (#2896)
+R=$PWD; mkdir -p "$D/bin" "$D/p/tools/MapCore" "$D/p/tools/RideLink/src/RideLink.Simulation" "$D/p/src"; cd "$D/p" || exit 1
+touch UnitSportSwitzerland.csproj src/a.cs tools/MapCore/a.cs tools/MapCore/MapCore.csproj
+cat > "$D/bin/dotnet" <<'S'
+#!/usr/bin/env bash
+n=${2##*/}; echo "+${n%%.*}" >> "$D/log"; echo "${RunAnalyzers:-}/${EnableNETAnalyzers:-}" >> "$D/set"; sleep "$(cat "$D/slow")"; echo "-${n%%.*}" >> "$D/log"
+S
+chmod +x "$D/bin/dotnet"; export PATH=$D/bin:$PATH
+run() { # <how long the lane is held> <how long a library takes>
+  : > "$D/log"; echo "$2" > "$D/slow"; bash "$R/tools/build.sh" -- sleep "$1" 2>/dev/null & until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+  bash "$R/tools/build.sh" 2>/dev/null; wait; tr '\n' ' ' < "$D/log"; }
+got=$(run 40 1); check "a waiting build compiles its libraries first ($got)" '[ "$got" = "+MapCore -MapCore +RideLink -RideLink +UnitSportSwitzerland -UnitSportSwitzerland " ]'
+got=$(run 12 25); check "a library still compiling at its turn is waited for, the next left to it ($got)" '[ "$got" = "+MapCore -MapCore +UnitSportSwitzerland -UnitSportSwitzerland " ]'
+mkdir -p tools/MapCore/bin/Debug/net8.0; touch tools/MapCore/bin/Debug/net8.0/MapCore.dll
+got=$(run 12 1); check "libraries up to date are left alone ($got)" '[ "$got" = "+UnitSportSwitzerland -UnitSportSwitzerland " ]'
+check "the libraries are compiled with the game's settings ($(sort -u "$D/set" | tr '\n' ' '))" '[ "$(sort -u "$D/set")" = /false ]'
+check "nothing of the preparation is left" '[ -z "$(ls "${TMPDIR:-${TEMP:-/tmp}}"/guard_warm.* 2>/dev/null)" ]' ) 2>/dev/null &
+
 ( part two
 # 2. two small builds beside one of the game, never three small ones; what they leave behind
-: > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
+: > "$D/seq"; two='mkdir "$D/a" 2>/dev/null || mkdir "$D/b" 2>/dev/null || echo three >> "$D/overlap"; echo "$UseSharedCompilation$MSBUILDDISABLENODEREUSE" > "$D/env"; echo "$DOTNET_PROCESSOR_COUNT $DOTNET_TieredPGO" > "$D/cores"; sleep 3; rmdir "$D/a" 2>/dev/null || rmdir "$D/b"; echo done >> "$D/seq"'
 bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 small=(); for i in 1 2 3; do BUILD_LANE=small bash tools/build.sh -- bash -c "$two" 2>/dev/null & small+=($!); done; wait "${small[@]}"
 check "small builds run beside the game's, two at a time" '[ "$(wc -l < "$D/seq")" -eq 3 ] && [ ! -e "$D/overlap" ] && kill -0 $game'
+got=$(for _guard_lane in small game; do ( _guard_build_analysers; echo "$_guard_lane:${RunAnalyzers:-as-set},${EnableNETAnalyzers:-as-set}" ); done; RunAnalyzers=true; for _guard_lane in small game; do _guard_build_analysers; done; echo "asked:$RunAnalyzers,${EnableNETAnalyzers:-as-set}")
+check "no analysers in a small build, only Godot's in the game's, and all when asked ($(echo $got))" '[ "$(echo $got)" = "small:false,as-set game:as-set,false asked:true,as-set" ]'
 check "no compiler server or node left by them ($(cat "$D/env"))" '[ "$(cat "$D/env")" = false1 ]'
+got="$(cat "$D/cores"), $(unset DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=4; _guard_build_cores; echo "${DOTNET_PROCESSOR_COUNT:-all}"), $(DOTNET_PROCESSOR_COUNT=3; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT"), $(BUILD_CORES=10; _guard_build_cores; echo "$DOTNET_PROCESSOR_COUNT")"
+check "six processors at most, fewer on a small machine or when asked ($got)" '[ "$got" = "6 0, all, 3, 10" ]'
 _guard_kill_tree $game ) 2>/dev/null &
 
 ( part front
@@ -58,10 +100,23 @@ _guard_kill_tree $game ) 2>/dev/null &
 : > "$D/order"; bash tools/build.sh -- sleep 60 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
 ( bash tools/build.sh -- bash -c 'echo waited >> "$D/order"' ) 2>/dev/null & until [ -n "$(ls "$D/build.queue" 2>/dev/null)" ]; do sleep 0.2; done
 ( guard_lock 5 60; bash tools/build.sh -- bash -c 'echo slot >> "$D/order"'; guard_unlock ) 2> "$D/err" & until [ "$(ls "$D/build.queue" | wc -l)" -ge 2 ]; do sleep 0.2; done
-_guard_kill_tree $game; for _ in $(seq 40); do [ "$(wc -l < "$D/order" 2>/dev/null || echo 0)" -ge 2 ] && break; sleep 1; done
+_guard_kill_tree $game; for _ in $(seq 120); do [ "$(wc -l < "$D/order" 2>/dev/null || echo 0)" -ge 2 ] && break; sleep 1; done
 check "a build under a heavy slot is next in line ($(tr '\n' ' ' < "$D/order"))" '[ "$(tr "\n" " " < "$D/order")" = "slot waited " ] && grep -q "front of the build queue" "$D/err"'
 wait; t0=$SECONDS; BUILD_LANE=small bash tools/build.sh -- env BUILD_LANE=game bash tools/build.sh -- true 2>/dev/null; rc=$?
 check "a build inside one of the other lane does not wait ($(( SECONDS - t0 ))s)" '[ $rc = 0 ] && [ $(( SECONDS - t0 )) -le 20 ]' ) 2>/dev/null &
+
+( part moves
+# 4. while a person plays a small build waits in the game's lane; when the game is over it goes to its own (#2770)
+export GAMING_GUARD_DIR=$D/gg GUARD_GAME_DIR=$D/gg; mkdir -p "$D/gg"
+playing() { printf 'beat=%s\ngame=%s\nlevel=%s\nroom=1\nowner=\n' "$(date +%s)" "$1" "$2" > "$D/gg/s"; mv -f "$D/gg/s" "$D/gg/state"; }
+playing "" idle; bash tools/build.sh -- sleep 90 2>/dev/null & game=$!; until [ -s "$BUILD_LOCK_DIR/info" ]; do sleep 0.2; done
+playing Doom game
+BUILD_LANE=small bash tools/build.sh -- touch "$D/done" 2> "$D/err" & small=$!; BUILD_LANE=game bash tools/build.sh -- touch "$D/big" 2>/dev/null & big=$!
+until [ "$(ls "$D/build.queue" 2>/dev/null | wc -l)" -ge 2 ]; do sleep 0.2; done; playing Doom game; sleep 3
+check "a small build waits in the game's lane while a person plays" '[ ! -e "$D/done" ] && [ "$(ls "$D/build.queue" | wc -l)" = 2 ]'
+playing "" idle; wait $small; rc=$?
+check "and goes on in the small lane after the game ($rc, $(ls "$D/build.queue" | wc -l) left waiting)" '[ $rc = 0 ] && [ -e "$D/done" ] && kill -0 $game && [ ! -e "$D/big" ] && [ "$(ls "$D/build.queue" | wc -l)" = 1 ] && grep -q "goes on in the small lane" "$D/err"'
+_guard_kill_tree $big; _guard_kill_tree $game ) 2>/dev/null &
 wait
 
 if [ -e "$T/fails" ]; then echo "RESULT: FAILED ($(wc -l < "$T/fails"))"; else echo "RESULT: ok"; fi

@@ -484,9 +484,11 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
-        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null, ArrayMesh?[]? Village = null,
-        ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null,
-        ArrayMesh?[]? VineyardWalls = null, ArrayMesh?[]? VineyardStones = null, Vineyard.VineyardBuilder.VineCell?[]? VineRows = null);
+        StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null,
+        ArrayMesh?[]? ClutterCells = null, StreetLife? StreetLife = null, TileDressing.Meshes? Dressing = null);
+
+    /// <summary>A tile with no dressing: clears what its node had.</summary>
+    private static readonly TileDressing.Meshes NoDressing = new();
 
     private Material? _roadMaterial;
     private Material? _buildingMaterial;
@@ -1122,7 +1124,6 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
     }
 
     /// <summary>The anchors that want collision around them (<see cref="World.TreeColliders"/> follows them too).</summary>
-    public IEnumerable<Node3D> CollisionAnchors => _collisionAnchors.Where(GodotObject.IsInstanceValid);
 
     public bool HasAnchor(Node3D anchor) => _anchors.Contains(anchor);
 
@@ -1693,12 +1694,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 // and what the street's stationary people read (#2318), before the furnished event that places them
                 if (result.StreetLife != null || state.HasBuildings)
                     EnsureNode(result.Id, state).StreetLife = result.StreetLife;
-                // the village dressing (#2267), or none, likewise
-                if (result.Village != null || state.HasBuildings)
-                    EnsureNode(result.Id, state).SetVillage(result.Village);
-                // the vineyards' walls and rows (#2530), or none, likewise
-                if (result.VineyardWalls != null || result.VineRows != null || state.HasBuildings)
-                    EnsureNode(result.Id, state).SetVineyard(result.VineyardWalls, result.VineyardStones, result.VineRows, PierMaterial);
+                // the village dressing (#2267) and the vineyards (#2530), or none, likewise
+                if (result.Dressing != null || state.HasBuildings)
+                    (result.Dressing ?? NoDressing).Commit(EnsureNode(result.Id, state), PierMaterial);
                 // what was asked for, not what came back: a tile with no buildings at all (the lake)
                 // has no cells to show, and recording that as "not cells" rebuilt it forever
                 state.BuildingCells = state.PendingCells;
@@ -2274,13 +2272,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         r.Roads?.Dispose();
         r.Buildings?.Dispose();
         r.Sites?.Dispose();
-        if (r.Village != null)
-            foreach (var cell in r.Village) cell?.Dispose();
-        if (r.VineyardWalls != null)
-            foreach (var cell in r.VineyardWalls) cell?.Dispose();
-        if (r.VineyardStones != null)
-            foreach (var cell in r.VineyardStones) cell?.Dispose();
-
+        r.Dressing?.Dispose();
         if (r.Cranes != null)
             foreach (var crane in r.Cranes) crane.Dispose();
         if (r.BuildingCells != null)
@@ -2562,9 +2554,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 Vector3[][]? buildingFaces = null;
                 Interiors.DoorSpot[]? doors = null;
                 ArrayMesh? siteMesh = null;
-                ArrayMesh?[]? villageMesh = null;
-                ArrayMesh?[]? vineyardWalls = null, vineyardStones = null;
-                Vineyard.VineyardBuilder.VineCell?[]? vineRows = null;
+                TileDressing.Meshes? dressing = null;
                 Construction.CraneRig[]? craneRigs = null;
                 Vector3[]? siteFaces = null;
                 Vector3[]? officeFaces = null;
@@ -2666,8 +2656,12 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                         // a tile beyond the cells' rings draws its boxes alone (#1216): its full mesh (overhangs, balconies)
                         // was built and thrown away until #2283
                         var farBoxes = !cells && boxes ? BuildingMeshBuilder.BuildProxies(bTile) : null;
+                        // the rows of houses drawn as one solid (#2711): each house its own stretch of street wall, from the
+                        // register's entrances (the plain load the street signs take: a missing file draws the solids whole)
+                        var houseRows = farBoxes == null && !HouseRows.Off ? HouseRows.For(bTile, await source.LoadAddressesAsync(id, ct)) : null;
+                        ct.ThrowIfCancellationRequested();
                         if (farBoxes != null) buildings = ChunkNode.ToArrayMesh(farBoxes, buildingMaterial);
-                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride) is { } buildingData)
+                        else if (BuildingMeshBuilder.Build(bTile, doors, detail, grid, stride, houseRows) is { } buildingData)
                         {
                             ct.ThrowIfCancellationRequested();
                             if (cells)
@@ -2716,48 +2710,28 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                             ? [.. BuildingMeshBuilder.BuildCollisionFaces(bTile, grid), .. BuildingMeshBuilder.LinkFaces(linkDoors), .. BuildingMeshBuilder.StoopFaces(linkDoors), .. BuildingMeshBuilder.PorchFaces(bTile, linkDoors), .. officeFaces ?? []] : []);
                     }
 
-                    // a village's dressing (#2267): gardens, fences, woodpiles, farmyards, the church square's fountain, planned
-                    // from the tile's own buildings, doors and roads, the same on every peer; drawn near, collided wherever
-                    // collision is built (the server's round bots too)
+                    // the village dressing (#2267: gardens, fences, woodpiles, farmyards, the church square's fountain) and the
+                    // vineyards (#2530: terrace walls, steps, vine rows), planned from the tile's own data, the same on every
+                    // peer and on the earth world's leaves (TileDressing, #2676); drawn near, collided wherever collision is
+                    // built (the server's round bots too: it reads the cover for the terrace walls)
                     Lap(StBldgMesh, stageMs, clock);
-                    bool villageMeshWanted = wantBuildings && pierMaterial != null && nearField;
-                    if (bTile != null && (villageMeshWanted || wantCollision) && (doors ?? villageDoors) is { } dressDoors)
+                    bool dressingDrawn = wantBuildings && pierMaterial != null && nearField;
+                    if ((dressingDrawn || wantCollision) && grid.Stride == 1)
                     {
-                        var villageRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
-                        ct.ThrowIfCancellationRequested();
-                        if (Village.VillageBuilder.Build(id, bTile, villageRoads, grid, dressDoors, villageMeshWanted, wantCollision) is { } village)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            if (village.Cells is { } villageCells)
-                                villageMesh = villageCells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
-                            if (wantCollision && village.Faces.Length > 0)
-                                siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. village.Faces] : village.Faces;
-                            // the villagers stay by its benches, fountain and linden (S32, #2571)
-                            if (streetLife != null) streetLife = streetLife with { Village = village.Items };
-                        }
-                    }
-
-                    // the vineyards (#2530): terrace walls traced off the lattice's risers, the steps up their steep paths and the
-                    // vine rows along the contour, from the land cover; the walls collide wherever collision is built (the server
-                    // reads the cover for them), the rows are scenery drawn near
-                    bool vineyardMeshWanted = wantBuildings && pierMaterial != null && nearField && grid.Stride == 1;
-                    if ((vineyardMeshWanted || wantCollision) && grid.Stride == 1)
-                    {
+                        var dressDoors = doors ?? villageDoors;
                         var vineCover = cover ?? (wantCollision ? await source.LoadCoverAsync(id, ct) : null);
-                        if (Vineyard.VineyardBuilder.HasVineyard(vineCover))
+                        if (TileDressing.Any(bTile, dressDoors, vineCover))
                         {
-                            var vineRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
+                            var dressRoads = roadTile ?? await source.LoadRoadsAsync(id, ct);
                             ct.ThrowIfCancellationRequested();
-                            if (Vineyard.VineyardBuilder.Build(id, grid, vineCover, vineRoads, bTile, vineyardMeshWanted, wantCollision) is { } vineyard)
+                            if (TileDressing.Plan(id, grid, bTile, dressRoads, dressDoors, vineCover, dressingDrawn) is { } planned)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                if (vineyard.WallCells is { } wallData)
-                                    vineyardWalls = wallData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
-                                if (vineyard.StoneCells is { } stoneData)
-                                    vineyardStones = stoneData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, pierMaterial!) : null).ToArray();
-                                vineRows = vineyard.Vines;
-                                if (wantCollision && vineyard.Faces.Length > 0)
-                                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. vineyard.Faces] : vineyard.Faces;
+                                if (dressingDrawn) dressing = planned.Draw(pierMaterial!, ct.ThrowIfCancellationRequested);
+                                if (wantCollision && planned.Faces() is { Length: > 0 } dressFaces)
+                                    siteFaces = siteFaces is { Length: > 0 } ? [.. siteFaces, .. dressFaces] : dressFaces;
+                                // the villagers stay by its benches, fountain and linden (S32, #2571)
+                                if (streetLife != null && planned.VillageItems is { } villageItems)
+                                    streetLife = streetLife with { Village = villageItems };
                             }
                         }
                     }
@@ -2925,8 +2899,8 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
                     buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
-                    StreetLightCells: streetLightCells, Village: villageMesh, ClutterCells: clutterCells, StreetLife: streetLife,
-                    VineyardWalls: vineyardWalls, VineyardStones: vineyardStones, VineRows: vineRows));
+                    StreetLightCells: streetLightCells, ClutterCells: clutterCells, StreetLife: streetLife,
+                    Dressing: dressing));
             }
             catch (OperationCanceledException)
             {

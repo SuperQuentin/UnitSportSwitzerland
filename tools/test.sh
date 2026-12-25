@@ -24,7 +24,8 @@
 #      test_output/tests/results.csv; tools/test-compare.py compares two), TEST_LIST (1: print the checks
 #      it would run, then stop), TEST_USERDATA (real: the Godot checks run on the real user://, not a
 #      fresh test_output/tests/userdata/<check> each, #1403), TEST_RESUME (1: skip what results.tsv
-#      already holds as PASS, to go on after a run that died, #1409), TEST_FRAME (earth|flat: every Godot of
+#      already holds as PASS, to go on after a run that died, #1409), TEST_UNIT_AGAIN (1: run the unit suites also
+#      when they passed on exactly these files, tools/lib/unit_passed.sh), TEST_FRAME (earth|flat: every Godot of
 #      every row plays in that frame, quick, net, full and coords alike: a row without its own --frame gets
 #      `--frame <it>`, the tools/*.sh scripts pass it to theirs, and a log that does not state it ("[frame] earth",
 #      or "[frame] none" from a process with no world) fails its row, so a silent flat fallback never passes;
@@ -47,6 +48,7 @@ _slots_given=${GUARD_SLOTS:-}
 [ "${GUARD_SMALL:-0}" = 1 ] && echo "[test] GUARD_SMALL is for one light check or import, not for test.sh: ignored" >&2
 export GUARD_SMALL=0
 . tools/lib/guard.sh
+. tools/lib/unit_passed.sh
 [ "$TIER" = lock ] && { guard_status; exit 0; }
 # Net/full slots (#1702): the runner admits each job by its measured peak (need_mb below), so it takes one slot per
 # 8 GB, 1 to 4 (32 GB: 4), not guard.sh's one per 14 GB for scripts run by hand; GUARD_SLOTS given wins.
@@ -249,32 +251,43 @@ case $TIER in
 esac
 
 if [ "$TIER" = coords ]; then CHANGED=$(coord_files); AREA=; else CHANGED=$(changed_files); fi
+# One awk over the table, no process per row: bash with a tr or a grep for each of its ~1,500 rows took over 90 s of a
+# loaded Windows PC, in every run, before the first check. A prefix is plain text, an area is matched without case.
+select_checks() { # rpc (yes|no): the changed files on stdin; prints "tier check" once each, in the table's order
+  S_AREA=$AREA S_WANT=$WANT S_ONLY=${TEST_ONLY:-} S_ALL=$([ "$TIER" = full ] && echo 1) S_RPC=$1 awk '
+    BEGIN { area = tolower(ENVIRON["S_AREA"]); want = ENVIRON["S_WANT"]; only = ENVIRON["S_ONLY"]; all = ENVIRON["S_ALL"]; rpc = ENVIRON["S_RPC"] }
+    { sub(/\r$/, "") }   # a CRLF checkout must not glue a CR to the check
+    FNR == NR { if ($0 != "") changed[++n] = $0; next }
+    NF == 0 || $1 ~ /^#/ { next }
+    { prefix = $1; tier = $2 }
+    !index(want, " " tier " ") || (only != "" && tier != only) { next }   # one tier alone, e.g. TEST_ONLY=net with full
+    area != "" { if (!index(tolower(prefix), area)) next }
+    area == "" && all == "" {
+      if (prefix == "@rpc") { if (rpc != "yes") next }
+      else {
+        if (!(prefix in hit)) { hit[prefix] = 0; for (i = 1; i <= n; i++) if (index(changed[i], prefix) == 1) { hit[prefix] = 1; break } }
+        if (!hit[prefix]) next
+      }
+    }
+    { sub(/^[ \t]*[^ \t]+[ \t]+[^ \t]+[ \t]*/, ""); sub(/[ \t]+$/, ""); if (!seen[tier " " $0]++) print tier " " $0 }' - tools/lib/checkmap.txt
+}
 CHECKS=()
-RPC=
-while read -r prefix tier check; do
-  check=${check%$'\r'}  # a CRLF checkout must not glue a CR to the check
-  [ -z "$prefix" ] || [[ $prefix == \#* ]] && continue
-  [[ $WANT == *" $tier "* ]] || continue
-  [ -n "${TEST_ONLY:-}" ] && [ "$tier" != "$TEST_ONLY" ] && continue   # one tier alone, e.g. TEST_ONLY=net with full
-  if [ -n "$AREA" ]; then
-    # tr, not ${x,,}: macOS ships bash 3.2, where that expansion is a syntax error and the
-    # whole area match silently fell through to "no Godot check matches <area>"
-    [[ $(printf %s "$prefix" | tr '[:upper:]' '[:lower:]') == *"$(printf %s "$AREA" | tr '[:upper:]' '[:lower:]')"* ]] || continue
-  elif [ "$TIER" != full ]; then
-    if [ "$prefix" = @rpc ]; then
-      [ "$TIER" = coords ] && RPC=yes   # positions cross the wire in every RPC
-      [ -z "$RPC" ] && { rpc_touched && RPC=yes || RPC=no; }
-      [ "$RPC" = yes ] || continue
-    else
-      grep -q "^$prefix" <<< "$CHANGED" || continue
-    fi
-  fi
-  printf "%s\n" ${CHECKS[@]+"${CHECKS[@]}"} | grep -Fqx -- "$tier $check" || CHECKS+=("$tier $check")
-done < tools/lib/checkmap.txt
+RPC=no
+if [ -z "$AREA" ] && [ -n "$WANT" ]; then
+  case $TIER in
+    full) ;;
+    coords) RPC=yes ;;   # positions cross the wire in every RPC
+    *) rpc_touched && RPC=yes ;;
+  esac
+fi
+while IFS= read -r check; do CHECKS+=("$check"); done < <(printf '%s\n' "$CHANGED" | select_checks "$RPC")
 
 # A --collidecheck row whose targets another selected row already covers, in the same world, runs once (#1407):
 # several areas list the combined runs and the per-folder ones, and a full run rammed every truck, boat and
 # plane two or three times (11 runs, 1,014 s). Targets compare without case ("Trucks/" = "trucks/").
+# macOS ships bash 3.2, which has no ${x,,}: tr there, no process elsewhere (this runs for every pair of rows)
+if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then eval 'lower_into() { LOWER=${1,,}; }'
+else lower_into() { LOWER=$(printf %s "$1" | tr '[:upper:]' '[:lower:]'); }; fi
 collide_parts() { # check: sets C_WORLD (every word but the targets) and C_TARGETS (",a/,b/,", lower case)
   local w words=() t=
   read -r -a words <<< "$1"
@@ -282,7 +295,7 @@ collide_parts() { # check: sets C_WORLD (every word but the targets) and C_TARGE
   for ((w = 0; w < ${#words[@]}; w++)); do
     if [ "${words[w]}" = --targets ]; then t=${words[w + 1]:-}; w=$((w + 1)); else C_WORLD="$C_WORLD ${words[w]}"; fi
   done
-  C_TARGETS=",$(printf %s "$t" | tr '[:upper:]' '[:lower:]'),"
+  lower_into "$t"; C_TARGETS=",$LOWER,"
 }
 collide_covers() { # big small (",a/,b/," lists): every target of small is in big
   local x rest=${2#,}
@@ -330,16 +343,33 @@ resumed() { ROWS+=("$(row "$1" PASS 0 "" "(passed earlier, TEST_RESUME)")"); ech
 unit_one() { # name log args...: one dotnet test run
   local name=$1 log=$2 t0=$SECONDS v code; shift 2
   if passed_before "$name"; then printf 'resumed\t%s\n' "$name" >> "$OUT/.unit.rows"; return; fi
+  # passed on exactly these files already (tools/lib/unit_passed.sh): nothing to learn from ~5 min of processor time
+  local suite="$*" when program="" rest="" a
+  if when=$(unit_passed_when "$suite" "$UNIT_TREE"); then printf 'same\t%s\t%s\n' "$name" "$when" >> "$OUT/.unit.rows"; return; fi
   # the compile takes its turn among the machine's builds (guard_build, #2611), the tests run outside it
   guard_build guard_run "$BUILD_TIMEOUT" "$log" dotnet build "$1" -v q -nologo; code=$?
-  [ $code = 0 ] && { guard_run "$TIMEOUT" "$log" dotnet test --no-build "$@"; code=$?; }
+  # the built test program is the one that passed (a change to code it does not contain): only the tests that read the
+  # repository's own files can answer otherwise, and those carry the trait Reads=Repo (#2848, RepoReadersTests)
+  a=("$@")
+  if [ $code = 0 ] && [ "$1" = tests/UnitSportSwitzerland.Tests ]; then
+    program=$(unit_program "$1/bin/Debug/net8.0")
+    if rest=$(unit_passed_when "$suite program" "$program"); then
+      if [ "${2:-}" = --filter ]; then a=("$1" --filter "($3)&(Reads=Repo)"); else a=("$1" --filter "Reads=Repo"); fi
+    fi
+  fi
+  [ $code = 0 ] && { guard_run "${TEST_UNIT_TIMEOUT:-2400}" "$log" dotnet test --no-build "${a[@]}"; code=$?; }
   v=$(verdict $code "$log")
+  if [ "$v" = PASS ]; then
+    unit_passed_note "$suite" "$UNIT_TREE"
+    [ -n "$program" ] && [ -z "$rest" ] && [ "$(unit_program "$1/bin/Debug/net8.0")" = "$program" ] && unit_passed_keep "$suite program" "$program"
+  fi
   result_line "$name" "$v" $((SECONDS - t0)) "$log"
   printf '%s\t%s\t%s\t%s\n' "$name" "$v" $((SECONDS - t0)) "$log" >> "$OUT/.unit.rows"
-  echo "[test] $name: $v ($((SECONDS - t0))s) $(grep -aE "^(Passed|Failed)!" "$log" | tail -1)"
+  echo "[test] $name: $v ($((SECONDS - t0))s) $(grep -aE "^(Passed|Failed)!" "$log" | tail -1)${rest:+ (the tests that read the repository; the others passed on this same test program, $rest)}"
 }
 unit_stage() {
   : > "$OUT/.unit.rows"
+  UNIT_TREE=$(unit_tree)
   # [Trait("Speed", "Slow")] tests run in the full tier only (#1407). None is left: the signal test region it was
   # for builds once per run in ~30 s since RoadGen is optimized in Debug too (#1716)
   local slow=(--filter "Speed!=Slow"); [ "$TIER" = full ] && slow=()
@@ -353,7 +383,11 @@ unit_rows() { # the unit stage's rows into the table, first
   local a b c d before=("${ROWS[@]+"${ROWS[@]}"}")
   ROWS=()
   while IFS=$'\t' read -r a b c d; do
-    if [ "$a" = resumed ]; then resumed "$b"; else add_row "$a" "$b" "$c" "$d" unit; fi
+    if [ "$a" = resumed ]; then resumed "$b"
+    elif [ "$a" = same ]; then
+      ROWS+=("$(row "$b" PASS 0 "" "(passed on these same files, $c; TEST_UNIT_AGAIN=1 runs it)")")
+      echo "[test] $b: passed on these same files, $c, skipped (TEST_UNIT_AGAIN=1 runs it)"
+    else add_row "$a" "$b" "$c" "$d" unit; fi
   done < "$OUT/.unit.rows"
   ROWS+=("${before[@]+"${before[@]}"}")
   rm -f "$OUT/.unit.rows"

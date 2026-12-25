@@ -8,11 +8,14 @@
   `GlobeData.Earth` then throws "not a cube bundle", the model viewer crashes with the globe on, every world launch hangs
   until its timeout, and the import fails on the images. Run `git lfs pull` in the worktree before its first Godot run;
   `git lfs ls-files | grep ' - '` lists stubs (`*` = real file).
-- **A new worktree has no Godot import cache** (`.godot/`): every launch re-imports, and a short run starts before the
-  fonts and textures exist (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture
-  missing). Run `<godot> --headless --import --path .` once before the first run, or copy the main checkout's `.godot/`.
-  A full import takes 1.5-4 min on the busy machine and fits the small-job slot: `GUARD_SMALL=1`, not a place in the long
-  queue. Copying the cache first saves only ~15 s of it (#2722, four of each: most is Godot starting and scanning).
+- **A new worktree has no Godot import cache** (`.godot/imported`): a run starts before the fonts and textures exist
+  (Dec 14 2026: a refshots stage took 7 of 34 views in 40 min, with Saira and the moon texture missing). Before the first
+  run: `bash tools/import.sh`. It copies each imported asset from another worktree with the same file and the same
+  `.import` settings (`tools/lib/import_seed.py`, #2819), ~10 s, no queue; Godot starts, in the small-job slot, only for
+  assets no worktree has. `tools/test.sh`, the launchers and any `guard_run ... --import` do the same by themselves.
+  An import by Godot takes 1.5-4 min, over 10 on a busy PC: it scans every file, and starting from a copied cache saves
+  only ~15 s of that (#2722). Godot also runs, after the copy, when a script has no `.uid` or an
+  asset no `.import` yet (#2907: it was skipped, so new scripts got none), and with a cache that was whole already.
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.

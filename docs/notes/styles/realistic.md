@@ -69,10 +69,33 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Bark** is told from leaves in the pictures by its colour (redder than green); a trunk inside its crown is dimmed and greyed (`bark_calm`),
     near and far alike: in the sun that finds the gaps it was a red line up every spruce.
   - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.
-- **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
-  reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
-  At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
-  a black screen. Figures: one PBR material (roughness 0.55) for paint, cloth and skin alike,
-  until the builders give each its own surface.
+- **Light and air** (#2731, `StyleKit.Realistic.cs`): one physical day, so sun, sky, haze and exposure always agree.
+  - `Styles/SkyModel` (C#) and `shaders/real_sky.gdshaderinc` do **the same sums**: Rayleigh, haze and ozone scattered once, a term for the
+    rest, from the camera's altitude. `SkyModelTests` compares their constants: change both.
+  - `DayNight` calls `StyleKit.TrackSky` each frame (true sun, altitude, `SnowService`'s cloud, an occasion's re-colouring). The sums are done again
+    only when the sun has moved 0.1-0.3°; that also redoes the sky's light map (incremental). The sky itself reads the globals
+    `world_sky_sun` and `water_time`, so sun and clouds move every frame without redoing the light map.
+  - **Exposure:** the tonemapper's is constant (ACES 0.7, white 8, contrast 1.08 by day and 1 at night); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
+    lit windows keep their energies and gain on the dusk by themselves. ACES over AgX: AgX greyed the sky's blue well under the photos'.
+  - **Balance** measured on the reference photos: sun about 6 times the sky, zenith near sRGB (78,130,205), a sunlit white wall near 205.
+    It expects **real albedos** (meadow 0.10,0.145,0.035 linear; white render 0.7; asphalt 0.1): ground too pale is an albedo to darken.
+  - **Sky in the light map** is nearly neutral and 1.85 times the sky drawn (`lights`): it stands in for light thrown back by sunlit ground, walls
+    and leaves. Shaded asphalt under trees at noon is then 1.9 stops under the sunlit, a dull grey (it was 3.25, and blue). Under a deck `lights_deck`.
+  - **Clouds** follow `/weather`: none, fair-weather cumulus and cirrus, to a full deck that takes the sun away (`SkyModel.SunShare`).
+    `real_sky_low` (Realistic−, or Clouds on Low) marches 6 steps in one pass, `real_sky` 22 at half size, each cut in four inside a cloud (`CLOUD_FINE`): whole ones there are opaque and showed the dither as grain.
+  - **The sun's disc and its glare** are the sky's, behind its clouds (`SunDisc` keeps only the shafts). The glare goes with the
+    sun that reaches the eye: past the horizon the night's exposure (x32) would light half the sky with it. Below -0.8° the light is the moon's as before.
+  - **Night:** the afterglow ends with the sun about 12° down. The floor under it comes from `DayNight.Midnight`, never the hour's own palette:
+    the sunset palette's pink, raised to a night floor, turned the whole dusk near-white. Sky and ground must fall together.
+  - **Closed deck** (`StyleKit.SkyClosed`: cover over 0.8, camera under 2.5 km): stars, moon and planets are not drawn.
+  - **The sky seen is not the sky that lights:** `deepen` (`deep`) makes a high sun's clear sky darker and bluer, fitted on eleven points of
+    the photos' clear skies (Cully, London, Nyon, Bettmerhorn, Aletsch); a low sun, a deck and the air from space are left alone. The light map does not have it.
+    The last degrees over the horizon have no blue left to deepen: they take `deep_low`, a soft pale blue (left out of the deepening they were a hard white band).
+    `milk` pales it: a little in the valleys (a quarter of it from 2 km up), more on a day with clouds. A photo with a pale sky is weather, not altitude: Riederalp's has clouds, the glacier's at the same height is deep blue.
+  - **Far ground too bright?** Compare near and far first: haze is 0.5-3 % at 0.4-2 km, and the exposure is right when near grass and white walls match the photo. It is then the far albedo (Dec 2026).
+  - **Haze:** depth fog in the colour 20 km of level air add (`Haze`), as dense as the day's air (`HazePerKm`: 0.017 a km fair, more under cloud;
+    `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
+    shore 10 km off was near white at a density good for 180 km; `FairVeil` 0.45 gives the photo's dark blue-green. No aerial perspective from
+    the engine: it takes the light map's colour, whiter and stronger than the sky.
 - **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue).
