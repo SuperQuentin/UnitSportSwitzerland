@@ -2417,12 +2417,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {
