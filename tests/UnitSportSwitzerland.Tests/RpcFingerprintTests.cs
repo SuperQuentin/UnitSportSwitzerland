@@ -69,6 +69,7 @@ public class RpcFingerprintTests
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", signatures.Order(StringComparer.Ordinal)))))[..16].ToLowerInvariant();
 
     [Fact]
+    [Trait("Reads", "Repo")]
     public void A_change_of_the_RPCs_bumps_the_protocol()
     {
         string src = Path.Combine(Root(), "src");
