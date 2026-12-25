@@ -169,7 +169,7 @@ public partial class GroundScatter : Node3D
             if (!low) return;
         }
 
-        double now = Time.GetTicksMsec() / 1000.0;
+        double now = RealClock.Now;
         var here = new Vector2I(Mathf.FloorToInt(p.X / CellM), Mathf.FloorToInt(p.Y / CellM));
         bool asked = false, committed = false, waiting = false;
         foreach (var step in _ring)
