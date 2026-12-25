@@ -43,9 +43,16 @@ public static partial class CarMeshBuilder
     private static CarParts Real(CarBody body, float wheelbase, CarGauges gauges)
     {
         var key = (body, wheelbase, gauges, RealDetail);
-        if (_real.TryGetValue(key, out var parts)) return parts;
-        if (_real.Count >= 48) _real.Clear();   // the garage's colour sliders make a new body a click
-        return _real[key] = BuildReal(body, wheelbase, gauges, RealDetail);
+        lock (_real)
+            if (_real.TryGetValue(key, out var parts)) return parts;
+        // built outside the lock: traffic builds its cars off the main thread (#2746), and two at once cost a build, not a wait
+        var built = BuildReal(body, wheelbase, gauges, key.RealDetail);
+        lock (_real)
+        {
+            if (_real.TryGetValue(key, out var first)) return first;
+            if (_real.Count >= 48) _real.Clear();   // the garage's colour sliders make a new body a click
+            return _real[key] = built;
+        }
     }
 
     private static readonly Dictionary<(CarBody, float, CarGauges, CarDetail), CarParts> _real = new();
