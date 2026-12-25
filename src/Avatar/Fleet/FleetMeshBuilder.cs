@@ -279,7 +279,7 @@ public sealed partial class FleetMeshBuilder
         }
         var edges = new Color[n * 2];
         for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(from + j, _k.DoorTo)) : Grey;
-        part.Loft([Ring(z0), Ring(z1)], edges, _body);
+        part.Loft([Ring(z0), Ring(z1)], edges, _body, band: true);
         DoorWindow(part.P, part.S, z, sg);
         // along the leaf, and into the cabin from it, as it stands shut
         Vector3 top = _k.In(z, _k.H[from + n - 1], sg), foot = _k.In(z, _k.H[from], sg), up = (top - foot).Normalized(), into = new(-sg * up.Y, sg * up.X, 0f);

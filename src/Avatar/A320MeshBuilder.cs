@@ -784,7 +784,7 @@ public static partial class A320MeshBuilder
             White, White, White, White, White, White,
             Cream, Cream, Cream, Cream, Cream, White,
         };
-        part.Loft(new[] { Ring(z0), Ring(z1) }, edges, White);
+        part.Loft(new[] { Ring(z0), Ring(z1) }, edges, White, band: true);
 
         // the little window
         float zm = (z0 + z1) * 0.5f;

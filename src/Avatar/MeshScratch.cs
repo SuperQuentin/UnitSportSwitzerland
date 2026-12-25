@@ -616,8 +616,10 @@ public sealed class MeshScratch
     /// round trunk), or with <paramref name="averaged"/> each ring point the mean of the faces round
     /// it (a car body's flat-ish panels and rounded shoulders, #760); a point repeated in a ring, or
     /// a ring repeated, puts a hard crease there, the faces between being empty.
+    /// <paramref name="band"/>: each ring is a bent strip, its one side in its first half and the other, backwards, in its second (a
+    /// door cut from a round hull). Its caps follow the strip; from the ring's middle they would fill the hollow (#424).
     /// </summary>
-    public void Loft(IReadOnlyList<Vector3[]> sections, IReadOnlyList<Color> edgeColours, Color capColour, bool averaged = false)
+    public void Loft(IReadOnlyList<Vector3[]> sections, IReadOnlyList<Color> edgeColours, Color capColour, bool averaged = false, bool band = false)
     {
         if (sections.Count < 2) return;
         int m = sections[0].Length;
@@ -640,6 +642,17 @@ public sealed class MeshScratch
         var cap = capColour.SrgbToLinear();
         void Cap(Vector3[] ring, bool end)
         {
+            if (band)
+            {
+                for (int i = 0; i + 1 < m / 2; i++)
+                {
+                    int s = _vertices.Count;
+                    Add(ring[i], cap); Add(ring[i + 1], cap); Add(ring[m - 2 - i], cap); Add(ring[m - 1 - i], cap);
+                    if (end) Quad(s, s + 1, s + 2, s + 3);
+                    else Quad(s + 3, s + 2, s + 1, s);
+                }
+                return;
+            }
             var centre = Vector3.Zero;
             foreach (var p in ring) centre += p;
             centre /= ring.Length;
