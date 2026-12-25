@@ -1256,7 +1256,7 @@ public static class BuildingFootprint
     /// <summary>Also #2715's: a front only where the plan opens a doorway behind it, and offices under a city's tall blocks (<see cref="StreetShops.IsOffice"/>).</summary>
     internal static bool DoorwayCheck = !PlainUnits, OfficeUnits = !PlainUnits;
 
-    /// <summary>Also #2715's: a residential quarter's side streets stay mostly plain (<see cref="StreetShops.IsQuiet"/>).</summary>
+    /// <summary>Also #2715's: side streets show a share of their unnamed shops (<see cref="StreetShops.UnnamedShare"/>).</summary>
     internal static bool QuietSides = !PlainUnits;
 
     /// <summary><see cref="PlainWhy"/>'s mark on a shop's second front, for the counts.</summary>
@@ -1298,6 +1298,7 @@ public static class BuildingFootprint
         float streetAhead(Vector2 at, Vector2 o) => streetIn(at, o)?.Distance ?? 99f;
         // a residential quarter's side street in front of a door or a wall point (#2715)
         bool Quiet(Vector2 at, Vector2 o) => QuietSides && streetIn(at, o) is { } st && StreetShops.IsQuiet(StreetShops.PlaceAt(tile, at.X, at.Y), st.Class);
+        float Unnamed(Vector2 at, Vector2 o) => QuietSides && streetIn(at, o) is { } st ? StreetShops.UnnamedShare(StreetShops.PlaceAt(tile, at.X, at.Y), st.Class) : 1f;
         var b = tile.Buildings[index];
         var extra = new List<DoorSpot>();
         var dining = map.DiningOf(index);
@@ -1701,11 +1702,11 @@ public static class BuildingFootprint
                 for (int k = 0; k < free.Count; k++)
                 {
                     int i = free[k];
-                    // on a residential quarter's side street the shops the map names, and one in four of the others; a corner shop
-                    // keeps its window on the main street (#2715)
+                    // on a side street the shops the map names, and a share of the others; a corner shop keeps its window on the
+                    // main street (#2715)
                     int shop = sides.Any(w => w.Side == i) ? sides.First(w => w.Side == i).Front : i;
-                    if (!mapped[k] && !sides.Any(w => w.Front == shop) && Quiet(Flat(extra[i]), new Vector2(extra[i].Outward.X, extra[i].Outward.Z))
-                        && Fnv.Unit($"{fp.Key}|{extra[i].Slot}|quiet") >= StreetShops.QuietShare)
+                    if (!mapped[k] && !sides.Any(w => w.Front == shop)
+                        && Fnv.Unit($"{fp.Key}|{extra[i].Slot}|quiet") >= Unnamed(Flat(extra[i]), new Vector2(extra[i].Outward.X, extra[i].Outward.Z)))
                     {
                         extra[i] = extra[i] with { Span = 0f, FrontTop = 0f };
                         if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), extra[i])] = "a quiet side street";

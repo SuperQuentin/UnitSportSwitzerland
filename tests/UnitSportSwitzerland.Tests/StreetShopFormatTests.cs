@@ -154,12 +154,16 @@ public class StreetShopsRulesTests
     {
         var bakeries = new[] { 0f, 30f, 65f, 200f }.Select((x, i) => (new Godot.Vector2(x, 0), i, ShopFrontKind.Bakery)).ToList();
         Assert.Equal([0, 1, 0, 0], UnitSport.Interiors.StreetShops.SignVariants(bakeries));
-        // one building's two windows are one shop; a pharmacy is always called that
+        // one building's two windows are one shop; a post office is always called that
         Assert.Equal([0, 0], UnitSport.Interiors.StreetShops.SignVariants([(new(0, 0), 7, ShopFrontKind.Bakery), (new(9, 0), 7, ShopFrontKind.Bakery)]));
-        Assert.Equal([0, 0], UnitSport.Interiors.StreetShops.SignVariants([(new(0, 0), 1, ShopFrontKind.Pharmacy), (new(9, 0), 2, ShopFrontKind.Pharmacy)]));
+        Assert.Equal([0, 0], UnitSport.Interiors.StreetShops.SignVariants([(new(0, 0), 1, ShopFrontKind.Post), (new(9, 0), 2, ShopFrontKind.Post)]));
         foreach (var k in Enum.GetValues<ShopFrontKind>())
             foreach (var l in Enum.GetValues<StreetLanguage>())
-                Assert.Contains(UnitSport.Interiors.StreetShops.Word(k, l, 1), UnitSport.Interiors.StreetShops.AllWords().Append(""));
+                Assert.Equal(UnitSport.Interiors.StreetShops.Variants(k),
+                    Enumerable.Range(0, UnitSport.Interiors.StreetShops.Variants(k)).Select(v => UnitSport.Interiors.StreetShops.Word(k, l, v)).Distinct().Count());
+        // four offices in a row are four professions
+        Assert.Equal([0, 1, 2, 3], UnitSport.Interiors.StreetShops.SignVariants(
+            Enumerable.Range(0, 4).Select(i => (new Godot.Vector2(i * 10f, 0), i, ShopFrontKind.Office)).ToList()));
     }
 
     [Fact]
@@ -168,5 +172,7 @@ public class StreetShopsRulesTests
         Assert.True(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.CityResidential, RoadClass.Minor));
         Assert.False(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.CityResidential, RoadClass.Major));
         Assert.False(UnitSport.Interiors.StreetShops.IsQuiet(SettlementClass.OldTown, RoadClass.Minor));
+        Assert.Equal(0.5f, UnitSport.Interiors.StreetShops.UnnamedShare(SettlementClass.CityCentre, RoadClass.Minor));
+        Assert.Equal(1f, UnitSport.Interiors.StreetShops.UnnamedShare(SettlementClass.CityCentre, RoadClass.Road));
     }
 }

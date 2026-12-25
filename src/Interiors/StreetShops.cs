@@ -315,8 +315,12 @@ public static class StreetShops
         place is SettlementClass.CityCentre or SettlementClass.CityResidential
         && storeys >= OfficeStoreys && Fnv.Unit(seed + "|office") < OfficeShare;
 
-    /// <summary>The unnamed shops a residential quarter's side street shows, of those its units could (<see cref="IsQuiet"/>).</summary>
-    public const float QuietShare = 0.25f;
+    /// <summary>
+    /// Of the shops the map does not name that a street's units could show, the share it does (#2715): all on a main street, one in
+    /// four on a residential quarter's side street (<see cref="IsQuiet"/>), half on a city centre's; an old town's lanes keep theirs.
+    /// </summary>
+    public static float UnnamedShare(SettlementClass place, RoadClass street) =>
+        IsQuiet(place, street) ? 0.25f : place == SettlementClass.CityCentre && !IsMain(street) ? 0.5f : 1f;
 
     /// <summary>A residential quarter's or a suburb's side street (#2715): flats, with a shop here and there.</summary>
     public static bool IsQuiet(SettlementClass place, RoadClass street) =>
@@ -378,8 +382,8 @@ public static class StreetShops
 
     /// <summary>
     /// Which of its trade's words (<see cref="Word"/>'s variant) each front of a tile shows (#2715), so two shops of a trade within
-    /// <see cref="RepeatM"/> do not show the same word: the first, or the second where the first stands close by, or the one
-    /// farther off where both do. A building's fronts of a kind are one shop and share it. In door order, the same on every peer.
+    /// <see cref="RepeatM"/> do not show the same word: the first of them that does not stand close by, or the one farthest off
+    /// where all do. A building's fronts of a kind are one shop and share it. In door order, the same on every peer.
     /// </summary>
     public static int[] SignVariants(IReadOnlyList<(Vector2 At, int Building, ShopFrontKind Kind)> fronts)
     {
@@ -389,15 +393,21 @@ public static class StreetShops
         {
             var (at, building, kind) = fronts[i];
             if (!byKind.TryGetValue(kind, out var before)) byKind[kind] = before = new();
-            float d0 = float.MaxValue, d1 = float.MaxValue;
+            var near = new float[Variants(kind)];
+            Array.Fill(near, float.MaxValue);
             int own = -1;
             foreach (int j in before)
             {
                 if (fronts[j].Building == building) { own = picked[j]; break; }
-                float d = fronts[j].At.DistanceSquaredTo(at);
-                if (picked[j] == 0) d0 = Math.Min(d0, d); else d1 = Math.Min(d1, d);
+                near[picked[j]] = Math.Min(near[picked[j]], fronts[j].At.DistanceSquaredTo(at));
             }
-            picked[i] = own >= 0 ? own : d0 >= RepeatM * RepeatM || Second(kind).Length == 0 || d1 <= d0 ? 0 : 1;
+            if (own < 0)
+            {
+                own = 0;
+                for (int v = 1; v < near.Length && near[own] < RepeatM * RepeatM; v++)
+                    if (near[v] > near[own]) own = v;
+            }
+            picked[i] = own;
             before.Add(i);
         }
         return picked;
@@ -416,7 +426,7 @@ public static class StreetShops
     public static string Word(ShopFrontKind k, StreetLanguage language, int variant = 0)
     {
         int l = (int)language;
-        if (variant > 0 && Second(k) is { Length: > 0 } second) return second[l];
+        if (variant > 0 && variant < Variants(k)) return variant == 1 ? Second(k)[l] : More(k)[variant - 2][l];
         string[] w = k switch
         {
             ShopFrontKind.Bakery => ["Bäckerei", "Boulangerie", "Panetteria", "Bakery"],
@@ -455,8 +465,8 @@ public static class StreetShops
     }
 
     /// <summary>
-    /// A trade's second word (#2715), for a shop near another of its trade; none for what is always called the same (a pharmacy, a
-    /// post office, a bank, a village's one shop).
+    /// A trade's second word (#2715), for a shop near another of its trade; none for what is always called the same (a post office,
+    /// a village's one shop).
     /// </summary>
     private static string[] Second(ShopFrontKind k) => k switch
     {
@@ -486,16 +496,41 @@ public static class StreetShops
         ShopFrontKind.Beauty => ["Nagelstudio", "Onglerie", "Centro estetico", "Nails"],
         ShopFrontKind.Office => ["Praxis", "Cabinet", "Studio", "Practice"],
         ShopFrontKind.Interior => ["Möbel", "Meubles", "Mobili", "Furniture"],
+        ShopFrontKind.Pharmacy => ["Apotheke Drogerie", "Pharmacie Droguerie", "Farmacia Drogheria", "Dispensary"],
+        ShopFrontKind.Bank => ["Sparkasse", "Caisse d'épargne", "Cassa di risparmio", "Savings Bank"],
         _ => [],
     };
 
-    /// <summary>Every word a front can show, for the sign atlas: each kind's two in each language, villages' too.</summary>
+    /// <summary>Further words of the trades that stand thickest in a street (#2715): offices above all, each its profession.</summary>
+    private static string[][] More(ShopFrontKind k) => k switch
+    {
+        ShopFrontKind.Office =>
+        [
+            ["Treuhand", "Fiduciaire", "Fiduciaria", "Accountants"], ["Versicherungen", "Assurances", "Assicurazioni", "Insurance"],
+            ["Architekten", "Architectes", "Architetti", "Architects"], ["Zahnarzt", "Dentiste", "Dentista", "Dentist"],
+            ["Physiotherapie", "Physiothérapie", "Fisioterapia", "Physiotherapy"], ["Anwälte", "Avocats", "Avvocati", "Law Office"],
+            ["Immobilien", "Immobilier", "Immobiliare", "Real Estate"],
+        ],
+        ShopFrontKind.Bakery => [["Backstube", "Pains et gâteaux", "Forno", "Bread and Cakes"]],
+        ShopFrontKind.Boutique => [["Damenmode", "Boutique", "Boutique", "Apparel"], ["Herrenmode", "Tailleur", "Sartoria", "Tailor"]],
+        ShopFrontKind.Hairdresser => [["Damen Herren", "Barbier", "Barbiere", "Hairdresser"]],
+        ShopFrontKind.Kiosk => [["Zeitungen", "Presse", "Giornali", "Newsstand"]],
+        ShopFrontKind.Grocery => [["Früchte Gemüse", "Fruits et légumes", "Ortofrutta", "Produce"]],
+        ShopFrontKind.Shoes => [["Schuhmode", "Souliers", "Pelletteria", "Shoe Store"]],
+        ShopFrontKind.Jeweller => [["Juwelier", "Joaillerie", "Orafo", "Jewellery"]],
+        _ => [],
+    };
+
+    /// <summary>How many words a trade has.</summary>
+    public static int Variants(ShopFrontKind k) => Second(k).Length == 0 ? 1 : 2 + More(k).Length;
+
+    /// <summary>Every word a front can show, for the sign atlas: each kind's in each language, villages' too.</summary>
     public static IEnumerable<string> AllWords()
     {
         var seen = new HashSet<string>();
         foreach (var k in Enum.GetValues<ShopFrontKind>())
             foreach (var r in Enum.GetValues<StreetLanguage>())
-                for (int v = 0; v < 2; v++)
+                for (int v = 0; v < Variants(k); v++)
                 {
                     var w = Word(k, r, v);
                     if (w.Length > 0 && seen.Add(w)) yield return w;

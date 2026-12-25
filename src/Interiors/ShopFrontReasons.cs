@@ -136,18 +136,22 @@ internal static class ShopFrontReasons
         File.WriteAllText(outPath, sb.ToString());
         if (CmdArgs.Has("--cost"))
         {
-            // the doors' build time, one thread, the two rule sets in turn, the least of five: what a tile costs without the machine's load
-            var least = new[] { double.MaxValue, double.MaxValue };
-            for (int k = 0; k < 10; k++)
+            // the doors' build time, one thread, the rule sets in turn, the least of four: what a tile costs without the machine's load
+            var least = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
+            double check = double.MaxValue;
+            for (int k = 0; k < 12; k++)
             {
-                bool on = k % 2 == 1;
+                bool on = k % 3 > 0, last = k % 3 == 2;
                 (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
-                BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
-                long t0 = Stopwatch.GetTimestamp();
+                BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
+                BuildingFootprint.DoorwayCheck = last;
+                long t0 = Stopwatch.GetTimestamp(), u0 = BuildingFootprint.StreetUnitsTicks;
                 foreach (var at in tiles) BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid);
-                least[k % 2] = Math.Min(least[k % 2], Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                least[k % 3] = Math.Min(least[k % 3], Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                if (last) check = Math.Min(check, (BuildingFootprint.StreetUnitsTicks - u0) * 1000.0 / Stopwatch.Frequency);
             }
-            string cost = $"  cost: every door of {tiles.Length} tile(s) on one thread, least of 5: before {least[0]:F0} ms, all {least[1]:F0} ms";
+            BuildingFootprint.DoorwayCheck = true;
+            string cost = $"  cost: every door of {tiles.Length} tile(s) on one thread, least of 4: before {least[0]:F0} ms, all but the doorway check {least[1]:F0} ms, all {least[2]:F0} ms (its two ground floor plans {check:F0} ms)";
             sb.AppendLine(cost);
             File.AppendAllText(outPath, cost + "\n");
         }
