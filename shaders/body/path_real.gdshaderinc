@@ -1,6 +1,5 @@
 // The realistic styles' unpaved paths (#2732), called by body/road_real after common/real_surface: greyer gravel over
 // trodden earth, darker and damp along the middle, its edge ragged and grown over instead of cut with a knife.
-// surf.y is -1..1 across, width the ribbon's in metres (0: unknown, a junction's cap: no edge there).
 // surf.y is -1..1 across, width the ribbon's in metres (0: unknown, a junction's cap: no edge there). The width comes from
 // derivatives and changes from triangle to triangle: it only says whether there is an edge, nothing is measured with it.
 

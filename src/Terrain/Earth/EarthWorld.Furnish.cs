@@ -71,7 +71,7 @@ public sealed partial class EarthWorld
             {
                 // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
                 if (content.Cover is { } cells && cells.Length >= side * side)
-                    PathBeside.Bake(roadData, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
+                    PathBeside.Bake(roadData.Vertices, roadData.Colors, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
                 if (roadCells)
