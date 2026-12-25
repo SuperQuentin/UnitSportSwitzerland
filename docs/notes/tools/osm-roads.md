@@ -46,7 +46,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **pairs**: an ordinary one-way car way (trunk, primary, secondary, tertiary, unclassified, residential; no ring, link,
     ramp, motorway or expressway class, busway) whose 15 evenly spaced inner stations find, at half of them or more, a one-way
     of the same `highway`, `name`, layer and structure running the other way (within 30°) 2-30 m away. These are the
-    Cities: Skylines London import's rules (15 interior samples, half matching). Pairs chain into one road, and so do a
+    Cities: Skylines London import's rules (15 interior samples, half matching). **A side with no name** (#2872: London's
+    Wellington Rd at Grand Ave, its twinned northbound side mapped with no name) pairs with a named one-way when all else
+    holds: at each station a way of the same name is picked first, and a named/unnamed pair counts only where each picked
+    the other, so a named pair never takes in an unnamed one-way beside it. The merged road takes the name. Two different
+    names never pair (London has 18 such pairs: Wellington Road / Wellington Road South, Sunningdale Road / West / East,
+    couplets; listed in #2872, not merged). Pairs chain into one road, and so do a
     side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
     road. Its two sides are coloured across the pairings, and the longer side is kept.
   - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn
