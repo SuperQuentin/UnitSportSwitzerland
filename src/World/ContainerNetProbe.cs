@@ -105,6 +105,8 @@ public partial class ContainerNetProbe : Node
         switch (_phase)
         {
             case 1:   // wake both
+                // at the first car, as a player who takes it is, and who then drops things beside it: the server checks (#2677)
+                _hold = Near(s1, -1, 3.5, 2);
                 if (_t < 1.2) { dormant.Wake(s1); dormant.Wake(s2); return; }
                 if (vehicles.GetNodeOrNull<VehicleBody>(s1.NodeName) is not { } car1 || vehicles.GetNodeOrNull(s2.NodeName) == null)
                 {

@@ -35,6 +35,28 @@ public static class BundledTools
         return path;
     }
 
+    /// <summary>The encoders this ffmpeg was built with (<c>-encoders</c>); empty when it does not run.</summary>
+    public static string FfmpegEncoders()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Resolve("ffmpeg"), "-hide_banner -encoders")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (p == null) return "";
+            string text = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(5000);
+            return text;
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
     /// <summary>
     /// yt-dlp needs a JavaScript runtime to solve YouTube's signature challenge, else many
     /// links answer 403. The release ships a tiny QuickJS in <c>bin/</c>; elsewhere yt-dlp

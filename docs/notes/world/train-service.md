@@ -7,7 +7,7 @@ drives it: the trip's route through every switch, a stop at each board, rated pe
 
 - `Traffic.TrainServiceOffers(head, now, into)` (`World/Traffic.Trains.Service.cs`): every mapped stop board within 60 m of the
   head, not the line's last stop, the next departure of each trip within 15 min (`BusClock` = `SimNow`, the buses' rule), in
-  its service hours, not taken; soonest first. The cab refreshes them once a second while standing (`FootPlayer.ServiceOffers`).
+  its service hours, not taken; soonest first. The cab refreshes them once a second while standing (`PlayerTrainTrips.Offers`, `player.Trips`).
 - **Engine switch** (Z / D-pad ↑ / the VR desk's service poke, `XrCabControls`): standing in the cab's seat, takes the soonest
   offer; in service, pressed twice within 3 s ends the trip early. The action was free in a train; the plan's "interact"
   key (E) is already getting out at a stand (#2135).
@@ -27,7 +27,7 @@ drives it: the trip's route through every switch, a stop at each board, rated pe
 
 ## Driving and rating (the driving peer)
 
-- `FootPlayer.ServiceStep` each tick: where the head is along the plan (`Along`, NaN off it: "off the route"), the distance
+- `PlayerTrainTrips.Step` each tick: where the head is along the plan (`Along`, NaN off it: "off the route"), the distance
   to the next board, the peak service braking (emergency not counted).
 - Arrival: standing within 120 m short of the board. Overrun: moving past the board + the platform beyond + 1 m = missed.
   The doors must open and shut (#71's door action) for the stop to count: a stop without a door cycle is missed. Departure:
@@ -58,7 +58,8 @@ rail graph: a dedicated server builds no `Traffic`, so no rail network or mapped
 - A driven train is 8 m in the interest rules (`Net/Interest.SizeOf`): seen from about 4 km, not the walker's 1 km.
 - `tools/trainservicenetcheck.sh` (`TRAINSERVICE_TRANSIT=` a dir with T1's `transit_lines.json`): server + A (the check) + B
   (`--trainservicenet B`, `TrainServiceNetCheck`): the record arrives and goes, no AI copy runs while taken, A's train seen
-  standing at three boards.
+  standing at three boards. The last board ends the trip the moment the doors open: B looks on for 8 s after the record
+  is free, and A stays until B has left.
 - A direct `--trainservicecheck` run takes about 3.6 GB: run it inside `guard_lock` (`tools/lib/guard.sh`), or other
   workers' two-client checks die on the RAM floor; the net check takes the lock itself (`twoclient.sh`).
 - Short prints sit in the log's buffer until the game exits: a quiet log is not a hung game.

@@ -48,6 +48,7 @@ public class LyricMoodTests
         Assert.Equal(0f, outside.Score(new[] { 0.8f, 0f }), 5);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ThresholdsRiseToTheNeutralAnchorsNinetyFifthPercentilePerSide()
     {
@@ -59,6 +60,7 @@ public class LyricMoodTests
         Assert.Equal(new LyricThreshold(0.5f, 0.5f), on[2]);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EachSideHasItsOwnThresholdAndOff()
     {
@@ -110,6 +112,7 @@ public class LyricMoodTests
     private static (float, float)[] Run(float from, float to, float score) =>
         Enumerable.Range(0, (int)((to - from) * 2) + 1).Select(i => (from + i * 0.5f, score)).ToArray();
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void HysteresisHoldsUntilTheOffThreshold()
     {
@@ -119,6 +122,7 @@ public class LyricMoodTests
         Assert.Equal((byte)204, e.Intensity);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ShortEventsAreDroppedAndCloseOnesMerged()
     {
@@ -127,6 +131,7 @@ public class LyricMoodTests
         Assert.Equal((0f, 4f, (byte)230), (merged.T0, merged.T1, merged.Intensity));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void CooldownDropsWhatComesTooSoon()
     {
@@ -136,6 +141,7 @@ public class LyricMoodTests
         Assert.Equal((9f, false), (e[1].T0, e[1].Positive));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AnEventDoesNotSpanASilence()
     {
@@ -143,6 +149,7 @@ public class LyricMoodTests
         Assert.Equal(new[] { 2f, 22f }, e.Select(x => x.T1));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheShippedConfigMakesNoBoredEventsAndKeepsSurprise()
     {
@@ -163,6 +170,7 @@ public class LyricMoodTests
         Assert.Equal((0f, 6f), (merged.T0, merged.T1));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TurningASideOffMakesStoredTimelinesStale()
     {
@@ -210,6 +218,7 @@ public class LyricMoodTests
     private static float[] Audio(int seconds, Func<float, float> level) =>
         Enumerable.Range(0, seconds * 1000).Select(i => level(i / 1000f) * (i % 2 == 0 ? 1f : -1f)).ToArray();
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AnotherLanguageGivesNothingAndQuietWordsAreDropped()
     {
@@ -219,6 +228,7 @@ public class LyricMoodTests
         Assert.Equal("loud", Assert.Single(WhisperJson.Filter("en", words, audio, 1000, 0.015f, Config.Languages)).Text);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ALoopOverQuietIsDroppedAndASungChorusStays()
     {
@@ -230,6 +240,7 @@ public class LyricMoodTests
         Assert.Empty(WhisperJson.Filter("en", chorus, leak, 1000, 0.015f, Config.Languages));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TranscriptRoundTripsAndChecksItsVersion()
     {
@@ -244,6 +255,7 @@ public class LyricMoodTests
         Assert.Equal(line.Events, LyricTimeline.FromJson(line.ToJson())!.Events);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void CacheIsReusedOnlyForTheSameModelLanguageGateAndAllowedLanguages()
     {
@@ -267,6 +279,7 @@ public class LyricMoodTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ConfigHasEveryAxisAndLanguageUnderAFrenchCulture()
     {
@@ -286,6 +299,7 @@ public class LyricMoodTests
         Assert.Throws<InvalidDataException>(() => LyricConfig.Parse("{\"axes\":[]}"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void HashFollowsTheContentAndTheScorerButNotTheLineEnds()
     {
@@ -301,6 +315,7 @@ public class LyricMoodTests
 
     private static LyricEvent E(float t0, float t1, byte axis, bool positive, byte level = 255) => new(t0, t1, axis, positive, level);
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheMusicGateJudgesExcitementOnly()
     {
@@ -312,6 +327,7 @@ public class LyricMoodTests
         Assert.Equal((0.55f, 0.45f, true), (Config.ExcitedMinEnergy, Config.CalmMaxEnergy, Config.KeepTranscript));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void StaleIsAnotherStampAndNeverWithoutModels()
     {
@@ -324,6 +340,7 @@ public class LyricMoodTests
         Assert.False(LyricGate.IsStale(null, null));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WireAndJsonRoundTripTheEvents()
     {
@@ -352,6 +369,7 @@ public class LyricMoodTests
         Assert.Equal(512, LyricWire.Unpack(new float[512], new float[512], new byte[512], new byte[512])!.Events.Length);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void RuntimeEasesInsideEachEventAndKeepsAxesApart()
     {

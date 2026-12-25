@@ -37,6 +37,7 @@ public class UidFilesTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_imported_script_has_a_uid_file_and_every_uid_file_has_its_source()
     {

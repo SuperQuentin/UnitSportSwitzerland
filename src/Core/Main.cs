@@ -49,6 +49,9 @@ public partial class Main : Node
 
 	public override void _EnterTree()
 	{
+		StoreFile.LogError = line => GD.PushError(line);   // a saved file that does not read (#2679)
+		// a test's window: behind whatever a person has open (#2747)
+		BackgroundWindow.ShowBehind();
 		// a headless run: the main thread holds the dummy renderer's mesh store, the workers queue for it (#2274)
 		if (RenderGate.Start()) CallDeferred(Node.MethodName.AddChild, new RenderGateWindow { Name = "RenderGateWindow" });
 	}
@@ -77,7 +80,7 @@ public partial class Main : Node
 		// --clip name,delay,seconds: films whatever follows, a probe or a shot queue (#487)
 		ClipRecorder.StartFromArgs(GetTree());
 
-		// the quick self-checks (--interestcheck, --beatcheck…) run in ClientWorld.QuickChecks
+		// the quick self-checks (--interestcheck, --beatcheck…) run in Probes.QuickChecks
 
 		// LAN discovery probe: browse mDNS for dedicated servers, list them, quit (docs/notes/net/lan-discovery.md)
 		int dc = Array.IndexOf(CmdArgs.All, "--discovercheck");

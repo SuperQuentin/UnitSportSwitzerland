@@ -93,30 +93,38 @@ public sealed partial class TerminalWalk
         return new Way { Walk = this, Units = units, Step = step };
     }
 
+    // one search's floor: steps + 1 by cell, all 0 between two searches, and the cells walked in order (its queue)
+    [ThreadStatic] private static int[]? _steps;
+    [ThreadStatic] private static List<int>? _walked;
+
     /// <summary>Metres on foot between two points of one floor without taking a link, infinite when it is further than a limit.</summary>
     public float Between(int level, Vector2 a, Vector2 b, float most)
     {
         int s = Near(level, a), e = Near(level, b);
         if (s < 0 || e < 0) return float.PositiveInfinity;
-        var seen = new Dictionary<int, int> { [s] = 0 };
-        var queue = new Queue<int>();
-        queue.Enqueue(s);
-        while (queue.TryDequeue(out int k))
+        if (_steps == null || _steps.Length < _n) _steps = new int[_n];
+        var (seen, queue, floor) = (_steps, _walked ??= [], level * _n);
+        seen[s - floor] = 1;
+        queue.Add(s);
+        float found = float.PositiveInfinity;
+        for (int q = 0; q < queue.Count; q++)
         {
-            int n = seen[k], i = k % _n % _w, j = k % _n / _w;
-            if (k == e) return n * Cell;
+            int k = queue[q], n = seen[k - floor] - 1, i = k % _n % _w, j = k % _n / _w;
+            if (k == e) { found = n * Cell; break; }
             if (n * Cell >= most) continue;
             for (int m = 0; m < 4; m++)
             {
                 int x = i + (m == 0 ? 1 : m == 1 ? -1 : 0), y = j + (m == 2 ? 1 : m == 3 ? -1 : 0);
                 if (x < 0 || y < 0 || x >= _w || y >= _d) continue;
-                int to = level * _n + y * _w + x;
-                if (_solid[to] || _zone[to] < 0 || seen.ContainsKey(to) || _zone[to] != _zone[k] && !Passes(k, to, staff: false)) continue;
-                seen[to] = n + 1;
-                queue.Enqueue(to);
+                int to = floor + y * _w + x;
+                if (_solid[to] || _zone[to] < 0 || seen[to - floor] != 0 || _zone[to] != _zone[k] && !Passes(k, to, staff: false)) continue;
+                seen[to - floor] = n + 2;
+                queue.Add(to);
             }
         }
-        return float.PositiveInfinity;
+        foreach (int k in queue) seen[k - floor] = 0;
+        queue.Clear();
+        return found;
     }
 
     /// <summary>The hall or room a point is in by the walk's cells, -1 outside.</summary>

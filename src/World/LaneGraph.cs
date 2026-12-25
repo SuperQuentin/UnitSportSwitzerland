@@ -674,6 +674,8 @@ public sealed partial class LaneGraph
         // 712 rail segments, seconds of build and hundreds of MB, and a random train could be put on a junction's car path
         if (kind != MoverKind.Car) return g;
         var matched = new Dictionary<(LaneEdge, bool), float>();
+        var ends = new PointGrid(StopReach + 1f);
+        int filed = 0;   // the edges whose ends are in it: two numbers each, the end before the start
         var unlit = new List<(RoadJunctionPath, LaneEdge)>();   // car paths of cores without lights (#1057: they give way to trams)
         var busLit = new List<(RoadJunctionPath Path, LaneEdge Edge)>();   // bus paths at the lights (#1107)
         foreach (var tile in tiles)
@@ -822,7 +824,7 @@ public sealed partial class LaneGraph
                 var site = r.Signal >= 0 && r.Signal < sites.Length && r.SignalArm < sites[r.Signal].Out.Length ? sites[r.Signal] : null;
                 if (site is not null) recorded.Add((r.Signal, r.SignalArm));
                 var approach = LaneApproach.Make(r.Lanes.ToArray(), site, r.SignalArm, r.Banned, r.LaneCentre, place.Out(r.Heading), r.AllowBlock);
-                g.Attach(approach, place.World(new Vector3(r.X, r.Y, r.Z)), matched);
+                g.Attach(approach, place.World(new Vector3(r.X, r.Y, r.Z)), matched, ends, ref filed);
             }
             // a bus path at the lights from an arm with no car approach (#1107: a one-way out with a contraflow bus lane in, J24): the
             // bus lane's own approach, so its buses stop at its line for their group
@@ -838,7 +840,7 @@ public sealed partial class LaneGraph
                     for (int to = 0; to < signal.Plan.Arms.Count; to++)
                         if (to != a && signal.Plan.Arms[to].Out) moves |= SignalPlan.Turn(signal.Plan.Arms, a, to);
                     var approach = LaneApproach.Make([new ApproachLane(0f, 0f, 0f, moves, ApproachLaneKind.Car)], sites[k], a, SignalMoves.None, 0f, sites[k].Out[a]);
-                    g.Attach(approach, place.World(new Vector3(signal.Stops[a * 3], signal.Stops[a * 3 + 1], signal.Stops[a * 3 + 2])), matched);
+                    g.Attach(approach, place.World(new Vector3(signal.Stops[a * 3], signal.Stops[a * 3 + 1], signal.Stops[a * 3 + 2])), matched, ends, ref filed);
                 }
             }
         }
@@ -1055,26 +1057,35 @@ public sealed partial class LaneGraph
     /// <summary>
     /// Ties an approach (#353) to the edge that ends at it: the end nearest its stop point, of an
     /// edge driven toward the junction along the arm (the nearest approach wins an end). Where the
-    /// stop line lies before that end is what a car stops at.
+    /// stop line lies before that end is what a car stops at. The ends come from <paramref name="ends"/>, not from a walk over
+    /// every edge (#2844: approaches x edges was the hottest method of a launch in a city); edges only get added while a graph
+    /// is built, so those since the last call are filed first (<paramref name="filed"/>).
     /// </summary>
-    private void Attach(LaneApproach approach, Vector3 stop, Dictionary<(LaneEdge, bool), float> matched)
+    private void Attach(LaneApproach approach, Vector3 stop, Dictionary<(LaneEdge, bool), float> matched, PointGrid ends, ref int filed)
     {
         LaneEdge? best = null;
         bool bestAtEnd = false;
         float bestDist = StopReach, bestBack = 0f;
-        foreach (var e in Edges)
-            foreach (bool atEnd in (ReadOnlySpan<bool>)[true, false])
-            {
-                if (atEnd ? e.OneWay < 0 : e.OneWay > 0) continue;   // driven toward that end
-                var end = atEnd ? e.Points[^1] : e.Points[0];
-                float d = new Vector2(end.X - stop.X, end.Z - stop.Z).Length();
-                if (d >= bestDist) continue;
-                var dir = atEnd ? e.Sample(e.Length).Tangent : -e.Sample(0f).Tangent;
-                var flat = new Vector3(dir.X, 0f, dir.Z).Normalized();
-                if (flat.Dot(-approach.Out) < 0.7f) continue;   // driving into the junction along this arm
-                best = e; bestAtEnd = atEnd; bestDist = d;
-                bestBack = (end - stop).Dot(flat);
-            }
+        int bestNo = -1;
+        for (; filed < Edges.Count; filed++)
+        {
+            ends.Add(Edges[filed].Points[^1], filed * 2);
+            ends.Add(Edges[filed].Points[0], filed * 2 + 1);
+        }
+        foreach (int no in ends.Near(stop))
+        {
+            var e = Edges[no >> 1];
+            bool atEnd = (no & 1) == 0;
+            if (atEnd ? e.OneWay < 0 : e.OneWay > 0) continue;   // driven toward that end
+            var end = atEnd ? e.Points[^1] : e.Points[0];
+            float d = new Vector2(end.X - stop.X, end.Z - stop.Z).Length();
+            if (d > bestDist || d == bestDist && no >= bestNo) continue;   // of two as near, the first in the list
+            var dir = atEnd ? e.Sample(e.Length).Tangent : -e.Sample(0f).Tangent;
+            var flat = new Vector3(dir.X, 0f, dir.Z).Normalized();
+            if (flat.Dot(-approach.Out) < 0.7f) continue;   // driving into the junction along this arm
+            best = e; bestAtEnd = atEnd; bestDist = d; bestNo = no;
+            bestBack = (end - stop).Dot(flat);
+        }
         if (best is null || matched.TryGetValue((best, bestAtEnd), out float taken) && taken <= bestDist) return;
         matched[(best, bestAtEnd)] = bestDist;
         if ((bestAtEnd ? best.ApproachAtEnd : best.ApproachAtStart) is { } displaced) Approaches.Remove(displaced.Approach);

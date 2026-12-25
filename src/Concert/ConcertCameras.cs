@@ -54,6 +54,8 @@ public partial class ConcertCameras : Node3D
 
     public Texture2D ImagTexture => _imag.GetTexture();
     public Texture2D ProgramTexture => _program.GetTexture();
+    /// <summary>1280 x 720, or the size a recording asks for (<see cref="ConcertRecorder"/>).</summary>
+    public Vector2I ProgramSize { get => _program.Size; set => _program.Size = value; }
     public Texture2D FinderTexture => _finder.GetTexture();
 
     /// <summary>The floor's height at a point of the stadium frame (<see cref="CameraRig.For"/>): the rigs stand on it.</summary>
