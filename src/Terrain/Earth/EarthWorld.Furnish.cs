@@ -69,6 +69,9 @@ public sealed partial class EarthWorld
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
             if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
+                // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
+                if (content.Cover is { } cells && cells.Length >= side * side)
+                    PathBeside.Bake(roadData, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
                 if (roadCells)

@@ -161,14 +161,15 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float pixel = max(length(px), length(py));
     pixel = max(pixel, max(abs(dyx), abs(dyy)));
 
+    // a pattern finer than a pixel would only sparkle there: it fades to its mean
     // what the cover's colour says: the palette's jitter is the same in all three channels, so the differences are clean
     vec3 s = rg_srgb(col);
     float rb = s.r - s.b, gr = s.g - s.r, luma = dot(s, vec3(0.333));
-    float n1 = rg_noise(p, 5.0, 3.0), n2 = rg_noise(p, 32.0, 4.0), n3 = rg_noise(p, 160.0, 5.0);
+    float n1 = mix(rg_noise(p, 5.0, 3.0), 0.5, smoothstep(1.2, 4.0, pixel)), n2 = mix(rg_noise(p, 32.0, 4.0), 0.5, smoothstep(8.0, 25.0, pixel)), n3 = rg_noise(p, 160.0, 5.0);
     // where the permanent snow begins the palette fades to white: patches of snow there, not pale grass
     // the edge follows the ground's own metres, not the mesh's cells: strong noise, but only on colours on their way to white
-    float n0 = rg_noise(p, 1.5, 15.0);
-    float torn = (n0 - 0.5) * 0.09 + (n1 - 0.5) * 0.22 + (rg_noise(p, 12.0, 16.0) - 0.5) * 0.16;
+    float n0 = mix(rg_noise(p, 1.5, 15.0), 0.5, smoothstep(0.4, 1.2, pixel));
+    float torn = (n0 - 0.5) * 0.09 + (n1 - 0.5) * 0.22 + (rg_noise(p, 12.0, 16.0) - 0.5) * 0.16 * (1.0 - smoothstep(3.0, 10.0, pixel));
     float snow = smoothstep(-0.03, 0.03, luma + torn * smoothstep(0.56, 0.68, luma) * (1.0 - smoothstep(0.74, 0.81, luma)) - 0.755) * (1.0 - smoothstep(0.12, 0.2, rb));
     // old snow and ice end dirty, thin and wet: no white line round them. The mapped edge is where the colour changes by a
     // tenth and more a metre; inside a snowfield only the jitter does, far less
@@ -185,6 +186,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // a town's cuttings and mounds are banks of grass: paving does not lie on a slope, and a cliff has no place there
     float bank = paved * (1.0 - smoothstep(0.80, 0.90, n.y)) * (1.0 - smoothstep(800.0, 1000.0, pos.y));   // higher up grey is rock
     paved -= bank;
+    // on its way to the permanent snow's white (CoverPalette.SnowLine) rock passes through a paving's grey: a pale band
+    // along one height, toothed by the mesh. Nothing is paved up there
+    float cap = paved * smoothstep(2850.0, 2900.0, pos.y);
+    paved -= cap;
     float dry = rest * smoothstep(0.19, 0.24, rb) * (1.0 - smoothstep(-0.03, 0.0, gr));
     rest -= dry;
     float stone = rest * (1.0 - smoothstep(-0.028, -0.008, gr));
@@ -197,7 +202,8 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float bared = rest * smoothstep(0.01, 0.03, gr) * max(smoothstep(0.49, 0.56, luma) * (1.0 - smoothstep(0.13, 0.2, rb)),
                   smoothstep(0.27, 0.40, luma + (n1 - 0.5) * 0.06) * (1.0 - smoothstep(0.0, 0.03, rb)));
     rest -= bared;
-    stone += bared;
+    stone += bared + cap;
+    bared += cap;
     // the wood's edge wanders by some metres, grass under its last trees
     // brightness alone does not tell a wood from a dark vertex of a meadow (it did: brown blobs all over them); a wood is
     // also less red against its blue. Wood 0.21-0.29, meadow and park 0.35-0.40, the jitter 0.03
@@ -322,9 +328,13 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // far off the mesh is coarse: a green crest cut across its cells turned into a comb of rock teeth. The map knows real walls
     held = max(held, 0.20 * smoothstep(150.0, 600.0, dist) * (grass + turf + forest));
     float rock = (1.0 - smoothstep(0.50, 0.66, n.y + edge + held + snow * 0.08)) * (1.0 - bank);
-    // in summer snow lies only where it is not steep, on less and less the lower: a peak is dark rock with white between
-    float lies = mix(0.95, 0.76, smoothstep(2900.0, 4100.0, pos.y)) + (n3 - 0.5) * 0.10 + (n2 - 0.5) * 0.06;
-    float melted = (snow - ice) * (1.0 - smoothstep(lies - 0.04, lies + 0.04, n.y + edge));
+    // in summer snow lies only where it is not steep, on less and less the lower: a peak is dark rock with white between.
+    // More of it on the side away from the sun (world -z is north); the coarse mesh far off is flatter than the mountain is
+    float lies = mix(0.96, 0.84, smoothstep(2900.0, 4100.0, pos.y)) + (n3 - 0.5) * 0.12 + (n2 - 0.5) * 0.08
+                 + n.z * 0.12 + 0.03 * smoothstep(1000.0, 6000.0, dist);
+    lies = clamp(lies, 0.72, 0.985);
+    // ice too falls off a wall, though it holds on far steeper ground than snow does
+    float melted = (snow - ice) * (1.0 - smoothstep(lies - 0.05, lies + 0.05, n.y + edge)) + ice * (1.0 - smoothstep(0.70, 0.80, n.y + edge));
     rock = max(rock, melted);
     // mapped rock is bare on a mild slope too, scree lies where it could not stay on a wall
     rock = max(rock, stone * (1.0 - smoothstep(0.70, 0.84, n.y + edge)));
