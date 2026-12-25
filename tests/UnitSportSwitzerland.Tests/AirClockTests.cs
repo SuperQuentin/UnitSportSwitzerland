@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using UnitSport.Core;
 using UnitSport.World;
+using UnitSport.Tests;
 using Xunit;
 
 namespace UnitSportSwitzerland.Tests;
