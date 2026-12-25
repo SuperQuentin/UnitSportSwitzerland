@@ -59,8 +59,13 @@ public partial class ConcertMotionNetProbe : ChatProbe
         if (!await Heard("B", "ready", 60)) { Fail("B never got ready"); return; }
         Chat?.Send("/concert host 7");
         Expect(await Until(() => ConcertService.Instance?.SeedFor(0) == 7, 10), "set 7 hosted");
+        // the bundled beat may be in the set too: the song is the fixture's
+        Expect(await Until(() => CdLibrary.Instance?.All.Values.Any(c => c.Motion != null) == true, 120), "the server lists a CD with a track");
         Chat?.Send("/concert song 1");
-        Expect(await Until(() => Song?.Motion != null, 120), $"the song's CD is listed with a track ({Song?.Title})");
+        await Until(() => ConcertService.Instance?.SetOf(0) is { Count: > 0 }, 10);
+        int at = ConcertService.Instance?.SetOf(0) is { } set ? Array.FindIndex(set.Ids.ToArray(), id => CdLibrary.Instance?.Find(id)?.Motion != null) : -1;
+        Chat?.Send($"/concert song {at + 1}");
+        Expect(await Until(() => Song?.Motion != null, 20), $"the song's CD is listed with a track ({Song?.Title})");
         Expect(ConcertMotion.UseAt(0) == MotionUse.None, "a show starts with the game's own moves, lips and place");
         await Use("dance tracked", MotionUse.Dance);
         ConcertMotion.Ask(0, MotionUse.Stage | MotionUse.Lips, true);
