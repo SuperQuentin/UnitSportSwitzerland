@@ -7,15 +7,17 @@
 #   SHOTS=<dir> tools/airradiocheck.sh   one windowed game alone, with pictures of the words on the screen (OWN=1: without the tower; RES=1280x720, SCALE=1.5: a smaller window, larger writing)
 #   STRESS=on|made|off [FOR=420] tools/airradiocheck.sh   one headless game alone, one exchange after the other: does the radio crash it (made: sounds made, never played)
 TC_HOLD=${TC_HOLD:-3900}
-. "$(dirname "$0")/lib/twoclient.sh" airradio
+. "$(dirname "$0")/lib/twoclient.sh" airradio${STRESS:+stress}
 PORT=${PORT:-7896}
 # two clients: early enough that B, who comes last, still boards the departure of 13:20 (a slow machine takes eight minutes to have both in)
 [ -n "${SHOTS:-}" ] || TIME=${TIME:-13.1}
 WORLD=(--world fixture --chunks fixture:airport --frame earth --systems airports,network,physics,sky,ui --occasion off --date 2027-07-15 --time "${TIME:-13.2}")
-rm -f "$OUT"/airradio_{server,A,B,shots,stress}.log
+# this run's own logs: another way of it may run beside it
+LOGS=("$OUT"/airradio_{server,A,B}.log); [ -z "${SHOTS:-}" ] || LOGS=("$OUT/airradio_shots.log"); [ -z "${STRESS:-}" ] || LOGS=("$OUT/airradio_stress.log")
+rm -f "${LOGS[@]}"
 # failed <why>: ends the check; a run the guard stopped for memory (it says so in the log of the peer it stopped) proves nothing: 137, run it again
 failed() {
-  if grep -ahE "^\[guard\] (only .*killing|stopped by the gaming guard)" "$OUT"/airradio_{server,A,B,shots,stress}.log 2>/dev/null; then
+  if grep -ahE "^\[guard\] (only .*killing|stopped by the gaming guard)" "${LOGS[@]}" 2>/dev/null; then
     echo "[airradiocheck] RESULT: FAILED (stopped by the guard, not judged)"; exit 137
   fi
   echo "[airradiocheck] RESULT: FAILED ($1)"; exit 1
