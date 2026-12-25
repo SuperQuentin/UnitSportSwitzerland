@@ -36,8 +36,7 @@ public static partial class BuildingMeshBuilder
         uint seed = canton.Length > 0 ? BuildingPlace.Seed(tile, index) : OntarioSeed(b, index);
         var look = canton.Length > 0 ? RegionalLooks.Pick(canton, BuildingPlace.Of(tile, index).Altitude, RegionalLooks.PlaceOf(tile, b), b, pitched, seed, out var place, BuildingPlace.Engadin(tile, index), tile, index)
             : (place = RegionalLook.None);
-        return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count, look,
-            b.Estate != EstateRule.Form.None && !StreetDressOff));
+        return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count, look));
     }
 
     /// <summary>The planner on a tile's building, its runs and storeys computed here (the showcase, checks).</summary>
@@ -47,11 +46,11 @@ public static partial class BuildingMeshBuilder
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
         var (storey, count) = Storeys(b);
-        return PlanBalconies(b, index, style, storey, count, runs, cover, doors, b.Estate != EstateRule.Form.None && !StreetDressOff);
+        return PlanBalconies(b, index, style, storey, count, runs, cover, doors);
     }
 
     private static List<Balconies.Balcony> PlanBalconies(Building b, int index, Balconies.BalconyStyle style, float storey, int count,
-        List<WallRun> runs, RoofCover cover, DoorSpot[]? doors, bool estate = false)
+        List<WallRun> runs, RoofCover cover, DoorSpot[]? doors)
     {
         var frames = new Balconies.RunFrame[Math.Min(runs.Count, b.TriangleCount)];
         for (int t = 0; t < frames.Length; t++)
@@ -66,7 +65,7 @@ public static partial class BuildingMeshBuilder
                 gaps.Add(new Balconies.DoorGap(d.Position, d.Outward, Math.Max(d.Width, d.Span), d.Height,
                     d.Shop != Loot.ShopType.None || d.Bank || d.Venue != 0 || d.Unit || d.Span > 0f));
         }
-        return Balconies.Plan(b, index, style, storey, count, frames, cover, gaps, estate);
+        return Balconies.Plan(b, index, style, storey, count, frames, cover, gaps);
     }
 
     /// <summary>Draws a building's planned balconies into <paramref name="sink"/>: slabs, railings, fins, ledges, flower boxes.</summary>

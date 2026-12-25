@@ -49,15 +49,6 @@ public static class Balconies
     /// </summary>
     public const int MaxPieces = 48;
 
-    /// <summary>
-    /// The most pieces a housing-estate block gets (#2675): its bands go on every long facade and storey, a piece a wall run
-    /// and storey; the Lignon snake's 1.1 km at 15 storeys is a few hundred. Its loggias come only on short facades.
-    /// </summary>
-    public const int EstateMaxPieces = 720;
-
-    /// <summary>An estate block's facade at most this long, m, gets loggias (a piece every two columns); a longer one bands.</summary>
-    public const float EstateLoggiaRunM = 40f;
-
     /// <summary>A building's balcony dress: the kind, its railing, how deep it reaches, flowers, colours (linear).</summary>
     public readonly record struct BalconyStyle(BalconyKind Kind, RailingKind Railing, float Depth, bool Flowers, Color Slab, Color Rail, int Bloom,
         Rect2 Window = default)
@@ -125,26 +116,12 @@ public static class Balconies
     /// between the wars and after; the 1960s-80s blocks' continuous bands and loggias with Eternit or painted parapets;
     /// bar railings again from the late 80s; deep glass-railed slabs since 2005.
     /// </summary>
-    public static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed, int storeys, RegionalLook wall = RegionalLook.None,
-        bool estate = false)
+    public static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed, int storeys, RegionalLook wall = RegionalLook.None)
     {
         if (storeys < 2) return BalconyStyle.None;
         // the parts sit on the wall's own windows (#2572): a wall whose look has none on the grid gets none
         if (WindowFrame(wall) is not { } frame) return BalconyStyle.None;
-        return (estate ? EstateStyle(seed) : StyleOf(b, look, pitched, seed)) with { Window = frame };
-    }
-
-    /// <summary>
-    /// A housing-estate block's dress (#2675): always its continuous bands or loggias, the 1950s-80s blocks' parapets in
-    /// Eternit grey, white or a colour; never none (Le Lignon, Onex, Meyrin, the Avanchets all have them).
-    /// </summary>
-    public static BalconyStyle EstateStyle(uint seed)
-    {
-        var parapet = Parapets[(int)(Odds(seed, 5) * Parapets.Length) % Parapets.Length];
-        int bloom = (int)(Odds(seed, 3) * 4f) % 4;
-        return Odds(seed, 1) < 0.55f
-            ? new BalconyStyle(BalconyKind.Band, RailingKind.Parapet, 1.5f, false, Concrete, parapet, bloom)
-            : new BalconyStyle(BalconyKind.Loggia, RailingKind.Parapet, 1.6f, false, Concrete, parapet, bloom);
+        return StyleOf(b, look, pitched, seed) with { Window = frame };
     }
 
     private static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed)
@@ -235,9 +212,8 @@ public static class Balconies
     /// shop front (its sign hangs there) or a door too tall for it.
     /// </summary>
     public static List<Balcony> Plan(Building b, int index, BalconyStyle style, float storey, int count, IReadOnlyList<RunFrame> runs, RoofCover cover,
-        IReadOnlyList<DoorGap>? doors = null, bool estate = false)
+        IReadOnlyList<DoorGap>? doors = null)
     {
-        int maxPieces = estate ? EstateMaxPieces : MaxPieces;
         var plan = new List<Balcony>();
         if (style.Kind == BalconyKind.None) return plan;
         if (count < 2 || storey < 2.2f) return plan;
@@ -266,8 +242,7 @@ public static class Balconies
         }
         if (shapes.Count == 0) return plan;
 
-        // an estate block's bands run on both long sides, as the blocks were built (flats through from front to back)
-        bool sunOnly = !estate && style.Kind is BalconyKind.Slab or BalconyKind.Band or BalconyKind.Loggia or BalconyKind.Chalet;
+        bool sunOnly = style.Kind is BalconyKind.Slab or BalconyKind.Band or BalconyKind.Loggia or BalconyKind.Chalet;
         float sunniest = float.MinValue;
         foreach (var s in shapes.Values)
             if (s.Columns >= 2) sunniest = Mathf.Max(sunniest, Sunny(s.Out));
@@ -280,16 +255,14 @@ public static class Balconies
         var facade = new List<Balcony>();
         foreach (var s in order)
         {
-            if (plan.Count >= maxPieces) break;
+            if (plan.Count >= MaxPieces) break;
             facade.Clear();
             float sun = Sunny(s.Out);
             if (sunOnly && !(sun > 0.2f || sun == sunniest && sun > -0.3f && s.Columns >= 2)) continue;
             float colW = s.Length / Mathf.Max(1, s.Columns);
             // the spans along the run, in metres from its start
             var spans = new List<(float A0, float A1, bool FinA, bool FinB)>();
-            // an estate block's long facade bands: a loggia every two columns would be a piece per flat
-            var runKind = estate && style.Kind == BalconyKind.Loggia && s.Length > EstateLoggiaRunM ? BalconyKind.Band : style.Kind;
-            switch (runKind)
+            switch (style.Kind)
             {
                 case BalconyKind.Slab:
                 {
@@ -332,7 +305,7 @@ public static class Balconies
                 for (int i = 0; i < spans.Count; i++)
                 {
                     var (a0, a1, finA, finB) = spans[i];
-                    var kind = runKind;
+                    var kind = style.Kind;
                     if (kind is BalconyKind.French or BalconyKind.Sill)
                     {
                         if (kind == BalconyKind.French && !frenchRow) kind = BalconyKind.Sill;
@@ -350,7 +323,7 @@ public static class Balconies
                     if (house && sunOnly) housePlaced++;
                 }
             }
-            if (plan.Count + facade.Count <= maxPieces) plan.AddRange(facade);
+            if (plan.Count + facade.Count <= MaxPieces) plan.AddRange(facade);
         }
         return plan;
     }

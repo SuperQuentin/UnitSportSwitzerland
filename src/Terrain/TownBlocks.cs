@@ -104,6 +104,8 @@ public static class TownBlocks
 /// lintels, a broad string course over the ground floor, quoins at its corners and a deep moulded cornice.
 /// <see cref="Interwar"/> (before <see cref="TownBlocks.InterwarBefore"/>): flat surrounds, a plain string course, a
 /// plainer cornice. <see cref="Modern"/>: a thin slab edge at the roof, nothing on the walls. <see cref="None"/>: not a
-/// town block (a village, a chalet, a works, a church), whose walls keep their own look.
+/// town block (a village, a chalet, a works, a church), whose walls keep their own look. <see cref="EstateBand"/> and
+/// <see cref="EstateLoggia"/>: a housing estate's block (#2675, <see cref="EstateRule"/>), its concrete parapet along every
+/// storey over the ground floor, and on a loggia block the recess behind it and a fin every two window columns.
 /// </summary>
-public enum FacadeDress { None = 0, Modern = 1, Interwar = 2, Historic = 3 }
+public enum FacadeDress { None = 0, Modern = 1, Interwar = 2, Historic = 3, EstateBand = 4, EstateLoggia = 5 }

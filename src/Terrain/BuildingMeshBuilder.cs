@@ -506,6 +506,8 @@ public static partial class BuildingMeshBuilder
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
                 ? TownBlocks.DressOf(b.YearBuilt, kind, RegionalLooks.PlaceOf(tile, b)) : FacadeDress.None;
+            // a housing-estate block's balcony bands or loggias (#2675): drawn by the shader on its walls, no triangle of their own
+            if (estate && !ReliefOff && storey > 0f && storeyCount >= 2) relief = EstateDress(b);
 
             // first pass: where each pitched roof plane starts and ends up its slope, so every
             // triangle of it measures from the same eave
@@ -613,16 +615,17 @@ public static partial class BuildingMeshBuilder
             // High: balconies, French rails and flower boxes by the building's era and look (#2255)
             if (overhangs != null && !StreetDressOff && storey > 0f && storeyCount >= 2 && !castle && part == BuildingPart.None
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
-                && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
+                && !VillageHouses.Farmhouse(look)   // no flower boxes on a barn's boards (#2529)
+                && !estate)                         // an estate block's bands and loggias are its dress, in the shader (#2675)
             {
-                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look, estate);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
                     long p1 = Prof.Now;
                     // a row's split walls have each house's own columns: no balcony planned on the solid's grid there
-                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, row == null ? runs : RowFree(runs, row), cover, doors, estate);
+                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, row == null ? runs : RowFree(runs, row), cover, doors);
                     long p2 = Prof.Now;
                     AppendBalconies(planned, balconies, seed, overhangs);
                     Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);

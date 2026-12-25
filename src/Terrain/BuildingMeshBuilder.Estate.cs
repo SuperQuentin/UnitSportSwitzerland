@@ -8,7 +8,9 @@ namespace UnitSport.Terrain;
 
 // A housing-estate block's street level (#2675, S39): a concrete canopy over each of its doors, and a plinth along the foot
 // of its walls, broken at the doors. Appended to the building's own mesh at High detail (no draw call of its own, no
-// material of its own), built once with the tile or leaf, never per frame. Its bands and loggias are the balconies' (Balconies.EstateStyle).
+// material of its own), built once with the tile or leaf, never per frame. Its balcony bands and loggias are a facade dress
+// the shader draws (FacadeDress.EstateBand, EstateLoggia: building.gdshaderinc town_dress), no triangle of their own: as
+// balcony pieces they cost 29 % more triangles on Onex, Le Lignon, Meyrin and Lausanne's tiles (--balconycheck --estates).
 public static partial class BuildingMeshBuilder
 {
     /// <summary>A canopy's reach past the door on each side, its depth out of the wall and its slab's thickness, metres.</summary>
@@ -22,6 +24,20 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>The plinth's colour: a darker washed concrete than the render above (linear).</summary>
     private static readonly Color PlinthColor = new Color(0.55f, 0.54f, 0.51f).SrgbToLinear();
+
+    /// <summary>The share of estate blocks whose balconies run as continuous bands; the rest are loggias (Onex, Meyrin, Les Avanchets).</summary>
+    public const float EstateBandShare = 0.55f;
+
+    /// <summary>
+    /// An estate block's dress: bands or loggias, by its register building so that it is the same on every tile, leaf and peer
+    /// (without one, its height and outline's size, which no frame changes).
+    /// </summary>
+    public static FacadeDress EstateDress(Building b)
+    {
+        uint key = b.Egid != 0 ? b.Egid : (uint)MathF.Round((b.MaxY - b.MinY) * 10f) * 2654435761u ^ (uint)b.TriangleCount * 40503u;
+        key ^= key >> 16; key *= 0x7feb352du; key ^= key >> 15; key *= 0x846ca68bu; key ^= key >> 16;
+        return (key & 0xffff) / 65536f < EstateBandShare ? FacadeDress.EstateBand : FacadeDress.EstateLoggia;
+    }
 
     /// <summary>The canopies over the doors of building <paramref name="index"/> and the plinth along its walls' foot.</summary>
     private static void AppendEstate(Building b, int index, DoorSpot[]? doors, Color wall, FacadeSink sink)
