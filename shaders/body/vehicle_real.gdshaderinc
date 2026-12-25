@@ -4,6 +4,7 @@
 
 #include "res://shaders/common/curvature.gdshaderinc"
 #include "res://shaders/common/real_figure.gdshaderinc"
+#include "res://shaders/common/real_lacquer.gdshaderinc"
 
 varying flat int v_kind;   // 0 lacquer, 1 bright metal, 2 dull metal, 3 rubber and black trim, 4 pane, 5 cabin cloth
 varying flat int v_flat;
@@ -45,14 +46,13 @@ void fragment() {
     NORMAL = n;
     ALBEDO = COLOR.rgb;
     if (v_kind == 0) {
-        // the whitest lacquer gives back some 0.7 of the light, the builders' near all of it
-        ALBEDO *= mix(1.0, 0.76, smoothstep(0.35, 0.9, dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722))));
+        ALBEDO = lacquer_albedo(COLOR.rgb, n, VIEW, INV_VIEW_MATRIX);
         // the flakes under the lacquer spread the sun, the lacquer over them mirrors the sky
-        ROUGHNESS = 0.42;
-        METALLIC = 0.25;
+        ROUGHNESS = LACQUER_ROUGHNESS;
+        METALLIC = LACQUER_METALLIC;
         SPECULAR = 0.5;
         CLEARCOAT = 1.0;
-        CLEARCOAT_ROUGHNESS = 0.06;
+        CLEARCOAT_ROUGHNESS = LACQUER_COAT_ROUGHNESS;
     } else if (v_kind == 1) {
         ROUGHNESS = 0.14;
         METALLIC = 1.0;

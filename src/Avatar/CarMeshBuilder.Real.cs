@@ -411,7 +411,6 @@ public static partial class CarMeshBuilder
             int band = _rows[r].Band;
             float z = _line[s].At.Y;
             bool end = Mathf.Abs(z) > _axle + _arch;
-            if (SeamRow(r) && band == 3 && end) return Trim;
             if (end && band == 0) return Trim;
             if (_k.RubStrip && band == 2 && !end) return Trim;
             // two-tone up to the bumpers' line, all the way round
@@ -427,12 +426,12 @@ public static partial class CarMeshBuilder
                 if (InLamp(band, s) || InTail(band, s) || InGrille(band, s) || InMouth(band, s)) return null;
                 if (band >= 1)
                 {
-                    var (door, slit) = DoorAt(c);
-                    if (slit) return Trim;
-                    if (door >= 0) return band == 1 && SeamRow(r) ? Trim : _closed ? SkinColour(r, c) : null;
+                    int door = DoorAt(c).Door;
+                    if (door >= 0) return band == 1 && SeamRow(r) || _closed ? SkinColour(r, c) : null;
                 }
                 return SkinColour(r, c);
             });
+            if (_q.Seams) SkirtSeams();
             if (!_q.Inside || _closed) return;
 
             // the lining inside, where people sit
@@ -455,6 +454,33 @@ public static partial class CarMeshBuilder
                 float inner = _hw - 0.14f;
                 new CarSheet(3, c1 - c0 + 1, (r, k) => r == 0 ? _skirt[first, c0 + k] with { Y = Sill }
                     : new Vector3(inner, r == 1 ? Sill : FloorY - 0.02f, _skirt[first, c0 + k].Z), new Vector3(0, -9f, middle.Z)).Draw(Shell, (_, _) => Trim);
+            }
+        }
+
+        /// <summary>The shut lines of the skirt: round each door, and where the bumpers meet the wings.</summary>
+        private void SkirtSeams()
+        {
+            var line = new List<(Vector3, Vector3, Color)>();
+            void End() { CarSheet.Seam(Shell, line); line.Clear(); }
+            int sill = SillRow;
+            for (int c = 0; c + 1 < _s.Length; c++)
+                if (DoorAt(c).Slit)
+                {
+                    for (int r = sill; r < _rows.Length; r++) line.Add(_skirt.Between(r, c, r, c + 1, SkinColour(Mathf.Min(r, _rows.Length - 2), c)));
+                    End();
+                }
+            for (int r = 0; r + 1 < _rows.Length; r++)
+            {
+                if (!SeamRow(r) || _rows[r].Band is not (1 or 3)) continue;
+                for (int c = 0; c + 1 < _s.Length; c++)
+                {
+                    bool on = _rows[r].Band == 1 ? DoorAt(c).Door >= 0 : Mathf.Abs(_line[Mid(c)].At.Y) > _axle + _arch;
+                    if (!on) { End(); continue; }
+                    if (line.Count == 0) line.Add(_skirt.Between(r, c, r + 1, c, SkinColour(r, c)));
+                    else line[^1] = (line[^1].Item1, line[^1].Item2, SkinColour(r, c));
+                    line.Add(_skirt.Between(r, c + 1, r + 1, c + 1, SkinColour(r, c)));
+                }
+                End();
             }
         }
 
@@ -510,7 +536,8 @@ public static partial class CarMeshBuilder
             Color? In(int r, int c) => _rows[r].Band >= 1 && !(SeamRow(r) && _rows[r].Band == 1) && DoorAt(c).Door == door ? SkinColour(r, c) : null;
             _skirt.Draw(m, In, sides, origin: hinge);
             _skirt.Draw(m, (r, c) => In(r, c) == null ? null : _rows[r].Band >= 5 ? Trim : Cabin, sides, lift: -Thick, back: true, origin: hinge);
-            foreach (var edge in edges) edge.Draw(m, (_, _) => _paint, sides, origin: hinge);
+            // its top, under the window, is trim: painted it shone in the driver's eye
+            for (int k = 0; k < edges.Length; k++) { var colour = k == 3 ? Trim : _paint; edges[k].Draw(m, (_, _) => colour, sides, origin: hinge); }
             if (_windows.TryGetValue(door, out var draws))
                 foreach (var draw in draws) draw(m, sides, hinge);
             // the handle in its dish, the armrest, the grab
@@ -588,12 +615,29 @@ public static partial class CarMeshBuilder
             bool Slit(int c) => _q.Seams && Mathf.Abs(f[c + 1] - f[c] - Gap / _hw) < 1e-4f;
             var bonnet = Lid(true, f);
             float whole = _line.AtZ(D.WsBase - 0.02f);
-            bonnet.Draw(Shell, (r, c) => Slit(c) && r > 1 ? Trim
-                : _k.Vents && f[c] > _k.VentFrom && f[c + 1] < _k.VentTo && r > bonnet.Rows * 0.62f && r < bonnet.Rows * 0.72f ? Trim
+            bonnet.Draw(Shell, (r, c) => _k.Vents && f[c] > _k.VentFrom && f[c + 1] < _k.VentTo && r > bonnet.Rows * 0.62f && r < bonnet.Rows * 0.72f ? Trim
                 : f[c] < 0.115f ? _paint : _b.Bonnet ?? _paint);
             var boot = Lid(false, f);
             bool hatch = _k.RearFoot < -0.6f;
-            boot.Draw(Shell, (r, c) => Slit(c) && r > 1 && !hatch ? Trim : _paint);
+            boot.Draw(Shell, (_, _) => _paint);
+            foreach (var lid in hatch ? new[] { bonnet } : new[] { bonnet, boot })
+                for (int c = 0; _q.Seams && c + 1 < f.Length; c++)
+                {
+                    if (!Slit(c)) continue;
+                    var line = Enumerable.Range(2, lid.Rows - 2).Select(r => lid.Between(r, c, r, c + 1, _paint)).ToList();
+                    // straight across the middle of the end, where the sheet's own rows run together
+                    var first = line[0].P;
+                    line.Insert(0, (new Vector3(0, LidY(0, first.Z, lid == bonnet), first.Z), new Vector3(0, line[0].N.Y, line[0].N.Z).Normalized(), _paint));
+                    // the sheet's rows bunch up at the corner: no hook there, the line only ever turns one way
+                    for (int i = 1; i + 1 < line.Count;)
+                    {
+                        Vector3 a = line[i].P - line[i - 1].P, b = line[i + 1].P - line[i].P, over = line[i + 1].P - line[i - 1].P;
+                        float turn = (a.X * b.Z - a.Z * b.X) * (lid == bonnet ? -1f : 1f), wide = over.Length();
+                        if (turn < -0.002f * wide && wide < 0.3f) { line.RemoveAt(i); i = Mathf.Max(i - 1, 1); }
+                        else i++;
+                    }
+                    CarSheet.Seam(Shell, line);
+                }
             // under the glass at either end: the scuttle and the shelf, dark
             foreach (var (lid, dir, colour) in new[] { (bonnet, -1f, Trim), (boot, 1f, Cabin) })
             {
@@ -1047,14 +1091,30 @@ public static partial class CarMeshBuilder
             }
             int n = _q.Fine + 2;
             var under = new Vector3((x0 + x1) * 0.5f, -3f, (z0 + z1) * 0.5f);
-            if (_q.Seams) new CarSheet(n, n, (r, c) => P(-0.03f + 1.06f * c / (n - 1f), -0.045f + 1.09f * r / (n - 1f), 0.0025f), under).Draw(Shell, (_, _) => Trim);
+            if (_q.Seams)
+            {
+                // the hole under the lid, and the line round it
+                if (!_closed) new CarSheet(n, n, (r, c) => P(0.08f + 0.84f * c / (n - 1f), 0.1f + 0.8f * r / (n - 1f), 0.0015f), under).Draw(Shell, (_, _) => Trim);
+                var ring = new List<(Vector3, Vector3, Color)>();
+                int each = Mathf.Max(n - 1, 4);
+                for (int i = 0; i <= each * 4; i++)
+                {
+                    float t = i % each / (float)each;
+                    var (u, v) = (i / each % 4) switch { 0 => (t, 0f), 1 => (1f, t), 2 => (1f - t, 1f), _ => (0f, 1f - t) };
+                    Vector3 Out(float a, float b) => P(-0.015f + 1.03f * a, -0.022f + 1.044f * b, 0.004f);
+                    var p = Out(u, v);
+                    var normal = (P(u + 0.1f, v, 0f) - P(u - 0.1f, v, 0f)).Cross(P(u, v + 0.1f, 0f) - P(u, v - 0.1f, 0f)).Normalized();
+                    ring.Add((p, normal.Y < 0f ? -normal : normal, _b.Bonnet ?? _paint));
+                }
+                CarSheet.Seam(Shell, ring);
+            }
             new CarSheet(n, n, (r, c) => P(c / (n - 1f), r / (n - 1f), 0.005f), under).Draw(lid, (_, _) => _b.Bonnet ?? _paint);
             if (_closed) return;
             // the box hangs under the lid, never down into the wheel's arch
             float over = D.WheelR + Mathf.Sqrt(Mathf.Max(_arch * _arch - Sq(z1 - _axle), 0f));
             float tall = Mathf.Clamp(P(0.5f, 0f, 0f).Y - (z1 - _axle < _arch ? over : 0f) - 0.02f, 0.075f, 0.13f);
             var middle = P(0.5f, 0.5f, -0.05f);
-            Vector3 F(float u, float v) => P(u, 0f, 0.005f - tall * v);
+            Vector3 F(float u, float v) => P(u, 0f, -0.004f - tall * v);
             // the box: its face, its two cheeks
             new CarSheet(2, 2, (r, c) => F(c, r), middle).Draw(lid, (_, _) => Trim);
             foreach (float u in new[] { 0f, 1f })

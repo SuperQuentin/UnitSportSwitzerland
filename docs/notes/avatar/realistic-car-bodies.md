@@ -27,3 +27,16 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
 - **Materials by exact colour.** `real_vehicle` tells chrome, rubber, glass and cloth from lacquer by the builder's constants
   (`styles/realistic`): use those constants, a near miss is lacquer.
 - **See it:** `--models,<dir> --modelsonly car --style real+`; the levels are the category "Car levels".
+
+## Shut lines, lacquer, headroom
+
+- A shut line is a strip of its own (`MeshScratch.Seam`, surface `seams`), 5 mm wide, drawn by `shaders/real_car_seam.gdshader`:
+  widened to 1.3 pixels at least and faded into the paint by as much, opaque. As plain 5 mm quads they broke into dashes from a
+  few metres off. The vertex colour is the paint times `SeamShade`, the tangent points across the line. Low and Far have none.
+  `MeshScratch.Paint` hands the material out; a mesh drawn with a `MaterialOverride` shows them as plain strips.
+- `shaders/common/real_lacquer.gdshaderinc`: the paint every realistic vehicle and the shut lines share. What mirrors the ground is
+  darker than what mirrors the sky, which gives a white side its tone.
+- The roof is flat over the seats (`Crown`), its columns closer together toward the edge: evenly spaced, few columns cut under the
+  curve and hair came through. The lowest is 177 mm over the eye (Medium); hair showed at up to 175.
+- A camera placed at a side window cuts through the glass and shows the roof's edge and the black frame from outside, hard-edged:
+  the camera's place, not the body.

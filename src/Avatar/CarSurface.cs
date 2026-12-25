@@ -143,6 +143,24 @@ internal sealed class CarSheet
     public Vector3 Normal(int r, int c) => N[r * Columns + c];
 
     /// <summary>
+    /// A shut line through <paramref name="points"/> (position, normal, the sRGB paint under the stretch that starts there), on the side
+    /// or sides asked for as in <see cref="Draw"/>.
+    /// </summary>
+    public static void Seam(MeshScratch m, IReadOnlyList<(Vector3 P, Vector3 N, Color Under)> points, int sides = 0, Vector3 origin = default)
+    {
+        if (points.Count < 2) return;
+        for (int side = 1; side >= -1; side -= 2)
+            if (sides == 0 || sides == side)
+                m.Seam(points.Select(p => new Vector3(p.P.X * side, p.P.Y, p.P.Z) - origin).ToArray(),
+                    points.Select(p => new Vector3(p.N.X * side, p.N.Y, p.N.Z)).ToArray(),
+                    points.SkipLast(1).Select(p => p.Under.SrgbToLinear()).ToArray());
+    }
+
+    /// <summary>The middle between two points of the sheet.</summary>
+    public (Vector3 P, Vector3 N, Color Under) Between(int r, int c, int r2, int c2, Color under) =>
+        ((this[r, c] + this[r2, c2]) * 0.5f, (Normal(r, c) + Normal(r2, c2)).Normalized(), under);
+
+    /// <summary>
     /// Draws the quads <paramref name="colour"/> gives a colour (sRGB). <paramref name="sides"/>: +1 the side it is built on, −1 its
     /// mirror, 0 both. <paramref name="lift"/>: that far out along the normals. <paramref name="back"/>: seen from behind instead.
     /// </summary>
