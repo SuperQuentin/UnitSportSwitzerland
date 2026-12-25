@@ -132,4 +132,25 @@ public class HouseRowRuleTests
         Assert.Null(Along(100, 100, 180, 100, 130, 106f));
         Assert.Null(Along(100, 100, 180, 100, 190, 100f));
     }
+
+    [Fact]
+    public void Neighbours_of_one_design_share_a_stretch()
+    {
+        // #2711, the full v2 set's random mixed rows: a 1960s block's stairwells and a 1990s block's are one facade each,
+        // between other years; old houses of one period never join (their row splits), nor different classes
+        HouseRowRule.House H(ushort year, ushort cls) => new(1, year, cls, []);
+        var houses = new[]
+        {
+            H(Y(1960), 1122), H(P1961_70, 1122), H(Y(1996), 1122), H(P1991_95, 1122),
+            H(Before1919, 1122), H(Before1919, 1122), H(Y(1997), 1230), H(Y(1997), 1122),
+        };
+        var cut = new List<HouseRowRule.Stretch>();
+        for (int k = 0; k < houses.Length; k++) cut.Add(new HouseRowRule.Stretch(k * 10f, k * 10f + 10f, k));
+        Assert.Equal(
+            [new HouseRowRule.Stretch(0f, 20f, 0), new HouseRowRule.Stretch(20f, 40f, 2), new HouseRowRule.Stretch(40f, 50f, 4),
+             new HouseRowRule.Stretch(50f, 60f, 5), new HouseRowRule.Stretch(60f, 70f, 6), new HouseRowRule.Stretch(70f, 80f, 7)],
+            HouseRowRule.JoinDesigns(cut, houses));
+        Assert.False(HouseRowRule.SameDesign(H(P1919_45, 1122), H(Y(1930), 1122)));   // a 27-year period says nothing
+        Assert.False(HouseRowRule.SameDesign(H(EntranceYear.Unknown, 1122), H(Y(1965), 1122)));
+    }
 }

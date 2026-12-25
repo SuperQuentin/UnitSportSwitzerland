@@ -150,6 +150,41 @@ public static class HouseRowRule
         return off <= DoorReachM && u >= -DoorReachM && u <= len + DoorReachM ? Math.Clamp(u, 0f, len) : null;
     }
 
+    /// <summary>The widest period a house's year may be for <see cref="SameDesign"/>: the register's ten-year periods, not 1919-1945.</summary>
+    public const int DesignPeriodYears = 10;
+
+    /// <summary>
+    /// Whether two neighbouring houses of a row are one design and share a stretch (<see cref="JoinDesigns"/>): the same known
+    /// class, both from <see cref="OldBefore"/> on, each year a year or a period of at most <see cref="DesignPeriodYears"/>, and
+    /// built within <see cref="OneDesignYears"/> of each other. A 1960s block of five stairwells in a row of other years is one
+    /// facade, not five (two of the ten random mixed rows of the full v2 set, #2711). Old houses never join: their rows split.
+    /// </summary>
+    public static bool SameDesign(House a, House b)
+    {
+        if (a.Class == EntranceClass.Unknown || a.Class != b.Class || !EntranceYear.Known(a.Year) || !EntranceYear.Known(b.Year)) return false;
+        var (a0, a1) = EntranceYear.Range(a.Year);
+        var (b0, b1) = EntranceYear.Range(b.Year);
+        if (a0 < OldBefore || b0 < OldBefore || a1 - a0 > DesignPeriodYears || b1 - b0 > DesignPeriodYears) return false;
+        return Math.Max(0, Math.Max(a0, b0) - Math.Min(a1, b1)) <= OneDesignYears;
+    }
+
+    /// <summary>
+    /// <paramref name="stretches"/> with each run of neighbouring houses of one design (<see cref="SameDesign"/>, compared with
+    /// the run's first house) joined into one stretch, in the first house's look.
+    /// </summary>
+    public static List<Stretch> JoinDesigns(List<Stretch> stretches, IReadOnlyList<House> houses)
+    {
+        var joined = new List<Stretch>(stretches.Count);
+        foreach (var s in stretches)
+        {
+            if (joined.Count > 0 && joined[^1] is var last && last.House >= 0 && s.House >= 0
+                && SameDesign(houses[last.House], houses[s.House]))
+                joined[^1] = last with { U1 = s.U1 };
+            else joined.Add(s);
+        }
+        return joined;
+    }
+
     /// <summary>One house's stretch of a wall run: from <see cref="U0"/> to <see cref="U1"/> m along it, and the house (an index in its row).</summary>
     public readonly record struct Stretch(float U0, float U1, int House);
 

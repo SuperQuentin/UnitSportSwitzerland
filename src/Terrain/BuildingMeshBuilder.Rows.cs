@@ -108,7 +108,8 @@ public static partial class BuildingMeshBuilder
             for (int h = 0; h < houses.Length; h++)
                 foreach (var (x, z) in houses[h].Doors)
                     if (HouseRowRule.Along(ax, az, bx, bz, x, z) is { } u) doors.Add((u, h));
-            if (doors.Count > 0) split[key] = (off, HouseRowRule.Stretches(run.Length, doors, WindowSpacing / run.Scale));
+            // neighbours of one design share their stretch (a block of stairwells built at once)
+            if (doors.Count > 0) split[key] = (off, HouseRowRule.JoinDesigns(HouseRowRule.Stretches(run.Length, doors, WindowSpacing / run.Scale), houses));
         }
         return split;
     }

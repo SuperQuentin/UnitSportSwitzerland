@@ -25,11 +25,17 @@ other EGID, with year and class from address format v2 (#2724, `EntranceYear`, `
 Years are compared by their range, never by the period's middle: GWR period 8011 ("before 1919") has its middle
 in 1709. Spread = latest range start minus earliest range end, never below 0.
 
-Measured over the 626 Vaud and Geneva tiles (3,521 solids with 3+ other plain-numbered doors): 659 old rows
-(96 km of wall), 946 mixed (197 km) split; 1,703 one design, 61 phased estates, 133 complexes, 19 without years
-left whole. Two sets of ten random mixed rows were read by hand: one set had 3 wrong or weak calls, which the
-phased-estate and complex rules fixed; the second set was all right. The v1 fallback covers 225 of the
-659 old rows (34 of 96 km).
+Measured with the rule itself over the 626 Vaud and Geneva tiles and S3's full v2 address set (#2775, 622 tiles;
+3,521 solids with 3+ other plain-numbered doors, km = their street-facing wall): 638 old rows (95.0 km) and 910 mixed
+(194.5 km) split; 1,740 one design (121.4 km), 209 complexes (25.2 km), 18 without years and 6 whole left whole.
+The v1 fallback (no class in the file: the solid's own year before 1920) splits 197 of the 638 old rows (28.4 of
+95.0 km, 30 %) and 34 mixed (6.8 km); it also splits 33 solids the full rule leaves whole (2.9 km: 26 complexes,
+7 one design). Three sets of ten random mixed rows were read by hand: the first had 3 wrong or weak calls (fixed by
+the phased-estate and complex rules), the second none, the third 2 partly right (a block of stairwells of one design
+beside other years), fixed by `JoinDesigns`.
+
+Neighbours of one design share a stretch (`SameDesign`, `JoinDesigns`): same known class, both from 1920, each year a
+year or a period of at most 10 years, within 5 years of each other. Old houses never join.
 
 ## Where the cuts go (`HouseRowRule.Stretches`)
 
