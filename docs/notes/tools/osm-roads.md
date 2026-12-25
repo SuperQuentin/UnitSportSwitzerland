@@ -68,6 +68,11 @@ TerrainPreprocessor --cube-network --cube-out <region>
     paved below; it stops where the junction's transitions take over). A painted bike lane or a path only where OSM tags
     one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
     limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
+  - **a twinned road's thin tags** (#2899, `ThinTags`, before the merge): a carriageway whose `lanes` is the two-way way of its
+    name it splits from, with no partner tagged `lanes` and no `turn:lanes` / `lanes:forward|backward` of its own, carries the
+    old road's total (Wellington Rd at Grand Ave: `lanes=5` copied when it was twinned, 2026-12-08). It and its partners take
+    the lanes of the one-way it continues at its other end, else half (London wide box: 13 carriageways, Wellington 5 → 2,
+    twelve 2 → 1). A carriageway with no limit takes its partner's (97 pairs); none on either keeps the class default.
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
     nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
     goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.
