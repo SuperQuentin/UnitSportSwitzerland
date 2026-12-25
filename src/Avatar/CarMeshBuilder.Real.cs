@@ -167,8 +167,21 @@ public static partial class CarMeshBuilder
             return _hw - taper - _k.Waist * Smooth(0f, 0.5f, 1f - Mathf.Abs(z) / between);
         }
 
-        /// <summary>The skirt's upper edge at z: the bonnet's sides, the belt, the boot's.</summary>
+        /// <summary>The skirt's upper edge at z: the bonnet's sides, the belt, the boot's; on a low car, up over the wheels.</summary>
         private float TopAt(float z)
+        {
+            float top = LineAt(z), over = _arch + Roll + 0.03f;
+            foreach (float ax in stackalloc[] { _axle, -_axle })
+            {
+                if (Mathf.Abs(z - ax) >= over) continue;
+                float wing = D.WheelR + Mathf.Sqrt(over * over - Sq(z - ax));
+                const float soft = 0.05f;
+                top = Mathf.Max(top, wing) + Sq(Mathf.Max(soft - Mathf.Abs(top - wing), 0f)) / (4f * soft);
+            }
+            return top;
+        }
+
+        private float LineAt(float z)
         {
             if (z > D.WsBase)
                 return _belt - (_belt - _noseY) * Mathf.Pow((z - D.WsBase) / (_hl - D.WsBase), _k.BonnetArc);
@@ -1017,7 +1030,9 @@ public static partial class CarMeshBuilder
             if (_q.Seams) new CarSheet(n, n, (r, c) => P(-0.03f + 1.06f * c / (n - 1f), -0.045f + 1.09f * r / (n - 1f), 0.0025f), under).Draw(Shell, (_, _) => Trim);
             new CarSheet(n, n, (r, c) => P(c / (n - 1f), r / (n - 1f), 0.005f), under).Draw(lid, (_, _) => _b.Bonnet ?? _paint);
             if (_closed) return;
-            const float tall = 0.13f;
+            // the box hangs under the lid, never down into the wheel's arch
+            float over = D.WheelR + Mathf.Sqrt(Mathf.Max(_arch * _arch - Sq(z1 - _axle), 0f));
+            float tall = Mathf.Clamp(P(0.5f, 0f, 0f).Y - (z1 - _axle < _arch ? over : 0f) - 0.02f, 0.075f, 0.13f);
             var middle = P(0.5f, 0.5f, -0.05f);
             Vector3 F(float u, float v) => P(u, 0f, 0.005f - tall * v);
             // the box: its face, its two cheeks
