@@ -66,6 +66,7 @@ public partial class AirTraffic : Node
     {
         if (Instance == this) Instance = null;
         _stop.Cancel();
+        _docked = null;
         Avatar.Fleet.FleetModels.Clear();
         if (VehicleManager.Instance is { } v) v.ChildEnteredTree -= OnVehicle;
     }
@@ -437,8 +438,10 @@ public partial class AirTraffic : Node
     private static Craft Meet(Field f, AircraftCard card)
     {
         if (f.Craft.TryGetValue(card.Number, out var c)) return c;
-        return f.Craft[card.Number] = new Craft { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline) };
+        return f.Craft[card.Number] = Of(card);
     }
+
+    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline) };
 
     private void Drop(Field f, ushort number)
     {

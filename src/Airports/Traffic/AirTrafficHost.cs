@@ -54,6 +54,8 @@ public partial class AirTraffic
         public bool Fresh;
         public double Until, Ms;
         public List<AircraftCard> New = [];
+        /// <summary>The new ones, made here with their first samples: an airport that wakes up has dozens (#2645).</summary>
+        public Dictionary<ushort, Craft> Made = [];
         public List<ushort> Gone = [];
         public List<(ushort Number, AircraftSample S)> Samples = [];
         public List<TrafficEvent> Said = [];
@@ -173,6 +175,8 @@ public partial class AirTraffic
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     Take(f, h, done.Result);
                     Took("a step's news", t0);
+                    // it woke up: the rest of its work from the next frame on
+                    if (done.Result.Fresh) continue;
                 }
                 else if (done.Exception is { } e) GD.PushError($"[airtraffic] {f.Code}: {e.GetBaseException()}");
             }
@@ -283,12 +287,12 @@ public partial class AirTraffic
                     {
                         var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "");
                         work.New.Add(card);
-                        // the airlines' and types' tables are read here the first time, not in the frame that meets them all
-                        _ = AircraftDress.Of(card.Type, card.Airline);
+                        work.Made[n] = Of(card);
                     }
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));
+                    if (work.Made.TryGetValue(n, out var made)) made.Track.Add(s);
                 }
             }
             if (t + Every > end + 1e-6) break;
@@ -317,8 +321,12 @@ public partial class AirTraffic
             f.Epoch++;
         }
         h.Until = w.Until;
-        foreach (var card in w.New) Meet(f, card);
-        foreach (var (n, s) in w.Samples) if (f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
+        foreach (var (n, c) in w.Made)
+        {
+            Drop(f, n);
+            f.Craft[n] = c;
+        }
+        foreach (var (n, s) in w.Samples) if (!w.Made.ContainsKey(n) && f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
         foreach (var e in w.Said) h.Said.Add(e);
         if (h.Peers.Count == 0) return;
@@ -463,6 +471,7 @@ public partial class AirTraffic
     }
 
     /// <summary>Stairs at the open doors, taken away before they shut: until ramp vehicles bring them. One at a time, if it <paramref name="may"/>; whether one was put.</summary>
+    /// <remarks>Where they stand is worked out at one look, and they are put there at the next: each takes milliseconds (#2645).</remarks>
     private static bool Stairs(VehicleManager vehicles, VehicleBody body, byte doors, bool may)
     {
         bool put = false;
@@ -471,11 +480,19 @@ public partial class AirTraffic
         {
             var there = vehicles.GetNodeOrNull<VehicleBody>($"{name}_{door}");
             bool open = (doors >> door & 1) != 0;
-            if (open && there == null && body.Posed) { if (may && !put) put = AirstairsDock.PlaceAt(vehicles, body.Capture() with { Name = name }, name, door) > 0; }
+            if (open && there == null && body.Posed)
+            {
+                if (!may || put) continue;
+                string its = $"{name}_{door}";
+                if (_docked is { } d && d.Name == its) { _docked = null; put = vehicles.Place(d.At, its) != null; }
+                else if (AirstairsDock.DockedTo(body.Capture() with { Name = name }, door) is { } at) (_docked, put) = ((its, at), true);
+            }
             else if (!open && there != null && !there.IsQueuedForDeletion()) there.QueueFree();
         }
         return put;
     }
+
+    private static (string Name, VehicleState At)? _docked;
 
     private static void Unbody(Craft c)
     {
