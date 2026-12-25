@@ -262,7 +262,7 @@ public partial class AirRadioCheck : Node
         if (StressHow == "made" ? _made is { IsCompleted: false } : _put > radio.Played && since < _pressed + 5) return;
         (_nextTry, _pressed) = (_wait + 0.1, since);
         var kinds = Enum.GetValues<RadioKind>();
-        var call = new RadioCall((RadioChannel)(_put % 4), kinds[_put % kinds.Length], AirTraffic.Clock, SimClock.Scale, (ushort)(1 + _put % 9), $"Swiss {100 + _put % 800}",
+        var call = new RadioCall((RadioChannel)(_put % 4), kinds[_put % kinds.Length], AirTraffic.Clock, (float)SimClock.Scale, (ushort)(1 + _put % 9), $"Swiss {100 + _put % 800}",
             Runway: "27", Stand: "4", Via: "A A3", Other: "Porto", Hold: "A3", WindFrom: 220, WindKnots: 9);
         _put++;
         if (StressHow == "made") { var lines = RadioWords.Lines(call, radio.Station(f)); _made = Terminal.TerminalBuilding.Aside(() => RadioSounds.Render(call, lines)); }
