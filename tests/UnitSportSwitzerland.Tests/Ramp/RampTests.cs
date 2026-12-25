@@ -200,6 +200,21 @@ public class RampTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public void ATurnLastsUntilTheAircraftGoes()
+    {
+        var t = Type("A320");
+        foreach (var stand in new[] { Bridge, Remote })
+        {
+            var turn = Turn(t, stand, Stay(t, 50));
+            Assert.True(turn.Ends >= 50 * 60, $"it ends at {turn.Ends:0}");
+            // the tug on the nose wheel, and somebody with the pilots
+            Assert.Contains(turn.Cars, c => c.Vehicle == RampVehicle.Tug && c.Standing(50 * 60 - 20) != null);
+            Assert.Contains(RampCrew.Of(turn).Men, m => m.At(50 * 60 - 20)?.Act == RampAct.Headset);
+            Assert.True(turn.Begins <= -RampCrew.Before);
+        }
+    }
+
+    [Fact]
     public void TheTugFollowsTheNoseWheel()
     {
         var t = Type("A320");

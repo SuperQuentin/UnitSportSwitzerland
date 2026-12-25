@@ -101,7 +101,10 @@ public static class RampPoser
                 PatronPoser.Arm(j, true, j[(int)J.HeadBase] + new Vector3(-0.15f, 0.03f, 0.05f));
                 PatronPoser.Head(j, -0.08f, 0.06f * MathF.Sin(now * 0.5f));
                 break;
-            default: PatronPoser.Move(j, PatronActivity.Queue, default, 0, s, t, 0); break;
+            default:
+                // the arms at his sides; he looks about
+                PatronPoser.Head(j, 0.04f * MathF.Sin(now * 0.37f + s * 5), 0.25f * MathF.Sin(now * 0.5f + s * 11));
+                break;
         }
         HumanMeshBuilder.PoseJoints(f, j);
         return default;

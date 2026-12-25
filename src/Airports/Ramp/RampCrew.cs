@@ -238,6 +238,9 @@ public sealed class RampCrew
 
     // ---- on foot --------------------------------------------------------------------------------------
 
+    /// <summary>Seconds before on blocks that the two on foot come out, and before off blocks when the aircraft was there all along.</summary>
+    public const double Before = 150, Early = 40 * 60;
+
     /// <summary>Beside the main wheels under the wing, where nobody drives: he waits there.</summary>
     private Vector2 Gear(int side) => new(side * (_type.Track / 2 + 1.35f), 0.4f);
     private Vector2 Tip(int side) => new(side * (_type.Span / 2 - 0.4f), _shape.TipTe - 0.9f);
@@ -256,12 +259,12 @@ public sealed class RampCrew
         Vector2 home = Home(before);
         var man = new RampMan { Who = side > 0 ? 1 : 2 };
         double noseOn = double.NaN, mainOn = double.NaN, coneOn = double.NaN, noseOff = double.PositiveInfinity, mainOff = double.PositiveInfinity, coneOff = double.PositiveInfinity;
-        double? off = _stay.Off is { } o ? _stay.In ? o : 0 : null;
+        double? off = _turn.OffAt;
 
         Steps? w = null;
         if (_stay.In)
         {
-            w = new Steps(_walker, -150, home, south).Go(before);
+            w = new Steps(_walker, -Before, home, south).Go(before);
             if (marshals) { w.Until(RampAct.Stand, south, -45); w.Until(RampAct.Beckon, south, -5); w.Until(RampAct.Cross, south, 6); }
             w.Until(RampAct.Stand, south, 26);
             if (side > 0) { w.Go(nose).Do(RampAct.Low, inward, 7); noseOn = w.T - 2; }
@@ -284,7 +287,7 @@ public sealed class RampCrew
         }
         if (off is { } end)
         {
-            if (w == null) w = new Steps(_walker, end - 40 * 60, home, south).Go(before).Go(gear);
+            if (w == null) w = new Steps(_walker, end - Early, home, south).Go(before).Go(gear);
             w.Until(RampAct.Stand, inward, Math.Max(w.T, away));
             w.Go(out_).Do(RampAct.Low, 0, 2);
             coneOff = w.T - 1;

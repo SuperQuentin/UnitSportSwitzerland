@@ -9,6 +9,8 @@ namespace UnitSport.Airports.Ramp;
 public static class RampLooks
 {
     public const int Count = 6;
+    /// <summary>What goes under a pair of ear muffs; the colours are the first four, black to auburn.</summary>
+    private static readonly HairStyle[] Hair = [HairStyle.Short, HairStyle.Ponytail, HairStyle.Short, HairStyle.Shaggy, HairStyle.Bun, HairStyle.Quiff];
     private static readonly HumanPalette?[] Made = new HumanPalette?[Count];
     private static readonly FigureSkin?[] Skins = new FigureSkin?[Count * 3];
 
@@ -19,12 +21,12 @@ public static class RampLooks
     private static HumanPalette Palette(int look)
     {
         if (Made[look] is { } had) return had;
-        var a = Appearance.ForSeed(look * 41 + 11) with { Build = look % 3 == 2 ? BodyBuild.Broad : BodyBuild.Slim };
+        var a = Appearance.ForSeed(look * 41 + 11) with { Build = look % 3 == 2 ? BodyBuild.Broad : BodyBuild.Slim, Hair = Hair[look], HairColour = look * 3 % 4 };
         Color top = look < 2 ? new("ff7a1a") : new("d8e02a"), bottom = look % 2 == 0 ? new("1f2a44") : new("2a2d33");
         var made = (HumanPalette.Default with
         {
-            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, HatTint = new Color("22262e"),
-            Outfit = Outfit.Of(look is 3 or 4 ? [ItemId.HiVisVest, ItemId.CargoPants, ItemId.CombatBoots, ItemId.BlackBeanie] : [ItemId.HiVisVest, ItemId.CargoPants, ItemId.CombatBoots]),
+            Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom,
+            Outfit = Outfit.Of([ItemId.HiVisVest, ItemId.CargoPants, ItemId.CombatBoots]),
         }).With(a);
         Made[look] = made;
         return made;

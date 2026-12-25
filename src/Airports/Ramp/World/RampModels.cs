@@ -136,7 +136,7 @@ public static class RampModels
         RampVehicle.ContainerLoader => [new(0, 1.6f, 0.38f, 0.32f), new(4.6f, 1.6f, 0.38f, 0.32f, true)],
         RampVehicle.BagTrain or RampVehicle.ContainerTrain => [new(0, 0.63f, 0.36f, 0.24f), new(1.62f, 0.63f, 0.3f, 0.2f, true)],
         RampVehicle.Catering => [new(0, 1.0f, 0.44f, 0.42f), new(4.7f, 1.11f, 0.44f, 0.28f, true)],
-        RampVehicle.Dispenser => [new(0, 1.0f, 0.4f, 0.4f), new(4.4f, 1.09f, 0.4f, 0.26f, true)],
+        RampVehicle.Dispenser => [new(0, 1.0f, 0.4f, 0.4f), new(4.4f, 1.09f, 0.4f, 0.28f, true)],
         RampVehicle.Refueller => [new(-0.65f, 0.98f, 0.48f, 0.44f), new(0.55f, 0.98f, 0.48f, 0.44f), new(5.4f, 1.09f, 0.48f, 0.28f, true)],
         RampVehicle.CrewVan => [new(0, 0.865f, 0.34f, 0.22f), new(3.3f, 0.865f, 0.34f, 0.22f, true)],
         _ => [new(0, 0.86f, 0.4f, 0.36f), new(4.0f, 0.95f, 0.4f, 0.26f, true)],
@@ -579,7 +579,7 @@ public static class RampModels
             s.Box(new V3(sg * (w - 0.07f), 1.3f, r - 0.006f), new V3(0.12f, 0.5f, 0.05f), Red);
             s.Box(new V3(sg * (w + 0.13f), 1.5f, f - 0.95f), new V3(0.18f, 0.22f, 0.08f), Dark);
             // the arches
-            foreach (var wheel in Wheels(RampVehicle.CrewVan)) s.Tube(new V3(sg * (w - 0.2f), wheel.Radius + 0.02f, wheel.Z), new V3(sg * (w + 0.011f), wheel.Radius + 0.02f, wheel.Z), 0.43f, Dark, 14);
+            foreach (var wheel in Wheels(RampVehicle.CrewVan)) s.Tube(new V3(sg * (w - 0.24f), wheel.Radius + 0.02f, wheel.Z), new V3(sg * (w + 0.011f), wheel.Radius + 0.02f, wheel.Z), 0.43f, Dark, 14);
         }
         Beacon(s, 0, 2.33f, 1.4f);
     }

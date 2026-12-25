@@ -15,6 +15,8 @@ namespace UnitSport.Airports.Ramp;
 public partial class RampView : Node3D
 {
     /// <summary>Vehicles are drawn to the first, people to the second, metres from the camera.</summary>
+    /// <summary>The tug and the two who see it off are there this long after off blocks, s.</summary>
+    private const double PushS = 240;
     public const float SeenM = 900, PeopleM = 150;
     /// <summary>Figures posed a frame and stand; the rest wait their turn.</summary>
     private const int PosesPerFrame = 4;
@@ -140,7 +142,7 @@ public partial class RampView : Node3D
     {
         long from = Stopwatch.GetTimestamp();
         (Moved, Posed) = (0, 0);
-        bool seen = new Vector2(eye.X, eye.Z).Length() < SeenM && t > _turn.Begins - 200 && t < _turn.Ends + 60;
+        bool seen = new Vector2(eye.X, eye.Z).Length() < SeenM && t > _turn.Begins - 60 && t < _turn.Ends + (_push != null ? PushS : 60);
         if (Visible != seen) { Visible = seen; foreach (var c in _cars) c.Still = false; }
         if (seen)
         {

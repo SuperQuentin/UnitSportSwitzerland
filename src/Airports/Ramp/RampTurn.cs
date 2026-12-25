@@ -81,8 +81,11 @@ public sealed class RampTurn
     public readonly List<RampCar> Cars = [];
     /// <summary>What was to be done and is not, with the reason: no vehicle, no way.</summary>
     public readonly List<string> Left = [];
+    /// <summary>From the first vehicle's or person's coming to the last vehicle's going, off blocks at the earliest.</summary>
     public double Begins { get; private set; }
     public double Ends { get; private set; }
+    /// <summary>Off blocks as this turn counts; null: the aircraft stays.</summary>
+    public double? OffAt => Stay.Off is { } o ? Stay.In ? o : 0 : null;
 
     /// <summary>The apron as the vehicles find it with the aircraft there.</summary>
     private RampGround _ground = null!, _under = null!;
@@ -220,7 +223,9 @@ public sealed class RampTurn
         }
         foreach (var c in Cars) c.Legs.Sort((a, b) => a.From.CompareTo(b.From));
         var all = Cars.SelectMany(c => c.Legs).ToList();
-        (Begins, Ends) = all.Count == 0 ? (0, 0) : (all.Min(l => l.From), all.Max(l => l.To));
+        // its people come before the aircraft, and stay with it until it goes, when the last vehicle but the tug has long gone
+        double first = Stay.In ? -RampCrew.Before : -RampCrew.Early, last = OffAt ?? 0;
+        (Begins, Ends) = (all.Select(l => l.From).Append(first).Min(), all.Select(l => l.To).Append(last).Max());
 
         // whoever comes must get away again, and leave the others their way: else they would wait for one another
         bool ShutsIn(Visit v, List<RampBox> standing)
