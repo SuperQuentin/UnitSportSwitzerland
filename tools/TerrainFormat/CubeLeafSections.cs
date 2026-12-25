@@ -403,6 +403,9 @@ public sealed class CubeLeafContent
     /// <summary>The entrances on the leaf and round it, in the anchor frame (#2707); null in a leaf built before them.</summary>
     public AddressTile? Addresses { get; set; }
 
+    /// <summary>The flat world's classes over the stand-in square (<see cref="LeafSettlement"/>), also handed to <see cref="Buildings"/>.</summary>
+    public SettlementClass[]? Settlement { get; set; }
+
     /// <summary>Sections <see cref="Decode"/> left out: unknown kinds, or codec versions newer than this build reads.</summary>
     public List<LeafKind> Skipped { get; } = new();
 
@@ -422,6 +425,7 @@ public sealed class CubeLeafContent
         LeafKind.Fields => LeafFields.Version,
         LeafKind.Photo => LeafPhoto.Version,
         LeafKind.Addresses => LeafAddresses.Version,
+        LeafKind.Settlement => LeafSettlement.Version,
         _ => null,
     };
 
@@ -450,11 +454,14 @@ public sealed class CubeLeafContent
                 case LeafKind.Fields: c.Fields = LeafFields.Decode(s); break;
                 case LeafKind.Photo: c.Photo = LeafPhoto.Decode(s); break;
                 case LeafKind.Addresses: c.Addresses = LeafAddresses.Decode(s); break;
+                case LeafKind.Settlement: c.Settlement = LeafSettlement.Decode(s); break;
             }
         }
         // the leaf's profile on what is read from it (#2216): the traffic and the builders see it there
         if (c.Roads != null) c.Roads.Profile = leaf.Profile;
         if (c.Buildings != null) c.Buildings.Profile = leaf.Profile;
+        // the flat classes ride with the buildings (#2697), so every stand-in made from them reads them
+        if (c.Buildings != null) c.Buildings.Settlement = c.Settlement;
         return c;
     }
 
@@ -481,6 +488,7 @@ public sealed class CubeLeafContent
         if (Fields is { } fields) list.Add(LeafFields.Encode(fields));
         if (Photo is { } photo) list.Add(LeafPhoto.Encode(photo));
         if (Addresses is { } addresses) list.Add(LeafAddresses.Encode(addresses));
+        if (Settlement is { } settlement) list.Add(LeafSettlement.Encode(settlement));
         return list;
     }
 
