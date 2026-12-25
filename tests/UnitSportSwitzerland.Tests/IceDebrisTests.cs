@@ -33,8 +33,9 @@ public class IceDebrisTests
             foreach (float alt in new[] { 400f, 1800f, 2300f, 2700f })
             {
                 var p = CoverPalette.ColorFor(c, alt, 0.5f);
-                // the shader's test begins at 0.040; dry ground and a test border are told apart before it
-                if (p.R - p.B < 0.19f) Assert.True(p.R - p.G <= 0.0401f, $"{c} at {alt}: {p}");
+                // the shader's test begins at 0.040, and only for stone: dry ground (red over blue from 0.19) and what is bluer than
+                // red by 0.12, as a test world's purple border, are taken out before it
+                if (p.R - p.B is > -0.12f and < 0.19f) Assert.True(p.R - p.G <= 0.0401f, $"{c} at {alt}: {p}");
             }
         Assert.True(IceDebris.Mark.R - IceDebris.Mark.G > 0.055f && IceDebris.Mark.R - IceDebris.Mark.B < 0.09f);
     }
