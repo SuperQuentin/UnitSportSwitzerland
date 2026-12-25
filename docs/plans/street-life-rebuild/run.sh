@@ -104,7 +104,7 @@ for s in "${ORDER[@]}"; do
     # of their temp the .tsv files C4 reads beside the overlay
     F1) step F1 2 "rm -rf '${NEW:?}' '${NEWT:?}' && copy_dir $D/terrain_chunks '$NEW' '*.json' '*.terrc' '*.bldg' '*.adr' && copy_dir $D/terrain_chunks_temp '$NEWT' '*.tsv'" ;;
     C1) step C1 2 "rm -rf '${CNEW:?}' '${CNEWT:?}' && copy_dir $D/test_b3/b4/terrain_chunks_cube '$CNEW' /E && copy_dir $D/test_b3/b4/terrain_chunks_cube_temp '$CNEWT' /E" ;;
-    F2) step F2 4 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --osm-overlay '$PBF'" ;;
+    F2) step F2 4 "DOTNET_GCHeapHardLimit=0x80000000 $TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --osm-overlay '$PBF'" ;;
     # the official street names (#2776) alone: --cube-sources into a scratch temp, without the OSM extract (pointed at the
     # real temp it would rewrite tram_stops.tsv and rail_stations.tsv too), then beside the overlay, where the leaf
     # network (--osm) reads it
