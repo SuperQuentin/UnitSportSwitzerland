@@ -45,6 +45,8 @@ void fragment() {
     NORMAL = n;
     ALBEDO = COLOR.rgb;
     if (v_kind == 0) {
+        // the whitest lacquer gives back some 0.7 of the light, the builders' near all of it
+        ALBEDO *= mix(1.0, 0.76, smoothstep(0.35, 0.9, dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722))));
         // the flakes under the lacquer spread the sun, the lacquer over them mirrors the sky
         ROUGHNESS = 0.42;
         METALLIC = 0.25;

@@ -394,9 +394,9 @@ void fragment() {
         ROUGHNESS = 0.6;
         SPECULAR = 0.4;
     } else {
-        // the threads: seen from a few metres, gone before they could flicker; a pale fuzz where the cloth turns away
+        // the threads: seen from a few metres, gone at three pixels a thread, before they could flicker; a pale fuzz where the cloth turns away
         vec3 q = v_pos * 420.0;
-        float seen = clamp(1.5 - length(fwidth(q)) * 1.2, 0.0, 1.0);
+        float seen = clamp(1.6 - length(fwidth(q)) * 5.0, 0.0, 1.0);
         ALBEDO = base * (1.0 + seen * 0.22 * (sin(around(v_pos) * 2600.0) * sin(q.y * 6.2) * 0.5));
         ROUGHNESS = 0.93;
         SPECULAR = 0.2;

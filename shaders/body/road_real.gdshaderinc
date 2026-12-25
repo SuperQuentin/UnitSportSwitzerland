@@ -16,14 +16,15 @@ float real_per_metre(vec2 px, vec2 py, vec2 dv) {
 // two polished bands and the oil between them in each lane, dust along the gutters. p the plan in metres, surf (along,
 // across -1..1), width the ribbon's in metres (0 unknown: a junction's cap).
 vec3 real_asphalt(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
-    // baked darker and bluer than laid asphalt is once traffic has bared its stones
-    col = mix(col * vec3(1.06, 1.0, 0.90), vec3(0.158, 0.144, 0.124), 0.6);
+    // baked darker and bluer than laid asphalt is once traffic has bared its stones: a neutral grey, the sky tints it
+    col = mix(col * vec3(1.02, 1.0, 0.95), vec3(0.124, 0.122, 0.115), 0.6);
     float px = max(length(s.dx), length(s.dy));
     float newer = 0.0;
     float sealed = 0.0;
     if (width > 2.5) {
         float k = floor(surf.x / 17.0);
-        float r = real_hash(vec2(k, floor(width * 4.0)));
+        // by the length alone: the width comes from derivatives and jitters, a hash of it is another patch each pixel
+        float r = real_hash(vec2(k, 5.0));
         if (r < 0.34) {
             float len = 1.5 + 9.0 * fract(r * 37.0);
             float x = surf.x - k * 17.0 - 2.0;
@@ -41,10 +42,10 @@ vec3 real_asphalt(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float cracked = smoothstep(0.56, 0.70, real_noise(p / 19.0)) * (1.0 - newer) * (1.0 - smoothstep(8.0, 10.0, width));
     vec3 c;
     if (cracked > 0.01) {
-        vec3 old = real_lay(T_ASPHALT_DARK, p, 3.7, col * 0.94, 0.3, 0.8, s);
-        c = mix(real_lay(T_ASPHALT, p, 2.3, col, 0.3, 0.8, s), old, cracked);
+        vec3 old = real_lay_even(T_ASPHALT_DARK, p, 3.7, col * 0.94, 0.12, 0.8, 0.9, 4.0, s);
+        c = mix(real_lay_even(T_ASPHALT, p, 2.3, col, 0.12, 0.8, 1.0, 4.5, s), old, cracked);
     } else {
-        c = real_lay(T_ASPHALT, p, 2.3, col, 0.3, 0.8, s) * mix(1.0, 0.62, newer);
+        c = real_lay_even(T_ASPHALT, p, 2.3, col, 0.12, 0.8, 1.0, 4.5, s) * mix(1.0, 0.62, newer);
     }
     c *= mix(0.86, 1.10, real_noise(p / 6.1) * 0.6 + real_noise(p / 1.3) * 0.4);
     c = mix(c, vec3(0.018), sealed * 0.85);
@@ -91,5 +92,8 @@ vec3 real_street(int s_, vec3 col, vec2 p, vec2 surf, float width, bool up, inou
         // a sidewalk's finer asphalt
         return real_lay(T_ASPHALT, p, 1.7, col * vec3(0.98, 0.91, 0.80), 0.3, 0.6, s) * mix(0.84, 1.08, real_noise(p / 2.7) * 0.6 + real_noise(p / 0.6) * 0.4);
     }
-    return real_lay(T_CONCRETE, p, 2.9, col * vec3(0.66, 0.64, 0.60), 0.3, 1.0, s) * mix(0.82, 1.06, real_noise(p / 0.9));
+    // laid concrete is no brighter than a third
+    col *= vec3(0.66, 0.64, 0.60);
+    col *= min(1.0, 0.33 / max(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.01));
+    return real_lay(T_CONCRETE, p, 2.9, col, 0.3, 1.0, s) * mix(0.82, 1.06, real_noise(p / 0.9));
 }

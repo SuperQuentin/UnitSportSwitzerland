@@ -111,7 +111,7 @@ void fragment() {
     float rs_metal = 0.0;
     float rs_worn = 1.0;
     if (s == 6) {
-        vec3 under = real_lay(T_ASPHALT, rs_p, 2.3, vec3(0.13, 0.12, 0.105), 0.3, 0.5, rs);
+        vec3 under = real_lay_even(T_ASPHALT, rs_p, 2.3, vec3(0.115, 0.113, 0.107), 0.12, 0.5, 1.0, 4.5, rs);
         rs_worn = real_paint(rs_p, surf.y, rs.ao);
         col = mix(under, col * (col.b < col.r * 0.5 ? vec3(0.72, 0.60, 0.95) : vec3(0.76, 0.75, 0.72)), rs_worn);
         rs.rough = mix(0.85, 0.55, rs_worn);
