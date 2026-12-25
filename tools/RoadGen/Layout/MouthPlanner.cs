@@ -89,6 +89,7 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
         if (!leaveTurns || (rest & SignalMoves.Through) == 0 || lanes.Length == 0) return lanes;
         // the turns no marked lane makes: the outer lane on their side only, the unmarked lanes between straight on (#2821)
         bool Open(int i) => (marked[i] & allowed) == SignalMoves.None;
+        if (!Enumerable.Range(0, lanes.Length).Any(Open)) return lanes;   // all marked: as OSM has them, no turn was any lane's
         for (int i = 0; i < lanes.Length; i++)
             if (Open(i)) lanes[i] = rest & ~turns;
         foreach (var (turn, outer) in new[] { (SignalMoves.Left, 0), (SignalMoves.Right, lanes.Length - 1) })

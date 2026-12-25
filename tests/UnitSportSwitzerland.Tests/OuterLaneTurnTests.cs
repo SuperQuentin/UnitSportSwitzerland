@@ -49,6 +49,15 @@ public sealed class OuterLaneTurnTests
     }
 
     [Fact]
+    public void Ontario_lanes_all_marked_lose_nothing()
+    {
+        // a lone right lane: the left turn was never any lane's, so nothing is counted lost
+        var lanes = DataLanes.Unmarked([R], L | T | R, leaveTurns: true, out var lost);
+        Assert.True(lanes.SequenceEqual([R]), Show(lanes));
+        Assert.Equal(N, lost);
+    }
+
+    [Fact]
     public void Ontario_a_tees_stem_keeps_todays_lanes()
     {
         // no straight on: the unmarked lanes keep what is left, so every lane still leads somewhere
