@@ -46,6 +46,9 @@ vec3 real_boards(vec3 col, vec2 p, inout RealSurf s) {
 vec3 real_brick(vec3 col, vec2 p, inout RealSurf s) {
     // fired clay, not paint: the redder it is baked the more it is dulled
     col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, mix(0.70, 0.46, smoothstep(2.5, 6.0, col.r / max(col.b, 0.01)))) * 0.80;
+    // and it is iron, a brown red: never more blue than two thirds of its green
+    col.b = mix(col.b, min(col.b, col.g * 0.66), smoothstep(1.3, 2.0, col.r / max(col.g, 0.01)));
+    col.g *= mix(1.0, 1.10, smoothstep(1.3, 2.0, col.r / max(col.g, 0.01)));
     col *= mix(0.84, 1.08, real_hash(s.shift + 1.7));
     // each band of 20 courses moved along by its own whole bricks, or the same dark one comes back every 1.34 m
     vec2 at = s.shift;
@@ -72,13 +75,13 @@ vec3 real_concrete(vec3 col, vec2 p, inout RealSurf s) {
     return real_lay(T_CONCRETE, p, 3.6, col, 0.3, 1.0, s) * mix(0.86, 1.06, real_noise((p + s.shift) / 2.6));
 }
 
-// What a tile roof's red turns to outdoors: brown-grey to a dull orange, by the place on the map alone (smooth over a house
-// or two), so a far stand-in has its house's. Other colours are kept. p the plan.
+// What a tile roof's red turns to outdoors: brown-grey to a dull orange, by the place on the map alone (smooth over two or
+// three houses), so a far stand-in has its house's. Other colours are kept. p the plan.
 vec3 real_clay(vec3 col, vec2 p) {
     float red = smoothstep(1.7, 3.2, col.r / max(col.b, 0.01));
-    float hue = smoothstep(0.25, 0.8, real_noise(p / 13.0));
-    float age = real_noise(p / 9.0 + 41.0);
-    vec3 laid = mix(vec3(0.122, 0.084, 0.062), vec3(0.200, 0.106, 0.060), hue) * mix(0.68, 1.22, age);
+    float hue = smoothstep(0.32, 0.68, real_noise(p / 30.0));
+    float age = smoothstep(0.2, 0.8, real_noise(p / 9.0 + 41.0));
+    vec3 laid = mix(vec3(0.112, 0.086, 0.068), vec3(0.200, 0.106, 0.060), hue) * mix(0.62, 1.18, age);
     return mix(col, laid, red);
 }
 
