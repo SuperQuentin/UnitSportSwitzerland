@@ -29,6 +29,13 @@ public static partial class StyleKit
         _ => [],
     };
 
+    /// <summary>How many of a tree's leaf sprays cast its shadow, beside the camera and from 45 m on: most of a tree's cost is there.</summary>
+    private static void TreeShadows(ShaderMaterial m)
+    {
+        m.SetShaderParameter("shadow_first", LightTrees ? 0.5f : 1f);
+        m.SetShaderParameter("shadow_sprays", LightTrees ? 0.3f : 0.5f);
+    }
+
     /// <summary>
     /// A material for one surface of a realistic tree (<see cref="ModelCatalog.Tree"/>): its bark, or its leaf cards, as the applied
     /// style's <see cref="MaterialRole.Tree"/> material with that surface's textures. Restyled like every other material.

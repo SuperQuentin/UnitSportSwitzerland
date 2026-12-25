@@ -27,8 +27,13 @@ varying vec3 view_pos;
 // whole frame. The periphery is kept solid so a forest still reads as one around you.
 // View-space and uniform-driven only: nothing on the C# side changes per frame.
 uniform float near_fade = 1.0;       // 0 disables
+#ifdef STYLE_REAL
+uniform float near_fade_in = 0.8;    // a real crown reaches the ground and the path: at 8 m half the view was dots
+uniform float near_fade_out = 4.0;
+#else
 uniform float near_fade_in = 1.5;    // fully dissolved closer than this (m)
 uniform float near_fade_out = 8.0;   // fully solid beyond this (m)
+#endif
 uniform float near_fade_cone = 0.55; // cos of the off-axis angle where it starts to apply
 
 float near_keep(vec3 v) {

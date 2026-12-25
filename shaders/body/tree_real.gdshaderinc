@@ -24,6 +24,7 @@ uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
 uniform float sky_floor = 0.60;      // what still reaches the innermost leaves
+uniform float shadow_first = 1.0;    // the share of its sprays a tree beside the camera casts its shadow with
 uniform float shadow_sprays = 0.5;   // the share of its sprays a tree some way off casts its shadow with
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
 
@@ -72,6 +73,15 @@ float leaf_cut(vec3 p, float level) {
     float fine = exp2(floor(log2(1.0 / max(wide, 1e-6))));
     float h = hash3(floor(p * fine));
     return mix(0.40, 0.10 + 0.72 * h, smoothstep(0.0, 1.8, level));
+}
+
+// The trunk inside its crown is dim and grey-brown: sunlit through the gaps it was a red line up a spruce.
+float bark_open(float sky) {
+    return smoothstep(0.08, 0.45, sky);
+}
+
+vec3 bark_calm(vec3 col, float open) {
+    return mix(dot(col, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.02, 0.95, 0.83), col, 0.30 + 0.40 * open);
 }
 
 #ifdef TREE_BILLBOARD
@@ -144,7 +154,7 @@ void vertex() {
         }
     }
     // most of a forest's cost was its shadow maps: from 15 m on a tree casts its shadow with fewer of its sprays
-    if (IN_SHADOW_PASS && leaves && UV2.y > mix(1.0, shadow_sprays, smoothstep(15.0, 45.0, distance(MODEL_MATRIX[3].xyz, world_cam_pos)))) {
+    if (IN_SHADOW_PASS && leaves && UV2.y > mix(shadow_first, shadow_sprays, smoothstep(15.0, 45.0, distance(MODEL_MATRIX[3].xyz, world_cam_pos)))) {
         VERTEX = vec3(0.0);
     }
     tree_tint = leaves ? tree_varied(code, species) : SPECIES_BARK[species];
@@ -214,10 +224,15 @@ void fragment() {
     vec3 n = normalize(right * nxy.x + up * nxy.y + toward * sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
     n = turned(n, tree_turn);
     vec3 wpos = CAMERA_POSITION_WORLD + ray * dot((bb_origin + turned(p + vec3(0.0, 0.5, 0.0), tree_turn) * bb_scale) - CAMERA_POSITION_WORLD, ray);
-    vec3 col = pic.rgb * tree_tint;
+    // every leaf in the pictures is greener than red and every trunk redder than green
+    float bark = smoothstep(-0.1, 0.1, (pic.r - pic.g) / max(max(pic.r, pic.g), 1e-3));
+    float leaf = 1.0 - bark;
     float sky = shape.b;
-    float leaf = 1.0;
     float sun = mix(1.0, smoothstep(0.1, 0.8, sky), far_shade);
+    sky = min(sky / mix(1.0, 0.4, bark), 1.0);   // the bake dims a trunk's sky to 0.4 of it
+    float open = bark_open(sky);
+    sun *= mix(1.0, mix(0.5, 1.0, open), bark);
+    vec3 col = mix(pic.rgb * tree_tint, bark_calm(pic.rgb, open), bark);
 #else
     int kind = species;
     vec2 uv = UV;
@@ -228,7 +243,8 @@ void fragment() {
     vec3 col = pic.rgb * tree_tint;
     float sky = sky_seen;
     float leaf = 0.0;
-    float sun = 1.0;
+    float open = bark_open(sky);
+    float sun = leaves ? 1.0 : mix(0.5, 1.0, open);
     if (leaves) {
         // a card seen on edge is a line, not a leaf
         vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
@@ -245,6 +261,8 @@ void fragment() {
         vec2 relief = (shape.xy * 2.0 - 1.0) * (FRONT_FACING ? 1.0 : -1.0);
         vec3 tw = normalize((INV_VIEW_MATRIX * vec4(TANGENT, 0.0)).xyz), bw = normalize((INV_VIEW_MATRIX * vec4(BINORMAL, 0.0)).xyz);
         n = normalize(n + (tw * relief.x + bw * relief.y) * 0.65);
+    } else {
+        col = bark_calm(col, open);
     }
 #endif
     if (portal_clipped(wpos, CAMERA_POSITION_WORLD)) {
@@ -281,7 +299,7 @@ void fragment() {
     lit_sun = sun;
     // through a leaf the light comes out yellower and more saturated
     lit_through = vec3(1.55, 1.60, 0.75) * SPECIES_THROUGH[kind] * leaf_through * leaf * mix(0.35, 1.0, sky);
-    lit_scatter = mix(vec3(0.55, 0.52, 0.42), vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
+    lit_scatter = mix(vec3(0.55, 0.52, 0.42) * lit_sun, vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
     EMISSION = col * door_light(wpos, n);
 }
 
