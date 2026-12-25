@@ -429,9 +429,14 @@ class Guard:
         nice = s.p.nice()
         if nice != psutil.IDLE_PRIORITY_CLASS:
             return nice
-        parent = self.seen.get(s.p.ppid())
-        if parent and parent.nice is not None and parent.start <= s.start:
-            return parent.nice
+        try:
+            parent = self.seen.get(s.p.ppid())
+            if parent and parent.start <= s.start:
+                nice = parent.p.nice() if parent.nice is None else parent.nice
+                if nice == psutil.BELOW_NORMAL_PRIORITY_CLASS:   # the one other priority Windows hands down
+                    return nice
+        except (psutil.Error, OSError):
+            pass
         return psutil.BELOW_NORMAL_PRIORITY_CLASS if s.batch else psutil.NORMAL_PRIORITY_CLASS
 
     def unidle(self, s):
@@ -603,10 +608,9 @@ class Guard:
         for s in self.seen.values():
             if s and (s.job or s.suspended or s.nice is not None):
                 self.loosen(s)
-        for s in self.seen.values():
+        for s in sorted((s for s in self.seen.values() if s), key=lambda s: s.start):   # parents first
             try:
-                if s:
-                    self.unidle(s)
+                self.unidle(s)
             except (psutil.Error, OSError):
                 pass
         self.save_paused()

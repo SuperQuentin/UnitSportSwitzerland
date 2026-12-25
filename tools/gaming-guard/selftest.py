@@ -223,7 +223,7 @@ class Sandbox:
                                 env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
-def until(cond, s=60):   # ends with the event; long, as on a full machine the service alone took over 12 s to start
+def until(cond, s=150):   # ends with the event; long, as the guard puts this script behind the builds: over a minute on a full CPU
     end = time.time() + s
     while time.time() < end:
         try:
