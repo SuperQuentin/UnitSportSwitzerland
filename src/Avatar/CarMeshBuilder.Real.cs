@@ -8,7 +8,7 @@ namespace UnitSport.Avatar;
 /// hits depends on the style. Three surfaces, each sampled as finely as a <see cref="CarDetail"/> asks:
 ///
 /// <para>
-/// the <b>skirt</b>, a wall that goes round the whole outline (<see cref="CarOutline"/>), nose, corner, side, tail, its section
+/// the <b>skirt</b>, a wall that goes round the whole outline (<see cref="CarPlanLine"/>), nose, corner, side, tail, its section
 /// changing on the way (bumper, crease, shoulder), with holes for the arches, doors, lamps and grilles; the <b>lids</b>, bonnet and
 /// boot, inside the skirt's upper edge; and the <b>greenhouse</b>, a second wall from the belt to a smaller outline under the roof,
 /// whose bands are the screens, pillars and side windows. What differs between two models is a <see cref="CarLook"/>.
@@ -114,7 +114,7 @@ public static partial class CarMeshBuilder
         private readonly Sampling _q;
         private readonly CarDetail _detail;
         private readonly bool _closed, _open;
-        private readonly CarOutline _line;
+        private readonly CarPlanLine _line;
         /// <summary>The catalogue's doors, and the panels drawn for them: clear of the arches.</summary>
         private readonly (float Z0, float Z1, bool Rear)[] _hinged, _spans;
         private readonly float _hl, _hw, _axle, _arch, _belt, _noseY, _tailY, _rearFoot, _rearTop, _roofPeak;
@@ -152,7 +152,7 @@ public static partial class CarMeshBuilder
             float clear = _axle - _arch - 0.03f;
             _spans = _hinged.Select(x => (Mathf.Max(x.Z0, -clear), Mathf.Min(x.Z1, clear), x.Rear)).ToArray();
             // an end is never longer than what is left ahead of the arch and a little more
-            _line = new CarOutline(Half, _hl, Mathf.Min(_k.NoseRound, _hl - _axle - 0.05f), _k.NoseSquare,
+            _line = new CarPlanLine(Half, _hl, Mathf.Min(_k.NoseRound, _hl - _axle - 0.05f), _k.NoseSquare,
                 -_hl, Mathf.Min(_k.TailRound, _hl - _axle - 0.05f), _k.TailSquare);
         }
 
@@ -622,8 +622,8 @@ public static partial class CarMeshBuilder
             float EdgeX(float z) => Edge(_line.AtZ(z)).X + 0.002f;
             float top0 = EdgeX((D.WsBase + D.RgBase) * 0.5f) - _k.Lean;
             float zf = D.WsTop + 0.045f, zr = _rearTop - 0.045f, mid = (zf + zr) * 0.5f, len = (zf - zr) * 0.5f;
-            var foot = new CarOutline(EdgeX, ScreenFoot, 0.12f, 2.5f, RearGlassFoot, 0.10f, 2.8f);
-            var roof = new CarOutline(z => top0 - 0.025f * Sq((z - mid) / len), zf, 0.09f, 2.6f, zr, 0.08f, 2.8f);
+            var foot = new CarPlanLine(EdgeX, ScreenFoot, 0.12f, 2.5f, RearGlassFoot, 0.10f, 2.8f);
+            var roof = new CarPlanLine(z => top0 - 0.025f * Sq((z - mid) / len), zf, 0.09f, 2.6f, zr, 0.08f, 2.8f);
 
             // the bands' edges, as a length round the foot and one round the roof
             var knots = new List<(float Foot, float Roof, Band Then)> { (0f, 0f, Band.Screen) };

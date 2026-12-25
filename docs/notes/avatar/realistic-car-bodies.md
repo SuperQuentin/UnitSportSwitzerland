@@ -14,7 +14,7 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
   radius come from `Dims` / `CarSpec`; doors keep their hinge and centre, seats, wheel, pedals and dials stay `CarCabin`'s. The
   hull is still measured from the PS1 body. The drawn door panel stops clear of the wheel arch (`_spans`), its hinge does not
   move (`_hinged`).
-- **How the skin is made.** `CarOutline` (`CarSurface.cs`) is the plan outline, a superellipse nose and tail with a waist, walked
+- **How the skin is made.** `CarPlanLine` (`CarSurface.cs`) is the plan outline, a superellipse nose and tail with a waist, walked
   by arc length; a grid of (length, height) over it is the whole flank, nose and tail in one skin, so normals run through.
   Cuts (arches, doors, lamps, mouth, bumper line) are columns and rows added to the grid, never decals. Lamps and mouths are
   recesses with a cover. Lids, glass, pillars and roof are `CarSheet`s that start on the skin's top edge.

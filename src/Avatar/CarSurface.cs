@@ -6,7 +6,7 @@ namespace UnitSport.Avatar;
 /// Half of a car's outline seen from above (#310), from the middle of the nose round the right-hand side (+X authored) to
 /// the middle of the tail: a rounded end, a side whose half width follows the car, a rounded end. Walked by length.
 /// </summary>
-internal sealed class CarOutline
+internal sealed class CarPlanLine
 {
     private readonly Vector2[] _at;   // (x, z)
     private readonly Vector2[] _out;
@@ -19,7 +19,7 @@ internal sealed class CarOutline
     /// <param name="nose">The foremost z, and how long the rounded end is.</param>
     /// <param name="tail">The rearmost z, and how long the rounded end is.</param>
     /// <param name="noseSquare">2 an ellipse, 4 nearly a box.</param>
-    public CarOutline(Func<float, float> half, float nose, float noseLength, float noseSquare, float tail, float tailLength, float tailSquare)
+    public CarPlanLine(Func<float, float> half, float nose, float noseLength, float noseSquare, float tail, float tailLength, float tailSquare)
     {
         const int end = 72, side = 160;
         var at = new List<Vector2>();
