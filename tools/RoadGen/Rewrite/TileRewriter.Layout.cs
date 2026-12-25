@@ -257,8 +257,10 @@ public static partial class TileRewriter
             // shorter storage before no pocket); then line them up again as they fitted and fit once more. An exit that cannot
             // hold its hatch takes the pocket feeding it (its through lane would jog a lane across the junction; moving the pocket
             // all to the far side would jog the oncoming traffic as much: a share stays at most half), and all again
+            int fitted = 0;
             foreach (var jp in plans)
             {
+                BuildProgress.Within(pass * plans.Count + fitted++, 2 * plans.Count);
                 // (a roundabout's entries are not lined up across it: each meets the ring)
                 bool ring = jp.Merged?.Ring is not null;
                 for (int round = 0; round < 6; round++)

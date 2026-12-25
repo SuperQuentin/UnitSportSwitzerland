@@ -65,6 +65,9 @@ public static class RoadCodec
     /// <summary>#2242: the street names on the tile's name blades (<see cref="RoadTile.Names"/>).</summary>
     public static readonly uint TagNames = FourCC("STNM");
 
+    /// <summary>#2771: the streets' official names (<see cref="RoadAttributes.Name"/>), each once, and an index per segment.</summary>
+    public static readonly uint TagStreetNames = FourCC("SNAM");
+
     /// <summary>#2063 phase 4: switches, crossings and buffer stops (<see cref="RoadSwitch"/>).</summary>
     public static readonly uint TagSwitches = FourCC("RNOD");
 
@@ -238,6 +241,8 @@ public static class RoadCodec
             sections.Add((TagMotorwaySigns, Section(s => MotorwaySign.Write(s, tile.MotorwaySigns))));
         if (tile.Names.Count > 0)
             sections.Add((TagNames, Section(s => WriteNames(s, tile.Names))));
+        if (tile.Segments.Any(x => x.Attributes.Name is not null))
+            sections.Add((TagStreetNames, Section(s => WriteStreetNames(s, tile.Segments))));
         if (profile && tile.Profile != RulesProfileId.Switzerland)
             sections.Add((TagProfile, Section(s => { s.Write((byte)1); s.Write((byte)tile.Profile); })));
 
@@ -315,6 +320,7 @@ public static class RoadCodec
         List<RoadJunctionPath.Raw>? junctionPaths = null;
         RoadRail?[]? rails = null;
         List<(int Segment, bool AtEnd, RoadEndControl Control)>? controls = null;
+        string?[]? streetNames = null;
         var tile = new RoadTile
         {
             Id = id, Segments = new List<RoadSegment>((int)count), Junctions = junctions,
@@ -496,6 +502,15 @@ public static class RoadCodec
                     if (ReadNames(r) is { } names) tile.Names.AddRange(names);
                     else input.Position = end;   // a newer section version: skipped whole
                 }
+                else if (tag == TagStreetNames)
+                {
+                    streetNames = ReadStreetNames(r, (int)count);
+                    if (streetNames is null)   // a newer section version: skipped whole, the names as if never looked up
+                    {
+                        input.Position = end;
+                        tile.Flags &= ~RoadTileFlags.StreetNames;
+                    }
+                }
                 else if (tag == TagJunctionControl)
                 {
                     controls = RoadEndControl.Read(r);
@@ -524,6 +539,9 @@ public static class RoadCodec
                 if (si >= attributes.Length) throw new InvalidDataException($"JCTL on segment {si} of {attributes.Length}");
                 attributes[si] = atEnd ? attributes[si] with { EndControl = control } : attributes[si] with { StartControl = control };
             }
+        if (streetNames is not null && attributes is not null)   // #2771
+            for (int i = 0; i < attributes.Length; i++)
+                if (streetNames[i] is { } name) attributes[i] = attributes[i] with { Name = name };
         for (int i = 0; i < raw.Count; i++)
         {
             var (cls, surface, flags, width, points) = raw[i];
@@ -697,8 +715,9 @@ public static class RoadCodec
     {
         var index = new Dictionary<RoadAttributes, int>();
         var order = new List<RoadAttributes>();
-        // the end controls (#2231) are JCTL's, not the record's: segments differing only there share it
-        static RoadAttributes Key(RoadAttributes a) => a.StartControl is null && a.EndControl is null ? a : a with { StartControl = null, EndControl = null };
+        // the end controls (#2231) are JCTL's and the name (#2771) SNAM's, not the record's: segments differing only there share it
+        static RoadAttributes Key(RoadAttributes a) => a.StartControl is null && a.EndControl is null && a.Name is null ? a
+            : a with { StartControl = null, EndControl = null, Name = null };
         foreach (var seg in tile.Segments)
             if (index.TryAdd(Key(seg.Attributes), order.Count)) order.Add(Key(seg.Attributes));
         s.Write7BitEncodedInt(order.Count);
@@ -949,12 +968,48 @@ public static class RoadCodec
         if (n > 0 && r.ReadBytes(n).Length != n) throw new EndOfStreamException();
     }
 
+    private const byte StreetNamesVersion = 1;
+
+    /// <summary>
+    /// <c>SNAM</c> (#2771): <c>version u8, count varint</c>, each distinct name a varint byte count and its UTF-8, then a varint
+    /// per segment: 0 for none, else the name's place in the list plus one.
+    /// </summary>
+    private static void WriteStreetNames(BinaryWriter w, List<RoadSegment> segments)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var names = new List<string>();
+        foreach (var s in segments)
+            if (s.Attributes.Name is { } n && index.TryAdd(n, names.Count + 1)) names.Add(n);
+        w.Write(StreetNamesVersion);
+        WriteNameList(w, names);
+        foreach (var s in segments) w.Write7BitEncodedInt(s.Attributes.Name is { } n ? index[n] : 0);
+    }
+
+    private static string?[]? ReadStreetNames(BinaryReader r, int segments)
+    {
+        if (r.ReadByte() != StreetNamesVersion) return null;
+        var names = ReadNameList(r);
+        var of = new string?[segments];
+        for (int i = 0; i < segments; i++)
+        {
+            int k = r.Read7BitEncodedInt();
+            if (k < 0 || k > names.Count) throw new InvalidDataException($"SNAM names {k} of {names.Count} on segment {i}");
+            of[i] = k == 0 ? null : names[k - 1];
+        }
+        return of;
+    }
+
     private const byte NamesVersion = 1;
 
     /// <summary><c>STNM</c> (#2242): <c>version u8, count varint</c>, each name a varint byte count and its UTF-8.</summary>
     private static void WriteNames(BinaryWriter w, List<string> names)
     {
         w.Write(NamesVersion);
+        WriteNameList(w, names);
+    }
+
+    private static void WriteNameList(BinaryWriter w, List<string> names)
+    {
         w.Write7BitEncodedInt(names.Count);
         foreach (var name in names)
         {
@@ -964,9 +1019,10 @@ public static class RoadCodec
         }
     }
 
-    private static List<string>? ReadNames(BinaryReader r)
+    private static List<string>? ReadNames(BinaryReader r) => r.ReadByte() == NamesVersion ? ReadNameList(r) : null;
+
+    private static List<string> ReadNameList(BinaryReader r)
     {
-        if (r.ReadByte() != NamesVersion) return null;
         int n = r.Read7BitEncodedInt();
         var names = new List<string>(n);
         for (int i = 0; i < n; i++) names.Add(System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.Read7BitEncodedInt())));

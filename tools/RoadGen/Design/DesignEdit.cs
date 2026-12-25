@@ -250,7 +250,7 @@ public sealed class DesignEdit
             }, units.CellM / 2);
     }
 
-    /// <summary>The edited design with its <see cref="Context"/> roads alone: their signals, crossings and stops; every building and zone.</summary>
+    /// <summary>The edited design with its <see cref="Context"/> roads alone: their signals, crossings, turn bans and stops; every building and zone.</summary>
     public RoadDesign Reduced(RoadDesign edited)
     {
         var d = DesignJson.Read(DesignJson.Write(edited));
@@ -260,6 +260,8 @@ public sealed class DesignEdit
         bool End(DesignPoint p) => ends.Any(e => DesignValidator.Dist(e, p) < DesignValidator.NodeSnap);
         d.Signals = d.Signals.Where(s => (s.Nodes ?? [s.At]).All(End)).ToList();
         d.Crossings = d.Crossings.Where(c => keep.Contains(c.Road)).ToList();
+        // (a turn ban needs both its roads: one at the edge of the context lost its other road, and the compiler refused the design)
+        d.Restrictions = d.Restrictions?.Where(r => keep.Contains(r.From) && keep.Contains(r.To)).ToList();
         return d;
     }
 }

@@ -25,8 +25,11 @@ public static class RoundaboutCore
     public const double LeastRing = 6;
     /// <summary>The entry and exit kerbs' fillet into the ring: this share of the ring's outer radius plus a constant, within limits (m).</summary>
     public const double FilletShare = 0.4, FilletPlus = 2, FilletLeast = 2, FilletMost = 12;
+    private const int FilletPasses = 6;
     /// <summary>A connector's run along its arm down to this far out from the ring's outer edge before it curves in (m).</summary>
     public const double RunOut = 0.5;
+    /// <summary>A connector's fillets tried no smaller than this to keep it inside the kerbs (m, #2759).</summary>
+    public const double PathLeast = 3;
     /// <summary>The mouth stands this far out past where its kerbs leave their fillets, or past a splitter island's tip (m).</summary>
     public const double MouthPast = 0.5;
     /// <summary>A splitter island: half as wide at the ring as this (m), from 1 m in from the mouth to 1 m out from the ring; the lanes
@@ -38,6 +41,9 @@ public static class RoundaboutCore
     public const double TeethOut = 0.3;
     /// <summary>An arm turned further than this from the ring's radius runs past the ring (a bypass, a slip): not laid whole.</summary>
     public static readonly double PastRing = 50 * Math.PI / 180;
+    /// <summary>A one-way arm turned with the ring's traffic (an exit running off it, an entry running onto it: a dual carriageway's
+    /// halves on a large ring) is an arm up to this far from the radius (#2759); nearer the tangent it runs past the ring too.</summary>
+    public static readonly double PastRingWithFlow = 75 * Math.PI / 180;
     /// <summary>An entry and an exit line closer than this round the ring are one road's, apart round a splitter island (TLM, no tip).</summary>
     public static readonly double SplitPair = 30 * Math.PI / 180;
 
@@ -54,13 +60,18 @@ public static class RoundaboutCore
         public double Mouth;
         public double Apex = double.NaN, Base = double.NaN;
         public double Centre;
+        /// <summary>How far it is turned from the ring's radius (counter-clockwise: the way an exit leaves), and whether past <see cref="PastRing"/>.</summary>
+        public double Turned;
+        public bool Leans => Math.Abs(Turned) > PastRing;
+        /// <summary>The largest fillets its kerbs may leave it by (m): a mouth past them stays on its share of the street to the next junction.</summary>
+        public double MostRight = double.MaxValue, MostLeft = double.MaxValue;
         /// <summary>How far the arriving side moves right and the departing side left of the arm's own offsets at station s.</summary>
         public double Flare(double s) => double.IsNaN(Apex) || s >= Apex ? 0 : s <= Base ? IslandHalf : IslandHalf * (Apex - s) / (Apex - Base);
     }
 
     public static JunctionCore Plan(JunctionPlan jp, RoundaboutShaper.Ring shaped)
     {
-        var core = new JunctionCore();
+        var core = new JunctionCore { IsRing = true };
         var o = shaped.Centre;
         double radius = shaped.Radius, width = RingWidth(shaped.Width), outer = radius + width * 0.5;
         bool mini = radius - width * 0.5 < RoundaboutShaper.MiniIsland;
@@ -71,7 +82,8 @@ public static class RoundaboutCore
         foreach (var arm in arms)
         {
             var start = arm.Plan.Axis!.PointAt(0);
-            if (Math.Abs(Angles.Delta((start - o).Heading, arm.Plan.Axis.DirAt(0).Heading)) > PastRing)
+            arm.Turned = Angles.Delta((start - o).Heading, arm.Plan.Axis.DirAt(0).Heading);
+            if (Math.Abs(arm.Turned) > (OneWay(arm, arm.Turned > 0 ? StripWay.Out : StripWay.In) ? PastRingWithFlow : PastRing))
             {
                 if (Environment.GetEnvironmentVariable("RINGDBG") == "1")
                     Console.WriteLine(System.FormattableString.Invariant($"[ring] {o.X:F0},{o.Y:F0} arm {arm.Plan.Arm} (link {arm.Plan.LinkId}) starts {start.DistanceTo(o):F1} m from the centre heading {arm.Plan.Axis.DirAt(0).Heading * 180 / Math.PI:F0} deg, the radius there {(start - o).Heading * 180 / Math.PI:F0} deg"));
@@ -124,8 +136,9 @@ public static class RoundaboutCore
             double low = Math.Min(arm.Mouth - 1, double.IsNaN(arm.Base) ? StationAt(a, kerb, outer) : arm.Base);
             Vec2 bottom = default, u = default, away = default;
             double t = 0;
-            // (twice: where the fillet first touches, then the kerb leaving the arm there, on a curved arm along its direction there)
-            for (int pass = 0; pass < 2; pass++)
+            // (again: where the fillet first touches, then the kerb leaving the arm there, on a curved arm along its direction there; until it
+            // stays, or the fillet ends inside the ring's edge and its kerb bites into the carriageway, #2759)
+            for (int pass = 0; pass < FilletPasses; pass++)
             {
                 bottom = At(a, low, Kerb(low));
                 // (its direction just in from there: past a splitter island's base the flare holds, the kerb runs along the arm)
@@ -138,7 +151,7 @@ public static class RoundaboutCore
                 if (disc < 0) return null;
                 // (coming in from the mouth, the first place the fillet touches the ring)
                 t = -bu + Math.Sqrt(disc);
-                if (t <= 0 || pass == 1) break;
+                if (t <= (pass == 0 ? 0 : 0.05) || pass == FilletPasses - 1) break;
                 low = Math.Min(arm.Mouth - 0.5, low + t);
             }
             t = Math.Min(0, t);
@@ -154,33 +167,118 @@ public static class RoundaboutCore
             return (tp, c, run);
         }
         double Heading(Arm arm) => (arm.Plan.Axis!.PointAt(0) - o).Heading;
-        bool OneWay(Arm arm, StripWay way) => arm.Plan.Mouth.CarLanes(way).Any() && !arm.Plan.Mouth.CarLanes(way == StripWay.In ? StripWay.Out : StripWay.In).Any();
         bool Split(Arm a, Arm b) => Ccw(Heading(a), Heading(b)) < SplitPair
             && (OneWay(a, StripWay.In) && OneWay(b, StripWay.Out) || OneWay(a, StripWay.Out) && OneWay(b, StripWay.In));
         double rf0 = Math.Clamp(FilletShare * outer + FilletPlus, FilletLeast, FilletMost);
+        // a leaning arm's fillet on the side it leans to is no longer along its kerb than a square arm's (there the kerb meets the ring at a
+        // narrow angle: at full size it would leave the kerb tens of metres out)
+        double Side(Arm arm, bool right, double rf) => Math.Min(right ? arm.MostRight : arm.MostLeft, arm.Leans && right == arm.Turned > 0
+            ? Math.Min(rf, Math.Max(FilletLeast, rf0 * Math.Tan((Math.PI / 2 - Math.Abs(arm.Turned)) * 0.5))) : rf);
         var rightOf = new (Vec2 T, Vec2 C, List<Vec2> Arc)?[n];
         var leftOf = new (Vec2 T, Vec2 C, List<Vec2> Arc)?[n];
         var apartAt = new bool[n];
+        // an arm's kerb from its mouth in to a station, a point a metre
+        List<Vec2> KerbRun(Arm arm, bool right, double to)
+        {
+            double kerb = right ? arm.Plan.Mouth.CarriagewayRight : arm.Plan.Mouth.CarriagewayLeft, side = right ? 1 : -1;
+            var run = new List<Vec2>();
+            for (double s = arm.Mouth; s > to; s -= 1) run.Add(At(arm.Plan, s, kerb + side * arm.Flare(s)));
+            run.Add(At(arm.Plan, to, kerb + side * arm.Flare(to)));
+            return run;
+        }
+        double KerbAt(Arm arm, bool right, double d) =>
+            Math.Min(arm.Mouth - 0.5, StationAt(arm.Plan, right ? arm.Plan.Mouth.CarriagewayRight : arm.Plan.Mouth.CarriagewayLeft, d));
         // an arm starting on the ring: its mouth out past where its kerbs leave their fillets (laid first from the ring's edge)
-        foreach (var arm in arms.Where(x => x.Mouth == 0 && double.IsNaN(x.Apex)))
+        var onRing = arms.Where(x => x.Mouth == 0 && double.IsNaN(x.Apex)).ToList();
+        void SetMouth(Arm arm)
         {
             // (measured from a mouth well out, then set where the kerbs leave their fillets)
-            arm.Mouth = outer - radius + rf0 + 5;
+            arm.Mouth = outer - radius + rf0 + (arm.Leans ? 12 : 5);
             double s = outer - radius + MouthPast;
             foreach (bool right in (ReadOnlySpan<bool>)[true, false])
-                if (Fillet(arm, right, rf0) is { } fl) s = Math.Max(s, (fl.T - arm.Plan.Axis!.PointAt(0)).Dot(arm.Plan.Axis.DirAt(0)) + MouthPast);
+                for (double rf = Side(arm, right, rf0); ; rf *= 0.75)
+                {
+                    if (Fillet(arm, right, rf) is not { } fl) break;
+                    double past = (fl.T - arm.Plan.Axis!.PointAt(0)).Dot(arm.Plan.Axis.DirAt(0)) + MouthPast;
+                    // (past its share of the street to the next junction: rounded less, down to the least fillet, #2759)
+                    if (past > arm.Plan.Reach && rf * 0.75 >= FilletLeast) continue;
+                    if (right) arm.MostRight = rf; else arm.MostLeft = rf;
+                    s = Math.Max(s, past);
+                    break;
+                }
             arm.Mouth = s;
+        }
+        foreach (var arm in onRing) SetMouth(arm);
+        // one road's exit and entry that come together again out from the ring: their mouths short of there, the grass between them kept
+        // (else the kerbs cross between the mouths), their fillets on it as small as that takes; as they were where none does (#2759)
+        for (int k = 0; k < n; k++)
+        {
+            Arm a = arms[k], b = arms[(k + 1) % n];
+            if (!OneWay(a, StripWay.Out) || !OneWay(b, StripWay.In) || !onRing.Contains(a) || !onRing.Contains(b)) continue;
+            bool Cross() => Crossing(KerbRun(a, true, KerbAt(a, true, outer)), KerbRun(b, false, KerbAt(b, false, outer))) is not null;
+            var (mostA, mostB) = (a.MostRight, b.MostLeft);
+            bool cross = Cross();
+            if (!cross) continue;
+            while (cross && Math.Max(Side(a, true, rf0), Side(b, false, rf0)) * 0.75 >= FilletLeast)
+            {
+                a.MostRight = Math.Max(FilletLeast, Side(a, true, rf0) * 0.75);
+                b.MostLeft = Math.Max(FilletLeast, Side(b, false, rf0) * 0.75);
+                SetMouth(a);
+                SetMouth(b);
+                cross = Cross();
+            }
+            if (!cross) continue;
+            (a.MostRight, b.MostLeft) = (mostA, mostB);
+            SetMouth(a);
+            SetMouth(b);
         }
         for (int k = 0; k < n; k++)
         {
             int j = (k + 1) % n;
+            // (the fillets' ends on the ring in order: from the one to the other no further round than between the arms, near enough; past it,
+            // nearly all the way round, they have changed places. Not measured from the arm's node: a leaning arm's kerbs reach the ring well
+            // round from it, #2759)
+            double most = Ccw(Heading(arms[k]), Heading(arms[j])) + 0.35;
             for (double rf = rf0; ; rf *= 0.75)
             {
-                var r = Fillet(arms[k], true, rf);
-                var l = Fillet(arms[j], false, rf);
-                bool apart = r is { } rr && l is { } ll && Ccw(Heading(arms[k]), (rr.C - o).Heading) <= Ccw(Heading(arms[k]), (ll.C - o).Heading);
+                var r = Fillet(arms[k], true, Side(arms[k], true, rf));
+                var l = Fillet(arms[j], false, Side(arms[j], false, rf));
+                bool apart = r is { } rr && l is { } ll && Ccw((rr.C - o).Heading, (ll.C - o).Heading) <= most;
+                // (kerbs crossing twice reach the ring in order, only their fillets overlap on the way: smaller ones, #2759; once, the kerbs cross)
+                if (apart && Crossings(r!.Value.Arc, l!.Value.Arc) is var times && times > 0 && times % 2 == 0) apart = false;
                 if (apart || rf < FilletLeast) { (rightOf[k], leftOf[j], apartAt[k]) = (r, l, apart); break; }
             }
+        }
+
+        // the right kerb of an arm down to the ring, the ring's edge, the next arm's left kerb out; nothing where they reach it out of order
+        List<Vec2> AlongRing(Arm a, Arm b)
+        {
+            List<Vec2> down = KerbRun(a, true, KerbAt(a, true, outer)), up = KerbRun(b, false, KerbAt(b, false, outer));
+            double h0 = (down[^1] - o).Heading, sweep = Ccw(h0, (up[^1] - o).Heading);
+            if (sweep > Math.PI || Crossing(down, up) is not null) return [];
+            int steps = Math.Max(1, (int)Math.Ceiling(sweep * outer / 1.0));
+            for (int q = 1; q < steps; q++) down.Add(o + Vec2.FromHeading(h0 + sweep * q / steps) * outer);
+            up.Reverse();
+            down.AddRange(up);
+            return down;
+        }
+        // the corner where an arm's right kerb meets the next arm's left kerb: the tightest curve from one onto the other that stays off
+        // the ring's carriageway; null where the kerbs do not meet, or no curve inside the mouths does
+        List<Vec2>? Rounded(Arm a, Arm b)
+        {
+            List<Vec2> down = KerbRun(a, true, KerbAt(a, true, radius)), up = KerbRun(b, false, KerbAt(b, false, radius));
+            if (Crossing(down, up) is not { } x) return null;
+            down = [.. down.Take(x.I + 1), x.At];
+            up = [.. up.Take(x.J + 1), x.At];
+            for (double back = FilletLeast; back <= FilletMost; back += 0.5)
+            {
+                if (Back(down, back) is not { } p || Back(up, back) is not { } q) return null;
+                var curve = new List<Vec2>();
+                Bezier(curve, p.At, p.Dir, q.At, -q.Dir);
+                if (curve.Any(v => v.DistanceTo(o) < outer)) continue;
+                return [.. down.Take(p.Keep), .. curve, .. Enumerable.Reverse(up.Take(q.Keep))];
+            }
+            return null;
         }
 
         // the outline: each mouth across its carriageway, then the kerb to the next one
@@ -194,7 +292,14 @@ public static class RoundaboutCore
             core.Outline.Add(left);
             core.Outline.Add(right);
             var corner = new CoreCorner { ArmA = a.Arm, ArmB = arms[j].Plan.Arm, Shape = CornerShape.Arc, Radius = rf0 };
-            if (Split(arms[k], arms[j]))
+            // (counter-clockwise an entry then an exit are two roads', their corner a kerb as any other: no grass between one road's halves, #2759)
+            bool twoRoads = OneWay(arms[k], StripWay.In) && OneWay(arms[j], StripWay.Out);
+            if (twoRoads && !apartAt[k] && Rounded(arms[k], arms[j]) is { } rounded)
+            {
+                // no room to round each into the ring: one corner from kerb to kerb
+                corner.Kerb.AddRange(rounded);
+            }
+            else if (Split(arms[k], arms[j]) && !(twoRoads && apartAt[k]))
             {
                 // one road's entry and exit drawn apart: the kerb down each to the ring and across, grass between them
                 var b = arms[j].Plan;
@@ -214,8 +319,11 @@ public static class RoundaboutCore
                 {
                     double t = (pb - pa).Cross(db) / cross;
                     var x = pa + da * t;
-                    if (t > 0 && x.DistanceTo(o) >= outer) corner.Kerb.Add(x);
+                    // (in from both mouths: kerbs drawing apart toward the ring meet behind one of them)
+                    if (t > 0 && (pb - pa).Cross(da) / cross > 0 && x.DistanceTo(o) >= outer) corner.Kerb.Add(x);
                 }
+                // (their kerbs reach the ring apart: each down to it and along it, not straight across from mouth to mouth, #2759)
+                if (corner.Kerb.Count == 0) corner.Kerb.AddRange(AlongRing(arms[k], arms[j]));
                 corner.Shape = corner.Kerb.Count > 0 ? CornerShape.Vertex : CornerShape.Chord;
             }
             else if (rightOf[k] is { } rc && leftOf[j] is { } lc && Crossing(rc.Arc, lc.Arc) is { } cross)
@@ -242,6 +350,9 @@ public static class RoundaboutCore
         core.Area = Math.Abs(CorePlanner.SignedArea(core.Outline));
         core.Simple = CorePlanner.Simple(core.Outline);
         core.Triangles.AddRange(EarClip.Triangulate(core.Outline));
+        if (Environment.GetEnvironmentVariable("RINGDBG") == "1")
+            Console.WriteLine(System.FormattableString.Invariant($"[ring] {o.X:F0},{o.Y:F0} radius {radius:F1} outer {outer:F1} simple {core.Simple}: ")
+                + string.Join("; ", arms.Select((a, k) => System.FormattableString.Invariant($"arm {a.Plan.Arm} {Heading(a) * 180 / Math.PI:F0} deg turned {a.Turned * 180 / Math.PI:F0} {a.Plan.Mouth.CarriagewayLeft:F1}..{a.Plan.Mouth.CarriagewayRight:F1}{(OneWay(a, StripWay.In) ? " in" : OneWay(a, StripWay.Out) ? " out" : "")} reach {Math.Min(a.Plan.Reach, 999):F0} mouth {a.Mouth:F1} fillets {Math.Min(a.MostLeft, 99):F1}/{Math.Min(a.MostRight, 99):F1}, then {core.Corners[k].Shape}{(apartAt[k] ? "" : " not apart")}"))));
 
         // the splitter islands, between the flared arriving and departing lanes
         foreach (var arm in arms.Where(x => !double.IsNaN(x.Apex)))
@@ -268,6 +379,12 @@ public static class RoundaboutCore
             var ins = arm.Plan.Mouth.CarLanes(StripWay.In).ToList();
             if (ins.Count == 0) continue;
             double from = ins.Min(l => arm.Plan.Mouth.Span(l.Index).From), to = ins.Max(l => arm.Plan.Mouth.Span(l.Index).To);
+            if (arm.Leans)
+            {
+                // (an entry running onto the ring at a slant: the row along the ring's edge, not square across the arm, #2759)
+                core.Teeth.Add((At(arm.Plan, StationAt(arm.Plan, from + 0.15, outer + TeethOut), from + 0.15), At(arm.Plan, StationAt(arm.Plan, to - 0.15, outer + TeethOut), to - 0.15)));
+                continue;
+            }
             double s = StationAt(arm.Plan, (from + to) * 0.5 + IslandHalf, outer + TeethOut);
             double f = arm.Flare(s);
             core.Teeth.Add((At(arm.Plan, s, from + f + 0.15), At(arm.Plan, s, to + f - 0.15)));
@@ -292,18 +409,31 @@ public static class RoundaboutCore
                         Width = lane.Width, ToWidth = to.Strip.Width, FromOffset = Mid(a.Plan.Mouth.Span(index)), ToOffset = Mid(b.Plan.Mouth.Span(to.Index)),
                         Turns = true, Radius = radius,
                     };
-                    c.Centre = Path(a, c.FromOffset, b, c.ToOffset);
-                    // its lane's width on the entry, the exit lane's on the exit, easing from one to the other round the ring
-                    var along = new double[c.Centre.Count];
-                    for (int q = 1; q < along.Length; q++) along[q] = along[q - 1] + c.Centre[q].DistanceTo(c.Centre[q - 1]);
-                    int on = 0, off = c.Centre.Count - 1;
-                    while (on < off && c.Centre[on].DistanceTo(o) > outer) on++;
-                    while (off > on && c.Centre[off].DistanceTo(o) > outer) off--;
-                    double Half(int q) => (q <= on ? c.Width : q >= off ? c.ToWidth
-                        : c.Width + (c.ToWidth - c.Width) * (along[q] - along[on]) / Math.Max(1e-9, along[off] - along[on])) * 0.5;
-                    c.Left = CorePlanner.Offset(c.Centre, q => -Half(q));
-                    c.Right = CorePlanner.Offset(c.Centre, q => Half(q));
-                    c.Outside = c.Left.Concat(c.Right).Select(p => CorePlanner.Outside(core.Outline, p)).DefaultIfEmpty(0).Max();
+                    // its fillets smaller while it leaves the kerbs (a wide one cuts a tight corner, or meets the exit lane where the street has
+                    // bent away from the ring, #2759), else as near inside them as it comes
+                    void Lay(double most)
+                    {
+                        c.Centre = Path(a, c.FromOffset, b, c.ToOffset, most);
+                        // its lane's width on the entry, the exit lane's on the exit, easing from one to the other round the ring
+                        var along = new double[c.Centre.Count];
+                        for (int q = 1; q < along.Length; q++) along[q] = along[q - 1] + c.Centre[q].DistanceTo(c.Centre[q - 1]);
+                        int on = 0, off = c.Centre.Count - 1;
+                        while (on < off && c.Centre[on].DistanceTo(o) > outer) on++;
+                        while (off > on && c.Centre[off].DistanceTo(o) > outer) off--;
+                        double Half(int q) => (q <= on ? c.Width : q >= off ? c.ToWidth
+                            : c.Width + (c.ToWidth - c.Width) * (along[q] - along[on]) / Math.Max(1e-9, along[off] - along[on])) * 0.5;
+                        c.Left = CorePlanner.Offset(c.Centre, q => -Half(q));
+                        c.Right = CorePlanner.Offset(c.Centre, q => Half(q));
+                        c.Outside = c.Left.Concat(c.Right).Select(p => CorePlanner.Outside(core.Outline, p)).DefaultIfEmpty(0).Max();
+                    }
+                    double widest = Math.Clamp(0.8 * radius + 3, 4, 15), best = widest, least = double.MaxValue;
+                    for (double most = widest; most >= PathLeast; most *= 0.75)
+                    {
+                        Lay(most);
+                        if (c.Outside < least) (best, least) = (most, c.Outside);
+                        if (c.Outside <= CorePlanner.OutsideTolerance) break;
+                    }
+                    if (c.Outside > least) Lay(best);
                     if (c.Outside > CorePlanner.OutsideTolerance) core.ConnectorsOutside++;
                     // (RINGDBG=1: where a connector leaves the outline, for a look at a ring that fails its checks)
                     if (c.Outside > CorePlanner.OutsideTolerance && Environment.GetEnvironmentVariable("RINGDBG") == "1")
@@ -328,8 +458,9 @@ public static class RoundaboutCore
         return core;
 
         // a lane's path: in along its arm (flared round the splitter island), onto the ring lane on a circular fillet tangent to
-        // both (a right turn), counter-clockwise round it, off on a fillet onto the exit lane and out along it (flared) to its mouth
-        List<Vec2> Path(Arm a, double offA, Arm b, double offB)
+        // both (a right turn), counter-clockwise round it, off on a fillet onto the exit lane and out along it (flared) to its mouth;
+        // its fillets no larger than most
+        List<Vec2> Path(Arm a, double offA, Arm b, double offB, double most)
         {
             // a lane line near the ring: a point on it, its station and its outward direction there
             (Vec2 P, double S, Vec2 U) LaneLine(Arm arm, double off, double sign)
@@ -364,7 +495,7 @@ public static class RoundaboutCore
             (Vec2 T, double S, Vec2 C, Vec2 F)? jin = null, jout = null;
             double ringSweep = 0;
             // the fillets smaller until they meet the ring lane in order and start inside their mouths
-            for (double re = Math.Clamp(0.8 * radius + 3, 4, 15); re >= 1; re *= 0.75)
+            for (double re = most; re >= 1; re *= 0.75)
             {
                 jin = Join(inLine, +1, re);
                 jout = Join(outLine, -1, re);
@@ -374,6 +505,17 @@ public static class RoundaboutCore
             }
             var pts = new List<Vec2>();
             if (jin is not { } i || jout is not { } x) return pts;
+            // (an exit so close past the entry that no fillets meet the ring lane in order: straight from one to the other, not once round
+            // the ring, #2759)
+            if (ringSweep > armSweep + Math.PI)
+            {
+                for (double s = a.Mouth; s > inLine.S; s -= 1) pts.Add(At(a.Plan, s, offA + a.Flare(s)));
+                Bezier(pts, inLine.P, -inLine.U, outLine.P, outLine.U);
+                for (double s = Math.Ceiling(outLine.S); s < b.Mouth; s += 1) if (s > outLine.S + 0.05) pts.Add(At(b.Plan, s, offB - b.Flare(s)));
+                pts.Add(At(b.Plan, b.Mouth, offB));
+                Dedupe(pts);
+                return pts;
+            }
             for (double s = a.Mouth; s > i.S; s -= 1) pts.Add(At(a.Plan, s, offA + a.Flare(s)));
             Arc(pts, i.F, i.T, i.C);
             int steps = Math.Max(1, (int)Math.Ceiling(ringSweep * radius / 1.0));
@@ -387,7 +529,68 @@ public static class RoundaboutCore
         }
     }
 
+    /// <summary>Whether every car lane of the arm runs this way.</summary>
+    private static bool OneWay(Arm arm, StripWay way) =>
+        arm.Plan.Mouth.CarLanes(way).Any() && !arm.Plan.Mouth.CarLanes(way == StripWay.In ? StripWay.Out : StripWay.In).Any();
+
     private static double Mid((double From, double To) span) => (span.From + span.To) * 0.5;
+
+    /// <summary>
+    /// The point <paramref name="back"/> metres before a polyline's end along it, the line's direction there and how many of its points lie
+    /// before it; null where the line is shorter.
+    /// </summary>
+    private static (Vec2 At, Vec2 Dir, int Keep)? Back(List<Vec2> line, double back)
+    {
+        for (int i = line.Count - 1; i > 0; i--)
+        {
+            double len = line[i].DistanceTo(line[i - 1]);
+            if (len > 1e-9 && back < len) return (line[i] + (line[i - 1] - line[i]) * (back / len), (line[i] - line[i - 1]) / len, i);
+            back -= len;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// How much of a ring's own carriageway (between its central island and its outer edge as <see cref="Plan"/> lays them) a core's surface
+    /// (its outline's points, its triangles) leaves unpaved, as a share of it (#2759: kerbs drawn straight between a ring's arms cut into it).
+    /// </summary>
+    public static double Unpaved(IReadOnlyList<Vec2> points, IReadOnlyList<int> triangles, RoundaboutShaper.Ring shaped)
+    {
+        double width = RingWidth(shaped.Width);
+        int all = 0, out0 = 0;
+        foreach (double across in (ReadOnlySpan<double>)[-0.4, 0, 0.4])
+            for (int k = 0; k < 180; k++, all++)
+                if (!Covers(points, triangles, shaped.Centre + Vec2.FromHeading(k * Math.PI / 90) * (shaped.Radius + across * width))) out0++;
+        return (double)out0 / all;
+    }
+
+    /// <summary>More of a ring's carriageway unpaved than this and the core is no roundabout (<see cref="Unpaved"/>).</summary>
+    public const double MostUnpaved = 0.01;
+
+    /// <summary>Whether a triangle of the surface holds the point.</summary>
+    private static bool Covers(IReadOnlyList<Vec2> points, IReadOnlyList<int> triangles, Vec2 p)
+    {
+        for (int t = 0; t + 2 < triangles.Count; t += 3)
+        {
+            Vec2 a = points[triangles[t]], b = points[triangles[t + 1]], c = points[triangles[t + 2]];
+            double x = (b - a).Cross(p - a), y = (c - b).Cross(p - b), z = (a - c).Cross(p - c);
+            if (x >= -1e-6 && y >= -1e-6 && z >= -1e-6 || x <= 1e-6 && y <= 1e-6 && z <= 1e-6) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How many times two polylines cross.</summary>
+    private static int Crossings(List<Vec2> a, List<Vec2> b)
+    {
+        int n = 0;
+        for (int i = 0; i + 1 < a.Count; i++)
+            for (int j = 0; j + 1 < b.Count; j++)
+            {
+                Vec2 r = a[i + 1] - a[i], s = b[j + 1] - b[j];
+                if (r.Cross(b[j] - a[i]) * r.Cross(b[j + 1] - a[i]) < 0 && s.Cross(a[i] - b[j]) * s.Cross(a[i + 1] - b[j]) < 0) n++;
+            }
+        return n;
+    }
 
     /// <summary>Where two polylines first cross: the segments (after point I of a, point J of b) and the point.</summary>
     private static (int I, int J, Vec2 At)? Crossing(List<Vec2> a, List<Vec2> b)

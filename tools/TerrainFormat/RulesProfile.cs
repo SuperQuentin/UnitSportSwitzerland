@@ -173,6 +173,17 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// unless no marked lane serves it (#2183, London trailer shot 8: Adelaide St N's <c>left|||right</c> turned right from three
 /// lanes, Kipps Ln's <c>left|none</c> at a T left from both). False: an unmarked lane makes every allowed move, as before.
 /// </param>
+/// <param name="GuessesRightPockets">
+/// Whether a one-lane approach with no <c>turn:lanes</c> gets a right-turn pocket by rule (#711; at the lights whatever the speed,
+/// #971). False (#2772, Ontario): a right pocket only where OSM tags one; none of 21 London approaches checked against aerials had
+/// one, though 123 had it guessed. The guessed left pocket is not affected.
+/// </param>
+/// <param name="GuessedLeftPocketsFrom">
+/// The smallest OSM <c>highway</c> class whose approach still gets a left-turn pocket by rule where OSM tags its lanes and no
+/// <c>turn:lanes</c> (#2772, Ontario <c>secondary</c>: real on 7-9 of 10 sampled secondary and primary approaches, on 3 of 11
+/// tertiary and residential ones); below it, OSM's lane count is the whole approach. Null: every class, as before. An approach
+/// with no lanes tag, or an odd two-way count with no split, keeps the guess in every class.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -193,7 +204,9 @@ public sealed record RulesProfile(
     SpeechRule Speech,
     bool BikesByRule,
     AirportSignLook AirportSigns,
-    bool UnmarkedLanesLeaveTurns = false)
+    bool UnmarkedLanesLeaveTurns = false,
+    bool GuessesRightPockets = true,
+    string? GuessedLeftPocketsFrom = null)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -262,7 +275,27 @@ public sealed record RulesProfile(
         BikesByRule: false,
         AirportSigns: AirportSignLook.YellowPanel,
         // OSM's unmarked lanes go straight on beside the marked turn lanes (#2183; a lane marked for a turn is the turn's)
-        UnmarkedLanesLeaveTurns: true);
+        UnmarkedLanesLeaveTurns: true,
+        // a right-turn pocket needs OSM's turn:lanes (#2772: none of 21 London approaches had the one the rule guessed)
+        GuessesRightPockets: false,
+        // and a left one only on secondary roads and larger (#2772: on smaller ones the guess was wrong about 3 times in 4)
+        GuessedLeftPocketsFrom: "secondary");
+
+    /// <summary>
+    /// The rank of an OSM <c>highway</c> class, largest first (motorway 0 ... residential 6; a <c>_link</c> as its road; anything
+    /// else 7), for <see cref="GuessedLeftPocketsFrom"/>.
+    /// </summary>
+    public static int HighwayRank(string? highway) => (highway?.EndsWith("_link", StringComparison.Ordinal) == true ? highway[..^5] : highway) switch
+    {
+        "motorway" => 0, "trunk" => 1, "primary" => 2, "secondary" => 3, "tertiary" => 4, "unclassified" => 5, "residential" => 6, _ => 7,
+    };
+
+    /// <summary>
+    /// Whether an approach of OSM class <paramref name="highway"/> gets a left-turn pocket by rule (#2772): always where OSM gives
+    /// no usable lane count toward the junction (<paramref name="lanesTagged"/> false), else from <see cref="GuessedLeftPocketsFrom"/> up.
+    /// </summary>
+    public bool GuessesLeftPocket(string? highway, bool lanesTagged) =>
+        GuessedLeftPocketsFrom is not { } from || !lanesTagged || HighwayRank(highway) <= HighwayRank(from);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];
