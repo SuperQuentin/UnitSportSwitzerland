@@ -122,7 +122,7 @@ public static partial class CarMeshBuilder
         private readonly CarPlanLine _line;
         /// <summary>The catalogue's doors, and the panels drawn for them: clear of the arches.</summary>
         private readonly (float Z0, float Z1, bool Rear)[] _hinged, _spans;
-        private readonly float _hl, _hw, _axle, _arch, _belt, _noseY, _tailY, _rearFoot, _rearTop, _roofPeak;
+        private readonly float _hl, _hw, _axle, _arch, _belt, _noseY, _tailY, _rearFoot, _rearTop, _roofPeak, _roofFall;
         private readonly Color _paint, _lower;
 
         private const float Roll = 0.045f, Bottom = 0.18f, Sill = 0.31f, Gap = 0.005f, Thick = 0.07f;
@@ -149,8 +149,12 @@ public static partial class CarMeshBuilder
             _noseY = _k.Nose * d.Roof;
             _tailY = _k.Tail * d.Roof;
             _rearFoot = Mathf.Max(_k.RearFoot * _hl, -_hl + 0.14f);
-            _rearTop = _k.RearTop * _hl;
+            // the roof ends behind the driver's hair (a bun reaches 0.2 m behind the eye), and starts to fall only there
+            var seat = SeatFor(d, body.LeftHandDrive);
+            float eye = HumanMeshBuilder.DriverEye(seat.Hip, seat.Recline).Z;
+            _rearTop = Mathf.Min(_k.RearTop * _hl, eye - 0.32f);
             _roofPeak = Mathf.Lerp(_rearTop, d.WsTop, 0.55f);
+            _roofFall = Mathf.Min(_roofPeak, eye - 0.14f);
             _paint = body.Paint;
             _lower = body.Lower ?? body.Paint;
             _hinged = DoorSpans(body.Shape, d);
@@ -659,7 +663,8 @@ public static partial class CarMeshBuilder
 
         private float RoofY(float z)
         {
-            float to = z > _roofPeak ? D.WsTop - _roofPeak : _roofPeak - _rearTop, q = Mathf.Abs(z - _roofPeak) / to;
+            if (z <= _roofPeak && z >= _roofFall) return D.Roof;
+            float to = z > _roofPeak ? D.WsTop - _roofPeak : _roofFall - _rearTop, q = Mathf.Abs(z - (z > _roofPeak ? _roofPeak : _roofFall)) / to;
             // a short roof sinks less: the same curve, not a hump (the cube: flat over the heads, falling late)
             return D.Roof - Mathf.Min(z > _roofPeak ? _k.RoofFront : _k.RoofRear, to * to / 7f) * q * q * q;
         }
