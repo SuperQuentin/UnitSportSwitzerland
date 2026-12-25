@@ -3,6 +3,7 @@
 # run the stage (--concert 5) on the same made-up sung song. A stands on the deck with a held item and holds Sing: B (in the audience) must see
 # the singer's microphone at the mouth, the lips move, the item hidden, and its own rig pick A as the guest (attention, follow spot, the lead
 # turned to A), agreeing with A's rig within tolerances; a special move puts the microphone away and brings it back; A stops and both let go.
+# Then A dances a duet (#2888): B must see A draw the lead's move and phase, the lead beside A and the two looking at each other.
 # Then A sings again and C joins while it does and must find all the same. Only replicated state crosses (DanceId, positions, chat).
 #   tools/singnetcheck.sh   (GODOT = the editor executable, docs/notes/general/godot-exe.md)
 . "$(dirname "$0")/lib/twoclient.sh" singnet

@@ -216,69 +216,52 @@ public static partial class TileRewriter
     {
         // the buildings' own tiles, whatever frame the block's records are in (#1660)
         private const double Cell = 10;
-        // per cell its roof triangles in plan, each as its box then its corners (10 numbers): a big building's box held a point
-        // that was then tried against every triangle of its roof
-        private readonly Dictionary<TileId, Dictionary<(int X, int Z), List<double>>> _tiles = new();
-        // the same points are asked again and again (a core's corners are laid over and over while its turns are narrowed, each
-        // radius tried along the same bisector): a Geneva block took hours (#1279). Exact points, so the answers are the same
-        private readonly Dictionary<(double X, double Y), bool> _asked = new(BitsComparer.Instance);
 
-        /// <summary>A point's two doubles compared and hashed by their bits (#2077: the default tuple comparer was most of a lookup).</summary>
-        private sealed class BitsComparer : IEqualityComparer<(double X, double Y)>
+        /// <summary>
+        /// A tile's roof triangles in plan by cell, each as its box then its corners (10 numbers): a big building's box held a point
+        /// that was then tried against every triangle of its roof. A plain grid over the cells in use: London's junctions
+        /// ask so many points that a dictionary per tile, up to nine a point, was half its road build (#2808). Cells over
+        /// <see cref="Reach"/> off (data gone wrong) are left out: a point asked is in the tile or one of the eight round it.
+        /// </summary>
+        private sealed class Roofs
         {
-            public static readonly BitsComparer Instance = new();
-            public bool Equals((double X, double Y) a, (double X, double Y) b) => a.X.Equals(b.X) && a.Y.Equals(b.Y);
-            public int GetHashCode((double X, double Y) p)
+            private const int Reach = 200;
+            private static readonly double[] None = [];
+            private readonly int _x0, _z0, _w, _h;
+            private readonly double[]?[] _grid = [];
+
+            public Roofs(Dictionary<(int X, int Z), List<double>> cells)
             {
-                ulong h = (ulong)BitConverter.DoubleToInt64Bits(p.X) * 0x9E3779B97F4A7C15UL ^ (ulong)BitConverter.DoubleToInt64Bits(p.Y);
-                h *= 0xBF58476D1CE4E5B9UL;
-                return (int)(h ^ (h >> 31));
+                var near = cells.Where(c => Math.Abs((long)c.Key.X) <= Reach && Math.Abs((long)c.Key.Z) <= Reach).ToList();
+                if (near.Count == 0) return;
+                (_x0, _z0) = (near.Min(c => c.Key.X), near.Min(c => c.Key.Z));
+                (_w, _h) = (near.Max(c => c.Key.X) - _x0 + 1, near.Max(c => c.Key.Z) - _z0 + 1);
+                _grid = new double[_w * _h][];
+                foreach (var (k, list) in near) _grid[(k.Z - _z0) * _w + k.X - _x0] = list.ToArray();
+            }
+
+            public bool Any => _w > 0;
+
+            /// <summary>The triangles that may cover a point of the tile; empty where no roof is near.</summary>
+            public double[] At(double x, double z)
+            {
+                int c = (int)Math.Floor(x / Cell) - _x0, r = (int)Math.Floor(z / Cell) - _z0;
+                return (uint)c < (uint)_w && (uint)r < (uint)_h ? _grid[r * _w + c] ?? None : None;
             }
         }
+
+        private readonly Dictionary<TileId, Roofs> _tiles = new();
 
         public bool Contains(Vec2 p)
         {
-            // (#2140) a point no building tile round it holds a cell at is in none: what Scan finds there too, without the memo (a
-            // design without buildings, Geneva's OSM square, asked millions of points, the memo's lookups half its cores' time)
-            if (!AnyCell(p)) return false;
-            if (_asked.TryGetValue((p.X, p.Y), out var known)) return known;
-            if (_asked.Count > 4_000_000) _asked.Clear();
-            return _asked[(p.X, p.Y)] = Scan(p);
-        }
-
-        /// <summary>Whether a tile round <paramref name="p"/> has a cell holding it: false only where <see cref="Scan"/> is.</summary>
-        private bool AnyCell(Vec2 p)
-        {
-            // the points asked come in runs round one junction: the last tile's neighbours with buildings, kept (a tile's cells are
-            // final once loaded)
+            // the points asked come in runs round one junction: the last tile's neighbours are kept at hand
             var at = units.TileAt(p.X, p.Y);
-            if (at != _lastAt)
+            if (at != _lastAt) (_lastAt, _lastNear) = (at, Near(at));
+            foreach (var (west, north, roofs) in _lastNear)
             {
-                _lastAt = at;
-                _lastNear = Near(at).Select(id => (id, Load(id))).Where(x => x.Item2.Count > 0).ToArray();
-            }
-            foreach (var (id, cells) in _lastNear)
-            {
-                double x = p.X - units.West(id), z = units.North(id) - p.Y;
-                if (cells.ContainsKey(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)))) return true;
-            }
-            return false;
-        }
-
-        /// <summary>A tile and the eight round it, in <see cref="IUnits.Around"/>'s order, kept (#2140: an iterator per point asked).</summary>
-        private TileId[] Near(TileId at) => _near.TryGetValue(at, out var near) ? near : _near[at] = units.Around(at, 1).ToArray();
-        private readonly Dictionary<TileId, TileId[]> _near = new();
-        private TileId _lastAt = new(int.MinValue, int.MinValue);
-        private (TileId Id, Dictionary<(int X, int Z), List<double>> Cells)[] _lastNear = [];
-
-        private bool Scan(Vec2 p)
-        {
-            var at = units.TileAt(p.X, p.Y);
-            foreach (var id in Near(at))
-            {
-                double x = p.X - units.West(id), z = units.North(id) - p.Y;
-                if (!Load(id).TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var here)) continue;
-                for (int t = 0; t + 9 < here.Count; t += 10)
+                double x = p.X - west, z = north - p.Y;
+                var here = roofs.At(x, z);
+                for (int t = 0; t + 9 < here.Length; t += 10)
                 {
                     if (x < here[t] || x > here[t + 2] || z < here[t + 1] || z > here[t + 3]) continue;
                     if (InTriangle(x, z, here[t + 4], here[t + 5], here[t + 6], here[t + 7], here[t + 8], here[t + 9])) return true;
@@ -287,12 +270,21 @@ public static partial class TileRewriter
             return false;
         }
 
-        private Dictionary<(int X, int Z), List<double>> Load(TileId id)
+        /// <summary>A tile and the eight round it that have buildings, kept (a tile's roofs are final once loaded).</summary>
+        private (double West, double North, Roofs Roofs)[] Near(TileId at) => _near.TryGetValue(at, out var near) ? near
+            : _near[at] = units.Around(at, 1).Select(id => (Id: id, Roofs: Load(id))).Where(t => t.Roofs.Any)
+                .Select(t => (units.West(t.Id), units.North(t.Id), t.Roofs)).ToArray();
+        private readonly Dictionary<TileId, (double West, double North, Roofs Roofs)[]> _near = new();
+        private TileId _lastAt = new(int.MinValue, int.MinValue);
+        private (double West, double North, Roofs Roofs)[] _lastNear = [];
+
+        private Roofs Load(TileId id) => _tiles.TryGetValue(id, out var roofs) ? roofs : _tiles[id] = new Roofs(CellsOf(source(id)));
+
+        private static Dictionary<(int X, int Z), List<double>> CellsOf(BuildingTile? tile)
         {
-            if (_tiles.TryGetValue(id, out var cells)) return cells;
-            _tiles[id] = cells = new();
+            var cells = new Dictionary<(int X, int Z), List<double>>();
             // a building tile that is missing or will not decode only loses this check
-            if (source(id) is not { } tile) return cells;
+            if (tile is null) return cells;
             foreach (var b in tile.Buildings)
                 for (int t = 0; t + 8 < b.Triangles.Length; t += 9)
                 {

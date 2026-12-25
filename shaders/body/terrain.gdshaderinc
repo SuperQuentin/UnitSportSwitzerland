@@ -18,9 +18,6 @@ uniform float light_levels = 5.0;
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
 uniform vec3 fog_color : source_color = vec3(0.72, 0.78, 0.86);
-uniform vec3 bay_color : source_color = vec3(0.82, 0.81, 0.76);
-uniform float bay_width = 2.5;    // Swiss standard bay is 2.5 m x 5.0 m
-uniform float bay_depth = 5.0;
 uniform float vine_row_spacing = 2.0;  // typical Valais row spacing
 uniform vec3 vine_color : source_color = vec3(0.22, 0.32, 0.15);
 uniform float mow_stripe = 6.0;
@@ -248,24 +245,18 @@ void fragment() {
         float detail = max(fwidth(world_pos.x), fwidth(world_pos.z));
         vec2 ground = pattern_xz(world_pos);
 
-        if (pattern == 1) {                       // parking bays
-            float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0);
-            if (legible > 0.0) {
-                vec2 cell = vec2(ground.x / bay_width, ground.y / bay_depth);
-                vec2 f = abs(fract(cell) - 0.5);
-                // paint the bay divider lines, leaving the aisle ends open
-                float line = max(step(0.46, f.x), step(0.47, f.y) * step(0.25, f.x));
-                col = mix(col, bay_color, line * legible * 0.85);
-            }
+        // 1 was the parking bays, which no cover asks for any more (#499). The code is interpolated, so from nothing (0) to a
+        // vineyard (2) or a pitch (3) it passes through 1: drawn, it left white dashes along their edges
 #ifndef STYLE_REAL
-        } else if (pattern == 2) {                // vine rows (the realistic ground lays its own, real_ground)
+        if (pattern == 2) {                       // vine rows (the realistic ground lays its own, real_ground)
             float legible = clamp(1.0 - detail / 0.5, 0.0, 1.0);
             if (legible > 0.0) {
                 float f = abs(fract(ground.x / vine_row_spacing) - 0.5);
                 col = mix(col, vine_color, smoothstep(0.20, 0.42, f) * legible * 0.75);
             }
+        } else
 #endif
-        } else if (pattern == 3) {                // mown stripes on turf
+        if (pattern == 3) {                // mown stripes on turf
             float legible = clamp(1.0 - detail / 1.5, 0.0, 1.0);
             float band = step(0.5, fract(ground.y / mow_stripe));
             col *= mix(1.0, mix(0.92, 1.08, band), legible);

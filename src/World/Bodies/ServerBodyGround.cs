@@ -50,6 +50,7 @@ public partial class ServerBodyGround : Node, IWorldGround
     public IChunkSource? Content => null;
 
     public IReadOnlyList<Node3D> Anchors => _anchors;
+    public IReadOnlyCollection<Node3D> CollisionAnchors => _solid;
 
     // the Earth's tile events: there are no tiles here
     public event System.Action<GroundTile>? TileEntered { add { } remove { } }

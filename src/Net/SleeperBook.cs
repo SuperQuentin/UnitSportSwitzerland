@@ -112,8 +112,8 @@ public sealed class SleeperBook
     public static SleeperBook FromJson(string json, out bool migrated)
     {
         var book = new SleeperBook();
-        var root = JsonNode.Parse(json) as JsonObject;
-        migrated = root != null && root["version"] == null;
+        var root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("not an object");
+        migrated = root["version"] == null;
         long next = 1;
         IEnumerable<Sleeper> sleepers = Array.Empty<Sleeper>();
         if (migrated)
@@ -121,7 +121,7 @@ public sealed class SleeperBook
             var old = root.Deserialize<OldStore>() ?? new OldStore();
             (next, sleepers) = (old.Next, old.Sleepers.Select(s => s.ToSleeper()));
         }
-        else if (root != null)
+        else
         {
             var store = root.Deserialize<Store>() ?? new Store();
             (next, sleepers) = (store.Next, store.Sleepers.Select(s => s.ToSleeper()));

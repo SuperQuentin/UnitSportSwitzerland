@@ -13,6 +13,17 @@ public static class PlanMath
     public static float Sin(float x) => (float)Wave(x, 0);
     public static float Cos(float x) => (float)Wave(x, 1);
 
+    [ThreadStatic] private static (float Angle, float Sin, float Cos) _last;
+
+    /// <summary>Both at once; a floor's cells ask for the same angle one after the other.</summary>
+    internal static (float Sin, float Cos) SinCos(float x)
+    {
+        // (no angle has both 0: that is a thread's first)
+        if (_last is var l && l.Angle.Equals(x) && (l.Sin != 0 || l.Cos != 0) && float.IsNegative(l.Angle) == float.IsNegative(x)) return (l.Sin, l.Cos);
+        _last = (x, Sin(x), Cos(x));
+        return (_last.Sin, _last.Cos);
+    }
+
     private static double Wave(double x, int quarter)
     {
         double turns = Math.Round(x / HalfPi);

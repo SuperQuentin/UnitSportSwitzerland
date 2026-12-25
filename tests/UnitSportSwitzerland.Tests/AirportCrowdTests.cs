@@ -16,7 +16,7 @@ public class AirportCrowdTests(ITestOutputHelper log)
     private static readonly Dictionary<string, Lazy<(TerminalPlan Plan, CrowdPlaces Places)>> Made =
         new[] { "yxu", "gva-t1", "gva-east", "gva-sat30", "zrh-e", "zrh-b", "zrh-asc" }.ToDictionary(n => n, n => new Lazy<(TerminalPlan, CrowdPlaces)>(() =>
         {
-            var plan = TerminalPlanner.Plan(TerminalSamples.Read(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", n + ".txt")), out string why) ?? throw new InvalidOperationException(why);
+            var plan = PlannedTerminals.Sample(n);
             return (plan, new CrowdPlaces(plan));
         }));
 

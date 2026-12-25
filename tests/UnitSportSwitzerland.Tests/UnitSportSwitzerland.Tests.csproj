@@ -29,7 +29,10 @@
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
     <Compile Include="..\..\src\Styles\RockRegions.Kinds.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- built only, not linked: it takes its sources from src/Airports, and nothing else would notice that it no longer compiles -->
+    <ProjectReference Include="..\..\tools\TerminalPlans\TerminalPlans.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\SkyModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
@@ -49,6 +52,8 @@
     <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Fleet\FleetShape.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <!-- the ramp (#2818): who stands where round an aircraft, when, and how it gets there; the nodes are in Ramp\World -->
+    <Compile Include="..\..\src\Airports\Ramp\*.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
     <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
@@ -87,7 +92,10 @@
     <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrainServiceRating.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\NarrowPass.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\PointGrid.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LaneWalkway.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\LeafPlaces.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\BuildingFootprints.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\WeatherCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -151,6 +159,8 @@
     <Compile Include="..\..\src\World\TransitRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FillDomain.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\ZoomRule.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\VisualStyle.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\ThermalCueRule.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SimClock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\Curvature.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1443: the linked rules' LV95 distances go through GlobalPos (Godot maths and SwissGeodesy only), and the tile key's frame (OriginFrame) is pinned to the arithmetic it replaces -->
@@ -172,6 +182,8 @@
     <Compile Include="..\..\src\Concert\StageBlocking.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\StageDuet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\DuetShots.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\CameraMotion.cs" Link="Game\%(Filename)%(Extension)" />
@@ -183,6 +195,7 @@
     <Compile Include="..\..\src\Concert\CameraRigs.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StagePlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ScreenFx.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\RecordPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioLoudness.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\RadioFocus.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
@@ -218,6 +231,8 @@
     <Compile Include="..\..\src\Terrain\GroundTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildPolicy.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleSlot.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Vehicles\VehicleLedger.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\ServerReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\ContainerRules.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1726 G2 D2: the earth stores' paths and keys (leaf file names, building names), what the migrations write -->
     <Compile Include="..\..\src\Core\EarthStores.cs" Link="Game\%(Filename)%(Extension)" />
@@ -371,6 +386,7 @@
     <Compile Include="..\..\src\Interiors\HarmonyPlacer.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Loot\ShopLedger.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SaveQueue.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\StoreFile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\MathX.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\TouchLayout.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\ZFight.cs" Link="Game\%(Filename)%(Extension)" />
@@ -605,6 +621,7 @@
     <Compile Include="..\..\src\Terrain\RegionalLooks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\EngadinHouses.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\BuildingPlace.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetSignPlan.cs" Link="Game\%(Filename)%(Extension)" />
@@ -683,6 +700,8 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\TiffFloat.cs;..\..\tools\TerrainPreprocessor\GeoDem.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- London's buildings, cover and fields (#2218): Canadian open data and OSM areas -->
     <Compile Include="..\..\tools\TerrainPreprocessor\GeoBuildings.cs;..\..\tools\TerrainPreprocessor\GeoCover.cs;..\..\tools\TerrainPreprocessor\OsmParking.cs;..\..\tools\TerrainPreprocessor\ParkingAreaExtractor.cs;..\..\tools\TerrainPreprocessor\GeoClassRaster.cs;..\..\tools\TerrainPreprocessor\OsmAreas.cs;..\..\tools\TerrainPreprocessor\OsmFields.cs;..\..\tools\TerrainPreprocessor\FieldGeometry.cs;..\..\tools\TerrainPreprocessor\PbfReader.cs;..\..\tools\TerrainPreprocessor\VenueStage.cs;..\..\tools\TerrainPreprocessor\GeoLivingStage.Build.cs;..\..\tools\TerrainPreprocessor\GeoTransitStage.Shape.cs;..\..\tools\TerrainPreprocessor\GeoEras.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the buildings round a leaf in its frame, for the canopy trees (#2696): pure, over TerrainFormat -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\LeafNeighbourBuildings.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />

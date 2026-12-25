@@ -49,6 +49,12 @@ public sealed class LeafStand
     /// <summary>The doors of the buildings (in the tile's frame), as <c>BuildingFootprint.ComputeDoors</c> gives a tile's; null without buildings.</summary>
     public DoorSpot[]? Doors { get; init; }
 
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRows"/>), from the leaf's own address section
+    /// (#2708) in the tile's frame; null without one, so a leaf built before that section draws its solids whole.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Rows { get; init; }
+
     /// <summary>The street lights (#2252, <see cref="StreetLightPlan"/>) in the tile's frame; null with none.</summary>
     public List<StreetLight>? StreetLights { get; init; }
 
@@ -56,6 +62,15 @@ public sealed class LeafStand
     public List<StreetTree>? StreetTrees { get; init; }
     /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
     public List<ClutterItem>? Clutter { get; init; }
+
+    /// <summary>The village dressing and the vineyards (#2676), in the tile's frame, planned as a flat tile's; null with none.</summary>
+    public TileDressing? Dressing { get; init; }
+
+    /// <summary>
+    /// The land cover as drawn and walked on, on the leaf's lattice: a village's town paving as yards and verges (#2388,
+    /// <see cref="VillageGround.OnLeaf"/>). The leaf's own cover where that changes nothing.
+    /// </summary>
+    public byte[]? Cover { get; init; }
 
     /// <summary>
     /// What collides with the buildings besides their shells, in the tile's frame: the site offices' walls, garage links
@@ -80,7 +95,8 @@ public sealed class LeafStand
     /// sites' areas are graded into <paramref name="vertices"/> first (<see cref="Pads"/>), so the grid and all that is
     /// planned on it stand on the graded ground.
     /// </summary>
-    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null)
+    /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
+    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -154,12 +170,22 @@ public sealed class LeafStand
             extra.AddRange(BuildingMeshBuilder.StoopFaces(doors));
             extra.AddRange(BuildingMeshBuilder.PorchFaces(buildings, doors));
         }
+        // the village dressing (#2267) and the vineyards (#2530), as the flat world's chunk build plans them (#2676): their solid
+        // pieces with the ground, both ways round like the sites' (a door's steps are a ramp, a patch collides front faces only)
+        var vineCover = Vineyard.VineyardBuilder.HasVineyard(leaf.Cover)
+            ? LeafStandIn.Cover(leaf.Cover!, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null;
+        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn);
+        if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));
         // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
         return new LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
-            Sites = sites, Pits = pits, Doors = doors, StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
+            Sites = sites, Pits = pits, Doors = doors,
+            Rows = buildings != null && leaf.Addresses is { } addresses ? HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses)) : null,
+            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
+            Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
+            ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }
 
