@@ -36,7 +36,8 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
   `MeshScratch.Paint` hands the material out; a mesh drawn with a `MaterialOverride` shows them as plain strips.
 - `shaders/common/real_lacquer.gdshaderinc`: the paint every realistic vehicle and the shut lines share. What mirrors the ground is
   darker than what mirrors the sky, which gives a white side its tone.
-- The roof is flat over the seats (`Crown`), its columns closer together toward the edge: evenly spaced, few columns cut under the
-  curve and hair came through. The lowest is 177 mm over the eye (Medium); hair showed at up to 175.
+- The roof is flat over the seats (`Crown`, `RoofY`) and its middle stands 4 mm over the catalogue's, its columns closer together
+  toward the edge: evenly spaced, few columns cut under the curve and hair came through. Hair reaches about 190 mm over the eye; the
+  Cartoon roof is 200 there, these 187-200 over the crown of the head. A mohawk or spikes can still come through, in every style.
 - A camera placed at a side window cuts through the glass and shows the roof's edge and the black frame from outside, hard-edged:
   the camera's place, not the body.

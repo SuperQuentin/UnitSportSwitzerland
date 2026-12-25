@@ -655,8 +655,8 @@ public static partial class CarMeshBuilder
         private float RoofY(float z)
         {
             float to = z > _roofPeak ? D.WsTop - _roofPeak : _roofPeak - _rearTop, q = Mathf.Abs(z - _roofPeak) / to;
-            // a short roof sinks less: the same curve, not a hump
-            return D.Roof - Mathf.Min(z > _roofPeak ? _k.RoofFront : _k.RoofRear, to * to / 7f) * q * q;
+            // a short roof sinks less: the same curve, not a hump (the cube: flat over the heads, falling late)
+            return D.Roof - Mathf.Min(z > _roofPeak ? _k.RoofFront : _k.RoofRear, to * to / 7f) * q * q * q;
         }
 
         private enum Band { Screen, Pillar, Corner, Door, DoorPost, Quarter, RearPillar, RearGlass }
@@ -742,7 +742,7 @@ public static partial class CarMeshBuilder
             float Upright(float run) => (D.Roof - _belt) / new Vector2(run, D.Roof - _belt).Length();
             float front = Mathf.Lerp(0.014f, 0.05f, Upright(ScreenFoot - D.WsTop)), rear = Mathf.Lerp(0.014f, 0.05f, Upright(_rearTop - RearGlassFoot));
             // the roof's camber, flat over the heads (hair came through a rounder one); by the place alone: by column it left a step across the roof
-            float Crown(float x) => 0.001f + 0.037f * Mathf.Pow(Mathf.Min(x / (top0 - 0.05f), 1f), 8f);
+            float Crown(float x) => -0.004f + 0.042f * Mathf.Pow(Mathf.Min(x / (top0 - 0.05f), 1f), 12f);
             float Under(Vector2 way, float x) => Mathf.Max(Mathf.Lerp(0.08f, way.Y > 0f ? front : rear, Mathf.Abs(way.Y)), Crown(x) + 0.008f);
             Vector3 Wall(int c, float v)
             {
