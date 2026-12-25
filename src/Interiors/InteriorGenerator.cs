@@ -222,26 +222,30 @@ public static partial class InteriorGenerator
         if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged) Entrances(layout, fp);
 
         DiningUnits(layout, fp, dining);
-
-        // every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms
-        // (a carved room keeps a rectangle), before the furniture stands in them
-        if (outline != null)
-        {
-            // a shop's or a venue's own door is never locked by the fit (#1292)
-            UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
-            try
-            {
-                FitOutline(layout, outline);
-                // a way in behind each street door no room is behind (#1304)
-                Vestibules(layout, fp, outline);
-            }
-            finally { UnitDoors = null; }
-        }
+        FitRooms(layout, fp, outline);
         _onCore = onCore;
         FrontWindows(layout, fp);
 
         Furnish(layout, rng);
         return layout;
+    }
+
+    /// <summary>
+    /// Every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms (a carved room keeps a
+    /// rectangle), before the furniture stands in them.
+    /// </summary>
+    private static void FitRooms(InteriorLayout layout, Footprint fp, bool[,]? outline)
+    {
+        if (outline == null) return;
+        // a shop's or a venue's own door is never locked by the fit (#1292)
+        UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
+        try
+        {
+            FitOutline(layout, outline);
+            // a way in behind each street door no room is behind (#1304)
+            Vestibules(layout, fp, outline);
+        }
+        finally { UnitDoors = null; }
     }
 
     /// <summary>
@@ -318,12 +322,15 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// The slots of a block's unit doors (#2715) that open into a sales floor in <see cref="StreetUnits"/>' plan, the doors now in
-    /// <paramref name="fp"/>: a front goes only round a door with a shop behind it.
+    /// <paramref name="fp"/>, once its venues took their rooms and the rooms are fitted to the outline, as <see cref="Generate(Footprint, Building, bool, BuildingType, VenueRecord?, IReadOnlyList{VenueRecord}?)"/>
+    /// does it: a front goes only round a door with a shop behind it.
     /// </summary>
-    internal static HashSet<int> UnitDoorways(Footprint fp, Building b, BuildingType flats, bool dining)
+    internal static HashSet<int> UnitDoorways(Footprint fp, Building b, BuildingType flats, IReadOnlyList<VenueRecord> dining)
     {
         var open = new HashSet<int>();
-        if (ShopFloor(fp, b, flats, dining) is not { } l) return open;
+        if (ShopFloor(fp, b, flats, dining.Count > 0) is not { } l) return open;
+        DiningUnits(l, fp, dining);
+        FitRooms(l, fp, FollowOutlines ? OutlineOf(fp, b) : null);
         foreach (var d in fp.Extra)
             if (d.Unit && l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is { } e
                 && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop
@@ -337,7 +344,7 @@ public static partial class InteriorGenerator
     /// <summary>How far a room goes straight in from its street door, m, and its size, m².</summary>
     internal static (float Depth, float Area) Behind(RoomPlan r, EntrancePlan e) =>
         (Math.Abs(e.InX) >= Math.Abs(e.InZ) ? (e.InX > 0 ? r.X1 - e.X : e.X - r.X0) : e.InZ > 0 ? r.Z1 - e.Z : e.Z - r.Z0,
-            (r.X1 - r.X0) * (r.Z1 - r.Z0));
+            r.FloorArea);
 
     /// <summary>A block of flats planned as far as its ground floor's shops (#1292); null when the planner has no block for it.</summary>
     private static InteriorLayout? ShopFloor(Footprint fp, Building b, BuildingType flats, bool dining)
@@ -349,6 +356,7 @@ public static partial class InteriorGenerator
             EntryX = fp.EntryX, EntryWidth = Math.Min(fp.Door.Width, 1.8f), DoorHeight = fp.Door.Height,
             DoorX = fp.Door.Position.X, DoorY = fp.Door.Position.Y, DoorZ = fp.Door.Position.Z,
             DoorOutX = fp.Door.Outward.X, DoorOutZ = fp.Door.Outward.Z, DoorWidth = fp.Door.Width,
+            CenterX = fp.Center.X, CenterZ = fp.Center.Y, Yaw = fp.Yaw,
         };
         var rng = new Random(StableHash(fp.Key.ToString()));
         DiningShops = dining;

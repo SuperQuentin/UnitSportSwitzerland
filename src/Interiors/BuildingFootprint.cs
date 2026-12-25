@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Interiors;
@@ -1680,7 +1681,7 @@ public static class BuildingFootprint
             if (DoorwayCheck && extra.Any(d => d.Span > 0 && d.Venue == 0))
             {
                 long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Count > 0);
+                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Select(Venues.At).ToList());
                 for (int i = 0; i < extra.Count; i++)
                     if (extra[i].Span > 0 && extra[i].Venue == 0 && !open.Contains(extra[i].Slot))
                     {
