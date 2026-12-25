@@ -97,6 +97,11 @@ public static partial class CarMeshBuilder
     private static readonly Color PlateWhite = new(0.9f, 0.9f, 0.87f);
     private static readonly Color LampGlass = new(0.86f, 0.9f, 0.93f, 0.16f);
     private static readonly Color Slat = new(0.11f, 0.11f, 0.12f);
+    /// <summary>A grille's bars and the frame round it: a matt black, as the trim.</summary>
+    private static readonly Color GrilleBar = new(0.078f, 0.078f, 0.08f);
+    /// <summary>A rim's bare metal, one of the shades <c>body/vehicle_real</c> takes for metal.</summary>
+    private static readonly Color Alloy = new(0.72f, 0.72f, 0.74f);
+    private static readonly Color CastIron = new(0.45f, 0.46f, 0.5f);
 
     /// <summary>One car being built, authored facing +Z like the rest, its +X half drawn and mirrored.</summary>
     private sealed class RealCar
@@ -879,9 +884,18 @@ public static partial class CarMeshBuilder
                     float s = _line.AtZ(z);
                     return Skin(s, Foot(s), deep);
                 }
-                // the lip turned in, then the liner to the inner wall, and the wall
+                // the edge rolled out a little round the wheel, turned in, then the liner to the inner wall, and the wall
                 var hub = new Vector3(_hw, 5f, ax);
-                new CarSheet(2, n, (r, i) => Rim(i, r * 0.022f), hub).Draw(Shell, (_, _) => _b.Lower ?? _paint);
+                if (_q.Seams)
+                    new CarSheet(3, n, (r, i) =>
+                    {
+                        var p = Rim(i, 0f);
+                        // it runs out toward the sills
+                        float full = Smooth(0f, 0.3f, Mathf.Min(i, n - 1 - i) / (n - 1f));
+                        var way = new Vector2(p.Z - ax, p.Y - D.WheelR).Normalized() * ((0.024f - 0.012f * r) * Mathf.Lerp(0.3f, 1f, full));
+                        return Skin(_line.AtZ(p.Z + way.X), Mathf.Max(p.Y + way.Y, Bottom), r == 0 ? 0.001f : (r == 1 ? -0.007f : -0.005f) * full);
+                    }, new Vector3(0, D.WheelR, ax)).Draw(Shell, (_, _) => _b.Lower ?? _paint);
+                new CarSheet(2, n, (r, i) => Rim(i, r == 0 && _q.Seams ? -0.005f * Smooth(0f, 0.3f, Mathf.Min(i, n - 1 - i) / (n - 1f)) : r * 0.022f), hub).Draw(Shell, (_, _) => _b.Lower ?? _paint);
                 new CarSheet(2, n, (r, i) => r == 0 ? Rim(i, 0.02f) : Rim(i, 0f) with { X = tub }, hub).Draw(Shell, (_, _) => Trim);
                 new CarSheet(2, n, (r, i) => { var p = Rim(i, 0f); return new Vector3(tub, r == 0 ? p.Y : Bottom, p.Z); }, new Vector3(-9f, 0.4f, ax)).Draw(Shell, (_, _) => Trim);
                 // its two ends, sill to axle
@@ -986,17 +1000,58 @@ public static partial class CarMeshBuilder
             }
         }
 
+        /// <summary>A lens that does not light with the lamp it is part of (<c>shaders/real_car_lamp.gdshader</c>).</summary>
+        private Color Unlit(Color lens) => _closed ? lens : lens with { A = 0.5f };
+
+        /// <summary>A narrow black frame standing a little proud round an opening of the nose, out to <paramref name="s1"/>.</summary>
+        private void Surround(int band, float s1)
+        {
+            int c1 = Array.FindLastIndex(_s, x => x <= s1 + 0.0003f);
+            const float wide = 0.012f, proud = -0.003f;
+            Vector3 P(int c, bool top, float more)
+            {
+                Span<float> k = stackalloc float[8];
+                Keys(_s[c], k);
+                return Skin(_s[c], top ? k[band + 1] + more : k[band] - more, proud);
+            }
+            foreach (bool top in new[] { true, false })
+                new CarSheet(2, c1 + 1, (r, c) => P(c, top, r == 0 ? -0.002f : wide), new Vector3(0, 0.4f, 0)).Draw(Shell, (_, _) => GrilleBar);
+            new CarSheet(2, 2, (r, c) =>
+            {
+                Span<float> k = stackalloc float[8];
+                float s = s1 + (c == 0 ? -0.002f : wide);
+                Keys(s, k);
+                return Skin(s, r == 0 ? k[band] - wide : k[band + 1] + wide, proud);
+            }, new Vector3(0, 0.4f, 0)).Draw(Shell, (_, _) => GrilleBar);
+        }
+
+        /// <summary>A post in the body's skin across an opening of the nose, <paramref name="wide"/> along it.</summary>
+        private void Post(int band, float s, float wide)
+        {
+            new CarSheet(3, 4, (r, c) =>
+            {
+                Span<float> k = stackalloc float[8];
+                float at = s + (c < 2 ? -0.5f : 0.5f) * wide;
+                Keys(at, k);
+                return Skin(at, Mathf.Lerp(k[band], k[band + 1], r * 0.5f), c is 0 or 3 ? 0.07f : 0.004f);
+            }, new Vector3(0, 0.4f, 0)).Draw(Shell, (_, _) => _paint);
+        }
+
         private void Face()
         {
             float grille = _k.Grille > 0f ? _line.NoseX(_k.Grille) : 0f, mouth = _line.NoseX(_k.Mouth);
             if (_q.Recess)
             {
-                Recess(1, 0f, mouth, 0.09f, Trim, Trim);
-                Slats(1, mouth, _detail == CarDetail.Full ? 4 : 2, 0.03f, Slat);
+                Recess(1, 0f, mouth, 0.12f, Trim, Trim);
+                Slats(1, mouth, _detail == CarDetail.Full ? 3 : 2, 0.06f, GrilleBar);
+                Surround(1, mouth);
+                // a wide one is three openings: the radiator's and a duct at either end
+                if (_k.Mouth >= 0.5f) Post(1, _line.NoseX(_k.Mouth * 0.66f), 0.05f);
                 if (grille > 0f)
                 {
                     Recess(4, 0f, grille, 0.05f, Trim, Trim);
-                    Slats(4, grille, _detail == CarDetail.Full ? 3 : 1, 0.012f, Slat);
+                    Slats(4, grille, _detail == CarDetail.Full ? 3 : 1, 0.014f, GrilleBar);
+                    Surround(4, grille);
                 }
             }
             else
@@ -1014,7 +1069,7 @@ public static partial class CarMeshBuilder
             {
                 float s = _line.NoseX(_k.Fogs * _hw / 0.85f), y = Mathf.Lerp(_k.MouthFrom, Mathf.Min(_k.MouthTo, FrontBumper - 0.02f), 0.55f);
                 Round(Shell, Skin(s, y) + Way(s) * 0.004f, Way(s), 0.05f, -0.012f, Trim);
-                Round(Shell, Skin(s, y) + Way(s) * 0.002f, Way(s), 0.038f, 0.014f, FogLamp);
+                Round(_closed ? Shell : Head, Skin(s, y) + Way(s) * 0.002f, Way(s), 0.038f, 0.014f, Unlit(FogLamp));
             }
             if (_k.Lamps == LampKind.PopUp)
                 On(Shell, _line.NoseX(0.55f * _hw / 0.85f), Mathf.Lerp(FrontBumper, LampTop, 0.62f), 0.2f, 0.045f, 0.006f, Amber);
@@ -1041,6 +1096,94 @@ public static partial class CarMeshBuilder
             var size = front ? new Vector3(0.3f, 0.08f, 0.008f) : new Vector3(0.5f, 0.11f, 0.008f);
             Shell.Box(new Vector3(0, y, z - way * 0.006f), size + new Vector3(0.016f, 0.016f, 0.004f), Trim);
             Shell.Box(new Vector3(0, y, z), size, PlateWhite);
+            Number(new Vector3(0, y, z + way * 0.0065f), way, size.X, size.Y, front);
+        }
+
+        /// <summary>
+        /// A Swiss plate's writing, stroke by stroke: the canton and a number that is the model's own, and at the back the
+        /// two shields. <paramref name="at"/> is the middle of the plate's face.
+        /// </summary>
+        private void Number(Vector3 at, float way, float wide, float tall, bool front)
+        {
+            uint n = 2166136261;
+            foreach (char ch in _b.Model ?? "") n = (n ^ ch) * 16777619;
+            var (canton, top, foot) = (n >> 20 & 3) switch
+            {
+                0 => ("VD", new Color(0.92f, 0.92f, 0.9f), new Color(0.1f, 0.5f, 0.2f)),
+                1 => ("ZH", new Color(0.92f, 0.92f, 0.9f), new Color(0.1f, 0.35f, 0.7f)),
+                2 => ("GE", new Color(0.9f, 0.7f, 0.1f), new Color(0.75f, 0.1f, 0.1f)),
+                _ => ("TG", new Color(0.92f, 0.92f, 0.9f), new Color(0.15f, 0.55f, 0.25f)),
+            };
+            string text = $"{canton} {10000 + n % 89999}";
+            void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color colour, float proud = 0f)
+            {
+                // seen from outside, x to the right
+                var linear = colour.SrgbToLinear();
+                int P(Vector2 p) => Shell.Point(at + new Vector3(p.X * way, p.Y, proud * way), new Vector3(0, 0, way), linear);
+                int i = P(a), j = P(b), k = P(c), l = P(d);
+                Shell.Join(i, j, k);
+                Shell.Join(i, k, l);
+            }
+            void Bar(float x0, float y0, float x1, float y1, Color colour, float proud) =>
+                Quad(new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1), colour, proud);
+
+            float high = tall * 0.66f, em = high * 0.46f, step = em * 1.62f, pen = high * 0.07f, left = -wide * 0.5f + tall * 0.2f, room = wide - tall * 0.4f;
+            if (!front)
+            {
+                float w = tall * 0.56f, h = tall * 0.32f;
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    float x = side * (wide * 0.5f - w * 0.5f - tall * 0.1f);
+                    Bar(x - w * 0.5f, -h, x + w * 0.5f, h, side < 0 ? new Color(0.8f, 0.08f, 0.08f) : top, 0f);
+                    if (side > 0) { Bar(x - w * 0.5f, -h, x + w * 0.5f, 0f, foot, 0.0015f); continue; }
+                    Bar(x - w * 0.32f, -h * 0.19f, x + w * 0.32f, h * 0.19f, PlateWhite, 0.0015f);
+                    Bar(x - w * 0.11f, -h * 0.6f, x + w * 0.11f, h * 0.6f, PlateWhite, 0.0015f);
+                }
+                left += w + tall * 0.08f;
+                room -= 2f * w + tall * 0.16f;
+            }
+            float all = 0f;
+            foreach (char ch in text) all += ch == ' ' ? step * 0.45f : step;
+            all -= step - em;
+            float fit = Mathf.Min(room / all, 1f), pos = left + (room - all * fit) * 0.5f;
+            foreach (char ch in text)
+            {
+                if (ch == ' ') { pos += step * 0.45f * fit; continue; }
+                foreach (var (x0, y0, x1, y1) in Strokes(ch))
+                {
+                    Vector2 a = new(pos + x0 * em * fit, (y0 - 0.5f) * high), b = new(pos + x1 * em * fit, (y1 - 0.5f) * high);
+                    var along = (b - a).Normalized() * (pen * Mathf.Sqrt(fit));
+                    var across = new Vector2(-along.Y, along.X);
+                    Quad(a - along - across, b + along - across, b + along + across, a - along + across, Trim);
+                }
+                pos += step * fit;
+            }
+        }
+
+        /// <summary>A character as strokes in a box one wide and one tall, x to the right and y up.</summary>
+        private static IEnumerable<(float X0, float Y0, float X1, float Y1)> Strokes(char ch)
+        {
+            // top, upper right, lower right, foot, lower left, upper left, middle: the figures of a clock's display
+            string on = ch switch
+            {
+                '0' => "abcdef", '2' => "abged", '3' => "abgcd", '4' => "fgbc", '5' => "afgcd", '6' => "afgedc", '7' => "abc", '8' => "abcdefg", '9' => "gfabcd",
+                'H' => "fegbc", 'E' => "afged", 'G' => "afedc", 'T' => "a", 'Z' => "ad", _ => "",
+            };
+            foreach (char s in on)
+                yield return s switch
+                {
+                    'a' => (0f, 1f, 1f, 1f), 'b' => (1f, 1f, 1f, 0.5f), 'c' => (1f, 0.5f, 1f, 0f), 'd' => (0f, 0f, 1f, 0f), 'e' => (0f, 0f, 0f, 0.5f), 'f' => (0f, 0.5f, 0f, 1f),
+                    _ => (0f, 0.5f, 1f, 0.5f),
+                };
+            if (ch == 'D')
+            {
+                yield return (0f, 0f, 0f, 1f); yield return (0f, 1f, 0.6f, 1f); yield return (0.6f, 1f, 1f, 0.7f); yield return (1f, 0.7f, 1f, 0.3f); yield return (1f, 0.3f, 0.6f, 0f); yield return (0.6f, 0f, 0f, 0f);
+            }
+            if (ch == 'T') yield return (0.5f, 1f, 0.5f, 0f);
+            if (ch == '1') { yield return (0.55f, 0f, 0.55f, 1f); yield return (0.55f, 1f, 0.25f, 0.78f); }
+            if (ch == 'Z') yield return (1f, 1f, 0f, 0f);
+            if (ch == 'V') { yield return (0f, 1f, 0.5f, 0f); yield return (0.5f, 0f, 1f, 1f); }
+            if (ch == 'G') yield return (0.55f, 0.5f, 1f, 0.5f);
         }
 
         private void Flush(MeshScratch m, int band, float s0, float s1, Color colour) => Recess(band, s0, s1, 0f, colour, colour).Cover.Draw(m, (_, _) => colour);
@@ -1146,7 +1289,7 @@ public static partial class CarMeshBuilder
                     var way = (Way(s) + Vector3.Up * 0.12f).Normalized();
                     Round(Shell, at + way * 0.010f, way, r, -0.004f, Trim);
                     Round(Tail, at + way * 0.010f, way, r * 0.88f, 0.012f, CarMeshBuilder.Tail);
-                    Round(Shell, at + way * 0.021f, way, r * 0.36f, 0.006f, i == 0 ? CarMeshBuilder.Tail.Darkened(0.35f) : FogLamp);
+                    Round(_closed ? Shell : Tail, at + way * 0.021f, way, r * 0.36f, 0.006f, i == 0 ? CarMeshBuilder.Tail.Darkened(0.35f) : Unlit(FogLamp));
                 }
             }
             else
@@ -1159,8 +1302,18 @@ public static partial class CarMeshBuilder
                     float f = (Mid(c0 + c) - s0) / Mathf.Min(width, 0.42f);
                     return _k.Tails == TailKind.Tall ? 0 : f < TailParts[0] ? 0 : f < TailParts[1] ? 1 : f < TailParts[2] ? 2 : 3;
                 }
-                cover.Draw(Tail, (r, c) => (_k.Tails == TailKind.Tall ? r != 1 : Part(c) is 0 || Part(c) == 3 && !_k.Smoked) ? CarMeshBuilder.Tail : null, lift: -0.005f);
-                cover.Draw(Shell, (r, c) => (_k.Tails == TailKind.Tall ? r == 1 : Part(c) is 1 or 2 || Part(c) == 3 && _k.Smoked) ? _k.Tails == TailKind.Tall || Part(c) == 2 ? FogLamp : Part(c) == 3 ? Smoke : Amber : null, lift: -0.005f);
+                Color? Lens(int r, int c) => _k.Tails == TailKind.Tall ? r != 1 ? CarMeshBuilder.Tail : Unlit(FogLamp) : Part(c) switch
+                {
+                    0 => CarMeshBuilder.Tail,
+                    1 => Unlit(Amber),
+                    2 => Unlit(FogLamp),
+                    _ => _k.Smoked ? null : CarMeshBuilder.Tail,
+                };
+                // sunk in its dark housing
+                const float sunk = -0.010f;
+                cover.Draw(Tail, (r, c) => Lens(r, c) is { } lens && (!_closed || lens == CarMeshBuilder.Tail) ? lens : null, lift: sunk);
+                if (_k.Smoked || _closed)
+                    cover.Draw(Shell, (r, c) => Lens(r, c) is not { } lens ? Smoke : _closed && lens != CarMeshBuilder.Tail ? lens : null, lift: sunk);
             }
             Plate(false);
             for (int i = 0; i < _k.Pipes; i++)
@@ -1335,16 +1488,17 @@ public static partial class CarMeshBuilder
             // tread to bead, the shoulder rounded and the sidewall full
             if (_q.Seams && !_b.Slicks)
                 Lathe(Rubber, 1f, (0f, r), (h * 0.40f, r - 0.0005f), (h * 0.43f, r - 0.007f), (h * 0.52f, r - 0.007f), (h * 0.55f, r - 0.001f), (h * 0.82f, r - 0.005f),
-                    (h * 0.95f, r - 0.018f), (h, Mathf.Lerp(rim, r, 0.55f)), (h * 0.88f, rim));
+                    (h * 0.95f, r - 0.018f), (h * 1.03f, Mathf.Lerp(rim, r, 0.62f)), (h * 1.05f, Mathf.Lerp(rim, r, 0.42f)), (h * 0.99f, Mathf.Lerp(rim, r, 0.16f)), (h * 0.87f, rim));
             else
                 Lathe(Rubber, 1f, (0f, r), (h * 0.8f, r - 0.003f), (h, Mathf.Lerp(rim, r, 0.6f)), (h * 0.88f, rim));
-            var metal = _b.Rim;
+            var metal = _b.Rim is { S: < 0.1f, V: > 0.7f } && _detail is CarDetail.Full or CarDetail.Medium ? Alloy : _b.Rim;
             if (_detail == CarDetail.Far) { Lathe(metal, 1f, (h * 0.8f, rim), (h * 0.7f, 0f)); return m; }
             // the rim's lip and barrel, then the disc behind the spokes
             Lathe(metal, 1f, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.84f, rim - 0.014f));
             Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.84f, rim - 0.014f), (0f, rim - 0.03f));
             n = n * 2 / 3;
-            if (_q.Seams) Lathe(Steel, 1f, (h * 0.24f, rim * 0.8f), (h * 0.24f, 0.05f));
+            // the brake disc and its hat
+            if (_q.Seams) Lathe(CastIron, 1f, (h * 0.18f, rim * 0.8f), (h * 0.24f, rim * 0.8f), (h * 0.24f, rim * 0.44f), (h * 0.36f, rim * 0.42f), (h * 0.36f, 0.05f));
             else Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.2f, rim - 0.02f), (h * 0.2f, 0f));
             Lathe(metal, 1f, (h * 0.52f, 0.062f), (h * 0.68f, 0.05f), (h * 0.7f, 0f));
 
