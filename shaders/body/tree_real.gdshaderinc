@@ -176,13 +176,11 @@ void vertex() {
     BINORMAL = turned(BINORMAL, tree_turn) / size;
     if (tree_lod) {
         float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos) / world_lod_scale;
-        lod_keep = tree_level == 1 ? 1.0 - smoothstep(mid_near, mid_near + mid_fade, away) : 1.0 - smoothstep(tree_near, tree_near + tree_fade, away);
-        // the middle mesh comes in as the full one goes: below zero, the share of the tree that is its
-        float came = tree_level == 2 ? smoothstep(mid_near, mid_near + mid_fade, away) : 1.0;
-        if (lod_keep <= 0.0 || came <= 0.0) {
+        lod_keep = 1.0 - smoothstep(tree_near, tree_near + tree_fade, away);
+        // the full mesh changes to the middle one spray by spray, by the number of each, whole: no dots
+        float full = 1.0 - smoothstep(mid_near, mid_near + mid_fade, away);
+        if (lod_keep <= 0.0 || (tree_level == 1 && UV2.y >= full) || (tree_level == 2 && UV2.y < full)) {
             VERTEX = vec3(0.0);   // collapsed: the impostor, or the tree's other mesh, stands here
-        } else if (came < 1.0) {
-            lod_keep = -came;
         }
     }
     tree_tint = leaves ? tree_varied(code, species) : SPECIES_BARK[species];
@@ -301,7 +299,7 @@ void fragment() {
     // unless it hides the player
     float cut = leaves ? 0.02 + 0.96 * (spray_tone - 0.74) / 0.52 : threshold;
     keep = leaves ? min(keep, near_keep(view_pos)) : keep;
-    if (keep < cut || (lod_keep < 0.0 ? -lod_keep <= 1.0 - threshold : lod_keep < threshold)) {
+    if (keep < cut || lod_keep < threshold) {
         discard;
     }
 #else

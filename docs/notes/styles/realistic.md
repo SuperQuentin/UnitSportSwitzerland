@@ -53,6 +53,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
     `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (40 m, 28 m in Realistic−): plain triangles
     of the area the needles cover, no picture, nothing discarded.
+    Full and middle change spray by spray (UV2.y against the distance): a dither between two meshes this alike showed as dots.
     Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
   - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
     crown read texel by texel in up to four maps, and 3 ms in the picture itself. The plain casters take 2.5. A coarse caster alone drew
