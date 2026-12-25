@@ -12,7 +12,7 @@ vec3 real_render(vec3 col, vec2 p, bool old, inout RealSurf s) {
     vec2 q = p + s.shift;
     float cloud = real_noise(q / 3.1) * 0.6 + real_noise(q / 0.9 + 7.0) * 0.4;
     s.rough = max(s.rough, 0.8);
-    return c * mix(old ? 0.88 : 0.94, old ? 1.08 : 1.05, cloud);
+    return c * mix(old ? 0.80 : 0.88, old ? 1.08 : 1.05, cloud);
 }
 
 // Molasse ashlar, 37 cm courses; a third of the picture's hue, each building's stone being its own colour.
@@ -32,6 +32,7 @@ vec3 real_rubble(vec3 col, vec2 p, inout RealSurf s) {
 // squared logs, 19 cm: weathered to silver where the rain reaches, darker under cover
 vec3 real_logs(vec3 col, vec2 p, inout RealSurf s) {
     col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.72) * 0.80;   // baked fresher than larch stays
+    col *= mix(0.62, 1.10, real_hash(s.shift + 3.1));   // a century of sun between two chalets
     vec3 c = real_lay(T_LOGS, p, 2.7, col, 0.8, 1.0, s);
     return c * mix(0.80, 1.14, real_noise((p + s.shift) / vec2(5.0, 0.8)));
 }
@@ -43,11 +44,19 @@ vec3 real_boards(vec3 col, vec2 p, inout RealSurf s) {
 
 // Canadian modular brick, 20 x 6.7 cm: 20 courses and 5 bricks a picture
 vec3 real_brick(vec3 col, vec2 p, inout RealSurf s) {
-    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.70) * 0.82;   // fired clay, not paint
+    // fired clay, not paint: the redder it is baked the more it is dulled
+    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, mix(0.70, 0.46, smoothstep(2.5, 6.0, col.r / max(col.b, 0.01)))) * 0.80;
+    col *= mix(0.84, 1.08, real_hash(s.shift + 1.7));
     // each band of 20 courses moved along by its own whole bricks, or the same dark one comes back every 1.34 m
     vec2 at = s.shift;
     s.shift = vec2(floor(real_hash(vec2(floor(p.y / 1.34), at.x)) * 6.0) * 0.2233, 0.0);
-    vec3 c = real_lay(T_BRICK, p, 1.34, col, 0.75, 1.0, s);
+    vec3 c = real_lay(T_BRICK, p, 1.34, col, 0.4, 1.0, s);
+    // the mortar is lime whatever the brick: tinted like the clay it came out green. Grey in the picture, the clay is not
+    vec2 k = vec2(1.0, -1.0) / 1.34;
+    vec3 raw = textureGrad(town_ah, vec3((p + s.shift) * k, T_BRICK), s.dx * k, s.dy * k).rgb;
+    float hi = max(raw.r, max(raw.g, raw.b));
+    float mortar = 1.0 - smoothstep(0.34, 0.50, 1.0 - min(raw.r, min(raw.g, raw.b)) / max(hi, 0.01));
+    c = mix(c, vec3(0.27, 0.25, 0.215) * clamp(raw.g / 0.186, 0.4, 1.5), mortar);
     s.shift = at;
     return c * mix(0.88, 1.08, real_noise((p + s.shift) / vec2(2.9, 1.7)));
 }
@@ -63,12 +72,45 @@ vec3 real_concrete(vec3 col, vec2 p, inout RealSurf s) {
     return real_lay(T_CONCRETE, p, 3.6, col, 0.3, 1.0, s) * mix(0.86, 1.06, real_noise((p + s.shift) / 2.6));
 }
 
+// What a tile roof's red turns to outdoors: brown-grey to a dull orange, by the place on the map alone (smooth over a house
+// or two), so a far stand-in has its house's. Other colours are kept. p the plan.
+vec3 real_clay(vec3 col, vec2 p) {
+    float red = smoothstep(1.7, 3.2, col.r / max(col.b, 0.01));
+    float hue = smoothstep(0.25, 0.8, real_noise(p / 13.0));
+    float age = real_noise(p / 9.0 + 41.0);
+    vec3 laid = mix(vec3(0.122, 0.084, 0.062), vec3(0.200, 0.106, 0.060), hue) * mix(0.68, 1.22, age);
+    return mix(col, laid, red);
+}
+
+// Stone plates of a Valais or Ticino roof: thick gneiss, grey, no two alike, lichen on the old ones.
+vec3 real_slab_roof(vec3 col, vec2 q, inout RealSurf s) {
+    vec2 at = s.shift;
+    s.shift = vec2(at.x, 0.0);
+    vec3 c = real_lay(T_SLATES, vec2(q.x, mod(q.y, 6.55) + 0.257), 7.3, col * 0.72, 0.9, 1.0, s);   // slates twice the size
+    s.shift = at;
+    s.rough = max(s.rough, 0.7);
+    vec2 w = q + at;
+    c *= mix(0.72, 1.18, real_noise(w / vec2(0.62, 0.45)) * 0.6 + real_noise(w / 2.9) * 0.4);
+    float lichen = smoothstep(0.66, 0.86, real_noise(w / 0.9) * 0.6 + real_noise(w / 0.13) * 0.4);
+    return mix(c, vec3(0.21, 0.20, 0.12), lichen * 0.5);
+}
+
+// A front door's leaf, k its number: planks, painted or oiled.
+vec3 real_door(float k, vec2 p, inout RealSurf s) {
+    vec3 paint = k < 0.22 ? vec3(0.115, 0.058, 0.030) : k < 0.38 ? vec3(0.024, 0.050, 0.036) : k < 0.52 ? vec3(0.100, 0.104, 0.102)
+        : k < 0.64 ? vec3(0.036, 0.038, 0.041) : k < 0.76 ? vec3(0.180, 0.098, 0.050) : k < 0.86 ? vec3(0.085, 0.022, 0.019)
+        : k < 0.94 ? vec3(0.360, 0.345, 0.300) : vec3(0.040, 0.062, 0.085);
+    vec3 c = real_lay(T_BOARDS, p, 1.6, paint, 0.25, 0.6, s);
+    s.rough = 0.5;
+    return c;
+}
+
 // A pitched roof's covering at q (metres along the eave, up the slope): a clay-coloured one flat or profiled tiles, a
 // grey one slates or shingles. kind the roof's own number. The pictures' first course is a ridge or an eave: cut.
 vec3 real_roof(vec3 col, vec2 q, float kind, inout RealSurf s) {
     bool clay = col.r > 1.35 * col.b;
-    // the baked clay is a painter's orange; laid tiles are browner and darker
-    if (clay) col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.66) * 0.80;
+    // one roof against the next; the colour itself is real_clay's
+    if (clay) col *= mix(vec3(0.82, 0.86, 0.92), vec3(1.14, 1.08, 1.0), fract(kind * 13.7));
     vec2 at = s.shift;
     s.shift = vec2(at.x, 0.0);   // courses start at the eave
     vec3 c;
@@ -89,6 +131,10 @@ vec3 real_roof(vec3 col, vec2 q, float kind, inout RealSurf s) {
     // weather: a few metres darker or paler, streaks down the slope, lichen and moss toward the damp eave
     vec2 w = q + at;
     c *= mix(0.78, 1.14, real_noise(w / 3.3) * 0.6 + real_noise(w / vec2(0.7, 4.0)) * 0.4);
+    // and tile by tile: a paler, greyer or a burnt one among the others, gone before it could flicker
+    float near = clamp(0.16 / max(length(s.dx) + length(s.dy), 0.001) - 0.6, 0.0, 1.0);
+    float one = real_noise(w / vec2(0.21, 0.33));
+    if (clay) c *= mix(vec3(1.0), mix(vec3(0.66, 0.70, 0.78), vec3(1.30, 1.24, 1.18), one), near * 0.8);
     float moss = smoothstep(0.62, 0.9, real_noise(w / 1.3) * 0.6 + real_noise(w / 0.21) * 0.4 + 0.18 * exp(-q.y / 1.2));
     return mix(c, vec3(0.075, 0.085, 0.035), moss * 0.55 * smoothstep(0.2, 0.9, fract(kind * 7.7)));
 }
@@ -130,9 +176,9 @@ float real_sash(vec2 q, vec2 size, float px) {
 vec3 real_weather(vec3 col, vec2 p, float top, float old, vec2 shift) {
     vec2 q = p + shift;
     float foot = 1.0 - smoothstep(0.1, 0.9 + 0.7 * real_noise(vec2(q.x / 0.8, 1.7)), p.y);
-    vec3 c = col * mix(vec3(1.0), vec3(0.66, 0.64, 0.58), foot * mix(0.45, 0.9, old));
+    vec3 c = col * mix(vec3(1.0), vec3(0.66, 0.64, 0.58), foot * mix(0.6, 1.0, old));
     float run = smoothstep(0.55, 0.9, real_noise(vec2(q.x / 0.35, q.y / 5.0)));
-    c *= 1.0 - run * mix(0.04, 0.14, old);
+    c *= 1.0 - run * mix(0.09, 0.24, old);
     if (top > 1.0) c *= mix(1.0, 0.84, exp(-max(top - p.y, 0.0) / 0.35) * mix(0.5, 1.0, old));
     return c;
 }

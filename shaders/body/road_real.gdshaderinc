@@ -2,6 +2,7 @@
 // kerbs and concrete, setts, slabs, ballast, dirt. Told apart by the style id and, where it is 0, by the baked colour
 // (RoadMeshBuilder.ColorFor, RoadStreetBuilder): grey and dark is asphalt, grey and pale concrete, warm earth.
 #include "res://shaders/common/real_surface.gdshaderinc"
+#include "res://shaders/body/path_real.gdshaderinc"
 
 
 // The gradient of a value over the ground, per metre, from how it and the plan change across the pixel: 0 where the
@@ -86,7 +87,7 @@ vec3 real_street(int s_, vec3 col, vec2 p, vec2 surf, float width, bool up, inou
             : real_lay(T_CONCRETE, p, 3.6, col * 0.9, 0.3, 1.0, s) * mix(0.75, 1.05, real_noise(p / vec2(0.5, 3.0)));
     }
     if (col.g > 1.15 * max(col.r, col.b)) return real_lay(T_DIRT, p, 1.6, col, 0.3, 0.8, s);   // a verge
-    if (warm) return real_lay(T_DIRT, p, 2.4, col, 0.6, 1.0, s) * mix(0.82, 1.12, real_noise(p / 2.9));
+    if (warm) return real_path(col, p, surf, width, s);
     if (l < 0.155) return real_asphalt(col, p, surf, width, s);
     if (l < 0.235) {
         // a sidewalk's finer asphalt
