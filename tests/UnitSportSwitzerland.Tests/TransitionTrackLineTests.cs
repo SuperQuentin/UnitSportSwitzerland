@@ -1,7 +1,10 @@
 using UnitSport.Terrain.Format;
+using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using UnitSport.Tools.RoadGen.Network;
+using UnitSport.Tools.RoadGen.Rewrite;
+using UnitSport.Tools.RoadGen.TestRegion;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -9,6 +12,7 @@ namespace UnitSport.Tests;
 /// <summary>
 /// #2850: a separated path's yellow dashed line to its sidewalk runs on along a junction's transition, as the street paints it
 /// beside its plain pieces: on the boundary between the path and the sidewalk, at the sidewalk's height, where the street has it.
+/// Ontario paints that line nowhere (<see cref="MarkingRules.TrackSidewalkLine"/>: yellow parts opposing traffic there).
 /// </summary>
 public class TransitionTrackLineTests
 {
@@ -86,5 +90,51 @@ public class TransitionTrackLineTests
         Assert.False(StreetPaint.TrackLined(Lined with { BufferDm = 10 }));
         Assert.False(StreetPaint.TrackLined(Lined with { SidewalkDm = 0 }));
         Assert.False(StreetPaint.TrackLined(Lined with { Bike = BikeKind.Lane }));
+    }
+
+    [Fact]
+    public void The_swiss_row_lines_a_track_and_ontarios_does_not()
+    {
+        Assert.True(MarkingRules.Swiss.TrackSidewalkLine);
+        Assert.False(MarkingRules.Ontario.TrackSidewalkLine);
+    }
+
+    [Fact]
+    public void An_ontario_transition_paints_no_track_line()
+    {
+        var t = Planned(Lined, Lined);
+        var m = TransitionPaint.Of(t, new StreetPaint(true, false, false, 3f, 6f, MarkingRules.Ontario, TrackLeft: Lined, TrackRight: Lined), lights: false);
+        Assert.DoesNotContain(m.Lines, l => l.Lift > 0);
+    }
+
+    private static RoadSegment Street(RoadSide side)
+    {
+        const int n = 26;
+        var pts = new float[n * 3];
+        for (int i = 0; i < n; i++) (pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]) = (100 + 4f * i, 400f, 500f);
+        return new RoadSegment
+        {
+            Class = RoadClass.Minor, Surface = RoadSurface.Paved, Width = 6.5f, Points = pts,
+            Attributes = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 650, Left: side, Right: side),
+        };
+    }
+
+    [Fact]
+    public void A_plain_piece_lines_its_tracks_in_switzerland_only()
+    {
+        var swiss = SignalTestRegion.Tiles().First(id => !SignalTestRegion.IsOntarioTile(id.E, id.N));
+        var ontario = SignalTestRegion.Tiles().First(id => SignalTestRegion.IsOntarioTile(id.E, id.N));
+        // the test region's Ontario zone, under its rules as its build runs
+        using var zone = Plane.UseRules(SignalTestRegion.Compiled().Rules);
+        Assert.Same(MarkingRules.Ontario, MarkingRules.For(ontario));
+        Assert.Same(MarkingRules.Swiss, MarkingRules.For(swiss));
+        foreach (var (tile, want) in new[] { (swiss, 2), (ontario, 0) })
+        {
+            var into = new List<RoadPaint>();
+            TileRewriter.EmitTrackPaint([Street(Lined)], true, true, into, tile);
+            Assert.Equal(want > 0, into.Any(p => p.Type == PaintType.YellowDashed));
+            // the paths' bike symbols stay either way: they are the riders' way, not the parting line
+            Assert.Contains(into, p => p.Type == PaintType.BikeSymbol);
+        }
     }
 }

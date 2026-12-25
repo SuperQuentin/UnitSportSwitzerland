@@ -342,6 +342,7 @@ public static class TransitionPaint
     /// </summary>
     private static void TrackLines(Transition t, TransitionMarkings m, StreetPaint street)
     {
+        if (!street.Marking.TrackSidewalkLine) return;
         var st = t.Stations;
         int n = t.Strips.Count;
         for (int k = 0; k + 1 < n; k++)
