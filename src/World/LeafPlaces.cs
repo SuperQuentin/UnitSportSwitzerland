@@ -9,7 +9,7 @@ namespace UnitSport.World;
 /// frame (x east, z south, metres). The classification is the leaf's stand-in tile's map (<see cref="SettlementMap.For"/>, agreed with
 /// S3's #2697), the anchor at <see cref="StandInOffset"/> east and south of the tile's corner. Plain C#: tier 0 checks it.
 /// </summary>
-public sealed class LeafSettlement
+public sealed class LeafPlaces
 {
     /// <summary>Where the anchor lies in the stand-in tile, m east and south of its north-west corner (<c>LeafStandIn.Offset</c>).</summary>
     public const float StandInOffset = 500f;
@@ -17,10 +17,10 @@ public sealed class LeafSettlement
     private readonly SettlementMap _map;
     private readonly BuildingFootprints? _footprints;
 
-    private LeafSettlement(SettlementMap map, BuildingFootprints? footprints) => (_map, _footprints) = (map, footprints);
+    private LeafPlaces(SettlementMap map, BuildingFootprints? footprints) => (_map, _footprints) = (map, footprints);
 
     /// <summary>A leaf with no buildings: open country, nothing solid.</summary>
-    public static readonly LeafSettlement Open = new(SettlementMap.Uniform(default, SettlementClass.OpenCountry), null);
+    public static readonly LeafPlaces Open = new(SettlementMap.Uniform(default, SettlementClass.OpenCountry), null);
 
     /// <summary>
     /// The classes and footprints of a leaf's stand-in tile (<c>LeafStandIn.Buildings</c>: its buildings shifted by
@@ -28,8 +28,8 @@ public sealed class LeafSettlement
     /// makes the stand-in carry the leaf's outline and lift, and the leaf build's own class grid, through the same call).
     /// Null or no buildings: <see cref="Open"/>.
     /// </summary>
-    public static LeafSettlement Of(BuildingTile? standIn) =>
-        standIn is not { Buildings.Count: > 0 } ? Open : new LeafSettlement(SettlementMap.For(standIn, standIn.Id), BuildingFootprints.Of(standIn));
+    public static LeafPlaces Of(BuildingTile? standIn) =>
+        standIn is not { Buildings.Count: > 0 } ? Open : new LeafPlaces(SettlementMap.For(standIn, standIn.Id), BuildingFootprints.Of(standIn));
 
     /// <summary>The class at a point of the leaf's anchor frame.</summary>
     public SettlementClass At(double x, double z) => _map.At((float)(x + StandInOffset), (float)(z + StandInOffset));

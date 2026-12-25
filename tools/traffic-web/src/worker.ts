@@ -8,6 +8,7 @@
 //   in:  { cmd: "validate", id, design }            out: { type: "checked", id, errors: string (a JSON array of DesignErrors) }
 //   in:  { cmd: "design", id, design, reset? }      out: { type: "built", id, result: string (JSON), json?: ArrayBuffer } | { type: "error", id, message }
 //        `design` checked and built from the last build (RoadGenWasm's BuildDesign: #2077's rebuild of the edit's context);
+//        and while it runs { type: "progress", id, stage, done } (#2760: RoadGen's BuildProgress, done 0 to 1)
 //        `reset` builds it whole; `json` is left out when the build changed nothing (result.mode "same")
 //   in:  { cmd: "preview", id, design }            out: { type: "previewed", id, result: string (JSON), json?: ArrayBuffer }
 //        #2150: the edit's preview from the last build (RoadGenWasm's PreviewDesign: its changed roads and a street round them,
@@ -26,6 +27,8 @@ import { frameworkMode, loadFramework } from "./framework-fetch.ts";
 const post = (m: unknown, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 let bench: any = null;
+/** The design being built: its progress is posted under its id (the build is one synchronous call, a post leaves at once). */
+let building = 0;
 let startup = 0;
 const t0 = performance.now();
 
@@ -40,7 +43,10 @@ function start(): Promise<any> {
   return starting ??= (async () => {
     // #2095: _framework's .wasm precompressed on hosts that do not compress them (framework-fetch.ts)
     const runtime = await dotnet.withResourceLoader(loadFramework).create();
-    runtime.setModuleImports("roadgen", { log: (line: string) => post({ type: "log", line }) });
+    runtime.setModuleImports("roadgen", {
+      log: (line: string) => post({ type: "log", line }),
+      progress: (stage: string, done: number) => post({ type: "progress", id: building, stage, done }),
+    });
     const exports = await runtime.getAssemblyExports("RoadGenWasm");
     bench = exports.UnitSport.Tools.RoadGenWasm.Bench;
     startup = (performance.now() - t0) / 1000;
@@ -74,6 +80,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const b = await start();
       if (m.cmd === "validate") { post({ type: "checked", id: m.id, errors: b.Validate(m.design) }); return; }
       if (m.reset) b.Reset();
+      building = m.id;
       const result: string = b.BuildDesign(m.design);
       const r = JSON.parse(result);
       // nothing changed (an edit RoadGen reads the same): no export to hand over again

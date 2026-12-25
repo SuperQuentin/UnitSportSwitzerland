@@ -71,6 +71,7 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
   6. `--cube-cover-network`
   7. `--cube-trees`
   8. `--cube-fields` (fields layer)
+  8b. `--cube-addresses` (#2707, with the GWR: street names and house numbers, `docs/notes/terrain/street-signs.md`)
   9. `--cube-pistes` (pistes layer)
   10. `--cube-region-files`
   11. **the pyramid levels 5-13 from the leaves**, `--cube-swiss`. It is skipped without a global region beside the

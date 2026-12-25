@@ -56,7 +56,7 @@ public partial class Traffic
     private const int LeafTilesKept = 600;
 
     /// <summary>(#2709) The walk graph's leaves' classes and footprints, kept like <see cref="_leafTiles"/> (those of the last build's walk square).</summary>
-    private readonly ConcurrentDictionary<CubeKey, LeafSettlement> _leafPlaces = new();
+    private readonly ConcurrentDictionary<CubeKey, LeafPlaces> _leafPlaces = new();
 
     /// <summary>Half the side of the square whose leaves give the walkers' classes (m): the walk graph's reach and a leaf's half diagonal.</summary>
     private const double WalkHalf = WalkReach + 450;
@@ -150,7 +150,7 @@ public partial class Traffic
             try { (street, buildings) = streetOf(key); }
             catch (Exception x) { GD.PushWarning($"[traffic] leaf {key}: its buildings not read ({x.Message}); its walkers keep their own stand-in"); (street, buildings, read) = (roadsOf(key), null, false); }
             // a streamed leaf that did not come yet has neither: asked again next build
-            if (read && (street != null || buildings != null)) _leafPlaces[key] = LeafSettlement.Of(buildings is { } b ? LeafStandIn.Buildings(b, LeafStandIn.Id(key)) : null);
+            if (read && (street != null || buildings != null)) _leafPlaces[key] = LeafPlaces.Of(buildings is { } b ? LeafStandIn.Buildings(b, LeafStandIn.Id(key)) : null);
             if (known) return kept;
             return street is { Segments.Count: > 0 } ? Keep(key, street) : null;
         }
@@ -189,11 +189,13 @@ public partial class Traffic
     private (Func<Vector3, SettlementClass?>? PlaceAt, Func<Vector3, bool>? SolidAt) PlacesOnLeaves(HashSet<CubeKey> walkKeys, OriginFrame origin)
     {
         if (origin.Axes is not { } axes) return default;
-        var places = new Dictionary<CubeKey, (LeafSettlement Place, EnuFrame Anchor)>();
+        var places = new Dictionary<CubeKey, (LeafPlaces Place, EnuFrame Anchor)>();
         foreach (var key in walkKeys)
             if (_leafPlaces.TryGetValue(key, out var p)) places[key] = (p, key.Anchor);
         if (places.Count == 0) return default;
-        bool Local(Vector3 at, out LeafSettlement place, out double x, out double z)
+        int open = places.Values.Count(v => ReferenceEquals(v.Place, LeafPlaces.Open));
+        GD.Print($"[traffic] walker classes: {places.Count} leaves of {walkKeys.Count} round the walks, {open} with no buildings (open country)");
+        bool Local(Vector3 at, out LeafPlaces place, out double x, out double z)
         {
             var e = axes.ToEcef(at.X, at.Y, at.Z);
             var g = Ellipsoid.Wgs84.ToGeodetic(e);

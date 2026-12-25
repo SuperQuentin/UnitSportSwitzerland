@@ -172,6 +172,16 @@ public sealed class EarthLeaves : ILeafSource
 
     public bool IsReal(CubeKey key) => Real.Has(key);
 
+    /// <summary>
+    /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf, or a fixture
+    /// course's own (the course is the region, as its tile is on the flat world: #1683).
+    /// </summary>
+    public bool InRegion(double e, double n)
+    {
+        var key = CubeKey.FromEcef(Core.GlobalPos.FromLv95(e, n, 0).ToEcef(), LeafFrames.LeafLevel);
+        return IsReal(key) || (IsFixture && Has(key));
+    }
+
     public CubeLeafContent? Get(CubeKey key)
     {
         if (Real.Has(key))
@@ -211,7 +221,10 @@ public sealed class EarthLeaves : ILeafSource
         {
             // merged with the fill (the region's roads, the merged buildings) or a fixture course's: the made leaf
             var made = Real.Has(key) ? Cached(key) : Get(key);
-            return made != null ? (made.Roads, made.Buildings) : (Real.Has(key) ? Real.RoadsOf(key) : null, null);
+            if (made != null) return (made.Roads, made.Buildings);
+            // not made yet (the walk graph is built before the leaves round a launch's spot are): the region's own street,
+            // whose buildings give the classes the merge keeps; a read without buildings would make the whole leaf open country
+            return Real.Has(key) ? Real.StreetOf(key) : (null, null);
         }
         return Filled(key) && Cached(key) is { } fill ? (fill.Roads, fill.Buildings) : (null, null);
     }

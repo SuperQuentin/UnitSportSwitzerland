@@ -244,6 +244,8 @@ public sealed class LeafStore : ILeafSource
             return (roads, null);
         var c = new CubeLeafContent { Key = key, Profile = profile, Buildings = LeafBuildings.Decode(bs) };
         c.Buildings.Profile = profile;
+        // the flat classes the leaf build sampled (#2697), with the buildings as a whole read gives them
+        if (CubeLeafCodec.ReadSection(more, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
         Dress?.Invoke(c);
         return (roads, c.Buildings);
     }

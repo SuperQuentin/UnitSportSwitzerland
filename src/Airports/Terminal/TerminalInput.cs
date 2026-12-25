@@ -5,6 +5,12 @@ namespace UnitSport.Airports.Terminal;
 /// <summary>What a building is to its airport: with a street side, or reached only from airside.</summary>
 public enum TerminalRole { Main, Satellite }
 
+/// <summary>Which side of a terminal has its ground a storey higher than the other (#2653).</summary>
+public enum UphillSide { None, Apron, Street }
+
+/// <summary>The ground outside a point of the wall, over the ground floor.</summary>
+public readonly record struct TerminalRim(Vector2 At, float Y);
+
 /// <summary>What crossing a border means inside the terminal.</summary>
 public enum BorderRule
 {
@@ -48,6 +54,13 @@ public sealed record TerminalInput
     public float RoofY { get; init; } = 9;
     /// <summary>Floors over the ground floor's, when mapped: how many levels passengers use. Null: decided from the size.</summary>
     public int? Levels { get; init; }
+    /// <summary>The side whose ground the upper floor is on, and that floor's height; None: both sides are the ground floor's.</summary>
+    public UphillSide Uphill { get; init; }
+    public float Storey { get; init; }
+    /// <summary>The ground round the outline, in its order; empty: level with the ground floor.</summary>
+    public IReadOnlyList<TerminalRim> Rim { get; init; } = [];
+    /// <summary>The airport's other terminals right beside this one: no ground between them.</summary>
+    public IReadOnlyList<Region> Beside { get; init; } = [];
     public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
     /// <summary>The way from the building to its street, a direction; null: away from the stands.</summary>
     public Vector2? Landside { get; init; }
