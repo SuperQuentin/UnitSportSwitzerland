@@ -33,6 +33,16 @@ public partial class StoryCheck : ChatProbe
 
     protected override FootPlayer? Me => _me();
 
+    /// <summary><c>--story-shots &lt;dir&gt;</c>: the pictures go there, so that two runs of one checkout never write the same file.</summary>
+    protected override string Shot(string name)
+    {
+        if (CmdArgs.Value("--story-shots") is not { } dir) return base.Shot(name);
+        System.IO.Directory.CreateDirectory(dir);
+        string path = System.IO.Path.Combine(dir, $"story_{name}.png");
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        return path;
+    }
+
     private static AdventureService Svc => AdventureService.Instance!;
     private static StoryService Story => StoryService.Instance!;
     private static QuestsProgress Q => Svc.Mine.Get(QuestsProgress.Section);

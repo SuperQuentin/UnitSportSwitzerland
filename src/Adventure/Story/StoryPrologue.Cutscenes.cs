@@ -201,8 +201,8 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 6, FadeIn = 0.4,
-                Keys = [new Key(0, Pt.Set(1.7f, 3.1f, 3.2f), Pt.On("ruppen-heli", 0, 0, 0), 35)],   // the ground rises 1.8 m behind them; near the middle, or he leans
-                Smooth = 0.3f,
+                // still, on the middle of its circle (20 degrees left, 190 m below): wherever the shared clock has the helicopter, it is in the picture
+                Keys = [new Key(0, Pt.Set(1.7f, 3.9f, 4.65f), Pt.Set(-1.72f, -0.55f, -4.75f), 32)],
             },
             new CutShot
             {

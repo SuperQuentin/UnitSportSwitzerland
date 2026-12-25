@@ -50,7 +50,8 @@ public partial class StoryCheck
             Expect(await Until(() => Other() != null, 300), "the helper is on the server");
             await Seconds(3);
             Chat!.Send("/party invite Tom");
-            Expect(await Until(() => Net.Parties.Client?.InParty == true, 60), "in a party");
+            // the helper answers once they stand: a player without a map waits for the server's ground first
+            if (!await Until(() => Net.Parties.Client?.InParty == true, 420)) { Fail("in a party"); return; }
         }
         if (CmdArgs.Value("--prologue-scout") is { } orders)
         {
@@ -175,7 +176,7 @@ public partial class StoryCheck
                 Expect(await Until(() => StoryDialogue.Instance!.Leads, 15), $"the talk with {talk.Cast} begins");
                 await Seconds(0.8);
                 Picture($"{talk.Scene}");
-                await Talk(talk.Scene);
+                await Talk(mission, talk.Scene);
                 break;
             case ChoiceStep choice:
                 await Beside(mission, choice.Cast ?? "", "choice");
@@ -195,17 +196,19 @@ public partial class StoryCheck
     }
 
     /// <summary>Goes on through a talk; a question gets the first answer the first time, so every line path is short.</summary>
-    private async Task Talk(string scene)
+    private async Task Talk(QuestDef mission, string scene)
     {
-        int asked = 0;
-        while (await StoryTalkDriver.ToQuestion(this, 30))
+        int asked = 0, at = Q.Active[mission.Id].Step;
+        // the next step's panel opens at once (Corinne's choice after her talk): that one is not this talk's to answer
+        bool Over() => !Q.Active.TryGetValue(mission.Id, out var now) || now.Step != at;
+        while (await StoryTalkDriver.ToQuestion(this, 30) && !Over())
         {
             if (asked++ == 0) Picture($"{scene}_q");
             StoryDialogue.Instance!.PickRow(0);
             await Seconds(0.1);
             if (!StoryDialogue.Instance.Leads) break;
         }
-        Expect(!StoryDialogue.Instance!.Leads, $"{scene} comes to its end");
+        Expect(Over() || !StoryDialogue.Instance!.Leads, $"{scene} comes to its end");
     }
 
     private async Task Watch(string id, bool quick)
@@ -334,17 +337,19 @@ public partial class StoryCheck
         bool down = to == StoryPrologue.LastRock;
         var way = down ? Way : [];
         double from = GameClock.Now;
-        int point = 0, stuck = 0, picture = 0;
+        int point = 0, stuck = 0, hops = 0, picture = 0;
+        string walk = down ? "way" : "edge";
         double best = double.MaxValue, since = from, walked = 0;
         var last = Me!.Global;
         float steepest = 0;
+        int hop = 0;
         Input.ActionPress(PlayerInput.MoveForward);
         Input.ActionPress(PlayerInput.Sprint);
         while (GameClock.Now - from < 900)
         {
             var me = Me!;
             var here = me.Global;
-            var next = point < way.Length ? way[point] : to with { RadiusM = 4 };
+            var next = point < way.Length ? way[point] : to with { RadiusM = to.RadiusM - 1 };
             var goal = Pos(next).WithAlt(here.Alt);
             double d = here.HorizontalDistanceTo(goal);
             if (d < next.RadiusM)
@@ -354,12 +359,23 @@ public partial class StoryCheck
                 continue;
             }
             var dir = me.Origin!.ToWorld(goal) - me.GlobalPosition;
-            me.LookYaw = Mathf.Atan2(-dir.X, -dir.Z);
             if (d < best - 1) (best, since) = (d, GameClock.Now);
-            if (GameClock.Now - since > 6)
+            // held up by a step in the rock, a person hops and goes round it: to one side, then further to the other
+            double held = GameClock.Now - since;
+            int aside = held < 1.5 ? 0 : 1 + (int)((held - 1.5) / 1.5);
+            me.LookYaw = Mathf.Atan2(-dir.X, -dir.Z) + (aside == 0 ? 0 : Mathf.DegToRad(aside % 2 == 1 ? 25 + 20 * aside : -25 - 20 * aside));
+            if (aside > hop)
+            {
+                hops++;
+                Input.ActionPress(PlayerInput.Jump);
+            }
+            else Input.ActionRelease(PlayerInput.Jump);
+            hop = aside;
+            if (held > 9)
             {
                 stuck++;
                 GD.Print($"{Log} stuck at {here}, on the way to {next.Name}");
+                Picture($"{walk}_stuck_{stuck}");
                 var (east, north, _) = here.OffsetTo(goal);
                 await StepTo(here.Moved(east / d * 8, north / d * 8));
                 (best, since) = (double.MaxValue, GameClock.Now);
@@ -371,13 +387,14 @@ public partial class StoryCheck
                 walked += step;
                 last = here;
             }
-            if (GameClock.Now - from > picture * 45) Picture($"way_{++picture}");
+            if (GameClock.Now - from > picture * 45) Picture($"{walk}_{++picture}");
             await Seconds(0.1);
         }
         Input.ActionRelease(PlayerInput.MoveForward);
         Input.ActionRelease(PlayerInput.Sprint);
+        Input.ActionRelease(PlayerInput.Jump);
         double took = GameClock.Now - from;
-        GD.Print(FormattableString.Invariant($"{Log} the way to {to.Name}: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, stuck {stuck} times"));
+        GD.Print(FormattableString.Invariant($"{Log} the way to {to.Name}: {walked:F0} m in {took:F0} s, steepest {steepest:F0} degrees, {hops} hops, stuck {stuck} times"));
         if (!down) Expect(took < 60 && stuck == 0, FormattableString.Invariant($"a short walk ({took:F0} s, stuck {stuck})"));
         else Expect(took is > 100 and < 330 && stuck == 0, FormattableString.Invariant($"the way down is a run of two to five and a half minutes, never stuck ({took:F0} s, {stuck})"));
     }
