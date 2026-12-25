@@ -1221,9 +1221,12 @@ public static partial class CarMeshBuilder
         {
             var lid = _closed ? Shell : new MeshScratch { Smooth = true };
             var lamp = new MeshScratch { Smooth = true };
-            float x0 = _hw * 0.50f, x1 = _hw * 0.86f, z1 = _hl - 0.17f, z0 = z1 - 0.23f;
-            // a corner that is rounded away takes the lamp back with it
-            while (Edge(_line.AtZ(z1)).X < x1 + 0.03f && z1 > _axle + 0.1f) { z1 -= 0.02f; z0 -= 0.02f; }
+            float x0 = _hw * 0.50f, x1 = _hw * 0.86f, z1 = _hl - 0.2f, z0 = z1 - 0.23f;
+            // inside the bonnet's own line: a corner that is rounded away takes the lamp back a little and inward, never to the screen
+            float Room() => Edge(_line.AtZ(z1)).X * 0.885f - 0.025f;
+            while (Room() < x1 && z1 > _hl - 0.36f) { z1 -= 0.02f; z0 -= 0.02f; }
+            float over0 = Mathf.Max(x1 - Room(), 0f);
+            (x0, x1) = (x0 - over0, x1 - over0);
             Vector3 P(float u, float v, float lift)
             {
                 // the square drawn in at its corners
