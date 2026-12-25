@@ -67,7 +67,7 @@ train trip leaving that station soon, the player drives it, the pay follows the 
 - The steamer's human captain, the bus or Postauto (#75), plane charters.
 - **Bots**: refused a relief card for now. A server-run bot driver waits for the server rail graph (`world/train-service`),
   and a server bot's train peer (1) is not its adventure peer, so it could hold a trip but never take it. Once bots drive,
-  the path is `ErrandService.Offers` + `Accept` and `FootPlayer.TakeService`, with the hold matched by the bot's train peer.
+  the path is `ErrandService.Offers` + `Accept` and `PlayerTrainTrips.Take`, with the hold matched by the bot's train peer.
 
 ## Checks
 

@@ -64,12 +64,20 @@ public sealed class PlannerTests : IDisposable
         var running = Running(steps);
         // none of the sources is here yet: the steps that read swissTLM3D still run, since this run downloads it
         foreach (var title in new[] { "Download terrain tiles", "Download swissTLM3D", "Unpack swissTLM3D", "Cube heights", "Cube roads", "Cube buildings",
-            "Cube road sources", "Cube places", "Cube road network", "Cube land cover", "Cube water", "Cube cover from the network", "Cube trees", "Cube region files" })
+            "Cube road sources", "Cube places", "Cube road network", "Cube land cover", "Cube water", "Cube cover from the network", "Cube trees", "Cube addresses", "Cube region files" })
             Assert.Contains(title, running);
         Assert.Empty(running.Intersect(Planner.Lv95Steps));
         // the names the skip goes by are the steps' own
         Assert.Empty(Planner.Lv95Steps.Except(steps.Select(s => s.Title)));
         Assert.True(steps.Single(s => s.Title == "Cube heights").DiskBytes > 0);
+    }
+
+    [Fact]
+    public void TheLeavesAddressesAreSkippedWhenNothingBringsTheRegister()
+    {
+        var steps = Plan(Pick(2499, 1116, 2500, 1117), layers: new SetupState().Layers & ~(Layers.Cadastre | Layers.Places));
+        Assert.Contains("no register", steps.Single(s => s.Title == "Cube addresses").Skip);
+        Assert.Contains("Cube buildings", Running(steps));
     }
 
     [Fact]
