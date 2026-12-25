@@ -1,8 +1,8 @@
 // The metres of water between the eye and what a pixel shows (real_underwater, real_underwater_light).
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest;
-// one metre of water: what it takes, the share of the light it throws back (body/water_real.gdshaderinc: a lake's)
+// one metre of water: what it takes, the share of the light it throws back (near body/water_real.gdshaderinc's lake, less green: under water it is all one sees)
 uniform vec3 take = vec3(0.50, 0.19, 0.21);
-uniform vec3 back = vec3(0.045, 0.086, 0.070);
+uniform vec3 back = vec3(0.032, 0.066, 0.064);
 uniform float strength = 3.6;
 // the surface's height over the camera, world space (set every frame while shown)
 uniform float surface_y = 0.0;
