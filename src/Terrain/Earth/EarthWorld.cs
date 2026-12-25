@@ -567,7 +567,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Side = side,
             Arrays = arrays,
             Lods = lods,
-            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn) : null,
+            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn, prepared.PavingLift) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
             World = this,
