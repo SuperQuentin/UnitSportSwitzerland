@@ -1316,8 +1316,9 @@ _guard_build_analysers() {
   return 0
 }
 # A build of the game gives way when RAM runs short (#2865). It had no floor, so it filled the RAM (5-6.5 GB) and the runs beside
-# it were stopped at theirs, after hours in the queue; a build is redone in 3 min. Under $BUILD_FLOOR_MB free (a twelfth of the
-# RAM, 2.7 GB of 32: above the small jobs' 2.5 and the long runs' 1.5) it is stopped, waits for its RAM again with its turn kept,
+# it were stopped at theirs, after hours in the queue; a build is redone in 3 min. Under $BUILD_FLOOR_MB free (a sixteenth
+# of the RAM, 2 GB of 32: over the long runs' 1.5, and what a build that started with its 6 GB free leaves by itself, as it
+# takes 4; at 2.7 one build was stopped twice in a row) it is stopped, waits for its RAM again with its turn kept,
 # and starts over; twice at most, then it runs to its end. Only a plain dotnet build: any other command may not be run twice
 _guard_build_restarts() {
   [ "$_guard_lane" = game ] && [ "$_guard_have_lock" = 1 ] || return 1
@@ -1325,7 +1326,7 @@ _guard_build_restarts() {
   [ "${1##*/} ${2:-}" = "dotnet build" ]
 }
 _guard_build_watched() { # <marker: made when it gave way> cmd...
-  local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 12 ))} pid wd code
+  local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 16 ))} pid wd code
   shift
   : > "$mark.start"
   "$@" <&0 &
