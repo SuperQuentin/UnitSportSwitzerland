@@ -67,6 +67,12 @@ public sealed class LeafCollision
     public int Side => _n;
 
     /// <summary>
+    /// <c>--nopavinggrade</c>: the town paving as the preprocessor laid it, ungraded (#2673): the way back, and the "before"
+    /// of a pair of pictures. Every peer must agree on it, as on the ground.
+    /// </summary>
+    public static readonly bool NoPavingGrade = Core.CmdArgs.Has("--nopavinggrade");
+
+    /// <summary>
     /// What preparing the leaves costs on their workers, and the paving grade's share of it (#2673): a line in the log every
     /// <see cref="CostEvery"/> leaves.
     /// </summary>
@@ -99,7 +105,7 @@ public sealed class LeafCollision
         // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
         var vertices0 = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
         long graded = System.Diagnostics.Stopwatch.GetTimestamp();
-        var bare = LeafPaving.Grade(leaf, vertices0, n, bands, neighbours);
+        var bare = NoPavingGrade ? vertices0 : LeafPaving.Grade(leaf, vertices0, n, bands, neighbours);
         graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
