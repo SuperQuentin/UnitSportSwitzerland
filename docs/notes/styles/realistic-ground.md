@@ -33,6 +33,11 @@
   moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
 - **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
+- **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the
+  ground's own rules, noise and palette: change `terrain_real`'s grass, wood or alpine colours and check the strip beside them again.
+- **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and
+  the noise is cut along its cells (straight lines, taken for triangle edges). Wrap the corners with `mod` first, as `rg_noise` does, and
+  bench at real pattern points: near 0 the fault does not show.
 - **Vineyards past 80-170 m** (`in_leaf`): the ground stands for the rows, which end at 180-220 m: leaves only, no soil strips, and 0.62
   as light from above, where the shade between rows shows; seen along the slope the rows are as light as a leaf (`facing`). Measured on the
   vines lane's rows: judge any change with rows and ground in one picture, from above and from low.
