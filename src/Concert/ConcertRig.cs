@@ -142,6 +142,8 @@ public partial class ConcertRig : Node3D
     {
         Event = e;
         Name = "Concert";
+        // before the players: a duet player draws the lead's move of this frame (#2888)
+        ProcessPriority = -1;
     }
 
     public ConcertRig() : this(ConcertPlanner.Plan(StadiumCatalog.Geneva, 1)) { }
@@ -488,6 +490,26 @@ public partial class ConcertRig : Node3D
     /// </summary>
     internal double HeardSongTime() => _music.SongTime < 0 ? -1 : Avatar.HeardClock.Time(_music.SongTime, _music.HeardDelay);
 
+    /// <summary>
+    /// The artists whose lead a duet at <paramref name="world"/> can dance with (#2888): a playing stage with that place on its deck.
+    /// Null anywhere else, in a blackout, and at a jazz quartet.
+    /// </summary>
+    internal static ConcertPerformers? DuetAt(Vector3 world)
+    {
+        foreach (var rig in Live.Values)
+            if (rig._performers is { LeadDanceNow: not null } artists && rig.IsInsideTree() && rig.OnDeck(world))
+                return artists;
+        return null;
+    }
+
+    private bool OnDeck(Vector3 world)
+    {
+        var local = ToLocal(world);
+        var d = new Vector2(local.X, local.Z) - _plan.Origin;
+        var fwd = _plan.Forward;
+        return _guest.Deck.Contains(d.Dot(new Vector2(-fwd.Y, fwd.X)), d.Dot(fwd), local.Y - Event.DeckHeight, 0.7f);
+    }
+
     public override void _Process(double delta)
     {
         double now = Net.ClockSync.ServerNow;
@@ -561,12 +583,14 @@ public partial class ConcertRig : Node3D
             _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = _guest.At;
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
             _cameras.GuestPeer = _guest.Peer;
+            _performers.GuestId = _guest.Active ? (ulong)_guest.Id : 0;
             _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
             _desk.LeadAt = _performers.LeadAt;   // the desk aims its key where the lead now stands
         }
-        else if (_guest.Active || _desk.GuestAt != null || _desk.LeadAt != null)
+        else if (_guest.Active || _desk.GuestAt != null || _desk.LeadAt != null || _performers.LeadDanceNow != null)
         {
             _desk.LeadAt = null;
+            _performers.EndDuet();
             // out of range or the show over: nobody is picked out, and the desk, the cameras and the lead stop reading the last guest
             _guest.Reset();
             _desk.GuestAt = _cameras.GuestAt = _performers.GuestAt = null;

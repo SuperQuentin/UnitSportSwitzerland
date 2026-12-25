@@ -100,7 +100,7 @@ public partial class FootPlayer
     /// whether it is held (<see cref="LinkHoldSeconds"/>: ask to hold hands) or a tap (<paramref name="tap"/>, the
     /// fight's challenge as before). False when they are not, and E does what it always did.
     /// </summary>
-    private bool BeginTogetherHold(long peer, Action tap)
+    internal bool BeginTogetherHold(long peer, Action tap)
     {
         if (TogetherService.Instance?.MayAskLink(peer) != true) return false;
         _togetherPeer = peer;

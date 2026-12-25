@@ -35,6 +35,11 @@
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
 - **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the
   ground's own rules, noise and palette: change `terrain_real`'s grass, wood or alpine colours and check the strip beside them again.
+- **North America's pavements are pale concrete** in 1.5 m flags: `overseas` in `terrain_real`, by how far west the rock map's own `u` runs.
+- **A slab hanging over a valley, a comb on a ridge** is no ground fault: a globe tile left coarse where the pyramid has no levels 5-13
+  (a region added without its own, as Aletsch is here). #2878, #2884.
+- **Noise seen flat on**: a far pixel is long and narrow, so fading a noise by the pixel's length drops the fine octaves first and leaves
+  smooth blots of the coarse one. The heath fades by the narrow side.
 - **Town paving is asphalt**, as Swiss old towns are up to their walls: slabs broke on uneven ground at a door. Slabs (40 cm) are left for
   poured concrete, told apart by the palette's lightness: `TownPaving` 0.49, `TunnelRoof` 0.59.
 - **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and

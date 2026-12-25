@@ -26,7 +26,7 @@ public static class RecordPlan
         return (0, 0);
     }
 
-    /// <summary>One sample of the mix: untouched up to 0.9, then bent so two loud buses never pass full scale.</summary>
+    /// <summary>One sample of the mix: untouched up to 0.9, then bent so a loud song never passes full scale.</summary>
     public static short Sample(float v)
     {
         float a = MathF.Abs(v);
@@ -60,22 +60,22 @@ public static class RecordPlan
     private const int GainBlock = 64;
 
     /// <summary>
-    /// The two buses summed into interleaved 16-bit stereo through a limiter: a modern CD peaks far over full scale, and
-    /// the captures sit before the game's own limiter. The gain moves in straight lines over blocks of 64 frames, down
+    /// The feed into interleaved 16-bit stereo through a limiter: a modern CD decodes to peaks over full scale, and
+    /// the capture sits before the game's own limiter. The gain moves in straight lines over blocks of 64 frames, down
     /// before a loud one arrives, back up over about 0.2 s. <paramref name="gain"/> is kept by the caller from call to call (1 at first).
     /// </summary>
-    public static void Mix(ReadOnlySpan<Vector2> a, ReadOnlySpan<Vector2> b, Span<short> to, ref float gain)
+    public static void Mix(ReadOnlySpan<Vector2> a, Span<short> to, ref float gain)
     {
-        float here = Wanted(a, b, 0);
+        float here = Wanted(a, 0);
         for (int at = 0; at < a.Length; at += GainBlock)
         {
             int n = Math.Min(GainBlock, a.Length - at);
-            float next = Wanted(a, b, at + GainBlock);
+            float next = Wanted(a, at + GainBlock);
             float end = MathF.Min(MathF.Min(here, next), gain + 0.006f), step = (end - gain) / n;
             for (int i = 0; i < n; i++)
             {
                 gain += step;
-                var v = (a[at + i] + b[at + i]) * gain;
+                var v = a[at + i] * gain;
                 to[2 * (at + i)] = Sample(v.X);
                 to[2 * (at + i) + 1] = Sample(v.Y);
             }
@@ -85,12 +85,12 @@ public static class RecordPlan
     }
 
     /// <summary>The gain that keeps the block at <paramref name="at"/> under the ceiling, at most 1.</summary>
-    private static float Wanted(ReadOnlySpan<Vector2> a, ReadOnlySpan<Vector2> b, int at)
+    private static float Wanted(ReadOnlySpan<Vector2> a, int at)
     {
         float peak = Ceiling;
         for (int i = at, end = Math.Min(at + GainBlock, a.Length); i < end; i++)
         {
-            var v = (a[i] + b[i]).Abs();
+            var v = a[i].Abs();
             peak = MathF.Max(peak, MathF.Max(v.X, v.Y));   // Max drops nothing: a NaN is silenced by Sample
         }
         return float.IsFinite(peak) ? Ceiling / peak : 1f;

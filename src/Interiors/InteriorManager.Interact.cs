@@ -66,7 +66,8 @@ public partial class InteriorManager
         // a building site's skip or materials faced (#627), a building's door; then another player looked
         // at (#495), a concert's light desk, a stand's seat (#885)
         return Loot.LootService.Instance?.YardInteractionFor(p) ?? OutsideDoorInteraction(p)
-            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction();
+            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction()
+            ?? p.DuetInteraction();
     }
 
     /// <summary>The way out the player stands at: its leaf (or a barn pair's shutter) to outline.</summary>
