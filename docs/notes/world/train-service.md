@@ -58,7 +58,8 @@ rail graph: a dedicated server builds no `Traffic`, so no rail network or mapped
 - A driven train is 8 m in the interest rules (`Net/Interest.SizeOf`): seen from about 4 km, not the walker's 1 km.
 - `tools/trainservicenetcheck.sh` (`TRAINSERVICE_TRANSIT=` a dir with T1's `transit_lines.json`): server + A (the check) + B
   (`--trainservicenet B`, `TrainServiceNetCheck`): the record arrives and goes, no AI copy runs while taken, A's train seen
-  standing at three boards.
+  standing at three boards. The last board ends the trip the moment the doors open: B looks on for 8 s after the record
+  is free, and A stays until B has left.
 - A direct `--trainservicecheck` run takes about 3.6 GB: run it inside `guard_lock` (`tools/lib/guard.sh`), or other
   workers' two-client checks die on the RAM floor; the net check takes the lock itself (`twoclient.sh`).
 - Short prints sit in the log's buffer until the game exits: a quiet log is not a hung game.
