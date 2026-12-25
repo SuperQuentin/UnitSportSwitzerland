@@ -170,6 +170,8 @@ All of them run on the staging folders, with this build, at below-normal priorit
      all (Carouge, Gy, Saillon, Hermance; flat and earth), through the guard.
    - Each launch takes a picture at the spot and reads the log for load errors. It ends with `[release] RESULT pass`.
    - The release (280 MB) is downloaded only with the user's OK. The commands are at the head of the script.
+   - Without the download: `REL=E:/UnitSportSwitzerland/rebuild-street-v0294`, a worktree at the tag `v0.294.0` with the
+     game built and imported (ready, Dec 25), run by Godot with `--path`. The same code; not the exported build.
    - **v0.294.0** (the latest, Dec 24) has #2726. It must load the new flat tiles and leaves, flat and earth, unchanged
      otherwise: it skips sections 13 and 14 and SNAM.
    - **v0.293.0 and older refuse the v2 `.adr` files** (#2726: "ship together"). That is expected: say so to the user.
