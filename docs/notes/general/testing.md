@@ -202,7 +202,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);
-  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM. A rule "wait for 6 GB free,
+  `BUILD_LANE=small|game` says it. One lane only while a person plays or under 24 GB of RAM; a small build that waits in it goes to its own when the video game ends (#2770). A rule "wait for 6 GB free,
   then build" does not hold: sessions waiting together all see the same free memory, and a compiler grows to 4-5 GB only
   later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
   `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
