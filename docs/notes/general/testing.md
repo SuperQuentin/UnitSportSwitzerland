@@ -71,8 +71,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
   process still carrying the run's exported `TEST_RUN` id (`/proc/*/environ`: late forks, orphans).
 - **A run that died goes on**: every result is appended to `test_output/tests/results.tsv` as it lands
   (time, check, verdict, seconds, log); `TEST_RESUME=1 tools/test.sh <tier>` skips what it holds as PASS,
-  **A unit suite that passed on exactly these files does not run again** (#2846, `tools/lib/unit_passed.sh`): the key is a git tree of everything git sees in the checkout, committed or not, untracked files too, so committing what was tested keeps the pass and any edit or merge ends it. The table says "passed on these same files" and when; `TEST_UNIT_AGAIN=1` runs it anyway. Kept per checkout in `test_output/tests/unit-passed.tsv`.
   the 10 min unit stage included. A full run once died after 5 h with only an in-memory table.
+- **A unit suite that passed on exactly these files does not run again** (#2846, `tools/lib/unit_passed.sh`): the key is a git tree of everything git sees in the checkout, committed or not, untracked files too, so committing what was tested keeps the pass and any edit or merge ends it. The table says "passed on these same files" and when; `TEST_UNIT_AGAIN=1` runs it anyway. Kept per checkout in `test_output/tests/unit-passed.tsv`.
 - Network, authority or replicated state changed: `tools/test.sh net` before the PR (root `CLAUDE.md`).
 
 ## Why: the tiers and what they cost (PR #232)
