@@ -77,6 +77,8 @@ varying vec3 world_pos;
 
 #ifdef STYLE_REAL
 #include "res://shaders/body/building_real.gdshaderinc"
+varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
+varying flat vec2 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf
 // the realistic styles' surface goes through every wall function; the other styles' have no such argument
 #define SURF_ARG , inout RealSurf rs
 #define SURF , rs
@@ -1362,6 +1364,11 @@ void vertex() {
     // a roof's UV2 is its own frame, not a storey count or a garage flag
     storey_count = roof_kind > 0.5 ? 0.0 : UV2.x;
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
+#ifdef STYLE_REAL
+    rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
+        : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
+    rs_corner = floor(pattern_xz(world_pos) * 2.0 + 0.5);
+#endif
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
 }
 
@@ -1384,6 +1391,13 @@ void fragment() {
     bool rs_wall = roof_kind < 0.5 && abs(n.y) < 0.3;
     bool rs_grid = rs_wall && dot(wall_dir, wall_dir) > 0.25 && (facade.y >= 0.0 || storey_count > 0.5 && garage_flag > -0.5);
     float rs_seed = hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37);   // the building's: its baked colour
+    rs_seed = fract(rs_seed + rs_house);   // and its height: many houses share a colour
+    if (rs_house > 0.0 && rs_grid) {
+        // two houses painted alike years apart: a little darker, warmer or cooler
+        col *= mix(0.86, 1.05, fract(rs_house * 37.0)) * mix(vec3(1.03, 1.0, 0.93), vec3(0.98, 1.0, 1.03), fract(rs_house * 83.0));
+    }
+    if (roof_kind < 1.5 && n.y > 0.3) col = roof_kind < 0.5 && n.y > 0.97 && col.r > 2.6 * col.b ? vec3(0.150, 0.142, 0.128)   // no tiles lie flat: gravel
+        : real_clay(col, pattern_xz(world_pos));
     vec2 rs_plan = pattern_xz(world_pos);
     vec2 rs_p = rs_roof ? vec2(roof_uv.x, roof_uv.y) : rs_grid ? vec2(facade.x, garage_flag > 3.5 ? facade.y : facade.y * max(wall_frame.z, 2.0))
         : rs_wall ? vec2(rs_plan.x + rs_plan.y, world_pos.y) : rs_plan;
@@ -1394,7 +1408,7 @@ void fragment() {
     // its age: a historic front, a village house and one in five of the others are old
     float rs_old = relief_dress > 2.5 && relief_dress < 99.5 ? 1.0 : relief_dress > 99.5 ? 0.9 : relief_dress > 0.5 && relief_dress < 1.5 ? 0.1 : fract(rs_seed * 5.3) < 0.35 ? 0.8 : 0.35;
     if (!rs_wall && roof_kind < 0.5 && n.y < -0.3) col = real_render(col, rs_plan, false, rs);   // a balcony's or an eave's underside
-    else if (!rs_wall && roof_kind < 0.5) col = real_flat_roof(col, rs_plan, n.y > 0.9, rs_seed, rs);
+    else if (!rs_wall && roof_kind < 0.5 && !real_drive(col, rs_plan, rs)) col = real_flat_roof(col, rs_plan, n.y > 0.9, rs_seed, rs);
 #endif
     // how much of this pixel is glass (windows, solar panels): glossy in the lit styles
     float glass = 0.0;
@@ -1405,7 +1419,11 @@ void fragment() {
     if (roof_kind > 1.5) {
         col = solar_field(col, n, glass, roof_uv, wall_frame.xy, atan(wall_dir.z, wall_dir.x), roof_px);
     } else if (roof_kind > 0.5 && int(COLOR.a * 255.0 + 0.5) == 254) {
+#ifdef STYLE_REAL
+        col = real_slab_roof(col, roof_uv, rs);
+#else
         col = stone_slabs(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px); // RegionalLooks.StoneRoofAlpha (#2255)
+#endif
     } else if (roof_kind > 0.5) {
         col = roof_tiles(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px SURF);
     }
@@ -1479,7 +1497,12 @@ void fragment() {
 #endif
     }
 #ifdef STYLE_REAL
-    if (rs_wall && !castle && garage_flag > -1.5 && (garage_flag < 0.5 || garage_flag > 1.5)) {
+    // a front door (BuildingFootprint.DoorLeafColorFor's two commonest leaves), each its own
+    if (rs_wall && storey_count < 0.5 && (all(lessThan(abs(COLOR.rgb - vec3(0.0395, 0.0550, 0.0732)), vec3(0.0045)))
+            || all(lessThan(abs(COLOR.rgb - vec3(0.1329, 0.0509, 0.0194)), vec3(0.0045))))) {
+        col = real_door(real_hash(rs_corner), rs_p, rs);
+        rs.wall = col;
+    } else if (rs_wall && !castle && garage_flag > -1.5 && (garage_flag < 0.5 || garage_flag > 1.5)) {
         // every wall that laid no material of its own (timber, rubble) is rendered, or a historic front's ashlar; an
         // Ontario building lays its brick or siding below
         if (ont == 0 && rs.rough < 0.0) {
@@ -1724,8 +1747,8 @@ void fragment() {
                 // the rain runs off the sill's ends and leaves its dirt
                 float end = min(abs(q.x - lo.x + 0.04), abs(q.x - hi.x - 0.04));
                 float run = exp(-end / 0.05) * smoothstep(0.25, 0.8, real_noise(vec2(u * 11.0, cell.y * 7.0 + q.y * 1.5)));
-                float below = (sill_lo - q.y) / 0.9;
-                col *= 1.0 - 0.28 * rs_old * clamp(1.0 - below, 0.0, 1.0) * (run + 0.25) * legible;
+                float below = (sill_lo - q.y) / 1.3;
+                col *= 1.0 - mix(0.16, 0.42, rs_old) * clamp(1.0 - below, 0.0, 1.0) * (run + 0.25) * legible;
             }
 #endif
         }
