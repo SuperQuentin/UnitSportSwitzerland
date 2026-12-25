@@ -308,6 +308,20 @@ def grab(video, t, w, h):
     return Image.frombytes("RGB", (w, h), raw) if len(raw) == w * h * 3 else Image.new("RGB", (w, h), (60, 0, 60))
 
 
+def grab_near(video, times, w, h):
+    """Pictures a few seconds apart at most, read in one pass (each start of ffmpeg decodes from the last key frame)."""
+    t0 = max(0, times[0])
+    at = [round((t - t0) * 50) for t in times]
+    pick = "+".join(f"eq(n,{n})" for n in sorted(set(at)))
+    raw = subprocess.run(ffmpeg("-ss", f"{t0:.3f}", "-t", f"{times[-1] - t0 + .2:.3f}", "-i", video, "-an", "-vf",
+                                f"fps=50:start_time=0,select='{pick}',scale={w}:{h}", "-fps_mode", "passthrough",
+                                "-f", "rawvideo", "-pix_fmt", "rgb24", "-"), capture_output=True).stdout
+    size, order = w * h * 3, sorted(set(at))
+    if len(raw) != size * len(order):    # the end of the file, or a gap: one by one
+        return [grab(video, t, w, h) for t in times]
+    return [Image.frombytes("RGB", (w, h), raw[order.index(n) * size:(order.index(n) + 1) * size]) for n in at]
+
+
 def cell_size(vw, vh):
     cols = max(1, min(8, round(SHEET_W / (CELL_AREA * vw / vh) ** .5)))
     w = SHEET_W // cols
@@ -316,8 +330,11 @@ def cell_size(vw, vh):
 
 def sheet(video, times, labels, shape, path):
     cols, w, h = cell_size(*shape)
-    with ThreadPoolExecutor(4) as pool:
-        frames = list(pool.map(lambda t: grab(video, t, w, h), times))
+    if times[-1] - times[0] < 10:
+        frames = grab_near(video, list(times), w, h)
+    else:
+        with ThreadPoolExecutor(4) as pool:
+            frames = list(pool.map(lambda t: grab(video, t, w, h), times))
     img = Image.new("RGB", (cols * w, -(-len(times) // cols) * h))
     d, f = ImageDraw.Draw(img), font(20)
     for i, (frame, label) in enumerate(zip(frames, labels)):

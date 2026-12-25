@@ -15,7 +15,7 @@
 - Limits: a strobe above 12 flashes a second is not seen; a drop needs a build whose bass drops out; tempo may read half.
   Checked on a made-up show with known times, a 1986 TV song and an 11 min stadium song (463 cuts, strobes near 12 Hz
   confirmed by eye and by the brightness of each frame).
-- An 11 min 1080p VP9 video takes ~50 s the first time; the scan is kept (`scan.npz`), so another `--budget` is quick.
+- An 11 min 1080p VP9 video takes ~45 s the first time, ~25 s after (the scan is kept in `scan.npz`).
 - Git Bash breaks `/c/...` paths with accents: write `C:/...`.
 - An image costs `ceil(w/28) * ceil(h/28)` tokens; sheets are 1456 px wide.
 - Needs ffmpeg, the .NET SDK, numpy and Pillow.
