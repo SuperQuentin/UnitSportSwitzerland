@@ -1,0 +1,111 @@
+"""Claude Code PreToolUse hook (#2682), registered in .claude/settings.json: refuses a foreground command that waits a
+fixed time (a long sleep, a loop that only watches the clock), which goes on after the run it waits for has ended.
+Any error lets the call through. Selftest: selftest.py. See docs/notes/general/agent-waits.md
+"""
+import json
+import os
+import re
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gaming-guard"))
+
+LONG = 30   # seconds
+UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+REASON = ("Not run: it waits a fixed time ({what}), which goes on after what it waits for has ended. Instead: run the "
+          "command itself in the foreground with a timeout up to 600000 ms; or start it with run_in_background and, if "
+          "other work remains, go on (its end notifies you); or `bash tools/wait-for.sh <log>` to wait for the run's end "
+          "(give that call the 600000 ms timeout too), called again if it returns 124. Never sleep a fixed time.")
+
+
+def seconds(args):
+    """What `sleep` or `Start-Sleep` with these words waits; 0 for what cannot be read, like $n"""
+    total, scale = 0.0, 1.0
+    for a in args:
+        if a.startswith("-"):
+            scale = 0.001 if re.match(r"^-(ms$|mi)", a, re.I) else 1.0
+            continue
+        m = re.match(r"^(\d+(?:\.\d+)?|\.\d+)([smhd]?)\}?$", a)
+        if m:
+            total += float(m[1]) * UNITS[m[2]] * scale
+    return total
+
+
+def scan(command, powershell, depth=0):
+    """What the command waits blindly on, or None"""
+    from claude_hook import POWERSHELLS, SHELLS, segments, strip
+    if not powershell:
+        command = re.sub(r"\$\(\([^()]*\)\)", "$n", command)
+    lines = list(segments(command, powershell))
+    for n, raw in enumerate(lines):
+        if not powershell and clock_loop(lines, n, strip):
+            return "a loop that only watches the clock"
+        words = strip(raw, powershell)
+        if not words:
+            continue
+        name = re.split(r"[\\/]", words[0].lstrip("{"))[-1].lower().removesuffix(".exe")
+        rest = words[1:]
+        if name in ("sleep", "start-sleep") and seconds(rest) >= LONG:
+            return f"{name} {' '.join(rest)}".rstrip(" }")
+        if re.match(r"^(py|python[\d.]*)$", name) and "-c" in rest[:-1]:
+            code = rest[rest.index("-c") + 1]
+            if any(float(s) >= LONG for s in re.findall(r"\btime\.sleep\(\s*(\d+(?:\.\d+)?)", code)):
+                return "time.sleep in python -c"
+        if depth < 3 and name + ".exe" in SHELLS | POWERSHELLS:
+            flag = next((i for i, w in enumerate(rest) if re.match(r"^-(\w*c|command)$", w, re.I)), None)
+            if flag is not None:
+                ps = name + ".exe" in POWERSHELLS
+                found = scan(" ".join(rest[flag + 1:] if ps else rest[flag + 1:flag + 2]), ps, depth + 1)
+                if found:
+                    return found
+    return None
+
+
+def clock_loop(lines, n, strip):
+    """Whether lines[n] opens `while`/`until` on $SECONDS alone, with a sleep and no way out in its body"""
+    raw = lines[n]
+    at = next((i for i, w in enumerate(raw) if w not in ("do", "then", "else", "{", "!")), None)
+    if at is None or raw[at] not in ("while", "until"):
+        return False
+    cond = raw[at + 1:]
+    if not cond:   # while (( ... )): the parentheses split it off
+        n += 1
+        cond = lines[n] if n < len(lines) else []
+    # another condition by || or && leaves something else than `do` right after this one
+    if not any("SECONDS" in w for w in cond) or {"-a", "-o"} & set(cond):
+        return False
+    body = lines[n + 1:]
+    if not body or body[0][:1] != ["do"]:
+        return False
+    depth, sleeps = 0, False
+    for words in [body[0][1:]] + body[1:]:
+        if words[:1] == ["done"]:
+            if not depth:
+                return sleeps
+            depth -= 1
+            continue
+        depth += bool({"for", "while", "until"} & set(words[:2]))
+        head = strip(words, False)[:1]
+        if head and head[0] in ("break", "return", "exit"):
+            return False
+        sleeps |= head == ["sleep"]
+    return False
+
+
+def main():
+    try:
+        call = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+        given = call.get("tool_input") or {}
+        if given.get("run_in_background") is True:
+            return 0
+        what = scan(given.get("command") or "", call.get("tool_name") == "PowerShell")
+        if what:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                     "permissionDecisionReason": REASON.format(what=what)}}))
+    except Exception:   # a broken hook must never stop a session's work
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

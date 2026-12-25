@@ -45,16 +45,32 @@ online too. The landing map before the world ("Where do you want to start?") is 
 ## Building and publishing
 
 ```
-tools/build-london.sh OUT [FROM=<stage>]           every cube stage, MapSetup's order, ~40 min, peak ~4.5 GB
+tools/build-london.sh OUT [FROM=<stage>] [TO=<stage>]   every cube stage, MapSetup's order, 72 min with YXU on a busy PC (network 44), peak ~7 GB
 tools/publish-region.sh OUT LEAF_ROOT london [--dry-run]
 ```
 
 - `build-london.sh`: heights (HRDEM DTM), profiles (Ontario boundary), roads (OSM), buildings (ODB + OSM + DSM), network
   (P5a's junction control), cover (OLC + OSM + OHN), water, paving (`--cube-cover-network`), trees (DSM canopy), fields
   (ACI), P7a's living (`--cube-living`: names, venues, shops), counts (`--cube-counts`: the city's and MTO's AADT) and
-  gtfs (`--cube-gtfs`: LTC's buses), and `--cube-check-only`. Sources under
+  gtfs (`--cube-gtfs`: LTC's buses), airports (`--airport-sites`, `world/airports`) and `--cube-check-only`. Sources under
   `E:/UnitSportSwitzerland/data/ontario` (each overridable by environment); the preprocessor is built into `OUT.bin`, the
   logs in `OUT.logs`, the temp in `OUT_temp`.
+- **The box** reaches the airport, YXU, since #2580 (42.9243,-81.311,43.065,-81.115; before 42.925,-81.31,43.035,-81.19): its leaves share a level-9
+  bundle with London's, so it could not be a region of its own. The sources cut to a box are in `BOX_SOURCES`
+  (`data/ontario/london-yxu`); for another box, before the build:
+
+  ```
+  MapSetup --hrdem S,W,N,E --hrdem-out BOX_SOURCES                                    DTM and DSM, 3.5 GB here (it says so first)
+  python tools/ontario_sources.py S,W,N,E BOX_SOURCES --odb-zip ODB_v3_ON_3.zip       ODB, OLC, ACI, OHN: a few MB
+  ```
+  A new folder for each box: MapSetup names its files after the source tile and would overwrite another box's. The Ontario Hydro
+  Network's server cuts pages short without saying so (435 of 1,282 streams came), so the script asks by id and counts.
+- **Compare the leaf lists before publishing** (`tiles` in both `cube_manifest.json`): leaves are chosen by probes every 50 m from
+  the clip's own corner, so a leaf that only touches the box's edge can drop out when the clip changes (F4/L14/2778_1961 did, #2580).
+- **Never restart a finished store from profiles to water** (#2656): the water stage carves the beds into the ground it
+  finds, so on a store whose water already ran (a published copy) it carves them twice: levels ~2 m lower, and the
+  check's mesh against the DEM fails (1.2 m). Rebuild from heights in an empty folder, or start at paving or later. The
+  script refuses such a FROM when `cube_manifest.json` already lists `(WaterBed)`.
 - `publish-region.sh`: checks first and changes nothing on a failure (the manifest, the bundles, a plain lower-case name,
   no bundle already in the leaf folder or another region), copies into `regions/NAME.incoming`, compares every file's
   SHA-256, then swaps, keeping the replaced copy as `NAME.pre-<stamp>`. The game reads it at its next start; an earth

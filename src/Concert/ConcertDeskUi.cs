@@ -397,6 +397,18 @@ public partial class ConcertDeskUi : CanvasLayer
         }
         Btn(cues, "Follow song", "Let the song drive the sections again.", "/concert cue release", () => Run("/concert cue release"));
 
+        // the video mixer's effect on the screens' camera picture (#2597)
+        Section(col, "Screen effect");
+        var screens = Flow(col);
+        var pick = new OptionButton { Name = "screen_fx", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(240, 36), FitToLongestItem = false };
+        pick.AddItem("Auto (the music picks)");
+        pick.AddItem("Off (clean picture)");
+        for (int i = 1; i < ScreenFx.Count; i++) pick.AddItem(((ScreenEffect)i).ToString());
+        screens.AddChild(pick);
+        // the items' order is the pick's numbering: auto, off, then each effect
+        Btn(screens, "Show on screens", "Put the picked effect on the stadium screens' camera picture for everyone; Auto gives it back to the music.", "/concert cue fx <name|auto|off>",
+            () => Run($"/concert cue fx {(pick.Selected switch { 0 => "auto", 1 => "off", int i => ((ScreenEffect)(i - 1)).ToString().ToLowerInvariant() })}"));
+
         Section(col, "Tools");
         var tools = Flow(col);
         Btn(tools, "Beat debug", "A window with the beat, the kick and the sections, to check the show's timing.", "/concert debug", () => Run("/concert debug"));
@@ -614,6 +626,8 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private readonly List<Card> _cards = new();
     private Label _camStatus = null!;
+    private Button _record = null!;
+    private int _recordShown = -2;
     private ConcertCameras? _thumbCams;
     private int _thumbAir = -1;
 
@@ -621,7 +635,11 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         var top = Flow(col);
         Btn(top, "Auto", "The director cuts between the cameras on the music's bars.", "/concert cue camera auto", () => Run("/concert cue camera auto"));
-        Btn(top, "Program view", "Show the camera on air full screen on this machine.", "/concert view", () => Run("/concert view"));
+        Btn(top, "Program view", "Show the camera on air full screen on this machine: the desk closes and the view opens.", "/concert view on", ShowProgram);
+        _record = Btn(top, "Record", "Record the camera on air with the concert's sound to an MP4 (1080p) on this machine; it goes on with the desk closed. Press again to stop.", "/concert record", () => Run("/concert record"));
+        _record.Name = "record";
+        _record.CustomMinimumSize = new Vector2(132, 36);   // the time counts up in it: the row stays put
+        Btn(top, "Recordings", "Open the folder the recordings are in.", "/concert record folder", () => Run("/concert record folder")).Name = "recordings";
         _camStatus = Text(top, "", UiTheme.FontSmall, UiTheme.TextDim);
         _camStatus.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
@@ -682,6 +700,13 @@ public partial class ConcertDeskUi : CanvasLayer
         }
     }
 
+    /// <summary>The program full screen: the desk is drawn over the view, so it closes. "on", never the toggle: a view left on behind the desk must not go off.</summary>
+    private void ShowProgram()
+    {
+        Close();
+        Run("/concert view on");
+    }
+
     /// <summary>Operate takes the camera and closes the desk (the viewfinder is full screen); Leave frees it.</summary>
     private void OperateOrLeave(int cam)
     {
@@ -705,6 +730,13 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private void RefreshCameras()
     {
+        var recorder = ConcertBroadcast.Instance?.Recorder;
+        int rec = recorder is { Recording: true } ? (int)recorder.Seconds : -1;
+        if (rec != _recordShown)
+        {
+            _recordShown = rec;
+            _record.Text = rec < 0 ? "Record" : $"Stop · {Clock(rec)}";
+        }
         var cams = _rig?.Cameras;
         var svc = ConcertService.Instance;
         int air = cams?.OnAir ?? -1;
@@ -737,7 +769,7 @@ public partial class ConcertDeskUi : CanvasLayer
             c.Operate.TooltipText = blocked ? $"Player {op} operates it" : "";
             c.Cut.Disabled = !has;
         }
-        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")})";
+        string line = cams == null ? "" : $"On air: {air + 1} {CameraRig.Names[Math.Clamp(air, 0, CameraRig.Names.Length - 1)]} ({(cams.Manual ? "held" : "auto")}) · {cams.OnAirTechnique}";
         if (_camStatus.Text != line) _camStatus.Text = line;
     }
 

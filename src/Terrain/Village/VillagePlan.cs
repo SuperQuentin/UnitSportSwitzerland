@@ -18,7 +18,8 @@ public enum DressKind : byte
     /// <summary>
     /// A mountain village's stepped footpath (#2283): stone steps up one stretch of a steep path, along the piece's +X (uphill),
     /// <see cref="DressItem.Y"/> its foot; <see cref="DressItem.Variant"/> the rise in centimetres and the width in centimetres
-    /// &lt;&lt; 12 (<see cref="VillagePlan.StepsVariant"/>). Not collided: the path's ramp under them is.
+    /// &lt;&lt; 12 (<see cref="VillagePlan.StepsVariant"/>). Not collided: the path's ramp under them is. A door's steps (#2570,
+    /// <see cref="VillagePlan.StepsRamp"/>) have no path under them and collide as their ramp.
     /// </summary>
     Steps,
     /// <summary>
@@ -153,6 +154,12 @@ public static partial class VillagePlan
     public sealed record VillageInput(TileId Id, BuildingTile Tile, IReadOnlyList<Plot?> Plots, RoadTile? Roads,
         Func<Vector2, float> Ground, string? Canton, DressRegion Region)
     {
+        /// <summary>The ground the tile owns: nothing is laid past it (an earth leaf's is smaller than its stand-in's square, #2676).</summary>
+        public Leaves.TileArea Area { get; init; } = Leaves.TileArea.Square;
+
+        /// <summary>The LV95 tile the place lies in: the communes' flags go by it, not by a stand-in's name (#2676).</summary>
+        public TileId Place { get; init; } = Id;
+
         /// <summary>Plan the farms' tractors alone (the dormant fleet's provider): nothing drawn, no house looked at.</summary>
         public bool FarmsOnly { get; init; }
 
@@ -167,6 +174,9 @@ public static partial class VillagePlan
 
         /// <summary>The plot edges (#2461). Off for a before/after (<c>--noplotedges</c>).</summary>
         public bool Edges { get; init; } = true;
+
+        /// <summary>Every door's way, forecourts, and plot edges closed to their house (#2570). Off for a before/after (<c>--nodoorways</c>).</summary>
+        public bool DoorWays { get; init; } = true;
 
         /// <summary>
         /// Every building's oriented box in plan (index-aligned, null where none): what keeps a building without a plot clear.
@@ -288,7 +298,7 @@ public static partial class VillagePlan
         /// <summary>A point free for a garden piece of radius <paramref name="r"/>: inside the tile, clear of buildings and the carriageway.</summary>
         private bool Free(Vector2 p, float r, int self = -1)
         {
-            if (p.X < r || p.Y < r || p.X > ChunkFormat.TileSizeM - r || p.Y > ChunkFormat.TileSizeM - r) return false;
+            if (!input.Area.Contains(p, r)) return false;
             if (boxes.Near(p, r + GardenClear) >= 0) return false;
             return roads.Edge(p) > r + GardenRoadClear;
         }
@@ -362,7 +372,7 @@ public static partial class VillagePlan
                 {
                     var p = mid + along * (s * side);
                     if (!InPlot(p, i) || boxes.Near(p, BuildingClear) >= 0 || roads.Edge(p) < FenceToRoad - 0.6f) break;
-                    if (p.X < 0.3f || p.Y < 0.3f || p.X > ChunkFormat.TileSizeM - 0.3f || p.Y > ChunkFormat.TileSizeM - 0.3f) break;
+                    if (!input.Area.Contains(p, 0.3f)) break;
                     to = s;
                 }
                 if (to - from < 1.0f) continue;
@@ -507,7 +517,7 @@ public static partial class VillagePlan
                     if (len < 1f) continue;
                     var dir = flat / len;
                     var mid = new Vector2((a.X + b.X) * 0.5f, (a.Z + b.Z) * 0.5f);
-                    if (mid.X < 1 || mid.Y < 1 || mid.X > ChunkFormat.TileSizeM - 1 || mid.Y > ChunkFormat.TileSizeM - 1) continue;
+                    if (!input.Area.Contains(mid, 1f)) continue;
                     if (VillageSense.Of(map, mid) != Settlement.Village) continue;
                     float y = (a.Y + b.Y) * 0.5f;
                     if (path && Math.Abs(b.Y - a.Y) >= StepsGrade * len)
@@ -600,7 +610,7 @@ public static partial class VillagePlan
             if (U(i, SaltTractor) < TractorShare)
             {
                 var spot = doorAt + outward * TractorOut;
-                if (spot.X > 3 && spot.Y > 3 && spot.X < ChunkFormat.TileSizeM - 3 && spot.Y < ChunkFormat.TileSizeM - 3
+                if (input.Area.Contains(spot, 3f)
                     && boxes.Near(spot, 2.6f) < 0 && roads.Edge(spot) > 2.5f && !float.IsNaN(G(spot))
                     && Gentle(spot, outward, along, TractorHalfLength, TractorHalfWidth))
                     items.Add(new DressItem(DressKind.Tractor, spot, G(spot), YawOf(outward), 0, (int)(H(i, SaltTractor) >> 8 & 0xFF), i));
@@ -672,8 +682,7 @@ public static partial class VillagePlan
 
         /// <summary>A spot on a square: clear of buildings and 1.5 m off the carriageway (a square is paved up to the road).</summary>
         private bool FreeSquare(Vector2 p, float r) =>
-            p.X > r && p.Y > r && p.X < ChunkFormat.TileSizeM - r && p.Y < ChunkFormat.TileSizeM - r
-            && boxes.Near(p, r + 0.5f) < 0 && roads.Edge(p, carriageway: true) > r + 1.5f;
+            input.Area.Contains(p, r) && boxes.Near(p, r + 0.5f) < 0 && roads.Edge(p, carriageway: true) > r + 1.5f;
     }
 
     // ---- what is near a point ----------------------------------------------------------------------------------------------
@@ -898,6 +907,29 @@ public static partial class VillagePlan
                 best = Math.Min(best, (a + ab * t).DistanceTo(p) - half - (carriageway ? 0f : side));
             }
             return best;
+        }
+
+        /// <summary>
+        /// The nearest point of a street's outer edge (past its pavements and verges; a footpath's own edge), or null with none
+        /// within reach (<see cref="Reach"/> of its edge).
+        /// </summary>
+        public Vector2? Nearest(Vector2 p)
+        {
+            var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];
+            if (list == null) return null;
+            float best = Reach;
+            Vector2? at = null;
+            foreach (var (a, b, half, side) in list)
+            {
+                var ab = b - a;
+                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
+                var on = a + ab * t;
+                float d = on.DistanceTo(p), edge = d - half - side;
+                if (edge >= best || d < 1e-4f) continue;
+                best = edge;
+                at = on + (p - on) / d * (half + side);
+            }
+            return at;
         }
 
         /// <summary>The direction of the nearest carriageway piece (either way along it), or null with none within reach.</summary>

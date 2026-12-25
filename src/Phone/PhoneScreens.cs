@@ -18,7 +18,7 @@ namespace UnitSport.Phone;
 /// </summary>
 public partial class PhoneScreens : Node
 {
-    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training }
+    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training, Pair }
 
     /// <summary>One quick action on the cover: its label and, when it is a call, who and what.</summary>
     public readonly record struct Quick(string Label, string? Detail = null, Color? Tint = null);
@@ -474,6 +474,7 @@ public partial class PhoneScreens : Node
         _training = Page_(BuildTraining());
         _photos = Page_(BuildPhotos());
         _photo = Page_(BuildPhoto());
+        _pair = Page_(BuildPair());
         (_innerRing, _innerRingBox) = Ring(40f);
         _innerRoot.AddChild(_innerRing);
         _travel = Page_(BuildTravel());
@@ -685,9 +686,8 @@ public partial class PhoneScreens : Node
         {
             bool earth = Earth, convert = earth && !Godot.FileAccess.FileExists(EarthRecentsFile);
             string file = earth && !convert ? EarthRecentsFile : RecentsFile;
-            if (!Godot.FileAccess.FileExists(file)) return;
-            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Read);
-            if (Json.ParseString(f.GetAsText()).Obj is not Godot.Collections.Array list) return;
+            Godot.Collections.Array? list = null;
+            if (!JsonStore.Read(file, json => list = Json.ParseString(json).Obj as Godot.Collections.Array ?? throw new System.IO.InvalidDataException("not a list")) || list == null) return;
             foreach (var item in list)
             {
                 if (item.Obj is not Godot.Collections.Array a) continue;
@@ -697,7 +697,6 @@ public partial class PhoneScreens : Node
                 Place? place = at is { } g ? all.FirstOrDefault(p => EarthOf(p).DistanceTo(g) < 1) : null;
                 if (place != null && !Recents.Contains(place)) Recents.Add(place);
             }
-            f.Close();
             // the flat file's LV95 pairs, read once into the earth file; the flat one stays for a rollback
             if (convert) SaveRecents();
         }
@@ -722,9 +721,7 @@ public partial class PhoneScreens : Node
                 list.Add(new Godot.Collections.Array { x, y, z });
             }
             string file = earth ? EarthRecentsFile : RecentsFile;
-            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(file.GetBaseDir()));
-            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Write);
-            f.StoreString(Json.Stringify(list));
+            JsonStore.SaveText(file, Json.Stringify(list));
         }
         catch (Exception e) { GD.PushWarning($"[phone] recents not saved: {e.Message}"); }
     }
@@ -1457,6 +1454,9 @@ public partial class PhoneScreens : Node
         row.Alignment = BoxContainer.AlignmentMode.Center;
         _photoLock = Small("Set as lock screen", new Color(0.20f, 0.42f, 0.80f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, true); });
         _photoHome = Small("Set as home screen", new Color(0.18f, 0.55f, 0.36f), () => { if (_photoShown != null) WallpaperPicked?.Invoke(_photoShown, false); });
+        _photoPair = Small("Then and now", new Color(0.42f, 0.33f, 0.22f), () => { if (_photoShown != null) ShowPair(_photoShown, reveal: false); });
+        _photoPair.Visible = false;
+        row.AddChild(_photoPair);
         row.AddChild(_photoLock);
         row.AddChild(_photoHome);
         foreach (var b in row.GetChildren().OfType<Button>()) b.CustomMinimumSize = new Vector2(260, 54);
@@ -1466,6 +1466,9 @@ public partial class PhoneScreens : Node
         {
             _photoLock.FocusNeighborBottom = _photoLock.GetPathTo(_photoHome);
             _photoHome.FocusNeighborTop = _photoHome.GetPathTo(_photoLock);
+            _photoLock.FocusNeighborTop = _photoLock.GetPathTo(_photoPair);
+            _photoPair.FocusNeighborBottom = _photoPair.GetPathTo(_photoLock);
+            _photoPair.FocusNeighborLeft = _photoPair.FocusNeighborRight = _photoPair.GetPathTo(_photoPair);
             _photoLock.FocusNeighborLeft = _photoLock.GetPathTo(_photoLock);
             _photoHome.FocusNeighborRight = _photoHome.GetPathTo(_photoHome);
         }).CallDeferred();
@@ -1486,6 +1489,7 @@ public partial class PhoneScreens : Node
     {
         _photoShown = id;
         _photoView.Texture = PhoneWallpaper.FullOf(id);
+        OfferPair(id);
         int at = _photoIds.IndexOf(id);
         SetText(_photoCaption, Items.PhotoStore.ShortCaption(id) + (at >= 0 ? $"   {at + 1} / {_photoIds.Count}" : ""));
         if (_photoPrev != null)
@@ -1520,10 +1524,12 @@ public partial class PhoneScreens : Node
         };
         finder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         page.AddChild(finder);
+        BuildGhost(page);
 
         var back = BackChevron();
         back.Position = new Vector2(40, 64);
         page.AddChild(back);
+        BuildCompare(page);
 
         var side = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         side.AddThemeConstantOverride("separation", 26);
@@ -1674,6 +1680,7 @@ public partial class PhoneScreens : Node
         _activities.Visible = page == Page.Activities;
         _photos.Visible = page == Page.Photos;
         _photo.Visible = page == Page.Photo;
+        _pair.Visible = page == Page.Pair;
         _travel.Visible = page == Page.Travel;
         _training.Visible = page == Page.Training;
         switch (page)
@@ -1703,6 +1710,9 @@ public partial class PhoneScreens : Node
             case Page.Photo:
                 Callable.From(() => FocusFirst(_photo)).CallDeferred();
                 break;
+            case Page.Pair:
+                Inner.GuiReleaseFocus();   // the arrows are the line's
+                break;
             case Page.Training:
                 _trShown = "";
                 RefreshTraining(force: true);
@@ -1730,6 +1740,7 @@ public partial class PhoneScreens : Node
             _homeDate.Text = date;
         }
         FollowInvites();
+        if (Shown == Page.Pair) TickPair(dt);
         if (Shown == Page.Activities) RefreshActivities(force: false);
         if (Shown == Page.Training) RefreshTraining(force: false);
         if (Shown == Page.Travel) SetText(_travelDots, ((int)(RealClock.Now * 3) % 3) switch { 0 => "●  ○  ○", 1 => "○  ●  ○", _ => "○  ○  ●" });

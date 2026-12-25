@@ -14,7 +14,8 @@
 - **Server** (`Vehicles/PassengerService` at `World/Passengers`): hands out seats (the free one nearest
   the asker; refused when too far, moving > 3 m/s, a bus with its doors shut, or full), keeps who
   rides with whom in boarding order, and moves the vehicle from host to host. `VehicleManager`'s
-  per-peer vehicle count goes with it (`TransferDriving`), or the new host could not park it.
+  per-peer book of vehicles (`VehicleLedger`, by kind) goes with it (`GiveUp`, `HandDriving`), or the new
+  host could not park it; a host who never took what it says it drove hands nothing on (#2677).
 - **Getting in**: E beside someone's vehicle (`DrivenVehicleInReach`, nearer than any parked one) asks
   for a seat; not a bus, which is walked into and sat down in from the aisle (#162, `walk-aboard`). The first person into an empty vehicle still drives it (the old claim).
 - **Riding**: the passenger's node is set to the host's position every frame on **every peer**, not

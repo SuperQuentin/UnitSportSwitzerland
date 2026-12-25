@@ -66,11 +66,12 @@ public static partial class BuildingMeshBuilder
     /// <param name="detail">The visual style's mesh detail: <see cref="Styles.MeshDetail.High"/> adds the roof overhangs (#1067).</param>
     /// <param name="ground">The tile's terrain: given, a base standing above it gets a footing or a plinth wall down to it.</param>
     /// <param name="ringStride">The stride the tile's ring draws the ground at: the footings follow that ground, not the finer grid <paramref name="ground"/> may be.</param>
+    /// <param name="rows">The tile's rows of houses (#2711, <see cref="HouseRows.For"/>): each house of one its own stretch of street wall.</param>
     public static MeshData? Build(BuildingTile tile, Interiors.DoorSpot[]? doors,
-        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1)
+        Styles.MeshDetail detail = Styles.MeshDetail.Low, ChunkGrid? ground = null, int ringStride = 1, HouseRowRule.House[]?[]? rows = null)
     {
         Core.ShowcaseTrace.Mark();
-        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride));
+        var data = Build(tile, detail, doors, ground == null ? null : RingGround(ground, ringStride), rows);
         if (data == null) return null;
         var types = BuildingTypes.For(tile);
         bool castles = types.HasCastles;
@@ -254,9 +255,8 @@ public static partial class BuildingMeshBuilder
     {
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
-        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
-        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
-        string townCanton = ontario == null ? CantonOf(tile) : "";
+        // canton, Engadin and altitude per building, from its own place (#2697: a leaf's stand-in tile says nothing of it)
+        bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         // an Ontario tower's walls keep their facade (#2328): u metres along, v storeys, its storey count and frame
@@ -268,6 +268,10 @@ public static partial class BuildingMeshBuilder
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b) || b.MaxY <= b.MinY + 0.5f) continue;
+            string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
+            bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
+            string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
+            float altitude = BuildingPlace.Of(tile, bi).Altitude;
             var (storey, storeyCount) = (0f, 0);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
@@ -286,18 +290,18 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
             // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin, tile, bi) is var look
+                && RegionalLooks.Pick(canton, altitude, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), BuildingPlace.Seed(tile, bi), out _, engadin, tile, bi) is var look
                 and not RegionalLook.None)
             {
-                wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
+                wall = ApplyAge(RegionalLooks.Wall(look, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.Roof(look, b.YearBuilt).SrgbToLinear();
             }
             // a lowland barn (#2531): its region's boards under old red tiles
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
                 && RegionalLooks.LowlandBarn(RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b)))
             {
-                wall = ApplyAge(RegionalLooks.LowlandWall(canton, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
-                roof = RegionalLooks.LowlandRoof(OntarioSeed(b, bi)).SrgbToLinear();
+                wall = ApplyAge(RegionalLooks.LowlandWall(canton, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
+                roof = RegionalLooks.LowlandRoof(BuildingPlace.Seed(tile, bi)).SrgbToLinear();
             }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
@@ -392,7 +396,7 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     /// <param name="ground">The ground the ring draws: given, a sloped town street's wall runs get their semi-basements (#2423).</param>
     public static MeshData? Build(BuildingTile tile, Styles.MeshDetail detail = Styles.MeshDetail.Low, DoorSpot[]? doors = null,
-        ChunkGrid? ground = null)
+        ChunkGrid? ground = null, HouseRowRule.House[]?[]? rows = null)
     {
         var types = BuildingTypes.For(tile);
         // Ontario's catalogue (#2226): each building's style, null outside it (Switzerland: nothing changes)
@@ -415,6 +419,8 @@ public static partial class BuildingMeshBuilder
         // grid at the wall plate instead of letting the roof slice the top row
         var uv2s = new Vector2[triangles * 3];
         var frames = new float[triangles * 3 * 4];
+        // the vertices the triangles still to come take (a row's split walls write more than their own, #2711)
+        int left = triangles * 3;
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
         var runs = new List<WallRun>();
@@ -422,15 +428,18 @@ public static partial class BuildingMeshBuilder
         // High: the overhangs, appended after the solids; the tile's roofs from above, built on first need
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
         RoofCover? cover = null;
-        // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
-        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
-        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
-        string townCanton = ontario == null ? CantonOf(tile) : "";
+        // the mountain villages' chalets and stone houses (#2255): canton, Engadin (#2533) and altitude per building, from its
+        // own place (#2697: a leaf's stand-in tile says nothing of it)
+        bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
+            string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
+            bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
+            string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
+            float altitude = BuildingPlace.Of(tile, bi).Altitude;
             var part = types.PartOf(bi);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
@@ -530,11 +539,12 @@ public static partial class BuildingMeshBuilder
             var look = RegionalLook.None;
             var balconyLook = RegionalLook.None;
             bool lowland = false;
-            uint seed = OntarioSeed(b, bi);
+            // a Swiss building's regional choices from its Earth id, the same in the flat world and on any leaf (#2697)
+            uint seed = canton.Length > 0 ? BuildingPlace.Seed(tile, bi) : OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
                 var settlement = RegionalLooks.PlaceOf(tile, b);
-                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin, tile, bi);
+                look = RegionalLooks.Pick(canton, altitude, settlement, b, roofSpans.Count > 0, seed, out var place, engadin, tile, bi);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
                 // below the mountains a farm building is a lowland barn (#2531): the mountain barn's boards and stone
                 // stable in the shader, its own region's timber and a tiled roof here
@@ -542,7 +552,8 @@ public static partial class BuildingMeshBuilder
                 if (lowland) look = RegionalLook.Barn;
                 // an Engadin house (#2533) wears its own render and sgraffito, not a town block's dress: S1 reads Guarda's
                 // dense core as a town, and the dress would take the wall frame
-                if (look is RegionalLook.Engadin or RegionalLook.EngadinFarm) relief = FacadeDress.None;
+                // so does every look of the dress channel: a Valais valley core's stone (#2572), read as a town's too
+                if (RegionalLooks.Dressed(look)) relief = FacadeDress.None;
             }
             // a farm building's look (#2283) is drawn on a facade in metres, like a garage's: Storeys gives a barn none
             if (look is RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico && storey <= 0f)
@@ -576,6 +587,13 @@ public static partial class BuildingMeshBuilder
                 roof = (lowland ? RegionalLooks.LowlandRoof(seed) : RegionalLooks.Roof(look, b.YearBuilt)).SrgbToLinear();
                 roof.A = !lowland && RegionalLooks.StoneRoof(look, b.YearBuilt) ? RegionalLooks.StoneRoofAlpha : 1f;
             }
+            // a row of houses drawn as one solid (#2711): its street walls a stretch per house; a plain town or village wall only
+            var row = rows != null && bi < rows.Length && rows[bi] is { } houses && storey > 0f && !castle && part == BuildingPart.None
+                && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
+                && b.Kind != BuildingKind.Garage
+                ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
+            Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
+            if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
             // gutter) then measure from the overhang's edge. A castle, a tower's spire and a
             // brand's box keep their own outline.
@@ -594,13 +612,14 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
                 && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
             {
-                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
                     long p1 = Prof.Now;
-                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors);
+                    // a row's split walls have each house's own columns: no balcony planned on the solid's grid there
+                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, row == null ? runs : RowFree(runs, row), cover, doors);
                     long p2 = Prof.Now;
                     AppendBalconies(planned, balconies, seed, overhangs);
                     Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
@@ -617,11 +636,11 @@ public static partial class BuildingMeshBuilder
             // High: an Engadin house's oriel over its door, on about half of them (#2544)
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
-            // the flat roof's extent in the axis frame (along, across); most large flat roofs
-            // have panels, a church never
+            // the flat roof's extent in the axis frame (along, across); the profile's share of large flat
+            // roofs have panels (most in Switzerland, few in Ontario: #2778), a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
             bool solar = flatArea >= SolarRoofArea && part == BuildingPart.None && !castle
-                && (uint)(bi * 2654435761u + tile.Buildings.Count) % 10 < 7;
+                && RulesProfile.Of(tile.Profile).SolarRoofs.Carries(bi, tile.Buildings.Count);
             Vector2 flatMin = new(float.MaxValue, float.MaxValue), flatMax = new(float.MinValue, float.MinValue);
             for (int t = 0; solar && t < b.TriangleCount; t++)
             {
@@ -639,6 +658,7 @@ public static partial class BuildingMeshBuilder
             for (int t = 0; t < b.TriangleCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
+                left -= 3;
 
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
@@ -715,6 +735,10 @@ public static partial class BuildingMeshBuilder
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, SemiBasementFlag);
                 }
+                // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
+                if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, b.FloorY, storey, triUv2, wall,
+                        rowDress!, left, ref vertices, ref colors, ref uvs, ref uv2s, ref frames, ref v))
+                    continue;
                 // a castle wall's third frame float is its run's length in facade u (the corners the
                 // shader dresses with quoins), not a storey height: its v is metres already
                 float third = castle && !isRoof && storey > 0f
@@ -740,6 +764,11 @@ public static partial class BuildingMeshBuilder
             }
         }
 
+        if (v != vertices.Length)
+        {
+            Array.Resize(ref vertices, v); Array.Resize(ref colors, v); Array.Resize(ref uvs, v);
+            Array.Resize(ref uv2s, v); Array.Resize(ref frames, v * 4);
+        }
         if (overhangs == null || overhangs.V.Count == 0) return new MeshData(vertices, colors, uvs, uv2s, frames);
         int n = vertices.Length, extra = overhangs.V.Count;
         Array.Resize(ref vertices, n + extra);
@@ -1092,7 +1121,7 @@ public static partial class BuildingMeshBuilder
     internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
         type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
             ? null
-            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, FacadeColours.Seed(tile.Id, b.Triangles[0], b.Triangles[2]));
+            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, BuildingPlace.Of(tile, b).Seed);
 
     /// <summary>IKEA blue, Pantone 294 C (#0051BA): what makes the box recognisable (#501).</summary>
     public static readonly Color IkeaBlue = new(0.00f, 0.32f, 0.73f);

@@ -202,7 +202,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
 
     private void Weather()
     {
-        long day = AirLiftField.Terrain.DayAt(ClockSync.SimNow);
+        long day = AirLiftField.DayNow;
         bool blow = day != _day;
         _day = day;
         var eye = GetViewport()?.GetCamera3D()?.GlobalPosition;
@@ -212,7 +212,7 @@ public partial class AirfieldLook : Node3D, IOriginContainer, IOriginShiftAware
             if (a.Standing is not { } s) continue;
             if (blow)
             {
-                var wind = AirLift.WindOf(day);
+                var wind = AirLiftField.WindNow;
                 s.Blow(wind.FromBearingDeg, wind.Speed);
                 a.Next?.Blow(wind.FromBearingDeg, wind.Speed);
             }

@@ -117,7 +117,8 @@ public static class CubeNetworkStage
         {
             var fs = Stopwatch.StartNew();
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
-            var stats = TileRewriter.Run(loop, options, _ => { });
+            // the rewrite's own log is left out, but for its line on OSM crossings' lines (#2725)
+            var stats = TileRewriter.Run(loop, options, line => { if (line.Contains("(#2725)") || line.Contains("(#2835)")) Console.WriteLine($"  frame {plan.Cell.Describe()}:{line}"); });
             lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
             lock (bikes)
             {
@@ -172,6 +173,13 @@ public static class CubeNetworkStage
         if (bikes[7] > 0)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));
+        if (!TileRewriter.UnmarkedLeftTurns.IsEmpty)
+            Console.WriteLine($"    unmarked lanes (#2183): {TileRewriter.UnmarkedLeftTurns.Count:N0} approaches where OSM's unmarked lanes leave a marked lane's turn to it");
+        if (!TileRewriter.UnmarkedLostTurns.IsEmpty)
+        {
+            Console.WriteLine($"    unmarked lanes (#2821): {TileRewriter.UnmarkedLostTurns.Count:N0} approaches with a turn no lane makes (its outer lane marked for something else)");
+            foreach (var k in TileRewriter.UnmarkedLostTurns.Keys.Order(StringComparer.Ordinal).Take(20)) Console.WriteLine($"      {k}");
+        }
         return 0;
     }
 

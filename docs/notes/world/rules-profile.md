@@ -30,6 +30,11 @@ come from `RulesProfile.Ontario.Speeds` (`RulesProfile.ImplicitSpeed`).
 Later: `AirportSigns` (#2608), the look of an airport's way signs (dark panels with yellow arrows / yellow panels with black
 words); read by `AirportInfoNode.SettingAt`, their words follow `LanguageAt`. Not exported to the web sim, which has no airports.
 
+`SolarRoofs` (#2778): how many large flat roofs (`BuildingMeshBuilder.SolarRoofArea`, 250 m2 and up) carry a solar field,
+`Out` in every `Of` by the mesh builder's per-building hash. Switzerland 7 in 10 (the mesh builder's old rule, unchanged),
+Ontario 1 in 20: no source gives an observed share, and 3,081 FIT contracts (Queen's Economics WP 1514) on roughly
+350 k Ontario roofs of that size put it under 1 %, so 5 % keeps panels rare but seen. Read by `BuildingMeshBuilder`.
+
 ## Where it is stored
 
 - **Leaf**: head byte 10 (`CubeLeafCodec.ProfileOffset`), which was a reserved zero. Every old leaf reads as

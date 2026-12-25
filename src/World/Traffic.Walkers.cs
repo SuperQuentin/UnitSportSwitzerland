@@ -38,8 +38,8 @@ public partial class Traffic
         if (tiles.Near.Count == 0) return null;
         // the view's tile: the middle of the 5 x 5 the roads were built from (on leaves the view's own place, #1636)
         var around = tiles.Around ?? MiddleOf(tiles);
-        var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach);
-        GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
+        var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach, tiles.PlaceAt, tiles.SolidAt);
+        GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkLanes} village lanes, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
             + $"({g.WalkIslands} islands), {g.WalkZebras} zebras ({g.ZebraHits?.Count ?? 0} car edges they cross), {g.WalkUnmarked} unmarked, {g.WalkLinks} links; {g.WalkDropped} crossings left out (no walkway at an end)");
         if (g.Edges.Count == 0) return null;
         // how busy each place is (#2253): the walkers' numbers and spawns follow it
@@ -57,7 +57,7 @@ public partial class Traffic
     }
 
     /// <summary>How likely a walker spawns on an edge: never on a crossing or a link, mostly on sidewalks, seldom on a track.</summary>
-    private static float WalkerWeight(LaneEdge edge) => edge.Connector ? 0f : edge.Class switch
+    private static float WalkerWeight(LaneEdge edge) => edge.Connector ? 0f : LaneGraph.LaneWalkOf(edge) is not null ? LaneWalkway.Weight : edge.Class switch
     {
         RoadClass.Track => 0.1f,
         RoadClass.Path => 0.4f,
@@ -200,7 +200,8 @@ public partial class Traffic
             break;
         }
         if (!crossingAhead) m.Wait = 0f;
-        return want;
+        // on a village lane's tarmac (#2620): aside for the cars
+        return StepLaneWalker(m, want, dt);
     }
 
     /// <summary>Where a walker walks across its edge: its own line (eased over as it changes walkway).</summary>

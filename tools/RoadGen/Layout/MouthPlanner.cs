@@ -66,6 +66,42 @@ public readonly record struct DataLanes(SignalMoves[] Left, SignalMoves[] Own, S
     }
 
     /// <summary>
+    /// OSM's lanes with the unmarked ones (<see cref="SignalMoves.None"/>: empty or <c>none</c>, or marked only for moves not
+    /// <paramref name="allowed"/>) given their moves. Under Switzerland's rule every allowed move. Under
+    /// <paramref name="leaveTurns"/> (Ontario, #2183) the turns no marked lane makes: a lane marked for a turn is that turn's,
+    /// so the unmarked lanes beside it go straight on; a turn no marked lane makes goes to the outer lane on its side alone, if
+    /// that lane is unmarked (#2821: left to the leftmost, right to the rightmost; the lanes between go straight on, and a turn
+    /// whose outer lane is marked for something else is no lane's, <paramref name="lostTurns"/>). Where there is no straight on
+    /// (a T's stem) every unmarked lane keeps the moves left, or every allowed move where nothing is left.
+    /// </summary>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns) => Unmarked(marked, allowed, leaveTurns, out _);
+
+    /// <inheritdoc cref="Unmarked(SignalMoves[], SignalMoves, bool)"/>
+    public static SignalMoves[] Unmarked(SignalMoves[] marked, SignalMoves allowed, bool leaveTurns, out SignalMoves lostTurns)
+    {
+        lostTurns = SignalMoves.None;
+        var served = SignalMoves.None;
+        foreach (var m in marked) served |= m & allowed;
+        var turns = SignalMoves.Left | SignalMoves.Right;
+        var rest = leaveTurns ? allowed & ~(served & turns) : allowed;
+        if (rest == SignalMoves.None) rest = allowed;
+        var lanes = marked.Select(m => (m & allowed) == SignalMoves.None ? rest : m & allowed).ToArray();
+        if (!leaveTurns || (rest & SignalMoves.Through) == 0 || lanes.Length == 0) return lanes;
+        // the turns no marked lane makes: the outer lane on their side only, the unmarked lanes between straight on (#2821)
+        bool Open(int i) => (marked[i] & allowed) == SignalMoves.None;
+        if (!Enumerable.Range(0, lanes.Length).Any(Open)) return lanes;   // all marked: as OSM has them, no turn was any lane's
+        for (int i = 0; i < lanes.Length; i++)
+            if (Open(i)) lanes[i] = rest & ~turns;
+        foreach (var (turn, outer) in new[] { (SignalMoves.Left, 0), (SignalMoves.Right, lanes.Length - 1) })
+        {
+            if ((rest & turn) == 0) continue;
+            if (Open(outer)) lanes[outer] |= turn;
+            else lostTurns |= turn;
+        }
+        return lanes;
+    }
+
+    /// <summary>
     /// The own lanes with no pocket (#2246, a one-way or divided carriageway at Ontario's lights): what OSM lists past the
     /// carriageway's own folds its moves onto the outer lanes (the left pockets' onto the first, the right ones' onto the last).
     /// </summary>

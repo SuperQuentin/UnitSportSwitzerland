@@ -101,10 +101,15 @@ public partial class StoryService
     /// <summary>Client: bumped on every <see cref="Changed"/>.</summary>
     public int Version { get; private set; }
 
+    /// <summary>A flag of this player's own story, for a name not told yet (<see cref="StoryRules.CastName"/>); null with no story.</summary>
+    public static string? Knows(string flag) => Instance?.MyFlag(flag);
+
     private void OnSection(string id)
     {
         if (id != QuestsProgress.Section.Id) return;
         RefreshNext();
+        RefreshWanted();
+        RefreshRope();
         Cue();
     }
 
@@ -228,6 +233,8 @@ public partial class StoryService
             _cued = default;
             _cueAgain = 0;
         }
+        RefreshWanted();
+        WatchLoads();
         Cue();
     }
 }

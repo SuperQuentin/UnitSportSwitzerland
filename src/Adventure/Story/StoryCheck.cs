@@ -15,19 +15,21 @@ namespace UnitSport.Adventure.Story;
 /// and its own end; the pause menu over it); the rewards and the
 /// phone's call. Lost and found: leaving its area ends the attempt (the warning, then the marker back); again, the choice
 /// "forget" on the panel skips the talk for the credits; the chain at its ending, then "Start the story anyway". Night walk waits for
-/// 21:00; the escort, the talk; Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
+/// 21:00; the escort, the talk, the old photo taken again (#2639, StoryCheck.Photo.cs); Drive's ride. Phasing (#2483): the actors this player was sent and drawn on each step (Edith
 /// waiting, the circling helicopter, Corinne and the tin at C, Sepp walked to D by the server), gone when their step range or
 /// the attempt ends. The save file holds the flags. Progress in <c>test_output/storycheck</c>; windowed it saves
 /// <c>test_output/story_*.png</c> (the tracker and compass at the next point, the map).
 /// </summary>
 public partial class StoryCheck : ChatProbe
 {
-    public static bool Requested => CmdArgs.Has("--storycheck");
+    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null;
 
     private readonly Func<FootPlayer?> _me;
+    private readonly Func<bool> _loaded = () => true;
+    private readonly Func<string> _status = () => "";
 
-    public StoryCheck(ItemController items, Func<FootPlayer?> me) : base(items, "storycheck", "", "story_") => _me = me;
-    public StoryCheck() : this(null!, () => null) { }
+    public StoryCheck(ItemController items, Func<FootPlayer?> me, Func<bool> loaded, Func<string> status) : base(items, "storycheck", "", "story_") => (_me, _loaded, _status) = (me, loaded, status);
+    public StoryCheck() : this(null!, () => null, () => true, () => "") { }
 
     protected override FootPlayer? Me => _me();
 
@@ -53,6 +55,12 @@ public partial class StoryCheck : ChatProbe
             Fail($"no story service ({StoryService.Instance != null}) or no player on the ground ({Me?.Global})");
             return;
         }
+        if (RealPhoto is { } real)
+        {
+            await TakeRealPhoto(real);
+            await Finish(0);
+            return;
+        }
         double e0 = SpawnPoint.DefaultLv95E, n0 = SpawnPoint.DefaultLv95N;
         var tracker = GetParent().GetNodeOrNull<Ui.QuestTracker>("QuestTracker");
         var toasts = GetParent().GetNodeOrNull<Ui.QuestToasts>("QuestToasts");
@@ -69,6 +77,11 @@ public partial class StoryCheck : ChatProbe
             if (talks == 1) held = cue;
             else play?.Invoke(cue);
         };
+        var said = new List<string>();   // on the way (#2662)
+        Story.Overheard += l => said.Add(l.Text);
+        var invites = Net.InviteService.Client;
+        Expect(invites != null, "offline too, a call can ring");
+        if (invites == null) { await Finish(0); return; }
         int cuts = 0;
         var film = StoryCutscenePlayer.Instance;
         var roll = StoryHooks.Cutscene;
@@ -141,6 +154,15 @@ public partial class StoryCheck : ChatProbe
         Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Greet) == "warm", "the mission done, the answer to Edith is the player's flag");
         Expect(await Until(() => Story.LastCall?.Cast == "edith", 5), $"Edith calls once about the next point ({Story.LastCall})");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Lost, 5), "the next point is Lost and found");
+        // the call (#2662): the invites' card and chime, answered, her line spoken and gone by itself
+        Expect(await Until(() => invites.Newest?.Kind == StoryPhone.Kind, 5) && invites.Newest!.Title == "Edith is calling", $"it rings ({invites.Newest?.Title})");
+        if (Windowed) GD.Print($"{Log} shot {Shot("call_rings")}");
+        invites.Accept(invites.Newest!.Id);
+        Expect(await Until(() => panel.Overhears && panel.Line.StartsWith("Somebody left a tin"), 3) && !panel.Speech.Placed && !UiFocus.TextEntryActive && invites.IncomingCount == 0,
+            $"answered: her line, from nowhere near, the body free ({panel.Line})");
+        if (Windowed) await Seconds(1.5);
+        if (Windowed) GD.Print($"{Log} shot {Shot("call_line")}");
+        Expect(await Until(() => !panel.IsOpen, 12), "and it closes by itself");
 
         // 2. Lost and found: leaving the area ends the attempt
         var t2 = StoryTestChain.T2(e0, n0);
@@ -182,6 +204,9 @@ public partial class StoryCheck : ChatProbe
             "at Corinne's place on this step, which came after the choice: not where she stood, nor at the player");
         Expect(film.On("corinne") == null, "Corinne, whom the credits do not move, is left to the story");
         if (Windowed && await Until(() => film.At > 1.4, 5)) GD.Print($"{Log} shot {Shot("cut_title")}");
+        Expect(await Until(() => film.Shot == 1 && film.Screen.PrintShown == "bettmerhorn-1957", 5), $"then a print fills the picture ({film.Screen.PrintShown})");
+        await Seconds(0.5);
+        if (Windowed) GD.Print($"{Log} shot {Shot("cut_print")}");
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 10), "C, the choice and the credits, seen to their end, complete it");
         ExpectBack(film, "seen to its end");
         Expect(Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "forget", "the choice is the player's flag");
@@ -189,18 +214,44 @@ public partial class StoryCheck : ChatProbe
         Expect(CountOf(ItemId.Chocolate) >= 1, "the notebook stand-in (a chocolate) is in the pack");
         var chain = Svc.Quests.Chains.First(ch => ch.Id == StoryTestChain.Id);
         Expect(await Until(() => Story.Next == null && Story.EndedIn(chain)?.Id == "forgotten", 5), "the story ended: the walk-away");
-        Story.AskResume(StoryTestChain.Id);
-        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 5), "Start the story anyway: Night walk is next");
+        // the Journal says so, with the way on; it opens Lost and found again, which pays nothing twice (#2662)
+        await JournalPage("The test is over. You handed it in.", "journal_ended", press: true);
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Lost && !Q.Done.ContainsKey(StoryTestChain.Lost), 5), $"Start the story anyway: Lost and found is open again ({Story.Next?.Line})");
+        balance = Bank.Instance?.Balance ?? -1;
+        int chocolates = CountOf(ItemId.Chocolate);
+        await GoTo(t2);
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Lost), 5), "it starts");
+        await GoTo(c);
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Lost, out var s) && s.Step == 2, 5), "the choice is not asked again");
+        Expect(await StoryTalkDriver.Play(this, 1), "Corinne's talk, the one it was forgotten for");
+        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Lost), 5) && Q.Flags.GetValueOrDefault(StoryTestChain.Flag) == "keep", "done, the tin kept");
+        await Seconds(0.5);
+        Expect(Bank.Instance?.Balance == balance && CountOf(ItemId.Chocolate) == chocolates, $"and not paid a second time ({balance} -> {Bank.Instance?.Balance})");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 5), "Night walk is next");
+        Expect(await Until(() => invites.Newest?.Title == "Sepp is calling", 5), $"Sepp rings ({invites.Newest?.Title})");
+        invites.Decline(invites.Newest!.Id);
+        Expect(!panel.IsOpen && invites.IncomingCount == 0, "declined, he says nothing");
+        await JournalPage("Next: Night walk", "journal_call", press: false, call: "Sepp called: \"Come by tonight, after nine.\"");
         Expect(Story.Next?.Line.Contains("from 21:00") == true, $"its window is on the marker ({Story.Next?.Line})");
 
         // 3. Night walk waits for its hour; the escort and the ride
         Story.HourAt = _ => 12;
         var t3 = StoryTestChain.T3(e0, n0);
-        await GoTo(t3);
+        await GoTo(t3, 3);   // beside Sepp, not on his spot: a rope needs its two ends apart
         Expect(await Until(() => Story.LastTold.Contains("from 21:00"), 5), $"at noon the start waits ({Story.LastTold})");
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "and nothing starts");
         Story.HourAt = _ => 21.5;
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 5), "at 21:30 it starts");
+        // on the way (#2662): his pack, his rope, and what he says, which stops nobody
+        Expect(await Until(() => CountOf(ItemId.StakeBundle) == 1, 3), "the pack is lent for the way");
+        Expect(Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5), "on his rope, and it is drawn");
+        Expect(await Until(() => said.Contains("Take the pack. And the rope.") && panel.Overhears, 10), $"he says the first line ({string.Join(" | ", said)})");
+        Expect(panel.Speech.Placed && !UiFocus.TextEntryActive && !panel.Leads, "from his place, the body free");
+        await Seconds(1);
+        if (Windowed) GD.Print($"{Log} shot {Shot("banter")}");
+        await GoTo(StoryTestChain.Halfway(e0, n0));
+        Expect(await Until(() => said.Contains("That was the halfway stone."), 20), $"the next one is said at its place ({string.Join(" | ", said)})");
+        Expect(said.Count == 2, "and what is meant for a cable car's passengers is not said to a walker");
         var d = StoryTestChain.D(e0, n0);
         await GoTo(d);
         Expect(await Until(() => Has("story-test-3/sepp") && Story.PhasedFor(Local).Any(a => a.Cast == "sepp" && a.Follows), 5), "Sepp follows the host");
@@ -213,15 +264,18 @@ public partial class StoryCheck : ChatProbe
         Expect(!panel.IsOpen, "a second one passes over the talk");
         Expect(Input.IsActionPressed(PlayerInput.Jump) && !PlayerInput.Held(PlayerInput.Jump), "a key still down at its end does not make the body jump");
         Input.ActionRelease(PlayerInput.Jump);
-        Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Night), 15),
-            "Sepp walked to D by the server, the talk there");
+        Expect(await Until(() => CountOf(ItemId.StakeBundle) == 0 && !Story.Guided, 5), "arrived: the pack goes back and the rope comes off");
+        await TakeOldPhoto(e0, n0);
         Expect(sepp is { } at && Svc.Quests.Locate(d) is (var de, var dn, var dr)
             && at.HorizontalDistanceTo(GlobalPos.FromLv95(de, dn, 0)) < dr + StoryRules.SlackM,
             $"his server place was at D ({sepp?.Lv95})");
+        await GoTo(d);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Drive), 5), "standing at D, Drive starts");
         Story.RideOf = _ => "car/Test";
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Drive), 5), "in a car: the ride, and the chain is done");
         Expect(Story.Next == null && chain.Finished(Q), "nothing more to mark");
+        await JournalPage("The test continues in a later version.", "journal_done", press: false);
+        Expect(invites.IncomingCount == 0, "and nobody calls");
 
         Svc.SaveAll();
         SaveQueue.Flush();
@@ -235,6 +289,28 @@ public partial class StoryCheck : ChatProbe
         catch (Exception ex) { Expect(false, $"the save file reads back ({file}: {ex.Message})"); }
         StoryHooks.Reset();
         await Finish(0);
+    }
+
+    /// <summary>The Journal's story line (#2662), and its button when there is one.</summary>
+    private async Task JournalPage(string line, string shot, bool press, string? call = null)
+    {
+        Ui.AdventureLog.Open(Ui.AdventureLog.QuestsTab);
+        List<string> texts = [];
+        Button? on = null;
+        Expect(await Until(() =>
+        {
+            if (GameShell.Instance?.Top is not Ui.AdventureLog log) return false;
+            texts = log.FindChildren("*", nameof(Label), true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text).ToList();
+            on = log.FindChildren("*", nameof(Button), true, false).OfType<Button>().FirstOrDefault(b => b.Text == "Start the story anyway" && b.IsVisibleInTree());
+            return texts.Any(t => t.StartsWith(line)) && (call == null || texts.Contains(call));
+        }, 5), $"the Journal says \"{line}\" {call}");
+        await Seconds(0.4);
+        if (Windowed) GD.Print($"{Log} shot {Shot(shot)}");
+        Expect(on != null == press, press ? "with its button" : "and offers nothing else");
+        if (press) on?.EmitSignal(BaseButton.SignalName.Pressed);
+        GameShell.Instance?.Back();
+        Expect(await Until(() => GameShell.Instance?.Top == null, 3), "the Journal closed");
+        await Seconds(0.3);
     }
 
     /// <summary>Edith's talk on the panel: what a player sees and presses, and what the server's run refuses.</summary>

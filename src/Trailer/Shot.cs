@@ -323,6 +323,14 @@ public sealed record Shot : ICameraMove
     public double Preroll { get; init; } = 2;
 
     /// <summary>
+    /// An alternative take (#2294), filmed only when asked for by number: it is not part of the film, so the cut's checks,
+    /// "all" and the cut itself leave it out, its files named <c>takeNN</c> rather than <c>shotNN</c>.
+    /// </summary>
+    public bool Take { get; init; }
+    /// <summary>The stem of this shot's files: <c>shotNN</c>, or <c>takeNN</c> for a take.</summary>
+    public string FileStem => $"{(Take ? "take" : "shot")}{Number:00}";
+
+    /// <summary>
     /// Pins the traffic lights (#2294): the vehicle head nearest this place that faces the first key's eye turns red
     /// <see cref="RedAt"/> s into the clip, every other junction on the same pinned clock; null leaves them on the server's.
     /// </summary>

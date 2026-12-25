@@ -128,14 +128,16 @@ if [ "$PINS" = 1 ]; then
   mkdir -p "$profile" "$caches"
   profile=$(cd "$profile" && pwd)
   # where Godot puts user:// under that profile: APPDATA on Windows, XDG_DATA_HOME on Linux, HOME on macOS
+  behind=
   case "$(uname -s)" in
     Darwin) envrun=(env HOME="$profile"); userdir="$profile/Library/Application Support/Godot/app_userdata/UnitSportSwitzerland" ;;
-    MINGW*|MSYS*|CYGWIN*) envrun=(env APPDATA="$(cygpath -w "$profile")"); userdir="$profile/Godot/app_userdata/UnitSportSwitzerland" ;;
+    MINGW*|MSYS*|CYGWIN*) envrun=(env APPDATA="$(cygpath -w "$profile")"); userdir="$profile/Godot/app_userdata/UnitSportSwitzerland"
+      behind=$'window/size/mode.window_behind=1\n' ;; # starts minimized, shown behind the others (#2747, guard.sh)
     *) envrun=(env XDG_DATA_HOME="$profile"); userdir="$profile/godot/app_userdata/UnitSportSwitzerland" ;;
   esac
   mkdir -p "$userdir"
   # project.godot's settings override (#1378, as guard_quiet_godot): the window never takes focus or the pointer, no sound
-  printf '[display]\n\nwindow/size/no_focus=true\n\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' > "$userdir/test_window.cfg"
+  printf '[display]\n\nwindow/size/no_focus=true\n%s\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' "$behind" > "$userdir/test_window.cfg"
   for c in shader_cache vulkan; do [ -d "$caches/$c" ] && cp -R "$caches/$c" "$userdir/"; done
 else
   pins+=(--trailer-unpinned)

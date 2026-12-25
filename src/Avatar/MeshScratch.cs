@@ -777,6 +777,21 @@ public sealed class MeshScratch
             }
     }
 
+    /// <summary>A flat convex polygon on the body surface, seen from the side <paramref name="outward"/> points to: lettering laid on a skin (#2637).</summary>
+    public void Face(ReadOnlySpan<Vector3> corners, Vector3 outward, Color colour)
+    {
+        if (corners.Length < 3) return;
+        int start = _vertices.Count;
+        var linear = colour.SrgbToLinear();
+        foreach (var c in corners) Add(c, linear);
+        for (int i = 1; i < corners.Length - 1; i++)
+        {
+            // clockwise from outside is Godot's front
+            bool turned = (corners[i] - corners[0]).Cross(corners[i + 1] - corners[0]).Dot(outward) > 0f;
+            _indices.Add(start); _indices.Add(start + (turned ? i + 1 : i)); _indices.Add(start + (turned ? i : i + 1));
+        }
+    }
+
     /// <summary>
     /// A flat convex polygon, <paramref name="corners"/> in order round its edge, seen from both
     /// sides: a window. It goes in the mesh's second surface (<see cref="GlassSurface"/>), for a
@@ -819,6 +834,27 @@ public sealed class MeshScratch
     /// </para>
     /// </summary>
     public ArrayMesh Build() => Build(Vector3.Zero);
+
+    /// <summary>
+    /// As <see cref="Build()"/>, but for a prop authored in the mesh's own frame — facing <b>−Z</b>, +X its
+    /// right — rather than in the +Z authoring frame: the scratch is turned a half turn about Y first, so
+    /// <see cref="Build()"/>'s own half turn cancels it and the prop renders exactly as its coordinates
+    /// read. A stage prop whose comments place its kick drum "in front" at −Z is written this way; both
+    /// turns are proper rotations, so the winding is untouched.
+    /// </summary>
+    public ArrayMesh BuildMeshSpace()
+    {
+        TurnHalf();
+        return Build();
+    }
+
+    private void TurnHalf()
+    {
+        for (int i = 0; i < _vertices.Count; i++) { var v = _vertices[i]; _vertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
+        for (int i = 0; i < _normals.Count; i++) { var n = _normals[i]; _normals[i] = new Vector3(-n.X, n.Y, -n.Z); }
+        for (int i = 0; i < _glassVertices.Count; i++) { var v = _glassVertices[i]; _glassVertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
+        for (int i = 0; i < _rest.Count; i++) { var v = _rest[i]; _rest[i] = new Vector3(-v.X, v.Y, -v.Z); }
+    }
 
 
     /// <summary>

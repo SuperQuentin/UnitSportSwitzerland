@@ -28,9 +28,37 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     Coinsins 6 to 4, Grens 5 to 4, Jussy 6 to 4. A survey like it belongs in every change of these rules (the PR of #2569
     has the probe's shape: each building's look, planes, neighbours, per village).
   - The rest: not `Big`, up to 3 storeys, under 16 m, at most 30 m long (`OldLongest`: longer is a row or a block).
-  - `ValaisStone`: any such house on the Valais floor.
+  - `ValaisStone`: any such house on the Valais floor. **S33 (#2572), its own rule (`Valais`)**: the valley's dense cores
+    read as a town's (Saillon CityCentre, Riddes CityResidential), so `Region` gives the valley to every class but an old
+    town, and `Valais` takes a house from before 1919 in a town-classed core (1950 in a village), up to 4 storeys, under
+    18 m (`ValaisTallest`), and rows up to 64 m (`ValaisLongest`: swissBUILDINGS3D joins a core's houses in one solid).
+    Dressed stone quoins up the corners (the run's length in place). A small old house (not flats, up to 3 storeys,
+    under 13 m, 20 m long) in three (`TimberShare`, by seed) is `ValaisTimber` (11): larch storeys over the stone ground
+    storey. The valley's barns and granaries (`ValaisFarm`, before 1980) take the side valleys' `Barn` and `Granary`
+    looks in `Pick`, a town-classed core too. Survey within 250 m, main and S33: Saillon 12 to 42 Valais looks (and 13
+    barns and granaries), Chamoson 49 to 59 (12), Riddes 70 to 112 (19); Hermance, Gy, Coinsins unchanged.
+    A core swissBUILDINGS3D joined into one solid (Saillon: 160 x 90 m, Commercial, no year) is still a row of houses:
+    with no year, up to 4 storeys and 20 or more roof planes (`JoinedCorePlanes`) it is `ValaisStone` whatever its kind.
+    A dressed look wins over S21's town dress (`RegionalLooks.Dressed`): both ride the wall dress channel, and the town
+    dress took it first, so Saillon and Riddes stayed plain.
   - `OldVillage`: before 1919 (`OldBefore`) or of no year, anywhere else.
   - Newer houses keep the town facade; barns (`Agricultural`) are S27's (#2531).
+- **The register's ages in the files (#2775).** The register gives most houses only a period (GBAUP), not a year (GBAUJ):
+  9 in 10 of the old-looking houses on D:'s 626 flat tiles had no year, and joined to the register's periods (v2 address
+  files, #2726) 7 in 10 of those carry one after 1945 (OldVillage 1209 before 1919, 1440 from 1919 to 1945, 4625 after;
+  ValaisStone 181 / 187 / 1021; VaudFarm 769 / 328 / 2752). But a period is no year: the register fills whole communes
+  with one. Gy's old core (18 houses at the street shot, round-gate barns and the manor) has no exact year, all 1971-80 or
+  1991-95; across Switzerland 127k buildings carry only 1971-80 and about 1.2 M only a period. Read as years, the periods
+  and a no-year size gate (13 m) turned Gy's core plain, so neither shipped.
+  - `.bldg` files and leaf sections now carry both, apart: `Building.YearBuilt` the exact year (as before), and
+    `BuildingTile.Periods` the raw GBAUP code by EGID, in a block after the records (`BuildingFormat.PeriodsFlag`, with
+    `RegisterYearsFlag` in the body's once-reserved flags word). Older readers skip the word and stop at the last record,
+    so a v0.294 game reads new files; files from before read with `Periods` null.
+  - The looks read the exact year only, so they are as on main. A finer rule (a late period counting for blocks of four
+    storeys or more, as Saillon's 1919-60 flats, or where the period is not the commune's blanket fill) is #2775's
+    game-side follow-up; it needs no rebuild.
+  - A wall standing bare far below its storeys (one base under a hill town) is #2777, not this.
+- **The ages in built tiles without a rebuild of the buildings (#2775):** `TerrainPreprocessor --building-years --gwr data.sqlite --out CHUNKS [--tiles-file F]` (`BuildingYearsStage`, `BuildingYears`) gives each `.bldg` building its register's exact year and period by EGID (`RegisterAge`), as the extractor reads them, and changes nothing else; French buildings (no EGID) keep their marker. Re-extracting would drop the French buildings of the border tiles, and putting them back with `--france` merges French roads into rewritten road tiles too. A second run changes nothing. The rebuild runbook: `docs/plans/street-life-rebuild.md`.
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
   facing south), 40 % of the length, 7-14 m. Per wall triangle `Frame` writes where the barn is along that run in facade u.
   The barn's door needs 4.95 m of barn on its wall run (`DoorRoom`; an Engadin gate 3.85): without it `Frame` puts the
@@ -54,10 +82,17 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
   - Valais stone house: rubble under a lime wash worn through in a few soft patches, most low on the wall (about a
     fifth shows stone; half did at first and read as a damaged block), small windows a little off the grid, half of them
     shuttered, a stone-slab roof before 1960.
+    The wash is warm and never bright white, and varies by house (`seed / 3 % 5`): off-white, sand, pale grey, ochre,
+    and one in five bare rubble with only a few patches of old wash (`bool bare` in the shader: luminance under 0.27,
+    pinned by a test; aging never flips one into the other). Valais timber: the same over the ground storey, larch above.
   - Old village house: lime render over a 0.55 m stone plinth, dressed stone quoins up its corners (long and short by
     course), smaller windows set deeper (thick walls: the recess is ×1.6), shutters on most, no string courses. Eave 0.6 m.
     Without the plinth and quoins it was hard to tell from the town facade in a street shot.
   - No balconies or flower boxes on a farmhouse (they would hang on the barn's boards).
+  - French rails and flower boxes sit on the wall look's own windows: `Balconies.WindowFrame(look)` is the shader's
+    window frame per look (town, regional default, Engadin) and `StyleOf` places spans and sills from it (they used the
+    town grid on every look and hung off the smaller regional windows). Looks whose windows wander off the grid
+    (Valais, Barn, Granary, Rustico) get none. `BalconiesTests` pins both the anchors and the shader's frame lines.
 - **Off**: `--no-lowland` (`VillageHouses.Off`) for before/after shots.
 - **Checks**: model viewer `Terrain / Village house` (`VillageHouseShowcase`: Gy, Trub with a half-hipped roof, Riddes,
   an old house beside a 1975 one); `VillageHousesTests`.

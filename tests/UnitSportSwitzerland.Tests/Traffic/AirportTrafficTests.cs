@@ -16,8 +16,14 @@ public class AirportTrafficTests
 {
     private static readonly List<Obstacle> Nothing = [];
 
-    private static AirportSite Site(string icao) => icao == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000))
-        : AirportSite.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json")));
+    private static AirportSite Site(string icao)
+    {
+        if (icao == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
+        string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json");
+        if (File.Exists(path)) return AirportSite.FromJson(File.ReadAllText(path));
+        using var zip = new System.IO.Compression.GZipStream(File.OpenRead(path + ".gz"), System.IO.Compression.CompressionMode.Decompress);
+        return AirportSite.FromJson(new StreamReader(zip).ReadToEnd());
+    }
 
     private sealed class Field
     {
@@ -145,22 +151,31 @@ public class AirportTrafficTests
     {
         var fac = SiteFacilities.Of(Site(icao), null)!;
         var site = fac.Map.Site;
-        // the walls of terminals and other buildings, a point every half metre
-        var walls = new List<(string What, SitePoint At)>();
+        // the walls of terminals and other buildings, a point every half metre, by the 32 m square they stand in: an aircraft
+        // is only tried against those it can reach (all of them at every step was 27 s of CPU)
+        const double square = 32;
+        static int Square(double v) => (int)Math.Floor(v / square);
+        var walls = new Dictionary<(int X, int Y), List<(string What, SitePoint At)>>();
         foreach (var (what, ring) in site.Terminals.Select(t => ($"terminal {t.Name}", t.Outline.Outer)).Concat(site.Buildings.Select(b => ($"{b.Role} {b.Id}", b.Outline.Outer))))
             for (int i = 0; i < ring.Count; i++)
             {
                 SitePoint a = ring[i], b = ring[(i + 1) % ring.Count];
                 int n = Math.Max(1, (int)(a.DistanceTo(b) * 2));
-                for (int k = 0; k < n; k++) walls.Add((what, new(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n)));
+                for (int k = 0; k < n; k++)
+                {
+                    var at = new SitePoint(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n);
+                    var key = (Square(at.X), Square(at.Y));
+                    if (!walls.TryGetValue(key, out var here)) walls[key] = here = [];
+                    here.Add((what, at));
+                }
             }
         Assert.NotEmpty(walls);
         var planner = new RailPlanner(fac.Map);
         var crossed = new SortedSet<string>();
         foreach (var stand in site.Stands.Where(s => fac.Usable.Contains(s.Id)))
         {
-            // as large as that stand takes
-            var frame = AirFrame.For(stand.Size);
+            // as large as that stand is used for
+            var frame = AirFrame.For((AircraftCode)fac.Facilities.Stands.First(s => s.Ref == stand.Id).Size);
             for (int r = 0; r < fac.Map.Runways.Count; r++)
                 foreach (var end in new[] { fac.Map.Runways[r].A, fac.Map.Runways[r].B })
                     foreach (var (way, rail) in planner.Arrivals(frame, r, end, stand).Select(x => ("in", x)).Append(("out", planner.Departure(frame, stand, r, end)!)))
@@ -168,8 +183,12 @@ public class AirportTrafficTests
                         {
                             var p = rail.At(s);
                             var f = new Footprint(frame, p.X, p.Y, p.Heading);
-                            foreach (var (what, at) in walls)
-                                if (f.Touches(at.X, at.Y, 0.05, tall: true)) crossed.Add($"stand {stand.Id} {way}, {rail.PartAt(s)}: {what}");
+                            double reach = f.Radius + 0.05;
+                            for (int x = Square(p.X - reach); x <= Square(p.X + reach); x++)
+                                for (int y = Square(p.Y - reach); y <= Square(p.Y + reach); y++)
+                                    if (walls.TryGetValue((x, y), out var near))
+                                        foreach (var (what, at) in near)
+                                            if (f.Touches(at.X, at.Y, 0.05, tall: true)) crossed.Add($"stand {stand.Id} {way}, {rail.PartAt(s)}: {what}");
                         }
         }
         Assert.True(crossed.Count == 0, string.Join("; ", crossed));
@@ -208,6 +227,24 @@ public class AirportTrafficTests
                 or TrafficEventKind.Pushback or TrafficEventKind.TaxiOut or TrafficEventKind.LineUp or TrafficEventKind.ClearedForTakeOff or TrafficEventKind.Airborne).ToList();
             Assert.Equal(kinds.Distinct().Order(), kinds);
         }
+    }
+
+    /// <summary>The big ones, with the real aircraft's sizes (#2637): the busiest hours, nobody touches anybody and nobody is stuck.</summary>
+    [Theory]
+    [InlineData("LSGG", 8, 20, 2)]
+    [InlineData("LSZH", 9, 40, 3)]
+    public void The_big_airports_run_with_aircraft_of_their_real_size(string icao, int from, int atLeast, int heavies)
+    {
+        var f = Open(icao, At(from));
+        var there = new Dictionary<int, AirFrame>();
+        var said = new List<TrafficEvent>();
+        for (int i = 0; i < 16; i++)
+        {
+            said.AddRange(Run(f, 5, longestStop: 1200));
+            foreach (var a in f.Traffic.Aircraft) there[a.Number] = a.Frame;
+        }
+        Assert.True(said.Count(e => e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback) >= atLeast, $"{said.Count(e => e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback)} came or left, {there.Values.Count(x => x.Length > 50)} long");
+        Assert.True(there.Values.Count(x => x.Length > 50) >= heavies, $"{there.Values.Count(x => x.Length > 50)} longer than 50 m");
     }
 
     [Fact]

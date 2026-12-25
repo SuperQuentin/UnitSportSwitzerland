@@ -128,7 +128,7 @@ public partial class GameShell : Node
             "--traffic", "--streetlights", "--mirrors", "--tyrewear", "--brakewear", "--gearbox", "--airliner", "--perflog",
             "--origin", "--curvature", "--frame", "--style", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
             "--menu", "--fakeversion", "--updatefeed", "--updateaccept", "--settings", "--licenses", "--controls", "--tutorial",
-            "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--leavecheck",
+            "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--mapdownload", "--leavecheck",
             "--leave-restart", "--mobile", "--quest", "--autostart", "--wheellock", "--fakewheel", "--ffblog", "--vr", "--xrsim", "--xrload", "--xrstats", "--vrhz", "--vrdetail", "--vrmsaa", "--vrscale", "--vrfoveation", "--shadows", "--rendercensus", "--hidenodes", "--hidetoggle", "--xrhole", "--xrhandlog", "--xrpopup", "--soakcheck", "--replayminutes", "--perflevel", "--foveation", "--nosky", "--overdraw", "--hideui", "--plainterrain", "--litterrain", "--terrainvariant", "--vrmult", "--vrfloor", "--verticallod", "--noverticallod", "--buildingrings", "--vrmonitor", "--xrheadshot", "--xrwrist", "--xrprofile", "--xrcab", "--xrhands", "--xrring", "--xrspace",
             "--bubblecheck", "--motioncheck", "--worldpickcheck", "--consolelinkcheck", "--fakeprotocol",
         };
@@ -265,12 +265,14 @@ public partial class GameShell : Node
     {
         if (Instance == this) Instance = null;
         _hosted?.Stop();
+        // the one place that blocks: nothing is drawn any more, and a server left behind that does not end would hold its port
+        HostedServer.Ending.Wait();
         _hostProbe?.Dispose();
     }
 
     public override void _Notification(int what)
     {
-        // closing the window while hosting must not leave the server behind
+        // closing the window while hosting must not leave the server behind: asked now, waited for in _ExitTree
         if (what == NotificationWMCloseRequest) _hosted?.Stop();
         // Android's Back (button or edge swipe) is the phone's Esc (#1023): it closes what is open,
         // or pauses. It never quits (application/config/quit_on_go_back=false); Quit is in the pause menu
@@ -827,7 +829,7 @@ public partial class GameShell : Node
 
     private void ReturnWithError(string? error)
     {
-        _hosted?.Stop();
+        _hosted?.Abandon();
         _hosted = null;
         _hostProbe?.Dispose();
         _hostProbe = null;
@@ -891,6 +893,9 @@ public partial class GameShell : Node
             HardRestart();
             return;
         }
+        // a hosted server saves before it ends, into the user:// the next world reads: the "Leaving" screen stays up meanwhile (#2679)
+        if (!HostedServer.Ending.IsCompleted) _loading.Report("Saving your server's world", 1, "");
+        while (!HostedServer.Ending.IsCompleted) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GD.Print($"[shell] teardown {clock.ElapsedMilliseconds} ms (world out of the tree {removeMs} ms)");
         if (CmdArgs.Has("--leave-restart")) { HardRestart(); return; }
 

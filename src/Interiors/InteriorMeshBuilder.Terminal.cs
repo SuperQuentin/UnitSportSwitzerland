@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Airports.Terminal;
+using TermApron = UnitSport.Airports.Terminal.TerminalApron;
 using TermLink = UnitSport.Airports.Terminal.LinkKind;
 
 namespace UnitSport.Interiors;
@@ -26,7 +27,12 @@ public static partial class InteriorMeshBuilder
     }
 
     /// <summary>The outside of a terminal, and per section the dark panes behind its openings while the section is not built.</summary>
-    public sealed record TerminalShellMesh(MeshData Outside, IReadOnlyDictionary<TerminalTile, MeshData> Blinds);
+    /// <param name="Slab">The ground at the walls (<see cref="TermApron"/>), for the ground's own material: colours are linear.</param>
+    public sealed record TerminalShellMesh(MeshData Outside, IReadOnlyDictionary<TerminalTile, MeshData> Blinds, MeshData Slab)
+    {
+        /// <summary>Where the slab's patterns are drawn from, as a leaf's (<see cref="Terrain.Earth.LeafPattern"/>); null where the place is not known.</summary>
+        public (float[] Custom1, float[] Custom2)? SlabPattern { get; init; }
+    }
 
     private static readonly Color TermWall = C(0.90f, 0.91f, 0.91f), TermWallStaff = C(0.76f, 0.77f, 0.76f), TermCeiling = C(0.94f, 0.95f, 0.95f);
     private static readonly Color TermFrame = C(0.30f, 0.33f, 0.36f), TermMetal = C(0.62f, 0.64f, 0.66f), TermStep = C(0.24f, 0.25f, 0.27f), TermRubber = C(0.09f, 0.09f, 0.10f);
@@ -499,6 +505,16 @@ public static partial class InteriorMeshBuilder
         }
     }
 
+    /// <summary>The slab and the wall's foot at the ground outside (#2653). In the apron's own grey: where the ground comes up through it is not a line.</summary>
+    private static void Apron(Scratch s, Scratch slab, TermApron apron)
+    {
+        // the ground's own colour, as EarthWorld gives it to its points
+        var paving = Terrain.CoverPalette.ColorFor(TerminalGround.Paving, 0, 0.5f).SrgbToLinear();
+        foreach (var (a, b, c, d, foot) in apron.Faces())
+            if (foot) s.Quad(a, b, c, d, ShellBand, true);
+            else slab.Quad(a, b, c, d, paving, true);
+    }
+
     // ---- the outside -------------------------------------------------------------------------------------------------------
 
     /// <summary>The whole building from outside: panels and glass openings as the sections have them, the roof, a canopy over each street door.</summary>
@@ -529,10 +545,13 @@ public static partial class InteriorMeshBuilder
                     if (c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind == DoorKind.Entrance) Canopy(w, c, hi);
                 }
             }
+        var slab = new Scratch();
+        Apron(s, slab, new TermApron(plan));
         var t = plan.Outline.Triangles();
         for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], plan.Height), V3(t[i + 1], plan.Height), V3(t[i + 2], plan.Height), ShellRoof, true);
         return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),
-            blinds.ToDictionary(b => b.Key, b => new MeshData(b.Value.V.ToArray(), b.Value.C.ToArray(), [])));
+            blinds.ToDictionary(b => b.Key, b => new MeshData(b.Value.V.ToArray(), b.Value.C.ToArray(), [])),
+            new MeshData(slab.V.ToArray(), slab.C.ToArray(), slab.Col.ToArray()));
 
         void Canopy(WallPiece w, WallCut c, float y)
         {

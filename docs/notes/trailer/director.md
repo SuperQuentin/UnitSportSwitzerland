@@ -1,7 +1,7 @@
 # The trailer director (`src/Trailer/`, #706)
 
 - **What it is**: `--trailer all|N|A-B|N,M` stages and films the shots of a film one after the
-  other in the real world, with the game's own machines. A `ToolRun` row in `ClientWorld` (it places
+  other in the real world, with the game's own machines. A `ToolRun` row in `Core/Probes/WorldTools` (it places
   the camera itself: the spectator, freed like `ShotRunner`'s).
 - **The films** (`--trailer-film`, `FILM=` in `tools/trailer.sh`): `drognens` (`DrognensScript`,
   `docs/trailer/drognens.md`, #717: the 30 s music clip at the barracks) and
@@ -131,6 +131,12 @@
   shot's start from `shotNN.start`, `-shortest`); `render 19,24` films those again and re-cuts
   them with the last version's others, `cut` re-cuts the newest. The 36 showcase shots take
   ~15 min on this machine, the 38 of the story ~25; either film is exactly 3810 frames, 127.000 s.
+- **Takes, pinned lights, settling** (#2294): a shot `with { Take = true }` is an alternative, filmed only
+  by number (`render 19`): the cut's checks and `all` leave it out and its files are `takeNN.*`, so the
+  cut never picks it. `LightsAt` + `RedAt` pin the traffic lights: the head near that spot facing the
+  first eye turns red `RedAt` s into the clip, every junction on that clock (the server's otherwise, so
+  a light's phase in a film was chance). `--trailer-settle-rings N` (3) and `--trailer-settle-hold S`
+  (3 s) make a heavy shot wait for more of the ground before it rolls.
 - **Versions**: every render is a new folder, never written over: `test_output/trailer/<film>/v1`,
   `v2`, ... in the **main checkout** (`TRAILERS=` elsewhere), so a film outlives the worktree it
   was made in. Each holds `trailer.mp4`, `trailer_share.mp4` (CRF 23, to send), `<film>.<lang>.srt`,

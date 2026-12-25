@@ -53,6 +53,16 @@ public readonly record struct TileId(int E, int N)
     public static TileId FromLv95(double e, double n) =>
         new((int)Math.Floor(e / 1000.0), (int)Math.Floor(n / 1000.0));
 
+    /// <summary>The tiles an LV95 box reaches onto, west to east, then south to north.</summary>
+    public static List<TileId> Under(double minE, double minN, double maxE, double maxN)
+    {
+        var (first, last) = (FromLv95(minE, minN), FromLv95(maxE, maxN));
+        var tiles = new List<TileId>();
+        for (int n = first.N; n <= last.N; n++)
+            for (int e = first.E; e <= last.E; e++) tiles.Add(new TileId(e, n));
+        return tiles;
+    }
+
     public override string ToString() => $"{E}_{N}";
 
     /// <summary>A tiles file (--tiles-file of MapSetup, RoadGen, TerrainPreprocessor): one "E-N"

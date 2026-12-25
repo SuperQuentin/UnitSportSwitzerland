@@ -51,4 +51,20 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
   - this ended the mounds against facades on hillside streets;
   - it is in the shared blend, so collision, the server and the floor lift all see it.
 - **`--no-groundbyclass`** turns both off.
-- **Gap:** the earth leaves' cover colours (`EarthWorld`) are not remapped.
+- **Earth leaves** (#2676): `VillageGround.OnLeaf` remaps a leaf's cover on its own lattice in `LeafStand.Make` (settlement and
+  footprints from its stand-in, slopes from its bare ground, patches by the cube face's lattice so they run on across a leaf's
+  edge); `EarthWorld` draws and answers `LeafStand.Cover`. **Gap:** the globe's far leaves keep the raw cover.
+
+## OSM first (#2282)
+
+- **What OSM says wins:** `StreetGround.Osm` reads the road record's `Paving` (overlay v10's `surface`, `tools/osm-overlay`):
+  setts, paving or asphalt, before every stand-in (an old town's setts, an Engadin lane's setts, a square's paving). Asphalt
+  even in an old town. Only for streets, lanes, ways, links and squares at grade: a motorway, a ramp, a bridge's deck and a
+  tunnel keep their own. A sidewalk beside an OSM sett or paving street is paved too.
+- **A pedestrian zone** (`RoadZone.Pedestrian`, OSM `highway=pedestrian`) with no surface is paving stones, unless the
+  old town gives it setts.
+- **A junction's cap** takes the OSM ground of an arm of its own class (`ArmGround`: the dominant arm, as its tint).
+- **Older tiles** carry `Unknown` and draw as before. An Engadin lane OSM paves keeps no kerbs, but takes OSM's ground.
+- **Not done:** OSM's pedestrian *areas* (`area=yes` polygons, `place=square`) are not matched to TLM lines; TLM's
+  `Platz` lines stay the squares (paving).
+- `--no-osm-surface` draws the stand-in alone (before/after shots).

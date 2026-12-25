@@ -260,12 +260,15 @@ public static partial class HumanMeshBuilder
         for (int i = 0; i < d.T.Length; i += 3)
         {
             var geometric = (world[d.T[i + 1]] - world[d.T[i]]).Cross(world[d.T[i + 2]] - world[d.T[i]]);
+            if (geometric.LengthSquared() < 1e-12f) continue;
             facing += Mathf.Sign(geometric.Dot((world[d.T[i]] + world[d.T[i + 1]] + world[d.T[i + 2]]) / 3f - middle));
         }
         float outward = facing >= 0f ? 1f : -1f;
         for (int i = 0; i < d.T.Length; i += 3)
         {
-            var normal = (world[d.T[i + 1]] - world[d.T[i]]).Cross(world[d.T[i + 2]] - world[d.T[i]]).Normalized() * outward;
+            var geometric = (world[d.T[i + 1]] - world[d.T[i]]).Cross(world[d.T[i + 2]] - world[d.T[i]]);
+            if (geometric.LengthSquared() < 1e-12f) continue;
+            var normal = geometric.Normalized() * outward;
             bool isWork = working != null && working((d.V[d.T[i]] + d.V[d.T[i + 1]] + d.V[d.T[i + 2]]) / 3f);
             Split(v, t, n, work, d.T[i], d.T[i + 1], d.T[i + 2], normal, isWork, 0);
         }
@@ -276,22 +279,40 @@ public static partial class HumanMeshBuilder
         return o;
     }
 
+    /// <summary>Split a triangle until its longest edge is short enough for the grid's cells. Only the longest edge is
+    /// bisected: quartering all three (as this used to) halves already-short edges too, and the depth cap then leaves
+    /// midpoints almost on top of a ring vertex — slivers whose inherited normal measures as false penetration (#2560:
+    /// the guitar's strings read 10 mm inside the little finger).</summary>
     private static void Split(List<Vector3> v, List<int> t, List<Vector3> n, List<int> work, int a, int b, int c, Vector3 normal, bool isWork, int depth)
     {
-        float longest = Mathf.Max(v[a].DistanceTo(v[b]), Mathf.Max(v[b].DistanceTo(v[c]), v[c].DistanceTo(v[a])));
-        if (longest <= 0.008f || depth >= 5)
+        float ab2 = v[a].DistanceSquaredTo(v[b]), bc2 = v[b].DistanceSquaredTo(v[c]), ca2 = v[c].DistanceSquaredTo(v[a]);
+        float longest2 = Mathf.Max(ab2, Mathf.Max(bc2, ca2));
+        if (longest2 <= 0.008f * 0.008f || depth >= 5)
         {
             t.Add(a); t.Add(b); t.Add(c);
             n.Add(normal);
             if (isWork) { work.Add(a); work.Add(b); work.Add(c); }
             return;
         }
-        int ab = v.Count, bc = ab + 1, ca = ab + 2;
-        v.Add((v[a] + v[b]) * 0.5f); v.Add((v[b] + v[c]) * 0.5f); v.Add((v[c] + v[a]) * 0.5f);
-        Split(v, t, n, work, a, ab, ca, normal, isWork, depth + 1);
-        Split(v, t, n, work, ab, b, bc, normal, isWork, depth + 1);
-        Split(v, t, n, work, ca, bc, c, normal, isWork, depth + 1);
-        Split(v, t, n, work, ab, bc, ca, normal, isWork, depth + 1);
+        int m = v.Count;
+        if (longest2 == ab2)
+        {
+            v.Add((v[a] + v[b]) * 0.5f);
+            Split(v, t, n, work, a, m, c, normal, isWork, depth + 1);
+            Split(v, t, n, work, m, b, c, normal, isWork, depth + 1);
+        }
+        else if (longest2 == bc2)
+        {
+            v.Add((v[b] + v[c]) * 0.5f);
+            Split(v, t, n, work, a, b, m, normal, isWork, depth + 1);
+            Split(v, t, n, work, a, m, c, normal, isWork, depth + 1);
+        }
+        else
+        {
+            v.Add((v[c] + v[a]) * 0.5f);
+            Split(v, t, n, work, a, b, m, normal, isWork, depth + 1);
+            Split(v, t, n, work, m, b, c, normal, isWork, depth + 1);
+        }
     }
 
     /// <summary>The signed distance from <paramref name="p"/> to the surface (negative inside), and the surface's normal there; false beyond <paramref name="limit"/>.</summary>
@@ -638,6 +659,70 @@ public static partial class HumanMeshBuilder
                     }
                 }
 
+        // ---- the guitar, on the fretting hand (the rig's right), over the beat (#2560). The body rests against the
+        // player's trunk by rule 8 (over 2 kg: two hands, or against the body), so no object-vs-trunk check here.
+        foreach (var (name, smooth) in new[] { ("cartoon", true), ("ps1", false) })
+        {
+            if (!Wanted($"guitar {name}")) continue;
+            var g = GripSkinOf($"guitar {name}", new FigureLook(palette, Grip: GripId.Guitar) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var group = new GripGroup { Name = $"guitar, {name}" };
+            groups.Add(group);
+            var mesh = global::UnitSport.Concert.JazzInstruments.Mesh(global::UnitSport.Concert.JazzInstruments.Kind.Guitar);
+            foreach (float beat in new[] { 0.13f, 0.63f })
+            {
+                var rig = ApplyInstrument(GaitWithDance(0f, 0f, null), new InstrumentPlay(InstrumentKind.Guitar, beat));
+                var obj = ObjectAt(mesh, GuitarNodeAt(MountsForRig(rig)), c => c.Y < -0.30f || c.Y > 0.30f);
+                var posed = PoseGripSkin(g, rig);
+                var r = MeasureHand(g, posed, 1, obj);
+                group.Add(r, Broken(r), $"beat {beat:F2}");
+            }
+        }
+
+        // ---- the drumstick, on both hands, over the beat (#2560)
+        foreach (var (name, smooth) in new[] { ("cartoon", true), ("ps1", false) })
+        {
+            if (!Wanted($"drumstick {name}")) continue;
+            var g = GripSkinOf($"drumstick {name}", new FigureLook(palette, Grip: GripId.Stick) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var group = new GripGroup { Name = $"drumstick, {name}" };
+            groups.Add(group);
+            var mesh = global::UnitSport.Concert.JazzInstruments.Mesh(global::UnitSport.Concert.JazzInstruments.Kind.Stick);
+            for (int b = 0; b < 8; b++)
+            {
+                float beat = b * 0.125f;
+                var rig = ApplyInstrument(DrummerRig(), new InstrumentPlay(InstrumentKind.Drums, beat));
+                var mounts = MountsForRig(rig);
+                var posed = PoseGripSkin(g, rig);
+                var item = MeasureHand(g, posed, 0, ObjectAt(mesh, StickNodeAt(mounts, true), c => c.Y > 0.10f));
+                group.Add(item, Broken(item), $"beat {beat:F2} item hand");
+                var other = MeasureHand(g, posed, 1, ObjectAt(mesh, StickNodeAt(mounts, false), c => c.Y > 0.10f));
+                group.Add(other, Broken(other), $"beat {beat:F2} other hand");
+            }
+        }
+
+        // ---- a marshaller's wands (#2818): beckoning, then crossed
+        foreach (bool smooth in new[] { true, false })
+        {
+            var group = new GripGroup { Name = $"marshaller's wands, {(smooth ? "cartoon" : "ps1")}" };
+            if (!Wanted(group.Name)) continue;
+            groups.Add(group);
+            var g = GripSkinOf($"wands {smooth}", new FigureLook(palette, Grip: GripId.Wand) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var mesh = global::UnitSport.Airports.Ramp.RampModels.Wand();
+            foreach (var (cross, k) in new[] { (0f, 0f), (0f, 0.5f), (0f, 1f), (0.5f, 0.5f), (1f, 0f) })
+            {
+                var rig = WandRig(cross, k);
+                var mounts = MountsForRig(rig);
+                var posed = PoseGripSkin(g, rig);
+                for (int hand = 0; hand < 2; hand++)
+                {
+                    var r = MeasureHand(g, posed, hand, ObjectAt(mesh, RodNodeAt(HandGrip.Wand, mounts, hand == 0), c => c.Y > 0.10f));
+                    group.Add(r, Broken(r), $"crossed {cross:F1}, beckoning {k:F1}, hand {hand}");
+                }
+            }
+        }
+
         // ---- every other held item, in its idle pose
         var items = new List<(string Name, GripResult Result, List<string> Bad)>();
         {
@@ -709,6 +794,16 @@ public static partial class HumanMeshBuilder
                     var d = new DanceParams(style, index, phase, phase, (int)(phase * 8f), 1f, Mic: 1f, MicLow: low, MicAt: micAt);
                     poses.Add(($"{move} at {phase:F2}, low {low:F1}", GaitWithDance(0f, 0f, d), low));
                 }
+        // the performer's stage moves (#2597), through their two bars, the microphone laid over each
+        foreach (var stage in Enum.GetValues<Concert.StageMove>())
+        {
+            if (stage == Concert.StageMove.Dance) continue;
+            foreach (float beats in new[] { 0.3f, 1.6f, 2.5f, 3.4f, 5.2f, 7.1f })
+            {
+                var d = new DanceParams(Audio.Cd.MusicStyle.Pop, StageMoveIndex(stage), beats % 1f, beats / 4f % 1f, (int)(beats / 4f), 1f, Mic: 1f, MicLow: 1f, MicAt: micAt);
+                poses.Add(($"stage {stage} at beat {beats:F1}", GaitWithDance(0f, 0f, d), 1f));
+            }
+        }
         // a jump on the beat: the running pose in the air with the arm laid over it
         foreach (float low in new[] { 0f, 1f })
             poses.Add(($"in the air, low {low:F1}", ApplyMic(RigFor(HumanPose.Running), 1f, low, micAt), low));

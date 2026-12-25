@@ -291,6 +291,10 @@ public sealed class SiteTerminal : SiteRecord
     public double Base { get; set; } = double.NaN;
     /// <summary>The roof above <see cref="Base"/>, m.</summary>
     public double Height { get; set; }
+    /// <summary>
+    /// The ground round the outline, m above the origin's height, at each of <see cref="SiteLevels.Points"/>; empty unknown.
+    /// </summary>
+    public List<double> Round { get; set; } = new();
     /// <summary>Floors above ground.</summary>
     public int Levels { get; set; } = 1;
     /// <summary>Floors below ground.</summary>
@@ -330,6 +334,8 @@ public sealed class SiteKerb : SiteRecord
     public string Terminal { get; set; } = "";
     /// <summary>0 on the ground, 1 on a departures ramp above it.</summary>
     public int Layer { get; set; }
+    /// <summary>The ground under it (its middle height), m above the origin's; NaN unknown.</summary>
+    public double Ground { get; set; } = double.NaN;
 }
 
 public sealed class SiteCarPark : SiteRecord

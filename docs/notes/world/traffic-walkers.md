@@ -8,7 +8,7 @@ while they were off by default is given the default once (`WalkersPeople` marker
 In the test world walkers come only from its sidewalk generators, whatever the setting (#1134, `traffic-generators`).
 Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the rules), `World/TrafficProbe.Walkers.cs` (the check),
 `World/Traffic.WalkerFigures.cs` (the people, LOD, spawns by place), `World/WalkerPlaces.cs` (busy by place and hour),
-`Avatar/StreetPeople.cs` (looks, skins, far frames, bags).
+`Avatar/StreetPeople.cs` (looks, skins, far frames, who carries which bag), `Avatar/HumanMeshBuilder.Bags.cs` (the bags).
 
 ## People (#2253, street life S2)
 
@@ -17,7 +17,16 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   skirts; sneakers, boots; beanie, felt hat; glasses, shades) recoloured in street colours by `HumanPalette.TopTint/BottomTint/
   HatTint` (read by the clothing's `Cols.Of` only while `HumanMeshBuilder.Skin` builds that look; a player's clothes have none).
   Heights by node scale (0.9-1.08; children 0.55-0.7): the rig is everyone's, so a child's legs are posed at `speed / scale`
-  (no-slip). Bags (`StreetBag`: backpack, shoulder bag, shopping bag) are rigid meshes on the person's node, in the model viewer.
+  (no-slip).
+- **Bags** (#2693, `StreetBag`): daypack, roll-top, hiking pack (rare), school satchel (children), crossbody, messenger,
+  shoulder tote, handbag, paper and cloth shopping bags, belt bag. Just over half the adults and most children carry one,
+  drawn from a hash of its own (`BagOf` gives a kind's colours). A bag is **part of the look** (`FigureLook.Bag`), built into
+  the skin like a garment: worn ones laid on the figure's own trunk (`Torso.Surface`: every build), their body on one trunk
+  bone, straps on the trunk's; carried ones in the right fist (`HandGrip.Case`) on a bone of their own that hangs upright,
+  the carrying arm out past the thigh and swinging less (`ApplyCarry`, in `PoseStride`). So the far frames have them too.
+  Whoever borrows a street look (airport travellers, café and bar guests, the luggage model) takes them off (`StreetPeople.Unbagged`). Check: `--skincheck bags` (behind the back, in the grip,
+  upright, above ground, outside the trunk, on every build). Models: "Street bags, worn" and "Street bags, builds".
+  Author space faces +Z with +X the figure's **left** (the mesh is turned half a turn): authored facing -Z, packs were on the chest.
 - **Groups**: a walker is one person or two (`DressWalker`, from its habit): pairs 10 % in a village to 25 % in a centre, a
   grown-up with a child 7 %; side by side 0.6 m apart (a child 0.45) on a walkway 1.8 m wide or a crossing, else one behind.
   The two never share a look (#2331, `WalkerPairs`): the partner's is any other, and a look standing in for one not built
@@ -25,7 +34,7 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
 - **Drawn** (`DrawWalkers`, after the step): within 40 m a `SkinnedFigure` posed by its bones (`PoseStride`, every tick within
   15 m, 12 Hz further; standing posed once); the near range shrinks while more than 28 figures are in it. Past it a flipbook of
   baked frames (`StreetPeople.Frame`: 4 stride frames and one standing, baked once per look from a posed figure) on a plain
-  mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m, bags past 70 m.
+  mesh, no skinning, no shadow, the mesh swapped only on a new frame. Nothing past 180 m.
 - **Built once**: each look's skin and frames are kept by `StreetPeople` (the shared skin cache empties at 128, this one never),
   at most one new skin or bake a frame (`PickLook` takes a built look meanwhile).
 - **How many, where** (`WalkerPlaces`, built with the walk graph on the worker): each 100 m cell with a walkway takes the mean
@@ -47,6 +56,13 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   grass before it, `RoadStreetSection.For`'s bands), at kerb height. A side with no sidewalk but a separated path (`HasTrack`):
   the path's middle (walkers share it with riders). `Class` stays the road's class (spawn weight 1).
 - **Paths**: TLM `Path` (weight 0.4) and `Track` (0.1) centrelines.
+- **Village lanes** (#2620, `LaneWalkway`): each side of a local street (Road, Minor, Lane, ground level) with no sidewalk and
+  no path, where S1's class at its middle is Village, MountainVillage or Hamlet: a walkway 0.45 m in from the tarmac's edge, on
+  the tarmac (clear of the house and garden walls, hedges and fences beside it), points every 2 m, stretches whose point or edge
+  lies in a building footprint left out (`BuildingFootprints`, from the same buildings files as the settlement map), runs under
+  4 m dropped. Spawn weight 0.3. A loose end ties first to another lane walkway within 12 m over the junction's tarmac (the tie
+  is on the lane too), then as any stray end. Unmarked crossings, verge stubs and lit lines tie to lane walkways as to
+  sidewalks. Tagged `LaneGraph.LaneWalkOf(edge)` (its outer side). Only where a settlement map was read: none on earth leaves.
 - **Lit crossings**: each lit junction's `CPAR` walker lines (`SignalSite.Lines`, `Mover == Walker`), each with its pedestrian
   group; a two-stage crossing's halves (#1030) are two lines and two groups, joined across their island by an island link
   (`WalkCrossing.Island`). A walker line runs on past the sidewalk over the paths beside it: each end is cut back to where the line
@@ -77,9 +93,17 @@ Files: `World/LaneGraph.Walkers.cs` (the graph), `World/Traffic.Walkers.cs` (the
   walker code.
 - Its line across the walkway: a little right of the middle, spread by its habit over the width, eased at 0.6 m/s.
 
+- **Village lanes** (#2620, `Traffic.LaneWalkers.cs`): a lane walker with a car coming at it within 16 m (from ahead or
+  behind, until its tail is past) steps out to the tarmac's edge (its side at the edge, never past it: a wall may stand
+  there) and stands. A car meeting one either way within 30 m moves over to pass with 1 m between the bodies (0.4 m past one
+  standing aside), at most 20 km/h (10 past one aside), crawling while not yet over; over the centreline only with no car
+  coming the other way within 45 m, else at most its left side on the centreline. With no such room it waits 3 m short. The
+  rule is in `StepCar` and `StepWalker`, so it is the same in every traffic that has walkers (a server sim has none until
+  server traffic P4). Cars may pull left (a negative `Pull`) only for this.
+
 ## Check
 
-`--trafficcheck --mover walker [--at E,N] [--walkers-near N]`: every 5 s a `walkers:` line (live, waiting, onto lit crossings,
+`--trafficcheck --mover walker [--at E,N] [--walkers-near N]`: every 5 s a `walkers:` line (village lanes: walkers on them, cars that moved over, walkers that stood aside, car-seconds waiting and the longest wait, seconds side by side under 0.15 m; fails past a 20 s wait or 2 s under 0.15 m; live, waiting, onto lit crossings,
 on red, on the clearance amber, waits at a red kerb / on an island / at a zebra, zebras crossed, car-seconds stood for zebras,
 unmarked crossed and waits for a gap, car-seconds at turns for walkers). With `--at` it also spawns walkers within 60 m of it (2 a second). Fails on a step onto a lit crossing at
 red. A walker cleared on green may reach the crossing in the pedestrian group's clearance amber (counted apart: the lights run

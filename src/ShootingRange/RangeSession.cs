@@ -155,14 +155,9 @@ public partial class RangeSession : Node
         get
         {
             if (_book != null) return _book;
-            string? json = null;
-            try
-            {
-                using var f = Godot.FileAccess.FileExists(ZeroFile) ? Godot.FileAccess.Open(ZeroFile, Godot.FileAccess.ModeFlags.Read) : null;
-                json = f?.GetAsText();
-            }
-            catch (Exception e) { GD.PushWarning($"[range] could not read {ZeroFile}: {e.Message}"); }
-            return _book = RangeZeroBook.FromJson(json);
+            RangeZeroBook? book = null;
+            JsonStore.Read(ZeroFile, json => book = RangeZeroBook.Parse(json));
+            return _book = book ?? new RangeZeroBook();
         }
     }
 
@@ -532,7 +527,7 @@ public partial class RangeSession : Node
         player.FovOverride = sight ? s.SightFov : null;
         player.LookScale = sight ? s.SightFov / 76f : 1f;
         player.ItemAction = s._aiming ? 1 : 0;
-        player.SwordIntent = default;
+        player.Sword.Intent = default;
         player.SquareToView = false;
         ui.Scope = null;
         ui.Readout = null;

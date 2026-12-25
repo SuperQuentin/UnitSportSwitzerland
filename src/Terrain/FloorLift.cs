@@ -80,12 +80,16 @@ public static class FloorLift
         private readonly ChunkGrid _grid;
         private readonly TerrainMeshBuilder.RoadBlend? _blend;
         private readonly int[] _cells, _index;
+        private readonly double _clearance;
         public int Size { get; }
 
-        public Walk(ChunkGrid grid, TerrainMeshBuilder.RoadBlend? blend)
+        /// <param name="clearance">0: the walked ground (the collision floor); <see cref="TerrainMeshBuilder.VisualBlendClearance"/>:
+        /// the drawn ground, which village paths are laid on (#2570).</param>
+        public Walk(ChunkGrid grid, TerrainMeshBuilder.RoadBlend? blend, double clearance = 0)
         {
             _grid = grid;
             _blend = blend;
+            _clearance = clearance;
             Size = grid.Size;
             int n = blend?.Cells.Length ?? 0;
             _cells = n > 0 ? (int[])blend!.Cells.Clone() : [];
@@ -99,7 +103,8 @@ public static class FloorLift
         {
             float h = (float)_grid.HeightMetersAt(c, r);
             int k = _cells.Length > 0 ? Array.BinarySearch(_cells, r * Size + c) : -1;
-            return k < 0 ? h : TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k]);
+            return k < 0 ? h : _clearance == 0 ? TerrainMeshBuilder.WalkHeight(h, _blend!, _index[k])
+                : TerrainMeshBuilder.ClearedHeight(h, _blend!, _index[k], _clearance);
         }
 
         /// <summary>Bilinear between the four vertices round (x, z), tile-local metres; NaN off the tile.</summary>
@@ -113,15 +118,41 @@ public static class FloorLift
             return a + (d - a) * fv;
         }
 
+        /// <summary>
+        /// The height on the stride-1 terrain mesh's own triangles at (x, z), tile-local metres (each cell split along its
+        /// (c+1, r)-(c, r+1) diagonal, as <see cref="TerrainMeshBuilder.BuildSurfaceCore"/> and Jolt split it); NaN off the tile.
+        /// What a village path is laid on (#2570): bilinear differs from the drawn ground by tenths of a metre on a road's cut.
+        /// </summary>
+        public float Surface(float x, float z)
+        {
+            if (x < 0 || z < 0 || x > Size - 1 || z > Size - 1) return float.NaN;
+            float u = MathF.Min(x, Size - 1.001f), v = MathF.Min(z, Size - 1.001f);
+            int c = (int)u, r = (int)v; float fu = u - c, fv = v - r;
+            if (fu + fv <= 1f)
+            {
+                float h00 = At(c, r);
+                return h00 + (At(c + 1, r) - h00) * fu + (At(c, r + 1) - h00) * fv;
+            }
+            float h11 = At(c + 1, r + 1);
+            return h11 + (At(c, r + 1) - h11) * (1f - fu) + (At(c + 1, r) - h11) * (1f - fv);
+        }
+
         /// <summary>Whether a road's blend reaches within <paramref name="reach"/> cells of (x, z).</summary>
         public bool NearStreet(float x, float z, int reach)
         {
             if (_cells.Length == 0) return false;
             int c0 = (int)MathF.Round(x), r0 = (int)MathF.Round(z);
-            for (int r = r0 - reach; r <= r0 + reach; r++)
-                for (int c = c0 - reach; c <= c0 + reach; c++)
-                    if (r >= 0 && c >= 0 && r < Size && c < Size && (r - r0) * (r - r0) + (c - c0) * (c - c0) <= reach * reach
-                        && Array.BinarySearch(_cells, r * Size + c) >= 0) return true;
+            // the circle row by row: whether any blended cell lies between the row's two ends, one search each (#2844)
+            for (int r = Math.Max(0, r0 - reach); r <= Math.Min(Size - 1, r0 + reach); r++)
+            {
+                int left = reach * reach - (r - r0) * (r - r0), half = 0;
+                while ((half + 1) * (half + 1) <= left) half++;
+                int from = Math.Max(0, c0 - half), to = Math.Min(Size - 1, c0 + half);
+                if (from > to) continue;
+                int k = Array.BinarySearch(_cells, r * Size + from);
+                if (k < 0) k = ~k;
+                if (k < _cells.Length && _cells[k] <= r * Size + to) return true;
+            }
             return false;
         }
     }

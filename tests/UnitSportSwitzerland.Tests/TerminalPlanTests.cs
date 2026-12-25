@@ -270,6 +270,7 @@ public class TerminalPlanTests
         Assert.True(is_ == fingerprint, $"{name}: {is_:x16}");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ItsAnglesAreItsOwn()
     {

@@ -166,6 +166,22 @@ public enum RoadZone : byte
     Pedestrian = 4,
 }
 
+/// <summary>
+/// What a segment's carriageway is paved with, as OSM's <c>surface</c> says (#2282, the overlay's <c>surface</c> column). It
+/// wins over the ground the tile's own rules would give (an old town's setts, a square's paving): see <c>StreetGround</c>.
+/// </summary>
+public enum RoadPaving : byte
+{
+    /// <summary>OSM says nothing the street's ground can draw (every tile before #2282): the tile's own rules decide.</summary>
+    Unknown = 0,
+    /// <summary>Asphalt, even in an old town.</summary>
+    Asphalt = 1,
+    /// <summary>Setts or cobbles (<c>sett</c>, <c>cobblestone</c>, <c>unhewn_cobblestone</c>).</summary>
+    Setts = 2,
+    /// <summary>Paving stones or slabs (<c>paving_stones</c>, <c>concrete:plates</c>, <c>bricks</c>).</summary>
+    Paving = 3,
+}
+
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
 public enum BikeKind : byte
 {
@@ -249,7 +265,12 @@ public readonly record struct RoadAttributes(
     // 0 unknown), after the #120 shifts
     RoadZone Zone = RoadZone.None,
     byte SpeedForward = 0,
-    byte SpeedBackward = 0)
+    byte SpeedBackward = 0,
+    // #2282: what OSM says the carriageway is paved with, in the zone's 4 B (its last byte, 0 before)
+    RoadPaving Paving = RoadPaving.Unknown,
+    // #2771: the street's official name (swissTLM3D's), both languages as "A / B" where a town has two; never in ATTR (a file
+    // holds it in SNAM). Null: none, or never looked up (RoadTileFlags.StreetNames tells which)
+    string? Name = null)
 {
     /// <summary>Bytes written per record: the v3 24, each side's shift (#120: 2 x 2 ushort), the zone and limits (#2523: 4 B).</summary>
     public const int RecordSize = 36;
@@ -291,6 +312,11 @@ public enum RoadTileFlags : ushort
     /// around: the decoder clears them.
     /// </summary>
     Bikes = 1 << 2,
+    /// <summary>
+    /// The streets' official names were looked up (#2771, <see cref="RoadAttributes.Name"/>): a street without one has none.
+    /// Without the flag nobody knows, and the game guesses names from the addresses along the street.
+    /// </summary>
+    StreetNames = 1 << 3,
 }
 
 /// <summary>Road paint (#116). Colour is stored separately, so a type does not fix it.</summary>
@@ -613,6 +639,9 @@ public sealed class RoadTile
 
 public static class RoadFormat
 {
+    /// <summary>The classes whose streets carry name plates and so their names (#2771): town streets, not motorways, tracks or paths.</summary>
+    public static bool CanCarryName(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
+
     /// <summary>"USRD" little-endian.</summary>
     public const uint Magic = 0x44525355;
 

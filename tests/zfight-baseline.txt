@@ -12,6 +12,31 @@
 2388.8	Aircraft / Space shuttle, re-entry
 38.4	Aircraft / UFO
 96.1	Aircraft / UFO, flying (legs up, beam on, shortened)
+3523.4	Airport / Airport staff at their posts
+476	Airport / Pushing a trolley
+476	Airport / Pushing a trolley, walking
+1741.1	Airport / Ramp crew: Beckon
+1741.1	Airport / Ramp crew: Cross
+1673.5	Airport / Ramp crew: Headset
+1643.6	Airport / Ramp crew: Load
+1729	Airport / Ramp crew: Low
+1706.5	Airport / Ramp crew: Operate
+1720.5	Airport / Ramp crew: Reach
+1702.4	Airport / Ramp crew: Seat
+1718.4	Airport / Ramp crew: Stand
+1793.4	Airport / Ramp crew: Walk
+1706.5	Airport / Ramp crew: Work
+1788.9	Airport / Ramp crew: with a trolley
+7155.4	Airport / Ramp: a stand at work
+3123.5	Airport / Ramp: a stand before pushback
+5708.3	Airport / Ramp: a stand with a bridge at work
+3190.6	Airport / Ramp: a stand, chocks on
+3156.3	Airport / Ramp: a stand, waiting for the aircraft
+7813.4	Airport / Ramp: a wide aircraft's stand at work
+458.3	Airport / Rolling a case
+476	Airport / Rolling a case, walking
+3610.9	Airport / Travellers waiting
+4591	Airport / Travellers walking
 382.9	Aura / Move - Arms crossed
 96.1	Aura / Move - Cut the rope
 115.2	Aura / Move - Dab
@@ -1447,6 +1472,8 @@
 37.5	Traffic / Bus, Yellow
 37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
+4306.4	Traffic / Street bags, builds
+3445.1	Traffic / Street bags, worn
 1694.5	Traffic / Street children
 5992.5	Traffic / Street people
 4321	Traffic / Street people, more
@@ -1600,7 +1627,7 @@
 5.4	Fursuits / Ears - Hooked
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
-# Anna's also hold her five jackdaws (the birds' own Western Jackdaw mesh, 25 cm² each, accepted at 103 above); her bench is clean now.
+# Anna's also hold her five choughs (the birds' own Alpine Chough mesh, accepted at 56 above; the counts below are from its jackdaws); her bench is clean now.
 2447.3	Story cast / Anna Imboden (92)
 2682.3	Story cast / Anna Imboden standing
 2463.5	Story cast / Bruno Eyer (67)
@@ -1623,3 +1650,9 @@
 439.8	World / Coaster - Front car with riders
 70.9	World / Coaster - Front car
 70.9	World / Coaster - Last car
+# #2560: the band's instruments and the people playing them
+98.9	Concert / Bassist playing
+2.8	Concert / Drummer playing
+14.9	Concert / Electric bass
+21.5	Concert / Electric guitar
+69.9	Concert / Guitarist playing

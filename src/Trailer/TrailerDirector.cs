@@ -193,7 +193,7 @@ public partial class TrailerDirector : Node
     private static List<Shot> Select(string arg)
     {
         var all = Film;
-        if (arg == "all" || arg.Length == 0) return all.ToList();
+        if (arg == "all" || arg.Length == 0) return all.Where(s => !s.Take).ToList();
         var want = new HashSet<int>();
         foreach (var part in arg.Split(','))
         {
@@ -220,7 +220,7 @@ public partial class TrailerDirector : Node
         RenderingServer.FramePostDraw += OnFrameDrawn;
         Player.TractorBeams.Scripted += AddCraftBeams;
         // the cut as a whole, whichever shots this run films: no gap, no overlap, the song's length
-        var problems = (Film.Count > 0 ? Film[0].Song : Song.VoxelRevolution).CutProblems(Film.Select(s => (s.Number, s.FromBar, s.Bars)).ToList())
+        var problems = (Film.Count > 0 ? Film[0].Song : Song.VoxelRevolution).CutProblems(Film.Where(s => !s.Take).Select(s => (s.Number, s.FromBar, s.Bars)).ToList())
             .Concat(Film.Where(s => s.Keys.Count == 0).Select(s => $"shot {s.Number} has no camera key"));
         foreach (var problem in problems)
         {
@@ -774,7 +774,7 @@ public partial class TrailerDirector : Node
         _framesWanted = (int)System.Math.Round(shot.End * _fps) - (int)System.Math.Round(shot.Start * _fps);
         if (_recordDir != null)
         {
-            string path = Path.Combine(_recordDir, $"shot{shot.Number:00}.mp4");
+            string path = Path.Combine(_recordDir, $"{shot.FileStem}.mp4");
             _recorder = FrameRecorder.Start(path, _size.X, _size.Y, _fps);
             if (_recorder == null) { _failures++; GD.PrintErr($"[trailer] shot {shot.Number}: no recorder, not filmed"); }
             else
@@ -792,7 +792,7 @@ public partial class TrailerDirector : Node
         {
             Directory.CreateDirectory(_stillsDir);
             foreach (var (f, tag) in new[] { (0.0, "a"), (0.5, "b"), (1.0, "c") })
-                _stills.Enqueue((System.Math.Min(f * shot.Length, shot.Length - 1.0 / _fps), Path.Combine(_stillsDir, $"shot{shot.Number:00}{tag}.png")));
+                _stills.Enqueue((System.Math.Min(f * shot.Length, shot.Length - 1.0 / _fps), Path.Combine(_stillsDir, $"{shot.FileStem}{tag}.png")));
         }
         if (_song != null)
         {
@@ -1353,7 +1353,7 @@ public partial class TrailerDirector : Node
                 ["user"] = OS.GetUserDataDir(),
                 ["settings"] = RenderPins.Settings(),
             };
-            File.WriteAllText(Path.Combine(dir, $"shot{shot.Number:00}.pins.json"), pins.ToJsonString(RenderPins.Json));
+            File.WriteAllText(Path.Combine(dir, $"{shot.FileStem}.pins.json"), pins.ToJsonString(RenderPins.Json));
         }
         catch (System.Exception e)
         {

@@ -131,9 +131,10 @@ public sealed class Rail
     public RailPart PartAt(double s) => _p[Find(s)].Part;
 
     /// <summary>The fastest allowed at a place, and how quickly speed changes there.</summary>
-    public (double V, double Acc, double Dec) SpeedAt(double s)
+    public (double V, double Acc, double Dec) SpeedAt(double s) => SpeedAt(s, Find(s));
+
+    private (double V, double Acc, double Dec) SpeedAt(double s, int i)
     {
-        int i = Find(s);
         ref var a = ref _p[i];
         ref var b = ref _p[Math.Min(i + 1, _p.Length - 1)];
         double t = b.S > a.S ? Math.Clamp((s - a.S) / (b.S - a.S), 0, 1) : 0;
@@ -145,9 +146,13 @@ public sealed class Rail
     public double TimeBetween(double from, double to)
     {
         double t = 0;
+        int i = Find(from);
         for (double s = from; s < to;)
         {
-            double step = Math.Min(to - s, 20), v = Math.Max(0.5, SpeedAt(s + step / 2).V);
+            double step = Math.Min(to - s, 20), at = s + step / 2;
+            // on from the last place: the way ahead is asked for every aircraft in the air, every step
+            while (i < _p.Length - 2 && _p[i + 1].S <= at) i++;
+            double v = Math.Max(0.5, SpeedAt(at, i).V);
             t += step / v;
             s += step;
         }
@@ -239,10 +244,13 @@ internal sealed class RailBuilder(AirFrame frame)
             int a = Math.Max(first - 1, i - half), b = Math.Min(_p.Count - 1, i + half);
             double ds = _p[b].S - _p[a].S;
             if (ds < 0.5) continue;
-            double k = Math.Abs(_p[b].Heading - _p[a].Heading) / ds;
+            double k = Math.Abs(_p[b].Heading - _p[a].Heading) / ds, here = 0;
+            // over its few metres a corner in one step looks gentle: the steps beside it by themselves
+            for (int n = Math.Max(1, i); n <= Math.Min(_p.Count - 1, i + 1); n++)
+                here = Math.Max(here, Math.Abs(_p[n].Heading - _p[n - 1].Heading) / Math.Max(0.05, _p[n].S - _p[n - 1].S));
             var p = _p[i];
             // and where it swings round its main wheels it does so at a person's walking pace, not in one step
-            if (k > 1e-4) p.V = Math.Min(p.V, Math.Min(Math.Max(1.5, Math.Sqrt(Side / k)), Math.Max(0.12, Swing / k)));
+            if (k > 1e-4) p.V = Math.Min(p.V, Math.Min(Math.Max(1.5, Math.Sqrt(Side / k)), Math.Max(0.12, Swing / Math.Max(k, here))));
             _p[i] = p;
         }
     }
@@ -256,14 +264,23 @@ internal sealed class RailBuilder(AirFrame frame)
         var fine = Resample(Round(path, radius), Metre);
         double had = Last.Heading;
         int first = _p.Count;
+        var turned = new double[fine.Count];
         for (int i = 0; i < fine.Count; i++)
         {
             var before = i > 0 ? fine[i - 1] : path[0];
             double h = Math.Atan2(before.X - fine[i].X, before.Y - fine[i].Y);
             // eased from how it stood to how the line runs
             double ease = Math.Clamp((i + 1) / 12.0, 0, 1);
-            h = had + Wrap(h - had) * ease;
-            Add(fine[i].X, fine[i].Y, 0, h, 0, 0, speed, 0.25, 0.25, RailPart.Push);
+            turned[i] = had + Wrap(h - had) * ease;
+            if (i > 0) turned[i] = turned[i - 1] + Wrap(turned[i] - turned[i - 1]);
+        }
+        // a corner the line has no room to round is turned over the metres before and after it, not on the spot
+        for (int i = 0; i < fine.Count; i++)
+        {
+            int reach = Math.Min(8, Math.Min(i, fine.Count - 1 - i));
+            double sum = 0;
+            for (int k = i - reach; k <= i + reach; k++) sum += turned[k];
+            Add(fine[i].X, fine[i].Y, 0, sum / (2 * reach + 1), 0, 0, speed, 0.25, 0.25, RailPart.Push);
         }
         Curves(first);
     }

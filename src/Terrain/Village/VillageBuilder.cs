@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Interiors;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Terrain.Village;
 
@@ -23,33 +24,59 @@ public static class VillageBuilder
     /// <summary>The plot edges along village streets (#2461), off for a before/after (<c>--noplotedges</c>).</summary>
     public static bool PlotEdges = !Core.CmdArgs.Has("--noplotedges");
 
+    /// <summary>Every door's way to its street, forecourts and plot edges closed to their house (#2570), off for a before/after (<c>--nodoorways</c>).</summary>
+    public static bool DoorWays = !Core.CmdArgs.Has("--nodoorways");
+
     /// <param name="doors">The tile's doors as the chunk build computed them (<c>BuildingFootprint.ComputeDoors</c>, every building's
     /// main door first): the plan takes each house's main door from here and its box from <c>BuildingTypes</c>, so nothing is
     /// worked out twice.</param>
-    public static (PierMeshBuilder.MeshData?[]? Cells, Vector3[] Faces, int Pieces, IReadOnlyList<DressItem> Items)? Build(TileId id, BuildingTile? tile, RoadTile? roads,
-        ChunkGrid grid, IReadOnlyList<DoorSpot>? doors, bool mesh, bool collision)
+    public static Dressing? For(TileId id, BuildingTile? tile, RoadTile? roads, ChunkGrid grid, IReadOnlyList<DoorSpot>? doors)
     {
-        if (!Enabled || tile == null || doors == null || tile.Buildings.Count == 0 || grid.Stride != 1 || !(mesh || collision)) return null;
+        if (!Enabled || !Swiss(tile) || doors == null || tile!.Buildings.Count == 0 || grid.Stride != 1) return null;
         var (items, canton) = Planned(id, tile, roads, grid, doors);
-        if (items.Count == 0) return null;
-        // one mesh per cell, so each is drawn by its own distance (a whole tile's box middle is up to 700 m off a piece)
-        var cells = new VillagePieces.Geo[Cells * Cells];
-        var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
-        foreach (var it in items)
+        return items.Count == 0 ? null : new Dressing(items, canton);
+    }
+
+    /// <summary>A tile's planned pieces and the canton whose flag they fly.</summary>
+    public sealed record Dressing(IReadOnlyList<DressItem> Items, string? Canton);
+
+    /// <summary>Whether a tile's place is dressed at all: a Swiss street look only (an Ontario leaf has no Swiss village, #2676).</summary>
+    private static bool Swiss(BuildingTile? tile) => tile != null && StreetLightPlan.Swiss(tile.Profile);
+
+    /// <summary>The solid pieces' collision faces, in the tile's frame.</summary>
+    public static Vector3[] Faces(Dressing plan)
+    {
+        var faces = new VillagePieces.Geo { Mesh = false, Collision = true };
+        foreach (var it in plan.Items) VillagePieces.Emit(faces, it, plan.Canton);
+        return faces.Faces.ToArray();
+    }
+
+    /// <summary>The pieces' prop meshes, one per cell, so each is drawn by its own distance (a whole tile's box middle is up to
+    /// 700 m off a piece); null where a cell has none.</summary>
+    /// <param name="surface">The drawn ground's height at a place of the tile where its mesh is not the grid's (an earth leaf's,
+    /// <c>LeafSurface</c>); null: the grid with the road blend.</param>
+    public static PierMeshBuilder.MeshData?[] Meshes(Dressing plan, RoadTile? roads, ChunkGrid grid, Func<float, float, float>? surface = null)
+    {
+        var cells = new VillagePieces.Geo?[Cells * Cells];
+        // paths, forecourts and door steps are drawn on the ground as it is drawn (#2570: the tile's heights with the road blend at
+        // the mesh's clearance, lower than the walked ground beside a street); their collision does not read it
+        Func<Vector2, float>? Ground = null;
+        if (DoorWays && surface != null) Ground = p => surface(p.X, p.Y);
+        else if (DoorWays)
+        {
+            var drawn = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null, TerrainMeshBuilder.VisualBlendClearance);
+            Ground = p => drawn.Surface(p.X, p.Y);
+        }
+        foreach (var it in plan.Items)
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
-            if (mesh) VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false }, it, canton);
-            if (collision) VillagePieces.Emit(faces, it, canton);
+            VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false, Ground = Ground }, it, plan.Canton);
         }
-        PierMeshBuilder.MeshData?[]? data = null;
-        if (mesh)
-        {
-            data = new PierMeshBuilder.MeshData?[cells.Length];
-            for (int c = 0; c < cells.Length; c++)
-                if (cells[c] is { Indices.Count: > 0 } g)
-                    data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
-        }
-        return (data, faces.Faces.ToArray(), items.Count, items);
+        var data = new PierMeshBuilder.MeshData?[cells.Length];
+        for (int c = 0; c < cells.Length; c++)
+            if (cells[c] is { Indices.Count: > 0 } g)
+                data[c] = new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        return data;
     }
 
     // a tile's plan, kept while its decoded buildings are (#2405): its LOD and collision rebuilds read the same buildings, roads and
@@ -87,9 +114,9 @@ public static class VillageBuilder
         var fronts = new List<TownDoor>();
         if (!farmsOnly)
             foreach (var m in main)
-                if (m is { } d && TownPlaceOf(d.Place) is var place && place != TownPlace.Other)
+                if (m is { } d && TownPlaceOf(d.Place) is var town && town != TownPlace.Other)
                     fronts.Add(new TownDoor(d.Index, new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z),
-                        d.Position.Y, d.BuildingTop, place, UseOf(d)));
+                        d.Position.Y, d.BuildingTop, town, UseOf(d)));
         if (candidates.Count == 0 && fronts.Count == 0 && !HasBridge(roads)) return [];
         var boxes = BuildingTypes.For(tile).Boxes;
         var plots = new Plot?[tile.Buildings.Count];
@@ -101,13 +128,15 @@ public static class VillageBuilder
             var (e, n) = id.Global(p.X, p.Y);
             return (float)grid.SampleMeshHeight(e, n);
         }
-        canton = CantonOf(id);
-        var region = VillageSense.RegionOf(canton, id, Ground(new Vector2(500, 500)));
+        canton = CantonOf(id, tile);
+        // a leaf's canton, region and commune by where it lies, not by its stand-in's name (#2676)
+        var (place, seaLevel) = TileArea.PlaceOf(id);
+        var region = VillageSense.RegionOf(canton, place, Ground(new Vector2(500, 500)) - seaLevel);
         // the plot edges' gaps (#2461): every door with its way out, garages' drives left to their own link (#558)
         var edgeDoors = farmsOnly ? [] : doors.Where(d => d.Width > 0).Select(d => new EdgeDoor(d.Index, new Vector2(d.Position.X, d.Position.Z),
             new Vector2(d.Outward.X, d.Outward.Z), d.Position.Y, d.Width, d.Vehicle, d.Slot == 0, d.Link.Kind != LinkKind.None)).ToList();
         return VillagePlan.Plan(new VillagePlan.VillageInput(id, tile, plots, roads, Ground, canton, region)
-            { FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges,
+            { Area = TileArea.Of(id), Place = place, FarmsOnly = farmsOnly, Fronts = fronts, Overhead = Overhead, Doors = edgeDoors, Edges = PlotEdges, DoorWays = DoorWays,
                 Shapes = boxes.Select(b => b is { } x ? (x.Center, x.AxisU, x.Width, x.Depth) : ((Vector2, Vector2, float, float)?)null).ToList() });
     }
 
@@ -150,19 +179,14 @@ public static class VillageBuilder
 
     /// <summary>Whether a tile has a farm building outside a town, the one thing the fleet's farm provider needs (no grid read otherwise).</summary>
     public static bool HasFarm(BuildingTile? tile) =>
-        Enabled && tile is { Buildings.Count: > 0 } && tile.Buildings.Any(b => b.Kind == BuildingKind.Agricultural)
+        Enabled && tile is { Buildings.Count: > 0 } && Swiss(tile) && tile.Buildings.Any(b => b.Kind == BuildingKind.Agricultural)
         && VillagePlan.Candidates(tile, out _).Any(i => tile.Buildings[i].Kind == BuildingKind.Agricultural);
 
-    private static readonly Lazy<Map.CountryData?> Country = new(() =>
-    {
-        try { return Map.CountryData.LoadEmbedded(); }
-        catch { return null; }
-    });
-
-    /// <summary>The canton's code ("VD", "VS"...) of a tile, or null outside the country map (abroad, an earth leaf's stand-in).</summary>
-    public static string? CantonOf(TileId id)
-    {
-        var (e, n) = id;
-        return Map.CountryData.InGrid(e, n) ? Country.Value?.CantonAt(id)?.Code : null;
-    }
+    /// <summary>
+    /// The canton's code ("VD", "VS"...) of a tile, or null abroad: the one lookup of a whole tile's canton
+    /// (<see cref="BuildingPlace.TileCanton"/>, #2697: a leaf's is most of its buildings'), or by where the tile lies when it has
+    /// no building to ask (#2676).
+    /// </summary>
+    public static string? CantonOf(TileId id, BuildingTile? tile) =>
+        tile != null && BuildingPlace.TileCanton(tile) is { Length: > 0 } canton ? canton : TileArea.CantonOf(id);
 }

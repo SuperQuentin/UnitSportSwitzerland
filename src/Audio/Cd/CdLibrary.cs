@@ -558,6 +558,7 @@ public partial class CdLibrary : Node
         cd = cd with { Analysis = analysis, Lyrics = Outdated(cd.Lyrics) };
         GD.Print($"[cd] CD {id} analysed again (v{analysis.Version}, vocal {analysis.VocalSource}): {analysis.SectionStarts.Length} section(s), downbeat {analysis.Downbeat}");
         Store(cd, personal);
+        if (!personal) KeepBeat(cd);
         AutoLyrics(cd, personal, force: true);
     }
 
@@ -645,18 +646,8 @@ public partial class CdLibrary : Node
     /// <summary>The CDs listed in a folder's index whose audio is still there.</summary>
     private static List<CdInfo> LoadIndex(string directory)
     {
-        try
-        {
-            string path = Path.Combine(directory, IndexFile);
-            if (!File.Exists(path)) return new();
-            var list = System.Text.Json.JsonSerializer.Deserialize<List<CdInfo>>(File.ReadAllText(path), IndexJson) ?? new();
-            return list.Where(cd => File.Exists(Path.Combine(directory, $"{cd.Id}.ogg"))).ToList();
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[cd] could not read {directory}: {e.Message}");
-            return new();
-        }
+        return Core.JsonStore.Load<List<CdInfo>>(Path.Combine(directory, IndexFile), IndexJson)
+            .Where(cd => File.Exists(Path.Combine(directory, $"{cd.Id}.ogg"))).ToList();
     }
 
     private static void SaveIndex(string directory, Dictionary<int, CdInfo> cds)
@@ -703,10 +694,12 @@ public partial class CdLibrary : Node
             if (!Godot.FileAccess.FileExists(RatBeatRes)) return;   // an export: EnsureDefaults burns it from its link
             using var src = Godot.FileAccess.Open(RatBeatRes, Godot.FileAccess.ModeFlags.Read);
             if (src == null) { GD.PushWarning($"[cd] could not open {RatBeatRes}: no chess type beat"); return; }
+            byte[] song = src.GetBuffer((long)src.GetLength());
+            if (TakeKeptBeat(song)) return;
             string dir = Path.Combine(Directory, "_bundled");
             System.IO.Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, "Chess Type Beat.ogg");
-            File.WriteAllBytes(file, src.GetBuffer((long)src.GetLength()));
+            File.WriteAllBytes(file, song);
             _sources[file] = RatBeatSource;
             _fixtures.Enqueue(file);
             GD.Print("[cd] burning the chess type beat");

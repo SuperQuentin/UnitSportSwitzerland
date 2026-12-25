@@ -345,8 +345,8 @@ public partial class ItemController : Node
         _ui.Scope = scoped ? (poseSettled ? ItemUse.Optic : null)
             : aiming && (def!.Use == ItemUse.Shoot || poseSettled) ? def!.Use : null;
         StepThrow(player, def, usable, aiming, (float)delta);
-        // the sword (#1371): the held buttons are its intent; the body's machine acts on them (FootPlayer.Sword)
-        player.SwordIntent = usable && !UiFocus.TextEntryActive && !_ui.IsOpen && _inventory.HeldId == ItemId.Sword
+        // the sword (#1371): the held buttons are its intent; the body's machine acts on them (PlayerSword)
+        player.Sword.Intent = usable && !UiFocus.TextEntryActive && !_ui.IsOpen && _inventory.HeldId == ItemId.Sword
             ? new Combat.SwordInput { Attack = PlayerInput.Held(PlayerInput.UseItem) || ForceUse, Dodge = PlayerInput.Held(PlayerInput.SwordDodge) }
             : default;
         // the rod (#493): put away, in a menu or off foot, the line comes in
@@ -510,7 +510,7 @@ public partial class ItemController : Node
                     || _ui.IsOpen || _ui.WheelOpen || _photoUi.Blocking || UiFocus.TextEntryActive || player.PhoneState != 0
                     || _fishing.State != UnitSport.Items.Fishing.FishingRod.Phase.Idle
                     || PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Held(PlayerInput.AimItem) || ForceUse || _forceAim
-                    || player.SwordShown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
+                    || player.Sword.Shown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
         // a NEW sprint start puts the item in the pocket at once (Genshin-style); drawing on the run is allowed and stays out
         // (not with a sword: its dodge shares the sprint's Shift, and a dodge must not put the blade away, #1371)
         bool sprintStart = player.SprintIntent && !_wasSprinting && _inventory.HeldId != ItemId.Sword;
@@ -1081,6 +1081,11 @@ public partial class ItemController : Node
     /// <summary>Whether the world can take <paramref name="stack"/> now (its manager exists); toasts when not.</summary>
     private bool CanRelease(ItemStack stack)
     {
+        if (Adventure.Story.StoryRules.IsLent(stack.Id))
+        {
+            _ui.Toast("That is not yours to leave here.");
+            return false;
+        }
         if (stack.Id == ItemId.Radio ? RadioManager.Instance != null : DroppedItems.Instance != null) return true;
         _ui.Toast("Nowhere to put it.");
         return false;

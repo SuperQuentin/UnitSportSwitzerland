@@ -350,5 +350,14 @@ public static class LondonScript
             FadeOut = 1.5,
             Captions = [Card(0.8, 6.5, "LONDON, ONTARIO", "Canadian open data and OpenStreetMap, on the game's Earth")],
         },
+
+        // ---- TAKE (#2294, not in the film): shot 1 at 40 degrees from 600 m, the nicer view. Filmed on Dec 25 it showed
+        // bare ground beyond the edge between two of London's store bundles, the city past it not drawn; once that is fixed
+        // it replaces shot 1. Film it with --rings 8 --trailer-settle-rings 6 --trailer-settle-hold 10
+        Make(19, "Canada 40", 1, 2, 9.0,
+        [
+            new(0, Spot.Geo(42.9758, -81.2530, 600), Spot.Geo(42.9822, -81.2530, 0), 24),
+            new(4.1, Spot.Geo(42.9764, -81.2530, 580), Spot.Geo(42.9828, -81.2530, 0), 24),
+        ]) with { Take = true, FadeIn = 1.0, Captions = [Card(0.6, 3.2, "CANADA")] },
     };
 }

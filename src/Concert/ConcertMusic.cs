@@ -69,7 +69,8 @@ public sealed record HeldSet(int[] Ids, float[] Lengths, SongCue Cue, float Pa =
 
 public readonly record struct MusicMoment(ShowSection Section, float Beat, float Kick, float Level, int SectionBar, bool LastSection, float Burst,
     float Snare = 0f, float Hat = 0f, float Bass = 0.5f, float Bright = 0.5f, float Build = 0f, float SinceDrop = float.PositiveInfinity,
-    bool HasBands = false, bool Finale = false, MelodyMoment Melody = default);
+    bool HasBands = false, bool Finale = false, MelodyMoment Melody = default,
+    float Bpm = 0f, int SectionStartBar = int.MinValue);
 
 /// <summary>
 /// The singer at this moment (#1153, <see cref="CdAnalysisRuntime.SampleVocal"/>/<see cref="CdAnalysisRuntime.MelodyAt"/>):
@@ -203,8 +204,8 @@ public partial class ConcertMusic : Node3D
         bool bands = CdAnalysisRuntime.SampleBands(song, t, out float snare, out float hat, out float bass, out float bright);
         bool last = starts.Length == 0 || index >= starts.Length - 1;
         return bands
-            ? new MusicMoment(section, beat, kick, level, bar, last, 0f, snare, hat, bass, bright, 0f, float.PositiveInfinity, true, Melody: melody)
-            : new MusicMoment(section, beat, kick, level, bar, last, 0f, Melody: melody);
+            ? new MusicMoment(section, beat, kick, level, bar, last, 0f, snare, hat, bass, bright, 0f, float.PositiveInfinity, true, Melody: melody, Bpm: (float)song.Bpm, SectionStartBar: Items.RadioBody.BarOf(song, sectionStart))
+            : new MusicMoment(section, beat, kick, level, bar, last, 0f, Melody: melody, Bpm: (float)song.Bpm, SectionStartBar: Items.RadioBody.BarOf(song, sectionStart));
     }
 
     public ConcertMusic(ConcertEvent e, StagePlan plan)
@@ -420,11 +421,12 @@ public partial class ConcertMusic : Node3D
             _ => ShowSection.Groove,
         };
         float beat = g.Beat + g.Phase;
+        int startBar = Items.RadioBody.BarOf(song, sectionStart);
         bool bands = CdAnalysisRuntime.SampleBands(song, t, out float snare, out float hat, out float bass, out float bright);
         CdAnalysisRuntime.DropAt(song, t, out float since, out float build);
         var melody = MelodyMoment.Of(song, t);
         return Moment = bands
-            ? new MusicMoment(section, beat, g.Kick, g.Level, bar, last, g.Burst, snare, hat, bass, bright, build, since, true, Melody: melody)
-            : new MusicMoment(section, beat, g.Kick, g.Level, bar, last, g.Burst, Melody: melody);
+            ? new MusicMoment(section, beat, g.Kick, g.Level, bar, last, g.Burst, snare, hat, bass, bright, build, since, true, Melody: melody, Bpm: (float)song.Bpm, SectionStartBar: startBar)
+            : new MusicMoment(section, beat, g.Kick, g.Level, bar, last, g.Burst, Melody: melody, Bpm: (float)song.Bpm, SectionStartBar: startBar);
     }
 }

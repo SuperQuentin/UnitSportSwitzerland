@@ -105,7 +105,7 @@
 - **OSC cues** drive the built-in desk when no DMX streams: `/concert/go` (next section), `/concert/section
   <name|n|-1>`, `/concert/bpm <bpm>` (from a shared-clock instant: the beat counts on), `/concert/blackout
   <0|1>`, `/concert/master <0..1>`. Reliable, kept by the server for late joiners.
-- Protocol 37. Check: `tools/concertnetcheck.sh` (server + two clients on the fixture world at the
+- Protocol 37. Check: `tools/concertnetcheck.sh` (server + three clients (the third joins late, for the held screen effect) on the fixture world at the
   stadium: A logs in, hosts set 7, turns its input on, plays a controller to its own ports; B gets the
   set, the relayed universes byte for byte, the blackout cue, the release). Seen in the stadium:
   a script reading the patch CSV and sending Art-Net turned every head, wash and screen red.
@@ -272,7 +272,7 @@
   **Lights** (master fader, blackout, tap tempo, the PA's voice and music faders), **Effects** (flames,
   CO2, confetti, gerbs, pyro), **Cameras** (below), **Network** (Art-Net / sACN / OSC, NDI out, export
   patch, the MVR row, MVR-xchange).
-- **Cameras tab**: Auto, Program view, then a card per `CameraRig.Names` entry: number and name, a
+- **Cameras tab**: Auto, Program view (closes the desk and shows the camera on air full screen, Esc / pad B leaves it), Record / "Stop · 1:23" and Recordings (`record`), then a card per `CameraRig.Names` entry: number and name, a
   thumbnail, who has it ("Auto", "You operate it", "Player N operates it"), **Cut** (`/concert cue camera n`)
   and **Operate** / **Leave** (`/concert camera take n|leave`; Operate closes the desk for the viewfinder,
   disabled with the operator in its tooltip when someone else has it). The camera on air has a red
@@ -342,7 +342,7 @@
   wheel, the shoulders), cut to it (`cam_cut`: Enter, pad X), Esc leaves.
   The viewfinder's hint lists only what the rig takes (`ConcertNdi.FinderHint`): no up/down on a
   track or the Steadicam, no move on a tripod or the artist's head-cam (it only looks a little round).
-- Out: `/concert view` shows the program, `/concert ndi on|off|check` sends it over NDI
+- Out: `/concert record` writes it with the concert's sound to an MP4 (`record`); `/concert view [on|off]` shows the program (alone it toggles; the desk's button sends `on`), `/concert ndi on|off|check` sends it over NDI
   (`Processing.NDI.Lib.x64.dll` from `NDI_RUNTIME_DIR_V6` or the NDI Tools folder; OBS, vMix,
   Resolume see "UnitSport <stadium> PGM"), `/concert snap` writes `user://concert/program_N_camK.png`.
 - Beams stop where they hit something (`ConcertRig._reach`: one `RayCast3D` checks a quarter of the
