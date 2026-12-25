@@ -33,6 +33,8 @@ internal static class StoryClient
             Origin = () => w.Origin,
             Ground = w.GroundAt,
             Loaded = at => w.Earth != null ? w.EarthIdle() : w.Chunks.SettledNear(at, 2) && w.Chunks.CompleteNear(at, 2),
+            Here = at => w.Earth != null ? w.Earth.Idle : w.Chunks.SettledNear(at, 2) && w.Chunks.CompleteNear(at, 2),
+            Status = () => w.EarthStatus() ?? "",
             AddAnchor = n => w.Ground?.AddAnchor(n),
             RemoveAnchor = n => w.Ground?.RemoveAnchor(n),
             Home = () => w.ActivePlayer() is { } me ? me.Camera : w.Spectator,

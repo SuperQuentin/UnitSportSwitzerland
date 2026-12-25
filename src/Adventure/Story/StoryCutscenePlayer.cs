@@ -28,8 +28,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     public enum Phase { Idle, Waiting, Loading, Playing }
 
-    /// <summary>Real seconds the place has to load before it plays as it is, and simulated ones the server has to start it.</summary>
-    private const double LoadSeconds = 15, StartSeconds = CutStart.LoadSeconds + 8;
+    /// <summary>
+    /// Real seconds the place has to load before it plays as it is, horizon and all; how long it stays black at most while the
+    /// ground, the houses and the forest right here are still coming (a cold start); and simulated ones the server has to start it.
+    /// </summary>
+    private const double LoadSeconds = 15, HereSeconds = 30, StartSeconds = CutStart.LoadSeconds + 8;
     public const float HoldSeconds = 0.8f;
     private const double AgainSeconds = 2.5;
 
@@ -42,6 +45,10 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         public required Func<Vector3, float?> Ground { get; init; }
         /// <summary>The ground and what stands on it are there round a point.</summary>
         public required Func<Vector3, bool> Loaded { get; init; }
+        /// <summary>The same without the horizon: what a shot shows close by.</summary>
+        public required Func<Vector3, bool> Here { get; init; }
+        /// <summary>What is still loading, for the log.</summary>
+        public Func<string>? Status { get; init; }
         public required Action<Node3D> AddAnchor { get; init; }
         public required Action<Node3D> RemoveAnchor { get; init; }
         /// <summary>The camera the player looks through now that the cutscene is over (the body's, or the fly camera).</summary>
@@ -115,6 +122,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     public double StartedAt => _startAt;
     /// <summary>Checks: the cutscene stands still at this second.</summary>
     public double? HeldAt { get; set; }
+    /// <summary>Checks: how long it has stood still so, which the server's time for it leaves out.</summary>
+    public double HeldFor { get; private set; }
     /// <summary>Checks: a shot tried in place of the one on now.</summary>
     public CutShot? Tried { get => _tried; set => (_tried, _triedMove) = (value, value == null ? null : MoveOf(value)); }
     /// <summary>Checks: where and how a figure stands, in place of its mark.</summary>
@@ -266,6 +275,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         _asked = false;
         _shot = _line = -1;
         _startledTo = -1;
+        HeldFor = 0;
 
         // the body: held where it is, a ride and its speed with it. A passenger, someone aboard or carried goes on with what
         // carries it, which is not this player's to stop
@@ -523,11 +533,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         if (!_asked)
         {
-            bool there = _anchored && _level && _world.Loaded(_at) && Actors();
-            if (!there && waited < LoadSeconds) return;
+            bool actors = Actors(), there = _anchored && _level && _world.Loaded(_at) && actors;
+            if (!there && waited < (_anchored && _level && _world.Here(_at) ? LoadSeconds : HereSeconds)) return;
             _asked = true;
             _askedAt = ClockSync.SimNow;
-            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s");
+            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s{(there ? "" : $" (actors {(actors ? "there" : "missing")}; {_world.Status?.Invoke()})")}");
             StoryService.Instance?.AskCutReady(_cue!);   // offline the start comes back within this call
         }
         else if (ClockSync.SimNow - _askedAt > StartSeconds)
@@ -681,7 +691,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             _stuck += late;
             _startAt += late;
         }
-        if (HeldAt is { } held) _startAt = now - held;
+        if (HeldAt is { } held)
+        {
+            HeldFor += Math.Max(0, now - held - _startAt);
+            _startAt = now - held;
+        }
         if (_next != null && _world.Origin() is { } o) _next.GlobalPosition = o.Frame.ToWorld(_nextAt);
         double t = now - _startAt;
         var timing = _scene!.Timing;

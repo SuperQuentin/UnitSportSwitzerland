@@ -38,7 +38,8 @@ public static partial class StoryPrologue
             new CutShot
             {
                 Seconds = 5,
-                Keys = [new Key(0, Pt.On(Me, 0.55f, 1.55f, 1.3f), Pt.Set(-20, 14, -40), 32), new Key(4, Pt.On(Me, 0.5f, 1.35f, 1.2f), Pt.Set(-26, 46, -60), 32)],
+                // over the shoulder from below, up between the two houses: the head stays over the subtitle, the forest and the ridge behind it
+                Keys = [new Key(0, Pt.Set(2.55f, 0.95f, 1.6f), Pt.Set(-14, 9.4f, -56), 32), new Key(4, Pt.Set(2.55f, 0.95f, 1.6f), Pt.Set(-14, 26, -56), 32)],
                 Smooth = 0.3f,
                 Lines = [new CutLine(Me, "Up there?") { At = 2.2 }],
             },
@@ -50,7 +51,7 @@ public static partial class StoryPrologue
                 Acts = [CutAct.Show(0, "cabin"), CutAct.Walk(0, "cabin", -17.6f, -27.9f, 5.4f) with { Up = 18.2f }],
             },
         ])
-        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark("cabin", -24.8f, -48.7f, -19) { Up = 29.2f }, new CutMark(Me, 0, 0.4f, -20), new CutMark("friend1", 1.6f, 0.2f, -10)] },
+        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark("cabin", -24.8f, -48.7f, -19) { Up = 29.2f }, new CutMark(Me, 2.2f, 0, -20), new CutMark("friend1", 0.6f, 0.6f, -10)] },
 
         new("p1-terrace", CutStage.Of("anna"),
         [

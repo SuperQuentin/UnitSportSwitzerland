@@ -65,7 +65,7 @@ new("p2-tin", CutStage.Of("sepp"),
 1. The cue comes (`StoryHooks.Cutscene`). The player waits for a free moment: no menu, no chat, on foot (`StoryRides.Of` is null: in no vehicle, train or cabin, their own or another's; a toast says to get off).
 2. **Loading**: to black, the HUD goes, the body is held; an anchor at the stage streams the ground in, the cast is made
    (`StoryActors.NodeOf`, `Grounded`). The actors of a step come up to half a second after it (the server's 2 Hz pass), so after a talk or
-   a choice it waits for **this step's** actor (`StoryPhasing.KeyOn`), not the one of the step before. When it is there, **or after 15 s** (`LoadSeconds`), the client says `RequestCutReady`.
+   a choice it waits for **this step's** actor (`StoryPhasing.KeyOn`), not the one of the step before. When it is there, **or after 15 s** (`LoadSeconds`; up to 30 s, `HereSeconds`, while the ground, houses and forest close by are still coming: only the horizon is let go at 15), the client says `RequestCutReady`.
 3. **The server starts it** (`CutGo`: when, on `ClockSync.SimNow`, and the players, host first) once everyone in the attempt is ready, or
    12 s after the first one is. Who gets ready later joins where the others are; with under 2 s left it is over for them.
 4. **The end**: seen or skipped, `cue.Done()`. The mission goes on when all who were there at the start and still are have said so, and
