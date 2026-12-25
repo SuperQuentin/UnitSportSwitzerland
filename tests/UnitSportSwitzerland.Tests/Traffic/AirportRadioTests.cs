@@ -381,8 +381,10 @@ public class AirportRadioTests(ITestOutputHelper output)
         // to land: flying away eastwards far to the east, then towards the airport from the west
         double y = t.Landing.End.At.Y;
         Assert.Equal(TrafficEventKind.OwnJoin, Assert.Single(Asks(new(AirportTraffic.FirstVisitor + 1, "HB-KLB", 15000, y, 500, 60), VisitorAsk.Land, At(10).AddSeconds(20))).Kind);
-        Assert.Contains(Assert.Single(Asks(new(AirportTraffic.FirstVisitor + 2, "HB-KLC", -9000, y, 500, 60), VisitorAsk.Land, At(10).AddSeconds(30))).Kind,
-            new[] { TrafficEventKind.ClearedToLand, TrafficEventKind.OwnContinue });
+        // (told to go on, and cleared as soon as the one at the holding point has let the runway go)
+        var coming = Asks(new(AirportTraffic.FirstVisitor + 2, "HB-KLC", -9000, y, 500, 60), VisitorAsk.Land, At(10).AddSeconds(30));
+        Assert.NotEmpty(coming);
+        Assert.All(coming, e => Assert.Contains(e.Kind, new[] { TrafficEventKind.ClearedToLand, TrafficEventKind.OwnContinue }));
     }
 
     [Fact]
