@@ -335,7 +335,8 @@ public class AirportTrafficTests
         var person = new Obstacle(ahead.X, ahead.Y, 0.4, false);
         var said = Run(f, 3, _ => [person]);
         Assert.True(one.Obstructed && one.V < 0.05, $"does not stop: {one.V:F1} m/s");
-        Assert.Contains(said, e => e.Kind == TrafficEventKind.Blocked && e.Aircraft == one.Number);
+        // once, not at every metre it creeps nearer
+        Assert.Single(said, e => e.Kind is TrafficEventKind.Blocked or TrafficEventKind.Unblocked && e.Aircraft == one.Number);
         Assert.False(one.Outline().Touches(person.X, person.Y, person.Radius, false), "ran over");
         double at = one.S;
         said = Run(f, 1);

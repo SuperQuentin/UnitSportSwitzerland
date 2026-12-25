@@ -659,7 +659,8 @@ public sealed partial class AirportTraffic
             break;
         }
         bool blocked = InTheWay(a, rail, a.V * a.V / 1.0 + 18);
-        if (blocked != a.Obstructed)
+        // it looks less far the slower it rolls: it creeps up to what stands there, and is free again only with room to spare
+        if (blocked != a.Obstructed && (blocked || !InTheWay(a, rail, a.V * a.V * 1.5 + 30)))
         {
             a.Obstructed = blocked;
             Say(blocked ? TrafficEventKind.Blocked : TrafficEventKind.Unblocked, a);
