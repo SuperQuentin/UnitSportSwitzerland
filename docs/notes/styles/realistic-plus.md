@@ -19,8 +19,8 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
 - **Gotcha when testing it from a shell:** the relaunched game inherits the parent's stdout,
   so a shell that pipes or captures the output waits for the child, and `timeout` kills both.
   Launch through PowerShell's `Start-Process` (or a desktop shortcut) to see the real behaviour.
-- **Effects** (`StyleKit.ApplyEffects`, live on a settings change; Settings > Video > "Realistic+ effects", greyed out in other styles), each Off/Low/High:
-  - *Shadows*: Low 400 m on a 4096 atlas, High 700 m on 8192 with the best filter and blended cascades (the project's atlas is put back on a style change).
+- **Effects** (`StyleKit.ApplyEffects`, live on a settings change; its options, presets and costs: `realistic-options`), each Off/Low/High:
+  - *Shadows*: Low on a 4096 atlas, High on 8192 with blended cascades; the distance and the filter are options of their own (the project's atlas is put back on a style change).
   - *Contact shading*: SSAO, High adds SSIL. *Bounced light*: SDFGI, Low at half size; off by default. A floating-origin shift
     re-voxelises every cascade in one frame (25-37 ms of GPU instead of 8-12 on an RTX 4070; `core/floating-origin`). `--sdfgi` still forces it.
   - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0004 over 200 m: 0.0015 over 300 m turned aerials milky).

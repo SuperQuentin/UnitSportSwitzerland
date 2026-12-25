@@ -11,7 +11,7 @@
 - `Terrain/GroundMask` (half-metre grid a tile, from the road and building tiles) keeps it off roads, rails and houses; water, pits
   and slopes past ~50 degrees are left out by the ground's own answers.
 - Colour from `common/real_land`, as the ground under it. Shapes: `Terrain/GrassShapes` (model viewer, category Terrain).
-- Options: Settings > Video, "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
+- Options: Settings > Video > Realistic graphics (`realistic-options`), "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
   half the thickness and at most 35 m; a lean or headless run none.
 - Drawn only: no collision, nothing on the network, so nothing for bots, pads or VR to do.
 - **A blade is lit on the side one sees** (its normal leans to the viewer, the light through it is `BACKLIGHT`): leaning to a fixed side, blades in

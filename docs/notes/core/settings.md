@@ -42,4 +42,5 @@
 - Also kept here: `TutorialDone` and `VehicleIntrosSeen` (the first-run tutorial and the rides' mini tutorials, `ui/tutorial`), `PlayerName` (asked by the first-run welcome or the first time the Multiplayer screen opens), `FirstRunDone` (the welcome, `ui/welcome`: true by default, false only without a settings file), `LastHost`,
   `RecentGpx` (the track picker's recents). Saved servers are `user://servers.json` (`Net/ServerBook`).
 - Anti-aliasing (#768): `AntiAliasing` (Off / FXAA / MSAA 2x/4x/8x), Video tab under 3D resolution, FXAA by default, off and greyed out in PS1; why not MSAA, and `--aa`: `styles/facet-normals-and-aa`.
+- **Realistic graphics** (#2791): the realistic styles' presets and options, a page of their own from Video: `styles/realistic-options`.
 - **Sun rays** (`SunRays`, #1479): the sun's light shafts (`World/SunDisc`), a screen pass; Graphics tab, off by default on phones and Quest (`Platform.IsMobile`).

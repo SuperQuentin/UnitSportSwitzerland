@@ -17,6 +17,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), its effects and their settings (shadows, SSAO/SSIL, SDFGI, clouds, SSR, air), testing gotcha
 - `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, EZ-Tree models through ModelCatalog, side/top impostors, the Realistic finish, night
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), SSAO/SSR/volumetrics, --sdfgi, testing gotcha
+- `realistic-options` — #2791: Low/Medium/High/Ultra presets and single options (`GraphicsPresets`, `RealisticScreen`), the preset by graphics card, what each costs in ms, adding one, `/graphics`, `measure`
 - `realistic-ground` — #2732: the ground's materials in two arrays, cover colour → materials, 9,600 m rule for every size, rock by region, how to add a material
 - `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing

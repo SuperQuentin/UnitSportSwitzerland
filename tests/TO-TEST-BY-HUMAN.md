@@ -9,7 +9,10 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 
 ## Realistic light, sky and effects (PR [#2735](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2735), [#2731](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2731))
 
-- [ ] Settings › Video › "Realistic+ effects" in Realistic+, each row from Off to High with the mouse, then a pad → the picture changes at once, no flicker or black frame; in another style the rows are greyed out
+- [ ] Settings › Video › Realistic graphics in Realistic+, each row from its lowest to its highest with the mouse, then a pad → the picture changes at once, no flicker or black frame, and the preset says Custom; a preset moves every row; restarted, all is as it was; in Cartoon the page's button is greyed out ([#2800](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2800))
+- [ ] The same page in VR with the laser → rows readable and easy to hit
+- [ ] Realistic+ with Upscaling on Quality, FSR 1 then FSR 2, walk and drive through grass and trees → which one smears or shimmers less; that one should be the default
+- [ ] A game with no settings.json on another graphics card → the page names the card, and its suggested preset holds a good frame rate in Realistic+
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
 

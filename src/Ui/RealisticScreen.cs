@@ -44,6 +44,8 @@ public partial class RealisticScreen : Screen
         scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(scroll);
         Fill(rows);
+        // "--settings realistic --scroll 400": the rows further down, for a screenshot
+        if (CmdArgs.Int("--scroll") is { } down) Callable.From(() => scroll.ScrollVertical = down).CallDeferred();
         Sync();
         GameSettings.Changed += Sync;
         StyleKit.ChoiceChanged += Sync;
