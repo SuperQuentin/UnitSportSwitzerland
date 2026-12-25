@@ -83,7 +83,7 @@ public static partial class CarMeshBuilder
             CarDetail.Full => new(0.08f, 0.2f, 14, 7, 3, 28, true, true, true),
             CarDetail.Medium => new(0.2f, 0.7f, 6, 3, 1, 14, true, true, true),
             CarDetail.Low => new(0.24f, 0.6f, 6, 3, 1, 12, false, false, false),
-            _ => new(0.6f, 2f, 2, 1, 0, 8, false, false, false),
+            _ => new(0.6f, 2f, 4, 1, 0, 8, false, false, false),
         };
     }
 
@@ -96,7 +96,7 @@ public static partial class CarMeshBuilder
     {
         public readonly MeshScratch Shell = new() { Smooth = true }, Head = new() { Smooth = true }, Tail = new() { Smooth = true };
         /// <summary>A roadster's cloth top and its side glass.</summary>
-        public readonly MeshScratch Top = new() { Smooth = true }, Side = new() { Smooth = true };
+        public readonly MeshScratch Top, Side;
         public readonly List<CarDoor> Doors = new();
         public (MeshScratch Lid, MeshScratch Lamp, Vector3 Hinge, float Turn)? Pods;
         public MeshScratch? Neon;
@@ -123,6 +123,9 @@ public static partial class CarMeshBuilder
         public RealCar(CarBody body, Dims d, CarDetail detail, bool closed)
         {
             (_b, D, _detail, _closed) = (body, d, detail, closed);
+            // a car nobody sits in keeps its top up, in the body's mesh
+            Top = closed ? Shell : new MeshScratch { Smooth = true };
+            Side = closed ? Shell : new MeshScratch { Smooth = true };
             _k = CarLook.For(body);
             _q = Sampling.Of(detail);
             _open = body.Shape == BodyShape.Roadster;
@@ -213,7 +216,7 @@ public static partial class CarMeshBuilder
             }
             float mouthTo = Mathf.Min(_k.MouthTo, FrontBumper - 0.02f);
             f[0] = Bottom; f[1] = _k.MouthFrom; f[2] = mouthTo; f[3] = FrontBumper; f[4] = lb; f[5] = lt; f[6] = top - Roll; f[7] = top;
-            m[0] = Bottom; m[1] = Sill; m[2] = 0.48f; m[3] = crease - 0.05f; m[4] = crease; m[5] = Mathf.Lerp(crease, top - Roll, 0.6f); m[6] = top - Roll; m[7] = top;
+            m[0] = Bottom; m[1] = Sill; m[2] = 0.42f; m[3] = 0.50f; m[4] = Mathf.Max(crease, 0.56f); m[5] = Mathf.Lerp(m[4], top - Roll, 0.6f); m[6] = top - Roll; m[7] = top;
             float up = top - (_tailY - 0.02f);
             r[0] = Bottom + 0.03f; r[1] = 0.32f; r[2] = Mathf.Lerp(0.32f, RearBumper, 0.6f); r[3] = RearBumper; r[4] = TailBottom + up; r[5] = TailTop + up; r[6] = top - Roll; r[7] = top;
             for (int i = 0; i < 8; i++) y[i] = nose * f[i] + side * m[i] + tail * r[i];
@@ -282,6 +285,7 @@ public static partial class CarMeshBuilder
         private float LampS1 => _k.LampWrap > 0f ? _line.AtZ(_hl - _k.NoseRound * 0.7f - _k.LampWrap) : _line.NoseX(_k.LampTo * _hw / 0.85f);
         private float TailS0 => _k.Tails == TailKind.FullWidth && _k.TailFrom <= 0f ? _line.Length : _line.TailX(_k.TailFrom * _hw / 0.85f);
         private float TailS1 => _k.TailWrap > 0f ? _line.AtZ(-_hl + _k.TailRound * 0.6f + _k.TailWrap) : _line.TailX(_k.TailTo * _hw / 0.85f);
+        private static readonly float[] TailParts = { 0.52f, 0.72f, 0.88f };
         private float DoorS(float z) => _line.AtZ(z);
 
         /// <summary>The length's columns: every edge something ends on, the arches' own, and filled between.</summary>
@@ -303,6 +307,9 @@ public static partial class CarMeshBuilder
             }
             if (_k.Lamps != LampKind.PopUp) { must.Add(LampS0); must.Add(LampS1); }
             must.Add(TailS0); must.Add(TailS1);
+            // where a tail lamp's colours change
+            if (_q.Recess && _k.Tails is TailKind.Box or TailKind.FullWidth)
+                foreach (float f in TailParts) must.Add(TailS1 + Mathf.Min(TailS0 - TailS1, 0.42f) * f);
             if (_k.Grille > 0f) must.Add(_line.NoseX(_k.Grille));
             must.Add(_line.NoseX(_k.Mouth));
             must.Add(_line.AtZ(D.WsBase - 0.02f));
@@ -328,7 +335,7 @@ public static partial class CarMeshBuilder
             int[] steps = _detail switch
             {
                 CarDetail.Full => new[] { 2, 1, 2, 2, 3, 1, 3 },
-                CarDetail.Medium => new[] { 1, 1, 1, 1, 2, 1, 2 },
+                CarDetail.Medium => new[] { 1, 1, 1, 1, 3, 1, 2 },
                 CarDetail.Low => new[] { 1, 1, 1, 1, 1, 1, 1 },
                 _ => new[] { 1, 1, 1, 1, 1, 1, 1 },
             };
@@ -386,7 +393,8 @@ public static partial class CarMeshBuilder
             if (SeamRow(r) && band == 3 && end) return Trim;
             if (end && band == 0) return Trim;
             if (_k.RubStrip && band == 2 && !end) return Trim;
-            return band < (end ? 3 : 2) ? _lower : _paint;
+            // two-tone up to the bumpers' line, all the way round
+            return band < 3 ? _lower : _paint;
         }
 
         private void Skirt()
@@ -534,7 +542,7 @@ public static partial class CarMeshBuilder
             return new CarSheet(s.Length, f.Length, (r, c) =>
             {
                 var e = Edge(s[r]);
-                float middle = Mathf.Lerp(tip, foot, Mathf.Abs(s[r] - s[0]) / whole);
+                float middle = Mathf.Lerp(tip, foot, Mathf.Pow(Mathf.Abs(s[r] - s[0]) / whole, 1.35f));
                 float z = middle + (e.Z - middle) * Mathf.Pow(1f - f[c], 2.4f);
                 return c == 0 ? e : new Vector3(e.X * (1f - f[c]), e.Y + (TopAt(z) - TopAt(_line[s[r]].At.Y)) + Over(z, f[c], front), z);
             }, new Vector3(0, -3f, 0));
@@ -701,7 +709,7 @@ public static partial class CarMeshBuilder
             // who a band belongs to: a roadster's top takes everything behind its windows
             bool Of(int c, MeshScratch m) => ReferenceEquals(m,
                 !_open ? Shell : At(c) switch { Band.Screen or Band.Pillar => Shell, Band.RearPillar or Band.RearGlass => Top, _ => Side });
-            foreach (var m in _open ? new[] { Shell, Top, Side } : new[] { Shell })
+            foreach (var m in _open && !_closed ? new[] { Shell, Top, Side } : new[] { Shell })
             {
                 bool Mine(int c) => Of(c, m) && (_open || _closed || At(c) != Band.Door);
                 wall.Draw(m, (r, c) => Mine(c) && !Pane(r, c) && !Wound(c) ? Solid(r, c) : null);
@@ -990,7 +998,7 @@ public static partial class CarMeshBuilder
         /// </summary>
         private void PopUps()
         {
-            var lid = new MeshScratch { Smooth = true };
+            var lid = _closed ? Shell : new MeshScratch { Smooth = true };
             var lamp = new MeshScratch { Smooth = true };
             float x0 = _hw * 0.50f, x1 = _hw * 0.86f, z1 = _hl - 0.17f, z0 = z1 - 0.23f;
             // a corner that is rounded away takes the lamp back with it
@@ -1000,6 +1008,7 @@ public static partial class CarMeshBuilder
             var under = new Vector3((x0 + x1) * 0.5f, -3f, (z0 + z1) * 0.5f);
             if (_q.Seams) new CarSheet(n, n, (r, c) => P(-0.03f + 1.06f * c / (n - 1f), -0.045f + 1.09f * r / (n - 1f), 0.0025f), under).Draw(Shell, (_, _) => Trim);
             new CarSheet(n, n, (r, c) => P(c / (n - 1f), r / (n - 1f), 0.005f), under).Draw(lid, (_, _) => _b.Bonnet ?? _paint);
+            if (_closed) return;
             const float tall = 0.13f;
             var middle = P(0.5f, 0.5f, -0.05f);
             Vector3 F(float u, float v) => P(u, 0f, 0.005f - tall * v);
@@ -1045,7 +1054,7 @@ public static partial class CarMeshBuilder
                 int Part(int c)
                 {
                     float f = (Mid(c0 + c) - s0) / Mathf.Min(width, 0.42f);
-                    return _k.Tails == TailKind.Tall ? 0 : f < 0.52f ? 0 : f < 0.72f ? 1 : f < 0.88f ? 2 : 3;
+                    return _k.Tails == TailKind.Tall ? 0 : f < TailParts[0] ? 0 : f < TailParts[1] ? 1 : f < TailParts[2] ? 2 : 3;
                 }
                 cover.Draw(Tail, (r, c) => (_k.Tails == TailKind.Tall ? r != 1 : Part(c) is 0 or 3) ? CarMeshBuilder.Tail : null, lift: -0.005f);
                 cover.Draw(Shell, (r, c) => (_k.Tails == TailKind.Tall ? r == 1 : Part(c) is 1 or 2) ? _k.Tails == TailKind.Tall || Part(c) == 2 ? FogLamp : Amber : null, lift: -0.005f);

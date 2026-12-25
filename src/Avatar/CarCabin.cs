@@ -182,7 +182,9 @@ public static partial class CarMeshBuilder
         if (firewall > sills)
             c.Box(new Vector3(0, FloorY + 0.005f, (sills + firewall) * 0.5f), new Vector3(well * 2f, 0.01f, firewall - sills), Carpet);
         c.Box(new Vector3(0, (FloorY + SillY1) * 0.5f, firewall - 0.015f), new Vector3(well * 2f, SillY1 - FloorY, 0.03f), Dash);
-        c.Box(new Vector3(0, (SillY1 + d.Belt) * 0.5f, firewall - 0.015f), new Vector3(inner * 2f, d.Belt - SillY1 - 0.01f, 0.03f), Dash);
+        // (under a realistic bonnet, which has begun to fall there, #310)
+        float scuttle = real ? d.Belt - 0.1f : d.Belt;
+        c.Box(new Vector3(0, (SillY1 + scuttle) * 0.5f, firewall - 0.015f), new Vector3(inner * 2f, scuttle - SillY1 - 0.01f, 0.03f), Dash);
         // (a realistic body's tail is round: what closes the cabin stands inside it, the seats where they are, #310)
         float inside = real ? d.Length * -0.5f + 0.3f : float.MinValue;
         c.Box(new Vector3(0, (FloorY + d.Belt) * 0.5f, Mathf.Max(back + 0.015f, inside)), new Vector3(inner * 2f, d.Belt - FloorY - 0.01f, 0.03f), Cabin);
