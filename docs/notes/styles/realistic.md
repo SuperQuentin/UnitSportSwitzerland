@@ -51,15 +51,18 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
   - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in
     Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
-    `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (40 m, 28 m in Realistic−): plain triangles
-    of the area the needles cover, no picture, nothing discarded. `_dapple` is cut from the pictures: a spray's needles fall into clumps
-    (k-means), each a slim flat patch along its twig with the clump's own area. Long triangles a spray drew stars on a path.
+    `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (26 m, never times the zoom): plain triangles,
+    no picture, nothing discarded. Both are cut from the pictures: a spray's needles fall into clumps
+    (k-means), each a slim blunt patch along its twig with the clump's own area. Long triangles a spray drew stars on a path.
+    `airy` then leaves inner halves of boughs and whole boughs out until light from anywhere meets about `DEPTH` layers: with every spray
+    casting, a crown was solid black and a wood's floor one dark sheet; now the sun comes through in spots of 0.2 to 1 m, for fewer triangles.
     Full and middle change spray by spray (UV2.y against the distance): a dither between two meshes this alike showed as dots.
     Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
   - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
-    crown read texel by texel in up to four maps, and 3 ms in the picture itself. The plain casters take about 3. Real needle cards casting
+    crown read texel by texel in up to four maps, and 3 ms in the picture itself. With the plain casters that wood is 4.3 ms in all. Real needle cards casting
     near the camera only were tried: 10.7 ms in all with 20 m of them, and the spikes beyond stayed. Triangles are cheap there, texture reads are not.
-    Realistic− leaves two patches in five out (`shade_share`): its light has no sky bounce, and a closed wood's floor was one dark sheet.
+    Not free, though: at 19 k triangles a caster and a reach times the zoom, the Aletschwald (389 trees a hectare, 2.44 times) drew 92 M primitives.
+    A change of these meshes is counted on the real trees of a place, never on a made-up wood: far too few stood in that range (now 9.4 M trees there in the bench, was 65.7). `TREES_OUT=<folder>` grows them elsewhere, to compare.
   - **Cells:** one MultiMesh a species had no bounds, so the camera's passes and each of the four cascades drew every tree
     round the camera, those behind it too: 84 M primitives through a long lens at the Aletschwald. The trees now stand in 40 m cells (times the zoom)
     with bounds of their own, only what changed is sent again, and reach is measured through the air as the shader does: from 140 m above a

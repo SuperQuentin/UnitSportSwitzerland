@@ -40,8 +40,8 @@ public static partial class StyleKit
     public static float TreeMid => LightTrees ? 16f : 28f;
     public static float TreeMidFade => LightTrees ? 3f : 5f;
 
-    /// <summary>How far trees cast their shadow twig by twig, in metres; beyond, by a coarser mesh.</summary>
-    public static float TreeShadeNear => LightTrees ? 28f : 40f;
+    /// <summary>How far trees cast their shadow twig by twig, in metres whatever the zoom; beyond, by a coarser mesh.</summary>
+    public const float TreeShadeNear = 26f;
 
     /// <summary>
     /// A material for one surface of a realistic tree (<see cref="ModelCatalog.Tree"/>): its bark, or its leaf cards, as the applied
@@ -72,7 +72,6 @@ public static partial class StyleKit
         m.SetShaderParameter("species", (int)species);
         m.SetShaderParameter("tree_level", fine ? 1 : 2);
         m.SetShaderParameter("shade_near", TreeShadeNear);
-        m.SetShaderParameter("shade_share", LightTrees ? 0.6f : 1f);   // its light has no sky bounce to brighten a closed wood's floor: more sun flecks
         m.SetShaderParameter("tree_lod", TreeLod);
         m.SetShaderParameter("tree_near", TreeNear);
         m.SetShaderParameter("tree_fade", TreeFade);

@@ -27,8 +27,7 @@ uniform float sky_floor = 0.50;      // what still reaches the innermost leaves
 uniform int tree_level = 0;          // which of a tree's meshes this is: 0 the only one, 1 the full one up to mid_near, 2 the middle one from there on
 uniform float mid_near = 28.0;
 uniform float mid_fade = 5.0;
-uniform float shade_share = 1.0;     // of the twig by twig caster's patches: fewer let more flecks of sun through
-uniform float shade_near = 40.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2)
+uniform float shade_near = 26.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2); real metres, zoomed or not
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
 
 varying flat vec3 tree_tint;
@@ -118,8 +117,8 @@ void vertex() {
     vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
     VERTEX.xz *= SPECIES_GIRTH[species] * size.y / size.x;
     VERTEX = turned(VERTEX, fract(COLOR.a) * TAU) * tree_size(COLOR.a, species, size.x / size.y);
-    float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos) / world_lod_scale;
-    if (tree_lod && (away > (tree_level == 1 ? shade_near : tree_near + 0.5 * tree_fade) || (tree_level == 2 && away <= shade_near)) || (tree_level == 1 && UV.x > shade_share)) {
+    float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos);   // the zoom does not move shade_near (NearTrees.Gather)
+    if (tree_lod && ((away <= shade_near) != (tree_level == 1) || away > (tree_near + 0.5 * tree_fade) * world_lod_scale)) {
         VERTEX = vec3(0.0);
     }
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

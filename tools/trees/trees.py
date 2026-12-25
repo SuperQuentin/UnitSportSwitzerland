@@ -12,9 +12,11 @@ under it, a curtain of hanging twigs (cell 1). Broadleaves: boughs grown toward 
 
 Each file holds a second mesh, "<name>_mid" (600 to 1500 triangles): the same tree from about 28 m on. Its sprays are a share of
 the first one's in the same places, wider by what the others leave out, so the outline stays and nothing moves at the change. A third, "<name>_shade", is what casts
-the shadow of both: plain triangles where the sprays are, of the area their needles and leaves cover, without a picture ("<name>_dapple": the same
-for the trees beside the camera, each spray by the clumps of needles in its picture). Cards with
+the shadow of both: a patch for each clump of needles or leaves in the sprays' pictures, on enough of the sprays to let the sun
+through in spots ("<name>_dapple": the same with more and smaller patches, for the trees beside the camera). Cards with
 holes cost most of a forest's frame in the sun's shadow maps, where every layer of every crown is drawn.
+
+TREES_OUT=<folder> writes the files there and leaves the shader's numbers alone, to compare with what the game has.
 
 What the shader needs beside position and texture coordinates:
   normal  bent to the crown: outward from its bough and from the crown, and toward where the sky is open
@@ -24,7 +26,7 @@ What the shader needs beside position and texture coordinates:
 import json, math, os, struct, sys
 import numpy as np
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "realistic", "trees")
+OUT = os.environ.get("TREES_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "realistic", "trees")
 UP = np.array([0., 1., 0.])
 
 
@@ -32,7 +34,7 @@ def norm(v): return v / max(np.linalg.norm(v), 1e-9)
 
 
 class Part:
-    def __init__(self): self.p, self.n, self.t, self.i, self.k, self.cards = [], [], [], [], [], 0
+    def __init__(self): self.p, self.n, self.t, self.i, self.k, self.cards, self.bough = [], [], [], [], [], 0, {}
     def add(self, p, n, t, tris):
         b = len(self.p); self.p += list(p); self.n += list(n); self.t += list(t)
         self.i += [[a + b, c + b, d + b] for a, c, d in tris]
@@ -66,7 +68,7 @@ def picture(kind):
 
 
 def clumps(mask, count, along=None):
-    """the leaf of a picture as `count` patches of its own area: [corners x 2], x and y from 0 to 1. `along`: the way its twigs go, for slim ones with a blunt end"""
+    """the leaf of a picture as `count` patches of its own area: [corners x 2], x and y from 0 to 1. `along`: the way its twigs go, for slim ones"""
     yy, xx = np.nonzero(mask); P = np.stack([xx, yy], 1).astype(float); rng = np.random.default_rng(3); P = P[rng.permutation(len(P))[:5000]]
     each = mask.sum() / len(P); M = np.eye(2)
     if along: a = norm(np.array(along, float)); M = np.stack([a / 1.8, [-a[1], a[0]]])
@@ -78,10 +80,13 @@ def clumps(mask, count, along=None):
     for i in range(count):
         Q = P[k == i]
         if len(Q) < 8: continue
-        w, V = np.linalg.eigh(np.cov(Q.T)); a = 2 * np.sqrt(np.maximum(w, 1)); a *= math.sqrt(len(Q) * each / ((2.05 if along else 2) * a[0] * a[1])); m, l, b = Q.mean(0), V[:, 1] * a[1], V[:, 0] * a[0]
+        w, V = np.linalg.eigh(np.cov(Q.T)); a = 2 * np.sqrt(np.maximum(w, 1)); m, l, b = Q.mean(0), V[:, 1] * a[1], V[:, 0] * a[0]
         if along and l @ np.array(along) < 0: l = -l
-        ring = [m - l, m + b, m + l * .8 + b * .45, m + l * .8 - b * .45, m - b] if along else [m - l, m - l * .15 + b, m + l, m - l * .15 - b]
-        out.append(np.array(ring) / mask.shape[::-1])
+        # blunt and a little crooked, never two alike: a pointed one is a spike on the ground
+        ring = np.array([-l * .95 - b * rng.uniform(.2, .6), -l * rng.uniform(.6, .9) + b * .75, l * .95 + b * rng.uniform(.2, .6), l * rng.uniform(.6, .9) - b * .75] if count < 10 else
+                        [-l + b * rng.uniform(-.3, .3), -l * rng.uniform(.1, .5) + b * rng.uniform(.8, 1), l * rng.uniform(.6, .85) + b * rng.uniform(.4, .8), l - b * rng.uniform(.1, .5), l * rng.uniform(0, .3) - b * rng.uniform(.8, 1)])
+        x, y = ring.T; ring = m + ring * math.sqrt(len(Q) * each / (abs((x * np.roll(y, -1) - y * np.roll(x, -1)).sum()) / 2))
+        out.append(ring / mask.shape[::-1])
     return out
 
 
@@ -91,9 +96,33 @@ def halves(mask, count):
     return clumps(L, count // 2, (-1, -.9)) + clumps(R, count // 2, (1, -.9))
 
 
-def strew(part, patches, place):
-    for q in patches:   # each with a number, for a style that leaves some out
-        part.add([place(x, y) for x, y in q], [UP] * len(q), [(.02 + part.cards * .6180339 % .98, 0)] * len(q), [(0, i, i + 1) for i in range(1, len(q) - 1)])
+def strew(part, patches, place, bough, tip=1):
+    for q in patches: part.bough[part.cards] = (q[:, 1].mean() > tip, bough); part.add([place(x, y) for x, y in q], [UP] * len(q), [(0, 0)] * len(q), [(0, k, k + 1) for k in range(1, len(q) - 1)])
+
+
+def airy(part, depth, rng):
+    """leaves the inner halves of boughs, then whole ones, out of a shadow until light from anywhere meets about `depth` layers of leaf: a crown's hundreds of sprays all
+    casting make it solid black, and a wood's floor one dark sheet; light comes through a real one in spots of a hand to a metre"""
+    P, F, K = np.array(part.p), np.array(part.i), np.array(part.k); cell = .02
+    A = np.zeros((part.cards, 3)); np.add.at(A, K[F[:, 0]], np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]) / 2)
+    C = np.zeros((part.cards, 3)); np.add.at(C, K, P); C /= np.bincount(K, minlength=part.cards)[:, None]; grids = []
+    for el in (35, 50, 65):
+        for az in range(0, 360, 60):
+            e, z = math.radians(el), math.radians(az + el); d = np.array([math.sin(z) * math.cos(e), math.sin(e), math.cos(z) * math.cos(e)]); u = np.array([d[2], 0, -d[0]]) / math.cos(e)
+            grids.append((np.stack([C @ u, C @ np.cross(d, u)], 1) // cell, np.abs(A @ d) / cell ** 2))
+    lo = min(int(q.min()) for q, _ in grids) - 2; n = max(int(q.max()) for q, _ in grids) - lo + 3; D = np.zeros((len(grids), n, n))
+    at = [(q - lo).astype(int) for q, _ in grids]; boughs = {}; keep = {c for c in range(part.cards) if c not in part.bough}
+    for c, b in part.bough.items(): boughs.setdefault(b, []).append(c)
+    names = list(boughs)
+    for b in sorted([names[i] for i in rng.permutation(len(names))], key=lambda b: b[0]):   # the crown's outline first
+        cs = boughs[b]
+        # what is there already, in the directions that have least of it: a bough that stands out keeps its inner half
+        there = [np.mean([D[g, at[g][cs, 0] + i, at[g][cs, 1] + j] for i in (-1, 0, 1) for j in (-1, 0, 1)]) for g in range(len(grids))]
+        if np.percentile(there, 25 if b[0] else 50) > depth * (.5 if b[0] else 1): continue
+        keep |= set(cs)
+        for g, (_, a) in enumerate(grids): np.add.at(D[g], (at[g][cs, 0], at[g][cs, 1]), a[cs])
+    stay = np.isin(K, list(keep)); new = np.cumsum(stay) - 1
+    part.p, part.n, part.t, part.k = ([x for x, y in zip(l, stay) if y] for l in (part.p, part.n, part.t, part.k)); part.i = [[int(new[v]) for v in f] for f in part.i if stay[f[0]]]
 
 
 # --- conifers --------------------------------------------------------------------------------------------------------
@@ -101,8 +130,8 @@ def strew(part, patches, place):
 def conifer(rng, spec):
     spec["cover"] = COVER[spec["kind"]]
     bark, leaf, mbark, mleaf, shade, fine = Part(), Part(), Part(), Part(), Part(), Part()
-    mask = picture(spec["kind"]); flat = {m: halves(mask[:, :256], m) for m in (8, 20, 38)}
-    hung = {m: halves(mask[:, 256:], m) if spec["cross"] else clumps(mask[:, 256:], m, (1, -.12)) for m in (7, 20)}
+    mask = picture(spec["kind"]); flat = {m: halves(mask[:, :256], m) for m in PATCHES[0]}
+    hung = {m: halves(mask[:, 256:], m) if spec["cross"] else clumps(mask[:, 256:], m, (1, -.12)) for m in PATCHES[1]}
     lean = np.array([rng.normal(0, .006), 0, rng.normal(0, .006)]) * spec.get("lean", 1)
     axis = lambda y: lean * math.sin(y * math.pi) + UP * y
     ys = [0, .012, .05, .2, .4, .6, .8, .97]; R0 = spec["trunk"]
@@ -152,14 +181,11 @@ def conifer(rng, spec):
                     P.append(c + (across * math.cos(tilt) + UP * math.sin(tilt)) * half * wide * k); T.append((.25 + .25 * k, q * (1 - s)))
                     N.append(norm(out * (.55 + .5 * s) + UP * .55 + across * k * .55))
             mleaf.add(P, N, T, [t for r in range(len(mr) - 1) for t in ((r * 2, r * 2 + 1, r * 2 + 2), (r * 2 + 1, r * 2 + 3, r * 2 + 2))])
-            # its shadow: a slender leaf along the bough and a wing on each side, a hair under the spray so that this one stays lit
             at = lambda s: (lambda x: spine[int(x)] * (1 - x % 1) + spine[min(int(x) + 1, rows - 1)] * (x % 1))(s * (rows - 1)) - UP * half * .25
-            hang = UP * half * wide * math.sin(fold); b = min(.75, 1.45 * spec["cover"]); w = across * half * wide
-            shade.add([at(0), at(.55) - w * .16, at(.55) + w * .16, at(1), at(.10), at(.10 + b), at(.55 + b * .5) + w - hang, at(.18), at(.18 + b), at(.62 + b * .5) - w - hang],
-                      [UP] * 10, [(0, 0)] * 10, [(0, 1, 2), (1, 3, 2), (4, 5, 6), (7, 8, 9)])
-            # and twig by twig: the picture's own clumps, on the roof the whole spray is
-            strew(fine, [g for g in flat[38 if L > .06 else 20 if L > .03 else 8] if g[:, 1].mean() < q],
-                  lambda x, y: at(1 - min(y / q, 1)) + w * (2 * x - 1) - hang * abs(2 * x - 1))
+            hang = UP * half * wide * math.sin(fold); w = across * half * wide
+            # its shadow: the picture's own clumps, on the roof the whole spray is, a hair under it so that this one stays lit
+            for part, few in ((fine, 0), (shade, 2)): strew(part, [g for g in flat[PATCHES[0][min(few + (L < .06) + (L < .03), 3)]] if g[:, 1].mean() < q],
+                                                            lambda x, y: at(1 - min(y / q, 1)) + w * (2 * x - 1) - hang * abs(2 * x - 1), i, q * .45)
         if rng.random() < spec["curtain"] and L > .018:
             # hangs (spruce, larch) or stands (arolla) along the bough; a slight sideways set so two never lie in one plane
             P, N, T, F = [], [], [], []; rs = [0, rows // 2, rows - 1] if rows > 3 else [0, 1, 2]
@@ -176,10 +202,9 @@ def conifer(rng, spec):
             leaf.add(P, N, T, F)
             if kept:
                 mleaf.add(P[:2] + P[4:], N[:2] + N[4:], T[:2] + T[4:], [(0, 1, 2), (1, 3, 2)])
-                b = spec["cover"]; edge = lambda s, k: (P[k] * (1 - 2 * s) + P[2 + k] * 2 * s) if s < .5 else (P[2 + k] * (2 - 2 * s) + P[4 + k] * (2 * s - 1))
-                shade.add([edge(.05, 0), edge(.05 + b, 0), edge(.05 + b * .6, 1), edge(.5, 0), edge(.5 + b, 0), edge(.5 + b * .6, 1)], [UP] * 6, [(0, 0)] * 6, [(0, 1, 2), (3, 4, 5)])
-                strew(fine, [g for g in hung[20 if L > .05 else 7] if g[:, 1].mean() < q],
-                      lambda x, y: edge(1 - min(y / q, 1), 0) * (1 - x) + edge(1 - min(y / q, 1), 1) * x)
+                edge = lambda s, k: (P[k] * (1 - 2 * s) + P[2 + k] * 2 * s) if s < .5 else (P[2 + k] * (2 - 2 * s) + P[4 + k] * (2 * s - 1))
+                for part, few in ((fine, 0), (shade, 1)): strew(part, [g for g in hung[PATCHES[1][min(few + (L < .05), 2)]] if g[:, 1].mean() < q],
+                                                                lambda x, y: edge(1 - min(y / q, 1), 0) * (1 - x) + edge(1 - min(y / q, 1), 1) * x, i, q * .45)
     # the leader: two crossed cards at the very top
     for a in (rng.uniform(0, 3), rng.uniform(0, 3) + 1.6):
         s = np.array([math.sin(a), 0, math.cos(a)]); h = spec["leader"]; w = h * .20
@@ -188,9 +213,12 @@ def conifer(rng, spec):
         for part in (leaf, mleaf):
             part.add([c0 - s * w, c0 + s * w, c1 - s * w * .15, c1 + s * w * .15], [norm(UP * .6 + s * k) for k in (-1, 1, -1, 1)],
                      [(.10, .30), (.40, .30), (.10, 0), (.40, 0)], [(0, 1, 2), (1, 3, 2)])
+    for part in (shade, fine): airy(part, DEPTH[spec["kind"]], np.random.default_rng(11))
     return bark, leaf, mbark, mleaf, shade, fine
 
 
+PATCHES = (46, 22, 6, 3), (22, 8, 3)   # clumps a spray's shadow has: flat ones by length, then the coarse caster's; hanging ones
+DEPTH = dict(spruce=.50, larch=.32, arolla=.55, beech=.6, maple=.6, lime=.7, fruit=.5, shrub=.8)   # layers of leaf the light meets in a crown's shadow
 MID_WIDER = 1.35       # a conifer's boughs in the middle mesh
 MID_CARDS, MID_LEAF = .36, 1.55   # the share of a broadleaf's sprays in it, and how much larger they are
 
@@ -204,7 +232,7 @@ def cone(R, power, belly=0.0):
 def broadleaf(rng, spec):
     """space colonisation: the crown's outline is filled with points, the boughs grow toward the nearest until they reach them"""
     spec["cover"] = COVER[spec["kind"]]; mask = picture(spec["kind"])
-    sprays = [clumps(mask[256 * (c // 2):256 * (c // 2) + 256, 256 * (c % 2):256 * (c % 2) + 256], 11) for c in range(4)]
+    sprays = [[clumps(mask[256 * (c // 2):256 * (c // 2) + 256, 256 * (c % 2):256 * (c % 2) + 256], n) for c in range(4)] for n in (10, 2)]
     inside = spec["outline"]; step = spec.get("step", .030)
     reach = spec.get("half", .55); some = lambda: np.array([rng.uniform(-reach, reach), rng.uniform(spec.get("low", .05), 1), rng.uniform(-reach, reach)])
     # the crown is made of the lobes its boughs carry, with air between them where the sky shows
@@ -293,11 +321,10 @@ def broadleaf(rng, spec):
         if at % 25 < 25 * MID_CARDS:
             # larger about its middle, which moves inward by as much: the crown's outline stays
             g = sum(P) / 4; mleaf.add([g + (p - g) * MID_LEAF - norm(g - mid) * s * (MID_LEAF - 1) * .4 for p in P], M, leaf.t[-4:], [(0, 1, 2), (1, 3, 2)])
-            # its shadow: two leaves' worth of triangle in opposite corners of the spray
-            q = mleaf.p[-4:]; e = min(1, math.sqrt(spec["cover"] * 1.0)); a, b_, c_, d_ = q
-            shade.add([a, a + (b_ - a) * e, a + (c_ - a) * e, d_, d_ + (b_ - d_) * e, d_ + (c_ - d_) * e], [UP] * 6, [(0, 0)] * 6, [(0, 1, 2), (3, 4, 5)])
-            # and twig by twig: the picture's own clumps of leaves
-            strew(fine, sprays[cell], lambda x, y: a + (b_ - a) * x + (c_ - a) * (1 - y))
+            a, b_, c_, d_ = mleaf.p[-4:]
+            # its shadow: the picture's own clumps of leaves
+            for part, own in ((fine, sprays[0]), (shade, sprays[1])): strew(part, own[cell], lambda x, y: a + (b_ - a) * x + (c_ - a) * (1 - y), at)
+    for part in (shade, fine): airy(part, DEPTH[spec["kind"]], np.random.default_rng(11))
     return bark, leaf, mbark, mleaf, shade, fine
 
 
@@ -358,7 +385,7 @@ def write(name, parts, girth, cover, bend):
         print(f"{name}: {len(wood.i)} + {len(green.i)} triangles, radius {r * girth:.3f} of the height ({r:.2f} units), top {allp[:, 1].max():.3f}, sky {lo.mean():.2f}")
     for part in (shade, fine):
         p = np.array(part.p, np.float32); p[:, 0] /= girth; p[:, 2] /= girth
-        meshes.append([("bark", p, None, np.round(np.pad(np.array(part.t), ((0, 0), (0, 2))) * 255).astype(np.uint8) if part is fine else None, None, np.array(part.i, np.uint16).reshape(-1))]); print(f"{name}: {len(part.i)} triangles cast its shadow")
+        meshes.append([("bark", p, None, None, None, np.array(part.i, np.uint16).reshape(-1))]); print(f"{name}: {len(part.i)} triangles cast its shadow")
     open(f"{OUT}/{name}.glb", "wb").write(glb(name, meshes))
 
 
@@ -370,11 +397,9 @@ def glb(name, meshes):
         x = dict(bufferView=len(views) - 1, componentType=ctype, count=len(a), type=kind)
         if box: x.update(min=[float(v) for v in a.min(0)], max=[float(v) for v in a.max(0)])
         acc.append(x); return len(acc) - 1
-    def small(a):   # bytes for 0..1, two of the four a corner used
-        k = add(a, 34962, 5121, "VEC2"); acc[k]["normalized"] = True; views[-1]["byteStride"] = 4; return k
     names = [name, name + "_mid", name + "_shade", name + "_dapple"]
     ms = [dict(name=n, primitives=[dict(attributes=dict(POSITION=add(p, 34962, 5126, "VEC3", True), 
-               **(dict(NORMAL=add(n_, 34962, 5126, "VEC3"), TEXCOORD_0=add(t, 34962, 5126, "VEC2"), TEXCOORD_1=add(o, 34962, 5126, "VEC2")) if o is not None else dict(TEXCOORD_0=small(t)) if t is not None else {})), indices=add(i, 34963, 5125 if i.dtype == np.uint32 else 5123, "SCALAR"), material=k)
+               **(dict(NORMAL=add(n_, 34962, 5126, "VEC3"), TEXCOORD_0=add(t, 34962, 5126, "VEC2"), TEXCOORD_1=add(o, 34962, 5126, "VEC2")) if t is not None else {})), indices=add(i, 34963, 5125 if i.dtype == np.uint32 else 5123, "SCALAR"), material=k)
                for k, (_, p, n_, t, o, i) in enumerate(prims)]) for n, prims in zip(names, meshes)]
     js = json.dumps(dict(asset=dict(version="2.0", generator="UnitSportSwitzerland tools/trees"), scene=0, scenes=[dict(nodes=[0, 1, 2, 3])],
          nodes=[dict(name=n, mesh=k) for k, n in enumerate(names)], meshes=ms, materials=[dict(name=q[0]) for q in meshes[0]],
@@ -477,4 +502,4 @@ if __name__ == "__main__":
         build, girth, cover, bend = SPECIES[name]
         for v in (0, 1):
             write(f"{name}_{v + 1}", build(np.random.default_rng(100 + v * 7 + len(name)), v), girth, cover, bend)
-    if all(os.path.exists(f"{OUT}/{n}_{v}.glb") for n in SPECIES for v in (1, 2)): constants()
+    if "TREES_OUT" not in os.environ and all(os.path.exists(f"{OUT}/{n}_{v}.glb") for n in SPECIES for v in (1, 2)): constants()

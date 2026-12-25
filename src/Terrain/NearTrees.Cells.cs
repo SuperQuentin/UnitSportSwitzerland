@@ -175,7 +175,8 @@ public partial class NearTrees
         var at = cone.At;
         float midFrom = Mathf.Max(0f, _midFrom * zoom - _slack), midTo = _midTo * zoom + _slack;
         float midFrom2 = midFrom * midFrom, midTo2 = midTo * midTo;
-        float dapple = _shadeNear * zoom + _slack, shade = Mathf.Max(0f, _shadeNear * zoom - _slack);
+        // not times the zoom: at 2.4 times it is six times the trees, most of 92 M primitives at the Aletschwald
+        float dapple = _shadeNear + _slack, shade = Mathf.Max(0f, _shadeNear - _slack);
         float dapple2 = dapple * dapple, shade2 = shade * shade;
         for (int i = 0; i < count; i++)
         {
