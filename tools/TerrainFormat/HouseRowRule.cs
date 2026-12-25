@@ -95,11 +95,32 @@ public static class HouseRowRule
         int spread = Math.Max(0, latestStart - earliestEnd);
         if (median < OldBefore) return Verdict.OldRow;
         if (spread <= OneDesignYears) return Verdict.OneDesign;
+        // most of them built within a few years, the rest the register's strays: Le Lignon's 64 stairwells (1963-1971) read
+        // 1961-1970 and 1971-1980 for 51, before 1919 for 8, 1946-1960 for 3, 1996-2000 for 2
+        if (CoreCount(street) >= CoreShare * known) return Verdict.OneDesign;
         if (median >= PhasedFrom && classes.Count == 1 && spread <= PhasedYears) return Verdict.OneDesign;
         return Verdict.MixedYears;
     }
 
     /// <summary>Kinds whose own old record never makes a row on its own (a works, a school, a shop hall): 13 of the fallback's 292.</summary>
+    /// <summary>The share of a solid's dated houses that, inside one <see cref="PhasedYears"/> window, make it one design.</summary>
+    public const float CoreShare = 0.75f;
+
+    // the most dated houses whose years meet one window of PhasedYears, the windows starting at each house's first year
+    private static int CoreCount(List<(ushort Year, ushort Class)> houses)
+    {
+        int best = 0;
+        foreach (var (y, _) in houses)
+        {
+            if (!EntranceYear.Known(y)) continue;
+            int from = EntranceYear.Range(y).From, to = from + PhasedYears, n = 0;
+            foreach (var (z, _) in houses)
+                if (EntranceYear.Known(z) && EntranceYear.Range(z) is var (z0, z1) && z0 <= to && z1 >= from) n++;
+            best = Math.Max(best, n);
+        }
+        return best;
+    }
+
     private static bool NeverRow(BuildingKind kind) =>
         kind is BuildingKind.Industrial or BuildingKind.Civic or BuildingKind.Commercial or BuildingKind.Sacral;
 

@@ -51,6 +51,17 @@ public class HouseRowRuleTests
     {
         // Le Lignon: a period 1961-70 and a precise 1968 overlap, no spread
         Assert.Equal(Verdict.OneDesign, Read(Row, Doors((P1961_70, 1122), (Y(1968), 1122), (P1961_70, 1122), (Y(1966), 1122))));
+        // Le Lignon's long block on the full v2 set: 64 stairwells, 51 in 1961-70 or 1971-80, the register's strays besides
+        var lignon = new List<(ushort, ushort)>();
+        for (int i = 0; i < 44; i++) lignon.Add((P1961_70, 1122));
+        for (int i = 0; i < 7; i++) lignon.Add((EntranceYear.Of(null, 8015), 1122));
+        for (int i = 0; i < 8; i++) lignon.Add((Before1919, 1122));
+        for (int i = 0; i < 3; i++) lignon.Add((EntranceYear.Of(null, 8013), 1122));
+        for (int i = 0; i < 2; i++) lignon.Add((EntranceYear.Of(null, 8019), 1122));
+        Assert.Equal(Verdict.OneDesign, Read(Box(BuildingKind.Commercial, 280000777, 100, 100, 1400, 120, 74f), Doors([.. lignon])));
+        // a row of houses with two 1970s replacements is not: 4 of 6 in one window
+        Assert.Equal(Verdict.MixedYears, Read(Row, Doors((Y(1930), 1122), (P1919_45, 1122), (P1919_45, 1122), (P1919_45, 1122),
+            (EntranceYear.Of(null, 8015), 1122), (EntranceYear.Of(null, 8015), 1122))));
         // Chêne-Bourg, Rue de Genève: an estate built in phases, 1970 to 1980, all flats
         Assert.Equal(Verdict.OneDesign, Read(Row, Doors((Y(1970), 1122), (Y(1972), 1122), (Y(1978), 1122), (Y(1980), 1122))));
         // Chemin de Bédex: terraced houses of 1991-95; their 2010 shed is no street building and widens nothing
