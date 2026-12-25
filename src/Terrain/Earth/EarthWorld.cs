@@ -113,6 +113,11 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     private readonly List<CubeKey> _drop = new();
     /// <summary>Loaded leaves to read again (<see cref="Refresh"/>): each stays until its new read replaces it.</summary>
     private readonly HashSet<CubeKey> _stale = new();
+    /// <summary>
+    /// Leaves whose furniture changed (<see cref="RefreshFurniture"/>) while a read of them was under way: that read has the
+    /// old one, and is dropped as it lands and asked again (#2715: doors found locked meanwhile stayed drawn). Main thread.
+    /// </summary>
+    private readonly HashSet<CubeKey> _outdated = new();
     /// <summary>Bumped by each <see cref="Refresh"/>: a read begun before it is dropped as it lands.</summary>
     private volatile int _generation;
     private double _nextPlan;
@@ -199,6 +204,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _collisionSource.Forget(set);
         foreach (var key in _near.Keys)
             if (set.Contains(key)) _stale.Add(key);
+        foreach (var key in _loading)
+            if (set.Contains(key)) _outdated.Add(key);
         _patches.Rebuild(p => set.Contains(LeafCollision.Split(p).Leaf));
         _nextPlan = 0;
     }
@@ -356,6 +363,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         while (_abandoned.TryDequeue(out var gone))
         {
             _loading.Remove(gone);
+            _outdated.Remove(gone);
             _cancelled.TryRemove(gone, out _);
             // a leaf to load again that the region no longer holds (the server's index dropped it): its old one goes
             if (_stale.Contains(gone) && !Leaves.Has(gone)) Remove(gone);
@@ -580,8 +588,11 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _loading.Remove(leaf.Key);
         // cancelled while it was being built: it is here now, and the next plan drops it if nothing wants it
         _cancelled.TryRemove(leaf.Key, out _);
+        bool outdated = _outdated.Remove(leaf.Key);
         // read before a Refresh: from the old view, asked again by the next plan
         if (leaf.Generation != _generation) return;
+        // read before its furniture changed: the old one stays, still stale, until the next plan's read lands
+        if (outdated) { _nextPlan = 0; return; }
         if (_near.ContainsKey(leaf.Key))
         {
             // a leaf loaded again in place (#1655): the old one goes as the new one comes, so the ground never gaps

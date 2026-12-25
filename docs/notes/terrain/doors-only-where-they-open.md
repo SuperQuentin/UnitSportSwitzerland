@@ -21,6 +21,9 @@ The main door (slot 0) always has its doorway, so every building keeps a way in.
   still matches, else `InteriorGenerator.Generate` (not stored: the plans of a whole town would be tens of MB), and
   each group member's doors are recorded. A tile that gained a locked door is built again 2 s after the last change
   (`ChunkManager.RebuildTile`; under earth `EarthWorld.RefreshDoors`, which re-prepares its leaves' stands).
+- **A second change while the tile is being built again** (#2715): the build under way has read the old record, so it is
+  dropped and starts over (`EarthWorld._outdated`; `RebuildTile` cancels it). Before, the second request was lost: 7 doors
+  recorded during the last rebuild stayed drawn for good, seen in one of two Geneva runs on a busy machine.
 - **The filter** `DoorWarden.Openable(tile, doors)` right after `ComputeDoors`, where the drawn list is made: the flat
   tile build (drawing and the collision-only build), and the leaf's stand (`LeafStand`, whose doors the leaf draws and
   collides with). The door index is that list, so a left-out door has no E prompt, no lantern, no stoop.
