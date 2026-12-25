@@ -32,7 +32,7 @@ internal static class ShopFrontReasons
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
-        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid;
+        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid, VenuePlans, VenueInvalid;
         public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
@@ -42,7 +42,7 @@ internal static class ShopFrontReasons
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
-            WrongLevel += o.WrongLevel; Invalid += o.Invalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
+            WrongLevel += o.WrongLevel; Invalid += o.Invalid; VenuePlans += o.VenuePlans; VenueInvalid += o.VenueInvalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
             (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
             foreach (var d in o.Stripped) Stripped.Enqueue(d);
             foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (SameWord, o.SameWord), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
@@ -61,7 +61,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
             sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
-            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices; {Invalid} plans of buildings with a front do not validate");
+            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices; {Invalid} plans of buildings with a front do not validate; of {VenuePlans} buildings holding a dining venue {VenueInvalid}");
         }
     }
 
@@ -284,6 +284,16 @@ internal static class ShopFrontReasons
             }
         }
         if (!rooms) return t;
+        // the buildings holding a dining venue, with a shop's front or none: every room of theirs reached, on both sets of rules
+        Parallel.ForEach(touched.Where(i => map.DiningOf(i).Count > 0), i =>
+        {
+            Interlocked.Increment(ref t.VenuePlans);
+            var l = InteriorGenerator.Generate(tile, i, roads, grid);
+            if (InteriorValidator.Validate(l) is not { Count: > 0 } wrong) return;
+            Interlocked.Increment(ref t.VenueInvalid);
+            var own = doors.Where(d => d.Index == i && d.Venue > 0).Select(d => $"door {d.Slot} venue {d.Venue} span {d.Span:F1}");
+            lines.Add($"  {pass}: venue plan {stem} #{i} {l.Kind} {l.Type} does not validate: {string.Join("; ", wrong.Take(3))} ({string.Join(", ", own)})");
+        });
         var mainY = doors.Where(d => d.Slot == 0).GroupBy(d => d.Index).ToDictionary(g => g.Key, g => g.First().Position.Y);
         Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
         {
