@@ -150,16 +150,21 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
 - **Signs show a trade, never a name** (`Word`, `SignVariants`): a trade has several words (offices one per profession), and shops
   of a trade within 60 m (`RepeatM`) take different ones while any are left. An unmapped shop is drawn again when its building
   or a mapped shop within 60 m has its trade.
+- **A front ends at a house joint** (`BuildingFootprint.HouseFronts`, `JointRoom`): where one solid is a row of houses (`house-rows`), a
+  shop's glass stops 0.3 m short of the joint between two houses and no unit door stands across one. The doors need the row's
+  houses, so every tile's address file is read with its buildings, on the server and every client (`BuildingTile.Houses`).
 - **Counts per reason**: `--shopfrontsurvey,<out> --reasons [--tiles ...] [--rooms]` (`ShopFrontReasons`): why each unit door has no
   glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
   building with a front and says what is behind each (slow: one tile at a time). `--cost`: only the doors' and the building
   stage's processor time by rule set, before #2715 and after.
 - Measured Dec 25 2026 on the six Geneva tiles (2499_1115, 2499_1118, 2500_1117, 2500_1118, 2501_1117, 2498_1118), before -> after:
-  unit fronts 2,187 -> 3,283 (main streets 1,189 -> 2,043, side streets 843 -> 1,028, of them residential 120 -> 61);
-  mapped shops shown 681 -> 835 of 1,217; shops the map does not name 1,453 -> 1,549, and 556 offices, 299 second windows;
-  glass 12,221 -> 19,933 m. 88 of the 3,283 have no shop behind them, and the door warden takes their glass off.
+  unit fronts 2,187 -> 3,284 (main streets 1,189 -> 2,043, side streets 843 -> 1,028, of them residential 120 -> 61);
+  mapped shops shown 681 -> 835 of 1,217; shops the map does not name 1,453 -> 1,550, and 556 offices, 299 second windows;
+  glass 12,221 -> 19,821 m; fronts over a house joint 13 -> 0. 88 of the 3,284 have no shop behind them, and the door warden takes their glass off.
   Same trade and same word within 60 m: 13 -> 8 fronts. Servette (2499_1118), least of six: doors 1,953 -> 1,828 ms,
   building stage 3,000 -> 3,219 ms (+7 %; an earlier run +5 %): the glass of half as many fronts again.
+- `--rooms` also plans every building with a dining venue under both rule sets: 5 of the 306 do not validate (a pizzeria no door
+  reaches, stairs outside any room), the same 5 with the rules on and off, so none comes from them.
 - `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
   use it on one side of a connection.
 - Plan version 47.
