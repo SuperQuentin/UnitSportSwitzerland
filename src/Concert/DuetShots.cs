@@ -10,8 +10,13 @@ namespace UnitSport.Concert;
 /// </summary>
 public static class DuetShots
 {
-    /// <summary>How tall a view a two-shot keeps, m: both whole, feet to raised hands at the top of a jump; and from the waist up.</summary>
-    public const float WholeView = 3.4f, CloseView = 1.7f;
+    /// <summary>
+    /// How tall a view a two-shot keeps, m: over a drop's sequence (feet to raised hands at the top of the jump fill over three
+    /// quarters of it), with both whole otherwise, and from the waist up.
+    /// </summary>
+    public const float DropView = 2.65f, WholeView = 2.25f, CloseView = 1.7f;
+    /// <summary>The <see cref="Shot.Side"/> of a two-shot on a drop's sequence: the tighter lens.</summary>
+    public const float OnDrop = 1f;
     /// <summary>The shares of the cuts with no drop and no glance: the two of them, the partner alone, the lead; the rest a wide.</summary>
     public const float WholeShare = 0.3f, PartnerShare = 0.2f, LeadShare = 0.4f;
 
@@ -50,7 +55,7 @@ public static class DuetShots
         {
             // the drop's own camera, held whatever the cuts do until the jump is down; another for the bounce
             int take = from < duet.DropAt(k).At + 2 ? 0 : 1;
-            return Of(whole, ShotKind.Pair, Hash(k, seed, 11 + take), -1) ?? Wide(Hash(k, seed, 13));
+            return Of(whole, ShotKind.Pair, Hash(k, seed, 11 + take), -1) is { } drop ? drop with { Side = OnDrop } : Wide(Hash(k, seed, 13));
         }
         uint h = Hash(cut, seed, 14);
         if (StageDuet.GlanceIn(from, to))

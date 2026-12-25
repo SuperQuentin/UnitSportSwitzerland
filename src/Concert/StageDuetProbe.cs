@@ -74,8 +74,10 @@ public partial class StageDuetProbe : Node
     /// <summary>What the program showed through the duet.</summary>
     private sealed class Program
     {
-        public int Sequence, SequenceHeads, SequenceClear, Jump, JumpWhole, Glance, GlanceHeads, Paired, CutsAtJump;
+        public int Sequence, SequenceHeads, SequenceClear, SequenceCovered, Unison, Jump, JumpWhole, Glance, GlanceHeads, Paired, CutsAtJump;
         public readonly Dictionary<ShotKind, int> Kinds = new();
+        public float JumpFill, UnisonFill;
+        public readonly Dictionary<string, int> Coverers = new();
         public float LeadUp, PlayerUp, Hands = 9f, StandLead = 9f, StandPlayer = 9f, Highest;
         public int Cam = -1;
         public ShotKind Kind;
@@ -108,12 +110,19 @@ public partial class StageDuetProbe : Node
             p.Sequence++;
             if (seen.Heads) p.SequenceHeads++;
             if (seen.Clear) p.SequenceClear++;
+            if (seen.Covered >= 0)
+            {
+                p.SequenceCovered++;
+                string who = $"{CameraRig.Names[seen.Covered]} on {CameraRig.Names[shot.Cam]}";
+                p.Coverers[who] = p.Coverers.GetValueOrDefault(who) + 1;
+            }
             if (cut && beat > at - 1 && beat < at + 1) p.CutsAtJump++;
         }
         if (duet.Move == StageMove.JumpOnDrop)
         {
             p.Jump++;
             if (seen.Whole) p.JumpWhole++;
+            if (seen.Whole) p.JumpFill = MathF.Max(p.JumpFill, seen.Fill);
             p.LeadUp = MathF.Max(p.LeadUp, leadAnkle - p.StandLead);
             p.PlayerUp = MathF.Max(p.PlayerUp, myAnkle - p.StandPlayer);
         }
@@ -121,6 +130,8 @@ public partial class StageDuetProbe : Node
             foreach (int a in new[] { Avatar.HumanMeshBuilder.BoneHandL, Avatar.HumanMeshBuilder.BoneHandR })
                 foreach (int b in new[] { Avatar.HumanMeshBuilder.BoneHandL, Avatar.HumanMeshBuilder.BoneHandR })
                     p.Hands = MathF.Min(p.Hands, (lead.GlobalTransform * lead.BoneAt(a)).DistanceTo(mine.GlobalTransform * mine.BoneAt(b)));
+        // standing, hands down: the figures' own height
+        if (k < 0 && shot.Kind == ShotKind.Pair && duet.Move is StageMove.StepTouch or StageMove.HeadNodGroove) { p.Unison++; p.UnisonFill += seen.Fill; }
         bool glance = k < 0 && held > 0.35;
         if (glance)
         {
@@ -137,9 +148,8 @@ public partial class StageDuetProbe : Node
         else if (duet.Move == StageMove.Pogo && duet.MoveBeats > 2.5f && p.Taken.Add("pogo")) name = "pogo";
         else if (k < 0 && !duet.Eyes && shot.Kind == ShotKind.Pair && duet.MoveBeats > 3f && p.Taken.Add("unison")) name = "unison";
         if (name == null) return;
-        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         cams.ProgramTexture.GetImage().SavePng(Path.Combine(folder, $"program_{name}.png"));
-        Log($"  program {name} at beat {F((float)beat, 1)}: {shot.Kind} on {CameraRig.Names[shot.Cam]}, {duet.Move}, heads {seen.Heads}, whole {seen.Whole}, clear {seen.Clear}, feet up {F(up)} m");
+        Log($"  program {name} at beat {F((float)beat, 1)}: {shot.Kind} on {CameraRig.Names[shot.Cam]}, {duet.Move}, heads {seen.Heads}, whole {seen.Whole}, clear {seen.Clear}, fill {F(100f * seen.Fill, 0)} %, covered by {(seen.Covered < 0 ? "nothing" : CameraRig.Names[seen.Covered])}, feet up {F(up)} m");
     }
 
     private static string Share(int n, int of) => of == 0 ? "no frame" : $"{n}/{of} ({F(100f * n / of, 1)} %)";
@@ -220,7 +230,8 @@ public partial class StageDuetProbe : Node
         await Frame();
         Check(me.DancingDuet, "E starts the duet");
 
-        string folder = ProjectSettings.GlobalizePath("res://test_output/duet");
+        // its own folder when two run side by side
+        string folder = ProjectSettings.GlobalizePath("res://test_output/" + (CmdArgs.Has("--stageduetout") ? CmdArgs.Value("--stageduetout") : "duet"));
         DirAccess.MakeDirRecursiveAbsolute(folder);
         foreach (var old in DirAccess.GetFilesAt(folder)) if (old.EndsWith(".png")) DirAccess.RemoveAbsolute(Path.Combine(folder, old));
         var views = new[] { View("front"), View("side") };
@@ -236,8 +247,14 @@ public partial class StageDuetProbe : Node
 
         var figure = artists.Lead!;
         var zones = plan.SafeZones;
-        int frames = 0, same = 0, joined = 0, inZone = 0;
-        float worstPhase = 0f, worstStep = 0f, arrivedAt = -1f, dz = 9f;
+        int same = 0, joined = 0, inZone = 0;
+        int frames = 0;
+        float worstPhase = 0f, worstStep = 0f, stepFrame = 0f, arrivedAt = -1f, dz = 9f;
+        void Step(float moved)
+        {
+            if (moved > worstStep) (worstStep, stepFrame) = (moved, (float)GetProcessDeltaTime());
+            if (moved > 0.3f) Log($"  step {F(moved)} m in {F((float)GetProcessDeltaTime(), 3)} s at {F((float)(Net.ClockSync.ServerNow - _begin), 1)} s, partner {artists.Partner}, speed {F(artists.LeadState.Speed)}, frames {frames}");
+        }
         Vector3 last = figure.Position;
         int glance = 0, glanceOk = 0, jumpFrames = 0, jumpMoves = 0, faceOk = 0;
         float worstGlance = 0f, worstFace = 0f;
@@ -247,9 +264,11 @@ public partial class StageDuetProbe : Node
         while (Net.ClockSync.ServerNow - start < 100 && (double.IsInfinity(dropBeat) ? Net.ClockSync.ServerNow - start < 60 : Beat() < dropBeat + 48))
         {
             await Frame();
+            // after the draw: what is measured is what the picture shows
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             double beat = Beat();
             var duet = artists.DuetNow;
-            worstStep = MathF.Max(worstStep, (figure.Position - last).Length());
+            Step((figure.Position - last).Length());
             last = figure.Position;
             var (l, r) = artists.Ankles(0);
             foreach (var ankle in new[] { l, r })
@@ -349,6 +368,9 @@ public partial class StageDuetProbe : Node
             int two = seen.Kinds.GetValueOrDefault(ShotKind.Pair) + seen.Kinds.GetValueOrDefault(ShotKind.PairClose) + seen.Kinds.GetValueOrDefault(ShotKind.TwoShot);
             Log($"program: {seen.Paired} frames in the duet: {string.Join(", ", seen.Kinds.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {F(100f * x.Value / seen.Paired, 1)} %"))}; two-shots {Share(two, seen.Paired)}");
             Log($"program: jump {F(seen.LeadUp)} m (lead) and {F(seen.PlayerUp)} m (player) off the deck; the hands come within {F(seen.Hands)} m in the pogo");
+            if (seen.Sequence > 0)
+                Log($"program: an operator or a camera body covers a dancer in {Share(seen.SequenceCovered, seen.Sequence)} of the drop's sequence; {string.Join(", ", seen.Coverers.Select(x => $"{x.Key} {x.Value}"))}");
+            Log($"program: the two fill {F(100f * seen.JumpFill, 0)} % of the height at the jump, {(seen.Unison == 0 ? "no unison two-shot" : F(100f * seen.UnisonFill / seen.Unison, 0) + " % in unison")}");
             void Program(bool good, string what)
             {
                 if (ConcertCameras.DuetBlind) Log("before: " + what);
@@ -371,7 +393,7 @@ public partial class StageDuetProbe : Node
         while (Net.ClockSync.ServerNow < until)
         {
             await Frame();
-            worstStep = MathF.Max(worstStep, (figure.Position - last).Length());
+            Step((figure.Position - last).Length());
             last = figure.Position;
             if (artists.PlanNow is { } p) back = new Vector2(artists.LeadState.X - p.X, artists.LeadState.Z - p.Z).Length();
             if (dj || artists.Partner == 0 && back < 0.05f) break;
@@ -379,7 +401,7 @@ public partial class StageDuetProbe : Node
         if (!dj) Check(artists.Partner == 0 && back < 0.05f, $"the duet over, the lead is back on the show's plan ({F(back)} m off it)");
         await Wait(1.0);
         Check(MathF.Abs(me.DrawnFigure!.Gaze) < 0.01f && me.DrawnFigure.Basis.IsEqualApprox(Basis.Identity), "and the player's figure is turned back as before");
-        Check(worstStep <= 0.3f, $"the lead never jumps ({F(worstStep)} m in a frame at most)");
+        Check(worstStep <= 0.3f, $"the lead never jumps ({F(worstStep)} m in a frame at most, a frame of {F(stepFrame)} s)");
         Finish();
     }
 

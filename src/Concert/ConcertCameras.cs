@@ -806,7 +806,7 @@ public partial class ConcertCameras : Node3D
         var given = shot;
         if (shot.Kind is ShotKind.Pair or ShotKind.PairClose)
         {
-            if (FramePair(r, shot.Kind)) return;
+            if (FramePair(r, shot)) return;
             // the duet over between the pick and the shot: the lead from the chest up
             given = shot with { Kind = ShotKind.Bust };
         }
@@ -904,12 +904,15 @@ public partial class ConcertCameras : Node3D
         SingerLed = led;
         OnAirCut = _desk.Camera >= 0 || Forced != null ? -1 : (int)MathF.Floor(_desk.Beat / 4f / Math.Max(1, CutBars));
         _cue = (now, how, progress, next, howNext, after, howAfter);
+        (_wasOnAir, _wasKind) = (OnAir, OnAirShot.Kind);
         OnAirShot = now;
         OnAirTechnique = how;
         OnAir = Math.Clamp(now.Cam, 0, n - 1);
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
+            // a duet's cut onto a two-shot or the partner: framed already, not seen zooming there from the camera's last shot
+            r.FramedNow = _pairing != null && i == OnAir && (OnAir != _wasOnAir || now.Kind != _wasKind) && now.Kind is ShotKind.Pair or ShotKind.PairClose or ShotKind.Guest;
             if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.PairState = default; r.Style = TechniqueMove.None; continue; }
             if (i == OnAir) Frame(r, now, how, progress, 0f, dt, snap);
             else if (i == next.Cam) Frame(r, next, howNext, 0f, (1f - progress) * _cutSeconds, dt, snap);
