@@ -186,9 +186,9 @@ def hedge_piece():
 def hedge_end():
     """closes a hedge at its -X end: its own profile, facing -X"""
     m = Part(43); hb = (HEDGE[0] + 8, HEDGE[1] - 8)
-    ring = [(-.25, .33), (.46, .35), (.94, .345), (1.0, .27)]
+    ring = [(-.25, .35), (.46, .37), (.94, .365), (1.0, .28)]   # as wide as the sides bulge: no slit at the corner
     for (ya, za), (yb, zb), va, vb, sky in ((ring[0], ring[1], 0, 1, (.25, .75)), (ring[1], ring[2], .02, .90, (.75, .95)), (ring[2], ring[3], .3, .45, (.95, 1))):
-        P = [(-.02, ya, -za), (-.02, ya, za), (-.02, yb, zb), (-.02, yb, -zb)]
+        P = [(0, ya, -za), (0, ya, za), (0, yb, zb), (0, yb, -zb)]
         v = lambda k: (hb[1] - (hb[1] - hb[0]) * k) / S
         m.quad(P, [(-1, .1, -.3), (-1, .1, .3), (-1, .3, .3), (-1, .3, -.3)], [(.2 - za / 2.4, v(va)), (.2 + za / 2.4, v(va)), (.2 + zb / 2.4, v(vb)), (.2 - zb / 2.4, v(vb))],
                [(sky[0], .5), (sky[0], .5), (sky[1], .5), (sky[1], .5)])
