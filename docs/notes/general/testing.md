@@ -145,6 +145,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `/time` parsing (also under a French locale), the fixture courses (`FixtureCourseTests`: tile
   splits, valid tiles, ground under the road, hairpin grade).
 - The game csproj excludes `tests/**`; `tests/.gdignore` keeps it out of the Godot import.
+- **The game's Debug build is optimized too (#2813)**, with `TerrainFormat`, `MapCore` and `TerrainPreprocessor`: Godot's SDK
+  leaves Debug unoptimized, so every check ran slower code than a player's. DEBUG and its asserts stay. To step through it in
+  a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
