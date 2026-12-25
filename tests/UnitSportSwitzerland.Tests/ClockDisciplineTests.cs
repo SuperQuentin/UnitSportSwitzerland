@@ -135,6 +135,8 @@ public class ClockDisciplineTests
         ["src/Combat/AuraWatchHud.cs"] = "presentation: the move a watched aura battle is on, on its shared beat (#914)",
         ["src/Items/RadioBody.cs"] = "presentation: a placed radio's CD position and groove",
         ["src/Concert/ConcertService.Songs.cs"] = "presentation: /concert song reads where the setlist is on the shared clock the music plays to",
+        ["src/Concert/ConcertMotion.cs"] = "plumbing: when to ask the server again for a file that did not come, and which one was used last",
+        ["src/Concert/ConcertService.Motion.cs"] = "presentation: /concert track reads which song the setlist is on, on the shared clock the music plays to",
         ["src/Concert/ConcertService.cs"] = "presentation: an operator's cue is stamped with the shared clock, so every peer's light show keeps the same beat",
         ["src/Occasions/Festivals/Fahnen/FahnenGame.cs"] = "presentation: the flag swinger's figures are judged against a drum that plays on the shared clock in real time, like the pogo's beat",
         ["src/Occasions/Festivals/MontreuxJazz/JazzGame.cs"] = "presentation: the call's closing ring and the stamp of a clap are on the show's shared real clock (the light desk's, not the simulated one /speed scales), like the pogo's beat",

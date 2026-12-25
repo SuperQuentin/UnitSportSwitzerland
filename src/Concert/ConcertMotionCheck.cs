@@ -108,7 +108,9 @@ public static class ConcertMotionCheck
             {
                 followed++;
                 var want = new Vector3(joints[(int)MotionJoint.WristR * 3], joints[(int)MotionJoint.WristR * 3 + 1], joints[(int)MotionJoint.WristR * 3 + 2]);
-                wrist = MathF.Max(wrist, (now.WristR - want).Length());
+                // from the hips: they go with the steps while the lead walks
+                var hips = new Vector3(0f, joints[(int)MotionJoint.Pelvis * 3 + 1], 0f);
+                wrist = MathF.Max(wrist, ((now.WristR - now.Hip) - (want - hips)).Length());
                 track.SampleLips(t + CdAnalysisRuntime.LipLead, out var lips);
                 jaw = MathF.Max(jaw, MathF.Abs(now.Jaw - lips.Open));
             }
@@ -129,7 +131,7 @@ public static class ConcertMotionCheck
             last = now;
         }
         Expect(on.Artists.TrackedNow != null, $"switched on, the lead keeps to the tracked place");
-        Expect(followed > 1500 && wrist < 0.12f, $"the free wrist is on the track's (at most {wrist * 100:F1} cm off, {followed} frames)");
+        Expect(followed > 1500 && wrist < 0.08f, $"the free wrist is on the track's (at most {wrist * 100:F1} cm off, {followed} frames)");
         Expect(jaw < 0.25f, $"the jaw is the track's (at most {jaw:F2} off)");
         Expect(place < 0.35f, $"the place across the stage is the track's, seen from the crowd (at most {place:F2} m off)");
         Expect(gapWeight == 0f && gapWrist < 0.08f && gapJaw < 0.02f, $"in the gap the game's own moves and lips are back (weight {gapWeight:F2}, wrist {gapWrist * 100:F1} cm, jaw {gapJaw:F2} off them)");

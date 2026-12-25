@@ -207,6 +207,7 @@ internal static class PlayerProbes
         if (Player.TrainNetProbe.Role != null) w.Add(new Player.TrainNetProbe(w.Items));
         if (Occasions.SightingNetProbe.Role != null) w.Add(new Occasions.SightingNetProbe(w.Items));
         if (Concert.ConcertNetProbe.Role != null) w.Add(new Concert.ConcertNetProbe(w.Items));
+        if (Concert.ConcertMotionNetProbe.Role != null) w.Add(new Concert.ConcertMotionNetProbe(w.Items));
         if (Concert.SingNetProbe.Role != null) w.Add(new Concert.SingNetProbe(w.Items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) w.Add(new Concert.ConcertSongProbe(w.Items, w.Player));   // #2126
         if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) w.Add(new Audio.Cd.Lyrics.LyricNetProbe(w.Items));   // #2552

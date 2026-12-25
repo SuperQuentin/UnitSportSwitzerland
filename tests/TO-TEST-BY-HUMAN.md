@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concerts: the lead as in a video (branch feat/motion-play)
+
+At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
+- [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
+- [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the microphone stays in the fist and at the mouth while they sing
+- [ ] Stage tracked with backing dancers beside the lead → they step aside and nobody walks through anybody; the cameras keep the lead in the picture
+
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
 At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
