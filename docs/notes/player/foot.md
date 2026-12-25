@@ -11,3 +11,5 @@
 - **Speed up along the way walked, never per axis** (#2871): easing `velocity.X` and `velocity.Z` each on its own starts from rest along the
   world's diagonal. Pressed against a wall the walk starts from rest every step, so at a wall slanted to the world's axes it pushed straight
   in and stood there (15 of 35 walks; none with `flat.MoveToward`). Check: the last part of `--stairscheck fleet`.
+- **`WallMinSlideAngle` is 0 on foot** (#2871; a ride keeps the 15°): Godot's default stops a grounded body dead that walks within 15° of straight at a wall. Easing per axis
+  had hidden it wherever a wall lies along the world's axes; without that, a walk down a 737's aisle ended at the galley's edge.
