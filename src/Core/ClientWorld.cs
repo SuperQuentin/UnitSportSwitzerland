@@ -211,6 +211,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
         _worldOrigin = origin;
         RockRegions.Follow(origin);
+        if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);
@@ -451,7 +452,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
@@ -2237,12 +2238,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {
