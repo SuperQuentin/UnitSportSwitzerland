@@ -32,9 +32,9 @@ uniform vec3 take_river = vec3(1.00, 0.50, 0.52);
 uniform vec3 take_glacier = vec3(0.95, 0.42, 0.40);
 // and the share of the light falling on it that deep water sends back
 uniform vec3 back_stream = vec3(0.012, 0.022, 0.018);
-uniform vec3 back_lake = vec3(0.006, 0.040, 0.050);
-uniform vec3 back_river = vec3(0.055, 0.205, 0.185);
-uniform vec3 back_glacier = vec3(0.035, 0.235, 0.235);
+uniform vec3 back_lake = vec3(0.020, 0.076, 0.084);
+uniform vec3 back_river = vec3(0.085, 0.190, 0.165);
+uniform vec3 back_glacier = vec3(0.060, 0.215, 0.215);
 
 global uniform vec3 world_sky_sun;
 
@@ -194,6 +194,8 @@ void fragment() {
         Slope a, b, c, d;
         c = wave_layer(ground, vec2(289.0, 226.0));      // 26 m
         d = wave_layer(ground, vec2(101.0, 14.0));       // 94 m
+        // the long waves push the small tiles about, so their rows never line up into a lattice
+        vec2 pushed = ground + d.s * 1.6 + c.s * 0.5;
         if (run > 0.05) {
             // a river: the ripples ride the current, in two phases as a stream's
             wind *= 0.75;
@@ -214,8 +216,8 @@ void fragment() {
             fall = max(run - 2.2, 0.0) * 0.1;
             white = smoothstep(0.9, 2.2, b.h + a.h * 0.5 + fall * 6.0 - 1.0) * smoothstep(0.0, 0.12, fall);
         } else {
-            a = wave_layer(ground, vec2(4290.0, 1561.0));    // 2.1 m
-            b = wave_layer(ground, vec2(1271.0, -330.0));    // 7.3 m
+            a = wave_layer(pushed, vec2(4290.0, 1561.0));    // 2.1 m
+            b = wave_layer(pushed, vec2(1271.0, -330.0));    // 7.3 m
         }
         vec4 w = wind * vec4(1.0, 1.0, 0.85 * mix(0.4, 1.0, open), 0.5 * open);
         slope = a.s * w.x + b.s * w.y + c.s * w.z + d.s * w.w;
@@ -227,7 +229,8 @@ void fragment() {
     vec3 n = normalize(up - vec3(slope.x, 0.0, slope.y) * (channel ? bank_n.y : 1.0));
     float sigma = sqrt(var);
 
-    if (!FRONT_FACING) {
+    // (a channel's ribbon is wound face down, and lies on its bed: nobody is under it)
+    if (!FRONT_FACING && !channel) {
         // from below: the world in Snell's window, outside it the water's own light mirrored
         vec3 take = by_body(body, take_stream, take_lake, take_river, take_glacier);
         vec3 out_dir = refract(eye, -n, 1.333);
@@ -237,7 +240,7 @@ void fragment() {
         NORMAL = style_view_normal(VIEW_MATRIX, vec3(0.0, 1.0, 0.0));
         lit_up = NORMAL; lit_var = 0.05; lit_glint = 0.0; lit_foam = 0.0;
         EMISSION = textureLod(water_screen_texture, uv, 1.0).rgb * window * (1.0 - 0.4 * pow(1.0 - cos_w, 2.0)) * exp(-take * 0.3);
-        ALBEDO = by_body(body, back_stream, back_lake, back_river, back_glacier) * mix(2.2, 0.5, window);
+        ALBEDO = by_body(body, back_stream, back_lake, back_river, back_glacier) * mix(2.2, 0.5, window) * (1.0 + 0.35 * clamp(dot(slope, eye.xz) * 6.0, -1.0, 1.0));
         ROUGHNESS = 1.0;
         SPECULAR = 0.0;
         ALPHA = 1.0;
@@ -301,12 +304,22 @@ void fragment() {
     }
     foam = clamp(foam * foam_amount, 0.0, 1.0);
 
+    // one throw of the dice per pixel-sized patch of water, a few times a second: which wave it happens to show
+    float px = max(dist * length(fwidth(SCREEN_UV)) * 0.8, 0.02);
+    float cell = exp2(ceil(log2(px)));
+    vec2 id = mod(floor(ground / cell), 4096.0);
+    float roll = wd_hash(id + floor(water_time * 7.0) * 3.17);
+
     // --- what it reflects ---
     float mirror = 1.0;           // the share of the sky's reflection left to Godot
     vec3 reflected = vec3(0.0);
     float shine = 1.0 - max(wet * 0.75, foam * 0.85);
     if (ssr_steps > 0 && dist < 6000.0) {
-        vec3 rv = (VIEW_MATRIX * vec4(r, 0.0)).xyz;
+        // each patch by the slope it happens to have, so a far shore smears down over the water
+        float lean = (roll + wd_hash(id.yx + 17.3) - 1.0) * 2.2 * sigma * smoothstep(20.0, 200.0, dist);
+        vec3 rs = reflect(eye, normalize(n - vec3(away.x, 0.0, away.y) * lean));
+        rs.y = max(abs(rs.y), 0.01);
+        vec3 rv = (VIEW_MATRIX * vec4(normalize(rs), 0.0)).xyz;
         float t = max(0.4, dist * 0.02), before = 0.0;
         for (int i = 0; i < ssr_steps; i++) {
             vec3 p = drawn + rv * t;
@@ -351,10 +364,6 @@ void fragment() {
     lit_var = var + 0.00003;
     lit_foam = foam;
     // glitter: too far to draw each wave's flash, some pixels have one and most do not
-    float px = max(dist * length(fwidth(SCREEN_UV)) * 0.8, 0.02);
-    float cell = exp2(ceil(log2(px)));
-    vec2 id = floor(ground / cell);
-    float roll = wd_hash(mod(id, 4096.0) + floor(water_time * 7.0) * 3.17);
     lit_glint = mix(1.0, min(-log(max(roll, 0.0015)), 6.0), 0.75 * smoothstep(4.0, 40.0, dist) * (1.0 - smoothstep(1500.0, 5000.0, dist))) * glitter * shine;
 
     vec3 colour = back * (1.0 - trans);

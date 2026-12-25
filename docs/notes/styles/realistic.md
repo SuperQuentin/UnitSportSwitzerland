@@ -20,7 +20,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 - **Roads:** asphalt, ballast on rail beds; the network stage's paint (style 6) and the shader's
   markings keep their own colour. **Buildings:** plaster in facade space (metres along, storeys
   times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
-  dark and glossy, the ripple normal.
+  its own body, `styles/realistic-water`.
 - **Trees:** `ModelCatalog` ("tree:conifer", "tree:broadleaf") gives the EZ-Tree meshes,
   unit size, two surfaces (bark with a normal map, alpha-cut leaf cards with backlight), each a
   Tree-role material from `StyleKit.TreeSurface`. Drawn by `NearTrees` to 80 m (the style's own

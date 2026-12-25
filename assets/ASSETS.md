@@ -165,6 +165,10 @@ its author, cropped to the screen's 2.39:1 and scaled to 960x402 (`InteriorNode.
 | `Saira-Variable.ttf` | [Saira](https://github.com/Omnibus-Type/Saira), Google Fonts | SIL OFL 1.1 (`Saira-OFL.txt`) |
 | `SairaCondensed-ExtraBold.ttf`, `SairaCondensed-SemiBold.ttf` | [Saira Condensed](https://fonts.google.com/specimen/Saira+Condensed), Google Fonts | SIL OFL 1.1 (`SairaCondensed-OFL.txt`) |
 
+## `realistic/water/` (Realistic−, Realistic+)
+
+`waves.png`, 32 frames of wind waves (slope, slope squared, height): written by `tools/realistic/water_waves.py`, no third-party content.
+
 ## `skins/` (the menus, #1135)
 
 The menu skins as JSON (`docs/notes/ui/menu-skins.md`): written here, no third-party content.
