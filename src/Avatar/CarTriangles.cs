@@ -42,8 +42,6 @@ public sealed partial class CarTriangles
             if (keep[t]) for (int k = 0; k < 3; k++) Mid.Add(body[t * 3 + k] with { Rest = body[t * 3 + k].Rest with { A = 1f } });
 
         // the lamps: the model's own, and as plates in the ends' planes further off; indicators at their outer edges
-        foreach (var c in Head) LampsReal.Add(c with { Lamp = 0f, Paint = 0f });
-        foreach (var c in Tail) LampsReal.Add(c with { Lamp = 1f, Paint = 0f });
         var solid = body.Take(wheelsFrom).ToList();
         var outline = new CarOutline(solid.Select(c => c.At).ToArray(), solid.Select(c => (c.Rest, c.Paint)).ToArray());
         AddLamps(Head, outline.FrontZ, -1f, 0f);
@@ -89,6 +87,7 @@ public sealed partial class CarTriangles
     private void AddLamps(List<CarCorner> lamps, float end, float outward, float role)
     {
         if (lamps.Count == 0) return;
+        var real = lamps.ConvertAll(c => c with { Lamp = role, Paint = 0f });
         foreach (float side in new[] { -1f, 1f })
         {
             // the model's lamps on this side, as one box (a third brake lamp in the middle is on neither); weighed by triangle
@@ -114,19 +113,39 @@ public sealed partial class CarTriangles
             if (y1 - y0 < 0.06f) (y0, y1) = ((y0 + y1) * 0.5f - 0.03f, (y0 + y1) * 0.5f + 0.03f);
             if (Mathf.Abs(outer - inner) > 0.5f) inner = outer - side * 0.5f;
             Plate(LampsFar, inner, outer, y0, y1, end + outward * 0.02f, outward, mean, role);
-            // the indicator: the outer third, at least 7 cm, just proud of the lamp
+            // the indicator: the outer third, at least 7 cm
             float blink = outer - side * Mathf.Max(0.07f, Mathf.Abs(outer - inner) * 0.33f);
             float lamp = side < 0 ? 2f : 3f;
-            // on the lamp itself where that ends: a swept-back one is well behind its own front there
-            Aabb? tip = null;
-            foreach (var c in lamps)
-                if (c.At.X * side >= blink * side - 0.01f) tip = tip is { } t ? t.Expand(c.At) : new Aabb(c.At, Vector3.Zero);
-            var at = tip ?? on;
-            float low = Mathf.Max(y0, at.Position.Y), high = Mathf.Min(at.End.Y, low + 0.14f);
-            if (high - low < 0.06f) high = low + 0.06f;
-            Plate(LampsReal, blink, outer, low, high, (outward < 0 ? at.Position.Z : at.End.Z) + outward * 0.012f, outward, Amber, lamp);
+            real = Blinker(real, side, blink, lamp);
             Plate(LampsFar, blink, outer, y0, y1, end + outward * 0.03f, outward, Amber, lamp);
         }
+        LampsReal.AddRange(real);
+    }
+
+    /// <summary>
+    /// One side's indicator on the model's own lamp: its triangles cut at <paramref name="from"/> across, the outer part amber and of the
+    /// indicator's role. The lamp keeps its shape, however it is swept or rounded.
+    /// </summary>
+    private static List<CarCorner> Blinker(List<CarCorner> tris, float side, float from, float role)
+    {
+        var to = new List<CarCorner>(tris.Count + 24);
+        var part = new List<CarCorner>(4);
+        for (int t = 0; t < tris.Count; t += 3)
+            foreach (bool outer in new[] { false, true })
+            {
+                part.Clear();
+                for (int k = 0; k < 3; k++)
+                {
+                    CarCorner a = tris[t + k], b = tris[t + (k + 1) % 3];
+                    float u = a.At.X * side - from * side, v = b.At.X * side - from * side;
+                    if (u >= 0f == outer) part.Add(a);
+                    if (u >= 0f != v >= 0f) part.Add(a with { At = a.At.Lerp(b.At, u / (u - v)) });
+                }
+                for (int k = 1; k + 1 < part.Count; k++)
+                    foreach (var c in new[] { part[0], part[k], part[k + 1] })
+                        to.Add(outer ? c with { Rest = Amber, Lamp = role } : c);
+            }
+        return to;
     }
 
     private static void Plate(List<CarCorner> to, float x0, float x1, float y0, float y1, float z, float outward, Color colour, float lamp)
