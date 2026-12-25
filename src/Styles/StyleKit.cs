@@ -439,7 +439,7 @@ public static partial class StyleKit
         if (from == VisualStyle.RealisticLow)
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
-                    m.SetShaderParameter(name, GD.Load<Texture2D>(file));
+                    m.SetShaderParameter(name, GD.Load<Texture>(file));
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
