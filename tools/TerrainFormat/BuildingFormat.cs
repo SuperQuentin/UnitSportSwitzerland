@@ -81,12 +81,18 @@ public sealed class BuildingTile
     public RulesProfileId Profile { get; set; }
 
     /// <summary>
-    /// Whether the buildings carry the register's years (#2775): built since then with the GWR, or given them by
-    /// <c>--building-years</c>. Each Swiss building then holds its exact year or its period's last year, and a no-year one
-    /// is one the register gives none; the old looks' age gate (<c>VillageHouses.MayBeOld</c>) applies only here. Files
-    /// from before keep the looks as they were. In the body's flags word, which older readers skip.
+    /// Whether the buildings carry the register's ages (#2775): built since then with the GWR, or given them by
+    /// <c>--building-years</c>. Each Swiss building's <see cref="Building.YearBuilt"/> is then its exact year (GBAUJ) and
+    /// <see cref="Periods"/> holds the raw periods beside it. In the body's flags word, which older readers skip.
     /// </summary>
     public bool RegisterYears { get; set; }
+
+    /// <summary>
+    /// The register's raw period (GBAUP code 8011-8023) by EGID (#2775), for the buildings that have one; never folded
+    /// into <see cref="Building.YearBuilt"/>. A block after the records (<see cref="BuildingFormat.PeriodsFlag"/>) that
+    /// older readers never reach; null in a file from before.
+    /// </summary>
+    public Dictionary<uint, ushort>? Periods { get; set; }
 
     /// <summary>
     /// The settlement classes the leaf build sampled from the flat world over this tile (#2697, <see cref="LeafSettlement"/>):
@@ -110,6 +116,9 @@ public static class BuildingFormat
 
     /// <summary>The body's flags word (once reserved, always 0): the buildings carry the register's years (#2775).</summary>
     public const uint RegisterYearsFlag = 1;
+
+    /// <summary>The body's flags word: the periods block follows the records (#2775, <see cref="BuildingTile.Periods"/>).</summary>
+    public const uint PeriodsFlag = 2;
     public const int HeaderSize = 24;
 
     public static string FileName(TileId id) => $"buildings_{id.E}_{id.N}.bldg";

@@ -179,7 +179,7 @@ public static class CubeBuildingStage
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
             {
-                var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value, RegisterYears = extractor?.RegisterYears == true }) };
+                var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value, RegisterYears = extractor?.RegisterYears == true, Periods = extractor?.PeriodsOf(kv.Value) }) };
                 // the flat world's classes over the leaf (#2697): its buildings keep their flat class, lamps and walkers too
                 if (settlement != null) list.Add(LeafSettlement.Encode(LeafSettlement.Sample(kv.Key, settlement.Map, LeafSettlement.Own(kv.Value))));
                 sections[kv.Key] = list;

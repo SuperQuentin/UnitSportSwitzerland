@@ -26,6 +26,9 @@ public sealed class BuildingExtractor
     private sealed record GwrPoint(uint Egid, double E, double N, int? Gklas, int? Year,
         int? Floors, int? Dwellings);
 
+    /// <summary>The register's raw periods (GBAUP) by EGID (#2775), beside the exact years; never folded into them.</summary>
+    private readonly Dictionary<uint, ushort> _periods = new();
+
     /// <summary>
     /// Depth of the building base below our terrain after normalisation. The source
     /// solids include a foundation block, so a little burial is correct — what is not
@@ -147,6 +150,10 @@ public sealed class BuildingExtractor
 
     /// <summary>The buildings carry the register's years (#2775): the GWR was read.</summary>
     public bool RegisterYears => _gwr.Count > 0;
+
+    /// <summary>The periods of <paramref name="buildings"/> (#2775, <see cref="BuildingTile.Periods"/>); null without the GWR.</summary>
+    public Dictionary<uint, ushort>? PeriodsOf(IEnumerable<Building> buildings) =>
+        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _periods.GetValueOrDefault(egid)) : null;
     public int Matched { get; private set; }
     public int Total { get; private set; }
 
@@ -164,10 +171,11 @@ public sealed class BuildingExtractor
             var p = new GwrPoint(
                 (uint)r.GetInt64(0), r.GetDouble(1), r.GetDouble(2),
                 r.IsDBNull(3) ? null : r.GetInt32(3),
-                BuildingYears.Stored(r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(7) ? null : r.GetInt32(7)),
+                r.IsDBNull(4) ? null : r.GetInt32(4),
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.IsDBNull(6) ? null : r.GetInt32(6));
             _gwr.Add(p);
+            if (!r.IsDBNull(7) && RegisterAge.Of(null, r.GetInt32(7)).Period is var period and not 0) _periods[p.Egid] = period;
             var key = ((int)(p.E / GwrCellSize), (int)(p.N / GwrCellSize));
             if (!_gwrGrid.TryGetValue(key, out var list))
                 _gwrGrid[key] = list = new List<GwrPoint>();

@@ -46,18 +46,6 @@ public static class EntranceYear
         return Unknown;
     }
 
-    /// <summary>
-    /// A building's year for its solid (#2775): the register's year (GBAUJ), else the last year of its period (GBAUP 8011-8023:
-    /// 1919-1945 gives 1945), so a rule asking "built before X" reads a period whole; null when the register has neither. Most
-    /// of the register's houses carry only a period: the building tiles read GBAUJ alone before, and 9 in 10 of the
-    /// old-looking village houses read as of no year, 7 in 10 of them built after 1945.
-    /// </summary>
-    public static int? LastYear(int? gbauj, int? gbaup)
-    {
-        var y = Of(gbauj, gbaup);
-        return Known(y) ? Range(y).To : null;
-    }
-
     public static bool Known(ushort year) => year != Unknown;
     public static bool IsPeriod(ushort year) => (year & PeriodFlag) != 0;
 

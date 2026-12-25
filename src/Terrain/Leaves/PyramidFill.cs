@@ -226,7 +226,7 @@ public static class PyramidFill
                 if (Wet(Nearest(mx, b.MinY, mz))) continue;
                 kept.Add(LeafBlend.Lifted(b, (float)lift.At(mx, b.MinY, mz)));
             }
-            content.Buildings = new BuildingTile { Id = bt.Id, Buildings = kept, RegisterYears = bt.RegisterYears };
+            content.Buildings = new BuildingTile { Id = bt.Id, Buildings = kept };
         }
         // a leaf all water (the open sea, #1808) has no roads; one with a shore keeps them, the drowned ones on the bed
         bool allWet = true;
