@@ -105,6 +105,15 @@ if [ "${_guard_is_copy:-0}" != 1 ]; then
   fi
 fi
 
+# This file reaches every checkout by itself, tools/test.sh only with a merge of main. One from before #2798 starts some
+# 5,000 processes to choose its checks, minutes on a loaded PC and most of the virus scanner's work: its user is told.
+_guard_old_test_sh() { # <script>: it is a tools/test.sh from before #2798
+  [ "${1##*/}" = test.sh ] && [ -f "$1" ] && grep -q checkmap.txt "$1" && ! grep -q '^select_checks()' "$1"
+}
+if [ "${TEST_RUN:-}" = "" ] && _guard_old_test_sh "$0"; then
+  echo "[guard] this checkout's tools/test.sh is old and takes minutes to choose its checks (#2798). Before the next run: git fetch && git checkout origin/main -- tools/test.sh (or merge main)" >&2
+fi
+
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
 # .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
@@ -1206,6 +1215,9 @@ _guard_build_cores() {
   [ "$max" -gt 0 ] && [ "$n" -gt "$max" ] && [ -z "${DOTNET_PROCESSOR_COUNT:-}" ] && export DOTNET_PROCESSOR_COUNT=$max   # decimal, though most DOTNET_ numbers are hex
   return 0
 }
+# a small build leaves the code analysers out (#2809): xUnit's and .NET's took 40 % of the unit tests' build, 211 s of CPU
+# against 121. RunAnalyzers=true runs them (MSBuild reads the variable). The game keeps its own: Godot's report real errors
+_guard_build_analysers() { [ "$_guard_lane" = small ] && export RunAnalyzers=${RunAnalyzers:-false}; return 0; }
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1252,6 +1264,7 @@ guard_build() (
     GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
     if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
     _guard_build_cores
+    _guard_build_analysers
     # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
     [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
     "$@"

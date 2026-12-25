@@ -152,6 +152,11 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
   (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
+- Work several tests share is done once a run (#2804), in one more static `Lazy` each: `PlannedTerminals.Airport("LSGG")` and
+  `.Sample("yxu")` for the airports' planned terminals, `GameSources.Files` for a rule held over all of `src/` (36 MB: read it
+  once; `.Text` as written, `.Bare` without comments and strings). Only for what no test changes.
+- `Assert.True(ok, $"...")` builds its message only when it fails (`LazyAssert.cs`, the test project's `Assert`), so an
+  assertion in a simulation's loop is cheap however much it says. A `{hole}` must therefore not do anything the test needs.
 - **A test that waits on timers or `Task.Run`, or measures a speed, joins `[Collection(TimingTests.Collection)]`** (#2789):
   that collection runs alone after the others. Beside them the suite's computing tests hold the thread pool: on Dec 24, 2026 an
   empty `Task.Run` waited up to 38 s for a thread, longer than the 30 s the NPC talk tests allow. Still wait for the event, never
@@ -204,7 +209,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
-  without a compiler server left behind, with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
+  without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
+  shows their warnings), with 2.5 GB free on top of `BUILD_SMALL_MB` (2300; the unit tests' build peaks at
   2.2 GB) for each small build in a slot. `_guard_build_is_small` reads the project and all it references: the game's
   project, a glob over its whole `src`, a project in the repo root or `src/`, a solution, an `<Import>`, AOT, or a path
   it cannot read for sure mean the game's lane (so give a probe a folder and a .csproj of its own, with plain paths);

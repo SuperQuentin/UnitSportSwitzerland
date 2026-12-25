@@ -36,8 +36,6 @@ public class FlatStreamerContainmentTests
     private static readonly Regex Probe = new(@"(Probe|Check|Film|Shots|Bench|Harness)(\.\w+)?\.cs$", RegexOptions.Compiled);
 
     private static readonly Regex Holds = new(@"\bChunkManager\b(?!\.\w)", RegexOptions.Compiled);
-    private static readonly Regex Comment = new(@"//.*?$|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline);
-    private static readonly Regex Strings = new(@"@?""(?:[^""\\\n]|\\.)*""", RegexOptions.Compiled);
 
     [Fact]
     public void Nothing_new_holds_the_flat_streamer()
@@ -56,23 +54,7 @@ public class FlatStreamerContainmentTests
         Assert.True(gone.Count == 0, "No longer hold a ChunkManager: take them off the list.\n" + string.Join("\n", gone));
     }
 
-    private static List<string> Holders()
-    {
-        string root = Root();
-        var held = new List<string>();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (relative.StartsWith("src/Terrain/ChunkManager", StringComparison.Ordinal)) continue;
-            if (Holds.IsMatch(Strings.Replace(Comment.Replace(File.ReadAllText(file), ""), "\"\""))) held.Add(relative);
-        }
-        return held;
-    }
-
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("project root not found");
-    }
+    private static List<string> Holders() => [.. GameSources.Files
+        .Where(f => !f.Path.StartsWith("src/Terrain/ChunkManager", StringComparison.Ordinal))
+        .Where(f => f.Text.Contains("ChunkManager", StringComparison.Ordinal) && Holds.IsMatch(f.Bare)).Select(f => f.Path)];
 }

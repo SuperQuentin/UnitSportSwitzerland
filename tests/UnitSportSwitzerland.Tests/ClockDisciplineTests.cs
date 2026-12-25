@@ -39,7 +39,7 @@ public class ClockDisciplineTests
     /// A file's code: line comments out (a doc comment naming <c>ServerNow</c> is not a read), and the
     /// conversions to simulated time out.
     /// </summary>
-    private static string Source(string path) => ToSimulated.Replace(LineComment.Replace(File.ReadAllText(path), ""), "SimAt()");
+    private static string Source(string text) => ToSimulated.Replace(LineComment.Replace(text, ""), "SimAt()");
 
     /// <summary>
     /// Why each file is allowed to read the wall clock directly. Four kinds of reason appear:
@@ -231,19 +231,16 @@ public class ClockDisciplineTests
     [Fact]
     public void Every_wall_clock_read_in_gameplay_code_has_a_stated_reason()
     {
-        string root = Root();
-        string src = Path.Combine(root, "src");
-        Assert.True(Directory.Exists(src), $"no src/ under {root}");
-
         var offenders = new List<string>();
-        var files = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).ToList();
+        var files = GameSources.Files;
         Assert.NotEmpty(files);
 
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (IsHarness(relative) || Allowed.ContainsKey(relative)) continue;
-            string text = Source(file);
+            if (!WallClock.Any(c => file.Text.Contains(c, StringComparison.Ordinal))) continue;   // not even in a comment
+            string text = Source(file.Text);
             foreach (string call in WallClock)
                 if (text.Contains(call, StringComparison.Ordinal))
                 {
@@ -278,7 +275,7 @@ public class ClockDisciplineTests
                 stale.Add($"{relative}: no such file (renamed or deleted?)");
                 continue;
             }
-            string text = Source(path);
+            string text = Source(File.ReadAllText(path));
             if (!WallClock.Any(c => text.Contains(c, StringComparison.Ordinal)))
                 stale.Add($"{relative}: no longer reads the wall clock — drop the entry (\"{reason}\")");
         }
