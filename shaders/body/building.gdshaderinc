@@ -78,6 +78,7 @@ varying vec3 world_pos;
 #ifdef STYLE_REAL
 #include "res://shaders/body/building_real.gdshaderinc"
 varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
+varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
 varying flat vec2 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf
 // the realistic styles' surface goes through every wall function; the other styles' have no such argument
 #define SURF_ARG , inout RealSurf rs
@@ -1367,6 +1368,8 @@ void vertex() {
 #ifdef STYLE_REAL
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
+    bool rs_village = relief_dress > 106.5 && relief_dress < 107.5 || relief_dress > 109.5 && relief_dress < 110.5;   // RegionalLook.VaudFarm, OldVillage
+    rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village);
     rs_corner = floor(pattern_xz(world_pos) * 2.0 + 0.5);
 #endif
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
@@ -1394,10 +1397,11 @@ void fragment() {
     rs_seed = fract(rs_seed + rs_house);   // and its height: many houses share a colour
     if (rs_house > 0.0 && rs_grid) {
         // two houses painted alike years apart: a little darker, warmer or cooler
-        col *= mix(0.86, 1.05, fract(rs_house * 37.0)) * mix(vec3(1.03, 1.0, 0.93), vec3(0.98, 1.0, 1.03), fract(rs_house * 83.0));
+        if (rs_plaster.r < 0.0) col *= mix(0.86, 1.05, fract(rs_house * 37.0)) * mix(vec3(1.03, 1.0, 0.93), vec3(0.98, 1.0, 1.03), fract(rs_house * 83.0));
     }
+    if (rs_plaster.r >= 0.0 && roof_kind < 0.5 && n.y < 0.3) col = rs_plaster * mix(0.95, 1.03, fract(rs_house * 37.0));
     if (roof_kind < 1.5 && n.y > 0.3) col = roof_kind < 0.5 && n.y > 0.97 && col.r > 2.6 * col.b ? vec3(0.150, 0.142, 0.128)   // no tiles lie flat: gravel
-        : real_clay(col, pattern_xz(world_pos));
+        : real_clay(col, pattern_xz(world_pos), world_pos.y);
     vec2 rs_plan = pattern_xz(world_pos);
     vec2 rs_p = rs_roof ? vec2(roof_uv.x, roof_uv.y) : rs_grid ? vec2(facade.x, garage_flag > 3.5 ? facade.y : facade.y * max(wall_frame.z, 2.0))
         : rs_wall ? vec2(rs_plan.x + rs_plan.y, world_pos.y) : rs_plan;
@@ -1420,7 +1424,8 @@ void fragment() {
         col = solar_field(col, n, glass, roof_uv, wall_frame.xy, atan(wall_dir.z, wall_dir.x), roof_px);
     } else if (roof_kind > 0.5 && int(COLOR.a * 255.0 + 0.5) == 254) {
 #ifdef STYLE_REAL
-        col = real_slab_roof(col, roof_uv, rs);
+        // gneiss on some, dark slate on others, by the place as real_clay
+        col = real_slab_roof(col * mix(vec3(1.0), vec3(0.42, 0.45, 0.51), smoothstep(0.42, 0.62, real_noise(rs_plan / 34.0 + 19.0))), roof_uv, rs);
 #else
         col = stone_slabs(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px); // RegionalLooks.StoneRoofAlpha (#2255)
 #endif
@@ -1492,6 +1497,9 @@ void fragment() {
         } else if (base) {
             col = vec3(0.70, 0.68, 0.62); // whitewashed masonry
         } else {
+#ifdef STYLE_REAL
+            col = real_new_wood(col, rs_house, reg == 1 ? 0.30 : 0.22);
+#endif
             col = chalet_logs(col, facade.x, y_m, rpx SURF);
         }
 #endif
@@ -1748,7 +1756,7 @@ void fragment() {
                 float end = min(abs(q.x - lo.x + 0.04), abs(q.x - hi.x - 0.04));
                 float run = exp(-end / 0.05) * smoothstep(0.25, 0.8, real_noise(vec2(u * 11.0, cell.y * 7.0 + q.y * 1.5)));
                 float below = (sill_lo - q.y) / 1.3;
-                col *= 1.0 - mix(0.16, 0.42, rs_old) * clamp(1.0 - below, 0.0, 1.0) * (run + 0.25) * legible;
+                col *= 1.0 - mix(0.12, 0.30, rs_old) * clamp(1.0 - below, 0.0, 1.0) * (run + 0.25) * legible;
             }
 #endif
         }
