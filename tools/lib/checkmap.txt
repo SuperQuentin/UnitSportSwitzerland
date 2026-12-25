@@ -25,6 +25,13 @@ src/Player/FootPlayer.cs  quick  --creativecheck --world flat
 src/Player/FootPlayer.Creative quick --creativecheck --world flat
 src/Player/CreativeCheck  quick  --creativecheck --world flat
 src/Core/ClientWorld.cs   quick  --creativecheck --world flat
+# #2801: the tables that start the checks, one check each
+src/Core/Probes/QuickChecks quick --interestcheck
+src/Core/Probes/Standalone quick --ikeacheck --systems ui
+src/Core/Probes/WorldTools quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/PlayerProbes quick --swimcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --worldgroundcheck --chunks fixture:lake
+src/Core/Probes/ProbeContext quick --swimcheck --chunks fixture:lake
 # #1131: the first-run welcome over the title (name, figure, account)
 src/Ui/Welcome            quick  --welcomecheck
 src/Ui/CharacterPage      quick  --welcomecheck
@@ -619,6 +626,9 @@ src/Core/Permissions     net    tools/arrivalcheck.sh
 src/Core/PlaceSearchUi   net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
+# #2679: a hosted server saves before it ends
+src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
 src/Ui/WorldPick         net    tools/worldpicknetcheck.sh

@@ -155,14 +155,9 @@ public partial class RangeSession : Node
         get
         {
             if (_book != null) return _book;
-            string? json = null;
-            try
-            {
-                using var f = Godot.FileAccess.FileExists(ZeroFile) ? Godot.FileAccess.Open(ZeroFile, Godot.FileAccess.ModeFlags.Read) : null;
-                json = f?.GetAsText();
-            }
-            catch (Exception e) { GD.PushWarning($"[range] could not read {ZeroFile}: {e.Message}"); }
-            return _book = RangeZeroBook.FromJson(json);
+            RangeZeroBook? book = null;
+            JsonStore.Read(ZeroFile, json => book = RangeZeroBook.Parse(json));
+            return _book = book ?? new RangeZeroBook();
         }
     }
 

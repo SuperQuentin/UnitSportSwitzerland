@@ -17,7 +17,7 @@ public partial class ThermalCues : Node3D
     private const double Every = 5.0;
     private const float Reach = 1500f;
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly GpuParticles3D[] _specks = new GpuParticles3D[Max];
     private readonly MeshInstance3D[] _puffs = new MeshInstance3D[Max];
@@ -25,9 +25,9 @@ public partial class ThermalCues : Node3D
     private double _next;
     private int _shown = -1;
 
-    public ThermalCues(ChunkManager chunks, WorldOrigin origin)
+    public ThermalCues(IWorldGround ground, WorldOrigin origin)
     {
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         Name = "ThermalCues";
     }
@@ -104,7 +104,7 @@ public partial class ThermalCues : Node3D
         int n = 0;
         if (cam != null)
         {
-            AirLiftField.Use(_chunks?.Ground, _origin);
+            AirLiftField.Use(_ground, _origin);
             n = AirLiftField.ThermalsNear(cam.GlobalPosition, Reach, _found);
         }
         if (n != _shown)

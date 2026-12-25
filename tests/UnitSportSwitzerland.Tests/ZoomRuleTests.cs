@@ -58,14 +58,6 @@ public class ZoomRuleTests
         Assert.Equal(3, ZoomRule.Ring(15, 4.77f));
     }
 
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        return dir!.FullName;
-    }
-
     /// <summary>
     /// Files that set a visibility range Godot measures by distance alone, and must hand the node to
     /// <c>ZoomRanges</c> (src/Styles/LodScale.cs) so a zoomed camera rescales it. Exempt: the
@@ -75,16 +67,11 @@ public class ZoomRuleTests
     public void Every_visibility_range_is_tracked_for_the_zoom()
     {
         string[] exempt = { "VehicleBody.cs", "WorldRecorder.cs", "LodScale.cs" };
-        string src = Path.Combine(Root(), "src");
-        var untracked = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !exempt.Contains(Path.GetFileName(f)))
-            .Where(f =>
-            {
-                string text = File.ReadAllText(f);
-                return System.Text.RegularExpressions.Regex.IsMatch(text, @"VisibilityRange(Begin|End)\s*=")
-                    && !text.Contains("ZoomRanges.Track");
-            })
-            .Select(f => Path.GetRelativePath(src, f))
+        var untracked = GameSources.Files
+            .Where(f => !exempt.Contains(f.Name))
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(f.Text, @"VisibilityRange(Begin|End)\s*=")
+                && !f.Text.Contains("ZoomRanges.Track"))
+            .Select(f => f.Path)
             .ToList();
         Assert.True(untracked.Count == 0, "set a visibility range without ZoomRanges.Track/TrackTree: " + string.Join(", ", untracked));
     }

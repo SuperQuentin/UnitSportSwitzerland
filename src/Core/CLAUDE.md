@@ -23,7 +23,7 @@ touches its topic; search with `grep -ril <word> docs/notes/core`.
 - `key-hints` — Key hints: (`Core/InputHints`): never type a key into a UI string; bindings named for the device in hand (keyboard, pad, the detected VR controller #435, or the phone's on-screen controls #1054), prompt bar, F1...
 - `permissions` — Permissions: (`Core/Permissions`): what the menus may offer; online, spawning a vehicle is an admin's...
 - `licenses` — Licenses page: (`Core/Licenses`, Settings > About tab, `--licenses`): every data source and bundled component with its attribution and link, plus Godot's notices...
-- `chat-probe` — MP probes derive from `Core/ChatProbe`; quick self-checks go in `ClientWorld.QuickChecks`, camera-placing tools in the `tools` table (`placedByTool` derived), never a hand-kept list
+- `chat-probe` — MP probes derive from `Core/ChatProbe`; a new check is one row in `Core/Probes/` (`QuickChecks`, `StandaloneProbes`, `WorldTools`, `PlayerProbes`, #2801), never in `ClientWorld`
 - `three-clocks` — Three clocks (#579): env time (`WorldClock`) rides sim speed (`GameClock`/`SimNow`), real time (`Core.RealClock`) bends to neither; read `RealClock.Now` as a deadline, never a delta (there is no `RealClock.Delta` on purpose)
 - `cmd-args` — Read the command line only via `CmdArgs.Has/Value/Float/Double/Int/FlagWithShot` (cached, InvariantCulture); never `OS.GetCmdlineUserArgs()` + `IndexOf` again (#221)
 - `platform` — `Platform.IsMobile` (Android/iOS or `--mobile`) and `CanSpawnProcesses` gate the phone client (#63): app-storage terrain, no updater/SDL/host/VR/Realistic+/ffmpeg, multicast lock via `AndroidBridge`; emulator renders with an x86_64 test APK on GL Compatibility
@@ -43,6 +43,7 @@ touches its topic; search with `grep -ril <word> docs/notes/core`.
 - `earth-stores` — Under `--frame earth` (default since D2, #1726) the LV95-keyed stores live at `user://earth/...` (`WorldChoice.StorePath`), one file per leaf (`LeafTileName.FileStem`), buildings by `BuildingId` (`EarthStores.Building`); flat files untouched for the rollback
 - `true-north` — True north is the one system (#1504, G2 A3): `SwissGeodesy.GridConvergence`, `TrueNorth` (north from the frame at a point, `WorldYaw`, `OffsetYaw`, `Near`); readers never use world −Z; stored grid headings read into true north at load (`TrueHeading` views, catalogues at build); grid only as a marked local turn in LV95 maths
 - `json-store` — Persist JSON only via `JsonStore.Save` (atomic, `user://` ok, static options); never `FileAccess` Write / `File.WriteAllText`; InteriorManager still to migrate
+- `unreadable-stores` — Read a saved JSON file only via `JsonStore.Load<T>` / `JsonStore.Read` (`StoreFile` without Godot): one that does not read is copied to `.unreadable` (never over an earlier copy), saves over it refused while no copy can be made; throw in the lambda for a wrong shape or version (#2679)
 - `perf-saves-background` — Gameplay saves (plant, deposit, loot, claim) via `JsonStore.SaveAsync` (one ordered background writer, `SaveQueue`, flushed on quit); never `JsonStore.Save` in an RPC handler
 - `collision-matrix` (general) — `Core/Collision`: `CollisionTargets` (every collidable thing from the registries, the known gaps), `--collidecheck` (car + walker vs every target, drawn vs solid: ghost / invisible wall), `--collidesandbox` (#699)
 - `mathx` — `MathX.Flat/FlatLength/FlatDistance/Damp/WrapAngle` and `Mathf.SmoothStep`, never a private copy; only where floats stay identical (`-dt / tau` is not `Damp`); tier-0 tested (#221)
@@ -62,7 +63,7 @@ touches its topic; search with `grep -ril <word> docs/notes/core`.
 - `menu-refuses-close-still-consume` — A menu that refuses to close must still CONSUME the key
 - `driving-settings-panel-through-godot` — Driving the Settings panel through the godot-ai MCP changes real settings
 - `macos-launch-steals-focus` — Every Godot launch (and editor play) steals focus on macOS; --headless draws nothing; use --shot-queue
-- `windows-launch-focus` — Windows: game windows may open but never in front or on top; no --always-on-top / no_focus, no editor play while the user works
+- `windows-launch-focus` — Windows: game windows may open but never in front or on top; no --always-on-top, a `no_focus` test window is sent behind the others (`BackgroundWindow`), no editor play while the user works
 - `perf-no-per-frame-allocations` (general) — `PlayerInput` reads use static `StringName`s (`ActionName`); `InputHints.Label`/`Format` are memoised, anything changing the `InputMap` calls `InputHints.Invalidate()`
 - `perf-no-tree-walk-per-frame` — never `FindChildren` over the tree per frame (it visits every tile node): walk once, follow `SceneTree.NodeAdded` (`ShotRunner.HideHud`)
 - `instance-uniform-buffer` — `instance uniform` shaders (terrain photo_slot, the face, interiors) take 16 vec4s a node; the buffer is 262 144 (the default 65 536 overflowed in spectator flight: "Too many instances using shader instance variables")

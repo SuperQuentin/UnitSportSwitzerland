@@ -370,6 +370,7 @@
     <Compile Include="..\..\src\Interiors\HarmonyPlacer.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Loot\ShopLedger.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SaveQueue.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\StoreFile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\MathX.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\TouchLayout.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\ZFight.cs" Link="Game\%(Filename)%(Extension)" />

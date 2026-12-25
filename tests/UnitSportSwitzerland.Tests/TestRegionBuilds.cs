@@ -7,7 +7,7 @@ namespace UnitSport.Tests;
 /// The signal test region (#386) built once per test run for each set of flags, shared by every class that reads it (#1716).
 /// Its fixtures were <c>IClassFixture</c>s, which xUnit builds once per class: seven classes built the same region side by
 /// side. The tests only read the built tiles, so one build serves them all; it is deleted when the test process exits.
-/// A build takes ~30 s since RoadGen is optimized in Debug too (175 s unoptimized, which made it the unit stage's critical
+/// A build takes ~40 s of CPU, RoadGen being optimized in Debug too (175 s unoptimized, which made it the unit stage's critical
 /// path); a disk cache between runs was tried and measured no faster on a loaded machine, so there is none.
 /// A test process that is killed never deletes its regions (~150 MB each; 20 GB had piled up in a week, #2593), so a run
 /// first deletes what earlier runs left behind.

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using UnitSport.Core;
 using UnitSport.World;
+using UnitSport.Tests;
 using Xunit;
 
 namespace UnitSportSwitzerland.Tests;
@@ -39,13 +40,10 @@ public class AirClockTests
     [Fact]
     public void Everyone_takes_the_wind_from_one_place()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
-        Assert.NotNull(dir);
         var own = new Regex(@"\bAirLift\.WindOf\(|\bTerrain\.(DayAt|HourAt)\(");
-        var found = Directory.EnumerateFiles(Path.Combine(dir!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !Path.GetFileName(f).StartsWith("AirLift", StringComparison.Ordinal) && Path.GetFileName(f) != "AirfieldCheck.cs" && own.IsMatch(File.ReadAllText(f)))
-            .Select(f => Path.GetRelativePath(dir.FullName, f)).ToList();
+        var found = GameSources.Files
+            .Where(f => !f.Name.StartsWith("AirLift", StringComparison.Ordinal) && f.Name != "AirfieldCheck.cs" && own.IsMatch(f.Text))
+            .Select(f => f.Path).ToList();
         Assert.True(found.Count == 0, "ask AirLiftField.WindNow (or DayNow) for the wind: " + string.Join(", ", found));
     }
 }

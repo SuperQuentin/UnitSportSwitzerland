@@ -92,8 +92,13 @@ public static partial class TileRewriter
         bool lit = plan.Kind == PriorityPlanner.Kind.Signal;
         bool fast = lit || (kmh > 0 ? kmh : town ? 50 : 80) > RightPocketSpeed;
         var wish = Assign(wished, ownLanes, rightPocketPossible: fast && right && ownLanes == 1);
-        bool wantLeft = wish is null ? left && ownLanes == 1 : left && wish.Pocket.Length > 0;
-        bool wantRight = wish is null ? right && ownLanes == 1 && fast : wish.RightPocket;
+        // pockets the place's rules guess (#2772, Ontario): never a right one (it needs turn:lanes), a left one only from the
+        // smallest class they name where OSM tags the approach's lanes
+        var profile = Plane.Rules(Plane.TileAt(junction.Centre.X, junction.Centre.Y));
+        bool guessLeft = wish is null && profile.GuessesLeftPocket(ApproachHighway(overlay, net.Links[arm.LinkId], arm.End),
+            ApproachLanesTagged(overlay, net.Links[arm.LinkId], arm.End));
+        bool wantLeft = wish is null ? left && ownLanes == 1 && guessLeft : left && wish.Pocket.Length > 0;
+        bool wantRight = wish is null ? right && ownLanes == 1 && fast && profile.GuessesRightPockets : wish.RightPocket;
 
         // a multi-lane approach without OSM lane data (#700, the user's review of J7; #711: at every junction, shared out
         // by the lanes each exit takes away, InferredLanes), with their arrows as OSM's would get

@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using Godot;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
@@ -14,14 +13,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     /// <summary>What the ground before a door may still take up, metres.</summary>
     private const double Step = 1.2;
 
-    private static AirportSite Site(string icao)
-    {
-        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_ground_{icao}.json.gz"));
-        using var text = new StreamReader(new GZipStream(file, CompressionMode.Decompress));
-        return AirportSite.FromJson(text.ReadToEnd());
-    }
-
-    private static TerminalPlan? Plan(TerminalPlace p) => TerminalPlanner.Plan(p.Input, out _);
+    private static AirportSite Site(string icao) => PlannedTerminals.Airport(icao).Site;
 
     [Theory]
     [InlineData("LSGG")]
@@ -32,9 +24,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         var site = Site(icao);
         Assert.False(SiteLevels.Missing(site));
         int planned = 0;
-        foreach (var p in TerminalPlace.Of(site))
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
         {
-            if (Plan(p) is not { } plan) continue;
+            if (made is not { } plan) continue;
             planned++;
             Assert.Empty(TerminalCheck.Problems(plan));
             double floor = p.Floor - site.Origin.H;
@@ -75,9 +67,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var site = Site(icao);
         int kept = 0, atDoors = 0;
-        foreach (var p in TerminalPlace.Of(site))
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
         {
-            if (Plan(p) is not { } plan) continue;
+            if (made is not { } plan) continue;
             var apron = new TerminalApron(plan);
             foreach (var s in site.Stands.Where(s => s.Terminal == p.Terminal.Id && double.IsFinite(s.Ground)))
             {
@@ -99,9 +91,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("CYXU")]
     public void NoLowGroundIsLeftOpenAtAWall(string icao)
     {
-        foreach (var p in TerminalPlace.Of(Site(icao)))
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
         {
-            if (Plan(p) is not { } plan) continue;
+            if (made is not { } plan) continue;
             var apron = new TerminalApron(plan);
             var strips = apron.Strips().Select(s => (S: s, R: apron.Reach(s))).ToList();
             int open = 0, seen = 0;
@@ -139,9 +131,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         const float cell = 0.85f;
         int doors = 0, bridges = 0;
         var (sill, step) = ((At: "", By: 0f), (At: "", By: 0f));
-        foreach (var p in TerminalPlace.Of(Site(icao)))
+        foreach (var (p, made) in PlannedTerminals.Airport(icao).Terminals)
         {
-            if (Plan(p) is not { } plan) continue;
+            if (made is not { } plan) continue;
             var apron = new TerminalApron(plan);
             var slab = apron.Faces().Where(f => !f.Foot).ToList();
             foreach (var d in plan.Doors.Where(d => d.To == TerminalDoor.Outside && d.Kind != DoorKind.Opening && plan.Outline.EdgeDistance(d.At) <= 0.3f))
@@ -196,9 +188,9 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     public void GenevasUpperFloorIsItsAprons()
     {
         var site = Site("LSGG");
-        var p = TerminalPlace.Of(site).Single(p => p.Terminal.Name == "Terminal 1");
+        var (p, made) = PlannedTerminals.Airport("LSGG").Terminals.Single(t => t.Place.Terminal.Name == "Terminal 1");
         Assert.Equal(UphillSide.Apron, p.Input.Uphill);
-        var plan = Plan(p)!;
+        var plan = made!;
         Assert.All(plan.Doors.Where(d => d.Kind == DoorKind.Entrance), d => Assert.Equal(0, d.Level));
         Assert.All(plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron), d => Assert.Equal(1, d.Level));
         // at the airside wall the slab is the apron's height, while the ground under it is under the lower floor
@@ -241,6 +233,6 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
         var p = TerminalPlace.Of(site)[0];
         Assert.Equal(site.Origin.H + p.Terminal.Base, p.Floor, 3);
         Assert.Empty(p.Input.Rim);
-        Assert.Equal(0, new TerminalApron(Plan(p)!).HeightAt(new Vector2(0, 500)));
+        Assert.Equal(0, new TerminalApron(TerminalPlanner.Plan(p.Input, out _)!).HeightAt(new Vector2(0, 500)));
     }
 }
