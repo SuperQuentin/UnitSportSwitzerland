@@ -51,8 +51,14 @@ public sealed class LeafCollision
     /// <summary>The leaf as its stand-in tile: grid, records, sites and doors (#1510).</summary>
     public LeafStand Stand { get; }
 
-    /// <summary>The lattice vertices before the blend.</summary>
+    /// <summary>The lattice vertices before the blend (the town paving graded, #2673).</summary>
     public float[] Bare { get; }
+
+    /// <summary>
+    /// How far the paving grade moved each lattice vertex it moved (index to metres up; null: none moved, #2673): what was
+    /// placed on the leaf's own heights (its trees) follows the graded ground by it.
+    /// </summary>
+    public Dictionary<int, float>? PavingLift { get; private init; }
 
     /// <summary>The lattice vertices as the patches hold them (blended), x y z a vertex, row-major from the south-west.</summary>
     public ReadOnlySpan<float> Vertices => _vertices;
@@ -163,7 +169,14 @@ public sealed class LeafCollision
             }
         }
         Cost.Add(System.Diagnostics.Stopwatch.GetTimestamp() - started, graded);
-        return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare);
+        Dictionary<int, float>? lift = null;
+        if (!ReferenceEquals(bare, vertices0))
+            for (int k = 0; k < n * n; k++)
+            {
+                float dy = bare[k * 3 + 1] - vertices0[k * 3 + 1];
+                if (dy != 0 && !float.IsNaN(dy)) (lift ??= new())[k] = dy;
+            }
+        return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare) { PavingLift = lift };
     }
 
     /// <summary>

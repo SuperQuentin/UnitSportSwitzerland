@@ -53,7 +53,7 @@ public sealed partial class EarthWorld
 
     /// <summary>A leaf's furniture, on a worker: as the flat world's chunk build makes a near tile's.</summary>
     /// <param name="drawn">The leaf's drawn vertices (anchor frame), which a village's paths are laid on.</param>
-    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn)
+    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn, Dictionary<int, float>? pavingLift = null)
     {
         var flat = Flat;
         if (flat == null || _gone) return null;
@@ -170,7 +170,8 @@ public sealed partial class EarthWorld
 
         if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = content.Trees is { } leafTrees ? LeafStandIn.Trees(leafTrees) : [];
+            var trees = content.Trees is { } leafTrees
+                ? LeafStandIn.Trees(pavingLift != null ? OnGradedPaving(leafTrees, content.Key, side, pavingLift) : leafTrees) : [];
             if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
@@ -299,4 +300,22 @@ public sealed partial class EarthWorld
     }
 
     private bool ResolveAliases(string key) => LeafStandIn.RegisterAliases(key, leaf => Leaves.Get(leaf)?.Buildings);
+
+    /// <summary>
+    /// The leaf's trees, which stand on its own heights, moved with the ground where the paving grade moved it (#2673): by
+    /// the lift of the lattice vertex nearest each.
+    /// </summary>
+    private static IReadOnlyList<TreeInstance> OnGradedPaving(IReadOnlyList<TreeInstance> trees, CubeKey key, int side, Dictionary<int, float> lift)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        double k = (side - 1) / (double)t.Cells;
+        var list = new List<TreeInstance>(trees.Count);
+        foreach (var tree in trees)
+        {
+            var (i, j) = t.LocalToLatticeGuess(tree.X, tree.Z);
+            int ci = (int)Math.Round(i * k), cj = (int)Math.Round(j * k);
+            list.Add((uint)ci < (uint)side && (uint)cj < (uint)side && lift.TryGetValue(cj * side + ci, out float dy) ? tree with { Y = tree.Y + dy } : tree);
+        }
+        return list;
+    }
 }
