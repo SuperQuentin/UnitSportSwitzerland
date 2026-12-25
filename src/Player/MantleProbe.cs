@@ -5,7 +5,7 @@ using UnitSport.Terrain;
 namespace UnitSport.Player;
 
 /// <summary>
-/// <c>godot --path . -- --mantlecheck [--at E,N]</c>: runs a player at a 1.4 m block (must
+/// <c>godot --path . -- --mantlecheck [--at E,N | --world flat]</c>: runs a player at a 1.4 m block (must
 /// climb onto it), a 2.8 m one (reachable only thanks to the jump: must climb) and a 3.6 m one
 /// (must not). Then the same under a ceiling built like an interior's (one face, solid from both
 /// sides): a car in a garage (no room on its roof: must stay down), a wall up to a room's ceiling,
@@ -16,12 +16,13 @@ namespace UnitSport.Player;
 /// </summary>
 public partial class MantleProbe : Node
 {
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround? _terrain;   // null on --world flat
     private readonly WorldOrigin _origin;
     private FootPlayer? _player;
     private StaticBody3D? _block, _ceiling;
     private int _case;
     private double _t, _wait;
+    private bool _anchored;
     private float _ground, _highest;
     private bool _ok = true;
     // a jump lifts the feet ~0.9 m and the hands reach 2.1 m above them: ~3 m is the limit.
@@ -34,9 +35,9 @@ public partial class MantleProbe : Node
         (1.4f, 3.5f, true),    // room enough to stand on it
     };
 
-    public MantleProbe(ChunkManager chunks, WorldOrigin origin)
+    public MantleProbe(IWorldGround? ground, WorldOrigin origin)
     {
-        _chunks = chunks;
+        _terrain = ground;
         _origin = origin;
     }
 
@@ -52,10 +53,14 @@ public partial class MantleProbe : Node
 
         if (_player == null)
         {
-            if (!_chunks.Ground.TryGetHeight(at, out _ground)) return;
-            _player = new FootPlayer { Name = "Probe", Terrain = _chunks?.Ground };
+            if (!_anchored) { _anchored = true; TestWorld.AnchorEarthTarget(this, _terrain, _origin, e, n); }
+            if (!TestWorld.TryGround(_terrain, at, out _ground)) return;
+            _player = new FootPlayer { Name = "Probe", Terrain = _terrain };
             AddChild(_player);
-            _player.GlobalPosition = new Vector3(at.X, _ground + 1f, at.Z);
+            _terrain?.AddAnchor(_player, collision: true);
+            var from = new Vector3(at.X, _ground + 1f, at.Z);
+            if (_terrain == null) _player.DebugLaunch(from, Vector3.Zero);   // no terrain to be put down on
+            else _player.GlobalPosition = from;
             return;
         }
         if (_case == Cases.Length) { Slide(at, (float)delta); return; }
@@ -63,7 +68,7 @@ public partial class MantleProbe : Node
         if (_block == null)
         {
             // each case starts standing still on the ground
-            if (!_chunks.Ground.HasCollisionAt(at) || !_player.IsOnFloor()) return;
+            if (_terrain?.HasCollisionAt(at) == false || !_player.IsOnFloor()) return;
             StartCase();
             return;
         }
