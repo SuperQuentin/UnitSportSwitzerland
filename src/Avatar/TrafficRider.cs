@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+using UnitSport.Player;
+using UnitSport.Styles;
+
+namespace UnitSport.Avatar;
+
+/// <summary>
+/// A cyclist of the traffic (#2746): one of the player's bicycles (<see cref="BicycleCatalog"/>) with one of the street's people on it.
+/// Near the view the bike's own meshes, cranks that turn and a skinned rider posed by its bones; further off a few baked pedalling
+/// frames of that same rider and bike, thinned by welding (a flipbook, as the walkers past 40 m). Its node's origin is on the ground
+/// between the wheels, −Z forward. Nothing is built per frame: at most one frame is baked a tick, once per look.
+/// </summary>
+public partial class TrafficRider : Node3D
+{
+    /// <summary>How many riders there are, each its own person on a bike of the catalogue in turn.</summary>
+    public const int Looks = 12;
+    /// <summary>Where the skinned rider ends, where the finer frames do (m at the walking view).</summary>
+    private const float SkinnedTo = 40f, MidTo = 110f;
+    /// <summary>Within this it is posed every tick, past it at <see cref="PoseHz"/>.</summary>
+    private const float SmoothTo = 15f, PoseHz = 12f;
+    private const int Frames = 6, CrankSteps = 32;
+    /// <summary>Metres a turn of the cranks takes a rider in the traffic.</summary>
+    private const float Development = 5f;
+
+    private sealed class Look
+    {
+        public required FigureLook Person;
+        public required BikeFrame Frame;
+        public required BikePalette Bike;
+        public ArrayMesh? BikeMesh;
+        public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        public readonly ArrayMesh?[] Mid = new ArrayMesh?[Frames], Far = new ArrayMesh?[Frames];
+        public int Baked;
+        public volatile bool Ready;
+        public bool Smooth;
+    }
+
+    private static readonly Look?[] Made = new Look?[Looks];
+    private static ulong _bakedAt = ulong.MaxValue;
+
+    private Look _look = null!;
+    private int _index;
+    private MeshInstance3D _bike = null!, _cranks = null!, _far = null!;
+    private SkinnedFigure? _rider;
+    private float _crank, _posedAgo = 1f;
+    private int _crankShown = -1, _frameShown = -1, _level = -1;
+
+    public static TrafficRider Create(int look, float drawn)
+    {
+        var r = new TrafficRider { Name = "Rider", _index = (int)((uint)look % Looks) };
+        r._look = LookAt(r._index);
+        r._crank = (look >> 8 & 255) / 255f * Mathf.Tau;
+        var figure = HumanMeshBuilder.FigureMaterial();
+        r._bike = new MeshInstance3D { Name = "Bike", MaterialOverride = figure, Visible = false };
+        r._cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = figure, Visible = false };
+        r._far = new MeshInstance3D { Name = "Far", MaterialOverride = HumanMeshBuilder.Material(), Visible = false, VisibilityRangeEnd = drawn };
+        r.AddChild(r._bike);
+        r.AddChild(r._cranks);
+        r.AddChild(ZoomRanges.Track(r._far));
+        return r;
+    }
+
+    private static Look LookAt(int index)
+    {
+        bool smooth = HumanMeshBuilder.SmoothFigures;
+        if (Made[index] is { } look && look.Smooth == smooth) return look;
+        var spec = BicycleCatalog.All[index % BicycleCatalog.All.Length];
+        var person = StreetPeople.Adult(index * 3 + 1).Look;
+        return Made[index] = new Look
+        {
+            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, Smooth = smooth,
+        };
+    }
+
+    /// <summary>This tick, after its body was put in its place at <paramref name="at"/> (world).</summary>
+    public void Ride(Vector3 at, float dt, float speed)
+    {
+        _crank = Mathf.PosMod(_crank + speed / Development * Mathf.Tau * dt, Mathf.Tau);
+        if (_look.Smooth != HumanMeshBuilder.SmoothFigures) (_look, _level) = (LookAt(_index), -1);
+        float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 2f);
+        int level = d < SkinnedTo + (_level == 0 ? 3f : 0f) ? 0 : d < MidTo + (_level == 1 ? 6f : 0f) ? 1 : 2;
+        // its frames come one a tick, whoever asks first; until then it is drawn as near
+        if (level > 0 && !_look.Ready) { BakeOne(_look); level = 0; }
+        if (level != _level) Take(level);
+        if (level == 0) Pose(d, dt, speed);
+        else
+        {
+            int f = Mathf.Min(Frames - 1, (int)(_crank / Mathf.Tau * Frames));
+            if (f == _frameShown) return;
+            _frameShown = f;
+            _far.Mesh = level == 1 ? _look.Mid[f] : _look.Far[f];
+        }
+    }
+
+    private void Take(int level)
+    {
+        _level = level;
+        _frameShown = _crankShown = -1;
+        _posedAgo = 1f;
+        bool near = level == 0;
+        _far.Visible = !near;
+        _bike.Visible = _cranks.Visible = near;
+        if (near)
+        {
+            _bike.Mesh = BikeOf(_look);
+            if (_rider == null) AddChild(_rider = new SkinnedFigure { Name = "Figure", MaterialOverride = HumanMeshBuilder.FigureMaterial() });
+            _rider.Show(_look.Person);
+        }
+        if (_rider != null) _rider.Visible = near;
+    }
+
+    private void Pose(float d, float dt, float speed)
+    {
+        _posedAgo += dt;
+        if (d > SmoothTo && _posedAgo < 1f / PoseHz) return;
+        int step = Mathf.Min(CrankSteps - 1, (int)(_crank / Mathf.Tau * CrankSteps));
+        // standing at a light nothing moves
+        if (step == _crankShown) return;
+        _posedAgo = 0f;
+        _crankShown = step;
+        _cranks.Mesh = CranksOf(_look, step);
+        HumanMeshBuilder.PoseCyclist(_rider!, _look.Frame, RidingPosition.Hoods, RidingPosition.Hoods, 1f, step * Mathf.Tau / CrankSteps, 0f, Vector3.Zero);
+    }
+
+    private static ArrayMesh BikeOf(Look look) => look.BikeMesh ??= BikeMeshBuilder.Build(look.Bike, includeCranks: false, frame: look.Frame);
+
+    private static ArrayMesh CranksOf(Look look, int step) =>
+        look.Cranks[step] ??= BikeMeshBuilder.BuildCranks(look.Bike, step * Mathf.Tau / CrankSteps, look.Frame);
+
+    /// <summary>The next of a look's far frames: posed and read here (at most one a drawn frame), thinned on a worker.</summary>
+    private static void BakeOne(Look look)
+    {
+        ulong now = Engine.GetProcessFrames();
+        if (_bakedAt == now || look.Baked >= Frames) return;
+        _bakedAt = now;
+        Bake(look, look.Baked++, wait: false);
+    }
+
+    private static void Bake(Look look, int frame, bool wait)
+    {
+        float crank = (frame + 0.5f) / Frames * Mathf.Tau;
+        var figure = new SkinnedFigure();
+        figure.Show(look.Person);
+        HumanMeshBuilder.PoseCyclist(figure, look.Frame, RidingPosition.Hoods, RidingPosition.Hoods, 1f, crank, 0f, Vector3.Zero);
+        var person = MeshThinner.Read(figure.Baked());
+        figure.Free();
+        var bike = MeshThinner.Read(BikeOf(look));
+        bike.AddRange(MeshThinner.Read(CranksOf(look, (int)(crank / Mathf.Tau * CrankSteps))));
+        void Thin()
+        {
+            // a bike is thin tubes: welded across it hard, in its own plane finely, so its wheels and frame keep their lines
+            look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
+            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.08f, 0.08f, 0.08f)), (bike, new Vector3(0.3f, 0.045f, 0.045f)));
+            lock (look)
+                if (Array.TrueForAll(look.Far, m => m != null)) look.Ready = true;
+        }
+        if (wait) Thin();
+        else _ = Task.Run(Thin);
+    }
+
+    /// <summary>For the model viewer: every rider near, and the first three (one a bike) at each of their levels.</summary>
+    [Core.Showcase("Traffic", "Cyclist")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseRiders()
+    {
+        for (int i = 0; i < Looks; i++)
+        {
+            int index = i;
+            yield return ($"{index}", () => Shown(index, 0));
+            if (i >= BicycleCatalog.All.Length) continue;
+            yield return ($"{index} mid", () => Shown(index, 1));
+            yield return ($"{index} far", () => Shown(index, 2));
+        }
+        static Node3D Shown(int index, int level)
+        {
+            var r = Create(index, 0f);
+            r._crank = 1.2f;
+            if (level > 0)
+                for (int f = 0; f < Frames; f++)
+                    if (r._look.Far[f] == null) Bake(r._look, f, wait: true);
+            r.Take(level);
+            if (level == 0) r.Pose(0f, 1f, 5f);
+            else
+            {
+                r._far.Mesh = (level == 1 ? r._look.Mid : r._look.Far)[1];
+                GD.Print($"[trafficcars] cyclist {index} {(level == 1 ? "mid" : "far")}: {CarLevels.TrianglesOf((ArrayMesh)r._far.Mesh)} triangles");
+            }
+            return r;
+        }
+    }
+}
+
+/// <summary>Thins a baked mesh by welding its corners to a grid (#2746): each triangle keeps its colour, one that folds up goes.</summary>
+public static class MeshThinner
+{
+    public readonly record struct Corner(Vector3 At, Vector3 Normal, Color Colour);
+
+    /// <summary>A mesh's triangles, three corners each; without a face's drawn pixels (<c>avatar.gdshaderinc</c>'s finish 11: they need its shader).</summary>
+    public static List<Corner> Read(ArrayMesh mesh)
+    {
+        var to = new List<Corner>();
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+        {
+            using var arrays = mesh.SurfaceGetArrays(s);
+            var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var colours = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+            var normals = arrays[(int)Mesh.ArrayType.Normal].VariantType == Variant.Type.Nil ? null : arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            for (int i = 0; i + 2 < index.Length; i += 3)
+            {
+                if (Mathf.RoundToInt((1f - colours[index[i]].A) * 255f) == 11) continue;
+                for (int k = 0; k < 3; k++)
+                    to.Add(new Corner(at[index[i + k]], normals is { Length: > 0 } ? normals[index[i + k]] : new Vector3(0f, 0f, 1f), colours[index[i + k]] with { A = 1f }));
+            }
+        }
+        return to;
+    }
+
+    /// <summary>Each part welded to its own grid (m), all in one mesh. Any thread.</summary>
+    public static ArrayMesh Build(params (List<Corner> Tris, Vector3 Cell)[] parts)
+    {
+        var at = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var colours = new List<Color>();
+        var index = new List<int>();
+        foreach (var (tris, cell) in parts)
+        {
+            // a cell's corners meet at their mean, whatever their colour, so nothing opens between two colours
+            var cells = new Dictionary<Vector3I, (Vector3 Sum, int N)>();
+            Vector3I Cell(Vector3 p) => (Vector3I)(p / cell).Floor();
+            foreach (var c in tris)
+            {
+                var key = Cell(c.At);
+                cells.TryGetValue(key, out var was);
+                cells[key] = (was.Sum + c.At, was.N + 1);
+            }
+            var ids = new Dictionary<(Vector3I, Color), int>();
+            var seen = new HashSet<(Vector3I, Vector3I, Vector3I)>();
+            var sums = new List<Vector3>();
+            int first = at.Count;
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                Vector3I a = Cell(tris[i].At), b = Cell(tris[i + 1].At), c = Cell(tris[i + 2].At);
+                if (a == b || b == c || a == c) continue;
+                // the same three cells the same way round: one face
+                if (!seen.Add(Least(a, b, c))) continue;
+                for (int k = 0; k < 3; k++)
+                {
+                    var corner = tris[i + k];
+                    var key = (k == 0 ? a : k == 1 ? b : c, corner.Colour);
+                    if (!ids.TryGetValue(key, out int id))
+                    {
+                        ids[key] = id = at.Count;
+                        var (sum, n) = cells[key.Item1];
+                        at.Add(sum / n);
+                        sums.Add(Vector3.Zero);
+                        colours.Add(corner.Colour);
+                    }
+                    sums[id - first] += corner.Normal;
+                    index.Add(id);
+                }
+            }
+            foreach (var n in sums) normals.Add(n.LengthSquared() > 1e-6f ? n.Normalized() : Vector3.Up);
+        }
+        var mesh = new ArrayMesh();
+        if (index.Count == 0) return mesh;
+        using var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = at.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = colours.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = index.ToArray();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
+    }
+
+    /// <summary>The three turned so the least comes first: the same face whichever corner it was given from.</summary>
+    private static (Vector3I, Vector3I, Vector3I) Least(Vector3I a, Vector3I b, Vector3I c) =>
+        a < b && a < c ? (a, b, c) : b < c ? (b, c, a) : (c, a, b);
+}

@@ -134,7 +134,7 @@ public partial class Traffic
         /// <summary>A rider's rear wheel (#1134, as a car's rear axle): it trails the front at the wheelbase, the box laid between.</summary>
         public Vector3 Rear;
         public bool RearSet;
-        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>); null undrawn or for a rider.</summary>
+        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>), a rider on its bike (#2746, <see cref="Avatar.TrafficRider"/>); null undrawn.</summary>
         public object? Visual;
 
         public SlowMover(MoverKind kind, AnimatableBody3D body, CollisionShape3D shape, Func<SlowMover, (LaneEdge, bool), (LaneEdge, bool)?> next)
@@ -198,12 +198,17 @@ public partial class Traffic
         else
         {
             var look = LookOf(kind);
-            // a walker is people (#2253: skinned figures, their own nodes), a rider its blocky bike (#1147); undrawn, neither
-            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker || !Drawn ? null
-                : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
+            // a walker is people (#2253: skinned figures, their own nodes), a rider a bike and its rider (#2746); undrawn, neither
+            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, null);
             AddChild(body);
             m = new SlowMover(kind, body, shape, NextMover);
             if (kind == MoverKind.Walker && Drawn) m.Visual = NewWalkerGroup(body);
+            else if (Drawn)
+            {
+                var rider = Avatar.TrafficRider.Create(_rng.Next(), look.Drawn);
+                body.AddChild(rider);
+                m.Visual = rider;
+            }
         }
         m.Speed = m.Stuck = m.Wait = 0f;
         m.Holding = m.InLane = false;
@@ -333,6 +338,7 @@ public partial class Traffic
             m.Route.Trim(look.Size.Z + 10f);
             PlaceMover(m);
             m.Vel = dt > 0f ? MathX.Flat(m.Head - before) / dt : Vector3.Zero;
+            if (m.Visual is Avatar.TrafficRider rider) rider.Ride(m.Head, dt, m.Speed);
             // at the end of its way (no leg on): gone in a few ticks; standing without waiting on purpose: stuck
             m.Stuck = ended ? m.Stuck + 5f : m.Speed < 0.1f && !m.Holding ? m.Stuck + dt : 0f;
         }

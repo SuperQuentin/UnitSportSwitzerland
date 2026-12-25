@@ -142,6 +142,8 @@
     <Compile Include="..\..\src\Net\BodySight.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2062: the server traffic's packets, interest and client tracks (Godot maths only) -->
     <Compile Include="..\..\src\Net\TrafficWire.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\TrafficCars.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\CarOutline.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficInterest.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficMotion.cs" Link="Game\%(Filename)%(Extension)" />

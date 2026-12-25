@@ -164,7 +164,26 @@ def main(server, a, b, real=False):
         ok = False
     if not doors(server, a, b, sorted(set(lagged_clock))):
         ok = False
+    if not looks(server, a, b):
+        ok = False
     return 0 if ok else 1
+
+
+LOOK = re.compile(r"\[trafficnetcheck (\w+)\] look (\d+) (\d+)")
+
+
+def looks(server, a, b):
+    """Every car a client drew is the model and paint the server's is (#2746), so both clients draw the same car."""
+    def of(path):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return {int(m.group(2)): int(m.group(3)) for m in map(LOOK.search, f) if m}
+    truth, ok = of(server), True
+    for name, path in (("A", a), ("B", b)):
+        got = of(path)
+        wrong = [i for i, look in got.items() if truth.get(i) != look]
+        print(f"[trafficnetcheck] {name}: {len(got)} cars' looks, {len({v & 255 for v in got.values()})} models, {len(wrong)} unlike the server's")
+        ok &= bool(got) and not wrong
+    return ok
 
 
 DOORS = re.compile(r"\[trafficnetcheck (\w+)\] doors (\S+) (\d+) ([01])(.*)")

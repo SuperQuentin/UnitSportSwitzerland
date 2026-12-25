@@ -40,6 +40,7 @@ public partial class TrafficNetCheck : Node
     /// <summary>#2208: instants with cars drawn near, and those where the game's readers (Traffic.CarsNear, MovingBodiesNear, Describe) missed them.</summary>
     private int _readerAsks, _readerMisses;
     private readonly List<PhysicsBody3D> _bodies = new();
+    private readonly HashSet<uint> _looks = new();
     private long _bytesAtStart;
     private bool _done;
 
@@ -90,6 +91,8 @@ public partial class TrafficNetCheck : Node
             for (int i = 0; i < sim.CarCount; i++)
             {
                 var car = sim.CarAt(i);
+                // what it is (#2746): once each, for the script to hold the clients' against
+                if (_looks.Add(car.Id)) Line($"look {car.Id} {car.Look}");
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
                 Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
@@ -309,6 +312,7 @@ public partial class TrafficNetCheck : Node
             if (view.PastPath(id, now)) { _past++; continue; }
             var p = view.Origin.ToGlobal(at).Ecef;
             Line($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
+            if (view.LookOf(id) is { } look && _looks.Add(id)) Line($"look {id} {look}");
             drawn++;
         }
         Flush();

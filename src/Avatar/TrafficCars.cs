@@ -1,5 +1,3 @@
-using System;
-using System.Linq;
 using Godot;
 using UnitSport.Player;
 using UnitSport.Terrain.Format;
@@ -10,25 +8,11 @@ namespace UnitSport.Avatar;
 public enum TrafficPaints : byte { Everyday, Bright, Work }
 
 /// <summary>
-/// One of the player's vehicles as the AI traffic drives it (#2746): which, how common in each country, and its measures about the
-/// middle of its wheelbase, taken from the vehicle's own data, so its box and its gaps fit what is drawn.
+/// One of the player's vehicles as the AI traffic drives it (#2746): which, how common in each country (its sizes: TrafficModel.cs).
 /// </summary>
 /// <param name="Swiss">Its share of the cars on a Swiss road, out of the sum of the column; <paramref name="Ontario"/> on an Ontarian one.</param>
 /// <param name="Rural">What its share is multiplied by on a small or country road.</param>
-public sealed record TrafficModel(string Name, RideKind Kind, float Swiss, float Ontario, TrafficPaints Paints, float Rural = 1f)
-{
-    public CarSpec? Car { get; } = CarCatalog.For(Kind);
-    public HeavySpec? Heavy { get; } = HeavyCatalog.For(Kind);
-
-    public float Length => Car?.Body.Length ?? Heavy!.Sections[0].Length;
-    public float Width => Car?.Body.Width ?? Heavy!.Sections[0].Width;
-    public float Height => Car?.Body.Height ?? Heavy!.Sections[0].Height;
-    /// <summary>Half the wheelbase (m).</summary>
-    public float HalfBase => Car is { } c ? (c.FrontAxle + c.RearAxle) * 0.5f : (Heavy!.Sections[0].Axles[^1].At - Heavy.Sections[0].Axles[0].At) * 0.5f;
-    /// <summary>From the middle of the wheelbase to the front bumper and to the rear one (m).</summary>
-    public float Front => Car is { } c ? c.Body.Length * 0.5f : Heavy!.Sections[0].Axles[0].At + HalfBase;
-    public float Back => Length - Front;
-}
+public sealed partial record TrafficModel(string Name, RideKind Kind, float Swiss, float Ontario, TrafficPaints Paints, float Rural = 1f);
 
 /// <summary>
 /// The cars of the AI traffic (#2746): the player's own models (<see cref="CarCatalog"/>, the pickup and the G-Class of
