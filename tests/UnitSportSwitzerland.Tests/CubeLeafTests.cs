@@ -127,6 +127,7 @@ public class CubeLeafTests
         Pistes = CubeLeafSamples.Pistes(Side),
         Fields = CubeLeafSamples.Fields(),
         Photo = Photo(),
+        Addresses = CubeLeafSamples.Addresses(),
     };
 
     [Fact]
@@ -218,6 +219,8 @@ public class CubeLeafTests
         Assert.Equal(content.Water!.Fetch, back.Water!.Fetch);
         Assert.Equal(content.Trees, back.Trees);
         Assert.Equal(content.Photo!.Image, back.Photo!.Image);
+        Assert.Equal(content.Addresses!.Streets, back.Addresses!.Streets);
+        Assert.Equal(content.Addresses.Entrances, back.Addresses.Entrances);
         AssertRoad(content.Roads!, back.Roads!);
         AssertPistes(content.Pistes!, back.Pistes!);
         AssertFields(content.Fields!, back.Fields!);
