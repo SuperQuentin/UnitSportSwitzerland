@@ -2,7 +2,7 @@
 
 A detector has two functions, so a check can put its own in place of MediaPipe:
   poses(frame, t, box) -> [(img 33x3: x px, y px, visibility; world 33x3: m, MediaPipe's axes)]
-  faces(frame, t, box) -> [{"raw": 11 floats (RAW), "box": x0 y0 x1 y1 px, "yaw": rad, "cover": share of the mouth hidden}]
+  faces(frame, t, box) -> [{"raw": 11 floats (RAW), "box": x0 y0 x1 y1, "eyes" and "lips": x y px, "yaw": rad, "cover": share of the mouth hidden}]
 box (x0, y0, x1, y1 px) is where to look; None is the whole frame.
 """
 import subprocess
@@ -82,7 +82,7 @@ class MediaPipe:
             b = {s.category_name: s.score for s in shapes}
             raw = [b[k] if k in b else (b[k + "Left"] + b[k + "Right"]) / 2 for k in RAW]
             p = np.array([[x + q.x * w, y + q.y * h] for q in pts], np.float32)
-            out.append({"raw": np.array(raw, np.float32), "box": (*p.min(0), *p.max(0)),
+            out.append({"raw": np.array(raw, np.float32), "box": (*p.min(0), *p.max(0)), "eyes": p[[33, 263]].mean(0), "lips": p[[61, 291]].mean(0),
                         "yaw": float(np.arctan2(m[0, 2], m[2, 2])), "cover": covered(frame, p)})
         return out
 
@@ -134,31 +134,47 @@ def grown(box, k):
 GRID = np.stack(np.meshgrid(np.linspace(.15, .85, 11), np.linspace(.08, .92, 14)), -1).reshape(-1, 2)
 
 
+WEIGH = np.array([1.2, .6, .8, .5])    # top, legs, hair, face: how much each tells people apart
+
+
 def colours(frame, person):
-    """Colour histograms of the clothes, top and legs (24 bins each: 6 hues x 3 saturations, 6 greys), and what is seen of them.
+    """Colours of top, legs, hair and face (Lab at the darkest fifth, the middle and the brightest fifth), and which are seen.
     Read at points inside the body only: a box round it would hold the background, which everybody shares."""
     h, w = frame.shape[:2]
-    if person["img"] is not None:
-        q = person["img"]
-        quad = lambda a, b, c, d: (q[a, :2] + GRID[:, :1] * (q[b, :2] - q[a, :2])) * (1 - GRID[:, 1:]) + (q[c, :2] + GRID[:, :1] * (q[d, :2] - q[c, :2])) * GRID[:, 1:]
-        t = np.linspace(.1, .9, 40)[:, None]
-        thick = .12 * np.linalg.norm(q[11:13, :2].mean(0) - q[23:25, :2].mean(0)) * np.array([1, 0])
-        legs = np.concatenate([q[a, :2] + t * (q[b, :2] - q[a, :2]) + k * thick for a, b in ((23, 25), (24, 26)) for k in (-.4, 0, .4)])
-        parts = [(quad(11, 12, 23, 24), q[TORSO, 2].min() > .4), (legs, q[23:27, 2].min() > .4)]
+    q, parts = person["img"], [np.zeros((0, 2))] * 4
+    quad = lambda a, b, c, d: (a + GRID[:, :1] * (b - a)) * (1 - GRID[:, 1:]) + (c + GRID[:, :1] * (d - c)) * GRID[:, 1:]
+    if q is not None:
+        size = np.linalg.norm(q[11:13, :2].mean(0) - q[23:25, :2].mean(0))
+        if q[TORSO, 2].min() > .4:
+            parts[0] = quad(*q[[11, 12, 23, 24], :2])
+        elif q[11:13, 2].min() > .6:           # only the shoulders in the picture
+            down = np.array([0, .5 * np.linalg.norm(q[11, :2] - q[12, :2])])
+            parts[0] = quad(q[11, :2], q[12, :2], q[11, :2] + down, q[12, :2] + down)
+        if q[23:27, 2].min() > .4:
+            t, thick = np.linspace(.1, .9, 40)[:, None], np.array([.12 * size, 0])
+            parts[1] = np.concatenate([q[a, :2] + t * (q[b, :2] - q[a, :2]) + k * thick for a, b in ((23, 25), (24, 26)) for k in (-.4, 0, .4)])
+        eyes, lips = q[[2, 5], :2].mean(0), q[[9, 10], :2].mean(0)
     else:
         x0, y0, x1, y1 = person["head"]
-        parts = [(np.array([x0, y1]) + GRID * (x1 - x0, (y1 - y0) * .5), y1 + (y1 - y0) * .3 < h), (np.zeros((0, 2)), False)]
-    hist, seen = np.zeros((2, 24), np.float32), np.zeros(2, bool)
-    for i, (p, ok) in enumerate(parts):
+        parts[0] = np.array([x0, y1]) + GRID * (x1 - x0, (y1 - y0) * .5)
+        eyes, lips = person["face"]["eyes"], person["face"]["lips"]
+    up = eyes - lips                           # the head turned or leaning takes its hair with it
+    long = max(np.linalg.norm(up), .5 * (person["head"][2] - person["head"][0]) * .45)
+    up = up / (np.linalg.norm(up) + 1e-6) * long
+    side = np.array([-up[1], up[0]])
+    if q is None or q[[2, 5], 2].min() > .3:
+        parts[2] = quad(eyes - side + 1.75 * up, eyes + side + 1.75 * up, eyes - side + 1.0 * up, eyes + side + 1.0 * up)
+        parts[3] = quad(eyes - .55 * side - .1 * up, eyes + .55 * side - .1 * up, eyes - .45 * side - .8 * up, eyes + .45 * side - .8 * up)
+    tones, seen = np.zeros((4, 9), np.float32), np.zeros(4, bool)
+    for i, p in enumerate(parts):
         p = np.round(p).astype(int)
         p = p[(p[:, 0] >= 0) & (p[:, 0] < w) & (p[:, 1] >= 0) & (p[:, 1] < h)]
-        if not ok or len(p) < 40:
+        if len(p) < 40:
             continue
-        v = cv2.cvtColor(frame[p[:, 1], p[:, 0]][None], cv2.COLOR_RGB2HSV)[0].astype(int)
-        grey = (v[:, 1] < 50) | (v[:, 2] < 40)
-        bins = np.where(grey, 18 + np.minimum(5, v[:, 2] // 43), (v[:, 0] + 15) % 180 // 30 * 3 + np.clip((v[:, 1] - 50) // 69, 0, 2))
-        hist[i], seen[i] = np.bincount(bins, minlength=24) / len(v), True
-    return hist, seen
+        lab = cv2.cvtColor(frame[p[:, 1], p[:, 0]][None].astype(np.float32) / 255, cv2.COLOR_RGB2LAB)[0] * (.55, 1, 1)
+        order = np.sort(lab, 0)
+        tones[i], seen[i] = order[[len(p) // 5, len(p) // 2, len(p) * 4 // 5]].ravel(), True
+    return tones, seen
 
 
 def person(frame, img=None, world=None, face=None):
@@ -170,7 +186,7 @@ def person(frame, img=None, world=None, face=None):
         w, h = x1 - x0, y1 - y0
         p["head"] = np.array([x0 - .2 * w, y0 - .3 * h, x1 + .2 * w, y1 + .1 * h])
         p["box"] = np.array([x0 - w, y0 - .4 * h, x1 + w, y1 + 2.5 * h])
-    p["hist"], p["seen"] = colours(frame, p)
+    p["tones"], p["seen"] = colours(frame, p)
     return p
 
 
@@ -203,7 +219,14 @@ def everyone(det, frame, t):
         f = face_of(head, faces) or face_of(head, det.faces(frame, t, grown(head, 1.3)))
         used.append(id(f))
         out.append(person(frame, img, world, f))
-    out += [person(frame, face=f) for f in faces if id(f) not in used]
+    for f in faces:                            # a face without a body, unless a body found badly is under it
+        c = (np.array(f["box"][:2]) + f["box"][2:]) / 2
+        over = [p for p in out if p["img"] is not None and np.all(np.abs(c - (p["head"][:2] + p["head"][2:]) / 2) < .8 * (p["head"][2:] - p["head"][:2]))]
+        if id(f) not in used and not any(p["face"] is not None for p in over):
+            if over:
+                over[0]["face"] = f
+            else:
+                out.append(person(frame, face=f))
     return out
 
 
@@ -303,13 +326,12 @@ def moved(last, grey, off, w, h, k):
 
 
 def likeness(a, b):
-    """0..1 of two colour descriptions (hist, seen)."""
-    both = a[1] & b[1]
-    if not both.any():
+    """0..1 of two people's colours (tones, seen); .6 and up is usually one person in one light."""
+    w = WEIGH * (a[1] & b[1])
+    if w.sum() < .5:
         return .5                              # nothing to compare
-    c = np.sqrt(a[0] * b[0]).sum(1)
-    w = np.array([1, .7]) * both
-    return float((c * w).sum() / w.sum())
+    far = np.linalg.norm(a[0] - b[0], axis=1) / 3 ** .5
+    return float((np.exp(-far / 25) * w).sum() / w.sum())
 
 
 def follow(job):
@@ -336,7 +358,7 @@ def follow(job):
             cost = np.linalg.norm((bb[:2] + bb[2:] - g[:2] - g[2:]) / 2) / size + .5 * abs(np.log(max(bb[2:] - bb[:2]) / size))
             if cost < .6:
                 p = person(frame, q, wld)
-                like = likeness((p["hist"], p["seen"]), models[k])
+                like = likeness((p["tones"], p["seen"]), models[k])
                 cost += .8 * (1 - like)
                 if like > .4:
                     some.append((cost, p))

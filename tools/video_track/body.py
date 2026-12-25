@@ -29,7 +29,8 @@ def observe(img, world, height):
     p = world * np.array([1, -1, -1], np.float32)
     ends = [b for b, _ in BONES]
     lens = np.stack([np.linalg.norm(p[:, a] - p[:, b], axis=1) for a, b in ends] + [np.linalg.norm(mid(p, 11, 12) - mid(p, 23, 24), axis=1)], 1)
-    own = np.median(lens, 0)                                # this person's bones
+    clear = img[:, [11, 12, 23, 24, 25, 26], 2].min(1) > .5  # this person's bones, from where most of them is seen
+    own = np.median(lens[clear] if clear.sum() >= 15 else lens, 0)
     size = np.median(own / (lens + 1e-6), 1)                # how big the model took them for in this frame
     game = (sum(g for _, g in BONES) + SHOULDER_UP) / own.sum()
     odd = np.abs(np.log(lens * size[:, None] / own + 1e-6)).mean(1)
@@ -69,24 +70,29 @@ def judge(img, world, shot, width, height, facing):
     """Which frames to believe. facing[i]: a face is seen. Returns a dict of arrays; `part` changes where a stretch must end."""
     n = len(img)
     has = ~np.isnan(img[:, 0, 0])
-    out = {"p": np.zeros((n, 33, 3)), "scale": np.full(n, np.nan), "upper": np.zeros(n, bool), "whole": np.zeros(n, bool),
+    out = {"p": np.zeros((n, 33, 3)), "scale": np.full(n, np.nan), "upper": np.zeros(n, bool), "whole": np.zeros(n, bool), "arms": np.zeros(n, bool),
            "q": np.zeros(n), "part": shot.astype(int) * 1000, "why": np.where(has, "", "lead not found").astype(object)}
     if has.sum() < 5:
         return out
     p, scale, odd = observe(img[has], world[has], height)
     im = img[has]
-    v = im[..., 2]
+    v, at = im[..., 2].copy(), np.flatnonzero(has)          # how well each is seen, over a third of a second: it flickers in the dark
+    for i in range(len(at)):
+        a, b = max(0, i - 4), i + 5
+        near = np.abs(at[a:b] - at[i]) <= 4
+        v[i] = im[a:b, :, 2][near & (shot[at[a:b]] == shot[at[i]])].mean(0)
     inside = (im[..., 0] > -.01 * width) & (im[..., 0] < 1.01 * width) & (im[..., 1] > -.02 * height) & (im[..., 1] < 1.02 * height)
-    seen = lambda pts, least: ((v[:, pts] > least) & inside[:, pts]).all(1)
+    seen = lambda pts, least: ((v[:, pts] > .5 * least) & inside[:, pts]).all(1) & (v[:, pts].mean(1) > least)
     steady = odd < .25
     upper = seen([11, 12, 23, 24], .5) & steady & (scale > .02)
-    whole = upper & seen([25, 26], .5) & seen([27, 28], .4) & seen([13, 14], .3) & (v[:, 15:17].max(1) > .4)
+    arms = upper & seen([13, 14], .5) & (v[:, 15:17].max(1) > .4)
+    whole = upper & seen([25, 26], .5) & seen([27, 28], .35) & seen([13, 14], .3) & (v[:, 15:17].max(1) > .4)
     q = np.clip(v[:, [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]].mean(1) * (1 - odd), 0, 1)
     why = np.where(~steady, "bones not steady", np.where(~upper, "hips or shoulders not in the picture",
                                                         np.where(~whole, "legs or arms not in the picture", ""))).astype(object)
 
     # left and right change places, or the figure jumps to somebody else
-    at, yaw = np.flatnonzero(has), yaw_of(p)
+    yaw = yaw_of(p)
     states, part = np.zeros(len(at), int), out["part"][has]
     hips = (im[:, 23, :2] + im[:, 24, :2]) / 2 / height
     state, extra, last = 0, 0, None
@@ -115,16 +121,17 @@ def judge(img, world, shot, width, height, facing):
         front = [side[here & (states == k) & facing[has]].sum() for k in (0, 1)]
         right = int(front[1] > front[0]) if front[0] != front[1] else int((states[here] == 1).sum() > (states[here] == 0).sum())
         wrong = here & (states != right)
-        upper[wrong] = whole[wrong] = False
+        upper[wrong] = whole[wrong] = arms[wrong] = False
         why[wrong] = "left and right mixed up"
         part[here & (states == right)] = s * 1000               # the good side goes on across a short mix-up
     out["p"][has], out["scale"][has], out["upper"][has], out["whole"][has] = p, scale, upper, whole
+    out["arms"][has] = arms
     out["q"][has], out["part"][has], out["why"][has] = q, part, why
     return out
 
 
-def retarget(p):
-    """The 17 joints with the game's bones, facing +Z, pelvis at (0, its height, 0); p is body-local."""
+def retarget(p, stands=False):
+    """The 17 joints with the game's bones, facing +Z, pelvis at (0, its height, 0); p is body-local. stands: plain standing legs."""
     n = len(p)
     j = np.zeros((n, 17, 3))
     hip = mid(p, 23, 24)
@@ -140,6 +147,9 @@ def retarget(p):
         j[:, 11 + side] = j[:, 9 + side] + .435 * unit(p[:, kn] - p[:, hp])
         j[:, 13 + side] = j[:, 11 + side] + .415 * unit(p[:, an] - p[:, kn])
         j[:, 15 + side] = j[:, 13 + side] + TOE * unit(p[:, toe] - p[:, an])
+        if stands:
+            j[:, 9 + side], j[:, 11 + side] = (s * HIP_X, 0, 0), (s * .10, -.425, .045)
+            j[:, 13 + side], j[:, 15 + side] = (s * .11, -.835, 0), (s * .13, -.89, .16)
     floor = np.minimum.reduce([j[:, 13:15, 1].min(1) - ANKLE_Y, j[:, 15:17, 1].min(1) - TOE_Y, j[:, 11:13, 1].min(1) - KNEE_Y])
     j[..., 1] -= floor[:, None]
     return j

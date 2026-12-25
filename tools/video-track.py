@@ -100,7 +100,7 @@ def named_lead(clips, asked):
     return out
 
 
-def track(clips, frames, named=(), make=detect.MediaPipe, begin=0.0, end=None):
+def track(clips, frames, named=(), make=detect.MediaPipe, begin=0.0, end=None, half=False):
     """Clips already placed -> (the song's track, the clips with what was found)."""
     for k, c in enumerate(clips):
         c.on_grid(frames, begin, end)
@@ -121,9 +121,11 @@ def track(clips, frames, named=(), make=detect.MediaPipe, begin=0.0, end=None):
             done += c.n
     progress(.92, "putting the cameras on one stage")
     for c in clips:
-        work.understand(c, ncam)
+        work.understand(c, ncam, half)
     work.on_stage(clips, ncam)
     work.lips(clips)
+    for c in clips:
+        work.over_cuts(c)
     return work.merge(clips, frames, ncam)
 
 
@@ -157,6 +159,7 @@ def main():
     ap.add_argument("--from", dest="begin", default="0", help="use the clips from this time of theirs")
     ap.add_argument("--to", dest="end", help="and up to this one")
     ap.add_argument("--person", action="append", default=[], metavar="[N@]TIME,X,Y", help="who the lead is, in clip N (default 1)")
+    ap.add_argument("--half-body", action="store_true", help="also keep the body when only the legs are out of the picture, on plain standing legs")
     ap.add_argument("--sheet", action="store_true", help="also a contact sheet .jpg")
     ap.add_argument("--preview", action="store_true", help="also an .mp4 of the skeleton, the mouth and the stage")
     ap.add_argument("--get-models", action="store_true", help="download the missing models first")
@@ -193,7 +196,7 @@ def main():
         out = Path(args.out) if args.out else ROOT / "test_output" / "video-track" / name / f"{name}.motion"
         out.parent.mkdir(parents=True, exist_ok=True)
         clips, frames, notes = set_in_song(clips, args)
-        t = track(clips, frames, args.person, begin=seconds(args.begin), end=seconds(args.end) if args.end else None)
+        t = track(clips, frames, args.person, begin=seconds(args.begin), end=seconds(args.end) if args.end else None, half=args.half_body)
         lines = report(t, clips, notes)
         out.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))

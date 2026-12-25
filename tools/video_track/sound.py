@@ -68,7 +68,9 @@ def place(clip, song):
         l, m, r = c[i - 1:i + 2]
         p = .5 * (l - r) / (l - 2 * m + r) if l - 2 * m + r < 0 else 0
     note = ""
-    if rival > .85:
+    if z < 8:
+        note = "nothing in the song stands out as its sound"
+    elif rival > .85:
         note = f"the song repeats itself: {lag[np.where(far, c, -1).argmax()] * STEP:.2f} s fits almost as well"
     sure = float(np.clip((z - 5) / 6, 0, 1) * np.clip((1 - rival) / .3, 0, 1))
     if sure >= .5 and len(clip) * STEP > 30:         # another tempo, or cut inside: the two halves disagree

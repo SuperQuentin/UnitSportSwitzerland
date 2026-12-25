@@ -27,7 +27,11 @@ def camera(t):
     i = shot_at(t)
     name = SHOTS[i][1]
     az, dist, f, look, pan = CAMS["front" if name == "crowd" else name]
-    return name, np.radians(az), dist, f, look, pan * (t - SHOTS[i][0] - 2)
+    az, pan = np.radians(az), pan * (t - SHOTS[i][0] - 2)
+    if name == "close":                        # the operator follows the face
+        x, z, _ = spot(t)
+        pan = np.arctan2(np.cos(az) * x - np.sin(az) * z, dist - np.sin(az) * x - np.cos(az) * z)
+    return name, az, dist, f, look, pan
 
 
 def spot(t, who=0):
@@ -138,7 +142,7 @@ class Fake:
             raw[0] = .05 + .6 * truth(t)[2] if who == 0 else .05
             raw[4] = .3 * (1 - truth(t)[2])
             out.append({"raw": raw + np.random.default_rng(int(t * 1000)).normal(0, .01, 11).astype(np.float32),
-                        "box": (*(c - size / 2), *(c + size / 2)), "yaw": yaw, "cover": .8 if HIDDEN[0] < t < HIDDEN[1] else .05})
+                        "box": (*(c - size / 2), *(c + size / 2)), "eyes": c - (0, size * .15), "lips": c + (0, size * .3), "yaw": yaw, "cover": .8 if HIDDEN[0] < t < HIDDEN[1] else .05})
         return out
 
 
@@ -170,7 +174,9 @@ def make_video(path, sound):
             for a, b, c in ((23, 25, legs), (25, 27, legs), (24, 26, legs), (26, 28, legs), (11, 13, top), (13, 15, top), (12, 14, top), (14, 16, top)):
                 cv2.line(img, at(a), at(b), c, thick)
             cv2.fillConvexPoly(img, cv2.convexHull(np.array([at(k) for k in (11, 12, 24, 23)])), top)
-            cv2.circle(img, at(0), thick, (225, 180, 150), -1)
+            m = abs(q[11, 1] - q[23, 1]) / .56
+            cv2.circle(img, tuple(int(v) for v in q[[7, 8]].mean(0) - (0, .06 * m)), max(2, int(.17 * m)), (150, 80, 30) if who == 0 else (20, 20, 25), -1)
+            cv2.ellipse(img, tuple(int(v) for v in q[0] + (0, .02 * m)), (max(1, int(.09 * m)), max(1, int(.12 * m))), 0, 0, 360, (225, 180, 150), -1)
         p.stdin.write(img.tobytes())
     p.stdin.close()
     if p.wait():

@@ -5,7 +5,7 @@ import os
 import numpy as np
 
 from . import body, detect, lead, stage
-from .common import FPS, Fail, fill, look, one_euro, probe, progress, stretches, wrap
+from .common import FPS, LEAST, PIECE, Fail, fill, look, one_euro, probe, progress, spans, stretches, wrap
 
 BLOCK = 150            # frames a worker takes at a time
 TALL = 1080            # px: taller pictures are halved, nothing is gained
@@ -120,7 +120,7 @@ def pick_lead(clips, ncam, named):
     """The lead of each clip; a second time knowing where on the stage they were before and after."""
     for c in clips:
         length = np.diff(c.edges)
-        c.got, c.model = lead.choose(c.tracks, length, named.get(c.name, ()))
+        c.got = lead.choose(c.tracks, length, named.get(c.name, ()))
         sketch(c, c.got)
     sol = solved(clips, ncam)
     for c in clips:
@@ -137,24 +137,24 @@ def pick_lead(clips, ncam, named):
                     p, q = stage.place(c.cam[s], *mine[a][:3], sol), stage.place(c.cam[other], *c.ends[other][b][:3], sol)
                     off.append(max(0, np.hypot(*(p - q)[:2]) - .5) / (1 + mine[a][3] + c.ends[other][b][3]))
             return float(.4 + .6 * np.exp(-(min(off) / 1.5) ** 2)) if off else 1
-        c.got, c.model = lead.choose(c.tracks, np.diff(c.edges), named.get(c.name, ()), near)
+        c.got = lead.choose(c.tracks, np.diff(c.edges), named.get(c.name, ()), near)
 
 
 def second_pass(pool, c, lo, hi):
-    guess = np.full((c.n, 4), np.nan)
+    guess, looks = np.full((c.n, 4), np.nan), [None] * c.n
     for s, t in c.got.items():
         guess[c.edges[s]:c.edges[s + 1]] = lead.boxes(t, c.edges[s], c.edges[s + 1])
+        looks[c.edges[s]:c.edges[s + 1]] = lead.looks(t, c.edges[s], c.edges[s + 1])
     c.img, c.world = np.full((c.n, 33, 3), np.nan, np.float32), np.full((c.n, 33, 3), np.nan, np.float32)
     c.raw, c.face = np.full((c.n, len(detect.RAW)), np.nan, np.float32), np.full((c.n, 3), np.nan, np.float32)
-    looks = {s: t["model"] for s, t in c.got.items()}      # in this shot's light
-    jobs = [(c.path, c.start, a, min(c.n, a + BLOCK), c.w, c.h, guess[a:a + BLOCK], [looks.get(s) for s in c.shot[a:a + BLOCK]])
+    jobs = [(c.path, c.start, a, min(c.n, a + BLOCK), c.w, c.h, guess[a:a + BLOCK], looks[a:a + BLOCK])
             for a in range(0, c.n, BLOCK) if not np.isnan(guess[a:a + BLOCK, 0]).all()]
     for a, img, world, raw, face in run(pool, detect.follow, jobs, lo, hi, f"following the lead in {c.name}"):
         b = a + len(img)
         c.img[a:b], c.world[a:b], c.raw[a:b], c.face[a:b] = img, world, raw, face
 
 
-def understand(c, ncam):
+def understand(c, ncam, half=False):
     """Landmarks into smooth stretches: joints and yaw as the camera sees them, and the numbers the stage is solved from."""
     edge = np.zeros(c.n, bool)                 # the frames at a cut may hold both pictures
     for e in c.edges[1:-1]:
@@ -177,7 +177,7 @@ def understand(c, ncam):
     c.joints, c.body, c.placed_ = np.zeros((c.n, 17, 3)), np.zeros(c.n, bool), np.zeros(c.n, bool)
     c.conf = j["q"]
     c.obs = [None] * c.shots
-    runs = stretches(j["upper"], j["part"])
+    runs = stretches(j["upper"], j["part"], PIECE)
     short = j["upper"].copy()
     for a, b in runs:
         short[a:b] = False
@@ -189,16 +189,21 @@ def understand(c, ncam):
         c.x[a:b] = one_euro(fill(q[:, 0], j["upper"], a, b), 2, 8) * size
         c.placed_[a:b] = c.held[a:b]
         c.conf[a:b] = fill(c.conf, j["upper"], a, b)
-        inner = np.where(j["whole"][a:b], j["part"][a:b], -1)
-        part = np.maximum.accumulate(inner)
-        for s, e in stretches(j["whole"][a:b], part):
-            s, e = s + a, e + a
-            joints = body.retarget(local[s - a:e - a])
+        kept = [(s + a, e + a, False) for s, e in stretches(j["whole"][a:b], j["part"][a:b], PIECE)]
+        if half:                               # with the legs out of the picture: standing ones, a hole between the two
+            rest = j["arms"][a:b].copy()
+            for s, e, _ in kept:
+                rest[max(0, s - a - 1):e - a + 1] = False
+            kept += [(s + a, e + a, True) for s, e in stretches(rest, j["part"][a:b], PIECE)]
+        for s, e, stands in kept:
+            joints = body.retarget(local[s - a:e - a], stands)
             hop = np.zeros(e - s)
-            if c.held[s:e].all():
+            if c.held[s:e].all() and not stands:
                 hop = body.jumps(-fill(low, j["whole"], s, e) * size[s - a:e - a])
             c.joints[s:e] = joints + hop[:, None, None] * np.array([0, 1, 0])
             c.body[s:e] = True
+            if stands:
+                c.conf[s:e] *= .6
     c.why[short] = "shorter than 0.7 s"
     whole = j["whole"] & ~c.body
     c.why[whole] = "shorter than 0.7 s"
@@ -252,11 +257,6 @@ def on_stage(clips, ncam):
             at = np.arange(c.edges[s], c.edges[s + 1])
             c.why_stage[at[c.placed_[at]]] = "does not meet the shots round it"
             c.placed_[at] = False
-        keep = np.zeros(c.n, bool)
-        for a, b in stretches(c.placed_, c.shot, bridge=0):
-            keep[a:b] = True
-        c.why_stage[c.placed_ & ~keep] = "shorter than 0.7 s"
-        c.placed_ = keep
         c.cuts_met = [float(np.hypot(*d[:2])) for *_, d in steps]
     for g in set(sol["group"]) - {-1}:          # (0, 0) is the middle of where they were
         mine = [(c, c.placed_ & (sol["group"][c.cam[c.shot]] == g)) for c in clips]
@@ -272,10 +272,36 @@ def lips(clips):
     shapes = body.mouth([(c.raw, c.lips_ok) for c in clips])
     for c, shape in zip(clips, shapes):
         c.lips, c.lips_kept = np.zeros((c.n, 6)), np.zeros(c.n, bool)
-        for a, b in stretches(c.lips_ok, c.shot):
+        for a, b in stretches(c.lips_ok, c.shot, PIECE):
             c.lips[a:b] = one_euro(fill(shape, c.lips_ok, a, b), 4, 1)
             c.lips_kept[a:b] = True
         c.lip_conf = np.clip(np.nan_to_num(1 - .4 * np.abs(c.face[:, 0]) - .5 * c.face[:, 2]), .1, 1) * np.clip(np.nan_to_num(c.face[:, 1]) / 100, .4, 1)
+
+
+def over_cuts(c):
+    """What goes on over a cut is drawn over its few frames, so the game does not fade there; then what is too short goes."""
+    for ok, value, far in ((c.body, c.joints, lambda a, b: np.linalg.norm(a - b, axis=-1).mean() < .3),
+                           (c.placed_, c.stage, lambda a, b: np.hypot(*(a - b)[:2]) < .5 and abs(wrap(a[2] - b[2])) < .5),
+                           (c.lips_kept, c.lips, lambda a, b: True)):
+        for e in c.edges[1:-1]:
+            a, b = np.flatnonzero(ok[max(0, e - 4):e]), np.flatnonzero(ok[e:e + 4])
+            if not len(a) or not len(b):
+                continue
+            a, b = max(0, e - 4) + a[-1], e + b[0]
+            if b - a > 1 and far(value[a], value[b]):
+                d = value[b] - value[a]
+                if ok is c.placed_:
+                    d[2] = wrap(d[2])
+                for i in range(a + 1, b):
+                    value[i], ok[i] = value[a] + d * (i - a) / (b - a), True
+                    c.conf[i] = min(c.conf[a], c.conf[b])
+                    c.lip_conf[i] = min(c.lip_conf[a], c.lip_conf[b])
+        long = np.zeros(c.n, bool)
+        for a, b in spans(ok, LEAST):
+            long[a:b] = True
+        if ok is not c.lips_kept:
+            (c.why if ok is c.body else c.why_stage)[ok & ~long] = "shorter than 0.7 s"
+        ok &= long
 
 
 # ---------------------------------------------------------------- several clips, one track
@@ -314,7 +340,7 @@ def merge(clips, frames, ncam):
         mine, mouth = from_body[i + c.n0] == k, from_lips[i + c.n0] == k
         for flag, ok, field in ((1, c.body & mine, "joints"), (4, c.placed_ & mine, "stage"), (2, c.lips_kept & mouth, "lips")):
             part = np.zeros(c.n, bool)
-            for a, b in stretches(ok, c.shot, bridge=0):
+            for a, b in spans(ok, LEAST):
                 part[a:b] = True
             t["has"][c.n0 + i[part]] |= flag
             t[field][c.n0 + i[part]] = getattr(c, field)[part]

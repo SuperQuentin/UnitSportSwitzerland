@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 FPS = 25
 BRIDGE = 5             # frames: a hole this short inside one shot is filled
 LEAST = 18             # frames: a shorter stretch is not worth showing (0.72 s)
+PIECE = 10             # frames: the least of it in one shot, when it goes on over a cut
 
 _spec = importlib.util.spec_from_file_location("video_look", ROOT / "tools" / "video-look.py")
 look = importlib.util.module_from_spec(_spec)
