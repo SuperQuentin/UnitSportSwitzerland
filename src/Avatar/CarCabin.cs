@@ -224,7 +224,7 @@ public static partial class CarMeshBuilder
                 float cushionY = FloorY + 0.22f;
                 c.RoundedBox(new Vector3(0, cushionY, (front + rear) * 0.5f + 0.04f), new Vector3(inner * 2f - 0.06f, 0.12f, front - rear - 0.08f), Seat);
                 float h = d.Belt + 0.12f - cushionY;
-                c.RoundedBox(new Vector3(0, cushionY + h * 0.5f, Mathf.Max(rear + 0.02f, inside + 0.06f)), new Vector3(inner * 2f - 0.06f, h, 0.1f), Seat,
+                c.RoundedBox(new Vector3(0, cushionY + h * 0.5f, Mathf.Max(rear + 0.02f, inside + 0.1f)), new Vector3(inner * 2f - (real ? 0.26f : 0.06f), h, 0.1f), Seat,
                     new Basis(Vector3.Right, -0.25f));
             }
         }

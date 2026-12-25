@@ -697,7 +697,9 @@ public static partial class CarMeshBuilder
             // the roof's edge under its middle, the rolled gutter included: along the sides, not over the screens
             float Upright(float run) => (D.Roof - _belt) / new Vector2(run, D.Roof - _belt).Length();
             float front = Mathf.Lerp(0.014f, 0.05f, Upright(ScreenFoot - D.WsTop)), rear = Mathf.Lerp(0.014f, 0.05f, Upright(_rearTop - RearGlassFoot));
-            float Under(Vector2 way) => Mathf.Lerp(0.08f, way.Y > 0f ? front : rear, Mathf.Abs(way.Y));
+            // the roof's camber, by the place alone: by column it left a step across the roof from corner to corner
+            float Crown(float x) => 0.003f + 0.035f * Mathf.Pow(Mathf.Min(x / (top0 - 0.05f), 1f), 2.4f);
+            float Under(Vector2 way, float x) => Mathf.Max(Mathf.Lerp(0.08f, way.Y > 0f ? front : rear, Mathf.Abs(way.Y)), Crown(x) + 0.008f);
             Vector3 Wall(int c, float v)
             {
                 var (fs, rs, _, _) = columns[c];
@@ -705,7 +707,7 @@ public static partial class CarMeshBuilder
                 var (ra, ro) = roof[rs];
                 bool front = fa.Y > 0f;
                 var a = new Vector3(fa.X, Mathf.Abs(fo.Y) > 0.05f ? LidY(fa.X, fa.Y, front) - 0.004f : TopAt(fa.Y) - 0.002f, fa.Y);
-                var b = new Vector3(ra.X, RoofY(ra.Y) - Under(ro), ra.Y);
+                var b = new Vector3(ra.X, RoofY(ra.Y) - Under(ro, ra.X), ra.Y);
                 float end = Mathf.Abs(fo.Y), bow = Mathf.Lerp(0.014f, front ? _k.ScreenBow : _k.RearBow, end);
                 var way = new Vector3(fo.X, 0.55f * end, fo.Y).Normalized();
                 return a.Lerp(b, v) + way * (bow * 4f * v * (1f - v));
@@ -769,7 +771,7 @@ public static partial class CarMeshBuilder
                 var b = a + along * 0.03f;
                 var e = b - way * 0.05f;
                 e.X = Mathf.Max(e.X, 0f);
-                e.Y = RoofY(e.Z) - Mathf.Lerp(0.038f, 0.003f, Mathf.Abs(o.Y));
+                e.Y = RoofY(e.Z) - Crown(e.X);
                 return a.Lerp(b, t).Lerp(b.Lerp(e, t), t);
             }
             int turns = _detail == CarDetail.Full ? 4 : _detail == CarDetail.Medium ? 2 : 1;
@@ -785,8 +787,16 @@ public static partial class CarMeshBuilder
                 var e = lip[turns, r];
                 float middle = Mathf.Lerp(zfront, zback, columns[r].Roof / roof.Length);
                 float z = middle + (e.Z - middle) * Mathf.Pow(1f - f, 2.4f);
-                return c == 0 ? e : new Vector3(e.X * (1f - f), RoofY(z) - (RoofY(e.Z) - e.Y) * Sq(1f - f), z);
+                return c == 0 ? e : new Vector3(e.X * (1f - f), RoofY(z) - Crown(e.X * (1f - f)), z);
             }, new Vector3(0, -3f, 0));
+            // its normals from the shape itself: at the corners the columns run into each other, and a face's own may point down
+            float High(float x, float z) => RoofY(z) - Crown(x);
+            for (int i = 0; i < cap.P.Length; i++)
+            {
+                var (x, z) = (cap.P[i].X, cap.P[i].Z);
+                const float d = 0.01f;
+                cap.N[i] = new Vector3(x < 1e-4f ? 0f : High(x - d, z) - High(x + d, z), 2f * d, High(x, z - d) - High(x, z + d)).Normalized();
+            }
             cap.Draw(roofScratch, (_, _) => roofColour);
             if (_q.Inside && !_closed)
             {
