@@ -10,8 +10,11 @@ global uniform float water_time;         // seconds, for the clouds' drift: a ma
 uniform float sun_power = 2.4;           // sunlight above the air, in DirectionalLight energy
 uniform vec3 sun_white = vec3(1.0, 1.02, 1.08);
 uniform float exposure = 1.0;            // the eye's, by the hour (SkyModel.Adapt); the sun's light carries it too
-uniform float haze = 1.2;                // aerosols: 1 an alpine day, 3 a murky valley
+uniform float haze = 0.8;                // aerosols: 1 an alpine day, 3 a murky valley
 uniform float vivid = 1.35;              // the sky as a camera draws it, its blue a little deeper than the light it gives
+// the clear sky of a high sun as the photos hold it: its strength, the power on its colour, the power on its lightness (a camera
+// draws the pale foot of the sky darker and bluer than one scattering gives). Fitted on Cully, London and Bettmerhorn
+uniform vec3 deep = vec3(0.52, 1.64, 0.70);
 // what lights the scene: its share of the sky's colour, its strength. Under a clear sky the sunlit ground, walls and leaves throw
 // much of it back, near white: shaded asphalt is a dull grey 1.5 to 2 stops under the sunlit, not blue. A deck lights evenly
 uniform vec2 lights = vec2(0.25, 1.85);
@@ -200,6 +203,20 @@ vec3 sun_disc(vec3 dir, vec3 sun, vec3 through) {
 	return glare + light * 60.0 * limb * (1.0 - smoothstep(0.9, 1.15, r));
 }
 
+vec3 vivify(vec3 c) {
+	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	return max(mix(vec3(l), c, vivid), vec3(0.0));
+}
+
+// the clear air by day: greys stay grey, blues go deeper. A low sun's colours, a deck and the air seen from space stay as they were
+vec3 deepen(vec3 c, float sun_up) {
+	float by = smoothstep(0.08, 0.45, sun_up) * (1.0 - smoothstep(0.55, 0.95, cover)) * smoothstep(20.0, 8.0, altitude);
+	vec3 plain = vivify(c);
+	float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5);
+	vec3 far = deep.x * pow(l * exposure / 0.4, deep.z) * 0.4 / max(exposure, 1e-3) * pow(max(c, vec3(0.0)) / l, vec3(deep.y));
+	return mix(plain, far, by);
+}
+
 vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {
 	vec3 sun = normalize(world_sky_sun);
 	vec3 through;
@@ -207,13 +224,16 @@ vec3 real_sky(vec3 dir, vec4 cl, bool with_disc) {
 	float low = pow(1.0 - clamp(dir.y, 0.0, 1.0), 4.0);
 	vec3 night = mix(night_top, night_low, low) / max(exposure, 1e-3);
 	col += night;
-	if (with_disc && dir.y > -0.05) col += sun_disc(dir, sun, through) * disc;
+	if (with_disc) col = deepen(col, sun.y);
+	if (with_disc && dir.y > -0.05) col += vivify(sun_disc(dir, sun, through)) * disc;
 	float thin = cirrus(dir) * 0.55 * smoothstep(0.03, 0.4, cover) * (1.0 - smoothstep(0.7, 0.95, cover));
 	vec3 high = sun_through(9.0, sun.y) * sun_power * sun_white * (0.16 + 0.5 * hg(dot(dir, sun), 0.7)) + cloud_ambient * 0.5;
-	col = mix(col, high, thin * clamp(through.g, 0.0, 1.0));
-	col = col * (1.0 - cl.a) + cl.rgb;
-	float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-	vec2 li = mix(lights, lights_deck, smoothstep(0.55, 0.95, cover));
-	col = with_disc ? max(mix(vec3(l), col, vivid), vec3(0.0)) : mix(vec3(l), col, li.x) * li.y;
+	col = mix(col, with_disc ? vivify(high) : high, thin * clamp(through.g, 0.0, 1.0));
+	col = col * (1.0 - cl.a) + (with_disc ? vivify(cl.rgb) : cl.rgb);
+	if (!with_disc) {
+		float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+		vec2 li = mix(lights, lights_deck, smoothstep(0.55, 0.95, cover));
+		col = mix(vec3(l), col, li.x) * li.y;
+	}
 	return col * exposure * grade * energy;
 }

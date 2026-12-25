@@ -21,9 +21,10 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   Launch through PowerShell's `Start-Process` (or a desktop shortcut) to see the real behaviour.
 - **Effects** (`StyleKit.ApplyEffects`, live on a settings change; Settings > Video > "Realistic+ effects", greyed out in other styles), each Off/Low/High:
   - *Shadows*: Low 400 m on a 4096 atlas, High 700 m on 8192 with the best filter and blended cascades (the project's atlas is put back on a style change).
-  - *Contact shading*: SSAO, High adds SSIL. *Bounced light*: SDFGI, Low at half size; off by default. A floating-origin shift
+  - *Contact shading*: SSAO, High adds SSIL. *Bounced light*: SDFGI, Low at half size; off by default. It must read the sky's light (`SdfgiReadSkyLight`, off in
+    a new environment): without it a shaded street in Nyon went black. A floating-origin shift
     re-voxelises every cascade in one frame (25-37 ms of GPU instead of 8-12 on an RTX 4070; `core/floating-origin`). `--sdfgi` still forces it.
-  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0004 over 200 m: 0.0015 over 300 m turned aerials milky; never on the sky,
+  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0001 over 200 m: its far end veils all that is behind, 0.0004 like 4 km of haze; never on the sky,
     where it scattered the moon over a whole clear night).
   - Door portals draw without SDFGI, SSIL and volumetric fog (`DayNight.Flat`).
 - **Greyed out in the settings** (`StyleKit.InDevelopment`) while it is unfinished: on some machines

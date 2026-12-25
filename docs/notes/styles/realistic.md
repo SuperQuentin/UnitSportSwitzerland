@@ -48,7 +48,11 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Night:** the afterglow ends with the sun about 12° down. The floor under it comes from `DayNight.Midnight`, never the hour's own palette:
     the sunset palette's pink, raised to a night floor, turned the whole dusk near-white. Sky and ground must fall together.
   - **Closed deck** (`StyleKit.SkyClosed`: cover over 0.8, camera under 2.5 km): stars, moon and planets are not drawn.
-  - **Haze:** depth fog in the colour 20 km of level air add; a third of it the sky's own behind the ridge. `CameraGlobal` thins it by altitude.
-    Strength: `HazePerMetre`, 0.000022 on the ground.
+  - **The sky seen is not the sky that lights:** `deepen` (`deep`) makes a high sun's clear sky darker and bluer, fitted on the photos of Cully, London and
+    Bettmerhorn; greys, a low sun, a deck and the air from space are left alone. The light map does not have it.
+  - **Haze:** depth fog in the colour 20 km of level air add (`Haze`), as dense as the day's air (`HazePerKm`: 0.017 a km fair, more under cloud;
+    `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
+    shore 10 km off was near white at a density good for 180 km; `FairVeil` 0.45 gives the photo's dark blue-green. No aerial perspective from
+    the engine: it takes the light map's colour, whiter and stronger than the sky.
 - **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.

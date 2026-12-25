@@ -8,7 +8,7 @@ namespace UnitSportSwitzerland.Tests;
 /// <summary>The realistic styles' light by the sun's height (#2731), and that the sky shader sums with the same numbers.</summary>
 public class SkyModelTests
 {
-    private const float Haze = 1.2f, Km = 0.5f;
+    private const float Haze = 0.8f, Km = 0.5f;
 
     private static Vector3 Up(float degrees) => new(0f, Mathf.Sin(Mathf.DegToRad(degrees)), Mathf.Cos(Mathf.DegToRad(degrees)));
 

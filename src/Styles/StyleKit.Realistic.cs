@@ -14,10 +14,13 @@ public static partial class StyleKit
     private const float SunPower = 2.4f, Exposure = 0.7f;
 
     /// <summary>The haze of a fair summer day (aerosols: 1 an alpine day, 3 a murky valley), and what a covered sky adds.</summary>
-    private const float FairHaze = 1.2f, CoverHaze = 2f;
+    private const float FairHaze = 0.8f, CoverHaze = 2.4f;
 
-    /// <summary>The fog's strength per metre on the ground of the haze above. Set once: <c>CameraGlobal</c> thins it by altitude.</summary>
-    private const float HazePerMetre = 0.000022f;
+    /// <summary>
+    /// The share of the scattered light a ridge gets in front of it, on a fair day and under cloud. One scattering with
+    /// <c>AIR_GAIN</c> is right for the sky's light, but drew a wooded shore 10 km off near white; the photo's is a dark blue-green.
+    /// </summary>
+    private const float FairVeil = 0.45f, CoverVeil = 0.7f;
 
     private static readonly StringName WorldSkySun = "world_sky_sun", PSunPower = "sun_power", PExposure = "exposure", PHaze = "haze",
         PAltitude = "altitude", PCover = "cover", PCloudAmbient = "cloud_ambient", PGrade = "grade", PNightTop = "night_top",
@@ -76,8 +79,8 @@ public static partial class StyleKit
         env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
         env.FogEnabled = true;
         env.FogMode = Godot.Environment.FogModeEnum.Exponential;
-        env.FogDensity = HazePerMetre;
-        env.FogAerialPerspective = 0.3f;
+        env.FogDensity = HazePerKm(0f, FairHaze) / 1000f;
+        env.FogAerialPerspective = 0f;   // it takes the sky from the light map, which is whiter and stronger than the sky seen
         env.FogSkyAffect = 0f;
         env.GlowEnabled = true;
         env.GlowIntensity = 0.25f;
@@ -116,12 +119,13 @@ public static partial class StyleKit
         env.SsilIntensity = 0.8f;
         env.SsrEnabled = on && s.RealReflections;
         env.VolumetricFogEnabled = on && s.RealAirLight;
-        env.VolumetricFogDensity = 0.0004f;
+        env.VolumetricFogDensity = 0.0001f;   // its far end veils all that is behind: 0.0004 was as much as 4 km of haze
         env.VolumetricFogLength = 200f;
         env.VolumetricFogSkyAffect = 0f;   // the sky has its own air: the moon in this fog turned a whole clear night lilac
         // a floating-origin shift re-voxelises every cascade in one frame (core/floating-origin)
         env.SdfgiEnabled = on && (Sdfgi || s.RealBounce != EffectLevel.Off);
-        env.SdfgiUseOcclusion = true;
+        env.SdfgiReadSkyLight = true;   // off by default: a street in shade lost the sky's light and went black
+        env.SdfgiUseOcclusion = false;  // it only ever darkens, and SSAO has the corners
         env.SdfgiCascades = 6;
         env.SdfgiMinCellSize = 0.4f;
         if (on) RenderingServer.GISetUseHalfResolution(s.RealBounce != EffectLevel.High);
@@ -208,7 +212,7 @@ public static partial class StyleKit
         _adapt = SkyModel.Adapt(SkyModel.Metered(direct * SkyModel.SunShare(cover), sun.Y, _ambient)
             + 0.15f * SkyModel.Luminance(direct) * (1f - SkyModel.SunShare(cover)));
         // under a deck the far air is the deck's grey
-        _hazeColour = (Haze(sun, km, haze) * SunPower).Lerp(_ambient * 0.8f, Mathf.SmoothStep(0.55f, 0.95f, cover)) * _adapt;
+        _hazeColour = (Haze(sun, km, haze) * (SunPower * Mathf.Lerp(FairVeil, CoverVeil, cover))).Lerp(_ambient * 0.8f, Mathf.SmoothStep(0.55f, 0.95f, cover)) * _adapt;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PExposure, _adapt);
@@ -226,17 +230,23 @@ public static partial class StyleKit
     private static float Ratio(float to, float from) => Mathf.Clamp(to / Mathf.Max(from, 1e-3f), 0.2f, 3f);
 
     /// <summary>
-    /// The colour a ridge fades to: the light <see cref="HazeKm"/> of level air add in front of it, over what they hide. Bluer than
-    /// the horizon, since blue is scattered first; the fog's other part is the sky's own colour behind the ridge.
+    /// What is lost per km of level air at a camera height, in green light: 0.017 on a fair day (a dark ridge can be made out
+    /// some 200 km off, as from the Jura to the Alps), 0.028 under cloud.
+    /// </summary>
+    private static float HazePerKm(float km, float haze) => 0.0136f * Mathf.Exp(-km / 8f) + 0.00444f * haze * Mathf.Exp(-km / 1.2f);
+
+    /// <summary>
+    /// The colour a ridge fades to: the light <see cref="HazeKm"/> of level air add in front of it, over what the fog hides at that
+    /// distance. Bluer than the horizon, since blue is scattered first.
     /// Across the sun and away from it, not into it: the fog has one colour for every direction.
     /// </summary>
     private static Vector3 Haze(Vector3 sun, float km, float haze)
     {
         var away = new Vector3(-sun.X, 0f, -sun.Z);
         away = away.LengthSquared() > 1e-6f ? away.Normalized() : Vector3.Forward;
-        var one = SkyModel.Air(away, sun, km, haze, 8, HazeKm, out var through);
+        var one = SkyModel.Air(away, sun, km, haze, 8, HazeKm, out _);
         var side = SkyModel.Air(new Vector3(away.Z, 0f, -away.X), sun, km, haze, 8, HazeKm, out _);
-        return (one + side) * (0.5f / Mathf.Max(1f - (through.X + through.Y + through.Z) / 3f, 0.01f));
+        return (one + side) * (0.5f / Mathf.Max(1f - Mathf.Exp(-HazePerKm(km, haze) * HazeKm), 0.01f));
     }
 
     private static void DriveRealistic(Godot.Environment env, DirectionalLight3D? sun, Vector3 shade, Color tint, Color sky, float night, bool moved)
@@ -275,6 +285,9 @@ public static partial class StyleKit
         env.AdjustmentSaturation = Mathf.Lerp(DaySaturation, 0.92f, night);
         var haze = (_hazeColour + dark) * grade * (earth ? 1f : 0f);
         (env.FogLightColor, env.FogLightEnergy) = Split(haze);
+        // the ground's own air: CameraGlobal thins it over 3 km
+        float ground = Mathf.Min(_skyFor.Altitude, 3f);
+        CameraGlobal.SetHaze(env, !earth ? 0f : HazePerKm(ground, FairHaze + CoverHaze * _skyFor.Cover) / 1000f, _skyFor.Altitude * 1000.0);
     }
 
     private static (Vector3, Vector3)? _midday;
