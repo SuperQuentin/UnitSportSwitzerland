@@ -37,7 +37,7 @@ public sealed class CarLevelSet
 /// <item><b>Mid</b>: the same triangles less those no eye outside can see (rastered from round the car) and the specks; the glass
 /// opaque, in the colour it shows over a dark cabin.</item>
 /// <item><b>Far</b> and <b>Speck</b>: a hull through the model's own outline, measured from its side, its top and its ends, each
-/// face in the mean colour the model shows there, with its wheels and its lamps where they are.</item>
+/// face in the colour of the larger part the model shows there (paint or not), with its wheels and its lamps where they are.</item>
 /// </list>
 /// The geometry is made once per model and coloured per paint (each vertex knows its share of paint). In the frame of every
 /// vehicle node: −Z forward, the origin on the ground under the middle of the wheelbase. Docs: <c>docs/notes/avatar/traffic-cars.md</c>.
@@ -47,8 +47,8 @@ public static class CarLevels
     public const int Near = 0, Mid = 1, Far = 2, Speck = 3, Count = 4;
 
     /// <summary>
-    /// Where each level ends (m at the walking view, <see cref="Styles.LodScale"/> carries it to any zoom): the next one is then
-    /// under two pixels off it at 1080 lines (Mid keeps to 2 cm, Far to 6 cm, Speck to 15 cm).
+    /// Where each level ends (m at the walking view, <see cref="Styles.LodScale"/> carries it to any zoom): the next one then
+    /// covers the same pixels at 1080 lines, in nearly the same colours (measured in the note).
     /// </summary>
     public static readonly float[] Until = { 35f, 90f, 190f, 600f };
 
