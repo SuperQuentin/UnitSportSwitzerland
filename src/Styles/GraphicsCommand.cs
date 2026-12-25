@@ -7,7 +7,7 @@ using UnitSport.Core;
 namespace UnitSport.Styles;
 
 /// <summary>
-/// <c>/graphics ultra</c> or <c>/graphics RealBounce Low</c>: the realistic styles' options changed in the running game as
+/// <c>/graphics ultra</c> or <c>/graphics RealShadows Low</c>: the realistic styles' options changed in the running game as
 /// the menu does, without saving (#2791). For measuring them in one launch; editor builds only.
 /// </summary>
 public static class GraphicsCommand

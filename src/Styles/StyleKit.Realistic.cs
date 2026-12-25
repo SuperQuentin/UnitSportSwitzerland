@@ -120,11 +120,12 @@ public static partial class StyleKit
         env.VolumetricFogDensity = 0.0004f;
         env.VolumetricFogLength = 200f;
         // a floating-origin shift re-voxelises every cascade in one frame (core/floating-origin)
-        env.SdfgiEnabled = on && (Sdfgi || s.RealBounce != EffectLevel.Off);
-        env.SdfgiUseOcclusion = true;
+        env.SdfgiEnabled = on && Sdfgi;
+        env.SdfgiReadSkyLight = true;
+        env.SdfgiUseOcclusion = false;
         env.SdfgiCascades = 6;
         env.SdfgiMinCellSize = 0.4f;
-        if (on) RenderingServer.GISetUseHalfResolution(s.RealBounce != EffectLevel.High);
+        if (on && Sdfgi) RenderingServer.GISetUseHalfResolution(true);
         ApplyRealOptions();
     }
 

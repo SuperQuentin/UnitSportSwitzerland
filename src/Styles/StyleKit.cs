@@ -620,7 +620,7 @@ public static partial class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;

@@ -41,7 +41,7 @@ public class GraphicsPresetsTests
         RealOptions[] changed =
         [
             o with { Shadows = Other(o.Shadows) }, o with { ShadowRangeM = o.ShadowRangeM - 50 }, o with { SoftShadows = Other(o.SoftShadows) },
-            o with { Ambient = Other(o.Ambient) }, o with { Bounce = Other(o.Bounce) }, o with { Reflections = !o.Reflections },
+            o with { Ambient = Other(o.Ambient) }, o with { Reflections = !o.Reflections },
             o with { AirLight = !o.AirLight }, o with { Clouds = Other(o.Clouds) }, o with { GrassPercent = o.GrassPercent - 10 },
             o with { GrassReachM = o.GrassReachM + 5 }, o with { TreeReachM = o.TreeReachM + 5 }, o with { TreeShadows = Other(o.TreeShadows) },
             o with { Anisotropy = 2 }, o with { Upscale = UpscaleLevel.Performance },
@@ -70,10 +70,11 @@ public class GraphicsPresetsTests
     [Fact]
     public void AFileFromBeforeWithAChoiceInItKeepsIt()
     {
+        // bounced light is no option any more: a file that has it still loads
         const string old = """{"realShadows":1,"realBounce":1,"grassDensity":0.5}""";
         var s = Read(old);
         Assert.False(s.WantsPreset(old));
-        Assert.Equal((EffectLevel.Low, EffectLevel.Low, 50), (s.RealShadows, s.RealBounce, s.Real.GrassPercent));
+        Assert.Equal((EffectLevel.Low, 50), (s.RealShadows, s.Real.GrassPercent));
         Assert.Equal(GraphicsPreset.Custom, GraphicsPresets.Of(s.Real));
     }
 

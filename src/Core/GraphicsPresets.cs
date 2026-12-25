@@ -20,7 +20,7 @@ public enum GraphicsPreset { Low, Medium, High, Ultra, Custom }
 /// </summary>
 public sealed record RealOptions(
     EffectLevel Shadows, int ShadowRangeM, EffectLevel SoftShadows,
-    EffectLevel Ambient, EffectLevel Bounce, bool Reflections, bool AirLight, EffectLevel Clouds,
+    EffectLevel Ambient, bool Reflections, bool AirLight, EffectLevel Clouds,
     int GrassPercent, int GrassReachM, int TreeReachM, EffectLevel TreeShadows,
     int Anisotropy, UpscaleLevel Upscale);
 
@@ -33,13 +33,13 @@ public static class GraphicsPresets
     /// <summary>The presets, from <see cref="GraphicsPreset.Low"/>. High is the settings' own defaults.</summary>
     private static readonly RealOptions[] Table =
     [
-        new(EffectLevel.Low, 200, EffectLevel.Off, EffectLevel.Off, EffectLevel.Off, false, false, EffectLevel.Low,
+        new(EffectLevel.Low, 200, EffectLevel.Off, EffectLevel.Off, false, false, EffectLevel.Low,
             40, 30, 50, EffectLevel.Off, 4, UpscaleLevel.Balanced),
-        new(EffectLevel.Low, 400, EffectLevel.Low, EffectLevel.Low, EffectLevel.Off, false, false, EffectLevel.Low,
+        new(EffectLevel.Low, 400, EffectLevel.Low, EffectLevel.Low, false, false, EffectLevel.Low,
             60, 35, 70, EffectLevel.Low, 8, UpscaleLevel.Off),
-        new(EffectLevel.High, 700, EffectLevel.High, EffectLevel.High, EffectLevel.Off, true, true, EffectLevel.High,
+        new(EffectLevel.High, 700, EffectLevel.High, EffectLevel.High, true, true, EffectLevel.High,
             100, 50, 95, EffectLevel.High, 16, UpscaleLevel.Off),
-        new(EffectLevel.High, 1000, EffectLevel.High, EffectLevel.High, EffectLevel.High, true, true, EffectLevel.High,
+        new(EffectLevel.High, 1000, EffectLevel.High, EffectLevel.High, true, true, EffectLevel.High,
             100, 80, 140, EffectLevel.High, 16, UpscaleLevel.Off),
     ];
 
@@ -137,8 +137,6 @@ public abstract class RealSettings
     public EffectLevel RealSoftShadows { get; set; } = GraphicsPresets.Defaults.SoftShadows;
     /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
     public EffectLevel RealAmbient { get; set; } = GraphicsPresets.Defaults.Ambient;
-    /// <summary>Light bounced through the whole scene (SDFGI): off, at half size, in full.</summary>
-    public EffectLevel RealBounce { get; set; } = GraphicsPresets.Defaults.Bounce;
     /// <summary>Clouds: off, thin steps, full steps.</summary>
     public EffectLevel RealClouds { get; set; } = GraphicsPresets.Defaults.Clouds;
     /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
@@ -175,12 +173,12 @@ public abstract class RealSettings
     [JsonIgnore]
     public RealOptions Real
     {
-        get => new(RealShadows, RealShadowRangeM, RealSoftShadows, RealAmbient, RealBounce, RealReflections, RealAirLight, RealClouds,
+        get => new(RealShadows, RealShadowRangeM, RealSoftShadows, RealAmbient, RealReflections, RealAirLight, RealClouds,
             (int)System.Math.Round(GrassDensity * 100), GrassReachM, RealTreeReachM, RealTreeShadows, RealAnisotropy, RealUpscale);
         set
         {
             (RealShadows, RealShadowRangeM, RealSoftShadows) = (value.Shadows, value.ShadowRangeM, value.SoftShadows);
-            (RealAmbient, RealBounce, RealReflections, RealAirLight, RealClouds) = (value.Ambient, value.Bounce, value.Reflections, value.AirLight, value.Clouds);
+            (RealAmbient, RealReflections, RealAirLight, RealClouds) = (value.Ambient, value.Reflections, value.AirLight, value.Clouds);
             (GrassDensity, GrassReachM) = (value.GrassPercent / 100.0, value.GrassReachM);
             (RealTreeReachM, RealTreeShadows, RealAnisotropy, RealUpscale) = (value.TreeReachM, value.TreeShadows, value.Anisotropy, value.Upscale);
         }

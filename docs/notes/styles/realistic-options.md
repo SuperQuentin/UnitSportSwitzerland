@@ -20,7 +20,7 @@ Settings › Video › "Realistic graphics" (`Ui/RealisticScreen`, opened from t
   `ClientWorld.ApplyTreeOptions` and `ApplyGrass`, `DisplaySettings` (upscaler). Leaving a realistic style puts the shadow map and the filtering back.
 - **Realistic−** takes shadow distance (400 m at most), tree distance (95 m at most), tree shadows, grass (`realistic-grass`) and
   filtering; the rest is Realistic+'s and greyed out. In VR Realistic+ is drawn as Realistic−.
-- **Trying one:** `--graphics low` for a run, `/graphics RealBounce Low` or `/graphics ultra` in a debug build (not saved), and
+- **Trying one:** `--graphics low` for a run, `/graphics RealShadows Low` or `/graphics ultra` in a debug build (not saved), and
   `measure 5 <label>` in a `--shot-queue` for the GPU time after it.
 
 - **Grass in a preset:** 30-100 m and a thickness of 40 % up, or 0 (the ground lane's advice, from the code): nearer, the fine tufts end at a visible
@@ -48,10 +48,10 @@ so **a difference under about 0.5 ms is noise**.
 | Tree shadows (wood) | Low / Off | noise / -6.4 |
 | Tree distance (wood) | 40 m / 140 m | -0.8 / +0.7 (noise there about 1.5) |
 | Shadow distance | 200 m / 1000 m | noise, also in the wood |
-| Bounced light (1280x720 only) | Low / High | +0.1 / +0.5, and about 1 GB of memory |
 
-Bounced light was not measured at 2560x1440: the PC had no memory left for it. More pixels cost more, hence its "Medium" in the menu.
-"Wood" is the `narrow` region, a view full of trees. Light in the air, clouds, filtering, trees and bounced light were measured on the combined build of the realistic lanes. Not measured: Realistic−, other cards, the real map.
+Bounced light (SDFGI) is no option: it turned shade black (`realistic-plus`). A file that still has `realBounce` loads, the value ignored.
+Ultra was measured with it on, so it now costs less than the table says.
+"Wood" is the `narrow` region, a view full of trees. Light in the air, clouds, filtering and trees were measured on the combined build of the realistic lanes. Not measured: Realistic−, other cards, the real map.
 
 | Preset | Meadow | Street | Wood |
 |---|---|---|---|

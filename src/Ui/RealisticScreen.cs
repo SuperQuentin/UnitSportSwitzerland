@@ -75,7 +75,6 @@ public partial class RealisticScreen : Screen
         Level(rows, "Soft shadow edges", ["Hard", "Soft", "Softer"], RealCost.SoftShadows, "", () => S().RealSoftShadows, v => S().RealSoftShadows = v);
         Level(rows, "Contact shading", levels, RealCost.Ambient, "Shade in corners and under things; High also bounces light between near surfaces",
             () => S().RealAmbient, v => S().RealAmbient = v);
-        Level(rows, "Bounced light", levels, RealCost.Bounce, "Sunlight thrown back by walls and ground through the whole street", () => S().RealBounce, v => S().RealBounce = v);
 
         rows.AddChild(UiKit.Spacer(6));
         rows.AddChild(UiKit.Section("Air and water"));
@@ -164,6 +163,6 @@ public partial class RealisticScreen : Screen
 /// </summary>
 internal static class RealCost
 {
-    public const string Shadows = "Heavy", ShadowRange = "Light", SoftShadows = "Light", Ambient = "Medium", Bounce = "Medium", Clouds = "Light", AirLight = "Medium",
+    public const string Shadows = "Heavy", ShadowRange = "Light", SoftShadows = "Light", Ambient = "Medium", Clouds = "Light", AirLight = "Medium",
         Reflections = "Light", Grass = "Medium", GrassReach = "Heavy", TreeReach = "Medium", TreeShadows = "Heavy", Anisotropy = "Light";
 }
