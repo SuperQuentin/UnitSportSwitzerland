@@ -27,6 +27,7 @@ uniform float sky_floor = 0.50;      // what still reaches the innermost leaves
 uniform int tree_level = 0;          // which of a tree's meshes this is: 0 the only one, 1 the full one up to mid_near, 2 the middle one from there on
 uniform float mid_near = 28.0;
 uniform float mid_fade = 5.0;
+uniform float shade_share = 1.0;     // of the twig by twig caster's patches: fewer let more flecks of sun through
 uniform float shade_near = 40.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2)
 uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
 
@@ -55,7 +56,7 @@ vec3 tree_size(float code, int kind, float packed) {
     float a = fract(fract(code) * 13.7), b = fract(fract(code) * 5.93), c = fract(fract(code) * 17.3);
     float amount = SPECIES_SHAPE[kind];
     float girth = exp2((a - 0.45) * 0.75 * amount), oval = exp2((b - 0.5) * 0.45 * amount), tall = exp2((c - 0.5) * 0.45 * amount);
-    girth *= kind < 3 && packed > 0.33 ? (kind == 0 ? 1.65 : kind == 1 ? 1.45 : 1.30) : 1.0;
+    girth *= kind < 3 && packed > 0.33 ? (kind == 0 ? 1.95 : kind == 1 ? 1.75 : 1.45) : 1.0;
     return vec3(girth * oval, 1.0, girth / oval) * tall;
 }
 
@@ -118,7 +119,7 @@ void vertex() {
     VERTEX.xz *= SPECIES_GIRTH[species] * size.y / size.x;
     VERTEX = turned(VERTEX, fract(COLOR.a) * TAU) * tree_size(COLOR.a, species, size.x / size.y);
     float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos) / world_lod_scale;
-    if (tree_lod && (away > (tree_level == 1 ? shade_near : tree_near + 0.5 * tree_fade) || (tree_level == 2 && away <= shade_near))) {
+    if (tree_lod && (away > (tree_level == 1 ? shade_near : tree_near + 0.5 * tree_fade) || (tree_level == 2 && away <= shade_near)) || (tree_level == 1 && UV.x > shade_share)) {
         VERTEX = vec3(0.0);
     }
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

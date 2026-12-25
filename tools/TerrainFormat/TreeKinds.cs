@@ -84,7 +84,7 @@ public static class TreeKinds
         if (roll < conifers)
         {
             roll /= conifers;
-            return roll < 0.55f ? TreeSpecies.Spruce : roll < 0.82f ? TreeSpecies.Larch : TreeSpecies.Arolla;
+            return roll < 0.72f ? TreeSpecies.Spruce : roll < 0.90f ? TreeSpecies.Larch : TreeSpecies.Arolla;
         }
         roll = (roll - conifers) / (1f - conifers);
         return roll < 0.45f ? TreeSpecies.Maple : roll < 0.8f ? TreeSpecies.Lime : TreeSpecies.Beech;

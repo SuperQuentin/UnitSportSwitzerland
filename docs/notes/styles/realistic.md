@@ -52,12 +52,14 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in
     Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
     `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (40 m, 28 m in Realistic−): plain triangles
-    of the area the needles cover, no picture, nothing discarded.
+    of the area the needles cover, no picture, nothing discarded. `_dapple` is cut from the pictures: a spray's needles fall into clumps
+    (k-means), each a slim flat patch along its twig with the clump's own area. Long triangles a spray drew stars on a path.
     Full and middle change spray by spray (UV2.y against the distance): a dither between two meshes this alike showed as dots.
     Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
   - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
-    crown read texel by texel in up to four maps, and 3 ms in the picture itself. The plain casters take 2.5. A coarse caster alone drew
-    spikes on the ground beside the camera, hence the finer one: filled pixels are cheap, texture reads are not.
+    crown read texel by texel in up to four maps, and 3 ms in the picture itself. The plain casters take about 3. Real needle cards casting
+    near the camera only were tried: 10.7 ms in all with 20 m of them, and the spikes beyond stayed. Triangles are cheap there, texture reads are not.
+    Realistic− leaves two patches in five out (`shade_share`): its light has no sky bounce, and a closed wood's floor was one dark sheet.
   - **Cells:** one MultiMesh a species had no bounds, so the camera's passes and each of the four cascades drew every tree
     round the camera, those behind it too: 84 M primitives through a long lens at the Aletschwald. The trees now stand in 40 m cells (times the zoom)
     with bounds of their own, only what changed is sent again, and reach is measured through the air as the shader does: from 140 m above a

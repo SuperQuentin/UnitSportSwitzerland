@@ -95,8 +95,8 @@ public class TreeKindsTests
         Assert.DoesNotContain(Alone(450).Keys, s => s <= TreeSpecies.Arolla);
         var high = Alone(1900);
         Assert.DoesNotContain(high.Keys, s => s > TreeSpecies.Arolla);
-        Assert.InRange(high[TreeSpecies.Spruce], 2500, 3000);
-        Assert.InRange(high[TreeSpecies.Larch], 1100, 1600);
+        Assert.InRange(high[TreeSpecies.Spruce], 3400, 3800);
+        Assert.InRange(high[TreeSpecies.Larch], 750, 1050);
     }
 
     [Fact]
