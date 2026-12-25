@@ -22,8 +22,8 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
   keyed by `CarBody.Model`, the catalogue's label. A car with no row looks like its `BodyShape`. **A new car: check its row in
   the viewer beside photos.** No maker's badge or name.
 - **Levels** (`CarDetail`): `Full` in Realistic+, `Medium` in Realistic−, and `Low` / `Far` for whoever draws many cars:
-  `CarMeshBuilder.RealLevel(body, wheelbase, detail)` gives one shut body with no cabin, its lamps and a wheel. Results are
-  cached by body and detail, so a parked twin costs no build.
+  `CarMeshBuilder.RealLevel(body, wheelbase, detail)` gives one shut body with no cabin, its lamps and a wheel (built
+  on every call: keep it). The whole cars are cached by body and detail (48), so a parked twin costs no build.
 - **Materials by exact colour.** `real_vehicle` tells chrome, rubber, glass and cloth from lacquer by the builder's constants
   (`styles/realistic`): use those constants, a near miss is lacquer.
 - **See it:** `--models,<dir> --modelsonly car --style real+`; the levels are the category "Car levels".
