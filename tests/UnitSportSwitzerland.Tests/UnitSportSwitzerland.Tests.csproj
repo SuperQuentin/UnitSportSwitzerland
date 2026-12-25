@@ -48,6 +48,8 @@
     <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Fleet\FleetShape.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <!-- the ramp (#2818): who stands where round an aircraft, when, and how it gets there; the nodes are in Ramp\World -->
+    <Compile Include="..\..\src\Airports\Ramp\*.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
     <!-- air traffic (#2606): rails and the controller; the nodes that draw and send it stay out -->
     <Compile Include="..\..\src\Airports\Traffic\*.cs" Exclude="..\..\src\Airports\Traffic\AirTraffic*.cs" Link="Game\Traffic\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\FlightService\airports.csv" LogicalName="airports.csv" />
@@ -221,6 +223,8 @@
     <Compile Include="..\..\src\Terrain\GroundTile.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildPolicy.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Vehicles\VehicleSlot.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Vehicles\VehicleLedger.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\ServerReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\ContainerRules.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1726 G2 D2: the earth stores' paths and keys (leaf file names, building names), what the migrations write -->
     <Compile Include="..\..\src\Core\EarthStores.cs" Link="Game\%(Filename)%(Extension)" />

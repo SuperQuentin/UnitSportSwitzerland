@@ -35,7 +35,7 @@ public class ConcertRecordTests
         Assert.Equal(0, RecordPlan.Sample(float.NaN));
         var to = new short[2];
         float gain = 1;
-        RecordPlan.Mix([new Vector2(0.25f, -0.25f)], [new Vector2(0.25f, -0.25f)], to, ref gain);
+        RecordPlan.Mix([new Vector2(0.5f, -0.5f)], to, ref gain);
         Assert.Equal(new short[] { 16384, -16384 }, to);
     }
 
@@ -48,7 +48,7 @@ public class ConcertRecordTests
         for (int i = 0; i < n; i++) a[i] = Vector2.One * MathF.Sin(i * 0.05f) * (i is > 12000 and < 24000 ? 2f : 0.5f);
         var to = new short[n * 2];
         float gain = 1;
-        RecordPlan.Mix(a, new Vector2[n], to, ref gain);
+        RecordPlan.Mix(a, to, ref gain);
         for (int i = 0; i < n; i++) Assert.InRange(MathF.Abs(to[2 * i] / 32767f), 0f, RecordPlan.Ceiling + 0.001f);
         for (int i = 14000; i < 23000; i++) Assert.Equal(a[i].X * RecordPlan.Ceiling / 2f, to[2 * i] / 32767f, 0.02f);   // its shape is kept
         Assert.Equal(1f, gain, 3);

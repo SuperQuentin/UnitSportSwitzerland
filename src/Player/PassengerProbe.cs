@@ -160,8 +160,14 @@ public partial class PassengerProbe : Node
         switch (_stage)
         {
             case "start":
-                if (_t > 0.5 && Password is { } pw && GetTree().Root.FindChild(Net.ChatManager.NodeName, true, false) is Net.ChatManager chat)
+                if (_t <= 0.5) return;
+                if (Password is { } pw && GetTree().Root.FindChild(Net.ChatManager.NodeName, true, false) is Net.ChatManager chat)
                     chat.Send($"/login {pw}");
+                Stage("login");
+                break;
+            case "login":   // its car is a conjured one: only an admin may leave it to its passengers (#2677)
+                if (Password != null && !Permissions.IsAdmin && InStage < 10) return;
+                Check(Password == null || Permissions.IsAdmin, "a is an admin");
                 Stage("car");
                 break;
             case "car":

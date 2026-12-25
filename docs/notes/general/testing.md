@@ -155,7 +155,7 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
   the queued games a tenth of what it got. At their low priority it took over 15 min instead of 5, so it keeps its own.
-  `TEST_UNIT_TIMEOUT` is 2400 s.
+  `TEST_UNIT_TIMEOUT` is 2400 s. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 10 min all the same.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -232,6 +232,20 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
   `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A build of the game gives way when RAM runs short (#2865, Dec 25 2026)**: it takes 5-6.5 GB and had no floor of its own, so the runs beside
+  it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
+  2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
+  (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
+  JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
+  Tried and dropped: a 256 MB gen0 budget and no concurrent GC for the compiler (313 s each, within the noise).
+- **A library is compiled once, whichever lane builds it (#2896, Dec 25 2026)**: the lanes set the analysers differently, and MSBuild compiles again
+  when that changes, so each change between a test build and a game build compiled TerrainFormat, RoadGen, TerrainPreprocessor and MapCore again
+  (57 and 31 s; now 7 and 8, nothing compiled). `tools/Directory.Build.props` gives them one setting: a new switch for one lane only belongs there too.
+- **A commit compiles nothing again (#2896)**: .NET writes the commit hash into every assembly, so any commit, even one of notes only, compiled
+  the game and its 7 libraries again (138 s; 104 of a day's 357 commits held no code). `Directory.Build.props` leaves it out; for a build's commit, ask git.
+- **A game build prepares while it waits (#2896)**: it reads the sources and compiles its out-of-date libraries in the small lane
+  (`_guard_build_warm`, `BUILD_WARM=0` not), so its turn is mostly the game's own compile.
 - **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
   holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
   `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
