@@ -5,6 +5,7 @@
 - A game area (a service, its HUD, its games, its checks) starts on the client from one static class beside its own code,
   `<Area>Client.Start(ClientContext w, ...)`: `Adventure/AdventureClient` and, called from it in order, `PlacesClient`,
   `RewardsClient`, `FestivalsClient`, `NavigationClient`, `TogetherClient`, `AlcoholClient`, `ErrandsClient`, `StoryClient`.
+  Beside it `BirthdaysClient`, `VersteckisClient` and `FarmingClient` (two starts: its sales come before the gathering, its fields after).
   `ClientWorld` holds one line per area and its `Systems.On` condition.
 - **A new festival is one row in `Occasions/Festivals/FestivalsClient.Rows`**: its own nodes, its check, its two-client probe.
   A game that takes the use key is added to `FestivalsClient.TakesUse`.
@@ -18,7 +19,7 @@
 
 ## Still in `ClientWorld`
 
-Farming, loot, birds, concerts, Versteckis, birthdays (the next step of #2812), and all of `ServerWorld`.
+Loot, birds and concerts: a few lines each, spread between others that need them in that order. And all of `ServerWorld`.
 
 ## Why
 

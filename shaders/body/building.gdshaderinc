@@ -440,7 +440,8 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 }
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
-                            // realistic style), 0 plain, 1 neon sign, 2 garage wall (storey_count = eave m),
+                            // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
+                            // seed, #2711), 1 neon sign, 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
                             // +2 its foot on the ground, +4 x its variant; wall_frame.z the run's length)
@@ -1492,8 +1493,10 @@ void fragment() {
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
 
-        // shutters on some houses, not on blocks of flats or a church: one paint a house
-        float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+        // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else a 24 m cell's
+        float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
+            : hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
             : reg == 1 || reg == 2 || reg == 3 && house < 0.7 || (reg == 7 || reg == 10) && house < 0.85 || (reg == 9 || reg == 11) && house < 0.5
