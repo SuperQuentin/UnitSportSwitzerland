@@ -22,6 +22,7 @@ model, generated from its triangles**; never add a generic stand-in or a level d
 | far | 190 m | a hull through the measured outline (3 cm), each face in the colour of the larger part the model shows there (paint or not); wheels, lamps |
 | speck | 600 m | the same, coarser (9 cm) |
 
+- A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
 - Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near.
 - A model is built once in a marker paint; each vertex keeps its share of paint, so a second paint only recolours.
 - Lit as the model is: a model without normals gives levels without normals (else the switch shows as a change of light).

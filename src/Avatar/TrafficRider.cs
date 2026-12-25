@@ -79,6 +79,8 @@ public partial class TrafficRider : Node3D
     public void Ride(Vector3 at, float dt, float speed)
     {
         _crank = Mathf.PosMod(_crank + speed / Development * Mathf.Tau * dt, Mathf.Tau);
+        // a headless run draws nothing (its mesh store is not for two threads, RenderGate)
+        if (Core.RenderGate.Active) return;
         if (_look.Smooth != HumanMeshBuilder.SmoothFigures) (_look, _level) = (LookAt(_index), -1);
         float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 2f);
         int level = d < SkinnedTo + (_level == 0 ? 3f : 0f) ? 0 : d < MidTo + (_level == 1 ? 6f : 0f) ? 1 : 2;

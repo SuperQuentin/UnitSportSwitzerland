@@ -116,8 +116,15 @@ public sealed partial class CarTriangles
             Plate(LampsFar, inner, outer, y0, y1, end + outward * 0.02f, outward, mean, role);
             // the indicator: the outer third, at least 7 cm, just proud of the lamp
             float blink = outer - side * Mathf.Max(0.07f, Mathf.Abs(outer - inner) * 0.33f);
-            float face = outward < 0 ? on.Position.Z : on.End.Z, lamp = side < 0 ? 2f : 3f;
-            Plate(LampsReal, blink, outer, y0, y1, face + outward * 0.012f, outward, Amber, lamp);
+            float lamp = side < 0 ? 2f : 3f;
+            // on the lamp itself where that ends: a swept-back one is well behind its own front there
+            Aabb? tip = null;
+            foreach (var c in lamps)
+                if (c.At.X * side >= blink * side - 0.01f) tip = tip is { } t ? t.Expand(c.At) : new Aabb(c.At, Vector3.Zero);
+            var at = tip ?? on;
+            float low = Mathf.Max(y0, at.Position.Y), high = Mathf.Min(at.End.Y, low + 0.14f);
+            if (high - low < 0.06f) high = low + 0.06f;
+            Plate(LampsReal, blink, outer, low, high, (outward < 0 ? at.Position.Z : at.End.Z) + outward * 0.012f, outward, Amber, lamp);
             Plate(LampsFar, blink, outer, y0, y1, end + outward * 0.03f, outward, Amber, lamp);
         }
     }

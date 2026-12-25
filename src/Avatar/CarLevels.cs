@@ -62,6 +62,8 @@ public static class CarLevels
         bool smooth = HumanMeshBuilder.SmoothFigures;
         if (Sets.TryGetValue((look, smooth), out var set)) return set;
         Sets[(look, smooth)] = set = new CarLevelSet { Look = look, Smooth = smooth };
+        // a headless run draws nothing, and its mesh store is not for two threads (RenderGate): never ready there
+        if (Core.RenderGate.Active) return set;
         // the shared materials are made here, on the main thread
         _ = (BodyMaterial, GlassMaterial);
         // one at a time: a filling road asks for a dozen looks at once

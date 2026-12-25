@@ -329,5 +329,5 @@ public sealed class CarOutline
 
     public (Color, float) TopColour(float za, float zb) => Mean(_top, -0.5f, 0.5f, _ => (za, zb));
 
-    public (Color, float) EndColour(bool front, float y0, float y1) => Mean(front ? _front : _back, -0.6f, 0.6f, _ => (y0, y1));
+    public (Color, float) EndColour(bool front, float y0, float y1) => Mean(front ? _front : _back, -0.85f, 0.85f, _ => (y0, y1));
 }
