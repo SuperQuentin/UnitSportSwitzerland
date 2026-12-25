@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio;
 using UnitSport.Core;
 using UnitSport.Farming;
 using UnitSport.Items;
@@ -16,13 +17,23 @@ namespace UnitSport.Player;
 /// trailer is sold at a farm co-op ({destination} / X: a tipping trailer tips its bin to deliver).
 /// On foot, E at a loaded tank or trailer takes a sack (held, or with {sprint}: ten).
 /// </summary>
-public partial class FootPlayer
+public sealed class PlayerFarmwork
 {
+    private readonly FootPlayer _body;
+
+    public PlayerFarmwork(FootPlayer body) => _body = body;
+
+    /// <summary>The floating origin moved: the bar's last place with it.</summary>
+    internal void OnOriginShifted(OriginShift shift)
+    {
+        if (_workLast is { } work) _workLast = shift.Point(work);
+    }
+
     /// <summary>The working bar's middle last tick, world; null when nothing was working.</summary>
     private Vector3? _workLast;
     /// <summary>Seed a drill has used toward the next whole item, and hay the mower has cut toward the next bale.</summary>
     private float _seedOwed, _hayOwed;
-    private float _farmToastCooldown, _augerTimer;
+    private float _toastCooldown, _augerTimer;
     /// <summary>A delivery asked of the server and not answered yet (s left to wait): nothing is sold twice.</summary>
     private float _deliverWait;
     /// <summary>How long the tipping trailer's bin stays up, s (the rig takes 3 s to rise).</summary>
@@ -41,29 +52,29 @@ public partial class FootPlayer
     private const float SackReach = 1.4f;
 
     /// <summary>Sweeps made from a machine since this player was made, and the cells they worked (for the checks).</summary>
-    public int FarmStrokes { get; private set; }
-    public int FarmCells { get; private set; }
+    public int Strokes { get; private set; }
+    public int Cells { get; private set; }
     /// <summary>Seed bags a drill has taken, bales the mower has given and sacks taken on foot (for the checks).</summary>
-    public int FarmSeedUsed { get; private set; }
-    public int FarmHayCut { get; private set; }
+    public int SeedUsed { get; private set; }
+    public int HayCut { get; private set; }
     /// <summary>Bales the mower cut with no room for them in the pack: left on the field.</summary>
-    public int FarmHayLeft { get; private set; }
-    public int FarmSacksTaken { get; private set; }
+    public int HayLeft { get; private set; }
+    public int SacksTaken { get; private set; }
 
-    private void FarmToast(string text)
+    private void Toast(string text)
     {
-        if (_farmToastCooldown > 0f) return;
-        _farmToastCooldown = 4f;
-        Announced?.Invoke(text, false);
+        if (_toastCooldown > 0f) return;
+        _toastCooldown = 4f;
+        _body.Announce(text, false);
     }
 
     // ---- in the seat ------------------------------------------------------------------------------
 
     /// <summary>The farm machine's own keys: {kneel} lowers or raises, {destination} / {car_door} delivers or swings the auger.</summary>
-    private bool HandleFarmInput(InputEvent e, Truck truck)
+    internal bool HandleInput(InputEvent e, Truck truck)
     {
         if (e.IsActionPressed(PlayerInput.Kneel)) { ToggleLowered(truck); return true; }
-        if (e.IsActionPressed(PlayerInput.Destination) || e.IsActionPressed(PlayerInput.CarDoor)) { FarmAction(truck); return true; }
+        if (e.IsActionPressed(PlayerInput.Destination) || e.IsActionPressed(PlayerInput.CarDoor)) { Act(truck); return true; }
         return false;
     }
 
@@ -72,30 +83,30 @@ public partial class FootPlayer
     {
         if (truck.Spec.Tool == FarmTool.None && truck.Implement == null)
         {
-            FarmToast(InputHints.Format("Nothing to lower: back up to a plough, drill or mower and {couple}"));
+            Toast(InputHints.Format("Nothing to lower: back up to a plough, drill or mower and {couple}"));
             return;
         }
         truck.Lowered = !truck.Lowered;
         _workLast = null;
         string what = truck.Implement is { } imp ? imp.Label.ToLowerInvariant() : "header";
-        Announced?.Invoke(truck.Lowered ? $"{what} DOWN" : $"{what} UP", true);
+        _body.Announce(truck.Lowered ? $"{what} DOWN" : $"{what} UP", true);
     }
 
     /// <summary>The load this machine can deliver: the combine's tank, else the coupled tipping trailer's.</summary>
-    public Tank FarmLoad(Truck truck) => truck.Spec.TankItems > 0 ? truck.Tank : truck.TrailerTank;
+    public Tank Load(Truck truck) => truck.Spec.TankItems > 0 ? truck.Tank : truck.TrailerTank;
 
     /// <summary>Stopped by a farm co-op with something to sell, no delivery under way.</summary>
-    public bool CanDeliver(Truck truck) => _deliverWait <= 0f && !truck.Tipping && GroundSpeed < 1.5f && FarmLoad(truck).Items > 0 && FarmMarket.NearCoop(GlobalPosition);
+    public bool CanDeliver(Truck truck) => _deliverWait <= 0f && !truck.Tipping && _body.GroundSpeed < 1.5f && Load(truck).Items > 0 && FarmMarket.NearCoop(_body.GlobalPosition);
 
     /// <summary>The francs the last delivery paid, and how many deliveries were paid (for the checks).</summary>
-    public int FarmFrancsPaid { get; private set; }
-    public int FarmDeliveries { get; private set; }
+    public int FrancsPaid { get; private set; }
+    public int Deliveries { get; private set; }
 
     /// <summary>
     /// {destination} / {car_door} in a farm machine: with a tipping trailer coupled, tip its bin
     /// (at a co-op that delivers the load); in a combine, deliver at a co-op, else swing the auger.
     /// </summary>
-    public void FarmAction(Truck truck)
+    public void Act(Truck truck)
     {
         if (truck.Spec.TankItems <= 0 && truck.TrailerCapacity > 0) { Tip(truck); return; }
         if (CanDeliver(truck)) { Deliver(truck); return; }
@@ -103,10 +114,10 @@ public partial class FootPlayer
         {
             truck.AugerOut = !truck.AugerOut;
             _augerTimer = 0f;
-            Announced?.Invoke(truck.AugerOut ? "AUGER OUT" : "AUGER IN", true);
+            _body.Announce(truck.AugerOut ? "AUGER OUT" : "AUGER IN", true);
             return;
         }
-        FarmToast(FarmLoad(truck).Items > 0 ? "Drive the load to a farm co-op to sell it" : "Nothing to deliver");
+        Toast(Load(truck).Items > 0 ? "Drive the load to a farm co-op to sell it" : "Nothing to deliver");
     }
 
     /// <summary>
@@ -117,39 +128,39 @@ public partial class FootPlayer
     public void Tip(Truck truck)
     {
         if (truck.Tipping || _deliverWait > 0f) return;
-        if (GroundSpeed >= 1.5f) { FarmToast("Stop to tip the trailer"); return; }
-        var load = FarmLoad(truck);
-        bool coop = FarmMarket.NearCoop(GlobalPosition);
+        if (_body.GroundSpeed >= 1.5f) { Toast("Stop to tip the trailer"); return; }
+        var load = Load(truck);
+        bool coop = FarmMarket.NearCoop(_body.GlobalPosition);
         truck.Tipping = true;
         _tipTimer = TipHold;
-        Announced?.Invoke("TIPPING", true);
-        if (load.Items <= 0) FarmToast("The trailer is empty: nothing to tip");
-        else if (!coop) FarmToast("Not at a farm co-op: the load stays in the trailer");
+        _body.Announce("TIPPING", true);
+        if (load.Items <= 0) Toast("The trailer is empty: nothing to tip");
+        else if (!coop) Toast("Not at a farm co-op: the load stays in the trailer");
         else Deliver(truck);
     }
 
     /// <summary>Sells the whole load at the co-op (<see cref="FarmMarket.Deliver"/>): the tank is emptied once the francs are paid.</summary>
     private void Deliver(Truck truck)
     {
-        var load = FarmLoad(truck);
+        var load = Load(truck);
         var item = FarmTables.YieldOf(load.Crop);
         if (item == ItemId.None || _deliverWait > 0f) return;
         bool combine = truck.Spec.TankItems > 0;
         _deliverWait = 10f;
-        FarmMarket.Deliver(this, GlobalPosition, item, load.Items, francs =>
+        FarmMarket.Deliver(_body, _body.GlobalPosition, item, load.Items, francs =>
         {
             _deliverWait = 0f;
-            if (francs <= 0) { Announced?.Invoke("The co-op does not take it now", false); return; }
-            FarmFrancsPaid = francs;
-            FarmDeliveries++;
-            if (_ride is not Truck t) return;
+            if (francs <= 0) { _body.Announce("The co-op does not take it now", false); return; }
+            FrancsPaid = francs;
+            Deliveries++;
+            if (_body.Vehicle is not Truck t) return;
             if (combine) t.SetTank(MachineLoad.Take(t.Tank, load.Items, out _));
             else if (t.SetTrailerTank(MachineLoad.Take(t.TrailerTank, load.Items, out _)))
             {
-                TrailerCode = t.TrailerCode;
-                RefreshVisual(force: true);
+                _body.TrailerCode = t.TrailerCode;
+                _body.RefreshVisual(force: true);
             }
-            Announced?.Invoke($"DELIVERED {load.Items} × {ItemDefs.Get(item)?.Name ?? "sacks"}: +{francs} CHF", true);
+            _body.Announce($"DELIVERED {load.Items} × {ItemDefs.Get(item)?.Name ?? "sacks"}: +{francs} CHF", true);
         });
     }
 
@@ -157,47 +168,47 @@ public partial class FootPlayer
     /// Owner, after the train has moved: the working bar from last tick to this one is worked
     /// (<see cref="FarmWork.Sweep"/>), its yield or seed settled; the auger unloads.
     /// </summary>
-    private void StepFarm(Truck truck, float dt)
+    internal void Step(Truck truck, float dt)
     {
-        if (Npc || SeatIndex != 0 || !IsMultiplayerAuthority()) return;
+        if (_body.Npc || _body.SeatIndex != 0 || !_body.IsMultiplayerAuthority()) return;
         // the bin comes back down after a while, or as soon as the tractor drives off
-        if (truck.Tipping && ((_tipTimer -= dt) <= 0f || GroundSpeed > 2f)) truck.Tipping = false;
+        if (truck.Tipping && ((_tipTimer -= dt) <= 0f || _body.GroundSpeed > 2f)) truck.Tipping = false;
         if (truck.Spec.TankItems > 0) StepAuger(truck, dt);
         var tool = truck.WorkTool;
         if (tool == FarmTool.None) { _workLast = null; return; }
-        var bar = ToGlobal(truck.WorkBarNode);
+        var bar = _body.ToGlobal(truck.WorkBarNode);
         var from = _workLast;
         _workLast = bar;
-        if (from is not { } a || GroundSpeed < 0.2f || a.DistanceSquaredTo(bar) > 25f) return;
+        if (from is not { } a || _body.GroundSpeed < 0.2f || a.DistanceSquaredTo(bar) > 25f) return;
 
         var seed = CropKind.None;
         var seedItem = ItemId.None;
         if (tool == FarmTool.Sow)
         {
             (seedItem, seed) = SeedInPack();
-            if (seed == CropKind.None) { FarmToast("No seed in your pack: the drill sows nothing"); return; }
+            if (seed == CropKind.None) { Toast("No seed in your pack: the drill sows nothing"); return; }
         }
         if (tool == FarmTool.Harvest)
         {
             var tank = truck.Tank;
-            if (tank.Items >= truck.TankCapacity) { FarmToast("TANK FULL: swing the auger out over a tipping trailer"); return; }
+            if (tank.Items >= truck.TankCapacity) { Toast("TANK FULL: swing the auger out over a tipping trailer"); return; }
             // a tank holds one crop: a field of another is left standing, not cut and lost
             if (!tank.Empty && FarmWork.CellAt(bar) is { Stage: FieldStage.Ripe } cell && cell.Crop != CropKind.None && cell.Crop != tank.Crop)
             {
-                FarmToast($"The tank holds {tank.Crop}: empty it before harvesting {cell.Crop}");
+                Toast($"The tank holds {tank.Crop}: empty it before harvesting {cell.Crop}");
                 return;
             }
         }
 
         var stroke = MachineWork.Sweep(tool, a, bar, truck.WorkWidth, seed);
-        FarmStrokes++;
-        FarmCells += stroke.Cells;
+        Strokes++;
+        Cells += stroke.Cells;
         if (stroke.Cells <= 0 && stroke.Units <= 0f) return;
         switch (tool)
         {
             case FarmTool.Sow:
                 int due = MachineLoad.SeedDue(ref _seedOwed, stroke.Units);
-                if (due > 0) FarmSeedUsed += ItemController.Instance?.Inventory.TakePlain(seedItem, due) ?? 0;
+                if (due > 0) SeedUsed += ItemController.Instance?.Inventory.TakePlain(seedItem, due) ?? 0;
                 break;
             case FarmTool.Mow:
                 _hayOwed += stroke.Units;
@@ -210,16 +221,16 @@ public partial class FootPlayer
                     int room = ItemController.Instance?.Inventory.Room(ItemId.HayBale) ?? 0;
                     int given = Mathf.Min(room, bales);
                     if (given > 0) ItemController.Instance!.Give(new ItemStack(ItemId.HayBale, given));
-                    FarmHayCut += given;
-                    FarmHayLeft += bales - given;
-                    if (given < bales) FarmToast("Your pack is full: the hay is left on the field");
+                    HayCut += given;
+                    HayLeft += bales - given;
+                    if (given < bales) Toast("Your pack is full: the hay is left on the field");
                 }
                 break;
             case FarmTool.Harvest:
                 var next = MachineLoad.Add(truck.Tank, stroke.Crop, stroke.Units, truck.TankCapacity, out var refused);
                 truck.SetTank(next);
-                if (refused == TankRefusal.Full) FarmToast("TANK FULL");
-                else if (refused == TankRefusal.OtherCrop) FarmToast($"The tank holds {truck.Tank.Crop}: that {stroke.Crop} is lost");
+                if (refused == TankRefusal.Full) Toast("TANK FULL");
+                else if (refused == TankRefusal.OtherCrop) Toast($"The tank holds {truck.Tank.Crop}: that {stroke.Crop} is lost");
                 break;
         }
     }
@@ -247,23 +258,23 @@ public partial class FootPlayer
     private void StepAuger(Truck truck, float dt)
     {
         if (_augerWait > 0f && (_augerWait -= dt) <= 0f) _augerOffered = 0;
-        if (!truck.AugerOut || truck.Tank.Items <= 0 || Vehicles is not { } vehicles) { _augerTimer = 0f; return; }
+        if (!truck.AugerOut || truck.Tank.Items <= 0 || _body.Vehicles is not { } vehicles) { _augerTimer = 0f; return; }
         _augerTimer += dt;
         if (_augerTimer < AugerEvery || vehicles.Claiming || _augerOffered > 0) return;
         _augerTimer = 0f;
-        var spout = ToGlobal(Avatar.FarmMeshBuilder.AugerSpout(truck.Train.Bodies[0].CgAt));
+        var spout = _body.ToGlobal(Avatar.FarmMeshBuilder.AugerSpout(truck.Train.Bodies[0].CgAt));
         if (TipperAt(spout, 0.3f) is not { } target)
         {
             if (DrivenTipperAt(spout, 0.6f) is { } driver)
             {
-                if (GroundSpeed > AugerDrivenSpeed || driver.WorldVelocity.Length() > AugerDrivenSpeed)
+                if (_body.GroundSpeed > AugerDrivenSpeed || driver.WorldVelocity.Length() > AugerDrivenSpeed)
                 {
-                    FarmToast("Too fast: keep both machines slow to unload on the move");
+                    Toast("Too fast: keep both machines slow to unload on the move");
                     return;
                 }
                 if (driver.RideModel is Truck { TrailerTank: var held } && held.Items > 0 && held.Crop != truck.Tank.Crop)
                 {
-                    FarmToast($"That trailer holds {held.Crop}");
+                    Toast($"That trailer holds {held.Crop}");
                     return;
                 }
                 if (PassengerService.Instance is not { } passengers) return;
@@ -272,19 +283,19 @@ public partial class FootPlayer
                 passengers.OfferAuger(driver.Name, (int)truck.Tank.Crop, _augerOffered);
                 return;
             }
-            FarmToast("Bring a tipping trailer under the auger to unload");
+            Toast("Bring a tipping trailer under the auger to unload");
             return;
         }
         var into = TrailerCatalog.TankOf(target.Trailer!.Code);
-        if (into.Items > 0 && into.Crop != truck.Tank.Crop) { FarmToast($"That trailer holds {into.Crop}"); return; }
-        if (into.Items >= target.Trailer.Spec.TankItems) { FarmToast("The trailer is full"); return; }
+        if (into.Items > 0 && into.Crop != truck.Tank.Crop) { Toast($"That trailer holds {into.Crop}"); return; }
+        if (into.Items >= target.Trailer.Spec.TankItems) { Toast("The trailer is full"); return; }
         vehicles.Claim(target, state =>
         {
             int cap = TrailerCatalog.For(state.Train)?.TankItems ?? 0;
-            if (_ride is not Truck t || cap <= 0) { Vehicles?.Park(state); return; }
+            if (_body.Vehicle is not Truck t || cap <= 0) { _body.Vehicles?.Park(state); return; }
             var batch = t.Tank with { Items = Mathf.Min(AugerBatch, t.Tank.Items), Partial = 0f };
             var (_, to, moved) = MachineLoad.Transfer(batch, TrailerCatalog.TankOf(state.Train), cap);
-            Vehicles?.Park(state with { Train = TrailerCatalog.WithTank(state.Train, to) });
+            _body.Vehicles?.Park(state with { Train = TrailerCatalog.WithTank(state.Train, to) });
             if (moved > 0) t.SetTank(MachineLoad.Take(t.Tank, moved, out _));
         });
     }
@@ -295,30 +306,9 @@ public partial class FootPlayer
     /// </summary>
     private FootPlayer? DrivenTipperAt(Vector3 point, float margin)
     {
-        foreach (var node in GetTree().GetNodesInGroup(Group))
-            if (node is FootPlayer { Npc: false } p && p != this && p.SeatIndex == 0 && p.TipperBinHas(point, margin)) return p;
+        foreach (var node in _body.GetTree().GetNodesInGroup(FootPlayer.Group))
+            if (node is FootPlayer { Npc: false } p && p != _body && p.SeatIndex == 0 && p.TipperBinHas(point, margin)) return p;
         return null;
-    }
-
-    /// <summary>The tipping trailer's bin section as drawn on this peer (its node's frame: on the ground under its centre of mass, facing −Z), or null.</summary>
-    public Transform3D? TipperBinFrame()
-    {
-        if (RideModel is not Truck { Trailer.TankItems: > 0 } t) return null;
-        int k = t.SectionCount - 1;
-        return k >= 1 && _sections.Count >= k ? _sections[k - 1].GlobalTransform : null;
-    }
-
-    /// <summary>Whether <paramref name="point"/> is over the bin of the tipping trailer this player tows (within <paramref name="margin"/> m).</summary>
-    public bool TipperBinHas(Vector3 point, float margin)
-    {
-        if (RideModel is not Truck { Spec.TankItems: 0, Trailer.TankItems: > 0 } t) return false;
-        int k = t.SectionCount - 1;
-        if (k < 1 || _sections.Count < k) return false;
-        var body = t.Train.Bodies[k];
-        var local = _sections[k - 1].GlobalTransform.AffineInverse() * point;
-        float hw = body.Spec.Width * 0.5f + margin;
-        return Mathf.Abs(local.X) <= hw && local.Z >= -body.CgAt - margin && local.Z <= body.Spec.Length - body.CgAt + margin
-            && local.Y > -1f && local.Y < 5f;
     }
 
     /// <summary>
@@ -328,20 +318,20 @@ public partial class FootPlayer
     /// </summary>
     public int AugerArrived(FootPlayer? from, CropKind crop, int count)
     {
-        if (Npc || SeatIndex != 0 || !IsMultiplayerAuthority() || _ride is not Truck { Spec.TankItems: 0 } t || t.TrailerCapacity <= 0) return 0;
+        if (_body.Npc || _body.SeatIndex != 0 || !_body.IsMultiplayerAuthority() || _body.Vehicle is not Truck { Spec.TankItems: 0 } t || t.TrailerCapacity <= 0) return 0;
         if (from?.RideModel is not Truck { Spec.TankItems: > 0, AugerOut: true } combine) return 0;
-        if (GroundSpeed > AugerDrivenSpeed + 0.5f || t.Tipping) return 0;
+        if (_body.GroundSpeed > AugerDrivenSpeed + 0.5f || t.Tipping) return 0;
         // the combine's copy lags its owner a little: a looser margin than the owner's own test
         var spout = from.ToGlobal(Avatar.FarmMeshBuilder.AugerSpout(combine.Train.Bodies[0].CgAt));
-        if (!TipperBinHas(spout, 1.5f)) return 0;
+        if (!_body.TipperBinHas(spout, 1.5f)) return 0;
         var (_, to, moved) = MachineLoad.Transfer(new Tank(crop, Mathf.Clamp(count, 0, AugerBatch)), t.TrailerTank, t.TrailerCapacity);
         if (moved <= 0) return 0;
         if (t.SetTrailerTank(to))
         {
-            TrailerCode = t.TrailerCode;
-            RefreshVisual(force: true);
+            _body.TrailerCode = t.TrailerCode;
+            _body.RefreshVisual(force: true);
         }
-        FarmSacksAugered += moved;
+        SacksAugered += moved;
         return moved;
     }
 
@@ -351,13 +341,13 @@ public partial class FootPlayer
         int offered = _augerOffered;
         _augerOffered = 0;
         _augerWait = 0f;
-        if (moved <= 0 || _ride is not Truck { Spec.TankItems: > 0 } t) return;
+        if (moved <= 0 || _body.Vehicle is not Truck { Spec.TankItems: > 0 } t) return;
         t.SetTank(MachineLoad.Take(t.Tank, Mathf.Min(moved, offered), out int taken));
-        FarmSacksAugered += taken;
+        SacksAugered += taken;
     }
 
     /// <summary>Sacks moved by the auger into or out of a driven trailer on this peer (for the checks).</summary>
-    public int FarmSacksAugered { get; private set; }
+    public int SacksAugered { get; private set; }
 
     /// <summary>
     /// A parked tipping trailer whose body has <paramref name="point"/> over it (within
@@ -365,8 +355,8 @@ public partial class FootPlayer
     /// </summary>
     private VehicleBody? TipperAt(Vector3 point, float margin)
     {
-        if (Vehicles == null) return null;
-        foreach (var node in Vehicles.GetChildren())
+        if (_body.Vehicles == null) return null;
+        foreach (var node in _body.Vehicles.GetChildren())
         {
             if (node is not VehicleBody { Wrecked: false, Trailer: { Spec.TankItems: > 0 } t } v) continue;
             int k = t.Spec.Sections.Length - 1;
@@ -383,8 +373,8 @@ public partial class FootPlayer
     /// <summary>A parked combine with grain in its tank, the walker standing at the tank's left side, or null.</summary>
     private VehicleBody? CombineTankAt(Vector3 point)
     {
-        if (Vehicles == null) return null;
-        foreach (var node in Vehicles.GetChildren())
+        if (_body.Vehicles == null) return null;
+        foreach (var node in _body.Vehicles.GetChildren())
         {
             if (node is not VehicleBody { Wrecked: false, Ride: Truck { Spec.TankItems: > 0 } t } v || t.Tank.Items <= 0) continue;
             float cg = t.Train.Bodies[0].CgAt;
@@ -394,24 +384,59 @@ public partial class FootPlayer
         return null;
     }
 
+    // ---- soil only -----------------------------------------------------------------------------------
+    // A lowered implement works soil only (#494): over a field or open ground it pulls and works; over
+    // a road, paving, gravel or rock it rides on the surface, pulling nothing and working nothing, and
+    // the driver is told once to raise it (Truck.OnSoil).
+
+    /// <summary>The "raise it on the road" toast was shown for this stretch off the soil.</summary>
+    private bool _offSoilToasted;
+
+    /// <summary>Before the truck's step: is the lowered implement's bar over soil? (cached surface lookup, no allocation)</summary>
+    internal void SenseSoil(Truck truck)
+    {
+        if (!truck.Spec.Farm) return;
+        if (truck.Implement is not { } imp || !truck.Lowered)
+        {
+            truck.OnSoil = true;
+            _offSoilToasted = false;
+            return;
+        }
+        var bar = _body.ToGlobal(truck.WorkBarNode);
+        var surface = _body.Terrain is { } chunks ? Surfaces.At(chunks, bar, false, truck) : Surface.Grass;
+        // an occasion's snow (Christmas, from 1 November) is a look: the soil under it is worked
+        if (surface == Surface.Snow && World.DayNight.OccasionSnow > 0.5f && _body.Terrain is { } under) surface = Surfaces.Beneath(under, bar, truck);
+        // a field is soil whatever the cover says; asked only off the soil (rare)
+        bool soil = IsSoil(surface) || FarmWork.CellAt(bar) != null;
+        truck.OnSoil = soil;
+        if (soil) { _offSoilToasted = false; return; }
+        if (_offSoilToasted || _toastCooldown > 0f) return;
+        _offSoilToasted = true;
+        string what = imp.Tool switch { FarmTool.Plough => "plough", FarmTool.Sow => "drill", FarmTool.Mow => "mower", _ => "implement" };
+        Toast(surface is Surface.Asphalt or Surface.Gravel ? $"Raise the {what} on the road" : $"Raise the {what}: no soil to work here");
+    }
+
+    /// <summary>Open ground a plough, drill or mower can work: grass and the woodland floor. Tarmac, gravel, rock, ice, water, decks are not.</summary>
+    public static bool IsSoil(Surface s) => s is Surface.Grass or Surface.Forest;
+
     // ---- on foot ----------------------------------------------------------------------------------
 
     private VehicleBody? _sackSource;
     private float _sackScan, _sackHeld = -1f;
 
     /// <summary>A loaded tank or trailer at hand (looked for four times a second), or null: what E takes a sack from.</summary>
-    public VehicleBody? SackSource => _sackSource is { } v && IsInstanceValid(v) ? v : null;
+    public VehicleBody? SackSource => _sackSource is { } v && GodotObject.IsInstanceValid(v) ? v : null;
 
     /// <summary>Per physics tick on foot: the tank at hand, and a held E taking the rest of ten.</summary>
-    private void TickFarmFoot(float dt)
+    internal void TickFoot(float dt)
     {
-        _farmToastCooldown = Mathf.Max(0f, _farmToastCooldown - dt);
+        _toastCooldown = Mathf.Max(0f, _toastCooldown - dt);
         if (_deliverWait > 0f) _deliverWait = Mathf.Max(0f, _deliverWait - dt);
-        if (_ride != null || Npc) { _sackSource = null; _sackHeld = -1f; return; }
+        if (_body.Vehicle != null || _body.Npc) { _sackSource = null; _sackHeld = -1f; return; }
         if ((_sackScan -= dt) <= 0f)
         {
             _sackScan = 0.25f;
-            _sackSource = TipperAt(GlobalPosition, SackReach) ?? CombineTankAt(GlobalPosition);
+            _sackSource = TipperAt(_body.GlobalPosition, SackReach) ?? CombineTankAt(_body.GlobalPosition);
         }
         if (_sackHeld < 0f) return;
         if (!PlayerInput.Held(PlayerInput.InteractMount)) { _sackHeld = -1f; return; }
@@ -423,9 +448,9 @@ public partial class FootPlayer
     }
 
     /// <summary>E at a loaded tank or trailer: one sack (ten with {sprint}; held, ten in all). False when there is none at hand.</summary>
-    private bool TryFarmTank()
+    internal bool TryTank()
     {
-        if (SackSource is not { } v || Vehicles is not { } vehicles) return false;
+        if (SackSource is not { } v || _body.Vehicles is not { } vehicles) return false;
         if (vehicles.Claiming) return true;
         bool ten = PlayerInput.Held(PlayerInput.Sprint);
         TakeSacks(v, ten ? 10 : 1);
@@ -436,7 +461,7 @@ public partial class FootPlayer
     /// <summary>Takes up to <paramref name="n"/> sacks from a parked tank or trailer into the pack (claimed and parked back with the rest).</summary>
     private void TakeSacks(VehicleBody v, int n)
     {
-        if (Vehicles is not { } vehicles || vehicles.Claiming || !IsInstanceValid(v)) return;
+        if (_body.Vehicles is not { } vehicles || vehicles.Claiming || !GodotObject.IsInstanceValid(v)) return;
         vehicles.Claim(v, state =>
         {
             int taken;
@@ -445,7 +470,7 @@ public partial class FootPlayer
             {
                 tank = MachineLoad.Take(TrailerCatalog.TankOf(state.Train), n, out taken);
                 var crop = TrailerCatalog.TankOf(state.Train).Crop;
-                Vehicles?.Park(state with { Train = TrailerCatalog.WithTank(state.Train, tank) });
+                _body.Vehicles?.Park(state with { Train = TrailerCatalog.WithTank(state.Train, tank) });
                 GiveHarvest(crop, taken);
                 return;
             }
@@ -454,7 +479,7 @@ public partial class FootPlayer
             tank = MachineLoad.Take(held, n, out taken);
             int flags = (state.Flags & ~MachineLoad.FlagMask) | MachineLoad.TankFlags(tank);
             float load = spec is { TankItems: > 0 } ? tank.Items / (float)spec.TankItems : state.Load;
-            Vehicles?.Park(state with { Flags = flags, Load = load });
+            _body.Vehicles?.Park(state with { Flags = flags, Load = load });
             GiveHarvest(held.Crop, taken);
         });
     }
@@ -463,9 +488,9 @@ public partial class FootPlayer
     {
         var item = FarmTables.YieldOf(crop);
         if (count <= 0 || item == ItemId.None) return;
-        FarmSacksTaken += count;
+        SacksTaken += count;
         ItemController.Instance?.Give(new ItemStack(item, count));
-        Announced?.Invoke($"+{count} {ItemDefs.Get(item)?.Name ?? item.ToString()}", true);
+        _body.Announce($"+{count} {ItemDefs.Get(item)?.Name ?? item.ToString()}", true);
     }
 }
 
