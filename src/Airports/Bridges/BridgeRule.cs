@@ -203,6 +203,8 @@ public static class BridgeRule
     private static bool Sunk(TerminalApron apron, BridgePlan p)
     {
         const float step = 0.5f;
+        // most links are soon over all the ground there is
+        float highest = apron.Highest(p.Ground) - 0.02f;
         float outward = p.Turn == 0 ? BridgeSize.Landing : p.Off + BridgeSize.Walk;
         for (float d = step; d < outward; d += step) if (Under(p.DoorAt + p.DoorOut * d, p.DoorOut, p.DoorY)) return true;
         float all = p.Run + p.Level + BridgeSize.Hinge;
@@ -211,6 +213,7 @@ public static class BridgeRule
 
         bool Under(Vector2 at, Vector2 way, float floor)
         {
+            if (floor >= highest) return false;
             var side = new Vector2(-way.Y, way.X) * BridgeSize.Walk;
             return apron.Top(at - side, p.Ground) > floor + 0.02f || apron.Top(at + side, p.Ground) > floor + 0.02f;
         }

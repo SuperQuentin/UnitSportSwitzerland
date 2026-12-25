@@ -31,6 +31,7 @@ public sealed class TerminalApron
     public readonly record struct Strip(Vector2 A, Vector2 B, Vector2 OutA, Vector2 OutB);
 
     private readonly TerminalPlan _plan;
+    private readonly float _highest;
     private readonly List<(Vector2 A, Vector2 B, Vector2 Out, float Y)> _doors = [];
 
     public TerminalApron(TerminalPlan plan)
@@ -44,6 +45,8 @@ public sealed class TerminalApron
             var side = new Vector2(-d.Out.Y, d.Out.X) * (d.Width / 2 + 0.5f);
             _doors.Add((d.At - side, d.At + side, d.Out, y));
         }
+        foreach (var r in plan.Rim) _highest = Math.Max(_highest, r.Y);
+        foreach (var d in _doors) _highest = Math.Max(_highest, d.Y);
     }
 
     /// <summary>The ground outside, by the nearest stretch of wall; 0 in a courtyard and where nobody knows it.</summary>
@@ -111,6 +114,9 @@ public sealed class TerminalApron
         float y = HeightAt(p);
         return _plan.Outline.EdgeDistance(p) <= Flat + Flange ? y : Math.Max(y, Ground(p, own) ?? own);
     }
+
+    /// <summary>Nothing outside is laid higher than this, where the apron farther out has the height <paramref name="own"/>.</summary>
+    public float Highest(float own) => Math.Max(_highest, own);
 
     /// <summary>Whether the ground has to be under this floor at a point: inside, and so near the wall that what it does there shows inside.</summary>
     public bool Covers(Vector2 p) => _plan.Outline.Contains(p) || _plan.Outline.EdgeDistance(p) < Low;

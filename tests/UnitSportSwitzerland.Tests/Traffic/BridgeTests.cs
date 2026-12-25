@@ -61,9 +61,14 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
         var site = Read(code);
         foreach (var place in TerminalPlace.Of(site))
         {
+            var (clock, bytes) = (System.Diagnostics.Stopwatch.StartNew(), GC.GetAllocatedBytesForCurrentThread());
             if (TerminalPlanner.Plan(place.Input, out string _) is not { } plan) continue;
+            var (planMs, planMb) = (clock.ElapsedMilliseconds, (GC.GetAllocatedBytesForCurrentThread() - bytes) >> 20);
             var none = new List<string>();
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            clock.Restart();
             var made = BridgeRule.Of(place, plan, none.Add);
+            output.WriteLine($"{place.Key}: planned in {planMs} ms with {planMb} MB, its bridges in {clock.ElapsedMilliseconds} ms with {(GC.GetAllocatedBytesForCurrentThread() - bytes) >> 20} MB");
             if (made.Count + none.Count == 0) continue;
             output.WriteLine($"{place.Key} {place.Terminal.Name}: levels {string.Join(" ", plan.Levels.Select(l => $"{l.Y:F1}"))}, uphill {plan.Uphill}, {made.Count} with, {none.Count} without");
             foreach (var p in made)
