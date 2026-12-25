@@ -2500,6 +2500,7 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
 - [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
+- [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 
