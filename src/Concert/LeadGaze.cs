@@ -80,6 +80,26 @@ public sealed class LeadGaze
         Eyes = Math.Clamp(Eyes + (Math.Clamp(residual / EyeReach, -1f, 1f) - Eyes) * (1f - MathF.Exp(-dt / EyeTau)), -1f, 1f);
     }
 
+    /// <summary>
+    /// One frame of a duet (#2888): turned to the other dancer at <paramref name="bearing"/> by <paramref name="face"/> (the body) and
+    /// <paramref name="look"/> (head and eyes), both planned on the beat (<see cref="StageDuet"/>), so followed quickly and alike by both.
+    /// <paramref name="twist"/> is how far the move itself has the head turned (the figure's pose), which the neck takes back.
+    /// </summary>
+    public void Duet(float dt, float bearing, float face, float look, float twist = 0f)
+    {
+        dt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.25f) : 0f;
+        if (!float.IsFinite(bearing)) bearing = 0f;
+        var (body, head) = StageDuet.Turn(bearing, face, look);
+        head = Math.Clamp(head - (float.IsFinite(twist) ? twist * look : 0f), -HeadMax, HeadMax);
+        Body = Follow(Body, body, DuetTau, DuetRate, dt);
+        Head = Follow(Head, head, DuetTau, HeadRate * 2f, dt);
+        float residual = bearing * Math.Max(face, look) - (Body + Head);
+        Eyes = Math.Clamp(Eyes + (Math.Clamp(residual / EyeReach, -1f, 1f) - Eyes) * (1f - MathF.Exp(-dt / EyeTau)), -1f, 1f);
+    }
+
+    /// <summary>How a duet's body and head follow: the time constant, s, and the body's fastest turn, rad/s.</summary>
+    private const float DuetTau = 0.12f, DuetRate = 3.5f;
+
     private static float Follow(float x, float target, float tau, float rate, float dt)
     {
         float step = (target - x) * (1f - MathF.Exp(-dt / tau));

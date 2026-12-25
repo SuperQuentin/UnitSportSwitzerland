@@ -2342,6 +2342,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // a stand's seat (#885), before the dance: E sits there first
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
+                // on a concert's stage beside the artist (#2888), before the music's own dance
+                else if (p.DuetInteraction() is { } duet) yield return (PlayerInput.InteractMount, duet.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
                     && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");

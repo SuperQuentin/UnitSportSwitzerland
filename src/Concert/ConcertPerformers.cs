@@ -131,6 +131,7 @@ public partial class ConcertPerformers : Node3D
     {
         if (_people.Count <= Singer || _band.Count > 0 || dt <= 0f) return;
         var lead = _people[Singer].Node;
+        if (Partner != 0 && GodotObject.InstanceFromId(Partner) is Node3D partner) { TurnToPartner(dt, partner); return; }
         // a guest comes first; with none, the Steadicam they are to play to (#2597)
         bool guest = GuestAt != null && GuestAttention > 0.05f;
         var at = guest ? GuestAt : LensAt;
@@ -153,6 +154,27 @@ public partial class ConcertPerformers : Node3D
         lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * rest;
         _turned = back + _gaze.Body;
         // turned into a crossing, the head stays with the crowd
+        lead.SetGaze(Mathf.Clamp(_gaze.Head + off - back, -LeadGaze.HeadMax, LeadGaze.HeadMax));
+    }
+
+    /// <summary>
+    /// A duet's turn (#2888): the head and eyes on the partner and the body round to them when the choreography says, not the
+    /// lead's own stare. The body turns once they are beside each other; walking over, they only look.
+    /// </summary>
+    private void TurnToPartner(float dt, Node3D partner)
+    {
+        var lead = _people[Singer].Node;
+        var at = ToLocal(partner.GlobalPosition);
+        var d = new Vector2(at.X - lead.Position.X, at.Z - lead.Position.Z);
+        var now = DuetNow;
+        bool there = d.Length() < Arrived;
+        float off = LeadOffCrowd(), back = off * (there ? 1f : now.Look);
+        var rest = new Basis(Vector3.Up, back) * _leadRest;
+        var f = new Vector2(-rest.Z.X, -rest.Z.Z);
+        float bearing = MathF.Atan2(f.Y * d.X - f.X * d.Y, f.X * d.X + f.Y * d.Y);
+        _gaze.Duet(dt, bearing, there ? now.Face : 0f, now.Look, lead.PoseHeadYaw);
+        lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * rest;
+        _turned = back + _gaze.Body;
         lead.SetGaze(Mathf.Clamp(_gaze.Head + off - back, -LeadGaze.HeadMax, LeadGaze.HeadMax));
     }
 
@@ -344,6 +366,7 @@ public partial class ConcertPerformers : Node3D
         }
         // the eyes make up the turn the head and body have not yet made (the lead looking at a guest)
         face.GazeX = Math.Clamp(face.GazeX + _gaze.Eyes, -1f, 1f);
+        if (Partner != 0) face.Smile = Math.Max(face.Smile, 0.3f + 0.5f * DuetNow.Look);
         _singerFace.Step(_people[Singer].Node, face, null, dt, ease: Avatar.Face.FaceAnimator.LipEase);
     }
 
@@ -380,6 +403,7 @@ public partial class ConcertPerformers : Node3D
         var cd = dancing && song is { Bpm: >= 1f } && heardT >= 0 && heardT <= song.Duration ? song : null;
         var style = cd?.Style ?? _style;
         double gridBeats = cd != null ? GridBeats(cd, heardT) : _desk.Beat;
+        StepDuet(cd, gridBeats, dancing, dt);
         if (_floor != null) StepLead(cd, gridBeats, dancing, dt);
         Turn(dt);
         Sing(song, heardT, dt);
@@ -453,6 +477,9 @@ public partial class ConcertPerformers : Node3D
             }
             if (!walks)
             {
+                // a DJ's move as drawn, for a duet with them (#2888)
+                if (p == Singer && dancing && !musician)
+                    LeadDanceNow = new DanceParams(style, move, phaseNow, barNow, barCount, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind);
                 int instrQ = musician ? (int)(beatFrac * 8f) & 7 : 0;
                 long look = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20)
                     | (long)frame | ((long)instrQ << 16);
@@ -489,6 +516,7 @@ public partial class ConcertPerformers : Node3D
                 var lead = LeadDance(style, move, phaseNow, barNow, barCount, dance, song, heardT, dt);
                 // a spin turns the figure itself; applied by Turn from the next frame on
                 _spin = HumanMeshBuilder.SpinYaw(lead);
+                if (dancing) LeadDanceNow = lead;
                 dance = lead;
             }
             HumanMeshBuilder.InstrumentPlay? play = person.Play is { } pk ? new HumanMeshBuilder.InstrumentPlay(pk, beatFrac) : null;
