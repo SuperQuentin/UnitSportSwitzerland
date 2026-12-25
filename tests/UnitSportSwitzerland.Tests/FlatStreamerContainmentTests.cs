@@ -17,8 +17,8 @@ public class FlatStreamerContainmentTests
     {
         // the wiring: they make it, and choose which world's ground everyone gets
         "src/Core/ClientWorld.cs", "src/Core/ServerWorld.cs", "src/Net/Regions/ServerRegion.cs", "src/Net/Regions/ServerRegions.cs",
-        // hands it from there to the probes that test the flat world
-        "src/Core/Probes/ProbeContext.cs",
+        // hands it from there to the game areas' starts and the probes
+        "src/Core/ClientContext.cs",
         // the earth world takes its materials, detail and rings from it
         "src/Terrain/Earth/EarthWorld.Furnish.cs",
         // the flat world's own streaming, readouts and drawing, beside the earth's
@@ -37,6 +37,7 @@ public class FlatStreamerContainmentTests
 
     private static readonly Regex Holds = new(@"\bChunkManager\b(?!\.\w)", RegexOptions.Compiled);
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Nothing_new_holds_the_flat_streamer()
     {
@@ -46,6 +47,7 @@ public class FlatStreamerContainmentTests
             + string.Join("\n", fresh));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_list_of_holders_only_shrinks()
     {

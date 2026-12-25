@@ -72,6 +72,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
 - **A run that died goes on**: every result is appended to `test_output/tests/results.tsv` as it lands
   (time, check, verdict, seconds, log); `TEST_RESUME=1 tools/test.sh <tier>` skips what it holds as PASS,
   the 10 min unit stage included. A full run once died after 5 h with only an in-memory table.
+- **A unit suite that passed on exactly these files does not run again** (#2846, `tools/lib/unit_passed.sh`): the key is a git tree of everything git sees in the checkout, committed or not, untracked files too, so committing what was tested keeps the pass and any edit or merge ends it. The table says "passed on these same files" and when; `TEST_UNIT_AGAIN=1` runs it anyway. Kept per checkout in `test_output/tests/unit-passed.tsv`.
+- **On an unchanged test program only the tests that read the repository run** (#2848): after the build, `tools/test.sh` hashes `tests/UnitSportSwitzerland.Tests/bin` (assemblies and fixtures). When that program passed before, only the tests with `[Trait("Reads", "Repo")]` run: the source rules, the docs tables, the shipped data. **A test that reads a file of the repository carries that trait**, or it is skipped when only such a file changed; `RepoReadersTests` fails on one that reaches for the repository without it.
 - Network, authority or replicated state changed: `tools/test.sh net` before the PR (root `CLAUDE.md`).
 
 ## Why: the tiers and what they cost (PR #232)
@@ -145,6 +147,10 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `/time` parsing (also under a French locale), the fixture courses (`FixtureCourseTests`: tile
   splits, valid tiles, ground under the road, hairpin grade).
 - The game csproj excludes `tests/**`; `tests/.gdignore` keeps it out of the Godot import.
+- **The game's Debug build is optimized too (#2813)**, with `TerrainFormat`, `MapCore` and `TerrainPreprocessor`: Godot's SDK
+  leaves Debug unoptimized, so every check ran slower code than a player's. DEBUG and its asserts stay. To step through it in
+  a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
+  `guard_run` turns .NET's profiling off for headless runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -238,6 +244,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
   `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
   it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+  **Short ones first (#2823)**: the turn goes to the lowest queue time + 6 x the duration the job says, so a `~40 s` bench
+  passes the 8 min checks that came up to ~45 min earlier, and none waits for ever. Say it in `GUARD_WHAT` as `(~40 s)`,
+  `(~3 min)` or `(~6-12 min)` (the upper one counts), or `GUARD_SMALL_S`; a job that says nothing counts as 5 min.
   **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
   limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
   `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.

@@ -1,7 +1,7 @@
 # Visual styles: style kit, material roles, tree LOD (`src/Styles/`)
 
 Cartoon (the default), PS1, Realistic− and Realistic+ looks: every world material comes from `StyleKit` by role,
-through a fallback chain down to Cartoon, the base: a new visual is built in Cartoon first (#849). Plan and prototype results: `docs/plans/visual-styles.md`.
+through a fallback chain down to Cartoon, the base: a new visual is built in Cartoon first (#849). Plan and prototype results: `docs/plans/visual-styles.md`; matching real photos (#2728): `docs/plans/realistic-look.md`.
 
 Index only: one line per note in `docs/notes/styles/<name>.md`. Read a note only when the task
 touches its topic; search with `grep -ril <word> docs/notes/styles`.
@@ -15,6 +15,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `zoom-lod` — #1433: every distance LOD by size on screen: `ZoomRule`/`LodScale` (68° = x1, steps of x1.25, at most x1100: `MaxZoom`, #1813), `world_lod_scale` in the tree shaders, `NearTrees` cone, sun shadow distance, `ZoomRanges` (track every new `VisibilityRangeEnd`), terrain rings by ring / zoom in the cone, `--zoom-lod off`
 - `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, terrain by cover class + triplanar rock, EZ-Tree models through ModelCatalog, side/top impostors, the Realistic finish, night
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), SSAO/SSR/volumetrics, --sdfgi, testing gotcha
+- `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
 - `swissimage` — SWISSIMAGE: TerrainPreprocessor --photos (WMS, © swisstopo), PhotoLayer's Texture2DArray + photo_slot instance uniform, the blend, client-local
 - `assets` — Git LFS, assets/ASSETS.md, texture import settings (edited by hand), regenerating trees and impostors, ModelCatalog
 - `cartoon` — Cartoon: lit wrappers, cel light (shadow faded at the terminator against acne, hard shadows), grade, sky/haze/sun, who casts shadows, toon figures, smooth figures (`MeshScratch.Smooth`, #311), settings entry

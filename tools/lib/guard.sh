@@ -510,7 +510,10 @@ _guard_ticket_new() {
   fi
   mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
   _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
-  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" > "$_guard_ticket"
+  local due=
+  [ "${GUARD_SMALL:-0}" = 1 ] && { _guard_small_says_into "$1"; due=$(( ns / 1000000000 + 6 * _guard_says )); }
+  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n%s' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" "${due:+due=$due
+}" > "$_guard_ticket"
 }
 
 _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard_ticket=; }
@@ -612,19 +615,45 @@ _guard_small2_ok() {
   [ "${GUARD_FREE:-0}" -ge $(( 2 * _guard_small_max_mb + GUARD_SMALL_FLOOR_MB )) ]
 }
 
-# no live small ticket is older than ours: first come, first served among the small jobs
+# Whose turn it is among the small jobs (#2823): the lowest `due`, the time it queued plus six times how long it says it
+# takes, so a 40 s bench passes the 8 min checks that came up to three quarters of an hour before it, and no job waits
+# for ever. A waiter with a guard.sh from before has no `due` and goes by age alone: it is let through once it is the
+# oldest small job of all, and passed until then. Never the two rules against each other, each waiting for the other.
 _guard_small_turn() {
-  local f name line mine=${_guard_ticket##*/}
+  local f name line small due my_due= mine=${_guard_ticket##*/} oldest=
   _guard_now_into
-  for f in "$GUARD_QUEUE_DIR"/*; do
-    name=${f##*/}
-    [[ $name < $mine ]] || return 0
+  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done < "$_guard_ticket" 2>/dev/null
+  for f in "$GUARD_QUEUE_DIR"/*; do   # by age
+    name=${f##*/} small=0 due=
+    [ "$name" = "$mine" ] && { [ -n "$my_due" ] || return 0; oldest=1; continue; }
     while IFS= read -r line; do
-      [ "$line" = small=1 ] || continue
-      _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] && return 1
+      case $line in small=1) small=1 ;; due=*) due=${line#due=} ;; esac
     done < "$f" 2>/dev/null
+    [ "$small" = 1 ] || continue
+    if [ -n "$my_due" ] && [ -n "$oldest" ]; then   # does it go before us? if not, no look at its process
+      [ -n "$due" ] || continue
+      [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; } || continue
+    fi
+    _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] || continue
+    [ -n "$my_due" ] && [ -n "$due" ] || return 1   # by age: it is older than us, or the oldest of all
+    oldest=1
+    [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; } || continue
+    return 1
   done
   return 0
+}
+
+# how long a small job says it takes, in seconds, into _guard_says: GUARD_SMALL_S, or the "~40 s", "~3 min", "~6-12 min"
+# of what it is; 300 when it says nothing
+_guard_small_says_into() { # <what>
+  _guard_says=${GUARD_SMALL_S:-}
+  if [ -z "$_guard_says" ] && [[ $1 =~ ~\ ?([0-9]+)(-([0-9]+))?\ ?(s|min) ]]; then
+    _guard_says=${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}
+    [ "${BASH_REMATCH[4]}" = min ] && _guard_says=$(( 10#$_guard_says * 60 ))
+  fi
+  case $_guard_says in ''|*[!0-9]*) _guard_says=300 ;; esac
+  _guard_says=$(( 10#$_guard_says ))
+  [ "$_guard_says" -le "$_guard_small_max_s" ] || _guard_says=$_guard_small_max_s
 }
 
 # one try for a slot, true with it in GUARD_LOCK_DIR and the caller's s: a small job's own first, which leaves the
@@ -1032,9 +1061,33 @@ _guard_need_wait() {
   done
 }
 
+# A Godot asset import, `... --path <dir> --import`, in a worktree without all its imported assets (#2819): copied from
+# the other worktrees by tools/lib/import_seed.py (main's, where this checkout has none). True when that made the cache
+# whole, so no Godot has to scan the project for minutes. A whole one before it: Godot runs, for new scripts' .uid files.
+_guard_import_copied() { # <the run's arguments>
+  local a dir=. path=0 import=0 py said seed
+  for a; do
+    [ "$path" = 1 ] && { dir=$a path=0; continue; }
+    case $a in --path) path=1 ;; --import) import=1 ;; --) break ;; esac
+  done
+  [ "$import" = 1 ] || return 1
+  for py in python3 python ''; do [ -n "$py" ] && "$py" -c '' 2>/dev/null && break; done
+  [ -n "$py" ] || return 1
+  seed=${BASH_SOURCE[0]%/*}/import_seed.py
+  [ -f "$seed" ] || seed=$dir/tools/lib/import_seed.py
+  if [ -f "$seed" ]; then said=$("$py" "$seed" "$dir" 2>&1)
+  else said=$(set -o pipefail; git -C "$dir" show origin/main:tools/lib/import_seed.py 2>/dev/null | "$py" - "$dir" 2>&1); fi || { echo "$said"; return 1; }
+  [[ $said == *copied* ]] || return 1
+  echo "$said"
+}
+
 guard_run() {
   local timeout_s=$1 log=$2 pid wd code why a kind=tool since=
   shift 2
+  if _guard_import_copied "$@"; then
+    mkdir -p "$(dirname "$log")"; echo "[guard] the import cache was copied from other worktrees, Godot not started" | tee "$log"
+    return 0
+  fi
   if [ -d "$GUARD_GAME_DIR" ]; then
     for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { kind=godot; break; }; done
     _guard_game_wait $kind || return 75
@@ -1050,6 +1103,8 @@ guard_run() {
     _guard_small_over_into
     [ -n "$_guard_over" ] && { echo "[guard] not started, this small job was stopped: ${_guard_over#* }" | tee -a "$log" >&2; return "${_guard_over%% *}"; }
   fi
+  # a headless check is over before .NET's profiling pays for itself: 7-13 % less CPU without (#2813)
+  for a; do [ "$a" = --headless ] && { local -x DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}; break; }; done
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &
