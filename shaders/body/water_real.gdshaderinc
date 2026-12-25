@@ -24,9 +24,13 @@ uniform float refraction = 0.06;
 uniform vec2 wind_slope = vec2(0.055, 0.12);
 uniform float capillary = 0.0012;
 uniform float glitter = 1.0;
+// the lanes of calm and ruffled water on a lake: the wind's share left in a calm one, and in a ruffled one
+uniform vec2 lanes = vec2(0.10, 0.60);
 // How far the water mirrors the sky one sees instead of the engine's light map, which the light lane keeps whiter and stronger (it
 // stands for the ground's light too): by a high sun its foot is 4 times too bright in green, 8 in red. 0 is the light map alone.
 uniform float sky_seen = 1.0;
+// the low end of the heights a rough surface mirrors, as a share of the middle one
+uniform float sky_span = 0.05;
 // the seen sky's colour and its share, by the direction from the sun and the height (StyleKit.FillWaterSky)
 uniform sampler2D sky_drawn : hint_default_transparent, repeat_disable, filter_linear;
 uniform float foam_amount = 1.0;
@@ -82,6 +86,14 @@ Slope wave_layer(vec2 p, vec2 n) {
 vec3 by_body(float b, vec3 s, vec3 l, vec3 r, vec3 g) {
     b *= 3.0;
     return b < 1.0 ? mix(s, l, b) : b < 2.0 ? mix(l, r, b - 1.0) : mix(r, g, b - 2.0);
+}
+
+// Long lanes some 300 m wide, 0..1: value noise on a slanted lattice that comes round every 9.6 km (its vectors are multiples of 8).
+float lane_noise(vec2 q) {
+    vec2 i = floor(q), f = q - i;
+    f *= f * (3.0 - 2.0 * f);
+    return mix(mix(wd_hash(mod(i, 8.0)), wd_hash(mod(i + vec2(1.0, 0.0), 8.0)), f.x),
+               mix(wd_hash(mod(i + vec2(0.0, 1.0), 8.0)), wd_hash(mod(i + vec2(1.0, 1.0), 8.0)), f.x), f.y);
 }
 
 // The scene at a screen point, view space; the sky far away.
@@ -197,6 +209,14 @@ void fragment() {
         float gust = textureLod(waves_tex, vec3(dot(ground, vec2(5.0, 14.0)) / 9600.0, dot(ground, vec2(-6.0, 2.0)) / 9600.0, 4.0), 0.0).a
             + textureLod(waves_tex, vec3(dot(ground, vec2(-19.0, 31.0)) / 9600.0, dot(ground, vec2(-13.0, -8.0)) / 9600.0, 17.0), 0.0).a - 1.0;
         float wind = mix(wind_slope.x, wind_slope.y, sea) * clamp(1.0 + gust * 1.9, 0.45, 1.6);
+        // the broad lanes, ragged at their edges; a rough lake has none
+        vec2 g = ground / 9600.0;
+        float lane = lane_noise(vec2(dot(g, vec2(16.0, 24.0)) + gust * 0.35, dot(g, vec2(-8.0, 8.0)))) * 0.6
+            + lane_noise(vec2(dot(g, vec2(24.0, 56.0)) + gust * 0.5, dot(g, vec2(-16.0, 8.0))) + 3.0) * 0.4;
+        float ruffled = mix(lanes.x, lanes.y, smoothstep(0.38, 0.68, lane));
+        ruffled = mix(ruffled, 1.0, max(sea, told ? smoothstep(0.0, 0.05, length(water_flow)) : 0.0));   // nor has a river
+        wind *= ruffled;
+        var *= min(ruffled * ruffled, 1.0);
         // in the lee of the shore and over the shallows the long waves die first
         float open = smoothstep(0.0, 1.5, depth);
         vec2 flow = told ? water_flow : vec2(0.0);
@@ -363,14 +383,16 @@ void fragment() {
                     vec2 quv = qc.xy / qc.w * 0.5 + 0.5;
                     if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; } else { lo = mid; }
                 }
-                // what lies under the water is no reflection
-                if (dist < 400.0 && UNCURVED_FRAGMENT((INV_VIEW_MATRIX * vec4(scene_at(uv, INV_PROJECTION_MATRIX), 1.0)).xyz).y < world_pos.y + 0.02) {
+                // what lies under the water is no reflection: a bed, and far out the level ground a lake is drawn over (past its bulge too)
+                vec3 hit_at = UNCURVED_FRAGMENT((INV_VIEW_MATRIX * vec4(scene_at(uv, INV_PROJECTION_MATRIX), 1.0)).xyz);
+                float off_m = distance(hit_at.xz, world_pos.xz);
+                if (hit_at.y + (pattern_frame.x < 0.5 ? 0.0 : off_m * (off_m + 2.0 * dist) / 12742000.0) < world_pos.y + 0.02 + 0.0015 * max(dist - 400.0, 0.0)) {
                     before = t;
                     t *= 1.32;
                     continue;
                 }
                 float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
-                float hit = smoothstep(0.0, 0.08, rim);
+                float hit = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(2500.0, 6000.0, dist));
                 // rougher water, a softer picture
                 reflected = textureLod(water_screen_texture, uv, clamp(sigma * 28.0, 0.0, 4.0)).rgb * hit;
                 mirror = 1.0 - hit;
@@ -416,9 +438,13 @@ void fragment() {
     }
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
     ALBEDO = occasion_mist(mix(colour * (1.0 - fresnel), vec3(0.78, 0.80, 0.80), foam), mist_at, dist);
-    // (the last 4 degrees are yellow under a low sun, and a shore stands before them)
+    // A rough surface mirrors a span of heights, not one: the low part is where a clear day's pale horizon comes in, and what makes
+    // calm lanes pale. The last 4 degrees only far out by a high sun: they are yellow under a low one, and near by a shore hides them.
+    float foot = mix(0.07, 0.006, smoothstep(0.25, 0.6, world_sky_sun.y) * smoothstep(200.0, 1500.0, dist));
     vec2 sun_flat = world_sky_sun.xz / max(length(world_sky_sun.xz), 1e-5);
-    vec4 sky = textureLod(sky_drawn, vec2(0.5 - 0.5 * dot(r.xz / max(length(r.xz), 1e-5), sun_flat), sqrt(max(r.y, 0.07))), 0.0);
+    float round_sun = 0.5 - 0.5 * dot(r.xz / max(length(r.xz), 1e-5), sun_flat);
+    vec4 sky = mix(textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * 1.4, foot))), 0.0),
+        textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * sky_span, foot))), 0.0), 0.5);
     RADIANCE = vec4(sky.rgb, sky.a * sky_seen);
     float f = mirror * shine;
     lit_bed *= (1.0 - fresnel) * (1.0 - foam) * (1.0 - wet);
