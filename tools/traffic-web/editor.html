@@ -209,6 +209,13 @@
   #state[data-state="errors"], #state[data-state="failed"] { background: var(--bad); }
   @keyframes pulse { to { opacity: 0.35; } }
   #status { font-size: var(--small); }
+  /* #2760: how far RoadGen's build is */
+  #progress { display: flex; flex-direction: column; gap: 4px; font-size: var(--tiny); color: var(--dim); }
+  #progress[hidden] { display: none; }
+  #progress progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.14); }
+  #progress progress::-webkit-progress-bar { background: rgba(255, 255, 255, 0.14); }
+  #progress progress::-webkit-progress-value { background: var(--amber); transition: width 0.3s; }
+  #progress progress::-moz-progress-bar { background: var(--amber); }
   #errors { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: 22vh; }
   #errors li { cursor: pointer; font-size: var(--small); }
   details summary { cursor: pointer; color: var(--faint); font-size: var(--tiny); }
@@ -282,6 +289,7 @@
 
 <section id="bottom" class="glass" aria-live="polite">
   <div id="statusrow"><span id="state" data-state="starting"></span><div id="status">Starting...</div></div>
+  <div id="progress" aria-live="off" hidden><progress max="1" value="0" aria-label="The build's progress"></progress><span></span></div>
   <div id="trafficrow" hidden>
     <button id="play" title="Play or pause the traffic and the lights (P)" aria-label="Pause">&#x275A;&#x275A; Pause</button>
     <label title="How fast the traffic and the lights run">Speed <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="10">10x</option></select></label>

@@ -223,9 +223,7 @@ public static class OccasionConfig
                 return merged;
             }
 
-            using var file = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-            var fromFile = JsonSerializer.Deserialize<OccasionConfigFile>(file.GetAsText(), JsonOptions);
-            if (fromFile?.Occasions is { } entries) merged = Merge(merged, entries);
+            if (Core.JsonStore.Load<OccasionConfigFile>(File, JsonOptions).Occasions is { } entries) merged = Merge(merged, entries);
         }
         catch (Exception e)
         {

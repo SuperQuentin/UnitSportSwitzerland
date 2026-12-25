@@ -285,12 +285,8 @@ public sealed class PlayerRegistry
 
     private void LoadAdmins()
     {
-        try
+        Core.JsonStore.Read(AdminFile, json =>
         {
-            if (!Godot.FileAccess.FileExists(AdminFile)) return;
-
-            using var file = Godot.FileAccess.Open(AdminFile, Godot.FileAccess.ModeFlags.Read);
-            string json = file.GetAsText();
             using var doc = JsonDocument.Parse(json);
             // before #1359 the file was an array of names: kept by name until each player is next seen
             if (doc.RootElement.ValueKind == JsonValueKind.Array)
@@ -300,11 +296,7 @@ public sealed class PlayerRegistry
                 if (doc.RootElement.TryGetProperty("ids", out var ids)) Strings(ids, _adminIds);
                 if (doc.RootElement.TryGetProperty("names", out var names)) Strings(names, _legacyAdminNames);
             }
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[admin] could not read {AdminFile}: {e.Message}");
-        }
+        });
     }
 
     private void SaveAdmins()
