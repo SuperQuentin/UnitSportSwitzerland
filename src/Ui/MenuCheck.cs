@@ -5,7 +5,7 @@ namespace UnitSport.Ui;
 
 /// <summary>
 /// <c>godot --headless --path . -- --menucheck</c>: boots to the title screen, then walks the
-/// menus with real input events — Esc on the title (consumed, title stays), Settings and back, Character and back,
+/// menus with real input events — Esc on the title (consumed, title stays), Settings, the realistic styles' graphics by pad and mouse (#2791) and back, Character and back,
 /// Play solo and back with pad B — starts Explore behind the loading screen, opens and closes the
 /// pause menu with Esc and pad Start / B, the Character menu with P on foot (#1127), and leaves to the title again. Each step waits for its
 /// condition (with a timeout); non-zero exit on the first that fails.
@@ -34,6 +34,21 @@ public partial class MenuCheck : Node
         (Esc, () => Top<TitleScreen>() && _shell.Top!.Visible, 0.5, "Esc on the title is consumed, the title stays"),
         (() => _shell.Push(SettingsScreen.Create()), Top<SettingsScreen>, 1, "settings open"),
         (() => Pad(JoyButton.RightShoulder), Top<SettingsScreen>, 0.5, "RB changes tab"),
+        (OpenRealistic, () => Top<RealisticScreen>() && Focus is { } f && _shell.Top!.IsAncestorOf(f), 1, "the realistic graphics open with a control in focus (#2791)"),
+        (() => _seen.Clear(), PadReachesEveryRow, 20, "the D-pad reaches every row of them"),
+        (() => Row("Preset").GrabFocus(), () => Focus == Row("Preset"), 0.5, "the preset row takes the focus"),
+        (() => Pad(JoyButton.A), () => ((OptionButton)Row("Preset")).GetPopup().Visible, 0.5, "pad A opens the presets"),
+        (() => ((OptionButton)Row("Preset")).GetPopup().SetFocusedItem(1), () => true, 0.5, "Medium under the pad's cursor"),
+        (() => Pad(JoyButton.DpadDown), () => ((OptionButton)Row("Preset")).GetPopup().GetFocusedItem() == 2, 0.5, "the D-pad moves in the list"),
+        (() => Pad(JoyButton.DpadUp), () => ((OptionButton)Row("Preset")).GetPopup().GetFocusedItem() == 1, 0.5, "and back"),
+        (() => Pad(JoyButton.A), () => Preset == GraphicsPreset.Medium && !((CheckButton)Row("Reflections")).ButtonPressed, 0.5, "pad A takes Medium, and the rows show it"),
+        (() => { Row("Grass thickness").GrabFocus(); Pad(JoyButton.DpadRight); }, () => Math.Abs(GameSettings.Current.GrassDensity - 0.7) < 1e-6 && Preset == GraphicsPreset.Custom, 0.5, "D-pad right thickens the grass one step, the preset turns Custom"),
+        (() => { Row("Reflections").GrabFocus(); Pad(JoyButton.A); }, () => GameSettings.Current.RealReflections, 0.5, "pad A switches the reflections on"),
+        // what the headset's laser sends (XrUi): a move and a click of the mouse
+        (() => Click(Row("Reflections")), () => !GameSettings.Current.RealReflections, 0.5, "a click switches them off"),
+        (() => { _custom = GameSettings.Current.Real; Styles.StyleKit.Choose(Styles.VisualStyle.RealisticLow); }, () => Disabled("Reflections") && !Disabled("Tree shadows"), 0.5, "Realistic− greys out what it has no use for"),
+        (() => Styles.StyleKit.Choose(Styles.VisualStyle.RealisticHigh), () => !Disabled("Reflections") && GameSettings.Current.Real == _custom, 0.5, "back in Realistic+ every option is as it was"),
+        (CloseRealistic, Top<SettingsScreen>, 1, "pad B goes back to the settings"),
         (Esc, Top<TitleScreen>, 1, "Esc from settings goes back to the title"),
         (() => _shell.Push(CharacterScreen.Create()), Top<CharacterScreen>, 1, "character opens from the title"),
         (Esc, Top<TitleScreen>, 1, "Esc from character goes back to the title"),
@@ -55,6 +70,70 @@ public partial class MenuCheck : Node
         (() => { _shell.Back(); GetTree().Root.FindChild("Pause", true, false)?.Free(); }, () => !_shell.MenuOpen && !_shell.MenuLayerUp, 1, "a pause page freed mid-fade leaves no menu layer up (#1831)"),
         (() => _shell.LeaveWorld(null), () => Top<TitleScreen>() && GetTree().Root.GetNodeOrNull("Main/World") == null, 30, "leave to the title, the world is gone"),
     };
+
+    // --- the realistic styles' page (#2791) ---
+
+    private readonly HashSet<Control> _seen = new();
+    private RealOptions _before = GraphicsPresets.Defaults, _custom = GraphicsPresets.Defaults;
+    private Styles.VisualStyle _style;
+
+    private Control? Focus => GetViewport().GuiGetFocusOwner();
+
+    private static GraphicsPreset Preset => GraphicsPresets.Of(GameSettings.Current.Real);
+
+    /// <summary>Opened in Realistic+, where no row is greyed out.</summary>
+    private void OpenRealistic()
+    {
+        (_before, _style) = (GameSettings.Current.Real, Styles.StyleKit.Style);
+        GD.Print($"[menucheck] the options at the start: {Preset}, {_before}");
+        Styles.StyleKit.Choose(Styles.VisualStyle.RealisticHigh);
+        _shell.Push(RealisticScreen.Create());
+    }
+
+    private void CloseRealistic()
+    {
+        GameSettings.Current.Real = _before;
+        GameSettings.Current.Commit();
+        Styles.StyleKit.Choose(_style);
+        Pad(JoyButton.B);
+    }
+
+    /// <summary>The page's rows by what the player sets: each option, toggle and slider.</summary>
+    private List<Control> Rows() => _shell.Top!.FindChildren("*", "", true, false).OfType<Control>()
+        .Where(c => c is OptionButton or CheckButton or HSlider && c.IsVisibleInTree()).ToList();
+
+    /// <summary>The control of the row with this name before it.</summary>
+    private Control Row(string name)
+    {
+        var label = _shell.Top!.FindChildren("*", nameof(Label), true, false).OfType<Label>().First(l => l.Text == name);
+        Node row = label;
+        while (true)
+        {
+            row = row.GetParent();
+            var control = row.FindChildren("*", "", true, false).OfType<Control>().FirstOrDefault(c => c is OptionButton or CheckButton or HSlider);
+            if (control != null) return control;
+        }
+    }
+
+    private bool Disabled(string row) => Row(row) is BaseButton { Disabled: true };
+
+    /// <summary>Down once a frame, until the focus has been on every row.</summary>
+    private bool PadReachesEveryRow()
+    {
+        if (Focus is { } f) _seen.Add(f);
+        var left = Rows().Where(r => !_seen.Contains(r)).ToList();
+        if (left.Count > 0) Pad(JoyButton.DpadDown);
+        return left.Count == 0;
+    }
+
+    private static void Click(Control on)
+    {
+        // a row under the fold is brought in by its focus; the event is in the window's pixels
+        var at = on.GetViewport().GetFinalTransform() * on.GetGlobalRect().GetCenter();
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        foreach (bool down in new[] { true, false })
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
+    }
 
     public override void _Process(double delta)
     {
