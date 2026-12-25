@@ -2327,10 +2327,16 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         _danceWeight = Mathf.MoveToward(_danceWeight, want ? 1f : 0f, dt * 4f);
         if (music != null) _danceMusic = music;
+        // a duet (#2888) is the artist's own move on the artist's beat; with no artist, the music's or a step touch
+        if (StepDuet() is { } duet)
+        {
+            _emoteDrawn = -1;
+            return duet;
+        }
         // singing along to music near is the radio's dance with a microphone over it (#2501): the music's own moves
         // only to music that has a beat to dance on: a CD with no tempo yet, or one that ran out, leaves the emote's own sway, so the
         // microphone is still out (the music path below returns no pose for it and the hand would stay down)
-        if (DanceId == 1 || SingingAlong && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
+        if (DanceId == 1 || (SingingAlong || DancingDuet) && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
             _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
@@ -2571,6 +2577,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // hit by a thrown thing (#261): rocked away from the blow, then a wobble home
         _walker.Transform *= FlinchPose(dt);
         // a special spin jump turns the whole figure (#2501)
+        _walker.Transform *= DuetPose(dt);
         _walker.Transform *= SpinPose(dance);
         // stood on a slope, the capsule's round bottom holds the body r(1/cos - 1) over the ground under
         // its origin (#883): the figure goes down by that, so its feet are on the slope, not over it
@@ -3083,6 +3090,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // linked to a friend (#1266): hold E at the rope to haul them up, tap E to let go
         if (!byHand && TryTogetherInteract()) return true;
         if (byHand) return false;
+        // on a concert's stage beside the artist (#2888): E dances with them, before the music's own dance
+        if (TryDuet()) return true;
         // music heard here: E starts the dance; stopping works for as long as it lasts
         if (Items.RadioManager.Instance?.NearestMusic(GlobalPosition, Items.RadioManager.DanceRadius, heard: DanceId == 0) != null)
         {

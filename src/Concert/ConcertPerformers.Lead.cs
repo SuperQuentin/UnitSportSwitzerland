@@ -80,6 +80,12 @@ public partial class ConcertPerformers
     {
         var key = (cd.Id, cd.Analysis);
         if (_songs.TryGetValue(key, out var plan)) return plan;
+        return _songs[key] = new ShowBlocking(_floor!, SongOf(cd));
+    }
+
+    /// <summary>A CD's song as the blocking and the duet read it: bars, sections, what is sung, the drops, on its own grid.</summary>
+    private StageSong SongOf(CdInfo cd)
+    {
         double per = 60.0 / cd.Bpm, first = cd.BeatOffset + (cd.Analysis?.Downbeat ?? 0) * per;
         int bars = Math.Max(4, (int)((cd.Duration - first) / (4 * per)));
         var kinds = new ShowSection[bars];
@@ -97,9 +103,8 @@ public partial class ConcertPerformers
         var drops = cd.Analysis?.Drops ?? Array.Empty<float>();
         var at = new double[drops.Length];
         for (int i = 0; i < drops.Length; i++) at[i] = Math.Round((drops[i] - first) / per);
-        var song = new StageSong(cd.Bpm, kinds, sung, at, _plan.Event.Genre == Genre.Ballad, cd.Style == MusicStyle.HipHop,
+        return new StageSong(cd.Bpm, kinds, sung, at, _plan.Event.Genre == Genre.Ballad, cd.Style == MusicStyle.HipHop,
             SeedOf(Singer) ^ (uint)cd.Id * 2654435761u, cd.Hard ? HardDance.Tempo(cd) : cd.Bpm);
-        return _songs[key] = new ShowBlocking(_floor!, song);
     }
 
     /// <summary>The desk's made-up song <paramref name="n"/> (no CD anywhere): its sections are all there is to plan from.</summary>
@@ -144,6 +149,9 @@ public partial class ConcertPerformers
             beat = Net.ClockSync.ServerNow % 86400.0 * bpm / 60.0;
         }
 
+        _planNow = source.At(beat);
+        // beside a duet partner (#2888), walked to and from as any change of plan
+        if (_place != null && dancing) source = _place;
         if (_held != null) source = _held;
 
         // parted from the plan: another plan, or a beat the clock does not account for (a seek, a song cut). A stalled frame or a
@@ -180,7 +188,8 @@ public partial class ConcertPerformers
         float dip = 0f;
         if (Singing && dancing && !air)
         {
-            if (source is ShowBlocking song) dip = song.BounceAt(beat) * song.DipAt(beat);
+            if (source is DuetPlace duet) dip = duet.Dip(beat);
+            else if (source is ShowBlocking song) dip = song.BounceAt(beat) * song.DipAt(beat);
             else if (source is DeskBlocking desk)
             {
                 var plan = desk.PlanAt(beat, out double local);

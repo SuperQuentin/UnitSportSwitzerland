@@ -196,6 +196,9 @@ src/Avatar/MicModel       quick --singcheck --world fixture
 src/Avatar/HumanMeshBuilder.Sing quick --singcheck --world fixture
 # #2501: two real peers at a stage: the singer's microphone, the guest, the follow spot and the lead's turn, a late joiner too
 src/Concert/SingNetProbe net tools/singnetcheck.sh
+src/Concert/StageDuet net tools/singnetcheck.sh
+src/Concert/ConcertPerformers.Duet net tools/singnetcheck.sh
+src/Player/FootPlayer.Duet net tools/singnetcheck.sh
 src/Concert/ConcertGuest net tools/singnetcheck.sh
 src/Concert/StageGuest net tools/singnetcheck.sh
 src/Concert/LeadGaze net tools/singnetcheck.sh
@@ -1714,3 +1717,4 @@ tools/rangecheck.sh        net    tools/rangecheck.sh
 src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
+# #2888 (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/StageDuetProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --time 22 --stageduetcheck <cds copy> --stagecd 39

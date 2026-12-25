@@ -49,7 +49,7 @@ public sealed class ConcertGuest
     {
         ulong id = p.GetInstanceId();
         double now = Core.GameClock.Now;
-        if (p.SingingAlong)
+        if (p.SingingAlong || p.DancingDuet)
         {
             _sangAt[id] = now;
             return true;
@@ -83,6 +83,7 @@ public sealed class ConcertGuest
             var origin = _plan.Origin;
             var fwd = _plan.Forward;
             var right = new Vector2(-fwd.Y, fwd.X);
+            bool duet = false;
             foreach (var p in FootPlayer.InTree)
             {
                 if (n >= _scratch.Length) break;
@@ -91,8 +92,11 @@ public sealed class ConcertGuest
                 var d = new Vector2(local.X, local.Z) - origin;
                 // a long way from the stage: not a guest, and no need to test it
                 if (d.LengthSquared() > 60f * 60f) continue;
+                duet |= p.DancingDuet;
                 _scratch[n++] = new GuestCandidate((long)p.GetInstanceId(), d.Dot(right), d.Dot(fwd), local.Y - e.DeckHeight, Singing(p));
             }
+            // a dancer is picked out whether or not the lead's part is sung (#2888): a duet goes on through the breaks
+            leadSings |= duet;
         }
         if (_sangAt.Count > 32)
         {

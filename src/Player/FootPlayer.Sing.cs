@@ -44,7 +44,7 @@ public partial class FootPlayer
     }
 
     /// <summary>The hands are the show's, not an item's: a held item is not drawn while singing along or through a special move (#2501).</summary>
-    public bool HandsOnShow => SingingAlong || ShowMoveOn;
+    public bool HandsOnShow => SingingAlong || DancingDuet || ShowMoveOn;
 
     /// <summary>The microphone's node on the figure's hand while it is out, for the lights and the probes (null before it was first taken out).</summary>
     public Node3D? MicNode => _micNode is { } m && IsInstanceValid(m) ? m : null;
