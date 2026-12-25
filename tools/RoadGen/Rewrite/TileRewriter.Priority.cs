@@ -220,8 +220,8 @@ public static partial class TileRewriter
         /// <summary>
         /// A tile's roof triangles in plan by cell, each as its box then its corners (10 numbers): a big building's box held a point
         /// that was then tried against every triangle of its roof. A plain grid over the cells in use: London's junctions
-        /// ask so many points that a dictionary per tile, up to nine a point, was half its road build (#2808). What lies beyond
-        /// <see cref="Reach"/> cells of the tile (data gone wrong) stays in a dictionary, so the grid is never large.
+        /// ask so many points that a dictionary per tile, up to nine a point, was half its road build (#2808). Cells over
+        /// <see cref="Reach"/> off (data gone wrong) are left out: a point asked is in the tile or one of the eight round it.
         /// </summary>
         private sealed class Roofs
         {
@@ -229,31 +229,24 @@ public static partial class TileRewriter
             private static readonly double[] None = [];
             private readonly int _x0, _z0, _w, _h;
             private readonly double[]?[] _grid = [];
-            private readonly Dictionary<(int X, int Z), double[]>? _far;
 
             public Roofs(Dictionary<(int X, int Z), List<double>> cells)
             {
-                static bool Close((int X, int Z) k) => Math.Abs((long)k.X) <= Reach && Math.Abs((long)k.Z) <= Reach;
-                var close = cells.Where(c => Close(c.Key)).ToList();
-                if (close.Count > 0)
-                {
-                    (_x0, _z0) = (close.Min(c => c.Key.X), close.Min(c => c.Key.Z));
-                    (_w, _h) = (close.Max(c => c.Key.X) - _x0 + 1, close.Max(c => c.Key.Z) - _z0 + 1);
-                    _grid = new double[_w * _h][];
-                    foreach (var (k, list) in close) _grid[(k.Z - _z0) * _w + k.X - _x0] = list.ToArray();
-                }
-                if (close.Count < cells.Count) _far = cells.Where(c => !Close(c.Key)).ToDictionary(c => c.Key, c => c.Value.ToArray());
+                var near = cells.Where(c => Math.Abs((long)c.Key.X) <= Reach && Math.Abs((long)c.Key.Z) <= Reach).ToList();
+                if (near.Count == 0) return;
+                (_x0, _z0) = (near.Min(c => c.Key.X), near.Min(c => c.Key.Z));
+                (_w, _h) = (near.Max(c => c.Key.X) - _x0 + 1, near.Max(c => c.Key.Z) - _z0 + 1);
+                _grid = new double[_w * _h][];
+                foreach (var (k, list) in near) _grid[(k.Z - _z0) * _w + k.X - _x0] = list.ToArray();
             }
 
-            public bool Any => _w > 0 || _far is not null;
+            public bool Any => _w > 0;
 
             /// <summary>The triangles that may cover a point of the tile; empty where no roof is near.</summary>
             public double[] At(double x, double z)
             {
-                int cx = (int)Math.Floor(x / Cell), cz = (int)Math.Floor(z / Cell);
-                int c = cx - _x0, r = cz - _z0;
-                if ((uint)c < (uint)_w && (uint)r < (uint)_h) return _grid[r * _w + c] ?? None;
-                return _far is not null && _far.TryGetValue((cx, cz), out var far) ? far : None;
+                int c = (int)Math.Floor(x / Cell) - _x0, r = (int)Math.Floor(z / Cell) - _z0;
+                return (uint)c < (uint)_w && (uint)r < (uint)_h ? _grid[r * _w + c] ?? None : None;
             }
         }
 
