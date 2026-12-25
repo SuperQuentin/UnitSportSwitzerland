@@ -7,9 +7,9 @@
 - The gap to the car ahead walks `_byX` (cars sorted by `Head.X` once per tick) within
   ±`GapWindow` (45 m), not all of `_cars`. A new car-to-car rule with a radius of at most 40 m can use
   the same window. A larger radius needs a larger `GapWindow`.
-- Cars are drawn to `CarDrawn` (600 m; they live to 950 m) through `Unit(body, lamps, CarDrawn)`.
+- Cars are drawn to `CarDrawn` (600 m; they live to 950 m) by `Avatar/TrafficCar` (#2746: two mesh instances a car, levels by size).
   Trains have no limit: seeing one cross the valley is the point of them.
-- Get traffic meshes only from `TrafficMeshBuilder.Car` / `Carriage`. They are cached per look and
+- Get traffic meshes only from `CarLevels.For` / `TrafficMeshBuilder.Carriage`. They are cached per look and
   shared, so never change one (set `MaterialOverride` on the instance instead).
 
 ## Why
@@ -49,8 +49,7 @@ choices, not per tick.
 - `grep -n "Route.At(4f \* (Behind - k))"`: the sampling must stay inside `if (!sampled)`, right
   after the skip. Branches that edit the skip line (#159 `feat/159-races-in-traffic-2`:
   `300f * 300f` to `450f * 450f`) resolve the conflict by keeping both: their radius, then the block.
-- `grep -n "Unit(body, lamps"`: new car kinds pass `CarDrawn`. Callers of `TrafficMeshBuilder.Car`
-  must not modify the returned mesh.
+- A new kind of car is a row in `TrafficCars.Models` (`avatar/traffic-cars`); nobody modifies a shared mesh.
 
 ## How to check
 `--trafficcheck --traffic 150` (cars and average speeds every 5 s), and a `--perflog` run

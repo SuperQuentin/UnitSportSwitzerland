@@ -76,6 +76,48 @@ public class TrafficCarsTests
         Assert.InRange(o.SideColour(0f, 1f, 0.3f, 0.7f, 0.3f, 0.7f).Item1.R, 0.99f, 1f);
     }
 
+    /// <summary>The far levels keep the size, the paint and the lamps of the car they are made from, and a plate on its tail does not colour it.</summary>
+    [Fact]
+    public void The_further_levels_are_the_same_car()
+    {
+        var car = new CarTriangles();
+        void Add(List<CarCorner> to, Vector3 at, Vector3 size, Color rest, float paint)
+        {
+            var box = new List<Vector3>();
+            Box(box, at, size);
+            to.AddRange(box.Select(p => new CarCorner(p, CarTriangles.NoNormal, rest, paint)));
+        }
+        Add(car.Solid, new(0f, 0.55f, 0f), new(1.7f, 0.7f, 4f), default, 1f);
+        Add(car.Solid, new(0f, 1.15f, 0.5f), new(1.4f, 0.5f, 2f), new Color(0.02f, 0.02f, 0.02f), 0f);
+        Add(car.Solid, new(0f, 0.6f, 2.01f), new(0.5f, 0.05f, 0.02f), Colors.White, 0f);
+        foreach (float x in new[] { -0.6f, 0.6f })
+        {
+            Add(car.Head, new(x, 0.6f, -2f), new(0.3f, 0.12f, 0.02f), Colors.White, 0f);
+            Add(car.Tail, new(x, 0.75f, 2f), new(0.3f, 0.12f, 0.02f), Colors.Red, 0f);
+            foreach (float z in new[] { -1.3f, 1.3f })
+            {
+                var wheel = new List<CarCorner>();
+                Add(wheel, Vector3.Zero, new(0.2f, 0.6f, 0.6f), new Color(0.01f, 0.01f, 0.01f), 0f);
+                car.Wheels.Add((wheel, new Vector3(x * 1.25f, 0.3f, z)));
+            }
+        }
+        car.Simplify();
+        foreach (var level in new[] { car.Mid, car.Far, car.Speck })
+        {
+            Assert.InRange(level.Max(c => c.At.Y), 1.36f, 1.44f);
+            Assert.InRange(level.Max(c => c.At.Z) - level.Min(c => c.At.Z), 3.94f, 4.06f);
+            Assert.InRange(level.Max(c => c.At.X), 0.84f, 0.92f);
+        }
+        Assert.True(car.Far.Count < 600 && car.Speck.Count <= car.Far.Count, $"{car.Far.Count / 3} and {car.Speck.Count / 3} triangles");
+        // the tail: painted, whatever is screwed to it
+        var tail = car.Far.Where(c => c.At.Z > 1.95f && c.At.Y > 0.3f).ToList();
+        Assert.NotEmpty(tail);
+        Assert.All(tail, c => Assert.InRange(c.Paint, 0.9f, 1f));
+        // a head lamp, a tail lamp and both indicators, near and far
+        foreach (var lamps in new[] { car.LampsReal, car.LampsFar })
+            Assert.Equal(new[] { 0f, 1f, 2f, 3f }, lamps.Select(c => c.Lamp).Distinct().Order());
+    }
+
     /// <summary>A box's twelve triangles, clockwise from outside.</summary>
     private static void Box(List<Vector3> to, Vector3 at, Vector3 size)
     {

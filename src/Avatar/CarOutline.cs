@@ -107,6 +107,9 @@ public sealed class CarOutline
         }
     }
 
+    /// <summary>A slit this high (pixels) is a window's edge, not the air under a wing.</summary>
+    private const int Gap = 4;
+
     private readonly Face _side, _top, _front, _back;
     private readonly float[] _line, _sill;
     public float FrontZ { get; }
@@ -132,10 +135,12 @@ public sealed class CarOutline
             int y = Nearest(x, _side.H / 2);
             if (y < 0) { _line[x] = float.NaN; continue; }
             int up = y, down = y;
-            while (up + 1 < _side.H && (Hit(x, up + 1) || Hit(x, up + 2))) up++;
-            while (down > 0 && (Hit(x, down - 1) || Hit(x, down - 2))) down--;
+            for (int over = up + 1; over <= up + Gap; over++) if (Hit(x, over)) up = over;
+            for (int under = down - 1; under >= down - Gap; under--) if (Hit(x, under)) down = under;
             _line[x] = _side.V0 + (up + 1) * Pixel;
             _sill[x] = _side.V0 + down * Pixel;
+            // the ends are the body's: not the number plate's, an exhaust's or a spare wheel's, which stand proud of it
+            if ((up - down) * Pixel < 0.2f || !Wide(x)) continue;
             if (first < 0) first = x;
             last = x;
         }
@@ -143,6 +148,7 @@ public sealed class CarOutline
         BackZ = _side.U0 + (last + 1) * Pixel;
         for (int x = first; x <= last; x++)
             if (float.IsNaN(_line[x])) (_line[x], _sill[x]) = (_line[x - 1], _sill[x - 1]);
+        Close(_line, first, last);
         var sills = _sill[first..(last + 1)];
         Array.Sort(sills);
         Bottom = sills[sills.Length / 3];
@@ -158,6 +164,35 @@ public sealed class CarOutline
                 step += HalfWidth(z, y - 0.03f) - HalfWidth(z, y + 0.05f);
             if (step > best) (best, Belt) = (step, y);
         }
+    }
+
+    /// <summary>Fills the notches in the side line narrower than a quarter of a metre (between a pillar and its window): the highest near, then the lowest of those.</summary>
+    private static void Close(float[] line, int first, int last)
+    {
+        const int reach = 6;
+        var high = new float[line.Length];
+        for (int x = first; x <= last; x++)
+        {
+            high[x] = line[x];
+            for (int k = Math.Max(first, x - reach); k <= Math.Min(last, x + reach); k++) high[x] = Mathf.Max(high[x], line[k]);
+        }
+        for (int x = first; x <= last; x++)
+        {
+            float low = float.MaxValue;
+            for (int k = Math.Max(first, x - reach); k <= Math.Min(last, x + reach); k++) low = Mathf.Min(low, high[k]);
+            line[x] = low;
+        }
+    }
+
+    /// <summary>From above, the car is at this column of the side view over half as wide as it gets, its bumpers left out (under a third of its height).</summary>
+    private bool Wide(int column)
+    {
+        float least = _side.V0 + _side.H * Pixel * 0.35f;
+        int y = (int)((_side.U0 + (column + 0.5f) * Pixel - _top.V0) / Pixel), n = 0;
+        if (y < 0 || y >= _top.H) return false;
+        for (int x = 0; x < _top.W; x++)
+            if (_top.Out[y * _top.W + x] > least) n++;
+        return n * 2 > _top.W;
     }
 
     private bool Hit(int x, int y) => y >= 0 && y < _side.H && _side.Out[y * _side.W + x] != float.MinValue;
@@ -232,9 +267,9 @@ public sealed class CarOutline
         }
         Split(0, n);
         var z = new List<float>();
-        // two within 4 cm are one step in the line: the second is left out
+        // two close together are both kept only where the line steps between them
         foreach (int i in keep)
-            if (z.Count == 0 || i == n || Z(i) - z[^1] > 0.04f) z.Add(Z(i));
+            if (z.Count == 0 || i == n || Z(i) - z[^1] > 0.05f || Mathf.Abs(TopAt(Z(i)) - TopAt(z[^1])) > tolerance) z.Add(Z(i));
         return z.ToArray();
     }
 
@@ -245,12 +280,22 @@ public sealed class CarOutline
         float belt = Mathf.Min(Belt, top - 0.05f), sill = Mathf.Min(Bottom, belt - 0.1f);
         float roof = HalfWidth(inside, top - 0.06f);
         if (top < Belt + 0.12f) roof = Mathf.Max(0.3f, HalfWidth(inside, belt) - 0.05f);
-        var low = new Vector2(HalfWidth(inside, sill + 0.08f), sill);
+        var low = new Vector2(Flank(inside, sill + 0.12f), sill);
         var high = new Vector2(HalfWidth(inside, belt - 0.03f), belt);
         var over = new Vector2(Mathf.Min(roof, high.X), top);
         if (points == 3) return new[] { low, high, over };
         float mid = (sill + belt) * 0.5f;
-        return new[] { low, new Vector2(HalfWidth(inside, mid), mid), high, over };
+        return new[] { low, new Vector2(Flank(inside, mid), mid), high, over };
+    }
+
+    /// <summary>As <see cref="HalfWidth"/>, the wheel arches bridged: the widest half a metre round that is not at the car's end.</summary>
+    private float Flank(float z, float y)
+    {
+        float here = HalfWidth(z, y), most = here;
+        for (int k = -5; k <= 5; k++)
+            if (z + k * 0.1f is var at && at > FrontZ && at < BackZ) most = Mathf.Max(most, HalfWidth(at, y));
+        // a rounded corner draws in a little; an arch opens on the inside of the body
+        return here > most - 0.12f ? here : most;
     }
 
     private static (Color, float) Mean(Face f, float u0, float u1, Func<float, (float, float)> span)
