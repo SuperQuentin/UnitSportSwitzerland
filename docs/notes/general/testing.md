@@ -153,8 +153,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
-- **`dotnet test` under `guard_run` runs at the test games' low priority, on 6 processors at most** (#2853, `GUARD_TEST_NICE`,
-  `GUARD_TEST_CORES`): at normal priority it took the CPU ahead of the games in the queue. `TEST_UNIT_TIMEOUT` is 2400 s.
+- **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
+  the queued games a tenth of what it got. At their low priority it took over 15 min instead of 5, so it keeps its own.
+  `TEST_UNIT_TIMEOUT` is 2400 s.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -206,7 +207,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
 - **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
   server, 6 GB, already runs from a build by hand) and no game
-  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). By hand leave it alone: with `-p:UseSharedCompilation=false`
+  the game took 188 and 198 s, with the shared one 138 and 186 s (Dec 25 2026). Waiting for a run: `agent-waits`, never a sleep.
 - **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is

@@ -1083,9 +1083,10 @@ _guard_import_copied() { # <the run's arguments>
 
 # What guard_run starts, into _guard_run_kind (#2853): "game", a Godot that measures neither frame time nor allocations, gets
 # $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
-# still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs level with the test games (#1411) and on
-# $GUARD_TEST_CORES processors: at normal priority with a thread a processor it took 10 times what the queued games got.
-GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-6} GUARD_TEST_NICE=${GUARD_TEST_NICE:-5}
+# still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
+# suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
+# (At the games' low priority it got 0.7 of a processor and took over 15 min instead of 5.)
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4}
 _guard_run_kind_into() {
   local a
   _guard_run_kind=
@@ -1127,7 +1128,6 @@ guard_run() {
   if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
-    [ "$GUARD_TEST_NICE" -gt 0 ] && set -- nice -n "$GUARD_TEST_NICE" "$@"
   fi
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
