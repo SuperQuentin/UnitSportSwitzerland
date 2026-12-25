@@ -15,7 +15,7 @@ public static partial class RampModels
     {
         RampVehicle.Bus => [new(0, 1.33f, 0.46f, 0.3f), new(7.0f, 1.33f, 0.46f, 0.3f, true)],
         RampVehicle.FireEngine => [new(-0.8f, 1.22f, 0.66f, 0.46f), new(0.8f, 1.22f, 0.66f, 0.46f), new(5.4f, 1.22f, 0.66f, 0.46f, true)],
-        RampVehicle.FollowMe or RampVehicle.BirdCar => [new(0, 0.8f, 0.38f, 0.24f), new(3.0f, 0.8f, 0.38f, 0.24f, true)],
+        RampVehicle.FollowMe or RampVehicle.BirdCar => [new(0, 0.815f, 0.38f, 0.24f), new(3.0f, 0.815f, 0.38f, 0.24f, true)],
         RampVehicle.Deicer => [new(0, 1.0f, 0.46f, 0.42f), new(5.2f, 1.09f, 0.46f, 0.28f, true)],
         RampVehicle.Plough => [new(-0.65f, 1.0f, 0.5f, 0.44f), new(0.65f, 1.0f, 0.5f, 0.44f), new(4.6f, 1.1f, 0.5f, 0.3f, true)],
         _ => null,
@@ -103,7 +103,7 @@ public static partial class RampModels
         {
             s.Box(new V3(sg * (h - 0.35f), 1.24f, f + 0.008f), new V3(0.42f, 0.2f, 0.05f), Lamp);
             s.Box(new V3(sg * (h - 0.25f), 1.62f, r - 0.006f), new V3(0.24f, 0.3f, 0.05f), Red);
-            s.Tube(new V3(sg * h, 2.9f, f - 0.6f), new V3(sg * (h + 0.05f), 2.8f, f - 0.1f), 0.02f, Dark, 5);
+            s.Tube(new V3(sg * (h - 0.25f), 3.3f, f - 0.62f), new V3(sg * (h + 0.05f), 2.8f, f - 0.1f), 0.02f, Dark, 5);
             s.Box(new V3(sg * (h + 0.04f), 2.55f, f - 0.08f), new V3(0.18f, 0.46f, 0.07f), Dark);
             // blue lamps at the four corners
             foreach (float z in stackalloc[] { 6.1f, -2.2f })
@@ -139,13 +139,15 @@ public static partial class RampModels
         // round in the air once stretched: the pieces are flat boxes across the arc
         for (int i = 0; i < n; i++)
         {
-            float t = i / (float)n, u = (i + 1f) / n, wide = 0.07f + t * t * 1.1f;
-            var (a, b) = (On(t), On(u));
-            foreach (int lane in stackalloc[] { -1, 0, 1 })
+            // further out it opens into strands, and they into drops
+            float t = i / (float)n, wide = 0.07f + t * t * 0.9f, whole = t < 0.45f ? 1 : 1.25f - t;
+            for (int lane = -2; lane <= 2; lane++)
             {
                 if (t < 0.25f && lane != 0) continue;
-                float x = lane * wide * 0.7f, half = wide * (lane == 0 ? 0.5f : 0.22f), thick = 0.012f + t * 0.03f - (lane == 0 ? 0 : 0.004f * t);
-                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, c, x);
+                float from = t + (lane & 1) * 0.3f / n, to = from + whole / n;
+                var (a, b) = (On(from), On(MathF.Min(1, to)));
+                float half = t < 0.25f ? wide * 0.5f : 0.035f + 0.05f * t, thick = 0.006f + t * 0.006f;
+                Slab(s, [new(a.Z, a.Y - thick), new(b.Z, b.Y - thick), new(b.Z, b.Y + thick), new(a.Z, a.Y + thick)], half, c, lane * wide * 0.5f);
             }
         }
     });
@@ -170,6 +172,7 @@ public static partial class RampModels
         s.Box(new V3(0, 0.78f, f - 0.01f), new V3(0.8f, 0.16f, 0.06f), Dark);
         foreach (int sg in stackalloc[] { -1, 1 })
         {
+            s.Box(new V3(sg * (h - 0.24f), 0.8f, f - 0.03f), new V3(0.4f, 0.21f, 0.08f), Dark);
             s.Box(new V3(sg * (h - 0.24f), 0.8f, f - 0.012f), new V3(0.34f, 0.15f, 0.08f), Lamp);
             s.Box(new V3(sg * (h - 0.1f), 0.86f, r - 0.006f), new V3(0.16f, 0.3f, 0.05f), Red);
             s.Box(new V3(sg * (h + 0.08f), 1.24f, 2.4f), new V3(0.16f, 0.18f, 0.1f), Dark);
@@ -191,7 +194,7 @@ public static partial class RampModels
         s.Box(new V3(0, 1.72f, -0.2f), new V3(1.76f, 0.8f, 0.16f), Dark);
         Word(s, "FOLLOW", 0.21f, 1.78f, -0.29f);
         Word(s, "ME", 0.21f, 1.42f, -0.29f);
-        for (int i = 0; i < 8; i++) for (int j = 0; j < 2; j++) if ((i + j) % 2 == 0) s.Box(new V3(-0.7f + i * 0.2f, 0.7f + j * 0.2f, r - 0.012f), new V3(0.2f, 0.2f, 0.03f), Dark);
+        for (int i = 0; i < 8; i++) for (int j = 0; j < 2; j++) if ((i + j) % 2 == 0) s.Box(new V3(-0.595f + i * 0.17f, 0.7f + j * 0.2f, r - 0.012f), new V3(0.17f, 0.2f, 0.03f), Dark);
         Beacon(s, 0, 2.12f, -0.2f);
     }
 
@@ -222,7 +225,7 @@ public static partial class RampModels
     }
 
     /// <summary>The boom from its foot to the basket's hinge, folded over the cab, m.</summary>
-    public const float BoomLength = 7.6f;
+    public const float BoomLength = 6.9f;
 
     private static void Deicer(MeshScratch s, RampSize k)
     {
@@ -290,7 +293,7 @@ public static partial class RampModels
     {
         const float half = 3.0f;
         Slab(s, [new(0.16f, 0.03f), new(0.24f, 0.03f), new(0.06f, 0.36f), new(-0.02f, 0.36f)], half, Dark);
-        Slab(s, [new(-0.02f, 0.35f), new(0.06f, 0.35f), new(0.04f, 0.85f), new(-0.04f, 0.85f)], half, Yellow);
+        Slab(s, [new(-0.02f, 0.36f), new(0.06f, 0.36f), new(0.04f, 0.85f), new(-0.04f, 0.85f)], half, Yellow);
         Slab(s, [new(-0.04f, 0.84f), new(0.04f, 0.84f), new(0.24f, 1.2f), new(0.16f, 1.2f)], half, Yellow);
         for (int i = 0; i < 7; i++) s.Box(new V3(-2.7f + i * 0.9f, 0.6f, -0.09f), new V3(0.08f, 0.6f, 0.12f), Dark);
         foreach (int sg in stackalloc[] { -1, 1 })
