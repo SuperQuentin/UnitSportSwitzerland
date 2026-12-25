@@ -1074,7 +1074,7 @@ _guard_import_copied() { # <the run's arguments>
   for py in python3 python ''; do [ -n "$py" ] && "$py" -c '' 2>/dev/null && break; done
   [ -n "$py" ] || return 1
   seed=${BASH_SOURCE[0]%/*}/import_seed.py
-  [ -f "$seed" ] || seed=$dir/tools/lib/import_seed.py
+  # the one beside this guard.sh, else main's, as guard.sh itself is: a worktree's own may lack a fix (#2907)
   if [ -f "$seed" ]; then said=$("$py" "$seed" "$dir" 2>&1)
   else said=$(set -o pipefail; git -C "$dir" show origin/main:tools/lib/import_seed.py 2>/dev/null | "$py" - "$dir" 2>&1); fi || { echo "$said"; return 1; }
   [[ $said == *copied* ]] || return 1
