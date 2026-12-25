@@ -1128,7 +1128,8 @@ public static class BuildingFootprint
         // five bays round the door where the wall holds them, cut short of every other door on it
         var t = new Vector2(-main.Normal.Y, main.Normal.X);
         float s = t.Dot(at);
-        float span = Math.Min(d.Width + 4 * VenueFront.Bay, 2 * Math.Min(s - main.S0, main.S1 - s) - 0.2f);
+        float span = Math.Min(Math.Min(d.Width + 4 * VenueFront.Bay, 2 * Math.Min(s - main.S0, main.S1 - s) - 0.2f),
+            JointRoom(JointsOf(tile, index), main.Normal, main.Offset, s));
         foreach (var q in extras)
         {
             var qp = new Vector2(q.Position.X, q.Position.Z);
@@ -1286,6 +1287,28 @@ public static class BuildingFootprint
     /// </summary>
     internal static System.Collections.Concurrent.ConcurrentDictionary<string, string>? PlainWhy, UnplacedWhy;
 
+    /// <summary>Shop fronts stop at the joints between a row's houses (#2711, #2715).</summary>
+    internal static bool HouseFronts = !PlainUnits;
+
+    /// <summary>Where the houses of a row drawn as one solid meet on its street walls (#2711): the point in plan and the wall's direction; null for any other solid.</summary>
+    internal static List<(Vector2 At, Vector2 Tangent)>? JointsOf(BuildingTile tile, int index) =>
+        HouseFronts && tile.Houses is { } rows && index < rows.Length && rows[index] is { } houses ? JointsOf(tile.Buildings[index], houses) : null;
+
+    internal static List<(Vector2 At, Vector2 Tangent)> JointsOf(Building b, HouseRowRule.House[] houses) =>
+        UnitSport.Terrain.BuildingMeshBuilder.HouseJoints(b, houses).ConvertAll(j => (new Vector2(j.Tangent.Y, -j.Tangent.X) * j.Plane + j.Tangent * j.At, j.Tangent));
+
+    /// <summary>How wide a front centred at <paramref name="s"/> along a wall may be before it comes within 0.3 m of a house joint on that wall, m.</summary>
+    internal static float JointRoom(List<(Vector2 At, Vector2 Tangent)>? joints, Vector2 normal, float offset, float s)
+    {
+        float room = float.MaxValue;
+        if (joints == null) return room;
+        var t = new Vector2(-normal.Y, normal.X);
+        foreach (var (at, tangent) in joints)
+            if (Math.Abs(tangent.Dot(t)) > 0.9f && Math.Abs(normal.Dot(at) - offset) <= 1f)
+                room = Math.Min(room, 2 * (Math.Abs(t.Dot(at) - s) - 0.3f));
+        return room;
+    }
+
     internal static string PlainKey(string building, DoorSpot d) => FormattableString.Invariant($"{building}|{d.Position.X:F2},{d.Position.Z:F2}");
 
     /// <summary>
@@ -1319,6 +1342,7 @@ public static class BuildingFootprint
         bool shops = flats == BuildingType.MixedUse || flats != BuildingType.None && dining.Count > 0;
         if (!shops && dining.Count == 0) return extra;
 
+        var joints = JointsOf(tile, index);
         var placed = fp.Doors.ToList();
         int slot = placed.Max(d => d.Slot) + 1;
         // the glass stops under the ground storey's ceiling, a unit's own step's reaching up to it (UnitGlassTop, #2418); a
@@ -1351,6 +1375,10 @@ public static class BuildingFootprint
             if (baseY - ground > MaxStoopDrop + 1e-3f) { refused = $"drop {baseY - ground:F1} m to the walk"; return null; }
             if (ground > b.MaxY - h - 0.3f || eave - baseY - DoorUnderEave < h) { refused = "buried or under the eave"; return null; }
             span = Math.Min(span, 2 * Math.Min(s - c.S0, c.S1 - s) - 0.2f);
+            // a row of houses drawn as one solid (#2711): the front ends short of the house next door
+            float house = JointRoom(joints, c.Normal, c.Offset, s);
+            if (house < w) { refused = "on a house joint"; return null; }
+            span = Math.Min(span, house);
             float alone = span;
             // the glass stops short of every other door on the wall: a front never runs over the lobby's door
             foreach (var q in placed)
@@ -1575,7 +1603,7 @@ public static class BuildingFootprint
                 if (v.Venue == 0 || v.Span >= VenueFront.MinSpan || v.FrontTop <= 0 || !runOf.TryGetValue(i, out var run)) continue;
                 var (c, sAt, want) = run;
                 var t = new Vector2(-c.Normal.Y, c.Normal.X);
-                float span = Math.Min(want, 2 * Math.Min(sAt - c.S0, c.S1 - sAt) - 0.2f);
+                float span = Math.Min(Math.Min(want, 2 * Math.Min(sAt - c.S0, c.S1 - sAt) - 0.2f), JointRoom(joints, c.Normal, c.Offset, sAt));
                 var inside = new List<int>();
                 bool OnWall(DoorSpot q) => Math.Abs(c.Normal.Dot(new Vector2(q.Position.X, q.Position.Z)) - c.Offset) <= 0.5f
                                            && new Vector2(q.Outward.X, q.Outward.Z).Dot(c.Normal) >= 0.9f;

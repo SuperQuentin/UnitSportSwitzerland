@@ -100,6 +100,13 @@ public sealed class BuildingTile
     /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
     /// </summary>
     public SettlementClass[]? Settlement { get; set; }
+
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRowRule.Rows"/>): not in the tile's bytes, read from
+    /// the register's entrances where every peer loads the tile, so a shop front ends short of the house next door on all of
+    /// them alike (#2715). Null without a row or without addresses.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Houses { get; set; }
 }
 
 public static class BuildingFormat

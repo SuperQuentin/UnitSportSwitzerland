@@ -32,7 +32,7 @@ internal static class ShopFrontReasons
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
-        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid, VenuePlans, VenueInvalid;
+        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid, VenuePlans, VenueInvalid, Joined;
         public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
@@ -42,7 +42,7 @@ internal static class ShopFrontReasons
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
-            WrongLevel += o.WrongLevel; Invalid += o.Invalid; VenuePlans += o.VenuePlans; VenueInvalid += o.VenueInvalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
+            WrongLevel += o.WrongLevel; Invalid += o.Invalid; Joined += o.Joined; VenuePlans += o.VenuePlans; VenueInvalid += o.VenueInvalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
             (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
             foreach (var d in o.Stripped) Stripped.Enqueue(d);
             foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (SameWord, o.SameWord), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
@@ -51,7 +51,7 @@ internal static class ShopFrontReasons
         public void Print(StringBuilder sb, string name)
         {
             static string By(Dictionary<string, int> d) => string.Join("; ", d.OrderByDescending(k => k.Value).ThenBy(k => k.Key).Select(k => $"{k.Key} {k.Value}"));
-            sb.AppendLine($"  {name}: unit doors {UnitDoors}, unit fronts {Fronts} (second windows {Second}, offices {Offices}, shops the map does not name {Invented}), main-door fronts {MainFronts}; mapped shops {Mapped}, shown {Shown}; " +
+            sb.AppendLine($"  {name}: unit doors {UnitDoors}, unit fronts {Fronts} (second windows {Second}, offices {Offices}, shops the map does not name {Invented}), main-door fronts {MainFronts}, fronts running over a house joint {Joined}; mapped shops {Mapped}, shown {Shown}; " +
                           $"glass {GlassM:F0} of {FrontM:F0} m of town street front ({(FrontM > 0 ? 100 * GlassM / FrontM : 0):F1} %); doors {Ms:F0} ms");
             sb.AppendLine($"    plain on a street {Plain.Values.Sum()}: {By(Plain)}");
             sb.AppendLine($"    plain off the street {PlainNoStreet.Values.Sum()}: {By(PlainNoStreet)}");
@@ -77,7 +77,7 @@ internal static class ShopFrontReasons
             var roads = src.LoadRoadsAsync(id).GetAwaiter().GetResult();
             var grid = src.LoadChunkAsync(id).GetAwaiter().GetResult();
             var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult() ?? throw new InvalidOperationException($"{id}: no buildings");
-            Terrain.TownBlocks.Apply(tile, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
+            Terrain.TownBlocks.Apply(tile, src.LoadAddressesAsync(id).GetAwaiter().GetResult()); Terrain.HouseRows.Read(tile, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
             Terrain.FloorLift.Apply(tile, grid, roads);
             return (Id: id, Tile: tile, Roads: roads, Grid: grid);
         }).ToArray();
@@ -91,7 +91,7 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
         // the buildings the rules can touch: units, a venue or a mapped shop. Found once, on the rules before
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (false, false, false, false);
-        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = false;
+        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = BuildingFootprint.HouseFronts = false;
         BuildingFootprint.UnplacedWhy = new();
         BuildingFootprint.StreetFronts = new();
         var touched = tiles.Select(at => (List<int>)[]).ToArray();
@@ -115,7 +115,7 @@ internal static class ShopFrontReasons
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) =
                 (pass.Runs, pass.Slides, pass.Sides, pass.Venues);
             BuildingFootprint.OfficeUnits = pass.Offices;
-            BuildingFootprint.QuietSides = pass.Name == "all";
+            BuildingFootprint.QuietSides = BuildingFootprint.HouseFronts = pass.Name == "all";
             BuildingFootprint.PlainWhy = new();
             BuildingFootprint.UnplacedWhy = new();
             var tallies = new Tally[tiles.Length];
@@ -131,7 +131,7 @@ internal static class ShopFrontReasons
             GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
-        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = true;
+        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = BuildingFootprint.HouseFronts = true;
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
         for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i]}:").Append(perTile[i]);
@@ -159,7 +159,7 @@ internal static class ShopFrontReasons
             int n = k % names.Length;
             bool on = n > 0;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
-            BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
+            BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = BuildingFootprint.HouseFronts = on;
             double t0 = Cpu();
             foreach (var at in tiles) BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid);
             least[n] = Math.Min(least[n], Cpu() - t0);
@@ -200,7 +200,14 @@ internal static class ShopFrontReasons
         foreach (var d in doors)
         {
             if (d.Width <= 0) continue;
-            if (ShopDress.Has(d)) 
+            if (VenueFront.Has(d) && tile.Houses is { } rows && rows[d.Index] is { } houses)
+            {
+                var n = new Vector2(d.Outward.X, d.Outward.Z);
+                var p = new Vector2(d.Position.X, d.Position.Z);
+                float room = BuildingFootprint.JointRoom(BuildingFootprint.JointsOf(tile.Buildings[d.Index], houses), n, n.Dot(p), new Vector2(-n.Y, n.X).Dot(p));
+                if (room < d.Span - 0.6f) t.Joined++;
+            }
+            if (ShopDress.Has(d))
             {
                 if (d.Unit) t.Fronts++; else t.MainFronts++;
                 if (d.Unit && BuildingFootprint.PlainWhy!.GetValueOrDefault(BuildingFootprint.PlainKey($"{stem}_{d.Index}", d)) == BuildingFootprint.SecondFront) t.Second++;
