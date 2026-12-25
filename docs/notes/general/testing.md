@@ -152,6 +152,11 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   Each region is ~150 MB in the temp folder; a killed run leaves its own behind, so a run first deletes those over 3 h old
   (`TestRegionBuilds.DeleteLeftovers`, #2593). A new region prefix goes in its `RegionFolder` pattern.
   Profile with `dotnet test ... --logger "trx;LogFileName=x.trx"`: each test's start and end show what waits on what.
+- Work several tests share is done once a run (#2804), in one more static `Lazy` each: `PlannedTerminals.Airport("LSGG")` and
+  `.Sample("yxu")` for the airports' planned terminals, `GameSources.Files` for a rule held over all of `src/` (36 MB: read it
+  once; `.Text` as written, `.Bare` without comments and strings). Only for what no test changes.
+- `Assert.True(ok, $"...")` builds its message only when it fails (`LazyAssert.cs`, the test project's `Assert`), so an
+  assertion in a simulation's loop is cheap however much it says. A `{hole}` must therefore not do anything the test needs.
 - **A test that waits on timers or `Task.Run`, or measures a speed, joins `[Collection(TimingTests.Collection)]`** (#2789):
   that collection runs alone after the others. Beside them the suite's computing tests hold the thread pool: on Dec 24, 2026 an
   empty `Task.Run` waited up to 38 s for a thread, longer than the 30 s the NPC talk tests allow. Still wait for the event, never
