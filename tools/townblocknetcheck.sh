@@ -13,11 +13,20 @@ if ! ls "$CHUNKS"/addr_*.adr > /dev/null 2>&1; then
 fi
 EMPTY="$OUT/townblocknet_no_tiles"; CACHE="$OUT/townblocknet_cache"; SHOTS="$OUT/townblocknet"
 rm -rf "$EMPTY" "$CACHE" "$SHOTS"; mkdir -p "$EMPTY" "$CACHE" "$SHOTS"
-printf '0,g1.7,0,-3,-80,30,%s/wall.png\nquit\n' "$SHOTS" > "$SHOTS/queue.txt"
+: > "$SHOTS/queue.txt"   # the shot is appended once Coppet's tile has loaded: a queue taken at once shot an empty world
 tc_server 600 180 "$OUT/townblocknet_server.log" --server --port $PORT --no-query --frame flat --chunks "$CHUNKS" --at "$AT" || exit 1
 tc_client 600 "$OUT/townblocknet_client.log" --windowed --connect 127.0.0.1:$PORT --name Streamer --frame flat --globe off \
   --chunks "$EMPTY" --cache "$CACHE" --at "$AT" --origin "$AT" --nohud --nocapture --style cartoon --date 2027-07-15 --time 11 \
-  --occasion none --weather clear --rings 2 --walkers 0 --traffic 0 --shot-queue "$SHOTS/queue.txt"
+  --occasion none --weather clear --rings 2 --walkers 0 --traffic 0 --shot-queue "$SHOTS/queue.txt" &
+CLIENT=$!
+# wait for the client's Coppet tile (its [townblocks] line) or the client's end, 0.2 s polls, at most 300 s
+for _ in $(seq 1500); do
+  grep -q "\[townblocks\] 2504_1130:" "$OUT/townblocknet_client.log" 2>/dev/null && break
+  kill -0 $CLIENT 2>/dev/null || break
+  sleep 0.2
+done
+printf '0,g1.7,0,-3,-80,30,%s/wall.png\nquit\n' "$SHOTS" >> "$SHOTS/queue.txt"
+wait $CLIENT
 tc_stop
 fail=
 lines() { grep -hoE '\[townblocks\] [0-9]+_[0-9]+: [0-9]+ read, -?[0-9]+ entrances' "$1" | sort -u; }
