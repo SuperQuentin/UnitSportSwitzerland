@@ -23,7 +23,10 @@ public static class ModelCatalog
         [VisualStyle.Cartoon] = new(),
         // grown by tools/trees
         [VisualStyle.RealisticLow] = Enumerable.Range(0, TreeKinds.Count)
-            .ToDictionary(TreeId, tree => $"res://assets/realistic/trees/{TreeKinds.Name(tree)}.glb"),
+            .ToDictionary(TreeId, tree => $"res://assets/realistic/trees/{TreeKinds.Name(tree)}.glb")
+            // the vine row's levels and the hedge (RealPlants, tools/trees/plants.py)
+            .Concat(new[] { "vine_near", "vine_mid", "vine_far", "hedge", "hedge_end" }
+                .Select(name => KeyValuePair.Create("plant:" + name, $"res://assets/realistic/plants/{name}.glb"))).ToDictionary(),
         [VisualStyle.RealisticHigh] = new(),
     };
 

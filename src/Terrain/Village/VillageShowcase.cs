@@ -14,13 +14,17 @@ public static class VillageShowcase
     /// </summary>
     public static ArrayMesh Mesh(DressItem it, string? canton = "VD")
     {
-        var g = new VillagePieces.Geo { Collision = false };
+        UnitSport.Styles.RealPlants.Prepare();
+        var real = UnitSport.Styles.RealPlants.On ? new RealGeo() : null;
+        // a fruit tree or a linden is one of the tile's trees in the realistic styles ("Trees" shows those)
+        var g = new VillagePieces.Geo { Collision = false, Real = VillagePieces.RealTree(it) == null ? real : null };
         VillagePieces.Emit(g, it with { At = Vector2.Zero, Y = 0, Yaw = 0 }, canton);
-        if (g.Indices.Count == 0) return new ArrayMesh();
+        if (g.Indices.Count == 0) return real?.Onto(null) ?? new ArrayMesh();
         var material = UnitSport.Styles.StyleKit.Material(UnitSport.Styles.MaterialRole.Prop);
         material.SetShaderParameter("flicker", 0f);
         FogUniforms.Apply(material);
-        return ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
+        var mesh = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
+        return real?.Onto(mesh) ?? mesh;
     }
 
     /// <summary>Every piece, each variant that looks different.</summary>

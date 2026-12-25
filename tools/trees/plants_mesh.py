@@ -81,6 +81,16 @@ def profile(r, x, side, big=1.0):
     return (.40, side * .13 * girth, 0), (.84, side * .27 * girth, .46), (1.40 * tall, side * .07, 1)
 
 
+def closed(part, line, k, inset=4):
+    """both ends of a row, which else is seen to be hollow; line: (y, half its width, v) from the foot up"""
+    y0, y1 = ROW[0] + inset, ROW[1] - inset
+    for x, face, u in ((.03, -1, .22), (LENGTH - .03, 1, .71)):
+        for (ya, za, va), (yb, zb, vb) in zip(line, line[1:]):
+            q = [(x, ya, -za), (x, ya, za), (x, yb, zb), (x, yb, -zb)]
+            part.quad(q, [(face, .3, p[2] * 2) for p in q], [(u + p[2] / 3.2, (y1 - (y1 - y0) * v) / S) for p, v in zip(q, (va, va, vb, vb))],
+                      [(open_sky(p[1], .2), k) for p in q])
+
+
 def vine(level, seed):
     m = Part(seed); r = m.rng
     stations = {0: 6, 1: 3, 2: 1}[level]; xs = [LENGTH * i / stations for i in range(stations + 1)]
@@ -91,6 +101,7 @@ def vine(level, seed):
             strip(m, [(x, b, c) for x, (a, b, c) in zip(xs, rows)], .13 * side, 2, ROW, k, .8 if level == 0 else 1)
         else:
             strip(m, [(x, (.36, side * .24, 0), (1.46, side * .06, 1)) for x in xs], .13 * side, 2, ROW, k)
+    closed(m, [(.36, .22, 0), (1.44, .07, 1)] if level == 2 else [(y, abs(z), v) for y, z, v in profile(r, 0, 1, (.80, .95)[level])], .5)
     if level == 2:   # what the two sides leave open from above, and seen along the row
         strip(m, [(x, (1.02, -.20, .30), (1.10, .20, .85)) for x in xs], .4, 2, ROW, .6)
         return m
@@ -156,7 +167,7 @@ def hedge_piece():
         m.add(P, N, T, O, F)
     for s in (-1, 1):
         low, mid, high, edge = (-.25, s * .33, (0, -.1, s)), (.46, s * .35, (0, .08, s)), (.94, s * .345, (0, .45, s)), (1.0, s * .27, (0, 1.2, s * .7))
-        band(low, mid, 0, 1, .11 * s, (.25, .75)); band(mid, high, 1, .12, .11 * s, (.75, .95)); band(high, edge, .3, .52, .3 * s, (.95, 1))
+        band(low, mid, 0, 1, .11 * s, (.25, .75)); band(mid, high, .02, .90, .43 * s, (.75, .95)); band(high, edge, .3, .52, .3 * s, (.95, 1))
     band((1.0, -.27, (0, 1, -.35)), (1.0, .27, (0, 1, .35)), .05, .95, .45, (1, 1))
     def sprig(p, along, up, size):
         k = r.random(); al, u = norm(along), norm(up); x0, y0, x1, y1 = SPRIG[r.integers(0, 6)]; w = size / 2
@@ -176,7 +187,7 @@ def hedge_end():
     """closes a hedge at its -X end: its own profile, facing -X"""
     m = Part(43); hb = (HEDGE[0] + 8, HEDGE[1] - 8)
     ring = [(-.25, .33), (.46, .35), (.94, .345), (1.0, .27)]
-    for (ya, za), (yb, zb), va, vb, sky in ((ring[0], ring[1], 0, 1, (.25, .75)), (ring[1], ring[2], 1, .12, (.75, .95)), (ring[2], ring[3], .3, .45, (.95, 1))):
+    for (ya, za), (yb, zb), va, vb, sky in ((ring[0], ring[1], 0, 1, (.25, .75)), (ring[1], ring[2], .02, .90, (.75, .95)), (ring[2], ring[3], .3, .45, (.95, 1))):
         P = [(-.02, ya, -za), (-.02, ya, za), (-.02, yb, zb), (-.02, yb, -zb)]
         v = lambda k: (hb[1] - (hb[1] - hb[0]) * k) / S
         m.quad(P, [(-1, .1, -.3), (-1, .1, .3), (-1, .3, .3), (-1, .3, -.3)], [(.2 - za / 2.4, v(va)), (.2 + za / 2.4, v(va)), (.2 + zb / 2.4, v(vb)), (.2 - zb / 2.4, v(vb))],

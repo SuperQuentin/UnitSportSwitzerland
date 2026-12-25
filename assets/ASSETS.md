@@ -87,6 +87,15 @@ in alpha, `<name>_nr.jpg` the normal's x and y (OpenGL) with the roughness in bl
 | `bark_oak_*.jpg` | EZ-Tree's bark, from [Poly Haven bark_brown_02](https://polyhaven.com/a/bark_brown_02) | CC0 |
 | `impostors*.webp` | pictures of the trees above, by `tools/trees/bake.sh` | as the trees |
 
+## `realistic/plants/` (Realistic−, Realistic+)
+
+| File | Source | Licence |
+|---|---|---|
+| `vine_near.glb`, `vine_mid.glb`, `vine_far.glb`, `hedge.glb`, `hedge_end.glb` | built by `tools/trees/plants_mesh.py` | project's own |
+| `plants*.webp`: vines | composed by `tools/trees/plants.py` from ambientCG [LeafSet017](https://ambientcg.com/view?id=LeafSet017) (ivy, recoloured and toothed) | CC0 |
+| `plants*.webp`: hedge | the same, [LeafSet014](https://ambientcg.com/view?id=LeafSet014) | CC0 |
+| `plants*.webp`: bark, post | drawn by `tools/trees/plants.py` | project's own |
+
 ## `audio/`
 
 | File | Source | Licence |

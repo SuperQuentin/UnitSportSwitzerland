@@ -7,7 +7,7 @@ namespace UnitSport.Terrain.Vineyard;
 /// What a vineyard is drawn of (#2530): the terrace walls and the path steps into a tile's prop mesh (tile-local, absolute heights,
 /// through <see cref="VillagePieces.Geo"/>), and the vine row module, one shared mesh the rows' MultiMeshes instance.
 /// </summary>
-public static class VineyardPieces
+public static partial class VineyardPieces
 {
     private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear() with { A = 0f };
     private static Color Shade(Color c, float k) => new(c.R * k, c.G * k, c.B * k, 0f);

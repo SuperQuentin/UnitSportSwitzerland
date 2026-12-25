@@ -31,7 +31,7 @@ public sealed class FixtureCourse
     public List<(RoadClass Class, List<(double X, double Y, double Z)> Points)> Roads { get; } = new();
     public List<(double X, double Y, double Z, float Height)> Trees { get; } = new();
 
-    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town" };
+    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard" };
 
     /// <summary>The ground as a function, instead of following the roads; null: <see cref="Ground"/>'s roads.</summary>
     public Func<double, double, double>? Terrain { get; init; }
@@ -201,6 +201,7 @@ public sealed class FixtureCourse
         "hamlet" => Hamlet(),
         "fun" => FunCourse.Create(),
         "town" => Town(),
+        "vineyard" => Vineyard(),
         _ => null,
     };
 
@@ -225,6 +226,37 @@ public sealed class FixtureCourse
         c.Blocks.Add(new Block(-240, -165, 18, 12, 7, Kind: BuildingKind.Agricultural, Floors: 1));
         c.Blocks.Add(new Block(-160, -26, 18, 12, 7, Kind: BuildingKind.Agricultural, Floors: 1));
         return c;
+    }
+
+    /// <summary>
+    /// A wine village's slope (#2885): a lane east through the start, five houses with their gardens on the flat south of it, and north of
+    /// it 200 m of vineyard in terraces: treads <see cref="TerraceM"/> m apart climbing 28 %, each riser a metre wide and 1.8 m high,
+    /// bending with the hill. The vine rows, terrace walls and garden pieces without a real region.
+    /// </summary>
+    private static FixtureCourse Vineyard()
+    {
+        var c = new FixtureCourse
+        {
+            Name = "vineyard",
+            Terrain = (x, y) => FlatHeight + TerraceHeight(y - VinesFrom - 6 * Math.Sin(x / 60)),
+            Cover = (x, y) => Math.Abs(x) < 240 && y > VinesFrom + 2 && y < VinesFrom + 200 ? CoverClass.Vineyard : CoverClass.Open,
+            Extent = (-300, -120, 300, 260),
+        }.Road(RoadClass.Minor, new Pen(-280, 0, FlatHeight, 0, 0).Straight(560));
+        foreach (double x in (double[])[-95, -58, -20, 22, 62])
+            c.Blocks.Add(new Block(x, -20, 10, 9, 6, Kind: BuildingKind.House, Floors: 2));
+        return c;
+    }
+
+    private const double VinesFrom = 16, TerraceM = 18;
+
+    /// <summary>The vineyard's height over the lane, <paramref name="up"/> metres into the slope.</summary>
+    private static double TerraceHeight(double up)
+    {
+        const double grade = 0.28, step = 1.8, riser = 1.0;
+        if (up <= 0) return 0;
+        up = Math.Min(up, 230);
+        double k = Math.Floor(up / TerraceM), u = up - k * TerraceM;
+        return k * (TerraceM * grade + step) + u * grade + step * Math.Clamp((u - (TerraceM - riser)) / riser, 0, 1);
     }
 
     /// <summary>

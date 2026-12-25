@@ -22,11 +22,13 @@ uniform vec2 lod_in = vec2(-2.0, -1.0);
 uniform vec2 lod_out = vec2(100000.0, 100001.0);
 uniform float sink = 0.0;            // the last level: how much of its height it loses while it goes out, into the ground's own rows
 uniform float row_apart = 0.0;       // metres between rows: the next row's shade, worked out; 0: none (a hedge)
-uniform float shadow_cards = 1.0;    // the share of the cards that cast a shadow
+uniform vec2 shadow_in = vec2(-2.0, -1.0);   // lod_in for its shadow: a coarse level casts for a finer one
 uniform float leaf_through = 0.75;
 uniform float leaf_scatter = 0.10;
 uniform float leaf_glow = 0.25;
-uniform float leaf_gain = 1.0;
+uniform float leaf_gain = 0.74;
+uniform float leaf_relief = 1.25;     // how far each leaf turns from the row's own shape
+uniform float leaf_contrast = 1.7;    // the leaves' own light and dark
 uniform float sky_floor = 0.42;
 
 varying vec3 at_world;
@@ -54,14 +56,14 @@ void vertex() {
     card_b = cx * BINORMAL.x + cy * BINORMAL.y + cz * BINORMAL.z;
     vec3 middle = (MODEL_MATRIX * vec4(row_apart > 0.0 ? 0.5 : 0.0, 0.0, 0.0, 1.0)).xyz;
     float far = distance(middle, world_cam_pos);
-    level_in_out = row_apart > 0.0 ? vec2(smoothstep(lod_in.x, lod_in.y, far), smoothstep(lod_out.x, lod_out.y, far)) : vec2(1.0, 0.0);
+    level_in_out = row_apart > 0.0 ? vec2(IN_SHADOW_PASS ? smoothstep(shadow_in.x, shadow_in.y, far) : smoothstep(lod_in.x, lod_in.y, far), smoothstep(lod_out.x, lod_out.y, far)) : vec2(1.0, 0.0);
     VERTEX.y *= 1.0 - sink * level_in_out.y;
     if (level_in_out.x <= 0.0 || level_in_out.y >= 1.0) {
         VERTEX = vec3(0.0);
     }
     tone = UV2.y;
-    if (IN_SHADOW_PASS && tone < 1.5 && tone > shadow_cards) {
-        VERTEX = vec3(0.0);
+    if (IN_SHADOW_PASS && shadow_in.x != lod_in.x) {
+        VERTEX.z *= 0.65;   // it stands in for a finer level: inside that one's leaves, not over them
     }
     sky = UV2.x;
     spot = vec3(VERTEX.x * wide, VERTEX.y, VERTEX.z);
@@ -86,6 +88,7 @@ void fragment() {
     bool wood = tone > 1.5;
     vec4 pic = texture(plant_tex, UV, -0.5);
     vec3 shape = texture(plant_nrm, UV).rgb;
+    vec3 facing = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
     if (!wood) {
         // finer than a pixel, a leaf is its mipmap's share: cut per spot, as the trees' are (hashed alpha testing), so a row keeps
         // its body from afar
@@ -95,6 +98,10 @@ void fragment() {
         float fine = exp2(floor(log2(1.0 / max(wide, 1e-6))));
         float cut = mix(0.45, 0.12 + 0.66 * hash3(floor(spot * fine)), smoothstep(0.5, 2.5, level));
         if (IN_SHADOW_PASS ? pic.a < 0.4 : pic.a < cut) {
+            discard;
+        }
+        // a card seen along its edge is a smear of leaves: it gives way to the others
+        if (!IN_SHADOW_PASS && abs(dot(facing, VIEW)) < 0.10 + 0.22 * threshold && row_apart > 0.0 && lod_in.x < 0.0) {
             discard;
         }
         // a card in the lens is cut away whole, each at a distance of its own
@@ -108,12 +115,15 @@ void fragment() {
     float leaf = wood ? 0.0 : 1.0;
     vec3 n = normalize(row_n);
     vec2 relief = (shape.xy * 2.0 - 1.0) * (FRONT_FACING ? 1.0 : -1.0);
-    n = normalize(n + (normalize(card_t) * relief.x + normalize(card_b) * relief.y) * (wood ? 0.5 : 0.7));
+    n = normalize(n + (normalize(card_t) * relief.x + normalize(card_b) * relief.y) * (wood ? 0.5 : leaf_relief));
     vec3 col = pic.rgb;
-    float open = sky * mix(0.55, 1.0, shape.b);
+    float open = sky * mix(0.30, 1.0, smoothstep(0.15, 0.95, shape.b));
     if (wood) {
         col *= mix(0.7, 1.15, tone - 2.0);
     } else {
+        // about the atlas' own green, more so than the pictures of single leaves have it
+        float own = dot(col, vec3(0.2126, 0.7152, 0.0722)) / (UV.y > 0.656 ? 0.066 : 0.090);   // the hedge's part of the atlas is darker
+        col *= clamp(pow(max(own, 0.02), leaf_contrast - 1.0), 0.25, 1.9);
         col *= COLOR.rgb * mix(0.80, 1.20, tone) * leaf_gain;
         // the season's last leaves, up in the light, are paler and yellower
         col *= mix(vec3(0.90, 0.92, 0.95), vec3(1.16, 1.08, 0.94), smoothstep(0.5, 1.0, sky));
@@ -129,7 +139,7 @@ void fragment() {
     AO = mix(sky_floor, 1.0, open);
     AO_LIGHT_AFFECT = 0.0;
     lit_leaf = leaf;
-    lit_sun = sun_left * mix(0.55, 1.0, smoothstep(0.1, 0.6, open));
+    lit_sun = sun_left * mix(0.35, 1.0, smoothstep(0.1, 0.55, open));
     lit_through = vec3(1.50, 1.55, 0.70) * leaf_through * leaf * mix(0.35, 1.0, open);
     lit_scatter = mix(vec3(0.4), vec3(1.10, 1.25, 0.65), leaf) * mix(0.35, 1.0, open);
     EMISSION = col * door_light(at_world, n);

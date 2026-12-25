@@ -49,6 +49,23 @@ public static partial class VillagePieces
         /// </summary>
         public Func<Vector2, float>? Ground;
 
+        /// <summary>Set by the realistic styles (#2885): stone and leaves go there, under materials of their own. Null in the others and in the collision pass.</summary>
+        public RealGeo? Real;
+
+        /// <summary>A face of a stone block: cut stone in the realistic styles, a <see cref="Quad"/> in the others.</summary>
+        public void Block(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        {
+            if (Real != null && Mesh) Real.Quad(T, a, b, c, d, RealGeo.Cement, RealGeo.Kind.Slab);
+            else Quad(a, b, c, d, col);
+        }
+
+        /// <summary>A stone block standing in the ground: cut stone in the realistic styles, a <see cref="Box"/> in the others.</summary>
+        public void Block(Vector3 centre, Vector3 size, Color col)
+        {
+            if (Real != null && Mesh) Real.Box(T, centre, size, RealGeo.Cement, RealGeo.Kind.Slab);
+            else Box(centre, size, col);
+        }
+
         /// <summary>The ground under a point of the piece's frame, in that frame's height (NaN without <see cref="Ground"/>).</summary>
         public float GroundAt(float x, float z)
         {
@@ -229,6 +246,11 @@ public static partial class VillagePieces
     public static void Emit(Geo g, DressItem it, string? canton)
     {
         g.T = new Transform3D(new Basis(Vector3.Up, it.Yaw), new Vector3(it.At.X, it.Y, it.At.Y));
+        if (g.Real is { } real && g.Mesh && EmitReal(g, real, it))
+        {
+            g.T = Transform3D.Identity;
+            return;
+        }
         switch (it.Kind)
         {
             case DressKind.Hedge: Hedge(g, it.Length, it.Variant); break;
@@ -323,8 +345,8 @@ public static partial class VillagePieces
             float xa = x0 + k * run, xb = xa + run;
             float top = (k + 1) * step, foot = k * step - 0.05f;
             var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
-            g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
-            g.Quad(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
+            g.Block(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            g.Block(new Vector3(xa, foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, foot, -hw), Shade(col, 0.7f));
         }
     }
 
@@ -358,11 +380,11 @@ public static partial class VillagePieces
             float top = MathF.Max(MathF.Max((k + 1) * step, hi + clear), last);
             last = top;
             var col = (k & 1) == 0 ? StoneValais : Shade(StoneValais, 1.08f);
-            g.Quad(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
+            g.Block(new Vector3(xa, top, -hw), new Vector3(xa, top, hw), new Vector3(xb, top, hw), new Vector3(xb, top, -hw), Shade(col, 1.12f));
             // the riser, and both cheeks, down into the ground
-            g.Quad(new Vector3(xa, loA - foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, loA - foot, -hw), Shade(col, 0.7f));
-            g.Quad(new Vector3(xa, loL - foot, -hw), new Vector3(xb, loL - foot, -hw), new Vector3(xb, top, -hw), new Vector3(xa, top, -hw), Shade(col, 0.82f));
-            g.Quad(new Vector3(xa, loR - foot, hw), new Vector3(xb, loR - foot, hw), new Vector3(xb, top, hw), new Vector3(xa, top, hw), Shade(col, 0.82f));
+            g.Block(new Vector3(xa, loA - foot, hw), new Vector3(xa, top, hw), new Vector3(xa, top, -hw), new Vector3(xa, loA - foot, -hw), Shade(col, 0.7f));
+            g.Block(new Vector3(xa, loL - foot, -hw), new Vector3(xb, loL - foot, -hw), new Vector3(xb, top, -hw), new Vector3(xa, top, -hw), Shade(col, 0.82f));
+            g.Block(new Vector3(xa, loR - foot, hw), new Vector3(xb, loR - foot, hw), new Vector3(xb, top, hw), new Vector3(xa, top, hw), Shade(col, 0.82f));
         }
         return true;
     }
@@ -455,7 +477,7 @@ public static partial class VillagePieces
     private static void WallFence(Geo g, float len)
     {
         float half = len * 0.5f;
-        g.Box(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
+        g.Block(new Vector3(0, (0.45f - Sink) * 0.5f, 0), new Vector3(len + 0.02f, 0.45f + Sink, 0.25f), Concrete);
         g.Slat(new Vector3(0, 1.08f, 0), new Vector3(len, 0.05f, 0.05f), Railing);
         int n = Math.Max(1, (int)(len / 0.3f));
         for (int i = 0; i < n; i++)
@@ -481,7 +503,8 @@ public static partial class VillagePieces
         float h = front is DressKind.StoneWall or DressKind.WallFence ? 1.15f : 1.25f;
         foreach (float x in (ReadOnlySpan<float>)[-gap * 0.5f - s * 0.5f, gap * 0.5f + s * 0.5f])
         {
-            g.Box(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
+            if (front is DressKind.StoneWall or DressKind.WallFence) g.Block(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
+            else g.Box(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s), col);
             g.Solid(new Vector3(x, (h - Sink) * 0.5f, 0), new Vector3(s, h + Sink, s));
         }
     }

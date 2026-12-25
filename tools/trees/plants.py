@@ -7,7 +7,7 @@ the spot is) from ambientCG's LeafSets (CC0), with cards.py's canvas. One 2048 p
 
     y    0- 704  four vine shoots, foot down, 512 px wide (0.8 x 1.1 m)
     y  704-1344  a vine row from the side, 3.2 m long and 1 m tall, repeating along the row; its top edge uneven
-    y 1344-1856  a clipped hedge from the side, 2.4 x 0.6 m, repeating; closed but for a few holes
+    y 1344-1856  a clipped hedge from the side, 2.4 x 0.6 m, repeating; closed, its inside dark
     y 1856-2048  six hedge sprigs of 192 px (0.24 m), then old vine wood (256), grey post wood (256), dark leaves (384)
 
 `vines` writes the row modules assets/realistic/plants/vine_<near|mid|far>.glb: six vines trained on wires along X, 0 to 1 (the
@@ -30,7 +30,7 @@ LEAF_HEDGE = (.046, .080, .022)
 
 
 def fetch(raw):
-    for n in ("017", "014", "010"):
+    for n in ("017", "014"):
         if os.path.exists(f"{raw}/ls/{n}/Color.jpg"): continue
         os.makedirs(f"{raw}/ls/{n}", exist_ok=True)
         req = urllib.request.Request(f"https://ambientcg.com/get?file=LeafSet{n}_2K-JPG.zip", headers=cards.AGENT)
@@ -82,16 +82,16 @@ def shoots():
         cv = Canvas(W, H, 71 + cell); r = cv.rng; spots = []
         n = (5, 4, 5, 3)[cell]
         for i in range(n):
-            x0 = W * (.5 + .52 * ((i + .5) / n - .5)); lean = (i + .5) / n - .5 + r.normal(0, .12)
-            cane = curve(x0, H - 2, lean * .55, H * r.uniform(.66, .90) * (1 - .35 * abs(lean)), lean * .5 + r.normal(0, .22))
+            x0 = W * (.5 + .46 * ((i + .5) / n - .5)); lean = (i + .5) / n - .5 + r.normal(0, .12)
+            cane = curve(x0, H - 2, lean * .30, H * r.uniform(.66, .90) * (1 - .35 * abs(lean)), lean * .3 + r.normal(0, .18))
             cv.wood(cane, 5, 2, (.090, .100, .035))
-            m = 13
+            m = 16
             for k in range(m): spots.append((cane, (k + .7) / m, 1 if k % 2 else -1))
         for i in sorted(range(len(spots)), key=lambda i: spots[i][1] + r.uniform(-.25, .25)):
             cane, u, side = spots[i]; x, y, a = along(cane, u)
             tip = max(0, (u - .72) / .28); s = r.uniform(.72, 1.22) * (1 + .35 * tip)
             size = r.uniform(74, 104) * (1 - .55 * tip)
-            x += side * r.uniform(4, 26) * (1 - tip); x = min(max(x, 44), W - 44); y = min(max(y, 56), H - 40)
+            x += side * r.uniform(4, 26) * (1 - tip); x = min(max(x, 54), W - 54); y = min(max(y, 56), H - 40)
             leaf = leaves[r.integers(0, len(leaves))]
             cv.stamp(leaf, x, y, a + side * r.uniform(.3, 1.7) * (1 - .5 * tip), size / 640, (s * r.uniform(.92, 1.14), s, s * .9),
                      shadow=.42, squash=r.uniform(.5, 1.05), flip=r.random() < .5)
@@ -125,6 +125,7 @@ def hedge():
     """hornbeam, clipped: small leaves close together, the older ones behind in the shade"""
     leaves = grid("014", (90, 740, 1380, 2000), (30, 1050, 2030)); W, H = S, HEDGE[1] - HEDGE[0]
     cv = Canvas(W, H, 101); r = cv.rng
+    cv.c[:] = np.asarray(LEAF_HEDGE) * .22; cv.a[:] = 1; cv.open[:] = .25   # closed: what shows between the leaves is its dark inside
     for layer, (count, dim) in enumerate(((2300, .5), (2000, .78), (1700, 1.0))):
         for i in range(count):
             x = W * r.random(); y = H * r.uniform(-.02, 1.08); s = dim * r.uniform(.72, 1.28)

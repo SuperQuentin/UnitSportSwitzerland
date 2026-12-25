@@ -164,9 +164,10 @@ public sealed partial class EarthWorld
             else ChunkNode.WithPiers(f.Sites, decks, pierProp);
         }
 
-        if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
+        if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = LeafStandIn.Trees(leafTrees);
+            var trees = content.Trees is { } leafTrees ? LeafStandIn.Trees(leafTrees) : [];
+            if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
                 foreach (var t in streetTrees)

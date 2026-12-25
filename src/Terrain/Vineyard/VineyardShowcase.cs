@@ -32,7 +32,8 @@ public static class VineyardShowcase
         }
         var cells = VineyardBuilder.Pack(list);
         var root = new Node3D();
-        foreach (var multi in VineyardBuilder.MultiMeshes(cells, Prop()))
+        UnitSport.Styles.RealPlants.Prepare();
+        foreach (var multi in VineyardBuilder.MultiMeshes(cells, Prop(), UnitSport.Styles.RealPlants.Vines?[0].Mesh))
             if (multi != null) root.AddChild(new MultiMeshInstance3D { Multimesh = multi });
         return root;
     }
@@ -43,6 +44,16 @@ public static class VineyardShowcase
         draw(g);
         if (g.Indices.Count == 0) return new Node3D();
         return new MeshInstance3D { Mesh = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), Prop()) };
+    }
+
+    /// <summary>A wall or steps as the applied style builds them.</summary>
+    private static Node3D Masonry(Action<VillagePieces.Geo> draw, Action<RealGeo> real)
+    {
+        UnitSport.Styles.RealPlants.Prepare();
+        if (!UnitSport.Styles.RealPlants.On) return Pieces(draw);
+        var r = new RealGeo();
+        real(r);
+        return new MeshInstance3D { Mesh = r.Onto(null) };
     }
 
     /// <summary>A curved terrace wall, its foot on a lower terrace and its top on the next.</summary>
@@ -70,8 +81,9 @@ public static class VineyardShowcase
     {
         yield return ("Vine row module", () => Rows(1, VineyardPlan.ModuleM, 1.7f, 0f));
         yield return ("Vine rows on a slope", () => Rows(8, 18f, 1.7f, 0.35f));
-        yield return ("Terrace wall (Lavaux)", () => Pieces(g => VineyardPieces.Wall(g, Wall(10f, 2.2f), valais: false)));
-        yield return ("Terrace wall (Valais)", () => Pieces(g => VineyardPieces.Wall(g, Wall(10f, 3.2f), valais: true)));
-        yield return ("Steps up a vineyard path", () => Pieces(g => VineyardPieces.Steps(g, new VineSteps(Vector2.Zero, 0f, new Vector2(1, 0), 5f, 2.2f, 1.2f))));
+        yield return ("Terrace wall (Lavaux)", () => Masonry(g => VineyardPieces.Wall(g, Wall(10f, 2.2f), valais: false), r => VineyardPieces.RealWall(r, Wall(10f, 2.2f), valais: false)));
+        yield return ("Terrace wall (Valais)", () => Masonry(g => VineyardPieces.Wall(g, Wall(10f, 3.2f), valais: true), r => VineyardPieces.RealWall(r, Wall(10f, 3.2f), valais: true)));
+        var steps = new VineSteps(Vector2.Zero, 0f, new Vector2(1, 0), 5f, 2.2f, 1.2f);
+        yield return ("Steps up a vineyard path", () => Masonry(g => VineyardPieces.Steps(g, steps), r => VineyardPieces.RealSteps(r, steps)));
     }
 }

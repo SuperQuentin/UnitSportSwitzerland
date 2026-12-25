@@ -63,7 +63,7 @@ void fragment() {
 
     vec2 flip = vec2(1.0, -1.0);
     bool laid = UV2.y < 0.5, earth = UV2.y > 1.5;
-    vec4 ah; vec3 nr; vec3 mean; float relief = 0.0; float chroma = 0.6;
+    vec4 ah; vec3 nr; vec3 mean; float relief = 0.0; float chroma = 0.45;
     if (laid) {
         vec2 uv = UV * flip / stone_size;
         ah = texture(stone_ah, uv); nr = texture(stone_nr, uv).rgb; mean = textureLod(stone_ah, vec2(0.5), 12.0).rgb;
@@ -77,7 +77,7 @@ void fragment() {
         relief = 0.8;
     }
     vec3 g = ah.rgb / max(mean, vec3(0.02));
-    g = clamp(mix(vec3(lum(g)), g, chroma), vec3(0.2), vec3(2.2));
+    g = clamp(mix(vec3(lum(g)), g, chroma), vec3(0.25), vec3(1.55));
     vec3 col = COLOR.rgb * g;
     float n1 = noise2(UV * 0.45 + 3.0), n2 = noise2(UV * 1.9), n3 = noise2(UV * 9.0);
     float rough = clamp(nr.z + 0.12, 0.6, 1.0);
@@ -92,7 +92,7 @@ void fragment() {
         float run = noise2(vec2(UV.x * 2.3, UV.y * 0.22 + 7.0));
         float upright = 1.0 - smoothstep(0.4, 0.8, abs(n.y));
         col *= mix(1.0, 0.72, smoothstep(0.55, 0.85, run) * upright);
-        float damp = (1.0 - smoothstep(0.05, 0.75, UV2.x + (n2 - 0.5) * 0.5)) * upright * 0.8 + smoothstep(0.62, 0.85, n1 * 0.6 + n2 * 0.4) * 0.35;
+        float damp = (1.0 - smoothstep(0.05, 0.75, UV2.x + (n2 - 0.5) * 0.5)) * upright * 1.1 + smoothstep(0.55, 0.80, n1 * 0.6 + n2 * 0.4) * 0.45;
         damp *= mix(1.0, 0.45, smoothstep(0.35, 0.7, ah.a));      // the joints first
         damp = clamp(damp * moss * mix(0.6, 1.3, n3), 0.0, 0.85);
         col = mix(col, vec3(0.058, 0.078, 0.024) * mix(0.7, 1.4, n3), damp);

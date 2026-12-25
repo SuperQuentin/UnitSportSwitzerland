@@ -55,7 +55,8 @@ public static class VillageBuilder
     /// 700 m off a piece); null where a cell has none.</summary>
     /// <param name="surface">The drawn ground's height at a place of the tile where its mesh is not the grid's (an earth leaf's,
     /// <c>LeafSurface</c>); null: the grid with the road blend.</param>
-    public static PierMeshBuilder.MeshData?[] Meshes(Dressing plan, RoadTile? roads, ChunkGrid grid, Func<float, float, float>? surface = null)
+    /// <param name="real">The realistic styles' (#2885): what each cell draws with materials of its own goes there; null in the others.</param>
+    public static PierMeshBuilder.MeshData?[] Meshes(Dressing plan, RoadTile? roads, ChunkGrid grid, Func<float, float, float>? surface = null, RealGeo?[]? real = null)
     {
         var cells = new VillagePieces.Geo?[Cells * Cells];
         // paths, forecourts and door steps are drawn on the ground as it is drawn (#2570: the tile's heights with the road blend at
@@ -70,7 +71,8 @@ public static class VillageBuilder
         foreach (var it in plan.Items)
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
-            VillagePieces.Emit(cells[cz * Cells + cx] ??= new VillagePieces.Geo { Collision = false, Ground = Ground }, it, plan.Canton);
+            int cell = cz * Cells + cx;
+            VillagePieces.Emit(cells[cell] ??= new VillagePieces.Geo { Collision = false, Ground = Ground, Real = real != null ? real[cell] ??= new RealGeo() : null }, it, plan.Canton);
         }
         var data = new PierMeshBuilder.MeshData?[cells.Length];
         for (int c = 0; c < cells.Length; c++)

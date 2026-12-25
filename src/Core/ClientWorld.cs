@@ -17,6 +17,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private ChunkManager? _chunks;
     // the earth world (--frame earth, #1510): the leaves' ground instead of the flat tiles'
     private Terrain.Earth.EarthWorld? _earth;
+
+    /// <summary>Whether the tiles were last built with the realistic styles' dressing (<see cref="RealPlants"/>).</summary>
+    private bool _realPlants;
     // the earth world's globe: its far leaves (#1646) are part of what a shot waits for (#1679)
     private World.Globe? _earthGlobe;
 
@@ -233,6 +236,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the style chosen since the last world, if it changed at the title screen
         StyleKit.Restyle();
         GD.Print($"[style] {StyleKit.Applied}");
+        RealPlants.Prepare();
+        _realPlants = RealPlants.On;
         var material = StyleKit.Material(MaterialRole.Terrain);
         var roadMaterial = StyleKit.Material(MaterialRole.Road);
         var buildingMaterial = StyleKit.Material(MaterialRole.Building);
@@ -1356,6 +1361,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             World.Fun.FunBackdrop.Instance?.Restyle(environment);
         }
         ApplySun();
+        RealPlants.Prepare();
+        if (_realPlants != RealPlants.On)
+        {
+            // the tiles' hedges, walls and garden trees are other meshes (#2885); each tile keeps its old ones until its new ones land
+            _realPlants = RealPlants.On;
+            _earth?.RebuildVisuals();
+            _chunks?.RebuildVisuals();
+        }
         ApplyNearTrees();
         ApplyPhotos();
         _pistes?.Apply();

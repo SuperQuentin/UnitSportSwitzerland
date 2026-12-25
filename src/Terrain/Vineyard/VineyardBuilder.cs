@@ -92,9 +92,18 @@ public static class VineyardBuilder
     }
 
     /// <summary>What the vineyards draw (planned with <c>drawn</c>).</summary>
-    public static Drawn Meshes(Dressing plan)
+    /// <param name="real">The realistic styles' (#2885), by <see cref="CellM"/> cell: the walls and steps go there; null in the others.</param>
+    public static Drawn Meshes(Dressing plan, RealGeo?[]? real = null)
     {
         var (layout, valais) = plan;
+        if (real != null)
+        {
+            RealGeo Cell(Vector2 p) =>
+                real[Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1)] ??= new RealGeo();
+            foreach (var w in layout.Walls) VineyardPieces.RealWall(Cell(w.Front[w.Count / 2]), w, valais);
+            foreach (var s in layout.Steps) VineyardPieces.RealSteps(Cell(s.At), s);
+            return new Drawn(new PierMeshBuilder.MeshData?[Cells * Cells], null, Rows ? Pack(layout.Rows) : null);
+        }
         var cells = new VillagePieces.Geo?[Cells * Cells];
         var stoneCells = Stones ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
         int CellOf(Vector2 p) => Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1);
@@ -198,9 +207,10 @@ public static class VineyardBuilder
     }
 
     /// <summary>The cells' MultiMeshes (the model viewer's: the game draws its rows through <see cref="NearVines"/>).</summary>
-    public static MultiMesh?[] MultiMeshes(VineCell?[] cells, Material material)
+    /// <param name="module">A realistic style's module (<see cref="Styles.RealPlants.Vines"/>); null: Cartoon's under <paramref name="material"/>.</param>
+    public static MultiMesh?[] MultiMeshes(VineCell?[] cells, Material material, Mesh? module = null)
     {
-        var mesh = ModuleMesh(material);
+        var mesh = module ?? ModuleMesh(material);
         var result = new MultiMesh?[cells.Length];
         for (int c = 0; c < cells.Length; c++)
         {
