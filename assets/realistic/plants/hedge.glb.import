@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://wsqtngxwmtpq"
+path="res://.godot/imported/hedge.glb-5a2b6d4236af996b6c1155a9b588d896.scn"
 
 [deps]
 
 source_file="res://assets/realistic/plants/hedge.glb"
+dest_files=["res://.godot/imported/hedge.glb-5a2b6d4236af996b6c1155a9b588d896.scn"]
 
 [params]
 

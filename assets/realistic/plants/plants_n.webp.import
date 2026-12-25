@@ -2,10 +2,18 @@
 
 importer="texture"
 type="CompressedTexture2D"
+uid="uid://b0ir4d3y4paev"
+path.s3tc="res://.godot/imported/plants_n.webp-a691098ab32c054f351b4671387840d2.s3tc.ctex"
+path.etc2="res://.godot/imported/plants_n.webp-a691098ab32c054f351b4671387840d2.etc2.ctex"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
 
 [deps]
 
 source_file="res://assets/realistic/plants/plants_n.webp"
+dest_files=["res://.godot/imported/plants_n.webp-a691098ab32c054f351b4671387840d2.s3tc.ctex", "res://.godot/imported/plants_n.webp-a691098ab32c054f351b4671387840d2.etc2.ctex"]
 
 [params]
 

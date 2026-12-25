@@ -51,7 +51,7 @@ public static class VineyardShowcase
     {
         UnitSport.Styles.RealPlants.Prepare();
         if (!UnitSport.Styles.RealPlants.On) return Pieces(draw);
-        var r = new RealGeo();
+        var r = RealGeo.New();
         real(r);
         return new MeshInstance3D { Mesh = r.Onto(null) };
     }

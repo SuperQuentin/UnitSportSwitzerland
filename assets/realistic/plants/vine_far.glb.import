@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://s6ltwtktjjrf"
+path="res://.godot/imported/vine_far.glb-d562a58a91308913f30b7ea3b41e3294.scn"
 
 [deps]
 
 source_file="res://assets/realistic/plants/vine_far.glb"
+dest_files=["res://.godot/imported/vine_far.glb-d562a58a91308913f30b7ea3b41e3294.scn"]
 
 [params]
 

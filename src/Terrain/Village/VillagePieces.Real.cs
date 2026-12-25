@@ -1,5 +1,4 @@
 using Godot;
-using UnitSport.Styles;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain.Village;
@@ -33,7 +32,7 @@ public static partial class VillagePieces
 
     private static void RealHedge(Transform3D t, RealGeo r, float len, int variant)
     {
-        if (RealPlants.Hedge is not { } piece || RealPlants.HedgeEnd is not { } end) return;
+        if (r.Hedge is not { } piece || r.HedgeEnd is not { } end) return;
         const float pieceM = 1.2f;
         float h = 1.2f + (variant & 3) * 0.12f;
         // hornbeam, or the darker yew and thuja

@@ -15,7 +15,7 @@ public static class VillageShowcase
     public static ArrayMesh Mesh(DressItem it, string? canton = "VD")
     {
         UnitSport.Styles.RealPlants.Prepare();
-        var real = UnitSport.Styles.RealPlants.On ? new RealGeo() : null;
+        var real = UnitSport.Styles.RealPlants.On ? RealGeo.New() : null;
         // a fruit tree or a linden is one of the tile's trees in the realistic styles ("Trees" shows those)
         var g = new VillagePieces.Geo { Collision = false, Real = VillagePieces.RealTree(it) == null ? real : null };
         VillagePieces.Emit(g, it with { At = Vector2.Zero, Y = 0, Yaw = 0 }, canton);

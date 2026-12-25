@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using UnitSport.Styles;
 
 namespace UnitSport.Terrain.Village;
 
@@ -10,8 +9,15 @@ namespace UnitSport.Terrain.Village;
 /// <see cref="RealPlants.Masonry"/>, leaves under <see cref="RealPlants.Baked"/>, each one more surface of the cell's mesh. Any thread;
 /// what the vertex streams hold is in the two shaders' heads.
 /// </summary>
-public sealed class RealGeo
+public sealed partial class RealGeo
 {
+    /// <summary>A model's arrays, for what is baked into a tile's mesh.</summary>
+    public sealed record Piece(Vector3[] Vertices, Vector3[] Normals, float[] Tangents, Vector2[] Uvs, Vector2[] Uv2s, int[] Indices);
+
+    /// <summary>1.2 m of a clipped hedge along +X, one metre high from its foot, and what closes its -X end; null: hedges are left out.</summary>
+    public Piece? Hedge { get; init; }
+    public Piece? HedgeEnd { get; init; }
+
     /// <summary>What a masonry face is made of: UV2.y in <c>shaders/real_masonry.gdshader</c>.</summary>
     public enum Kind { Laid, Slab, Earth }
 
@@ -99,7 +105,7 @@ public sealed class RealGeo
     }
 
     /// <summary>A model of the leaf atlas, stretched by <paramref name="scale"/> and stood at <paramref name="t"/>.</summary>
-    public void Model(RealPlants.Piece piece, in Transform3D t, Vector3 scale, Color tint)
+    public void Model(Piece piece, in Transform3D t, Vector3 scale, Color tint)
     {
         int from = _plants.V.Count;
         for (int i = 0; i < piece.Vertices.Length; i++)
@@ -132,31 +138,5 @@ public sealed class RealGeo
         }
         _plants.I.Add(i); _plants.I.Add(i + 1); _plants.I.Add(i + 2);
         _plants.I.Add(i); _plants.I.Add(i + 2); _plants.I.Add(i + 3);
-    }
-
-    /// <summary>The surfaces, onto a cell's prop mesh or a mesh of their own (a tile worker: only the mesh store's calls are gated).</summary>
-    public ArrayMesh? Onto(ArrayMesh? mesh)
-    {
-        mesh = Add(mesh, _stone, RealPlants.Masonry);
-        return Add(mesh, _plants, RealPlants.Baked);
-    }
-
-    private static ArrayMesh? Add(ArrayMesh? mesh, Surface s, Material? material)
-    {
-        if (s.I.Count == 0 || material == null) return mesh;
-        using var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
-        if (s.T.Count > 0) arrays[(int)Mesh.ArrayType.Tangent] = s.T.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV] = s.U.ToArray();
-        arrays[(int)Mesh.ArrayType.TexUV2] = s.U2.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = s.I.ToArray();
-        using var gate = Core.RenderGate.Hold();
-        mesh ??= new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
-        return mesh;
     }
 }

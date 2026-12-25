@@ -138,7 +138,7 @@ public static partial class VineyardPieces
     /// fuller and higher over each plant and pinched between them, varying a little in height, girth and green; metres in Y and Z.
     /// About 150 triangles.
     /// </summary>
-    public static PierMeshBuilder.MeshData ModuleData()
+    public static VillagePieces.Geo ModuleData()
     {
         var g = new VillagePieces.Geo { Collision = false };
         const float L = VineyardPlan.ModuleM;
@@ -186,7 +186,7 @@ public static partial class VineyardPieces
             Post(g, x, 0.04f, Foot + 0.05f, Bark, U);
             Post(g, x + 0.14f, 0.03f, 1.45f, Stake, U);
         }
-        return new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        return g;
     }
 
     /// <summary>A post as two crossed quads (the prop material draws both faces): four triangles where a box is eight.</summary>

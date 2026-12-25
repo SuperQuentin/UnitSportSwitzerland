@@ -72,7 +72,7 @@ public static class VillageBuilder
         {
             int cx = Math.Clamp((int)(it.At.X / CellM), 0, Cells - 1), cz = Math.Clamp((int)(it.At.Y / CellM), 0, Cells - 1);
             int cell = cz * Cells + cx;
-            VillagePieces.Emit(cells[cell] ??= new VillagePieces.Geo { Collision = false, Ground = Ground, Real = real != null ? real[cell] ??= new RealGeo() : null }, it, plan.Canton);
+            VillagePieces.Emit(cells[cell] ??= new VillagePieces.Geo { Collision = false, Ground = Ground, Real = real != null ? real[cell] ??= RealGeo.New() : null }, it, plan.Canton);
         }
         var data = new PierMeshBuilder.MeshData?[cells.Length];
         for (int c = 0; c < cells.Length; c++)

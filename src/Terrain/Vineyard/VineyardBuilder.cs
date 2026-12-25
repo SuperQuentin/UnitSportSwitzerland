@@ -99,7 +99,7 @@ public static class VineyardBuilder
         if (real != null)
         {
             RealGeo Cell(Vector2 p) =>
-                real[Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1)] ??= new RealGeo();
+                real[Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1)] ??= RealGeo.New();
             foreach (var w in layout.Walls) VineyardPieces.RealWall(Cell(w.Front[w.Count / 2]), w, valais);
             foreach (var s in layout.Steps) VineyardPieces.RealSteps(Cell(s.At), s);
             return new Drawn(new PierMeshBuilder.MeshData?[Cells * Cells], null, Rows ? Pack(layout.Rows) : null);
@@ -199,7 +199,8 @@ public static class VineyardBuilder
         {
             if (_module == null || _moduleMaterial != material)
             {
-                _module = ChunkNode.ToPropMesh(VineyardPieces.ModuleData(), material);
+                var g = VineyardPieces.ModuleData();
+                _module = ChunkNode.ToPropMesh(new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray()), material);
                 _moduleMaterial = material;
             }
             return _module;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using UnitSport.Terrain.Village;
 
 namespace UnitSport.Styles;
 
@@ -16,9 +17,6 @@ public static class RealPlants
     /// <summary>One detail of the vine row's module: its mesh, how far from the camera it is drawn (m), and whether it casts a shadow.</summary>
     public sealed record VineLevel(ArrayMesh Mesh, float From, float To, bool Shadow);
 
-    /// <summary>A model's arrays, for what is baked into a tile's mesh.</summary>
-    public sealed record Piece(Vector3[] Vertices, Vector3[] Normals, float[] Tangents, Vector2[] Uvs, Vector2[] Uv2s, int[] Indices);
-
     private static VineLevel[]? _vines;
     private static bool _full;
     private static readonly ArrayMesh?[] Modules = new ArrayMesh?[3];
@@ -29,9 +27,9 @@ public static class RealPlants
     /// <summary>Walls, steps and copings.</summary>
     public static ShaderMaterial? Masonry { get; private set; }
 
-    /// <summary>1.2 m of a clipped hedge along +X, one metre high from its foot, and what closes its -X end.</summary>
-    public static Piece? Hedge { get; private set; }
-    public static Piece? HedgeEnd { get; private set; }
+    /// <summary>The hedge's models (<see cref="RealGeo.Hedge"/>).</summary>
+    public static RealGeo.Piece? Hedge { get; private set; }
+    public static RealGeo.Piece? HedgeEnd { get; private set; }
 
     /// <summary>Whether the applied style draws these. Any thread.</summary>
     public static bool On => Masonry != null && StyleKit.Applied is VisualStyle.RealisticLow or VisualStyle.RealisticHigh;
@@ -97,10 +95,10 @@ public static class RealPlants
 
     private static ArrayMesh? Load(string name) => ModelCatalog.Mesh("plant:" + name);
 
-    private static Piece Arrays(ArrayMesh mesh)
+    private static RealGeo.Piece Arrays(ArrayMesh mesh)
     {
         using var a = mesh.SurfaceGetArrays(0);
-        return new Piece(a[(int)Mesh.ArrayType.Vertex].AsVector3Array(), a[(int)Mesh.ArrayType.Normal].AsVector3Array(),
+        return new RealGeo.Piece(a[(int)Mesh.ArrayType.Vertex].AsVector3Array(), a[(int)Mesh.ArrayType.Normal].AsVector3Array(),
             a[(int)Mesh.ArrayType.Tangent].AsFloat32Array(), a[(int)Mesh.ArrayType.TexUV].AsVector2Array(),
             a[(int)Mesh.ArrayType.TexUV2].AsVector2Array(), a[(int)Mesh.ArrayType.Index].AsInt32Array());
     }

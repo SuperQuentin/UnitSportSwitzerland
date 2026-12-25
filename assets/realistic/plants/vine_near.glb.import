@@ -3,10 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
+uid="uid://bjlmnu70ym0s7"
+path="res://.godot/imported/vine_near.glb-6f41e1d7a3f188a8daf9ea098f9d148b.scn"
 
 [deps]
 
 source_file="res://assets/realistic/plants/vine_near.glb"
+dest_files=["res://.godot/imported/vine_near.glb-6f41e1d7a3f188a8daf9ea098f9d148b.scn"]
 
 [params]
 
