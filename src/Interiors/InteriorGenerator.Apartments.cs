@@ -314,7 +314,7 @@ public static partial class InteriorGenerator
                 var cab = l.Floors[0].Rooms[w.Cabin];
                 l.Lifts.Add(new LiftPlan
                 {
-                    X0 = cab.X0, Z0 = cab.Z0, X1 = cab.X1, Z1 = cab.Z1, Bottom = 0, Top = floors - 1,
+                    X0 = cab.X0, Z0 = cab.Z0, X1 = cab.X1, Z1 = cab.Z1, Bottom = 0, Top = l.Floors.Count - 1,
                     DoorSide = Side.Front, DoorCenter = (cab.X0 + cab.X1) / 2, DoorWidth = LiftDoor,
                     DoorTop = Math.Min(2.1f, clear - 0.15f),
                 });
