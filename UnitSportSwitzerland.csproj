@@ -47,8 +47,8 @@
   </Target>
 
   <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
-       file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone -->
-  <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile">
+       file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
+  <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">
     <ItemGroup>
       <_UnusedGenerator Include="@(Analyzer)" Condition=" '%(Filename)' == 'WinRT.SourceGenerator'
         or '%(Filename)' == 'System.Windows.Forms.Analyzers' or '%(Filename)' == 'System.Windows.Forms.Analyzers.CSharp'
