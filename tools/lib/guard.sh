@@ -206,6 +206,11 @@ _guard_windows() { [ -n "${WINDIR:-}" ] || [ -n "${windir:-}" ]; }
 # user://test_window.cfg, which only a test's own user:// holds. no_focus: the window is made without
 # taking focus and never takes it later; the Dummy driver still mixes (as headless), nothing is heard;
 # unitsport/test_window: the game never captures the pointer (MouseCapture.TestWindow), whatever the probe.
+# On Windows the window also starts minimized, or it stands in front of the person's while Godot starts;
+# Core/BackgroundWindow then shows it behind the others (#2747). Only a project with the window_behind
+# feature (project.godot) reads that line: elsewhere nothing would show the window again.
+GUARD_WINDOW_BEHIND=
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GUARD_WINDOW_BEHIND=$'window/size/mode.window_behind=1\n' ;; esac
 guard_quiet_godot() {
   local ud
   case "$(uname -s)" in
@@ -214,7 +219,7 @@ guard_quiet_godot() {
     *) ud="$1/godot/app_userdata/UnitSportSwitzerland" ;;
   esac
   mkdir -p "$ud"
-  printf '[display]\n\nwindow/size/no_focus=true\n\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' > "$ud/test_window.cfg"
+  printf '[display]\n\nwindow/size/no_focus=true\n%s\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' "$GUARD_WINDOW_BEHIND" > "$ud/test_window.cfg"
 }
 
 # Docker answering within 15 s (#1407): with Docker Desktop's engine down `docker info` hangs instead of
@@ -512,8 +517,12 @@ _guard_my_turn() {
   local f name ahead=0 place=0 free=0 s keep=$GUARD_LOCK_DIR mine=${_guard_ticket##*/}
   _guard_nap=2
   _guard_now_into
-  if [ ! -f "$_guard_ticket" ]; then _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}
-  elif ! _guard_seen_live "touched $mine"; then touch "$_guard_ticket" 2>/dev/null; _guard_see "touched $mine" $(( GUARD_TICKET_STALE / 10 )); fi
+  # touch -c: a run that takes our place (GUARD_KEEP_PLACE) can remove the ticket just before the touch, which must not
+  # make it again, empty, at the place given up; a new one at the back then
+  if [ -f "$_guard_ticket" ] && ! _guard_seen_live "touched $mine"; then
+    touch -c "$_guard_ticket" 2>/dev/null; _guard_see "touched $mine" $(( GUARD_TICKET_STALE / 10 ))
+  fi
+  if [ ! -f "$_guard_ticket" ]; then _guard_ticket_new "$1" "$2"; mine=${_guard_ticket##*/}; fi
   for f in "$GUARD_QUEUE_DIR"/*; do
     [ -f "$f" ] || continue
     name=${f##*/}
@@ -779,6 +788,10 @@ guard_lock() {
   _guard_ticket_new "$what" "$hold"
   while :; do
     _guard_try_slots "$what" "$hold" && break
+    if [ -n "${_guard_moves:-}" ]; then   # a small build in the game's lane while a person plays: is the game over?
+      GUARD_GAME_DIR=$_guard_moves guard_game_into
+      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; return 76; }
+    fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
       _guard_ticket_drop
@@ -1130,17 +1143,19 @@ _guard_build_is_small() {
 
 # the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
 # folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
-# while a person plays, where two compilers side by side are too many
+# while a person plays, where two compilers side by side are too many: _guard_moves then names the folder that says so,
+# and the wait for the game's lane ends with the video game, for the small lane (#2770)
 _guard_build_lane_into() {
   local small=0
-  _guard_lane=game
+  _guard_lane=game _guard_moves=
   case ${BUILD_LANE:-} in
     game) return 0 ;;
     small) small=1 ;;
     *) _guard_build_is_small "$@" && small=1 ;;
   esac
   [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
-  guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small
+  guard_game_into
+  if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
   return 0
 }
 # the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
@@ -1151,6 +1166,14 @@ _guard_small_builds_need_into() {
   GUARD_LOCK_DIR=$keep
   [ "$n" -gt 0 ] || n=1
   need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
+}
+# a build uses $BUILD_CORES (6) processors at most (#2787): the C# compiler took 10 of 16 while a test run got a quarter of one.
+# The game compiles as fast with 6 (121-139 s against 116-179 s) for 20 % less CPU, part of it by the tiered PGO left out
+_guard_build_cores() {
+  local n=${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)} max=${BUILD_CORES:-6}
+  export DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
+  [ "$max" -gt 0 ] && [ "$n" -gt "$max" ] && [ -z "${DOTNET_PROCESSOR_COUNT:-}" ] && export DOTNET_PROCESSOR_COUNT=$max   # decimal, though most DOTNET_ numbers are hex
+  return 0
 }
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
@@ -1171,7 +1194,15 @@ guard_build() (
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
-  guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
+  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  if [ "$code" = 76 ]; then
+    echo "[guard] the video game is over: this build goes on in the small lane" >&2
+    _guard_lane=small _guard_moves=
+    _guard_build_env small
+    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  fi
+  _guard_moves=
+  [ "$code" = 0 ] || exit 75
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
     if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
@@ -1189,6 +1220,7 @@ guard_build() (
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
     GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
     if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    _guard_build_cores
     # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
     [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
     "$@"

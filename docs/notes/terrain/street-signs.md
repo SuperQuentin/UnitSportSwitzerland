@@ -26,6 +26,28 @@ Everything is placed from data, never at random.
   is on and the GWR is there). `tools/deploy-linux.sh --chunks` syncs every file of the chunk folder, the address
   files included. `tools/release.sh` ships no tiles.
 
+## On the Earth world (#2707)
+
+- `StreetSigns` hangs on the world's own ground (`ClientWorld.Ground`), so a leaf is planned like a tile, on its stand-in
+  tile (`gameplay-on-stand-ins`), by the same `StreetSignPlan`. It was first given the flat ground: a leaf's furnishing
+  reached it, but the flat source holds no stand-in tile, so nothing was planned and nothing was said.
+- **Addresses** (`StandInChunkSource.LoadAddressesAsync`, `Leaves/AddressesOnLeaf`): the leaf's own section when it has one,
+  else the region's `addr_E_N.adr` files under the leaf, moved into its frame. Leaves built before the section need no rebuild.
+- **The section** (`LeafKind.Addresses` 13, `LeafAddresses`): written by `--cube-addresses --cube-out REGION --gwr <data.sqlite>
+  [--cube-box ...]` (`CubeAddressStage`), a step of MapSetup's cube layer and of `cube-nas-chain.sh`. Optional: an older
+  reader skips it. It is what a region with no LV95 files needs. It has the files' body, year and class included, and
+  **its version is `AddressFormat.Version`**: a new address layout is a new section version by itself. A game that does not
+  know that version skips the section and uses the LV95 files, if the region has them.
+- Both keep the entrances up to 100 m past the leaf: a street that leaves the leaf is named by the houses along it.
+- **Edges** (`Leaves/RoadsBeyond`, both worlds): a junction and a building each belong to one leaf or tile, so no sign is
+  planned twice. But a junction near the edge has arms that start in the neighbour. Without them it looked like a street's
+  end and got a wrong "no entry", or no plate. The neighbour's town streets a junction reaches into are therefore read
+  too, for the junctions only: signs still stand only at this tile's own junctions, and not at a mouth that a junction of the
+  neighbour signs already. The outer end of a short piece is no arm (`FarEnd`, `Junction.Outer`): it only lets the houses it faces count as a second street for name plates. The rules that thin out signs near
+  each other (20 m, 25 m) work within one leaf, as they do within one flat tile.
+- **Zone signs** need the roads' zones (#2523). Tiles and leaves built before it have none, in either world.
+- Nothing here collides, so the server plans nothing.
+
 ## Placement (`src/Terrain/StreetSignPlan.cs`, pure, unit-tested)
 
 - **Numbers:** each entrance goes to the nearest walk-in door of its building, within 9 m, one number per door. The

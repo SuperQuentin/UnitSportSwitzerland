@@ -112,4 +112,16 @@ check "a restarted run keeps its place ($places)" '[ "$places" = "10 20 30 " ] &
 places=$(ls "$GUARD_QUEUE_DIR" | sed 's/^0*//; s/-.*//' | head -3 | tr '\n' ' ')
 check "a place that is gone: at the back" '[ "$places" = "10 20 30 " ] && [ "$(queued)" = 4 ]'
 
+# 7. the old run still polls while a new one takes its place: a ticket removed between the look at it and the touch is
+# not made again, empty, at the old place (that held one place twice, Dec 24 2026); the old run goes to the back
+rm -f "$GUARD_QUEUE_DIR"/*
+printf 'queued=0\nwhat=x\n' > "$GUARD_QUEUE_DIR/$(printf '%020d' 10)-$first"
+gone=$GUARD_QUEUE_DIR/$(printf '%020d' 20)-$old; printf 'queued=0\nwhat=x\n' > "$gone"
+out=$( eval "real_seen$(declare -f _guard_seen_live | sed '1s/.*/()/')"
+  _guard_seen_live() { [[ $1 == "touched "* ]] || { real_seen "$@"; return; }; rm -f "$gone"; return 1; }
+  _guard_ticket=$gone; _guard_my_turn again 60 && echo "its turn" ) 2>/dev/null
+back=$(ls "$GUARD_QUEUE_DIR" | tail -1)
+check "a place given up is not taken back by the old run's poll ($(ls "$GUARD_QUEUE_DIR" | tr '\n' ' '))" \
+  '[ ! -e "$gone" ] && [ -z "$out" ] && [ "$(queued)" = 2 ] && [ -s "$GUARD_QUEUE_DIR/$back" ]'
+
 [ "$fails" -eq 0 ] && echo "RESULT: ok" || echo "RESULT: FAILED ($fails)"
