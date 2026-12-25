@@ -33,9 +33,61 @@ public static partial class RoadMeshBuilder
             if (len > 1e-6f && Math.Abs(n.Y) / len >= 0.85f) continue;
             upright[a] = upright[b] = upright[c] = true;
         }
+        // the ground sampled once per corner of a lattice SlopeSpan apart, on demand, over the vertices' box and two corners round
+        // it; a vertex takes its height and normal from the four corners round it, a corner's normal from its neighbours' heights.
+        // Five samples a vertex were half the road mesh's build (#2674: 3.4 of 6.8 s on 8 Geneva and Lausanne tiles)
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
         for (int i = 0; i < verts.Length; i++)
         {
-            normals[i] = FacetLit;
+            if (upright[i]) continue;
+            var v = verts[i];
+            minX = Math.Min(minX, v.X); maxX = Math.Max(maxX, v.X);
+            minZ = Math.Min(minZ, v.Z); maxZ = Math.Max(maxZ, v.Z);
+        }
+        for (int i = 0; i < normals.Length; i++) normals[i] = FacetLit;
+        if (minX > maxX) return normals;
+        // fixed to the ground, not to the mesh: corners on multiples of SlopeSpan of the tile's frame (whose corner is on a whole
+        // kilometre), so two tiles or leaves sharing an edge sample the same corners there and no seam of light shows
+        float ox = MathF.Floor(minX / SlopeSpan) * SlopeSpan - 2 * SlopeSpan, oz = MathF.Floor(minZ / SlopeSpan) * SlopeSpan - 2 * SlopeSpan;
+        int nx = (int)Math.Ceiling((maxX - ox) / SlopeSpan) + 3, nz = (int)Math.Ceiling((maxZ - oz) / SlopeSpan) + 3;
+        if ((long)nx * nz > MaxCorners) return GroundNormalsSampled(verts, upright, normals, height);
+        var corner = new double[nx * nz];
+        Array.Fill(corner, double.PositiveInfinity);   // not sampled yet (NaN: no ground there)
+        double H(int i, int j)
+        {
+            int k = j * nx + i;
+            if (double.IsPositiveInfinity(corner[k])) corner[k] = height(ox + i * SlopeSpan, oz + j * SlopeSpan);
+            return corner[k];
+        }
+        // tile-local x is east, z is south: west minus east, north minus south
+        Vector3 N(int i, int j) => new((float)(H(i - 1, j) - H(i + 1, j)) / (2 * SlopeSpan), 1f, (float)(H(i, j - 1) - H(i, j + 1)) / (2 * SlopeSpan));
+        for (int i = 0; i < verts.Length; i++)
+        {
+            if (upright[i]) continue;
+            var v = verts[i];
+            float fx = (v.X - ox) / SlopeSpan, fz = (v.Z - oz) / SlopeSpan;
+            int ci = Math.Clamp((int)fx, 1, nx - 3), cj = Math.Clamp((int)fz, 1, nz - 3);
+            float tx = fx - ci, tz = fz - cj;
+            double here = Lerp2(H(ci, cj), H(ci + 1, cj), H(ci, cj + 1), H(ci + 1, cj + 1), tx, tz);
+            if (double.IsNaN(here) || v.Y - here > OnGround) continue;
+            var n = N(ci, cj) * ((1 - tx) * (1 - tz)) + N(ci + 1, cj) * (tx * (1 - tz)) + N(ci, cj + 1) * ((1 - tx) * tz) + N(ci + 1, cj + 1) * (tx * tz);
+            if (!float.IsFinite(n.X) || !float.IsFinite(n.Z)) continue;
+            normals[i] = n.Normalized();
+        }
+        return normals;
+    }
+
+    /// <summary>The most lattice corners one mesh samples (a 4 km box at 2 m); past it each vertex samples its own.</summary>
+    private const long MaxCorners = 4_000_000;
+
+    private static double Lerp2(double a, double b, double c, double d, float tx, float tz) =>
+        (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+
+    /// <summary>Five samples a vertex: a box too large for the lattice.</summary>
+    private static Vector3[] GroundNormalsSampled(Vector3[] verts, bool[] upright, Vector3[] normals, Func<float, float, double> height)
+    {
+        for (int i = 0; i < verts.Length; i++)
+        {
             if (upright[i]) continue;
             var v = verts[i];
             double here = height(v.X, v.Z);
@@ -43,7 +95,6 @@ public static partial class RoadMeshBuilder
             double east = height(v.X + SlopeSpan, v.Z), west = height(v.X - SlopeSpan, v.Z);
             double south = height(v.X, v.Z + SlopeSpan), north = height(v.X, v.Z - SlopeSpan);
             if (double.IsNaN(east) || double.IsNaN(west) || double.IsNaN(south) || double.IsNaN(north)) continue;
-            // tile-local x is east, z is south
             normals[i] = new Vector3((float)(west - east) / (2 * SlopeSpan), 1f, (float)(north - south) / (2 * SlopeSpan)).Normalized();
         }
         return normals;

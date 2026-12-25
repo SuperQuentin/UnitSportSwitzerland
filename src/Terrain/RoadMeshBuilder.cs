@@ -121,11 +121,21 @@ public static partial class RoadMeshBuilder
         if (vertices.Count == 0) return null;
         var verts = vertices.ToArray();
         var idx = indices.ToArray();
-        return new MeshData(verts, colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), idx)
-        {
-            Normals = grid is null ? null : GroundNormals(verts, idx, (x, z) => { var (e, n) = id.Global(x, z); return grid.SampleHeight(e, n); }),
-        };
+        long normalsAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var normals = grid is null || FacetOnly ? null
+            : GroundNormals(verts, idx, (x, z) => { var (e, n) = id.Global(x, z); return grid.SampleHeight(e, n); });
+        System.Threading.Interlocked.Add(ref _normalsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - normalsAt);
+        return new MeshData(verts, colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), idx) { Normals = normals };
     }
+
+    /// <summary><c>--road-facet-lit</c> (#2674): no ground normals, every road lit by its facets as before (a rollback, and the
+    /// "without" of the leaf build time).</summary>
+    public static readonly bool FacetOnly = Core.CmdArgs.Has("--road-facet-lit");
+
+    private static long _normalsTicks;
+
+    /// <summary>The time spent in <see cref="GroundNormals"/> since start, all threads (ms).</summary>
+    public static double NormalsMs => _normalsTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
     /// <summary>
     /// Flat triangle soup for the walkable TOP of every bridge deck in the tile — the one piece
