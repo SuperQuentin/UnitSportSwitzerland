@@ -37,7 +37,7 @@ public sealed class BlocksSideBySideTests
         {
             Id = id, Points = [new(x0, y0), new(x1, y1)], Class = "8m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton", Highway = highway,
         };
-        double x = 1000 + shift, y = 700 + shift;
+        double x = 900 + shift, y = 700 + shift;
         return DesignCompiler.Compile(new RoadDesign
         {
             Name = "blocks",
@@ -45,7 +45,8 @@ public sealed class BlocksSideBySideTests
             Roads =
             [
                 Road("W", 200, y, x, y, "secondary"), Road("E", x, y, 1800, y, "secondary"),
-                Road("S", x, 200, x, y, "tertiary"), Road("N", x, y, x, 1800, "tertiary"),
+                Road("S", x, 200, x, y, "tertiary"), Road("N", x, y, x, 1500, "tertiary"),
+                Road("N2", x, 1500, x, 1800, "tertiary"), Road("NE", x, 1500, 1800, 1500, "tertiary"),
             ],
             Signals = [new DesignSignal { Id = "J", At = new(x, y) }],
         }).Region;

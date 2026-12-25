@@ -71,7 +71,7 @@ The frame instance of the three seams, and `--cube-network`, which runs the stag
 
 ```
 TerrainPreprocessor --cube-network --cube-out REGION [--cube-temp DIR] [--osm DIR]
-    [--cube-box minE,minN,maxE,maxN] [--block 8] [--halo 2] [--frames-parallel N] [--plan-only] [--no-smooth] [--lv95-ground]
+    [--cube-box minE,minN,maxE,maxN] [--block 8] [--halo 2] [--blocks-parallel N] [--plan-only] [--no-smooth] [--lv95-ground]
 ```
 
   Frames in the driver's order; per frame a `FrameTileLoop`: blocks of 8 × 8 core leaves, halo 2 leaves (~1.2 km,
@@ -126,15 +126,25 @@ LV95 references: main's `RoadGen --rewrite` of the same raw input (`test_b3/road
   features drape on the leaf mesh).
 - The LV95 instance stays byte-identical: the 41-tile check (above) again on this branch.
 
-## Frames side by side (#1508)
+## Blocks side by side (#2905)
 
-- `--frames-parallel N`: RoadGen runs one thread a frame, so N frames run at once (a frame wants 3-5 GB). With N > 1
-  every frame is written at the end in the driver's order, since a written bundle's entries move while the other frames
-  read their margins' heights. The run state RoadGen kept in statics is per thread (`UncontrolledTramCrossings`, as the
-  rest already was: the game runs several on its workers). MapSetup's cube layer passes as many as the free memory
-  holds (5 GB a frame, 1-4).
-- Versoix (2 frames, 24 leaves): `--frames-parallel 2` writes **byte-identical** bundles to one at a time, 48 s against
-  80 s (frames of 17 and 7 leaves), peak 4.6 GB against 3.2 GB.
+- `--blocks-parallel N` (it replaced `--frames-parallel`, #1508): `TileRewriter.RunSideBySide` runs up to N blocks at once, of
+  one frame and the next. A block reads only its frame's inputs and writes only its own leaves, with a `Session` of its own, so
+  **the bytes are the same whatever N**. By frames it could not spread: the two heaviest of the 12 frames of B4's region hold
+  half the work, while its heaviest of 65 blocks holds a tenth.
+- **Order**: the heaviest frame first and whole, its heaviest block first (by the bytes of its raw roads). A frame's inputs are
+  made with its first block and let go with its last, so few frames are held at once. Every frame is written at the end in
+  the driver's order: a written bundle's entries move while other frames read their margins' heights from it.
+- **Memory**: `BlockRoom` lets a block start beside others when 2 GB for it, 2 GB for each one begun in the last 45 s and 3 GB
+  for the machine are free. The region's points (OSM nodes, stops, signs) are put at their ground's height only within
+  15 km of the frame (`FrameTileLoop.NearM`): sampling under all of them had loaded every leaf of the region into each frame
+  (1015 MB for one of Geneva's, 465 MB now).
+- **What must hold for a block to run on any thread**: run state in statics is per thread and set by the block itself
+  (`Inputs.UncontrolledTram`), and what the blocks of a frame share is safe to read together (`FrameGround`, `FrameBuildings`,
+  `FrameUnits`, `RegionHeights`, `CrossingNodes`). Walls, density and footprints are made per block. A new cache in one of the
+  shared ones needs a lock.
+- **To check a change here**: the same `--cube-box` into two copies of the region, one with `--blocks-parallel 1`, `cmp` of the
+  `.cubl` files. `BlocksSideBySideTests` does it on a small design.
 
 # Whole lines: the stage never sees a tile cut (#1660)
 
