@@ -17,7 +17,7 @@ const page = await launch();
 let bad = 0;
 try {
   await page.navigate(url + (url.includes("?") ? "&" : "?") + "new&nohint");
-  await page.until("window.editor && editor.state === 'idle' || window.editor && editor.state === 'built'", "RoadGen", 120);
+  await page.until("window.editor && editor.state !== 'starting'", "RoadGen", 120);
   await page.evaluate(`editor.open(${JSON.stringify(design)}), true`);
   const took = await page.until("editor.built && editor.state === 'built' && editor.design.roads.length > 100 && editor.traffic.simulation", "the build", 900);
   console.log(`[fps] built in ${took.toFixed(0)} s`);
@@ -35,7 +35,7 @@ try {
     return { fps: +(1000 * gaps.length / (last - from)).toFixed(1), frames: gaps.length, p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(0),
       simMsPerS: +(1000 * sim / (last - from)).toFixed(0), pictures: editor.pictures ? editor.pictures() - drawn : -1, movers: T.simulation.cars.length };
   }, true`);
-  const at = await page.evaluate("editor.built.region.signals[3].at");
+  const at = await page.evaluate("window.lastBuild.region.signals[3].at");
   for (const [name, scale] of [["fit", 0], ["2pxm", 2], ["12pxm", 12]]) {
     await page.evaluate(scale ? `Object.assign(editor.view, { x: ${at[0]}, y: ${at[1]}, scale: ${scale} }), true` : "editor.fit(), true");
     for (const play of [true, false]) {
