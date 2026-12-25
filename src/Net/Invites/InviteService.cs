@@ -292,13 +292,23 @@ public partial class InviteService : Node
 
     /// <summary>
     /// Rings like an invite, asked by nobody online and known to this client only. <paramref name="answered"/> hears once
-    /// whether it was accepted; false when it was declined or lapsed.
+    /// whether it was accepted; false when it was declined or lapsed; nothing when it is taken back (<see cref="WithdrawLocal"/>).
+    /// Returns the card's id.
     /// </summary>
-    public void OfferLocal(string kind, string from, string title, double seconds, Action<bool> answered)
+    public int OfferLocal(string kind, string from, string title, double seconds, Action<bool> answered)
     {
         int id = _nextLocal++;
         _local[id] = answered;
         Show(new InviteView { Id = id, Kind = kind, PeerName = from, Title = title, Until = GameClock.Now + seconds, Seconds = seconds });
+        return id;
+    }
+
+    /// <summary>Takes back a card of this client's own: gone, and its answer is never heard. Nothing when it was answered already.</summary>
+    public void WithdrawLocal(int id)
+    {
+        if (!_local.Remove(id)) return;
+        _views.RemoveAll(v => v.Id == id);
+        Changed?.Invoke();
     }
 
     private void Answer(int id, bool accept)

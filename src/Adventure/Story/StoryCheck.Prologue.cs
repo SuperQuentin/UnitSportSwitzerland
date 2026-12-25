@@ -230,6 +230,8 @@ public partial class StoryCheck
             Picture($"{id}_{i + 1}");
             film.HeldAt = null;
             Expect(Mathf.Abs(film.StageOver) < 0.1f, $"{id}: shot {i + 1} is on the ground ({film.StageOver:F2} m)");
+            if (film.Screen.CardText is { Length: > 0 } card)
+                Expect(film.Screen.CardPlace.Whole, $"{id}: \"{card}\" is whole on the screen ({film.Screen.CardPlace.Middle})");
             if (scene.Marks.Length > 0) Standing(id, scene, film);
             if (quick) break;
         }

@@ -268,8 +268,18 @@ public partial class StoryCheck : ChatProbe
         await GoTo(t3, 3);   // beside Sepp, not on his spot: a rope needs its two ends apart
         Expect(await Until(() => Story.LastTold.Contains("from 21:00"), 5), $"at noon the start waits ({Story.LastTold})");
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "and nothing starts");
+        // the call still ringing when its mission starts is taken back: Sepp stands there, and nothing is said of it
+        var phone = GetParent().GetNodeOrNull<StoryPhone>("StoryPhone");
+        var (heard, tellCall) = (new List<string>(), phone?.Toast);
+        string spoken = phone?.Answered ?? "";
+        if (phone != null) phone.Toast = heard.Add;
+        StoryHooks.Call?.Invoke(Svc.Quests.Resolve(StoryTestChain.Night)!.Story!.Call!);
+        Expect(await Until(() => invites.Newest?.Title == "Sepp is calling", 10), $"Sepp rings while the player waits beside him ({invites.Newest?.Title})");
         Story.HourAt = _ => 21.5;
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 5), "at 21:30 it starts");
+        Expect(await Until(() => invites.IncomingCount == 0, 3) && phone!.Answered == spoken && heard.Count == 0,
+            $"and his call is taken back, neither answered nor missed ({invites.IncomingCount}, {phone?.Answered}, {string.Join(" | ", heard)})");
+        if (phone != null) phone.Toast = tellCall;
         // on the way (#2662): his pack, his rope, and what he says, which stops nobody
         Expect(await Until(() => CountOf(ItemId.StakeBundle) == 1, 3), "the pack is lent for the way");
         Expect(Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5), "on his rope, and it is drawn");
@@ -365,6 +375,12 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => !panel.IsOpen, 5) && !UiFocus.TextEntryActive, "carried off, the talk is left");
         await GoTo(StoryTestChain.T1(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
         Expect(await Until(() => panel.Leads, 8), "back beside her, it starts again");
+
+        // back in the game beside her: the talk opens before the server's watch has the attempt again, and is heard all the same
+        int before = talks();
+        Story.ComeBack(Local);
+        Expect(Story.PhaseOf(Local) == null && Story.SceneTo(Local, mission, 0, StoryService.SceneOpen) == null, "after a quit, the talk opened at once is heard");
+        Expect(await Until(() => talks() > before && panel.Leads, 8), "and it is on again");
 
         // the keys: E shows the rest, E goes on, 1 answers
         await Until(() => panel.Speech.Shown > 0, 5);

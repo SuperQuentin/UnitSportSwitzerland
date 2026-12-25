@@ -15,7 +15,7 @@ public sealed partial class CutsceneScreen : CanvasLayer
 {
     // over every HUD layer, under the menus (40); the talk panel between
     private const int Over = 38, Subtitles = Over + 1, UnderChat = 14, MenusFrom = 40;
-    private const float InSeconds = 0.25f, OutSeconds = 0.4f, BarShare = 0.07f, CardSeconds = 3.5f, CardFade = 0.4f;
+    private const float InSeconds = 0.25f, OutSeconds = 0.4f, BarShare = 0.07f, CardSeconds = 3.5f, CardFade = 0.4f, TitleShare = 0.8f;
     private static readonly Vector2 Away = new(0, 100_000);
 
     private Control _root = null!, _bars = null!, _corner = null!;
@@ -108,6 +108,7 @@ public sealed partial class CutsceneScreen : CanvasLayer
         _title.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);   // the anchors alone would keep it where it is, in the corner
         _title.GrowHorizontal = Control.GrowDirection.Both;
         _title.GrowVertical = Control.GrowDirection.Both;
+        _titleText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
         var corner = UiKit.VBox(4);
         corner.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -319,6 +320,12 @@ public sealed partial class CutsceneScreen : CanvasLayer
         if (shot.Card is not { Length: > 0 } card) return;
         var (box, text, sub) = shot.CardTitle ? (_title, _titleText, _titleSub) : (_place, _placeText, _placeSub);
         text.Text = card;
+        if (shot.CardTitle)
+        {
+            // as wide as its words, and over two lines when they would run off the picture
+            float words = text.GetThemeFont("font").GetStringSize(card, fontSize: text.GetThemeFontSize("font_size")).X + 12;
+            text.CustomMinimumSize = new Vector2(Mathf.Min(Mathf.Ceil(words), _root.Size.X * TitleShare), 0);
+        }
         sub.Text = shot.CardSub ?? "";
         sub.Visible = sub.Text.Length > 0;
         box.Modulate = Colors.Transparent;

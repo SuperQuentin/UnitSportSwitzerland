@@ -131,6 +131,13 @@ public sealed class QuestEngine
         return null;
     }
 
+    /// <summary>
+    /// Whether the mission a call points at runs already, this player's own or the one they help on. Asked of that mission alone:
+    /// the call can arrive before the finished mission has left the player's copy of the progress.
+    /// </summary>
+    public bool CallOver(QuestsProgress p, Story.StoryCall call) =>
+        (RunningStory(p) ?? p.Joined?.Mission) is { } id && Resolve(id)?.Story?.Call == call;
+
     /// <summary>A flag's value for a player (and a running attempt's own choices over it), or null when not set.</summary>
     public static string? Flag(QuestsProgress p, QuestState? state, string flag) =>
         state?.Set != null && state.Set.TryGetValue(flag, out var v) ? v : p.Flags.GetValueOrDefault(flag);

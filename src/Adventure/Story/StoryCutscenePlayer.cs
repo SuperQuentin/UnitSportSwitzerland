@@ -534,7 +534,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             if (!there && waited < CutStart.LoadMost(_cue!.Host, _anchored && _level && _world.Here(_at))) return;
             _asked = true;
             _askedAt = ClockSync.SimNow;
-            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s{(there ? "" : $" (actors {(actors ? "there" : "missing")}; {_world.Status?.Invoke()})")}");
+            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s{(there ? "" : $" (actors {(actors ? "there" : "without their ground: " + string.Join(", ", _missing))}; {_world.Status?.Invoke()})")}");
             StoryService.Instance?.AskCutReady(_cue!);   // offline the start comes back within this call
         }
         else if (ClockSync.SimNow - _askedAt > StartSeconds)
@@ -544,12 +544,16 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
     }
 
+    /// <summary>Whom <see cref="Actors"/> last waited for (the log).</summary>
+    private readonly List<string> _missing = new();
+
     /// <summary>
     /// The mission's actors on this step are asked for (and so made and kept, however far from the player), and those it moves
     /// have come and stand on their ground.
     /// </summary>
     private bool Actors()
     {
+        _missing.Clear();
         if (StoryActors.Instance is not { } actors) return true;
         bool all = true;
         foreach (var a in _cue!.Mission.Story?.Actors ?? [])
@@ -559,7 +563,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             actors.NodeOf(a.Cast);
         }
         foreach (var m in _scene!.Marks)
-            if (!StoryCutscene.IsPlayer(m.Who)) all &= StepActor(m.Who) != null && actors.Grounded(m.Who);
+            if (!StoryCutscene.IsPlayer(m.Who) && !(StepActor(m.Who) != null && actors.Grounded(m.Who)))
+            {
+                all = false;
+                _missing.Add(m.Who);
+            }
         return all;
     }
 

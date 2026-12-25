@@ -36,7 +36,7 @@ public partial class StoryService
     public string? CutReady(long peer, string missionId, int step, int tries)
     {
         if (!Authority) return "Not here.";
-        if (AttemptOf(peer) is not { } a || a.Mission != missionId || a.State.Step != step || a.State.Tries != tries) return "That part of the story is over.";
+        if (Attending(peer, missionId) is not { } a || a.Mission != missionId || a.State.Step != step || a.State.Tries != tries) return "That part of the story is over.";
         if (ShowingOf(a) is not { } show) return "No cutscene now.";
         if (show.Ready.Count == 0) show.FirstReadyAt = ClockSync.SimNow;
         show.Ready.Add(peer);

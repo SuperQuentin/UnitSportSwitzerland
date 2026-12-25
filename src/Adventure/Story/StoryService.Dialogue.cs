@@ -54,7 +54,7 @@ public partial class StoryService
     /// <summary>The attempt a peer hosts, on a talk or choice step the message names; null otherwise (late, a helper's, a stranger's).</summary>
     private (Attempt A, PlayerProgress Host, Step Step)? SceneAttempt(long peer, string missionId, int step)
     {
-        if (AttemptOf(peer) is not { } a || a.Host != peer || a.Mission != missionId || a.State.Step != step) return null;
+        if (Attending(peer, missionId) is not { } a || a.Host != peer || a.Mission != missionId || a.State.Step != step) return null;
         if (_adventure.Quests.Resolve(missionId) is not { } def || step >= def.Steps.Length || def.Steps[step] is not (TalkStep or ChoiceStep)) return null;
         return _adventure.Progress(peer) is { } hp ? (a, hp, def.Steps[step]) : null;
     }

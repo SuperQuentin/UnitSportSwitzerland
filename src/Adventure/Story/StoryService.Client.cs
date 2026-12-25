@@ -104,6 +104,9 @@ public partial class StoryService
     /// <summary>A flag of this player's own story, for a name not told yet (<see cref="StoryRules.CastName"/>); null with no story.</summary>
     public static string? Knows(string flag) => Instance?.MyFlag(flag);
 
+    /// <summary>Client: whether a call has nothing left to say, as the mission it points at runs for this player.</summary>
+    public bool CallOver(StoryCall call) => _adventure.Quests.CallOver(_adventure.Mine.Get(QuestsProgress.Section), call);
+
     private void OnSection(string id)
     {
         if (id != QuestsProgress.Section.Id) return;

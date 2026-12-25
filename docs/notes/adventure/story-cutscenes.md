@@ -49,7 +49,7 @@ new("p2-tin", CutStage.Of("sepp"),
   frame: an over-the-shoulder is `Pt.On("you", 0.5f, 1.6f, 0.9f)`. A `Spot` is a real place, height over its ground.
 - **Lines** follow each other by themselves (`Wait` for a silence, `At` for a fixed moment); each stands as long as its voice and its reading
   take. An empty speaker is a narrator. `{player}` is the host's name, counted as eight letters: the time is the same on every peer.
-- **Cards**: `Card` + `CardSub` (a place and time, top left), or a title in the middle with `CardTitle`.
+- **Cards**: `Card` + `CardSub` (a place and time, top left), or a title in the middle with `CardTitle` (over two lines when it is wider than four fifths of the screen).
 - **A print**: `Picture = "<old photo id>"` fills the shot with that photo's print, black round it (#2662). It still needs `Keys`: the world stands behind it.
 - **Everything is a function of the time**: no state to run, so a late joiner enters in the middle, and `CutTiming.At(who, t)` is testable.
 - `StoryCutsceneTests` runs `Problems` over every written cutscene and mission: unknown people, keys out of order, a line cut off by its shot, a

@@ -41,6 +41,8 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
   ground: whoever comes by train or car is told once a visit to get off, and starts it when they are out; who flies over is told nothing.
 - **A map without the place** (`StoryService.OnMap`, the server's and the client's own tiles): no next point, no start and no call there,
   and the Journal says "This part of the story takes place around ..., which this map does not have." (`StoryMission.Around`).
+- **Back in the game, or out of a match**, a mission runs again before the server's watch (every 0.5 s) opens its attempt. Whatever the player's client
+  asks meanwhile opens it (`StoryService.Attending`): read the attempt with that in a request, never with `AttemptOf`, or a talk opened at once is lost.
 - **Checks**: a run with another `--...check` or `--...probe` has no main story (`StoryRules.ChecksElse`), so its marker stands in nobody's way.
 
 ## Steps

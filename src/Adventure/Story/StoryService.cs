@@ -201,6 +201,19 @@ public partial class StoryService : Node
         StoryPhasing.PhaseHost(peer, _hostOf, _byHost) is { } host ? _byHost[host] : null;
 
     /// <summary>
+    /// The attempt a player's client speaks of. Back in the game, or out of a match, its mission runs again before the watch has
+    /// opened the attempt (<see cref="WatchEvery"/>): it is opened here then. Until #2659 what the client said meanwhile was lost:
+    /// the talk it opened at once came to its end with "Sepp waits for your answer", and began again.
+    /// </summary>
+    private Attempt? Attending(long peer, string missionId)
+    {
+        if (AttemptOf(peer) is { } a) return a;
+        if (!On || !_adventure.Active(peer) || _adventure.Progress(peer) is not { } p) return null;
+        var q = p.Get(QuestsProgress.Section);
+        return _adventure.Quests.RunningStory(q) == missionId ? Open(peer, missionId, q.Active[missionId]) : null;
+    }
+
+    /// <summary>
     /// The phase a peer sees (the phasing seam for step 2 of #2393): the story mission it plays in, its step, the host, and
     /// everyone in it. Null when the peer is in no attempt (it then sees its own next point's waiting actors only).
     /// </summary>
@@ -260,7 +273,7 @@ public partial class StoryService : Node
     public string? StepDone(long peer, string missionId, int step, string option = "")
     {
         if (!Authority) return "Not here.";
-        if (AttemptOf(peer) is not { } a || a.Mission != missionId || a.State.Step != step) return Refuse(peer, "That part of the story is over.");
+        if (Attending(peer, missionId) is not { } a || a.Mission != missionId || a.State.Step != step) return Refuse(peer, "That part of the story is over.");
         if (_adventure.Quests.Resolve(missionId) is not { } def || step >= def.Steps.Length) return Refuse(peer, "No such step.");
         if (_adventure.Progress(a.Host) is not { } hp) return Refuse(peer, "The mission's host is gone.");
         bool host = peer == a.Host;
@@ -587,10 +600,7 @@ public partial class StoryService : Node
     {
         if (_byHost.TryGetValue(host, out var was)) Close(was);
         // the same player under another peer id (a fast reconnect: the old id's progress stays loaded until it leaves)
-        _gone.Clear();
-        foreach (var (other, o) in _byHost)
-            if (o.State == state) _gone.Add(other);
-        foreach (long other in _gone) Close(_byHost[other]);
+        foreach (var o in _byHost.Values.Where(o => o.State == state).ToList()) Close(o);
         var a = new Attempt { Host = host, Mission = mission, State = state, Id = state.Started * 1000 + host % 1000 };
         _byHost[host] = a;
         _toldWaiting.Remove(host);

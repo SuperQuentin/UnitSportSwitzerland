@@ -482,6 +482,28 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void A_call_is_over_once_the_mission_it_points_at_runs_and_not_before()
+    {
+        var (engine, chain) = TestChain();
+        var p = new QuestsProgress();
+        var call = engine.Resolve(StoryTestChain.Lost)!.Story!.Call!;
+        Assert.False(engine.CallOver(p, call));
+        // the mission before it, still in the player's copy when the phone rings: the call stands
+        Assert.Null(engine.Start(p, StoryTestChain.Arrival, Now, given: true));
+        Assert.False(engine.CallOver(p, call));
+        p = new QuestsProgress();
+        PlayArrival(engine, p);
+        Assert.False(engine.CallOver(p, call));
+        Assert.Null(engine.Start(p, StoryTestChain.Lost, Now, given: true));
+        // as the server sends it, by its words
+        Assert.True(engine.CallOver(p, new StoryCall(call.Cast, call.Line)));
+        Assert.False(engine.CallOver(p, engine.Resolve(StoryTestChain.Night)!.Story!.Call!));
+        // on a friend's attempt at that mission, the caller is there as well
+        var helper = new QuestsProgress { Joined = new StoryJoin { Mission = StoryTestChain.Lost } };
+        Assert.True(engine.CallOver(helper, call));
+    }
+
+    [Fact]
     public void The_main_chain_starts_with_the_prologues_first_mission()
     {
         Assert.Equal(StoryChain.MainId, StoryCatalog.Main.Id);
