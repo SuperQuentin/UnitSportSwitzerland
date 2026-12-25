@@ -150,6 +150,7 @@ internal static class ShopFrontReasons
     {
         string[] names = ["before", "all but the doorway check", "all", "all, every block planned twice"];
         var least = Enumerable.Repeat(double.MaxValue, names.Length).ToArray();
+        var stage = (double[])least.Clone();
         var split = new string[names.Length];
         var doors = new List<DoorSpot>[names.Length];
         var self = Process.GetCurrentProcess();
@@ -169,6 +170,11 @@ internal static class ShopFrontReasons
             doors[n] = tiles.SelectMany(at => BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid))
                 .Where(fp => fp != null).SelectMany(fp => fp!.Doors).ToList();
             double ms = Cpu() - t0;
+            // what a tile's building stage does with them (ChunkManager): the doors kept, the buildings' mesh
+            double m0 = Cpu();
+            foreach (var at in tiles)
+                BuildingMeshBuilder.Build(at.Tile, DoorWarden.Openable(at.Tile, BuildingFootprint.ComputeDoors(at.Tile, at.Roads, at.Grid)), Styles.MeshDetail.High, at.Grid, 1);
+            stage[n] = Math.Min(stage[n], Cpu() - m0);
             if (ms >= least[n]) continue;
             least[n] = ms;
             split[n] = $"planning the units and checking {Ms(BuildingFootprint.StreetUnitsTicks):F0} ms, of it the check's plans {Ms(InteriorGenerator.CheckPlanTicks):F0} ms and fits {Ms(InteriorGenerator.CheckFitTicks):F0} ms, "
@@ -178,7 +184,7 @@ internal static class ShopFrontReasons
         int other = doors[2].Count != doors[3].Count ? -1 : doors[2].Zip(doors[3]).Count(p => !p.First.Equals(p.Second));
         var sb = new StringBuilder();
         for (int n = 0; n < names.Length; n++)
-            sb.AppendLine($"cost: {names[n]}: {least[n]:F0} ms for {tiles.Length} tile(s) ({100 * (least[n] / least[0] - 1):F0} % over before); {split[n]}");
+            sb.AppendLine($"cost: {names[n]}: {least[n]:F0} ms for {tiles.Length} tile(s) ({100 * (least[n] / least[0] - 1):F0} % over before), the whole building stage {stage[n]:F0} ms ({100 * (stage[n] / stage[0] - 1):F0} %); {split[n]}");
         File.WriteAllText(outPath, sb.ToString());
         GD.Print(sb.ToString());
         GD.Print($"RESULT shopfrontcost {(other == 0 ? "PASS" : "FAIL")} ({doors[2].Count} doors, {other} different when every block is planned twice)");
