@@ -521,8 +521,10 @@ public static partial class TileRewriter
 
         // 1. the cores as caps
         Dictionary<int, Junctions.Junction>? junctionOf = null;
+        int written0 = 0;
         foreach (var jp in mine)
         {
+            BuildProgress.Within(written0++, mine.Count);
             var core = jp.Core!;
             if (!Writable(core)) continue;
             bool hasOld = capOf.TryGetValue(jp.Node, out var old);
@@ -770,6 +772,7 @@ public static partial class TileRewriter
             }
             return covered;
         }
+        BuildProgress.Enter(BuildProgress.Stage.Paint);
         foreach (var t in all) Cover(t, cut: true);
         foreach (var t in all)
         {
@@ -908,8 +911,11 @@ public static partial class TileRewriter
 
         // 5. the exterior (phase 4): every arm's bars, refuge and signs
         TramNet? tramNet = null;   // the block's tram tracks, read once a core has trams (#1057)
+        BuildProgress.Enter(BuildProgress.Stage.Lights);
+        int lit = 0;
         foreach (var jp in mine)
         {
+            BuildProgress.Within(lit++, mine.Count);
             WriteExterior(jp, result, segmentOf, finalPieces, paint, areas, signs, signalStats, stats, PoleClear);
             var capHere = capOfPlan.TryGetValue(jp, out var hc2) ? hc2.Cap : null;
             WriteCoreLines(jp, result, capHere, paint, stats);

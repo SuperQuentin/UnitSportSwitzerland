@@ -6,7 +6,9 @@ import type { Approach, Area, Pts, Region } from "./region.ts";
 import { aspectColour, stateAt } from "./signals.ts";
 
 export interface Layer { fill?: string; stroke?: string; width?: number; dash?: number[]; path: Path2D }
-export interface Lit { signal: number; group: number; path: Path2D; width: number; dash?: number[] }
+/** `box`: x0, y0, x1, y1 in plan metres, so what is out of view is left out. */
+export interface Lit { signal: number; group: number; path: Path2D; width: number; dash?: number[]; box: [number, number, number, number] }
+export interface Box { x0: number; y0: number; x1: number; y1: number }
 
 export function poly(p: Path2D, pts: Pts) {
   for (let i = 0; i + 1 < pts.length; i += 2) i === 0 ? p.moveTo(pts[0], -pts[1]) : p.lineTo(pts[i], -pts[i + 1]);
@@ -125,15 +127,19 @@ export function approachBars(a: Approach): { from: [number, number]; to: [number
 /** The lit pieces: junction paths, approach lanes 25 m back from their stop lines, the walkers' crossings, each on its group. */
 export function buildLit(r: Region): Lit[] {
   const lit: Lit[] = [];
-  const add = (signal: number, group: number, width: number, dash?: number[]) => {
-    const l: Lit = { signal, group, path: new Path2D(), width, dash };
+  const add = (signal: number, group: number, width: number, points: Pts, dash?: number[]) => {
+    const l: Lit = { signal, group, path: new Path2D(), width, dash, box: [Infinity, Infinity, -Infinity, -Infinity] };
+    for (let i = 0; i + 1 < points.length; i += 2) {
+      l.box[0] = Math.min(l.box[0], points[i]); l.box[2] = Math.max(l.box[2], points[i]);
+      l.box[1] = Math.min(l.box[1], points[i + 1]); l.box[3] = Math.max(l.box[3], points[i + 1]);
+    }
+    poly(l.path, points);
     lit.push(l);
-    return l.path;
   };
   for (const jp of r.junctionPaths) {
     if (jp.signal < 0 || jp.group < 0) continue;
     const w = jp.kind === "car" ? 0.7 : jp.kind === "tram" ? 0.9 : 0.4;
-    poly(add(jp.signal, jp.group, w, jp.kind === "bike" || jp.kind === "path" ? [1.2, 0.8] : undefined), jp.points);
+    add(jp.signal, jp.group, w, jp.points, jp.kind === "bike" || jp.kind === "path" ? [1.2, 0.8] : undefined);
   }
   for (const a of r.approaches) {
     if (a.signal < 0 || a.lanes.length === 0) continue;
@@ -141,13 +147,11 @@ export function buildLit(r: Region): Lit[] {
     a.lanes.forEach((lane, i) => {
       const g = lane.groups.through ?? lane.groups.left ?? lane.groups.right ?? -1;
       if (g < 0) return;
-      const { from, to } = bars[i], p = add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8);
-      p.moveTo(from[0], -from[1]);
-      p.lineTo(to[0], -to[1]);
+      add(a.signal, g, lane.kind === "car" ? 1.6 : 0.8, [...bars[i].from, ...bars[i].to]);
     });
   }
   r.signals.forEach((s, k) => s.conflictLines.forEach(l => {
-    if (l.mover === "walker" && l.group >= 0) poly(add(k, l.group, 0.5, [0.6, 0.6]), l.points);
+    if (l.mover === "walker" && l.group >= 0) add(k, l.group, 0.5, l.points, [0.6, 0.6]);
   }));
   return lit;
 }
@@ -167,12 +171,13 @@ export function drawLayers(ctx: CanvasRenderingContext2D, layers: Layer[], s: nu
   ctx.setLineDash([]);
 }
 
-/** The lit pieces at time t; `selected` (a signal index, -1 for none) full strength, the others dimmed. */
-export function drawLit(ctx: CanvasRenderingContext2D, region: Region, lit: Lit[], t: number, selected: number, s: number, alpha = 1) {
+/** The lit pieces in `view` at time t; `selected` (a signal index, -1 for none) full strength, the others dimmed. */
+export function drawLit(ctx: CanvasRenderingContext2D, region: Region, lit: Lit[], t: number, selected: number, s: number, view: Box) {
   ctx.lineCap = "round";
   for (const l of lit) {
+    if (l.box[0] > view.x1 + 2 || l.box[2] < view.x0 - 2 || l.box[1] > view.y1 + 2 || l.box[3] < view.y0 - 2) continue;
     ctx.strokeStyle = aspectColour(stateAt(region.signals[l.signal], l.group, t));
-    ctx.globalAlpha = alpha * (l.signal === selected || selected < 0 ? 0.95 : 0.55);
+    ctx.globalAlpha = (l.signal === selected || selected < 0 ? 0.95 : 0.55);
     ctx.lineWidth = Math.max(l.width, 1.2 / s);
     ctx.setLineDash(l.dash ?? []);
     ctx.stroke(l.path);

@@ -254,9 +254,8 @@ public static partial class BuildingMeshBuilder
     {
         var types = BuildingTypes.For(tile);
         var ontario = OntarioStyles(tile);
-        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
-        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
-        string townCanton = ontario == null ? CantonOf(tile) : "";
+        // canton, Engadin and altitude per building, from its own place (#2697: a leaf's stand-in tile says nothing of it)
+        bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
         var verts = new List<Vector3>();
         var colors = new List<Color>();
         // an Ontario tower's walls keep their facade (#2328): u metres along, v storeys, its storey count and frame
@@ -268,6 +267,10 @@ public static partial class BuildingMeshBuilder
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b) || b.MaxY <= b.MinY + 0.5f) continue;
+            string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
+            bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
+            string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
+            float altitude = BuildingPlace.Of(tile, bi).Altitude;
             var (storey, storeyCount) = (0f, 0);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
@@ -286,18 +289,18 @@ public static partial class BuildingMeshBuilder
             // a mountain village's chalet or stone house (#2255), a lowland village's farmhouse or old house (#2529): its
             // timber, stone or render, its roof
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
-                && RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), OntarioSeed(b, bi), out _, engadin, tile, bi) is var look
+                && RegionalLooks.Pick(canton, altitude, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b), BuildingPlace.Seed(tile, bi), out _, engadin, tile, bi) is var look
                 and not RegionalLook.None)
             {
-                wall = ApplyAge(RegionalLooks.Wall(look, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
+                wall = ApplyAge(RegionalLooks.Wall(look, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.Roof(look, b.YearBuilt).SrgbToLinear();
             }
             // a lowland barn (#2531): its region's boards under old red tiles
             else if (canton.Length > 0 && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0
                 && RegionalLooks.LowlandBarn(RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b)))
             {
-                wall = ApplyAge(RegionalLooks.LowlandWall(canton, OntarioSeed(b, bi)), b.YearBuilt).SrgbToLinear();
-                roof = RegionalLooks.LowlandRoof(OntarioSeed(b, bi)).SrgbToLinear();
+                wall = ApplyAge(RegionalLooks.LowlandWall(canton, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
+                roof = RegionalLooks.LowlandRoof(BuildingPlace.Seed(tile, bi)).SrgbToLinear();
             }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
@@ -422,15 +425,18 @@ public static partial class BuildingMeshBuilder
         // High: the overhangs, appended after the solids; the tile's roofs from above, built on first need
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
         RoofCover? cover = null;
-        // the mountain villages' chalets and stone houses (#2255): the tile's canton, once
-        string canton = ontario == null && !StreetDressOff ? CantonOf(tile) : "";
-        bool engadin = canton.Length > 0 && EngadinHouses.At(tile.Id);   // #2533
-        string townCanton = ontario == null ? CantonOf(tile) : "";
+        // the mountain villages' chalets and stone houses (#2255): canton, Engadin (#2533) and altitude per building, from its
+        // own place (#2697: a leaf's stand-in tile says nothing of it)
+        bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
+            string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
+            bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
+            string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
+            float altitude = BuildingPlace.Of(tile, bi).Altitude;
             var part = types.PartOf(bi);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
@@ -530,11 +536,12 @@ public static partial class BuildingMeshBuilder
             var look = RegionalLook.None;
             var balconyLook = RegionalLook.None;
             bool lowland = false;
-            uint seed = OntarioSeed(b, bi);
+            // a Swiss building's regional choices from its Earth id, the same in the flat world and on any leaf (#2697)
+            uint seed = canton.Length > 0 ? BuildingPlace.Seed(tile, bi) : OntarioSeed(b, bi);
             if (canton.Length > 0 && !castle && part == BuildingPart.None && type == BuildingType.None && style == OntarioStyle.None)
             {
                 var settlement = RegionalLooks.PlaceOf(tile, b);
-                look = RegionalLooks.Pick(canton, b.MinY, settlement, b, roofSpans.Count > 0, seed, out var place, engadin, tile, bi);
+                look = RegionalLooks.Pick(canton, altitude, settlement, b, roofSpans.Count > 0, seed, out var place, engadin, tile, bi);
                 balconyLook = RegionalLooks.BalconyLook(place, look, b, roofSpans.Count > 0);
                 // below the mountains a farm building is a lowland barn (#2531): the mountain barn's boards and stone
                 // stable in the shader, its own region's timber and a tiled roof here
@@ -1093,7 +1100,7 @@ public static partial class BuildingMeshBuilder
     internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
         type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
             ? null
-            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, FacadeColours.Seed(tile.Id, b.Triangles[0], b.Triangles[2]));
+            : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, BuildingPlace.Of(tile, b).Seed);
 
     /// <summary>IKEA blue, Pantone 294 C (#0051BA): what makes the box recognisable (#501).</summary>
     public static readonly Color IkeaBlue = new(0.00f, 0.32f, 0.73f);
