@@ -12,6 +12,7 @@ namespace UnitSport.Interiors;
 /// doors and the tiles that had doors with no doorway are built again. Then every drawn door within
 /// <see cref="Reach"/> m (the door index is the drawn list) is asked of the real <see cref="InteriorManager"/>: its
 /// building's plan must have a doorway for it, so E opens it. It also needs the warden to have found and left out
+/// (every drawn shop front needs a shop behind it, #2715, and <c>--doorwardenplain</c> one that lost its glass)
 /// at least one door when <c>--doorwardenlocked</c> asks it to (central Geneva has hundreds). RESULT ok or FAILED.
 /// </summary>
 public partial class DoorWardenCheck : Node3D
@@ -72,13 +73,13 @@ public partial class DoorWardenCheck : Node3D
         _ = Ask(warden);
     }
 
-    /// <summary>Drawn doors on record as having no doorway, anywhere.</summary>
+    /// <summary>Drawn doors on record as having no doorway, and drawn shop fronts on record with no shop behind them, anywhere.</summary>
     private static int StillDrawn()
     {
         int n = 0;
         foreach (var tile in DoorIndex.ByTile)
             foreach (var d in tile)
-                if (DoorLocks.Shared!.Recorded(d.Key)) n++;
+                if (DoorLocks.Shared!.Recorded(d.Key) || d.ShopFront && DoorLocks.Shared.RecordedPlain(d.Key)) n++;
         return n;
     }
 
@@ -99,14 +100,20 @@ public partial class DoorWardenCheck : Node3D
         var (planned, locked) = warden.Counts;
         GD.Print($"[doorwarden] settled after {_t:F0} s: {planned} buildings planned, {locked} doors left out; {doors.Count} drawn doors within {Reach} m"
             + $" ({doors.Count(d => d.Key.Slot > 0)} extra)");
-        int opened = 0;
+        int opened = 0, fronts = 0;
         foreach (var d in doors)
         {
             string key = d.Key.ToString();
             var layout = await interiors.GetOrCreate(key);
             if (layout?.EntranceOf(key) == null) Fault($"door {key} ({d.Kind}) is drawn, and its plan has no doorway for it");
             else opened++;
+            // a shop front's glass promises a shop (#2715)
+            if (!d.ShopFront) continue;
+            fronts++;
+            if (layout?.EntranceOf(key) is { } e && !InteriorGenerator.ShopBehind(layout, e)) Fault($"shop front {key} is drawn, and there is no shop behind it");
         }
+        GD.Print($"[doorwarden] {fronts} shop fronts drawn, the glass taken off {warden.Bare} with no shop behind them");
+        if (CmdArgs.Has("--doorwardenplain") && warden.Bare == 0) Fault("the warden took the glass off no front here");
         GD.Print($"[doorwarden] {opened} of {doors.Count} drawn doors have a doorway inside");
         if (doors.Count(d => d.Key.Slot > 0) == 0) Fault("no extra door drawn near the start: nothing was checked");
         // the tiles that had doors left out were built again without them, everywhere the camera reached

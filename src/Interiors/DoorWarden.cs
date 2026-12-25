@@ -45,7 +45,7 @@ public partial class DoorWarden : Node
     private double _look, _traced;
     /// <summary><c>--doorwarden-trace</c>: each building judged, and the warden's state every ten seconds.</summary>
     private static readonly bool Trace = CmdArgs.Has("--doorwarden-trace");
-    private int _planned, _lockedFound;
+    private int _planned, _lockedFound, _bareFound;
 
     private DoorWarden(IChunkSource source, string storeDir)
     {
@@ -66,6 +66,9 @@ public partial class DoorWarden : Node
 
     /// <summary>Buildings planned, and doors found with no doorway, this session.</summary>
     public (int Planned, int Locked) Counts => (_planned, _lockedFound);
+
+    /// <summary>Shop fronts found with no shop behind them, this session (#2715).</summary>
+    public int Bare => _bareFound;
 
     /// <summary>
     /// The shared record (<see cref="DoorLocks.Shared"/>), read by every tile build from now on, and its warden under
@@ -233,6 +236,7 @@ public partial class DoorWarden : Node
                     else if (ShopFrontOf(d) && !InteriorGenerator.ShopBehind(layout, e)) plain.Add(d.Slot);
                 }
             _lockedFound += locked.Count;
+            _bareFound += plain.Count;
             locks.Record(new BuildingKey(key.TileE, key.TileN, member), PrintOf(tile, member), locked, plain);
         }
         if (_planned % 25 == 0) GD.Print($"[doors] warden: {_planned} buildings planned, {_lockedFound} doors with no doorway left out");

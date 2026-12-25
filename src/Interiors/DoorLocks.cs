@@ -72,6 +72,13 @@ public sealed class DoorLocks
             return Tile(door.Tile).TryGetValue(door.Index, out var e) && Array.IndexOf(e.Locked, door.Slot) >= 0;
     }
 
+    /// <summary>Whether a front is on record as having no shop behind it, whatever its building's print (for checks).</summary>
+    public bool RecordedPlain(DoorKey door)
+    {
+        lock (_gate)
+            return Tile(door.Tile).TryGetValue(door.Index, out var e) && Array.IndexOf(e.Plain, door.Slot) >= 0;
+    }
+
     /// <summary>Whether a tile has any locked or plain door on record (the filter's quick way out).</summary>
     public bool AnyLocked(TileId tile)
     {

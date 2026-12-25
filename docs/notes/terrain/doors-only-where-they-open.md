@@ -31,7 +31,7 @@ The main door (slot 0) always has its doorway, so every building keeps a way in.
 
 ## Check
 
-`--doorwardencheck [--doorwardenlocked] --at E,N --chunks …` (headless): a camera on the ground at the start, the
+`--doorwardencheck [--doorwardenlocked] [--doorwardenplain] --at E,N --chunks …` (headless): a camera on the ground at the start, the
 warden settled, then every drawn door within 90 m is asked of the real `InteriorManager`: its plan must have a doorway
 for it. `--doorwardenlocked` also needs some door left out.
 Measured Nov 14 at the issue's spot (2501414,1117284, fresh records): flat 23 buildings planned in 36 s (median
