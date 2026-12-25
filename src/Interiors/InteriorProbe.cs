@@ -121,7 +121,8 @@ public partial class InteriorProbe : Node, Core.IOriginShiftAware
 
     public override async void _Ready()
     {
-        await CheckPlans();
+        // --no-plancheck (#2715): straight to the door; planning the nine tiles round a city start took over 15 minutes on a busy machine
+        if (!CmdArgs.Has("--no-plancheck")) await CheckPlans();
         _step = 0;
     }
 

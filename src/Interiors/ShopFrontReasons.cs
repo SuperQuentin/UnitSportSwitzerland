@@ -32,7 +32,7 @@ internal static class ShopFrontReasons
     private sealed class Tally
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
-        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft;
+        public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft, Invalid;
         public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
@@ -42,7 +42,7 @@ internal static class ShopFrontReasons
             Units += o.Units; UnitDoors += o.UnitDoors; Fronts += o.Fronts; Second += o.Second; Offices += o.Offices; Invented += o.Invented; MainFronts += o.MainFronts;
             Mapped += o.Mapped; Shown += o.Shown; Locked += o.Locked; WrongRoom += o.WrongRoom; Opened += o.Opened;
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
-            WrongLevel += o.WrongLevel; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
+            WrongLevel += o.WrongLevel; Invalid += o.Invalid; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
             (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
             foreach (var d in o.Stripped) Stripped.Enqueue(d);
             foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (SameWord, o.SameWord), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
@@ -61,7 +61,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
             sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
-            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices");
+            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices; {Invalid} plans of buildings with a front do not validate");
         }
     }
 
@@ -288,6 +288,11 @@ internal static class ShopFrontReasons
         Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
         {
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
+            if (InteriorValidator.Validate(l) is { Count: > 0 } wrong)
+            {
+                Interlocked.Increment(ref t.Invalid);
+                lines.Add($"  {pass}: plan {stem} #{g.Key} {l.Type} does not validate: {string.Join("; ", wrong.Take(2))}");
+            }
             BuildingKey.TryParse($"{id}_{g.Key}", out var building);
             foreach (var d in g)
             {
