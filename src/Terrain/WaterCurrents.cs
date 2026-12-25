@@ -31,7 +31,7 @@ public static class WaterCurrents
 
     private const float Cell = 16f;
 
-    /// <summary>Known lakes by their level (metres, within 1.5) that are not Lake Geneva's clear blue-green.</summary>
+    /// <summary>Known lakes by their level (metres, within 2: far leaves round it) that are not Lake Geneva's clear blue-green.</summary>
     private static readonly (float Level, float Body)[] Known =
     [
         (563.7f, 0.86f),   // Brienz: turquoise with the Aare's rock flour
@@ -42,7 +42,7 @@ public static class WaterCurrents
     public static float LakeBody(float level)
     {
         foreach (var (at, body) in Known)
-            if (MathF.Abs(level - at) < 1.5f) return body;
+            if (MathF.Abs(level - at) < 2f) return body;
         return level >= GlacierLakeM ? Glacier : Lake;
     }
 

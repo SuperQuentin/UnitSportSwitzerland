@@ -42,6 +42,7 @@ varying vec3 lit_up;      // the still surface's normal, view space: what the wa
 varying float lit_var;    // the slope variance left for the sun's reflection
 varying float lit_glint;
 varying float lit_foam;
+varying vec3 lit_bed;       // the sun's light the waves gather on the bed, as it comes up to the eye
 
 const float WAVE_FRAMES = 32.0;
 
@@ -175,18 +176,21 @@ void fragment() {
         }
         // the water stands in waves over its stones
         Slope still = wave_at(q * vec2(0.8, 1.0) / 2.3, along, water_time * 1.5);
-        float rough = 0.05 + 0.32 * smoothstep(0.0, 0.25, fall);
+        float rough = 0.09 + 0.28 * smoothstep(0.0, 0.25, fall);
         slope = (sum.s * 0.8 + still.s * 0.7) * rough;
         var += (sum.var * 0.64 + still.var * 0.5) * rough * rough;
         crest = sum.h;
         float churn = still.h * 0.55 + sum.h * 0.5;
-        white = smoothstep(0.35, 1.5, churn + mix(-2.6, 1.6, smoothstep(0.02, 0.35, fall))) * smoothstep(0.015, 0.06, fall);
-        depth = mix(0.04, clamp(half_w * 0.3, 0.08, 0.9), edge) * (1.0 + 0.3 * still.h);
+        white = smoothstep(0.2, 1.7, churn + mix(-2.4, 0.5, smoothstep(0.03, 0.45, fall))) * smoothstep(0.015, 0.06, fall);
+        // torn and threaded, never paint
+        float torn = wave_at(vec2(q.x - speed * water_time * 0.5, q.y * 2.2) / vec2(1.1, 1.3), along, water_time * 9.0).h;
+        white *= mix(smoothstep(-0.9, 1.0, torn + white * 0.8), 1.0, smoothstep(30.0, 90.0, dist) * 0.6);
+        depth = mix(0.04, clamp(half_w * 0.18, 0.06, 0.5), edge) * (1.0 + 0.3 * still.h);
     } else {
         // where the wind touches down and where it does not: long patches, the streaks a lake shows from above
         float gust = textureLod(waves_tex, vec3(dot(ground, vec2(5.0, 14.0)) / 9600.0, dot(ground, vec2(-6.0, 2.0)) / 9600.0, 4.0), 0.0).a
             + textureLod(waves_tex, vec3(dot(ground, vec2(-19.0, 31.0)) / 9600.0, dot(ground, vec2(-13.0, -8.0)) / 9600.0, 17.0), 0.0).a - 1.0;
-        float wind = mix(wind_slope.x, wind_slope.y, sea) * clamp(1.0 + gust * 3.2, 0.25, 1.9);
+        float wind = mix(wind_slope.x, wind_slope.y, sea) * clamp(1.0 + gust * 1.9, 0.45, 1.6);
         // in the lee of the shore and over the shallows the long waves die first
         float open = smoothstep(0.0, 1.5, depth);
         vec2 flow = told ? water_flow : vec2(0.0);
@@ -195,10 +199,12 @@ void fragment() {
         c = wave_layer(ground, vec2(289.0, 226.0));      // 26 m
         d = wave_layer(ground, vec2(101.0, 14.0));       // 94 m
         // the long waves push the small tiles about, so their rows never line up into a lattice
-        vec2 pushed = ground + d.s * 1.6 + c.s * 0.5;
+        // (their broad shape only: the fine one would shear the ripples into marble)
+        vec2 far_uv = vec2(dot(ground, vec2(83.0, 37.0)), dot(ground, vec2(-37.0, 83.0))) / 9600.0;
+        vec2 pushed = ground + (textureLod(waves_tex, vec3(far_uv, 11.0), 3.5).xy - 0.50196) * 8.0 * 3.0;
         if (run > 0.05) {
             // a river: the ripples ride the current, in two phases as a stream's
-            wind *= 0.75;
+            wind *= 0.32;
             float cyc = water_time * 0.25;
             float p1 = fract(cyc), w2 = abs(p1 - 0.5) * 2.0;
             vec2 dir = flow / run;
@@ -238,7 +244,7 @@ void fragment() {
         float window = smoothstep(0.655, 0.70, cos_w);
         vec2 uv = clamp(SCREEN_UV + n.xz * 0.12, vec2(0.002), vec2(0.998));
         NORMAL = style_view_normal(VIEW_MATRIX, vec3(0.0, 1.0, 0.0));
-        lit_up = NORMAL; lit_var = 0.05; lit_glint = 0.0; lit_foam = 0.0;
+        lit_up = NORMAL; lit_var = 0.05; lit_glint = 0.0; lit_foam = 0.0; lit_bed = vec3(0.0);
         EMISSION = textureLod(water_screen_texture, uv, 1.0).rgb * window * (1.0 - 0.4 * pow(1.0 - cos_w, 2.0)) * exp(-take * 0.3);
         ALBEDO = by_body(body, back_stream, back_lake, back_river, back_glacier) * mix(2.2, 0.5, window) * (1.0 + 0.35 * clamp(dot(slope, eye.xz) * 6.0, -1.0, 1.0));
         ROUGHNESS = 1.0;
@@ -263,12 +269,13 @@ void fragment() {
     vec3 back = by_body(body, back_stream, back_lake, back_river, back_glacier);
     vec3 seen = vec3(0.0);
     vec3 bottom = vec3(0.0);     // a channel's bed, lit here
+    vec3 caustic = vec3(0.0);
     float path;
     float wet = 0.0;
     if (channel) {
         seen = textureLod(water_screen_texture, SCREEN_UV, 0.0).rgb;
         vec2 at = (bed_uv + slope * depth * 0.5 + eye.xz * depth * 0.4) / 1.6;
-        bottom = texture(tex_bed, at).rgb * mix(0.55, 0.9, texture(waves_tex, vec3(bed_uv / 5.3, 21.0)).a) * vec3(0.80, 0.76, 0.66);
+        bottom = texture(tex_bed, at).rgb * mix(0.55, 0.9, texture(waves_tex, vec3(bed_uv / 5.3, 21.0)).a) * vec3(0.34, 0.32, 0.26);
         path = depth * (1.0 + 1.0 / max(cos_v, 0.35));
     } else {
         vec2 bend = -(VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xy * refraction * clamp(through, 0.0, 3.0) / max(1.0, dist * 0.12);
@@ -287,11 +294,14 @@ void fragment() {
             vec2 on = pattern_xz(bed) ;
             float l1 = texture(waves_tex, vec3(on / 1.7 + water_time * 0.011, floor(mod(water_time * 6.0, 32.0)))).a;
             float l2 = texture(waves_tex, vec3(vec2(on.y, -on.x) / 2.3 - water_time * 0.013, floor(mod(water_time * 5.0, 32.0)))).a;
-            float net = pow(1.0 - min(abs(l1 - l2) * 7.0, 1.0), 3.0);
-            seen *= 1.0 + (net * 1.5 - 0.3) * smoothstep(0.03, 0.3, depth) * exp(-depth * 0.5) * smoothstep(0.1, 0.5, world_sky_sun.y) * (1.0 - smoothstep(30.0, 80.0, dist));
+            float net = pow(1.0 - min(abs(l1 - l2) * 5.0, 1.0), 3.0) * smoothstep(0.3, 0.75, l1 + l2 - 0.5);
+            net *= smoothstep(0.03, 0.3, depth) * exp(-depth * 0.5) * (1.0 - smoothstep(30.0, 80.0, dist));
+            // light(): only where the sun gets through, clouds and shade included
+            caustic = seen / max(max(seen.r, max(seen.g, seen.b)), 1e-4) * net * 0.4;
         }
     }
     vec3 trans = exp(-take * path);
+    lit_bed = caustic * trans;
 
     // --- foam ---
     float foam = white;
@@ -342,7 +352,13 @@ void fragment() {
                     vec2 quv = qc.xy / qc.w * 0.5 + 0.5;
                     if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; } else { lo = mid; }
                 }
-                float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
+                // what lies under the water is no reflection
+                if (dist < 400.0 && UNCURVED_FRAGMENT((INV_VIEW_MATRIX * vec4(scene_at(uv, INV_PROJECTION_MATRIX), 1.0)).xyz).y < world_pos.y + 0.02) {
+                    before = t;
+                    t *= 1.32;
+                    continue;
+                }
+                float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y * 0.3, 1.0 - uv.y));
                 float hit = smoothstep(0.0, 0.08, rim);
                 // rougher water, a softer picture
                 reflected = textureLod(water_screen_texture, uv, clamp(sigma * 28.0, 0.0, 4.0)).rgb * hit;
@@ -390,6 +406,7 @@ void fragment() {
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
     ALBEDO = occasion_mist(mix(colour * (1.0 - fresnel), vec3(0.78, 0.80, 0.80), foam), mist_at, dist);
     float f = mirror * shine;
+    lit_bed *= (1.0 - fresnel) * (1.0 - foam) * (1.0 - wet);
     SPECULAR = 0.354 * sqrt(max(f, 0.0));
     ROUGHNESS = clamp(sqrt(sqrt(2.0 * var)), 0.02, 0.6);
     ALPHA = 1.0;
@@ -402,6 +419,7 @@ void light() {
     float level = max(dot(lit_up, LIGHT), 0.0);
     // the light bends to the vertical on its way in
     DIFFUSE_LIGHT += sun * level * (1.0 - 0.6 * pow(1.0 - level, 5.0)) / PI;
+    SPECULAR_LIGHT += sun * level * lit_bed / PI;
     float ndl = dot(NORMAL, LIGHT);
     if (ndl > 0.0 && lit_glint > 0.0) {
         vec3 h = normalize(LIGHT + VIEW);

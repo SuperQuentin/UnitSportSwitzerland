@@ -18,7 +18,7 @@
 - **Sun:** `light()`, Beckmann, with `lit_glint` breaking the far path into flashes.
 - **The current is in the mesh** (`Terrain/WaterCurrents`, `UV2` and `COLOR`; layout at the top of the shader): a 16 m field from the mapped
   watercourses, speed by Manning. It is a look: `WaterField` still moves swimmers and boats by its own rule.
-  `COLOR.a` = 1 means "not told" (far lakes, old meshes) and draws a lake.
+  `COLOR.a` = 1 means "not told" (old meshes) and draws a lake; far lakes (`Globe.Lakes`) are told their body, not their current.
 - **Channels (mapped streams) are wound face down**: every style draws the *underside* of the ribbon. The realistic shader
   ignores the face for a channel (`UV.y` = 0); turning the mesh round would change Cartoon and PS1.
 - **A channel lies on its bed**, so depth behind it is 0: it draws its own gravel (`tex_bed`), its depth from its width, and white water from its fall.
