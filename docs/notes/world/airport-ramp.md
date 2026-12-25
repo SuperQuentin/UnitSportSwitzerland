@@ -72,7 +72,7 @@ and what is done between them, `At(t)` on the planner's clock. `ServiceView.Crea
 
 ## Known limits
 
-- At LSZH eleven western stands are joined to the rest only over ground that is not mapped as pavement: no bus. CYXU's second runway is not ploughed (no room to
+- At LSZH twelve stands are joined to the rest only over ground that is not mapped as pavement: no bus. CYXU's second runway is not ploughed (no room to
   line up). A busy runway (a movement every 4 to 5 minutes) is not ploughed at all: the real airport closes it, and the traffic must learn to.
 - Ploughs, buses and patrols do not see each other's kinds; nor do they see aircraft that taxi. That is for the joining.
 - Nobody is drawn at these vehicles' wheels, and no sound yet.
