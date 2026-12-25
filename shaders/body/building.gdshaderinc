@@ -458,7 +458,8 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 }
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
-                            // realistic style), 0 plain, 1 neon sign, 2 garage wall (storey_count = eave m),
+                            // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
+                            // seed, #2711), 1 neon sign, 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
                             // +2 its foot on the ground, +4 x its variant; wall_frame.z the run's length)
@@ -1179,8 +1180,16 @@ vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
         vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
         vec3 stone = rubble_stone(rubble, u, y, px SURF);
         float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
-        float cover = bare ? smoothstep(0.62, 0.68, wash) : smoothstep(0.30, 0.36, wash);
-        vec3 wall = mix(stone, mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85), cover);
+        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain): fewer
+        // than before (about a tenth of the wall), the edge one pixel wide and chipped, and a thin shade along it where
+        // the plaster's thickness stands over the stone
+        wash += 0.05 * (lowland_noise(vec2(u, y) / 0.12 + 3.1) - 0.5);
+        float edge = max(px * 0.6, 0.004);
+        float from = bare ? 0.66 : 0.25;
+        float cover = smoothstep(from - edge, from + edge, wash);
+        vec3 plaster = mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85);
+        plaster *= 1.0 - 0.22 * (1.0 - smoothstep(from + edge, from + edge + 0.012, wash));
+        vec3 wall = mix(stone, plaster, cover);
 #ifdef STYLE_REAL
         rs.tilt *= 1.0 - 0.75 * cover;   // the lime fills the joints
 #endif
@@ -1576,11 +1585,14 @@ void fragment() {
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
 
-        // shutters on some houses, not on blocks of flats or a church: one paint a house
+        // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else a 24 m cell's
 #ifdef STYLE_REAL
-        float house = fract(rs_seed * 29.0);   // one house, one paint, however long
+        float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
+            : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-        float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+        float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
+            : hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any

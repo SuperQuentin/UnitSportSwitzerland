@@ -55,6 +55,17 @@ public static class BodyData
         }
     }
 
+    /// <summary>
+    /// Opens every body's chain on a worker while the world is still being set up (#2844): some 200 small files, which
+    /// <see cref="BodyViews"/> otherwise opened one by one on the main thread (16 s of a launch on a busy PC). Who asks
+    /// for a body before its turn waits for the one being opened, then opens its own.
+    /// </summary>
+    public static void Preload() => Task.Run(() =>
+    {
+        try { foreach (var body in CelestialBody.All) For(body); }
+        catch (Exception ex) { GD.PrintErr($"[bodies] opening ahead: {ex.Message}"); }   // whoever asks for it next gets the error itself
+    });
+
     /// <summary>Whether this copy has a body's pyramid on its own disk (what a server serves).</summary>
     public static bool HasLocal(CelestialBody body) => For(body) is { } c && c.Keys.Any(c.IsLocal);
 
