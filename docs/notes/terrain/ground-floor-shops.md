@@ -136,10 +136,10 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
 - **A venue keeps its own part**: a house or shop building holding a dining venue switched off the main door's shop front. Once every
   venue has its own door, the main door can take a front, but only for a mapped shop, a play shop or a bank, never by the dice.
   (A block of flats round a venue already planned its units.)
-- **A front has a shop behind it** (`InteriorGenerator.UnitDoorways`): a unit loses its glass where the plan cuts no doorway into a
-  sales floor, or the room is under 2.5 m deep or 10 m². It follows the real plan (venue rooms, outline fit). A building with no
-  wings starts from the plan its units came from (`ShopPlan`, `DoorsAgain`); one with wings is planned a second time, because
-  other doors can decide whether its wings hold together.
+- **A front has a shop behind it** (`InteriorGenerator.ShopBehind`): its doorway opens into a sales floor at least 2.5 m deep and 10 m². Only
+  the finished plan knows (venue rooms, wings, outline fit), so `DoorWarden` judges it as it judges doorways
+  (`doors-only-where-they-open`): a failing front keeps its door and loses its glass (`DoorLocks.IsPlain`). Checking it in the
+  tile build instead made Servette's doors cost 5 times as much (Dec 25: 2.0 s to 10.4 s of processor time, 210 blocks).
 - **Offices** (`StreetShops.IsOffice`, `ShopFrontKind.Office` = 30): the rules above doubled the fronts, and the map names a shop
   or venue in about half of a city's units. 35 % of the unmapped units under a block of 5 storeys or more in a CityCentre or
   CityResidential place are offices: glass, a grey fascia, no projecting sign or goods. Not in an OldTown place; Carouge
@@ -153,7 +153,7 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
 - **Counts per reason**: `--shopfrontsurvey,<out> --reasons [--tiles ...] [--rooms]` (`ShopFrontReasons`): why each unit door has no
   glass, why a unit has no door, with each rule alone and all together, and the new shops with their `--at`. `--rooms` plans every
   building with a front and says what is behind each (slow: one tile at a time). `--cost`: only the doors' and the building
-  stage's processor time by rule set, and FAIL when starting from the units' plan gives other doors than planning twice.
+  stage's processor time by rule set, before #2715 and after.
 - `--plain-units` turns all of it off, the before half of a picture pair from one build. Client and server need the same: never
   use it on one side of a connection.
 - Plan version 47.

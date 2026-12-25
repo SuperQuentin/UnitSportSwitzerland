@@ -1254,7 +1254,7 @@ public static class BuildingFootprint
     internal static bool WholeRuns = !PlainUnits, GlassSlides = !PlainUnits, SideFronts = !PlainUnits, VenueShares = !PlainUnits;
 
     /// <summary>Also #2715's: a front only where the plan opens a doorway behind it, and offices under a city's tall blocks (<see cref="StreetShops.IsOffice"/>).</summary>
-    internal static bool DoorwayCheck = !PlainUnits, OfficeUnits = !PlainUnits;
+    internal static bool OfficeUnits = !PlainUnits;
 
     /// <summary>Also #2715's: side streets show a share of their unnamed shops (<see cref="StreetShops.UnnamedShare"/>).</summary>
     internal static bool QuietSides = !PlainUnits;
@@ -1411,7 +1411,7 @@ public static class BuildingFootprint
             var sides = new List<(int Side, int Front)>();   // a unit's glazed side doors and its front door (#2715)
             var mainOut = new Vector2(fp.Door.Outward.X, fp.Door.Outward.Z);
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0, out var shopPlan);
+            var units = InteriorGenerator.StreetUnits(fp, b, flats, dining.Count > 0);
             var refusals = new List<string>();
             // --why (#2432): the run nearest a unit with none, on any side: how far it turns from the side, how far in, how much overlaps
             string NearestRun(RectPlan u)
@@ -1677,20 +1677,6 @@ public static class BuildingFootprint
                         }
                     }
                 }
-            }
-            // a front has a shop behind it (#2715): one whose door the plan gives no doorway into a sales floor loses its glass
-            if (DoorwayCheck && extra.Any(d => d.Span > 0 && d.Venue == 0))
-            {
-                long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var open = InteriorGenerator.UnitDoorways(fp with { Extra = fp.Extra.Concat(extra).ToList() }, b, flats, dining.Select(Venues.At).ToList(), shopPlan);
-                for (int i = 0; i < extra.Count; i++)
-                    if (extra[i].Span > 0 && extra[i].Venue == 0 && !open.Contains(extra[i].Slot))
-                    {
-                        extra[i] = extra[i] with { Span = 0f, FrontTop = 0f };
-                        if (PlainWhy != null) PlainWhy[PlainKey(fp.Key.ToString(), extra[i])] = "no doorway behind it";
-                    }
-                sides.RemoveAll(w => extra[w.Side].Span <= 0);
-                Interlocked.Add(ref StreetUnitsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t1);
             }
             // what each glazed unit no venue took sells (#2261): the mapped shops first, the place's mix for the rest
             var free = Enumerable.Range(0, extra.Count).Where(i => extra[i].Venue == 0 && extra[i].Span > 0 && !twins.Any(w => w.Back == i)

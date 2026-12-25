@@ -12,7 +12,8 @@ The main door (slot 0) always has its doorway, so every building keeps a way in.
 
 - **`DoorLocks`** (plain C#, `DoorLocksTests`): per tile, which slots of which building have no doorway, with the
   building's print (`InteriorLayout.Matches`' terms: triangles, heights, group print, house layout). Kept in
-  `user://door_locks/v<plan version>/E_N.txt`, one line a building (`index print slot…`): a new generator version
+  `user://door_locks/v<plan version>/E_N.txt`, one line a building (`index print slot… pslot…`, `p` = a shop front with no
+  shop behind it, drawn as a plain door, #2715): a new generator version
   judges everything again, a changed building is judged again. Thread-safe; `Changed(tile)` when a tile's locked set
   changes.
 - **`DoorWarden`** (client node, `ClientWorld`): every 0.25 s the nearest building within 160 m of the camera with a

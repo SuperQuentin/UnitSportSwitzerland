@@ -18,7 +18,7 @@ namespace UnitSport.Interiors;
 /// <para>
 /// A building's record carries a print of what its plan was made from (<see cref="InteriorLayout.Matches"/>'s
 /// terms): a building whose data changed is planned again. Records are kept per tile in
-/// <c>&lt;dir&gt;/E_N.txt</c>, one line a building, <c>index print slot slot…</c>, under a directory named for
+/// <c>&lt;dir&gt;/E_N.txt</c>, one line a building, <c>index print slot slot… pslot…</c>, under a directory named for
 /// the plan version, so a new generator plans everything again. Thread-safe: tile builds read it on workers.
 /// </para>
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class DoorLocks
     /// <summary>The one the game's tile builds read (null: none, every door drawn).</summary>
     public static DoorLocks? Shared { get; set; }
 
-    private readonly record struct Entry(uint Print, int[] Locked);
+    private readonly record struct Entry(uint Print, int[] Locked, int[] Plain);
 
     /// <summary>Whether this building's doors were judged against a plan of what it is now.</summary>
     public bool Known(BuildingKey building, uint print)
@@ -58,6 +58,13 @@ public sealed class DoorLocks
             return Tile(door.Tile).TryGetValue(door.Index, out var e) && e.Print == print && Array.IndexOf(e.Locked, door.Slot) >= 0;
     }
 
+    /// <summary>Whether a door is known to open into no shop (#2715), for a building of this print: its shop front is drawn as a plain door.</summary>
+    public bool IsPlain(DoorKey door, uint print)
+    {
+        lock (_gate)
+            return Tile(door.Tile).TryGetValue(door.Index, out var e) && e.Print == print && Array.IndexOf(e.Plain, door.Slot) >= 0;
+    }
+
     /// <summary>Whether a door is on record as having no doorway, whatever its building's print (for checks).</summary>
     public bool Recorded(DoorKey door)
     {
@@ -65,28 +72,29 @@ public sealed class DoorLocks
             return Tile(door.Tile).TryGetValue(door.Index, out var e) && Array.IndexOf(e.Locked, door.Slot) >= 0;
     }
 
-    /// <summary>Whether a tile has any locked door on record (the filter's quick way out).</summary>
+    /// <summary>Whether a tile has any locked or plain door on record (the filter's quick way out).</summary>
     public bool AnyLocked(TileId tile)
     {
         lock (_gate)
-            return Tile(tile).Values.Any(e => e.Locked.Length > 0);
+            return Tile(tile).Values.Any(e => e.Locked.Length > 0 || e.Plain.Length > 0);
     }
 
     /// <summary>
-    /// A building's verdict: the slots its plan has no doorway for. Kept, and on disk at once; <see cref="Changed"/>
-    /// when its locked doors differ from what the tile drew before.
+    /// A building's verdict: the slots its plan has no doorway for, and those whose front has no shop behind it. Kept, and on disk at once; <see cref="Changed"/>
+    /// when they differ from what the tile drew before.
     /// </summary>
-    public void Record(BuildingKey building, uint print, IEnumerable<int> lockedSlots)
+    public void Record(BuildingKey building, uint print, IEnumerable<int> lockedSlots, IEnumerable<int>? plainSlots = null)
     {
-        var locked = lockedSlots.Where(s => s > 0).Distinct().OrderBy(s => s).ToArray();
+        static int[] Slots(IEnumerable<int> s) => s.Where(x => x > 0).Distinct().OrderBy(x => x).ToArray();
+        int[] locked = Slots(lockedSlots), plain = Slots(plainSlots ?? []);
         bool changed;
         string? text = null;
         lock (_gate)
         {
             var tile = Tile(building.Tile);
-            var before = tile.TryGetValue(building.Index, out var e) ? e.Locked : [];
-            changed = !before.SequenceEqual(locked);
-            tile[building.Index] = new Entry(print, locked);
+            var before = tile.TryGetValue(building.Index, out var e) ? e : new Entry(print, [], []);
+            changed = !before.Locked.SequenceEqual(locked) || !before.Plain.SequenceEqual(plain);
+            tile[building.Index] = new Entry(print, locked, plain);
             if (Dir != null) text = Format(tile);
         }
         if (text != null)
@@ -124,7 +132,7 @@ public sealed class DoorLocks
         return t;
     }
 
-    /// <summary>One line a building, in index order: <c>index print slot slot…</c>.</summary>
+    /// <summary>One line a building, in index order: <c>index print slot slot… pslot…</c>, a <c>p</c> before a plain front's.</summary>
     private static string Format(Dictionary<int, Entry> tile)
     {
         var sb = new StringBuilder();
@@ -132,6 +140,7 @@ public sealed class DoorLocks
         {
             sb.Append(index.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(e.Print.ToString(CultureInfo.InvariantCulture));
             foreach (int s in e.Locked) sb.Append(' ').Append(s.ToString(CultureInfo.InvariantCulture));
+            foreach (int s in e.Plain) sb.Append(" p").Append(s.ToString(CultureInfo.InvariantCulture));
             sb.Append('\n');
         }
         return sb.ToString();
@@ -145,12 +154,13 @@ public sealed class DoorLocks
             var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (p.Length < 2 || !int.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)
                 || !uint.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out uint print)) continue;
-            var slots = new List<int>();
+            List<int> slots = new(), plain = new();
             bool ok = true;
             for (int i = 2; i < p.Length && ok; i++)
-                if (int.TryParse(p[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) && s > 0) slots.Add(s);
+                if (int.TryParse(p[i].AsSpan(p[i][0] == 'p' ? 1 : 0), NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) && s > 0)
+                    (p[i][0] == 'p' ? plain : slots).Add(s);
                 else ok = false;
-            if (ok) into[index] = new Entry(print, slots.ToArray());
+            if (ok) into[index] = new Entry(print, slots.ToArray(), plain.ToArray());
         }
     }
 

@@ -75,6 +75,30 @@ public class DoorLocksTests
     }
 
     [Fact]
+    public void AFrontWithNoShopBehindItIsPlainNotLocked()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "doorlocks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = new DoorLocks(dir);
+            var raised = new List<TileId>();
+            first.Changed += raised.Add;
+            first.Record(House, 7, [2], [4]);
+            first.Record(House, 7, [2], [4]);
+            Assert.Single(raised);   // the tile is built again once
+            foreach (var locks in new[] { first, new DoorLocks(dir) })
+            {
+                Assert.True(locks.IsPlain(new DoorKey(House, 4), 7));
+                Assert.False(locks.IsLocked(new DoorKey(House, 4), 7));
+                Assert.False(locks.IsPlain(new DoorKey(House, 2), 7));
+                Assert.False(locks.IsPlain(new DoorKey(House, 4), 8));
+                Assert.True(locks.AnyLocked(House.Tile));
+            }
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void ALineItCannotReadIsPlannedAgain()
     {
         string dir = Path.Combine(Path.GetTempPath(), "doorlocks-" + Guid.NewGuid().ToString("N"));

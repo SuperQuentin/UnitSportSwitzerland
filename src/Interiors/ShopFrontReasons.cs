@@ -20,10 +20,10 @@ internal static class ShopFrontReasons
     /// <summary>The city tiles #2715 counts: Servette, west of it, Eaux-Vives, the old town's edge, Carouge, Pâquis.</summary>
     private const string CityTiles = "2499_1118,2498_1118,2501_1117,2500_1117,2499_1115,2500_1118";
 
-    private static readonly (string Name, bool Runs, bool Slides, bool Sides, bool Venues, bool Checked)[] Passes =
+    private static readonly (string Name, bool Runs, bool Slides, bool Sides, bool Venues, bool Offices)[] Passes =
     [
         ("before", false, false, false, false, false), ("whole runs", true, false, false, false, false), ("glass slides", false, true, false, false, false),
-        ("side fronts", false, false, true, false, false), ("venue shares", false, false, false, true, false), ("all unchecked", true, true, true, true, false),
+        ("side fronts", false, false, true, false, false), ("venue shares", false, false, false, true, false), ("all, no offices", true, true, true, true, false),
         ("all, side streets not held", true, true, true, true, true), ("all", true, true, true, true, true),
     ];
 
@@ -33,6 +33,7 @@ internal static class ShopFrontReasons
     {
         public int Units, UnitDoors, Fronts, Second, Offices, Invented, MainFronts, Mapped, Shown, Locked, WrongRoom, Opened;
         public int WrongLevel, Small, StoopsHigh, MainOpen, MainShut, Repeats, RepeatsLeft;
+        public readonly ConcurrentQueue<DoorSpot> Stripped = new();
         public float DepthLeast = float.MaxValue, AreaLeast = float.MaxValue;
         public double FrontM, GlassM, Ms;
         public readonly Dictionary<string, int> Plain = new(), PlainNoStreet = new(), Unplaced = new(), Unshown = new(), Streets = new(), Signs = new(), Behind = new(), SameWord = new();
@@ -43,6 +44,7 @@ internal static class ShopFrontReasons
             FrontM += o.FrontM; GlassM += o.GlassM; Ms += o.Ms;
             WrongLevel += o.WrongLevel; Small += o.Small; StoopsHigh += o.StoopsHigh; MainOpen += o.MainOpen; MainShut += o.MainShut; Repeats += o.Repeats; RepeatsLeft += o.RepeatsLeft;
             (DepthLeast, AreaLeast) = (Math.Min(DepthLeast, o.DepthLeast), Math.Min(AreaLeast, o.AreaLeast));
+            foreach (var d in o.Stripped) Stripped.Enqueue(d);
             foreach (var (a, b) in new[] { (Streets, o.Streets), (Signs, o.Signs), (Behind, o.Behind), (SameWord, o.SameWord), (Plain, o.Plain), (PlainNoStreet, o.PlainNoStreet), (Unplaced, o.Unplaced), (Unshown, o.Unshown) })
                 foreach (var (k, v) in b) a[k] = a.GetValueOrDefault(k) + v;
         }
@@ -59,7 +61,7 @@ internal static class ShopFrontReasons
             sb.AppendLine($"    shops the map does not name: {By(Signs)}");
             sb.AppendLine($"    fronts with another of their trade within {StreetShops.RepeatM:F0} m {Repeats}, showing its word too {RepeatsLeft}: {By(SameWord)}");
             if (Opened + Locked > 0) sb.AppendLine($"    the rooms: {Small} too small, least {DepthLeast:F1} m deep and {AreaLeast:F0} m2; {WrongLevel} on another floor; {StoopsHigh} doors over 0.35 m off the main door's level; main-door fronts opening {MainOpen}, not {MainShut}: {By(Behind)}");
-            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}");
+            if (Opened + Locked > 0) sb.AppendLine($"    behind the unit fronts: into a sales floor {Opened - WrongRoom}, another room {WrongRoom}, no doorway {Locked}; the door warden takes the glass off {Stripped.Count}, {Stripped.Count(d => d.Front == ShopFrontKind.Office)} of them offices");
         }
     }
 
@@ -89,7 +91,7 @@ internal static class ShopFrontReasons
         GD.Print($"[reasons] tiles read in {clock.Elapsed.TotalSeconds:F0} s");
         // the buildings the rules can touch: units, a venue or a mapped shop. Found once, on the rules before
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (false, false, false, false);
-        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = false;
+        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = false;
         BuildingFootprint.UnplacedWhy = new();
         BuildingFootprint.StreetFronts = new();
         var touched = tiles.Select(at => (List<int>)[]).ToArray();
@@ -112,7 +114,7 @@ internal static class ShopFrontReasons
             if (withRooms && pass.Name is not ("before" or "all")) continue;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) =
                 (pass.Runs, pass.Slides, pass.Sides, pass.Venues);
-            (BuildingFootprint.DoorwayCheck, BuildingFootprint.OfficeUnits) = (pass.Checked, pass.Checked);
+            BuildingFootprint.OfficeUnits = pass.Offices;
             BuildingFootprint.QuietSides = pass.Name == "all";
             BuildingFootprint.PlainWhy = new();
             BuildingFootprint.UnplacedWhy = new();
@@ -129,7 +131,7 @@ internal static class ShopFrontReasons
             GD.Print($"[reasons] {pass.Name}: {clock.Elapsed.TotalSeconds:F0} s");
         }
         (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (true, true, true, true);
-        BuildingFootprint.DoorwayCheck = BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = true;
+        BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = true;
         BuildingFootprint.PlainWhy = BuildingFootprint.UnplacedWhy = null;
         sb.Insert(0, $"{tiles.Length} tiles\n");
         for (int i = 0; i < tiles.Length; i++) sb.AppendLine($"{ids[i]}:").Append(perTile[i]);
@@ -143,52 +145,37 @@ internal static class ShopFrontReasons
 
     /// <summary>
     /// <c>--cost</c>: what every door of the tiles costs, on one thread, in processor time (another program's load does not count):
-    /// main before #2715, its rules without the doorway check, with it, and with every block planned twice. The least of four turns.
-    /// Fails when the check gives another door than a block planned anew would.
+    /// the rules before #2715 and all of them in turn, the least of six.
     /// </summary>
     private static int Cost((TileId Id, BuildingTile Tile, RoadTile? Roads, ChunkGrid? Grid)[] tiles, string outPath)
     {
-        string[] names = ["before", "all but the doorway check", "all", "all, every block planned twice"];
+        string[] names = ["before", "all"];
         var least = Enumerable.Repeat(double.MaxValue, names.Length).ToArray();
         var stage = (double[])least.Clone();
-        var split = new string[names.Length];
-        var doors = new List<DoorSpot>[names.Length];
         var self = Process.GetCurrentProcess();
         double Cpu() { self.Refresh(); return self.TotalProcessorTime.TotalMilliseconds; }
-        static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
-        for (int k = 0; k < 4 * names.Length; k++)
+        for (int k = 0; k < 6 * names.Length; k++)
         {
             int n = k % names.Length;
             bool on = n > 0;
             (BuildingFootprint.WholeRuns, BuildingFootprint.GlassSlides, BuildingFootprint.SideFronts, BuildingFootprint.VenueShares) = (on, on, on, on);
             BuildingFootprint.OfficeUnits = BuildingFootprint.QuietSides = on;
-            BuildingFootprint.DoorwayCheck = n >= 2;
-            InteriorGenerator.ReuseShopPlan = n != 3;
-            InteriorGenerator.CheckPlanTicks = InteriorGenerator.CheckFitTicks = InteriorGenerator.CheckBlocks = InteriorGenerator.CheckAnew = 0;
-            BuildingFootprint.StreetUnitsTicks = 0;
             double t0 = Cpu();
-            doors[n] = tiles.SelectMany(at => BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid))
-                .Where(fp => fp != null).SelectMany(fp => fp!.Doors).ToList();
-            double ms = Cpu() - t0;
+            foreach (var at in tiles) BuildingFootprint.Compute(at.Tile, Enumerable.Range(0, at.Tile.Buildings.Count).ToArray(), at.Roads, at.Grid);
+            least[n] = Math.Min(least[n], Cpu() - t0);
             // what a tile's building stage does with them (ChunkManager): the doors kept, the buildings' mesh
             double m0 = Cpu();
             foreach (var at in tiles)
                 BuildingMeshBuilder.Build(at.Tile, DoorWarden.Openable(at.Tile, BuildingFootprint.ComputeDoors(at.Tile, at.Roads, at.Grid)), Styles.MeshDetail.High, at.Grid, 1);
             stage[n] = Math.Min(stage[n], Cpu() - m0);
-            if (ms >= least[n]) continue;
-            least[n] = ms;
-            split[n] = $"planning the units and checking {Ms(BuildingFootprint.StreetUnitsTicks):F0} ms, of it the check's plans {Ms(InteriorGenerator.CheckPlanTicks):F0} ms and fits {Ms(InteriorGenerator.CheckFitTicks):F0} ms, "
-                + $"{InteriorGenerator.CheckBlocks} blocks checked, {InteriorGenerator.CheckAnew} planned anew";
         }
-        BuildingFootprint.DoorwayCheck = InteriorGenerator.ReuseShopPlan = true;
-        int other = doors[2].Count != doors[3].Count ? -1 : doors[2].Zip(doors[3]).Count(p => !p.First.Equals(p.Second));
         var sb = new StringBuilder();
         for (int n = 0; n < names.Length; n++)
-            sb.AppendLine($"cost: {names[n]}: {least[n]:F0} ms for {tiles.Length} tile(s) ({100 * (least[n] / least[0] - 1):F0} % over before), the whole building stage {stage[n]:F0} ms ({100 * (stage[n] / stage[0] - 1):F0} %); {split[n]}");
+            sb.AppendLine($"cost: {names[n]}: {least[n]:F0} ms for {tiles.Length} tile(s) ({100 * (least[n] / least[0] - 1):F0} % over before), the whole building stage {stage[n]:F0} ms ({100 * (stage[n] / stage[0] - 1):F0} %)");
         File.WriteAllText(outPath, sb.ToString());
         GD.Print(sb.ToString());
-        GD.Print($"RESULT shopfrontcost {(other == 0 ? "PASS" : "FAIL")} ({doors[2].Count} doors, {other} different when every block is planned twice)");
-        return other == 0 ? 0 : 1;
+        GD.Print("RESULT shopfrontcost PASS");
+        return 0;
     }
 
     /// <summary>The footprints of some of a tile's buildings, a few at a time on every core: a pure function of the tile.</summary>
@@ -317,6 +304,7 @@ internal static class ShopFrontReasons
                     }
                     continue;
                 }
+                if (e == null || !InteriorGenerator.ShopBehind(l, e)) t.Stripped.Enqueue(d);
                 if (e == null || behind is not int room)
                 {
                     Interlocked.Increment(ref t.Locked);
