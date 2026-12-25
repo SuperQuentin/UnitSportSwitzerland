@@ -232,6 +232,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
   `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
   it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+  **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
+  limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
+  `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.
 - **A poll must be cheap (Dec 23 2026)**: each waiter judged every ticket, three processes apiece, every 2 s; with 12
   waiting that was ~40 process starts a second, each scanned by Defender. The CPU stood at 100 % and builds, at low
   priority, crawled (a 6 s restore took 78 s). A waiter now stops at the first live tickets ahead of it and polls every
