@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Self-test of the small-job slot (GUARD_SMALL=1 in guard.sh; no Godot, a private lock, ~1 min): who may use it, its
 # number, its order, both limits, RAM, a game, the off switch, builds, and a waiter on guard.sh from before it.
-# Usage: bash tools/lib/guard_small_test.sh [part...]   (who mem two time ram order build old)   -> prints RESULT: ok / RESULT: FAILED
+# Usage: bash tools/lib/guard_small_test.sh [part...]   (who second mem two time ram order build old)   -> prints RESULT: ok / RESULT: FAILED
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 wanted=" $* "; want() { [ "$wanted" = "  " ] || [[ $wanted == *" $1 "* ]]; }
 export GUARD_OWN=1   # this checkout's guard.sh, not origin/main's (#2700)
 export GUARD_SLOTS=1 GUARD_BEAT=1 GUARD_STALE=20 GUARD_POLL=1 GUARD_NEED_MB=0 GUARD_NEED_WAIT=4 GUARD_SMALL_MIN_GB=0 GUARD_SMALL_FLOOR_MB=1 GUARD_MIN_FREE_MB=1 GUARD_SMALL_EVERY=1
+export GUARD_SMALL_SLOTS=1   # one, whatever RAM the PC has free: "second" is about the other
 export GAMING_GUARD_DIR=/nonexistent
 unset GUARD_LOCK_HELD GUARD_SLOT GUARD_SMALL GUARD_QUEUE_DIR
 PY=python; "$PY" -c "" 2>/dev/null || PY=python3   # python3 on Windows can be the Store's stub
@@ -30,6 +31,19 @@ want who && ( part who; big
   ( GUARD_SMALL=1 GUARD_SLOTS=5; _guard_small_ok ); rc=$?
   report "none with five normal slots: its number is taken" '[ $rc = 1 ]'
   end ) &
+want second && ( part second; big; export GUARD_SMALL_SLOTS=2 GUARD_SMALL_FLOOR_MB=2500
+  first() { ( GUARD_SMALL=1; guard_lock 30 300; sleep 100 ) > /dev/null 2>&1 & first=$!; until [ -s "$T/second.lock.small/info" ]; do sleep 0.2; done; }
+  ask() { ( free=$1; _guard_free_into() { GUARD_FREE=$free; }; GUARD_SMALL=1; guard_lock 5 300 2>/dev/null && echo "$GUARD_SLOT ${GUARD_LOCK_DIR##*/}"; guard_unlock ); }
+  first
+  got=$(ask 8644); report "a second small job beside the first, slot 5 ($got)" '[ "$got" = "5 second.lock.small2" ] && [ ! -e "$T/second.lock.small2" ]'
+  got=$(ask 8643); report "not without the RAM for both at their limit ($got)" '[ -z "$got" ]'
+  got=$(GUARD_SMALL_SLOTS=1 ask 99999); report "GUARD_SMALL_SLOTS=1: one ($got)" '[ -z "$got" ]'
+  touch "$T/second.lock.nosmall"; got=$(ask 99999); rm -f "$T/second.lock.nosmall"; report "the off switch is for both ($got)" '[ -z "$got" ]'
+  got=$( ( _guard_free_into() { GUARD_FREE=99999; }; GUARD_SMALL=1; guard_lock 9 300 2>/dev/null; guard_status | grep -c "small-job slot held"
+    unset GUARD_LOCK_HELD; _guard_have_lock=0; ( unset GUARD_SLOT; _guard_held_above && echo "$GUARD_SLOT" ); _guard_have_lock=1; guard_unlock ) | tr '\n' ' ')
+  report "both are listed, and a child finds its own ($got)" '[ "$got" = "2 5 " ]'
+  got=$( ( guard_lock 1 300 ) 2>&1 | grep -c "GUARD_SMALL=1 uses" ); report "a run that waits undeclared is told, once ($got)" '[ "$got" = 1 ]'
+  kill "$first" 2>/dev/null; end ) &
 want mem && ( part mem; big
   ( GUARD_SMALL=1 GUARD_SMALL_MB=200; guard_lock 30 300; s=$GUARD_SLOT
     guard_run 60 "$T/m1" "$PY" -c 'import time; a = b"x" * (400 << 20); time.sleep(50)'; a=$?

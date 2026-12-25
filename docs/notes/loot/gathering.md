@@ -7,7 +7,7 @@
   segment of the `.road` tile is within width/2 + 1.6 m — streams are too narrow for the raster;
   **firewood** 2–4 from a `.trees` tree within 2.3 m; **stone** 1–3 (quarry 2–3, +gravel bags on
   loose ground) on Rock/Scree/Boulders/Quarry cover; **dead wood** 1–2 on wooded cover with no tree
-  in reach. `ChunkManager.TryGetCover` reads the raster (only kept for fine-stride tiles, i.e. near
+  in reach. `IWorldGround.TryGetCover` reads the raster (only kept for fine-stride tiles, i.e. near
   a player). Trees and streams are fetched per tile through the cached source and trees bucketed
   into 10 m cells. **Local only**, like the inventory: each 8 m spot / tree gives a few harvests
   (stone 4, tree 2, water unlimited) and regrows after 20 min, per session. A tree within reach

@@ -189,6 +189,21 @@ public partial class VenuePatrons : Node3D
     }
 
     /// <summary>
+    /// (#2665) A street's people within <paramref name="radius"/> m of <paramref name="at"/> (flat): each one's look (an index of
+    /// <c>StreetPeople.Adult</c>, as its figure is drawn) and how near, into <paramref name="nearest"/>.
+    /// </summary>
+    public void LooksWithin(Vector3 at, float radius, float[] nearest)
+    {
+        if (!_street || !IsInsideTree()) return;
+        foreach (var p in _shown)
+        {
+            var g = ToGlobal(At(p));
+            float dx = g.X - at.X, dz = g.Z - at.Z, d = Mathf.Sqrt(dx * dx + dz * dz);
+            if (d < radius) UnitSport.World.WalkerPairs.Wears(nearest, (int)((uint)p.Look % StreetPeople.Adults), d);
+        }
+    }
+
+    /// <summary>
     /// The street's stationary people (#2318, <c>World.StreetDwellers</c>): their spots in a tile node's frame and, per spot, how
     /// busy its place is (the settlement class: a city centre 1, a mountain village a little).
     /// </summary>

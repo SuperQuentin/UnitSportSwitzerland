@@ -2541,3 +2541,14 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] A second client on a server → the same doors and storeys on the block, the same door opens for both
 - [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
 - [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
+
+## Client systems on the Earth world's ground (PR [#2684](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2684), [#2670](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2670))
+
+On the default Earth world with real leaves (none of this was looked at or listened to in a running game):
+- [ ] Ride a bike into a trunk in a wood near Riddes, alone and on a server → the trunk stops the rider at the bark, nothing invisible stops them before it
+- [ ] Walk from a village into a wood, then along a stream and under a tunnel or bridge → birds, wind and water follow the place, the echo comes and goes
+- [ ] Pass a building site by day → its machines are heard from where they stand
+- [ ] Walk a shopping street with a bank, and drive past an IKEA → shop fronts, bank signs and the pylon stand on their buildings, not floating or sunk
+- [ ] A festival with fireworks, the Böögg (`--festival` with its date) and the horn game → they stand on the ground at the right spot
+- [ ] Open the movie studio, move a camera low over a slope, then export a short clip → the camera keeps above the ground, in the clip too
+- [ ] Glide with thermals and ride a cable car → thermal cues over the slopes, cables and masts at the stations
