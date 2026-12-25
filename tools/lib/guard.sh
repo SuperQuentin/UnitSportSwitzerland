@@ -510,7 +510,10 @@ _guard_ticket_new() {
   fi
   mkdir -p "$GUARD_QUEUE_DIR" 2>/dev/null
   _guard_ticket=$GUARD_QUEUE_DIR/$(printf '%020d' "$ns")-$me
-  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" > "$_guard_ticket"
+  local due=
+  [ "${GUARD_SMALL:-0}" = 1 ] && { _guard_small_says_into "$1"; due=$(( ns / 1000000000 + 6 * _guard_says )); }
+  printf 'pid=%s\nqueued=%s\nmax_hold=%s\nwhat=%s\nsmall=%s\n%s' "$me" "$(date +%s)" "$2" "$1" "${GUARD_SMALL:-0}" "${due:+due=$due
+}" > "$_guard_ticket"
 }
 
 _guard_ticket_drop() { [ -n "$_guard_ticket" ] && rm -f "$_guard_ticket"; _guard_ticket=; }
@@ -612,19 +615,42 @@ _guard_small2_ok() {
   [ "${GUARD_FREE:-0}" -ge $(( 2 * _guard_small_max_mb + GUARD_SMALL_FLOOR_MB )) ]
 }
 
-# no live small ticket is older than ours: first come, first served among the small jobs
+# Whose turn it is among the small jobs (#2823): the lowest `due`, the time it queued plus six times how long it says it
+# takes, so a 40 s bench passes the 8 min checks that came up to three quarters of an hour before it, and no job waits
+# for ever. While a waiter with a guard.sh from before is there, who goes by age alone, all do: two rules at once
+# could each wait for the other.
 _guard_small_turn() {
-  local f name line mine=${_guard_ticket##*/}
+  local f name line small due my_due= mine=${_guard_ticket##*/} older=0 sooner=0
   _guard_now_into
+  while IFS= read -r line; do case $line in due=*) my_due=${line#due=} ;; esac; done < "$_guard_ticket" 2>/dev/null
   for f in "$GUARD_QUEUE_DIR"/*; do
-    name=${f##*/}
-    [[ $name < $mine ]] || return 0
+    name=${f##*/} small=0 due=
+    [ "$name" = "$mine" ] && continue
     while IFS= read -r line; do
-      [ "$line" = small=1 ] || continue
-      _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] && return 1
+      case $line in small=1) small=1 ;; due=*) due=${line#due=} ;; esac
     done < "$f" 2>/dev/null
+    [ "$small" = 1 ] || continue
+    # one that is ahead of us by neither rule, and tells of no old waiter, needs no look at its process
+    [ -n "$due" ] && [[ $name > $mine ]] && [ "$due" -gt "${my_due:-0}" ] && continue
+    _guard_ticket_why_into "$f"; [ -z "$_guard_why" ] || continue
+    [ -n "$due" ] || my_due=
+    [[ $name < $mine ]] && older=1
+    [ -n "$my_due" ] && { [ "$due" -lt "$my_due" ] || { [ "$due" = "$my_due" ] && [[ $name < $mine ]]; }; } && sooner=1
   done
-  return 0
+  if [ -n "$my_due" ]; then [ "$sooner" = 0 ]; else [ "$older" = 0 ]; fi
+}
+
+# how long a small job says it takes, in seconds, into _guard_says: GUARD_SMALL_S, or the "~40 s", "~3 min", "~6-12 min"
+# of what it is; 300 when it says nothing
+_guard_small_says_into() { # <what>
+  _guard_says=${GUARD_SMALL_S:-}
+  if [ -z "$_guard_says" ] && [[ $1 =~ ~\ ?([0-9]+)(-([0-9]+))?\ ?(s|min) ]]; then
+    _guard_says=${BASH_REMATCH[3]:-${BASH_REMATCH[1]}}
+    [ "${BASH_REMATCH[4]}" = min ] && _guard_says=$(( 10#$_guard_says * 60 ))
+  fi
+  case $_guard_says in ''|*[!0-9]*) _guard_says=300 ;; esac
+  _guard_says=$(( 10#$_guard_says ))
+  [ "$_guard_says" -le "$_guard_small_max_s" ] || _guard_says=$_guard_small_max_s
 }
 
 # one try for a slot, true with it in GUARD_LOCK_DIR and the caller's s: a small job's own first, which leaves the
