@@ -77,6 +77,19 @@ public static partial class BuildingMeshBuilder
             looks[h] = (lin, RowPitches[(int)(Unit(seed, 3) * RowPitches.Length) % RowPitches.Length], Unit(seed, 4));
         }
         var plan = new RowPlan { Houses = houses, Looks = looks };
+        foreach (var (key, (_, stretches)) in RowRuns(b, houses, runs, spireFrom)) plan.Runs[key] = stretches;
+        return plan.Runs.Count > 0 ? plan : null;
+    }
+
+    /// <summary>
+    /// The split wall runs of a row solid, by frame (tangent x, tangent z, start): its plane's offset along the outward axis
+    /// (the tangent turned a quarter) and its stretches. A run with windows and at least one of the houses' doors within
+    /// <see cref="HouseRowRule.DoorReachM"/> of it; the others stay the solid's. One function for the mesh and the doors.
+    /// </summary>
+    private static Dictionary<(float, float, float), (float Plane, List<HouseRowRule.Stretch> Stretches)> RowRuns(Building b,
+        HouseRowRule.House[] houses, List<WallRun> runs, float spireFrom)
+    {
+        var split = new Dictionary<(float, float, float), (float, List<HouseRowRule.Stretch>)>();
         var doors = new List<(float U, int House)>();
         var read = new HashSet<(float, float, float)>();
         for (int t = 0; t < b.TriangleCount && t < runs.Count; t++)
@@ -95,10 +108,31 @@ public static partial class BuildingMeshBuilder
             for (int h = 0; h < houses.Length; h++)
                 foreach (var (x, z) in houses[h].Doors)
                     if (HouseRowRule.Along(ax, az, bx, bz, x, z) is { } u) doors.Add((u, h));
-            // a run with no door stays the solid's
-            if (doors.Count > 0) plan.Runs[key] = HouseRowRule.Stretches(run.Length, doors, WindowSpacing / run.Scale);
+            if (doors.Count > 0) split[key] = (off, HouseRowRule.Stretches(run.Length, doors, WindowSpacing / run.Scale));
         }
-        return plan.Runs.Count > 0 ? plan : null;
+        return split;
+    }
+
+    /// <summary>
+    /// Where two houses of a row solid meet on its street walls (#2711), as the mesh cuts them: the wall's horizontal
+    /// tangent and its plane's offset along the outward axis (tangent.Y, -tangent.X), the joint's place along the tangent
+    /// (metres, the same frame as the tile), and the EGIDs either side. For anything placed on the facade that must not
+    /// cross a joint (a shop front, #2718). <paramref name="houses"/> is the solid's <see cref="HouseRows.For"/> entry.
+    /// </summary>
+    public readonly record struct HouseJoint(Vector2 Tangent, float Plane, float At, uint Before, uint After);
+
+    /// <inheritdoc cref="HouseJoint"/>
+    public static List<HouseJoint> HouseJoints(Building b, HouseRowRule.House[] houses)
+    {
+        var joints = new List<HouseJoint>();
+        var runs = new List<WallRun>(b.TriangleCount);
+        WallRuns(b, float.MaxValue, runs);
+        foreach (var ((tx, tz, start), (plane, stretches)) in RowRuns(b, houses, runs, float.MaxValue))
+            for (int s = 1; s < stretches.Count; s++)
+                joints.Add(new HouseJoint(new Vector2(tx, tz), plane, start + stretches[s].U0,
+                    stretches[s - 1].House >= 0 ? houses[stretches[s - 1].House].Egid : 0,
+                    stretches[s].House >= 0 ? houses[stretches[s].House].Egid : 0));
+        return joints;
     }
 
     // a kind colour a little lighter or darker and warmer or cooler by the house, so two of one kind part at their seam
