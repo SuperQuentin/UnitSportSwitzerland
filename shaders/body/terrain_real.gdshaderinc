@@ -43,7 +43,7 @@ const int G_COUNT = 19;
 // Pattern points repeat every 9.6 km and two neighbouring leaves may differ by a whole period (Terrain/Earth/LeafPattern):
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
-const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 3.2, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
+const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 2.0, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
 const float G_OWN[19] = { 0.28, 0.4, 0.45, 0.8, 0.7, 0.75, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.7, 0.35, 0.45 };
 // the material's own colour, brought to the light the others are taken in
 const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
@@ -161,6 +161,9 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     rest -= bed;
     float paved = rest * (1.0 - smoothstep(0.036, 0.05, abs(rb))) * (1.0 - smoothstep(0.018, 0.03, abs(gr)));
     rest -= paved;
+    // a town's cuttings and mounds are banks of grass: paving does not lie on a slope, and a cliff has no place there
+    float bank = paved * (1.0 - smoothstep(0.80, 0.90, n.y)) * (1.0 - smoothstep(800.0, 1000.0, pos.y));   // higher up grey is rock
+    paved -= bank;
     float dry = rest * smoothstep(0.19, 0.24, rb) * (1.0 - smoothstep(-0.03, 0.0, gr));
     rest -= dry;
     float stone = rest * (1.0 - smoothstep(-0.028, -0.008, gr));
@@ -184,25 +187,30 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     float grass = rest - turf;
     float yard = stone * smoothstep(0.09, 0.115, rb);
     stone -= yard;
+    // mapped rock and scree under the last plants' height is heath and turf with boulders and bare places between
+    float heath = stone * smoothstep(0.38, 0.52, n1 * 0.45 + n2 * 0.4 + n3 * 0.15 + (n0 - 0.5) * 0.12) * (1.0 - smoothstep(2350.0, 2750.0, pos.y + (n3 - 0.5) * 300.0))
+                  * smoothstep(0.70, 0.84, n.y);
+    stone -= heath;
 
     float w[19];
     for (int i = 0; i < G_COUNT; i++) w[i] = 0.0;
     float worn = smoothstep(0.35, 0.75, n1 * 0.45 + n2 * 0.55);
     w[G_MEADOW] = grass * mix(1.0, 0.25, worn);
     w[G_PASTURE] = grass * mix(0.25, 1.0, worn) + turf * 0.35;
-    w[G_ALPINE] = turf;
+    w[G_ALPINE] = turf + heath;
     float conifer = smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((pos.y - 650.0) / 500.0, -0.3, 0.6));
     // under larch and in clearings grass comes through, more with the height
     float open = smoothstep(0.45, 0.7, n1 * 0.4 + n2 * 0.6 + clamp((pos.y - 1300.0) / 4000.0, 0.0, 0.15));
     w[G_NEEDLES] = forest * conifer * (1.0 - open * 0.7);
     w[G_LITTER] = forest * (1.0 - conifer) * (1.0 - open * 0.5);
     w[G_PASTURE] += forest * open * 0.9;
+    w[G_PASTURE] += bank;
     w[G_MOSS] = forest * smoothstep(0.62, 0.8, n1);
     // a vineyard: bare soil under the vines, grass sown between every other row
     if (vine > 0.0) {
         float row = abs(fract(p.x / vine_row_spacing) - 0.5) * 2.0;
         float legible = 1.0 - smoothstep(0.3, 1.2, pixel);
-        float strip = mix(0.22, smoothstep(0.35, 0.65, row + (n1 - 0.5) * 0.3), legible);
+        float strip = mix(0.18, smoothstep(0.66, 0.90, row + (n1 - 0.5) * 0.3), legible);   // in leaf, the rows nearly close
         w[G_SOIL] = vine * strip;
         w[G_PASTURE] += vine * (1.0 - strip);
     }
@@ -231,8 +239,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
     cover = mix(cover, vec3(0.20, 0.185, 0.155), bared);
     cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, rg_parcel(p, n.y, pos.y) * grass, n1, n2, n3);
-    // from afar a vineyard is its leaves, the soil only between them
-    cover = mix(cover, vec3(0.085, 0.115, 0.024) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.14 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3), vine * smoothstep(0.3, 1.2, pixel) * 0.8);
+    // a vineyard is its leaves, the soil only between them
+    cover = mix(cover, vec3(0.060, 0.115, 0.018) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.14 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3), vine * 0.85);
+    cover = mix(cover, vec3(0.090, 0.125, 0.035), bank);
+    cover = mix(cover, mix(vec3(0.030, 0.046, 0.015), vec3(0.070, 0.078, 0.032), smoothstep(0.35, 0.7, n2)), heath * 0.9);
     cover = mix(cover, vec3(0.24, 0.23, 0.215), dirty * 0.85);
     cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow);
 
@@ -274,7 +284,13 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
 
     // steep ground is rock whatever the map says, the edge broken by the ground's own unevenness; snow holds a little steeper
     float edge = (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.10 + (ah.a - 0.5) * 0.08 * near;
-    float rock = 1.0 - smoothstep(0.50, 0.66, n.y + edge + snow * 0.08);
+    // in the low country soil and grass hold on banks where a mountain's would be rock
+    float held = 0.14 * (1.0 - smoothstep(500.0, 1000.0, pos.y)) * (1.0 - stone);
+    float rock = (1.0 - smoothstep(0.50, 0.66, n.y + edge + held + snow * 0.08)) * (1.0 - bank);
+    // in summer snow lies only where it is not steep, on less and less the lower: a peak is dark rock with white between
+    float lies = mix(0.95, 0.76, smoothstep(2900.0, 4100.0, pos.y)) + (n3 - 0.5) * 0.10 + (n2 - 0.5) * 0.06;
+    float melted = (snow - ice) * (1.0 - smoothstep(lies - 0.04, lies + 0.04, n.y + edge));
+    rock = max(rock, melted);
     // mapped rock is bare on a mild slope too, scree lies where it could not stay on a wall
     rock = max(rock, stone * (1.0 - smoothstep(0.70, 0.84, n.y + edge)));
     if (rock > 0.01) {
@@ -339,7 +355,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         float ledge = smoothstep(0.42, 0.62, n.y + bump.y * 0.10 + (n1 - 0.5) * 0.35 + (beds - 0.5) * 0.35);
         float green = ledge * (1.0 - smoothstep(1900.0, 2500.0, pos.y)) * (1.0 - snow);
         wall = mix(wall, cover * 0.75 * grain, green * 0.75 * (1.0 - stone * 0.6));
-        wall = mix(wall, vec3(0.78, 0.82, 0.87), ledge * snow * 0.9);
+        wall = mix(wall, vec3(0.78, 0.82, 0.87), ledge * snow * 0.9 * (1.0 - melted));
         vec2 bt = pattern_turn(bump.xz);
         vec3 wall_n = normalize(n + vec3(bt.x, bump.y, bt.y) * 0.8 * ground_relief * (1.0 - smoothstep(4.0, 25.0, pixel)));
         g = mix(g, wall, rock);
