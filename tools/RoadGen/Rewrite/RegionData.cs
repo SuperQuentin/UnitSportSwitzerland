@@ -104,7 +104,7 @@ public sealed class RegionData
     /// Inputs on <paramref name="units"/>'s plane: the per-tile sources as given, the region's data moved by
     /// <paramref name="fromLv95"/> (an LV95 point onto the plane), <paramref name="bearing"/> (an LV95 bearing at an LV95
     /// point, degrees clockwise from north, as one on the plane) and <paramref name="toLv95"/> (a plane point to LV95, for
-    /// the canton lattice). Sets <see cref="TileRewriter"/>'s walkers' tram crossings for the run (one run at a time).
+    /// the canton lattice).
     /// </summary>
     public TileRewriter.Inputs On(IUnits units,
         Func<double, double, (double X, double Y)> fromLv95, Func<double, double, double, double> bearing, Func<double, double, (double E, double N)> toLv95,
@@ -123,9 +123,9 @@ public sealed class RegionData
         }
         var nodes = Nodes?.Moved(Onto(Nodes.Crs));
         var railOnto = Onto(RailNodes?.Crs);
-        TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         return new TileRewriter.Inputs
         {
+            UncontrolledTram = TileRewriter.UncontrolledCrossings(nodes),
             Units = units, Roads = roads, Ground = ground, Buildings = buildings, Parking = parking, Shared = shared,
             Overlay = Overlay, OsmRail = Rail, Cantons = Cantons?.On(toLv95),
             RailNodes = RailNodes?.SwitchNodes(railOnto) ?? [],

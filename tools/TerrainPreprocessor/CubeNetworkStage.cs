@@ -22,8 +22,10 @@ namespace UnitSport.Tools.Preprocessor;
 ///
 /// <code>
 /// --cube-network --cube-out REGION [--cube-temp DIR] [--osm DIR] [--cube-box minE,minN,maxE,maxN]
-///   [--block N] [--halo N]
+///   [--block N] [--halo N] [--blocks-parallel N]
 /// </code>
+/// <c>--blocks-parallel N</c> (#2905) runs up to N blocks at once, of one frame and the next, and fewer while memory is short;
+/// the bytes are the same whatever N.
 /// </summary>
 public static class CubeNetworkStage
 {
@@ -44,7 +46,7 @@ public static class CubeNetworkStage
         (double MinE, double MinN, double MaxE, double MaxN)? box = null;
         int block = DefaultBlock, halo = DefaultHalo;
         bool lv95Ground = false, planOnly = false, smooth = true;
-        int framesParallel = 1;
+        int blocksParallel = 1;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -56,14 +58,13 @@ public static class CubeNetworkStage
                 case "--osm": osm = args[++i]; break;
                 case "--block": block = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
                 case "--halo": halo = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
-                case "--jobs": i++; break;   // one frame at a time
+                case "--jobs": i++; break;   // every stage's; this one's threads each hold a block: --blocks-parallel
                 // a diagnostic (#1507): drape on the LV95 build's .terr moved onto the plane instead of the leaf mesh
                 case "--lv95-ground": lv95Ground = true; break;
                 // the frames a box makes, with their leaves' LV95 extent, and nothing built (where to put a box across a frame edge)
                 case "--plan-only": planOnly = true; break;
-                case "--no-smooth": smooth = false; break;
-                // frames side by side (#1508): RoadGen runs one thread a frame; each frame wants 3-5 GB
-                case "--frames-parallel": framesParallel = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)); break;   // junctions only, centrelines left alone (as RoadGen --rewrite --no-smooth)
+                case "--no-smooth": smooth = false; break;   // junctions only, centrelines left alone (as RoadGen --rewrite --no-smooth)
+                case "--blocks-parallel": blocksParallel = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)); break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }
@@ -100,55 +101,57 @@ public static class CubeNetworkStage
         var options = new TileRewriter.Options(
             Halo: halo, Smooth: smooth, OsmOverlay: Beside("osm_overlay.tsv"), TramStops: Beside("tram_stops.tsv"), TransitLines: Path.Combine(region, TransitLineFile.FileName),
             SitgSigns: Beside("sitg_signs.tsv"), Places: Path.Combine(region, PlaceIndex.FileName), KeepPlans: false);
-        Console.WriteLine($"cube network: {wanted.Count} leaves in {driver.Frames.Count} frames, blocks of {block}x{block} leaves, halo {halo}");
+        Console.WriteLine($"cube network: {wanted.Count} leaves in {driver.Frames.Count} frames, blocks of {block}x{block} leaves, halo {halo}, {blocksParallel} at a time");
         var data = RegionData.Load(options, Console.WriteLine);
         var gantries = data.LoadGantries(options, Console.WriteLine);
 
         var writer = new LeafWriter(region, driver.FrameLevel, [LeafKind.Roads]);
         var totals = new FrameTileLoop.Counts();
-        // one frame at a time writes each as it is done; side by side, every frame is written at the end in the driver's
-        // order: a written bundle's entries move, and the other frames read their margins' heights from it meanwhile
-        var done = new System.Collections.Concurrent.ConcurrentDictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var cycles = new int[9];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
+        long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
+        double shortestPiece = double.PositiveInfinity;
         var bikes = new double[11];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
-        Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
+        // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
+        // their margins' heights from it meanwhile
+        var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
-            var fs = Stopwatch.StartNew();
-            var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
-            // the rewrite's own log is left out, but for its line on OSM crossings' lines (#2725)
-            var stats = TileRewriter.Run(loop, options, line => { if (line.Contains("(#2725)") || line.Contains("(#2835)")) Console.WriteLine($"  frame {plan.Cell.Describe()}:{line}"); });
-            lock (controls) { controls.Add(stats.Network.Priority.Controls); look.Add(stats.Network.StreetLook); }
-            lock (bikes)
-            {
-                var b = stats.Network.Bikes;
-                bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += stats.Network.Explicit.Pieces;
-                bikes[4] += stats.Network.Explicit.Km; bikes[5] += stats.Network.Explicit.Medians; bikes[6] += stats.Network.Explicit.MedianKm;
-                var x = stats.Network.Explicit;
-                bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
-            }
-            var lw = stats.Network.LayoutWrite;
-            lock (cycles)
-            {
-                cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
-                cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
-                cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
-            }
-            if (framesParallel == 1)
-            {
-                writer.WriteFrame(plan, loop.Sections);
-                heights.Reload(plan.Cell);
-            }
-            else done[plan.Cell] = loop.Sections;
-            Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
-                + $"{stats.Junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
-                + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
-        });
+            var fs = new Stopwatch();
+            int junctions = 0;
+            return new TileRewriter.LoopWork(
+                () => { fs.Start(); return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
+                FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList(),
+                stats =>
+                {
+                    var net = stats.Network;
+                    junctions += stats.Junctions;
+                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook);
+                    cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
+                    shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
+                    var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
+                    bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += x.Pieces;
+                    bikes[4] += x.Km; bikes[5] += x.Medians; bikes[6] += x.MedianKm;
+                    bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
+                    cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
+                    cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
+                    cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
+                },
+                made =>
+                {
+                    var loop = (FrameTileLoop)made;
+                    done[plan.Cell] = loop.Sections;
+                    if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
+                    Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
+                        + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
+                        + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
+                });
+        }
+        TileRewriter.RunSideBySide(driver.Frames.Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
         foreach (var plan in driver.Frames)
         {
-            if (!done.TryGetValue(plan.Cell, out var sections)) continue;
-            writer.WriteFrame(plan, sections);
+            writer.WriteFrame(plan, done[plan.Cell]);
             heights.Reload(plan.Cell);
         }
 
@@ -161,6 +164,9 @@ public static class CubeNetworkStage
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
         Console.Write(controls.Format());
+        if (cutPlaces + sharedStretches > 0)
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"      crossroads on a shared vertex (#2835): {cutPlaces:N0} cut (blocks and halos count a place more than once), "
+                + $"{sharedStretches:N0} vertices on stretches two links share left uncut, shortest piece {shortestPiece:F1} m"));
         if (cycles[0] + cycles[1] > 0)
             Console.WriteLine($"      cycles (#2246): {cycles[0]:N0} junctions permissive only, {cycles[1]:N0} with protected turns ({cycles[2]:N0} dual-left arrows, "
                 + $"{cycles[3]:N0} advance arrows, {cycles[4]:N0} right arrows), {cycles[5]:N0} BRT junctions with {cycles[6]:N0} protected-only left heads");
@@ -218,8 +224,23 @@ public sealed class FrameTileLoop : ITileLoop
     /// <summary>This frame's counts.</summary>
     public Counts Frame { get; } = new();
 
+    /// <summary>
+    /// How far from the frame's leaves (m) a point of the region's files is still put at its ground's height (#2905). A block reads
+    /// about 1.2 km past its leaves, and along a line to its end; sampling the ground under every point of the region loaded every
+    /// leaf of the region into each frame (1015 MB for one of Geneva's, 465 MB with this). A point further out keeps its place at
+    /// sea level, metres off, where nothing looks.
+    /// </summary>
+    public const double NearM = 15_000;
+
+    /// <summary>A frame's core leaves in blocks of <paramref name="block"/> × <paramref name="block"/>, in <see cref="Blocks"/>' order.</summary>
+    public static List<List<CubeKey>> BlocksOf(FramePlan plan, int block) => plan.Core
+        .GroupBy(k => (k.Face, k.X / block, k.Y / block))
+        .OrderBy(g => g.Key.Face).ThenBy(g => g.Key.Item3).ThenBy(g => g.Key.Item2)
+        .Select(g => g.ToList()).ToList();
+
     public FrameTileLoop(FramePlan plan, int leafLevel, RegionHeights heights, RegionHeights raw, string? lv95Chunks,
-        RegionData data, GantryContext? gantries, TileRewriter.Options options, int block, Counts totals, bool lv95Ground = false)
+        RegionData data, GantryContext? gantries, TileRewriter.Options options, int block, Counts totals, bool lv95Ground = false,
+        int buildingLeaves = FrameBuildings.Cached)
     {
         Plan = plan;
         _totals = totals;
@@ -230,16 +251,16 @@ public sealed class FrameTileLoop : ITileLoop
 
         foreach (var leaf in plan.Core) Sections[leaf] = new List<LeafSection>();
         Wanted = plan.Core.Select(units.Tile).ToHashSet();
-        Blocks = plan.Core
-            .GroupBy(k => (k.Face, k.X / block, k.Y / block))
-            .OrderBy(g => g.Key.Face).ThenBy(g => g.Key.Item3).ThenBy(g => g.Key.Item2)
-            .Select(g => g.Select(units.Tile).ToHashSet()).ToList();
+        Blocks = BlocksOf(plan, block).Select(leaves => leaves.Select(units.Tile).ToHashSet()).ToList();
 
         // an LV95 point onto the plane at its ground's height (the region's LV95 files took latitudes and longitudes on
         // the built ground, GeoInput); a bearing by a 10 m step along it; a plane point back to LV95 (the canton lattice)
+        double west = Wanted.Min(units.West) - NearM, east = Wanted.Max(units.West) + FrameUnits.Box + NearM;
+        double south = Wanted.Min(units.South) - NearM, north = Wanted.Max(units.North) + NearM;
         (double X, double Y) FromLv95(double e, double n)
         {
             var (x0, y0, _) = frame.FromSource(Lv95Source.Instance, e, n, 0);
+            if (x0 < west || x0 > east || y0 < south || y0 > north) return (x0, y0);
             double h = ground.Sample(x0, y0) ?? 0;
             var (x, y, _) = frame.FromSource(Lv95Source.Instance, e, n, h);
             return (x, y);
@@ -257,7 +278,7 @@ public sealed class FrameTileLoop : ITileLoop
             return SwissGeodesy.ToLv95(lat, lon);
         }
 
-        var buildings = new FrameBuildings(heights, frame, units);
+        var buildings = new FrameBuildings(heights, frame, units, buildingLeaves);
         // (#2217) a region's OSM files on its own plane come through latitude and longitude, exactly
         (double X, double Y) FromLatLon(double lat, double lon) => frame.Plane.ToPlane(lat, lon);
         Inputs = data.On(units, FromLv95, Bearing, ToLv95,
@@ -322,7 +343,8 @@ public sealed class FrameTileLoop : ITileLoop
             c.Paint += tile.Paint.Count;
         }
         LeafRecords.ToLeaf(tile, _units);
-        Sections[_units.Leaf(tile.Id)] = [LeafRoads.Encode(tile)];
+        List<LeafSection> section = [LeafRoads.Encode(tile)];
+        lock (Sections) Sections[_units.Leaf(tile.Id)] = section;
     }
 
     public void Finish() { }
@@ -331,16 +353,17 @@ public sealed class FrameTileLoop : ITileLoop
 /// <summary>
 /// The region's buildings as the network stage reads them on a work frame (#1507; from the leaves since #1711, D1): each
 /// leaf's <see cref="LeafKind.Buildings"/> section (the buildings stage's, in the leaf's anchor frame) moved onto the frame's
-/// plane rigorously (through ECEF, <see cref="WorkFrame.FromEcef"/>), each leaf once (the last <see cref="Cached"/> kept: a
-/// block reads a few km round itself). A leaf owns a building whole by its centre, as an LV95 tile did, so a tile's square
+/// plane rigorously (through ECEF, <see cref="WorkFrame.FromEcef"/>), each leaf once (a set number kept, the
+/// longest unused going first: a block reads a few km round itself). Safe to call from several threads. A leaf owns a building whole by its centre, as an LV95 tile did, so a tile's square
 /// (<see cref="FrameUnits.Box"/>, 1 km round a ~610 m leaf) is reached by the buildings of the leaves within
 /// <see cref="Rings"/> of its own; a tile's buildings are every one whose plane box reaches the square, in that square's
 /// tile-local frame (the walls the street planner stops at, the footprints poles keep off), heights above sea level as the
 /// stage reads them. Plane positions are kept as floats: a millimetre at 15 km from the frame's centre, against the walls'
 /// 0.5 m raster.
 /// </summary>
-public sealed class FrameBuildings(RegionHeights region, WorkFrame frame, FrameUnits units)
+public sealed class FrameBuildings(RegionHeights region, WorkFrame frame, FrameUnits units, int cached = FrameBuildings.Cached)
 {
+    /// <summary>Leaves kept for each block that runs at once.</summary>
     public const int Cached = 200;
 
     /// <summary>Rings of leaves read round a tile's own: its square reaches ~200 m past the leaf, a building a few hundred more.</summary>
@@ -349,8 +372,10 @@ public sealed class FrameBuildings(RegionHeights region, WorkFrame frame, FrameU
     /// <summary>A building on the plane: x, height above sea level, y per vertex, and its plane box.</summary>
     private sealed record Moved(Building Source, float[] Plane, double MinX, double MinY, double MaxX, double MaxY);
 
-    private readonly Dictionary<CubeKey, List<Moved>> _leaves = new();
-    private readonly object _lock = new();
+    private sealed class Kept(Lazy<List<Moved>> leaf) { public readonly Lazy<List<Moved>> Leaf = leaf; public long Used; }
+
+    private readonly Dictionary<CubeKey, Kept> _leaves = new();
+    private long _asked;
 
     public BuildingTile? For(TileId id)
     {
@@ -376,35 +401,72 @@ public sealed class FrameBuildings(RegionHeights region, WorkFrame frame, FrameU
 
     private List<Moved> Leaf(CubeKey key)
     {
-        lock (_lock)
+        Kept? kept;
+        lock (_leaves)
         {
-            if (_leaves.TryGetValue(key, out var list)) return list;
-            if (_leaves.Count >= Cached) _leaves.Clear();
-            list = new List<Moved>();
-            if (region.Has(key) && region.ReadKind(key, LeafKind.Buildings) is { } sec)
+            if (!_leaves.TryGetValue(key, out kept))
             {
-                var anchor = key.Anchor;
-                foreach (var b in LeafBuildings.Decode(sec).Buildings)
-                {
-                    var t = b.Triangles;
-                    var plane = new float[t.Length];
-                    double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
-                    double minH = double.MaxValue, maxH = double.MinValue;
-                    for (int k = 0; k + 2 < t.Length; k += 3)
-                    {
-                        var (x, y, h) = frame.FromEcef(anchor.ToEcef(t[k], t[k + 1], t[k + 2]));
-                        (plane[k], plane[k + 1], plane[k + 2]) = ((float)x, (float)h, (float)y);
-                        (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
-                        (minH, maxH) = (Math.Min(minH, h), Math.Max(maxH, h));
-                    }
-                    // the leaf's MinY/MaxY are its anchor frame's; the stage's, as an LV95 tile held them, above sea level
-                    var source = new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = (float)minH, MaxY = (float)maxH, Triangles = [] };
-                    list.Add(new Moved(source, plane, minX, minY, maxX, maxY));
-                }
+                if (_leaves.Count >= cached)
+                    foreach (var old in _leaves.OrderBy(e => e.Value.Used).Take(Math.Max(1, cached / 4)).Select(e => e.Key).ToList()) _leaves.Remove(old);
+                _leaves[key] = kept = new Kept(new Lazy<List<Moved>>(() => Load(key)));
             }
-            _leaves[key] = list;
-            return list;
+            kept.Used = ++_asked;
         }
+        return kept.Leaf.Value;   // made outside the lock: two blocks load two leaves at once
+    }
+
+    private List<Moved> Load(CubeKey key)
+    {
+        var list = new List<Moved>();
+        if (!region.Has(key) || region.ReadKind(key, LeafKind.Buildings) is not { } sec) return list;
+        var anchor = key.Anchor;
+        foreach (var b in LeafBuildings.Decode(sec).Buildings)
+        {
+            var t = b.Triangles;
+            var plane = new float[t.Length];
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            double minH = double.MaxValue, maxH = double.MinValue;
+            for (int k = 0; k + 2 < t.Length; k += 3)
+            {
+                var (x, y, h) = frame.FromEcef(anchor.ToEcef(t[k], t[k + 1], t[k + 2]));
+                (plane[k], plane[k + 1], plane[k + 2]) = ((float)x, (float)h, (float)y);
+                (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
+                (minH, maxH) = (Math.Min(minH, h), Math.Max(maxH, h));
+            }
+            // the leaf's MinY/MaxY are its anchor frame's; the stage's, as an LV95 tile held them, above sea level
+            var source = new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = (float)minH, MaxY = (float)maxH, Triangles = [] };
+            list.Add(new Moved(source, plane, minX, minY, maxX, maxY));
+        }
+        return list;
+    }
+}
+
+/// <summary>
+/// Whether another block of the network stage may start (#2905): each one counts <see cref="BlockBytes"/>, those begun less than
+/// <see cref="GrowS"/> seconds ago too (they have not taken theirs yet), and <see cref="KeptBytes"/> stay free for the rest of the
+/// machine. What is free is the garbage collector's own reading at its last collection, of the container or the heap limit where
+/// there is one; the blocks that run collect all the time, so it is seconds old.
+/// </summary>
+public sealed class BlockRoom
+{
+    public const long BlockBytes = 2L << 30, KeptBytes = 3L << 30;
+    private const double GrowS = 45;
+    private readonly Queue<long> _begun = new();
+
+    /// <summary>Asked under the queue's lock before a block starts beside <paramref name="running"/> others; a yes counts as its start, and none running is always a yes.</summary>
+    public bool Has(int running)
+    {
+        while (_begun.Count > 0 && Stopwatch.GetElapsedTime(_begun.Peek()).TotalSeconds > GrowS) _begun.Dequeue();
+        if (running > 0 && Free() - _begun.Count * BlockBytes < BlockBytes + KeptBytes) return false;
+        _begun.Enqueue(Stopwatch.GetTimestamp());
+        return true;
+    }
+
+    private static long Free()
+    {
+        var gc = GC.GetGCMemoryInfo();
+        bool limited = GC.GetConfigurationVariables().TryGetValue("GCHeapHardLimit", out var limit) && Convert.ToInt64(limit, CultureInfo.InvariantCulture) > 0;
+        return limited ? Convert.ToInt64(limit, CultureInfo.InvariantCulture) - gc.HeapSizeBytes : gc.TotalAvailableMemoryBytes - gc.MemoryLoadBytes;
     }
 }
 

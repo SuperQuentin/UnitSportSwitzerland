@@ -6,9 +6,13 @@
 #   SHORT=1 ...                              # the shorter way: buildings, addresses and classes only (no road steps)
 #   FROM=C4 ...                              # redo that step and every later one
 #   AUTO_RESUME=1 ...                        # after a stop for a game, wait for its end and go on by itself
+#   BLOCKS=4 ...                             # blocks of the leaf network at once (#2905); fewer run while memory is short
+#
+# It builds the leaves only (#2905). The flat map is about to be retired, so its live tiles stay as they are: the few flat
+# files copied here are an input of the leaf steps (the places, ages, addresses and classes), never swapped.
 #
 # Restartable: a step that ends with exit 0 leaves logs/<step>.done and is skipped next time; a step that was stopped (a
-# game, a restart of the PC, a kill) starts over, and each step starts from its own inputs (the rewrite from roads_raw,
+# game, a restart of the PC, a kill) starts over, and each step starts from its own inputs (the network from roads_raw,
 # the copies from an emptied target), so a step run twice gives the same files.
 # Stops cleanly when the user starts a video game (the gaming guard's state file, as tools/gaming-guard/wait.sh reads
 # it): the running step's process tree is ended by its own PID, nothing is marked done, exit 75.
@@ -19,7 +23,6 @@ D=D:/UnitSportSwitzerland
 S=${S:-E:/UnitSportSwitzerland/rebuild-street}
 NEW=$S/flat NEWT=$S/flat_temp CNEW=$S/cube CNEWT=$S/cube_temp GDB=$S/gdb LOGS=$S/logs
 TP="dotnet $W/tools/TerrainPreprocessor/bin/Release/net8.0/TerrainPreprocessor.dll"
-RG="dotnet $W/tools/RoadGen/bin/Release/net8.0/RoadGen.dll"
 GPKG=$D/data/tlm3d/SWISSTLM3D_2026_LV95_LN02.gpkg
 PBF=$D/data/osm/switzerland-latest.osm.pbf
 GWR=$D/data/gwr/data.sqlite
@@ -37,6 +40,9 @@ playing() {
   [ -n "$game" ] && [ $(( $(date +%s) - beat )) -le 60 ]
 }
 free_gb() { powershell -NoProfile -c "[math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB)"; }
+# copy_dir <from> <to> <robocopy's files and flags>: eight files at a time (3.5 times cp from D: to E:); robocopy's codes under 8 are successes
+copy_dir() { MSYS_NO_PATHCONV=1 robocopy "$(cygpath -w "$1")" "$(cygpath -w "$2")" "${@:3}" /MT:8 /R:2 /W:5 /NFL /NDL /NP; [ $? -lt 8 ]; }
+export -f copy_dir
 # the newest flight of each swissBUILDINGS3D sheet (as tools/lib/cube-nas-chain.sh picks them)
 sheets() {
   ls "$D"/data/buildings3d/swissbuildings3d_3_0_*.gdb.zip | sort |
@@ -44,7 +50,7 @@ sheets() {
     while read -r z; do printf -- '--buildings-gdb %s ' "$z"; done
 }
 
-ORDER=(F1 C1 F2 F3 F4 F5 F6 F7 C2 C3 C4 C5 C6 X1)
+ORDER=(F1 C1 F2 F3 F4 F5 C2 C3 C4 C5 C6 X1)
 [ -n "${SHORT:-}" ] && ORDER=(F1 C1 F4 F5 C2 C3)
 if [ -n "${FROM:-}" ]; then
   hit=0; for s in "${ORDER[@]}"; do [ "$s" = "$FROM" ] && hit=1; [ $hit = 1 ] && rm -f "$LOGS/$s.done"; done
@@ -94,24 +100,25 @@ say "run from $(git -C "$W" rev-parse --short HEAD) (${SHORT:+short, }steps ${OR
 for s in "${ORDER[@]}"; do
   case $s in
     # the copies start from an emptied target, so a copy stopped halfway is redone whole
-    F1) step F1 2 "rm -rf '${NEW:?}' '${NEWT:?}' && cp -r $D/terrain_chunks '$NEW' && mkdir -p '$NEWT' && for x in $D/terrain_chunks_temp/*; do [ -L \"\$x\" ] || cp -r \"\$x\" '$NEWT'/; done" ;;
-    C1) step C1 2 "rm -rf '${CNEW:?}' '${CNEWT:?}' && cp -r $D/test_b3/b4/terrain_chunks_cube '$CNEW' && cp -r $D/test_b3/b4/terrain_chunks_cube_temp '$CNEWT'" ;;
+    # of the flat tiles only what a later step reads: manifest and places (F2-F5), ground .terrc (F2), buildings and addresses (F4, F5, C2);
+    # of their temp the .tsv files C4 reads beside the overlay
+    F1) step F1 2 "rm -rf '${NEW:?}' '${NEWT:?}' && copy_dir $D/terrain_chunks '$NEW' '*.json' '*.terrc' '*.bldg' '*.adr' && copy_dir $D/terrain_chunks_temp '$NEWT' '*.tsv'" ;;
+    C1) step C1 2 "rm -rf '${CNEW:?}' '${CNEWT:?}' && copy_dir $D/test_b3/b4/terrain_chunks_cube '$CNEW' /E && copy_dir $D/test_b3/b4/terrain_chunks_cube_temp '$CNEWT' /E" ;;
     F2) step F2 4 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --osm-overlay '$PBF'" ;;
     # the official street names (#2776) alone: --cube-sources into a scratch temp, without the OSM extract (pointed at the
-    # real temp it would rewrite tram_stops.tsv and rail_stations.tsv too), then beside the flat overlay, where the rewrite
-    # (RoadGen --temp) and the leaf network (--osm) read it
+    # real temp it would rewrite tram_stops.tsv and rail_stations.tsv too), then beside the overlay, where the leaf
+    # network (--osm) reads it
     F3) step F3 4 "rm -rf '${S:?}/names_temp' && $TP --cube-sources --cube-out '$CNEW' --tlm '$GPKG' --cube-temp '$S/names_temp' && cp '$S/names_temp/street_names.tsv' '$NEWT/street_names.tsv'" ;;
     F4) step F4 2 "$TP --addresses --gwr '$GWR' --out '$NEW'" ;;
     F5) step F5 2 "$TP --building-years --gwr '$GWR' --out '$NEW'" ;;
-    F6) step F6 10 "$RG --rewrite --chunks '$NEW' --temp '$NEWT'" ;;
-    F7) step F7 6 "$TP --out '$NEW' --temp '$NEWT' --tlm '$GPKG' --cover-only" ;;
     C2) step C2 6 "$TP --cube-buildings --cube-out '$CNEW' $(sheets) --gwr '$GWR' --settlement-tiles '$NEW' --temp '$GDB' --cube-box $BOX" ;;
     C3) step C3 2 "$TP --cube-addresses --cube-out '$CNEW' --gwr '$GWR' --cube-box $BOX" ;;
-    C4) step C4 12 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --frames-parallel 1 --block 8" ;;
+    C4) step C4 8 "$TP --cube-network --cube-out '$CNEW' --cube-temp '$CNEWT' --osm '$NEWT' --block 8 --blocks-parallel ${BLOCKS:-4}" ;;
     C5) step C5 4 "$TP --cube-cover-network --cube-out '$CNEW'" ;;
     C6) step C6 4 "$TP --cube-trees --cube-out '$CNEW' --tlm '$GPKG'" ;;
-    # the format checks, and the names read by both road stages ("no street_names.tsv" would mean guessed names again)
-    X1) step X1 2 "$RG --format-check --chunks '$NEW' && $RG --rail-check --chunks '$NEW' && $RG --platform-check --chunks '$NEW' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/F6.log' && grep -q 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
+    # the names read by the road stage ("no street_names.tsv" would mean guessed names again); every section of every leaf is
+    # read back by the runbook's compare
+    X1) step X1 2 "grep 'official street names (#2771): [0-9,]* named lines' '$LOGS/C4.log'" ;;
   esac
 done
-say "ALL DONE${SHORT:+ (short)}: next, check-release.sh and the checks of the runbook, then swap.sh after the user's yes"
+say "ALL DONE${SHORT:+ (short)}: next, compare, check-release.sh and the other checks of the runbook, then swap.sh after the user's yes"

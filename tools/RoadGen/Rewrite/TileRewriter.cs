@@ -323,20 +323,7 @@ public static partial class TileRewriter
             BuildProgress.Block(before, block.Count, all);
             before += block.Count;
             blockIndex++;
-            foreach (var tile in session.Block(block, loop.Wanted))
-            {
-                options.Decorate?.Invoke(tile);
-                // an LV95 tile carries its rules profile (#2482: the test region's Ontario zone), written only when not Swiss; a
-                // leaf's is its leaf's (FrameUnits), never written in its bytes
-                if (options.Rules is { } tileRules && loop.Inputs.Units is not FrameUnits) tile.Profile = tileRules(tile.Id);
-                var bytes = Encode(tile);
-                Count(session.Net, tile, bytes);
-
-                if (options.DryRun) { session.TilesWritten++; continue; }
-
-                loop.Write(tile, bytes);
-                session.TilesWritten++;
-            }
+            WriteBlock(session, loop, block, options);
 
             if (blockIndex % 10 == 0 || blockIndex == blocks.Count)
                 log($"  block {blockIndex}/{blocks.Count}  {session.TilesWritten} tiles, {session.JunctionCount} junctions");
@@ -344,6 +331,22 @@ public static partial class TileRewriter
 
         loop.Finish();
         return session.Finish(log);
+    }
+
+    /// <summary>One block through <paramref name="session"/>, each finished tile encoded, counted and handed to <see cref="ITileLoop.Write"/>.</summary>
+    private static void WriteBlock(Session session, ITileLoop loop, HashSet<TileId> block, Options options)
+    {
+        foreach (var tile in session.Block(block, loop.Wanted))
+        {
+            options.Decorate?.Invoke(tile);
+            // an LV95 tile carries its rules profile (#2482: the test region's Ontario zone), written only when not Swiss; a
+            // leaf's is its leaf's (FrameUnits), never written in its bytes
+            if (options.Rules is { } tileRules && loop.Inputs.Units is not FrameUnits) tile.Profile = tileRules(tile.Id);
+            var bytes = Encode(tile);
+            Count(session.Net, tile, bytes);
+            if (!options.DryRun) loop.Write(tile, bytes);
+            session.TilesWritten++;
+        }
     }
 
     /// <summary>
@@ -392,6 +395,13 @@ public static partial class TileRewriter
         internal SignalSites? SignalSites { get; init; }
         internal Restrictions? Restrictions { get; init; }
         internal CrossingNodes? Crossings { get; init; }
+        /// <summary>What the crossings' lines shared out (#2725), over every block run so far; null = no crossings.</summary>
+        public string? CrossingSpans => Crossings?.SpansReport();
+        /// <summary>
+        /// OSM's walkers' crossings over a tram track left without lights (#1176), with the inputs so that any thread can run any block
+        /// (#2905); null = <see cref="UncontrolledTramCrossings"/> as the thread has it.
+        /// </summary>
+        internal List<Vec2>? UncontrolledTram { get; init; }
         /// <summary>OSM stop and give-way nodes (#2231), read by the rules profile's junction control.</summary>
         internal StopSites? Stops { get; init; }
         /// <summary>The gantries' data and rule (#1110); null = no gantries.</summary>
@@ -484,6 +494,7 @@ public static partial class TileRewriter
             var restrictions = inputs.Restrictions;
             var crossingNodes = inputs.Crossings;
             var built = new List<RoadTile>();
+            if (inputs.UncontrolledTram is { } tramWalks) UncontrolledTramCrossings = tramWalks;
             using var units = Plane.Use(inputs.Units);
             using var rules = Plane.UseRules(options.Rules);
 

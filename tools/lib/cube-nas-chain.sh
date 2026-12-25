@@ -6,13 +6,13 @@
 # not get cube_global (docs/notes/general/linux-deploy.md).
 # Env (set by the caller): OUT (the region, <chunks>_cube) TEMP (<OUT>_temp) DATA BIN JOBS NICE BOX (LV95 metres
 # minE,minN,maxE,maxN) TILES_FILE (the selection: LV95 km tiles, E-N a line) IN_DIR (where its swissALTI3D zips are
-# linked) FRAMES; optional FROM, ALTI2M=1, RGEALTI=1, NO_OSM=1, CHECK_ONLY=1, MISSING_TILES_OK=1.
+# linked) BLOCKS; optional FROM, ALTI2M=1, RGEALTI=1, NO_OSM=1, CHECK_ONLY=1, MISSING_TILES_OK=1.
 # A finished stage leaves $TEMP/stage_<name>.done and is skipped on the next start; FROM=<stage> redoes that stage
 # and every later one. Before any stage runs, every source the stages still to run read is checked: a missing one
 # stops the run with what to fetch, never an empty stage.
 set -uo pipefail
 STAGES=(heights roads buildings sources places network cover water covernet trees fields pistes files)
-: "${FRAMES:=1}" "${NICE:=10}"
+: "${BLOCKS:=1}" "${NICE:=10}"
 export DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
 now() { date '+%F %T'; }
 say() { echo "=== $(now) $*"; }
@@ -157,7 +157,7 @@ stage buildings --cube-buildings "${R[@]}" "${buildings[@]}" "${g[@]}" --cube-bo
 o=(); [ -n "$pbf" ] && o=(--osm-pbf "$pbf")
 stage sources --cube-sources "${R[@]}" --tlm "$tlm" "${o[@]}" "${J[@]}"
 stage places --cube-places "${R[@]}" --gwr "$gwr" --tlm "$tlm" "${J[@]}"
-stage network --cube-network "${R[@]}" --cube-box "$BOX" --frames-parallel "$FRAMES" "${J[@]}"
+stage network --cube-network "${R[@]}" --cube-box "$BOX" --blocks-parallel "$BLOCKS" "${J[@]}"
 stage cover --cube-cover "${R[@]}" --tlm "$tlm" --cube-box "$BOX" "${J[@]}"
 w=(); [ -d "$bathy" ] && w=(--bathy "$bathy")
 stage water --cube-water "${R[@]}" "${w[@]}" "${J[@]}"

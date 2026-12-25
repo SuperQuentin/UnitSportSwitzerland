@@ -21,7 +21,7 @@ public interface ITileLoop
 
     TileRewriter.Inputs Inputs { get; }
 
-    /// <summary>A finished tile and its encoded bytes.</summary>
+    /// <summary>A finished tile and its encoded bytes; from several threads at once under <see cref="TileRewriter.RunSideBySide"/>.</summary>
     void Write(RoadTile tile, byte[] bytes);
 
     /// <summary>After the last block: what the run writes besides its tiles.</summary>
