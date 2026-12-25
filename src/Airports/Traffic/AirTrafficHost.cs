@@ -279,7 +279,13 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
-                    if (!known) work.New.Add(new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? ""));
+                    if (!known)
+                    {
+                        var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "");
+                        work.New.Add(card);
+                        // the airlines' and types' tables are read here the first time, not in the frame that meets them all
+                        _ = AircraftDress.Of(card.Type, card.Airline);
+                    }
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));

@@ -291,6 +291,8 @@ public partial class AirTraffic : Node
     {
         // before the players: whoever walks aboard moves on where the deck is now
         ProcessPhysicsPriority = -10;
+        // an airport wakes up in one frame: what that runs for the first time is compiled by then
+        _ = Terminal.TerminalBuilding.Aside(() => JitWarmup.Compile(typeof(AirTraffic), typeof(AircraftTrack), typeof(AircraftSample), typeof(AircraftWire), typeof(AircraftDress), typeof(Avatar.Fleet.FleetModels)));
         if (Decides) Load();
     }
 

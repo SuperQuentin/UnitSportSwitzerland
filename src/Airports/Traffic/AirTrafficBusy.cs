@@ -18,7 +18,7 @@ namespace UnitSport.Airports.Traffic;
 /// gate inside its terminal, from the apron, and along the stands at a run. With <c>--airtraffic 0</c> the same places without them.
 /// At each place also with and without in short turns of one game, where whatever else the machine does falls on both. The places are
 /// chosen by the airport's network, never by who stands there, so that every launch looks at the same. Then a runway's stop bar, lit
-/// and out. Pictures into <c>test_output/airtrafficbusy</c>.
+/// and out. Pictures into <c>test_output/airtrafficbusy</c>. <c>--wakingup</c>: the airport's waking up only, a minute or two.
 /// </summary>
 public partial class AirTrafficBusy : Node
 {
@@ -45,6 +45,8 @@ public partial class AirTrafficBusy : Node
         _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airtrafficbusy", notFlag: true) ?? "res://test_output/airtrafficbusy");
         Directory.CreateDirectory(_dir);
         AddChild(_camera);
+        // from the first frame on: an airport is awake before the player stands
+        AirTraffic.CpuNow = Cpu;
         bool ok = false;
         try { ok = await Run(); }
         catch (Exception e) { GD.PushError($"[airtrafficbusy] {e}"); }
@@ -65,7 +67,6 @@ public partial class AirTrafficBusy : Node
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
         _view = GetViewport().GetViewportRid();
-        AirTraffic.CpuNow = Cpu;
         GetTree().PhysicsFrame += () => Lap(0);
         GetTree().ProcessFrame += () => Lap(1);
         RenderingServer.FramePreDraw += () => Lap(2);
@@ -89,7 +90,10 @@ public partial class AirTrafficBusy : Node
             Air.Eye = () => Air?.OriginNow?.ToGlobal(_camera.GlobalPosition);
         }
         Log($"{_site.Code}, stand {heart.Id}, {(Air == null ? "no air traffic" : $"{_field!.Craft.Count} aircraft at {AirTraffic.At(AirTraffic.Clock):HH:mm} UTC")}, terminals {(stood ? AirportTerminals.Instance!.Standing.Count : 0)}, up after {_clock.Elapsed.TotalSeconds:0} s");
-        if (Air != null) Log($"waking up: the longest frame of its own so far {_ownWorst:0.0} ms ({_ownWhat})");
+        // the first bodies and stairs come within seconds of the aircraft
+        if (CmdArgs.Has("--wakingup")) await Seconds(30);
+        if (Air != null) Log($"waking up: the longest frame of its own so far {_ownWorst:0.0} ms ({_ownWhat}); {_over} over {MostOnce:0} ms");
+        if (CmdArgs.Has("--wakingup")) return _over == 0;
 
         // the gate nearest to that stand
         var (building, gate) = stood ? NearGate(World(heart.At)) : (null, null);

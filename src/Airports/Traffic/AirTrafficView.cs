@@ -100,6 +100,8 @@ public partial class AirTraffic
             c.RestsOn = -1;
             return;
         }
+        // one not drawn yet (its model is on its way, or it is out of sight) is looked at as seldom as one at rest: they come by the dozen
+        if (c.Drawn == null && (_frame + c.Card.Number) % RestFrames != 0) return;
         var here = (_ground.Version, origin.Epoch);
         if (c.RestsOn == c.Track.Changes && c.RestsAt == here && c.Drawn is { } still && (_frame + c.Card.Number) % RestFrames != 0)
         {
