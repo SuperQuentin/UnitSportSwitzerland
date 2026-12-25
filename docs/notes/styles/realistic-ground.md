@@ -35,6 +35,8 @@
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
 - **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the
   ground's own rules, noise and palette: change `terrain_real`'s grass, wood or alpine colours and check the strip beside them again.
+- **Town paving is asphalt**, as Swiss old towns are up to their walls: slabs broke on uneven ground at a door. Slabs (40 cm) are left for
+  poured concrete, told apart by the palette's lightness: `TownPaving` 0.49, `TunnelRoof` 0.59.
 - **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and
   the noise is cut along its cells (straight lines, taken for triangle edges). Wrap the corners with `mod` first, as `rg_noise` does, and
   bench at real pattern points: near 0 the fault does not show.

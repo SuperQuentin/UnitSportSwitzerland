@@ -48,11 +48,11 @@ const int G_COUNT = 19;
 // Pattern points repeat every 9.6 km and two neighbouring leaves may differ by a whole period (Terrain/Earth/LeafPattern):
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
-const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 2.0, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 3.0 };
-const float G_OWN[19] = { 0.28, 0.4, 0.22, 0.8, 0.7, 0.35, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.35, 0.35, 0.45 };
+const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 2.0, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 1.2 };
+const float G_OWN[19] = { 0.28, 0.4, 0.22, 0.8, 0.7, 0.35, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.35, 0.35, 0.3 };
 // the material's own colour, brought to the light the others are taken in
 const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
-const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.6 };
+const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.35 };
 
 float rg_line(float x, float seed) {
     float i = floor(x), f = fract(x);
@@ -125,6 +125,11 @@ void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out v
     } else if (laid) {
         // joints a few pixels wide rippled across a square seen flat on
         grain = mix(1.0, grain, 1.0 - smoothstep(12.0, 70.0, max(length(px), length(py)) * 1000.0));
+        if (layer == G_ASPHALT) {
+            // the picture's few black cracks came back all over a square
+            grain = clamp(grain, 0.74, 1.3);
+            own = 0.0;
+        }
     }
     ah.rgb = mix(cover * grain, ah.rgb * G_GAIN[layer], own) * patches;
     nr.xy = (nr.xy * 2.0 - 1.0) * G_BUMP[layer] * ground_relief;
@@ -267,7 +272,8 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     w[G_PEBBLES] = bed;
     w[G_SNOW] = snow - ice;
     w[G_ICE] = ice;
-    float slab = smoothstep(0.40, 0.46, luma);
+    // a town is asphalt up to its walls, paler than a road's (CoverClass.TownPaving, 0.49); only poured concrete is lighter (0.59)
+    float slab = smoothstep(0.53, 0.57, luma), town = smoothstep(0.40, 0.46, luma) * (1.0 - slab);
     w[G_ASPHALT] = paved * (1.0 - slab);
     w[G_SLABS] = paved * slab;
 
@@ -289,6 +295,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // stones as light as the palette's shone like sand: weathered they are a fifth white, and never one tone over a slope
     cover *= mix(1.0, 0.74 * (1.0 + (n3 - 0.5) * 0.35 + (n2 - 0.5) * 0.30), (stone + heath) * (1.0 - bared));
     cover = mix(cover, vec3(0.135, 0.125, 0.108) * (1.0 + (n2 - 0.5) * 0.3), min(debris * 1.2, 1.0));
+    cover = mix(cover, vec3(0.150, 0.142, 0.128) * (1.0 + (n2 - 0.5) * 0.25), paved * town);
     // a vineyard is its leaves, and the brown soil between them
     vec3 leaves = vec3(0.052, 0.092, 0.020) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.25 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3);
     // further off the ground stands for the rows themselves: leaves only, and from above the shade between them too
