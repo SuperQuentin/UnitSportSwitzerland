@@ -142,6 +142,9 @@ public static class RampModels
         _ => [new(0, 0.86f, 0.4f, 0.36f), new(4.0f, 0.95f, 0.4f, 0.26f, true)],
     };
 
+    /// <summary>For the checks: the meshes built so far.</summary>
+    public static int Built { get; private set; }
+
     private static readonly Dictionary<(float, float), ArrayMesh> WheelsMade = new();
 
     /// <summary>A wheel on its hub, turning about X.</summary>
@@ -155,7 +158,39 @@ public static class RampModels
         s.Tube(new V3(-w - 0.035f, 0, 0), new V3(w + 0.035f, 0, 0), radius * 0.22f, Dark, 6);
         // so that one sees it turn
         for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(new V3(-w - 0.03f, at.X, at.Y), new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
+        Built++;
         return WheelsMade[(radius, width)] = s.Build();
+    }
+
+    // ---- seats ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How somebody sits at a wheel, from the ground under the middle of his seat: the hip over the cushion, the wheel where his arms reach it
+    /// (its hub 0.4 m before the shoulders), the feet on the floor. The wheel is built from the same numbers.
+    /// </summary>
+    private static DriverSeat Seat(float cushion, float floor)
+    {
+        const float recline = 0.1f;
+        var hip = new V3(0, cushion + 0.09f, -0.09f);
+        var shoulders = hip + new V3(0, MathF.Cos(recline), -MathF.Sin(recline)) * HumanMeshBuilder.DriverTorso;
+        var wheel = shoulders + new V3(0, -0.2f, 0.4f);
+        float ball = floor + 0.06f, down = hip.Y - ball - 0.07f, ahead = hip.Z + MathF.Sqrt(0.78f * 0.78f - down * down) + 0.09f;
+        return new DriverSeat(hip, recline, wheel, new V3(0, 0.9f, -0.436f), 0.17f, new V3(-0.1f, ball, ahead), new V3(-0.02f, ball, ahead), new V3(0.12f, ball, ahead - 0.03f)) { MaxGrip = 0.6f };
+    }
+    /// <summary>A tractor's driver (and, without the wheel, his mate), and the belt loader's.</summary>
+    public static readonly DriverSeat TractorSeat = Seat(0.91f, 0.5f), BeltSeat = Seat(1.15f, 0.84f);
+
+    /// <summary>The wheel of a seat at a place, its column down to the floor.</summary>
+    private static void SteeringWheel(MeshScratch s, DriverSeat seat, V3 at, float floor)
+    {
+        var (hub, axis) = (at + seat.WheelCentre, seat.WheelAxis);
+        s.Tube(hub - axis * ((hub.Y - floor) / axis.Y), hub - axis * 0.012f, 0.022f, Dark, 6);
+        // the rim, in twelve pieces, and its spokes
+        var up = (V3.Up - axis * axis.Dot(V3.Up)).Normalized();
+        var side = axis.Cross(up);
+        V3 Rim(int i) => hub + (up * MathF.Cos(i * MathF.Tau / 12) + side * MathF.Sin(i * MathF.Tau / 12)) * seat.WheelRadius;
+        for (int i = 0; i < 12; i++) s.Tube(Rim(i), Rim(i + 1), 0.013f, Dark, 6);
+        for (int i = 0; i < 3; i++) s.Tube(hub, Rim(i * 4), 0.012f, Dark, 5);
     }
 
     // ---- bodies ---------------------------------------------------------------------------------------
@@ -166,6 +201,7 @@ public static class RampModels
         if (Made.TryGetValue(name, out var m)) return m;
         var s = new MeshScratch();
         draw(s);
+        Built++;
         return Made[name] = s.Build();
     }
 
@@ -253,11 +289,10 @@ public static class RampModels
             s.Tube(new V3(sg * 0.42f, 0.55f, 1.9f), new V3(sg * 0.42f, 0.6f, 2.5f), 0.045f, Steel, 6);
         }
         // seat, wheel and lever
-        s.Box(new V3(h - 0.24f, 0.93f, 1.6f), new V3(0.42f, 0.16f, 0.44f), Dark);
-        s.Box(new V3(h - 0.24f, 1.18f, 1.36f), new V3(0.4f, 0.42f, 0.08f), Dark);
+        s.Box(new V3(h - 0.24f, 0.99f, 1.6f), new V3(0.42f, 0.32f, 0.44f), Dark);
+        s.Box(new V3(h - 0.24f, 1.34f, 1.36f), new V3(0.4f, 0.42f, 0.08f), Dark);
         s.Box(new V3(h - 0.24f, 0.98f, 2.55f), new V3(0.44f, 0.3f, 0.2f), Yellow);
-        s.Tube(new V3(h - 0.24f, 1.1f, 2.44f), new V3(h - 0.24f, 1.24f, 2.3f), 0.018f, Dark, 5);
-        s.Tube(new V3(h - 0.24f, 1.23f, 2.31f), new V3(h - 0.24f, 1.255f, 2.285f), 0.17f, Dark, 12);
+        SteeringWheel(s, BeltSeat, new V3(h - 0.24f, 0, 1.6f), 0.84f);
         Beacon(s, -h + 0.2f, 0.86f, -1.5f);
     }
 
@@ -339,21 +374,20 @@ public static class RampModels
         {
             s.Box(new V3(sg * (h - 0.17f), 0.72f, f + 0.014f), new V3(0.18f, 0.14f, 0.05f), Lamp);
             s.Box(new V3(sg * (h - 0.16f), 0.68f, r - 0.012f), new V3(0.14f, 0.1f, 0.05f), Red);
-            s.Tube(new V3(sg * (h - 0.06f), 0.86f, 0.0f), new V3(sg * (h - 0.06f), 1.82f, 0.06f), 0.028f, Dark, 6);
-            s.Tube(new V3(sg * (h - 0.06f), 1.02f, 1.3f), new V3(sg * (h - 0.06f), 1.82f, 1.12f), 0.028f, Dark, 6);
+            s.Tube(new V3(sg * (h - 0.06f), 0.86f, 0.0f), new V3(sg * (h - 0.06f), 1.87f, 0.06f), 0.028f, Dark, 6);
+            s.Tube(new V3(sg * (h - 0.06f), 1.02f, 1.3f), new V3(sg * (h - 0.06f), 1.87f, 1.12f), 0.028f, Dark, 6);
         }
-        s.Box(new V3(0, 1.85f, 0.6f), new V3(k.Width - 0.02f, 0.07f, 1.35f), White);
+        s.Box(new V3(0, 1.9f, 0.6f), new V3(k.Width - 0.02f, 0.07f, 1.35f), White);
         // two seats, the wheel, the hitch
         foreach (int sg in stackalloc[] { -1, 1 })
         {
-            s.Box(new V3(sg * 0.36f, 0.88f, 0.34f), new V3(0.44f, 0.12f, 0.44f), Dark);
-            s.Box(new V3(sg * 0.36f, 1.14f, 0.09f), new V3(0.42f, 0.46f, 0.08f), Dark);
+            s.Box(new V3(sg * 0.36f, 0.86f, 0.34f), new V3(0.44f, 0.1f, 0.44f), Dark);
+            s.Box(new V3(sg * 0.36f, 1.12f, 0.09f), new V3(0.42f, 0.46f, 0.08f), Dark);
         }
         s.Box(new V3(0, 1.09f, 1.3f), new V3(h * 1.8f, 0.09f, 0.14f), Dark);
-        s.Tube(new V3(0.36f, 1.08f, 1.24f), new V3(0.36f, 1.2f, 1.08f), 0.018f, Dark, 5);
-        s.Tube(new V3(0.36f, 1.19f, 1.09f), new V3(0.36f, 1.215f, 1.065f), 0.17f, Dark, 12);
+        SteeringWheel(s, TractorSeat, new V3(0.36f, 0, 0.34f), 0.5f);
         s.Box(new V3(0, 0.5f, r - 0.06f), new V3(0.18f, 0.08f, 0.14f), Dark);
-        Beacon(s, -0.4f, 1.9f, 0.2f);
+        Beacon(s, -0.4f, 1.93f, 0.2f);
     }
 
     /// <summary>Where a cart's deck is over the ground.</summary>
@@ -457,6 +491,8 @@ public static class RampModels
         Block(s, -0.95f, 0.95f, -0.1f, 0f, 0.03f, to, Steel);
         Block(s, -0.85f, 0.85f, -0.02f, 0.014f, 0.05f, to - 0.05f, Deck);
         s.Box(new V3(0, -0.04f, to + 0.06f), new V3(1.7f, 0.1f, 0.12f), Rubber);
+        // the shutter behind it is up as long as the plate is out
+        Block(s, -0.62f, 0.62f, 0.03f, 2.02f, 0.03f, 0.05f, Rubber);
         Rail(s, new V3(0.92f, 0, 0.1f), new V3(0.92f, 0, to - 0.06f), 1.05f, 3, Yellow);
         Rail(s, new V3(-0.92f, 0, 0.1f), new V3(-0.92f, 0, to - 0.06f), 1.05f, 3, Yellow);
     });
@@ -548,6 +584,49 @@ public static class RampModels
         Beacon(s, 0, 2.33f, 1.4f);
     }
 
+    // ---- what somebody has in his hands or on his head ---------------------------------------------------
+
+    /// <summary>A marshaller's wand: the origin where <see cref="HandGrip.Wand"/>'s fingers are, +Y to its lit end.</summary>
+    public static ArrayMesh Wand() => Once("wand", s =>
+    {
+        s.Tube(new V3(0, -0.075f, 0), new V3(0, 0.1f, 0), HandGrip.Wand.HandleRadius, Dark, 12);
+        s.Tube(new V3(0, 0.095f, 0), new V3(0, 0.12f, 0), 0.027f, Dark, 12);
+        s.Tube(new V3(0, 0.12f, 0), new V3(0, 0.4f, 0), 0.023f, 0.019f, Orange, 12);
+        s.Tube(new V3(0, 0.4f, 0), new V3(0, 0.415f, 0), 0.019f, 0.008f, Orange, 12);
+    });
+
+    /// <summary>Ear defenders, from the head's base up: two cups and the band over it.</summary>
+    public static ArrayMesh Muffs() => Once("muffs", s =>
+    {
+        foreach (int sg in stackalloc[] { -1, 1 })
+        {
+            s.Tube(new V3(sg * 0.07f, 0.105f, 0.0f), new V3(sg * 0.118f, 0.105f, 0.0f), 0.042f, Dark, 12);
+            s.Tube(new V3(sg * 0.112f, 0.105f, 0.0f), new V3(sg * 0.128f, 0.105f, 0.0f), 0.03f, Yellow, 10);
+        }
+        const int n = 10;
+        V3 On(int i) { float a = i * MathF.PI / n; return new V3(MathF.Cos(a) * 0.12f, 0.125f + MathF.Sin(a) * 0.105f, 0); }
+        for (int i = 0; i < n; i++) s.Tube(On(i), On(i + 1), 0.009f, Dark, 5);
+    });
+
+    /// <summary>
+    /// A galley trolley (an airline's full size one: 0.3 x 0.81 m, 1.03 high) with the two uprights of <see cref="LuggageModel"/>'s cart,
+    /// where <see cref="HumanMeshBuilder.PoseLuggage"/> closes the hands.
+    /// </summary>
+    public static ArrayMesh Trolley() => Once("trolley", s =>
+    {
+        const float x = HumanMeshBuilder.CartHandX;
+        s.Box(new V3(0, 0.56f, 0.56f), new V3(0.3f, 0.9f, 0.8f), Alu);
+        s.Box(new V3(0, 1.02f, 0.56f), new V3(0.33f, 0.04f, 0.83f), Dark);
+        s.Box(new V3(0, 0.62f, 0.152f), new V3(0.24f, 0.66f, 0.03f), Blue);
+        foreach (int sg in stackalloc[] { -1, 1 })
+        {
+            s.Tube(new V3(sg * x, 0.97f, 0), new V3(sg * x, 1.24f, 0), HandGrip.Cart.HandleRadius, Steel, 12);
+            s.Tube(new V3(sg * x, 0.98f, 0), new V3(sg * 0.13f, 0.98f, 0.2f), HandGrip.Cart.HandleRadius, Steel, 8);
+            foreach (float z in new[] { 0.24f, 0.88f }) s.Tube(new V3(sg * 0.11f - 0.014f, 0.055f, z), new V3(sg * 0.11f + 0.014f, 0.055f, z), 0.055f, Rubber, 10);
+        }
+        s.Tube(new V3(-x - 0.02f, 1.24f, 0), new V3(x + 0.02f, 1.24f, 0), 0.016f, Dark, 8);
+    });
+
     // ---- what is put down ------------------------------------------------------------------------------
 
     /// <summary>The bar between the tug and the nose wheel, a metre long, stretched by its node; the tug's end at nought.</summary>
@@ -600,6 +679,7 @@ public static class RampModels
         }
         for (int i = 0; i < n; i++) s.Tube(At(i / (float)n), At((i + 1f) / n), radius, colour, 6);
         s.Tube(to - V3.Up * 0.12f, to + V3.Up * 0.03f, radius * 1.7f, Steel, 8);
+        Built++;
         return s.Build();
     }
 }

@@ -11,7 +11,8 @@ namespace UnitSport.Airports.Ramp;
 /// <param name="Up">How far it is raised, 0..1.</param>
 /// <param name="Works">Its belt runs, its deck goes up and down.</param>
 /// <param name="Out">What is on the belt comes out of the aircraft.</param>
-public readonly record struct RampShow(float Rolled, float Bend, float Lift, float Up, bool Works, bool Out, bool Full);
+/// <param name="Full">How many of its carts are loaded, from the first.</param>
+public readonly record struct RampShow(float Rolled, float Bend, float Lift, float Up, bool Works, bool Out, int Full);
 
 /// <summary>
 /// A drawn vehicle of the ramp (#2818): shared meshes on nodes, moved, turned and stretched, never built again. Origin and front as its
@@ -91,6 +92,9 @@ public partial class RampRig : Node3D
     /// <summary>Metres a minute of the belt; seconds the deck takes up and down.</summary>
     private const float BeltSpeed = 18, Trip = 60;
 
+    /// <summary>How high somebody stands who works on it: on the loader's stand, on the galley truck's plate.</summary>
+    public float Stand { get; private set; }
+
     private RampShow _was;
     private bool _shown;
 
@@ -112,7 +116,7 @@ public partial class RampRig : Node3D
                 foreach (var w in _cartWheels) w.Basis = roll;
             }
         }
-        foreach (var l in _loads) if (l.Visible != a.Full) l.Visible = a.Full;
+        for (int i = 0; i < _loads.Count; i++) if (_loads[i].Visible != i < a.Full) _loads[i].Visible = i < a.Full;
         float up = Mathf.SmoothStep(0f, 1f, a.Up);
         if (_belt != null)
         {
@@ -132,6 +136,7 @@ public partial class RampRig : Node3D
         {
             float sill = Mathf.Lerp(1.3f, MathF.Max(1.3f, a.Lift), up), deck = RampModels.DeckLow;
             _bridge!.Position = new Vector3(0, sill, 0);
+            Stand = sill - 0.04f;
             _ride!.Visible = a.Works;
             if (a.Works)
             {
@@ -150,6 +155,7 @@ public partial class RampRig : Node3D
         {
             float floor = Mathf.Lerp(RampModels.BoxLow, MathF.Max(RampModels.BoxLow, a.Lift), up);
             _box.Position = new Vector3(0, floor, 0);
+            Stand = floor;
             // the plate slides out over the cab once it is above it
             float out_ = Mathf.Clamp((up - 0.9f) / 0.1f, 0, 1) * (floor >= RampModels.PlateLow ? 1 : 0);
             _plate!.Position = new Vector3(0, floor, -(RampModels.BoxFront - 2.7f * (1 - out_)));
@@ -176,7 +182,7 @@ public partial class RampRig : Node3D
                 yield return ($"Ramp: {v} at work", () =>
                 {
                     var r = Create(v);
-                    r.Show(new RampShow(0.4f, 0.12f, v == RampVehicle.BeltLoader ? 2f : v == RampVehicle.Catering ? 3.3f : 2.6f, 1, true, false, true), 14);
+                    r.Show(new RampShow(0.4f, 0.12f, v == RampVehicle.BeltLoader ? 2f : v == RampVehicle.Catering ? 3.3f : 2.6f, 1, true, false, 3), 14);
                     return r;
                 });
         }

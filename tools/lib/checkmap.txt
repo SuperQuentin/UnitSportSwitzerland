@@ -932,6 +932,9 @@ src/Interiors/InteriorMeshBuilder.Terminal quick --terminalcheck --world flat
 src/Airports/People/      quick  --airportpeople --world flat --systems airports,physics
 src/Airports/Terminal/TerminalWalk quick --airportpeople --world flat --systems airports,physics
 src/Avatar/HumanMeshBuilder.Luggage quick --airportpeople --world flat --systems airports,physics
+# the ramp's turnarounds (#2818): what twenty stands cost a frame, nothing built while they are shown
+src/Airports/Ramp/        quick  --rampcheck
+src/Avatar/HumanMeshBuilder.Ramp quick --rampcheck
 # the airfield's paint, lights and signs (#2607)
 src/Airports/Airfield/ quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0
 shaders/airfield_light quick  --airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0

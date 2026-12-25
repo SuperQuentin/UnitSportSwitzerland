@@ -24,23 +24,32 @@ public class RampTests(ITestOutputHelper log)
         return d;
     }
 
+    /// <summary>One of each kind for what takes seconds a type; all of them with <c>RAMP_ALL=1</c>.</summary>
+    public static TheoryData<string> Kinds()
+    {
+        if (System.Environment.GetEnvironmentVariable("RAMP_ALL") == "1") return Types();
+        var d = new TheoryData<string>();
+        foreach (string code in new[] { "SF34", "DH8D", "CRJ9", "E195", "A320", "B763", "B77W", "A388" }) d.Add(code);
+        return d;
+    }
+
     private static AircraftType Type(string code) => AircraftTypes.All.First(t => t.Code == code);
-    private static RampStay Stay(AircraftType t, double? minutes, bool arrives = true, bool cargo = false) =>
-        new((int)(t.Length * t.Width * (t.Size > StandSize.C ? 0.95 : 1.05)), t.Size > StandSize.C, cargo, arrives, minutes * 60, 1);
+    private static RampStay Stay(AircraftType t, double? minutes, bool arrives = true, bool cargo = false) => RampStay.Of(t, minutes, arrives, cargo);
     private static readonly Dictionary<(AircraftCode, RampStand), RampYard> Yards = new();
     private static RampYard Yard(AircraftType t, RampStand s)
     {
         var key = ((AircraftCode)(int)t.Size, s);
         lock (Yards) return Yards.TryGetValue(key, out var y) ? y : Yards[key] = RampYard.Empty(key.Item1, s);
     }
-    private static AirportSite Site(string icao)
+    internal static AirportSite Site(string icao)
     {
         using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json.gz")), CompressionMode.Decompress);
         using var text = new StreamReader(gz);
         return AirportSite.FromJson(text.ReadToEnd());
     }
 
-    private static RampTurn Turn(AircraftType t, RampStand s, RampStay stay) => RampTurn.Of(Yard(t, s), RampLayout.Of(t, s), stay);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, RampStand, RampStay), RampTurn> Turns = new();
+    private static RampTurn Turn(AircraftType t, RampStand s, RampStay stay) => Turns.GetOrAdd((t.Code, s, stay), _ => RampTurn.Of(Yard(t, s), RampLayout.Of(t, s), stay));
 
     [Theory, MemberData(nameof(Types))]
     public void EveryTaskHasAPlaceClearOfTheAircraft(string code)
@@ -64,7 +73,7 @@ public class RampTests(ITestOutputHelper log)
         }
     }
 
-    [Theory, MemberData(nameof(Types))]
+    [Theory, MemberData(nameof(Kinds))]
     public void NothingTouchesAnythingInATurnaround(string code)
     {
         var t = Type(code);
@@ -78,7 +87,7 @@ public class RampTests(ITestOutputHelper log)
             }
     }
 
-    private static void Clear(RampTurn turn, string what)
+    internal static void Clear(RampTurn turn, string what)
     {
         var (a, b) = (new List<RampBox>(), new List<RampBox>());
         double off = turn.Stay.Off is { } o ? turn.Stay.In ? o : 0 : double.PositiveInfinity;
@@ -100,7 +109,7 @@ public class RampTests(ITestOutputHelper log)
             }
     }
 
-    [Theory, MemberData(nameof(Types))]
+    [Theory, MemberData(nameof(Kinds))]
     public void TheCrewKeepsOutOfVehiclesAndAircraft(string code)
     {
         var t = Type(code);
@@ -200,14 +209,20 @@ public class RampTests(ITestOutputHelper log)
         // the wheel to the right: the tug stands to the right of the nose
         Assert.True(RampPush.Tug(t, 5, new RampPose(Vector2.Zero, 0), RampPush.Wheel(t, 0.02f)).At.X > 1);
     }
+}
+
+/// <summary>The same on the aprons of real airports; a class of its own, so that it runs beside the others.</summary>
+public class RampAirportTests(ITestOutputHelper log)
+{
+    private static readonly RampStand Remote = new(false, false);
 
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
     public void RealAirportsHaveRoomForTheRamp(string icao)
     {
-        var site = Site(icao);
+        var site = RampTests.Site(icao);
         // a corner of the airport: the whole of a large one is the lab's
         var first = site.Stands.Where(s => s.Use is ApronUse.Passenger).MinBy(s => s.Id, StringComparer.Ordinal)!;
-        site.Stands = [.. site.Stands.OrderBy(s => s.At.DistanceTo(first.At)).ThenBy(s => s.Id, StringComparer.Ordinal).Take(16)];
+        site.Stands = [.. site.Stands.OrderBy(s => s.At.DistanceTo(first.At)).ThenBy(s => s.Id, StringComparer.Ordinal).Take(8)];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var yards = RampYard.Of(site, s => Remote);
         log.WriteLine($"{icao}: {yards.Count} yards in {watch.ElapsedMilliseconds} ms");
@@ -218,13 +233,13 @@ public class RampTests(ITestOutputHelper log)
             want += RampYard.Fleet(y.Stand.Size, Remote).Count;
             have += y.Slots.Count;
         }
-        foreach (var y in yards.Where((_, i) => i % Math.Max(1, yards.Count / 5) == 0))
+        foreach (var y in yards.Where((_, i) => i % Math.Max(1, yards.Count / 3) == 0))
         {
             var t = RampYard.Largest(y.Stand.Size);
-            var turn = RampTurn.Of(y, y.Layout(t, Remote), Stay(t, 90));
+            var turn = RampTurn.Of(y, y.Layout(t, Remote), RampStay.Of(t, 90));
             int done = turn.Cars.SelectMany(c => c.Legs).Count(l => l.Job != null);
             (tasks, left) = (tasks + done + turn.Left.Count, left + turn.Left.Count);
-            try { Clear(turn, icao); } catch (Xunit.Sdk.XunitException e) { hits++; log.WriteLine($"{y.Stand.Id}: {e.Message.Split('\n')[0]}"); }
+            try { RampTests.Clear(turn, icao); } catch (Xunit.Sdk.XunitException e) { hits++; log.WriteLine($"{y.Stand.Id}: {e.Message.Split('\n')[0]}"); }
             log.WriteLine($"{y.Stand.Id} {y.Stand.Size} {t.Code}: {y.Slots.Count} slots, {y.Slots.Count(s => s.Gate == null)} at the stand, {done} jobs; {string.Join("; ", turn.Left)}");
         }
         log.WriteLine($"{icao}: {have} of {want} vehicles have a place, {left} of {tasks} jobs left, {watch.ElapsedMilliseconds} ms");

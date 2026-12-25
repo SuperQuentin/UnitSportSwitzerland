@@ -17,7 +17,12 @@ public readonly record struct RampJob(RampTask Task, double From, double To, dou
 /// <param name="Off">Seconds from on to off blocks; null: it stays.</param>
 /// <param name="In">It came in with people or cargo to unload; false: it stood there already.</param>
 /// <param name="Ways">Doors people use at once.</param>
-public readonly record struct RampStay(int Seats, bool Wide, bool Cargo, bool In, double? Off, int Ways);
+public readonly record struct RampStay(int Seats, bool Wide, bool Cargo, bool In, double? Off, int Ways)
+{
+    /// <summary>A type's usual one: seats by its cabin's floor (an A320 has 156), <paramref name="minutes"/> from on to off blocks.</summary>
+    public static RampStay Of(Fleet.AircraftType t, double? minutes, bool arrives = true, bool cargo = false) =>
+        new((int)(t.Length * t.Width * (t.Size > StandSize.C ? 0.95 : 1.05)), t.Size > StandSize.C, cargo, arrives, minutes * 60, 1);
+}
 
 /// <summary>
 /// The turnaround's times (#2818): what is done when, worked out from the flight. The rates and set-up times are the A320 manual's
