@@ -18,10 +18,8 @@ public sealed class TerminalApron
     public const float Dip = 0.3f;
     /// <summary>The ground is under the floor this far from the wall: more than its points are apart (1.2 m, on the diagonal).</summary>
     public const float Low = 1.75f;
-    /// <summary>The ground lies this far under what it is laid for.</summary>
+    /// <summary>The ground lies this far under what it is laid for, all the way under a slab: further down there, it came up through the slab's flange in teeth.</summary>
     public const float Under = 0.05f;
-    /// <summary>And this much further where a slab lies over it, away from the slab's edge.</summary>
-    private const float Deeper = 0.15f;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
     /// <summary>A gate this far over or under the ground outside is a bridge's.</summary>
@@ -102,7 +100,7 @@ public sealed class TerminalApron
         float near = _plan.Outline.EdgeDistance(p), w = 1 - Mathf.SmoothStep(Flat, Blend, near);
         if (w <= 0) return null;
         float y = HeightAt(p);
-        return Mathf.Lerp(own, y - Under - (y > 0.02f && near < Flat - 0.5f ? Deeper : 0), w);
+        return Mathf.Lerp(own, y - Under, w);
     }
 
     /// <summary>Whether the ground has to be under this floor at a point: inside, and so near the wall that what it does there shows inside.</summary>
