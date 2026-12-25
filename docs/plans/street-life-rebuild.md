@@ -83,7 +83,7 @@ the step can run while the user games or other sessions work. The gaming guard p
 | F1 | copy the flat tiles | `cp -r D:/…/terrain_chunks $NEW`; the temp without its links | 16-36 min | small | yes |
 | C1 | copy the leaves | `cp -r` the cube folder and its temp | 1.5 min | small | yes |
 | F2 | OSM overlay (v10: zones, speeds, surface) | `TP --out $NEW --temp $NEWT --tlm $GPKG --osm-overlay $PBF` | 3 min | not logged, under 2 GB (`cube-nas-run`: sources 1.8 GB) | yes |
-| F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --cube-temp $S/names_temp` (no `--osm-pbf`), then `cp $S/names_temp/street_names.tsv $NEWT/` | seconds | small | yes |
+| F3 | street names (#2776) | `TP --cube-sources --cube-out $CNEW --tlm $GPKG --cube-temp $S/names_temp` (no `--osm-pbf`), then `cp $S/names_temp/street_names.tsv $NEWT/` | 2 min (Dec 25, merged #2776 on a B4 copy: 88,140 named lines) | small | yes |
 | F4 | addresses v2 | `TP --addresses --gwr $GWR --out $NEW` | minutes (#2726: 2 s on 5 tiles) | small | yes |
 | F5 | building years | `TP --building-years --gwr $GWR --out $NEW` (#2785, see below) | 18 s (measured) | small | yes |
 | F6 | road rewrite | `RG --rewrite --chunks $NEW --temp $NEWT` (from `roads_raw`, never twice) | 52 min to 2 h 23 | not logged | RAM-heavy: not while gaming |
