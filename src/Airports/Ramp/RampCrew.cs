@@ -35,7 +35,8 @@ public sealed class RampMan
     private const double Round = 72;
 
     /// <summary>Null: not to be seen (inside, or gone).</summary>
-    public RampManPose? At(double t)
+    /// <param name="car">Where his vehicle is then, for whoever knows it already.</param>
+    public RampManPose? At(double t, RampPose? car = null)
     {
         foreach (var w in Walks)
         {
@@ -51,7 +52,7 @@ public sealed class RampMan
             return new(a.At + d * k, 0, Terminal.PlanMath.Atan2(d.X, d.Y), RampAct.Walk, far / (float)(b.T - a.T), far * k);
         }
         if (Car == null || Car.Away(t)) return null;
-        var pose = Car.At(t).Pose;
+        var pose = car ?? Car.At(t).Pose;
         if (Aboard != RampAct.Trolley) return new(pose.Move(Seat.Y, Seat.X).At, 0, pose.Heading, Aboard, 0, 0);
         // out of the box, over the plate and into the aircraft, and back
         if (Car.Standing(t) is not { } s || t < s.Job.Work || t > s.Job.Done) return null;

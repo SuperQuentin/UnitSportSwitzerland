@@ -41,7 +41,8 @@ from the nose wheel's stop. Use `PlanMath`, never `MathF.Sin`: the search must c
 
 - **`RampModels`** builds each mesh once, **`RampRig`** moves its parts as nodes: wheels turned, scissor arms stretched, belt tilted. A hose is
   built once a stand. A face lies at least 11 mm proud of the next: nearer than 8 mm they flicker.
-- **`RampView`**: what stands is not touched; four figures posed a frame and stand; people to 150 m, vehicles to 900 m.
+- **`RampView`**: what stands is not touched, vehicle or person; poses are renewed by distance (every frame under 15 m, once a second for who
+  only stands past 80 m), four a frame and stand at most; people to 150 m, vehicles to 900 m. The stand lasts until the aircraft is gone (`RampTurn.Ends`).
 - **`RampPoser`**: wands are a declared grip (`HandGrip.Wand`, `--gripcheck`), a galley trolley has the luggage trolley's uprights
   (`HandGrip.Cart`); a seat's wheel is built from the same `DriverSeat` as its driver.
 - Look: the model viewer's `Ramp: …` and `Ramp crew: …`. Cost and "no mesh once shown": `--rampcheck`.

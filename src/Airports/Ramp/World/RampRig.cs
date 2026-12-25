@@ -125,7 +125,7 @@ public partial class RampRig : Node3D
             float gone = (float)(t * BeltSpeed / 60 % RampModels.BeltLength);
             for (int i = 0; i < _bags.Count; i++)
             {
-                _bags[i].Visible = a.Works;
+                if (_bags[i].Visible != a.Works) _bags[i].Visible = a.Works;
                 if (!a.Works) continue;
                 float at = (gone + i * RampModels.BeltLength / _bags.Count) % RampModels.BeltLength;
                 if (a.Out) at = RampModels.BeltLength - at;
