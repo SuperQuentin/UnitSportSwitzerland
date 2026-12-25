@@ -108,6 +108,26 @@ public class DefiniteAddressesTests
     }
 
     /// <summary>A source with no address layer: the interface's own address answers.</summary>
+    [Fact]
+    public async Task An_earth_leaf_read_from_the_files_beneath_is_known_only_once_they_all_are()
+    {
+        // #2707 reads a leaf without its own section from the LV95 files under it: a lost fetch of one is no leaf without doors
+        double e = 2_504_080, n = 1_130_191;   // Coppet
+        var leaf = Terrain.Leaves.SourceOnLeaf.LeafOf(Lv95Source.Instance, e, n);
+        var (x, z) = Coppet.Local(e, n);
+        var inner = new FlakySource
+        {
+            Fails = 1,
+            Tile = new AddressTile { Id = Coppet, Streets = ["Grand-Rue"], Entrances = [new(808001, 0, "2", (float)x, (float)z)] },
+        };
+        var source = new Terrain.Leaves.StandInChunkSource(inner, _ => null, _ => null);
+        var id = Terrain.Leaves.LeafStandIn.Id(leaf);
+        Assert.False((await source.LoadAddressesDefiniteAsync(id)).Known);
+        var tile = await CachingChunkSource.DefiniteAddressesAsync(source, id, CancellationToken.None, Quick);
+        Assert.Equal(808001u, Assert.Single(tile!.Entrances).Egid);
+        Assert.Equal(id, tile.Id);
+    }
+
     private sealed class NoAddressLayerSource : IChunkSource
     {
         public Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) => Task.FromResult<ChunkGrid?>(null);

@@ -74,10 +74,6 @@ public sealed partial class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Holes, id, () => _inner.LoadHolesAsync(id, ct),
             h => 64 + h.Count * 8L);
 
-    /// <summary>
-    /// The tile's buildings, each floor lifted to the street in front of it (#2271, <see cref="FloorLift"/>). Done here, at
-    /// the top of every peer's chain like the trees below, so the facades, doors, interiors and collision all agree.
-    /// </summary>
     /// <summary>Waits between asks for a tile's addresses after a failed fetch (#2712), the last one repeated.</summary>
     internal static readonly TimeSpan[] AddressRetry =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
@@ -99,6 +95,10 @@ public sealed partial class CachingChunkSource : IChunkSource
         }
     }
 
+    /// <summary>
+    /// The tile's buildings, each floor lifted to the street in front of it (#2271, <see cref="FloorLift"/>). Done here, at
+    /// the top of every peer's chain like the trees below, so the facades, doors, interiors and collision all agree.
+    /// </summary>
     public Task<BuildingTile?> LoadBuildingsAsync(TileId id, CancellationToken ct = default) =>
         GetAsync(AssetSlot.Buildings, id, async () =>
             {
