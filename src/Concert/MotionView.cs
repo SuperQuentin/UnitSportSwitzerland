@@ -270,7 +270,7 @@ public partial class MotionView : Control
     {
         var r = _panes[2];
         float side = MathF.Min(r.Size.X - 2 * Pad, r.Size.Y - Caption - 28);
-        var c = new Vector2(r.GetCenter().X, Caption + side / 2);
+        var c = new Vector2(r.GetCenter().X, r.End.Y - 26 - side / 2);   // its front edge on the word "audience"
         float scale = side / (2f * _half);
         DrawRect(new Rect2(c - new Vector2(side, side) / 2, side, side), UiTheme.Hairline, false, 1f);
         DrawLine(c + new Vector2(-side / 2, side / 2), c + new Vector2(side / 2, side / 2), UiTheme.TextDim, 2f);   // the audience's edge
@@ -316,6 +316,7 @@ public partial class MotionStrip : Control
 
     private MotionTrack? _track;
     private float _length;
+    private readonly Label[] _names = new Label[Rows.Length];
     private readonly List<(float From, float To)>[] _runs = { new(), new(), new() };
     private readonly List<float> _cuts = new();
     private readonly ColorRect _head = new() { Color = UiTheme.Amber, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
@@ -335,12 +336,21 @@ public partial class MotionStrip : Control
             var l = UiKit.Text(Rows[i], UiTheme.FontTiny, UiTheme.TextDim);
             l.MouseFilter = MouseFilterEnum.Ignore;
             AddChild(l);
-            float h = l.GetCombinedMinimumSize().Y;   // taller than a row: centred on it
-            l.Position = new Vector2(0, i * (RowH + RowGap) + (RowH - h) / 2);
-            l.Size = new Vector2(Names, h);
+            _names[i] = l;
         }
         AddChild(_head);
         Resized += QueueRedraw;
+    }
+
+    /// <summary>The names centred on their rows: a label is taller than a row, and knows its height only with the desk's theme.</summary>
+    public override void _Ready()
+    {
+        for (int i = 0; i < _names.Length; i++)
+        {
+            float h = _names[i].GetCombinedMinimumSize().Y;
+            _names[i].Position = new Vector2(0, i * (RowH + RowGap) + (RowH - h) / 2);
+            _names[i].Size = new Vector2(Names, h);
+        }
     }
 
     /// <summary>The track to show over a song of <paramref name="length"/> s; worked out only when they change.</summary>
