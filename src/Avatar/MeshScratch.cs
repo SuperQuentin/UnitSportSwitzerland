@@ -928,6 +928,13 @@ public sealed class MeshScratch
             for (int i = 0; i < normals.Count; i++) turned[i] = new Vector3(-normals[i].X, normals[i].Y, -normals[i].Z);
             arrays[(int)Mesh.ArrayType.Normal] = turned;
         }
+        else if (RealFiguresOn())
+        {
+            // the realistic shaders read tangents, which come with normals: what has none gets the engine's own default, spelled out
+            var none = new Vector3[vertices.Count];
+            Array.Fill(none, new Vector3(0f, 0f, 1f));
+            arrays[(int)Mesh.ArrayType.Normal] = none;
+        }
         if (uvs is { Count: > 0 })
         {
             // a textured primitive drawn last leaves the vertices after it without a UV of their own
@@ -982,7 +989,7 @@ public sealed class MeshScratch
             for (int i = 0; i < turned.Length; i += 4) { turned[i] = -turned[i]; turned[i + 2] = -turned[i + 2]; }
             arrays[(int)Mesh.ArrayType.Tangent] = turned;
         }
-        else if (normals is { Count: > 0 } && RealFiguresOn())
+        else if (RealFiguresOn())
         {
             // the realistic figure shader turns a face's moves by the tangents, and warns of every mesh in its material that has none (a bike)
             var flat = new float[vertices.Count * 4];

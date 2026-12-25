@@ -1448,6 +1448,20 @@ public static partial class HumanMeshBuilder
 
         private float ClassicHatScale(bool hair) => K * (hair ? 1.06f : 1f) * (1f + 0.12f * _dome) * _hatFit;
 
+        public bool IsReal => _form != null;
+
+        /// <summary>What a round hat's half width must be to clear a realistic head front and back, before the hat's own margin (0 on the others).</summary>
+        public float Reach
+        {
+            get
+            {
+                if (_form is not { } form) return 0f;
+                float most = 0f;
+                for (int k = 0; k < 12; k++) most = Mathf.Max(most, form.HeadAt(0.150f, Mathf.Tau * k / 12f));
+                return (most - 0.008f) * K;
+            }
+        }
+
         /// <summary>Half the head's width at its widest, with hair on or not.</summary>
         public float HalfWidth(bool hair) => _form is { } form ? (form.HeadAt(0.13f, 0f) + (hair ? form.HairSide : 0f)) * K : ((_fur > 0 ? _wide : 0.086f + 0.014f * _dome) + (hair ? 0.013f : 0f)) * K;
 

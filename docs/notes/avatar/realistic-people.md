@@ -10,7 +10,7 @@
 - **Where**: `src/Avatar/Real/RealBody*.cs` makes the mesh (no engine calls: it also compiles in a bench), `RealPeople.cs` loads the pack and
   its pictures, `HumanMeshBuilder.Real.cs` turns a look into a `RealSpec` and lays the drawn parts (collars, belts, skirts, hats, bags) on it through
   `RealForm`, `shaders/common/real_person.gdshaderinc` colours it (hooked in `body/avatar.gdshaderinc`, `STYLE_REAL` only).
-- **What a vertex is** rides in `CUSTOM1.w` (−10 … −17, `RealKind`): cloth, face, skin, eye, mouth, brow, hair, shoe. Cartoon's and PS1's shaders do not
+- **What a vertex is** rides in `CUSTOM1.w` (−10 … −18, `RealKind`): cloth, face, skin, eye, mouth, brow, hair, shoe, shell (a helmet). Cartoon's and PS1's shaders do not
   know those marks, so a realistic mesh must never be shown in them: `StyleKit.Restyle` calls `SkinnedFigure.Restyled`, and whatever keeps a figure or a baked
   copy keys it on `HumanMeshBuilder.FigureDetail`.
 - **Three sizes**: `RealFull` (Realistic+, 13-14k triangles, then ~4.5k and ~2.5k by distance), `RealLight` (Realistic−, and every crowd: 4.5k and 2.5k),
@@ -41,3 +41,9 @@
   nod, arm swing), given to `PoseStride` and baked into the far frames. Cartoon and PS1 keep their looks and the plain gait.
 - **Long skirts hide the thighs** (`RealSpec.HideTo`): under a robe the legs are not drawn to just above the knee, so none can come through in a run.
 - **Hair**: the pictures have broad bands of gloss painted in; the shader divides by the blurred picture, or the hair reads as a painted cap.
+- **Helmets** (`RealBody.Helmet.cs`): full face and cycling, smooth shells sized from the head, in all three levels. The drawn full-face helmet is a plain box: right in Cartoon, a
+  pink cube on a motorcyclist here.
+- **Collars and hoods** (`RealBody.Collar.cs`) are laid on the surface found round the neck. A `Torso.Band` above spine 3.7 is no collar on a real body: the shoulders are almost as
+  high as the chin, so the band comes out across the upper back. A belt is drawn only when the top ends above the waistband.
+- **Tangents**: `shaders/real_avatar.gdshader` reads them, so in the realistic styles `MeshScratch` gives every surface tangents, and the engine's default normal where it had none (panes, flat parts).
+- **Far eyes**: a few pixels of eye take the mean of white and iris and lose their highlight, or they are white blobs at 5 m.

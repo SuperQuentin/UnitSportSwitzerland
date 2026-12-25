@@ -39,6 +39,12 @@ public readonly record struct RealSpec
     public bool UnderHat { get; init; }
     /// <summary>Something round the whole head: no face, no hair, no head.</summary>
     public bool Covered { get; init; }
+    /// <summary><see cref="RealBody.NoHelmet"/>, <see cref="RealBody.CyclingHelmet"/> or <see cref="RealBody.FullFaceHelmet"/>.</summary>
+    public int Helmet { get; init; }
+    public Color HelmetColour { get; init; }
+    /// <summary><see cref="RealBody.NoCollar"/>, a folded or a standing one, or a hood lying on the back.</summary>
+    public int Collar { get; init; }
+    public Color CollarColour { get; init; }
     public string Shoe { get; init; }
     public bool Body { get; init; }
     public bool Head { get; init; }
@@ -507,7 +513,9 @@ public sealed partial class RealBody
         Skin(k);
         m.Form = FormOf(k);
         m.Form.Neck = naked.Neck;
+        if (s.Body && s.Collar != NoCollar) Collar(k);
         if (s.Head && !s.Covered) HeadParts(k, sex, who);
+        if (s.Head && s.Helmet != NoHelmet) Helmet(k);
         return m;
     }
 

@@ -173,10 +173,13 @@ public static class StreetPeople
             : Next(100) switch { < 14 => 0, < 46 => 1, < 74 => 2, < 80 => 3, < 83 => 5, < 97 => 6, _ => 8 };
         bool masc = a.Build >= BodyBuild.Broad;
         ReadOnlySpan<HairStyle> cuts = masc
-            ? [HairStyle.Short, HairStyle.Quiff, HairStyle.Short, HairStyle.Bob, HairStyle.Quiff, HairStyle.None, HairStyle.Short, HairStyle.Shaggy]
+            ? [HairStyle.Short, HairStyle.Quiff, HairStyle.Short, HairStyle.Bob, HairStyle.Quiff, HairStyle.Short, HairStyle.Short, HairStyle.Shaggy]
             : [HairStyle.Ponytail, HairStyle.Long, HairStyle.Bob, HairStyle.SideSwept, HairStyle.Bun, HairStyle.Short, HairStyle.Ponytail, HairStyle.BluntBangs];
         int eyes = skin >= 5 ? 0 : Next(100) switch { < 38 => 0, < 70 => 1, < 82 => 2, < 87 => 5, _ => 6 };
-        return a with { Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cuts[Next(cuts.Length)] };
+        var cut = cuts[Next(cuts.Length)];
+        // a man in ten is bald, twice as many of the older
+        if (masc && Next(older ? 5 : 12) == 0) cut = HairStyle.None;
+        return a with { Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cut };
     }
 
     private static Bearing BearingOf(int index, bool older)

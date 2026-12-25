@@ -13,6 +13,7 @@ const int RP_MOUTH = 14;
 const int RP_BROW = 15;
 const int RP_HAIR = 16;
 const int RP_SHOE = 17;
+const int RP_SHELL = 18;
 
 uniform sampler2DArray real_faces : source_color, filter_linear_mipmap, repeat_disable;   // woman, man, dark woman, dark man
 uniform vec3 real_face_mean[4];                                                             // each one's cheeks, linear
@@ -199,6 +200,8 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
                 float jaw = smoothstep(0.69, 0.78, at.x) * (1.0 - smoothstep(0.42, 0.72, lips)) * smoothstep(0.23, 0.17, abs(at.y - 0.512));
                 s.albedo *= mix(vec3(1.0), vec3(0.70, 0.71, 0.75) * (0.88 + 0.24 * rp_noise(vec3(at * vec2(300.0, 600.0), 1.0))), jaw * share * 0.8);
             }
+            // the turned-in edge of the lips is lip as well, never the pale skin the picture has there
+            s.albedo = mix(s.albedo, min(s.albedo, base * vec3(0.86, 0.52, 0.48)), smoothstep(0.45, 0.75, lips));
             s.rough = mix(0.52, 0.46, smoothstep(0.4, 0.7, lips));
         } else {
             s.rough = 0.55;
@@ -213,38 +216,44 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         // the viewer's right is the figure's left: -x of the mesh, which faces -z
         vec3 to = normalize(vec3(-gaze.x * 0.42, -gaze.y * 0.30, -1.0));
         float a = acos(clamp(dot(d, to), -1.0, 1.0));
-        vec3 white = mix(vec3(0.80, 0.765, 0.735), vec3(0.50, 0.27, 0.23), smoothstep(0.62, 1.0, abs(d.x)) * 0.5);
+        vec3 white = mix(vec3(0.64, 0.61, 0.585), vec3(0.50, 0.27, 0.23), smoothstep(0.62, 1.0, abs(d.x)) * 0.5);
         float ang = atan(dot(d, vec3(0.0, 1.0, 0.0)) - to.y, d.x - to.x);
         float fibre = 0.72 + 0.56 * rp_noise(vec3(ang * 9.0, a * 5.0, 2.0));
         // (a dark iris still shows a little brown round its pupil)
         vec3 iris = (base * 1.5 + vec3(0.018, 0.012, 0.008)) * fibre * mix(1.35, 0.85, smoothstep(0.22, 0.50, a));
         iris *= 1.0 - 0.6 * smoothstep(0.43, 0.52, a);
         float aa = max(fwidth(a), 0.01);
+        // a few pixels of eye: one of them must not be all white, or all highlight
+        float small = smoothstep(0.12, 0.45, aa);
         s.albedo = mix(iris, white, smoothstep(0.50 - aa, 0.50 + aa, a));
         s.albedo = mix(vec3(0.004), s.albedo, smoothstep(0.205 - aa, 0.205 + aa, a));
         // the upper lid's shade on the ball
         s.albedo *= mix(0.62, 1.0, smoothstep(0.50, 0.08, d.y));
         // the light a wet eye always holds: up and to one side of the pupil, wider as the eye gets small
         float glint = acos(clamp(dot(d, normalize(to + vec3(-0.13, 0.17, 0.0))), -1.0, 1.0));
-        s.albedo = mix(s.albedo, vec3(1.0), 0.9 * (1.0 - smoothstep(0.070, 0.095 + aa, glint)));
+        s.albedo = mix(s.albedo, vec3(1.0), 0.9 * (1.0 - small) * (1.0 - smoothstep(0.070, 0.095 + aa * 0.5, glint)));
+        s.albedo = mix(s.albedo, mix(iris, white, 0.55) * 0.62, small);
         int special = int(face_mood.z + 0.5);
         if (special == 2 && face_heart(vec2(d.x, -d.y) / 0.42)) {
             s.albedo = FACE_HEART;
         }
-        s.rough = 0.08;
-        s.spec = 0.5;
+        s.rough = mix(0.08, 0.55, small);
+        s.spec = mix(0.5, 0.25, small);
     } else if (kind == RP_MOUTH) {
         // teeth only show in an open mouth: between resting lips they would be a white line
-        float open = max(smoothstep(0.02, 0.25, face_mouth.y), step(0.5, face_extra.x));
+        float open = max(smoothstep(0.12, 0.35, face_mouth.y), step(0.5, face_extra.x));
         s.albedo = base * (mark.x > 0.5 ? mix(0.10, 0.85, open) : 0.6);
         s.rough = 0.35;
-        s.spec = 0.4;
+        s.spec = 0.4 * open;
     } else if (kind == RP_BROW) {
         int layer = clamp(int(floor((uv.x + 0.5) / 2.0)), 0, 2);
         vec4 t = texture(real_brows, vec3(uv.x - 2.0 * float(layer), uv.y, float(layer)));
         // lashes thin out with distance, or they close over the eye as one dark bar
         float small = layer == 2 ? clamp(length(fwidth(uv)) * 40.0, 0.0, 0.5) : 0.0;
-        s.gone = t.a < 0.35 + small || layer < 2 && (int(round(face_extra.y)) & 256) != 0;
+        // a brow seen from the side or from far is a smaller picture with its gaps averaged in: keep as much of it
+        vec2 px = max(abs(dFdx(uv)), abs(dFdy(uv))) * vec2(textureSize(real_brows, 0).xy);
+        float thin = layer < 2 ? clamp(log2(max(max(px.x, px.y), 1.0)) * 0.07, 0.0, 0.23) : 0.0;
+        s.gone = t.a < 0.35 + small - thin || layer < 2 && (int(round(face_extra.y)) & 256) != 0;
         s.albedo = base * (0.7 + 0.6 * t.r);
         s.rough = 0.75;
     } else if (kind == RP_HAIR) {
@@ -271,6 +280,11 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         s.albedo = base * clamp(mark.x, 0.25, 1.7);
         s.rough = mark.y > 0.5 ? 0.88 : 0.68;
         s.spec = 0.25;
+    } else if (kind == RP_SHELL) {
+        bool dull = mark.y > 1.5;
+        bool visor = !dull && mark.y > 0.5;
+        s.rough = dull ? 0.85 : visor ? 0.07 : 0.24;
+        s.spec = dull ? 0.2 : 0.5;
     }
     return s;
 }

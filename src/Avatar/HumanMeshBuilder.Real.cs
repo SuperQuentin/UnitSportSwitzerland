@@ -60,8 +60,18 @@ public static partial class HumanMeshBuilder
         var (low, high) = genome.Code;
         bool racing = look.Pedalling && o.IsEmpty;
         var grip = look.Grip != GripId.None ? look.Grip : CarriedBag(look.Bag.Kind) ? GripId.Case : GripId.None;
+        var trim = top is { } worn ? Cols.Of(worn) : default;
+        var (collar, collarColour) = top?.Shape switch
+        {
+            GarmentShape.Polo => (RealBody.FoldedCollar, TintOf(top) != null ? trim.B : trim.C),
+            GarmentShape.Dress => (RealBody.FoldedCollar, trim.B),
+            GarmentShape.FieldJacket or GarmentShape.SpaceSuit => (RealBody.StandCollar, trim.B),
+            GarmentShape.Hoodie => (RealBody.HoodDown, Shade(trim.A, 0.9f)),
+            _ => (RealBody.NoCollar, Colors.White),
+        };
         return new RealSpec
         {
+            Collar = collar, CollarColour = collarColour,
             Build = (int)b.Build, Skin = b.Skin, Top = b.Top, Bottom = b.Bottom, Shoes = b.Shoes, Sole = b.Sole, Hair = b.Hair, Eyes = b.Eyes,
             Legwear = b.Legwear, LegwearOver = b.LegwearOver, LegwearFrom = b.LegwearFrom,
             Gloves = b.PawGarment && grip != GripId.None ? null : b.Gloves, Fingerless = b.Fingerless, GloveFrom = b.GloveFrom,
@@ -88,6 +98,7 @@ public static partial class HumanMeshBuilder
             HideTo = top?.Shape == GarmentShape.Robe ? 0.80f : bottom?.Shape == GarmentShape.LongPleated ? 0.55f : 0f,
             Cuffed = top?.Shape is GarmentShape.Hoodie or GarmentShape.Sweatshirt or GarmentShape.FieldJacket or GarmentShape.SpaceSuit,
             HairName = cover == HairCover.Head ? null : HairOf(b.HairStyle, b.Build), UnderHat = cover == HairCover.Hat, Covered = cover == HairCover.Head,
+            Helmet = look.FullFace ? RealBody.FullFaceHelmet : look.Helmet ? RealBody.CyclingHelmet : RealBody.NoHelmet, HelmetColour = p.Helmet,
             Shoe = o[WearSlot.Feet]?.Shape switch
             {
                 GarmentShape.Sneakers => "sneaker",
@@ -151,7 +162,8 @@ public static partial class HumanMeshBuilder
         var fit = new Fit(r, OnForm(real.Form));
         if (HandPartLog != null) RealHands = (s.VertexCount, real.HandPart);
         s.Take(real);
-        if (body && look.Belt is { } belt)
+        // a shirt that hangs over the waistband hides the belt
+        if (body && look.Belt is { } belt && look.TopFrom >= look.Waistband - 0.13f)
             using (s.Resting(TrunkRest(r))) fit.Torso.Band(s, look.Waistband - 0.13f, look.Waistband, belt, inflate: 0.007f);
         if (head && cover != HairCover.Head && look.HairStyle is HairStyle.Mohawk or HairStyle.PunkBeehive)
             using (s.Resting(HeadRest(r))) fit.Head.Hair(s, look.HairStyle, look.Hair, look.Skin, cover);

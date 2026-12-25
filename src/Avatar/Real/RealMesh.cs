@@ -20,6 +20,8 @@ public enum RealKind
     Hair = 16,
     /// <summary>x the light and dark of the shoe's picture there; y 1 on the sole.</summary>
     Shoe = 17,
+    /// <summary>A helmet: y 0 lacquer, 1 its visor, 2 rubber and foam.</summary>
+    Shell = 18,
 }
 
 /// <summary>A realistic figure standing at rest (author space, +Z forward), every vertex on up to four bones; three levels of triangles.</summary>

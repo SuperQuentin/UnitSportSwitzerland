@@ -22,6 +22,8 @@ public partial class AvatarPreview
         int near = int.Parse(parts[0]), far = parts.Length > 1 ? int.Parse(parts[1]) : 0;
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Engine.MaxFps = 0;
+        // at the window's own size: a saved render scale would change both the picture and its cost
+        GetViewport().Scaling3DScale = 1f;
         var evening = CmdArgs.Has("--evening");
         foreach (var child in GetChildren())
             if (child is DirectionalLight3D sun)

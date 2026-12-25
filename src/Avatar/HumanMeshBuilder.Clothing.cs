@@ -155,7 +155,11 @@ public static partial class HumanMeshBuilder
             using (s.Resting(TrunkRest(r) with { Part = PartCollar }))
                 AppendNeckwear(s, fit, neck);
         using var headRest = s.Resting(HeadRest(r));
-        if (fullFace)
+        if ((fullFace || helmet) && h.IsReal)
+        {
+            // the realistic figure comes with its helmet on (RealBody.Helmet)
+        }
+        else if (fullFace)
         {
             // a full-face helmet round the whole head, dark visor at the front
             var centre = h.Centre(0.108f);
@@ -348,6 +352,8 @@ public static partial class HumanMeshBuilder
     {
         var c = Cols.Of(top);
         var t = fit.Torso;
+        // the realistic figure has its collar or its hood already (RealBody.Collar)
+        bool drawn = fit.Shape.Form == null;
         switch (top.Shape)
         {
             case GarmentShape.PrintTee:
@@ -362,8 +368,8 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Polo:
                 // collar round the neck, the button placket, the small emblem on the chest
-                t.Band(s, 3.8f, 4f, c.C, 0.008f);
-                s.Box(t.Front(3.38f, 0.006f), new Vector3(0.028f, 0.10f, 0.012f), c.C, TrunkBasis(fit, 3.38f));
+                if (drawn) t.Band(s, 3.8f, 4f, c.C, 0.008f);
+                s.Box(t.Front(3.38f, 0.006f), new Vector3(0.028f, 0.10f, 0.012f), !drawn && TintOf(top) != null ? c.B : c.C, TrunkBasis(fit, 3.38f));
                 foreach (float sp in stackalloc[] { 3.30f, 3.50f })
                     s.Box(t.Front(sp, 0.012f), new Vector3(0.012f, 0.012f, 0.008f), c.B, TrunkBasis(fit, sp));
                 s.Box(t.Surface(2.88f, 68f * Deg, 0.006f), new Vector3(0.030f, 0.018f, 0.012f), c.B, TrunkBasis(fit, 2.88f));
@@ -412,7 +418,9 @@ public static partial class HumanMeshBuilder
                 break;
 
             case GarmentShape.Longsleeve:
-                t.Stripes(s, 1.75f, 3.8f, 8, c.B);
+                // (round a real neck the last stripe would come out over the shoulders)
+                if (drawn) t.Stripes(s, 1.75f, 3.8f, 8, c.B);
+                else t.Stripes(s, 1.75f, 3.54f, 7, c.B);
                 break;
 
             case GarmentShape.Hoodie:
@@ -420,7 +428,7 @@ public static partial class HumanMeshBuilder
                 // the hood lying behind the neck, the pocket, the drawstrings
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
-                s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
+                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
                 s.Box(t.Front(2.22f, 0.004f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, 0.014f), Shade(c.A, 0.85f), TrunkBasis(fit, 2.22f));
                 foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
@@ -470,7 +478,7 @@ public static partial class HumanMeshBuilder
                 // the army's field jacket (#716): a stand collar, the zip down the front, a flapped pocket
                 // on each breast, a band at the hem
                 var (side, _, _) = t.Frame(3.15f);
-                t.Band(s, 3.80f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.80f, 4f, c.B, 0.008f);
                 t.Band(s, 1.55f, 1.66f, c.B, 0.006f);
                 s.Box(t.Front(2.75f, 0.006f), new Vector3(0.012f, 0.42f, 0.008f), c.C, TrunkBasis(fit, 2.75f));
                 foreach (float x in stackalloc[] { -0.068f, 0.068f })
@@ -523,7 +531,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Dress:
                 // a white collar, a bow at the chest
-                t.Band(s, 3.8f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 4f, c.B, 0.008f);
                 AppendBow(s, t.Front(3.25f, 0.012f), FrameAt(fit, 3.25f), 0.7f, c.C, c.C);
                 break;
 
@@ -533,7 +541,7 @@ public static partial class HumanMeshBuilder
                 var glow = Garments.Fx(top.C, Finish.Neon);
                 // #947: the collar and belt stand 1.8 / 1.2 cm proud, the badge's glow 1 cm in front of its disc:
                 // closer, the bands' flat facets come within the 8 mm of the suit's that z-fight (general/zfight)
-                t.Band(s, 3.78f, 4f, c.B, 0.018f);
+                if (drawn) t.Band(s, 3.78f, 4f, c.B, 0.018f);
                 t.Band(s, 1.90f, 2.06f, c.B, 0.012f);
                 var basis = TrunkBasis(fit, 1.98f);
                 s.Box(t.Front(1.98f, 0.018f), new Vector3(0.040f, 0.030f, 0.010f), glow, basis);
@@ -1099,6 +1107,8 @@ public static partial class HumanMeshBuilder
         var f = new Frame(side, up, fwd);
         var top = head.Top(hair);
         float hw = head.HalfWidth(hair);
+        // a real head is a good deal deeper than wide: what goes all round it is as wide as its forehead asks
+        if (g.Shape is GarmentShape.FeltHat or GarmentShape.Beanie or GarmentShape.HardHat) hw = Mathf.Max(hw, head.Reach);
         float rx = hw / 0.075f;   // the old box head was 0.150 wide: offsets authored on it scale with this
         var centre = head.Centre(0.11f);
         var ears = head.Centre(0.095f);   // the cups' height (a local: the local functions cannot capture an in parameter)
@@ -1292,6 +1302,8 @@ public static partial class HumanMeshBuilder
                 {
                     var at = eyes + f.Side * sgn * apart;
                     s.Ring(at, f.Fwd, 0.022f, 0.029f, 0.006f, c.A, 10);
+                    // clear glasses on a real face: nothing but the frame
+                    if (head.IsReal && g.Shape == GarmentShape.RoundGlasses) continue;
                     s.Tube(at - f.Fwd * 0.002f, at + f.Fwd * 0.001f, 0.023f, c.B, 10);
                 }
                 s.Tube(eyes + f.Side * (apart - 0.026f), eyes - f.Side * (apart - 0.026f), 0.004f, c.A, 4);
