@@ -514,7 +514,7 @@ public static partial class StyleKit
 
     /// <summary>A style's look beyond its shaders; null borrows the parent's.</summary>
     private sealed record Look(MeshDetail? Detail = null, int? FinestStride = null, bool? Sun = null, Finish? Finish = null,
-        float? TreeNear = null, bool? Effects = null, bool? Photos = null);
+        float? TreeNear = null, bool? Effects = null, bool? Photos = null, float? GroundErrorPx = null);
 
     /// <summary>
     /// A style's finish outside its shaders: how its sky, ambient light and haze are made and
@@ -534,13 +534,13 @@ public static partial class StyleKit
     {
         [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false),
+            Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
         // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f),
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true),
+        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -560,6 +560,12 @@ public static partial class StyleKit
     /// (<see cref="Terrain.LodPolicy.Create"/>).
     /// </summary>
     public static int FinestStride => Pick(Applied, l => l.FinestStride).Value;
+
+    /// <summary>
+    /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// </summary>
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
 
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;
@@ -654,7 +660,7 @@ public static partial class StyleKit
     {
         int failures = 0;
         if (Looks[Base] is not { Detail: not null, FinestStride: not null, Sun: not null, Finish: not null, TreeNear: not null,
-            Effects: not null, Photos: not null })
+            Effects: not null, Photos: not null, GroundErrorPx: not null })
         {
             GD.PrintErr($"[style-report] FAIL: the base style {Base} has an incomplete look");
             failures++;
