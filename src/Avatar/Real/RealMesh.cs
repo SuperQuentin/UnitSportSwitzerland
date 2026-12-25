@@ -41,6 +41,19 @@ public sealed class RealMesh
         return P.Count - 1;
     }
 
+    /// <summary>The edge length each level is drawn from (<see cref="Mesh.ArrayType"/>'s levels of detail): about 12 and 35 m on a full screen.</summary>
+    public static readonly float[] Edge = [0f, 0.0125f, 0.036f];
+
+    /// <summary>
+    /// The way up along the surface: what the shader turns a face's moves by. It works the same one out from the rest normal
+    /// (<c>rp_tangent</c>, <c>shaders/common/real_person.gdshaderinc</c>): change both together.
+    /// </summary>
+    public static Vector3 Tangent(Vector3 n)
+    {
+        var u = Mathf.Abs(n.Y) < 0.9f ? Vector3.Up : Vector3.Back;
+        return (u - n * n.Dot(u)).Normalized();
+    }
+
     /// <summary>The finest level that has triangles.</summary>
     public int First => Tri[0].Count > 0 ? 0 : Tri[1].Count > 0 ? 1 : 2;
 }

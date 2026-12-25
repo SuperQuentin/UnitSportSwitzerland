@@ -446,7 +446,7 @@ public partial class FootPlayer
         else _climbDrawPhase = HumanMeshBuilder.AdvanceWallClimb(_climbDrawPhase, Anim.X, dt);
         _poseWait += dt;
         var key = new FootPoseKey(_walker, PoseWallClimb, Mathf.Round(Anim.Z * 20f), Mathf.Round(_climbDrawPhase * 64f) / 64f,
-            ItemArmPose.None, 0f, null, Hat, _walkPalette, HumanMeshBuilder.SmoothFigures);
+            ItemArmPose.None, 0f, null, Hat, _walkPalette, HumanMeshBuilder.FigureDetail);
         if (key != _poseKey && !HoldRemoteFigure())
         {
             _poseKey = key;

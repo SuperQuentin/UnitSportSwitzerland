@@ -97,7 +97,8 @@ public partial class VenuePatrons : Node3D
     private readonly List<Hall> _halls = new();
     private readonly List<Patron> _shown = new();
     private readonly Stack<SkinnedFigure> _spare = new();
-    private readonly Dictionary<(PatronPose, int), MultiMeshInstance3D> _stills = new();
+    private readonly Dictionary<(PatronPose Pose, int Look, int Detail), MultiMeshInstance3D> _stills = new();
+    private int _stillDetail = -1;
     private readonly Dictionary<(PatronPose, int), List<Transform3D>> _stillWant = new();
     private Func<double, float> _weather = _ => 1f;
     /// <summary>The street's people (#2318): S2's looks, a busy-ness scale per spot (its place's class), fewer skinned and none far off.</summary>
@@ -108,7 +109,7 @@ public partial class VenuePatrons : Node3D
     private double _nextTick;
     private bool _first = true;
     private Material? _material;
-    private static readonly Dictionary<(PatronPose, int), ArrayMesh> StillMeshes = new();
+    private static readonly Dictionary<(PatronPose Pose, int Look, int Detail), ArrayMesh> StillMeshes = new();
 
     private VenuePatrons(List<PatronSpot> spots, FurnitureType[] pieces, InteriorNode? node)
     {
@@ -527,7 +528,7 @@ public partial class VenuePatrons : Node3D
         }
         f.Visible = true;
         if (_street) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult(p.Look))));
-        else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)));
+        else f.Show(new FigureLook(HumanPalette.ForRider(p.Look)) { Finest = HumanMeshBuilder.RealLight }.InStyle());
         p.Figure = f;
         p.PosedAt = -1;
     }
@@ -543,17 +544,26 @@ public partial class VenuePatrons : Node3D
     /// <summary>The far patrons as still copies: one multimesh per pose and look, instances written only when they change.</summary>
     private void Stills()
     {
-        foreach (var (key, want) in _stillWant)
+        int detail = HumanMeshBuilder.FigureDetail;
+        if (_stillDetail != detail)
         {
+            // another style's figures now
+            foreach (var old in _stills.Values) old.QueueFree();
+            _stills.Clear();
+            _stillDetail = detail;
+        }
+        foreach (var ((pose, look), want) in _stillWant)
+        {
+            var key = (pose, look, detail);
             if (!_stills.TryGetValue(key, out var mmi))
             {
                 if (want.Count == 0) continue;
                 _material ??= HumanMeshBuilder.FigureMaterial();
                 mmi = new MultiMeshInstance3D
                 {
-                    Name = $"Still_{key.Item1}_{key.Item2}",
+                    Name = $"Still_{pose}_{look}",
                     MaterialOverride = _material,
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = StillMesh(key.Item1, key.Item2) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = StillMesh(pose, look) },
                 };
                 AddChild(mmi);
                 _stills[key] = mmi;
@@ -570,18 +580,20 @@ public partial class VenuePatrons : Node3D
     /// <summary>A still figure of a pose and look, baked once from a posed skinned one (in its node's frame).</summary>
     private ArrayMesh StillMesh(PatronPose pose, int look)
     {
-        if (StillMeshes.TryGetValue((pose, look), out var mesh)) return mesh;
+        var key = (pose, look, HumanMeshBuilder.FigureDetail);
+        if (StillMeshes.TryGetValue(key, out var mesh)) return mesh;
         var f = new SkinnedFigure();
         AddChild(f);
-        if (look >= StreetLooks) f.Show(StreetPeople.Skin(StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1))));
-        else f.Show(new FigureLook(HumanPalette.ForRider(look * 131 + 7)));
+        // (a still copy has one mesh: a realistic figure's coarsest)
+        var who = look >= StreetLooks ? StreetPeople.Unbagged(StreetPeople.Adult((look - StreetLooks) * 5 + 1)).Look : new FigureLook(HumanPalette.ForRider(look * 131 + 7));
+        f.Show((who with { Finest = HumanMeshBuilder.RealFar }).InStyle());
         var spot = new PatronSpot(0, 0, 1, new Vector3(0, pose == PatronPose.Stool ? PatronSpots.StoolHip : 0.45f, 0), 0, 0,
             pose, pose == PatronPose.Stand ? PatronActivity.Queue : PatronActivity.Watch, PatronVenue.Cinema, 0, -1);
         PatronPoser.Pose(f, spot, FurnitureType.SeatingBank, look, 0);
         mesh = f.Baked();
         RemoveChild(f);
         f.QueueFree();
-        StillMeshes[(pose, look)] = mesh;
+        StillMeshes[key] = mesh;
         return mesh;
     }
 }

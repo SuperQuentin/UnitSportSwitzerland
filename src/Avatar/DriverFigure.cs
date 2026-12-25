@@ -16,7 +16,7 @@ public sealed class DriverFigure
     private readonly HumanPalette _palette;
     private readonly DriverSeat _seat;
     private (float Wheel, float Throttle, float Brake) _pose = (float.NaN, 0f, 0f);
-    private bool _smooth;
+    private int _detail;
 
     /// <summary>Both meshes, children for the caller to add, at <paramref name="offset"/> in its frame.</summary>
     public DriverFigure(HumanPalette palette, DriverSeat seat, Material material, Vector3 offset = default)
@@ -32,7 +32,7 @@ public sealed class DriverFigure
 
     private void Show()
     {
-        _smooth = HumanMeshBuilder.SmoothFigures;
+        _detail = HumanMeshBuilder.FigureDetail;
         Body.Show(new FigureLook(_palette, Head: false));
         Head.Show(new FigureLook(_palette, Body: false));
         Body.Share(Head);
@@ -42,7 +42,7 @@ public sealed class DriverFigure
     /// <summary>The hands on the rim at <paramref name="wheel"/> (rad), the feet on the pedals.</summary>
     public void Pose(float wheel, float throttle, float brake)
     {
-        if (HumanMeshBuilder.SmoothFigures != _smooth) Show();
+        if (HumanMeshBuilder.FigureDetail != _detail) Show();
         var pose = (wheel, throttle, brake);
         if (pose == _pose) return;
         _pose = pose;

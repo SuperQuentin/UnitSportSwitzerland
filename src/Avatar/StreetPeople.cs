@@ -36,7 +36,14 @@ public enum StreetBag : byte
 /// (<see cref="Scale"/>, the node's scale: the rig's bones are everyone's), how fast it walks against the mode's cruise
 /// (<see cref="Pace"/>). A child is a small figure (0.55-0.7) that walks beside a grown-up.
 /// </summary>
-public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, bool Child);
+public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, bool Child)
+{
+    /// <summary>The style's figure it was made for (<see cref="HumanMeshBuilder.FigureDetail"/>): another style's needs another look.</summary>
+    public int Detail { get; private init; } = HumanMeshBuilder.FigureDetail;
+
+    /// <summary>The same person as the style in use draws them.</summary>
+    public StreetPerson InStyle() => this with { Look = Look.InStyle(), Detail = HumanMeshBuilder.FigureDetail };
+}
 
 /// <summary>
 /// The people on the sidewalks (#2253, street life S2, plan <c>docs/plans/street-life.md</c>): a fixed set of looks (adults and
@@ -92,7 +99,7 @@ public static class StreetPeople
     public static StreetPerson Adult(int index)
     {
         index = (int)((uint)index % Adults);
-        if (AdultCache[index] is { } done) return done;
+        if (AdultCache[index] is { } done && done.Detail == HumanMeshBuilder.FigureDetail) return done;
         uint h = Hash(index, 0x5713u);
         int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
         var a = Appearance.ForSeed(index * 7919 + 17);
@@ -146,7 +153,7 @@ public static class StreetPeople
             < 29 => StreetBag.Messenger, < 36 => StreetBag.ShoulderTote, < 43 => StreetBag.Handbag, < 47 => StreetBag.PaperBag,
             < 51 => StreetBag.ClothBag, < 54 => StreetBag.BeltBag, _ => StreetBag.None,
         };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, scale, pace, false);
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealLight }.InStyle(), scale, pace, false);
         AdultCache[index] = p;
         return p;
     }
@@ -155,7 +162,7 @@ public static class StreetPeople
     public static StreetPerson Child(int index)
     {
         index = (int)((uint)index % Children);
-        if (ChildCache[index] is { } done) return done;
+        if (ChildCache[index] is { } done && done.Detail == HumanMeshBuilder.FigureDetail) return done;
         uint h = Hash(index, 0xC41Du);
         int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
         var a = Appearance.ForSeed(index * 104729 + 3);
@@ -173,7 +180,7 @@ public static class StreetPeople
         }).With(a);
         uint b = Hash(index, 0xBA12u);
         var bag = (b % 100) switch { < 55 => StreetBag.SchoolThek, < 75 => StreetBag.Daypack, _ => StreetBag.None };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, 0.55f + Next(16) * 0.01f, 1f, true);
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealNone }.InStyle(), 0.55f + Next(16) * 0.01f, 1f, true);
         ChildCache[index] = p;
         return p;
     }
@@ -212,7 +219,8 @@ public static class StreetPeople
         {
             frames = new ArrayMesh[Frames + 1];
             var f = new SkinnedFigure();
-            f.Show(Skin(p));
+            // far off: a realistic figure's coarsest mesh (a baked copy has no finer ones to choose from)
+            f.Show(p.Look.Real != HumanMeshBuilder.RealNone ? HumanMeshBuilder.Skin(p.Look with { Real = HumanMeshBuilder.RealFar }) : Skin(p));
             for (int i = 0; i < Frames; i++)
             {
                 HumanMeshBuilder.PoseStride(f, FrameSpeed, (i + 0.5f) / Frames);

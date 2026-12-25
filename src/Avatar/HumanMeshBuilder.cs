@@ -294,7 +294,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (palette.Wind == Vector3.Zero && speed > 0.05f && Flutters(palette.Outfit))
             palette = palette with { Wind = new Vector3(0, 0, -speed) };
-        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), vr), point),
+        AppendRig(scratch, palette, ApplyPoint(ApplyVr(ApplyArms(GaitWithDance(speed, phase, dance), arm, armBlend), vr), point, PointReach(RealTier(palette, RealFigures))),
             includeLegs: true, helmet, hat);
         return into == null ? scratch.Build() : scratch.BuildInto(into);
     }
@@ -311,13 +311,13 @@ public static partial class HumanMeshBuilder
     /// along that way and the hand bends at it, so the finger comes in from in front of the screen
     /// rather than along the forearm from the shoulder, behind it.
     /// </summary>
-    private static Rig ApplyPoint(Rig rig, Pointing? point)
+    private static Rig ApplyPoint(Rig rig, Pointing? point, float finger = FingerReach)
     {
         if (point is not { } p || p.Dir.LengthSquared() < 1e-6f) return rig;
         var tip = Author(p.Tip);
         var along = Author(p.Dir).Normalized();
         float reach = (UpperArmLength + ForearmLength) * 0.98f;
-        var wrist = Reach(rig.ShoulderR, tip - along * FingerReach, reach);
+        var wrist = Reach(rig.ShoulderR, tip - along * finger, reach);
         var elbow = Limb.Solve(rig.ShoulderR, wrist, UpperArmLength, ForearmLength, new Vector3(0.6f, -0.6f, -0.2f));
         return rig with { ElbowR = elbow, WristR = wrist, PointDirR = along };
     }

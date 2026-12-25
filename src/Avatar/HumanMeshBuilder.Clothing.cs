@@ -86,6 +86,12 @@ public static partial class HumanMeshBuilder
     private static void AppendRig(MeshScratch scratch, HumanPalette palette, Rig rig,
         bool includeLegs, bool helmet, Headwear hat = Headwear.None, bool body = true, bool head = true, bool fullFace = false)
     {
+        if (_real == null && scratch.Weigher == null && RealTier(palette, RealFigures) != RealNone)
+        {
+            AppendRealStill(scratch, new FigureLook(palette, includeLegs, helmet, hat, body, head, fullFace, rig.PointDirR != Vector3.Zero, Grip: rig.Grip)
+                { Smooth = true, Real = RealFar }, rig, palette.Wind);
+            return;
+        }
         // the figure only: a vehicle drawn into the same scratch keeps its own look
         using var smoothing = scratch.Smoothing(SmoothFigures);
         var s = scratch;
@@ -97,12 +103,10 @@ public static partial class HumanMeshBuilder
         var headwear = o[WearSlot.Head];
         // head clothes replace an occasion hat; a helmet replaces both
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
-        var cover = fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
-            : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
-            : HairCover.None;
+        var cover = CoverOf(o, helmet, fullFace, hat);
 
         var look = Dress(palette, o, top, bottom);
-        var fit = AppendBody(s, look, rig, includeLegs, body, head, cover);
+        var fit = _real is { } real ? AppendReal(s, look, rig, real, body, head, cover) : AppendBody(s, look, rig, includeLegs, body, head, cover);
         var r = rig;
         // a digitigrade suit's leg garments follow the fur leg's own curve (#2178)
         _legFur = LegFurOf(palette.Fursuit, fit.Side);
@@ -178,6 +182,16 @@ public static partial class HumanMeshBuilder
         if (o[WearSlot.Face] is { } mask) AppendMask(s, mask, h);
         if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h);
         if (o[WearSlot.Ears] is { } ears) AppendPiercings(s, ears, h);
+    }
+
+    /// <summary>What sits on the head in these clothes, so the hair goes under it.</summary>
+    private static HairCover CoverOf(Outfit o, bool helmet, bool fullFace, Headwear hat)
+    {
+        var headwear = o[WearSlot.Head];
+        if (helmet || fullFace || headwear != null) hat = Headwear.None;
+        return fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
+            : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : HairCover.None;
     }
 
     /// <summary>
@@ -418,12 +432,17 @@ public static partial class HumanMeshBuilder
                 // (the body's own colour stops at 3.55: bare collarbones and shoulder tops) with a ribbed edge, a ribbed hem; then
                 // the rose on the wearer's left chest, flat shapes laid on it
                 var rib = Shade(c.A, 1.6f);
-                t.Band(s, 1.20f, 3.50f, c.A, 0.032f);
-                t.Band(s, 1.20f, 1.36f, rib, 0.044f);
-                t.Band(s, 3.50f, 3.58f, rib, 0.038f);
+                float off = 0f;   // (the realistic one's cloth is that loose itself)
+                if (fit.Shape.Form == null)
+                {
+                    t.Band(s, 1.20f, 3.50f, c.A, 0.032f);
+                    t.Band(s, 1.20f, 1.36f, rib, 0.044f);
+                    t.Band(s, 3.50f, 3.58f, rib, 0.038f);
+                }
+                else off = 0.044f;
                 var f = FrameAt(fit, 2.95f);
                 float k = Mathf.Min(1f, FrontWidth(fit, 2.95f) / 0.22f);
-                Vector3 At(float x, float y, float lift) => t.Front(2.95f, lift) + f.Side * x * k + f.Up * y * k;
+                Vector3 At(float x, float y, float lift) => t.Front(2.95f, lift - off) + f.Side * x * k + f.Up * y * k;
                 void Disc(float x, float y, float r, float lift, Color col) =>
                     s.Tube(At(x, y, lift), At(x, y, lift + 0.006f), r * k, col, 12);
                 const float X = -0.05f, Y = 0.03f;
@@ -592,6 +611,8 @@ public static partial class HumanMeshBuilder
                 case GarmentShape.Hoodie:
                     LimbBand(s, shoulder, elbow, wrist, 1.86f, 2f, p, arm: true, 0.006f, c.B);
                     break;
+                case GarmentShape.Sweatshirt when p.Form != null:
+                    break;   // the realistic one's sleeve is wide itself, gathered at the wrist
                 case GarmentShape.Sweatshirt:
                     // #2555: wide sleeves (4 cm off the arm at the shoulder, 3 below the elbow) narrowing to a ribbed cuff at the
                     // wrist, in one colour: no seams, no bands

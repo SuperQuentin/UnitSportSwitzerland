@@ -322,6 +322,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -481,6 +482,7 @@ public static partial class StyleKit
                     m.SetShaderParameter(name, GD.Load<Texture2D>(file));
         // the streets' and buildings' materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif

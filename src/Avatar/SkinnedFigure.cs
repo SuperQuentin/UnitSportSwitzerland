@@ -326,10 +326,14 @@ public partial class SkinnedFigure : MeshInstance3D
                 var weights = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
                 bool normals = arrays[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil;
                 var n = normals ? arrays[(int)Mesh.ArrayType.Normal].AsVector3Array() : null;
+                // a realistic figure's (#309): its shader turns the face's moves by them
+                var tangents = n != null && arrays[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil ? arrays[(int)Mesh.ArrayType.Tangent].AsFloat32Array() : null;
                 for (int v = 0; v < vertices.Length; v++)
                 {
                     var p = Vector3.Zero;
                     var q = Vector3.Zero;
+                    var g = Vector3.Zero;
+                    var tangent = tangents != null ? new Vector3(tangents[v * 4], tangents[v * 4 + 1], tangents[v * 4 + 2]) : g;
                     for (int k = 0; k < 4; k++)
                     {
                         float w = weights[v * 4 + k];
@@ -337,12 +341,17 @@ public partial class SkinnedFigure : MeshInstance3D
                         var m = leader._bones[bones[v * 4 + k]];
                         p += m * vertices[v] * w;
                         if (n != null) q += m.Basis * n[v] * w;
+                        if (tangents != null) g += m.Basis * tangent * w;
                     }
                     vertices[v] = p;
                     if (n != null) n[v] = q.Normalized();
+                    if (tangents == null) continue;
+                    g = g.Normalized();
+                    (tangents[v * 4], tangents[v * 4 + 1], tangents[v * 4 + 2]) = (g.X, g.Y, g.Z);
                 }
                 arrays[(int)Mesh.ArrayType.Vertex] = vertices;
                 if (n != null) arrays[(int)Mesh.ArrayType.Normal] = n;
+                if (tangents != null) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
                 arrays[(int)Mesh.ArrayType.Bones] = default;
                 arrays[(int)Mesh.ArrayType.Weights] = default;
             }
@@ -397,6 +406,33 @@ public partial class SkinnedFigure : MeshInstance3D
         _posed = false;
     }
 
+    private static readonly HashSet<SkinnedFigure> Shown = new();
+
+    /// <summary>
+    /// The style in use draws figures otherwise now (<see cref="HumanMeshBuilder.FigureDetail"/>): every figure in the tree gets its look's mesh
+    /// of this style, in the pose it has. One style's shader cannot draw another's (a realistic figure's vertices say what they are, #309).
+    /// Called by <see cref="Styles.StyleKit.Restyle"/>; main thread.
+    /// </summary>
+    internal static void Restyled()
+    {
+        foreach (var f in Shown.ToArray())
+            if (IsInstanceValid(f)) f.InStyle();
+    }
+
+    private void InStyle()
+    {
+        if (Skin is not { } old || old.Look.Detail == HumanMeshBuilder.DetailOf(HumanMeshBuilder.SmoothFigures, HumanMeshBuilder.RealOf(old.Look))) return;
+        var skin = HumanMeshBuilder.Skin(old.Look.InStyle());
+        Show(skin);
+        if (_follow != null || !_posed) return;
+        for (int i = 0; i < Math.Min(old.BoneCount, skin.BoneCount); i++)
+        {
+            // the frame the last pose gave this bone, from the new mesh's rest
+            _bones[i] = _bones[i] * (Flip * old.BindInverse[i].AffineInverse() * skin.BindInverse[i] * Flip);
+            RenderingServer.SkeletonBoneSetTransform(_skeleton, i, _bones[i]);
+        }
+    }
+
     private void Attach(MeshInstance3D to)
     {
         if (to.IsInsideTree()) RenderingServer.InstanceAttachSkeleton(to.GetInstance(), _skeleton);
@@ -406,8 +442,11 @@ public partial class SkinnedFigure : MeshInstance3D
     {
         // a MeshInstance3D attaches its skeleton path's (none) when it enters the tree; a script's
         // notification comes after the engine's, so the bones are put back here
+        if (what == NotificationExitTree) Shown.Remove(this);
         if (what == NotificationEnterTree)
         {
+            Shown.Add(this);
+            InStyle();
             if (_follow is { } leader && IsInstanceValid(leader)) leader.Attach(this);
             else if (Skin != null && _skeleton.IsValid) Attach(this);
         }

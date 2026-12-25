@@ -260,6 +260,8 @@ public partial class Traffic
     /// <summary>One person this tick (see <see cref="DrawWalkers"/>): true when it is skinned.</summary>
     private bool DrawPerson(Person p, float speed, float d, float dt)
     {
+        // dressed under another style (its mesh is that style's): the same person again in this one's
+        if (p.Look.Detail != HumanMeshBuilder.FigureDetail) Place(p, p.Look.InStyle());
         var look = p.Look;
         // its own legs' speed: a small figure's stride is shorter (no-slip at the walker's pace)
         float legs = speed / look.Scale;

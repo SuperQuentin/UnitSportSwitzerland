@@ -162,6 +162,9 @@ public readonly record struct Physique(
     float Deltoid, float UpperArm, float Elbow, float Forearm, float Wrist,
     float Hand, float Head, float Jaw = 0f, float Dome = 0f, float Fat = 1f, int Fur = 0)
 {
+    /// <summary>A realistic figure's own surface (#309), which the clothes' details are then laid on; null: the classic figure's tubes.</summary>
+    public Real.RealForm? Form { get; init; }
+
     /// <summary>
     /// The flesh of a figure in a fursuit (#2178): the build under it inflated by the suit's own build
     /// (padded, chubby, slim) and its belly, the head of its type (<see cref="Fur"/> 1-3: a table of
@@ -369,7 +372,7 @@ public static partial class HumanMeshBuilder
             Shape = shape;
             Torso = new Torso(rig, Shape);
             Side = (rig.ShoulderR - rig.ShoulderL).Normalized();
-            Head = new Head(rig, Side, Shape.Head, Shape.Jaw, Shape.Dome, Shape.Fur);
+            Head = new Head(rig, Side, Shape.Head, Shape.Jaw, Shape.Dome, Shape.Fur, Shape.Form);
         }
     }
 
@@ -725,6 +728,11 @@ public static partial class HumanMeshBuilder
             FurLegBand(s, fur, root, joint, end, shape, t0, t1, proud, colour);
             return;
         }
+        if (shape.Form is { } form)
+        {
+            RealLimbBand(s, form, root, joint, end, t0, t1, arm, proud, colour);
+            return;
+        }
         ReadOnlySpan<float> stations = arm ? [0f, 0.5f, 1f, 1.3f, 2f] : [0f, 0.4f, 1f, 1.3f, 2f];
         for (int i = 0; i + 1 < stations.Length; i++)
         {
@@ -1001,10 +1009,10 @@ public static partial class HumanMeshBuilder
     /// </summary>
     private sealed class RingPool
     {
-        private readonly List<Vector3[]>[] _bySize = new List<Vector3[]>[17];
-        private readonly int[] _used = new int[17];
+        private readonly List<Vector3[]>[] _bySize = new List<Vector3[]>[25];
+        private readonly int[] _used = new int[25];
         public readonly List<Vector3[]> Sections = new(16);
-        public readonly Color[] Colours = new Color[16];
+        public readonly Color[] Colours = new Color[24];
 
         /// <summary>Starts a loft: every ring handed out before is free again.</summary>
         public void Begin()
@@ -1084,7 +1092,8 @@ public static partial class HumanMeshBuilder
     {
         private readonly Vector3 _crotch, _hip, _waist, _chest, _neck, _hipSide, _shoulderSide;
         private readonly Physique _b;
-        private const int Sides = 10;
+        /// <summary>How many facets it has round: the realistic figure's own rings are finer.</summary>
+        private int Sides => _b.Form != null ? Real.RealForm.Round : 10;
 
         // (spine position, half width, front depth, back depth, forward offset)
         private Vector4 Key(int i, out float s) => i switch
@@ -1140,6 +1149,7 @@ public static partial class HumanMeshBuilder
         /// <summary>(half width, front depth, back depth, forward offset) at <paramref name="s"/>.</summary>
         public Vector4 Profile(float s)
         {
+            if (_b.Form is { } form) return new Vector4(form.TrunkAt(s, 0f), form.TrunkAt(s, Mathf.Pi / 2f), form.TrunkAt(s, -Mathf.Pi / 2f), 0f);
             Key(0, out float prev);
             var last = Key(0, out _);
             for (int i = 1; i < Keys; i++)
@@ -1186,8 +1196,13 @@ public static partial class HumanMeshBuilder
 
         private Vector3 Vertex(float s, int k, float inflate)
         {
-            var p = Profile(s);
             var (side, _, fwd) = Frame(s);
+            if (_b.Form is { } form)
+            {
+                float t = Mathf.Tau * k / Sides;
+                return At(s) + (side * Mathf.Cos(t) + fwd * Mathf.Sin(t)) * (form.TrunkAt(s, t) + inflate);
+            }
+            var p = Profile(s);
             var centre = At(s) + fwd * p.W;
             float a = Mathf.Tau * k / Sides, c = Mathf.Cos(a), sn = Mathf.Sin(a);
             float z = sn > 0 ? (p.Y + inflate) * sn : (p.Z + inflate) * sn;
@@ -1210,13 +1225,16 @@ public static partial class HumanMeshBuilder
             var pool = Rings;
             pool.Begin();
             pool.Sections.Add(Ring(pool, s0, inflate));
-            for (int i = 0; i < Keys; i++)
-            {
-                Key(i, out float at);
-                if (at > s0 + 0.01f && at < s1 - 0.01f) pool.Sections.Add(Ring(pool, at, inflate));
-            }
+            if (_b.Form != null)
+                for (float at = Mathf.Ceil(s0 * 8f + 0.1f) / 8f; at < s1 - 0.02f; at += 0.125f) pool.Sections.Add(Ring(pool, at, inflate));
+            else
+                for (int i = 0; i < Keys; i++)
+                {
+                    Key(i, out float at);
+                    if (at > s0 + 0.01f && at < s1 - 0.01f) pool.Sections.Add(Ring(pool, at, inflate));
+                }
             pool.Sections.Add(Ring(pool, s1, inflate));
-            s.Loft(pool.Sections, pool.Fill(colour), colour);
+            s.Loft(pool.Sections, pool.Fill(colour), colour, averaged: _b.Form != null);
         }
 
         /// <summary>Alternating bands of <paramref name="colour"/> over the trunk from <paramref name="s0"/> to <paramref name="s1"/>, every other one of <paramref name="count"/>, a few mm proud.</summary>
@@ -1242,7 +1260,9 @@ public static partial class HumanMeshBuilder
         private readonly int _fur;
         // half the head's width at its widest, and how much wider than a human's at the hat's seat (profile metres): a fursuit head's own
         private readonly float _wide, _hatFit, _vs;
-        private const int Sides = 12;
+        /// <summary>A realistic figure's own head (#309): the heights of the tables below are then stretched onto it (chin, eyes, crown).</summary>
+        private readonly Real.RealForm? _form;
+        private int Sides => _form != null ? Real.RealForm.Round : 12;
 
         // (half width, front depth, back depth, forward offset) at each height, metres at scale 1
         // #671: round rather than an egg, a full jaw and a short, blunt chin, the crown a dome
@@ -1319,8 +1339,9 @@ public static partial class HumanMeshBuilder
         /// <summary>The height of the top of the scalp, and of the hair cap over it (profile metres).</summary>
         public const float Crown = 0.250f, HairCrown = 0.276f;
 
-        public Head(Rig r, Vector3 shoulderSide, float scale, float jaw, float dome = 0f, int fur = 0)
+        public Head(Rig r, Vector3 shoulderSide, float scale, float jaw, float dome = 0f, int fur = 0, Real.RealForm? form = null)
         {
+            _form = form;
             _dome = dome;
             _fur = fur;
             _wide = 0f;
@@ -1348,6 +1369,11 @@ public static partial class HumanMeshBuilder
         /// <summary>(half width, front depth, back depth, forward offset) at height <paramref name="y"/>.</summary>
         public Vector4 Profile(float y)
         {
+            if (_form is { } form)
+            {
+                float front = form.HeadAt(y, Mathf.Pi / 2f), back = form.HeadAt(y, -Mathf.Pi / 2f), mid = (front - back) * 0.5f;
+                return new Vector4(form.HeadAt(y, 0f), front - mid, back + mid, mid);
+            }
             if (_fur > 0)
             {
                 var fur = Furs[_fur - 1];
@@ -1369,6 +1395,11 @@ public static partial class HumanMeshBuilder
 
         private Vector3 Vertex(float y, int k, float inflate)
         {
+            if (_form is { } form)
+            {
+                float t = Mathf.Tau * k / Sides;
+                return _base + (UpAxis * Height(y) + (Side * Mathf.Cos(t) + Fwd * Mathf.Sin(t)) * (form.HeadAt(y, t) + inflate)) * K;
+            }
             var p = Profile(y);
             float a = Mathf.Tau * k / Sides, c = Mathf.Cos(a), sn = Mathf.Sin(a);
             float z = sn > 0 ? (p.Y + inflate) * sn : (p.Z + inflate) * sn;
@@ -1386,11 +1417,14 @@ public static partial class HumanMeshBuilder
             return p + radial.Normalized() * lift * K;
         }
 
+        /// <summary>A height of the tables on this head.</summary>
+        private float Height(float y) => _form?.HeadY(y) ?? y * _vs;
+
         /// <summary>The head's axis at height <paramref name="y"/>.</summary>
-        public Vector3 Centre(float y) => _base + (UpAxis * y * _vs + Fwd * Profile(y).W) * K;
+        public Vector3 Centre(float y) => _base + (UpAxis * Height(y) + Fwd * Profile(y).W) * K;
 
         /// <summary>The top of the head, or of the hair on it.</summary>
-        public Vector3 Top(bool hair) => _base + UpAxis * (hair ? HairCrown : Crown) * K * _vs;
+        public Vector3 Top(bool hair) => _form is { } form ? _base + UpAxis * (form.Crown + (hair ? form.HairTop : 0f)) * K : _base + UpAxis * (hair ? HairCrown : Crown) * K * _vs;
 
         /// <summary>
         /// Where a hat's band rests: the head is round, so a hat sits down over the crown to just
@@ -1400,10 +1434,19 @@ public static partial class HumanMeshBuilder
         public Vector3 Seat(bool hair) => Centre(hair ? 0.192f : 0.184f) - Fwd * 0.008f * K;
 
         /// <summary>The hats' radii (authored for a band of about 0.11 m) on this head.</summary>
-        public float HatScale(bool hair) => K * (hair ? 1.06f : 1f) * (1f + 0.12f * _dome) * _hatFit;
+        public float HatScale(bool hair)
+        {
+            if (_form is not { } form) return ClassicHatScale(hair);
+            // the band goes round this skull and the hair pressed under it (the classic head's mean radius there is 0.088)
+            float mean = 0f;
+            for (int k = 0; k < 8; k++) mean += form.HeadAt(0.184f, Mathf.Tau * k / 8f) / 8f;
+            return K * (mean + (hair ? 0.004f : 0f)) / 0.086f;
+        }
+
+        private float ClassicHatScale(bool hair) => K * (hair ? 1.06f : 1f) * (1f + 0.12f * _dome) * _hatFit;
 
         /// <summary>Half the head's width at its widest, with hair on or not.</summary>
-        public float HalfWidth(bool hair) => ((_fur > 0 ? _wide : 0.086f + 0.014f * _dome) + (hair ? 0.013f : 0f)) * K;
+        public float HalfWidth(bool hair) => _form is { } form ? (form.HeadAt(0.13f, 0f) + (hair ? form.HairSide : 0f)) * K : ((_fur > 0 ? _wide : 0.086f + 0.014f * _dome) + (hair ? 0.013f : 0f)) * K;
 
         private Vector3[] Ring(RingPool pool, float y, float inflate, float rise = 0f)
         {
@@ -1448,7 +1491,7 @@ public static partial class HumanMeshBuilder
         }
 
         /// <summary>Where an ear is (<paramref name="side"/> −1 the figure's right, +1 its left).</summary>
-        public Vector3 Ear(float side) => Point(0.095f, side > 0 ? 0f : Mathf.Pi, 0.006f) - Fwd * 0.004f * K;
+        public Vector3 Ear(float side) => _form is { } form ? _base + (Side * form.Ear.X * side + UpAxis * form.Ear.Y + Fwd * form.Ear.Z) * K : Point(0.095f, side > 0 ? 0f : Mathf.Pi, 0.006f) - Fwd * 0.004f * K;
 
         public void Ears(MeshScratch s, Color skin)
         {

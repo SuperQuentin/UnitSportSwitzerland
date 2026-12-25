@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Avatar.Real;
 
 namespace UnitSport.Avatar;
 
@@ -18,6 +19,22 @@ public readonly record struct FigureLook(HumanPalette Palette, bool Legs = true,
 {
     /// <summary>Whether it is built for a lit style (<see cref="HumanMeshBuilder.SmoothFigures"/>): read when the look is made.</summary>
     public bool Smooth { get; init; } = HumanMeshBuilder.SmoothFigures;
+
+    /// <summary>
+    /// How it is built in the realistic styles (#309): 0 not (every other style, an alien, a fursuit), <see cref="HumanMeshBuilder.RealFull"/>,
+    /// <see cref="HumanMeshBuilder.RealLight"/> or, for the crowd far off, <see cref="HumanMeshBuilder.RealFar"/>. Read when the look is made.
+    /// </summary>
+    public int Real { get; init; } = HumanMeshBuilder.RealFigures;
+
+    /// <summary><see cref="HumanMeshBuilder.FigureDetail"/> as this look has it.</summary>
+    public int Detail => HumanMeshBuilder.DetailOf(Smooth, Real);
+
+    /// <summary>The finest realistic figure it takes: any by default, <see cref="HumanMeshBuilder.RealLight"/> or
+    /// <see cref="HumanMeshBuilder.RealFar"/> for a crowd's, <see cref="HumanMeshBuilder.RealNone"/> for who has none (a child).</summary>
+    public int Finest { get; init; } = HumanMeshBuilder.RealFull;
+
+    /// <summary>The same look as the style in use builds it (<see cref="HumanMeshBuilder.FigureDetail"/>).</summary>
+    public FigureLook InStyle() => this with { Smooth = HumanMeshBuilder.SmoothFigures, Real = HumanMeshBuilder.RealOf(this) };
 
     /// <summary>The bag it carries (#2693), built into the skin like a garment; default none.</summary>
     public BagLook Bag { get; init; }
@@ -152,6 +169,7 @@ public static partial class HumanMeshBuilder
         var key = look with { Palette = look.Palette.Wind == Vector3.Zero ? look.Palette : look.Palette with { Wind = Vector3.Zero } };
         // a suit's colours and paint layers are in its material (FursuitPaint), not its mesh: suits of one shape share a skin (#2178)
         if (key.Palette.Fursuit is { } suit) key = key with { Palette = key.Palette with { Fursuit = suit.ShapeKey() } };
+        if (key.Real != RealNone) key = key with { Real = key.Finest == RealNone ? RealNone : RealTier(key.Palette, key.Real) };
         if (Skins.TryGetValue(key, out var skin)) return skin;
         // a full cache is emptied, not evicted by age: a figure keeps the skin it was given
         if (Skins.Count >= 128) Skins.Clear();
@@ -169,19 +187,35 @@ public static partial class HumanMeshBuilder
         if (look.Grip != GripId.None) r = r with { Grip = look.Grip };   // a sword (#1371: both hands) or a microphone (#2546: the item hand) held: its fist built into the look
         else if (CarriedBag(look.Bag.Kind)) r = r with { Grip = GripId.Case };   // a bag's handles in the item hand's fist (#2693)
         // a pedalling foot points straight ahead along its pedal (PoseCyclist)
-        if (look.Pedalling) r = r with { ToeL = r.AnkleL + PedalToe, ToeR = r.AnkleR + PedalToe };
+        if (look.Pedalling && look.Real == RealNone) r = r with { ToeL = r.AnkleL + PedalToe, ToeR = r.AnkleR + PedalToe };
         return r;
     }
 
     /// <summary>A pedalling foot's toe from its ankle, and a dressed one's ankle from the pedal (as the cyclist's legs always were).</summary>
     private static readonly Vector3 PedalToe = new(0, 0, 0.09f), PedalAnkle = new(0, 0.03f, -0.03f);
 
+    /// <summary>A realistic foot on its pedal: the ankle from the pedal's axle, the toe from the ankle as on the ground.</summary>
+    private static readonly Vector3 BallAnkle = new(0, 0.095f, -0.10f), FootRestToe = new(0, -0.045f, 0.145f);
+
     private static FigureSkin BuildSkin(in FigureLook look)
+    {
+        var (scratch, body, inverse) = Compose(look);
+        return new FigureSkin
+        {
+            Look = look, Mesh = scratch.Build(), BindInverse = inverse, Body = body,
+            Flutters = Flutters(look.Palette.Outfit),
+        };
+    }
+
+    /// <summary>A look drawn at rest with every vertex on its bones, what the bones are measured from, and their rest frames inverted.</summary>
+    private static (MeshScratch Scratch, SkinBody Body, Transform3D[] Inverse) Compose(in FigureLook look)
     {
         var rig = BindRig(look);
         var palette = look.Palette;
         var body = SkinBody.Of(palette);
         body.Bag = look.Bag;
+        var real = look.Real != RealNone ? RealPeople.Make(SpecOf(look)) : null;
+        if (real != null) body.Shape = OnForm(real.Form);
         var fit = new Fit(rig, body.Shape);
         body.SkirtTop = SkirtTopOf(fit);
         body.Tail = MakeTail(palette.Fursuit, body.Shape, fit.Torso);
@@ -199,27 +233,24 @@ public static partial class HumanMeshBuilder
         }
         var weigher = new Weigher(rig, body);
         var scratch = new MeshScratch { Weigher = weigher };
-        _smoothOverride = look.Smooth;
+        var (smooth, tier, drawn) = (_smoothOverride, _realOverride, _real);
+        (_smoothOverride, _realOverride, _real) = (look.Smooth, look.Real, real);
         try
         {
-            AppendRig(scratch, palette, rig, look.Legs && !look.Pedalling, look.Helmet, look.Hat, look.Body, look.Head, look.FullFace);
-            if (look.Pedalling)
+            AppendRig(scratch, palette, rig, look.Legs && (!look.Pedalling || real != null), look.Helmet, look.Hat, look.Body, look.Head, look.FullFace);
+            if (look.Pedalling && real == null)
             {
                 PedallingLeg(scratch, palette, rig.HipL, rig.KneeL, rig.AnkleL, rig.ToeL);
                 PedallingLeg(scratch, palette, rig.HipR, rig.KneeR, rig.AnkleR, rig.ToeR);
             }
             if (look.Bag.Kind != StreetBag.None) AppendBag(scratch, fit, body);
         }
-        finally { _smoothOverride = null; }
+        finally { (_smoothOverride, _realOverride, _real) = (smooth, tier, drawn); }
         var frames = new Transform3D[body.Bones];
         Frames(rig, body, Vector3.Zero, frames);
         var inverse = new Transform3D[frames.Length];
         for (int i = 0; i < frames.Length; i++) inverse[i] = frames[i].AffineInverse();
-        return new FigureSkin
-        {
-            Look = look, Mesh = scratch.Build(), BindInverse = inverse, Body = body,
-            Flutters = Flutters(palette.Outfit),
-        };
+        return (scratch, body, inverse);
     }
 
     // a skin built for a style other than the one in use (a cached look made under the other one)
@@ -255,7 +286,7 @@ public static partial class HumanMeshBuilder
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both; an instrument's arms over the item's
-        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr), point);
+        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr), point, PointReach(f.Skin?.Look.Real ?? RealNone));
         if (f.Skin is { } carrier && carrier.Look.Bag.Kind != StreetBag.None) rig = ApplyCarry(rig, carrier.Body);
         PoseRig(f, rig, wind, speed, phase);
     }
@@ -283,11 +314,18 @@ public static partial class HumanMeshBuilder
             };
         }
         bool dressed = f.Skin is { } skin && !skin.Look.Palette.Outfit.IsEmpty;
+        bool real = f.Skin is { Body.Shape.Form: not null };
         (Vector3 Hip, Vector3 Knee, Vector3 Ankle, Vector3 Toe) Leg(int side)
         {
             var hip = t >= 1f ? frame.LegHip(side, to) : frame.LegHip(side, from).Lerp(frame.LegHip(side, to), t);
             // BikeFrame.Pedal carries the sign: the cranks are drawn from the same call, so the two cannot disagree
             var pedal = frame.Pedal(crankAngle, side);
+            // a realistic foot is a whole one: its ball on the pedal, the ankle up behind it, and the leg goes to the ankle (#309)
+            if (real)
+            {
+                var ankle = pedal + BallAnkle;
+                return (hip, Limb.Solve(hip, ankle, Player.BikeFrame.ThighLength, Player.BikeFrame.ShinLength, new Vector3(0, 0, 1)), ankle, ankle + FootRestToe);
+            }
             // the knee leads the hip on a bicycle; +Z is forward in author space
             var knee = Limb.Solve(hip, pedal, Player.BikeFrame.ThighLength, Player.BikeFrame.ShinLength, new Vector3(0, 0, 1));
             return (hip, knee, dressed ? pedal + PedalAnkle : pedal, pedal + PedalToe);

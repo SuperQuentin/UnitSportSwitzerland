@@ -288,9 +288,9 @@ public sealed partial class RealBody
             {
                 float arm = _w[i * 7 + WArm] + _w[i * 7 + WHand];
                 var p = k.P[i];
-                float z = p.Z - 0.010f;
-                // outside the hole's round, or under the neck's own base, which is lower in front
-                float hole = Mathf.Min(Mathf.Max(Mathf.Sqrt(p.X * p.X + z * z) - radius, 1.495f - drop - p.Y - 0.5f * Mathf.Max(p.Z, 0f)), 1.535f - p.Y);
+                // the hole is a ball round the neck's base, one smooth surface so its edge is one smooth line; deeper in front on a lower garment
+                float down = Mathf.Min(p.Y - 1.532f, 0f) * (p.Z > 0f ? 0.092f / (0.092f + drop * Mathf.Min(p.Z / 0.05f, 1f)) : 1f + 1.1f * Mathf.Min(-p.Z / 0.05f, 1f));
+                float hole = radius <= 0f ? 1f : new Vector3(p.X, down, p.Z - 0.012f).Length() - radius - 0.008f;
                 float trunk = _w[i * 7 + WFace] > 0.4f ? -1f : Mathf.Min(Mathf.Min(p.Y - hem, across - p.Y), hole);
                 float f = sleeveless ? arm > 0.75f ? -1f : Mathf.Min(trunk, 0.150f - Mathf.Abs(p.X))
                     : arm > 0.5f ? Mathf.Min((s.SleeveTo - k.ArmT[i]) * 0.26f, hole) : trunk;

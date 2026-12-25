@@ -355,7 +355,7 @@ public partial class FootPlayer
         // relative to the hips, and pre-flipped: the mesh builder turns everything a half turn on the way out
         for (int i = 0; i < local.Length; i++) local[i] = Flip(points[i] - pelvis);
         // its look built once (#1202), the joints its bones every frame
-        if (_ragdollMesh.Skin == null || _ragdollMesh.Skin.Look.Hat != Hat || _ragdollMesh.Skin.Look.Smooth != HumanMeshBuilder.SmoothFigures)
+        if (_ragdollMesh.Skin == null || _ragdollMesh.Skin.Look.Hat != Hat || _ragdollMesh.Skin.Look.Detail != HumanMeshBuilder.DetailFor(_ragdollMesh.Skin.Look.Palette))
             _ragdollMesh.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: Hat));
         HumanMeshBuilder.PoseJoints(_ragdollMesh, local);
         _ragdollMesh.GlobalTransform = new Transform3D(Basis.Identity, pelvis);
