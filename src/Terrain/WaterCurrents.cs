@@ -20,6 +20,34 @@ public static class WaterCurrents
     /// <summary>The kinds, as the shader blends them.</summary>
     public const float Stream = 0f, Lake = 1f / 3f, River = 2f / 3f, Glacier = 1f;
 
+    /// <summary>A river no glacier feeds: dark, green-grey, between a stream and a lake.</summary>
+    public const float Lowland = 0.2f;
+
+    /// <summary>
+    /// The rivers turquoise with rock flour (<see cref="River"/>), as rough courses in LV95 km: the Aare from its glacier to
+    /// the Rhine, the Rhône down to Lake Geneva. The map's lines carry no names.
+    /// </summary>
+    private static readonly (float E, float N)[][] Turquoise =
+    [
+        [(2660, 1173), (2657, 1175), (2650, 1177), (2632, 1170), (2614, 1178), (2608, 1191), (2600, 1199), (2592, 1202), (2587, 1210),
+            (2580, 1211), (2584, 1219), (2595, 1221), (2607, 1228), (2616, 1231), (2625, 1233), (2635, 1245), (2645, 1249), (2657, 1259), (2659, 1273)],
+        [(2669, 1153), (2642, 1129), (2634, 1127), (2607, 1126), (2593, 1119), (2571, 1106), (2566, 1118), (2556, 1138)],
+    ];
+
+    /// <summary>A river's kind by where it runs (LV95 metres): within 3 km of a turquoise one's course it is taken for it.</summary>
+    public static float RiverBody(double e, double n)
+    {
+        var at = new Vector2((float)(e / 1000 - 2600), (float)(n / 1000 - 1200));
+        foreach (var course in Turquoise)
+            for (int i = 1; i < course.Length; i++)
+            {
+                Vector2 a = new(course[i - 1].E - 2600, course[i - 1].N - 1200), b = new(course[i].E - 2600, course[i].N - 1200);
+                float t = Math.Clamp((at - a).Dot(b - a) / (b - a).LengthSquared(), 0f, 1f);
+                if (at.DistanceSquaredTo(a.Lerp(b, t)) < 9f) return River;
+            }
+        return Lowland;
+    }
+
     /// <summary>A line's current reaches this far to its sides, metres.</summary>
     public const float ReachM = 48f;
 
@@ -56,19 +84,21 @@ public static class WaterCurrents
     /// <summary>
     /// Every vertex's current (x, z in the mesh's frame, m/s) and body, for still water's lattice. <paramref name="roads"/>
     /// in the vertices' own frame, as <see cref="WaterMeshBuilder"/> takes them; <paramref name="seaLevel"/> the sea's height
-    /// in it (a leaf's heights stand on the ellipsoid, 50 m under the sea in Switzerland).
+    /// in it (a leaf's heights stand on the ellipsoid, 50 m under the sea in Switzerland); <paramref name="river"/> the kind of its
+    /// rivers (<see cref="RiverBody"/>), by the flat tile's own place when not given.
     /// </summary>
-    public static (Vector2[] Flows, Color[] Bodies) Tell(IReadOnlyList<Vector3> vertices, RoadTile? roads, float seaLevel = 0f)
+    public static (Vector2[] Flows, Color[] Bodies) Tell(IReadOnlyList<Vector3> vertices, RoadTile? roads, float seaLevel = 0f, float? river = null)
     {
+        float kind = river ?? (roads == null ? Lowland : RiverBody(roads.Id.E * 1000.0 + 500, roads.Id.N * 1000.0 + 500));
         var flows = new Vector2[vertices.Count];
         var bodies = new Color[vertices.Count];
         var field = roads == null ? null : Field.Of(roads);
         for (int i = 0; i < vertices.Count; i++)
         {
             var v = vertices[i];
-            float lake = LakeBody(v.Y - seaLevel), river = 0f;
-            if (field != null) (flows[i], river) = field.At(v.X, v.Z);
-            bodies[i] = Body(lake + (River - lake) * river);
+            float lake = LakeBody(v.Y - seaLevel), share = 0f;
+            if (field != null) (flows[i], share) = field.At(v.X, v.Z);
+            bodies[i] = Body(lake + (kind - lake) * share);
         }
         return (flows, bodies);
     }

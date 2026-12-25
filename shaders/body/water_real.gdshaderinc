@@ -10,7 +10,7 @@
 //   streams  a bed of its own, ripples along the current, white water where it is steep
 //
 // Vertex data (Terrain/WaterMeshBuilder): COLOR.a = 1 where there is none (a far lake, an old mesh).
-//   COLOR.r  the body, 0 stream .. 1/3 lake .. 2/3 river .. 1 glacier lake
+//   COLOR.r  the body, 0 stream .. 0.2 a lowland river .. 1/3 lake .. 2/3 the Aare .. 1 glacier lake
 //   a lake's or river's lattice:  UV2 the current in the mesh's x and z, m/s
 //   a channel (UV.y = 0):         UV2 metres along and across, COLOR.g half its width / 8 m, COLOR.b its fall (rise over run)
 
@@ -27,12 +27,12 @@ uniform float glitter = 1.0;
 uniform float foam_amount = 1.0;
 // one metre of water: what it takes (red, green, blue), by body
 uniform vec3 take_stream = vec3(0.42, 0.12, 0.10);
-uniform vec3 take_lake = vec3(0.42, 0.105, 0.085);
+uniform vec3 take_lake = vec3(0.50, 0.19, 0.21);
 uniform vec3 take_river = vec3(1.00, 0.50, 0.52);
 uniform vec3 take_glacier = vec3(0.95, 0.42, 0.40);
 // and the share of the light falling on it that deep water sends back
 uniform vec3 back_stream = vec3(0.012, 0.022, 0.018);
-uniform vec3 back_lake = vec3(0.020, 0.076, 0.084);
+uniform vec3 back_lake = vec3(0.032, 0.066, 0.064);
 uniform vec3 back_river = vec3(0.085, 0.190, 0.165);
 uniform vec3 back_glacier = vec3(0.060, 0.215, 0.215);
 
@@ -311,7 +311,10 @@ void fragment() {
     if (!channel) {
         // thin, broken, where the last centimetres run out; on crests about to break
         float lace = smoothstep(0.1, 0.9, crest + 0.4);
-        foam = max(foam, lace * smoothstep(0.035 + 0.05 * sea, 0.004, depth) * (1.0 - wet) * (0.15 + 0.85 * sea) * (1.0 - smoothstep(60.0, 200.0, dist)));
+        // a hand's width on a calm day, by the metres to the waterline and not the depth: a flat beach would be white all over
+        vec3 lie = cross(dFdx(bed), dFdy(bed));
+        float ashore = depth / clamp(length(lie.xz) / max(abs(lie.y), 1e-6), 0.01, 0.6);
+        foam = max(foam, lace * smoothstep(0.12 + 2.0 * sea, 0.02, ashore) * (1.0 - wet) * (0.15 + 0.85 * sea) * (1.0 - smoothstep(60.0, 200.0, dist)));
         float amp = wave_height_here();
         foam = max(foam, smoothstep(0.55, 1.0, wave_lift / max(amp, 0.05) + crest * 0.22) * smoothstep(0.35, 0.8, amp) * smoothstep(0.2, 1.2, crest + 0.5));
     }

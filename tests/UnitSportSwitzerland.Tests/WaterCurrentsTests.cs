@@ -22,7 +22,7 @@ public class WaterCurrentsTests
         var (flows, bodies) = WaterCurrents.Tell([new Vector3(300, 500, 510), new Vector3(300, 500, 700)], Line(y0, y1));
         Assert.InRange(flows[0].X * sign, 1.5f, 3.2f);
         Assert.InRange(flows[0].Y, -0.05f, 0.05f);
-        Assert.Equal(WaterCurrents.River, bodies[0].R, 0.01);
+        Assert.Equal(WaterCurrents.River, bodies[0].R, 0.01);   // the tile is at Bern: the Aare
         // 200 m away: still water
         Assert.Equal(Vector2.Zero, flows[1]);
         Assert.Equal(WaterCurrents.Lake, bodies[1].R, 0.01);
@@ -36,6 +36,15 @@ public class WaterCurrentsTests
         Assert.Equal(Vector2.Zero, flows[0]);
         Assert.Equal(WaterCurrents.Lake, bodies[0].R, 0.01);
     }
+
+    [Theory]
+    [InlineData(2600500, 1199500, true)]    // Bern
+    [InlineData(2593500, 1119500, true)]    // the Rhône at Sion
+    [InlineData(2499500, 1117500, false)]   // the Rhône below Geneva: clear out of the lake
+    [InlineData(2683500, 1247500, false)]   // the Limmat at Zurich
+    [InlineData(2531500, 1155500, false)]   // the Venoge
+    public void OnlyGlacierRiversAreTurquoise(double e, double n, bool turquoise) =>
+        Assert.Equal(turquoise ? WaterCurrents.River : WaterCurrents.Lowland, WaterCurrents.RiverBody(e, n));
 
     [Fact]
     public void LakesByAltitude()

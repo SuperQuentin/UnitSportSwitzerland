@@ -184,7 +184,7 @@ public sealed partial class EarthWorld
             // the still water cut at the leaf's edges, where the neighbour's takes over (#1632); the streams in the roads as they are
             var lake = WaterMeshBuilder.Build(layer, null, 1, detail) is { } still
                 && LeafWaterClip.Clip(still.Vertices, still.Uvs, still.Indices, LeafWaterClip.EdgePlanes(content.Key)) is { } cut
-                ? Told(cut, stand.Roads, (float)transform.UndulationAt(0, 0)) : null;
+                ? Told(cut, stand.Roads, transform) : null;
             var streams = stand.Roads != null ? WaterMeshBuilder.Build(layer, stand.Roads, 1, detail, channelsOnly: true) : null;
             if (Merge(lake, streams) is { } waterData && !_gone)
                 f.Water = ChunkNode.ToArrayMesh(waterData, waterMaterial, pattern);
@@ -206,9 +206,10 @@ public sealed partial class EarthWorld
     }
 
     /// <summary>The cut still water with its currents, read again at its new vertices (<see cref="WaterCurrents"/>).</summary>
-    private static WaterMeshBuilder.MeshData Told((Vector3[] Vertices, Vector2[] Uvs, int[] Indices) cut, RoadTile? roads, float seaLevel)
+    private static WaterMeshBuilder.MeshData Told((Vector3[] Vertices, Vector2[] Uvs, int[] Indices) cut, RoadTile? roads, LeafTransform at)
     {
-        var (flows, bodies) = WaterCurrents.Tell(cut.Vertices, roads, seaLevel);
+        var (e, n) = at.LatticeToPlane(at.Cells / 2.0, at.Cells / 2.0);
+        var (flows, bodies) = WaterCurrents.Tell(cut.Vertices, roads, (float)at.UndulationAt(0, 0), WaterCurrents.RiverBody(e, n));
         return new WaterMeshBuilder.MeshData(cut.Vertices, cut.Uvs, cut.Indices, flows, bodies);
     }
 

@@ -7,7 +7,8 @@
 `fragment()` and `light()` from `body/water_real.gdshaderinc`, included under `STYLE_REAL`. The other styles never compile it.
 
 - **Colour** is what one metre takes out (`take_*`) and what deep water sends back (`back_*`), linear RGB, for four bodies: a clear
-  stream, a lake (Lake Geneva), a river (the Aare), a glacier lake (Brienz, Thun, everything above 1750 m). Tuned beside photos.
+  stream, a lake (Lake Geneva), the Aare, a glacier lake (Brienz, Thun, everything above 1750 m). Tuned beside photos. Only the Aare and the
+  Rhône above Lake Geneva are turquoise (`WaterCurrents.RiverBody`, by rough courses: the lines have no names); other rivers are dark green-grey.
 - **Surface:** `assets/realistic/water/waves.png` (`tools/realistic/water_waves.py`): 32 frames of a wind-wave slope field that loops in
   space and time, imported as a **2D array**. Laid at four sizes (2.1, 7.3, 26 and 94 m), each turned its own way with a whole number
   of tiles over 9.6 km, so the floating origin cannot move it. The long waves push the small tiles about: no lattice.
