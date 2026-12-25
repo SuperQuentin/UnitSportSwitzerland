@@ -16,3 +16,11 @@ cascade it touches (Cartoon and PS1 still do). In the realistic styles:
 - A style changed in play builds the loaded leaves again, one by one, each drawn until its new one lands.
 - `--leaflod 0` draws them whole again, `--leaflod 2` allows half the error; `--groundshadow off` takes the ground out of the shadow.
   A phone in Cartoon or PS1 keeps its own older levels (`core/platform`).
+
+Triangles drawn, `fixture:narrow` at 1280 x 720, High detail (feet / side / down the road / from 70 m up), measured Dec 25 2026:
+
+| | whole leaves | with levels |
+|---|---|---|
+| Realistic- | 13.5 / 14.0 / 13.5 / 13.8 M | 2.27 / 2.24 / 2.24 / 1.19 M (grass is 0.3 M of it) |
+| Realistic+ | 14.0 / 14.4 / 13.9 / 13.8 M | 2.82 / 2.73 / 2.77 / 1.99 M |
+| Cartoon | 13.2 / 13.8 / 13.2 / 13.8 M | not changed |
