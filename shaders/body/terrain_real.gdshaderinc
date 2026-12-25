@@ -126,8 +126,11 @@ void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out v
         // joints a few pixels wide rippled across a square seen flat on
         grain = mix(1.0, grain, 1.0 - smoothstep(12.0, 70.0, max(length(px), length(py)) * 1000.0));
         if (layer == G_ASPHALT) {
-            // the picture's few black cracks came back all over a square
-            grain = clamp(grain, 0.74, 1.3);
+            // its grit alone: its stains and cracks came back all over a square, and seen flat on they were streaks of oil.
+            // Against the same picture 40 cm a pixel, nothing larger than that is left
+            vec4 soft; vec3 unused;
+            rg_tap(layer, p, size, vec2(0.4, 0.0), vec2(0.0, 0.4), soft, unused);
+            grain = mix(1.0, clamp(rg_lum(ah.rgb) / max(rg_lum(soft.rgb), 0.01), 0.75, 1.3), 1.0 - smoothstep(8.0, 40.0, max(length(px), length(py)) * 1000.0));
             own = 0.0;
         }
     }
@@ -179,7 +182,8 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // where the permanent snow begins the palette fades to white: patches of snow there, not pale grass
     // the edge follows the ground's own metres, not the mesh's cells: strong noise, but only on colours on their way to white
     float n0 = mix(rg_noise(p, 1.5, 15.0), 0.5, smoothstep(0.4, 1.2, pixel));
-    float torn = (n0 - 0.5) * 0.09 + (n1 - 0.5) * 0.22 + (rg_noise(p, 12.0, 16.0) - 0.5) * 0.16 * (1.0 - smoothstep(3.0, 10.0, pixel));
+    float n12 = rg_noise(p, 12.0, 16.0);
+    float torn = (n0 - 0.5) * 0.09 + (n1 - 0.5) * 0.22 + (n12 - 0.5) * 0.16 * (1.0 - smoothstep(3.0, 10.0, pixel));
     float snow = smoothstep(-0.03, 0.03, luma + torn * smoothstep(0.56, 0.68, luma) * (1.0 - smoothstep(0.74, 0.81, luma)) - 0.755) * (1.0 - smoothstep(0.12, 0.2, rb));
     // old snow and ice end dirty, thin and wet: no white line round them. The mapped edge is where the colour changes by a
     // tenth and more a metre; inside a snowfield only the jitter does, far less
@@ -234,7 +238,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // mapped rock and scree under the last plants' height is heath and turf with boulders and bare places between
     // from afar one sees through it to the stones: a cut edge there drew worms
     float soft = 0.10 * smoothstep(0.8, 5.0, pixel);
-    float heath = stone * smoothstep(0.30 - soft, 0.48 + soft, n1 * 0.28 + n2 * 0.42 + n3 * 0.30 + (n0 - 0.5) * 0.22) * (1.0 - smoothstep(2500.0, 2850.0, pos.y + (n3 - 0.5) * 300.0))
+    // seen flat on a pixel is long but narrow: by its length the finer noise went, and smooth dark blots 30-50 m wide were left
+    float narrow = max(sqrt(abs(px.x * py.y - px.y * py.x)), pixel * 0.25);
+    float broken = (n12 - 0.5) * 0.34 * (1.0 - smoothstep(3.0, 9.0, narrow)) + (rg_noise(p, 5.0, 3.0) - 0.5) * 0.24 * (1.0 - smoothstep(1.2, 4.0, narrow)) * smoothstep(1.2, 4.0, pixel);
+    float heath = stone * smoothstep(0.30 - soft, 0.48 + soft, n1 * 0.28 + n2 * 0.42 + n3 * 0.30 + (n0 - 0.5) * 0.22 + broken) * (1.0 - smoothstep(2500.0, 2850.0, pos.y + (n3 - 0.5) * 300.0))
                   * smoothstep(0.72, 0.88, n.y + (n1 - 0.5) * 0.10) * (1.0 - smoothstep(0.0, 0.6, debris))
                   * (1.0 - smoothstep(0.555, 0.60, luma));   // lighter than any stones: a cell half ice
     stone -= heath;
@@ -295,12 +302,33 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // stones as light as the palette's shone like sand: weathered they are a fifth white, and never one tone over a slope
     cover *= mix(1.0, 0.74 * (1.0 + (n3 - 0.5) * 0.35 + (n2 - 0.5) * 0.30), (stone + heath) * (1.0 - bared));
     cover = mix(cover, vec3(0.135, 0.125, 0.108) * (1.0 + (n2 - 0.5) * 0.3), min(debris * 1.2, 1.0));
-    cover = mix(cover, vec3(0.150, 0.142, 0.128) * (1.0 + (n2 - 0.5) * 0.25), paved * town);
+    vec3 laid_town = vec3(0.150, 0.142, 0.128) * (1.0 + (n2 - 0.5) * 0.14);
+    // over the Atlantic (the rock map's own measure of how far west: -17 in Ontario, -2 in Brittany) a pavement is pale
+    // concrete, cut into flags of 1.5 m
+    float overseas = 1.0 - smoothstep(-6.0, -5.0, dot(real_rock_x, vec3(pos.x, pos.z, 1.0)));
+    if (overseas > 0.0 && paved * town > 0.0) {
+        vec2 flag = p / 1.5, joint = abs(fract(flag) - 0.5), blur = max(abs(px), abs(py)) / 1.5;
+        vec2 cut = smoothstep(vec2(0.488) - blur, vec2(0.496), joint) * (1.0 - smoothstep(vec2(0.05), vec2(0.35), blur));
+        vec2 k = mod(floor(flag), 6400.0);
+        vec3 concrete = vec3(0.300, 0.290, 0.268) * (1.0 + (rg_hash(k) - 0.5) * 0.10 + (n2 - 0.5) * 0.12) * (1.0 - 0.45 * max(cut.x, cut.y));
+        laid_town = mix(laid_town, concrete, overseas);
+    }
+    cover = mix(cover, laid_town, paved * town);
     // a vineyard is its leaves, and the brown soil between them
     vec3 leaves = vec3(0.052, 0.092, 0.020) * (1.0 + rg_parcel(p, 1.0, 0.0).x * 0.25 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.3);
     // further off the ground stands for the rows themselves: leaves only, and from above the shade between them too
     // (measured on the drawn rows: 0.6 from above, as light as a leaf seen along the slope)
     leaves = mix(leaves, leaves * vec3(1.0, 1.03, 0.6) * mix(1.0, 0.62, smoothstep(0.08, 0.42, facing)), in_leaf);
+    // a whole slope of them is olive, with the soil and the grass of every other row in it
+    float slope_off = smoothstep(200.0, 700.0, dist);
+    leaves *= mix(vec3(1.0), vec3(1.17, 1.02, 1.45), slope_off * vine);
+    if (slope_off * vine > 0.0) {
+        // the rows stay legible as lines, every second, fourth, eighth of them as they come closer than a few pixels
+        float lod = max(log2(max(max(abs(px.x), abs(py.x)) * 5.0 / vine_row_spacing, 1e-3)), 0.0);
+        float every = vine_row_spacing * exp2(floor(lod));
+        float line = mix(smoothstep(0.5, 0.95, abs(fract(p.x / every) - 0.5) * 2.0), smoothstep(0.5, 0.95, abs(fract(p.x / every * 0.5) - 0.5) * 2.0), fract(lod));
+        leaves *= 1.0 - (line - 0.27) * 0.18 * slope_off * (1.0 - smoothstep(3.0, 4.0, lod));
+    }
     cover = mix(cover, mix(leaves, vec3(0.115, 0.088, 0.058), strip * 0.85), vine * mix(0.9, 1.0, in_leaf));
     cover = mix(cover, vec3(0.090, 0.125, 0.035), bank);
     cover = mix(cover, mix(vec3(0.027, 0.037, 0.016), vec3(0.060, 0.066, 0.034), smoothstep(0.35, 0.75, n2 * 0.6 + n1 * 0.4)), heath * 0.92);
