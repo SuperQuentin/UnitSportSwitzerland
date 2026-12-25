@@ -31,10 +31,13 @@ public partial class TrafficRider : Node3D
         public required BikePalette Bike;
         public ArrayMesh? BikeMesh;
         public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        /// <summary>The rider's bones at each step of the cranks, kept once solved.</summary>
+        public readonly Transform3D[]?[] Poses = new Transform3D[]?[CrankSteps];
         public readonly ArrayMesh?[] Mid = new ArrayMesh?[Frames], Far = new ArrayMesh?[Frames];
         public int Baked;
         public volatile bool Ready;
-        public bool Smooth;
+        /// <summary>The style it was made in: the realistic ones have people of their own (#309).</summary>
+        public (VisualStyle, bool) For;
     }
 
     private static readonly Look?[] Made = new Look?[Looks];
@@ -46,6 +49,7 @@ public partial class TrafficRider : Node3D
     // only near: a hidden node still moves with its body every tick
     private MeshInstance3D? _bike, _cranks;
     private SkinnedFigure? _rider;
+    private bool _posed;
     private float _crank, _posedAgo = 1f;
     private int _crankShown = -1, _frameShown = -1, _level = -1;
 
@@ -61,13 +65,13 @@ public partial class TrafficRider : Node3D
 
     private static Look LookAt(int index)
     {
-        bool smooth = HumanMeshBuilder.SmoothFigures;
-        if (Made[index] is { } look && look.Smooth == smooth) return look;
+        var now = CarLevels.Current;
+        if (Made[index] is { } look && look.For == now) return look;
         var spec = BicycleCatalog.All[index % BicycleCatalog.All.Length];
         var person = StreetPeople.Adult(index * 3 + 1).Look;
         return Made[index] = new Look
         {
-            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, Smooth = smooth,
+            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, For = now,
         };
     }
 
@@ -77,7 +81,7 @@ public partial class TrafficRider : Node3D
         _crank = Mathf.PosMod(_crank + speed / Development * Mathf.Tau * dt, Mathf.Tau);
         // a headless run draws nothing (its mesh store is not for two threads, RenderGate)
         if (Core.RenderGate.Active) return;
-        if (_look.Smooth != HumanMeshBuilder.SmoothFigures) (_look, _level) = (LookAt(_index), -1);
+        if (_look.For != CarLevels.Current) (_look, _level) = (LookAt(_index), -1);
         float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 2f);
         int level = d < SkinnedTo + (_level == 0 ? 3f : 0f) ? 0 : d < MidTo + (_level == 1 ? 6f : 0f) ? 1 : 2;
         // its frames come one a tick, whoever asks first; until then it is drawn as near
@@ -113,6 +117,7 @@ public partial class TrafficRider : Node3D
             }
             _bike!.Mesh = BikeOf(_look);
             _rider.Show(_look.Person);
+            _posed = false;
         }
         else if (_rider != null)
         {
@@ -133,7 +138,11 @@ public partial class TrafficRider : Node3D
         _posedAgo = 0f;
         _crankShown = step;
         _cranks!.Mesh = CranksOf(_look, step);
+        // the first pose of a figure is solved on it (its rest, its head); from then on a step known already is only set
+        if (_posed && _look.Poses[step] is { } known) { _rider!.Replay(known); return; }
         HumanMeshBuilder.PoseCyclist(_rider!, _look.Frame, RidingPosition.Hoods, RidingPosition.Hoods, 1f, step * Mathf.Tau / CrankSteps, 0f, Vector3.Zero);
+        _look.Poses[step] ??= _rider!.CopyBones();
+        _posed = true;
     }
 
     private static ArrayMesh BikeOf(Look look) => look.BikeMesh ??= BikeMeshBuilder.Build(look.Bike, includeCranks: false, frame: look.Frame);
@@ -163,9 +172,7 @@ public partial class TrafficRider : Node3D
         void Thin()
         {
             // a bike is thin tubes: welded across it hard, in its own plane finely, so its wheels and frame keep their lines
-            TrafficWorker.Check();
             look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
-            TrafficWorker.Check();
             look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)));
             lock (look)
                 if (Array.TrueForAll(look.Far, m => m != null)) look.Ready = true;
@@ -277,6 +284,7 @@ public static class MeshThinner
             }
             foreach (var n in sums) normals.Add(n.LengthSquared() > 1e-6f ? n.Normalized() : Vector3.Up);
         }
+        using var hold = TrafficWorker.Hold();
         var mesh = new ArrayMesh();
         if (index.Count == 0) return mesh;
         using var arrays = new Godot.Collections.Array();

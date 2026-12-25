@@ -26,7 +26,7 @@ At a switch the car's pixels change by 0.3 % on average at 35 m, 5.5 % at 90 m (
 1080 lines, from three sides). At 75 m the hull was 6 % off (worst 12 %), so mid goes to 90 m.
 
 - A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
-- `Avatar/TrafficWorker`: every mesh is made there, one job at a time; it is waited for as the tree goes (a mesh made after is a crash at exit).
+- `Avatar/TrafficWorker`: every mesh is made there, one job at a time. All a job does with the engine is inside `Hold()`: once the tree goes none starts (a mesh made after is a crash at exit; a plain wait hangs: a job that reads a mesh back waits for the main thread, so `Stop` answers the renderer meanwhile).
 - Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near.
 - Built per style (`CarLevels.Current`): `CarMeshBuilder.Build` picks the body itself, so a restyle brings the realistic ones (#310).
 - A model is built once in a marker paint; each vertex keeps its share of paint, so a second paint only recolours.

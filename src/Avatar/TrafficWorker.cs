@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 
@@ -6,8 +7,8 @@ namespace UnitSport.Avatar;
 
 /// <summary>
 /// The traffic's mesh building (#2746), one job at a time beside the game: a filling road asks for a dozen looks at once. As the tree
-/// goes, what waits is dropped and what runs is waited for: a mesh made after the engine starts tearing down is an access violation
-/// (<c>docs/notes/terrain/tile-worker-create-godot-object.md</c>).
+/// goes nothing more is made: a mesh made after the engine starts tearing down is an access violation
+/// (<c>docs/notes/terrain/tile-worker-create-godot-object.md</c>), so a job holds <see cref="Hold"/> around all it does with the engine.
 /// </summary>
 public static class TrafficWorker
 {
@@ -15,8 +16,8 @@ public static class TrafficWorker
     private static bool _watched;
     private static volatile bool _stopping;
 
-    /// <summary>The tree is going: a long job asks before each engine object it makes.</summary>
-    public static bool Stopping => _stopping;
+    private static readonly object Engines = new();
+
     /// <summary>Nothing is being built or waits.</summary>
     public static bool Idle => _queue.IsCompleted;
 
@@ -37,16 +38,32 @@ public static class TrafficWorker
         }, TaskScheduler.Default);
     }
 
-    /// <summary>For a job, before each engine object it makes.</summary>
-    public static void Check()
+    /// <summary>
+    /// Around whatever a job does with engine objects, in short stretches: the tree waits for the one that runs, and none starts after
+    /// (it throws, and the job is dropped). Plain arithmetic stays outside, the game's end does not wait for it.
+    /// </summary>
+    public static Scope Hold()
     {
-        if (_stopping) throw new OperationCanceledException();
+        Monitor.Enter(Engines);
+        if (!_stopping) return default;
+        Monitor.Exit(Engines);
+        throw new OperationCanceledException();
     }
 
+    public readonly struct Scope : IDisposable
+    {
+        public void Dispose() => Monitor.Exit(Engines);
+    }
+
+    /// <summary>
+    /// Main thread, as the tree goes. A job reading a mesh back waits for this very thread to answer it, so what is asked of the
+    /// renderer is answered here while the job that runs ends: a plain wait hung the game's end.
+    /// </summary>
     internal static void Stop()
     {
         _stopping = true;
-        _queue.Wait(5000);
+        while (!Monitor.TryEnter(Engines, 1)) RenderingServer.ForceSync();
+        Monitor.Exit(Engines);
     }
 }
 

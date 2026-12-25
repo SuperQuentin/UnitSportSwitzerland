@@ -71,7 +71,12 @@ public partial class TrafficCar : AnimatableBody3D
         _brake = slowing ? BrakeHold : Mathf.Max(0f, _brake - dt);
         LightUp(new Vector4(1f, _brake > 0f ? TailBraking : TailDim, turn < 0 ? _phase : 0f, turn > 0 ? _phase : 0f));
 
-        if (_set.For != CarLevels.Current || _set.Dropped) (_set, _level) = (CarLevels.For(Look), -1);
+        if (_set.For != CarLevels.Current || _set.Dropped)
+        {
+            // another style: its wheels and driver too
+            (_set, _level) = (CarLevels.For(Look), -1);
+            UndressNear();
+        }
         if (!_set.Ready) return;
         float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 3f);
         int level = _level < 0 ? CarLevels.Speck : _level;
@@ -103,8 +108,14 @@ public partial class TrafficCar : AnimatableBody3D
         else if (_nearParts != null)
         {
             if (level == CarLevels.Mid) _nearParts.Visible = false;
-            else { _nearParts.QueueFree(); _nearParts = null; _wheels = Array.Empty<MeshInstance3D>(); }
+            else UndressNear();
         }
+    }
+
+    private void UndressNear()
+    {
+        _nearParts?.QueueFree();
+        (_nearParts, _wheels) = (null, Array.Empty<MeshInstance3D>());
     }
 
     private void DressNear()
@@ -165,12 +176,12 @@ public static class TrafficDrivers
 {
     /// <summary>How many different drivers a model has.</summary>
     private const int Looks = 4;
-    private static readonly Dictionary<(int, int, bool), ArrayMesh> Meshes = new();
+    private static readonly Dictionary<(int, int, (VisualStyle, bool)), ArrayMesh> Meshes = new();
 
     public static ArrayMesh Seated(int model, DriverSeat seat, uint roll)
     {
         int who = (int)(roll % Looks);
-        var key = (model, who, HumanMeshBuilder.SmoothFigures);
+        var key = (model, who, CarLevels.Current);
         if (Meshes.TryGetValue(key, out var mesh)) return mesh;
         // others in another model: 40 grown-ups to choose from
         var palette = StreetPeople.Adult(model * 7 + who * 11).Look.Palette;

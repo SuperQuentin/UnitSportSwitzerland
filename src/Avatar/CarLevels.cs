@@ -130,7 +130,16 @@ public static class CarLevels
     private static CarTriangles? SourceOf(int model, (Styles.VisualStyle, bool) style)
     {
         if (Sources.TryGetValue((model, style), out var done)) return done;
-        TrafficWorker.Check();
+        CarTriangles src;
+        using (TrafficWorker.Hold()) src = Read(model);
+        // the builder reads the style itself, here on a worker: a restyle meanwhile mixes two
+        if (Current != style) return null;
+        src.Simplify();
+        return Sources[(model, style)] = src;
+    }
+
+    private static CarTriangles Read(int model)
+    {
         var m = TrafficCars.Models[model];
         var src = new CarTriangles();
         if (m.Car is { } car)
@@ -190,10 +199,7 @@ public static class CarLevels
                 src.Wheels.Add((tris, w.Hub + to));
             }
         }
-        // the builder reads the style itself, here on a worker: a restyle meanwhile mixes two
-        if (Current != style) return null;
-        src.Simplify();
-        return Sources[(model, style)] = src;
+        return src;
     }
 
     // ---- meshes ---------------------------------------------------------------------------------------------------------
@@ -203,6 +209,7 @@ public static class CarLevels
         var src = Current == set.For ? SourceOf(TrafficCars.ModelOf(set.Look), set.For) : null;
         if (src == null) { set.Dropped = true; return; }
         var paint = TrafficCars.Colours[TrafficCars.PaintOf(set.Look)].SrgbToLinear();
+        using var hold = TrafficWorker.Hold();
         var near = new ArrayMesh();
         Surface(src, near, src.Solid, paint, src.Lit, BodyMaterial);
         Surface(src, near, src.Glass, paint, false, GlassMaterial);
@@ -223,7 +230,6 @@ public static class CarLevels
     /// </summary>
     private static ArrayMesh Surface(CarTriangles src, ArrayMesh mesh, List<CarCorner> tris, Color paint, bool lit, Material? material)
     {
-        TrafficWorker.Check();
         if (tris.Count == 0) return mesh;
         if (!src.Indexed.TryGetValue(tris, out var done)) src.Indexed[tris] = done = new CarSurface(tris);
         var colours = new Color[done.Corners.Length];
