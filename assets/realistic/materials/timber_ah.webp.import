@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b63cjlcyftb25"
-path.bptc="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.bptc.ctex"
-path.astc="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.astc.ctex"
+path.s3tc="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.s3tc.ctex"
+path.etc2="res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/timber_ah.webp"
-dest_files=["res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.bptc.ctex", "res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.astc.ctex"]
+dest_files=["res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.s3tc.ctex", "res://.godot/imported/timber_ah.webp-f6fd52147b4c3f03eb083334cd438656.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
