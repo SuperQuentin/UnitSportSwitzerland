@@ -911,7 +911,8 @@ public static partial class SignalTestRegion
         if (newJunctions)
         {
             log("");
-            planned = ReportPlans(stats.Network.Layouts, junctions, log);
+            planned = ReportPlans(stats.Network.Layouts, junctions, log,
+                (e, n) => rules is "ontario" ? RulesProfileId.Ontario : RulesAt((int)Math.Floor(e / 1000), (int)Math.Floor(n / 1000)));
             log(planned == 0 ? "[testregion] planner (#818): every designed approach as designed" : $"[testregion] planner (#818): {planned} approaches not as designed");
         }
         // the planner writing its junctions (#818 phase 3): their lights and lane records come with phases 4 and 5, so the table
@@ -1164,7 +1165,11 @@ public static partial class SignalTestRegion
     public static readonly IReadOnlyDictionary<(string Junction, string Arm), string> PlannerDesign =
         new Dictionary<(string, string), string> { [("J3-mismatch", "S")] = "LTR", [("J23-bus-lane", "W")] = "L|TR" };
 
-    public static int ReportPlans(IReadOnlyList<Layout.JunctionPlan> plans, IReadOnlyList<Junction> junctions, Action<string> log)
+    /// <param name="rulesAt">The rules profile at an LV95 point (null: Switzerland's everywhere). Where it guesses no right-turn
+    /// pocket (#2772, Ontario), a designed pocket the rule would have guessed (<c>L|T|R</c>) passes as the lane beside it taking
+    /// the right (<c>L|TR</c>): the Swiss designs under <c>--rules ontario</c>.</param>
+    public static int ReportPlans(IReadOnlyList<Layout.JunctionPlan> plans, IReadOnlyList<Junction> junctions, Action<string> log,
+        Func<double, double, RulesProfileId>? rulesAt = null)
     {
         int bad = 0;
         log("junction         planned arriving car lanes, left to right (designed)");
@@ -1187,7 +1192,9 @@ public static partial class SignalTestRegion
                 string car = a.Mouth.CarLanesIn();
                 if (car.Length == 0) continue;
                 string designed = PlannerDesign.GetValueOrDefault((j.Name, dir)) ?? j.Design.GetValueOrDefault(dir) ?? "-";
-                bool ok = designed == "-" || designed == car;
+                bool ok = designed == "-" || designed == car
+                    || !a.Wants.FromData && rulesAt is not null && !RulesProfile.Of(rulesAt(j.E, j.N)).GuessesRightPockets
+                        && designed.EndsWith("|R", StringComparison.Ordinal) && car == designed[..^2] + "R";
                 if (!ok) bad++;
                 arms.Add($"{dir}: {car} ({designed}{(ok ? "" : " MISMATCH")}){(a.Steps.Count + a.FitSteps.Count > 0 ? " [" + string.Join("; ", a.Steps.Concat(a.FitSteps)) + "]" : "")}");
             }

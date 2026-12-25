@@ -268,7 +268,7 @@ public static partial class Planner
             () => ["--cube-buildings", "--cube-out", region, .. buildingSources(), "--cube-box", Box()]);
         // the network's source files over the region's own extent (#1711): the OSM overlay and nodes (OSM layer), the tram stops
         bool osm = c.Layers.HasFlag(Layers.Osm) && c.Layers.HasFlag(Layers.Roads);
-        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops, into the region's temp", 10 + regionTiles * 0.01, null,
+        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops and street names, into the region's temp", 10 + regionTiles * 0.01, null,
             () => osm && p.OsmPbf is { } pbf ? ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!, "--osm-pbf", pbf] : ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!],
             needsTlm: true);
         // before the network, which stands the lines' stops

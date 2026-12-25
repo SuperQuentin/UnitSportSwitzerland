@@ -17,6 +17,8 @@ public class FlatStreamerContainmentTests
     {
         // the wiring: they make it, and choose which world's ground everyone gets
         "src/Core/ClientWorld.cs", "src/Core/ServerWorld.cs", "src/Net/Regions/ServerRegion.cs", "src/Net/Regions/ServerRegions.cs",
+        // hands it from there to the game areas' starts and the probes
+        "src/Core/ClientContext.cs",
         // the earth world takes its materials, detail and rings from it
         "src/Terrain/Earth/EarthWorld.Furnish.cs",
         // the flat world's own streaming, readouts and drawing, beside the earth's

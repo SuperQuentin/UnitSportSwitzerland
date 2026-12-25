@@ -21,7 +21,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryBanter.cs`, `StoryService.Banter.cs`, `StoryPhone.cs`, `StoryRopeLine.cs` | lines on the way, a load, a rope, the ringing call: `story-banter` | see there |
 | `StoryCheck.cs`, `StoryNetProbe.cs` | `--storycheck`, `--storynet` | yes |
 
-`src/Core/ServerWorld.Story.cs` and `ClientWorld.Story.cs` wire the hooks (names, parties, the hour, rides).
+`src/Core/ServerWorld.Story.cs` and `src/Adventure/Story/StoryClient.cs` wire the hooks (names, parties, the hour, rides).
 
 ## The chain and the next point
 

@@ -119,7 +119,7 @@ public sealed partial class EarthWorld
                 if (shells.Cranes.Count > 0) f.Cranes = shells.Cranes.Select(c => Construction.CraneRig.Make(c, prop)).ToArray();
             }
             if (m.Building is { } buildingMaterial
-                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1) is { } buildingData)
+                && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
                 var parts = BuildingOcclusion.SplitByCell(buildingData);
