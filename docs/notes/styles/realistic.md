@@ -36,6 +36,14 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     made a village look like bare concrete.
   - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs
     part dark slate, and red tiles turn grey between 1,150 and 1,350 m (`real_clay`), all by the place on the map.
+  - **Brick** is 20 x 6.7 cm by the picture's count (20 courses, 6 bricks): it read three times too large from its deep joints and its
+    change of tone, not its size. Keep relief near 0.4.
+  - **Towers of glass** (`rs_clad`, by the baked tint): a blue or grey one gets bright panels and ribbons of dark glass, a green or
+    bronze one is all glass. Their glass is metallic (a coating), so the sky shows by angle; each pane hangs a little off. A bar too
+    thin to read goes back to glass (`glass = 1 - fd`), never to the wall's colour. Near and far (`ont_tower_far`) must agree.
+  - **Painted shop fronts** in the shader know no name: a plain board or light box, never blocks for letters. Real words are `ShopDress`.
+  - **A scaffold's net and toe boards** wear the prop material and are told by hue (`body/prop`): change `SiteShellBuilder.Colors` and
+    change it there.
   - A mesh wearing the figures' material needs normals and tangents in the realistic styles (the face's moves read them, #309):
     `MeshScratch` adds them, a builder of its own must (`PalletNode`), or the renderer warns once per mesh.
   - **Unpaved paths:** `body/path_real`, the ground's surface, called for warm upward faces. Its ragged edge is painted, never cut: the

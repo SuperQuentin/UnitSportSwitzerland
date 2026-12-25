@@ -77,6 +77,7 @@ varying vec3 world_pos;
 
 #ifdef STYLE_REAL
 #include "res://shaders/body/building_real.gdshaderinc"
+varying flat float rs_clad;     // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
 varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
 varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
 varying flat vec2 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf
@@ -789,7 +790,7 @@ vec3 ont_siding(vec3 col, vec2 m, float px SURF_ARG) {
 // glass at q in its opening [lo, hi]: lit warm, or dark with the sky's sheen toward its head
 vec3 ont_glass(vec2 q, vec2 lo, vec2 hi, bool lit) {
 #ifdef STYLE_REAL
-    if (lit) return window_lit * mix(0.12, 1.0, world_night);
+    if (lit) return mix(window_color * 0.55, window_lit, world_night);
 #endif
     if (lit) return window_lit;
 #ifdef STYLE_REAL
@@ -810,7 +811,9 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
     if (brick) col = ont_brick(col, m, px SURF);
     else if (s == 3 || s == 5 || s == 14) col = ont_siding(col, m, px SURF);
 #ifdef STYLE_REAL
-    else col = real_concrete(col, m, rs);
+    bool clad = s == 10 && rs_clad > 0.5;
+    if (clad) col = real_cladding(m, sh, px, rs);
+    else if (!brick && s != 3 && s != 5 && s != 14) col = real_concrete(col, m, rs);
     rs.wall = col;
 #endif
     float cw = window_spacing;
@@ -830,6 +833,13 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         if (s == 11) {
             float uu = fract(f.x / 8.0) * 8.0;
             if (m.y > 3.0 && m.y < 4.1) {
+#ifdef STYLE_REAL
+                // a plain light box for each tenant on a pale metal band: no name is known, and blocks are no letters
+                bool box = m.y > 3.2 && m.y < 3.9 && abs(uu - 4.0) < 2.4;
+                col = box ? sign * 0.32 : vec3(0.42, 0.42, 0.40);
+                if (box) glow += sign * 0.8;
+                return col;
+#endif
                 col = sign;                          // the sign band, a word of light letters in each tenant's panel
                 bool letter = m.y > 3.3 && m.y < 3.8 && abs(uu - 4.0) < 2.2 && fract(uu / 0.45) < 0.62;
                 if (letter) { col = vec3(0.97, 0.95, 0.88); glow += col * 0.6; }
@@ -870,6 +880,15 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         bool pier = abs(q.x) > cw * 0.5 - 0.3;
         vec3 fascia = r < 0.33 ? vec3(0.10, 0.22, 0.16) : r < 0.66 ? vec3(0.34, 0.08, 0.08) : vec3(0.08, 0.08, 0.09);
         if (pier) return col;
+#ifdef STYLE_REAL
+        // a painted shop: the sign band a plain board in a moulding, the name being unknown
+        fascia = r < 0.28 ? vec3(0.026, 0.052, 0.040) : r < 0.50 ? vec3(0.085, 0.020, 0.018) : r < 0.80 ? vec3(0.030, 0.031, 0.034) : vec3(0.150, 0.130, 0.095);
+        if (q.y > sh - 0.75 && q.y < sh - 0.15) {
+            float in_ = min(min(q.y - (sh - 0.75), sh - 0.15 - q.y), cw * 0.5 - 0.3 - abs(q.x));
+            float line = in_ < 0.05 ? 1.5 : in_ < 0.075 ? 0.5 : 1.0;
+            return mix(col, fascia * mix(1.0, line, fd), legible);
+        }
+#endif
         if (q.y > sh - 0.75 && q.y < sh - 0.15) {
             col = mix(col, fascia, legible);
             if (q.y > sh - 0.6 && q.y < sh - 0.3 && abs(q.x) < 0.9 && fract(q.x / 0.3) < 0.6) col = mix(col, vec3(0.92, 0.82, 0.48), fd);
@@ -879,6 +898,12 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         if (q.y < 0.5) return mix(col, fascia * 1.2, legible);                           // the stall riser
         if (q.y > hi.y || abs(q.x) > hi.x) return mix(col, fascia * 1.1, legible);        // the frame
         bool bar = abs(q.y - (hi.y - 0.45)) < 0.03 || abs(q.x) < 0.03;
+#ifdef STYLE_REAL
+        if (bar) {
+            glass = 1.0 - fd;
+            return mix(window_color * 0.45, fascia * 1.1, fd);
+        }
+#endif
         if (bar) return mix(col, fascia * 1.1, fd);
         glass = 1.0;
         bool shop_lit = lit || world_night * world_lamps > 0.5 && r > 0.3;
@@ -911,8 +936,29 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         float mull = fract(f.x / 1.6);
         bool mullion = (mull < 0.035 || mull > 0.965) && fine_detail(0.04, px) > 0.0;
         float g0 = s == 10 ? 0.0 : (k < 0.5 ? 0.15 : 0.95), g1 = s == 10 ? sh : sh - (k < 0.5 ? 0.3 : 0.45);
+#ifdef STYLE_REAL
+        if (clad) {
+            // ribbons of dark glass between the bright panels, a shop window's height at the street
+            vec2 band = real_ribbon(sh, k);
+            if (q.y < band.x || q.y > band.y) return col;
+            if (mullion || q.y < band.x + 0.05 || q.y > band.y - 0.05) {
+                glass = 1.0 - fd;   // a bar too thin to read goes back to glass, not to the panels' white
+                return mix(window_color * 0.45, vec3(0.060, 0.064, 0.068), fd);
+            }
+            bool room = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
+            glass = 1.0;
+            if (room) glow = window_lit;
+            return ont_glass(q, vec2(0.0, band.x), vec2(1.0, band.y), room);
+        }
+#endif
         if (q.y < g0 || q.y > g1) return s == 10 ? col : mix(col, col * 1.05, fd);
         bool spandrel = s == 10 && (q.y < 0.85 || q.y > sh - 0.12);
+#ifdef STYLE_REAL
+        if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) {
+            glass = 1.0 - fd;
+            return mix(window_color * 0.45, vec3(0.075, 0.080, 0.085), fd);
+        }
+#endif
         if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) return mix(col, vec3(0.30, 0.32, 0.34), fd);
         bool on = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
         vec3 g = ont_glass(q, vec2(0.0, g0), vec2(1.0, g1), on && !spandrel);
@@ -987,16 +1033,27 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
 // slab edges of a condo. Takes over from ontario_facade as `detail` (storeys a pixel spans) passes 0.6.
 vec3 ont_tower_far(int s, vec3 col, vec2 f, float sh, float count, float detail, float busy, inout float glass, inout vec3 glow) {
     float wall_top = count * sh / 0.78;
+#ifdef STYLE_REAL
+    bool clad = s == 10 && rs_clad > 0.5;
+    if (clad) col = real_clad;
+#endif
     if (f.y >= max(count, floor((wall_top - 0.8) / sh)) - 0.05) return col;   // the parapet
     if (ont_brick_tower(s, col)) col = col * 0.92;                            // brick's joints, averaged
     // the glass band up a storey, as fractions of it, and its share along the wall
     vec2 b = s == 9 ? vec2(0.95, sh - 0.45) / sh : s == 15 ? vec2(0.9, min(sh - 0.4, 2.2)) / sh
         : s == 16 ? vec2(0.28 / sh, 1.0) : vec2(0.0, 1.0);
+#ifdef STYLE_REAL
+    if (clad) b = real_ribbon(sh, 1.0) / sh;
+#endif
     float across = s == 15 ? 1.4 / window_spacing : s == 9 ? 0.93 : 0.97;
     float v = fract(f.y), w = max(detail, 1e-4);
     float cov = clamp((min(v + 0.5 * w, b.y) - max(v - 0.5 * w, b.x)) / w, 0.0, 1.0);
     cov = mix(cov, b.y - b.x, smoothstep(0.35, 1.0, w)) * across;
     vec3 g = mix(window_color, vec3(0.50, 0.60, 0.70), 0.3);
+#ifdef STYLE_REAL
+    g = window_color * 0.45;                                                  // as near by: the sky in it is a reflection
+    if (!clad)
+#endif
     if (s == 10) g = mix(g, col * 1.25, 0.45);                                // a curtain wall's tint and spandrels
     if (s == 16) {
         g = mix(g, col * 1.2, 0.3);
@@ -1370,6 +1427,7 @@ void vertex() {
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
     bool rs_village = relief_dress > 106.5 && relief_dress < 107.5 || relief_dress > 109.5 && relief_dress < 110.5;   // RegionalLook.VaudFarm, OldVillage
     rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village);
+    rs_clad = real_clad_tower(COLOR.rgb) ? 1.0 : 0.0;
     rs_corner = floor(pattern_xz(world_pos) * 2.0 + 0.5);
 #endif
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
@@ -1877,9 +1935,12 @@ void fragment() {
     if (rs.rough < 0.0) bare = 0.0;
     n = real_tilt(n, rs_along, rs_up, rs.tilt * bare);
     // each pane hangs a hair out of true and old glass is wavy: no two windows mirror the same piece of the street
-    vec2 pane = floor(vec2(facade.x / (0.5 * window_spacing), facade.y));
+    bool rs_tower = ont == 9 || ont == 10 || ont == 16;
+    vec2 pane = floor(vec2(facade.x / (ont == 16 ? 1.5 : rs_tower ? 1.6 : 0.5 * window_spacing), facade.y));
     vec2 off = vec2(hash(pane + 0.3), hash(pane + 5.7)) - 0.5;
     off = off * 0.035 + (vec2(real_noise(rs_p * 2.3), real_noise(rs_p * 2.3 + 31.0)) - 0.5) * 0.02 * rs_old;
+    // a tower's are flatter, and past a pixel a pane they are one mirror: no sparkle
+    if (rs_tower) off *= 0.7 * (1.0 - smoothstep(0.4, 1.3, max(length(rs.dx), length(rs.dy))));
     if (glass > 0.0 && rs_wall) n = normalize(n + (rs_along * off.x + rs_up * off.y) * glass);
     // a pane that mirrors below the roofs across the street mirrors them, not the sky
     vec3 mirrored = reflect(normalize(world_pos - CAMERA_POSITION_WORLD), n);
@@ -1887,6 +1948,11 @@ void fragment() {
     col = real_albedo(col);
     // a lamp behind a pane by day is lost in the daylight
     ALBEDO = mix(col, col * mix(0.5, 1.0, world_night) + vec3(0.02, 0.019, 0.017) * (1.0 - sky_seen), glass);
+    // a tower's glass is coated: it mirrors a fifth of the sky head on and all of it at a glance, in its own tint
+    float coat = rs_tower && rs_wall ? glass * 0.85 : 0.0;
+    vec3 tint = ont == 9 ? vec3(0.110, 0.122, 0.130) : COLOR.r > COLOR.b ? vec3(0.215, 0.180, 0.140) : vec3(0.165, 0.200, 0.215);
+    ALBEDO = mix(ALBEDO, tint * mix(0.45, 1.0, sky_seen), coat);
+    METALLIC = coat;
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     AO = mix(1.0, rs.ao, bare);
     AO_LIGHT_AFFECT = 0.35;
