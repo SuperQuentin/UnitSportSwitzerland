@@ -23,3 +23,6 @@ Settings › Video › "Realistic graphics" (`Ui/RealisticScreen`, opened from t
 - **Trying one:** `--graphics low` for a run, `/graphics RealBounce Low` or `/graphics ultra` in a debug build (not saved), and
   `measure 5 <label>` in a `--shot-queue` for the GPU time after it.
 
+- **Grass in a preset:** 30-100 m and a thickness of 40 % up, or 0 (the ground lane's advice, from the code): nearer, the fine tufts end at a visible
+  edge. Realistic− halves the thickness again.
+- **Older files:** `RealSettings.CarryShadows` gives saved Low shadows the 400 m and plainer filter that Low meant before those were options.

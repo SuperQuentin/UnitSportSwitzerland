@@ -773,6 +773,7 @@ public sealed class GameSettings : RealSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                loaded.CarryShadows(text);
                 if (loaded.WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();

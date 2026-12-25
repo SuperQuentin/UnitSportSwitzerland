@@ -105,7 +105,6 @@ public static partial class StyleKit
         ApplyShadowAtlas(real && EffectsOn);
         if (!real) return;
         var s = GameSettings.Current;
-        ApplyRealOptions();
         if (sun != null) RealisticShadows(sun);
         if (env == null) return;
         if (_realSky != null && _realSky.Shader != SkyShader()) _realSky.Shader = SkyShader();
@@ -126,6 +125,7 @@ public static partial class StyleKit
         env.SdfgiCascades = 6;
         env.SdfgiMinCellSize = 0.4f;
         if (on) RenderingServer.GISetUseHalfResolution(s.RealBounce != EffectLevel.High);
+        ApplyRealOptions();
     }
 
     private static bool _bigAtlas;

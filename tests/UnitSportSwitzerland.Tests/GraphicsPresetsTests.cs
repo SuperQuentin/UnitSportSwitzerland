@@ -78,6 +78,24 @@ public class GraphicsPresetsTests
     }
 
     [Fact]
+    public void LowShadowsFromBeforeKeepTheirDistanceAndEdges()
+    {
+        const string old = """{"realShadows":1}""";
+        var s = Read(old);
+        s.CarryShadows(old);
+        Assert.Equal((400, EffectLevel.Low), (s.RealShadowRangeM, s.RealSoftShadows));
+
+        // saved since: a chosen distance stays, and High never changes
+        const string now = """{"realShadows":1,"realShadowRangeM":700,"realSoftShadows":2}""";
+        s = Read(now);
+        s.CarryShadows(now);
+        Assert.Equal((700, EffectLevel.High), (s.RealShadowRangeM, s.RealSoftShadows));
+        s = Read("{}");
+        s.CarryShadows("{}");
+        Assert.Equal(GraphicsPresets.Defaults, s.Real);
+    }
+
+    [Fact]
     public void AFileSavedSinceIsNeverGivenAPresetAgain()
     {
         string now = JsonSerializer.Serialize(new Settings(), Json);

@@ -34,7 +34,7 @@ public static class GraphicsPresets
     private static readonly RealOptions[] Table =
     [
         new(EffectLevel.Low, 200, EffectLevel.Off, EffectLevel.Off, EffectLevel.Off, false, false, EffectLevel.Low,
-            30, 25, 50, EffectLevel.Off, 4, UpscaleLevel.Balanced),
+            40, 30, 50, EffectLevel.Off, 4, UpscaleLevel.Balanced),
         new(EffectLevel.Low, 400, EffectLevel.Low, EffectLevel.Low, EffectLevel.Off, false, false, EffectLevel.Low,
             60, 35, 70, EffectLevel.Low, 8, UpscaleLevel.Off),
         new(EffectLevel.High, 700, EffectLevel.High, EffectLevel.High, EffectLevel.Off, true, true, EffectLevel.High,
@@ -192,6 +192,16 @@ public abstract class RealSettings
     /// </summary>
     public bool WantsPreset(string file) =>
         !file.Contains("\"realPresetGiven\"", System.StringComparison.OrdinalIgnoreCase) && Real == GraphicsPresets.Defaults;
+
+    /// <summary>
+    /// A file from before the shadows' distance and edges were options of their own (#2791): Low meant 400 m and the plainer
+    /// filter, and keeps them. High's are the defaults.
+    /// </summary>
+    public void CarryShadows(string file)
+    {
+        if (RealShadows != EffectLevel.Low || file.Contains("\"realShadowRangeM\"", System.StringComparison.OrdinalIgnoreCase)) return;
+        (RealShadowRangeM, RealSoftShadows) = (400, EffectLevel.Low);
+    }
 
     /// <summary>What a file edited by hand may hold brought into range.</summary>
     protected void ClampReal()
