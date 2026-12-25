@@ -79,6 +79,14 @@ public sealed class BuildingTile
     /// Switzerland for an LV95 tile.
     /// </summary>
     public RulesProfileId Profile { get; set; }
+
+    /// <summary>
+    /// Whether the buildings carry the register's years (#2775): built since then with the GWR, or given them by
+    /// <c>--building-years</c>. Each Swiss building then holds its exact year or its period's last year, and a no-year one
+    /// is one the register gives none; the old looks' age gate (<c>VillageHouses.MayBeOld</c>) applies only here. Files
+    /// from before keep the looks as they were. In the body's flags word, which older readers skip.
+    /// </summary>
+    public bool RegisterYears { get; set; }
 }
 
 public static class BuildingFormat
@@ -92,6 +100,9 @@ public static class BuildingFormat
     /// </summary>
     public const ushort Version = 2;
     public const ushort MinVersion = 1;
+
+    /// <summary>The body's flags word (once reserved, always 0): the buildings carry the register's years (#2775).</summary>
+    public const uint RegisterYearsFlag = 1;
     public const int HeaderSize = 24;
 
     public static string FileName(TileId id) => $"buildings_{id.E}_{id.N}.bldg";

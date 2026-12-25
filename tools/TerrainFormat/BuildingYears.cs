@@ -32,6 +32,7 @@ public static class BuildingYears
             };
             changed++;
         }
+        tile.RegisterYears = true;
         return changed;
     }
 }

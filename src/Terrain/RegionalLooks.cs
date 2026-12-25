@@ -103,7 +103,7 @@ public static class RegionalLooks
         // a farmhouse stands apart from a terrace (#2569): the tile's neighbours, where the caller has them
         int sides = tile != null ? VillageHouses.SharedSides(tile, index) : 0;
         return VillageHouses.Of(region, b, pitched, length, width, place == SettlementClass.CityResidential, sides,
-            place is SettlementClass.CityResidential or SettlementClass.CityCentre, seed);
+            place is SettlementClass.CityResidential or SettlementClass.CityCentre, seed, tile?.RegisterYears == true);
     }
 
     /// <summary>The first dress code of a look carried in the wall dress channel (CUSTOM0.w, as S21's town dress, #2459).</summary>

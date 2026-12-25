@@ -7,7 +7,7 @@ namespace UnitSport.Terrain.Format;
 ///
 /// Layout (little-endian):
 ///   header 24 B: magic u32, version u16, flags u16, tileE i32, tileN i32,
-///                buildingCount u32, reserved u32
+///                buildingCount u32, body flags u32 (<see cref="BuildingFormat.RegisterYearsFlag"/>; 0 before #2775)
 ///   per building: kind u8, floors u8, year u16, egid u32, minY f32, maxY f32,
 ///                 triangleCount u32, then triangleCount * 9 f32
 /// </summary>
@@ -37,7 +37,7 @@ public static class BuildingCodec
     {
         Span<byte> count = stackalloc byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(count, (uint)tile.Buildings.Count);
-        BinaryPrimitives.WriteUInt32LittleEndian(count[4..], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(count[4..], tile.RegisterYears ? BuildingFormat.RegisterYearsFlag : 0u);
         output.Write(count);
 
         Span<byte> rec = stackalloc byte[20];
@@ -85,6 +85,7 @@ public static class BuildingCodec
         Span<byte> head = stackalloc byte[8];
         input.ReadExactly(head);
         uint count = BinaryPrimitives.ReadUInt32LittleEndian(head);
+        bool registerYears = (BinaryPrimitives.ReadUInt32LittleEndian(head[4..]) & BuildingFormat.RegisterYearsFlag) != 0;
 
         var buildings = new List<Building>((int)count);
         Span<byte> rec = stackalloc byte[20];
@@ -112,6 +113,6 @@ public static class BuildingCodec
             });
         }
 
-        return new BuildingTile { Id = id, Buildings = buildings };
+        return new BuildingTile { Id = id, Buildings = buildings, RegisterYears = registerYears };
     }
 }

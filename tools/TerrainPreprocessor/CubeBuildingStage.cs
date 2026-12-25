@@ -175,7 +175,7 @@ public static class CubeBuildingStage
 
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
-                sections[kv.Key] = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value }) });
+                sections[kv.Key] = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value, RegisterYears = extractor?.RegisterYears == true }) });
             writer.WriteFrame(plan, new Dictionary<CubeKey, List<LeafSection>>(sections));
 
             foreach (var b in byLeaf.Values.SelectMany(l => l))

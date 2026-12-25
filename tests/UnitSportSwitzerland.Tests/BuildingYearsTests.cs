@@ -73,15 +73,44 @@ public class BuildingYearsTests
             Assert.Equal(x.Triangles, y.Triangles);
         }
 
-        // the bytes differ from the old ones in the years' bytes only: the same length, and a tile with its old years
-        // put back is the old tile byte for byte
+        // the bytes differ from the old ones in the years' bytes and the flags word only: the same length, and a tile with
+        // its old years put back is the old tile, marked, byte for byte
+        Assert.False(before.RegisterYears);
+        Assert.True(after.RegisterYears);
         var oldBytes = Bytes(before);
         Assert.Equal(oldBytes.Length, Bytes(tile).Length);
         BuildingYears.Apply(tile, egid => before.Buildings.First(b => b.Egid == egid).YearBuilt);
-        Assert.Equal(oldBytes, Bytes(tile));
+        before.RegisterYears = true;
+        Assert.Equal(Bytes(before), Bytes(tile));
 
         // a second run changes nothing more
         var again = Read(Bytes(after));
         Assert.Equal(0, BuildingYears.Apply(again, egid => register.TryGetValue(egid, out var y) ? y : null));
+    }
+
+    /// <summary>
+    /// A file from before #2775 (flags word 0, as every one was written) reads as not carrying the register's years, so the
+    /// age gate leaves its houses as they were; a new file is marked, in the flat file and in a leaf's section alike, and
+    /// an older reader, which skips the word, reads the same buildings.
+    /// </summary>
+    [Fact]
+    public void Only_a_file_with_the_register_years_says_so()
+    {
+        var old = Tile();
+        var oldBytes = Bytes(old);
+        Assert.Equal(0u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(oldBytes.AsSpan(20)));
+        Assert.False(Read(oldBytes).RegisterYears);
+
+        var marked = Tile();
+        marked.RegisterYears = true;
+        var newBytes = Bytes(marked);
+        Assert.Equal(BuildingFormat.RegisterYearsFlag, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(newBytes.AsSpan(20)));
+        Assert.True(Read(newBytes).RegisterYears);
+        // besides the word, the same bytes: an older reader gets the same tile
+        newBytes[20] = 0;
+        Assert.Equal(oldBytes, newBytes);
+
+        Assert.True(LeafBuildings.Decode(LeafBuildings.Encode(marked)).RegisterYears);
+        Assert.False(LeafBuildings.Decode(LeafBuildings.Encode(old)).RegisterYears);
     }
 }

@@ -79,4 +79,27 @@ public sealed class OldLooksAgeTests
         }
         finally { VillageHouses.AgeGateOff = false; }
     }
+
+    /// <summary>
+    /// The gate only where the file carries the register's years (#2775): on today's map (files from before, no flag) a
+    /// low house of no year keeps its old look as on main; in a rebuilt one it is a house the register gives no year.
+    /// </summary>
+    [Fact]
+    public void The_age_gate_holds_only_in_files_with_the_register_years()
+    {
+        var low = Box(0, 2, 10f);
+        var (_, length, width) = VillageHouses.Extent(low);
+        Assert.Equal(RegionalLook.OldVillage, VillageHouses.Of(LowlandRegion.Romand, low, true, length, width, registerYears: false));
+        Assert.Equal(RegionalLook.None, VillageHouses.Of(LowlandRegion.Romand, low, true, length, width, registerYears: true));
+        Assert.True(VillageHouses.MayBeOld(low, registerYears: false));
+        Assert.False(VillageHouses.MayBeOld(low, registerYears: true));
+        // the game asks through the tile: an old tile keeps the look, a marked one gates it
+        var oldTile = new BuildingTile { Buildings = [low] };
+        var newTile = new BuildingTile { Buildings = [low], RegisterYears = true };
+        Assert.Equal(RegionalLook.OldVillage, RegionalLooks.Pick("VD", 450f, SettlementClass.Village, low, true, 1u, out _, tile: oldTile, index: 0));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Pick("VD", 450f, SettlementClass.Village, low, true, 1u, out _, tile: newTile, index: 0));
+        // Valais too
+        Assert.NotEqual(RegionalLook.None, RegionalLooks.Pick("VS", 480f, SettlementClass.Village, low, true, 1u, out _, tile: oldTile, index: 0));
+        Assert.Equal(RegionalLook.None, RegionalLooks.Pick("VS", 480f, SettlementClass.Village, low, true, 1u, out _, tile: newTile, index: 0));
+    }
 }

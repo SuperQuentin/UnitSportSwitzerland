@@ -125,11 +125,14 @@ public static class FranceStage
     {
         string path = Path.Combine(outDir, BuildingFormat.FileName(tile));
         var keep = new List<Building>();
+        bool registerYears = false;
 
         if (File.Exists(path))
         {
             using var fs = File.OpenRead(path);
-            foreach (var b in BuildingCodec.Decode(fs).Buildings)
+            var old = BuildingCodec.Decode(fs);
+            registerYears = old.RegisterYears;   // #2775: the Swiss buildings' years stay what they were
+            foreach (var b in old.Buildings)
                 if (b.YearBuilt != FrenchMarker) keep.Add(b);   // drop a previous French pass
         }
 
@@ -142,7 +145,7 @@ public static class FranceStage
             });
 
         using var output = File.Create(path);
-        BuildingCodec.Encode(new BuildingTile { Id = tile, Buildings = keep }, output);
+        BuildingCodec.Encode(new BuildingTile { Id = tile, Buildings = keep, RegisterYears = registerYears }, output);
         Console.WriteLine($"  {tile}: buildings {swiss} existing + {french.Count} French");
     }
 

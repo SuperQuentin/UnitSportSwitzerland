@@ -50,10 +50,11 @@ public static class BuildingYearsStage
                 if (b.Egid != 0 && b.YearBuilt != 0) knownBefore++;
                 if (b.Egid != 0 && !years.ContainsKey(b.Egid)) notInRegister++;
             }
+            bool marked = tile.RegisterYears;
             int n = BuildingYears.Apply(tile, egid => years.TryGetValue(egid, out var y) ? y : null);
             knownAfter += tile.Buildings.Count(b => b.Egid != 0 && b.YearBuilt != 0);
             files++;
-            if (n == 0) continue;
+            if (n == 0 && marked) continue;   // already the register's years, and marked so
             changed += n;
             string tmp = path + ".years";
             using (var fs = File.Create(tmp)) BuildingCodec.Encode(tile, fs);

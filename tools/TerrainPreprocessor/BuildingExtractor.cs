@@ -144,6 +144,9 @@ public sealed class BuildingExtractor
     }
 
     public int CadastreCount => _gwr.Count;
+
+    /// <summary>The buildings carry the register's years (#2775): the GWR was read.</summary>
+    public bool RegisterYears => _gwr.Count > 0;
     public int Matched { get; private set; }
     public int Total { get; private set; }
 

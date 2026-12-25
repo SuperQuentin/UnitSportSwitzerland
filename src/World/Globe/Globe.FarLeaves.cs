@@ -256,7 +256,7 @@ public partial class Globe
                 {
                     ArrayMesh? mesh = null;
                     if (real.Sections(key, LeafKind.Buildings) is { Buildings: { Buildings.Count: > 0 } b }
-                        && BuildingMeshBuilder.BuildProxies(new BuildingTile { Id = LeafStandIn.Id(key), Buildings = b.Buildings }) is { } data)
+                        && BuildingMeshBuilder.BuildProxies(new BuildingTile { Id = LeafStandIn.Id(key), Buildings = b.Buildings, RegisterYears = b.RegisterYears }) is { } data)
                         mesh = ChunkNode.ToArrayMesh(data, material);
                     _buildingsReady.Enqueue((key, mesh));
                 }
