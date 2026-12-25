@@ -11,14 +11,20 @@ the steps on them, near the player.
   - `VineyardPieces`: the wall, steps and vine module geometry.
   - `VineyardBuilder`: the chunk build's call, a memo on the grid, the cells and the instance buffers.
   - `VineyardShowcase`: the model viewer, category "Vineyard".
-- `ChunkManager.StartBuild` calls `VineyardBuilder.Build` after the village dressing. It runs in the building stage
-  (`wantBuildings || wantCollision`) on the 1 m lattice only (stride 1). `ChunkNode.SetVineyard` commits it with the buildings
+- `TileDressing` (#2676) plans, collides and draws it with the village dressing, for the flat world's chunk build
+  (`ChunkManager.StartBuild`, in the building stage: `wantBuildings || wantCollision`) and for an earth leaf's stand-in alike,
+  on the 1 m lattice only (stride 1). `ChunkNode.SetVineyard` commits it with the buildings
   and clears it with them.
 - It is a pure function of the tile's lattice, cover, roads and buildings' plan boxes, so every peer lays the same walls. There is
   no new format and no region rebuild.
 - `--novineyards` turns it off, for before/after shots and frame times from one build. `--novinerows` and `--nowallstones` turn
   off just the rows or the walls' stones, to see what each costs.
-- It is not on earth leaves (like the village dressing): a follow-up.
+- **On the earth world** (#2676): planned in `LeafStand.Make` with the leaf's collision, drawn by `EarthWorld.Furnish` (see
+  `village-dressing`, "On the earth world", for the leaf's own area and its canton).
+  - The leaf's cover is put on the stand-in's 1 m grid first (`LeafStandIn.Cover`), open ground off the leaf.
+  - A dedicated server plans the walls alone (`LeafCollisionSource.Drawn` off): the rows do not collide.
+  - A leaf's node is turned by its place on the globe, so `NearVines` takes the camera into the tile's frame and brings each
+    module out through the tile's whole transform.
 
 ## Terrace walls
 
@@ -70,6 +76,11 @@ the steps on them, near the player.
 - **Frame time** (Dec 17 2026, Corniche road view, 1600x900, High, before/after runs interleaved on one build): 3.8-3.9 ms
   without, 4.2 ms with (+0.35 ms, +270k primitives, +13 draws, +9 MB). Without the rows 4.0 ms, without the stones 4.2 ms. Separate
   runs drift by 1-2 ms, so compare interleaved runs.
+- **Frame time on the earth world** (Dec 25 2026, the Corniche from 25 m up, 1600x900, High, with the village dressing; two
+  launches hours apart on a busy machine, so only the GPU side compares): GPU 4.3 ms without, 5.3 ms with, 310 -> 428 draws,
+  12.6 M -> 15.1 M primitives. The flat world at the same camera: GPU 4.6 ms, 435 draws, 24.1 M primitives.
+- The short white strips across the banks beside the Corniche road are not the vineyards': they are there with
+  `--novineyards` and on the flat world alike.
 
 ## Steps
 
