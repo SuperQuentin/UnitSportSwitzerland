@@ -236,6 +236,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a twelfth of the RAM,
   2.7 GB of 32) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
   (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
+  JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
+  Tried and dropped: a 256 MB gen0 budget and no concurrent GC for the compiler (313 s each, within the noise).
 - **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
   holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
   `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
