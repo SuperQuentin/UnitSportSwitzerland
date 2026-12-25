@@ -20,7 +20,7 @@ public partial class FootPlayer
     /// The ground game's gravity for this body (#1852): its server region's body's on the server, where bodies on the Earth
     /// and the Moon step side by side; the anchor's (<see cref="BodyGravity"/>) on a client, where there is one world.
     /// </summary>
-    private float Gravity => Region is { } r && r.Body != BodyId.Earth ? (float)CelestialBody.Of(r.Body).GroundGravity : BodyGravity.Ground;
+    internal float Gravity => Region is { } r && r.Body != BodyId.Earth ? (float)CelestialBody.Of(r.Body).GroundGravity : BodyGravity.Ground;
 
     /// <summary>
     /// The physics this body acts in, for its rays and shape queries: its region's on the server, the
