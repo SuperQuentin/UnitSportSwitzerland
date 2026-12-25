@@ -127,10 +127,11 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         if (s.Kind is TrafficWire.Kind.Bus or TrafficWire.Kind.Trolleybus) { SpawnBus(s); return; }
         if (s.Kind == TrafficWire.Kind.Tram) { SpawnTram(s); return; }
         // the server's choice of model and paint (#2746): the same car on every client; its driver and its blink by its id
-        var node = TrafficCar.Create(s.Look, 600f, s.Id * 2654435761u);
+        var drawn = TrafficCar.Create(s.Look, 600f, s.Id * 2654435761u);
+        var node = drawn.Node;
         (node.Name, node.Visible) = ($"Car{s.Id}", false);
         AddChild(node);
-        Took(s.Id, new Car { Units = [node], Drawn = node });
+        Took(s.Id, new Car { Units = [node], Drawn = drawn });
     }
 
     private void Took(uint id, Car car)

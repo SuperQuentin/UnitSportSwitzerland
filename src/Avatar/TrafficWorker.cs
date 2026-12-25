@@ -17,6 +17,8 @@ public static class TrafficWorker
     private static volatile bool _stopping;
 
     private static readonly object Engines = new();
+    /// <summary>Seconds the game's end waits for the mesh being made (one takes milliseconds).</summary>
+    private const double StopWithin = 3;
 
     /// <summary>Nothing is being built or waits.</summary>
     public static bool Idle => _queue.IsCompleted;
@@ -57,12 +59,22 @@ public static class TrafficWorker
 
     /// <summary>
     /// Main thread, as the tree goes. A job reading a mesh back waits for this very thread to answer it, so what is asked of the
-    /// renderer is answered here while the job that runs ends: a plain wait hung the game's end.
+    /// renderer is answered here while the job that runs ends: a plain wait hung the game's end. Past <see cref="StopWithin"/> the game
+    /// leaves without it.
     /// </summary>
     internal static void Stop()
     {
         _stopping = true;
-        while (!Monitor.TryEnter(Engines, 1)) RenderingServer.ForceSync();
+        long since = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (!Monitor.TryEnter(Engines, 1))
+        {
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalSeconds > StopWithin)
+            {
+                GD.PushWarning($"[traffic] a mesh was still being made after {StopWithin} s: left without it");
+                return;
+            }
+            RenderingServer.ForceSync();
+        }
         Monitor.Exit(Engines);
     }
 }

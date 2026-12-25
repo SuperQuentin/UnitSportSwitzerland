@@ -11,7 +11,7 @@ namespace UnitSport.Avatar;
 /// driver. Its box is the model's own size and there at once; the meshes come when a worker has built them. Two mesh instances a
 /// car wherever it is, their mesh swapped at a level; nothing is built or allocated per frame.
 /// </summary>
-public partial class TrafficCar : AnimatableBody3D
+public sealed class TrafficCar
 {
     private static readonly StringName LampsLit = "lamps_lit";
     private static ShaderMaterial? _lampMaterial;
@@ -23,7 +23,10 @@ public partial class TrafficCar : AnimatableBody3D
     /// <summary>Slowing by this much (m/s²) lights the brake lamps; they stay lit at least <see cref="BrakeHold"/> s.</summary>
     private const float BrakesAt = 0.9f, BrakeHold = 0.35f;
 
+    /// <summary>What stands in the scene: the solid body its meshes hang on. No script on it, one would be called at every move.</summary>
+    public AnimatableBody3D Node { get; } = new() { SyncToPhysics = false };
     private MeshInstance3D _body = null!, _lamps = null!;
+    private MeshInstance3D? _driver;
     private CarLevelSet _set = null!;
     private int _level = -1;
     private Node3D? _nearParts;
@@ -43,14 +46,14 @@ public partial class TrafficCar : AnimatableBody3D
     public static TrafficCar Create(ushort look, float drawn, uint roll)
     {
         var m = TrafficCars.Models[TrafficCars.ModelOf(look)];
-        var car = new TrafficCar { SyncToPhysics = false, Look = look, _set = CarLevels.For(look), _phase = 1f + (roll >> 8 & 63) / 128f, _roll = roll };
+        var car = new TrafficCar { Look = look, _set = CarLevels.For(look), _phase = 1f + (roll >> 8 & 63) / 128f, _roll = roll, _tick = roll };
         car._body = new MeshInstance3D { Name = "Body", VisibilityRangeEnd = drawn };
         car._lamps = new MeshInstance3D { Name = "Lamps", MaterialOverride = LampMaterial, VisibilityRangeEnd = drawn, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        car.AddChild(ZoomRanges.Track(car._body));
-        car.AddChild(ZoomRanges.Track(car._lamps));
+        car.Node.AddChild(ZoomRanges.Track(car._body));
+        car.Node.AddChild(ZoomRanges.Track(car._lamps));
         // from under the bumper to the roof, as long and as wide as the model
         const float under = 0.18f;
-        car.AddChild(new CollisionShape3D
+        car.Node.AddChild(new CollisionShape3D
         {
             Shape = new BoxShape3D { Size = new Vector3(m.Width, m.Height - under, m.Length) },
             Position = new Vector3(0f, (m.Height + under) * 0.5f, (m.Back - m.Front) * 0.5f),
@@ -59,7 +62,11 @@ public partial class TrafficCar : AnimatableBody3D
         return car;
     }
 
-    private uint _roll;
+    private uint _roll, _tick;
+    private bool _lampsShown = true;
+
+    /// <summary>The sun is well up (or there is no clock: a viewer).</summary>
+    private static bool BroadDay => World.DayNight.Instance is not { SunElevationDeg: < 5f };
 
     /// <summary>
     /// This tick, after it was put in its place: its level by its distance from the view, its wheels rolled on, its lamps by how it
@@ -78,12 +85,21 @@ public partial class TrafficCar : AnimatableBody3D
             UndressNear();
         }
         if (!_set.Ready) return;
+        // far away its level can wait a few ticks
+        if (_level >= CarLevels.Far && (++_tick & 3) != 0) return;
         float d = LodScale.ViewPosition.DistanceTo(at) / LodScale.At(at, 3f);
         int level = _level < 0 ? CarLevels.Speck : _level;
         while (level > 0 && d < CarLevels.Until[level - 1] * (1f - (_level < 0 ? 0f : Keep))) level--;
         while (level < CarLevels.Speck && d > CarLevels.Until[level]) level++;
         if (level != _level) Take(level);
-        if (_nearParts is { Visible: true } && speed > 0.01f)
+        // a lamp of a speck is under a pixel: a draw for it only where it shines
+        bool lamps = level < CarLevels.Speck || !BroadDay;
+        if (lamps != _lampsShown) _lamps.Visible = _lampsShown = lamps;
+        // whoever sits in it is asked for on the way, and takes a few frames to make
+        if (level <= CarLevels.Mid && _driver is not { Mesh: not null } && _set.Seat is { } seat
+            && TrafficDrivers.Seated(TrafficCars.ModelOf(Look), seat, _roll) is { } person && _driver != null)
+            _driver.Mesh = person;
+        if (_nearParts != null && speed > 0.01f && LodScale.InCone(at, 3f))
         {
             _spin = Mathf.PosMod(_spin + speed * dt, 1000f);
             for (int i = 0; i < _wheels.Length; i++)
@@ -103,19 +119,15 @@ public partial class TrafficCar : AnimatableBody3D
         if (level == CarLevels.Near)
         {
             if (_nearParts == null) DressNear();
-            _nearParts!.Visible = true;
         }
-        else if (_nearParts != null)
-        {
-            if (level == CarLevels.Mid) _nearParts.Visible = false;
-            else UndressNear();
-        }
+        // not only hidden: a hidden node is still moved with its car every tick
+        else if (_nearParts != null) UndressNear();
     }
 
     private void UndressNear()
     {
         _nearParts?.QueueFree();
-        (_nearParts, _wheels) = (null, Array.Empty<MeshInstance3D>());
+        (_nearParts, _driver, _wheels) = (null, null, Array.Empty<MeshInstance3D>());
     }
 
     private void DressNear()
@@ -125,12 +137,12 @@ public partial class TrafficCar : AnimatableBody3D
         for (int i = 0; i < _wheels.Length; i++)
             _nearParts.AddChild(_wheels[i] = new MeshInstance3D { Mesh = _set.Wheels[i].Mesh, Position = _set.Wheels[i].Hub });
         if (_set.Seat is { } seat)
-            _nearParts.AddChild(new MeshInstance3D
+            _nearParts.AddChild(_driver = new MeshInstance3D
             {
                 Name = "Driver", Mesh = TrafficDrivers.Seated(TrafficCars.ModelOf(Look), seat, _roll), Position = _set.SeatOffset,
                 MaterialOverride = HumanMeshBuilder.FigureMaterial(), CastShadow = ShadowOff,
             });
-        AddChild(_nearParts);
+        Node.AddChild(_nearParts);
     }
 
     private const GeometryInstance3D.ShadowCastingSetting ShadowOff = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -161,40 +173,73 @@ public partial class TrafficCar : AnimatableBody3D
                     GD.Print($"[trafficcars] {TrafficCars.Models[model].Name} {names[level]}: {set.Triangles(level)} triangles");
                     var car = Create(look, 0f, (uint)model * 977u);
                     car._set = set;
+                    if (set.Seat is { } seat) TrafficDrivers.Now(model, seat, car._roll);
                     car.Take(level);
                     // braking and indicating right, so every lamp shows
                     car.LightUp(new Vector4(1f, TailBraking, 0f, 1f));
-                    return car;
+                    return car.Node;
                 });
             }
         }
     }
 }
 
-/// <summary>The people at the traffic's wheels (#2746): a few looks a model, seated once and drawn as plain meshes (no bones).</summary>
+/// <summary>
+/// The people at the traffic's wheels (#2746), drawn as plain meshes (no bones). A few people for every model: a person is two skins to
+/// build, a seat only a pose. Made on the main thread (the figures' caches are its own), a step a drawn frame, as their car comes nearer.
+/// </summary>
 public static class TrafficDrivers
 {
-    /// <summary>How many different drivers a model has.</summary>
-    private const int Looks = 4;
-    private static readonly Dictionary<(int, int, (VisualStyle, bool)), ArrayMesh> Meshes = new();
+    /// <summary>The people there are, and how many of them a model has.</summary>
+    private const int People = 8, Looks = 4;
+    private static readonly Dictionary<(int, int, (VisualStyle, bool)), ArrayMesh?> Meshes = new();
+    private static readonly Queue<((int, int, (VisualStyle, bool)) Key, DriverSeat Seat)> Asked = new();
+    private static ((int, int, (VisualStyle, bool)) Key, DriverFigure Figure, ArrayMesh Mesh, int Step)? _making;
+    private static ulong _steppedAt = ulong.MaxValue;
 
-    public static ArrayMesh Seated(int model, DriverSeat seat, uint roll)
+    /// <summary>The driver of a car, or null while being made: the first to ask puts it in the queue, every one who asks moves that on.</summary>
+    public static ArrayMesh? Seated(int model, DriverSeat seat, uint roll)
     {
-        int who = (int)(roll % Looks);
-        var key = (model, who, CarLevels.Current);
-        if (Meshes.TryGetValue(key, out var mesh)) return mesh;
-        // others in another model: 40 grown-ups to choose from
-        var palette = StreetPeople.Adult(model * 7 + who * 11).Look.Palette;
-        var figure = new DriverFigure(palette, seat, HumanMeshBuilder.FigureMaterial());
-        mesh = new ArrayMesh();
-        foreach (var part in new[] { figure.Body, figure.Head })
+        var key = (model, (int)(roll % Looks), CarLevels.Current);
+        if (!Meshes.TryGetValue(key, out var mesh))
         {
-            var baked = part.Baked();
-            for (int s = 0; s < baked.GetSurfaceCount(); s++)
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, baked.SurfaceGetArrays(s), null, null, baked.SurfaceGetFormat(s));
+            Meshes[key] = null;
+            Asked.Enqueue((key, seat));
         }
+        if (mesh != null) return mesh;
+        ulong frame = Engine.GetProcessFrames();
+        if (_steppedAt != frame) Step();
+        _steppedAt = frame;
+        return null;
+    }
+
+    /// <summary>The same, made at once: the model viewer.</summary>
+    public static ArrayMesh Now(int model, DriverSeat seat, uint roll)
+    {
+        ArrayMesh? mesh;
+        while ((mesh = Seated(model, seat, roll)) == null) Step();
+        return mesh;
+    }
+
+    private static void Step()
+    {
+        if (_making is not var (key, figure, mesh, step))
+        {
+            if (!Asked.TryDequeue(out var next)) return;
+            // another style by now: the skins are the new one's
+            if (next.Key.Item3 != CarLevels.Current) { Meshes.Remove(next.Key); return; }
+            var palette = StreetPeople.Adult((next.Key.Item1 + next.Key.Item2) % People * 7).Look.Palette;
+            _making = (next.Key, new DriverFigure(palette, next.Seat, HumanMeshBuilder.FigureMaterial()), new ArrayMesh(), 0);
+            return;
+        }
+        var part = step == 0 ? figure.Body : figure.Head;
+        var baked = part.Baked();
+        for (int s = 0; s < baked.GetSurfaceCount(); s++)
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, baked.SurfaceGetArrays(s), null, null, baked.SurfaceGetFormat(s));
+        if (step == 0) { _making = (key, figure, mesh, 1); return; }
         figure.Body.Free();
         figure.Head.Free();
-        return Meshes[key] = mesh;
+        _making = null;
+        Meshes[key] = mesh;
     }
 }

@@ -27,7 +27,11 @@ At a switch the car's pixels change by 0.3 % on average at 35 m, 5.5 % at 90 m (
 
 - A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
 - `Avatar/TrafficWorker`: every mesh is made there, one job at a time. All a job does with the engine is inside `Hold()`: once the tree goes none starts (a mesh made after is a crash at exit; a plain wait hangs: a job that reads a mesh back waits for the main thread, so `Stop` answers the renderer meanwhile).
-- Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near.
+- Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near (hidden, they would still be moved), a speck's lamps are drawn only when the sun is under 5 degrees (by day they are under a pixel, and were a third of the traffic's draws).
+- `TrafficCar` is a plain object round its `AnimatableBody3D` (`Node`): with a script on the body, C# is called at every move of every car.
+- Drivers: 8 people for all the models, made a step a drawn frame once a car is at mid (`TrafficDrivers.Seated` is null until then).
+  Seated on the spot as a car came near, one was two new skins and a mesh read back in that frame.
+- Wheels turn and near cyclists pedal only in the view cone; a cyclist past 110 m keeps the frame it came with.
 - Built per style (`CarLevels.Current`): `CarMeshBuilder.Build` picks the body itself, so a restyle brings the realistic ones (#310).
 - A model is built once in a marker paint; each vertex keeps its share of paint, so a second paint only recolours.
 - Lit as the model is: a model without normals gives levels without normals (else the switch shows as a change of light).

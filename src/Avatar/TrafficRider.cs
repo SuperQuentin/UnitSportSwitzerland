@@ -87,12 +87,14 @@ public partial class TrafficRider : Node3D
         // its frames come one a tick, whoever asks first; until then it is drawn as near
         if (level > 0 && !_look.Ready) { BakeOne(_look); level = 0; }
         if (level != _level) Take(level);
-        if (level == 0) Pose(d, dt, speed);
-        else
+        if (level == 0)
+        {
+            if (LodScale.InCone(at, 2f)) Pose(d, dt, speed);
+        }
+        // past MidTo a rider is a dozen pixels high: it keeps the frame it came with
+        else if (level == 1 || _frameShown < 0)
         {
             int f = Mathf.Min(Frames - 1, (int)(_crank / Mathf.Tau * Frames));
-            // a rider past MidTo is a dozen pixels high: every other frame does
-            if (level == 2) f &= ~1;
             if (f == _frameShown) return;
             _frameShown = f;
             _far.Mesh = level == 1 ? _look.Mid[f] : _look.Far[f];

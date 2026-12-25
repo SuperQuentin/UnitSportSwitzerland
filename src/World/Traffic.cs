@@ -820,14 +820,14 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         ushort look = TrafficCars.Pick(Rules.Id, route.Edge.Class, _rng.NextDouble(), _rng.Next());
         var model = TrafficCars.Models[TrafficCars.ModelOf(look)];
         uint habit = (uint)_rng.Next();
-        var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f },
-            new[] { Drawn ? TrafficCar.Create(look, CarDrawn, habit) : new Node3D() })
+        var drawn = Drawn ? TrafficCar.Create(look, CarDrawn, habit) : null;
+        var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f }, new[] { drawn?.Node ?? new Node3D() })
         {
             Reaction = 0.5f + 0.5f * (float)_rng.NextDouble(), Habit = habit, UnitHalf = model.HalfBase,
             // a pickup is longer than the others: the cars keep that much further off it
             Extra = Mathf.Max(0f, model.Front - CarFront), ExtraBack = Mathf.Max(0f, model.Back - CarFront),
         };
-        v.Look = look;
+        (v.Look, v.Drawn) = (look, drawn);
         v.Trail = new Vector3[24];
         AddVehicle(v);
         _cars.Add(v);
@@ -1369,7 +1369,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
         car.Accel = dt > 0f ? Mathf.Lerp(car.Accel, (car.Speed - car.SpeedBefore) / dt, 0.4f) : 0f;
         car.SpeedBefore = car.Speed;
-        if (car.Units[0] is TrafficCar drawn) drawn.Drive(car.Head, dt, car.Speed, car.Accel, Indicates(car));
+        car.Drawn?.Drive(car.Head, dt, car.Speed, car.Accel, Indicates(car));
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
         // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
         if (!first) (car.LastJump, car.LastFrom) = (MathX.Flat(car.Head - before).Length() - car.Speed * dt, legEdge.GetHashCode());
@@ -3411,6 +3411,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>One car, or one train of several units, riding one route.</summary>
     private sealed class Vehicle
     {
+        /// <summary>What draws it, a car of the drawn traffic (#2746).</summary>
+        public TrafficCar? Drawn;
         /// <summary>(#2381, the stall log) the rule that set its target last step, the car it followed then, how long it stands, logged.</summary>
         public string LimitBy = "";
         /// <summary>(#2381) Off its usual line to pass a rider (m right; 0 not passing).</summary>
