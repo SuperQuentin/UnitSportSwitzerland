@@ -394,7 +394,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
         // water stains run down a wall, lichen and iron warm it by patches
         float stain = rg_noise(vec2(p.x + p.y, pos.y * 0.07), 3.2, 10.0) * rg_noise(vec2(p.x - p.y, pos.y * 0.1), 9.6, 11.0);
         stone_col *= 1.0 - 0.35 * smoothstep(0.3, 0.65, stain) * (1.0 - bw.y);
-        stone_col *= mix(vec3(1.0), vec3(1.16, 0.92, 0.68), smoothstep(0.5, 0.8, n2 * 0.4 + n3 * 0.6) * mix(0.35, 0.8, region));
+        stone_col *= mix(vec3(1.0), vec3(1.16, 0.92, 0.68), smoothstep(0.5, 0.8, n2 * 0.4 + n3 * 0.6) * mix(0.30, 0.45, region));
         vec3 wall = stone_col * grain;
         // the ledges: grass and moss under the tree line's height, snow over the snow's
         float ledge = smoothstep(0.42, 0.62, n.y + bump.y * 0.10 + (n1 - 0.5) * 0.35 + (beds - 0.5) * 0.35);

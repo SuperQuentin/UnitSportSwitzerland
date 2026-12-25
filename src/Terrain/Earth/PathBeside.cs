@@ -28,18 +28,18 @@ internal static class PathBeside
     /// <summary>Is this vertex an unpaved road's: warm earth, the test of the realistic road shader.</summary>
     internal static bool IsPath(Color linear) => linear.R > 1.35f * linear.B;
 
-    /// <summary>Writes the values into a stand-in tile's road mesh; its vertices are the tile's, <paramref name="cells"/> the leaf's lattice.</summary>
-    internal static void Bake(RoadMeshBuilder.MeshData mesh, byte[] cells, int n, LeafTransform lattice, Vector3 tileInAnchor)
+    /// <summary>Writes the values into a stand-in tile's road mesh, its vertices in the tile's frame; <paramref name="cells"/> the leaf's lattice.</summary>
+    internal static void Bake(Vector3[] vertices, Color[] colours, byte[] cells, int n, LeafTransform lattice, Vector3 tileInAnchor)
     {
-        for (int v = 0; v < mesh.Colors.Length; v++)
+        for (int v = 0; v < colours.Length; v++)
         {
-            var c = mesh.Colors[v];
+            var c = colours[v];
             if (!IsPath(c)) continue;
-            var at = mesh.Vertices[v] + tileInAnchor;
+            var at = vertices[v] + tileInAnchor;
             var (i, j, height) = lattice.LocalToLattice(at.X, at.Y, at.Z);
             // a road may run past the leaf's edge: the last cell's cover there
             int ci = Math.Clamp((int)Math.Round(i), 0, n - 1), cj = Math.Clamp((int)Math.Round(j), 0, n - 1);
-            mesh.Colors[v] = c with { A = Of((CoverClass)cells[cj * n + ci], (float)height) };
+            colours[v] = c with { A = Of((CoverClass)cells[cj * n + ci], (float)(height - lattice.UndulationAt(i, j))) };
         }
     }
 }
