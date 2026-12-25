@@ -7,6 +7,12 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## On foot: starting, stopping and sharp turns (PR [#2873](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2873))
+
+Speeding up is the same in every compass direction now; at a slant to the world's axes, and in a 90° turn from one axis to the other, it was up to 41 % quicker:
+- [ ] Run, stop dead, start again and turn sharply (90° and back), facing north, then north-east, by keys, by pad and in the headset → it feels the same facing either way, answers at once, and is not sluggish or slippery
+- [ ] Press at a slant along house walls that stand at any angle, walking and running → you slide along them and never stand still
+
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
 At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
