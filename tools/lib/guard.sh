@@ -1327,6 +1327,7 @@ _guard_build_restarts() {
 _guard_build_watched() { # <marker: made when it gave way> cmd...
   local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 12 ))} pid wd code
   shift
+  : > "$mark.start"
   "$@" <&0 &
   pid=$!
   trap '_guard_kill_tree "$pid"; exit 143' INT TERM
@@ -1346,9 +1347,12 @@ _guard_build_watched() { # <marker: made when it gave way> cmd...
   trap - INT TERM
   [ -e "$mark" ] || kill "$wd" 2>/dev/null
   wait "$wd" 2>/dev/null
-  [ -e "$mark" ] || return "$code"
+  [ -e "$mark" ] || { rm -f "$mark.start"; return "$code"; }
   # the compiler server keeps what it had read for most of a minute: it goes too, once what others compile on it is done
   [ "${UseSharedCompilation:-true}" = false ] || timeout 60 dotnet build-server shutdown --vbcscompiler > /dev/null 2>&1
+  # what it was writing may be cut short, and new enough for the next build to take it as done
+  find .godot/mono/temp/obj tools/*/obj -name '*.dll' -newer "$mark.start" -delete 2>/dev/null
+  rm -f "$mark.start"
   return 137
 }
 guard_build() (
