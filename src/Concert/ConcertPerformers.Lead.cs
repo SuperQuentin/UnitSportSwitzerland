@@ -59,7 +59,7 @@ public partial class ConcertPerformers
     /// The plan the lead walks to <paramref name="song"/>, the same on every peer (not this peer's catch-up walk, <see cref="Blocking"/>): a CD's own on its
     /// grid (<see cref="GridBeats"/>), else whatever they keep now, on the desk's beat.
     /// </summary>
-    internal IStageBlocking? PlanFor(CdInfo? song) => _floor == null ? null : song is { Bpm: >= 1f } ? PlanOf(song) : Blocking;
+    internal IStageBlocking? PlanFor(CdInfo? song) => _floor == null ? null : song is { Bpm: >= 1f } ? SourceOf(song) : Blocking;
 
     /// <summary>The ground the lead has: the deck, the catwalk, and the others to walk round.</summary>
     private StageFloor FloorOf()
@@ -132,7 +132,7 @@ public partial class ConcertPerformers
         float bpm;
         if (cd != null)
         {
-            source = PlanOf(cd);
+            source = SourceOf(cd);
             beat = gridBeats;
             bpm = cd.Bpm;
         }
@@ -166,7 +166,12 @@ public partial class ConcertPerformers
             now = source;
             var there = source.At(beat);
             if (_placed && (new Vector2(there.X - _shown.X, there.Z - _shown.Z).Length() > 0.3f))
-                now = new StageCatchUp(_shown, beat, source, bpm, _floor!);
+            {
+                var way = new StageCatchUp(_shown, beat, source, bpm, _floor!);
+                // to or from a tracked place somebody's mark can be in the way of: they step aside
+                if (way.Until <= beat && (source as TrackedBlocking ?? _tracked) is { } t) way = t.Walk(_shown, beat, source) ?? way;
+                now = way;
+            }
         }
         else if (now is StageCatchUp walk && beat >= walk.Until) now = source;
         Blocking = now;
@@ -176,20 +181,22 @@ public partial class ConcertPerformers
 
         // down on the catwalk and in the air off it
         bool air = false;
+        var tracked = source as TrackedBlocking;
         float height = source switch
         {
+            TrackedBlocking t when now == source && t.OnPlan(beat) => ((ShowBlocking)t.Plan).HeightAt(beat, out air),
             ShowBlocking s when now == source => s.HeightAt(beat, out air),
             DeskBlocking d when now == source => d.PlanAt(beat, out double local).HeightAt(local, out air),
             _ => !_floor!.Round && _shown.Z > 0f ? -_floor.CatwalkDrop : 0f,
         };
-        _lift = now == source ? height : Mathf.MoveToward(_lift, height, dt * 1.5f);
+        _lift = now == source && (tracked == null || tracked.OnPlan(beat)) ? height : Mathf.MoveToward(_lift, height, dt * 1.5f);
         _air = air;
         // the bounce off the shared plan; held to a body's speed, so a seek or a new song never snaps it
         float dip = 0f;
         if (Singing && dancing && !air)
         {
             if (source is DuetPlace duet) dip = duet.Dip(beat);
-            else if (source is ShowBlocking song) dip = song.BounceAt(beat) * song.DipAt(beat);
+            else if ((tracked?.Plan ?? source) is ShowBlocking song) dip = song.BounceAt(beat) * song.DipAt(beat);
             else if (source is DeskBlocking desk)
             {
                 var plan = desk.PlanAt(beat, out double local);
@@ -205,6 +212,8 @@ public partial class ConcertPerformers
         _bpm = bpm;
     }
 
+    /// <summary>The beat of the plan the lead is at, for the checks.</summary>
+    internal double Beat => _beat;
     private double _beat;
     private float _bpm, _dip;
     private bool _air;
@@ -287,6 +296,6 @@ public partial class ConcertPerformers
     {
         if (!Singing) return;
         if (_mic == null) lead.AddChild(_mic = new MicModel());
-        _mic.Transform = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, step: step));
+        _mic.Transform = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, step: step, tracked: _pose));
     }
 }

@@ -99,6 +99,7 @@ public partial class ConcertRig : Node3D
     private ConcertMusic _music = null!;
     private ConcertPa _pa = null!;
     private ConcertCameras _cameras = null!;
+    private int _stadium = -1;
     private ConcertPerformers _performers = null!;
     private ConcertCrew _crew = null!;
     private MeshInstance3D[] _feeds = Array.Empty<MeshInstance3D>();
@@ -179,6 +180,7 @@ public partial class ConcertRig : Node3D
         BuildRig();
         // the artists, and the cameras that film them for the screens, this screen and NDI
         _performers = new ConcertPerformers(_plan, _desk);
+        _stadium = StadiumCatalog.All.ToList().IndexOf(Event.Stadium);
         AddChild(_performers);
         _guest = new ConcertGuest(_plan);
         // on the floor the crowd stands on: a stadium's protection floor, an arena's, an open air's slope (#2059)
@@ -584,6 +586,7 @@ public partial class ConcertRig : Node3D
             _desk.GuestAttention = _cameras.GuestAttention = _performers.GuestAttention = _guest.Attention;
             _cameras.GuestPeer = _guest.Peer;
             _performers.GuestId = _guest.Active ? (ulong)_guest.Id : 0;
+            _performers.Use = ConcertMotion.UseAt(_stadium);
             _performers.Step(_strobeHz, _strobeT, CrowdSong?.Song ?? _music.Song, CrowdSong?.Time ?? HeardSongTime(), dt);
             _desk.LeadAt = _performers.LeadAt;   // the desk aims its key where the lead now stands
         }

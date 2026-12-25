@@ -24,8 +24,8 @@ public sealed class TrackedPose
 }
 
 /// <summary>
-/// A tracked performance on the figure (docs/notes/concert/tracked-performance.md): the directions of the tracked limbs on the figure's own
-/// bones, the feet where the track put them and no lower than the floor, mixed with the pose the figure would have had.
+/// A tracked performance on the figure (docs/notes/concert/tracked-performance.md): the hands and feet where the track has them (the
+/// feet no lower than the floor), the figure's own bones between, mixed with the pose the figure would have had.
 /// </summary>
 public static partial class HumanMeshBuilder
 {
@@ -90,6 +90,9 @@ public static partial class HumanMeshBuilder
             TorsoLean: lean, HandDir: rig.HandDir));
     }
 
+    /// <summary>A tracked ankle's height over a foot standing on the floor, m.</summary>
+    internal static float AnkleLift(float y) => Mathf.Max(0f, y - AnkleHeight);
+
     private static Vector3 Way(Vector3 v, Vector3 otherwise) => v.LengthSquared() > 1e-4f ? v.Normalized() : otherwise;
 
     /// <summary>A tracked foot at the figure's size, its sole no lower than the floor.</summary>
@@ -105,8 +108,9 @@ public static partial class HumanMeshBuilder
     private static (Vector3 Elbow, Vector3 Wrist) TrackedArm(TrackedPose p, MotionJoint s, MotionJoint e, MotionJoint w, Vector3 shoulder,
         Vector3 hip, Vector3 neck, Vector3 headBase, Vector3 headTop)
     {
+        // the hand where it was seen from the shoulder: the elbow bends as the figure's own bones need
         var elbow = shoulder + Way(p[e] - p[s], Vector3.Down) * UpperArmLength;
-        var wrist = ClearOfBody(elbow + Way(p[w] - p[e], Vector3.Down) * ForearmLength, hip, neck, headBase, headTop);
+        var wrist = ClearOfBody(shoulder + p[w] - p[s], hip, neck, headBase, headTop);
         var reach = wrist - shoulder;
         if (reach.Length() > 0.51f) wrist = shoulder + reach.Normalized() * 0.51f;
         return (Limb.Solve(shoulder, wrist, UpperArmLength, ForearmLength, elbow - shoulder), wrist);

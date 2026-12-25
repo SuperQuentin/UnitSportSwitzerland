@@ -154,7 +154,7 @@ public partial class ConcertPerformers : Node3D
         lead.Basis = new Basis(Vector3.Up, _gaze.Body - _spin) * rest;
         _turned = back + _gaze.Body;
         // turned into a crossing, the head stays with the crowd
-        lead.SetGaze(Mathf.Clamp(_gaze.Head + off - back, -LeadGaze.HeadMax, LeadGaze.HeadMax));
+        lead.SetGaze(Mathf.Clamp(_gaze.Head + HeadBack(off) - back, -LeadGaze.HeadMax, LeadGaze.HeadMax));
     }
 
     /// <summary>
@@ -364,6 +364,7 @@ public partial class ConcertPerformers : Node3D
                     out float voice, out float syllable, out float vowel, out _, out float aperture, out float consonant))
                 Avatar.Face.DanceFace.Sing(ref face, voice, syllable, vowel, 1f, aperture, consonant);
         }
+        TrackedLips(ref face, song, heardT, dt);
         // the eyes make up the turn the head and body have not yet made (the lead looking at a guest)
         face.GazeX = Math.Clamp(face.GazeX + _gaze.Eyes, -1f, 1f);
         if (Partner != 0) face.Smile = Math.Max(face.Smile, 0.3f + 0.5f * DuetNow.Look);
@@ -407,6 +408,7 @@ public partial class ConcertPerformers : Node3D
         if (_floor != null) StepLead(cd, gridBeats, dancing, dt);
         Turn(dt);
         Sing(song, heardT, dt);
+        StepPose(cd, heardT, dancing && strobeHz > 0f, dt);
         int bar = (int)Math.Floor(gridBeats / 4.0);
         int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
         var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;
@@ -452,7 +454,7 @@ public partial class ConcertPerformers : Node3D
                     MarkX = person.MarkX, MarkZ = person.MarkZ, Roam = person.Roam, Phase = person.Phase, MinX = minX, MaxX = maxX, MinZ = minZ, MaxZ = maxZ,
                 };
                 stepQ = Math.Floor(roamT * RoamPath.Rate * PerBeat) / PerBeat;
-                if (p != Singer) path.Aside(AsideFor(person.MarkX, person.MarkZ, person.Roam), stepQ);
+                if (p != Singer) path.Aside(_place != null ? AsideFor(person.MarkX, person.MarkZ, person.Roam) : TrackedAside(person.MarkX, person.Roam), stepQ);
             }
             float beatFrac = (float)(gridBeats - Math.Floor(gridBeats));
             int move = -1, frame = 0;
@@ -485,8 +487,10 @@ public partial class ConcertPerformers : Node3D
                 long look = ((long)style << 40) | ((long)(move + 1) << 24) | ((long)(section.SectionKind & 3) << 22) | ((long)energyStep << 20)
                     | (long)frame | ((long)instrQ << 16);
                 long stepKey = (long)(stepQ * PerBeat);
-                if (_showing[p] == (look, stepKey)) continue;
-                _showing[p] = (look, stepKey);
+                // a tracked lead moves every frame, and is posed once more when it is over
+                bool posed = p == Singer && _pose != null;
+                if (_showing[p] == (look, stepKey) && !posed) continue;
+                _showing[p] = posed ? (long.MinValue, 0) : (look, stepKey);
                 if (person.Path is { } roam)
                 {
                     var at = roam.At(stepQ);
@@ -505,6 +509,8 @@ public partial class ConcertPerformers : Node3D
             else
             {
                 step = LeadStep();
+                PlantTracked(step.Value, dt);
+                StepNow = step;
                 LeadMove(dancing, ref move, ref phaseNow, ref barNow, ref barCount);
             }
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
@@ -516,7 +522,7 @@ public partial class ConcertPerformers : Node3D
             {
                 var lead = LeadDance(style, move, phaseNow, barNow, barCount, dance, song, heardT, dt);
                 // a spin turns the figure itself; applied by Turn from the next frame on
-                _spin = HumanMeshBuilder.SpinYaw(lead);
+                _spin = HumanMeshBuilder.SpinYaw(lead) * (1f - (_pose?.Weight ?? 0f));
                 if (dancing) LeadDanceNow = lead;
                 dance = lead;
             }
@@ -531,7 +537,7 @@ public partial class ConcertPerformers : Node3D
             }
             else
             {
-                HumanMeshBuilder.PoseStride(node, 0f, 0f, ItemArmPose.None, 0f, dance: dance, instrument: play, step: step);
+                HumanMeshBuilder.PoseStride(node, 0f, 0f, ItemArmPose.None, 0f, dance: dance, instrument: play, step: step, tracked: p == Singer ? _pose : null);
                 if (walks) PlaceMic(node, dance, step);
                 if (play is { } pl)
                 {

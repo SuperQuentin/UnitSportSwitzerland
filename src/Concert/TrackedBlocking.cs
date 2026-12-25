@@ -51,8 +51,9 @@ public sealed class TrackedBlocking : IStageBlocking
         int n = Math.Max(1, (int)(track.Duration * Hz));
         (_x, _z, _yaw) = (new float[n], new float[n], new float[n]);
         var seen = new bool[n];
+        // the track's x is as the audience reads it, the deck's as the artists do (their own right): the other way round
         for (int i = 0; i < n; i++)
-            if (track.SampleStage(i / (double)Hz, out var s) > 0f) (seen[i], _x[i], _z[i], _yaw[i]) = (true, s.X, s.Z, s.Yaw);
+            if (track.SampleStage(i / (double)Hz, out var s) > 0f) (seen[i], _x[i], _z[i], _yaw[i]) = (true, -s.X, s.Z, -s.Yaw);
         var runs = Runs(seen);
         Any = runs.Count > 0;
         if (!Any)
@@ -253,7 +254,8 @@ public sealed class TrackedBlocking : IStageBlocking
         _stretches.Add(new Stretch(_stretches.Count == 0 ? double.NegativeInfinity : from, walk, plan));
     }
 
-    private StageCatchUp? Walk(in StageState from, double beat, IStageBlocking to)
+    /// <summary>A walk to or from the track, with room made by the others; null when there is no way over the deck.</summary>
+    public StageCatchUp? Walk(in StageState from, double beat, IStageBlocking to)
     {
         foreach (var floor in _floors)
             if (new StageCatchUp(from, beat, to, _bpm, floor) is { } way && way.Until > beat) return way;
