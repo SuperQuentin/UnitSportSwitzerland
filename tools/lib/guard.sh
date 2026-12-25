@@ -105,6 +105,15 @@ if [ "${_guard_is_copy:-0}" != 1 ]; then
   fi
 fi
 
+# This file reaches every checkout by itself, tools/test.sh only with a merge of main. One from before #2798 starts some
+# 5,000 processes to choose its checks, minutes on a loaded PC and most of the virus scanner's work: its user is told.
+_guard_old_test_sh() { # <script>: it is a tools/test.sh from before #2798
+  [ "${1##*/}" = test.sh ] && [ -f "$1" ] && grep -q checkmap.txt "$1" && ! grep -q '^select_checks()' "$1"
+}
+if [ "${TEST_RUN:-}" = "" ] && _guard_old_test_sh "$0"; then
+  echo "[guard] this checkout's tools/test.sh is old and takes minutes to choose its checks (#2798). Before the next run: git fetch && git checkout origin/main -- tools/test.sh (or merge main)" >&2
+fi
+
 GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # Slots (#1008): the heavy lock is GUARD_SLOTS directories, $GUARD_LOCK_DIR (slot 0) then $GUARD_LOCK_DIR.1,
 # .2 ...; guard_lock takes any free one and sets GUARD_SLOT. Default: one per 14 GB of RAM, 1 to 4 (32 GB: 2).
@@ -113,6 +122,7 @@ GUARD_LOCK_DIR=${GUARD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-heavy.lock}
 # full run, #1407; tried again Dec 15 2026 with #2305's wait for GUARD_NEED_MB before launch, and city-scale
 # shot runs of 6-7 GB still died at the floor within hours, as their RAM grows after launch. Stay at 14.)
 _guard_lock_base=${_guard_lock_base:-$GUARD_LOCK_DIR}
+_guard_heavy_base=$GUARD_LOCK_DIR   # the heavy runs' own lock: guard_build points the rest at a build lane's
 _guard_total_gb() {
   if [ -r /proc/meminfo ]; then awk '/^MemTotal:/ { print int($2 / 1048576) }' /proc/meminfo
   elif [ "$(uname)" = Darwin ]; then echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 8589934592) / 1073741824 ))
@@ -136,7 +146,11 @@ GUARD_SLOT=${GUARD_SLOT:-0}
 # them. It starts with GUARD_SMALL_MB + GUARD_SMALL_FLOOR_MB free and is killed under that floor, above the others'
 # 1500, so it goes before a long run does. No small slot while a person plays, under 24 GB of RAM, with GUARD_SLOTS
 # over 4, or while a file $GUARD_LOCK_DIR.nosmall exists (the machine's off switch). Code from before does not know it.
+# A second one, number 5 ($GUARD_LOCK_DIR.small2), when the first is taken and the RAM is there for both at their limit
+# (_guard_small2_ok): on Dec 24 2026 39 runs waited for the slots, many of 3-10 min, with 11 GB free.
+# GUARD_SMALL_SLOTS=1 keeps to the first.
 GUARD_SMALL_SLOT=4
+GUARD_SMALL_SLOTS=${GUARD_SMALL_SLOTS:-2}
 _guard_small_max_mb=3072 _guard_small_max_s=600
 GUARD_SMALL_FLOOR_MB=${GUARD_SMALL_FLOOR_MB:-2500}
 GUARD_SMALL_EVERY=${GUARD_SMALL_EVERY:-10}
@@ -144,7 +158,15 @@ GUARD_SMALL_EVERY=${GUARD_SMALL_EVERY:-10}
 _guard_slot_dir_into() {
   if [ "$1" = 0 ]; then GUARD_LOCK_DIR=$_guard_lock_base
   elif [ "$1" = "$GUARD_SMALL_SLOT" ] && [ "$GUARD_SLOTS" -le 4 ]; then GUARD_LOCK_DIR=$_guard_lock_base.small
+  elif [ "$1" = $(( GUARD_SMALL_SLOT + 1 )) ] && [ "$GUARD_SLOTS" -le 4 ]; then GUARD_LOCK_DIR=$_guard_lock_base.small2
   else GUARD_LOCK_DIR=$_guard_lock_base.$1; fi
+}
+# every slot's number, the small jobs' too, into _guard_slots
+_guard_all_slots_into() {
+  local i; _guard_slots=
+  for (( i = 0; i < GUARD_SLOTS; i++ )); do _guard_slots="$_guard_slots $i"; done
+  [ "$GUARD_SLOTS" -le 4 ] && _guard_slots="$_guard_slots $GUARD_SMALL_SLOT $(( GUARD_SMALL_SLOT + 1 ))"
+  return 0
 }
 _guard_slot_dir() { ( _guard_slot_dir_into "$1"; echo "$GUARD_LOCK_DIR" ) }
 
@@ -206,6 +228,11 @@ _guard_windows() { [ -n "${WINDIR:-}" ] || [ -n "${windir:-}" ]; }
 # user://test_window.cfg, which only a test's own user:// holds. no_focus: the window is made without
 # taking focus and never takes it later; the Dummy driver still mixes (as headless), nothing is heard;
 # unitsport/test_window: the game never captures the pointer (MouseCapture.TestWindow), whatever the probe.
+# On Windows the window also starts minimized, or it stands in front of the person's while Godot starts;
+# Core/BackgroundWindow then shows it behind the others (#2747). Only a project with the window_behind
+# feature (project.godot) reads that line: elsewhere nothing would show the window again.
+GUARD_WINDOW_BEHIND=
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GUARD_WINDOW_BEHIND=$'window/size/mode.window_behind=1\n' ;; esac
 guard_quiet_godot() {
   local ud
   case "$(uname -s)" in
@@ -214,7 +241,7 @@ guard_quiet_godot() {
     *) ud="$1/godot/app_userdata/UnitSportSwitzerland" ;;
   esac
   mkdir -p "$ud"
-  printf '[display]\n\nwindow/size/no_focus=true\n\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' > "$ud/test_window.cfg"
+  printf '[display]\n\nwindow/size/no_focus=true\n%s\n[audio]\n\ndriver/driver="Dummy"\n\n[unitsport]\n\ntest_window=true\n' "$GUARD_WINDOW_BEHIND" > "$ud/test_window.cfg"
 }
 
 # Docker answering within 15 s (#1407): with Docker Desktop's engine down `docker info` hangs instead of
@@ -400,12 +427,13 @@ guard_status() {
       "heartbeat $(( now - _guard_m ))s ago"
     why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
   done
-  GUARD_LOCK_DIR=$_guard_lock_base.small
-  if [ -d "$GUARD_LOCK_DIR" ]; then
+  for s in small small2; do
+    GUARD_LOCK_DIR=$_guard_lock_base.$s
+    [ -d "$GUARD_LOCK_DIR" ] || continue
     _guard_lock_pid_into; _guard_fields_into "$GUARD_LOCK_DIR/info"
     echo "[guard] small-job slot held by PID $_guard_pid ($_guard_f_what) for $(( now - ${_guard_f_started:-$now} ))s"
     why=$(_guard_stale_reason); [ -n "$why" ] && echo "[guard] STALE: $why"
-  fi
+  done
   GUARD_LOCK_DIR=$keep
   [ "$held" = 0 ] && echo "[guard] lock free ($GUARD_SLOTS slots)"
   _guard_queue_status "$now"
@@ -454,8 +482,8 @@ _guard_held_above() {
   while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do
     chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 ))
   done
-  for (( s = 0; s <= GUARD_SLOTS; s++ )); do
-    [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
+  _guard_all_slots_into
+  for s in $_guard_slots; do
     _guard_slot_dir_into "$s"
     _guard_lock_pid_into; pid=$_guard_pid
     if [ -n "$pid" ] && [[ $chain == *" $pid "* ]] && [ -z "$(_guard_stale_reason)" ]; then GUARD_SLOT=$s; return 0; fi
@@ -569,6 +597,21 @@ _guard_small_ok() {
   guard_game_into; [ -z "$GUARD_GAME" ]
 }
 
+# told once to a run that starts to wait undeclared: most of the short ones on Dec 24 2026 did not know
+_guard_small_hint() {
+  [ "${GUARD_SMALL:-0}" != 1 ] && [ "$GUARD_SLOTS" -le 4 ] && [ "$_guard_lock_base" = "${_guard_heavy_base:-}" ] || return 0
+  echo "[guard] at most $_guard_small_max_mb MB and $(( _guard_small_max_s / 60 )) min in all? GUARD_SMALL=1 uses the small-job slots, past the long runs"
+}
+
+# the second small slot may be used, now: free RAM for this job at its limit, for the other small one still to grow to
+# its own, and for the floor. All of the other's limit counts, though it holds part of it already: the margin for the
+# long runs, which grow after their launch.
+_guard_small2_ok() {
+  [ "$GUARD_SMALL_SLOTS" -ge 2 ] 2>/dev/null || return 1
+  _guard_free_into
+  [ "${GUARD_FREE:-0}" -ge $(( 2 * _guard_small_max_mb + GUARD_SMALL_FLOOR_MB )) ]
+}
+
 # no live small ticket is older than ours: first come, first served among the small jobs
 _guard_small_turn() {
   local f name line mine=${_guard_ticket##*/}
@@ -595,6 +638,8 @@ _guard_try_slots() {
       small=4
       s=$GUARD_SMALL_SLOT; _guard_slot_dir_into "$s"
       _guard_take_slot && return 0
+      s=$(( GUARD_SMALL_SLOT + 1 )); _guard_slot_dir_into "$s"
+      _guard_small2_ok && _guard_take_slot && return 0
       GUARD_LOCK_DIR=$_guard_lock_base
     fi
   fi
@@ -783,12 +828,16 @@ guard_lock() {
   _guard_ticket_new "$what" "$hold"
   while :; do
     _guard_try_slots "$what" "$hold" && break
+    if [ -n "${_guard_moves:-}" ]; then   # a small build in the game's lane while a person plays: is the game over?
+      GUARD_GAME_DIR=$_guard_moves guard_game_into
+      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; return 76; }
+    fi
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
       _guard_ticket_drop
       return 1
     fi
-    [ "$waited" -ge "$told" ] && { guard_status >&2; told=$(( waited + 600 )); }
+    [ "$waited" -ge "$told" ] && { guard_status >&2; [ "$told" = 0 ] && _guard_small_hint >&2; told=$(( waited + 600 )); }
     sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
   _guard_ticket_drop
@@ -918,8 +967,8 @@ _guard_auto_lock() {
   _guard_ticket_new "$what" "$hold"
   while :; do
     # a sibling run of this same script took it already (the pid file is written just after mkdir)
-    for (( s = 0; s <= GUARD_SLOTS; s++ )); do
-      [ "$s" = "$GUARD_SLOTS" ] && { [ "$s" -le 4 ] || break; s=$GUARD_SMALL_SLOT; }
+    _guard_all_slots_into
+    for s in $_guard_slots; do
       _guard_slot_dir_into "$s"; pid=
       { read -r pid < "$GUARD_LOCK_DIR/pid"; } 2>/dev/null
       [ "$pid" = "$owner" ] && { _guard_ticket_drop; GUARD_SLOT=$s; export GUARD_SLOT GUARD_LOCK_HELD=auto; return 0; }
@@ -1134,17 +1183,19 @@ _guard_build_is_small() {
 
 # the lane of a build command into _guard_lane, read from the project itself wherever it lies: a probe in a scratch
 # folder is small, a project under tools/ that takes in the game is not. The game's lane as well under 24 GB of RAM and
-# while a person plays, where two compilers side by side are too many
+# while a person plays, where two compilers side by side are too many: _guard_moves then names the folder that says so,
+# and the wait for the game's lane ends with the video game, for the small lane (#2770)
 _guard_build_lane_into() {
   local small=0
-  _guard_lane=game
+  _guard_lane=game _guard_moves=
   case ${BUILD_LANE:-} in
     game) return 0 ;;
     small) small=1 ;;
     *) _guard_build_is_small "$@" && small=1 ;;
   esac
   [ $small = 1 ] && [ "$(_guard_total_gb)" -ge "${BUILD_SMALL_MIN_GB:-24}" ] || return 0
-  guard_game_into; [ -z "$GUARD_GAME" ] && _guard_lane=small
+  guard_game_into
+  if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
   return 0
 }
 # the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
@@ -1156,6 +1207,17 @@ _guard_small_builds_need_into() {
   [ "$n" -gt 0 ] || n=1
   need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
 }
+# a build uses $BUILD_CORES (6) processors at most (#2787): the C# compiler took 10 of 16 while a test run got a quarter of one.
+# The game compiles as fast with 6 (121-139 s against 116-179 s) for 20 % less CPU, part of it by the tiered PGO left out
+_guard_build_cores() {
+  local n=${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)} max=${BUILD_CORES:-6}
+  export DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
+  [ "$max" -gt 0 ] && [ "$n" -gt "$max" ] && [ -z "${DOTNET_PROCESSOR_COUNT:-}" ] && export DOTNET_PROCESSOR_COUNT=$max   # decimal, though most DOTNET_ numbers are hex
+  return 0
+}
+# a small build leaves the code analysers out (#2809): xUnit's and .NET's took 40 % of the unit tests' build, 211 s of CPU
+# against 121. RunAnalyzers=true runs them (MSBuild reads the variable). The game keeps its own: Godot's report real errors
+_guard_build_analysers() { [ "$_guard_lane" = small ] && export RunAnalyzers=${RunAnalyzers:-false}; return 0; }
 guard_build() (
   # a compiler on its own takes its turn whoever plays, but starts only when the gaming guard is not short of RAM
   _guard_game_wait tool || exit 75
@@ -1175,7 +1237,15 @@ guard_build() (
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0 GUARD_WHAT=${BUILD_WHAT:-$PWD: $*}
   trap guard_unlock EXIT
   trap 'exit 143' INT TERM
-  guard_lock "${BUILD_WAIT:-7200}" 7200 || exit 75
+  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  if [ "$code" = 76 ]; then
+    echo "[guard] the video game is over: this build goes on in the small lane" >&2
+    _guard_lane=small _guard_moves=
+    _guard_build_env small
+    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  fi
+  _guard_moves=
+  [ "$code" = 0 ] || exit 75
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
     if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
@@ -1193,6 +1263,8 @@ guard_build() (
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
     GUARD_GAME_DIR=$game _guard_have_lock=$have _guard_front=0
     if [ -n "$held" ]; then export GUARD_LOCK_HELD=$held; else unset GUARD_LOCK_HELD; fi
+    _guard_build_cores
+    _guard_build_analysers
     # a small build leaves no compiler server or MSBuild node behind (they stay for minutes), unless the caller asks
     [ "$_guard_lane" = small ] && export UseSharedCompilation=${UseSharedCompilation:-false} MSBUILDDISABLENODEREUSE=${MSBUILDDISABLENODEREUSE:-1}
     "$@"
