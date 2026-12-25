@@ -32,7 +32,10 @@ chunk build from the tile's own buildings, doors and roads.
   drawn vertices' own triangles. Not the stand-in grid with a road blend, as on a flat tile: that grid is the walked ground,
   resampled and quantised, its roads blended in already.
 - `tools/earthdresscheck.sh` (stops `village`, `vineyard`): the server and a client meet the planned solid faces with rays from
-  their fronts, and must print the same hash of the plan.
+  their fronts, and must print the same hash of the plan. Dec 25 2026: Chéserex 592 of 592 faces on the server and 598 of 598
+  on the client, the Corniche 115 of 115 and 125 of 125. `DRESSTIME=1000` on a machine under load.
+- **Frame time** (Dec 24 2026, Chéserex from 14 m up, 1600x900, High, before/after launches): GPU 4.1 ms both, 607 draws
+  before and 595 after, 15.60 M primitives before and 15.64 M after, median frame 12.5 and 12.1 ms on a busy machine (noise).
 - **Where it lies**: the canton is the leaf's one canton (`BuildingPlace.TileCanton`, #2697: most of its buildings'; with no
   building, by its anchor), region and the communes' flags go by the LV95 tile the leaf's anchor lies in
   (`TileArea.PlaceOf`), never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights

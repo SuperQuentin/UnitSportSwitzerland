@@ -76,6 +76,11 @@ the steps on them, near the player.
 - **Frame time** (Dec 17 2026, Corniche road view, 1600x900, High, before/after runs interleaved on one build): 3.8-3.9 ms
   without, 4.2 ms with (+0.35 ms, +270k primitives, +13 draws, +9 MB). Without the rows 4.0 ms, without the stones 4.2 ms. Separate
   runs drift by 1-2 ms, so compare interleaved runs.
+- **Frame time on the earth world** (Dec 25 2026, the Corniche from 25 m up, 1600x900, High, with the village dressing; two
+  launches hours apart on a busy machine, so only the GPU side compares): GPU 4.3 ms without, 5.3 ms with, 310 -> 428 draws,
+  12.6 M -> 15.1 M primitives. The flat world at the same camera: GPU 4.6 ms, 435 draws, 24.1 M primitives.
+- The short white strips across the banks beside the Corniche road are not the vineyards': they are there with
+  `--novineyards` and on the flat world alike.
 
 ## Steps
 
