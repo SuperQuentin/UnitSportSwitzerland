@@ -25,13 +25,27 @@ public partial class ConcertCameras
     private bool[] _pairWhole = Array.Empty<bool>(), _pairClose = Array.Empty<bool>();
     private (object? Place, int Operated) _pairFor;
     private Vector3 _pairFront;
+    /// <summary>The same, only the rigs that stand still: what the duet starts on, so the first picture is not a camera on its way.</summary>
+    private bool[] _stillWhole = Array.Empty<bool>(), _stillClose = Array.Empty<bool>();
+    private double _pairSince = double.NaN;
+    /// <summary>How long after the duet starts, beats, a cut is still a standing camera's.</summary>
+    private const double SettleBeats = 8;
+    /// <summary>A moving rig stands this far round from square, rad: never in the line of the lenses at front of house.</summary>
+    private const float Aside = 25f * MathF.PI / 180f;
+
+    private Vector3 MoverDir(CameraRig r) => _pairFront.Rotated(Vector3.Up, r.Kind == RigKind.Wire ? -Aside : Aside);
     private static readonly int[] PairFallbacks = { 7, 8, 9 };
 
     /// <summary>This frame's duet, its rigs judged once per place; returns the bars a cut lasts.</summary>
     private int SeeDuet(int bars)
     {
         _pairing = DuetBlind ? null : Performers?.Pairing;
-        if (_pairing is not { } pair) return bars;
+        if (_pairing is not { } pair)
+        {
+            _pairSince = double.NaN;
+            return bars;
+        }
+        if (double.IsNaN(_pairSince)) _pairSince = _desk.Beat;
         JudgePair(pair);
         return Math.Min(bars, DuetBars);
     }
@@ -40,7 +54,9 @@ public partial class ConcertCameras
     {
         var pair = _pairing!.Value;
         double from = PlanBeat(cut * bars * 4.0);
-        if (DuetShots.Pick(cut, seed, from - pair.Offset, from - pair.Offset + bars * 4.0, pair.Duet, _shotRigs, _pairWhole, _pairClose) is { } two) return two;
+        bool starting = cut * bars * 4.0 < _pairSince + SettleBeats;
+        if (DuetShots.Pick(cut, seed, from - pair.Offset, from - pair.Offset + bars * 4.0, pair.Duet, _shotRigs,
+                starting ? _stillWhole : _pairWhole, starting ? _stillClose : _pairClose) is { } two) return two;
         // the lead's own shot, sung or not, from where they stand in the duet
         Judge(from, bars * 4.0);
         return ShotPicker.Pick(cut, seed, section, true, feel, 0f, _shotRigs);
@@ -60,7 +76,7 @@ public partial class ConcertCameras
         for (int i = 0; i < n; i++) if (_rigs[i].Operator != 0) operated |= 1 << i;
         if (_pairFor == (pair.Place, operated)) return;
         _pairFor = (pair.Place, operated);
-        if (_pairWhole.Length != n) (_pairWhole, _pairClose) = (new bool[n], new bool[n]);
+        if (_pairWhole.Length != n) (_pairWhole, _pairClose, _stillWhole, _stillClose) = (new bool[n], new bool[n], new bool[n], new bool[n]);
 
         float deck = _plan.Event.DeckHeight;
         var lead = _plan.StagePoint(pair.LeadX, deck, pair.LeadZ);
@@ -90,7 +106,7 @@ public partial class ConcertCameras
             off[i] = float.MaxValue;
             if (!r.OnArtist || r.Operator != 0 || r.Kind is RigKind.Steadicam or RigKind.Head or RigKind.Drone) continue;
             var aim = mid + Vector3.Up * 1.4f;
-            var lens = Where(r, aim, _pairFront);
+            var lens = Where(r, aim, MoverDir(r));
             var to = new Vector3(lens.X - mid.X, 0f, lens.Z - mid.Z);
             float far = to.Length();
             if (far < 1.2f || r.ArmInView(lens, aim)) continue;
@@ -110,7 +126,11 @@ public partial class ConcertCameras
             if (_pairWhole[i]) best = MathF.Min(best, a);
         }
         for (int i = 0; i < n; i++)
-            if (off[i] > best + Mathf.DegToRad(20f)) _pairWhole[i] = _pairClose[i] = false;
+        {
+            if (off[i] > best + Mathf.DegToRad(30f)) _pairWhole[i] = _pairClose[i] = false;
+            bool still = _rigs[i].Kind == RigKind.Fixed;
+            (_stillWhole[i], _stillClose[i]) = (still && _pairWhole[i], still && _pairClose[i]);
+        }
     }
 
     /// <summary>The two where they are now: the lead's feet and the partner's (rig frame); false once the duet is over.</summary>
@@ -139,12 +159,13 @@ public partial class ConcertCameras
         r.PairState = default;
         r.TwoLevel = false;
         r.ShotMove = r.Kind is RigKind.Rail or RigKind.Jib or RigKind.Wire;
-        if (r.ShotMove) Stand(r, at, _pairFront);
+        if (r.ShotMove) Stand(r, at, MoverDir(r));
         return true;
     }
 
     private bool PairHidden(Vector3 lens) =>
-        PairNow(out var lead, out var other) && (Hidden(lens, lead + Vector3.Up * 1.65f) || Hidden(lens, other + Vector3.Up * 1.65f));
+        PairNow(out var lead, out var other) && (Hidden(lens, lead + Vector3.Up * 1.65f) || Hidden(lens, other + Vector3.Up * 1.65f)
+            || Hidden(lens, (lead + other) * 0.5f + Vector3.Up * 1.1f));
 
     /// <summary>What the program shows of the two: both heads inside, both whole (deck to hands), one not hiding the other or hidden.</summary>
     internal readonly record struct DuetReading(bool Heads, bool Whole, bool Clear);
@@ -180,6 +201,8 @@ public partial class ConcertCameras
                 && In(to * f.BoneAt(HumanMeshBuilder.BoneFootL)) && In(to * f.BoneAt(HumanMeshBuilder.BoneFootR)) && In(to.Origin);
             clear &= !Hidden(r.Position, face[i]);
         }
+        // nothing stands between them either (a crew, a camera)
+        if (PairNow(out var one, out var two)) clear &= !Hidden(r.Position, (one + two) * 0.5f + Vector3.Up * 1.1f);
         Vector3 a = into * face[0], b = into * face[1];
         // one head across the other's: nearer together on the picture than a head is wide
         clear &= new Vector2(a.X / -a.Z - b.X / -b.Z, a.Y / -a.Z - b.Y / -b.Z).Length() > 0.25f / MathF.Max(1f, -a.Z);

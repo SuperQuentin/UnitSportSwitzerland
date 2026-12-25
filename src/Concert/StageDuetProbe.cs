@@ -129,7 +129,7 @@ public partial class StageDuetProbe : Node
         }
 
         string? name = null;
-        float up = MathF.Min(leadAnkle - p.StandLead, myAnkle - p.StandPlayer);
+        float up = p.StandLead > 1f ? 0f : MathF.Min(leadAnkle - p.StandLead, myAnkle - p.StandPlayer);
         if (shot.Kind == ShotKind.Guest && p.Taken.Add("single_player")) name = "single_player";
         else if (glance && held > 0.5 && shot.Kind == ShotKind.PairClose && p.Taken.Add("glance")) name = "glance";
         else if (duet.Move == StageMove.CrouchToCrowd && duet.MoveBeats > 2f && p.Taken.Add("windup")) name = "windup";
