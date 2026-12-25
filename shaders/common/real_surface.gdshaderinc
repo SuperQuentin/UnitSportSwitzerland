@@ -39,11 +39,12 @@ struct RealSurf {
     vec2 tilt;    // the normal's x and y in the frame (along, up)
     float rough;  // -1 until a set is laid
     float ao;     // how open to the sky the grain is, 1 on top
+    vec3 trim;    // the dressed stone of a town house's corners and windows
     vec3 wall;    // the bare material's colour: what is painted over it later is told by the difference
 };
 
 RealSurf real_surf(vec2 p, vec2 shift) {
-    return RealSurf(dFdx(p), dFdy(p), shift, vec2(0.0), -1.0, 1.0, vec3(-1.0));
+    return RealSurf(dFdx(p), dFdy(p), shift, vec2(0.0), -1.0, 1.0, vec3(0.5), vec3(-1.0));
 }
 
 // Lays a set at p (metres along and up), `size` metres a picture. The baked colour gives the hue and the picture its

@@ -15,23 +15,41 @@ vec3 real_render(vec3 col, vec2 p, bool old, inout RealSurf s) {
     return c * mix(old ? 0.90 : 0.93, 1.04, cloud);
 }
 
+// A town's render (FacadeColours, picked to survive the Cartoon's blue shade: pastel yellow, pale green, deep ochre) as limewash and
+// stone are: a third of the colour over a seventh, no greens, and a big or historic house drawn toward molasse. g its colour, sRGB.
+// r < 0: no pale render (boards, sheet metal, a grey one), kept.
+vec3 real_town(vec3 g, float house, float storeys, bool historic) {
+    float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+    float hi = max(g.r, max(g.g, g.b)), sat = (hi - min(g.r, min(g.g, g.b))) / max(hi, 0.01);
+    if (l < (g.r > 1.45 * g.g ? 0.33 : 0.45) || sat < 0.06 && !historic) return vec3(-1.0);
+    if (g.g > g.r) g = mix(g, l * vec3(1.045, 1.0, 0.90), g.b > g.g ? 0.4 : 0.9);
+    // an ox-blood or a terracotta house is one on purpose: half of it stays
+    float keep = sat < 0.14 ? 1.0 : (0.14 + (sat - 0.14) * (g.r > 1.45 * g.g ? 0.55 : 0.38)) / sat;
+    g = mix(vec3(l), g, keep);
+    float stone = historic || storeys > 3.6 ? 0.55 : house > 0.0 ? 0.2 : 0.4;   // a far stand-in knows neither: between the two
+    g = mix(g, vec3(0.715, 0.655, 0.545), g.r > 1.45 * g.g ? stone * 0.3 : stone);
+    return pow((g + 0.055) / 1.055, vec3(2.4));
+}
+
 // The render of a village house. The builder bakes every house, block of flats, Vaud farm and old village house from one to
 // four creams (BuildingMeshBuilder.WallColor, RegionalLooks.Wall); a real village is white, cream, grey and pinkish side by
 // side. baked its colour (linear); house its own number, 0 a piece with none (a far stand-in, a soffit): the mean of them.
-// village: one of those two looks. r < 0: a colour chosen for the building (a town's palette, sheet metal), kept.
-vec3 real_plaster(vec3 baked, float house, bool village) {
+// village: one of those two looks. Any other colour is a town's (real_town).
+// Measured against photos of Lausanne, Nyon, Geneva, Riex and Cully (docs/notes/styles/realistic.md): hue 35 to 46 degrees, 8 to 19 % saturated.
+// The tone curve takes about half of a colour's saturation, so what is written here is stronger than what is seen.
+vec3 real_plaster(vec3 baked, float house, bool village, float storeys, bool historic) {
     vec3 g = 1.055 * pow(max(baked, vec3(0.0001)), vec3(1.0 / 2.4)) - 0.055;
     // ApplyAge darkens all three and warms red against blue: red x blue over green squared stays the kind's own
     float hue = g.r * g.b / max(g.g * g.g, 0.01), warm = g.r / max(g.g, 0.01);
     bool home = abs(hue - 0.9228) < 0.010 && warm > 1.068 && warm < 1.155 && g.g > 0.60 && g.g < 0.775;
     bool flats = abs(hue - 0.9693) < 0.008 && warm > 1.031 && warm < 1.115 && g.g > 0.57 && g.g < 0.735;
-    if (!home && !flats && !village) return vec3(-1.0);
+    if (!home && !flats && !village) return real_town(g, house, storeys, historic);
     float aged = clamp(g.g / (home ? 0.76 : flats ? 0.72 : 0.82), 0.8, 1.05);
     float k = fract(house * 131.0);
-    vec3 c = house <= 0.0 ? vec3(0.625, 0.576, 0.495)
-        : k < 0.27 ? vec3(0.730, 0.706, 0.650) : k < 0.45 ? vec3(0.665, 0.605, 0.490) : k < 0.58 ? vec3(0.625, 0.600, 0.550)
-        : k < 0.70 ? vec3(0.509, 0.479, 0.423) : k < 0.79 ? vec3(0.539, 0.546, 0.539) : k < 0.90 ? vec3(0.590, 0.480, 0.410)
-        : vec3(0.600, 0.490, 0.320);
+    vec3 c = house <= 0.0 ? vec3(0.491, 0.447, 0.366)
+        : k < 0.30 ? vec3(0.552, 0.518, 0.442) : k < 0.50 ? vec3(0.529, 0.469, 0.351) : k < 0.66 ? vec3(0.478, 0.446, 0.382)
+        : k < 0.78 ? vec3(0.386, 0.354, 0.293) : k < 0.85 ? vec3(0.409, 0.391, 0.345) : k < 0.94 ? vec3(0.460, 0.370, 0.301)
+        : vec3(0.478, 0.386, 0.241);
     return c * mix(1.0, aged, 0.6);
 }
 
@@ -140,7 +158,7 @@ vec3 real_clay(vec3 col, vec2 p, float alt) {
     float red = smoothstep(1.7, 3.2, col.r / max(col.b, 0.01));
     float hue = smoothstep(0.32, 0.68, real_noise(p / 30.0));
     float age = smoothstep(0.2, 0.8, real_noise(p / 9.0 + 41.0));
-    vec3 laid = mix(vec3(0.112, 0.086, 0.068), vec3(0.200, 0.106, 0.060), hue) * mix(0.62, 1.18, age);
+    vec3 laid = mix(vec3(0.106, 0.080, 0.064), vec3(0.160, 0.092, 0.060), hue) * mix(0.62, 1.18, age);
     return mix(col, mix(laid, grey, smoothstep(1150.0, 1350.0, alt)), red);
 }
 

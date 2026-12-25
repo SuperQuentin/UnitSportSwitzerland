@@ -30,8 +30,14 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     door's swinging leaf is interior code and keeps the old one. The driveway is in the house mesh: `real_drive` knows its four colours.
   - **Village render** (`real_plaster`, vertex): houses, blocks of flats, Vaud farms and old village houses are baked in a few creams;
     each house gets white, cream, grey, pinkish or ochre from `rs_house`. Told by the baked hue (red x blue over green squared, which
-    `ApplyAge` keeps): change `WallColor`'s House or Apartment and change it there. A town's palette (`FacadeColours`) is kept.
+    `ApplyAge` keeps): change `WallColor`'s House or Apartment and change it there.
     A far stand-in has no storeys, so it wears the mean of them.
+  - **Town render** (`real_town`): `FacadeColours` was picked to survive the Cartoon's blue shade (pastel yellow, pale green, deep
+    ochre). Here its saturation is cut, greens turn to sand, and historic or tall houses are drawn toward molasse. Photos of Lausanne,
+    Nyon, Geneva, Riex and Cully: hue 35 to 46 degrees, 8 to 19 % saturated (hazy Riex 6 %). The tone curve takes about half the saturation away, so
+    albedos are written stronger than they look; a wall in shade turns blue whatever its paint.
+  - **Dressed stone** (corners, surrounds, string courses) has its own colour, `RealSurf.trim`: made from the wall's it vanished on a
+    pale one. Half the historic fronts that are not pink are ashlar.
   - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
     made a village look like bare concrete.
   - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs

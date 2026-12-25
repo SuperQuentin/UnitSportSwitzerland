@@ -80,7 +80,7 @@ vec3 real_street(int s_, vec3 col, vec2 p, vec2 surf, float width, bool up, inou
     float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
     bool warm = col.r > 1.35 * col.b;
     if (s_ == 4) return real_lay(T_GRAVEL, p, 1.7, col, 0.6, 1.0, s);
-    if (s_ == 10) return real_lay(T_SLABS, p, 1.9, vec3(0.25, 0.236, 0.21), 0.8, 0.9, s) * mix(0.85, 1.08, real_noise(p / 3.7));
+    if (s_ == 10) return real_lay(T_SLABS, p, 1.2, vec3(0.23, 0.217, 0.193), 0.5, 0.5, s) * mix(0.85, 1.08, real_noise(p / 3.7));
     if (s_ == 11) return real_lay(T_SETTS_ARC, p, 2.5, vec3(0.185, 0.178, 0.165), 0.8, 1.0, s) * mix(0.82, 1.10, real_noise(p / 4.3));
     if (!up) {
         return warm ? real_lay(T_RUBBLE, p, 2.6, col, 0.8, 1.0, s)

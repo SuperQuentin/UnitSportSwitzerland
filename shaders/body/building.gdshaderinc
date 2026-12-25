@@ -274,10 +274,13 @@ varying float relief_dress;
 varying float relief_len;
 
 vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
-        float y_m, bool windowed, bool opening, float px, float legible) {
+        float y_m, bool windowed, bool opening, float px, float legible SURF_ARG) {
     // a moulding a shade lighter than its wall; on a pale wall (where lighter clips to white) a shade darker
     float lum = max(col.r, max(col.g, col.b));
     vec3 raised = mix(col * 1.15 + 0.06, col * 0.8, smoothstep(0.62, 0.82, lum));
+#ifdef STYLE_REAL
+    raised = rs.trim * mix(0.94, 1.05, real_noise(vec2(u, y_m) / vec2(0.9, 0.42)));   // stone, never the render's own colour: it vanished on a pale wall
+#endif
     float k = legible;
     if (dress == 3) {
         // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
@@ -1426,7 +1429,7 @@ void vertex() {
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
     bool rs_village = relief_dress > 106.5 && relief_dress < 107.5 || relief_dress > 109.5 && relief_dress < 110.5;   // RegionalLook.VaudFarm, OldVillage
-    rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village);
+    rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village, storey_count, relief_dress > 2.5 && relief_dress < 99.5);
     rs_clad = real_clad_tower(COLOR.rgb) ? 1.0 : 0.0;
     rs_corner = floor(pattern_xz(world_pos) * 2.0 + 0.5);
 #endif
@@ -1573,8 +1576,14 @@ void fragment() {
         // Ontario building lays its brick or siding below
         if (ont == 0 && rs.rough < 0.0) {
             if (garage_flag < -0.5) col = real_concrete(col, rs_p, rs);
-            else if (relief_dress > 2.5 && relief_dress < 99.5 && rs_seed < 0.55 && col.g > 0.88 * col.r) col = real_ashlar(col, rs_p, rs);
-            else col = real_render(col, rs_p, rs_old > 0.6, rs);
+            else if (relief_dress > 2.5 && relief_dress < 99.5 && rs_seed < 0.55 && col.g > 0.79 * col.r) {
+                col = real_ashlar(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.62) * 0.70, rs_p, rs);   // molasse is greyer than lime
+                rs.trim = vec3(0.50, 0.455, 0.355);
+            } else {
+                // surrounds darker than a pale wall, paler than a dark one
+                rs.trim = dot(col, vec3(0.2126, 0.7152, 0.0722)) > 0.36 ? vec3(0.300, 0.272, 0.215) : vec3(0.52, 0.475, 0.375);
+                col = real_render(col, rs_p, rs_old > 0.6, rs);
+            }
         }
         if (rs_grid && facade.y >= 0.0) col = real_weather(col, rs_p, storey_count * max(wall_frame.z, 2.0), rs_old, rs.shift);
         rs.wall = col;
@@ -1834,7 +1843,7 @@ void fragment() {
 #endif
         if (relief_dress > 0.5 && reg == 0)
             col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
-                windowed && in_row && in_col, px, legible);
+                windowed && in_row && in_col, px, legible SURF);
         if (base_m < plinth_height) {
             col *= mix(1.0, 0.82, bands); // a plinth of rougher, darker render
         } else if (base_m < plinth_height + 0.04) {
