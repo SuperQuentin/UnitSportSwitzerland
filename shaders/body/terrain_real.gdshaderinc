@@ -174,7 +174,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, int
     // tenth and more a metre; inside a snowfield only the jitter does, far less
     float edge_here = smoothstep(0.03, 0.09, length(vec2(dFdx(luma), dFdy(luma))) / max(pixel, 1e-3)) * (1.0 - smoothstep(0.8, 2.0, pixel));
     float dirty = snow * max(1.0 - smoothstep(0.75, 0.82, luma), edge_here * (1.0 - smoothstep(0.86, 0.90, luma)));
-    float ice = snow * (1.0 - smoothstep(-0.07, -0.055, rb)) * smoothstep(0.85, 0.885, luma + (n2 - 0.5) * 0.02);
+    float ice = snow * (1.0 - smoothstep(-0.07, -0.055, rb)) * smoothstep(0.860, 0.870, luma);   // glacier 0.87-0.93, old snow 0.81-0.87: no wider, or single cells flip
     // the ice goes on to its very edge
     ice = max(ice, snow * edge_here * (1.0 - smoothstep(-0.05, -0.03, rb)));
     float rest = 1.0 - snow;

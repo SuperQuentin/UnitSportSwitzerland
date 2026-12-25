@@ -33,7 +33,7 @@
 - **`common/real_land`** holds the noise and the cover's photo colour; the grass uses the same, so blades match the land.
 - **Moraine bands** on the ice (`rg_streaks`) run down its slope, invented: the real ones need the flow, worked out when tiles are built.
 - **Far off** (150-600 m) green steep ground stays green unless the map says rock: a crest over the coarse mesh was a comb of rock teeth.
-- **Paths** are the road mesh, so the towns' `road_real` draws them; what they look like is `body/path_real` (`real_path`, `real_path_gone`).
+- **Paths** are the road mesh, so the towns' `road_real` draws them; what they look like is `body/path_real` (`real_path`); its ragged edge is painted grass, a discard would show the trench under every road.
 - **Not there:** the real medial moraines, wet shores, seasons of the crops.
 - **Tuning:** `/look terrain.ground_scale|ground_own_colour|ground_relief|ground_gain|rock_region`. `/look` cannot set an array: the
   lab's build must have `RealGround`. **Judge colour in the lab's real places:** a meadow made paler on a bench scene came out 30 too blue there.
