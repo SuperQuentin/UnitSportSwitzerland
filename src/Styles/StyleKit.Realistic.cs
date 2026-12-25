@@ -23,7 +23,7 @@ public static partial class StyleKit
         PAltitude = "altitude", PCover = "cover", PCloudAmbient = "cloud_ambient", PGrade = "grade", PNightTop = "night_top",
         PNightLow = "night_low", PNoise = "cloud_noise", PEnergy = "energy";
 
-    private const float DayContrast = 1.14f, DaySaturation = 1.05f;
+    private const float DayContrast = 1.08f, DaySaturation = 1.05f;
 
     private static ShaderMaterial? _realSky;
 
@@ -67,7 +67,7 @@ public static partial class StyleKit
         env.TonemapMode = Godot.Environment.ToneMapper.Aces;
         env.TonemapExposure = Exposure;
         env.TonemapWhite = 8f;   // at 1 (the default) anything as bright as a sunlit wall was clipped
-        // a camera's own curve: the photos' darks are deeper than the tonemapper's
+        // a camera's own curve: the photos' darks are deeper than the tonemapper's. No more than this: 1.14 turned shade near black and blue
         env.AdjustmentEnabled = true;
         env.AdjustmentContrast = DayContrast;
         env.AdjustmentSaturation = DaySaturation;
@@ -118,6 +118,7 @@ public static partial class StyleKit
         env.VolumetricFogEnabled = on && s.RealAirLight;
         env.VolumetricFogDensity = 0.0004f;
         env.VolumetricFogLength = 200f;
+        env.VolumetricFogSkyAffect = 0f;   // the sky has its own air: the moon in this fog turned a whole clear night lilac
         // a floating-origin shift re-voxelises every cascade in one frame (core/floating-origin)
         env.SdfgiEnabled = on && (Sdfgi || s.RealBounce != EffectLevel.Off);
         env.SdfgiUseOcclusion = true;

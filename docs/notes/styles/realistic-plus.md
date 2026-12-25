@@ -23,7 +23,8 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   - *Shadows*: Low 400 m on a 4096 atlas, High 700 m on 8192 with the best filter and blended cascades (the project's atlas is put back on a style change).
   - *Contact shading*: SSAO, High adds SSIL. *Bounced light*: SDFGI, Low at half size; off by default. A floating-origin shift
     re-voxelises every cascade in one frame (25-37 ms of GPU instead of 8-12 on an RTX 4070; `core/floating-origin`). `--sdfgi` still forces it.
-  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0004 over 200 m: 0.0015 over 300 m turned aerials milky).
+  - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0004 over 200 m: 0.0015 over 300 m turned aerials milky; never on the sky,
+    where it scattered the moon over a whole clear night).
   - Door portals draw without SDFGI, SSIL and volumetric fog (`DayNight.Flat`).
 - **Greyed out in the settings** (`StyleKit.InDevelopment`) while it is unfinished: on some machines
   it renders nothing. `--style real+` still picks it; a saved `RealisticHigh` still loads.
