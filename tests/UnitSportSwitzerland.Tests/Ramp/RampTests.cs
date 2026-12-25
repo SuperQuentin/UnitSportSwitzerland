@@ -95,7 +95,7 @@ public class RampTests(ITestOutputHelper log)
                 {
                     b.Clear();
                     turn.Cars[k].Boxes(s, b);
-                    foreach (var x in a) foreach (var y in b) Assert.False(x.Touches(y, 0), $"{what}: {c.Vehicle}{i} in {turn.Cars[k].Vehicle}{k} at {s:0}");
+                    foreach (var x in a) foreach (var y in b) Assert.False(x.Touches(y, 0), $"{what}: {c.Vehicle}{i} in {turn.Cars[k].Vehicle}{k} at {s:0.0}: {x.At} {y.At}, slots {c.Slot.At} {turn.Cars[k].Slot.At}");
                 }
             }
     }
@@ -205,6 +205,9 @@ public class RampTests(ITestOutputHelper log)
     public void RealAirportsHaveRoomForTheRamp(string icao)
     {
         var site = Site(icao);
+        // a corner of the airport: the whole of a large one is the lab's
+        var first = site.Stands.Where(s => s.Use is ApronUse.Passenger).MinBy(s => s.Id, StringComparer.Ordinal)!;
+        site.Stands = [.. site.Stands.OrderBy(s => s.At.DistanceTo(first.At)).ThenBy(s => s.Id, StringComparer.Ordinal).Take(16)];
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var yards = RampYard.Of(site, s => Remote);
         log.WriteLine($"{icao}: {yards.Count} yards in {watch.ElapsedMilliseconds} ms");
@@ -215,7 +218,7 @@ public class RampTests(ITestOutputHelper log)
             want += RampYard.Fleet(y.Stand.Size, Remote).Count;
             have += y.Slots.Count;
         }
-        foreach (var y in yards.Where((_, i) => i % Math.Max(1, yards.Count / 12) == 0))
+        foreach (var y in yards.Where((_, i) => i % Math.Max(1, yards.Count / 5) == 0))
         {
             var t = RampYard.Largest(y.Stand.Size);
             var turn = RampTurn.Of(y, y.Layout(t, Remote), Stay(t, 90));
@@ -226,7 +229,7 @@ public class RampTests(ITestOutputHelper log)
         }
         log.WriteLine($"{icao}: {have} of {want} vehicles have a place, {left} of {tasks} jobs left, {watch.ElapsedMilliseconds} ms");
         Assert.Equal(0, hits);
-        Assert.True(have > want * 0.5, $"{have} of {want}");
-        Assert.True(left < tasks * 0.4, $"{left} of {tasks}");
+        Assert.True(have > want * 0.9, $"{have} of {want}");
+        Assert.True(left < tasks * 0.2, $"{left} of {tasks}");
     }
 }

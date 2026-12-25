@@ -174,7 +174,7 @@ public sealed class RampTurn
                 {
                     from = v.From - arrive.Seconds;
                     if (v.Car.Legs.Count > 0) from = Math.Max(from, v.Car.Legs[^1].To + 5);
-                    from = Quiet(v.Car, arrive, from, 25);
+                    from = Quiet(v.Car, arrive, from, 25, v.Job);
                 }
                 if (double.IsNaN(from))
                 {
@@ -196,7 +196,7 @@ public sealed class RampTurn
             {
                 RampWay? way = null;
                 bool on = next != null && next.Stop.Task != v.Stop.Task && next.From - v.To < 300 && next.Stop.Gear > 0 && (way = Across(v.Stop, next.Stop, standing)) != null;
-                double from = way == null ? double.NaN : Quiet(v.Car, way, v.To, 40);
+                double from = way == null ? double.NaN : Quiet(v.Car, way, v.To, 40, next!.Job);
                 if (double.IsNaN(from)) (on, way) = (false, From(v.Stop, v.Car, standing));
                 if (!on && way != null) from = Quiet(v.Car, way, v.To, 40);
                 if (double.IsNaN(from))
@@ -345,7 +345,7 @@ public sealed class RampTurn
         Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
 
     /// <summary>The first moment from which a drive meets nobody else on the move, trying some; NaN: there is none.</summary>
-    private double Quiet(RampCar car, RampWay way, double from, int tries)
+    private double Quiet(RampCar car, RampWay way, double from, int tries, RampJob? job = null)
     {
         var mine = new List<RampBox>();
         var theirs = new List<RampBox>();
@@ -355,7 +355,7 @@ public sealed class RampTurn
         {
             double at = from + late * 3;
             probe.Legs.Clear();
-            probe.Legs.Add(new RampLeg(at, way, null, null));
+            probe.Legs.Add(new RampLeg(at, way, job, null));
             if (!Meets(at)) return at;
         }
         return double.NaN;

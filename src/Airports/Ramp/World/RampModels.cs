@@ -103,8 +103,8 @@ public static class RampModels
         var mid = new V3(0, (belt + high) / 2 + 0.01f, face - lean / 2);
         s.Box(mid, new V3(half * 1.8f, new V2(lean, high - belt).Length() - 0.16f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), n).Orthonormalized());
         Slab(s, [new(back + 0.28f, belt + 0.05f), new(face - 0.14f, belt + 0.05f), new(face - lean - 0.06f, high - 0.12f), new(back + 0.28f, high - 0.12f)], half + Proud, Glass);
-        Sides(s, half + 0.006f, 0.016f, low + 0.12f, belt - 0.12f, back + 0.2f, face - 0.02f, band);
-        Block(s, -half - 0.02f, half + 0.02f, low - 0.28f, low + 0.1f, face - 0.3f, front, Dark);
+        Sides(s, half + 0.003f, 0.026f, low + 0.12f, belt - 0.12f, back + 0.2f, face - 0.02f, band);
+        Block(s, -half - 0.032f, half + 0.032f, low - 0.28f, low + 0.1f, face - 0.3f, front, Dark);
         foreach (int sg in stackalloc[] { -1, 1 })
         {
             s.Box(new V3(sg * (half - 0.24f), low + 0.24f, face + 0.01f), new V3(0.3f, 0.14f, 0.05f), Lamp);
@@ -133,13 +133,13 @@ public static class RampModels
         RampVehicle.Tug => [new(0, 0.98f, 0.52f, 0.36f), new(3.9f, 0.98f, 0.52f, 0.36f, true)],
         RampVehicle.Gpu => [new(0, 0.86f, 0.38f, 0.28f), new(3.2f, 0.86f, 0.38f, 0.24f, true)],
         RampVehicle.BeltLoader => [new(0, 0.86f, 0.33f, 0.22f), new(3.3f, 0.86f, 0.33f, 0.22f, true)],
-        RampVehicle.ContainerLoader => [new(0, 1.6f, 0.4f, 0.32f), new(4.6f, 1.6f, 0.4f, 0.32f, true)],
+        RampVehicle.ContainerLoader => [new(0, 1.6f, 0.38f, 0.32f), new(4.6f, 1.6f, 0.38f, 0.32f, true)],
         RampVehicle.BagTrain or RampVehicle.ContainerTrain => [new(0, 0.63f, 0.36f, 0.24f), new(1.62f, 0.63f, 0.3f, 0.2f, true)],
-        RampVehicle.Catering => [new(0, 1.0f, 0.44f, 0.42f), new(4.7f, 1.08f, 0.44f, 0.28f, true)],
-        RampVehicle.Dispenser => [new(0, 1.0f, 0.4f, 0.4f), new(4.4f, 1.06f, 0.4f, 0.26f, true)],
-        RampVehicle.Refueller => [new(-0.65f, 0.98f, 0.48f, 0.44f), new(0.55f, 0.98f, 0.48f, 0.44f), new(5.4f, 1.06f, 0.48f, 0.28f, true)],
-        RampVehicle.CrewVan => [new(0, 0.84f, 0.34f, 0.22f), new(3.3f, 0.84f, 0.34f, 0.22f, true)],
-        _ => [new(0, 0.86f, 0.4f, 0.36f), new(4.0f, 0.92f, 0.4f, 0.26f, true)],
+        RampVehicle.Catering => [new(0, 1.0f, 0.44f, 0.42f), new(4.7f, 1.11f, 0.44f, 0.28f, true)],
+        RampVehicle.Dispenser => [new(0, 1.0f, 0.4f, 0.4f), new(4.4f, 1.09f, 0.4f, 0.26f, true)],
+        RampVehicle.Refueller => [new(-0.65f, 0.98f, 0.48f, 0.44f), new(0.55f, 0.98f, 0.48f, 0.44f), new(5.4f, 1.09f, 0.48f, 0.28f, true)],
+        RampVehicle.CrewVan => [new(0, 0.865f, 0.34f, 0.22f), new(3.3f, 0.865f, 0.34f, 0.22f, true)],
+        _ => [new(0, 0.86f, 0.4f, 0.36f), new(4.0f, 0.95f, 0.4f, 0.26f, true)],
     };
 
     private static readonly Dictionary<(float, float), ArrayMesh> WheelsMade = new();
@@ -265,10 +265,10 @@ public static class RampModels
     public static ArrayMesh Belt() => Once("belt", s =>
     {
         Block(s, -0.38f, 0.38f, -0.16f, -0.02f, -0.3f, BeltLength - 0.3f, Yellow);
-        Block(s, -0.3f, 0.3f, -0.03f, 0.02f, -0.28f, BeltLength - 0.28f, Rubber);
-        Sides(s, 0.365f, 0.05f, -0.03f, 0.07f, -0.3f, BeltLength - 0.3f, Steel);
-        s.Tube(new V3(-0.3f, -0.07f, -0.3f), new V3(0.3f, -0.07f, -0.3f), 0.09f, Dark, 10);
-        s.Tube(new V3(-0.3f, -0.07f, BeltLength - 0.3f), new V3(0.3f, -0.07f, BeltLength - 0.3f), 0.09f, Dark, 10);
+        Block(s, -0.3f, 0.3f, -0.03f, 0.036f, -0.31f, BeltLength - 0.31f, Rubber);
+        Sides(s, 0.369f, 0.05f, -0.04f, 0.08f, -0.315f, BeltLength - 0.285f, Steel);
+        s.Tube(new V3(-0.27f, -0.075f, -0.32f), new V3(0.27f, -0.075f, -0.32f), 0.072f, Dark, 10);
+        s.Tube(new V3(-0.27f, -0.075f, BeltLength - 0.32f), new V3(0.27f, -0.075f, BeltLength - 0.32f), 0.072f, Dark, 10);
         s.Box(new V3(0, -0.07f, BeltLength - 0.16f), new V3(0.76f, 0.14f, 0.1f), Rubber);
         Rail(s, new V3(-0.42f, -0.05f, 2.2f), new V3(-0.42f, -0.05f, BeltLength - 1.3f), 0.75f, 4, Steel);
     });
@@ -280,7 +280,7 @@ public static class RampModels
     {
         float h = k.Width / 2;
         Sides(s, h - 0.14f, 0.28f, 0.42f, 0.78f, -1.9f, 6.0f, Yellow);
-        Sides(s, h - 0.14f, 0.24f, 0.78f, 0.9f, 0.7f, 3.9f, Dark);
+        Sides(s, h - 0.14f, 0.24f, 0.8f, 0.9f, 0.7f, 3.9f, Dark);
         Block(s, -h + 0.28f, h - 0.28f, 0.2f, 0.4f, 5.6f, 5.95f, Dark);
         Block(s, -h + 0.28f, h - 0.28f, 0.16f, 0.36f, 2.72f, 2.92f, Dark);
         foreach (int sg in stackalloc[] { -1, 1 })
@@ -331,7 +331,7 @@ public static class RampModels
     {
         float h = k.Width / 2, r = -k.Rear, f = k.Front;
         Slab(s, [new(1.25f, 0.3f), new(f, 0.36f), new(f, 0.86f), new(f - 0.12f, 1.0f), new(1.25f, 1.06f)], h - 0.02f, White);
-        Block(s, -h + 0.02f, h - 0.02f, 0.3f, 0.5f, 0.5f, 1.26f, Dark);
+        Block(s, -h + 0.02f, h - 0.02f, 0.3f, 0.5f, 0.53f, 1.24f, Dark);
         Slab(s, [new(r, 0.45f), new(0.52f, 0.45f), new(0.52f, 0.84f), new(r + 0.05f, 0.84f)], h - 0.3f, White);
         Sides(s, h - 0.15f, 0.3f, 0.78f, 0.86f, r, 0.55f, Dark);
         s.Box(new V3(0, 0.68f, f + 0.006f), new V3(h * 1.1f, 0.22f, 0.04f), Dark);
@@ -365,7 +365,7 @@ public static class RampModels
     {
         var k = RampKit.Of(container ? RampVehicle.ContainerTrain : RampVehicle.BagTrain);
         float l = k.CartLength / 2, h = k.CartWidth / 2, bar = k.Pitch - k.CartLength;
-        Sides(s, 0.32f, 0.08f, 0.3f, 0.4f, -l + 0.05f, l - 0.05f, Dark);
+        Sides(s, 0.32f, 0.08f, 0.31f, 0.41f, -l + 0.07f, l - 0.07f, Dark);
         foreach (var w in CartWheels) s.Tube(new V3(-w.Out, w.Radius, w.Z), new V3(w.Out, w.Radius, w.Z), 0.035f, Dark, 6);
         s.Tube(new V3(0, 0.35f, l - 0.1f), new V3(0, 0.46f, l + bar - 0.06f), 0.035f, Yellow, 6);
         if (container)
@@ -514,7 +514,7 @@ public static class RampModels
         // a square tank with round edges; the man's step at the tail
         Along(s, [new(-h + 0.3f, 0.86f), new(h - 0.3f, 0.86f), new(h - 0.06f, 1.1f), new(h - 0.06f, 2.0f), new(h - 0.3f, 2.24f), new(-h + 0.3f, 2.24f), new(-h + 0.06f, 2.0f), new(-h + 0.06f, 1.1f)], -0.5f, 3.1f, White);
         Sides(s, h - 0.056f, 0.036f, 1.35f, 1.65f, -0.4f, 3.0f, band);
-        Block(s, -h + 0.06f, h - 0.06f, 0.6f, 0.7f, r, -0.55f, Deck);
+        Block(s, -h + 0.03f, h - 0.03f, 0.615f, 0.7f, r - 0.012f, -0.55f, Deck);
         Rail(s, new V3(h - 0.1f, 0.7f, r + 0.06f), new V3(h - 0.1f, 0.7f, -0.6f), 1.05f, 2, Yellow);
         Rail(s, new V3(-h + 0.1f, 0.7f, r + 0.06f), new V3(-h + 0.1f, 0.7f, -0.6f), 1.05f, 2, Yellow);
         s.Box(new V3(-0.3f, 1.2f, -0.6f), new V3(0.7f, 0.6f, 0.22f), Dark);
@@ -532,7 +532,7 @@ public static class RampModels
         s.Box(new V3(0, 1.81f, f - 1.085f), new V3(w * 1.76f, 1.0f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
         Slab(s, [new(f - 2.0f, 1.4f), new(f - 0.9f, 1.4f), new(f - 1.5f, 2.12f), new(f - 2.0f, 2.12f)], w + Proud, Glass);
         Slab(s, [new(0.7f, 1.4f), new(f - 2.12f, 1.4f), new(f - 2.12f, 2.12f), new(0.7f, 2.12f)], w + Proud, Glass);
-        Sides(s, w + 0.004f, 0.03f, 0.86f, 1.04f, r + 0.1f, f - 0.4f, Teal);
+        Sides(s, w + 0.004f, 0.036f, 0.86f, 1.04f, r + 0.1f, f - 0.4f, Teal);
         s.Box(new V3(0, 1.75f, r + 0.02f), new V3(w * 1.6f, 0.62f, 0.1f), Glass);
         s.Box(new V3(0, 0.98f, r - 0.004f), new V3(0.03f, 0.9f, 0.04f), Dark);
         Block(s, -w - 0.01f, w + 0.01f, 0.36f, 0.58f, f - 0.2f, f + 0.03f, Dark);

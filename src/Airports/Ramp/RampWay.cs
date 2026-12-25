@@ -138,6 +138,17 @@ public static class RampRouter
             foreach (var o in standing) if (o.Touches(b, 0.2f)) return false;
             return lead ? onLead?.Invoke(b) ?? true : ground.Clear(b, Gap);
         }
+        // corners cut corners between two places: against what stands it is looked at every 0.4 m
+        bool Passes(in RampPose p, float length, float arcBend)
+        {
+            int k = Math.Max(1, (int)MathF.Ceiling(MathF.Abs(length) / 0.4f));
+            for (int i = 1; i < k; i++)
+            {
+                var b = new RampBox(p.Drive(length * i / k, arcBend), rear, front, width);
+                foreach (var o in standing) if (o.Touches(b, 0.2f)) return false;
+            }
+            return true;
+        }
         string Blocker(in RampPose p)
         {
             var b = new RampBox(p, rear, front, width);
@@ -202,7 +213,7 @@ public static class RampRouter
                     var arc = new RampArc(Step, turn * bend, g);
                     var p = n.Pose.Drive(Step * g, arc.Bend);
                     int h = Left(p);
-                    if (h == int.MaxValue || !Free(p, false)) continue;
+                    if (h == int.MaxValue || !Free(p, false) || !Passes(n.Pose, Step * g, arc.Bend)) continue;
                     int cost = n.Cost + (int)(Step * 10) * (g < 0 ? 3 : 1) + (turn != 0 ? 1 : 0) + (n.Arc.Bend != arc.Bend ? 3 : 0) + (n.Arc.Gear != g ? 50 : 0) + (ground.IsLane(p.At) ? 16 : 0);
                     int key = Key(p, g);
                     if (best.TryGetValue(key, out int had) && had <= cost) continue;
@@ -220,6 +231,7 @@ public static class RampRouter
             {
                 int k = Math.Max(1, (int)MathF.Ceiling(a.Length));
                 for (int i = 1; i <= k; i++) if (!Free(p.Drive(a.Length * a.Gear * i / k, a.Bend), false)) return false;
+                if (!Passes(p, a.Length * a.Gear, a.Bend)) return false;
                 p = p.Drive(a.Length * a.Gear, a.Bend);
             }
             return true;

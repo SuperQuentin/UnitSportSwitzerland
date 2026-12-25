@@ -143,8 +143,8 @@ public partial class RampRig : Node3D
                 _ride.Visible = k < 0.5f;
             }
             _deck.Position = new Vector3(0, deck, 0);
-            _arms!.Scale = new Vector3(1, MathF.Max(0.05f, deck - 0.24f - 0.2f), 1);
-            _arms2!.Scale = new Vector3(1, MathF.Max(0.05f, sill - 0.24f - 0.2f), 1);
+            Reach(_arms!, deck - 0.24f - 0.2f);
+            Reach(_arms2!, sill - 0.24f - 0.2f);
         }
         if (_box != null)
         {
@@ -154,9 +154,16 @@ public partial class RampRig : Node3D
             float out_ = Mathf.Clamp((up - 0.9f) / 0.1f, 0, 1) * (floor >= RampModels.PlateLow ? 1 : 0);
             _plate!.Position = new Vector3(0, floor, -(RampModels.BoxFront - 2.7f * (1 - out_)));
             _plate.Visible = out_ > 0.02f;
-            _arms!.Scale = new Vector3(1, MathF.Max(0.04f, floor - 0.24f - 0.96f), 1);
+            Reach(_arms!, floor - 0.24f - 0.96f);
         }
         (_was, _shown) = (a, true);
+    }
+
+    /// <summary>Crossed arms up to what they lift; folded away under it they are not seen.</summary>
+    private static void Reach(MeshInstance3D arms, float high)
+    {
+        arms.Visible = high > 0.12f;
+        arms.Scale = new Vector3(1, MathF.Max(0.12f, high), 1);
     }
 
     [Showcase("Airport")]
