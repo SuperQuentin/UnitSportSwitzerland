@@ -10,6 +10,7 @@ namespace UnitSportSwitzerland.Tests;
 /// <summary>Every body's air as data (#1853, src/Core/BodyAir.cs, docs/plans/planets.md sections 6 and 7).</summary>
 public class BodyAirTests
 {
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_Earths_air_is_what_the_shell_drew_before()
     {
