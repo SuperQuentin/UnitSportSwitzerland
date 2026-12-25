@@ -44,6 +44,8 @@ Before the run, both open PRs must be merged: #2785 (with the years step below) 
   - The gaming guard (#2611) caps or stops our processes during a game anyway.
   - A step it stops exits non-zero, is not marked done, and starts over on the next run.
 
+**E: free space.** It does not start, and stops before any step, while E: has less than 25 GB free (the staging takes about 10 GB).
+
 **Peaks.** It waits for the RAM a step needs: 12 GB for the leaf network, 10 GB for the rewrite, 2-6 GB for the rest. It
 logs each step's peak working set in `progress.log`.
 

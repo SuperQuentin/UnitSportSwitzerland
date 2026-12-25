@@ -26,6 +26,8 @@ GWR=$D/data/gwr/data.sqlite
 BOX=2494000,1108000,2588000,1163000   # B4's 825 tiles (tools/regions/d2-server.tiles)
 STATE="${GAMING_GUARD_DIR:-$HOME/.unitsport-gaming-guard}/state"
 mkdir -p "$LOGS"
+# E: is shared by every session: the run needs ~10 GB of its own and stops below 25 GB free, at the start and before each step
+e_free_gb() { df -BG --output=avail E:/ | tail -1 | tr -dc 0-9; }
 powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass='BelowNormal'" >/dev/null 2>&1
 
 say() { echo "$(date '+%F %T') $*" | tee -a "$LOGS/progress.log"; }
@@ -53,6 +55,7 @@ fi
 step() {
   local name=$1 need=$2; shift 2
   [ -f "$LOGS/$name.done" ] && { say "$name: done earlier"; return 0; }
+  [ "$(e_free_gb)" -ge 25 ] || { say "$name: STOPPED, E: has $(e_free_gb) GB free (25 GB needed); free space and rerun"; exit 1; }
   while :; do
     if playing; then
       [ -n "${AUTO_RESUME:-}" ] || { say "$name: not started, a video game is running; rerun to resume"; exit 75; }
@@ -86,6 +89,7 @@ step() {
   touch "$LOGS/$name.done"
 }
 
+[ "$(e_free_gb)" -ge 25 ] || { say "not started: E: has $(e_free_gb) GB free, 25 GB needed"; exit 1; }
 say "run from $(git -C "$W" rev-parse --short HEAD) (${SHORT:+short, }steps ${ORDER[*]})"
 for s in "${ORDER[@]}"; do
   case $s in
