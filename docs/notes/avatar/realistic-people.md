@@ -15,6 +15,9 @@
   copy keys it on `HumanMeshBuilder.FigureDetail`.
 - **Three sizes**: `RealFull` (Realistic+, 13-14k triangles, then ~4.5k and ~2.5k by distance), `RealLight` (Realistic−, and every crowd: 4.5k and 2.5k),
   `RealFar` (2.5k: baked copies of far crowds). A look asks for no finer than its `FigureLook.Finest`.
+  Past about 40 m all of them, and the copies baked from them, draw `RealThin`'s triangles: the coarsest level with every hand's width of vertices drawn
+  together. Triangles under a pixel cost the graphics card most: with it `--crowdbench 28,120` went from
+  3.0 to 0.9 ms of GPU in Realistic− (the classic figures 1.0 and 1.6 in the same two runs: other jobs share the card, so compare within a run).
 - **The face moves in the shader** by the same `FaceState` uniforms the drawn face uses: `real_moves` holds each vertex's offset for nine moves (lids, jaw,
   smile, frown, wide, pucker, brows), turned with the posed surface by the tangent frame. No mesh is touched. Drawn-only marks (sweat, tears, veins) and the
   phone's reflection in the eye are not carried over.

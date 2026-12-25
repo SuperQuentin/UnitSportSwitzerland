@@ -199,8 +199,10 @@ public static partial class HumanMeshBuilder
     /// <summary>A realistic foot on its pedal: the ankle from the pedal's axle, the toe from the ankle as on the ground.</summary>
     private static readonly Vector3 BallAnkle = new(0, 0.095f, -0.10f), FootRestToe = new(0, -0.045f, 0.145f);
 
-    private static FigureSkin BuildSkin(in FigureLook look)
+    private static FigureSkin BuildSkin(in FigureLook asked)
     {
+        // a suit or an alien asked for by a check, not through Skin: never a person's body
+        var look = asked.Real == RealNone ? asked : asked with { Real = RealTier(asked.Palette, asked.Real) };
         var (scratch, body, inverse) = Compose(look);
         var mesh = scratch.Build();
         return new FigureSkin
