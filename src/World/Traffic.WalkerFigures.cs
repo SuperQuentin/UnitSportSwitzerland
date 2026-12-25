@@ -303,7 +303,7 @@ public partial class Traffic
     private bool DrawPerson(Person p, float speed, float d, float dt)
     {
         // dressed under another style (its mesh is that style's): the same person again in this one's
-        if (p.Look.Detail != HumanMeshBuilder.FigureDetail) Place(p, p.Look.InStyle());
+        if (p.Look.Detail != HumanMeshBuilder.FigureDetail) Place(p, p.Look.InStyle(), p.LookIndex);
         var look = p.Look;
         // its own legs' speed: a small figure's stride is shorter (no-slip at the walker's pace)
         float legs = speed / look.Scale;
