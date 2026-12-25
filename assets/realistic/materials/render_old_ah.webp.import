@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8nt8s6sc05w8"
-path.bptc="res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.bptc.ctex"
-path.astc="res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.astc.ctex"
+path.s3tc="res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.s3tc.ctex"
+path.etc2="res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/render_old_ah.webp"
-dest_files=["res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.bptc.ctex", "res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.astc.ctex"]
+dest_files=["res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.s3tc.ctex", "res://.godot/imported/render_old_ah.webp-96129a5035cb32c4a4c064d224830e49.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
