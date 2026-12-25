@@ -11,6 +11,7 @@ namespace UnitSport.World;
 public sealed class CanopyEye
 {
     private const int FloatsPerTree = 16;
+    private readonly float[] _parts = new float[CanopyModel.Parts];
     private Vector3 _at = new(float.MaxValue, 0f, 0f);
     private float _hidden, _gain = 1f;
     private double _since;
@@ -30,16 +31,16 @@ public sealed class CanopyEye
             {
                 jumped = moved > 40f * 40f;
                 (_at, _since) = (at, 0);
-                _hidden = CanopyModel.Hidden(Sum(at));
+                _hidden = Look(at);
             }
         }
         float to = CanopyModel.Gain(_hidden, night);
         return _gain = jumped ? to : CanopyModel.Follow(_gain, to, (float)delta);
     }
 
-    private static float Sum(Vector3 at)
+    private float Look(Vector3 at)
     {
-        float sum = 0f;
+        System.Array.Clear(_parts);
         foreach (var (tile, trees) in NearTrees.Registered)
         {
             if (!GodotObject.IsInstanceValid(tile) || !tile.IsInsideTree() || !tile.IsVisibleInTree()) continue;
@@ -47,20 +48,19 @@ public sealed class CanopyEye
             var eye = tile.GlobalTransform.AffineInverse() * at;
             const float r = CanopyModel.ReachM;
             if (eye.X < -r || eye.Z < -r || eye.X > 1000f + r || eye.Z > 1000f + r) continue;
-            sum += Sum(trees.Conifers, trees.ConiferCount, eye) + Sum(trees.Broadleaves, trees.BroadleafCount, eye);
+            Add(trees.Conifers, trees.ConiferCount, eye);
+            Add(trees.Broadleaves, trees.BroadleafCount, eye);
         }
-        return sum;
+        return CanopyModel.Hidden(_parts);
     }
 
-    private static float Sum(float[] trees, int count, Vector3 eye)
+    private void Add(float[] trees, int count, Vector3 eye)
     {
-        float sum = 0f;
         for (int i = 0, o = 0; i < count; i++, o += FloatsPerTree)
         {
-            float dx = trees[o + 3] - eye.X, dz = trees[o + 11] - eye.Z, d2 = dx * dx + dz * dz;
-            if (d2 >= CanopyModel.ReachM * CanopyModel.ReachM) continue;
-            sum += CanopyModel.Share(Mathf.Sqrt(d2), trees[o + 7] + trees[o + 5] - eye.Y, trees[o]);
+            float x = trees[o + 3] - eye.X, z = trees[o + 11] - eye.Z;
+            if (x * x + z * z >= CanopyModel.ReachM * CanopyModel.ReachM) continue;
+            CanopyModel.Add(_parts, x, z, trees[o + 7] + trees[o + 5] - eye.Y, trees[o]);
         }
-        return sum;
     }
 }

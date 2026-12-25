@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnitSport.Styles;
 using Xunit;
 
@@ -7,61 +8,84 @@ namespace UnitSport.Tests;
 /// <summary>The exposure under trees (#2731).</summary>
 public class CanopyModelTests
 {
-    /// <summary>The sky hidden in a wood of 20 m conifers this far apart, an eye 1.7 m over the ground in the middle of four.</summary>
-    private static float Wood(float spacing, float eye = 1.7f)
+    private const float Eye = 1.7f;
+
+    /// <summary>A wood 420 m by 120 m, its edge along z = 0: trees 10 to 29 m high about 6 m apart, one in eight missing.</summary>
+    private static readonly List<(float X, float Z, float Height)> Wood = MakeWood();
+
+    private static List<(float, float, float)> MakeWood()
     {
-        float sum = 0f;
-        for (int i = -20; i < 20; i++)
-            for (int j = -20; j < 20; j++)
+        var random = new Random(1);
+        var trees = new List<(float, float, float)>();
+        for (int i = -5; i < 65; i++)
+            for (int j = 0; j < 20; j++)
             {
-                float x = (i + 0.5f) * spacing, z = (j + 0.5f) * spacing;
-                sum += CanopyModel.Share(MathF.Sqrt(x * x + z * z), 20f - eye, 5f);
+                float x = i * 6 + 4.4f * random.NextSingle(), z = j * 6 + 4.4f * random.NextSingle(), h = 10 + 19 * MathF.Sqrt(random.NextSingle());
+                if (random.NextSingle() >= 0.12f) trees.Add((x, z, h));
             }
-        return CanopyModel.Hidden(sum);
+        return trees;
+    }
+
+    private static float Hidden(IEnumerable<(float X, float Z, float Height)> trees, float x, float z, float eye = Eye)
+    {
+        var parts = new float[CanopyModel.Parts];
+        foreach (var t in trees) CanopyModel.Add(parts, t.X - x, t.Z - z, t.Height - eye, t.Height * 0.26f);
+        return CanopyModel.Hidden(parts);
+    }
+
+    private static float Stops(float x, float z) => MathF.Log2(CanopyModel.Gain(Hidden(Wood, x, z), 0f));
+
+    [Fact]
+    public void Beside_a_wood_nothing_changes()
+    {
+        for (float x = 60; x < 300; x += 2)
+            foreach (float z in new[] { -3f, -5f, -8f, -15f, -40f })
+                Assert.Equal(0f, Stops(x, z));
     }
 
     [Fact]
-    public void The_eye_opens_fully_in_a_forest_and_not_at_all_in_the_open()
+    public void Inside_a_wood_the_eye_opens_fully()
     {
-        Assert.Equal(1f, CanopyModel.Gain(0f, 0f));
-        Assert.Equal(MathF.Pow(2f, CanopyModel.MostStops), CanopyModel.Gain(Wood(6f), 0f), 3);
-        Assert.InRange(CanopyModel.Gain(Wood(16f), 0f), 1f, 1.1f);
+        for (float x = 60; x < 300; x += 2) Assert.Equal(CanopyModel.MostStops, Stops(x, 20f), 2);
+        Assert.True(CanopyModel.MostStops <= 1f);
     }
 
-    [Fact]
-    public void A_road_between_two_rows_of_trees_stays_as_it_is()
+    [Theory]
+    [InlineData(0f, 5f)]
+    [InlineData(5f, 5f)]
+    [InlineData(0f, 20f)]
+    [InlineData(5f, 20f)]
+    public void Along_the_edge_it_does_not_pump(float z, float speed)
     {
-        float sum = 0f;
-        for (int i = -5; i <= 5; i++)
-            sum += 2f * CanopyModel.Share(MathF.Sqrt(9f * 9f + i * i * 100f), 16f, 4.5f);
-        Assert.InRange(CanopyModel.Gain(CanopyModel.Hidden(sum), 0f), 1f, 1.1f);
-    }
-
-    [Fact]
-    public void Above_the_tops_nothing_is_hidden() => Assert.Equal(0f, Wood(6f, eye: 21f));
-
-    [Fact]
-    public void One_tree_hides_less_the_farther_it_stands()
-    {
-        float last = 1.01f;
-        for (float d = 0f; d < 40f; d += 0.5f)
+        const float Step = 0.1f;
+        float gain = CanopyModel.Gain(Hidden(Wood, 60, z), 0f);
+        for (float x = 60; x < 300; x += speed * Step)
         {
-            float share = CanopyModel.Share(d, 18f, 5f);
-            Assert.InRange(share, 0f, last);
-            last = share;
+            float next = CanopyModel.Follow(gain, CanopyModel.Gain(Hidden(Wood, x, z), 0f), Step);
+            Assert.InRange(MathF.Abs(MathF.Log2(next / gain)) / Step, 0f, 0.3f);   // stops a second
+            gain = next;
         }
-        Assert.Equal(0f, last);
+    }
+
+    [Fact]
+    public void Over_the_tops_nothing_changes() => Assert.Equal(0f, Hidden(Wood, 150, 50, eye: 30f));
+
+    [Fact]
+    public void A_street_with_trees_stays_as_it_is()
+    {
+        var row = new List<(float, float, float)>();
+        for (int i = -5; i <= 5; i++) { row.Add((i * 10, 9, 18)); row.Add((i * 10, -9, 18)); }
+        Assert.Equal(1f, CanopyModel.Gain(Hidden(row, 0, 0), 0f));
     }
 
     [Fact]
     public void By_night_the_eye_is_open_already() => Assert.Equal(1f, CanopyModel.Gain(1f, 1f));
 
     [Fact]
-    public void The_gain_follows_over_about_a_second_whatever_the_frame_rate()
+    public void It_follows_alike_at_every_frame_rate()
     {
         float slow = CanopyModel.Follow(1f, 1.8f, 1f), fast = 1f;
         for (int i = 0; i < 100; i++) fast = CanopyModel.Follow(fast, 1.8f, 0.01f);
         Assert.Equal(slow, fast, 3);
-        Assert.InRange(slow, 1.4f, 1.7f);
     }
 }
