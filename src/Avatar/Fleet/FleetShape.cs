@@ -264,6 +264,46 @@ public sealed class FleetShape
     /// <summary>Door <paramref name="i"/>: the middle of its station and its side (+1 left, authored).</summary>
     public (float Z, int Side) Door(int i) => (Z(T.Doors[i].FromNose), T.Doors[i].Side);
 
+    /// <summary>Half width of the skin at (z, y); 0 outside it.</summary>
+    public float SkinX(float z, float y)
+    {
+        var (a, cy, b) = Section(z);
+        float h = (y - cy) / b;
+        return Mathf.Abs(h) >= 1f ? 0f : a * Mathf.Sqrt(1f - h * h);
+    }
+
+    /// <summary>How far door <paramref name="i"/>'s arm turns to open it, rad (<see cref="DoorTurn"/>).</summary>
+    public float DoorOpen(int i) => DoorTurn(T.DoorWidth, Door(i).Z, Levels[DoorFrom], Levels[DoorTo + 1], InnerX, SkinX);
+
+    /// <summary>The most a door's arm turns, the least, and how far an open leaf's inner face stays off the skin and what stands out of it.</summary>
+    public const float MostTurn = 2.85f, LeastTurn = 2.2f, DoorClear = 0.04f;
+
+    /// <summary>
+    /// The turn of the arm, half a door long, that takes a leaf out and forward along the skin (<c>AirlinerRig.SlideDoor</c>): as far
+    /// forward as leaves the leaf clear of the body. The body narrows towards the tail, so ahead of a rear door it is wider than at it,
+    /// and one turn for all put rear leaves into the skin or level with the doorway's edge (#424).
+    /// </summary>
+    /// <param name="inner">Half width of the leaf's inner face at (z, y), shut; <paramref name="skin"/> the body's outside.</param>
+    public static float DoorTurn(float width, float z, float foot, float head, Func<float, float, float> inner, Func<float, float, float> skin)
+    {
+        float turn = MostTurn;
+        while (turn > LeastTurn && DoorGap(turn, width, z, foot, head, inner, skin) < DoorClear) turn -= 0.05f;
+        return turn;
+    }
+
+    /// <summary>The least room between an open leaf's inner face and the skin beside it, at a turn of its arm; under 0 it is in the body.</summary>
+    public static float DoorGap(float turn, float width, float z, float foot, float head, Func<float, float, float> inner, Func<float, float, float> skin)
+    {
+        float outward = width / 2 * Mathf.Sin(turn), forward = width / 2 * (1 - Mathf.Cos(turn)), least = float.MaxValue;
+        for (int i = 0; i <= 4; i++)
+            for (int j = 0; j <= 8; j++)
+            {
+                float at = z + width * (i / 4f - 0.5f), y = Mathf.Lerp(foot, head, j / 8f);
+                least = Mathf.Min(least, inner(at, y) + outward - skin(at + forward, y));
+            }
+        return least;
+    }
+
     /// <summary>The middle of a door's sill on the skin, node space (−Z forward, +X right): where stairs and a bridge dock.</summary>
     public Vector3 Sill(int i)
     {

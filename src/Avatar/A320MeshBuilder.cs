@@ -54,14 +54,8 @@ public static partial class A320MeshBuilder
         _ => 0f,
     };
 
-    /// <summary>
-    /// Turn about a door arm's local Y that opens door <paramref name="i"/> (0 L1, 1 R1, 2 L2, 3 R2). The arm's pivot is half a
-    /// door ahead of the doorway and the arm points aft (+Z), so a positive turn swings it to +X: right doors are positive, left doors
-    /// negative. The leaf turns back by as much: it moves out and forward without turning and ends along the
-    /// skin ahead of the doorway, as the real one does, clear of stairs and of a jet bridge's cab (#424, <c>AirlinerRig.SlideDoor</c>).
-    /// The rear ones end further out: the body is wider ahead of them, and a leaf as close as the front ones touched it.
-    /// </summary>
-    public static float DoorOpenAngle(int i) => (i % 2 == 0 ? -1f : 1f) * (i < 2 ? 2.85f : 2.7f);
+    /// <summary>How far door <paramref name="i"/>'s arm turns to open it, rad (0 L1, 1 R1, 2 L2, 3 R2): <see cref="Fleet.FleetShape.DoorTurn"/>.</summary>
+    public static float DoorOpen(int i) => Fleet.FleetShape.DoorTurn(DoorWidth, Door(i).Item1, Levels[3], Levels[8], InnerX, SkinX);
 
     /// <summary>The whole aircraft, node space, ready to add to a scene.</summary>
     public static Node3D Build(Color tailPaint)
@@ -163,6 +157,14 @@ public static partial class A320MeshBuilder
         var (a, cy, b) = Section(z);
         float ai = Mathf.Max(a - A320Layout.Skin, 0.02f), bi = Mathf.Max(b - A320Layout.Skin, 0.02f);
         return new Vector3(sg * ai * Mathf.Sqrt(Mathf.Max(0f, 1f - h * h)), cy + bi * h, z);
+    }
+
+    /// <summary>Half width of the skin at (z, y); 0 outside it.</summary>
+    private static float SkinX(float z, float y)
+    {
+        var (a, cy, b) = Section(z);
+        float h = (y - cy) / b;
+        return Mathf.Abs(h) >= 1f ? 0f : a * Mathf.Sqrt(1f - h * h);
     }
 
     /// <summary>Half width of the cabin's inner surface at (z, y); 0 outside it.</summary>

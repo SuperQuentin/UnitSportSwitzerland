@@ -187,7 +187,7 @@ public sealed partial class FleetMeshBuilder
         }), Rep(c, 5), c);
     }
 
-    /// <summary>A door that opens: hinged at its front edge, it swings out and forward (<see cref="A320MeshBuilder.DoorOpenAngle"/>).</summary>
+    /// <summary>A door that opens, its origin in its front edge: it moves out and forward (<see cref="FleetShape.DoorTurn"/>).</summary>
     private Piece DoorLeaf(int i)
     {
         var (z, sg) = _k.Door(i);
