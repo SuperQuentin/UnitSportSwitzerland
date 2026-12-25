@@ -31,10 +31,10 @@ public static class RealGround
         {
             _tried = true;
             _halved = half;
-            ulong from = Time.GetTicksMsec();
+            double from = Core.RealClock.Now;
             _ah = Array("_ah.webp", half);
             _nr = Array("_nr.jpg", half);
-            if (_ah != null && _nr != null) GD.Print($"[ground] {Layers.Length} materials at {(half ? 1024 : 2048)} px in {Time.GetTicksMsec() - from} ms");
+            if (_ah != null && _nr != null) GD.Print($"[ground] {Layers.Length} materials at {(half ? 1024 : 2048)} px in {(Core.RealClock.Now - from) * 1000:F0} ms");
         }
         if (_ah == null || _nr == null) return;
         m.SetShaderParameter(ColourHeight, _ah);
