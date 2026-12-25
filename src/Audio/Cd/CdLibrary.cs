@@ -196,6 +196,7 @@ public partial class CdLibrary : Node
         if (_server) Multiplayer.PeerConnected += SendAll;
         EnsureRatBeat();
         EnsureDefaults();
+        GiveFixtureMotion();
         BurnFixture();
         QueueBackfill();
     }
@@ -268,7 +269,7 @@ public partial class CdLibrary : Node
     public void RemovePersonal(int id)
     {
         if (!_personal.Remove(id)) return;
-        foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json" })
+        foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json", ".motion" })
         {
             try { File.Delete(Path.Combine(PersonalDirectory, $"{id}{ext}")); }
             catch (Exception e) { GD.PushWarning($"[cd] could not delete personal CD {id}: {e.Message}"); }
@@ -422,6 +423,7 @@ public partial class CdLibrary : Node
             _all[cd.Id] = Note(cd);
             Save();
             GD.Print($"[cd] CD {cd.Id} ready: {cd.Describe()}");
+            GiveFixtureMotion();
             Changed?.Invoke();
             if (_server && Online) Rpc(MethodName.Added, _all[cd.Id].ToDict());
             QueueVocal(cd.Id, false);
@@ -437,6 +439,7 @@ public partial class CdLibrary : Node
         while (_reanalysed.TryDequeue(out var r)) Reanalysed(r.Id, r.Personal, r.Analysis, r.NoFfmpeg);
         if (owns && !_reanalysing && !_noFfmpeg && _stale.TryDequeue(out var stale)) Reanalyse(stale.Id, stale.Personal);
         ProcessLyrics(owns);
+        ProcessMotion();
     }
 
     // ---- analysis backfill (#725) ---------------------------------------------------------------
@@ -627,7 +630,7 @@ public partial class CdLibrary : Node
         {
             cds.Remove(cd.Id);
             any = true;
-            foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json" })
+            foreach (string ext in new[] { ".ogg", ".json", ".voc.ogg", ".inst.ogg", ".lyr.json", ".motion" })
             {
                 try { File.Delete(Path.Combine(directory, $"{cd.Id}{ext}")); }
                 catch (Exception e) { GD.PushWarning($"[cd] could not delete fixture CD {cd.Id}{ext}: {e.Message}"); }

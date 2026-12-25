@@ -556,8 +556,8 @@ public static partial class HumanMeshBuilder
     /// </summary>
     public static GaitMounts MountsFor(float speed, float phase,
         ItemArmPose arm = ItemArmPose.None, float armBlend = 0f, DanceParams? dance = null, VrArms? vr = null, HandHold? hold = null, InstrumentPlay? instrument = null,
-        StageStep? step = null, float breath = 0f) =>
-        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr));
+        StageStep? step = null, float breath = 0f, TrackedPose? tracked = null) =>
+        MountsForRig(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step, tracked), arm, armBlend, breath), hold), instrument), vr));
 
     /// <summary>
     /// Mounts for a fixed (non-gait) pose — a cyclist, who does not run, still needs a head to
@@ -1861,7 +1861,7 @@ public static partial class HumanMeshBuilder
     // ---- the pipeline ------------------------------------------------------------------
 
     /// <summary>The rig after the gait, before the item arms: the gait rig plus the beat-driven dance.</summary>
-    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance, in StageStep? step = null)
+    private static Rig GaitWithDance(float speed, float phase, in DanceParams? dance, in StageStep? step = null, TrackedPose? tracked = null)
     {
         // a performer's steps on a stage (#2597) take the place of the walk: the feet where the music put them
         var rig = step is { } s ? StageGaitRig(s) : GaitRig(speed, phase);
@@ -1869,7 +1869,8 @@ public static partial class HumanMeshBuilder
             rig = ApplyDance(rig, d, step?.Moving ?? Mathf.Clamp(Mathf.Max(0f, speed) / 0.6f, 0f, 1f));
         // a singer's bounce on the beat (#2597), under whatever the walk and the move do
         if (dance is { Bounce: > 0f } b) rig = Bounced(rig, b.Bounce);
-        return rig;
+        // a tracked performance over all of it, as much as was seen
+        return ApplyTracked(rig, tracked, dance);
     }
 
     /// <summary>

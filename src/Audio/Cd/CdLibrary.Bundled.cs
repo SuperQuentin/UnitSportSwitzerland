@@ -52,7 +52,7 @@ public partial class CdLibrary
         {
             System.IO.Directory.CreateDirectory(part);
             foreach (var (name, from) in BeatFiles(Path.Combine(Directory, $"{cd.Id}.ogg"))) File.Copy(from, Path.Combine(part, name));
-            File.WriteAllText(Path.Combine(part, "cd.json"), JsonSerializer.Serialize(cd with { Lyrics = null }, CdInfo.Json));
+            File.WriteAllText(Path.Combine(part, "cd.json"), JsonSerializer.Serialize(cd with { Lyrics = null, Motion = null }, CdInfo.Json));
             System.IO.Directory.Move(part, kept);
         }
         catch (Exception e)
