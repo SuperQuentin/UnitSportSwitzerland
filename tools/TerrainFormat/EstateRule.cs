@@ -158,6 +158,28 @@ public static class EstateRule
         Tall(b.Floors, b.MaxY - b.MinY) && b.Kind is not (BuildingKind.Sacral or BuildingKind.UnderConstruction)
             ? Of(Measure(b, entrances)) : Form.None;
 
+    /// <summary>Whether any of these buildings is tall enough to be an estate block, so its tile's doors are worth loading.</summary>
+    public static bool Wants(IEnumerable<Building> buildings)
+    {
+        foreach (var b in buildings) if (Tall(b.Floors, b.MaxY - b.MinY)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Marks each building's <see cref="Building.Estate"/> from its record and the doors in <paramref name="entrances"/>
+    /// (null: none known, the record alone decides); returns how many are estate blocks.
+    /// </summary>
+    public static int Mark(IList<Building> buildings, IReadOnlyList<Entrance>? entrances)
+    {
+        int n = 0;
+        foreach (var b in buildings)
+        {
+            b.Estate = Of(b, entrances);
+            if (b.Estate != Form.None) n++;
+        }
+        return n;
+    }
+
     /// <summary>The footprint as cells of <see cref="CellM"/>: a cell is in when its centre lies in one of the solid's triangles, seen from above.</summary>
     private static bool[] Cells(Building b, out int x0, out int z0, out int w, out int h)
     {

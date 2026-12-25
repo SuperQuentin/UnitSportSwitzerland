@@ -440,6 +440,9 @@ public static partial class BuildingMeshBuilder
             var part = types.PartOf(bi);
             var type = types.TypeOf(bi);
             var kind = KindOf(b, type);
+            // a housing-estate block (#2675) is flats, whatever record named its solid (the Lignon snake's a shopping centre)
+            bool estate = b.Estate != EstateRule.Form.None && !StreetDressOff && part == BuildingPart.None && type == BuildingType.None;
+            if (estate) kind = BuildingKind.Apartment;
             // a castle's solid (#859), unless it is a church's nave or tower: dressed stone, no flats
             int castleOf = part == BuildingPart.None ? types.CastleOf(bi) : -1;
             bool castle = castleOf >= 0;
@@ -481,7 +484,7 @@ public static partial class BuildingMeshBuilder
             float spireFrom = part == BuildingPart.Tower ? (types.Boxes[bi]?.Eave ?? b.MaxY) + 0.3f : float.MaxValue;
             var uv2 = new Vector2(storeyCount, 0f);
             if (storeyCount > 0 && part == BuildingPart.None && Venues.Planned(Venues.HallOf(types, bi))) uv2.Y = BlindGroundFlag;
-            if (b.Kind == BuildingKind.Garage && !castle)
+            if (b.Kind == BuildingKind.Garage && !castle && !estate)
             {
                 // the painted stripe runs under the eave; a flat-roofed garage has its eave near
                 // the top, a pitched one lower down (same 0.78 split Storeys uses)
@@ -602,13 +605,13 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && uv2.Y == 0f
                 && !VillageHouses.Farmhouse(look))   // no flower boxes on a barn's boards (#2529)
             {
-                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look);
+                var balconies = Balconies.StyleOf(b, balconyLook, roofSpans.Count > 0, seed, storeyCount, look, estate);
                 if (balconies.Kind != Balconies.BalconyKind.None)
                 {
                     long p0 = Prof.Now;
                     cover ??= new RoofCover(tile, i => Drawn(tile.Buildings[i]) && !rebuilt[i]);
                     long p1 = Prof.Now;
-                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors);
+                    var planned = PlanBalconies(b, bi, balconies, storey, storeyCount, runs, cover, doors, estate);
                     long p2 = Prof.Now;
                     AppendBalconies(planned, balconies, seed, overhangs);
                     Prof.Add(ref Prof.Cover, p0, p1); Prof.Add(ref Prof.BalconyPlan, p1, p2); Prof.Add(ref Prof.BalconyAppend, p2, Prof.Now);
@@ -625,6 +628,8 @@ public static partial class BuildingMeshBuilder
             // High: an Engadin house's oriel over its door, on about half of them (#2544)
             if (overhangs != null && OrielOf(look, b.YearBuilt, bi, seed, doors) is var (orielAt, orielOut))
                 AppendOriel(orielAt, orielOut, storey > 1.5f ? storey : 2.9f, wall, roof, overhangs);
+            // High: a housing-estate block's canopies over its doors and its plinth (#2675)
+            if (overhangs != null && estate && storey > 0f) AppendEstate(b, bi, doors, wall, overhangs);
             // the flat roof's extent in the axis frame (along, across); most large flat roofs
             // have panels, a church never
             var across = new Vector3(-axis.Z, 0f, axis.X);
@@ -1035,6 +1040,14 @@ public static partial class BuildingMeshBuilder
 
     public static (float Height, int Count) Storeys(Building b)
     {
+        // a housing-estate block (#2675): flats under a flat roof, whatever kind its record says; a merged solid's register
+        // storeys are its naming record's (the Lignon snake's 1), so its height counts them
+        if (b.Estate != EstateRule.Form.None && !StreetDressOff && b.MaxY - b.MinY >= 3f)
+        {
+            float usableE = (b.MaxY - b.MinY) * 0.94f;
+            int countE = b.Floors >= EstateRule.UnreliableStoreys ? b.Floors : Mathf.Max(1, Mathf.RoundToInt(usableE / 2.8f));
+            return (usableE / countE, countE);
+        }
         if (b.Kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Agricultural
             or BuildingKind.Industrial or BuildingKind.UnderConstruction)
             return (0f, 0);
