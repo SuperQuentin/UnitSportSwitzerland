@@ -14,10 +14,14 @@ namespace UnitSport.Player;
 /// departure (<see cref="TrainServiceRating"/>): punctuality, the head's distance from the board (past the platform: missed),
 /// the peak braking coming in; a stop counts only once the doors opened and shut. At the last stop the sheet goes to the
 /// server and shows; the engine switch twice ends the trip early, as leaving the cab does. A bot drives one through the same
-/// methods (<see cref="TakeService"/>, <see cref="TrainDoors"/>) with <see cref="TrainDriver.Service"/>.
+/// methods (<see cref="Take"/>, <see cref="FootPlayer.TrainDoors"/>) with <see cref="TrainDriver.Service"/>.
 /// </summary>
-public partial class FootPlayer
+public sealed class PlayerTrainTrips
 {
+    private readonly FootPlayer _body;
+
+    public PlayerTrainTrips(FootPlayer body) => _body = body;
+
     /// <summary>A trip being driven: the plan, where it is, what was rated.</summary>
     public sealed class ServiceRun
     {
@@ -40,16 +44,11 @@ public partial class FootPlayer
         public bool Finished;
     }
 
-    /// <summary>The train's doors asked open (a scripted driver reads it, #76 T3).</summary>
-    public bool TrainDoorsOpen => _ride is Train { DoorsWanted: true };
-    /// <summary>The doors still moving or open (the traction waits for them).</summary>
-    public bool TrainDoorsMoving => _ride is Train { Doors: > 0f };
-
     /// <summary>The trip this driver drives (#76 T3), or null.</summary>
-    public ServiceRun? Service { get; private set; }
+    public ServiceRun? Current { get; private set; }
 
     /// <summary>The trips this train could take where it stands (refreshed each second while standing at a platform).</summary>
-    public readonly List<TrainServiceOffer> ServiceOffers = new();
+    public readonly List<TrainServiceOffer> Offers = new();
 
     /// <summary>The last finished trip's sheet (shown at the terminus; a check reads it).</summary>
     public ServiceSheet? LastSheet { get; private set; }
@@ -60,33 +59,33 @@ public partial class FootPlayer
     private bool _serviceHooked;
 
     /// <summary>The engine switch in a train (Z, D-pad up, VR the desk's service button): take the soonest trip, or end it (twice).</summary>
-    private void ServicePressed()
+    internal void Pressed()
     {
-        if (Service is { } run)
+        if (Current is { } run)
         {
             double now = Traffic.BusClock();
             if (now - _endAskedAt > 3.0)
             {
                 _endAskedAt = now;
-                Announce("Press again to end the service", false);
+                _body.Announce("Press again to end the service", false);
                 return;
             }
-            EndService(completed: false);
+            End(completed: false);
             return;
         }
-        if (ServiceOffers.Count == 0)
+        if (Offers.Count == 0)
         {
-            Announce(_ride is Train { Dynamics.Speed: var v } && Mathf.Abs(v) >= 0.1f ? "Stop at a platform to take a service" : "No service leaves this platform soon", false);
+            _body.Announce(_body.Vehicle is Train { Dynamics.Speed: var v } && Mathf.Abs(v) >= 0.1f ? "Stop at a platform to take a service" : "No service leaves this platform soon", false);
             return;
         }
-        TakeService(ServiceOffers[0]);
+        Take(Offers[0]);
     }
 
     /// <summary>Asks the server for <paramref name="offer"/>'s trip; on its yes the trip is this train's (a bot's way too).</summary>
-    public void TakeService(TrainServiceOffer offer)
+    public void Take(TrainServiceOffer offer)
     {
-        if (TrainService.Instance is not { } svc || _ride is not Train) return;
-        if (!_serviceHooked) { svc.Answered += ServiceAnswered; _serviceHooked = true; }
+        if (TrainService.Instance is not { } svc || _body.Vehicle is not Train) return;
+        if (!_serviceHooked) { svc.Answered += OnAnswered; _serviceHooked = true; }
         _asking = (offer.Line, offer.Trip);
         _offerStop = offer.Stop;
         svc.Ask(offer.Line, offer.Trip);
@@ -94,15 +93,15 @@ public partial class FootPlayer
 
     private int _offerStop;
 
-    private void ServiceAnswered(int line, long trip, bool ok)
+    private void OnAnswered(int line, long trip, bool ok)
     {
         if (_asking != (line, trip)) return;
         _asking = null;
-        if (!ok) { Announce("Someone else drives that train", false); return; }
-        if (_ride is not Train { Path: { } path } || World.Traffic.Current?.TrainServicePlanOf(line, trip, _offerStop) is not { } plan)
+        if (!ok) { _body.Announce("Someone else drives that train", false); return; }
+        if (_body.Vehicle is not Train { Path: { } path } || World.Traffic.Current?.TrainServicePlanOf(line, trip, _offerStop) is not { } plan)
         {
             TrainService.Instance?.Release(line, trip);
-            Announce("That service's route is not loaded here", false);
+            _body.Announce("That service's route is not loaded here", false);
             return;
         }
         // a relief card's trip (#2394) is handed back at the card's stop: the trip ends there
@@ -114,52 +113,52 @@ public partial class FootPlayer
         }
         // the route loaded here stops short of the card's stop: driven, it is handed back early, and the card pays nothing
         if (TrainService.ReservationOf(line, trip) is { } short_ && short_.Until > plan.Last)
-            Announce($"This route ends before {(short_.Until < plan.Names.Length ? plan.Names[short_.Until] : "the card's stop")} here: the relief card will not pay", false);
-        Service = new ServiceRun { Plan = plan, Next = plan.From, StoodAt = Traffic.BusClock(), DoorsOpened = false };
+            _body.Announce($"This route ends before {(short_.Until < plan.Names.Length ? plan.Names[short_.Until] : "the card's stop")} here: the relief card will not pay", false);
+        Current = new ServiceRun { Plan = plan, Next = plan.From, StoodAt = Traffic.BusClock(), DoorsOpened = false };
         path.SetFollow(plan.Follow);
         _lastSpeed = 0f;
-        Announce($"In service: {plan.Number} to {plan.Destination}, dep. {plan.Names[plan.From]} in {Countdown(plan.Depart[plan.From] - Traffic.BusClock())}", true);
+        _body.Announce($"In service: {plan.Number} to {plan.Destination}, dep. {plan.Names[plan.From]} in {Countdown(plan.Depart[plan.From] - Traffic.BusClock())}", true);
     }
 
     /// <summary>Ends the trip: its sheet to the server (and on screen), the trip free again, the route the driver's own.</summary>
-    public void EndService(bool completed)
+    public void End(bool completed)
     {
-        if (Service is not { } run) return;
-        Service = null;
+        if (Current is not { } run) return;
+        Current = null;
         var plan = run.Plan;
         var sheet = new ServiceSheet
         {
-            Line = plan.Number, Destination = plan.Destination, Trip = plan.Trip, LineIndex = plan.Line, Driver = Name, EndedAt = Traffic.BusClock(),
+            Line = plan.Number, Destination = plan.Destination, Trip = plan.Trip, LineIndex = plan.Line, Driver = _body.Name, EndedAt = Traffic.BusClock(),
             Completed = completed, EndStop = completed ? plan.Last : -1, Stops = run.Rated,
         };
         LastSheet = sheet;
-        if (_ride is Train { Path: { } path }) path.SetFollow(null);
+        if (_body.Vehicle is Train { Path: { } path }) path.SetFollow(null);
         if (TrainService.Instance is { } svc)
         {
             if (run.Rated.Count > 0) svc.Submit(sheet);
             svc.Release(plan.Line, plan.Trip);
         }
-        Announce(sheet.Text(), true);
+        _body.Announce(sheet.Text(), true);
     }
 
     /// <summary>
-    /// The trip's step, after the train moved (from <see cref="TrainPhysics"/>): the offers while standing with none, the head
+    /// The trip's step, after the train moved (from <c>FootPlayer.TrainPhysics</c>): the offers while standing with none, the head
     /// along the plan, arrival, the dwell, departure and the terminus.
     /// </summary>
-    private void ServiceStep(float dt, Train train, TrackPath path)
+    internal void Step(float dt, Train train, TrackPath path)
     {
         var dyn = train.Dynamics;
         float speed = Mathf.Abs(dyn.Speed);
         double now = Traffic.BusClock();
-        if (Service is not { } run)
+        if (Current is not { } run)
         {
             // the offers, once a second while standing
             if (speed < 0.1f && now - _offersAt > 1.0 && World.Traffic.Current is { } traffic)
             {
                 _offersAt = now;
-                traffic.TrainServiceOffers(path.At(0).Pos, now, ServiceOffers);
+                traffic.TrainServiceOffers(path.At(0).Pos, now, Offers);
             }
-            else if (speed >= 0.1f) ServiceOffers.Clear();
+            else if (speed >= 0.1f) Offers.Clear();
             return;
         }
         var plan = run.Plan;
@@ -204,7 +203,7 @@ public partial class FootPlayer
         {
             Rate(run, s, run.StoodAt - plan.Arrive[s], double.NaN, run.StoodOff, run.StoodOverrun);
             run.Finished = true;
-            EndService(completed: true);
+            End(completed: true);
             return;
         }
         // the doors worked: the stop is done, the way on is to the next stop's board
@@ -230,7 +229,7 @@ public partial class FootPlayer
     {
         var stop = new RatedStop(run.Plan.Names[s], arriveLate, departLate, off, overrun, run.Peak > 0f ? run.Peak : float.NaN);
         run.Rated.Add(stop);
-        GD.Print($"[trainservice] {Name} {run.Plan.Number} at {stop.Name}: arr {TrainServiceRating.Lateness(arriveLate)}, dep {TrainServiceRating.Lateness(departLate)}, "
+        GD.Print($"[trainservice] {_body.Name} {run.Plan.Number} at {stop.Name}: arr {TrainServiceRating.Lateness(arriveLate)}, dep {TrainServiceRating.Lateness(departLate)}, "
             + $"board {(float.IsNaN(off) ? "-" : off.ToString("+0.00;-0.00", System.Globalization.CultureInfo.InvariantCulture))} m{(overrun ? " overrun" : "")}, peak {run.Peak:0.00} m/s², score {TrainServiceRating.Score(stop)}");
     }
 
@@ -255,14 +254,14 @@ public partial class FootPlayer
     }
 
     /// <summary>The service's lines on the cab's HUD: the offer to take, or the next stop, its time and the board's distance.</summary>
-    private void ServiceHud(System.Text.StringBuilder into)
+    internal void Hud(System.Text.StringBuilder into)
     {
         // rebuilt four times a second (the times it shows change by the second), appended from the cache otherwise
         double now = Traffic.BusClock();
         if (now - _serviceHudAt < 0.25 && now >= _serviceHudAt) { into.Append(_serviceHudText); return; }
         _serviceHudAt = now;
         var t = _serviceHudBuild.Clear();
-        ServiceHudText(t, now);
+        HudText(t, now);
         if (!t.Equals(_serviceHudText)) _serviceHudText = t.ToString();
         into.Append(_serviceHudText);
     }
@@ -271,9 +270,9 @@ public partial class FootPlayer
     private string _serviceHudText = "";
     private readonly System.Text.StringBuilder _serviceHudBuild = new();
 
-    private void ServiceHudText(System.Text.StringBuilder t, double now)
+    private void HudText(System.Text.StringBuilder t, double now)
     {
-        if (Service is { } run)
+        if (Current is { } run)
         {
             var p = run.Plan;
             int s = System.Math.Min(run.Next, p.Last);
@@ -293,10 +292,10 @@ public partial class FootPlayer
             }
             return;
         }
-        if (ServiceOffers.Count == 0) return;
-        var o = ServiceOffers[0];
+        if (Offers.Count == 0) return;
+        var o = Offers[0];
         t.AppendLine().Append(InputHints.Format("{engine_toggle} take ")).Append(o.Number).Append(' ').Append(o.Destination)
             .Append(" (dep. in ").Append(Countdown(o.DepartAt - now)).Append(')');
-        if (ServiceOffers.Count > 1) t.Append("   then ").Append(ServiceOffers[1].Number).Append(' ').Append(ServiceOffers[1].Destination);
+        if (Offers.Count > 1) t.Append("   then ").Append(Offers[1].Number).Append(' ').Append(Offers[1].Destination);
     }
 }
