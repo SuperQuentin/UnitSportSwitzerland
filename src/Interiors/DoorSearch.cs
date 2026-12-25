@@ -30,7 +30,7 @@ public static class DoorSearch
     /// the search cannot be a single frame's answer; but once the tiles around are drawn, more
     /// waiting changes nothing.
     /// </summary>
-    public const double GiveUp = 25;
+    public static readonly double GiveUp = CmdArgs.Float("--doorwait") ?? 25;
 
     /// <summary>How far a search for <paramref name="kind"/> reaches (null: any door).</summary>
     public static float Reach(BuildingKind? kind) => kind == null ? NearReach : KindReach;
