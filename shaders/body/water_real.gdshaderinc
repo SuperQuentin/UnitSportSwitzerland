@@ -118,7 +118,7 @@ void fragment() {
     float lap = 0.0;
     float over = depth;          // how far the drawn surface still stands over the ground: 0 where it meets the beach
     if (water_film > 0.0) {
-        lap = 0.012 * sin(water_time * 1.0472 + dot(ground, vec2(0.0419, 0.0733)) * 6.0) * (0.6 + 2.0 * sea);
+        lap = 0.007 * sin(water_time * 1.0472 + dot(ground, vec2(0.0419, 0.0733)) * 6.0) * (0.6 + 2.0 * sea);
         depth += lap - water_film;
     }
 
@@ -311,7 +311,7 @@ void fragment() {
     if (!channel) {
         // thin, broken, where the last centimetres run out; on crests about to break
         float lace = smoothstep(0.1, 0.9, crest + 0.4);
-        foam = max(foam, lace * smoothstep(0.035 + 0.05 * sea, 0.004, depth) * (1.0 - wet) * (0.35 + 0.65 * sea) * (1.0 - smoothstep(60.0, 200.0, dist)));
+        foam = max(foam, lace * smoothstep(0.035 + 0.05 * sea, 0.004, depth) * (1.0 - wet) * (0.15 + 0.85 * sea) * (1.0 - smoothstep(60.0, 200.0, dist)));
         float amp = wave_height_here();
         foam = max(foam, smoothstep(0.55, 1.0, wave_lift / max(amp, 0.05) + crest * 0.22) * smoothstep(0.35, 0.8, amp) * smoothstep(0.2, 1.2, crest + 0.5));
     }
@@ -399,7 +399,7 @@ void fragment() {
         lit_foam = foam;
     }
     // the stones the last wave left wet: darker, a little shiny, drying upward
-    float dry = max(smoothstep(-0.012, -0.045, depth + crest * 0.006), 1.0 - smoothstep(0.0, 0.018, over));
+    float dry = max(smoothstep(-0.003, -0.018, depth + crest * 0.003), 1.0 - smoothstep(0.0, 0.018, over));
     rises = mix(rises, seen * mix(0.6, 1.0, dry), wet);
     if (!channel) {
         shine *= 1.0 - wet * dry;

@@ -3,7 +3,7 @@ uniform sampler2D scene_depth : hint_depth_texture, filter_nearest;
 // one metre of water: what it takes, the share of the light it throws back (body/water_real.gdshaderinc: a lake's)
 uniform vec3 take = vec3(0.42, 0.105, 0.085);
 uniform vec3 back = vec3(0.020, 0.076, 0.084);
-uniform float strength = 2.6;
+uniform float strength = 3.6;
 // the surface's height over the camera, world space (set every frame while shown)
 uniform float surface_y = 0.0;
 
