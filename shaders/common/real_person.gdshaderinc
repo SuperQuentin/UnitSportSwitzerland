@@ -318,7 +318,7 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
                 float thick = texture(real_brows, vec3(bv, float(((hi >> 2) & 3) + 4 * ((hi >> 12) & 1)))).r;
                 float fair = smoothstep(0.03, 0.30, dot(hair, vec3(0.2126, 0.7152, 0.0722)));
                 vec3 ink = mix(hair * 0.55, mix(vec3(0.040, 0.024, 0.014), hair, 0.22), fair);
-                s.albedo = mix(s.albedo, min(ink, s.albedo * 0.8), clamp(pow(thick, 0.7) * 1.1 * (1.0 - 0.15 * age), 0.0, 0.94));
+                s.albedo = mix(s.albedo, min(ink, s.albedo * 0.8), clamp(pow(thick, 0.55) * 1.35 * (1.0 - 0.15 * age), 0.0, 0.94));
             }
             // the turned-in edge of the lips is lip as well, never the pale skin the picture has there
             s.albedo = mix(s.albedo, min(s.albedo, base * mix(vec3(0.86, 0.66, 0.66), vec3(0.88, 0.50, 0.47), pale)), smoothstep(0.45, 0.75, lips));
@@ -363,14 +363,16 @@ RpSurface rp_surface(int kind, vec3 mark, vec3 base, vec3 view_pos, vec3 normal,
         // the viewer's right is the figure's left: -x of the mesh, which faces -z
         vec3 to = normalize(vec3(-gaze.x * 0.42, -gaze.y * 0.30, -1.0));
         float a = acos(clamp(dot(d, to), -1.0, 1.0));
-        vec3 white = mix(vec3(0.44, 0.405, 0.38), vec3(0.36, 0.21, 0.175), smoothstep(0.55, 0.95, abs(d.x)) * 0.6);
+        vec3 white = mix(vec3(0.31, 0.283, 0.262), vec3(0.26, 0.155, 0.13), smoothstep(0.55, 0.95, abs(d.x)) * 0.6);
         float vein = aa_near(view_pos) * smoothstep(0.56, 0.90, abs(d.x)) * smoothstep(0.66, 0.78, rp_noise(vec3(d.x * 7.0, d.y * 38.0, seed * 30.0)));
         white *= mix(vec3(1.0), vec3(0.92, 0.62, 0.58), vein * 0.6);
         float ang = atan(dot(d, vec3(0.0, 1.0, 0.0)) - to.y, d.x - to.x);
         // spokes from the pupil's frill to the dark rim, broad ones and thin ones
         float fibre = 0.55 + 0.55 * rp_noise(vec3(ang * 7.0, a * 9.0, 2.0)) + 0.45 * rp_noise(vec3(ang * 21.0, a * 4.0, 7.0)) + 0.25 * smoothstep(0.30, 0.24, a);
         // (a dark iris still shows a little brown round its pupil)
-        vec3 iris = (base * 1.5 + vec3(0.018, 0.012, 0.008)) * fibre * mix(1.35, 0.85, smoothstep(0.22, 0.50, a));
+        // (in photographs an iris is a greyed, deep colour: the picked one as it is glows like a lamp)
+        vec3 hue = mix(vec3(dot(base, vec3(0.2126, 0.7152, 0.0722))), base, 0.62);
+        vec3 iris = (hue * 0.95 + vec3(0.018, 0.012, 0.008)) * fibre * mix(1.35, 0.85, smoothstep(0.22, 0.50, a));
         iris *= 1.0 - 0.72 * smoothstep(0.40, 0.50, a);
         float aa = max(fwidth(a), 0.01);
         // a few pixels of eye: one of them must not be all white, or all highlight
