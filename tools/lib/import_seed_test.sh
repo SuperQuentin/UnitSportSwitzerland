@@ -50,5 +50,17 @@ guard_run 60 "$D/log" "$D/fakegodot" --headless --path "$D/w2" --import > /dev/n
 ok "guard_run copies" "$code $(ls "$D/w2/.godot/imported" 2>/dev/null | wc -l | tr -d ' ') $([ -e "$D/ran" ] && echo ran)" "0 4 "
 guard_run 60 "$D/log" "$D/fakegodot" --headless --path "$D/w2" --import > /dev/null 2>&1
 ok "a whole cache: Godot runs, for new .uid files" "$(cat "$D/ran" 2>/dev/null)" ran
+
+# a file Godot has yet to see gets its .uid or .import from Godot only: the cache is copied, and Godot runs (#2907)
+new() { # <file> [<what Godot made of it>]: files copied, and whether Godot ran, in a worktree without a cache
+  rm -rf "$D/w2/.godot" "$D/ran"; mkdir -p "$(dirname "$D/w2/$1")"; echo new > "$D/w2/$1"; [ -n "${2:-}" ] && echo made > "$D/w2/$2"
+  guard_run 60 "$D/log" "$D/fakegodot" --headless --path "$D/w2" --import > /dev/null 2>&1
+  echo "$(ls "$D/w2/.godot/imported" 2>/dev/null | wc -l | tr -d ' ') $(cat "$D/ran" 2>/dev/null)"; rm -f "$D/w2/$1" "$D/w2/${2:-$1}"; }
+ok "a new script without its .uid" "$(new src/New.cs)" "4 ran"
+ok "a new shader without its .uid" "$(new shaders/new.gdshader)" "4 ran"
+ok "a new picture without its .import" "$(new assets/new.png)" "4 ran"
+ok "a script that has its .uid" "$(new src/New.cs src/New.cs.uid)" "4 "
+mkdir -p "$D/w2/tools"; touch "$D/w2/tools/.gdignore"
+ok "a script in a folder Godot ignores" "$(new tools/a/New.cs)" "4 "
 [ $fails = 0 ] && echo "import_seed RESULT: ok" || echo "import_seed RESULT: $fails FAILED"
 exit $(( fails > 0 ))

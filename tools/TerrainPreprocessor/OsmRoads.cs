@@ -775,6 +775,14 @@ public static partial class OsmRoads
         Way(20, T("highway", "secondary", "lanes", "6", "lanes:forward", "2", "lanes:backward", "3", "turn:lanes:both_ways", "left"), (803, 1500, 100), (804, 1700, 100));
         Way(21, T("highway", "secondary", "lanes", "4"), (805, 1500, 200), (806, 1700, 200));
         Way(22, T("highway", "secondary", "lanes", "5"), (807, 1500, 300), (808, 1700, 300));
+        // #2872: a one-way with no name beside a named one running the other way is its other carriageway; the merged road keeps the
+        // name (the unnamed side is the longer one, so it is the way kept)
+        var mainEast = Way(25, T("highway", "secondary", "oneway", "yes", "lanes", "2", "name", "Main"), (901, 1400, 500), (902, 1700, 500));
+        var mainWest = Way(26, T("highway", "secondary", "oneway", "yes"), (903, 1710, 514), (904, 1390, 514));
+        // ... but a named one-way that has its own name's partner keeps it, and the unnamed one beside it stays a road of its own
+        Way(27, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (911, 1400, 800), (912, 1700, 800));
+        Way(28, T("highway", "tertiary", "oneway", "yes", "name", "Pine"), (913, 1700, 812), (914, 1400, 812));
+        var pineThird = Way(29, T("highway", "tertiary", "oneway", "yes"), (915, 1700, 788), (916, 1400, 788));
         var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
@@ -799,7 +807,12 @@ public static partial class OsmRoads
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
-        Expect(region.Dual.Roads == 3, $"three dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Dual.Roads == 5, $"five dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Roads.Contains(mainWest) && !region.Roads.Contains(mainEast) && mainWest.Attr.OneWay == 0 && mainWest.Tags.GetValueOrDefault("name") == "Main",
+            $"a carriageway with no name is merged with its named partner and the road takes the name (#2872: {mainWest.Tags.GetValueOrDefault("name")})");
+        Expect(region.Roads.Contains(pineThird) && pineThird.Attr.OneWay != 0 && pineThird.Merged is null
+            && region.Roads.Count(q => q.Tags.GetValueOrDefault("name") == "Pine") == 1,
+            "a named pair stays one road and the unnamed one-way beside it a road of its own (#2872)");
         // #2472: the two merged roads cross at one node, where their middles cross, and nowhere else near it
         var wonder = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "Wonder").ToList();
         var southRd = region.Roads.Where(p => p.Merged is not null && p.Tags.GetValueOrDefault("name") == "South").ToList();
