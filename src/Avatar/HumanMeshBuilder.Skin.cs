@@ -162,6 +162,15 @@ public static partial class HumanMeshBuilder
         finally { _tinting = before; }
     }
 
+    /// <summary>As <see cref="Skin"/>, from any thread: built anew, for the caller to keep (its buffers are a thread's own, only the shared store is not).</summary>
+    public static FigureSkin SkinApart(in FigureLook look)
+    {
+        var before = _tinting;
+        _tinting = look.Palette;
+        try { return BuildSkin(look); }
+        finally { _tinting = before; }
+    }
+
     /// <summary>The rig a look is built at: standing at rest, the pointing hand (#889) already pointing along the forearm.</summary>
     private static Rig BindRig(in FigureLook look)
     {

@@ -363,8 +363,9 @@ public partial class RampView : Node3D
             bool new_ = double.IsNaN(m.PosedAt) || m.Act != p.Act;
             double every = p.Act switch { RampAct.Walk or RampAct.Beckon or RampAct.Load => far < 15 ? 0 : far < 35 ? 1 / 30.0 : far < 70 ? 1 / 15.0 : 1 / 8.0, _ => far < 15 ? 1 / 20.0 : far < 40 ? 1 / 10.0 : far < 80 ? 1 / 3.0 : 1 };
             float turned = m.Turned;
-            // in the world one new figure or look a frame, over all stands
-            if (_pool != null && p.Act is var act && (m.Figure == null || !RampLooks.Has(m.Look, RampPoser.GripOf(act, plate))))
+            // in the world one new figure a frame over all stands, and his look from a worker
+            if (_pool != null && !RampLooks.Ready(m.Look, RampPoser.GripOf(p.Act, plate))) continue;
+            if (_pool != null && m.Figure == null)
             {
                 if (_figureAt == Engine.GetProcessFrames()) continue;
                 _figureAt = Engine.GetProcessFrames();
