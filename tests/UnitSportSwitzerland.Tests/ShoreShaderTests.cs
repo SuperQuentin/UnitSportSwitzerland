@@ -14,7 +14,7 @@ public class ShoreShaderTests
     private static readonly string Shader = Read("shaders/common/shore_map.gdshaderinc"),
         Map = Read("src/World/Globe/ShoreMap.cs"), Panorama = Read("src/World/Globe/ShorePanorama.cs");
 
-    [Fact]
+    [Fact, Trait("Reads", "Repo")]
     public void MapRings()
     {
         double n = One(Map, @"\bN = (\d+)");
@@ -26,7 +26,7 @@ public class ShoreShaderTests
         Assert.Equal(Number(reach.Groups[2].Value), cells[2] / cells[0]);
     }
 
-    [Fact]
+    [Fact, Trait("Reads", "Repo")]
     public void PanoramaSides()
     {
         Assert.Equal(One(Shader, @"PANO_LOW = (-?[\d.]+)"), One(Panorama, @"\bLow = (-?[\d.]+)f"));
