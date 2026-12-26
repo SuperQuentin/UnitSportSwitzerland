@@ -38,8 +38,8 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   - *Clouds* (`realistic`), *Reflections* (SSR), *Light in the air* (volumetric fog at 0.0001 over 200 m: its far end veils all that is behind, 0.0004 like 4 km of haze; never on the sky,
     where it scattered the moon over a whole clear night).
   - Door portals draw without SDFGI, SSIL and volumetric fog (`DayNight.Flat`).
-- **Greyed out in the settings** (`StyleKit.InDevelopment`) while it is unfinished: on some machines
-  it renders nothing. `--style real+` still picks it; a saved `RealisticHigh` still loads.
+- **Selectable in the settings** since Dec 26 2026 (#2728); Cartoon stays the default. It was greyed out until then, because on
+  some machines it rendered nothing; the trial above now brings such a player back by itself.
 - **"Renders nothing", what is known** (55ec02570, Oct 2 2026): no machine, card, log or cause was written down, and it was never
   seen on the RTX 4070 here. Looked at on Dec 26 2026, nothing proven:
   - *Direct3D 12 is the first suspect*: it is the project's driver on Windows, and it refuses a pipeline that Vulkan takes; the mesh is then
