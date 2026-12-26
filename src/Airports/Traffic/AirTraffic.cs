@@ -386,7 +386,32 @@ public partial class AirTraffic : Node
                 stairs.Free();
             }
         }
+        WarmBody();
     }
+
+    /// <summary>
+    /// The first aircraft one can walk into took 25 ms of a frame, the next ones 2 (#2937): one is made and thrown away while
+    /// nobody looks, once its model is there from the worker.
+    /// </summary>
+    private async void WarmBody()
+    {
+        if (_warmed || Airliner.For(RideKind.AirlineA320) is not { } jet || Airliner.TypeOf(RideKind.AirlineA320) is not { } type) return;
+        _warmed = true;
+        while (!Avatar.Fleet.FleetModels.Ready(type, AirlineSchemes.Plain))
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!IsInstanceValid(this) || !IsInsideTree()) return;
+        }
+        if (_fields.Count == 0 || _ground.Origin is not { } origin) return;
+        var body = VehicleBody.Create(new VehicleState(RideKind.AirlineA320, _fields[0].At, 0f, Vector3.Zero, jet.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: 0,
+            Name: $"{VehicleBody.RailPrefix}warm_{AirlineSchemes.Plain.Code}"), null, origin);
+        AddChild(body);
+        RemoveChild(body);
+        body.Free();
+        if (!_fields.Any(f => f.Craft.Values.Any(c => c.Dress.Type == type && c.Dress.Scheme == AirlineSchemes.Plain))) Avatar.Fleet.FleetModels.Forget(type, AirlineSchemes.Plain);
+    }
+
+    private bool _warmed;
 
     // ---- the wire ---------------------------------------------------------------------------------------
 
