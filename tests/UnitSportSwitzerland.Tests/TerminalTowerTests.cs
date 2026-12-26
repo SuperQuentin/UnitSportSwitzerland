@@ -129,4 +129,24 @@ public class TerminalTowerTests
         }
         Assert.Null(floor.Minus(Rect(0, 0, 10, 4)));   // edge on edge: the caller moves it
     }
+
+    /// <summary>
+    /// The mark that gives a shaft no front door is not in the tile: a copy of a building that leaves it out gives the door back,
+    /// as the drawn tile's did at Zurich.
+    /// </summary>
+    [Fact]
+    public void Every_copy_of_a_building_keeps_its_shaft()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "UnitSportSwitzerland.csproj"))) root = Path.GetDirectoryName(root)!;
+        int copies = 0;
+        foreach (string folder in (string[])[Path.Combine(root, "src", "Terrain"), Path.Combine(root, "src", "Airports"), Path.Combine(root, "tools", "TerrainFormat")])
+            foreach (string file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"new Building\s*\{[^}]*Egid = b\.Egid[^}]*\}"))
+                {
+                    copies++;
+                    Assert.True(m.Value.Contains("Shaft = "), $"{Path.GetRelativePath(root, file)}: {m.Value}");
+                }
+        Assert.True(copies >= 7, $"{copies} copies found");
+    }
 }
