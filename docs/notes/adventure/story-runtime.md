@@ -112,7 +112,8 @@ The host is the player running the mission. A party member within `StoryRules.Jo
 mission of its own joins the attempt (`QuestsProgress.Joined`, a `StoryJoin` the tracker shows as "Helping <host>"); it stays
 while inside the area (no area: within 1 km of the host). Its reaches, rides and escorts count for the host's mission; talks
 and choices are the host's alone, cutscenes wait for everyone. Two of a party who reach a start together play one mission: the
-second starts none of its own while a member's attempt would take it in (`StoryRules.JoinsInstead`). A party formed only after both
+second starts none of its own while a member's attempt would take it in (`StoryRules.JoinsInstead`), nor while it is left behind on that mission (`Attempt.Behind`: the
+host over 1 km away, e.g. up the cable car; it is told to catch up, and helps again within 60 m). A party formed only after both
 have begun leaves each with its own. On completion, per helper (`StoryRules.Credit`):
 
 | The helper's own chain | Credit |

@@ -77,6 +77,8 @@ public partial class StoryService : Node
         public QuestState State = null!;
         public long Id;
         public readonly HashSet<long> Members = new();
+        /// <summary>Helpers the host got too far from, still in the party: back near the host they help again, and start no attempt of their own at this mission.</summary>
+        public readonly HashSet<long> Behind = new();
         /// <summary>The players who finished (or skipped) the cutscene on now.</summary>
         public readonly HashSet<long> CutDone = new();
         /// <summary>The cutscene on now (#2622); null on any other step.</summary>
@@ -440,7 +442,7 @@ public partial class StoryService : Node
         {
             if (chain.Next(q) is not { Story: { } story } next || !_adventure.Quests.Playable(next) || !Here(next)) continue;
             if (!Within(at, story.StartAt, StoryRules.SlackM)) continue;
-            if (JoinsFriend(peer, at)) return;
+            if (JoinsFriend(peer, at, next.Id)) return;
             atAny = true;
             if (story.Window is { } w && !w.Open(Hour(at)))
             {
@@ -461,15 +463,16 @@ public partial class StoryService : Node
         _toldRide.Remove(peer);
     }
 
-    /// <summary>A party member's attempt takes this peer in at its next look (<see cref="WatchMembers"/>): it starts none of its own.</summary>
-    private bool JoinsFriend(long peer, GlobalPos at)
+    /// <summary>A party member's attempt takes this peer in at its next look (<see cref="WatchMembers"/>), or left them behind on this mission: they start none of their own.</summary>
+    private bool JoinsFriend(long peer, GlobalPos at, string mission)
     {
         if (PartyOf?.Invoke(peer) is not { } party) return false;
         foreach (long m in party)
         {
             if (m == peer) continue;
             double d = _adventure.PositionOf?.Invoke(m) is { } host ? at.HorizontalDistanceTo(host) : double.PositiveInfinity;
-            if (StoryRules.JoinsInstead(_byHost.ContainsKey(m) && _adventure.Active(m), _adventure.Active(peer), _hostOf.ContainsKey(peer), d)) return true;
+            bool hosts = _byHost.TryGetValue(m, out var a) && _adventure.Active(m);
+            if (StoryRules.JoinsInstead(hosts, _adventure.Active(peer), _hostOf.ContainsKey(peer), d, a?.Mission == mission && a.Behind.Contains(peer))) return true;
         }
         return false;
     }
@@ -551,7 +554,16 @@ public partial class StoryService : Node
                 at is { } x && hostAt is { } h ? x.HorizontalDistanceTo(h) : double.PositiveInfinity);
             if (!stays) _gone.Add(m);
         }
-        foreach (long m in _gone) Leave(a, m);
+        foreach (long m in _gone)
+        {
+            Leave(a, m);
+            if (party?.Contains(m) != true || !_adventure.Active(m)) continue;
+            // only too far away: they may come back, and are told how
+            a.Behind.Add(m);
+            string host = NameOf?.Invoke(a.Host) ?? "your friend";
+            Tell(m, $"You are too far from {host} to help. Catch up to go on together.");
+            GD.Print($"[story] {(_adventure.KeyOf(m) is { } k ? Short(k) : "?")} is left behind on {a.Mission}");
+        }
         if (party == null || hostAt is not { } hpos) return;
         foreach (long m in party)
         {
@@ -560,6 +572,7 @@ public partial class StoryService : Node
             double d = _adventure.PositionOf?.Invoke(m) is { } at ? at.HorizontalDistanceTo(hpos) : double.PositiveInfinity;
             if (!StoryRules.Joins(true, _adventure.Active(m), _adventure.Quests.RunningStory(mq) != null, _hostOf.ContainsKey(m), d)) continue;
             a.Members.Add(m);
+            a.Behind.Remove(m);
             _hostOf[m] = a.Host;
             _toldWaiting.Remove(m);
             _toldRide.Remove(m);

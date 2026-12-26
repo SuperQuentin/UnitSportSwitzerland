@@ -102,10 +102,11 @@ public static class StoryRules
     /// <summary>
     /// Whether somebody on a mission's start leaves it be, because they join a party member's attempt at the next look instead: two
     /// who arrive together play one mission, not one each (#2659). The test is <see cref="Joins"/> itself, so nobody waits for a join that
-    /// never comes.
+    /// never comes. <paramref name="leftBehind"/>: they helped on this very mission and the host got too far (up in the cable car without them):
+    /// on its start still, one of their own would keep them from ever helping again, so it stays the friend's until they catch up.
     /// </summary>
-    public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM) =>
-        memberHosts && Joins(true, adventuring, false, helpsAnother, distanceM);
+    public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM, bool leftBehind = false) =>
+        memberHosts && Joins(true, adventuring, false, helpsAnother, leftBehind ? 0 : distanceM);
 
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
