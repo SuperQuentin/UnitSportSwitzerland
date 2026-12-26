@@ -47,7 +47,7 @@ public partial class RampView : Node3D
         public Car? Car;
         public SkinnedFigure? Figure;
         public MeshInstance3D? Muffs, Item, Other;
-        public double PosedAt = double.NaN;
+        public double PosedAt = double.NaN, Next = double.NegativeInfinity;
         public RampAct Act;
         public float Turned;
         /// <summary>Where his node was last put for.</summary>
@@ -415,6 +415,9 @@ public partial class RampView : Node3D
         {
             var m = _men[(k + _next) % _men.Count];
             double t = ClockOf(m.By);
+            // who is not there, or only stands farther off, is looked at now and then
+            if (near && t < m.Next && t > m.Next - 0.5) continue;
+            m.Next = double.NegativeInfinity;
             var at = !near ? null : m.It.Speaks && Live.Gone ? Pushed is { } gone ? Live.Escort(gone.At, gone.Speed, gone.Gone) : null
                 : m.It.At(t, m.Car is { There: true } its ? its.At : null);
             bool there = at is { } q && new Vector3(q.At.X, 0, -q.At.Y).DistanceSquaredTo(eye) < PeopleM * PeopleM && (m.Car == null || m.Car.There);
@@ -422,6 +425,7 @@ public partial class RampView : Node3D
             {
                 if (m.Figure is { Visible: true }) m.Figure.Visible = false;
                 (m.PosedAt, m.Placed) = (double.NaN, false);
+                if (near && !(m.It.Speaks && Live.Gone)) m.Next = t + 0.2;
                 continue;
             }
             bool plate = p.Up > 0, aboard = plate || p.Act is RampAct.Seat or RampAct.Operate;
@@ -445,7 +449,11 @@ public partial class RampView : Node3D
             if (m.Figure is not { } f) continue;
             if (_pool != null && m.Muffs is { } muffs && muffs.Visible != far < MuffsM) muffs.Visible = !muffs.Visible;
             // who stands where he stood is left there
-            if (m.Placed && m.Stood == p && turned == m.Turned && !(aboard && m.Car is { Moved: true })) continue;
+            if (m.Placed && m.Stood == p && turned == m.Turned && !(aboard && m.Car is { Moved: true }))
+            {
+                if (!aboard && far > 30 && p.Act is not (RampAct.Walk or RampAct.Beckon or RampAct.Load)) m.Next = t + 0.15;
+                continue;
+            }
             (m.Stood, m.Placed) = (p, true);
             // on a vehicle he goes with it, on foot he stands on the ground
             Transform3D node;
