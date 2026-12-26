@@ -38,6 +38,8 @@ public partial class ConcertMotionNetProbe : ChatProbe
         await Until(() => (track = ConcertMotion.For(Song)) != null, 40);
         Expect(track is { Frames: > 500, DanceShare: > 0.8f } && Song?.Motion is { } m && MathF.Abs(m.Dance - track.DanceShare) < 0.001f,
             $"{who} has the song's track from the server ({track?.Frames ?? 0} frames, listed as {Song?.Motion?.Describe() ?? "none"})");
+        int hands = track == null ? 0 : Enumerable.Range(0, 60).Count(t => track.SampleHands(t, false) is var h && (h.L >= 0f || h.R >= 0f));
+        Expect(hands > 0, $"{who} has how open the hands are ({hands} of 60 s)");
     }
 
     private async Task Use(string cue, MotionUse want)
@@ -68,13 +70,13 @@ public partial class ConcertMotionNetProbe : ChatProbe
         Expect(await Until(() => Song?.Motion != null, 20), $"the song's CD is listed with a track ({Song?.Title})");
         Expect(ConcertMotion.UseAt(0) == MotionUse.None, "a show starts with the game's own moves, lips and place");
         await Use("dance tracked", MotionUse.Dance);
-        ConcertMotion.Ask(0, MotionUse.Stage | MotionUse.Lips, true);
-        Expect(await Until(() => ConcertMotion.UseAt(0) == ConcertMotion.All, 10), "the desk's switch turns the place and the lips on too");
+        ConcertMotion.Ask(0, MotionUse.Stage | MotionUse.Lips | MotionUse.Extend, true);
+        Expect(await Until(() => ConcertMotion.UseAt(0) == ConcertMotion.All, 10), $"the desk's switch turns the place, the lips and the made up moves on too (here {ConcertMotion.UseAt(0)})");
         await HasFile("A");
         Say("all on");
-        Expect(await Heard("B", "all on ok", 60), "B has the three parts and the file");
+        Expect(await Heard("B", "all on ok", 60), "B has every switch and the file");
         Expect(ConcertMotion.UseAt(0) == ConcertMotion.All, "B's try at the switch changed nothing");
-        await Use("dance default", MotionUse.Lips | MotionUse.Stage);
+        await Use("dance default", MotionUse.Lips | MotionUse.Stage | MotionUse.Extend);
         Say("late");
         Expect(await Heard("C", "late ok", 150), "C, joining late, has what is on and the file");
         await Refused("/concert track https://example.com/video.mp4", "Only YouTube links can be tracked.");
@@ -110,7 +112,7 @@ public partial class ConcertMotionNetProbe : ChatProbe
 
     private async Task RunC()
     {
-        bool on = await Until(() => ConcertMotion.UseAt(0) == (MotionUse.Lips | MotionUse.Stage), 20);
+        bool on = await Until(() => ConcertMotion.UseAt(0) == (MotionUse.Lips | MotionUse.Stage | MotionUse.Extend), 20);
         Expect(on, $"joining late, the show uses {ConcertMotion.UseAt(0)}");
         await HasFile("C");
         if (on) Say("late ok");
