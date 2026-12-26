@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
 
@@ -29,6 +30,22 @@ public sealed class HostedServer
     /// </summary>
     public string HostToken { get; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
 
+    /// <summary>
+    /// The file whose appearance asks the server to stop (<c>--stop-file</c>, #2679): a signal both processes have on every
+    /// platform (Windows has no SIGTERM for a windowless child), there from the server's first frame, whatever its ports do.
+    /// </summary>
+    private readonly string _stopFile = ProjectSettings.GlobalizePath($"user://logs/hosted-{Guid.NewGuid():N}.stop");
+
+    /// <summary>How long an asked server may take to save and end before it is killed.</summary>
+    private const double StopSeconds = 10;
+
+    /// <summary>
+    /// Completes when the server stopped last has ended. Until then it still writes in the shared <c>user://</c> and holds its
+    /// port: nothing loads a world or hosts again before (<c>GameShell.Teardown</c>), and the game does not exit before
+    /// (<c>GameShell._ExitTree</c>).
+    /// </summary>
+    public static Task Ending { get; private set; } = Task.CompletedTask;
+
     public HostedServer(string name, int port)
     {
         Name = name;
@@ -47,7 +64,7 @@ public sealed class HostedServer
         // an exported game is the executable plus its pack; the editor and `godot --path .` need the project named
         if (!OS.HasFeature("template")) { args.Add("--path"); args.Add(ProjectSettings.GlobalizePath("res://")); }
         args.Add("--");
-        args.AddRange(new[] { "--server", "--port", Port.ToString(), "--server-name", Name, "--parent-pid", OS.GetProcessId().ToString(), "--host-token", HostToken });
+        args.AddRange(new[] { "--server", "--port", Port.ToString(), "--server-name", Name, "--parent-pid", OS.GetProcessId().ToString(), "--host-token", HostToken, "--stop-file", _stopFile });
         // the status port answers the client that waits for the server to be up; hidden from the
         // LAN, it answers only on loopback
         if (!lanVisible) { args.Add("--query-bind"); args.Add("127.0.0.1"); }
@@ -84,16 +101,50 @@ public sealed class HostedServer
         catch (Exception e) { return e.Message; }
     }
 
+    /// <summary>
+    /// Asks the server to stop and returns at once; <see cref="Ending"/> completes when it has saved and ended, or was killed
+    /// for not ending in <see cref="StopSeconds"/>. Killing it straight away lost whatever it saves as it stops (#2679):
+    /// the players' progress, the vehicles and items left in the world, the queued writes.
+    /// </summary>
     public void Stop()
     {
         if (Pid <= 0) return;
-        if (Alive(Pid))
+        int pid = Pid;
+        Pid = -1;
+        // OS.IsProcessRunning, not Alive: this process started it, and on Unix that call also reaps it
+        if (!OS.IsProcessRunning(pid)) return;
+        try { System.IO.File.WriteAllText(_stopFile, ""); }
+        catch (Exception e)
         {
-            var err = OS.Kill(Pid);
-            GD.Print($"[host] stopped server pid {Pid} ({err})");
+            GD.PushError($"[host] could not ask server pid {pid} to stop ({e.Message}): killed, its last save may be lost ({OS.Kill(pid)})");
+            return;
         }
+        Ending = Task.WhenAll(Ending, Task.Run(() => End(pid)));
+    }
+
+    private async Task End(int pid)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (OS.IsProcessRunning(pid) && clock.Elapsed.TotalSeconds < StopSeconds) await Task.Delay(50).ConfigureAwait(false);
+        if (OS.IsProcessRunning(pid))
+            GD.PushError($"[host] server pid {pid} did not end in {StopSeconds} s: killed, its last save may be lost ({OS.Kill(pid)})");
+        else GD.Print($"[host] server pid {pid} saved and ended in {clock.ElapsedMilliseconds} ms");
+        try { System.IO.File.Delete(_stopFile); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Ends a server nobody has joined yet (a start that was cancelled or failed), at once: it has nothing to save, and is often too busy loading to hear.</summary>
+    public void Abandon()
+    {
+        if (Pid <= 0) return;
+        if (OS.IsProcessRunning(Pid)) GD.Print($"[host] ended server pid {Pid} before anyone joined ({OS.Kill(Pid)})");
         Pid = -1;
     }
+
+    private static readonly string? AskedBy = CmdArgs.Value("--stop-file");
+
+    /// <summary>Server side: the client that hosts this server has asked it to stop.</summary>
+    public static bool StopAsked => AskedBy != null && System.IO.File.Exists(AskedBy);
 
     /// <summary>
     /// Server side: "--parent-pid N" names the client that hosts this server. When it is gone the

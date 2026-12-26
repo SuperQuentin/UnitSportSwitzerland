@@ -448,7 +448,8 @@ public sealed class ConcertNdi : IDisposable
 /// <summary>
 /// The program on this screen (#885): the on-air camera full screen, for a player watching the show as
 /// a broadcast or OBS capturing the window. <c>/concert view</c>, the desk's button; Esc closes.
-/// Also feeds <see cref="ConcertNdi"/> when it sends. Client only.
+/// Also feeds <see cref="ConcertNdi"/> when it sends, and records it (<see cref="ConcertRecorder"/>) with a REC mark on
+/// this screen only. Client only.
 /// </summary>
 public partial class ConcertBroadcast : CanvasLayer
 {
@@ -459,8 +460,16 @@ public partial class ConcertBroadcast : CanvasLayer
     private ConcertNdi? _ndi;
     private double _sentAt;
     private bool _viewing;
+    private HBoxContainer _rec = null!;
+    private Label _recTime = null!;
+    private int _recSecond = -1;
+
+    public ConcertRecorder Recorder { get; } = new();
 
     public bool Viewing => _viewing;
+
+    /// <summary>The full-screen picture is on this screen now (the program or a viewfinder).</summary>
+    public bool Showing => _view.Visible;
 
     public ConcertBroadcast()
     {
@@ -482,25 +491,44 @@ public partial class ConcertBroadcast : CanvasLayer
         _caption.AddThemeFontSizeOverride("font_size", 18);
         _caption.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.85f));
         AddChild(_caption);
+
+        // the recording's mark: top centre, clear of the caption and the corners' HUD; never in the video
+        _rec = new HBoxContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, GrowHorizontal = Control.GrowDirection.Both };
+        _rec.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        _rec.OffsetTop = 48;
+        _rec.AddThemeConstantOverride("separation", 8);
+        var dot = new Panel { CustomMinimumSize = new Vector2(12, 12), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        dot.AddThemeStyleboxOverride("panel", Ui.UiTheme.Flat(Ui.UiTheme.Bad, 6, 0, 0));
+        _rec.AddChild(dot);
+        _recTime = new Label();
+        _recTime.AddThemeFontSizeOverride("font_size", Ui.UiTheme.FontBody);
+        _recTime.AddThemeColorOverride("font_color", Ui.UiTheme.Text);
+        _recTime.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
+        _recTime.AddThemeConstantOverride("outline_size", 4);
+        _rec.AddChild(_recTime);
+        AddChild(_rec);
     }
 
     public override void _ExitTree()
     {
         _ndi?.Dispose();
-        if (_viewing || _ndi != null) ConcertCameras.ProgramWanted = 0;
+        bool held = _viewing || _ndi != null || Recorder.Recording;
+        Recorder.Stop(closing: true);   // leaving the world or quitting: the file is still finished
+        if (held) ConcertCameras.ProgramWanted = 0;
         if (Instance == this) Instance = null;
     }
 
     private static ConcertRig? Rig => ConcertRig.Live.Values.FirstOrDefault(r => IsInstanceValid(r) && r.IsInsideTree());
 
-    /// <summary>Client-local <c>/concert view|ndi|camera</c>: what this screen shows and sends.</summary>
-    public string? Command(string[] args)
+    /// <summary>Client-local <c>/concert view|ndi|camera|snap|record</c>: what this screen shows, sends and records.</summary>
+    public string? Command(string[] args, Action<string>? say = null)
     {
         switch (args.Length == 0 ? "" : args[0])
         {
             case "view":
-                _viewing = !_viewing;
-                ConcertCameras.ProgramWanted += _viewing ? 1 : -1;
+                bool want = args.Length > 1 ? args[1] != "off" : !_viewing;
+                if (want != _viewing) ConcertCameras.ProgramWanted += want ? 1 : -1;
+                _viewing = want;
                 return _viewing ? "Program view on: the camera on air full screen (Esc or '/concert view' to leave)." : "Program view off.";
             case "ndi":
                 if (args.Length > 1 && args[1] == "check")
@@ -527,6 +555,8 @@ public partial class ConcertBroadcast : CanvasLayer
                 _ndi = sender;
                 if (sender != null) ConcertCameras.ProgramWanted++;
                 return message;
+            case "record":
+                return RecordCommand(args[1..], say);
             case "camera" when args.Length > 1:
                 return CameraCommand(args[1..]);
             case "snap":
@@ -541,6 +571,24 @@ public partial class ConcertBroadcast : CanvasLayer
                 return "Snapping the program camera...";
             default:
                 return null;
+        }
+    }
+
+    private string RecordCommand(string[] a, Action<string>? say)
+    {
+        switch (a.Length == 0 ? (Recorder.Recording ? "stop" : "start") : a[0].ToLowerInvariant())
+        {
+            case "start":
+                var (name, height) = RecordPlan.ParseStart(a.Length > 1 ? a.AsSpan(1) : []);
+                return Recorder.Start(Rig, name, height, say);
+            case "stop":
+                return Recorder.Stop();
+            case "folder":
+                System.IO.Directory.CreateDirectory(ConcertRecorder.Directory);
+                OS.ShellShowInFileManager(ConcertRecorder.Directory);
+                return $"Recordings: {ConcertRecorder.Directory}";
+            default:
+                return "/concert record [start [name] [720|1080] | stop | folder]";
         }
     }
 
@@ -676,6 +724,14 @@ public partial class ConcertBroadcast : CanvasLayer
             if (_caption.Text != caption) _caption.Text = caption;
         }
         if (_snapping && cams != null && Core.RealClock.Now >= _snapAt) Snap(cams);
+        Recorder.Step(rig, delta);
+        int second = Recorder.Recording ? (int)Recorder.Seconds : -1;
+        if (second != _recSecond)
+        {
+            _recSecond = second;
+            _rec.Visible = second >= 0;
+            if (second >= 0) _recTime.Text = $"REC {second / 60}:{second % 60:00}";
+        }
         // NDI: the program read back at most 30 times a second
         if (_ndi != null && cams != null && Core.RealClock.Now - _sentAt >= 1.0 / 30)
         {

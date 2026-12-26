@@ -133,6 +133,7 @@ public class QuestCatalogTests
     }
 
     /// <summary>The places the quests name are the curated cards' canonical ids (#1224): what the places service raises.</summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Quest_places_are_curated_cards_canonical_ids()
     {

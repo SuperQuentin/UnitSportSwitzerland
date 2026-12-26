@@ -119,7 +119,7 @@ tools/refshot-parity.sh c6-<commit>
   (grey on the heatmap). Each line says why; remove it once its difference is gone. `judge N%` judges a view only
   while its changed share is at most N %, so a new difference in a judged view still fails: `villeneuve_a9`'s
   tree seeds are 12.5 % under `judge 20%`, and Léman over its meadow (55 %, #1696) had slipped through a bare `judge`.
-- **A fresh worktree** needs `git lfs pull` and a headless `--import` (with `dotnet build`) before any windowed
+- **A fresh worktree** needs `git lfs pull` and `bash tools/import.sh` (with `dotnet build`) before any windowed
   shot: without them the fonts and the space and realistic textures are missing from every picture (the import
   marks an LFS pointer file `valid=false` and rewrites its `.import`; `git checkout -- assets` after a pull).
 - `space` views (60 and 400 km, the limb and the ground straight down) are in the catalogue for both worlds.

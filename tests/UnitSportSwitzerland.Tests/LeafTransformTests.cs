@@ -12,6 +12,7 @@ namespace UnitSport.Tests;
 /// 0.1 mm of the rigorous chain (<see cref="WorkFrame.ToEcef"/>), the shared edges the same bits from both
 /// leaves, headings through the Jacobian.
 /// </summary>
+[Collection(TimingTests.Collection)]
 public class LeafTransformTests
 {
     private readonly ITestOutputHelper _out;
@@ -212,17 +213,21 @@ public class LeafTransformTests
         var rng = new Random(1);
         var xs = new (double X, double Y)[points];
         for (int k = 0; k < points; k++) xs[k] = t.LatticeToPlane(1 + rng.NextDouble() * 510, 1 + rng.NextDouble() * 510);
-        double sink = 0;
-        sw.Restart();
-        for (int k = 0; k < points / 10; k++)
+        double sink = 0, chain = double.MaxValue, fast = double.MaxValue;
+        // the best of five rounds each: one pause of the thread in a round of a few ms is not the code's speed (#2789)
+        for (int round = 0; round < 5; round++)
         {
-            var e = frame.ToEcef(xs[k].X, xs[k].Y, 500);
-            sink += t.Anchor.ToLocal(e).X;
+            sw.Restart();
+            for (int k = 0; k < points / 10; k++)
+            {
+                var e = frame.ToEcef(xs[k].X, xs[k].Y, 500);
+                sink += t.Anchor.ToLocal(e).X;
+            }
+            chain = Math.Min(chain, sw.Elapsed.TotalMilliseconds * 1e3 / (points / 10));
+            sw.Restart();
+            for (int k = 0; k < points; k++) sink += t.PlaneToLocal(xs[k].X, xs[k].Y, 500).X;
+            fast = Math.Min(fast, sw.Elapsed.TotalMilliseconds * 1e3 / points);
         }
-        double chain = sw.Elapsed.TotalMilliseconds * 1e3 / (points / 10);
-        sw.Restart();
-        for (int k = 0; k < points; k++) sink += t.PlaneToLocal(xs[k].X, xs[k].Y, 500).X;
-        double fast = sw.Elapsed.TotalMilliseconds * 1e3 / points;
         sw.Restart();
         for (int k = 0; k < points; k++) sink += t.LatticeToPlane(1 + (k % 510), 1 + (k / 510 % 510)).X;
         double lattice = sw.Elapsed.TotalMilliseconds * 1e3 / points;

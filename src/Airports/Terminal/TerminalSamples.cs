@@ -8,7 +8,7 @@ public static class TerminalSamples
 {
     /// <summary>
     /// <c>outline x,y x,y …</c>, <c>hole …</c>, <c>stand ref x,y seats contact|remote [gate]</c>, <c>height</c>, <c>levels</c>, <c>country</c>, <c>role</c>,
-    /// <c>landside x y</c>, <c>kerb x,y</c>: metres east and south.
+    /// <c>landside x y</c>, <c>kerb x,y</c>, <c>uphill Apron|Street storey</c>, <c>rim x,y,height …</c>: metres east and south.
     /// </summary>
     public static TerminalInput Read(string path) => Parse(Path.GetFileNameWithoutExtension(path), File.ReadAllLines(path));
 
@@ -24,6 +24,7 @@ public static class TerminalSamples
         var country = TerminalCountry.Schengen;
         var role = TerminalRole.Main;
         Vector2? landside = null, kerb = null;
+        var (uphill, storey, rim) = (UphillSide.None, 0f, new List<TerminalRim>());
         foreach (string line in lines)
         {
             var w = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -34,6 +35,8 @@ public static class TerminalSamples
                 case "hole": holes.Add(w.Skip(1).Select(P).ToList()); break;
                 case "height": height = float.Parse(w[1], ci); break;
                 case "levels": levels = int.Parse(w[1], ci); break;
+                case "uphill": (uphill, storey) = (Enum.Parse<UphillSide>(w[1]), float.Parse(w[2], ci)); break;
+                case "rim": rim = w.Skip(1).Select(s => new TerminalRim(P(s), float.Parse(s.Split(',')[2], ci))).ToList(); break;
                 case "country": country = w[1] == "NorthAmerica" ? TerminalCountry.NorthAmerica : TerminalCountry.Schengen; break;
                 case "role": role = Enum.Parse<TerminalRole>(w[1]); break;
                 case "landside": landside = new Vector2(float.Parse(w[1], ci), float.Parse(w[2], ci)); break;
@@ -41,7 +44,7 @@ public static class TerminalSamples
                 case "stand": stands.Add(new TerminalStand(w[1], P(w[2]), int.Parse(w[3], ci), w[4] == "contact", w.Length > 5 ? w[5] : null)); break;
             }
         }
-        return new TerminalInput { Key = key, Role = role, Outline = outline, Holes = holes, RoofY = height, Levels = levels, Stands = stands, Country = country, Landside = landside, Kerb = kerb };
+        return new TerminalInput { Key = key, Role = role, Outline = outline, Holes = holes, RoofY = height, Levels = levels, Stands = stands, Country = country, Landside = landside, Kerb = kerb, Uphill = uphill, Storey = storey, Rim = rim };
     }
 
     /// <summary>

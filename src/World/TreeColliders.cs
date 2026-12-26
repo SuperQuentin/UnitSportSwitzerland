@@ -13,11 +13,11 @@ namespace UnitSport.World;
 /// <para>
 /// The region has ~40 M trees and a forest tile 100k+, so trees get no collision of their own.
 /// Instead a pool of trunk bodies (<see cref="StaticBody3D"/> + <see cref="CylinderShape3D"/>) is
-/// laid out around each anchor that already asks <see cref="ChunkManager"/> for collision — the
-/// local player, a vehicle rolling on its own — from the same <c>.trees</c> files the renderer
-/// draws, bucketed into 10 m cells of the LV95 grid, so neither a cell nor a trunk changes when
-/// the origin moves (#185): a cell lies in exactly one tile, and a trunk is kept where the file
-/// puts it, relative to its tile. Cells are handed out and taken back as the anchor moves, around
+/// laid out around each anchor that already asks the ground (<see cref="IWorldGround.CollisionAnchors"/>) for
+/// collision — the local player, a vehicle rolling on its own, a server's bot — from the same trees the renderer
+/// draws (<see cref="IWorldGround.Content"/>: a tile's <c>.trees</c> file, or a leaf's own, #2670), bucketed into
+/// 10 m cells of the tile's own frame, so neither a cell nor a trunk changes when the origin moves (#185).
+/// Cells are handed out and taken back as the anchor moves, around
 /// it and around a point ahead along its velocity (a car at 150 km/h covers the whole radius in a
 /// second), and never more than <see cref="BudgetPerFrame"/> trunks are placed in one frame.
 /// </para>
@@ -41,29 +41,40 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
     private const float Radius = 45f;
     private const float LookAhead = 1.2f;   // seconds of travel
     private const int BudgetPerFrame = 64;
+    /// <summary>The cells wanted are worked out this often, not every physics frame: at 40 m/s that is 4 m of the 45.</summary>
+    private const double WantEvery = 0.1;
+    /// <summary>A leaf whose content has not come yet (a server still streaming it) is asked again after this.</summary>
+    private const double RetryEvery = 1.0;
 
-    private readonly ChunkManager _chunks;
+    /// <summary>A cell of a tile, by its name (<see cref="IWorldGround.ContentName"/>) and its indices in the tile's frame.</summary>
+    private readonly record struct CellKey(TileId Tile, int X, int Z);
+
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
 
     /// <summary>A trunk, relative to its tile's NW corner (east, altitude, south), as the .trees file has it.</summary>
     private readonly record struct Trunk(float X, float Y, float Z, float Radius, float Height);
 
-    private readonly Dictionary<TileId, Dictionary<long, List<Trunk>>?> _tiles = new();
+    private readonly Dictionary<TileId, Dictionary<(int X, int Z), List<Trunk>>?> _tiles = new();
     private readonly HashSet<TileId> _loading = new();
-    private readonly Dictionary<long, List<StaticBody3D>> _live = new();
+    private readonly Dictionary<TileId, double> _retryAt = new();
+    private readonly Dictionary<CellKey, List<StaticBody3D>> _live = new();
     private readonly Stack<StaticBody3D> _free = new();
-    private readonly HashSet<long> _wanted = new();
-    private readonly List<long> _scratch = new();
+    private readonly HashSet<CellKey> _wanted = new();
+    private readonly List<CellKey> _scratch = new();
+    private readonly List<TileId> _around = new();
+    private double _now, _nextWant;
+    private int _epoch;
 
     public int LiveTrunks { get; private set; }
     /// <summary>Main-thread milliseconds spent in the last physics frame.</summary>
     public double LastMs { get; private set; }
     public double MaxMs { get; set; }
 
-    public TreeColliders(ChunkManager chunks, WorldOrigin origin)
+    public TreeColliders(IWorldGround ground, WorldOrigin origin)
     {
         Name = "TreeColliders";
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         Instance = this;
     }
@@ -77,7 +88,11 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
         foreach (var bodies in _live.Values)
             foreach (var b in bodies) { b.ProcessMode = ProcessModeEnum.Disabled; _free.Push(b); }
         _live.Clear();
+        LiveTrunks = 0;
         _tiles.Clear();
+        _loading.Clear();
+        _retryAt.Clear();
+        _epoch++;   // what is still being read is of the old world
     }
 
     public override void _ExitTree()
@@ -88,6 +103,7 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
     public override void _PhysicsProcess(double delta)
     {
         long t0 = Stopwatch.GetTimestamp();
+        _now += delta;
         PlaceTrunks();
         Net.ServerStats.Ran("trees", t0);   // a no-op but on a server run with --serverstats (#837)
     }
@@ -95,13 +111,20 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
     private void PlaceTrunks()
     {
         var watch = Stopwatch.StartNew();
-        _wanted.Clear();
-        foreach (var anchor in _chunks.CollisionAnchors)
+        if (_now >= _nextWant)
         {
-            var at = anchor.GlobalPosition;
-            Want(at);
-            var v = anchor is CharacterBody3D body ? body.Velocity with { Y = 0 } : Vector3.Zero;
-            if (v.LengthSquared() > 4f) Want(at + v.LimitLength(40f / LookAhead) * LookAhead);
+            _nextWant = _now + WantEvery;
+            _wanted.Clear();
+            // the Earth's trees: none on another body, whose places would name leaves of the Earth
+            if (_ground.Origin?.Body is null or BodyId.Earth)
+                foreach (var anchor in _ground.CollisionAnchors)
+                {
+                    if (!IsInstanceValid(anchor) || !anchor.IsInsideTree()) continue;
+                    var at = anchor.GlobalPosition;
+                    Want(at);
+                    var v = anchor is CharacterBody3D body ? body.Velocity with { Y = 0 } : Vector3.Zero;
+                    if (v.LengthSquared() > 4f) Want(at + v.LimitLength(40f / LookAhead) * LookAhead);
+                }
         }
 
         // release cells nobody wants any more
@@ -120,11 +143,11 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
         {
             if (placed >= BudgetPerFrame) break;
             if (_live.ContainsKey(key)) continue;
-            var trunks = TrunksIn(key, out var tile, out bool ready);
+            var trunks = TrunksIn(key, out bool ready);
             if (!ready) continue;   // its tile is still loading: try again next frame
             var list = new List<StaticBody3D>(trunks?.Count ?? 0);
             if (trunks != null)
-                foreach (var t in trunks) { list.Add(Place(tile, t)); placed++; }
+                foreach (var t in trunks) { list.Add(Place(key.Tile, t)); placed++; }
             _live[key] = list;
             LiveTrunks += list.Count;
         }
@@ -133,66 +156,68 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
         MaxMs = System.Math.Max(MaxMs, LastMs);
     }
 
+    /// <summary>The disc of cells round a point, in the frame of every tile it reaches: a tree is in one tile only, whatever the frames' turn.</summary>
     private void Want(Vector3 at)
     {
-        var (e, n) = _origin.ToLv95(at);
-        long ce = (long)System.Math.Floor(e / Cell), cn = (long)System.Math.Floor(n / Cell);
+        _ground.NamesAround(at, Radius, _around);
         int r = Mathf.CeilToInt(Radius / Cell);
-        // a disc of cells, in cell steps (a grid offset, not an LV95 distance)
-        for (int i = -r; i <= r; i++)
-            for (int j = -r; j <= r; j++)
-                if (i * i + j * j <= r * r) _wanted.Add(Key(ce + i, cn + j));
+        foreach (var tile in _around)
+        {
+            var local = _origin.TileLocal(tile, at);
+            int cx = Mathf.FloorToInt(local.X / Cell), cz = Mathf.FloorToInt(local.Z / Cell);
+            for (int i = -r; i <= r; i++)
+                for (int j = -r; j <= r; j++)
+                    if (i * i + j * j <= r * r) _wanted.Add(new CellKey(tile, cx + i, cz + j));
+        }
     }
 
-    /// <summary>A 10 m cell of the LV95 grid, by its south-west corner's indices.</summary>
-    private static long Key(long ce, long cn) => (ce << 32) ^ (uint)cn;
-
-    private static (long E, long N) Unkey(long key) => (key >> 32, (int)(uint)key);
-
-    /// <summary>
-    /// Every trunk in a cell, and the tile they are relative to. A cell lies in exactly one tile
-    /// (10 m divides the kilometre); <paramref name="ready"/> is false while that tile is loading.
-    /// </summary>
-    private List<Trunk>? TrunksIn(long key, out TileId tile, out bool ready)
+    /// <summary>Every trunk in a cell; <paramref name="ready"/> is false while its tile is loading.</summary>
+    private List<Trunk>? TrunksIn(CellKey key, out bool ready)
     {
-        var (ce, cn) = Unkey(key);
-        tile = TileId.FromLv95((ce + 0.5) * Cell, (cn + 0.5) * Cell);
-        ready = true;
-        if (!_tiles.TryGetValue(tile, out var cells)) { Load(tile); ready = false; return null; }
-        return cells != null && cells.TryGetValue(key, out var list) ? list : null;
+        ready = _tiles.TryGetValue(key.Tile, out var cells);
+        if (!ready) { Load(key.Tile); return null; }
+        return cells != null && cells.TryGetValue((key.X, key.Z), out var list) ? list : null;
     }
 
     private async void Load(TileId tile)
     {
-        if (!_loading.Add(tile) || _chunks.Source is not { } source) return;
+        if (_ground.Content is not { } source || _loading.Contains(tile)) return;
+        if (_retryAt.TryGetValue(tile, out double at) && _now < at) return;
+        _loading.Add(tile);
+        int epoch = _epoch;
         try
         {
             var trees = await source.LoadTreesAsync(tile);
-            _tiles[tile] = trees == null ? null : await Task.Run(() =>
-            {
-                var cells = new Dictionary<long, List<Trunk>>();
-                foreach (var t in trees)
-                {
-                    if (t.Kind == 1) continue;   // shrubs: walk through them
-                    // the drawn trunk: 0.10 of the crown radius (ChunkNode.ConeMesh/CrownMesh),
-                    // clamped to what a real trunk measures
-                    float slender = t.Kind switch { 2 => 0.34f, 3 => 0.40f, _ => 0.26f };
-                    float r = Mathf.Clamp(t.Height * slender * 0.10f, 0.12f, 0.5f);
-                    var (te, tn) = tile.Global(t.X, t.Z);
-                    long key = Key((long)System.Math.Floor(te / Cell), (long)System.Math.Floor(tn / Cell));
-                    if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
-                    list.Add(new Trunk(t.X, t.Y, t.Z, r, Mathf.Max(t.Height, 1.5f)));
-                }
-                return cells;
-            });
+            var cells = trees == null ? null : await Task.Run(() => Bucket(trees));
+            if (epoch != _epoch) return;
+            // a leaf with nothing yet may still be on its way from the server: asked again, not taken for bare
+            if (cells == null && Terrain.Leaves.LeafStandIn.IsStandIn(tile)) _retryAt[tile] = _now + RetryEvery;
+            else _tiles[tile] = cells;
         }
         catch (System.Exception e)
         {
             GD.PushWarning($"[trees] tile {tile}: {e.Message}");
-            _tiles[tile] = null;
+            if (epoch == _epoch) _tiles[tile] = null;
         }
-        finally { _loading.Remove(tile); }
+        finally { if (epoch == _epoch) _loading.Remove(tile); }
         // ponytail: loaded tiles are never evicted; ~50 bytes a trunk, a forest tile ~5 MB. Evict when a long drive shows it.
+    }
+
+    private static Dictionary<(int X, int Z), List<Trunk>> Bucket(List<TreeInstance> trees)
+    {
+        var cells = new Dictionary<(int X, int Z), List<Trunk>>();
+        foreach (var t in trees)
+        {
+            if (t.Kind == 1) continue;   // shrubs: walk through them
+            // the drawn trunk: 0.10 of the crown radius (ChunkNode.ConeMesh/CrownMesh),
+            // clamped to what a real trunk measures
+            float slender = t.Kind switch { 2 => 0.34f, 3 => 0.40f, _ => 0.26f };
+            float r = Mathf.Clamp(t.Height * slender * 0.10f, 0.12f, 0.5f);
+            var key = (Mathf.FloorToInt(t.X / Cell), Mathf.FloorToInt(t.Z / Cell));
+            if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
+            list.Add(new Trunk(t.X, t.Y, t.Z, r, Mathf.Max(t.Height, 1.5f)));
+        }
+        return cells;
     }
 
     private StaticBody3D Place(TileId tile, Trunk t)

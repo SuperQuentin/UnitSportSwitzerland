@@ -1,0 +1,95 @@
+// Check 1 of docs/plans/street-life-rebuild.md: today's folders against the staging ones, per kind.
+//   compare <today flat> <staged flat> <today cube> <staged cube>
+// Exit 1 when a total drops by more than 1 %, or a tile's or leaf's EGID set differs.
+using System.Collections.Concurrent;
+using UnitSport.Terrain.Format;
+
+string tf = args[0], sf = args[1], tc = args[2], sc = args[3];
+var bad = new ConcurrentBag<string>();
+var tiles = TerrainManifest.FromJson(File.ReadAllText(Path.Combine(sf, "manifest.json"))).Tiles.Select(t => t.Id).ToList();
+var todayTiles = TerrainManifest.FromJson(File.ReadAllText(Path.Combine(tf, "manifest.json"))).Tiles.Select(t => t.Id).ToHashSet();
+Console.WriteLine($"flat: {tiles.Count} staged tiles, {todayTiles.Count} today; same set: {todayTiles.SetEquals(tiles)}");
+
+// totals by name: [0] today, [1] staged
+var totals = new ConcurrentDictionary<string, long[]>();
+void Add(string name, int side, long n) => Interlocked.Add(ref totals.GetOrAdd(name, _ => new long[2])[side], n);
+
+Parallel.ForEach(tiles, id =>
+{
+    var egids = new HashSet<uint>[2];
+    for (int side = 0; side < 2; side++)
+    {
+        string dir = side == 0 ? tf : sf;
+        string bp = Path.Combine(dir, BuildingFormat.FileName(id));
+        egids[side] = new();
+        if (File.Exists(bp))
+        {
+            BuildingTile b; using (var s = File.OpenRead(bp)) b = BuildingCodec.Decode(s);
+            Add("flat buildings", side, b.Buildings.Count);
+            Add("flat buildings with an exact year (Swiss)", side, b.Buildings.Count(x => x.Egid != 0 && x.YearBuilt != 0));
+            Add("flat buildings with a period", side, b.Periods?.Count ?? 0);
+            Add("flat tiles marked with the register's ages", side, b.RegisterYears && b.Periods != null ? 1 : 0);
+            foreach (var x in b.Buildings) if (x.Egid != 0) egids[side].Add(x.Egid);
+        }
+        string ap = Path.Combine(dir, AddressFormat.FileName(id));
+        if (File.Exists(ap))
+        {
+            using (var s = File.OpenRead(ap)) { var r = new BinaryReader(s); r.ReadUInt32(); Add("flat .adr files v2", side, r.ReadUInt16() >= 2 ? 1 : 0); }
+            Add("flat .adr files", side, 1);
+            Add("flat entrances", side, AddressFormat.Read(ap).Entrances.Length);
+        }
+        string rp = Path.Combine(dir, RoadFormat.FileName(id));
+        if (File.Exists(rp))
+        {
+            RoadTile t; using (var s = File.OpenRead(rp)) t = RoadCodec.Decode(s);
+            Add("flat road segments", side, t.Segments.Count);
+            Add("flat segments in a signed zone", side, t.Segments.Count(g => g.Attributes.Zone != RoadZone.None));
+            Add("flat segments with a posted limit", side, t.Segments.Count(g => g.Attributes.SpeedForward != 0 || g.Attributes.SpeedBackward != 0));
+            Add("flat segments with OSM paving", side, t.Segments.Count(g => g.Attributes.Paving != RoadPaving.Unknown));
+            Add("flat segments with an official name", side, t.Segments.Count(g => g.Attributes.Name != null));
+            Add("flat parking bays", side, t.Parking.Count);
+            Add("flat road tiles with names looked up", side, (t.Flags & RoadTileFlags.StreetNames) != 0 ? 1 : 0);
+        }
+    }
+    if (!egids[0].SetEquals(egids[1])) bad.Add($"flat {id}: EGIDs differ ({egids[0].Except(egids[1]).Count()} gone, {egids[1].Except(egids[0]).Count()} new)");
+    // the road segments per tile within 1 %
+});
+
+// leaves: the section kinds, the buildings and their EGIDs, per leaf
+var leafEgids = new ConcurrentDictionary<CubeKey, HashSet<uint>[]>();
+for (int side = 0; side < 2; side++)
+{
+    string dir = side == 0 ? tc : sc;
+    int sd = side;
+    Parallel.ForEach(Directory.GetFiles(dir, "*.cubl"), path =>
+    {
+        foreach (var (key, bytes) in CubeBundle.ReadAllEntries(path))
+        {
+            Add("leaves", sd, 1);
+            var (_, table) = CubeLeafCodec.ReadTable(bytes);
+            foreach (var e in table) Add($"leaves with {e.Kind}", sd, 1);
+            var set = leafEgids.GetOrAdd(key, _ => new[] { new HashSet<uint>(), new HashSet<uint>() })[sd];
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Buildings) is { } bs)
+            {
+                var b = LeafBuildings.Decode(bs);
+                Add("leaf buildings", sd, b.Buildings.Count);
+                Add("leaf buildings with an exact year (Swiss)", sd, b.Buildings.Count(x => x.Egid != 0 && x.YearBuilt != 0));
+                Add("leaf buildings with a period", sd, b.Periods?.Count ?? 0);
+                lock (set) foreach (var x in b.Buildings) if (x.Egid != 0) set.Add(x.Egid);
+            }
+        }
+    });
+}
+foreach (var (key, s) in leafEgids)
+    if (!s[0].SetEquals(s[1])) bad.Add($"leaf {key}: EGIDs differ ({s[0].Except(s[1]).Count()} gone, {s[1].Except(s[0]).Count()} new)");
+
+Console.WriteLine($"{"",-48} {"today",12} {"staged",12} {"change",9}");
+foreach (var (name, v) in totals.OrderBy(kv => kv.Key))
+{
+    string ch = v[0] == 0 ? (v[1] == 0 ? "" : "new") : $"{100.0 * (v[1] - v[0]) / v[0]:+0.0;-0.0;0.0} %";
+    Console.WriteLine($"{name,-48} {v[0],12:N0} {v[1],12:N0} {ch,9}");
+    if (v[0] > 0 && v[1] < v[0] * 0.99) bad.Add($"{name} dropped by more than 1 %: {v[0]:N0} -> {v[1]:N0}");
+}
+foreach (var b in bad.OrderBy(x => x).Take(40)) Console.WriteLine("[compare] " + b);
+Console.WriteLine(bad.IsEmpty ? "[compare] RESULT pass" : $"[compare] RESULT FAIL: {bad.Count} findings");
+return bad.IsEmpty ? 0 : 1;

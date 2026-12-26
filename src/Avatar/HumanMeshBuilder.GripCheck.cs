@@ -701,6 +701,28 @@ public static partial class HumanMeshBuilder
             }
         }
 
+        // ---- a marshaller's wands (#2818): beckoning, then crossed
+        foreach (bool smooth in new[] { true, false })
+        {
+            var group = new GripGroup { Name = $"marshaller's wands, {(smooth ? "cartoon" : "ps1")}" };
+            if (!Wanted(group.Name)) continue;
+            groups.Add(group);
+            var g = GripSkinOf($"wands {smooth}", new FigureLook(palette, Grip: GripId.Wand) { Smooth = smooth });
+            mislabelled += g.Mislabelled;
+            var mesh = global::UnitSport.Airports.Ramp.RampModels.Wand();
+            foreach (var (cross, k) in new[] { (0f, 0f), (0f, 0.5f), (0f, 1f), (0.5f, 0.5f), (1f, 0f) })
+            {
+                var rig = WandRig(cross, k);
+                var mounts = MountsForRig(rig);
+                var posed = PoseGripSkin(g, rig);
+                for (int hand = 0; hand < 2; hand++)
+                {
+                    var r = MeasureHand(g, posed, hand, ObjectAt(mesh, RodNodeAt(HandGrip.Wand, mounts, hand == 0), c => c.Y > 0.10f));
+                    group.Add(r, Broken(r), $"crossed {cross:F1}, beckoning {k:F1}, hand {hand}");
+                }
+            }
+        }
+
         // ---- every other held item, in its idle pose
         var items = new List<(string Name, GripResult Result, List<string> Bad)>();
         {

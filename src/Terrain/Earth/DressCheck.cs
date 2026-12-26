@@ -9,7 +9,9 @@ namespace UnitSport.Terrain.Earth;
 /// each service has placed (parked fleets, airport stands, herds, birds, the Nyon steamer) and checks that what stands
 /// on the ground is on it: a parked vehicle's height against the leaves' within <see cref="MaxOffM"/>. A stand-in's
 /// records placed by LV95 maths land ~100,000 km away and count as none. <c>--dressexpect a,b</c>: the services that
-/// must have something there (<c>fleet</c>, <c>stands</c>, <c>herds</c>, <c>birds</c>, <c>steamer</c>).
+/// must have something there (<c>fleet</c>, <c>stands</c>, <c>herds</c>, <c>birds</c>, <c>steamer</c>, <c>village</c>, <c>vineyards</c>).
+/// The last two (#2676) are the leaves' dressing: its solid faces round the stop are met by rays, and a hash of the plan is
+/// printed, which <c>tools/earthdresscheck.sh</c> compares between the server and the client.
 /// </summary>
 public partial class DressCheck : Node
 {
@@ -56,6 +58,7 @@ public partial class DressCheck : Node
         if (!all && _since < Math.Max(TimeoutS, SettleS + 60)) return;
         _done = true;
         foreach (var (k, c) in found) GD.Print($"{Log} {k}: {c}");
+        if (_dressing != null) GD.Print($"{Log} {_dressing}");
         GD.Print(FormattableString.Invariant($"{Log} worst height off the ground: {worst:F2} m ({worstWhat}), {_off} of {_checked} slots over {MaxOffM:F1} m, after {_since:F0} s; {_earth.Status}"));
         var missing = Expected().Where(k => !found.TryGetValue(k, out int c) || c == 0).ToList();
         if (missing.Count > 0) GD.Print($"{Log} RESULT: FAILED (nothing from {string.Join(", ", missing)} within reach)");
@@ -98,6 +101,22 @@ public partial class DressCheck : Node
     }
 
     private bool _dumped;
+    private string? _dressing;
+    private Node3D? _serverBody;
+
+    /// <summary>A server has collision only round the bodies it runs itself (its bots), never round a player's proxy: a stand-in
+    /// for a bot at the stop asks for the collision one would have there.</summary>
+    private void StandServerBody(Vector3 stop)
+    {
+        if (!_server) return;
+        if (_serverBody == null)
+        {
+            AddChild(_serverBody = new Node3D { Name = "ServerBody" });
+            _serverBody.GlobalPosition = stop;
+            _earth.AddAnchor(_serverBody, true);
+        }
+        _serverBody.GlobalPosition = stop;
+    }
 
     /// <summary><c>--dressyard E_N_I</c> (diagnosis, #1769): one site's yard, its facade and door, and the tile's roads near its pallets.</summary>
     private void DumpYard(IChunkSource source, string building)
@@ -138,6 +157,45 @@ public partial class DressCheck : Node
         }
     }
 
+    /// <summary>How far round the stop the dressing's faces are asked for (m): well inside the collision a body there has.</summary>
+    private const float DressingReach = 40;
+
+    /// <summary>
+    /// The dressing on the leaves (#2676): its village pieces and terrace walls, the solid faces within <see cref="DressingReach"/>
+    /// of the stop, how many of them a ray meets from their front (a patch collides front faces only), and the plan's hash.
+    /// </summary>
+    private (int Village, int Walls, int Faces, int Met, uint Hash) Dressing()
+    {
+        var stop = _earth.Origin.ToWorld(_stop);
+        if (_earth.Ground.TryGetHeight(stop, out float y)) stop.Y = y;
+        StandServerBody(stop);
+        var space = GetViewport()?.World3D?.DirectSpaceState;
+        int village = 0, walls = 0, faces = 0, met = 0;
+        uint hash = 2166136261;
+        void Mix(float v) => hash = (hash ^ BitConverter.SingleToUInt32Bits(v)) * 16777619;
+        foreach (var (_, dressing, toWorld) in _earth.DressingNear(stop, DressingReach))
+        {
+            village += dressing.VillageItems?.Count ?? 0;
+            walls += dressing.Vineyards?.Walls.Count ?? 0;
+            var solid = dressing.Faces();
+            foreach (var v in solid) { Mix(v.X); Mix(v.Y); Mix(v.Z); }
+            for (int i = 0; space != null && i + 2 < solid.Length; i += 3)
+            {
+                Vector3 a = toWorld * solid[i], b = toWorld * solid[i + 1], c = toWorld * solid[i + 2], mid = (a + b + c) / 3;
+                if (new Vector2(mid.X - stop.X, mid.Z - stop.Z).Length() > DressingReach) continue;
+                var n = (c - a).Cross(b - a);
+                if (n.Length() < 0.002f) continue;   // a sliver
+                n = n.Normalized();
+                faces++;
+                var q = PhysicsRayQueryParameters3D.Create(mid + n * 0.04f, mid - n * 0.04f);
+                q.HitBackFaces = false;
+                var hit = space.IntersectRay(q);
+                if (hit.Count > 0 && hit["collider"].AsGodotObject() is StaticBody3D) met++;
+            }
+        }
+        return (village, walls, faces, met, hash);
+    }
+
     private Dictionary<string, int> Count(out float worst, out string worstWhat)
     {
         var origin = _earth.Origin;
@@ -157,7 +215,7 @@ public partial class DressCheck : Node
                 if (OffWhatIsUnder(world) is not { } off) continue;
                 _checked++;
                 if (off > MaxOffM) _off++;
-                if (off > w) (w, ww) = (off, $"slot {s.Owner}#{s.Ordinal}");
+                if (off > w) (w, ww) = (off, FormattableString.Invariant($"slot {s.Owner}#{s.Ordinal} at {s.E:F1},{s.N:F1}"));
             }
         found["fleet"] = fleet;
 
@@ -224,6 +282,16 @@ public partial class DressCheck : Node
                     (w, ww) = (Mathf.Abs(n3.GlobalPosition.Y - level) - SteamerSlack, "the steamer off its water");
             }
         found["steamer"] = steamer;
+
+        if (_expect.Contains("village") || _expect.Contains("vineyards"))
+        {
+            var d = Dressing();
+            // solid only once nearly every face is met: until its patches are in, a stop has none of it
+            bool solid = d.Faces > 0 && d.Met >= 0.98 * d.Faces;
+            found["village"] = solid ? d.Village : 0;
+            found["vineyards"] = solid ? d.Walls : 0;
+            _dressing = $"dressing: {d.Village} village pieces, {d.Walls} terrace walls, {d.Met} of {d.Faces} solid faces met, plan {d.Hash:x8}";
+        }
         worst = w;
         static Birds.BirdLife? FindBirds(Node n)
         {

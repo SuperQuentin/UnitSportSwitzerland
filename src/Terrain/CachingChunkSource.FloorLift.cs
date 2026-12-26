@@ -1,3 +1,4 @@
+using Godot;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
@@ -27,7 +28,10 @@ public sealed partial class CachingChunkSource
     // a generated tile's houses are the generator's own kinds: no town block to re-read
     partial void ReadTownBlocks(TileId id, BuildingTile tile, AddressTile? addresses)
     {
-        if (!(_inner is FallbackChunkSource fill && fill.Covers(id))) TownBlocks.Apply(tile, addresses);
+        if (_inner is FallbackChunkSource fill && fill.Covers(id)) return;
+        int read = TownBlocks.Apply(tile, addresses);
+        // once per tile load, the same on every peer (#2712: tools/townblocknetcheck.sh compares server and client)
+        if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Length ?? -1} entrances");
     }
 
     // the tile's register entrances, a few kilobytes, only for a tile with a minor record to read (#2672): every peer reads the

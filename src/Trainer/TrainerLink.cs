@@ -378,16 +378,7 @@ public sealed partial class TrainerLink : Node
         Said?.Invoke(text);
     }
 
-    private static TrainerPrefs Load()
-    {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(File);
-            if (System.IO.File.Exists(path)) return JsonSerializer.Deserialize<TrainerPrefs>(System.IO.File.ReadAllText(path)) ?? new();
-        }
-        catch (Exception e) { GD.PushWarning($"[trainer] could not read {File}: {e.Message}"); }
-        return new();
-    }
+    private static TrainerPrefs Load() => JsonStore.Load<TrainerPrefs>(File);
 
     private void Save()
     {

@@ -42,7 +42,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
     private const float CancelDistance = 0.9f;
     private const float SpotCell = 8f;
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly ItemController _items;
 
@@ -71,9 +71,9 @@ public partial class Gathering : Node, Core.IOriginShiftAware
     private string _cropLabel = "";
     private double _cropE, _cropN;
 
-    public Gathering(ChunkManager chunks, WorldOrigin origin, ItemController items)
+    public Gathering(IWorldGround ground, WorldOrigin origin, ItemController items)
     {
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _items = items;
     }
@@ -105,7 +105,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
     /// </summary>
     public bool StreamAt(Vector3 ground)
     {
-        var tile = _origin.TileAt(ground);
+        var tile = _ground.NameAt(ground);
         EnsureLoaded(tile);
         return NearStream(tile, ground, ground);
     }
@@ -392,7 +392,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
         fwd.Y = 0;
         fwd = fwd.LengthSquared() > 1e-4f ? fwd.Normalized() : Vector3.Forward;
         var ahead = feet + fwd * 1.2f;
-        var tile = _origin.TileAt(feet);
+        var tile = _ground.NameAt(feet);
         EnsureLoaded(tile);
 
         // an edelweiss or a cairn within 1.6 m (#1227): before the water and the stone underfoot
@@ -428,11 +428,11 @@ public partial class Gathering : Node, Core.IOriginShiftAware
 
         // stone underfoot or just ahead
         foreach (var at in new[] { ahead, feet })
-            if (_chunks.Ground.TryGetCover(at, out var c) && IsStony(c))
+            if (_ground.TryGetCover(at, out var c) && IsStony(c))
                 return (Resource.Stone, Spot("stone", at), c);
 
         // the floor of a wood: fallen branches, less than a tree gives
-        if (_chunks.Ground.TryGetCover(feet, out var here) && CoverFormat.IsWooded(here))
+        if (_ground.TryGetCover(feet, out var here) && CoverFormat.IsWooded(here))
             return (Resource.Deadwood, Spot("dead", feet), here);
 
         return (Resource.None, "", CoverClass.Open);
@@ -450,7 +450,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
 
     private void EnsureLoaded(TileId tile)
     {
-        if (_trees.ContainsKey(tile) || !_loading.Add(tile) || _chunks.Source is not { } source) return;
+        if (_trees.ContainsKey(tile) || _ground.Content is not { } source || !_loading.Add(tile)) return;
         LoadTile(source, tile);
     }
 
@@ -492,7 +492,8 @@ public partial class Gathering : Node, Core.IOriginShiftAware
                 }
                 return cells;
             });
-            if (epoch != _epoch) return;
+            // a leaf with nothing yet may still be on its way from the server: asked again at the next look (#2670)
+            if (epoch != _epoch || (trees == null && roads == null && Terrain.Leaves.LeafStandIn.IsStandIn(tile))) return;
             _trees[tile] = index;
             _streams[tile] = roads?.Segments
                 .Where(s => s.Class is RoadClass.Watercourse or RoadClass.Bisse && (s.Flags & RoadFlags.Tunnel) == 0)
@@ -542,8 +543,10 @@ public partial class Gathering : Node, Core.IOriginShiftAware
     private bool NearStream(TileId tile, Vector3 feet, Vector3 ahead)
     {
         if (!_streams.TryGetValue(tile, out var segs) || segs == null) return false;
-        var (e, n) = _origin.ToLv95(ahead);
-        var (lx, lz) = tile.Local(e, n);
+        // in the tile's own frame, where the lines are (a leaf's stand-in has no LV95 corner)
+        var local = _origin.TileLocal(tile, ahead);
+        float footY = _origin.TileLocal(tile, feet).Y;
+        double lx = local.X, lz = local.Z;
         foreach (var s in segs)
         {
             float reach = s.Width / 2 + StreamReach;
@@ -556,7 +559,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
                 double px = ax + vx * u - lx, pz = az + vz * u - lz;
                 if (px * px + pz * pz > reach * reach) continue;
                 float y = pts[i + 1] + (float)u * (pts[i + 4] - pts[i + 1]);
-                if (feet.Y - y < 2.5f && y - feet.Y < 1f) return true;
+                if (footY - y < 2.5f && y - footY < 1f) return true;
             }
         }
         return false;

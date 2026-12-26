@@ -74,8 +74,10 @@ public static class SaveQueue
 
     /// <summary>Writes <paramref name="text"/> (UTF-8, no BOM) to a unique <c>.part</c> next to
     /// <paramref name="path"/>, then moves it over: the file is always the old or the new version.</summary>
+    /// <remarks>Throws, and writes nothing, over a file that did not read and could not be kept aside (<see cref="StoreFile"/>).</remarks>
     public static void WriteAtomic(string path, string text)
     {
+        StoreFile.BeforeReplace(path);
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         // unique, so two saves of the same file at once (a worker thread and the main one) cannot collide

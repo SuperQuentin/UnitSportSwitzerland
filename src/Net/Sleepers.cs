@@ -73,15 +73,11 @@ public partial class Sleepers : Node
     {
         if (!_server) return;
         string path = ProjectSettings.GlobalizePath(StorePath);
-        try
-        {
-            bool migrated = false;
-            if (File.Exists(path)) _book = SleeperBook.FromJson(File.ReadAllText(path), out migrated);
-            GD.Print($"[sleepers] {_book.All.Count} asleep, from {path}{(migrated ? " (LV95: written back in Earth places)" : "")}");
-            // a file from before G2 A2b (#1503): converted in place
-            if (migrated) Save();
-        }
-        catch (Exception ex) { GD.PushWarning($"[sleepers] {path}: {ex.Message}"); }
+        bool migrated = false;
+        JsonStore.Read(path, json => _book = SleeperBook.FromJson(json, out migrated));
+        GD.Print($"[sleepers] {_book.All.Count} asleep, from {path}{(migrated ? " (LV95: written back in Earth places)" : "")}");
+        // a file from before G2 A2b (#1503): converted in place
+        if (migrated) Save();
     }
 
     public override void _ExitTree()

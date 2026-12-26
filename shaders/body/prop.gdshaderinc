@@ -49,6 +49,15 @@ void fragment() {
     float mask = COLOR.a;
     // an unlit lamp by day is the dark hollow it really is
     vec3 col = COLOR.rgb * texture(albedo_texture, UV).rgb * mix(1.0, 0.18, mask);
+#ifdef STYLE_REAL
+    // a scaffold's debris net and toe boards (SiteShellBuilder.Colors), told by their hue, each face being shaded: a net is
+    // half holes and grey with dust, a board bare wood and old paint. As baked, a tower's scaffold read as painted balconies
+    if (mask < 0.01) {
+        vec3 hue = COLOR.rgb / max(max(COLOR.r, COLOR.g), 0.01);
+        if (all(lessThan(abs(hue - vec3(0.225, 1.0, 0.319)), vec3(0.03)))) col = vec3(0.105, 0.128, 0.108) * COLOR.g / 0.147;
+        else if (all(lessThan(abs(hue - vec3(1.0, 0.103, 0.031)), vec3(0.02)))) col = vec3(0.225, 0.150, 0.095) * COLOR.r / 0.710;
+    }
+#endif
 #ifndef STYLE_LIT
     float ndl = clamp(dot(n, normalize(world_sun_dir)), 0.0, 1.0);
     col *= retro_steps(ndl, 4.0) * 0.5 + 0.5;

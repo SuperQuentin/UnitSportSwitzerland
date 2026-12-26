@@ -30,6 +30,30 @@ public sealed class NetworkBuilder
     public bool SplitAtCrossings { get; init; } = true;
 
     /// <summary>
+    /// Links that cross where both run on through a vertex they share (#2835): OSM nodes a crossroads at a point of both ways,
+    /// so their segments only touch there and <see cref="SplitAtCrossings"/>, which wants the crossing inside both segments,
+    /// never cuts them, nor does the T pass, with no line ending there. Both are cut at that vertex when the predicate holds
+    /// for each. Same layer only, and left to the T pass where a line ends there. Null = off (swissTLM3D ends its lines at
+    /// every junction).
+    /// </summary>
+    public Func<RoadLink, bool>? NodeSharedVertices { get; init; }
+
+    /// <summary>Places where <see cref="NodeSharedVertices"/> cut two or more links in the last build.</summary>
+    public int SharedVerticesNoded { get; private set; }
+
+    /// <summary>
+    /// Shared vertices left uncut in the last build because two of their links also share a neighbouring vertex: they run
+    /// along each other there (a road twice in the data, overlapping ways), which is no crossing (#2835).
+    /// </summary>
+    public int SharedStretchVertices { get; private set; }
+
+    /// <summary>The shortest piece <see cref="NodeSharedVertices"/> left in the last build, in metres; infinity when it cut nothing.</summary>
+    public double ShortestSharedPiece { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>How near two vertices lie to be one OSM node: the same node projects to the same point in both ways.</summary>
+    public const double SharedVertexTolerance = 0.01;
+
+    /// <summary>
     /// A dead end that stops short of another road's flank, inside that road's half width, is
     /// carried on onto it and becomes a T junction (#121): TLM sometimes ends a side road at the
     /// main road's edge instead of its centreline. Null = off. The predicate says which pairs may
@@ -170,6 +194,7 @@ public sealed class NetworkBuilder
     {
         // Crossings first: they create new endpoints, which the T-junction pass then gets to
         // treat like any other endpoint landing on a flank.
+        SharedVerticesNoded = NodeSharedVertices is null ? 0 : SplitSharedVertices(net);
         int crossings = SplitAtCrossings ? SplitCrossings(net) : 0;
         FindCrossingEnds(net);
         FindNearJunction(net);
@@ -250,6 +275,91 @@ public sealed class NetworkBuilder
 
         ApplyCuts(net, cuts);
         return found;
+    }
+
+    /// <summary>
+    /// Cuts links that run on through one shared vertex (<see cref="NodeSharedVertices"/>, #2835): each once, at that vertex.
+    /// A line's own end there leaves the place to the T pass; a line through its own vertex twice is not a crossing.
+    /// </summary>
+    private int SplitSharedVertices(RoadNetwork net)
+    {
+        const double cell = SharedVertexTolerance * 4;
+        static (long, long) Key(Vec2 p) => ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
+        var inner = new Dictionary<(long, long), List<(int Link, int Vertex)>>();
+        var ends = new Dictionary<(long, long), List<(Vec2 P, int Layer)>>();
+        foreach (var l in net.Links)
+        {
+            var pts = l.Centreline;
+            if (pts.Count < 2) continue;
+            if (IsFootpath is null || !IsFootpath(l))
+                foreach (var e in new[] { pts[0], pts[^1] })
+                {
+                    if (!ends.TryGetValue(Key(e), out var list)) ends[Key(e)] = list = new();
+                    list.Add((e, l.Layer));
+                }
+            if (pts.Count < 3 || !NodeSharedVertices!(l)) continue;
+            for (int v = 1; v < pts.Count - 1; v++)
+            {
+                if (!inner.TryGetValue(Key(pts[v]), out var list)) inner[Key(pts[v])] = list = new();
+                list.Add((l.Id, v));
+            }
+        }
+        IEnumerable<T> Near<T>(Dictionary<(long, long), List<T>> grid, Vec2 p)
+        {
+            var (cx, cy) = Key(p);
+            for (long x = cx - 1; x <= cx + 1; x++)
+            for (long y = cy - 1; y <= cy + 1; y++)
+                if (grid.TryGetValue((x, y), out var list))
+                    foreach (var item in list) yield return item;
+        }
+
+        bool SharesNeighbour(List<(int Link, int Vertex)> group)
+        {
+            foreach (var a in group)
+            foreach (var b in group)
+            {
+                if (a.Link >= b.Link) continue;
+                var pa = net.Links[a.Link].Centreline; var pb = net.Links[b.Link].Centreline;
+                foreach (int da in new[] { -1, 1 })
+                foreach (int db in new[] { -1, 1 })
+                {
+                    int ia = a.Vertex + da, ib = b.Vertex + db;
+                    if (ia >= 0 && ia < pa.Count && ib >= 0 && ib < pb.Count && pa[ia].DistanceTo(pb[ib]) <= SharedVertexTolerance) return true;
+                }
+            }
+            return false;
+        }
+
+        SharedStretchVertices = 0;
+        ShortestSharedPiece = double.PositiveInfinity;
+        var cuts = new Dictionary<int, List<double>>();
+        var done = new HashSet<(int, int)>();
+        var arcs = new Dictionary<int, double[]>();
+        double[] Arc(int id) => arcs.TryGetValue(id, out var a) ? a : arcs[id] = Polyline.ArcLengths(net.Links[id].Centreline);
+        int places = 0;
+        foreach (var list in inner.Values)
+        foreach (var (link, vertex) in list)
+        {
+            if (done.Contains((link, vertex))) continue;
+            var p = net.Links[link].Centreline[vertex];
+            int layer = net.Links[link].Layer;
+            var group = Near(inner, p).Where(x => net.Links[x.Link].Layer == layer
+                && net.Links[x.Link].Centreline[x.Vertex].DistanceTo(p) <= SharedVertexTolerance).ToList();
+            foreach (var x in group) done.Add(x);
+            if (group.Select(x => x.Link).Distinct().Count() < 2) continue;
+            if (Near(ends, p).Any(e => e.Layer == layer && e.P.DistanceTo(p) <= SharedVertexTolerance)) continue;
+            // two links that also share a neighbouring vertex run along each other: no cut anywhere on that stretch, its ends included
+            if (SharesNeighbour(group)) { SharedStretchVertices++; continue; }
+            // one cut per link and place: a line through the place twice (a loop) is cut at its first pass only
+            foreach (var x in group.GroupBy(x => x.Link).Select(g => g.First()))
+                AddCut(cuts, x.Link, Arc(x.Link)[x.Vertex], Arc(x.Link)[^1]);
+            places++;
+        }
+        int before = net.Links.Count;
+        ApplyCuts(net, cuts);
+        foreach (var l in cuts.Keys.Select(id => net.Links[id]).Concat(net.Links.Skip(before)))
+            ShortestSharedPiece = Math.Min(ShortestSharedPiece, Polyline.Length(l.Centreline));
+        return places;
     }
 
     private bool AddCut(Dictionary<int, List<double>> cuts, int linkId, double station, double total)

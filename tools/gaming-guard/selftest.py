@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 from claude_hook import launch  # noqa: E402
-from gaming_guard import DEFAULTS, Policy, Proc, is_build, split_cap  # noqa: E402
+from gaming_guard import DEFAULTS, Policy, Proc, is_batch, split_cap  # noqa: E402
 
 fails = 0
 BASH = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", shutil.which("bash")) if b and os.path.exists(b)), "bash")
@@ -81,13 +81,14 @@ def rules():
 
 
 def builds():
-    sdk = r"C:\Program Files\dotnet\sdk\9.0.318"
-    for name, cmd in (("dotnet.exe", ["dotnet", "build", "x.csproj"]), ("dotnet.exe", ["dotnet", "exec", sdk + r"\Roslyn\bincore\csc.dll", "@a.rsp"]),
-                      ("dotnet.exe", ["dotnet", sdk + "/MSBuild.dll", "/nodemode:1"]), ("vbcscompiler.exe", []), ("msbuild.exe", [])):
-        check(f"a build: {name} {' '.join(cmd[1:])[-40:]}", is_build(name, cmd))
-    for name, cmd in (("dotnet.exe", ["dotnet", "test"]), ("dotnet.exe", ["dotnet", "RoadGen.dll", "build"]), ("dotnet.exe", ["dotnet"]),
-                      ("python.exe", ["python", "csc.dll"]), ("dotnet.exe", [])):
-        check(f"no build: {name} {' '.join(cmd[1:])}", not is_build(name, cmd))
+    for name, cmd, kind, batch in (("roadgen.exe", ["RoadGen.exe", "--rewrite"], "tool", True), ("python.exe", ["python", "a.py"], "tool", True),
+                                   ("godot.exe", ["godot", "--headless", "--import"], "godot", True),
+                                   ("godot.exe", ["godot", "--headless", "--", "--server"], "godot", False), ("godot.exe", ["godot"], "godot", False),
+                                   ("godot.exe", ["godot", "-e"], "editor", False), ("testhost.exe", ["testhost.exe"], "tool", False),
+                                   ("dotnet.exe", ["dotnet", "test"], "tool", False),
+                                   ("dotnet.exe", ["dotnet", "build"], "tool", False), ("dotnet.exe", ["dotnet", "exec", "csc.dll"], "tool", False),
+                                   ("vbcscompiler.exe", [], "cache", False), ("firefox.exe", ["firefox"], None, False)):
+        check(f"batch work {batch}: {' '.join(cmd)}", is_batch(name, cmd, kind) == batch)
 
 
 def hook_reads():
@@ -127,7 +128,7 @@ def hook_reads():
 
 
 FAKE = r"""
-import os, sys, time
+import os, subprocess, sys, time
 grow, held = sys.argv[2], [bytearray(int(sys.argv[1]) << 20)]
 while True:
     if grow != "-" and os.path.exists(grow):
@@ -136,6 +137,10 @@ while True:
             for n in range(1, 31): held.append(bytearray(50 << 20))
         except MemoryError: pass
         open(grow + ".out", "w").write(str(n * 50)); grow = "-"
+    for f in sys.argv[3:]:   # name.spawn: once it is there, start the program it names, as a build starts its compiler
+        if f.endswith(".spawn") and os.path.exists(f) and not os.path.exists(f + ".pid"):
+            p = subprocess.Popen([open(f).read(), sys.argv[0], "20", "-"])
+            open(f + ".tmp", "w").write(str(p.pid)); os.rename(f + ".tmp", f + ".pid")
     time.sleep(.1)
 """
 
@@ -155,6 +160,7 @@ class Sandbox:
         self.game_exe, self.godot, self.tool = (shutil.copy(sys.executable, os.path.join(self.dir, *p)) for p in
                                                 (("games", "FakeGame.exe"), ("bin", "godot_fake.exe"), ("bin", "terraintool.exe")))
         self.dotnet = shutil.copy(sys.executable, os.path.join(self.dir, "bin", "dotnet.exe"))
+        self.cache = shutil.copy(sys.executable, os.path.join(self.dir, "bin", "VBCSCompiler.exe"))
         self.script = os.path.join(self.dir, "fake.py")
         with open(self.script, "w") as f:
             f.write(FAKE)
@@ -175,6 +181,17 @@ class Sandbox:
         p = psutil.Popen([exe, self.script, str(mb), grow, *extra], cwd=os.path.join(self.dir, wt), env=self.env)
         self.procs.append(p)
         return p
+
+    def spawned(self, name, exe):
+        """the process a running fake starts when told to"""
+        f = os.path.join(self.dir, name)
+        with open(f + ".tmp", "w") as out:
+            out.write(exe)
+        os.rename(f + ".tmp", f)
+        until(lambda: os.path.exists(f + ".pid"))
+        with open(f + ".pid") as pid:
+            self.procs.append(psutil.Process(int(pid.read())))
+        return self.procs[-1]
 
     def state(self):
         try:
@@ -206,7 +223,7 @@ class Sandbox:
                                 env=dict(self.env, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
-def until(cond, s=12):
+def until(cond, s=150):   # ends with the event; long, as the guard puts this script behind the builds: over a minute on a full CPU
     end = time.time() + s
     while time.time() < end:
         try:
@@ -229,12 +246,12 @@ def live():
         a = box.start(box.godot, 50, "wt1", grow)
         time.sleep(0.5)
         b, tool = box.start(box.godot, 50, "wt2"), box.start(box.tool, 350)
-        build = box.start(box.dotnet, 20, "wt1", extra=("csc.dll",))
-        check("no game: a build goes behind the person's programs", until(lambda: build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), build.nice())
+        build = box.start(box.dotnet, 20, "wt1", extra=("csc.dll", os.path.join(box.dir, "csc.spawn"), os.path.join(box.dir, "cache.spawn")))
         time.sleep(3)
-        check("no game: other tools keep their priority", tool.nice() == psutil.Process().nice(), tool.nice())
+        check("no game: a map tool goes behind", until(lambda: tool.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS), tool.nice())
+        check("no game: a Godot keeps its priority", a.nice() == psutil.Process().nice(), a.nice())
+        check("no game: a build keeps its priority", build.nice() == psutil.Process().nice(), build.nice())
         check("no game: everything runs", a.is_running() and b.is_running() and tool.is_running())
-        normal = a.nice()
         check("hook: no game, nothing refused", not box.hook("wt2", "$GODOT --path ."))
 
         game = box.start(box.game_exe, 200, extra=())
@@ -242,6 +259,8 @@ def live():
               and box.state().get("game") == "fakegame.exe", box.state())
         check("the first one goes on, at idle priority", a.poll() is None and until(lambda: a.nice() == psutil.IDLE_PRIORITY_CLASS)
               and until(lambda: build.nice() == psutil.IDLE_PRIORITY_CLASS))
+        child = box.spawned("csc.spawn", box.dotnet)
+        check("what a build starts during the game is born idle", child.nice() == psutil.IDLE_PRIORITY_CLASS, child.nice())
         time.sleep(1.5)
         open(grow, "w").close()
         until(lambda: os.path.getsize(grow + ".out") > 0)
@@ -263,10 +282,10 @@ def live():
         loop = subprocess.Popen([BASH, loop[1]], env=dict(box.env, GAMING_GUARD_POLL="1", GAMING_GUARD_RECHECK="1"),
                                 stdout=subprocess.PIPE, text=True)
         g = box.godot.replace("\\", "/")
-        run = f"guard_run 60 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
+        run = f"guard_run 400 log.txt '{g}' '{box.script}' 20 - --headless; echo code $?"
         no = box.bash("wt2", run, GUARD_GAME_WAIT="3")
         yes = box.bash("wt1", run)
-        out = no.communicate(timeout=40)[0]
+        out = no.communicate(timeout=150)[0]
         check("guard.sh: another worktree waits, then gives up saying why", "code 75" in out and "is playing" in out, out)
         check("guard.sh: the same worktree still starts", until(lambda: box.state().get("running") == "2"), box.state())
 
@@ -275,13 +294,17 @@ def live():
               and box.state()["room"] == "0" and tool.status() != "stopped", box.state())
         check("hook: RAM short, launches and builds refused everywhere",
               box.hook("wt1", "$GODOT --path .") and box.hook("wt2", "dotnet build") and not box.hook("wt1", "git status"))
-        out = yes.communicate(timeout=30)[0]
+        out = yes.communicate(timeout=150)[0]
         check("guard.sh: a stopped run is a 137, not a failure", "code 137" in out and "gaming guard" in out, out)
         box.free(2000)
         check("critical: the tool is paused, not stopped", until(lambda: tool.status() == "stopped"), tool.status())
 
         check("the check loop goes on while the game does", loop.poll() is None, loop.poll())
         box.free(20000)
+        check("room again: back to the game's limits", until(lambda: box.state()["level"] == "game"), box.state())
+        cache = box.spawned("cache.spawn", box.cache)
+        check("so is a compiler cache", cache.nice() == psutil.IDLE_PRIORITY_CLASS, cache.nice())
+        time.sleep(1.5)
         game.kill()
         check("game over: the tool goes on", until(lambda: tool.status() == "running" and box.state()["level"] == "idle"), box.state())
         check("game over: the check loop ends, saying to start again", until(lambda: loop.poll() == 0)
@@ -291,8 +314,10 @@ def live():
         with open(os.path.join(box.home, "stops"), "w", encoding="utf-8") as f:
             f.write(json.dumps({"t": time.time(), "session": "1:1", "name": "g", "root": os.path.join(box.dir, "wt1"), "why": "w"}))
         check("hook: another session's stopped run is not told", not box.after("wt1", "s3"))
-        check("game over: its priority is back", tool.nice() == normal, tool.nice())
-        check("game over: the build is back behind, no further", build.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, build.nice())
+        check("game over: the tool is back behind, no further", tool.nice() == psutil.BELOW_NORMAL_PRIORITY_CLASS, tool.nice())
+        check("game over: the build's priority is back", build.nice() == psutil.Process().nice(), build.nice())
+        check("game over: so is that of what the build started", child.nice() == psutil.Process().nice(), child.nice())
+        check("game over: and the compiler cache's", cache.nice() == psutil.Process().nice(), cache.nice())
         c = box.start(box.godot, 50, "wt2")
         time.sleep(2)
         check("game over: any worktree starts again", c.poll() is None)

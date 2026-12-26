@@ -210,24 +210,17 @@ public static class PhotoStore
     public static PhotoMeta? Meta(string id)
     {
         if (Metas.TryGetValue(id, out var m)) return m;
-        try
+        PhotoMeta? read = null;
+        string p = Path.Combine(LocalDir, id + ".json");
+        Core.JsonStore.Read(p, json =>
         {
-            string p = Path.Combine(LocalDir, id + ".json");
-            m = null;
-            if (File.Exists(p) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(p)) is System.Text.Json.Nodes.JsonObject root)
-            {
-                // a sidecar from before G2 A2b (LV95): converted in place (#1503)
-                bool migrated = EarthSaves.Photo(root);
-                m = root.Deserialize<PhotoMeta>();
-                if (migrated && m != null) Core.JsonStore.Save(p, m, Core.JsonStore.Indented);
-            }
-        }
-        catch (Exception ex)
-        {
-            GD.PushWarning($"[photo] {id}.json: {ex.Message}");
-            m = null;
-        }
-        return Metas[id] = m;
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object");
+            // a sidecar from before G2 A2b (LV95): converted in place (#1503)
+            bool migrated = EarthSaves.Photo(root);
+            read = root.Deserialize<PhotoMeta>();
+            if (migrated && read != null) Core.JsonStore.Save(p, read, Core.JsonStore.Indented);
+        });
+        return Metas[id] = read;
     }
 
     /// <summary>Every photo taken on this machine, newest first: the album's archive.</summary>

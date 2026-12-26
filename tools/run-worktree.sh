@@ -42,8 +42,8 @@ fi
 
 dotnet build "$tree/UnitSportSwitzerland.csproj" /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary
 
-# A fresh worktree has no .godot/ yet: import once, headless, before the first run
-[ -d "$tree/.godot" ] || "$GODOT" --headless --path "$tree" --import
+# A fresh worktree has no imported assets yet: copied from the others, or imported once, headless (#2819)
+[ -d "$tree/.godot/imported" ] || GODOT=$GODOT bash "$(dirname "${BASH_SOURCE[0]}")/import.sh" "$tree"
 
 # shellcheck disable=SC2086  # GAME_ARGS is split into words on purpose
 if [ ${#chunk_args[@]} -gt 0 ] || [ -n "$GAME_ARGS" ]; then

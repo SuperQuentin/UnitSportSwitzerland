@@ -154,6 +154,8 @@ public sealed class JunctionCore
     public bool IsCap { get; set; }
     /// <summary>Written as laid though it fails a check (a roundabout's core, #854): its checks no longer hold it back.</summary>
     public bool AsLaid { get; set; }
+    /// <summary>Laid by <see cref="RoundaboutCore"/>: a roundabout's ring, its arms' fillets and islands (not another planner's core for a ring's nodes).</summary>
+    public bool IsRing { get; set; }
     /// <summary>A merged junction's core laid member by member (<see cref="MergedCore"/>, #854), not as one node's.</summary>
     public bool ByMembers { get; set; }
     /// <summary>How far out each arm's mouth would go unheld (its turns and kerbs, before its reach held it; #854).</summary>

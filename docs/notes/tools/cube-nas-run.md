@@ -30,7 +30,7 @@ tools/build-swiss-nas.sh cube status | stop | log [N]
   `heights` `--cube`, `roads` `--cube-roads`, `buildings` `--cube-buildings`, `sources` `--cube-sources` (the OSM overlay
   and tram stops into the temp), `places` `--cube-places`, `network` `--cube-network --frames-parallel FRAMES`, `cover`
   `--cube-cover`, `water` `--cube-water`, `covernet` `--cube-cover-network`, `trees` `--cube-trees`, `fields`
-  `--cube-fields`, `pistes` `--cube-pistes`, `files` `--cube-region-files`.
+  `--cube-fields`, `addresses` `--cube-addresses`, `pistes` `--cube-pistes`, `files` `--cube-region-files`.
   **No pyramid** (`--cube-swiss`): the server must not get `cube_global` (`general/linux-deploy`, fill agreement).
 - **Sources**, checked before anything runs (`cube check`, and again by `cube start`/`test`): a missing one stops the run
   with exit 3 and the `tools/swiss_data.py` line that fetches it (run it from the repo with `--out` on the share,

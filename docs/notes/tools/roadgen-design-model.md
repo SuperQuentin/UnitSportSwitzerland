@@ -136,6 +136,21 @@ every edit with a full build of the edited design. How, why it is exact, the num
   vs a full build (`roadgen-junction-rebuild`).
 - `RoadGen --design-dump FILE`: the test region's design (the example).
 
+## Progress (#2760)
+
+`BuildProgress` (RoadGen) tells whoever watches on the build's thread its stage (Roads, Streets, Plan, Merge, Junctions, Paint,
+Lights, Corners, Tiles, then Export) and the share of the whole build done, ten times a second at most. It changes nothing of the
+build. Marks: `TileRewriter.Session.Block`, `PlanLayouts` and `WriteLayouts` (per junction), `JsonWriter.Write`.
+
+- The share is an **estimate**: a block counts by its tiles, a stage by the mean of two designs that differ a lot. Of a block,
+  the junction plans take 60% on Sion and 20% on the test region, the lights and signs 12% and 26%. On both the share told is at most
+  27 points off the time (Dec 24 2026), so the page promises no time left.
+- `--design-progress FILE`: builds a design watched, prints when each stage starts beside the share told; fails when the share goes
+  back, a stage is missing, or the export differs from an unwatched build's. A new heavy stage: add its mark, run this on
+  `Design/examples/signal-test-region.json` and an OSM design, and set `BuildProgress.Start` from it.
+- In the browser: `RoadGenWasm`'s `progress` import, posted by `worker.ts` during the (synchronous) build call, drawn by the
+  editor's status card.
+
 ## Numbers
 
 The test region (196 roads, 31 road tiles of 40), natively, Release, Nov 29 2026 on a machine shared with other

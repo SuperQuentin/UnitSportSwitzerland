@@ -17,15 +17,12 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public static bool StreetDressOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-balconies");
 
-    private static readonly Lazy<Map.CountryData?> Country = new(() =>
-    {
-        try { return Map.CountryData.LoadEmbedded(); }
-        catch (Exception) { return null; }
-    });
-
-    /// <summary>The canton a tile lies in ("" off the Swiss lattice, with no country data or on another rules profile).</summary>
-    public static string CantonOf(BuildingTile tile) =>
-        tile.Profile != RulesProfileId.Switzerland ? "" : Country.Value?.CantonAt(tile.Id)?.Code ?? "";
+    /// <summary>
+    /// The canton a tile lies in ("" off the Swiss lattice, with no country data or on another rules profile): a leaf's
+    /// stand-in tile, the canton most of its buildings are in (<see cref="BuildingPlace.TileCanton"/>, #2697). A building's own is
+    /// <see cref="BuildingPlace.Canton"/>.
+    /// </summary>
+    public static string CantonOf(BuildingTile tile) => BuildingPlace.TileCanton(tile);
 
     /// <summary>
     /// A building's regional look and balcony style as <see cref="Build(BuildingTile, Styles.MeshDetail, DoorSpot[])"/> dresses
@@ -35,9 +32,9 @@ public static partial class BuildingMeshBuilder
     {
         var b = tile.Buildings[index];
         bool pitched = StyleRoofPitched(b);
-        string canton = CantonOf(tile);
-        uint seed = OntarioSeed(b, index);
-        var look = canton.Length > 0 ? RegionalLooks.Pick(canton, b.MinY, RegionalLooks.PlaceOf(tile, b), b, pitched, seed, out var place, EngadinHouses.At(tile.Id), tile, index)
+        string canton = StreetDressOff ? "" : BuildingPlace.Canton(tile, index);
+        uint seed = canton.Length > 0 ? BuildingPlace.Seed(tile, index) : OntarioSeed(b, index);
+        var look = canton.Length > 0 ? RegionalLooks.Pick(canton, BuildingPlace.Of(tile, index).Altitude, RegionalLooks.PlaceOf(tile, b), b, pitched, seed, out var place, BuildingPlace.Engadin(tile, index), tile, index)
             : (place = RegionalLook.None);
         return (look, Balconies.StyleOf(b, RegionalLooks.BalconyLook(place, look, b, pitched), pitched, seed, Storeys(b).Count, look));
     }

@@ -28,15 +28,7 @@ public sealed class BrPrefs
     /// <summary>Minimap side in pixels.</summary>
     public float MinimapSide => Minimap switch { MapSize.Small => 170f, MapSize.Large => 290f, _ => 220f };
 
-    private static BrPrefs Load()
-    {
-        try
-        {
-            if (Godot.FileAccess.FileExists(File) && JsonSerializer.Deserialize<BrPrefs>(Godot.FileAccess.GetFileAsString(File)) is { } p) return p;
-        }
-        catch (Exception e) { GD.PushWarning($"[br] settings: {e.Message}"); }
-        return new BrPrefs();
-    }
+    private static BrPrefs Load() => Core.JsonStore.Load<BrPrefs>(File);
 
     public void Save()
     {

@@ -376,6 +376,17 @@ public partial class FootPlayer
     }
 
     /// <summary>
+    /// Server: how fast this player goes over the ground, m/s, whatever carries it (the vehicle it rides in or walks about
+    /// in): what a range check allows for (<see cref="Net.ServerReach"/>). Its own velocity is relative to a deck.
+    /// </summary>
+    public float CarriedSpeed => WorldVelocity.Length() + (RidingAlong ? Host : Aboard ? HostNamed(DeckOn) : null) switch
+    {
+        FootPlayer host => host.WorldVelocity.Length(),
+        VehicleBody parked => parked.Velocity.Length(),
+        _ => 0f,
+    };
+
+    /// <summary>
     /// The server's copy of a host that left the game: its vehicle as the server last saw it, for its
     /// passengers to go on in. Momentum, preset, parts, doors and train; full health.
     /// </summary>

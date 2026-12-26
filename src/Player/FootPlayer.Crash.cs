@@ -451,7 +451,7 @@ public partial class FootPlayer
     }
 
     /// <summary>A one-shot where it happened, heard by everyone near: every peer runs its own ragdoll and plays its own.</summary>
-    private void PlayAt(Vector3 at, Audio.SfxBank bank, float volumeDb)
+    internal void PlayAt(Vector3 at, Audio.SfxBank bank, float volumeDb)
     {
         var (stream, pitch, db) = bank.Pick(_crashRng);
         var voice = new AudioStreamPlayer3D

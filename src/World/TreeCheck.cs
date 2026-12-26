@@ -14,7 +14,7 @@ namespace UnitSport.World;
 /// </summary>
 public partial class TreeCheck : Node
 {
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly string? _shot;
     private FootPlayer? _player;
@@ -23,9 +23,9 @@ public partial class TreeCheck : Node
     private Vector3 _tree, _dir;
     private float _radius, _closest = float.MaxValue, _impact, _topSpeed;
 
-    public TreeCheck(ChunkManager chunks, WorldOrigin origin, string? shot)
+    public TreeCheck(IWorldGround ground, WorldOrigin origin, string? shot)
     {
-        _chunks = chunks;
+        _ground = ground;
         _origin = origin;
         _shot = shot;
     }
@@ -44,8 +44,8 @@ public partial class TreeCheck : Node
             {
                 var (e, n) = SpawnPoint.ParseTarget();
                 var at = _origin.ToWorld(e, n, 0);
-                if (!_chunks.Ground.TryGetHeight(at, out float g)) return;
-                _player = new FootPlayer { Name = "Probe", Terrain = _chunks?.Ground };
+                if (!_ground.TryGetHeight(at, out float g)) return;
+                _player = new FootPlayer { Name = "Probe", Terrain = _ground };
                 AddChild(_player);
                 _player.GlobalPosition = new Vector3(at.X, g + 1.5f, at.Z);
                 _player.Impacted += lost => _impact += lost;   // reported a slice per frame
@@ -64,7 +64,7 @@ public partial class TreeCheck : Node
                     if (d > 40f) break;
                     var dir = MathX.Flat(t.Base - me).Normalized();
                     var start = t.Base - dir * 25f;
-                    if (!_chunks.Ground.TryGetHeight(start, out float gs) || Mathf.Abs(gs - t.Base.Y) > 3f) continue;
+                    if (!_ground.TryGetHeight(start, out float gs) || Mathf.Abs(gs - t.Base.Y) > 3f) continue;
                     if (Blocked(pool, start, t.Base, dir)) continue;
                     _tree = t.Base; _radius = t.Radius; _dir = dir;
                     _player.GlobalPosition = start with { Y = gs + 1.2f };
@@ -106,7 +106,7 @@ public partial class TreeCheck : Node
                     // hovers hands-off and settles without collective: stick forward, and hold
                     // about 4 m of height with the collective (Space), as a pilot would
                     Input.ActionPress(Core.PlayerInput.MoveForward);
-                    bool low = !_chunks.Ground.TryGetHeight(_player!.GlobalPosition, out float gh) || _player.GlobalPosition.Y < gh + 4f;
+                    bool low = !_ground.TryGetHeight(_player!.GlobalPosition, out float gh) || _player.GlobalPosition.Y < gh + 4f;
                     if (low) Input.ActionPress(Core.PlayerInput.Jump); else Input.ActionRelease(Core.PlayerInput.Jump);
                 }
                 if (CmdArgs.Has("--trace") && (int)(_t * 2) != (int)((_t - delta) * 2))

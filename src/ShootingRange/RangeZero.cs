@@ -222,16 +222,18 @@ public sealed class RangeZeroBook
     /// <summary>The book a file says; whatever is wrong with the file (missing, empty, not JSON, wrong shape, one bad row) gives what could be read, or nothing.</summary>
     public static RangeZeroBook FromJson(string? json)
     {
+        if (string.IsNullOrWhiteSpace(json)) return new RangeZeroBook();
+        try { return Parse(json); }
+        catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { return new RangeZeroBook(); }
+    }
+
+    /// <summary>As <see cref="FromJson"/>, but throws when the text as a whole is not a book (the store keeps such a file aside); a bad row is still skipped.</summary>
+    public static RangeZeroBook Parse(string json)
+    {
         var book = new RangeZeroBook();
-        if (string.IsNullOrWhiteSpace(json)) return book;
-        try
-        {
-            if (JsonSerializer.Deserialize<List<RangeZero.Saved>>(json, Json) is not { } rows) return book;
-            foreach (var row in rows)
-                if (row != null && RangeZero.FromSaved(row) is { } z) book._zeros[(row.Gun, row.Distance)] = z;
-            book.Trim("");
-        }
-        catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException) { }
+        foreach (var row in JsonSerializer.Deserialize<List<RangeZero.Saved>>(json, Json) ?? throw new JsonException("the file says null"))
+            if (row != null && RangeZero.FromSaved(row) is { } z) book._zeros[(row.Gun, row.Distance)] = z;
+        book.Trim("");
         return book;
     }
 }

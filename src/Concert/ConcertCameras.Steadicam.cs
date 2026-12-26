@@ -269,7 +269,18 @@ public partial class ConcertCameras
                 inTheWay = clear != mark.At;
                 mark = mark with { At = clear };
             }
+            // a duet: out of the lines of the two-shot on air and the next one (#2888)
+            int sights = _pairing != null ? Sights(c.Rig) : 0;
+            for (int i = 0; i < sights; i++)
+            {
+                var (lens, subject, half) = _sights[i];
+                var from = snap || !c.Placed ? mark.At : c.Walker.At;
+                var clear = SteadicamPlan.OutOfView(mark.At, from, lens, subject, half);
+                inTheWay |= clear != mark.At;
+                mark = mark with { At = clear };
+            }
             int n = Keepouts(c, out int moving);
+            for (int i = 0; i < sights; i++) Block(i, _keep, ref n, c.Walker.At);
             var keep = _keep.AsSpan(0, n);
             if (snap || !c.Placed)
             {
@@ -328,7 +339,15 @@ public partial class ConcertCameras
             _standing[n++] = new Person(lens, pace);
             _standing[n++] = new Person(OperatorStance.Feet(lens, BodyYaw(other.Rig)), pace);
         }
-        self.Stance.Step(Flat(r.Position), r.Yaw, _standing.AsSpan(0, n), _zonedFeet, dt);
+        ReadOnlySpan<Keepout> still = _zonedFeet;
+        if (_pairing != null && Sights(self.Rig) is > 0 and var sights)
+        {
+            _zonedFeet.CopyTo(_still, 0);
+            int m = _zonedFeet.Length;
+            for (int i = 0; i < sights; i++) Block(i, _still, ref m, default);
+            still = _still.AsSpan(0, m);
+        }
+        self.Stance.Step(Flat(r.Position), r.Yaw, _standing.AsSpan(0, n), still, dt);
     }
 
     /// <summary>The operators behind their lenses, and the lens in front of the lead they may play to.</summary>

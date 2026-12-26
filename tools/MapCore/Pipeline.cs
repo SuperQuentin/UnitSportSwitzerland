@@ -268,7 +268,7 @@ public static partial class Planner
             () => ["--cube-buildings", "--cube-out", region, .. buildingSources(), "--cube-box", Box()]);
         // the network's source files over the region's own extent (#1711): the OSM overlay and nodes (OSM layer), the tram stops
         bool osm = c.Layers.HasFlag(Layers.Osm) && c.Layers.HasFlag(Layers.Roads);
-        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops, into the region's temp", 10 + regionTiles * 0.01, null,
+        Add("Cube road sources", (osm ? "the OpenStreetMap overlay and nodes, " : "") + "tram stops and street names, into the region's temp", 10 + regionTiles * 0.01, null,
             () => osm && p.OsmPbf is { } pbf ? ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!, "--osm-pbf", pbf] : ["--cube-sources", "--cube-out", region, "--tlm", p.TlmGpkg!],
             needsTlm: true);
         // before the network, which stands the lines' stops
@@ -311,6 +311,10 @@ public static partial class Planner
                 if (p.OsmPbf is { } pbf && File.Exists(p.GwrSqlite)) a.AddRange(["--osm-pbf", pbf, "--gwr", p.GwrSqlite]);
                 return a;
             });
+        bool gwrComes = File.Exists(p.GwrSqlite) || c.Layers.HasFlag(Layers.Cadastre) || c.Layers.HasFlag(Layers.Places);
+        Add("Cube addresses", "street names and house numbers from the register of buildings (GWR)", 5 + tiles * 0.05,
+            !wantBuildings ? "buildings layer off" : !gwrComes ? "cadastre and places off, and no register here" : null,
+            () => File.Exists(p.GwrSqlite) ? ["--cube-addresses", "--cube-out", region, "--gwr", p.GwrSqlite, "--cube-box", Box()] : null);
         Add("Cube ski slopes", "the slopes at every leaf vertex (OSM, ODbL)", 20 + tiles * 0.01, !wantPistes ? "pistes layer off" : null,
             () => p.OsmPbf is { } pbf ? ["--cube-pistes", "--cube-out", region, "--osm-pbf", pbf, "--cube-box", Box()] : null);
         Add("Cube region files", "POIs, landings, airports, lifts from the sources on the leaves, in latitude, longitude and ellipsoidal height", 240 + regionTiles * 0.05, null,

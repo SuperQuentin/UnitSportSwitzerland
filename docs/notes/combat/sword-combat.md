@@ -11,7 +11,7 @@ later phases (#1370) and plug into the same service and machine.
 | Server guard: rate, stamina, one hit per target per swing, i-frames | `Combat/SwordGuard.cs` (pure) |
 | Whole-body keyframe tables, variants, jitter, lunge | `Combat/SwordPoses.cs` (pure); mapped on the dance channels in `Avatar/HumanMeshBuilder.Sword.cs` |
 | `World/Sword`: moves, hits, dummies, bots' path | `Combat/SwordService.cs` |
-| The local player's machine, lock-on, steps, trace, what a blow does to a body | `Player/FootPlayer.Sword.cs` |
+| The local player's machine, lock-on, steps, trace, what a blow does to a body | `Player/PlayerSword.cs`, `player.Sword` |
 | Training dummy, HUD, sounds, effects | `Combat/TrainingDummy.cs`, `SwordHud.cs`, `SwordSounds.cs`, `SwordFx.cs` |
 | Bots | `Bots/BotHands` (`Swing`, `Dodge`, `SwordTick`), `BotIntent.SwordAt` / `DodgeFrom`, `/bot arm sword`, `/bot swing` |
 | Check | `Combat/SwordNetProbe.cs`, `tools/swordnetcheck.sh`; poses: `tools/sword-sheet.py` |
@@ -34,7 +34,7 @@ Item `ItemId.Sword` (600, the combat block is 600-619), `ItemUse.Sword`. `/spawn
   and a fight needs it everywhere. Swings are free; the charge and the dodge pay. The HUD bar blinks when one was refused.
 - **Soft lock-on**: a swing turns to the target nearest the view inside 55° and 5.5 m (`SwordRules.Best`). **Hard lock**: the lock key
   picks the target nearest the view within 16 m; the body faces it, the camera eases round, a target that goes behind or away lets go.
-- **Feel**: hit-stop freezes the machine and the pose (`SwordMachine.Freeze`), screen shake (`FootPlayer.SwordShake`, scaled by the
+- **Feel**: hit-stop freezes the machine and the pose (`SwordMachine.Freeze`), screen shake (`PlayerSword.Shake`, scaled by the
   screen-shake setting), rumble, knockback (a push eased out, a stagger, a hard blow breaks the victim's swing), damage numbers
   (`SwordFx`), a spark and a light. A dummy leans away on a damped spring.
 

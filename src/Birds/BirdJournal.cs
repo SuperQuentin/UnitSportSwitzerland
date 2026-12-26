@@ -145,20 +145,7 @@ public partial class BirdJournal : Node
         return col;
     }
 
-    private void Load()
-    {
-        try
-        {
-            if (!Godot.FileAccess.FileExists(File)) return;
-            using var f = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-            _data = JsonSerializer.Deserialize<SaveData>(f.GetAsText()) ?? new SaveData();
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[birds] could not read {File}: {e.Message}; starting a new journal");
-            _data = new SaveData();
-        }
-    }
+    private void Load() => _data = Core.JsonStore.Load<SaveData>(File);
 
     private void Save()
     {

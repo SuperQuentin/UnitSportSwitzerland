@@ -40,7 +40,8 @@
 - **A section saved by a newer version** than this build's is kept raw too; `Get` returns a read-only
   empty value with a warning, and `Touch` on it is refused (a downgrade never overwrites newer data).
 - **An unreadable section** (a shape that does not deserialize) is kept raw and read as empty, the
-  same way. An unreadable *file* is copied to `<file>.unreadable` before fresh progress replaces it.
+  same way. An unreadable *file* (or one holding another key's progress) is kept as `<file>.unreadable`
+  before fresh progress replaces it (`core/unreadable-stores`).
 
 ## Dirty, sync and save
 

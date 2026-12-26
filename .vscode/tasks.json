@@ -889,7 +889,7 @@
         },
         {
             "id": "fixtureCourse", "type": "pickString", "description": "Fixture course (Terrain/Fixture/FixtureCourse.Names)",
-            "options": ["flat", "straight", "hairpin", "narrow", "junction", "verge", "lake"], "default": "junction"
+            "options": ["flat", "straight", "hairpin", "narrow", "junction", "verge", "forest", "lake"], "default": "junction"
         }
     ]
 }

@@ -1246,7 +1246,7 @@ public partial class PlayerFeel : Node3D
                 // the first climb of the session (#1225): the face's controls
                 if (_player.ClimbHintDue) text = InputHints.Format("{jump} climb-jump · {crouch_slide} let go · {move_back}+{jump} kick off");
                 break;
-            case RideKind.OnFoot when _player.SackSource != null:
+            case RideKind.OnFoot when _player.Farm.SackSource != null:
                 // a loaded tipping trailer or combine tank at hand (#494)
                 text = InputHints.Format("{interact_mount}  take a sack (hold: 10)");
                 break;
@@ -1273,11 +1273,11 @@ public partial class PlayerFeel : Node3D
                 // the hitch is under a trailer's pivot: say so, in the device's own key
                 text = InputHints.Format("{couple}  COUPLE the trailer");
                 break;
-            case var _ when _player.Heavy is { Spec.Farm: true } farm && _player.CanDeliver(farm):
+            case var _ when _player.Heavy is { Spec.Farm: true } farm && _player.Farm.CanDeliver(farm):
                 // a farm co-op's yard with a load aboard (#494)
                 // a tipping trailer tips its bin to deliver; the combine's auger pours its tank
                 // what it fetches there and whether the co-op wants it this week (Farming.FarmSales, built on change)
-                text = Farming.FarmSales.Instance is { } sales && _player.FarmLoad(farm) is { Items: > 0 } load
+                text = Farming.FarmSales.Instance is { } sales && _player.Farm.Load(farm) is { Items: > 0 } load
                     ? sales.DeliveryHint(Farming.FarmTables.YieldOf(load.Crop), load.Items, _player.GlobalPosition, tip: farm.Spec.TankItems <= 0)
                     : InputHints.Format(InputHints.Pad ? "{car_door}  DELIVER the load" : "{destination}  DELIVER the load");
                 break;

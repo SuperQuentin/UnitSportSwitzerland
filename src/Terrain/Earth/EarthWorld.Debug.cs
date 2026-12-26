@@ -101,6 +101,18 @@ public sealed partial class EarthWorld
             if (Distance(key, at) <= radiusM && StandOf(key)?.Roads is { } roads) into.Add(roads);
     }
 
+    /// <summary>For <c>--dresscheck</c>: the loaded leaves within <paramref name="radiusM"/> of a world point that have a dressing
+    /// (#2676), in the leaves' order, each with its stand-in tile's place in the world.</summary>
+    internal List<(CubeKey Leaf, TileDressing Dressing, Transform3D ToWorld)> DressingNear(Vector3 world, double radiusM)
+    {
+        var at = Origin.ToEcef(world);
+        var found = new List<(CubeKey Leaf, TileDressing Dressing, Transform3D ToWorld)>();
+        foreach (var (key, leaf) in _near)
+            if (Distance(key, at) <= radiusM && leaf.Prepared.Stand.Dressing is { } dressing) found.Add((key, dressing, StandInToWorld(key)));
+        found.Sort((a, b) => string.CompareOrdinal(a.Leaf.ToString(), b.Leaf.ToString()));
+        return found;
+    }
+
     /// <summary>For <c>--debugcheck</c>: a loaded leaf's ground mesh (a real one, a fill one, or any), or null.</summary>
     internal MeshInstance3D? LeafMesh(bool? real = null)
     {

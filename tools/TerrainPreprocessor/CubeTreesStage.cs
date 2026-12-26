@@ -103,6 +103,7 @@ public static class CubeTreesStage
                 }
             }
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
+            var frameBuildings = new ConcurrentDictionary<CubeKey, BuildingTile?>();   // each leaf's decoded once a frame
             Parallel.ForEach(plan.Core, new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, key =>
             {
                 var leaf = heights.ReadLeaf(key);
@@ -118,9 +119,12 @@ public static class CubeTreesStage
                     var tile = LeafHeights.Decode(hs);
                     var cover = LeafCover.Decode(cs);
                     var mine = new GeoTrees.Stats();
-                    var bs = leaf.Find(LeafKind.Buildings);
+                    // the leaf's buildings and its neighbours' (#2696): a leaf owns a building by its centre, and a tower
+                    // on this leaf's ground can belong to a block held next door
+                    var buildings = LeafNeighbourBuildings.Around(key, k => frameBuildings.GetOrAdd(k,
+                        k => heights.ReadKind(k, LeafKind.Buildings) is { } s ? LeafBuildings.Decode(s) : null));
                     trees = GeoTrees.Grow(plan, key, tile, cover, Blocked(plan.Transform(key), tile, roads),
-                        bs == null ? null : LeafBuildings.Decode(bs), dsm!, dtm!, olc, mine);
+                        buildings, dsm!, dtm!, olc, mine);
                     geoStats.Add(mine);
                 }
                 else trees = Grow(plan, key, LeafHeights.Decode(hs), LeafCover.Decode(cs), roads,
