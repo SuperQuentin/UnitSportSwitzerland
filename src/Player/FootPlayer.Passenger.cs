@@ -372,7 +372,7 @@ public partial class FootPlayer
         StepOut(hard ? velocity * 0.25f + Vector3.Up * 6f : velocity);
         if (hard) _stunTimer = 1.2f;
         // out of a car that sank (#299): up to the surface, swimming (#301)
-        SurfaceIfInWater();
+        Swim.SurfaceIfIn();
     }
 
     /// <summary>

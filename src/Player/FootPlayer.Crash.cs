@@ -104,7 +104,7 @@ public partial class FootPlayer
     private bool KnockedByVehicle(float dt)
     {
         if (_knockCooldown > 0f) { _knockCooldown -= dt; return false; }
-        if (!IsMultiplayerAuthority() || Aboard || _swimming || Npc) return false;
+        if (!IsMultiplayerAuthority() || Aboard || Swim.Active || Npc) return false;
         // the shape query only with a vehicle about: looked for four times a second, not every step
         if ((_knockLook -= dt) <= 0f)
         {
@@ -214,7 +214,7 @@ public partial class FootPlayer
     internal void DebugThrow(Vector3 at, Vector3 launch)
     {
         if (!IsMultiplayerAuthority() || _ride != null) return;
-        if (_swimming) EndSwim();
+        if (Swim.Active) Swim.End();
         GlobalPosition = at;
         Velocity = Vector3.Zero;
         var fwd = (launch with { Y = 0 }).Normalized();
@@ -283,8 +283,7 @@ public partial class FootPlayer
         _ragdoll.Struck += OnRagdollStruck;
         _ragdoll.BrokeInto += OnRagdollBrokeInto;
         _ragdollClock = 0f;
-        _ragdollInWater = _ragdollAfloat = 0f;
-        _ragdollWet = false;
+        Swim.RagdollStarted();
         _crackCooldown = 0.15f;
         _bonesBroken = 0;
         if (IsMultiplayerAuthority())
@@ -334,7 +333,7 @@ public partial class FootPlayer
 
         _ragdollClock += dt;
         _crackCooldown -= dt;
-        _ragdoll.Step(dt * SlowMotion(_ragdollClock), Space, GroundAt, Indoors ? null : _ragdollWater ??= RagdollWaterAt);
+        _ragdoll.Step(dt * SlowMotion(_ragdollClock), Space, GroundAt, Indoors ? null : PlayerSwim.RagdollWater);
         if (!IsMultiplayerAuthority())
         {
             // the owner's body is pinned to its hips, so the replicated position is where they are
@@ -343,10 +342,10 @@ public partial class FootPlayer
         }
 
         // into the water: a splash on every peer; in deep water it floats limp, then comes round swimming (#301, #380)
-        RagdollSplash();
-        if (IsMultiplayerAuthority() && RagdollIntoWater(dt)) return false;
+        Swim.RagdollSplash(_ragdoll);
+        if (IsMultiplayerAuthority() && Swim.RagdollComesRound(_ragdoll, dt)) return false;
 
-        if (IsMultiplayerAuthority() && _ragdoll.Resting && _ragdollInWater <= 0f) { EndRagdoll(); return true; }
+        if (IsMultiplayerAuthority() && _ragdoll.Resting && !Swim.RagdollInWater) { EndRagdoll(); return true; }
         // the dedicated server draws nothing (#842): a bot it runs falls without a mesh rebuilt every frame
         if (Net.NetworkManager.DedicatedServer) return true;
         var pelvis = _ragdoll.Pelvis;
@@ -377,7 +376,7 @@ public partial class FootPlayer
     /// Back in control: lying where the body came to rest, head where its head is, then up after
     /// a moment — the stunned figure flat on the ground the game already had.
     /// </summary>
-    private void EndRagdoll()
+    internal void EndRagdoll()
     {
         if (_ragdoll == null) return;
         var rag = _ragdoll;

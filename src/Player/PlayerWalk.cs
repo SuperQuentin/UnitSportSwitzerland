@@ -308,7 +308,7 @@ public sealed class PlayerWalk(FootPlayer body)
             // an admin's /movespeed (#1485) is in RunSpeed and WalkSpeed already
             float speed = _body.Downed ? FootPlayer.CrawlSpeed * _body.SpeedFactor * moveAmount
                 : propWalk is float cap ? cap * _body.SpeedFactor * moveAmount
-                : (running ? _body.RunSpeed : _body.WalkSpeed) * moveAmount * _body.WadePace(running);   // wading (#380)
+                : (running ? _body.RunSpeed : _body.WalkSpeed) * moveAmount * _body.Swim.WadePace(running);   // wading (#380)
 
             // climbing costs speed: scale by how much of the move is uphill
             if (onFloor && direction != Vector3.Zero)
