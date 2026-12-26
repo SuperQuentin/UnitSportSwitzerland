@@ -162,6 +162,25 @@ public static partial class RampModels
         return WheelsMade[(radius, width)] = s.Build();
     }
 
+    private static readonly Dictionary<ArrayMesh, ArrayMesh> PlainWheels = new();
+
+    /// <summary>A wheel as it is seen from afar; every other mesh as it is.</summary>
+    public static Mesh Plain(Mesh mesh)
+    {
+        foreach (var (size, wheel) in WheelsMade)
+        {
+            if (wheel != mesh) continue;
+            if (PlainWheels.TryGetValue(wheel, out var made)) return made;
+            var s = new MeshScratch();
+            float w = size.Item2 / 2;
+            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), size.Item1, Rubber, 10);
+            s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), size.Item1 * 0.6f, White, 6);
+            Built++;
+            return PlainWheels[wheel] = s.Build();
+        }
+        return mesh;
+    }
+
     // ---- seats ----------------------------------------------------------------------------------------
 
     /// <summary>

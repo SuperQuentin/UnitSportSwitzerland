@@ -20,6 +20,9 @@ public partial class ServiceView : Node3D
         public double Drawn = double.NegativeInfinity;
         public float Length;
         public bool Stands;
+        public readonly RampPace Pace = new();
+        public double Clock;
+        public bool Blocked;
     }
 
     /// <summary>Seen so far, m; every frame so near.</summary>
@@ -45,13 +48,48 @@ public partial class ServiceView : Node3D
         return v;
     }
 
-    /// <param name="t">Seconds on the clock the runs were planned on.</param>
-    /// <param name="eye">The camera in this node's plane.</param>
-    public void Show(double t, Vector3 eye)
+    public int Count => _cars.Count;
+    /// <summary>A vehicle of these: its kind, where it is drawn and whether it drives.</summary>
+    public (RampVehicle Kind, Transform3D At, bool Drives) this[int i] => (_cars[i].Rig.Vehicle, _cars[i].Rig.Transform, !_cars[i].Stands);
+
+    /// <summary>Who stands in whose way now (<see cref="RampPace"/>).</summary>
+    public void Look(IReadOnlyList<RampHurdle> hurdles)
     {
-        Moved = 0;
         foreach (var c in _cars)
         {
+            var run = c.Runs[c.Now];
+            c.Blocked = false;
+            if (c.Clock < run.Begins || c.Clock > run.Ends) continue;
+            foreach (var l in run.Legs)
+                if (c.Clock >= l.From && c.Clock < l.To && l.Pace == null)
+                {
+                    var (s, v) = l.Way.After((float)(c.Clock - l.From));
+                    c.Blocked = RampPace.Blocked(l.Way, s, v * (float)c.Pace.Rate, RampKit.Of(run.Vehicle), hurdles);
+                }
+        }
+    }
+
+    /// <summary>The ground is another: all are put down anew.</summary>
+    public void Settle()
+    {
+        foreach (var c in _cars) c.Drawn = double.NegativeInfinity;
+    }
+
+    private double _last = double.NaN;
+
+    /// <param name="now">Seconds on the clock the runs were planned on.</param>
+    /// <param name="eye">The camera in this node's plane.</param>
+    public void Show(double now, Vector3 eye)
+    {
+        Moved = 0;
+        double dt = double.IsNaN(_last) ? 0 : now - _last;
+        _last = now;
+        foreach (var c in _cars)
+        {
+            var on = c.Runs[c.Now];
+            bool drives = false;
+            if (c.Clock >= on.Begins && c.Clock <= on.Ends) foreach (var l in on.Legs) drives |= c.Clock >= l.From && c.Clock < l.To;
+            double t = c.Clock = c.Pace.Step(now, dt, drives, c.Blocked);
             while (c.Now + 1 < c.Runs.Count && c.Runs[c.Now + 1].Begins <= t) c.Now++;
             while (c.Now > 0 && c.Runs[c.Now].Begins > t) c.Now--;
             var run = c.Runs[c.Now];

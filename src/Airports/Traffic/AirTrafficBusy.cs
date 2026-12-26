@@ -321,6 +321,7 @@ public partial class AirTrafficBusy : Node
     {
         var mode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         Air!.ProcessMode = mode;
+        Ramp.AirRamp.Instance?.Away(!on);
         foreach (var c in _field!.Craft.Values)
         {
             if (!on && c.Drawn is { } d) (d.Seen, c.RestsOn) = (false, -1);

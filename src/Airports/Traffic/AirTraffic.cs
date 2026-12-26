@@ -322,14 +322,14 @@ public partial class AirTraffic : Node
     private long _bytes0;
     private (int, TimeSpan) _gc0;
     private static (int, TimeSpan) Collections => (GC.CollectionCount(0), GC.GetTotalPauseDuration());
-    private long Begin()
+    internal long Begin()
     {
         if (CpuNow != null) (_gc0, _bytes0) = (Collections, GC.GetAllocatedBytesForCurrentThread());
         _cpu0 = CpuNow?.Invoke() ?? 0;
         return System.Diagnostics.Stopwatch.GetTimestamp();
     }
     internal string Longest { get; set; } = "";
-    private void Cost(ref double ms, long t0)
+    internal void Cost(ref double ms, long t0)
     {
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         SpentMs += took;
@@ -342,7 +342,7 @@ public partial class AirTraffic : Node
         }
         ms += (took - ms) * 0.02;
     }
-    private void Took(string what, long t0)
+    internal void Took(string what, long t0)
     {
         if (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds is > 1 and var took && Longest.Length < 200) Longest += FormattableString.Invariant($"{what} {took:0.0} ms; ");
     }

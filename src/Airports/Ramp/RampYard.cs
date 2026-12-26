@@ -101,7 +101,8 @@ public sealed class RampYard
     }
 
     /// <summary>Every stand's yard that passengers' or cargo aircraft use, one after the other so that no two wait in one place.</summary>
-    public static List<RampYard> Of(AirportSite site, Func<SiteStand, RampStand> gives)
+    /// <param name="solid">What else stands on the apron: the jet bridges (<see cref="Bridges.SiteBridges.Standing"/>).</param>
+    public static List<RampYard> Of(AirportSite site, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null)
     {
         var stands = site.Stands.Where(s => s.Use is ApronUse.Passenger or ApronUse.Cargo).OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
         // each stand's ground and door first, none of which needs another's
@@ -109,7 +110,7 @@ public sealed class RampYard
         var gates = new RampGate?[stands.Count];
         System.Threading.Tasks.Parallel.For(0, stands.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, i =>
         {
-            grounds[i] = GroundOf(site, stands[i]);
+            grounds[i] = GroundOf(site, stands[i], solid ?? []);
             gates[i] = GateOf(site, stands[i], grounds[i]);
         });
         var yards = new List<RampYard>();
@@ -379,7 +380,7 @@ public sealed class RampYard
         return best;
     }
 
-    private static RampGround GroundOf(AirportSite site, SiteStand stand)
+    private static RampGround GroundOf(AirportSite site, SiteStand stand, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid)
     {
         var f = new Frame(stand);
         var g = new RampGround(open: false);
@@ -423,6 +424,8 @@ public sealed class RampYard
                 if (a.DistanceTo(b) > 0.05f) g.Shut(new RampBox((a + b) / 2, (b - a).Normalized(), a.DistanceTo(b) / 2, 0.1f), 0.6f);
             }
         }
+        foreach (var (at, heading, half, across) in solid)
+            if (at.DistanceTo(stand.At) < RampGround.Reach * 1.5 + half) g.Shut(new RampBox(f.In(at, heading), half, half, across * 2), 0.4f);
         // whoever may stand beside, but where only one of the two can be used at a time
         foreach (var o in site.Stands)
         {

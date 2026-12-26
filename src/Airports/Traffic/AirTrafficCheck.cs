@@ -220,6 +220,7 @@ public partial class AirTrafficCheck : Node
                 var v = origin.Frame.EcefDirection(at, origin.Frame.WorldOfEnu(at, new Vector3(s.Vx, s.Vz, -s.Vy)));
                 _lines.Append(string.Create(CultureInfo.InvariantCulture, $"[airtrafficcheck {_role}] at {now:F3} {n} {e.X:F3} {e.Y:F3} {e.Z:F3} {v.X:F3} {v.Y:F3} {v.Z:F3} {s.Heading:F4} {(int)s.Look} {(c.Body != null ? 1 : 0)}\n"));
             }
+            if (Ramp.AirRamp.Instance is { } ramp) foreach (string l in ramp.Lines()) _lines.Append(CultureInfo.InvariantCulture, $"[airtrafficcheck {_role}] ramp {now:F3} {l}\n");
             if (_lines.Length > 0) { _lines.Length--; GD.Print(_lines.ToString()); _lines.Clear(); _written++; }
         }
         if (_role == "a") Ride(air, f, now);

@@ -50,6 +50,31 @@ public sealed class SiteBridges
         return new SiteBridges(all);
     }
 
+    /// <summary>
+    /// What the bridges take up on the apron, in the airport's plane: the rotunda's column, and where a cab with its wheels under it goes between its
+    /// waiting place and the door of the stand's usual aircraft.
+    /// </summary>
+    public List<(SitePoint At, double Heading, float Half, float Across)> Standing()
+    {
+        var all = new List<(SitePoint, double, float, float)>();
+        foreach (var b in ByStand.Values)
+        {
+            SitePoint Out(Vector2 p)
+            {
+                var at = b.Plan.Frame.Out(p);
+                var g = Ellipsoid.Wgs84.ToGeodetic(b.Place.Frame.ToEcef(at.X, 0, at.Y));
+                return b.Place.Site.FromGeo(g.LatDeg, g.LonDeg);
+            }
+            Vector2 Cab(in BridgePose p) => b.Bridge.Rotunda + p.Along * p.Length;
+            all.Add((Out(b.Bridge.Rotunda), 0, 1.2f, 1.2f));
+            SitePoint from = Out(Cab(b.Bridge.Parked)), to = Out(Cab(b.Bridge.Usual.At));
+            var d = to - from;
+            double far = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+            all.Add((from + d * 0.5, far < 0.1 ? 0 : Math.Atan2(d.X, d.Y) * 180 / Math.PI, (float)(far / 2) + 2.2f, 2.2f));
+        }
+        return all;
+    }
+
     /// <summary>One terminal's.</summary>
     public static List<Built> Of(TerminalPlace place, TerminalPlan plan)
     {
