@@ -262,6 +262,7 @@ public partial class AirTraffic : Node
         long t0 = Begin();
         double now = Clock;
         if (Decides) Decide(now, delta);
+        Took("deciding", t0);
         long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         // the aircraft one can walk into, before whoever walks in them
         if (_ground.Origin is { } origin)
@@ -296,6 +297,7 @@ public partial class AirTraffic : Node
         Took("their sound", t1);
         if (_server) ServerStats.Ran("air traffic", t0);
         Cost(ref _physicsMs, t0);
+        Ticks++;
     }
 
     public override void _Ready()
@@ -334,6 +336,8 @@ public partial class AirTraffic : Node
         return System.Diagnostics.Stopwatch.GetTimestamp();
     }
     internal string Longest { get; set; } = "";
+    /// <summary>Physics ticks so far: a frame after a long one has several, and their work adds up.</summary>
+    internal int Ticks { get; private set; }
     private void Cost(ref double ms, long t0)
     {
         double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;

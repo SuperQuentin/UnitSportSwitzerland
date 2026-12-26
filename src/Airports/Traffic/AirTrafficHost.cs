@@ -176,7 +176,9 @@ public partial class AirTraffic
         foreach (var f in _fields)
         {
             if (f.Host is not { } h) continue;
+            long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (look) Watch(f, h);
+            Took("whom to tell", t2);
             // on game time (a check under --fixed-fps) the frames outrun the worker: they wait for it
             if (GameClock.Fixed && h.Running is { IsCompleted: false } late && now > h.Until - 0.5) Task.WaitAny(late);
             if (h.Running is { IsCompleted: true } done)
@@ -200,7 +202,10 @@ public partial class AirTraffic
                 Launch(f, h, now + ahead);
                 Took("what is in the way", t1);
             }
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             h.Said.Tell(f.Code, At(now), Said);
+            Took("what is said", t2);
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             for (int i = h.Leaving.Count - 1; i >= 0; i--)
             {
                 var (n, at) = h.Leaving[i];
@@ -210,7 +215,10 @@ public partial class AirTraffic
                 Drop(f, n);
                 foreach (long peer in h.Peers) RpcId(peer, MethodName.Gone, (int)f.Index, (int)f.Epoch, new[] { (int)n });
             }
+            Took("those that left", t2);
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (look) Bodies(f, h, now);
+            Took("the bodies", t2);
         }
     }
 

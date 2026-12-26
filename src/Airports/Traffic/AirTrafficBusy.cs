@@ -174,6 +174,7 @@ public partial class AirTrafficBusy : Node
 
     private double _spent, _worked, _paused, _ownWorst;
     private string _ownWhat = "";
+    private int _ticks;
     private (int Craft, int Bodies, int Whole) _had;
 
     /// <summary>This feature's own time on the main thread since the last frame; what it had to do in a long one.</summary>
@@ -188,12 +189,13 @@ public partial class AirTrafficBusy : Node
         if (_field != null) foreach (var c in _field.Craft.Values) { has.Craft++; if (c.Body != null) has.Bodies++; if (c.Drawn?.Rig != null) has.Whole++; }
         if (own > _ownWorst || wall > MostOnce / 2)
         {
-            string what = FormattableString.Invariant($"aircraft {_had.Craft} -> {has.Craft}, bodies {_had.Bodies} -> {has.Bodies}, whole models {_had.Whole} -> {has.Whole}, {air.Longest}by the wall {wall:0.0} ms, collecting {paused - _paused:0.0} ms");
+            string what = FormattableString.Invariant($"aircraft {_had.Craft} -> {has.Craft}, bodies {_had.Bodies} -> {has.Bodies}, whole models {_had.Whole} -> {has.Whole}, {air.Longest}{air.Ticks - _ticks} ticks; by the wall {wall:0.0} ms, collecting {paused - _paused:0.0} ms");
             if (own > _ownWorst) (_ownWorst, _ownWhat) = (own, what);
             if (wall > MostOnce / 2) Log($"  a frame of {own:0.0} ms of its own at {_clock.Elapsed.TotalSeconds:0.0} s: {what}");
         }
         if (own > MostOnce) _over++;
         air.Longest = "";
+        _ticks = air.Ticks;
         _paused = paused;
         _had = has;
         return own;
