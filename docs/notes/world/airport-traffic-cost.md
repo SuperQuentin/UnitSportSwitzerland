@@ -29,7 +29,7 @@ Aircraft and bridges together are 1.4 ms from the apron. The quarters are wide: 
 
 Flown in from 42 km (`--arrive air`): air traffic's own work was 0.02 to 0.38 ms a frame. The aircraft wake 25 km out; one frame was over the 8 ms,
 their first drawing with 9.4 ms of its own work (102 ms by the wall). On the ground, the first body made one of 10.9 ms. **Still not within the limit.**
-Most stops of 1 to 3 s in these runs (12 of the 17 in flight and on the road) are the test run's own, not the game's: it collects its garbage whenever loading goes quiet (`Core/HeapKeeper`), which
+Most stops of 1 to 3 s in these runs (14 of the 21 in flight and on the road; one of 3.2 s in flight is not explained) are the test run's own, not the game's: it collects its garbage whenever loading goes quiet (`Core/HeapKeeper`), which
 free play never does, and gives the memory back, so what runs next waits for its pages. By road two frames after such a collection were 9 and
 29 ms of air traffic's own. **Measure with `--gcquiet play`** (it takes more RAM).
 
