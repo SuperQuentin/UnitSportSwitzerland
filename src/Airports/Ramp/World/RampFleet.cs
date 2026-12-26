@@ -90,7 +90,7 @@ public partial class RampFleet : Node3D
     /// <summary>A vehicle all in one, as it drives, on plain wheels: some milliseconds the first time.</summary>
     public static ArrayMesh Mesh(RampVehicle v)
     {
-        if (Meshes.TryGetValue(v, out var made)) return made;
+        lock (Meshes) { if (Meshes.TryGetValue(v, out var made)) return made; }
         var rig = RampRig.Create(v);
         var tool = new SurfaceTool();
         tool.Begin(Godot.Mesh.PrimitiveType.Triangles);
@@ -106,7 +106,8 @@ public partial class RampFleet : Node3D
         }
         Take(rig, Transform3D.Identity);
         rig.Free();
-        return Meshes[v] = tool.Commit();
+        var all = tool.Commit();
+        lock (Meshes) return Meshes[v] = all;
     }
 
     [Core.Showcase("Airport")]

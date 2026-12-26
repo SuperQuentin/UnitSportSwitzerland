@@ -97,7 +97,8 @@ public partial class RampView : Node3D
             AddChild(rig);
             _cars.Add(new Car { It = c, No = i, Rig = rig });
         }
-        else Rest();
+        else if (i == -1) Rest();
+        else Prop(Live.Crew.Props[-2 - i]);
         _toMake.RemoveAt(_toMake.Count - 1);
     }
 
@@ -135,6 +136,7 @@ public partial class RampView : Node3D
         v.SetProcess(false);
         v.Visible = false;
         v._toMake.Add(-1);
+        for (int i = 0; i < live.Crew.Props.Count; i++) v._toMake.Add(-2 - i);
         for (int i = turn.Cars.Count - 1; i >= 0; i--)
         {
             var c = turn.Cars[i];
@@ -158,8 +160,17 @@ public partial class RampView : Node3D
             foreach (var c in v._cars) if (c.It == m.Car) car = c;
             if (m.Car == null || car != null) v._men.Add(new Man { It = m, Look = RampLooks.Of(m.Who), Car = car, By = m.By == null ? -1 : turn.Cars.IndexOf(m.By) });
         }
-        var type = turn.Layout.Type;
-        foreach (var p in crew.Props)
+        if (Live.Push != null && turn.Layout.Towbar > RampLayout.NoBar)
+        {
+            v._bar = v.Part(RampModels.Towbar());
+            v._head = v.Part(RampModels.TowHead());
+            v._bar.Visible = v._head.Visible = false;
+        }
+    }
+
+    private void Prop(RampProp p)
+    {
+        var type = _turn.Layout.Type;
         {
             var mesh = p.Thing switch
             {
@@ -170,15 +181,9 @@ public partial class RampView : Node3D
                 _ => RampModels.Hose(Authored(p.From), Authored(p.To), 0.05f, new Color(0.24f, 0.25f, 0.27f)),
             };
             // a hose is drawn where it lies, everything else about its own middle
-            var node = v.Part(mesh, p.Thing is RampThing.Hose or RampThing.Cable ? default : new Vector3(p.From.X, p.From.Y, -p.From.Z));
+            var node = Part(mesh, p.Thing is RampThing.Hose or RampThing.Cable ? default : new Vector3(p.From.X, p.From.Y, -p.From.Z));
             node.Visible = false;
-            v._props.Add((p, node, p.By == null ? -1 : turn.Cars.IndexOf(p.By)));
-        }
-        if (Live.Push != null && turn.Layout.Towbar > RampLayout.NoBar)
-        {
-            v._bar = v.Part(RampModels.Towbar());
-            v._head = v.Part(RampModels.TowHead());
-            v._bar.Visible = v._head.Visible = false;
+            _props.Add((p, node, p.By == null ? -1 : _turn.Cars.IndexOf(p.By)));
         }
 
         // right, up, ahead as a mesh has it: +X left, +Z ahead
@@ -358,6 +363,12 @@ public partial class RampView : Node3D
             bool new_ = double.IsNaN(m.PosedAt) || m.Act != p.Act;
             double every = p.Act switch { RampAct.Walk or RampAct.Beckon or RampAct.Load => far < 15 ? 0 : far < 35 ? 1 / 30.0 : far < 70 ? 1 / 15.0 : 1 / 8.0, _ => far < 15 ? 1 / 20.0 : far < 40 ? 1 / 10.0 : far < 80 ? 1 / 3.0 : 1 };
             float turned = m.Turned;
+            // in the world one new figure or look a frame, over all stands
+            if (_pool != null && p.Act is var act && (m.Figure == null || !RampLooks.Has(m.Look, RampPoser.GripOf(act, plate))))
+            {
+                if (_figureAt == Engine.GetProcessFrames()) continue;
+                _figureAt = Engine.GetProcessFrames();
+            }
             if (left > 0 && (new_ || Math.Abs(t - m.PosedAt) >= every))
             {
                 left--;
@@ -383,6 +394,8 @@ public partial class RampView : Node3D
             if (f.Visible == double.IsNaN(m.PosedAt)) f.Visible = !f.Visible;
         }
     }
+
+    private static ulong _figureAt = ulong.MaxValue;
 
     private void Pose(Man m, in RampManPose p, double t, bool plate)
     {

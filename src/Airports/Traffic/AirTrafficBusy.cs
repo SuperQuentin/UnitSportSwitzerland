@@ -95,6 +95,14 @@ public partial class AirTrafficBusy : Node
         if (Air != null) Log($"waking up: the longest frame of its own so far {_ownWorst:0.0} ms ({_ownWhat}); {_over} over {MostOnce:0} ms");
         if (CmdArgs.Has("--wakingup")) return _over == 0;
 
+        // everything on the ramp planned (#2818): what is measured is all of it at work
+        if (Ramp.AirRamp.Instance is { } ramp)
+        {
+            bool planned = await Until(() => ramp.Settled, 420);
+            Log($"the ramp {(planned ? "is planned" : "IS NOT PLANNED")}: {ramp.Counts}");
+            if (!planned) return false;
+        }
+
         // the gate nearest to that stand
         var (building, gate) = stood ? NearGate(World(heart.At)) : (null, null);
         if (building != null && gate != null)
@@ -112,6 +120,7 @@ public partial class AirTrafficBusy : Node
         Go(me, heart.At, 40);
         var eye = World(Ahead(heart, 75)) + Vector3.Up * 1.7f;
         _apron = await Look("apron", eye, World(heart.At) + Vector3.Up * 4f, 180);
+        if (Ramp.AirRamp.Instance is { } busy) Log($"the ramp from the apron: {busy.Counts}");
         await Along(me, heart, stands);
         if (Air != null && !CmdArgs.Has("--nostopbar")) await Bar(me);
         if (Avatar.Fleet.FleetModels.Held() is { Count: > 0 } held) Log($"models made ahead: {held.Count} of type and airline, {held.Mb:0.0} MB");

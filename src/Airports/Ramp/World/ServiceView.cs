@@ -34,19 +34,37 @@ public partial class ServiceView : Node3D
     /// <summary>How many were moved by the last <see cref="Show"/>.</summary>
     public int Moved { get; private set; }
 
+    private readonly Queue<List<ServiceRun>> _toMake = new();
+
     public static ServiceView Create(IEnumerable<ServiceRun> runs)
+    {
+        var v = Begin(runs);
+        while (v.Make()) { }
+        return v;
+    }
+
+    /// <summary>None of the vehicles made yet: <see cref="Make"/>, one by one.</summary>
+    public static ServiceView Begin(IEnumerable<ServiceRun> runs)
     {
         var v = new ServiceView { Name = "Services" };
         v.SetProcess(false);
-        foreach (var g in runs.Where(r => r.Legs.Count > 0).GroupBy(r => (r.Vehicle, r.Number)).OrderBy(g => g.Key))
-        {
-            var rig = RampRig.Create(g.Key.Vehicle);
-            rig.Visible = false;
-            v.AddChild(rig);
-            v._cars.Add(new Car { Rig = rig, Runs = [.. g.OrderBy(r => r.Begins)], Length = RampKit.Of(g.Key.Vehicle).Length });
-        }
+        foreach (var g in runs.Where(r => r.Legs.Count > 0).GroupBy(r => (r.Vehicle, r.Number)).OrderBy(g => g.Key)) v._toMake.Enqueue([.. g.OrderBy(r => r.Begins)]);
         return v;
     }
+
+    /// <summary>One vehicle more; false: there are all.</summary>
+    public bool Make()
+    {
+        if (!_toMake.TryDequeue(out var runs)) return false;
+        var rig = RampRig.Create(runs[0].Vehicle);
+        rig.Visible = false;
+        AddChild(rig);
+        _cars.Add(new Car { Rig = rig, Runs = runs, Length = RampKit.Of(runs[0].Vehicle).Length });
+        return true;
+    }
+
+    /// <summary>All there will be.</summary>
+    public int Planned => _cars.Count + _toMake.Count;
 
     public int Count => _cars.Count;
     /// <summary>A vehicle of these: its kind, where it is drawn and whether it drives.</summary>

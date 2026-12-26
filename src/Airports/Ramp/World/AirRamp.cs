@@ -175,8 +175,10 @@ public partial class AirRamp : Node3D
         if (!Headless) root.AddChild(fleet = new RampFleet());
         var p = new Place { Field = f, Site = site, Root = root, Fleet = fleet };
         p.High = at => High(p, at) ?? 0;
+        if (!Headless) Avatar.HumanMeshBuilder.Material();
         p.Making = Aside(() =>
         {
+            if (!Headless) RampModels.Warm();
             var from = System.Diagnostics.Stopwatch.StartNew();
             var bridges = SiteBridges.Of(site);
             var yards = RampYard.Of(site, s => Gives(bridges, s), bridges.Standing());
@@ -201,9 +203,11 @@ public partial class AirRamp : Node3D
                 Vehicles = [.. y.Slots.Select(v => new Vehicle { Kind = v.Vehicle, Slot = On(stop, v.Pose), Hidden = v.Gate != null, Far = p.Fleet?.Add(v.Vehicle) ?? -1 })],
             };
             s.Blocked = i => s.Vehicles[i].Blocked;
+            // put down with the ground, some stands a frame
+            foreach (var v in s.Vehicles) (v.There, v.Still, v.Pose) = (!v.Hidden, true, v.Slot);
             p.Stands.Add(s);
-            Park(p, s);
         }
+        p.Settle = 0;
     }
 
     /// <summary>A pose of a stand's frame in the airport's plane.</summary>
@@ -342,6 +346,7 @@ public partial class AirRamp : Node3D
                 if (p.Buses is { } buses && !Headless)
                 {
                     if (hurdles) buses.Look(p.Mine);
+                    if (!_made && buses.Make()) _made = true;
                     var eye = p.Back * _at[0];
                     buses.Show(now, eye);
                 }
@@ -415,8 +420,13 @@ public partial class AirRamp : Node3D
 
     private int _planning;
 
+    private int _idle;
+    /// <summary>For the measuring: nothing has been left to plan for two seconds.</summary>
+    internal bool Settled => _idle >= 8;
+
     private void Look(Place p, double now)
     {
+        _idle = p.Making != null || p.Asking != null || p.Driving != null || p.Flights.Count == 0 || p.Stands.Exists(s => s.Plan != null) ? 0 : _idle + 1;
         if (p.Making is { IsCompleted: true } made)
         {
             p.Making = null;
@@ -572,9 +582,9 @@ public partial class AirRamp : Node3D
     {
         p.Buses?.QueueFree();
         foreach (var b in p.BusSolid) b?.QueueFree();
-        p.Buses = ServiceView.Create(plan.Runs);
+        p.Buses = ServiceView.Begin(plan.Runs);
         p.Buses.Ground = p.High;
-        p.BusSolid = new AnimatableBody3D?[p.Buses.Count];
+        p.BusSolid = new AnimatableBody3D?[p.Buses.Planned];
         p.Root.AddChild(p.Buses);
     }
 
@@ -854,7 +864,7 @@ public partial class AirRamp : Node3D
                     }
                 }
             }
-            for (int i = 0; i < p.BusSolid.Length; i++)
+            for (int i = 0; i < (p.Buses?.Count ?? 0); i++)
             {
                 var (kind, at, _) = p.Buses![i];
                 if (!Touches(p, new Vector2(at.Origin.X, -at.Origin.Z), TouchM)) { p.BusSolid[i]?.QueueFree(); p.BusSolid[i] = null; continue; }

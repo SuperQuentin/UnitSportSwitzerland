@@ -150,7 +150,7 @@ public static partial class RampModels
     /// <summary>A wheel on its hub, turning about X.</summary>
     public static ArrayMesh Wheel(float radius, float width)
     {
-        if (WheelsMade.TryGetValue((radius, width), out var m)) return m;
+        lock (Made) { if (WheelsMade.TryGetValue((radius, width), out var had)) return had; }
         var s = new MeshScratch();
         float w = width / 2;
         s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 14);
@@ -159,7 +159,8 @@ public static partial class RampModels
         // so that one sees it turn
         for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(new V3(-w - 0.03f, at.X, at.Y), new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
         Built++;
-        return WheelsMade[(radius, width)] = s.Build();
+        var m = s.Build();
+        lock (Made) return WheelsMade[(radius, width)] = m;
     }
 
     private static readonly Dictionary<ArrayMesh, ArrayMesh> PlainWheels = new();
@@ -167,16 +168,21 @@ public static partial class RampModels
     /// <summary>A wheel as it is seen from afar; every other mesh as it is.</summary>
     public static Mesh Plain(Mesh mesh)
     {
-        foreach (var (size, wheel) in WheelsMade)
+        (float, float)? its = null;
+        lock (Made)
         {
-            if (wheel != mesh) continue;
-            if (PlainWheels.TryGetValue(wheel, out var made)) return made;
+            foreach (var (size, wheel) in WheelsMade) if (wheel == mesh) { its = size; break; }
+            if (its != null && PlainWheels.TryGetValue((ArrayMesh)mesh, out var made)) return made;
+        }
+        if (its is var (radius, width))
+        {
             var s = new MeshScratch();
-            float w = size.Item2 / 2;
-            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), size.Item1, Rubber, 10);
-            s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), size.Item1 * 0.6f, White, 6);
+            float w = width / 2;
+            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 10);
+            s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), radius * 0.6f, White, 6);
             Built++;
-            return PlainWheels[wheel] = s.Build();
+            var plain = s.Build();
+            lock (Made) return PlainWheels[(ArrayMesh)mesh] = plain;
         }
         return mesh;
     }
@@ -217,11 +223,29 @@ public static partial class RampModels
     private static readonly Dictionary<string, ArrayMesh> Made = new();
     private static ArrayMesh Once(string name, Action<MeshScratch> draw)
     {
-        if (Made.TryGetValue(name, out var m)) return m;
+        lock (Made) { if (Made.TryGetValue(name, out var had)) return had; }
         var s = new MeshScratch();
         draw(s);
         Built++;
-        return Made[name] = s.Build();
+        var m = s.Build();
+        lock (Made) return Made[name] = m;
+    }
+
+    private static readonly object Warming = new();
+    private static bool _warm;
+
+    /// <summary>Everything a ramp needs is made, off the main thread, so that nothing is when it is first seen: about a second's work.</summary>
+    public static void Warm()
+    {
+        lock (Warming)
+        {
+            if (_warm) return;
+            foreach (var v in Enum.GetValues<RampVehicle>()) RampFleet.Mesh(v);
+            for (int i = 0; i < 3; i++) Bag(i);
+            Wand(); Muffs(); Trolley(); Towbar(); TowHead(); Cone();
+            foreach (var t in Fleet.AircraftTypes.All) { Chocks(t.WheelRadius * 0.7f, 0.55f); Chocks(t.WheelRadius, 0.9f); }
+            _warm = true;
+        }
     }
 
     /// <summary>All of a vehicle that does not move on it.</summary>
