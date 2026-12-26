@@ -38,7 +38,7 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, Action<string>? log,
         CrossingNodes? crossings = null, IReadOnlyDictionary<int, JunctionPlan>? alone = null,
-        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, IReadOnlySet<int>? capped = null)
+        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, IReadOnlySet<int>? capped = null, PlanReuse? reuse = null)
     {
         var net = result.Network;
         // a merged junction's members are all lit where it is (#818 phase 5c)
@@ -241,11 +241,12 @@ public static partial class TileRewriter
                     // the street's own sidewalk beside the section where its normal section has none on that side (#1879): the
                     // transition keeps it (#1770), at least SidewalkMin of it, so the carriageway widens only up to it
                     Func<double, bool, double>? keep = null;
+                    bool lb = false, rb = false;
                     if (streetSideAlong is not null)
                     {
                         var n = a.Normal;
-                        bool lb = n.Strips.Take(Math.Max(0, n.FirstCarriageway)).Any(x => x.Kind == StripKind.Sidewalk);
-                        bool rb = n.Strips.Skip(n.LastCarriageway + 1).Any(x => x.Kind == StripKind.Sidewalk);
+                        lb = n.Strips.Take(Math.Max(0, n.FirstCarriageway)).Any(x => x.Kind == StripKind.Sidewalk);
+                        rb = n.Strips.Skip(n.LastCarriageway + 1).Any(x => x.Kind == StripKind.Sidewalk);
                         var link = a.LinkId;
                         var end = a.AtEnd ? LinkEnd.End : LinkEnd.Start;
                         keep = (d, driverRight) =>
@@ -256,8 +257,9 @@ public static partial class TileRewriter
                             return Math.Min(side.SidewalkDm / 10.0, MouthPlanner.SidewalkMin);
                         };
                     }
-                    a.Room = MeasureRoom(so.Segment, so.Tile, ListOf(so.Tile).IndexOf(so.Segment), a.AtEnd, a.MouthShift, Math.Min(reach, a.Length),
-                        Lines(so.Tile), grids, buildings, keep);
+                    double span = Math.Min(reach, a.Length);
+                    ArmRoom Measure() => MeasureRoom(so.Segment, so.Tile, ListOf(so.Tile).IndexOf(so.Segment), a.AtEnd, a.MouthShift, span, Lines(so.Tile), grids, buildings, keep);
+                    a.Room = reuse?.Room(a.LinkId, a.AtEnd, a.MouthShift, span, lb, rb, Measure) ?? Measure();
                 }
             // 5. line the through lanes up and fit each section to its room, trying the pockets' sizes longest first (step 6: a
             // shorter storage before no pocket); then line them up again as they fitted and fit once more. An exit that cannot
@@ -298,7 +300,7 @@ public static partial class TileRewriter
                 }
                 if (jp.Lights) BikeStops(jp, Plane.Rules(Plane.TileAt(jp.Centre.X, jp.Centre.Y)).BikesByRule);
                 // 6. the core between the mouths (step 2): connectors, kerb corners, the outline
-                jp.Core = GuardedCore(jp, alone, buildings.Contains);
+                jp.Core = reuse?.Core(jp, alone, () => GuardedCore(jp, alone, buildings.Contains)) ?? GuardedCore(jp, alone, buildings.Contains);
             // its surface on the arms' heights at the mouths
             CorePlanner.Lift(jp.Core, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
                 ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);

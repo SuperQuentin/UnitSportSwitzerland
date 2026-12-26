@@ -25,21 +25,25 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
         IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
-        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null)
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, bool reusePlans = true)
     {
+        // (what planning the block again need not plan again, #2980)
+        var reuse = reusePlans ? new PlanReuse() : null;
         var apart = new HashSet<int>();
         while (true)
         {
             var tried = new MergeStats();
             int before = apart.Count;
             var plans = PlanAndMerge(priority, result, segmentOf, output, block, wanted, near, rings, grids, buildings, streetSide, overlay, restrictions, crossings,
-                tried, streetSideAlong, apart);
+                tried, streetSideAlong, apart, reuse);
             if (apart.Count > before)
             {
                 stats.Plannings += tried.Plannings;
                 continue;
             }
             stats.Add(tried);
+            stats.CoresPlanned += reuse?.Planned ?? 0;
+            stats.CoresReused += reuse?.Reused ?? 0;
             return plans;
         }
     }
@@ -50,7 +54,7 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
         IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
-        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong, HashSet<int> ringsApart)
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong, HashSet<int> ringsApart, PlanReuse? reuse)
     {
         var junctions = result.Junctions.ToDictionary(j => j.NodeId);
         // a tight roundabout is one junction, its ring's nodes its members (#854, the user, Oct 18): laid whole by RoundaboutCore
@@ -62,7 +66,7 @@ public static partial class TileRewriter
             foreach (var (j, _) in priority.Plans) if (j.Ring is not null && j.Members!.Any(near.Contains)) near.Add(j.NodeId);
         }
         stats.Plannings++;
-        var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong);
+        var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong, reuse: reuse);
         // (a ring no core paves is seen here already: planned again without it at once, not after every merge)
         foreach (var p in plans.Where(p => p.Merged?.Ring is not null && RingUnpaved(p))) RingApart(p, "its ring's carriageway is not all paved");
         if (plans.Any(p => p.Merged?.Ring is not null && ringsApart.Contains(p.Node))) return plans;
@@ -229,7 +233,7 @@ public static partial class TileRewriter
             // (a merged junction homed beyond the block, near it, is planned as its members were)
             var nearMerged = new HashSet<int>(near);
             foreach (var (j, _) in merged.Plans.Where(p => p.Junction.Members is { } ms && ms.Any(near.Contains))) nearMerged.Add(j.NodeId);
-            return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong, capped);
+            return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong, capped, reuse);
         }
     }
 
@@ -356,7 +360,7 @@ public static partial class TileRewriter
     /// <summary>The merges of a region (#818 phase 5c).</summary>
     public sealed class MergeStats
     {
-        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart, Plannings;
+        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart, Plannings, CoresPlanned, CoresReused;
         public readonly Dictionary<string, int> Why = new();
         /// <summary>Why merged cores were taken back, their nodes laid apart (#2934).</summary>
         public readonly Dictionary<string, int> ApartWhy = new();
@@ -367,7 +371,7 @@ public static partial class TileRewriter
         {
             (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
             (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
-            Plannings += o.Plannings;
+            (Plannings, CoresPlanned, CoresReused) = (Plannings + o.Plannings, CoresPlanned + o.CoresPlanned, CoresReused + o.CoresReused);
             foreach (var (k, n) in o.Why) Why[k] = Why.GetValueOrDefault(k) + n;
             foreach (var (k, n) in o.ApartWhy) ApartWhy[k] = ApartWhy.GetValueOrDefault(k) + n;
             ForTramsAt.AddRange(o.ForTramsAt.Take(Math.Max(0, 30 - ForTramsAt.Count)));
@@ -376,7 +380,7 @@ public static partial class TileRewriter
         public string Summary() =>
             $"    merged cores (#818 phase 5c): {Merged:N0} of {Members:N0} junctions ({ByMembers:N0} laid member by member, #854; grown again {Regrown:N0} times where a merged core reached another junction; {HeldApart:N0} overlapping ones laid apart, held at half the street between); tight roundabouts laid whole {Rings:N0} (#854); pairs joined for a tram between them {ForTrams:N0} (#1161{(ForTramsAt.Count > 0 ? ": " + string.Join(" ", ForTramsAt.Select(v => FormattableString.Invariant($"{v.X:F0},{v.Y:F0}"))) : "")})"
             + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
-            + $"; blocks planned {Plannings:N0} times"
+            + $"; blocks planned {Plannings:N0} times{(CoresReused > 0 ? $", {CoresPlanned:N0} cores laid and {CoresReused:N0} taken as laid before (#2980)" : "")}"
             + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "");
     }
 }
