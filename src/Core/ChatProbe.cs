@@ -308,7 +308,6 @@ public abstract partial class ChatProbe : Node
         if (!ok) _failures++;
     }
 
-    /// <summary>Logs the failure and quits with 1. Counted: a <see cref="Finish"/> after it no longer prints "RESULT: ok" last (#1006).</summary>
     /// <summary>Things stand on the ground (#2948): some are there, and none is more than 10 cm off.</summary>
     protected async Task Stands(Func<(int Things, float WorstM)> off, string what)
     {
@@ -317,6 +316,7 @@ public abstract partial class ChatProbe : Node
         Expect(n > 0 && worst < 0.1f, $"{what} on the ground after an origin shift ({n}, the worst {worst:F2} m off)");
     }
 
+    /// <summary>Logs the failure and quits with 1. Counted: a <see cref="Finish"/> after it no longer prints "RESULT: ok" last (#1006).</summary>
     protected virtual void Fail(string why)
     {
         _failures++;

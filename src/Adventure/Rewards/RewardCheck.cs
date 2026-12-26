@@ -168,6 +168,20 @@ public partial class RewardCheck : ChatProbe
     private async Task Rings(RewardSpot chest)
     {
         var layout = Svc.Map.LayoutOf(chest);
+        // a ring stands on ground of its own, far from the chest: finer ground under it alone lifts it (#2948)
+        await WalkTo(chest.E + 3, chest.N);
+        await Until(() => World.PropsOf(chest.Id).Count == layout.Props.Length, 5);
+        if (World.PropsOf(chest.Id) is { Count: > 1 } before)
+        {
+            int far = before.Count - 1;
+            World.Sharpened = w => new Vector2(w.X - before[far].X, w.Z - before[far].Z).Length() < 3 ? 1f : 0f;
+            float Lifted(int i) => World.PropsOf(chest.Id) is { } now && now.Count > i ? now[i].Y - before[i].Y : float.NaN;
+            Expect(await Until(() => Mathf.Abs(Lifted(far) - 1) < 0.1f, 5) && Mathf.Abs(Lifted(0)) < 0.1f,
+                $"finer ground 1 m up under the last ring lifts it, and not the first ({Lifted(far):F2} m, {Lifted(0):F2} m)");
+            World.Sharpened = null;
+            await Until(() => Mathf.Abs(Lifted(far)) < 0.1f, 5);
+        }
+        else Expect(false, "the rings are shown from beside their chest");
         // run through them at a brisk run's pace: the body's middle through each ring's centre
         for (int i = 0; i < layout.Props.Length; i++)
         {

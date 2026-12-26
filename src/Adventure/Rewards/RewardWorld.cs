@@ -70,7 +70,7 @@ public partial class RewardWorld : Node3D
     {
         _me = me;
         _origin = origin;
-        _ground = ground;
+        _ground = w => ground(w) is { } y ? y + (Sharpened?.Invoke(w) ?? 0) : null;
         Name = "Rewards";
     }
 
@@ -200,14 +200,27 @@ public partial class RewardWorld : Node3D
                 sb.Append(gone ? '-' : '+').Append(Unsealed(s) ? 'u' : 's');
             }
             else sb.Append(taken?.Contains(s.Id) == true ? '-' : '+');
-            sb.Append(GroundSpot.Key(_ground(origin.ToWorld(s.E, s.N, s.Alt))));
         }
-        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/').Append(GroundSpot.Key(_ground(origin.ToWorld(p.Pos))));
+        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/');
         sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
         string shape = sb.ToString();
-        if (shape == _shape) return;
+        if (shape == _shape && GroundKey(origin) == _groundKey) return;
         _shape = shape;
+        _stands.Clear();
         Place(origin, opened, taken, edition, cat);
+        _groundKey = GroundKey(origin);
+    }
+
+    /// <summary>Where every thing placed stands: a ring or a burrow is up to 130 m from its chest, on ground of its own.</summary>
+    private readonly List<GlobalPos> _stands = new();
+    private int _groundKey;
+
+    /// <summary>The ground's height under everything placed: another key when it sharpens, or appears, under one of them.</summary>
+    private int GroundKey(WorldOrigin origin)
+    {
+        var key = new HashCode();
+        foreach (var at in _stands) key.Add(GroundSpot.Key(_ground(origin.ToWorld(at))));
+        return key.ToHashCode();
     }
 
 
@@ -217,8 +230,12 @@ public partial class RewardWorld : Node3D
         // a rope team's chest (#1266): open while this player is roped to a friend beside it
         || chest.Seal == SealKind.Roped && Together.TogetherService.Instance?.RopedHere(chest.E, chest.N, Seals.RopedReachM) == true;
 
-    private Vector3 Snap(WorldOrigin origin, double e, double n, float alt) =>
-        GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(e, n, alt), _ground, out _);
+    private Vector3 Snap(WorldOrigin origin, double e, double n, float alt)
+    {
+        var at = GlobalPos.FromLv95(e, n, alt);
+        _stands.Add(at);
+        return GroundSpot.In(this, origin.Frame, at, _ground, out _);
+    }
 
     /// <summary>For the checks: what is shown against the ground under it.</summary>
     internal (int Things, float WorstM) OffGround() => GroundSpot.Off(
@@ -226,6 +243,12 @@ public partial class RewardWorld : Node3D
             .Concat(_props.Values.SelectMany(p => p.At.Select(a => p.Layout.Kind == SealKind.Rings ? a - new Vector3(0, 1.8f, 0) : a)))
             .Concat(_flowers.Select(f => f.At)).Concat(_cairns.Select(c => c.At)).Concat(_posts.Select(p => p.At)).Concat(_boxes.Select(b => b.At))
             .Select(ToGlobal), _ground);
+
+    /// <summary>For the checks: how much higher finer ground is at a spot.</summary>
+    internal Func<Vector3, float>? Sharpened { get; set; }
+
+    /// <summary>For the checks: where a chest's seal props stand, in the world.</summary>
+    internal IReadOnlyList<Vector3> PropsOf(string chest) => _props.TryGetValue(chest, out var p) ? p.At.Select(ToGlobal).ToList() : [];
 
     /// <summary>For the checks: everything placed anew.</summary>
     internal void Again()
