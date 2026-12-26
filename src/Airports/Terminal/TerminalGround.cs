@@ -127,7 +127,7 @@ public static class TerminalGround
         var kept = new List<float>();
         for (int i = 0; i < n; i++) if (!drop[i]) kept.AddRange(t.AsSpan(i * 9, 9));
         if (tower.Contains(true)) Down(t, tower, kept);
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept] };
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = whole && tower.Contains(true) };
 
         static bool Round(Region o, Vector2 p) => o.Contains(p) || o.EdgeDistance(p) < TowerSkin;
     }

@@ -95,7 +95,9 @@ public class TerminalTowerTests
         var hall = Rect(0, 0, 100, 40);
         static Vector2 At(float x, float z) => new(x, z);
         Assert.Empty(TerminalGround.Without(building, hall, [], At)!.Triangles);
-        var left = TerminalGround.Without(building, hall, [Rect(38, -1, 50, 11)], At)!.Triangles;
+        var shaft = TerminalGround.Without(building, hall, [Rect(38, -1, 50, 11)], At)!;
+        Assert.True(shaft.Shaft && !building.Shaft);   // no front door beside the lift's
+        var left = shaft.Triangles;
         var p = Enumerable.Range(0, left.Length / 3).Select(i => new Vector3(left[i * 3], left[i * 3 + 1], left[i * 3 + 2])).ToList();
         Assert.All(p, q => Assert.True(q.X is >= 38 and <= 50 && q.Z is >= -1 and <= 11));
         // the shaft's four walls, 34 m high from the ground; the head hangs over as it did

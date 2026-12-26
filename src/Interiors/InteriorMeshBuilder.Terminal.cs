@@ -567,9 +567,10 @@ public static partial class InteriorMeshBuilder
         foreach (var (hall, arm) in shape.Mouths)
         {
             float y0 = shape.Y(hall.Level), from = y0 + TerminalArm.Roof, len = arm.A.DistanceTo(arm.B);
-            var d = (arm.B - arm.A) / len;
-            var o = new Vector2(-d.Y, d.X);
-            Vector3 Map(float u, float y, float back) => V3(arm.A + d * u - o * back, y);
+            // (along it with the outside to the same hand as along the walls, or its faces are seen from the hall only)
+            var d = (arm.A - arm.B) / len;
+            var o = new Vector2(d.Y, -d.X);
+            Vector3 Map(float u, float y, float back) => V3(arm.B + d * u - o * back, y);
             float under = Math.Min(plan.Height, y0 + hall.Clear + TerminalNorms.Slab), glass = y0 + Math.Min(hall.Clear - 0.45f, 9);
             var storeys = shape.Storeys(under, plan.Height);
             if (storeys.Count == 0) under = plan.Height;
@@ -595,7 +596,7 @@ public static partial class InteriorMeshBuilder
         {
             float top = y + high;
             s.Quad(map(0, y, 0), map(len, y, 0), map(len, top, 0), map(0, top, 0), ShellPanel, true);
-            s.Quad(map(0, y, 0.2f), map(len, y, 0.2f), map(len, top, 0.2f), map(0, top, 0.2f), ShellPanel * 0.8f, false);
+            s.Quad(map(len, y, 0.2f), map(0, y, 0.2f), map(0, top, 0.2f), map(len, top, 0.2f), ShellPanel * 0.8f, false);
             s.Quad(map(0, top, 0), map(len, top, 0), map(len, top, 0.2f), map(0, top, 0.2f), ShellBand, false);
             Band(map, len, top - 0.35f, top);
         }
