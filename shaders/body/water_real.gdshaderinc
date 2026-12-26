@@ -28,6 +28,7 @@ uniform float ripples = 0.5;
 uniform float glitter = 1.0;
 // the lanes of calm and ruffled water on a lake: the wind's share left in a calm one, and in a ruffled one
 uniform vec2 lanes = vec2(0.20, 0.48);
+uniform float near_wind = 1.0;           // the wind's share near by, where there are no lanes
 uniform float lanes_far = 0.65;          // how much of their contrast is gone some kilometres out, where they were white streaks
 // How far the water mirrors the sky one sees instead of the engine's light map, which the light lane keeps whiter and stronger (it
 // stands for the ground's light too): by a high sun its foot is 4 times too bright in green, 8 in red. 0 is the light map alone.
@@ -219,7 +220,7 @@ void fragment() {
         float lane = lane_noise(vec2(dot(g, vec2(16.0, 24.0)) + gust * 0.35, dot(g, vec2(-8.0, 8.0)))) * 0.6
             + lane_noise(vec2(dot(g, vec2(24.0, 56.0)) + gust * 0.5, dot(g, vec2(-16.0, 8.0))) + 3.0) * 0.4;
         float ruffled = mix(lanes.x, lanes.y, mix(smoothstep(0.38, 0.68, lane), 0.45, even));
-        ruffled = mix(1.0, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
+        ruffled = mix(near_wind, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
         ruffled = mix(ruffled, 1.0, max(sea, told ? smoothstep(0.0, 0.05, length(water_flow)) : 0.0));   // nor has a river
         wind *= ruffled;
         var *= min(ruffled * ruffled, 1.0);
@@ -292,6 +293,7 @@ void fragment() {
     // seen flat, a rough surface shows the slopes that lean to the eye
     vec2 away = eye.xz / max(length(eye.xz), 1e-4);
     float graze = max(-eye.y, 0.02);
+    float cos_mean = clamp(dot(n, -eye), 0.0, 1.0);   // the rough surface's own mirror share below already counts its leaning waves
     n = normalize(n - vec3(away.x, 0.0, away.y) * min(var / graze, 0.9 * sigma));
     // no ray of it goes down into the water
     vec3 r = reflect(eye, n);
@@ -300,7 +302,7 @@ void fragment() {
     n = normalize(r - eye);
     NORMAL = style_view_normal(VIEW_MATRIX, n);
     float cos_v = clamp(dot(n, -eye), 0.0, 1.0);
-    float fresnel = 0.02 + 0.98 * pow(1.0 - cos_v, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
+    float fresnel = 0.02 + 0.98 * pow(1.0 - cos_mean, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
 
     // --- what comes up through it ---
     vec3 take = by_body(body, take_stream, take_lake, take_river, take_glacier);
@@ -368,14 +370,16 @@ void fragment() {
     vec3 reflected = vec3(0.0);
     float shine = 1.0 - max(wet * 0.75, foam * 0.85);
     if (ssr_steps > 0 && dist < 6000.0) {
-        // each patch by the slope it happens to have, so a shore smears down over the water; farther out a pixel holds many patches,
-        // and a throw for each would be white specks: the middle slope, and a weaker picture
+        // The ray leaves a calmer surface than the drawn one and finds the shore; what stands at the heights the wave itself mirrors is
+        // then read off the picture beside it. A ray by each wave's own slope hits or misses: bright dashes all over the water
+        float soft = channel ? 0.0 : smoothstep(4.0, 30.0, dist);
         float many = smoothstep(40.0, 180.0, dist);
-        float lean = (roll + wd_hash(id.yx + 17.3) - 1.0) * 2.2 * sigma * smoothstep(20.0, 200.0, dist) * (1.0 - many);
-        vec3 rs = reflect(eye, normalize(n - vec3(away.x, 0.0, away.y) * lean));
+        vec3 rs = reflect(eye, normalize(mix(n, normalize(mix(up, n, 0.2)), soft)));
         rs.y = max(abs(rs.y), 0.01);
-        vec3 rv = (VIEW_MATRIX * vec4(normalize(rs), 0.0)).xyz;
+        rs = normalize(rs);
+        vec3 rv = (VIEW_MATRIX * vec4(rs, 0.0)).xyz;
         float t = max(0.4, dist * 0.02), before = 0.0;
+        float stride = mix(1.32, 1.46, soft);   // 24 steps reach 470 m from near by, or some 4 km: a lake's other shore
         for (int i = 0; i < ssr_steps; i++) {
             vec3 p = drawn + rv * t;
             vec4 c = PROJECTION_MATRIX * vec4(p, 1.0);
@@ -390,7 +394,7 @@ void fragment() {
             if (p.z < sz && p.z > sz - max(2.0, (t - before) * 2.0)) {
                 // between the last step and this one
                 float lo = before, hi = t;
-                for (int j = 0; j < 4; j++) {
+                for (int j = 0; j < 6; j++) {
                     float mid = (lo + hi) * 0.5;
                     vec3 q = drawn + rv * mid;
                     vec4 qc = PROJECTION_MATRIX * vec4(q, 1.0);
@@ -402,19 +406,36 @@ void fragment() {
                 float off_m = distance(hit_at.xz, world_pos.xz);
                 if (hit_at.y + (pattern_frame.x < 0.5 ? 0.0 : off_m * (off_m + 2.0 * dist) / 12742000.0) < world_pos.y + 0.02 + 0.0015 * max(dist - 400.0, 0.0)) {
                     before = t;
-                    t *= 1.32;
+                    t *= stride;
                     continue;
                 }
                 float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
                 // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
-                float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.45, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
+                float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
-                reflected = textureLod(water_screen_texture, uv, clamp(sigma * 28.0, 0.0, 4.0)).rgb * hit;
-                mirror = 1.0 - hit;
+                float blur = clamp(sigma * 28.0, 0.0, 4.0);
+                vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
+                if (soft > 0.0) {
+                    vec4 stands = vec4(0.0);
+                    for (int k = 0; k < 4; k++) {
+                        // the waves in the pixel, from the calmest to the steepest
+                        vec3 high = normalize(vec3(rs.x, mix(rs.y, r.y, 0.25 + 0.5 * float(k)), rs.z));
+                        vec4 hc = PROJECTION_MATRIX * vec4(drawn + (VIEW_MATRIX * vec4(high, 0.0)).xyz * hi, 1.0);
+                        vec2 huv = hc.xy / max(hc.w, 0.01) * 0.5 + 0.5;
+                        // above the picture nobody knows: as much land as there is at its edge would be a guess, so the sky
+                        if (huv.y > 0.0 && huv.y < 1.0 && scene_z(huv, INV_PROJECTION_MATRIX) > -30000.0) {
+                            stands += vec4(textureLod(water_screen_texture, huv, blur).rgb, 1.0);
+                        }
+                    }
+                    stands *= 0.25;
+                    shore = mix(shore, stands, soft);
+                }
+                reflected = shore.rgb * hit;
+                mirror = 1.0 - hit * shore.a;
                 break;
             }
             before = t;
-            t *= 1.32;
+            t *= stride;
         }
     }
     if (channel) {
@@ -458,13 +479,24 @@ void fragment() {
     float foot = mix(0.07, 0.006, smoothstep(0.25, 0.6, world_sky_sun.y) * smoothstep(200.0, 1500.0, dist));
     vec2 sun_flat = world_sky_sun.xz / max(length(world_sky_sun.xz), 1e-5);
     float round_sun = 0.5 - 0.5 * dot(r.xz / max(length(r.xz), 1e-5), sun_flat);
-    vec4 sky = mix(textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * 1.4, foot))), 0.0),
-        textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * sky_span, foot))), 0.0), 0.5);
-    RADIANCE = vec4(sky.rgb, sky.a * sky_seen);
+    // where the pixel shows its waves it mirrors one height; averaged there too, the ripples had no contrast
+    float span = smoothstep(0.008, 0.05, sigma);
+    vec4 sky = mix(textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * mix(1.0, 1.4, span), foot))), 0.0),
+        textureLod(sky_drawn, vec2(round_sun, sqrt(max(r.y * mix(1.0, sky_span, span), foot))), 0.0), 0.5);
+    // The seen sky goes in by the share worked out above: Godot's own for a rough surface seen flat is some 0.6 of it, and far water
+    // was much darker than the sky over it. The rest of the light map (clouds, a low sun's glow) stays Godot's, and is
+    // weighed up by the same measure: the table's colour is bluer than the sky by just what the map adds
     float f = mirror * shine;
+    float rough = clamp(sqrt(sqrt(2.0 * var)), 0.02, 0.6);
+    float own = sky.a * sky_seen;
+    EMISSION += channel ? vec3(0.0) : sky.rgb * own * fresnel * f * (1.0 - foam);
+    vec4 fit = vec4(1.0, 0.0425, 1.04, -0.04) + rough * vec4(-1.0, -0.0275, -0.572, 0.022);   // Karis: the share Godot gives it
+    float at = min(fit.x * fit.x, exp2(-9.28 * cos_v)) * fit.x + fit.y;
+    float godots = 0.02 * f * (fit.z - 1.04 * at) + 1.04 * at + fit.w;
+    RADIANCE = channel ? vec4(sky.rgb, own) : vec4(0.0, 0.0, 0.0, 1.0 - min((1.0 - own) * fresnel * f / max(godots, 0.01), 1.0));
     lit_bed *= (1.0 - fresnel) * (1.0 - foam) * (1.0 - wet);
     SPECULAR = 0.354 * sqrt(max(f, 0.0));
-    ROUGHNESS = clamp(sqrt(sqrt(2.0 * var)), 0.02, 0.6);
+    ROUGHNESS = rough;
     ALPHA = 1.0;
     }
 }
