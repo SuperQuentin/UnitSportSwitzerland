@@ -22,11 +22,14 @@ public partial class FootPlayer
     /// <summary>For checks: the train this rider is aboard changed form and its new form is not here yet.</summary>
     public bool DeckMoving => _deckMoveUntil > 0;
 
+    /// <summary>The key is the old form's of the train changing form under this rider: not stood in again.</summary>
+    internal bool WasOnTrainAs(string key) => _deckMoveUntil > 0 && key == _deckMoveFrom;
+
     /// <summary>
     /// Each frame aboard, before the vehicle's vanishing is read: follows a moved key (<c>DeckOn</c> to the new one, this tick),
     /// and while the new form is not here holds the rider where it is. True while holding.
     /// </summary>
-    private bool FollowMovedDeck()
+    internal bool FollowMovedDeck()
     {
         if (Aboard && World.TransitService.Instance?.MovedTo(DeckOn) is { } to)
         {
@@ -38,8 +41,8 @@ public partial class FootPlayer
                 _sitAboard = null;
             }
             _deckMoveUntil = Now + World.TransitService.MoveHold;
-            _deckCarried = false;
-            _deckScan = 0;
+            Decks.Uncarry();
+            Decks.ScanSoon();
         }
         if (_deckMoveUntil <= 0) return false;
         if (!Aboard || Now >= _deckMoveUntil)
@@ -100,7 +103,7 @@ public partial class FootPlayer
     {
         _deckMoveUntil = 0;
         _deckMoveFrom = "";
-        _deckCarried = false;
-        _deckScan = 0;
+        Decks.Uncarry();
+        Decks.ScanSoon();
     }
 }
