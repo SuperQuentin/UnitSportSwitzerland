@@ -9,6 +9,7 @@
 #   TRAM=1 CHUNKS=<tiles with leaves> [TRANSIT=<dir of transit_lines.json>] [TRAM_AT=E,N] [TRAM_SECONDS=420] tools/trafficnetcheck.sh
 #                                                     the server's trams (#2062 P4) on real tiles with tram lines (no fixture has
 #                                                     tracks), the same bars, the timetabled trams' doors too
+#   SERVER_ARGS="--traffic 70"                       more server arguments (#2717: the cars at a count)
 #   REAL=1 CHUNKS=<tiles> [LEAVES=<leaf dir>] [TRANSIT=..] [TRAM_AT=..] [TRAM_SECONDS=..] tools/trafficnetcheck.sh
 #                                                     the same on any real region, trams or not: every car and timetabled bus
 #                                                     graded (#2239: London, Ontario's cars and LTC buses, LEAVES its region);
@@ -36,7 +37,7 @@ if [ -n "${TRAM:-}${REAL:-}" ]; then
   CT=$((300 + ${TRAM_SECONDS:-420}))
 fi
 LISTEN=120; [ -n "${TRAM:-}${REAL:-}" ] && LISTEN=240
-tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" ${SERVER_SYSTEMS[@]+"${SERVER_SYSTEMS[@]}"} --servertraffic --trafficnetcheck server
+tc_server $((CT + 60)) $LISTEN "$OUT/trafficnet_server.log" --server --port $PORT "${WORLD[@]}" ${SERVER_SYSTEMS[@]+"${SERVER_SYSTEMS[@]}"} --servertraffic --trafficnetcheck server ${SERVER_ARGS:-}
 tc_client $CT "$OUT/trafficnet_A.log" --connect 127.0.0.1:$PORT --name A "${WORLD[@]}" ${CLIENT_SYSTEMS[@]+"${CLIENT_SYSTEMS[@]}"} --trafficnetcheck a &
 A=$!
 sleep 6
