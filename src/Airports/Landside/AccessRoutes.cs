@@ -363,6 +363,8 @@ public sealed class AccessRoutes
         // (where the arrow that says it best would be read as another way out, the next best that is read right)
         var best = ToldApart(from, on, through);
         double mine = ((HeadingAt(on.Line, false) - HeadingAt(from.Line, true)) % 360 + 540) % 360 - 180;
+        // an arrow down over a road means its lane, not a turn: a sharp turn is signed by its side where that is read as meant (#2937)
+        if (best == RouteTurn.Back && (mine < 0 ? RouteTurn.Left : RouteTurn.Right) is var side && Read(from, side, through) == on) return side;
         return Enum.GetValues<RouteTurn>().OrderBy(t => t == best ? 0 : 1).ThenBy(t => SiteGeometry.AngleBetween(Degrees(t), mine))
             .Where(t => t == best || SiteGeometry.AngleBetween(Degrees(t), mine) < 60).Where(t => Read(from, t, through) == on).DefaultIfEmpty(best).First();
     }

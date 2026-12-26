@@ -61,6 +61,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **A one-way street is driven as the leaves have it**, whichever way the kerb over it was drawn; the kerb's bays face the same way.
 - **Junctions with under 15 m of road between them are one** (`RouteSign.Through`): one sign before the first, its arrow the way out of the last.
 - An arrow is read as the way that lies most as it points (`Read`); where that is another than meant, the next best arrow is taken.
+  A turn sharper than 155 degrees is signed left or right where that is read right: an arrow down over a road means its lane.
 - A sign stands behind the place where other ways in join, else those would not pass it; before it only where there is no room.
 - Signs go to the longest ground kerb of the airport; another is tried only when no road leads there. Not signed: single car parks.
 - A sign stands where the way in is not the straightest way on, at the first turn, at a motorway exit (400 m and 60 m before), at every
