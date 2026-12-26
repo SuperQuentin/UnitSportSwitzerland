@@ -23,6 +23,14 @@ public sealed record ServiceLeg(double From, RampWay Way, ServiceAct On, Service
 public sealed class ServicePace(double[] t, float[] s)
 {
     public double Seconds => t[^1];
+    /// <summary>The most between two of them, m/s.</summary>
+    public float Fastest { get; } = Most(t, s);
+    private static float Most(double[] t, float[] s)
+    {
+        float most = 0;
+        for (int i = 1; i < t.Length; i++) if (s[i] != s[i - 1]) most = MathF.Max(most, t[i] <= t[i - 1] ? float.PositiveInfinity : MathF.Abs((float)((s[i] - s[i - 1]) / (t[i] - t[i - 1]))));
+        return most;
+    }
     public (float S, float V) After(double at)
     {
         if (at <= 0) return (s[0], 0);
@@ -70,6 +78,14 @@ public sealed class ServiceRun
         var (s, v) = leg.Pace?.After(t - leg.From) ?? leg.Way.After((float)(t - leg.From));
         bool there = t >= leg.To;
         return new(leg.Way.At(s), v, leg.Way.BendAt(s), rolled + s, there ? leg.Then : leg.On, t - (there ? leg.To : leg.From));
+    }
+
+    /// <summary>The most it ever does, m/s.</summary>
+    internal float Fastest()
+    {
+        float most = 0;
+        foreach (var l in Legs) most = MathF.Max(most, l.Pace?.Fastest ?? l.Way.Fastest);
+        return most;
     }
 
     /// <summary>When it is in the strip of which runway.</summary>
@@ -167,10 +183,35 @@ public sealed class ServicePlan
     /// <summary>Whether a whole outing, with all its waiting, meets nobody.</summary>
     public bool Fits(ServiceRun run)
     {
+        var z = RampKit.Of(run.Vehicle);
+        float fastest = run.Fastest();
         foreach (var o in Runs)
-            for (double t = Math.Ceiling(Math.Max(run.Begins, o.Begins)); t <= Math.Min(run.Ends, o.Ends); t += 1)
-                if (run.Box(t) is { } a && o.Box(t) is { } b && a.Touches(b, 0.2f)) return false;
+        {
+            double end = Math.Min(run.Ends, o.Ends), t = Math.Ceiling(Math.Max(run.Begins, o.Begins));
+            if (t > end) continue;
+            var other = RampKit.Of(o.Vehicle);
+            float reach = Round(z) + Round(other) + Spare, both = MathF.Max(0.1f, fastest + o.Fastest());
+            for (; t <= end; t += 1)
+            {
+                if (run.At(t) is not { } a || o.At(t) is not { } b) continue;
+                if (Idle(a.Pose.At, b.Pose.At, reach, both) is > 0 and var idle) { for (; idle > 1; idle--) t += 1; continue; }
+                if (Box(z, a.Pose).Touches(Box(other, b.Pose), 0.2f)) return false;
+            }
+        }
         return true;
+    }
+
+    // Looked at every second, two vehicles are mostly hundreds of metres apart: as many seconds are left out as they need at least to come near.
+
+    /// <summary>What the rounding, and a way's half metres between two marks, may make of it, m.</summary>
+    private const float Spare = 2;
+    private static RampBox Box(in RampSize z, in RampPose p) => new(p, z.Rear, z.Front, z.WidthMost);
+    /// <summary>No corner is further from the rear axle.</summary>
+    private static float Round(in RampSize z) => MathF.Max(z.Rear, z.Front) + z.WidthMost / 2;
+    private static int Idle(Vector2 a, Vector2 b, float reach, float both)
+    {
+        float far = a.DistanceTo(b) - reach;
+        return far <= 0 ? 0 : 1 + (int)MathF.Min(far / both, 100000);
     }
 
     private bool Meets(RampSize z, RampWay way, double at, double stands, ServiceRun? but)
@@ -181,10 +222,15 @@ public sealed class ServicePlan
         foreach (var o in Runs)
         {
             if (o == but || !Stays && (o.Ends < at || o.Begins > end)) continue;
-            for (double t = Stays ? at : Math.Max(at, o.Begins); t <= (Stays ? end : Math.Min(end, o.Ends)); t += 1)
+            var other = RampKit.Of(o.Vehicle);
+            float reach = Round(z) + Round(other) + Spare, both = MathF.Max(0.1f, way.Fastest + o.Fastest());
+            double last = Stays ? end : Math.Min(end, o.Ends);
+            for (double t = Stays ? at : Math.Max(at, o.Begins); t <= last; t += 1)
             {
-                var mine = new RampBox(way.At(way.After((float)(t - at)).S), z.Rear, z.Front, z.WidthMost);
-                if (o.Box(Math.Clamp(t, o.Begins, o.Ends)) is { } theirs && theirs.Touches(mine, 0.5f)) return true;
+                if (o.At(Math.Clamp(t, o.Begins, o.Ends)) is not { } theirs) continue;
+                var mine = way.At(way.After((float)(t - at)).S);
+                if (Idle(mine.At, theirs.Pose.At, reach, both) is > 0 and var idle) { for (; idle > 1; idle--) t += 1; continue; }
+                if (Box(other, theirs.Pose).Touches(Box(z, mine), 0.5f)) return true;
             }
         }
         return false;

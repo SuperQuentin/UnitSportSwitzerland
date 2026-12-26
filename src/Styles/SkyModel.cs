@@ -100,6 +100,48 @@ public static class SkyModel
 
     public static float Luminance(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
 
+    // real_sky.gdshaderinc's uniforms: the sky as it is drawn, and as it lights the scene
+    private const float Vivid = 1.35f;
+    private static readonly Vector3 Deep = new(0.53f, 1.15f, 0.50f), DeepTone = new(1.0f, 1.14f, 1.62f),
+        DeepLow = new(0.78f, 1.03f, 1.20f), MilkLight = new(0.62f, 0.76f, 0.95f);
+    private static readonly Vector2 DeepHigh = new(0.52f, 0.25f), Milk = new(0.06f, 0.2f), Lights = new(0.25f, 1.85f), LightsDeck = new(0.6f, 1.1f);
+
+    /// <summary>
+    /// The clear sky in a direction as the eye sees it and as the engine's light map holds it (real_sky's <c>real_sky()</c> with and
+    /// without the disc, clouds and glare left out), for sunlight of <paramref name="power"/> and an eye's <paramref name="exposure"/>.
+    /// </summary>
+    public static (Vector3 Seen, Vector3 Map) Sky(Vector3 dir, Vector3 sun, float altitudeKm, float haze, float cover, float power, float exposure, Vector3 night)
+    {
+        var c = Air(dir, sun, altitudeKm, haze, 10) * power + night / Mathf.Max(exposure, 1e-3f);
+        float l = Mathf.Max(Luminance(c), 1e-5f), deck = Mathf.SmoothStep(0.55f, 0.95f, cover);
+        var grey = Vector3.One * l;
+        var li = Lights.Lerp(LightsDeck, deck);
+        var map = grey.Lerp(c, li.X) * li.Y;
+        var plain = grey.Lerp(c, Vivid).Max(Vector3.Zero);
+        // its deepen()
+        float by = Mathf.SmoothStep(0.08f, 0.45f, sun.Y) * (1f - deck) * Low(altitudeKm);
+        float blue = Mathf.SmoothStep(0.9f, 2.6f, c.Z / Mathf.Max(c.X, 1e-5f)), up = Mathf.SmoothStep(1f, 2f, altitudeKm);
+        var hue = DeepLow.Lerp(c.Max(Vector3.Zero) / l, blue);
+        float much = Deep.X * (1f - DeepHigh.X * blue * up) * Mathf.Pow(l * exposure / 0.4f, Deep.Z + DeepHigh.Y * blue * up) * 0.4f / Mathf.Max(exposure, 1e-3f);
+        float veil = Milk.X * (1f - 0.75f * up) + Milk.Y * Mathf.SmoothStep(0.05f, 0.5f, cover);
+        var clear = DeepTone * new Vector3(Mathf.Pow(hue.X, Deep.Y), Mathf.Pow(hue.Y, Deep.Y), Mathf.Pow(hue.Z, Deep.Y)) * much;
+        var seen = plain.Lerp(clear * (1f - 0.3f * veil) + MilkLight * (veil / Mathf.Max(exposure, 1e-3f)), by);
+        return (seen * exposure, map * exposure);
+    }
+
+    /// <summary>1 down in the air, 0 from where the sky is seen as from space.</summary>
+    public static float Low(float altitudeKm) => 1f - Mathf.SmoothStep(8f, 20f, altitudeKm);
+
+    /// <summary>
+    /// What water puts in place of the engine's reflection, in a direction: a colour and its share. The light map is whiter and stronger
+    /// than the sky one sees; what is kept of it carries its clouds and the glow round a low sun.
+    /// </summary>
+    public static (Vector3 Colour, float Share) WaterSky(Vector3 seen, Vector3 map)
+    {
+        float keep = Mathf.Clamp(0.9f * Mathf.Min(seen.X / Mathf.Max(map.X, 1e-5f), Mathf.Min(seen.Y / Mathf.Max(map.Y, 1e-5f), seen.Z / Mathf.Max(map.Z, 1e-5f))), 0f, 0.95f);
+        return ((seen - map * keep) / (1f - keep), 1f - keep);
+    }
+
     /// <summary>The light on the scene at which the exposure is 1: a clear day with the sun high.</summary>
     public const float FullLight = 2.1f;
 

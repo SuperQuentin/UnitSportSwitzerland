@@ -816,12 +816,18 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     private void AddCar(Route route)
     {
-        bool van = _rng.NextDouble() < 0.18;
-        int paint = _rng.Next(TrafficMeshBuilder.Paints.Length);
-        var (body, lamps) = TrafficMeshBuilder.Car(TrafficMeshBuilder.Paints[paint], van);
-        var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f },
-            new[] { Unit(body, lamps, CarDrawn) }) { Reaction = 0.5f + 0.5f * (float)_rng.NextDouble(), Habit = (uint)_rng.Next() };
-        v.Look = (ushort)(paint | (van ? CarLookVan : 0));
+        // one of the player's own models (#2746), by how common it is in this country and on this road
+        ushort look = TrafficCars.Pick(Rules.Id, route.Edge.Class, _rng.NextDouble(), _rng.Next());
+        var model = TrafficCars.Models[TrafficCars.ModelOf(look)];
+        uint habit = (uint)_rng.Next();
+        var drawn = Drawn ? TrafficCar.Create(look, CarDrawn, habit) : null;
+        var v = new Vehicle(route, CruiseSpeed(route.Edge.Class) * 0.8f, new[] { 0f }, new[] { drawn?.Node ?? new Node3D() })
+        {
+            Reaction = 0.5f + 0.5f * (float)_rng.NextDouble(), Habit = habit, UnitHalf = model.HalfBase,
+            // a pickup is longer than the others: the cars keep that much further off it
+            Extra = Mathf.Max(0f, model.Front - CarFront), ExtraBack = Mathf.Max(0f, model.Back - CarFront),
+        };
+        (v.Look, v.Drawn) = (look, drawn);
         v.Trail = new Vector3[24];
         AddVehicle(v);
         _cars.Add(v);
@@ -1361,6 +1367,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             car.Lane = Mathf.MoveToward(car.Lane, aim, 0.35f * car.Speed * dt);
         float lane = car.Lane;
         car.Place(e => Keep(car, e, car.Route.Forward) + pull + lane);
+        car.Accel = dt > 0f ? Mathf.Lerp(car.Accel, (car.Speed - car.SpeedBefore) / dt, 0.4f) : 0f;
+        car.SpeedBefore = car.Speed;
+        car.Drawn?.Drive(car.Head, dt, car.Speed, car.Accel, Indicates(car));
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
         // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
         if (!first) (car.LastJump, car.LastFrom) = (MathX.Flat(car.Head - before).Length() - car.Speed * dt, legEdge.GetHashCode());
@@ -3300,12 +3309,23 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     // ---- #2062 P3: what TrafficNet sends of the cars ----
 
-    /// <summary>A car's look: its paint (<see cref="TrafficMeshBuilder.Paints"/>), and this bit for a van.</summary>
-    public const ushort CarLookVan = 0x100;
+    /// <summary>How far before its line a car indicates its turn (m).</summary>
+    private const float IndicatesFrom = 45f;
+
+    /// <summary>Where a car indicates (#2746): -1 left, 1 right, 0 neither. Its turn from before its line and through the junction, and a lane change.</summary>
+    private static int Indicates(Vehicle car)
+    {
+        var move = car.Route.Edge.Path is { } path ? path.Move : car.ToLine < IndicatesFrom ? car.Turn : SignalMoves.None;
+        if (move == SignalMoves.Left) return -1;
+        if (move == SignalMoves.Right) return 1;
+        float over = car.LaneWanted - car.Lane;
+        return Mathf.Abs(over) > 0.6f ? Math.Sign(over) : 0;
+    }
+
     private uint _nextId;
 
     /// <summary>A car as the server sends it: its id and look, where its head is and how it moves, how far it has driven along its route, its lateral offset from the route's line, its flags.</summary>
-    public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding);
+    public readonly record struct NetCar(uint Id, ushort Look, Vector3 Head, Vector3 Forward, float Speed, float Odo, float Lateral, bool Holding, bool Yielding, int Indicating = 0);
 
     /// <summary>Car <paramref name="i"/> of <see cref="CarCount"/>, as the server sends it.</summary>
     public NetCar CarAt(int i) => NetOf(_cars[i]);
@@ -3326,7 +3346,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         // the lane, and across a join the body is on both
         float lateral = right.LengthSquared() > 1e-6f
             ? (c.Head - BodyLine(c.Route, shift, c.HalfOf(0), c, line)).Dot(right.Normalized()) : 0f;
-        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo - shift, lateral, c.Holding, c.Yield);
+        return new NetCar(c.Id, c.Look, c.Head, dir, c.Speed, c.Odo - shift, lateral, c.Holding, c.Yield, c.Bus is null ? Indicates(c) : 0);
     }
 
     /// <summary>How far right of a leg's own line vehicle <paramref name="v"/> keeps on it (m).</summary>
@@ -3391,6 +3411,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// <summary>One car, or one train of several units, riding one route.</summary>
     private sealed class Vehicle
     {
+        /// <summary>What draws it, a car of the drawn traffic (#2746).</summary>
+        public TrafficCar? Drawn;
         /// <summary>(#2381, the stall log) the rule that set its target last step, the car it followed then, how long it stands, logged.</summary>
         public string LimitBy = "";
         /// <summary>(#2381) Off its usual line to pass a rider (m right; 0 not passing).</summary>
@@ -3507,9 +3529,11 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         public Vector3 Head;
         /// <summary>How a train came on the rail (#2191 diagnosis): "spot", "signal", "unsignalled", "probe".</summary>
         public string Came = "spot";
-        /// <summary>#2062 P3: the server's id for it, what it looks like (a car: paint index, <see cref="CarLookVan"/>), metres driven along its route.</summary>
+        /// <summary>#2062 P3: the server's id for it, what it looks like (a car: <see cref="TrafficCars.Look"/>), metres driven along its route.</summary>
         public uint Id;
         public ushort Look;
+        /// <summary>How it speeds up or slows (m/s², smoothed) and its speed a tick before: its brake lamps (#2746).</summary>
+        public float Accel, SpeedBefore;
         /// <summary>A tram's build, livery and end sections' half lengths, as the server sends it (#2062 P4).</summary>
         public TramConsist Consist;
         public uint Livery;

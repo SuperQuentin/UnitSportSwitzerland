@@ -61,6 +61,8 @@ public sealed class Ploughs
     public const float Beside = 4;
     private const double Behind = 5;
     private const float Row = 17;
+    /// <summary>A clearing begins at most so much later than the snow asks for, s.</summary>
+    private const double Late = 2700;
     private readonly ServiceRoads _roads;
     private readonly AirportSite _site;
     public readonly List<RampPose> Park = [];
@@ -179,8 +181,16 @@ public sealed class Ploughs
     private static bool Passes(RampWay way, RampPose at)
     {
         var there = new RampBox(at, Lorry.Rear, Lorry.Front, Lorry.WidthMost);
+        // no corner of either is further than this from its rear axle: what is further off needs so many metres to come near
+        const float spare = 2;
+        float reach = 2 * (MathF.Max(Lorry.Rear, Lorry.Front) + Lorry.WidthMost / 2) + spare;
         for (float s = 0; s <= way.Length; s += 1)
+        {
+            var p = way.At(s);
+            for (float idle = p.At.DistanceTo(at.At) - reach; idle > 1; idle--) s += 1;
+            if (s > way.Length) break;
             if (there.Touches(new RampBox(way.At(s), Lorry.Rear, Lorry.Front, Lorry.WidthMost), 0.5f)) return true;
+        }
         return false;
     }
 
@@ -206,11 +216,14 @@ public sealed class Ploughs
                     int some = 0;
                     for (int k = 0; k < parts; k++)
                     {
+                        double begins = Math.Max(hour, free);
+                        // no gap as long as the sweep alone: nothing to plan
+                        double sweep = (2 * (r.Length / parts - 50) - 7 * 30) / Lorry.Speed;
+                        if (sweep > 0 && RunwayGaps.First(uses, r.Id, begins, begins + Late + 7200, sweep) == null) continue;
                         if (!_made.TryGetValue((r.Id, parts, k), out var runs))
                             _made[(r.Id, parts, k)] = runs = Clearing(r, (float)r.Length * k / parts, (float)r.Length * (k + 1) / parts);
                         if (runs.Count == 0) continue;
-                        double begins = Math.Max(hour, free);
-                        if (RunwayGaps.Delay(uses, runs.Select(x => x.Later(begins)), _roads, 2700) is not { } late) continue;
+                        if (RunwayGaps.Delay(uses, runs.Select(x => x.Later(begins)), _roads, Late) is not { } late) continue;
                         all.AddRange(runs.Select(x => x.Later(begins + late)));
                         free = begins + late + runs.Max(x => x.Ends) + 30;
                         some++;
