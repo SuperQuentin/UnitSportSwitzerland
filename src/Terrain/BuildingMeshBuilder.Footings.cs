@@ -69,7 +69,7 @@ public static partial class BuildingMeshBuilder
     /// its base: an annex on a ledge, an upper storey, a wall on a terrace), up to a storey above it. An
     /// off-base edge is a bottom only if the wall is above it and no wall triangle is below it.
     /// </summary>
-    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b)
+    internal static List<(Vector3 P, Vector3 Q, bool OnBase)> BottomEdges(Building b, float upTo = 4f)
     {
         var edges = new List<(Vector3, Vector3, bool)>();
         var seen = new Dictionary<(int, int, int, int, int, int), int>();
@@ -103,7 +103,7 @@ public static partial class BuildingMeshBuilder
                 float len = new Vector2(q.X - p.X, q.Z - p.Z).Length();
                 if (len < 0.05f) continue;
                 if (p.Y <= b.MinY + 0.05f && q.Y <= b.MinY + 0.05f) { edges.Add((p, q, true)); continue; }
-                if (Mathf.Abs(p.Y - q.Y) < 0.05f && p.Y < b.MinY + 4f && r.Y > p.Y + 0.1f && seen[Key(p, q)] == 1)
+                if (Mathf.Abs(p.Y - q.Y) < 0.05f && p.Y < b.MinY + upTo && r.Y > p.Y + 0.1f && seen[Key(p, q)] == 1)
                     edges.Add((p, q, false));
             }
         }
@@ -129,8 +129,14 @@ public static partial class BuildingMeshBuilder
         {
             var b = tile.Buildings[bi];
             if (!Drawn(b)) continue;
-            foreach (var (p, q, onBase) in BottomEdges(b))
+            bool large = b.MaxY - b.MinY > SteppedFrom && RoofAreas(b).Plan >= LargeBuildings.Area;
+            var bottoms = BottomEdges(b, large ? float.MaxValue : 4f);
+            var seated = large ? SeatedSteps(bottoms, Ground) : null;
+            foreach (var (p, q, onLowest) in bottoms)
             {
+                bool onBase = onLowest || seated?.Contains(StepOf(p)) == true;
+                // (higher than a storey over the base only a step of the building is a bottom)
+                if (!onBase && p.Y >= b.MinY + 4f) continue;
                 float len = new Vector2(q.X - p.X, q.Z - p.Z).Length();
                 int pieces = Mathf.Max(1, Mathf.CeilToInt(len / FootingStep));
                 for (int i = 0; i < pieces; i++)
@@ -153,6 +159,34 @@ public static partial class BuildingMeshBuilder
         }
         return footings;
     }
+
+    /// <summary>A large building at least this high can be stepped down a slope, metres; the share of a step's edge that is in the ground.</summary>
+    private const float SteppedFrom = 6f, SeatedShare = 0.25f, InGround = 0.3f;
+
+    /// <summary>
+    /// The levels of a large building's wall bottoms that stand on the slope (#2970): a survey ends each part of a building stepped down
+    /// a slope at its own ground, so a step's floor lies in the ground on one side and in the air on the other, where it needs its wall
+    /// as the lowest base does. An upper storey over a passage or a road lies in the ground nowhere.
+    /// </summary>
+    internal static HashSet<int> SeatedSteps(List<(Vector3 P, Vector3 Q, bool OnBase)> bottoms, Func<Vector3, float> ground)
+    {
+        var steps = new Dictionary<int, (float All, float In)>();
+        foreach (var (p, q, onBase) in bottoms)
+        {
+            if (onBase) continue;
+            float len = p.DistanceTo(q);
+            int pieces = Mathf.Max(1, Mathf.CeilToInt(len / FootingStep));
+            for (int i = 0; i < pieces; i++)
+            {
+                var at = p.Lerp(q, (i + 0.5f) / pieces);
+                var (all, sunk) = steps.GetValueOrDefault(StepOf(p));
+                steps[StepOf(p)] = (all + len / pieces, sunk + (at.Y - ground(at) <= InGround ? len / pieces : 0));
+            }
+        }
+        return steps.Where(s => s.Value.In >= SeatedShare * s.Value.All).Select(s => s.Key).ToHashSet();
+    }
+
+    private static int StepOf(Vector3 p) => Mathf.RoundToInt(p.Y * 5f);
 
     /// <summary>
     /// The footings into the extra geometry: foundation masonry, the building's own wall colour

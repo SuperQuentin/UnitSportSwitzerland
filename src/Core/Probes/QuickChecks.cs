@@ -76,6 +76,7 @@ internal static class QuickChecks
         (() => Loot.ShopCheck.Requested, Loot.ShopCheck.Run),
         (() => Interiors.DoorCheck.Requested, Interiors.DoorCheck.Run),
         (() => Interiors.GarageLeafCheck.Requested, Interiors.GarageLeafCheck.Run),
+        (() => Airports.Terminal.TerminalGroundCheck.Requested, Airports.Terminal.TerminalGroundCheck.Run),
         (() => Interiors.FlatCheck.Requested, Interiors.FlatCheck.Run),
         (() => Interiors.ShapedCheck.Requested, Interiors.ShapedCheck.Run),
         (() => Interiors.OutlineSurvey.Requested, Interiors.OutlineSurvey.Run),
