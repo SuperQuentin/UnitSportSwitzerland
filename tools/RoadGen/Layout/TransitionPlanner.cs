@@ -100,17 +100,86 @@ public static class TransitionPlanner
                 {
                     done.Add(b);
                     a.Transition = b.Transition = t;
+                    Interlocked.Increment(ref _joins);
+                    Check(a, "joined");
+                    Check(b, "joined");
                     continue;
                 }
+                if (together) Interlocked.Increment(ref _joinsApart);
                 // apart: each takes at most its share of the street
                 double share = ea.Held ? double.MaxValue : ea.Length + eb.Length > d ? d * ea.Length / (ea.Length + eb.Length) : double.MaxValue;
                 a.Transition = Single(ea, share);
                 b.Transition = Single(eb, eb.Held ? double.MaxValue : ea.Length + eb.Length > d ? (ea.Held ? d - ea.Length : d - share) : double.MaxValue);
                 done.Add(b);
+                Check(a, together ? "planned apart" : "own");
+                Check(b, together ? "planned apart" : "own");
                 continue;
             }
             a.Transition = Single(ea, b is null ? a.TransitionRoom : double.MaxValue);
+            Check(a, "own");
         }
+    }
+
+    /// <summary>
+    /// (#2998) Transitions shared by both ends of a short street, those that could not be and were planned apart, and ends of either
+    /// kind (or of an arm's own) that do not begin on their mouth (<see cref="OffMouth"/>), since the process started; and of the
+    /// joined, how many have a lane line steeper than <see cref="EasePerMetre"/> allows (<see cref="Steepness"/>) and the steepest.
+    /// </summary>
+    public static (int Joined, int Apart, int OffJoined, int OffApart, int OffOwn, int Steep, double Steepest) Joins
+    {
+        get { lock (Gate) return (_joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _steepest); }
+    }
+    private static readonly object Gate = new();
+    private static int _joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins;
+    private static double _steepest;
+
+    // an end that is not its mouth's: counted and told where; a joined transition's lines measured once, from its near end
+    private static void Check(ArmPlan x, string how)
+    {
+        if (x.Transition is not { } t) return;
+        if (how == "joined" && t.Arm == x)
+        {
+            var (slope, _) = Steepness(t);
+            lock (Gate)
+            {
+                if (slope > 1 / EasePerMetre + 1e-6) _steepJoins++;
+                _steepest = Math.Max(_steepest, slope);
+            }
+        }
+        if (OffMouth(ExteriorPlanner.SectionAt(x, 0), x.Mouth) is not { } why) return;
+        lock (Gate)
+            if (how == "joined") _offJoined++;
+            else if (how == "planned apart") _offApart++;
+            else _offOwn++;
+        var at = x.Axis?.At(0, 0) ?? default;
+        Console.Error.WriteLine(FormattableString.Invariant(
+            $"  [WARN] transition planner (#2998): the street of link {x.LinkId} ({how}) does not begin on its mouth at {at.X:F1},{at.Y:F1}: {why}"));
+    }
+
+    /// <summary>
+    /// (#2998) How steeply a transition's lane lines move across the street: the most a car or bus lane's edge moves sideways per metre
+    /// along it (a lane there at both ends of the stretch), and the narrowest a lane running its whole length gets (m). Exact: widths and
+    /// the centre line are linear between the stations.
+    /// </summary>
+    public static (double Slope, double Narrowest) Steepness(Transition t)
+    {
+        double slope = 0, narrowest = double.PositiveInfinity;
+        bool Lane(int k) => t.Strips[k].Strip.IsCarLane || t.Strips[k].Strip.IsBusLane;
+        for (int k = 0; k < t.Strips.Count; k++)
+        {
+            if (!Lane(k)) continue;
+            var w = t.Strips[k].Widths;
+            if (w[0] >= 2 && w[^1] >= 2) narrowest = Math.Min(narrowest, w.Min());
+            for (int i = 1; i < t.Stations.Length; i++)
+            {
+                double ds = t.Stations[i] - t.Stations[i - 1];
+                if (ds < 1e-6 || w[i - 1] < 0.1 || w[i] < 0.1) continue;
+                var (f0, t0) = t.SpanAt(k, t.Stations[i - 1]);
+                var (f1, t1) = t.SpanAt(k, t.Stations[i]);
+                slope = Math.Max(slope, Math.Max(Math.Abs(f1 - f0), Math.Abs(t1 - t0)) / ds);
+            }
+        }
+        return (slope, narrowest);
     }
 
     /// <summary>
@@ -441,7 +510,9 @@ public static class TransitionPlanner
         var t = Joined(a, b, d, held: false);
         // (#2991: one whose section cannot be made at some station is not asked for its ends: held instead, and where held is
         // not buildable either, the two ends apart)
-        if (t is null || t.FirstInvalid() is null && !MissesLane(t.At(0), a.Arm.Mouth) && !MissesLane(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth))
+        // (#2998: on its mouth to the centimetre at both ends, not only with every lane's middle on some lane: the core's paths are
+        // laid on the mouth, and a street a little off it had them step sideways onto its lanes)
+        if (t is null || t.FirstInvalid() is null && OffMouth(t.At(0), a.Arm.Mouth) is null && OffMouth(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth) is null)
             return t;
         if (t.FirstInvalid() is { } bad) Unbuildable(a.Arm, "joined", bad);
         var held = Joined(a, b, d, held: true);
@@ -450,6 +521,32 @@ public static class TransitionPlanner
         if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) return kerb;
         Unbuildable(a.Arm, "joined with both mouths held", badHeld);
         return null;
+    }
+
+    /// <summary>How far a transition's end may lie off its mouth (m): the centimetre the file keeps (#2998).</summary>
+    public const double MouthTolerance = 0.01;
+
+    /// <summary>
+    /// Where <paramref name="end"/>, the section a street's transition has at a mouth, leaves <paramref name="mouth"/> (#2998): a car or
+    /// bus lane more or fewer, one going the other way, a lane's middle or the centre line more than <see cref="MouthTolerance"/> off.
+    /// Null where it is the mouth's: the core's paths, laid on the mouth, meet the street's lanes.
+    /// </summary>
+    public static string? OffMouth(Section end, Section mouth)
+    {
+        static List<(StripWay Way, double Mid)> Lanes(Section s) =>
+            Enumerable.Range(0, s.Strips.Count).Where(k => (s.Strips[k].IsCarLane || s.Strips[k].IsBusLane) && s.Strips[k].Width > 0.1)
+                .Select(k => (s.Strips[k].Way, (s.Span(k).From + s.Span(k).To) * 0.5)).ToList();
+        var got = Lanes(end);
+        var want = Lanes(mouth);
+        if (got.Count != want.Count) return $"{got.Count} lanes, the mouth {want.Count}";
+        for (int k = 0; k < want.Count; k++)
+        {
+            if (got[k].Way != want[k].Way) return $"lane {k} goes the other way";
+            if (Math.Abs(got[k].Mid - want[k].Mid) > MouthTolerance)
+                return string.Create(CultureInfo.InvariantCulture, $"lane {k} at {got[k].Mid:F2}, on the mouth {want[k].Mid:F2}");
+        }
+        double c = end.CentreLine ?? 0, cm = mouth.CentreLine ?? 0;
+        return Math.Abs(c - cm) > MouthTolerance ? string.Create(CultureInfo.InvariantCulture, $"centre line at {c:F2}, on the mouth {cm:F2}") : null;
     }
 
     /// <summary>Joined transitions that could not be built and were planned another way (#2991), since the process started.</summary>
@@ -502,8 +599,9 @@ public static class TransitionPlanner
         var rightSide = a.Order.Where(x => a.Right.Contains(x.Id)).ToList();
         // (#2930) a strip left of both ends' centre lines (a merged dual carriageway's median: the centre line runs along the
         // arriving lanes' edge at each end) is one strip, on the near end's side; the far end's centre line, on its other edge,
-        // is moved across it below
-        var straddles = mirrored.Where(x => x.Right && x.Strip.Kind == StripKind.Island && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
+        // is moved across it below. Any such strip, an island or a striped median alike (#2998: a hatch taken in on both sides
+        // was drawn twice as wide, the centre line moved across it at the mouth)
+        var straddles = mirrored.Where(x => x.Right && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
         mirrored = mirrored.Where(x => !(x.Right && straddles.Contains(x.Strip.Id))).ToList();
         MergeInto(left, mirrored.Where(x => !x.Right).Select(x => x.Strip));
         MergeInto(rightSide, mirrored.Where(x => x.Right).Select(x => x.Strip));

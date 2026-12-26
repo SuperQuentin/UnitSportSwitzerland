@@ -197,6 +197,12 @@ public static class CubeNetworkStage
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
+        {
+            // (#2998) every transition begins on its mouth: the core's paths are laid on it
+            var j = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.Joins;
+            Console.WriteLine(FormattableString.Invariant(
+                $"    Transitions joined across a short street: {j.Joined:N0}, planned apart {j.Apart:N0}; ends off their mouth: {j.OffJoined} joined, {j.OffApart} apart, {j.OffOwn} own; joined steeper than 1:{UnitSport.Tools.RoadGen.Layout.TransitionPlanner.EasePerMetre:F0} {j.Steep}, steepest {j.Steepest:F3} m/m"));
+        }
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
             + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));

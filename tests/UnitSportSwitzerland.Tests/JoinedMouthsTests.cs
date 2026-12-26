@@ -94,4 +94,71 @@ public sealed class JoinedMouthsTests
         OnItsMouth(a);
         OnItsMouth(b);
     }
+
+    [Theory]
+    [InlineData(StripKind.Island, 120)]
+    [InlineData(StripKind.Hatch, 147)]
+    public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm)
+    {
+        // London (43.004455,-81.303083 and the held joins of #2934): an explicit street, two lanes each way about a median, both mouths
+        // with a line-up hatch closing beyond the street. The median, the same strip seen from either end, was taken in on both sides
+        // of the centre line: drawn twice as wide along the street, and the centre line moved across it at the mouth
+        var x = new ExplicitSection([new(StripKind.Sidewalk, 200), new(StripKind.CarLane, 350, -1), new(StripKind.CarLane, 350, -1), new(kind, medianCm),
+            new(StripKind.CarLane, 350, 1), new(StripKind.CarLane, 350, 1), new(StripKind.Sidewalk, 200)]);
+        ArmPlan End(double heading, bool atEnd)
+        {
+            var at = new RoadAttributes(LanesForward: 2, LanesBackward: 2, WidthCm: (ushort)(1400 + medianCm), Left: Town, Right: Town) { Explicit = x };
+            var normal = Section.Normal(at, 14f + medianCm / 100f, junctionAtEnd: atEnd);
+            var wants = new ArmWants(false, All, SignalMoves.None, [], null, [], false, false);
+            var mouth = MouthPlanner.WithLineUpHatch(MouthPlanner.Wanted(normal, wants), 0.74);
+            return new ArmPlan
+            {
+                Arm = 0, LinkId = 1, AtEnd = atEnd, Heading = heading, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth,
+                Length = 25, TransitionRoom = 25, Axis = ArmAxis.Straight(new Vec2(0, 0), heading), OldTrim = 6,
+            };
+        }
+        var a = End(0, atEnd: true);
+        var b = End(Math.PI, atEnd: false);
+        (a.FarArm, b.FarArm) = (b, a);
+        TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } },
+            new JunctionPlan { Node = 2, Centre = default, Lights = false, Arms = { b } }]);
+        var t = a.Transition!;
+        Assert.Same(t, b.Transition);
+        Assert.True(t.Strips.Count(s => s.Strip.Kind == kind && s.Strip.Way == StripWay.None) == 1, t.Describe());
+        // mid-street the median is the street's, once
+        Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
+        OnItsMouth(a);
+        OnItsMouth(b);
+    }
+
+    [Fact]
+    public void An_end_a_centimetre_off_its_mouth_is_on_it_and_two_are_not()
+    {
+        var mouth = Arm(0, atEnd: true, 1, 100, lineUp: 0).Mouth;
+        Assert.Null(TransitionPlanner.OffMouth(mouth, mouth));
+        Assert.Null(TransitionPlanner.OffMouth(new Section(mouth.Strips, mouth.CarriagewayLeft + 0.009), mouth));
+        Assert.Contains("lane 0", TransitionPlanner.OffMouth(new Section(mouth.Strips, mouth.CarriagewayLeft + 0.02), mouth));
+        // a lane fewer
+        var fewer = new Section(mouth.Strips.Where(x => !(x.IsCarLane && x.Way == StripWay.Out)).ToList(), mouth.CarriagewayLeft);
+        Assert.Contains("lanes", TransitionPlanner.OffMouth(fewer, mouth));
+    }
+
+    [Fact]
+    public void A_lane_line_moving_a_metre_over_six_is_one_in_six()
+    {
+        // lane out | lane in, the lane in narrowing from 3.5 to 2.5 m over 6 m: its outer edge 1 m in 6 m
+        double[] at = [0, 6, 20];
+        var t = new Transition
+        {
+            Arm = Arm(0, atEnd: true, 1, 100, lineUp: 0), Stations = at, Centre = [0, 0, 0], Anchor = 1,
+            Strips =
+            [
+                new TransitionStrip(new Strip(StripKind.CarLane, 0, StripWay.Out, Id: 1), [3.5, 3.5, 3.5]),
+                new TransitionStrip(new Strip(StripKind.CarLane, 0, StripWay.In, SignalMoves.Through, Id: 2), [3.5, 2.5, 2.5]),
+            ],
+        };
+        var (slope, narrowest) = TransitionPlanner.Steepness(t);
+        Assert.Equal(1 / 6.0, slope, 6);
+        Assert.Equal(2.5, narrowest, 6);
+    }
 }
