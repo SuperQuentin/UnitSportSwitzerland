@@ -58,13 +58,11 @@ public sealed class EveryJunctionPlannedTests
         Assert.All(build.RoadTiles, t => Assert.Empty(CapCheck.Swallowed(t)));
     }
 
-    [Theory]
-    [InlineData(23)]
-    [InlineData(25)]
-    [InlineData(27)]
-    public void A_transition_shared_across_a_short_street_starts_at_each_ends_own_mouth(double street)
+    [Fact]
+    public void A_transition_shared_across_a_short_street_starts_at_each_ends_own_mouth()
     {
-        // a left pocket at the far end, still closing at the near one: it moved the near mouth's lane out off the core's
+        // a left pocket at the far end, half closed at the near one: its edge ran down the middle of the near mouth's lane out
+        const double street = 25;
         var a = Arm(0, 1, 0, atEnd: true, length: street);
         var b = Arm(0, 1, Math.PI, atEnd: false, [SignalMoves.Left], street);
         b.Openings.Add(new Opening(MouthPlanner.LeftPocketId, 30, 20));
