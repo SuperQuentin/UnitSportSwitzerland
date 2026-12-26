@@ -145,6 +145,16 @@ public sealed record StoryEnding(string Id, string Title, FlagCond When, (string
 }
 
 /// <summary>
+/// A player's own attempt while they go on with a friend's at the same mission (#2949): kept as it stood, saved with their progress,
+/// and theirs again when the friend's ends without the mission done (<see cref="QuestEngine.TakeUp"/>).
+/// </summary>
+public sealed class StoryAside
+{
+    public string Mission { get; set; } = "";
+    public QuestState State { get; set; } = new();
+}
+
+/// <summary>
 /// The story mission a player helps a host with (#2445, co-op), as the server mirrors it into the helper's <c>quests</c>
 /// section for its tracker: the host's mission, its step and count, the host's name. Not the helper's own progress.
 /// </summary>
