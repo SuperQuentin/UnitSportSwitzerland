@@ -36,7 +36,7 @@ tc_client $((S + 240)) "$OUT/airtraffic_B.log" --connect 127.0.0.1:$PORT --name 
 wait $A
 tc_stop
 grep -ah "\[airtraffic\]" "$OUT/airtraffic_server.log" | head -5
-grep -ah "\[airtrafficcheck [ab]\]" "$OUT/airtraffic_A.log" "$OUT/airtraffic_B.log" | grep -v "\] at "
+grep -ah "\[airtrafficcheck [ab]\]" "$OUT/airtraffic_A.log" "$OUT/airtraffic_B.log" | grep -v "\] at \|\] ramp "
 if tc_ok 2 "$OUT/airtraffic_A.log" "$OUT/airtraffic_B.log" \
    && python tools/airtrafficcheck.py "$OUT/airtraffic_server.log" "$OUT/airtraffic_A.log" "$OUT/airtraffic_B.log"; then
   echo "[airtrafficcheck] RESULT: ok"; exit 0
