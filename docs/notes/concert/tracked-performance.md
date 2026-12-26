@@ -42,7 +42,9 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 `tools/concertmotioncheck.sh` (switches and file on a remote and a late client). `--motionfixture` gives a check's fixture CDs a made-up track.
 `--motionfixture file.motion` gives them that one. **Pictures of a real track**: `tools/probe.sh -- --chunks <tiles> --at 2498751,1114890 --concert 5
 --time 22 --world fixture --cdfixture song.ogg --motionfixture song.motion --motionshots 20,42.5` (`MotionShots`): the lead at those seconds and the
-desk, in `test_output/concert/motion/`, with the lead's state in the log. `--concert 5` has a singer in front, 11 a DJ.
+desk, in `test_output/concert/motion/`, with the lead's state in the log. **Filmed**: `tools/probe.sh --fixed-fps 30 -- ... --nohud
+--motionfilm 36-56,162-182` writes a picture of the whole figure and one of the face for each 1/30 s of the song (`film/`, about 1.5 min for 40 s),
+to lay the song's sound under with ffmpeg. `--concert 5` has a singer in front, 11 a DJ.
 
 ## Seen on a real song (one TV performance, Dec 2026)
 
@@ -50,3 +52,6 @@ desk, in `test_output/concert/motion/`, with the lead's state in the log. `--con
 - Strobe bursts (25 Hz, 0 to 22 % of the frames of 4 s windows of the last chorus) keep the tracked dance; they took the game's poses before.
 - The lead paced at up to 1 m/s under a singer who stood: noise of the depth, taken out by the tracker (`steady`, `video-track`). A file made before that: `--extend`.
 - Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on: not for one who `StaysPut` (this song), still so for one who roams.
+- Lips against the voice (mouth opening and the level of 300 to 3400 Hz, four parts of 20 to 40 s): within 0.04 s.
+- Once the CD's voice is told from its music, the microphone hand stays at the mouth through nearly all the singing, so one arm of the tracked dance is
+  lost and the mouth is half covered. Pictures taken before that analysis is done show both hands: do not judge by them.

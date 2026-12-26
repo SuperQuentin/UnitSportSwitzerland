@@ -12,10 +12,12 @@ namespace UnitSport.Concert;
 /// <c>--motionshots 20,42.5</c>, windowed: a real tracked performance on a show's lead, photographed at these seconds of the song into
 /// <c>test_output/concert/motion/</c>, then the desk's Tracking tab. The song is a fixture CD (<c>--cdfixture song.ogg --motionfixture
 /// song.motion</c>) and every part is switched on as the desk does. <c>--concert 5</c> has a singer in front (<c>concert/tracked-performance</c>).
+/// <c>--motionfilm 36-56,162-182</c> films those parts instead, with the engine's <c>--fixed-fps 30</c> before the <c>--</c>: a picture for each
+/// 1/30 s of the song however slow the machine (<c>film/full_#.jpg</c>, <c>face_#.jpg</c>, # = seconds x 30), for a sound laid under them.
 /// </summary>
 public partial class MotionShots : Node
 {
-    public static bool Requested => CmdArgs.Has("--motionshots");
+    public static bool Requested => CmdArgs.Has("--motionshots") || CmdArgs.Has("--motionfilm");
 
     /// <summary>Seconds of the song played up to each picture: the walk and the fades are over by then.</summary>
     private const double RunUp = 4;
@@ -47,11 +49,20 @@ public partial class MotionShots : Node
         GetTree().Quit(bad == null ? 0 : 1);
     }
 
-    private double SongT => Math.Min(_at, _at - RunUp + RealClock.Now - _from);
+    /// <summary>The song's picture being drawn, when filming; pictures below the first run up to it.</summary>
+    private int? _film;
+    private Vector3 _head;
+    private int _filmStart;
+    private SubViewport? _close;
+    private Camera3D? _closeCam;
+    private const int FilmRate = 30;
+
+    private double SongT => _film is { } n ? n / (double)FilmRate : Math.Min(_at, _at - RunUp + RealClock.Now - _from);
 
     public override void _Process(double delta)
     {
         if (_cd == null || !IsInstanceValid(_rig)) return;
+        if (_film != null) _film++;
         _rig!.Music.Forced = (_cd, SongT);
         _rig.CrowdSong = (_cd, SongT);
         bool drawn = Artists?.PoseNow != null, flashing = _rig.StrobeHz > 0f;
@@ -64,6 +75,14 @@ public partial class MotionShots : Node
             var toward = (_rig.GlobalBasis * new Vector3(_rig.Plan!.Forward.X, 0, _rig.Plan.Forward.Y)).Normalized();
             _cam.GlobalPosition = lead.GlobalPosition + toward * 4.2f + Vector3.Up * 1.3f;
             _cam.LookAt(lead.GlobalPosition + Vector3.Up * 1.05f, Vector3.Up);
+            if (_closeCam != null)
+            {
+                // from a little to the side, so a hand with a microphone is not all there is; it follows the head, not each nod
+                var head = lead.HasHead ? lead.GlobalTransform * (lead.HeadPose.Origin + lead.HeadPose.Basis.Y * 0.4f) : lead.GlobalPosition + Vector3.Up * 1.62f;
+                _head = _film <= _filmStart ? head : _head.Lerp(head, 0.15f);
+                _closeCam.GlobalPosition = _head + toward * 1.1f + toward.Cross(Vector3.Up) * 0.45f + Vector3.Up * 0.22f;
+                _closeCam.LookAt(_head, Vector3.Up);
+            }
         }
     }
 
@@ -103,10 +122,11 @@ public partial class MotionShots : Node
         if (!await Until(() => ConcertMotion.UseAt(0) == ConcertMotion.All && ConcertMotion.For(cd) != null, 20)) return $"the switches or the file never came ({ConcertMotion.UseAt(0)})";
         _rig = ConcertRig.Live.Values.First();
         if (me != null) me.GlobalPosition = _rig.ToGlobal(_rig.Plan!.Desk) + Vector3.Up;
-        _cam = new Camera3D { Fov = 40f, Far = 2000f };
+        _cam = new Camera3D { Fov = CmdArgs.Has("--motionfilm") ? 32f : 40f, Far = 2000f };
         _rig.AddChild(_cam);
         _cam.AddChild(new OmniLight3D { LightEnergy = 1.2f, OmniRange = 9f, Position = new Vector3(0.8f, 1.2f, 0f) });   // the show's own light may be off them
         DisplayServer.WindowSetSize(new Vector2I(1280, 720));
+        if (CmdArgs.Value("--motionfilm") is { } parts) return await Film(cd, parts);
         double last = 0;
         foreach (string s in CmdArgs.Value("--motionshots")!.Split(','))
         {
@@ -130,6 +150,41 @@ public partial class MotionShots : Node
         await Until(() => SongT >= last, RunUp + 5);
         await Wait(0.4);
         Shot("desk.png");
+        return null;
+    }
+
+    private async Task<string?> Film(CdInfo cd, string parts)
+    {
+        if (!GameClock.Fixed) return "--motionfilm wants the engine's --fixed-fps 30 before the --";
+        // the song as a game has it once its voice is told from its music
+        await Until(() => !CdAnalysis.IsStale(CdLibrary.Instance!.Find(cd.Id)!), 90);
+        cd = CdLibrary.Instance!.Find(cd.Id)!;
+        if (!await Until(() => ConcertMotion.For(cd) != null, 20)) return "the track went away";
+        string dir = ProjectSettings.GlobalizePath("res://test_output/concert/motion/film/");
+        DirAccess.MakeDirRecursiveAbsolute(dir);
+        _close = new SubViewport { Size = new Vector2I(480, 360), World3D = GetViewport().FindWorld3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X };
+        AddChild(_close);
+        _close.AddChild(_closeCam = new Camera3D { Fov = 24f, Current = true });
+        _cam!.Current = true;
+        foreach (string part in parts.Split(','))
+        {
+            var ends = part.Split('-');
+            int a = (int)(double.Parse(ends[0], CultureInfo.InvariantCulture) * FilmRate), b = (int)(double.Parse(ends[1], CultureInfo.InvariantCulture) * FilmRate);
+            _filmStart = a - 3 * FilmRate;
+            _film = _filmStart - 1;
+            _cd = cd;
+            for (int k = 0; k < 10; k++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Artists!.Rejoin();
+            _frames = _drawn = 0;
+            while (_film < b)
+            {
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                if (_film is not { } n || n < a || n >= b) continue;
+                GetViewport().GetTexture().GetImage().SaveJpg($"{dir}full_{n:D5}.jpg", 0.9f);
+                _close.GetTexture().GetImage().SaveJpg($"{dir}face_{n:D5}.jpg", 0.9f);
+            }
+            GD.Print(FormattableString.Invariant($"[motionshots] filmed {part}: tracked pose in {100f * _drawn / Math.Max(1, _frames):F0}% of {_frames} frames"));
+        }
         return null;
     }
 
