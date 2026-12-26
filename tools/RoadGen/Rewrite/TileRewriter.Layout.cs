@@ -368,7 +368,7 @@ public static partial class TileRewriter
         if (DebugJunction is { } dbg)
             foreach (var jp in plans.Where(jp => !jp.Beyond && Math.Abs(dbg.E - jp.Centre.X) < 30 && Math.Abs(dbg.N - jp.Centre.Y) < 30))
             {
-                (log ?? Console.WriteLine)(jp.Describe());
+                Console.WriteLine(jp.Describe());   // the console, past a caller's filtered log (#2930: the network stage's)
                 if (JunctionSvg is { } svg)
                     File.WriteAllText(svg, PlanSvg.Draw(jp, FormattableString.Invariant($"junction plan at LV95 {jp.Centre.X:F0},{jp.Centre.Y:F0}{(jp.Lights ? ", lights" : "")} (#818)")));
             }

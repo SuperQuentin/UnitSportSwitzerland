@@ -64,6 +64,13 @@ public static class CubeNetworkStage
                 case "--no-smooth": smooth = false; break;
                 // frames side by side (#1508): RoadGen runs one thread a frame; each frame wants 3-5 GB
                 case "--frames-parallel": framesParallel = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)); break;   // junctions only, centrelines left alone (as RoadGen --rewrite --no-smooth)
+                // a diagnostic (#2930, as RoadGen's): the plan of every junction within 30 m of lat,lon written to the log (the rewrite
+                // works on LV95 metres, whatever the region's plane), and with --junction-svg as a picture
+                case "--debug-junction":
+                    var at = args[++i].Split(',');
+                    TileRewriter.DebugJunction = SwissGeodesy.ToLv95(double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
+                    break;
+                case "--junction-svg": TileRewriter.JunctionSvg = args[++i]; break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }

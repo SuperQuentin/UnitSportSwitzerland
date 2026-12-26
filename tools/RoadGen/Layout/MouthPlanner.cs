@@ -199,7 +199,7 @@ public static class MouthPlanner
         var strips = normal.Strips;
         var outSide = new List<Strip>();
         var inCars = new List<Strip>();
-        Strip? bikeIn = null, busIn = null, turnLane = null;
+        Strip? bikeIn = null, busIn = null, turnLane = null, island = null;
         var rightBands = new List<Strip>();
         var leftBands = new List<Strip>();
         // an arriving lane as wide as the street's own, between a full lane and LaneMax where lanes are added
@@ -229,6 +229,8 @@ public static class MouthPlanner
             else if (s.IsCarLane) inCars.Add(s);
             // a two-way left-turn lane (#2516): it becomes the arriving left pocket (below)
             else if (s.Kind == StripKind.TurnLane) turnLane = s;
+            // a merged dual carriageway's median (#2439): the left pocket is built in it (below, #2930)
+            else if (s.Kind == StripKind.Island && island is null) island = s;
             else if (s.Kind == StripKind.Parking)
             {
                 if (k < firstCar) parkLeft += s.Width;
@@ -266,6 +268,10 @@ public static class MouthPlanner
         if (turnLanePocket) pocket = [PocketRules.Left.Move];
         for (int k = 0; k < pocket.Length; k++)
             arriving.Add(new Strip(StripKind.CarLane, k == 0 && turnLane is { } tl ? tl.Width : laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
+        // (#2930) a median's left pocket is built in the median: the island gives the pocket its lanes' width and keeps what is left
+        // beside it (TransitionPlanner opens the island as the pocket closes, the road's edge unmoved); where the median is narrower
+        // than the pocket the approach widens outward by the rest. Without a pocket the island ends at the mouth, as before
+        var median = MedianLeft(island, pocket.Length > 0 && !turnLanePocket ? arriving.Sum(x => x.Width) : -1);
         if (pocket.Length > 0 && w.LeftTurnBikeLane)
             arriving.Add(new Strip(StripKind.BikeLane, LeftBikeLane, StripWay.In, SignalMoves.Left, LeftBikeId));
         // the through riders first (the user, Oct 13 2026): where they have neither a painted lane nor a path on this side and
@@ -315,11 +321,19 @@ public static class MouthPlanner
         var all = new List<Strip>(leftBands.Count + outSide.Count + arriving.Count + rightBands.Count);
         all.AddRange(leftBands);
         all.AddRange(outSide);
+        if (median is { } m) all.Add(m);
         all.AddRange(arriving);
         all.AddRange(tramRight);
         all.AddRange(rightBands);
         return new Section(all, carriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
     }
+
+    /// <summary>
+    /// (#2930) What is left of a median <paramref name="island"/> at the mouth beside a left pocket <paramref name="pocket"/> metres
+    /// wide built in it (negative: no pocket); null where nothing is left, or there is no median or no pocket.
+    /// </summary>
+    public static Strip? MedianLeft(Strip? island, double pocket) =>
+        island is { } i && pocket >= 0 && i.Width - pocket > 0.05 ? i.WithWidth(i.Width - pocket) : null;
 
     /// <summary>
     /// An arriving bus lane's moves (#1107): through and right (no turn tags exist for bus lanes, buses turning left leave it

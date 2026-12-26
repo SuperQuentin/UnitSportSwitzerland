@@ -147,17 +147,30 @@ public static partial class OsmRoads
     /// </summary>
     private static int ThroughLanes(Dictionary<string, string> t, sbyte flow)
     {
+        var (left, right) = TurnOnlyLanes(t, flow);
+        return Math.Max(1, LaneCount(t) - left - right);
+    }
+
+    /// <summary>
+    /// A carriageway's lanes its <c>turn:lanes</c> marks left-only and right-only, where it lists one entry per lane (none otherwise);
+    /// never all of them (one runs on).
+    /// </summary>
+    internal static (int Left, int Right) TurnOnlyLanes(Dictionary<string, string> t, sbyte flow)
+    {
         int lanes = LaneCount(t);
         var turns = ForTraffic(t, "turn:lanes", flow).Split('|');
-        if (turns.Length != lanes) return lanes;
-        int aux = 0;
+        if (turns.Length != lanes) return (0, 0);
+        int left = 0, right = 0;
         foreach (var lane in turns)
         {
             var moves = lane.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (moves.Length == 0) continue;
-            if (moves.All(m => m is "left" or "slight_left" or "sharp_left" or "reverse") || moves.All(m => m is "right" or "slight_right" or "sharp_right")) aux++;
+            if (moves.All(m => m is "left" or "slight_left" or "sharp_left" or "reverse")) left++;
+            else if (moves.All(m => m is "right" or "slight_right" or "sharp_right")) right++;
         }
-        return Math.Max(1, lanes - aux);
+        if (left + right >= lanes) right = Math.Max(0, lanes - 1 - left);
+        if (left >= lanes) left = lanes - 1;
+        return (left, right);
     }
 
     /// <summary>A carriageway's lane width: OSM's <c>width</c> shared by its lanes, else the profile's at its limit (3.3 m without one).</summary>
@@ -195,7 +208,10 @@ public static partial class OsmRoads
         Bands(bwdKerb, right: false);
         if (Lane(bwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, -1));
         for (int i = 0; i < nb; i++) strips.Add(new(StripKind.CarLane, Cm(wb), -1));
-        strips.Add(new(StripKind.Island, Cm(Math.Clamp(median, MedianMinM, MedianMaxM))));
+        // (#2930) the left-only lanes lie by the median: the island takes their width too, and the junction planner's pocket takes
+        // it back out of the island at the mouth (the median giving way to the turn lane), leaving the real median beside it
+        double leftLanes = TurnOnlyLanes(fwd, fwdKerb.Flow).Left * wf + TurnOnlyLanes(bwd, bwdKerb.Flow).Left * wb;
+        strips.Add(new(StripKind.Island, Cm(Math.Clamp(median, MedianMinM, MedianMaxM) + leftLanes)));
         for (int i = 0; i < nf; i++) strips.Add(new(StripKind.CarLane, Cm(wf), 1));
         if (Lane(fwdKerb)) strips.Add(new(StripKind.BikeLane, BikeLaneCm, 1));
         Bands(fwdKerb, right: true);

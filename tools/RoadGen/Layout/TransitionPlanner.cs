@@ -130,7 +130,11 @@ public static class TransitionPlanner
         // a two-way left-turn lane (#2516) on the street: the centre-side pocket is that lane, no lead-in hatch opens beside it
         var turnLane = normal.Strips.FirstOrDefault(x => x.Kind == StripKind.TurnLane);
         bool fromTurnLane = turnLane.Kind == StripKind.TurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true });
-        if (!oneWay && !fromTurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
+        // a merged dual carriageway's median (#2439) the left pocket was built in (#2930): as the turn lane, the pocket closes as the
+        // island opens beside it, no lead-in hatch
+        var island = normal.Strips.FirstOrDefault(x => x.Kind == StripKind.Island && x.InCarriageway);
+        bool fromMedian = !oneWay && !fromTurnLane && island.Kind == StripKind.Island && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true });
+        if (!oneWay && !fromTurnLane && !fromMedian && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
             rightSide.Insert(0, new Strip(StripKind.Hatch, 0, StripWay.None, Id: LeadInHatchId));
         MergeInto(left, normal.Strips.Take(nAnchor));
         MergeInto(rightSide, normal.Strips.Skip(nAnchor));
@@ -189,7 +193,20 @@ public static class TransitionPlanner
             int bike = rule.CentreSide ? MouthPlanner.LeftBikeId : MouthPlanner.RightBikeId;
             var ids = mouth.Strips.Where(x => rule.Owns(x.Id) || x.Id == bike).Select(x => x.Id).ToList();
             double width = ids.Sum(id => W(mouth, id));
-            if (rule.CentreSide && fromTurnLane)
+            if (rule.CentreSide && fromMedian)
+            {
+                // (#2930) the pocket in the median: over the taper the pocket closes and the island widens back to the street's median,
+                // the centre line moving with it; where the median was narrower than the pocket the road's edge comes back in with it
+                double end = storage + taper;
+                foreach (int id in ids) widths[id].HoldThen(storage, end, 0);
+                widths[island.Id].HoldThen(storage, end, W(normal, island.Id));
+                ownEased.Add(island.Id);
+                centre.HoldThen(storage, end, cN);
+                centreDone = true;
+                eIn = Math.Max(eIn, end);
+                events.Add(string.Create(inv, $"median {island.Id} is pocket {string.Join("+", ids)} for {storage:F0} m, back to {W(normal, island.Id):F2} m at {end:F0} m"));
+            }
+            else if (rule.CentreSide && fromTurnLane)
             {
                 // the pocket is the two-way left-turn lane (#2516): over the taper the pocket closes as the centre lane opens beside it,
                 // the centre line moving across the lane, the carriageway's width unchanged
