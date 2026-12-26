@@ -9,8 +9,11 @@ namespace UnitSport.Airports.Flights;
 /// <summary>A stand as the schedule needs it. <see cref="Gates"/>: the gates whose bridge or door leads to it (contact stands).</summary>
 public sealed record StandSpot(string Ref, StandSize Size, bool Contact, string Terminal, string[] Gates, bool Cargo = false);
 
-/// <summary>A gate. <see cref="Side"/> null: either side of the border. <see cref="Bus"/>: it serves remote stands.</summary>
-public sealed record GateSpot(string Ref, string Terminal, BorderSide? Side, bool Bus);
+/// <summary>
+/// A gate. <see cref="Side"/> null: either side of the border. <see cref="Bus"/>: it serves remote stands. <see cref="Ref"/> is
+/// its own at the airport; <see cref="Shown"/> is what its door says, where two share a number.
+/// </summary>
+public sealed record GateSpot(string Ref, string Terminal, BorderSide? Side, bool Bus, string? Shown = null);
 
 /// <summary>What an airport has, as plain lists: <c>AirportSite</c> (#2580) fills it through an adapter, <see cref="FacilityRule"/> until then.</summary>
 public sealed record AirportFacilities(StandSpot[] Stands, GateSpot[] Gates, int Desks, int Belts, int RunwayMetres);
