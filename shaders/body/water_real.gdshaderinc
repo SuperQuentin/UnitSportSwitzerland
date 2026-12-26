@@ -379,8 +379,9 @@ void fragment() {
         rs = normalize(rs);
         vec3 rv = (VIEW_MATRIX * vec4(rs, 0.0)).xyz;
         float t = max(0.4, dist * 0.02), before = 0.0;
-        float stride = mix(1.32, 1.46, soft);   // 24 steps reach 470 m from near by, or some 4 km: a lake's other shore
         for (int i = 0; i < ssr_steps; i++) {
+            // short steps for a jetty or a post close by, then longer ones: 24 reach a lake's other shore some 4 km off, not 470 m
+            float stride = i < 10 ? 1.32 : mix(1.32, 1.55, soft);
             vec3 p = drawn + rv * t;
             vec4 c = PROJECTION_MATRIX * vec4(p, 1.0);
             if (c.w <= 0.0) {
@@ -417,9 +418,11 @@ void fragment() {
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
                 if (soft > 0.0) {
                     vec4 stands = vec4(0.0);
+                    // half its own height, half the middle one of a breeze: by its own alone a low shore was thin bright streaks
+                    float middle = mix(r.y, rs.y + 0.09, 0.5);
                     for (int k = 0; k < 4; k++) {
                         // the waves in the pixel, from the calmest to the steepest
-                        vec3 high = normalize(vec3(rs.x, mix(rs.y, r.y, 0.25 + 0.5 * float(k)), rs.z));
+                        vec3 high = normalize(vec3(rs.x, mix(rs.y, middle, 0.25 + 0.5 * float(k)), rs.z));
                         vec4 hc = PROJECTION_MATRIX * vec4(drawn + (VIEW_MATRIX * vec4(high, 0.0)).xyz * hi, 1.0);
                         vec2 huv = hc.xy / max(hc.w, 0.01) * 0.5 + 0.5;
                         // above the picture nobody knows: as much land as there is at its edge would be a guess, so the sky
