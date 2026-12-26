@@ -138,6 +138,9 @@ public static partial class StyleKit
     public static VisualStyle Applied => _applied ??= Style;
 
     private static VisualStyle? _applied;
+
+    /// <summary>For a check on the main thread: what is built from now on is built as in this style; no material changes.</summary>
+    internal static void Pretend(VisualStyle style) => _applied = style;
     private static bool _appliedLean;
     private static int _appliedSplits;
 

@@ -167,7 +167,7 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
             var node = new AnimatableBody3D { SyncToPhysics = false, Name = $"Bus{s.Id}" };
             node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _body, VisibilityRangeEnd = 1000f }));
             node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lamps, VisibilityRangeEnd = 1000f }));
-            var box = body.GetAabb();
+            var box = TrafficBusMeshBuilder.Solid(lamps: false);
             node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
             if (line != null) TrafficBusMeshBuilder.Signs(node, line.Number, line.Destination((int)s.Seed));
             (units, model) = ([node], null);

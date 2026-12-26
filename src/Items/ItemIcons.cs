@@ -1408,6 +1408,22 @@ public static partial class ItemIcons
             "................",
         };
 
+        d[ItemId.CarKey] = new[]
+        {
+            "................",
+            "................",
+            ".....kkkkkkkkk..",
+            "....kggggggggggk",
+            "yyykkgwwgwwgggk.",
+            "yyyk.kgwwgwwgggk",
+            "yyykkgggggggggk.",
+            "....kggggggggk..",
+            ".....kkkkkkkk...",
+            "................",
+            "................",
+            "................",
+        };
+
         d[ItemId.BirthdayGift] = new[]
         {
             ".....kk..kk.....",

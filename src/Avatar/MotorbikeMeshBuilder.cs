@@ -116,10 +116,10 @@ public static partial class MotorbikeMeshBuilder
     private static readonly Color Screen = new(0.52f, 0.6f, 0.68f);   // a tall clear screen reads lighter than a sport bike's smoked bubble
 
     /// <summary>Frame, engine, tank, seat, bodywork, swingarm — and the rider when given a palette.</summary>
-    public static ArrayMesh BuildBody(MotoLook k, HumanPalette? rider)
+    public static ArrayMesh BuildBody(MotoLook k, HumanPalette? rider, bool plain = false)
     {
         // the realistic bodies (#2864) carry no baked rider: Motorcyclist gives everyone a figure of their own there
-        if (Real) return RealBody(k);
+        if (Real && !plain) return RealBody(k);
         var s = new MeshScratch();
         var rear = k.RearAxle;
         var top = k.TopClamp;
@@ -458,9 +458,9 @@ public static partial class MotorbikeMeshBuilder
     /// Everything that turns with the bars, centred on the top triple clamp (the node's pivot on
     /// the steering axis): fork legs, clamps, bars, mudguard and a naked bike's round headlight.
     /// </summary>
-    public static ArrayMesh BuildFront(MotoLook k)
+    public static ArrayMesh BuildFront(MotoLook k, bool plain = false)
     {
-        if (Real) return RealFront(k);
+        if (Real && !plain) return RealFront(k);
         var s = new MeshScratch();
         var p = k.TopClamp;
         var axle = k.FrontAxle - p;
@@ -651,9 +651,9 @@ public static partial class MotorbikeMeshBuilder
     }
 
     /// <summary>One wheel about its own axle: tyre, rim, Y-spokes or wire spokes, hub, disc(s).</summary>
-    public static ArrayMesh BuildWheel(MotoLook k, bool front)
+    public static ArrayMesh BuildWheel(MotoLook k, bool front, bool plain = false)
     {
-        if (Real) return RealWheel(k, front);
+        if (Real && !plain) return RealWheel(k, front);
         var s = new MeshScratch();
         float r = front ? k.FrontRadius : k.RearRadius;
         float w = front ? k.FrontWidth : k.RearWidth;
@@ -735,6 +735,14 @@ public partial class Motorcyclist : Node3D
         return node;
     }
 
+    /// <summary>The Cartoon bike whatever the style, <paramref name="ridden"/> by a rider like no player in particular: what its boxes are measured from (#2983).</summary>
+    internal static Motorcyclist Plain(MotoLook look, bool ridden)
+    {
+        var node = new Motorcyclist { Name = "Motorbike", _look = look, _plain = true };
+        node.Assemble(ridden ? HumanPalette.Default : null);
+        return node;
+    }
+
     // author (+Z forward) to node space (−Z forward): what MeshScratch.Build does to every vertex
     private static Vector3 Flip(Vector3 v) => new(-v.X, v.Y, -v.Z);
 
@@ -742,7 +750,7 @@ public partial class Motorcyclist : Node3D
     {
         var k = _look;
         _style = Styles.StyleKit.Applied;
-        _real = MotorbikeMeshBuilder.Real;
+        _real = MotorbikeMeshBuilder.Real && !_plain;
         _palette = rider;
         _rider = null;
         _riderMesh = null;
@@ -759,7 +767,7 @@ public partial class Motorcyclist : Node3D
         var frame = new Node3D { Name = "Frame", Position = -contact };
         _pivot.AddChild(frame);
         _frame = frame;
-        var body = new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider) };
+        var body = new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider, _plain) };
         if (_real) MeshScratch.Paint(body, machine, ScreenGlass);
         else body.MaterialOverride = rider != null && !dressed ? material : machine;
         _frame.AddChild(body);
@@ -775,19 +783,19 @@ public partial class Motorcyclist : Node3D
         _steerAxis = Flip(k.SteerAxis).Normalized();
         _steer = new Node3D { Name = "Front", Position = Flip(k.TopClamp) };
         _frame.AddChild(_steer);
-        _steer.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildFront(k), MaterialOverride = machine });
+        _steer.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildFront(k, _plain), MaterialOverride = machine });
         _frontSpin = new Node3D { Name = "FrontWheel", Position = Flip(k.FrontAxle) - Flip(k.TopClamp) };
-        _frontSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: true), MaterialOverride = machine });
+        _frontSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: true, _plain), MaterialOverride = machine });
         _steer.AddChild(_frontSpin);
         _rearSpin = new Node3D { Name = "RearWheel", Position = Flip(k.RearAxle) };
-        _rearSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: false), MaterialOverride = machine });
+        _rearSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: false, _plain), MaterialOverride = machine });
         _frame.AddChild(_rearSpin);
     }
 
     private Node3D _frame = null!;
     private HumanPalette? _palette;
     private Styles.VisualStyle _style;
-    private bool _real;
+    private bool _real, _plain;
 
     private static ShaderMaterial? _screenGlass;
     /// <summary>The realistic screens' glass, the cars' own (#310): under 0.2 of alpha it is clear, over that a tinted pane.</summary>

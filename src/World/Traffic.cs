@@ -3245,13 +3245,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// One solid unit. Its box is the mesh's own bounds: the hand-typed ones stood 15 cm over a
     /// car, 20 cm over a van and 30 cm short of a carriage roof.
     /// </summary>
-    private Node3D Unit(ArrayMesh body, ArrayMesh lamps, float drawn = 0f)
+    private Node3D Unit(ArrayMesh body, ArrayMesh lamps, float drawn = 0f, Aabb? solid = null)
     {
         if (!Drawn) return new Node3D();
         var node = new AnimatableBody3D { SyncToPhysics = false };
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
-        var box = body.GetAabb().Merge(lamps.GetAabb());
+        var box = solid ?? body.GetAabb().Merge(lamps.GetAabb());
         node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
         return node;
     }

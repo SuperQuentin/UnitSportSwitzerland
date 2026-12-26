@@ -176,3 +176,19 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   69-99 % busy where a below-normal program was left unrun for up to 4 s. Why it takes the terminal (none in 14 runs without it) is not known.
 - **Measure with `--gcquiet play`**: a test run compacts the heap whenever loading goes quiet, up to 0.9 s, which players never
   have. `--terminalperf run` measures the run alone.
+
+## The street side's ground (#2970)
+
+- **A survey has no ground under a deck or a building** and draws a slope between what stands round it: 5 m against the glass of
+  Zurich's Terminal 1. `KerbGround` holds the ground between a street wall and its kerb to the line from floor to kerb, level for a
+  lane beside it, then up to 8 % off it for 10 m, then 2:3, up as well as down: a dip of `Fill` (2.5 m) is filled with its roads,
+  a deeper one is a way down and stays. To the lane past the kerb it is paved. As the leaf is read: no region is rebuilt.
+- **A road at grade there stands on the same false slope** and lifted the ground again. `KerbRoads` brings it down, unless it meets a
+  bridge deck at its own height. Above the kerb, or between two decks, it is a deck whatever the survey calls it (Geneva's forecourt).
+  Every read of a leaf's roads goes through it (`LeafStore.DressRoads`): the traffic's graphs, often built before a
+  terminal stands, read those leaves again (`TerminalGround.RoadsMoved`).
+- **A "tunnel" over the ground is a road through a building** (Zurich's car parks): `LeafRoadBlend` raises the ground over a
+  bore by `MostRoof` (10 m) at most; where it would take more, the ground stays as it is without the tunnel.
+- **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
+- **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
+  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.

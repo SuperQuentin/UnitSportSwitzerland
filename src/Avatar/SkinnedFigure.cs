@@ -102,6 +102,9 @@ public partial class SkinnedFigure : MeshInstance3D
         Poses++;
     }
 
+    /// <summary>What the head bone does to the mesh as last posed: the transform of something laid on the head at rest.</summary>
+    internal Transform3D HeadBone => Leader is var l && l._posed && l._bones.Length > HumanMeshBuilder.BoneHead ? l._bones[HumanMeshBuilder.BoneHead] : Transform3D.Identity;
+
     /// <summary>A copy of the bones as last posed, for <see cref="Replay"/>.</summary>
     internal Transform3D[] CopyBones() => (Transform3D[])Leader._bones.Clone();
 
@@ -291,6 +294,21 @@ public partial class SkinnedFigure : MeshInstance3D
         int at = skin.Body.GloveAt;
         SetBone(skin, at, HumanMeshBuilder.GloveFrame(_handL, -1f, left));
         SetBone(skin, at + 1, HumanMeshBuilder.GloveFrame(_handR, 1f, right));
+    }
+
+    /// <summary>How open its hands are drawn, 0 a fist .. 1 open wide (the rig's left, then right hand).</summary>
+    internal float FingersL { get; private set; } = HumanMeshBuilder.RelaxedHand;
+    internal float FingersR { get; private set; } = HumanMeshBuilder.RelaxedHand;
+
+    /// <summary>Opens and closes the hands from the next pose on; seen on a look with <see cref="FigureLook.Fingers"/>.</summary>
+    public void SetFingers(float left, float right) => (FingersL, FingersR) = (left, right);
+
+    /// <summary>A point <paramref name="along"/> metres up a bone's Y as last posed, in the figure's own space: for the checks.</summary>
+    internal Vector3 TipOf(int bone, float along)
+    {
+        var leader = Leader;
+        return Skin is { } skin && leader._posed && bone < leader._bones.Length
+            ? leader._bones[bone] * (Flip * skin.BindInverse[bone].AffineInverse()) * new Vector3(0f, along, 0f) : Vector3.Zero;
     }
 
     private void SetBone(FigureSkin skin, int i, in Transform3D frame)

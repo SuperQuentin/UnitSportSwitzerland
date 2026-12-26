@@ -562,7 +562,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         int side = prepared.Side;
         // drawn: the bare lattice blended under the roads at the visual clearance, as a tile's mesh (stood on: the collision's)
         var drawn = (float[])prepared.Bare.Clone();
-        if (prepared.Bands is { } bands) LeafRoadBlend.Apply(drawn, bands, TerrainMeshBuilder.VisualBlendClearance);
+        if (prepared.Bands is { } bands) LeafRoadBlend.Apply(drawn, bands, TerrainMeshBuilder.VisualBlendClearance, content.Floored);
         // the building sites' graded ground, as the collision's (#1731)
         SitePads.Apply(drawn, prepared.Stand.Pads);
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)

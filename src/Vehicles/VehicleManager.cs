@@ -165,11 +165,11 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// The name a parked vehicle keeps: a Battle Royale match's (<c>br_v…</c>, #837), so the match still clears
     /// it at the end and the containers never keep it for good. Renamed <c>veh_…</c>, a match car a player
     /// had driven outlived the match as a permanent world car. A Moon colony's rover too (<c>moonrover_…</c>, #1976):
-    /// its depot knows it by that name, and a colonist parks it again after a drive. Null for any other, or one
+    /// its depot knows it by that name, and a colonist parks it again after a drive. And a rented car (#2935). Null for any other, or one
     /// already taken.
     /// </summary>
     private string? Kept(string name) =>
-        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix)) && GetNodeOrNull(name) == null ? name : null;
+        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix) || Airports.Rental.RentalDesks.Instance?.Rented(name) == true) && GetNodeOrNull(name) == null ? name : null;
 
     /// <summary>
     /// Server: a vehicle for a body the server runs (a bot, #837), with the claim's checks and none of its
@@ -178,7 +178,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// </summary>
     public VehicleState? ServerClaim(VehicleBody vehicle)
     {
-        if (!Multiplayer.IsServer() || !Enterable(vehicle) || !_claimed.Add(vehicle.Name)) return null;
+        if (!Multiplayer.IsServer() || !Enterable(vehicle) || Airports.Rental.RentalDesks.Instance?.Rented(vehicle.Name) == true || !_claimed.Add(vehicle.Name)) return null;
         var state = vehicle.Capture();
         Removing?.Invoke(vehicle);
         vehicle.QueueFree();   // the spawner removes it on every client
@@ -415,6 +415,13 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         {
             _claimed.Remove(name);
             GD.Print($"[vehicles] peer {sender} may not take {name} ({vehicle.Ride.Kind}): {why}");
+            RpcId(sender, MethodName.ClaimRefused);
+            return;
+        }
+        // a car somebody else has rented (#2935): they are told
+        if (Airports.Rental.RentalDesks.Instance?.MayDrive(sender, name) == false)
+        {
+            _claimed.Remove(name);
             RpcId(sender, MethodName.ClaimRefused);
             return;
         }

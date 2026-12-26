@@ -47,6 +47,7 @@ public partial class AirPassengers
     {
         if (_me() is not { } p || !IsInstanceValid(p)) { _stepIn = null; return; }
         Walked(p);
+        DrawBelts();
         if ((_look -= delta) > 0) return;
         _look = 0.25;
         At = PassengerPlaces.Of(p);
@@ -69,11 +70,13 @@ public partial class AirPassengers
             ItemController.Instance?.Toast(Record.HasPass ? "The gate has not read your boarding pass." : "You have no boarding pass. Nobody stops you.");
         if (At.Place != PassengerPlace.Unknown) _was = At.Place;
         var f = Flight;
-        var next = Record.Travels && AirportFlights.Book(Record.Airport) == null ? Next
+        var next = Record.Travels && Record.Step != PassengerStep.Arrived && AirportFlights.Book(Record.Airport) == null ? Next
             : PassengerRules.Next(Record, f, At.Place, AtGate(f), p.Sitting && At.Place == PassengerPlace.Aboard, AirportFlights.Now);
         bool off = Record.Step == PassengerStep.Flying && !_flies;
         _flies = Record.Step == PassengerStep.Flying;
         bool changed = next != Next || !_told || off;
+        var stop = StopOf();
+        if (stop != _stop) { (_stopWas, _stop) = (_stop, stop); changed = true; }
         (Next, _told) = (next, true);
         if (changed) { _guide = true; Changed?.Invoke(); }
         // one line for both: an answer (what security keeps) is read before the way on is said
@@ -117,7 +120,7 @@ public partial class AirPassengers
                 PassengerNext.Sit => $"Find your seat, {Record.SeatName}: {(Record.SeatName.Length > 0 ? $"row {Record.SeatName[..^1]} from the front" : "any free one")}.",
                 PassengerNext.Fly when Record.Step == PassengerStep.Flying => $"To {Record.City}{LandsText}.",
                 PassengerNext.Fly => "Seated. Have a good flight.",
-                PassengerNext.GoOut => $"Welcome to {Record.City}. Follow the signs to the exit.",
+                PassengerNext.GoOut => ArrivalRules.Say(_stop, _stopWas, Record.City, BeltNumber),
                 _ => "The gate has closed. Another ticket is free.",
             };
         }
@@ -134,6 +137,7 @@ public partial class AirPassengers
             PassengerAsk.CheckIn or PassengerAsk.AnotherSeat => $"Checked in: seat {r.SeatName}.",
             PassengerAsk.ReadPass => $"Welcome aboard. Seat {r.SeatName}.",
             PassengerAsk.GiveUp => "The ticket is given back.",
+            PassengerAsk.TakeBag => "",   // (what comes back is said as it comes)
             _ => "",
         },
         PassengerAnswer.NoFlight => "That flight is no longer on the board.",
@@ -224,7 +228,9 @@ public partial class AirPassengers
     /// <summary>E at a desk, a kiosk or a gate's reader (pad Y; VR: reach out and grip).</summary>
     public static bool TryInteract(FootPlayer p)
     {
-        if (Instance is not { _ui: { } ui } me || me.AtHand(p) is not var (building, anchor, does)) return false;
+        if (Instance is not { _ui: { } ui } me) return false;
+        if (me.BagAtHand(p) != null) { me.Request(PassengerAsk.TakeBag); return true; }
+        if (me.AtHand(p) is not var (building, anchor, does)) return false;
         if (does == CounterService.Gate) me.Request(PassengerAsk.ReadPass);
         else ui.Open(p, building, anchor, does);
         return true;
@@ -232,7 +238,9 @@ public partial class AirPassengers
 
     public static Interaction? InteractionFor(FootPlayer p)
     {
-        if (Instance is not { _ui: { } } me || me.AtHand(p) is not var (building, a, does)) return null;
+        if (Instance is not { _ui: { } } me) return null;
+        if (me.BagAtHand(p) is { } mine) return new Interaction(InputHints.Prompt(PlayerInput.InteractMount, "Take your bag"), Outline.Box(mine, new Transform3D(Basis.Identity, new Vector3(0, 0.2f, 0)), new Vector3(0.5f, 0.45f, 0.6f)));
+        if (me.AtHand(p) is not var (building, a, does)) return null;
         string what = does == CounterService.Gate ? "Show the boarding pass" : me.Record switch
         {
             { Travels: false } => "Flights and tickets",
@@ -432,6 +440,7 @@ public partial class AirPassengers
         var at = plan.Anchors[anchor];
         PassengerSounds.Play(building, AirportTerminals.At3(plan, at.Level, at.At) + Vector3.Up * 1.4f,
             sound switch { 0 => PassengerSounds.Alarm, 1 => PassengerSounds.Read, _ => PassengerSounds.Refused });
+        if (sound == 0 && at.Kind == AnchorKind.Lane) ArchLamp.Light(building, at, AirportTerminals.At3(plan, at.Level, at.At));
         LastHeard = (sound, terminal, anchor);
     }
 

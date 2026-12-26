@@ -20,16 +20,16 @@ public partial class AirPassengers
     /// <summary>Out of the aircraft for so long while it flies: gone from it, not a moment between two words of the network.</summary>
     private const double OffSeconds = 2.5;
     /// <summary>Sent somewhere: until then where they are says nothing.</summary>
-    private const double GoingSeconds = 90;
+    private const double SentSeconds = 90;
 
-    private readonly Dictionary<string, double> _off = [], _going = [];
+    private readonly Dictionary<string, double> _off = [], _sent = [];
 
     /// <summary>Told to go somewhere and not there yet.</summary>
-    private bool Going(string id, PassengerRecord r, in PassengerPlaces.Spot at, double now)
+    private bool SentAway(string id, PassengerRecord r, in PassengerPlaces.Spot at, double now)
     {
-        if (!_going.TryGetValue(id, out double until)) return false;
+        if (!_sent.TryGetValue(id, out double until)) return false;
         if (now < until && at.Place != PassengerPlace.Landside && (at.Airport == "" || at.Airport != r.Trip?.Airport)) return true;
-        _going.Remove(id);
+        _sent.Remove(id);
         return false;
     }
 
@@ -86,16 +86,8 @@ public partial class AirPassengers
             Tell(peer, id);
             return;
         }
-        if (r == null) return;
-        if (r.Step == PassengerStep.Arrived)
-        {
-            // out of the airport: the journey is over
-            if (at.Place != PassengerPlace.Away || Going(id, r, at, now)) return;
-            r.EndJourney();
-            Tell(peer, id);
-            return;
-        }
-        if (r.Step != PassengerStep.Flying) return;
+        // (once arrived, the way to the street is Arrival's)
+        if (r is not { Step: PassengerStep.Flying }) return;
         // not in the aircraft any more: logged off and back, or fallen out of it
         if (at.Place == PassengerPlace.Unknown && p.NetTime <= 0 && _server) return;
         if (!_off.TryGetValue(id, out double since)) { _off[id] = now; return; }
@@ -134,7 +126,7 @@ public partial class AirPassengers
         var trip = r.Trip!;
         string city = r.City;
         _off.Remove(id);
-        _going[id] = GameClock.Now + GoingSeconds;
+        _sent[id] = GameClock.Now + SentSeconds;
         if (trip.Airport.Length > 0) Arrived(peer, id, r);
         else
         {

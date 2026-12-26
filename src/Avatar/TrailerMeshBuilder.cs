@@ -14,15 +14,15 @@ public static class TrailerMeshBuilder
     private static readonly Color Log = new(0.5f, 0.34f, 0.2f);
 
     /// <param name="boatShown">Draw a boat trailer's boat on it: the travel menu's preview. In the world the boat is a boat of its own, carried (#463).</param>
-    public static HeavyParts Build(TrailerSpec spec, int section, float load, bool boatShown = false)
+    public static HeavyParts Build(TrailerSpec spec, int section, float load, bool boatShown = false, bool plain = false)
     {
         var s = spec.Sections[section];
         float cg = Cg(s, load);
         float hw = s.Width * 0.5f;
-        var m = new MeshScratch();
-        var head = new MeshScratch();
-        var tail = new MeshScratch();
-        var rev = new MeshScratch();
+        bool real = CarMeshBuilder.RealBodies && !plain;   // (#2967) the same places, the realistic styles' parts
+        var q = real ? RealFineness.Near : default;
+        MeshScratch Scratch() => new() { Smooth = real };
+        MeshScratch m = Scratch(), head = Scratch(), tail = Scratch(), rev = Scratch();
         float front = cg, rear = cg - s.Length;
         bool lampsAtRear = section == spec.Sections.Length - 1;
 
@@ -52,26 +52,36 @@ public static class TrailerMeshBuilder
             {
                 case TrailerBody.Curtainsider:
                 case TrailerBody.SwapBody:
-                    Box(m, spec, s, cg, floor);
+                    if (real) RealCargo.BoxBody(m, cg, 0f, s.Length, floor, s.Height, s.Width, spec.Paint, spec.Accent, spec.Frame, spec.Body == TrailerBody.Curtainsider, q);
+                    else Box(m, spec, s, cg, floor);
                     break;
                 case TrailerBody.Tanker:
-                    Tank(m, spec, s, cg);
+                    Tank(real, m, spec, s, cg);
                     break;
                 case TrailerBody.Timber:
-                    Timber(m, spec, s, cg, floor, load);
+                    Timber(real, m, spec, s, cg, floor, load);
                     break;
             }
             // mudguards over the axle group, the side underrun guards, the rear bar
             float a0 = s.Axles.Min(a => a.At), a1 = s.Axles.Max(a => a.At);
             float r = Tyre.Radius(s.Axles[0].Tyre);
-            Along(m, cg, a0 - r - 0.12f, a1 + r + 0.12f, 2f * r + 0.03f, 2f * r + 0.09f, s.Width - 0.04f, HeavyMesh.Trim);
-            Sides(m, cg, Mathf.Max(s.PivotAt, 0f) + 1.8f, a0 - r - 0.25f, 0.55f, 0.75f, s.Width - 0.25f, Steel);
+            if (real)
+            {
+                RealCargo.Guards(m, s, cg, s.Axles, q);
+                RealCargo.SideGuards(m, cg, Mathf.Max(s.PivotAt, 0f) + 1.8f, a0 - r - 0.25f, 0.55f, 0.85f, s.Width - 0.16f);
+            }
+            else
+            {
+                Along(m, cg, a0 - r - 0.12f, a1 + r + 0.12f, 2f * r + 0.03f, 2f * r + 0.09f, s.Width - 0.04f, HeavyMesh.Trim);
+                Sides(m, cg, Mathf.Max(s.PivotAt, 0f) + 1.8f, a0 - r - 0.25f, 0.55f, 0.75f, s.Width - 0.25f, Steel);
+            }
             Along(m, cg, s.Length - 0.12f, s.Length, 0.45f, 0.6f, s.Width - 0.3f, Steel);
         }
 
         // on a boat trailer's light board, else in the rear bar
         float lampY = spec.Body == TrailerBody.Boat ? 0.66f : 0.78f;
-        if (lampsAtRear)
+        if (lampsAtRear && real) RealCargo.RearLamps(m, tail, rev, hw, rear, lampY, spec.Label, q);
+        else if (lampsAtRear)
             foreach (float sx in new[] { -1f, 1f })
             {
                 Lamp(tail, sx * (hw - 0.3f), lampY, rear - 0.02f, 0.4f, 0.15f, 0.04f, TailLamp);
@@ -82,8 +92,10 @@ public static class TrailerMeshBuilder
             for (float at = 2f; at < s.Length - 1f; at += 3f)
                 Sides(m, cg, at, at + 0.08f, 0.8f, 0.88f, s.Width - 0.2f, Amber);
 
-        return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(), Wheels(s, cg), System.Array.Empty<HeavyDoorLeaf>())
+        return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(),
+            real ? RealWheels.Of(s, cg, RealWheelKind.Lorry, q) : Wheels(s, cg), System.Array.Empty<HeavyDoorLeaf>())
         {
+            Real = real,
             Cargo = cargo,
             Deck = deck,
         };
@@ -200,10 +212,11 @@ public static class TrailerMeshBuilder
         m.Box(new Vector3(0, (floor + s.Height) * 0.5f, cg - s.Length - 0.01f), new Vector3(0.04f, s.Height - floor - 0.2f, 0.02f), HeavyMesh.Trim);
     }
 
-    private static void Tank(MeshScratch m, TrailerSpec spec, SectionSpec s, float cg)
+    private static void Tank(bool real, MeshScratch m, TrailerSpec spec, SectionSpec s, float cg)
     {
         const float radius = 1.15f, y = 2.28f;
-        m.Tube(new Vector3(0, y, cg - 0.25f), new Vector3(0, y, cg - s.Length + 0.25f), radius, spec.Paint, 14);
+        if (real) RealCargo.Barrel(m, new Vector3(0, y, cg - s.Length * 0.5f), radius, s.Length - 0.3f, 0.32f, spec.Paint, RealFineness.Near.Full ? 48 : 24);
+        else m.Tube(new Vector3(0, y, cg - 0.25f), new Vector3(0, y, cg - s.Length + 0.25f), radius, spec.Paint, 14);
         // the stripe along each flank, the walkway and its rail on top, the ladder at the back
         Sides(m, cg, 0.5f, s.Length - 0.5f, y - 0.1f, y + 0.1f, 2f * radius + 0.02f, spec.Accent);
         Along(m, cg, 1.0f, s.Length - 1.0f, y + radius - 0.02f, y + radius + 0.04f, 0.55f, Steel);
@@ -218,7 +231,7 @@ public static class TrailerMeshBuilder
             Along(m, cg, at - 0.15f, at + 0.15f, 1.05f, 1.4f, 1.9f, spec.Frame);
     }
 
-    private static void Timber(MeshScratch m, TrailerSpec spec, SectionSpec s, float cg, float floor, float load)
+    private static void Timber(bool real, MeshScratch m, TrailerSpec spec, SectionSpec s, float cg, float floor, float load)
     {
         Along(m, cg, 0.2f, s.Length, floor, floor + 0.12f, s.Width - 0.1f, spec.Frame);
         // bolsters and their stakes
@@ -226,7 +239,7 @@ public static class TrailerMeshBuilder
         {
             Along(m, cg, at - 0.1f, at + 0.1f, floor + 0.12f, floor + 0.3f, s.Width, spec.Frame);
             foreach (float sx in new[] { -1f, 1f })
-                m.Tube(new Vector3(sx * (s.Width * 0.5f - 0.06f), floor + 0.3f, cg - at), new Vector3(sx * (s.Width * 0.5f - 0.06f), s.Height, cg - at), 0.055f, spec.Frame, 5);
+                m.Tube(new Vector3(sx * (s.Width * 0.5f - 0.06f), floor + 0.3f, cg - at), new Vector3(sx * (s.Width * 0.5f - 0.06f), s.Height, cg - at), 0.055f, spec.Frame, real ? 12 : 5);
         }
         // the logs: four a layer, up to three layers, as many as the load
         int logs = Mathf.RoundToInt(Mathf.Clamp(load, 0f, 1f) * 12f);
@@ -238,7 +251,7 @@ public static class TrailerMeshBuilder
             float yy = floor + 0.3f + r + layer * 2f * r * 0.92f;
             // the layers staggered a little, the logs not all cut to one length
             float z0 = cg - 0.3f - (i % 3) * 0.12f, z1 = cg - s.Length + 0.25f + (i % 2) * 0.2f;
-            m.Tube(new Vector3(x, yy, z0), new Vector3(x, yy, z1), r * (0.9f + 0.1f * (i % 3)), spec.Paint, 7);
+            m.Tube(new Vector3(x, yy, z0), new Vector3(x, yy, z1), r * (0.9f + 0.1f * (i % 3)), spec.Paint, real ? 16 : 7);
         }
     }
 
