@@ -117,7 +117,11 @@ host over 1 km away, e.g. up the cable car; it is told to catch up, and helps ag
 run the same mission already (a party formed later, or a member who comes within 60 m) are offered to go on together (#2949,
 `StoryService.Together.cs`): the one who is no further (`StoryRules.GivesUp`: step, count, then who began later) gets the invite
 "Go on with Lea on ...?" (kind `storytogether`, 60 s, default no), once per pair of attempts and never over a talk or cutscene of theirs.
-Yes: their own attempt is dropped and they are on the other's, with full credit as below; no: nothing changes. On completion, per helper (`StoryRules.Credit`):
+Yes: their own attempt is put aside (`QuestsProgress.Aside`, saved) and they are on the other's, with full credit as below; no: nothing changes.
+What was put aside comes back at its checkpoint once they help on nothing (`TakeUpAside`, read from the state at each look: the friend
+abandoned or left, the party left, a reconnect); it waits while they are only left behind, or outside the mission's area; done or begun anew, it is dropped.
+A host who chose the walk-away ending is never offered, and if they choose it later the mission counts as "helped" only for who put their
+own aside (`StoryRules.WalksAway`). On completion, per helper (`StoryRules.Credit`):
 
 | The helper's own chain | Credit |
 |---|---|

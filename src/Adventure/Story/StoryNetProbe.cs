@@ -254,14 +254,19 @@ public partial class StoryNetProbe : ChatProbe
             }
             else
             {
+                Expect(ask.Detail.Contains("with their choices"), $"and that Lea's choices become his ({ask.Detail})");
+                _aside = Q.Active[StoryTestChain.Night].Started;
                 invites.Accept(ask.Id);
                 Expect(await Until(() => Q.Joined is { Mission: StoryTestChain.Night, Step: >= 1 } && !Q.Active.ContainsKey(StoryTestChain.Night), 10),
-                    $"yes: his own is given up, he is on Lea's step ({Q.Joined?.Step})");
+                    $"yes: his own is put aside, he is on Lea's step ({Q.Joined?.Step})");
                 _said.Clear();
             }
             Say("together-" + answer);
         }
     }
+
+    /// <summary>When Tom began the attempt he put aside.</summary>
+    private long _aside;
 
     private static bool Plays() => Q.Active.ContainsKey(StoryTestChain.Night) || Q.Joined?.Mission == StoryTestChain.Night;
 
@@ -401,7 +406,8 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is Tom's next too");
         await GoTo(StoryTestChain.T3(_e0, _n0), 3);
-        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
+        Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Started == _aside && s.Tries > 0 && Q.Aside == null, 15),
+            "Lea gave hers up: his own, put aside, goes on from its checkpoint (#2949)");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
         Expect(await Until(() => Svc.Pack?.CountPlain(Items.ItemId.StakeBundle) == 1, 10) && Story.Guided, "Tom has Sepp's pack and is on his rope (#2662)");
         Expect(await Until(() => _said.Contains("Take the pack. And the rope."), 15), "and hears what he says on the way");

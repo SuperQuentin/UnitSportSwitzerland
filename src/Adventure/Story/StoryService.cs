@@ -365,16 +365,16 @@ public partial class StoryService : Node
     }
 
     /// <summary>
-    /// Closes an attempt and takes its mission off its host's running ones, nothing of it kept. Directly, not through
+    /// Closes an attempt and takes its mission off its host's running ones, nothing of it kept, or put aside whole (#2949). Directly, not through
     /// <c>AdventureService.Abandon</c>: a player who left the adventure (a Battle Royale round) is refused there.
     /// </summary>
-    private bool GiveUp(Attempt a)
+    private bool GiveUp(Attempt a, bool aside = false)
     {
         Close(a);
         if (_adventure.Progress(a.Host) is not { } p) return false;
         var q = p.Get(QuestsProgress.Section);
         var state = q.Active.GetValueOrDefault(a.Mission);
-        if (!_adventure.Quests.Abandon(q, a.Mission)) return false;
+        if (!(aside ? _adventure.Quests.PutAside(q, a.Mission) : _adventure.Quests.Abandon(q, a.Mission))) return false;
         p.Touch(QuestsProgress.Section);
         _adventure.Events.Raise(new QuestAbandoned(a.Host, p.Key, a.Mission, state?.Step ?? 0, state?.Count ?? 0));
         return true;
@@ -433,7 +433,7 @@ public partial class StoryService : Node
                 if (!_byHost.TryGetValue(peer, out var a)) a = Open(peer, running, q.Active[running]);
                 WatchAttempt(a, p, q, now);
             }
-            else if (!_hostOf.ContainsKey(peer) && peer > 0) WatchStart(peer, p, q);
+            else if (!_hostOf.ContainsKey(peer) && peer > 0 && !TakeUpAside(peer, p, q)) WatchStart(peer, p, q);
         }
         WatchPhases();
     }
@@ -713,6 +713,8 @@ public partial class StoryService : Node
             if (_adventure.Progress(m) is not { } mp || _adventure.Quests.ChainOf(def) is not { } chain) continue;
             var mq = mp.Get(QuestsProgress.Section);
             var credit = StoryRules.Credit(mq, def, chain);
+            // they put their own aside for this one, and its host walked away: not their ending; their own comes back
+            if (mq.Aside?.Mission == def.Id && StoryRules.WalksAway(chain, set)) credit = CoopCredit.Helped;
             GD.Print($"[story] {Short(mp.Key)} helped on {def.Id}: {credit}");
             switch (credit)
             {

@@ -125,6 +125,19 @@ public static class StoryRules
         return me > other;
     }
 
+    /// <summary>
+    /// Whether what an attempt has chosen (<see cref="HandedOn"/>) stops the story at an ending (the walk-away): nobody is led there by a
+    /// choice they did not make (#2949), so the attempt is not offered, and does not count for who put their own aside.
+    /// </summary>
+    public static bool WalksAway(StoryChain chain, IReadOnlyDictionary<string, string>? set) =>
+        set != null && chain.Endings.Any(e => set.TryGetValue(e.When.Flag, out var said) && e.When.Holds(said));
+
+    /// <summary>
+    /// Whether an attempt put aside waits still: its player is only left behind by the friend, or stands outside the mission's area, where
+    /// it would end again after the grace.
+    /// </summary>
+    public static bool AsideWaits(bool leftBehind, bool? insideArea) => leftBehind || insideArea == false;
+
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
         inParty && adventuring && (insideArea ?? distanceToHostM <= StayM);
