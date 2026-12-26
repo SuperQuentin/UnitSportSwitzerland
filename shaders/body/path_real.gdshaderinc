@@ -65,14 +65,13 @@ vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float is_meadow = smoothstep(0.6, 0.75, beside), is_wood = 1.0 - smoothstep(0.35, 0.5, beside);
     vec3 plants = mix(vec3(0.078, 0.119, 0.040), mix(vec3(0.098, 0.188, 0.042), vec3(0.155, 0.188, 0.059), smoothstep(900.0, 1700.0, height)), is_meadow);
     plants = rg_land_colour(plants, 1.0, 1.0, 0.0, rg_parcel(q, 1.0, height) * is_meadow, g1, g2, g3);
-    plants = rg_alpine(plants, height, g1, g2, g3);
+    plants = rg_alpine(rg_lowland(plants, height), height, g1, g2, g3);
     // measured beside the drawn ground: what its pictures' own colours make of the cover's
     plants *= mix(vec3(0.97, 1.05, 0.83), vec3(0.90, 0.83, 0.74), smoothstep(900.0, 1700.0, height));
-    vec3 under_trees = vec3(1.42, 1.31, 0.80) * rg_land_colour(vec3(0.022, 0.068, 0.020), 1.0, 0.0, 1.0, vec2(0.0), g1, g2, g3);
-    float open = smoothstep(0.45, 0.7, g1 * 0.4 + g2 * 0.6 + clamp((height - 1300.0) / 4000.0, 0.0, 0.15));   // grass under larches
-    open = max(open, smoothstep(0.62, 0.8, g1));   // moss
+    vec3 floor_is = rg_wood_floor(height, 0.0, rg_noise(q, 1.5, 15.0), g1, g2, g3);
     vec3 loose = mix(c, vec3(0.19, 0.175, 0.15) * grain, 0.85);              // the scree's own grey (body/terrain_real)
-    vec3 litter = mix(vec3(0.060, 0.044, 0.027) * mix(0.7, 1.3, path_noise(p, 0.05)), under_trees * blades, open);   // needles and leaves
+    // the same measure: what the ground's pictures add to it
+    vec3 litter = vec3(1.17, 1.10, 0.94) * rg_wood_floor_colour(floor_is, g2) * mix(mix(0.7, 1.3, path_noise(p, 0.05)), blades, floor_is.z);
     float woods = smoothstep(0.05, 0.25, beside) * (1.0 - smoothstep(0.35, 0.5, beside));
     float green = smoothstep(0.35, 0.55, beside);
     // thin growth has bare places between

@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using UnitSport.Airports.Bridges;
 using System.Linq;
 
 namespace UnitSport.Airports.Traffic;
@@ -50,8 +51,25 @@ public sealed class AircraftTrack
     /// <summary>What it has for later than <paramref name="t"/>.</summary>
     public IEnumerable<AircraftSample> After(double t) => _s.Where(s => s.T > t);
 
+    /// <summary>Counts what was new in the samples: the same said again is not.</summary>
+    public int Changes { get; private set; }
+
+    /// <summary>It stands at <paramref name="t"/>, and will until <see cref="Changes"/> says otherwise.</summary>
+    public bool Rests(double t)
+    {
+        if (_s.Count == 0 || t < _s[0].T) return false;
+        // the last one said by then: those before it, from when it still moved, may be here yet
+        int at = 0;
+        while (at + 1 < _s.Count && _s[at + 1].T <= t) at++;
+        if (_s[at] is not { Vx: 0, Vy: 0, Vz: 0 }) return false;
+        for (int i = at + 1; i < _s.Count; i++)
+            if (!_s[i].SameAs(_s[at])) return false;
+        return true;
+    }
+
     public void Add(in AircraftSample s)
     {
+        if (_s.Count == 0 || !s.SameAs(_s[^1])) Changes++;
         int i = _s.Count;
         while (i > 0 && _s[i - 1].T > s.T) i--;
         if (i > 0 && _s[i - 1].T == s.T) { _s[i - 1] = s; return; }
@@ -95,10 +113,14 @@ public sealed class AircraftTrack
     }
 }
 
-/// <summary>What an aircraft is, told once: its number at the airport, the type that flies, whose colours it has, its flight.</summary>
+/// <summary>
+/// What an aircraft is, told once: its number at the airport, the type that flies, whose colours it has, its flight. And what its stand's
+/// jet bridge was last told (#424), for which the card is told again: with the clock that is where the bridge is, also for who comes in the
+/// middle of it.
+/// </summary>
 /// <param name="Type">ICAO designator; <c>AircraftTypes.For</c> says what it is drawn as.</param>
 /// <param name="Airline"><c>AirlineSchemes.CodeOf</c>: empty for one with no colours of its own here.</param>
-public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign);
+public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign, BridgeOrder? Bridge = null);
 
 /// <summary>The bytes of <c>World/AirTraffic</c> (#2606). Little endian; positions in the site's plane, times on the flights' clock.</summary>
 public static class AircraftWire
@@ -175,7 +197,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
@@ -185,8 +207,9 @@ public static class AircraftWire
         var l = new List<AircraftCard>();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (line.Split('\t') is { Length: 4 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
-                l.Add(new AircraftCard(n, c[1], c[2], c[3]));
+            if (line.Split('\t') is { Length: 5 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
+                l.Add(new AircraftCard(n, c[1], c[2], c[3],
+                    c[4].Length > 1 && double.TryParse(c[4].AsSpan(1), System.Globalization.NumberStyles.Float, inv, out double at) && double.IsFinite(at) ? new BridgeOrder(at, c[4][0] == '+') : null));
         return l;
     }
 }

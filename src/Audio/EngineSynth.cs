@@ -1,3 +1,4 @@
+using System.Threading;
 using Godot;
 using UnitSport.Core;
 
@@ -167,7 +168,7 @@ public sealed record EngineProfile
 /// <c>--soundcheck</c>.
 /// </para>
 /// </summary>
-public partial class EngineSynth : Node3D
+public partial class EngineSynth : Node3D, IThreadPoolWorkItem
 {
     private const float BufferSeconds = 0.1f;
 
@@ -180,6 +181,14 @@ public partial class EngineSynth : Node3D
     private AudioStreamPlayer3D? _player3D;
     private AudioStreamGeneratorPlayback? _playback;
     private Vector2[] _push = [];
+
+    /// <summary>
+    /// Synthesised on a worker, a frame later, for the engines of others when there are many (#2645: an airport's took milliseconds of the
+    /// main thread). While one is at work the model is the worker's alone.
+    /// </summary>
+    public bool Aside { get; init; }
+    private volatile bool _working;
+    private int _made;
     private float _quietFor;
 
     private IChipVoice _voice;
@@ -261,7 +270,7 @@ public partial class EngineSynth : Node3D
 
     public override void _Process(double delta)
     {
-        if (_playback == null) return;
+        if (_playback == null || _working) return;
         var want = VoiceOverride ?? GameSettings.Current.EngineVoice;
         if (want != _voiceKind) { _voiceKind = want; _voice = ChipVoices.Create(want, _seed); }
 
@@ -275,6 +284,7 @@ public partial class EngineSynth : Node3D
         if (playing && _quietFor > 2f * BufferSeconds)
         {
             if (p3 != null) p3.Stop(); else _player!.Stop();
+            _made = 0;
             return;
         }
         if (!playing)
@@ -284,16 +294,39 @@ public partial class EngineSynth : Node3D
             _playback = (AudioStreamGeneratorPlayback)(p3 != null ? p3.GetStreamPlayback() : _player!.GetStreamPlayback());
         }
 
+        if (_made > 0)
+        {
+            _playback.PushBuffer(new ReadOnlySpan<Vector2>(_push, 0, Math.Min(_made, _playback.GetFramesAvailable())));
+            _made = 0;
+        }
         int frames = _playback.GetFramesAvailable();
         if (frames <= 0) return;
         if (_push.Length < frames) _push = new Vector2[frames];
+        if (Aside)
+        {
+            _made = frames;
+            _working = true;
+            ThreadPool.UnsafeQueueUserWorkItem(this, false);
+            return;
+        }
+        Fill(frames);
+        _playback.PushBuffer(new ReadOnlySpan<Vector2>(_push, 0, frames));
+    }
+
+    void IThreadPoolWorkItem.Execute()
+    {
+        try { Fill(_made); }
+        finally { _working = false; }
+    }
+
+    private void Fill(int frames)
+    {
         const float vol = 1f;   // the Sfx bus carries the slider (SfxBus.ApplyVolumes)
         for (int i = 0; i < frames; i++)
         {
             float s = NextSample(vol);
             _push[i] = new Vector2(s, s);
         }
-        _playback.PushBuffer(new ReadOnlySpan<Vector2>(_push, 0, frames));
     }
 
     /// <summary>

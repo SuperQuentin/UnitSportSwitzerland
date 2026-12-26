@@ -311,6 +311,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -449,9 +450,12 @@ public static partial class StyleKit
             case MaterialRole.Tree:
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
+                if (HasUniform(shader, "mid_near")) TreeLevels(m);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
@@ -460,7 +464,7 @@ public static partial class StyleKit
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
-                m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("ssr_steps", EffectsOn && GameSettings.Current.RealReflections ? WaterSteps : 0);
                 m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
@@ -469,10 +473,11 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture>(file));
-        // the streets' and buildings' materials, in two arrays; the light version at half size
-        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -496,8 +501,8 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
-        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
         if (_realSky != null) _realSky.Shader = SkyShader();
@@ -570,10 +575,11 @@ public static partial class StyleKit
             Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
-        // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f, GroundErrorPx: 1f),
+        // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
+        // and the far ones are pictures of the same trees
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true, GroundErrorPx: 0.5f),
+        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -655,9 +661,12 @@ public static partial class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, the realistic styles 80). "--tree-near m" overrides it in every style.
+    /// 220, the realistic styles their setting's, <see cref="RealTreeNear"/>). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? (StyleFinish == Finish.Realistic ? RealTreeNear : Pick(Applied, l => l.TreeNear).Value);
+
+    /// <summary>Whether the trees are Realistic−'s cheap ones: also for a Realistic+ choice drawn without its effects (<see cref="EffectsOn"/>).</summary>
+    private static bool LightTrees => StyleFinish == Finish.Realistic && !EffectsOn;
 
     private static readonly float? TreeNearArg = CmdArgs.Float("--tree-near");
 
@@ -669,8 +678,8 @@ public static partial class StyleKit
     /// </summary>
     public static float TreeNearRange(Aabb bounds) => TreeNear + TreeFade + bounds.Size.Length() * 0.5f;
 
-    /// <summary>The crossfade's width, as in the tree shaders' <c>tree_fade</c>.</summary>
-    private const float TreeFade = 40f;
+    /// <summary>The crossfade's width, the tree shaders' <c>tree_fade</c>: short where the far trees are pictures of the near ones (#2734).</summary>
+    private static float TreeFade => StyleFinish == Finish.Realistic ? TreeNear * 0.17f : 40f;
 
     /// <summary>How far any 3D tree can show: the handover plus its crossfade (<c>Terrain/NearTrees</c>).</summary>
     public static float TreeReach => TreeNear + TreeFade;

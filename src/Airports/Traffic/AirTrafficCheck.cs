@@ -285,6 +285,7 @@ public partial class AirTrafficCheck : Node
     private int _seenAboard, _seenOff;
     private double _seenFrom = double.NaN;
     private bool _seenIn;
+    private double _heldTo;
 
     /// <summary>B: A's copy stands in the cabin of B's own copy of the aircraft, wherever that is.</summary>
     private void Watch(AirTraffic.Field f, double now)
@@ -293,6 +294,11 @@ public partial class AirTrafficCheck : Node
         {
             if (node is not FootPlayer { Npc: false, Aboard: true } p || p == _local() || !p.DeckOn.StartsWith("v:" + VehicleBody.RailPrefix, StringComparison.Ordinal)) continue;
             if (VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(p.DeckOn[2..]) is not { Posed: true } b) continue;
+            // held up on a full PC, a moving aircraft waits at its last sample, then jumps to where it should be, and who is aboard is drawn
+            // there a moment later: those seconds are left out, as airtrafficcheck.py leaves them out
+            foreach (var c in f.Craft.Values)
+                if (c.Body == b && c.Track.Any && c.Track.Last is { Speed: > 0 } last && last.T < now) _heldTo = now + 3;
+            if (now < _heldTo) continue;
             var inside = b.GlobalTransform.AffineInverse() * p.GlobalPosition;
             _seenAboard++;
             // the cabin: 27 rows, 1.9 m either side, its floor 3.4 m up; the body's pitch is not in its own transform
