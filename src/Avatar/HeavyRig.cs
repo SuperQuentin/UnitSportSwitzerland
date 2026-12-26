@@ -277,7 +277,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
             HeavyClass.Transporter => ArmyMeshBuilder.Duro(spec, section, load),
             HeavyClass.FarmTractor => FarmMeshBuilder.Tractor(spec, section, load),
             HeavyClass.Combine => FarmMeshBuilder.Combine(spec, section, load),
-            _ => BusMeshBuilder.Build(spec, section, load),
+            _ => BusMeshBuilder.Build(spec, section, load, plain),
         }, driver);
 
     /// <summary>A rig from parts another builder made (the airstairs truck, #417).</summary>

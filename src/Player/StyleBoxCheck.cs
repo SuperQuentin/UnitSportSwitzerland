@@ -77,6 +77,7 @@ internal static class StyleBoxCheck
             if ((RideKind)i != RideKind.Trailer && HeavyCatalog.For((RideKind)i) is null && Rideable.Create((RideKind)i) is { IsVehicle: true } and not Train and { } ride)
                 // (a car, a bicycle, a craft and whoever rides a motorbike are shot at as they are drawn)
                 all[$"{ride.Label} ({i})"] = ride is Motorbike ? Boxes(ride) : new() { ["parked"] = Of(ride.ParkedBox) };
+        all["street traffic bus"] = new() { ["box"] = TrafficBusMeshBuilder.Solid() };
         return all;
     }
 
