@@ -30,6 +30,8 @@ public partial class TrafficRider : Node3D
     {
         public ArrayMesh? Bike;
         public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        /// <summary>For the far frames in the realistic styles (#2952): the bike without its wheels, to be welded, and those as they are, mid and far.</summary>
+        public ArrayMesh? Bare, MidWheels, FarWheels;
         public (VisualStyle, bool) For;
     }
 
@@ -184,6 +186,9 @@ public partial class TrafficRider : Node3D
         Bake(look, look.Baked++, wait: false);
     }
 
+    /// <summary>A weld that joins only what is in one place already.</summary>
+    private static readonly Vector3 AsIs = new(0.0005f, 0.0005f, 0.0005f);
+
     private static void Bake(Look look, int frame, bool wait)
     {
         float crank = (frame + 0.5f) / Frames * Mathf.Tau;
@@ -196,13 +201,19 @@ public partial class TrafficRider : Node3D
         var thin = figure.Skin!.Thin;
         figure.Free();
         Material? cloth = real ? HumanMeshBuilder.FigureMaterial() : null, paint = real ? HumanMeshBuilder.Material() : null;
-        var bike = MeshThinner.Read(BikeOf(look));
+        List<MeshThinner.Corner> midWheels = new(), farWheels = new();
+        if (BikeMeshBuilder.Real)
+        {
+            midWheels = MeshThinner.Read(look.Meshes.MidWheels ??= BikeMeshBuilder.DistantWheels(look.Bike, look.Frame, 24));
+            farWheels = MeshThinner.Read(look.Meshes.FarWheels ??= BikeMeshBuilder.DistantWheels(look.Bike, look.Frame, 14));
+        }
+        var bike = MeshThinner.Read(BikeMeshBuilder.Real ? look.Meshes.Bare ??= BikeMeshBuilder.DistantBike(look.Bike, look.Frame) : BikeOf(look));
         bike.AddRange(MeshThinner.Read(CranksOf(look, (int)(crank / Mathf.Tau * CrankSteps))));
         void Thin()
         {
             // a bike is thin tubes: welded across it hard, in its own plane finely, so its wheels and frame keep their lines
-            look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
-            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)));
+            look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)), (midWheels, AsIs));
+            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)), (farWheels, AsIs));
             if (real)
                 using (TrafficWorker.Hold())
                 {

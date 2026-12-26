@@ -66,6 +66,19 @@ public static partial class CarMeshBuilder
         return parts;
     }
 
+    /// <summary>
+    /// The same car as a traffic car's mid level wants it (#2952): the body in one mesh, shut and without a cabin, its panes still glass;
+    /// the pop-ups raised. Built anew at each call, any thread that may make meshes.
+    /// </summary>
+    internal static (ArrayMesh Body, ArrayMesh Head, ArrayMesh Tail, ArrayMesh Wheel, HingedPart? Flaps, float FlapTurn) Distant(CarBody body, float wheelbase)
+    {
+        var car = new RealCar(body, For(body, wheelbase), RealDetail == CarDetail.Full ? CarDetail.Distant : CarDetail.DistantLight, closed: true);
+        car.Build();
+        var pods = car.Pods;
+        return (car.Shell.Build(), car.Head.Build(), car.Tail.Build(), car.Wheel().Build(),
+            pods is { } p ? new HingedPart(p.Lid.Build(p.Hinge), Turned(p.Hinge), p.Lamp.Build(p.Hinge)) : null, pods?.Turn ?? 0f);
+    }
+
     /// <summary>How finely a <see cref="CarDetail"/> samples: the longest step round the ends and along the side, points on an arch and across a lid…</summary>
     private readonly record struct Sampling(float End, float Side, int Arch, int Lid, int Fine, int Tyre, bool Seams, bool Recess, bool Inside)
     {
@@ -73,8 +86,8 @@ public static partial class CarMeshBuilder
         {
             CarDetail.Full => new(0.08f, 0.2f, 14, 7, 3, 28, true, true, true),
             CarDetail.Medium => new(0.2f, 0.7f, 6, 3, 1, 14, true, true, true),
-            CarDetail.Low => new(0.24f, 0.6f, 6, 3, 1, 12, false, false, false),
-            _ => new(0.6f, 2f, 4, 1, 0, 8, false, false, false),
+            CarDetail.Distant => new(0.16f, 0.6f, 8, 4, 1, 16, false, true, false),
+            _ => new(0.26f, 0.9f, 6, 3, 1, 12, false, true, false),
         };
     }
 
@@ -285,12 +298,12 @@ public static partial class CarMeshBuilder
             Skirt();
             Lids();
             Greenhouse();
-            if (_detail != CarDetail.Far) Under();
+            Under();
             Face();
             Rear();
             if (_q.Seams) Trimmings();
             Aero();
-            if (_closed) Shut();
+            if (_closed) Mirrors();
             else Swing();
         }
 
@@ -350,8 +363,8 @@ public static partial class CarMeshBuilder
             {
                 CarDetail.Full => new[] { 2, 1, 2, 2, 3, 1, 3 },
                 CarDetail.Medium => new[] { 1, 1, 1, 1, 3, 1, 2 },
-                CarDetail.Low => new[] { 1, 1, 1, 1, 1, 1, 1 },
-                _ => new[] { 1, 1, 1, 1, 1, 1, 1 },
+                CarDetail.Distant => new[] { 1, 1, 1, 1, 3, 1, 2 },
+                _ => new[] { 1, 1, 1, 1, 3, 1, 1 },
             };
             for (int band = 0; band < 7; band++)
                 for (int i = 0; i < steps[band]; i++)
@@ -729,8 +742,8 @@ public static partial class CarMeshBuilder
             {
                 CarDetail.Full => new[] { 0f, 0.05f, 0.3f, 0.55f, 0.8f, 0.945f, 1f },
                 CarDetail.Medium => new[] { 0f, 0.05f, 0.5f, 0.945f, 1f },
-                CarDetail.Low => new[] { 0f, 0.5f, 1f },
-                _ => new[] { 0f, 1f },
+                CarDetail.Distant => new[] { 0f, 0.05f, 0.5f, 0.945f, 1f },
+                _ => new[] { 0f, 0.05f, 0.945f, 1f },
             };
             // the roof's edge under its middle, the rolled gutter included: along the sides, not over the screens
             float Upright(float run) => (D.Roof - _belt) / new Vector2(run, D.Roof - _belt).Length();
@@ -755,7 +768,7 @@ public static partial class CarMeshBuilder
 
             Color glass = Tinted(_b.Glass ?? Glass), cloth = Trim;
             bool Pane(int r, int c) => knots[columns[c].Knot].Then is Band.Screen or Band.Door or Band.Quarter or Band.RearGlass
-                && !columns[c].Frame && (!_q.Seams || r > 0 && r < rows.Length - 2);
+                && !columns[c].Frame && r > 0 && r < rows.Length - 2;
             Band At(int c) => knots[columns[c].Knot].Then;
             Color Solid(int r, int c) => At(c) switch
             {
@@ -780,9 +793,8 @@ public static partial class CarMeshBuilder
             }
             void PaneOf(MeshScratch m, Func<int, int, bool> which, int sides, Vector3 origin)
             {
-                Color tint = _q.Inside ? glass : new Color(0.05f, 0.06f, 0.07f, 0.93f);
-                wall.Draw(m, (r, c) => which(r, c) ? tint : null, sides, glass: true, origin: origin);
-                if (_q.Inside) wall.Draw(m, (r, c) => which(r, c) ? tint : null, sides, back: true, glass: true, origin: origin);
+                wall.Draw(m, (r, c) => which(r, c) ? glass : null, sides, glass: true, origin: origin);
+                if (_q.Inside) wall.Draw(m, (r, c) => which(r, c) ? glass : null, sides, back: true, glass: true, origin: origin);
             }
             if (!_open && !_closed)
             {
@@ -851,12 +863,15 @@ public static partial class CarMeshBuilder
                         Shell.Tube(Mirrored(wall[last, c], side), Mirrored(wall[last, c + 1], side), 0.017f, _paint, 6);
         }
 
-        /// <summary>A closed car without a cabin: what shows through its dark glass.</summary>
-        private void Shut()
+        /// <summary>The outside mirrors of a car without a cabin, where <see cref="BuildCabin"/> puts them.</summary>
+        private void Mirrors()
         {
-            float z0 = _rearFoot + 0.25f, z1 = D.WsBase - 0.15f, x = _hw - 0.24f;
-            if (z1 - z0 > 0.2f && _detail != CarDetail.Far)
-                Shell.Box(new Vector3(0, _belt - 0.02f, (z0 + z1) * 0.5f), new Vector3(x * 2f, 0.3f, z1 - z0), Cabin);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                var at = new Vector3(side * (_hw + 0.08f), _belt + 0.1f, D.WsBase - 0.1f);
+                Shell.Tube(new Vector3(side * (_hw - 0.02f), _belt + 0.04f, D.WsBase - 0.08f), at, 0.018f, Trim, 4);
+                Shell.RoundedBox(at, new Vector3(0.162f, 0.112f, 0.08f), _b.Lower != null ? Trim : _paint, null, 4, 8);
+            }
         }
 
         // ---- below ----
@@ -940,7 +955,7 @@ public static partial class CarMeshBuilder
         /// <summary>A round thing on the skin at <paramref name="at"/>, facing <paramref name="way"/>: a rim, a dished face.</summary>
         private void Round(MeshScratch m, Vector3 at, Vector3 way, float radius, float dish, Color colour)
         {
-            int n = _detail == CarDetail.Full ? 16 : 10, rings = _detail == CarDetail.Full ? 3 : 1;
+            int n = _detail == CarDetail.Full ? 16 : _closed ? 8 : 10, rings = _detail == CarDetail.Full ? 3 : 1;
             var right = Vector3.Up.Cross(way).Normalized();
             var up = way.Cross(right);
             foreach (float side in new[] { 1f, -1f })
@@ -1032,15 +1047,15 @@ public static partial class CarMeshBuilder
             if (_q.Recess)
             {
                 Recess(1, 0f, mouth, 0.12f, Trim, Trim);
-                Slats(1, mouth, _detail == CarDetail.Full ? 3 : 2, 0.06f, GrilleBar);
-                Surround(1, mouth);
+                if (!_closed) Slats(1, mouth, _detail == CarDetail.Full ? 3 : 2, 0.06f, GrilleBar);
+                if (!_closed) Surround(1, mouth);
                 // a wide one is three openings: the radiator's and a duct at either end
                 if (_k.Mouth >= 0.5f) Post(1, _line.NoseX(_k.Mouth * 0.66f), 0.05f);
                 if (grille > 0f)
                 {
                     Recess(4, 0f, grille, 0.05f, Trim, Trim);
-                    Slats(4, grille, _detail == CarDetail.Full ? 3 : 1, 0.014f, GrilleBar);
-                    Surround(4, grille);
+                    if (!_closed) Slats(4, grille, _detail == CarDetail.Full ? 3 : 1, 0.014f, GrilleBar);
+                    if (!_closed) Surround(4, grille);
                 }
             }
             else
@@ -1052,7 +1067,7 @@ public static partial class CarMeshBuilder
             else if (!_q.Recess) Flush(Head, 4, LampS0, LampS1, ClearLens);
             else Headlamps();
 
-            if (!_q.Seams) return;
+            if (!_q.Seams) { Plate(true); return; }
             // indicators in the bumper under pop-ups, fog lamps, the plate
             if (_k.Fogs > 0f)
             {
@@ -1085,7 +1100,9 @@ public static partial class CarMeshBuilder
             var size = front ? new Vector3(0.3f, 0.08f, 0.008f) : new Vector3(0.5f, 0.11f, 0.008f);
             Shell.Box(new Vector3(0, y, z - way * 0.006f), size + new Vector3(0.016f, 0.016f, 0.004f), Trim);
             Shell.Box(new Vector3(0, y, z), size, PlateWhite);
-            Number(new Vector3(0, y, z + way * 0.0065f), way, size.X, size.Y, front);
+            if (!_closed) Number(new Vector3(0, y, z + way * 0.0065f), way, size.X, size.Y, front);
+            // from across the street: the writing's grey between the shields
+            else Shell.Box(new Vector3(0, y, z + way * 0.004f), new Vector3(size.X * (front ? 0.8f : 0.6f), size.Y * 0.66f, 0.008f), PlateWhite.Lerp(Trim, 0.35f));
         }
 
         /// <summary>
@@ -1180,7 +1197,8 @@ public static partial class CarMeshBuilder
         private void Headlamps()
         {
             var (cover, _, _) = Recess(4, LampS0, LampS1, 0.075f, Chrome, Slat);
-            cover.Draw(Shell, (_, _) => LampGlass, lift: -0.001f, glass: true);
+            // (a distant car's panes are opaque)
+            if (!_closed) cover.Draw(Shell, (_, _) => LampGlass, lift: -0.001f, glass: true);
             // the units behind the glass: one or two dishes with a lens, and the indicator at the outer end
             float s0 = LampS0, s1 = Mathf.Min(LampS1, _line.NoseX(_k.LampTo * _hw / 0.85f) + 0.05f), wide = s1 - s0;
             Span<float> k = stackalloc float[8];
@@ -1208,7 +1226,7 @@ public static partial class CarMeshBuilder
         /// </summary>
         private void PopUps()
         {
-            var lid = _closed ? Shell : new MeshScratch { Smooth = true };
+            var lid = new MeshScratch { Smooth = true };
             var lamp = new MeshScratch { Smooth = true };
             float x0 = _hw * 0.50f, x1 = _hw * 0.86f, z1 = _hl - 0.2f, z0 = z1 - 0.23f;
             // inside the bonnet's own line: a corner that is rounded away takes the lamp back a little and inward, never to the screen
@@ -1229,7 +1247,7 @@ public static partial class CarMeshBuilder
             if (_q.Seams)
             {
                 // the hole under the lid, and the line round it
-                if (!_closed) new CarSheet(n, n, (r, c) => P(0.08f + 0.84f * c / (n - 1f), 0.1f + 0.8f * r / (n - 1f), 0.0015f), under).Draw(Shell, (_, _) => Trim);
+                new CarSheet(n, n, (r, c) => P(0.08f + 0.84f * c / (n - 1f), 0.1f + 0.8f * r / (n - 1f), 0.0015f), under).Draw(Shell, (_, _) => Trim);
                 var ring = new List<(Vector3, Vector3, Color)>();
                 int each = Mathf.Max(n - 1, 4);
                 for (int i = 0; i <= each * 4; i++)
@@ -1244,7 +1262,6 @@ public static partial class CarMeshBuilder
                 CarSheet.Seam(Shell, ring);
             }
             new CarSheet(n, n, (r, c) => P(c / (n - 1f), r / (n - 1f), 0.005f), under).Draw(lid, (_, _) => _b.Bonnet ?? _paint);
-            if (_closed) return;
             // the box hangs under the lid, never down into the wheel's arch
             float over = D.WheelR + Mathf.Sqrt(Mathf.Max(_arch * _arch - Sq(z1 - _axle), 0f));
             float tall = Mathf.Clamp(P(0.5f, 0f, 0f).Y - (z1 - _axle < _arch ? over : 0f) - 0.02f, 0.075f, 0.13f);
@@ -1483,8 +1500,7 @@ public static partial class CarMeshBuilder
                     (h * 0.95f, r - 0.018f), (h * 1.03f, Mathf.Lerp(rim, r, 0.62f)), (h * 1.05f, Mathf.Lerp(rim, r, 0.42f)), (h * 0.99f, Mathf.Lerp(rim, r, 0.16f)), (h * 0.87f, rim));
             else
                 Lathe(Rubber, 1f, (0f, r), (h * 0.8f, r - 0.003f), (h, Mathf.Lerp(rim, r, 0.6f)), (h * 0.88f, rim));
-            var metal = _b.Rim is { S: < 0.1f, V: > 0.7f } && _detail is CarDetail.Full or CarDetail.Medium ? Alloy : _b.Rim;
-            if (_detail == CarDetail.Far) { Lathe(metal, 1f, (h * 0.8f, rim), (h * 0.7f, 0f)); return m; }
+            var metal = _b.Rim is { S: < 0.1f, V: > 0.7f } ? Alloy : _b.Rim;
             // the rim's lip and barrel, then the disc behind the spokes
             Lathe(metal, 1f, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.84f, rim - 0.014f));
             Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.84f, rim - 0.014f), (0f, rim - 0.03f));

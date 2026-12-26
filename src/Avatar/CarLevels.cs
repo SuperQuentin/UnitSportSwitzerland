@@ -36,7 +36,7 @@ public sealed class CarLevelSet
 /// The AI traffic's levels of detail (#2746), generated from the real model of each car, never drawn by hand and never a stand-in:
 /// <list type="bullet">
 /// <item><b>Near</b>: the model's own parts, merged into one mesh (its shell, doors, cabin and glass), its wheels apart.</item>
-/// <item><b>Mid</b>: the same triangles less those no eye outside can see (rastered from round the car) and the specks; the glass
+/// <item><b>Mid</b>: the same triangles (a realistic body's builder makes it coarser and shut for this, #2952) less those no eye outside can see (rastered from round the car) and the specks; the glass
 /// opaque, in the colour it shows over a dark cabin.</item>
 /// <item><b>Far</b> and <b>Speck</b>: a hull through the model's own outline, measured from its side, its top and its ends, each
 /// face in the colour of the larger part the model shows there (paint or not), with its wheels and its lamps where they are.</item>
@@ -116,8 +116,10 @@ public static class CarLevels
         return new CarCorner(at, n, c, 0f);
     }
 
-    private static void Take(CarTriangles to, List<CarCorner> solid, List<CarCorner> glass, ArrayMesh? mesh, Vector3 offset)
+    /// <param name="turn">Turned about its own origin first (rad about X): pop-up lamps that tip up.</param>
+    private static void Take(CarTriangles to, List<CarCorner> solid, List<CarCorner> glass, ArrayMesh? mesh, Vector3 offset, float turn = 0f)
     {
+        var basis = new Basis(Vector3.Right, turn);
         for (int s = 0; mesh != null && s < mesh.GetSurfaceCount(); s++)
         {
             using var arrays = mesh.SurfaceGetArrays(s);
@@ -129,7 +131,7 @@ public static class CarLevels
             var into = mesh.SurfaceGetName(s) == MeshScratch.GlassSurface ? glass : solid;
             if (normals is { Length: > 0 }) to.Lit = true;
             foreach (int i in index)
-                into.Add(Split(at[i] + offset, normals is { Length: > 0 } ? normals[i] : CarTriangles.NoNormal, colours is { Length: > 0 } ? colours[i] : Colors.White));
+                into.Add(Split(basis * at[i] + offset, normals is { Length: > 0 } ? basis * normals[i] : CarTriangles.NoNormal, colours is { Length: > 0 } ? colours[i] : Colors.White));
         }
     }
 
@@ -164,7 +166,7 @@ public static class CarLevels
             foreach (var door in p.Doors) Part(door.Mesh, door.Hinge);
             if (p.Top is { } top) Part(top.Mesh, top.Pivot);
             if (p.Windows is { } windows) Part(windows.Mesh, windows.Pivot);
-            if (p.Flaps is { } flaps) { Part(flaps.Mesh, flaps.Pivot); Take(src, src.Head, src.Head, flaps.Lamp, flaps.Pivot + down); }
+            if (p.Flaps is { } flaps) Pods(src, flaps, p.FlapTurn);
             Part(p.Cabin.Interior, Vector3.Zero);
             Part(p.Cabin.Instruments, Vector3.Zero);
             Part(p.Cabin.SteeringWheel.Mesh, p.Cabin.SteeringWheel.Pivot);
@@ -177,6 +179,22 @@ public static class CarLevels
                 var tris = Wheel(front ? p.FrontWheel ?? p.Wheel : p.Wheel);
                 src.Wheels.Add((tris, new Vector3(i % 2 == 0 ? -p.HalfTrack : p.HalfTrack, front ? p.FrontWheelRadius ?? p.WheelRadius : p.WheelRadius,
                     front ? -p.FrontAxleZ : -p.RearAxleZ)));
+            }
+            if (p.Real)
+            {
+                var far = CarMeshBuilder.Distant(look, car.FrontAxle + car.RearAxle);
+                var coarse = src.Coarse = new CarTriangles();
+                Take(coarse, coarse.Solid, coarse.Glass, far.Body, down);
+                Take(coarse, coarse.Head, coarse.Head, far.Head, down);
+                Take(coarse, coarse.Tail, coarse.Tail, far.Tail, down);
+                if (far.Flaps is { } pods) Pods(coarse, pods, far.FlapTurn);
+                var wheel = Wheel(far.Wheel);
+                foreach (var (_, hub) in src.Wheels) coarse.Wheels.Add((wheel, hub));
+            }
+            void Pods(CarTriangles to, HingedPart part, float turn)
+            {
+                Take(to, to.Solid, to.Glass, part.Mesh, part.Pivot + down, turn);
+                Take(to, to.Head, to.Head, part.Lamp, part.Pivot + down, turn);
             }
             (src.Seat, src.SeatOffset) = (p.Cabin.Seat, down);
         }
@@ -230,7 +248,8 @@ public static class CarLevels
         set.Body[Mid] = Surface(src, new ArrayMesh(), src.Mid, paint, src.Lit, BodyMaterial);
         set.Body[Far] = Surface(src, new ArrayMesh(), src.Far, paint, src.Lit, BodyMaterial);
         set.Body[Speck] = Surface(src, new ArrayMesh(), src.Speck, paint, src.Lit, BodyMaterial);
-        set.Lamps[Near] = set.Lamps[Mid] = Surface(src, new ArrayMesh(), src.LampsReal, paint, false, null);
+        set.Lamps[Near] = Surface(src, new ArrayMesh(), src.LampsReal, paint, false, null);
+        set.Lamps[Mid] = src.Coarse == null ? set.Lamps[Near] : Surface(src, new ArrayMesh(), src.LampsMid, paint, false, null);
         set.Lamps[Far] = set.Lamps[Speck] = Surface(src, new ArrayMesh(), src.LampsFar, paint, false, null);
         set.Wheels = src.Wheels.GroupBy(w => w.Tris)
             .Select(g => (Surface(src, new ArrayMesh(), g.Key, paint, src.Lit, BodyMaterial), g.Select(w => w.Hub).ToArray())).ToArray();

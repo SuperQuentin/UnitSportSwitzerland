@@ -19,14 +19,46 @@ public sealed partial class CarTriangles
 
     public readonly List<CarCorner> Solid = new(), Glass = new(), Head = new(), Tail = new();
     public readonly List<(List<CarCorner> Tris, Vector3 Hub)> Wheels = new();
+    /// <summary>The model built coarser for the mid level, where its builder can (the realistic bodies, #2952): with none, mid is cut from the model.</summary>
+    public CarTriangles? Coarse;
     /// <summary>The model carries normals of its own (a rounded body in a lit style).</summary>
     public bool Lit;
-    public readonly List<CarCorner> Mid = new(), Far = new(), Speck = new(), LampsReal = new(), LampsFar = new();
+    public readonly List<CarCorner> Mid = new(), Far = new(), Speck = new(), LampsReal = new(), LampsMid = new(), LampsFar = new();
 
     /// <summary>Makes the further levels from the model's own triangles.</summary>
     public void Simplify()
     {
-        // Mid: everything outside, the wheels in place, the glass as it looks over a dark cabin
+        // the whole car, the wheels in place, the glass as it looks over a dark cabin
+        var (body, wheelsFrom) = Whole();
+        // Mid: everything outside
+        var from = Coarse?.Whole().Tris ?? body;
+        var seenFrom = CarRaster.Seen(from.Select(c => c.At).ToArray());
+        var keep = DropSpecks(from, seenFrom, 0.05f);
+        for (int t = 0; t < keep.Length; t++)
+            if (keep[t]) for (int k = 0; k < 3; k++) Mid.Add(from[t * 3 + k] with { Rest = from[t * 3 + k].Rest with { A = 1f } });
+
+        // the lamps: the model's own, and as plates in the ends' planes further off; indicators at their outer edges
+        var solid = body.Take(wheelsFrom).ToList();
+        var outline = new CarOutline(solid.Select(c => c.At).ToArray(), solid.Select(c => (c.Rest, c.Paint)).ToArray());
+        AddLamps(LampsReal, LampsFar, Head, outline.FrontZ, -1f, 0f);
+        AddLamps(LampsReal, LampsFar, Tail, outline.BackZ, 1f, 1f);
+        if (Coarse == null) LampsMid.AddRange(LampsReal);
+        else
+        {
+            AddLamps(LampsMid, null, Coarse.Head, outline.FrontZ, -1f, 0f);
+            AddLamps(LampsMid, null, Coarse.Tail, outline.BackZ, 1f, 1f);
+        }
+        Hull(Far, outline, 0.03f, ring: 4, Lit);
+        Hull(Speck, outline, 0.09f, ring: 3, Lit);
+        foreach (var (tris, hub) in Wheels)
+        {
+            FarWheel(Far, tris, hub, outline, 8, rim: true);
+            FarWheel(Speck, tris, hub, outline, 6, rim: false);
+        }
+    }
+
+    private (List<CarCorner> Tris, int WheelsFrom) Whole()
+    {
         var body = new List<CarCorner>(Solid);
         foreach (var c in Glass)
         {
@@ -36,23 +68,7 @@ public sealed partial class CarTriangles
         }
         int wheelsFrom = body.Count;
         foreach (var (tris, hub) in Wheels) body.AddRange(tris.Select(c => c with { At = c.At + hub }));
-        var seenFrom = CarRaster.Seen(body.Select(c => c.At).ToArray());
-        var keep = DropSpecks(body, seenFrom, 0.05f);
-        for (int t = 0; t < keep.Length; t++)
-            if (keep[t]) for (int k = 0; k < 3; k++) Mid.Add(body[t * 3 + k] with { Rest = body[t * 3 + k].Rest with { A = 1f } });
-
-        // the lamps: the model's own, and as plates in the ends' planes further off; indicators at their outer edges
-        var solid = body.Take(wheelsFrom).ToList();
-        var outline = new CarOutline(solid.Select(c => c.At).ToArray(), solid.Select(c => (c.Rest, c.Paint)).ToArray());
-        AddLamps(Head, outline.FrontZ, -1f, 0f);
-        AddLamps(Tail, outline.BackZ, 1f, 1f);
-        Hull(Far, outline, 0.03f, ring: 4, Lit);
-        Hull(Speck, outline, 0.09f, ring: 3, Lit);
-        foreach (var (tris, hub) in Wheels)
-        {
-            FarWheel(Far, tris, hub, outline, 8, rim: true);
-            FarWheel(Speck, tris, hub, outline, 6, rim: false);
-        }
+        return (body, wheelsFrom);
     }
 
     /// <summary>Leaves out what is not <paramref name="seen"/> and the loose bits smaller than <paramref name="least"/> (m) every way.</summary>
@@ -83,8 +99,8 @@ public sealed partial class CarTriangles
 
     private static readonly Color Amber = new Color(1f, 0.55f, 0.06f).SrgbToLinear();
 
-    /// <summary>One end's lamps: a plate over each side's lamp for the far levels, and an indicator at its outer edge for every level.</summary>
-    private void AddLamps(List<CarCorner> lamps, float end, float outward, float role)
+    /// <summary>One end's lamps: a plate over each side's lamp in <paramref name="plates"/> (the far levels'), and an indicator at its outer edge in both.</summary>
+    private static void AddLamps(List<CarCorner> to, List<CarCorner>? plates, List<CarCorner> lamps, float end, float outward, float role)
     {
         if (lamps.Count == 0) return;
         var real = lamps.ConvertAll(c => c with { Lamp = role, Paint = 0f });
@@ -112,14 +128,14 @@ public sealed partial class CarTriangles
             float y0 = on.Position.Y, y1 = Mathf.Min(on.End.Y, y0 + 0.3f);
             if (y1 - y0 < 0.06f) (y0, y1) = ((y0 + y1) * 0.5f - 0.03f, (y0 + y1) * 0.5f + 0.03f);
             if (Mathf.Abs(outer - inner) > 0.5f) inner = outer - side * 0.5f;
-            Plate(LampsFar, inner, outer, y0, y1, end + outward * 0.02f, outward, mean, role);
+            if (plates != null) Plate(plates, inner, outer, y0, y1, end + outward * 0.02f, outward, mean, role);
             // the indicator: the outer third, at least 7 cm
             float blink = outer - side * Mathf.Max(0.07f, Mathf.Abs(outer - inner) * 0.33f);
             float lamp = side < 0 ? 2f : 3f;
             real = Blinker(real, side, blink, lamp);
-            Plate(LampsFar, blink, outer, y0, y1, end + outward * 0.03f, outward, Amber, lamp);
+            if (plates != null) Plate(plates, blink, outer, y0, y1, end + outward * 0.03f, outward, Amber, lamp);
         }
-        LampsReal.AddRange(real);
+        to.AddRange(real);
     }
 
     /// <summary>

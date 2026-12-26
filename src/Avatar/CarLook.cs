@@ -9,10 +9,10 @@ public enum CarDetail
     Full,
     /// <summary>Realistic−: about 6,000.</summary>
     Medium,
-    /// <summary>A car across the street: no cabin, about 1,500.</summary>
-    Low,
-    /// <summary>A car down the road: its outline, glass and lamps, about 400.</summary>
-    Far,
+    /// <summary>A traffic car from 25 m on in Realistic+: closed, no cabin, no shut lines (<see cref="CarMeshBuilder.Distant"/>).</summary>
+    Distant,
+    /// <summary>The same in Realistic−.</summary>
+    DistantLight,
 }
 
 internal enum LampKind { Box, PopUp, Slant, Almond }
