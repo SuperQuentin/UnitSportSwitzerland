@@ -110,12 +110,11 @@ public static class LandsideStore
         catch (Exception e) { GD.PushError($"[landside] {place.Key}: {e}"); return null; }
     }
 
-    private static LandsideReady Make(TerminalPlace place, TerminalPlan plan, (LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles) read, long came)
+    /// <summary>A step outside each street door of the lowest floor that has one, on the site's plane.</summary>
+    public static List<SitePoint> DoorsOf(TerminalPlace place, TerminalPlan plan)
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         var stand = TerminalPlace.Stand(plan);
-        // a step outside each street door of the ground floor
-        var doors = plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.Level == plan.Doors.Where(o => o.Kind == DoorKind.Entrance).Min(o => o.Level)).Select(d =>
+        return plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.Level == plan.Doors.Where(o => o.Kind == DoorKind.Entrance).Min(o => o.Level)).Select(d =>
         {
             var at = d.At + d.Out * 1.6f;
             var f = stand * new Vector3(at.X, 0, at.Y);
@@ -123,6 +122,12 @@ public static class LandsideStore
             var p = place.Site.FromGeo(g.LatDeg, g.LonDeg);
             return new SitePoint(Math.Round(p.X, 2), Math.Round(p.Y, 2));
         }).ToList();
+    }
+
+    private static LandsideReady Make(TerminalPlace place, TerminalPlan plan, (LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles) read, long came)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var doors = DoorsOf(place, plan);
         var (data, heights, poles) = read;
         var made = LandsidePlan.Of(place.Site, place.Terminal, doors, data);
         GD.Print($"[landside] {place.Key}: {made.Walks.Walks.Count} of {made.Walks.Places.Count} walks, {made.Walks.Posts.Count} posts, {made.Walks.Crossings.Count} crossings, "
