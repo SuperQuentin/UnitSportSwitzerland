@@ -261,7 +261,7 @@ public class TerminalPlanTests
     [Theory]
     [InlineData("yxu", 0xee9d82c67f61024e)]
     [InlineData("gva-east", 0xdc87d87b8b29c27c)]
-    [InlineData("gva-sat30", 0xb0c2b405d819b4fd)]
+    [InlineData("gva-sat30", 0x7d648968ab21e918)]
     [InlineData("zrh-asc", 0x03156ae01fc24c4c)]
     [InlineData("zrh-e", 0x170b7f190bbbb9a0)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)

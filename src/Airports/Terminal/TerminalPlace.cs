@@ -60,7 +60,7 @@ public sealed class TerminalPlace
 
     /// <summary>
     /// Every terminal of an airport whose ground is known. Stands go to the terminal they touch; remote ones, boarded by bus, to
-    /// the nearest with a street. A terminal without a kerb where another has one is reached only from airside: a satellite.
+    /// those with the bus gates, else to the nearest with a street (<see cref="Homes"/>). A terminal without a kerb where another has one is reached only from airside: a satellite.
     /// </summary>
     public static List<TerminalPlace> Of(AirportSite site)
     {
@@ -77,6 +77,10 @@ public sealed class TerminalPlace
         foreach (var s in site.Stands.Where(s => s.Use == ApronUse.Passenger).OrderByDescending(s => s.Size).ThenBy(s => s.Id, StringComparer.Ordinal))
             if (!stands.Any(o => o.Excludes?.Contains(s.Id) == true || s.Excludes?.Contains(o.Id) == true)) stands.Add(s);
         stands.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        var homes = Homes(site, known, mains, stands);
+        // who flies from a dock without a street checks in, is searched and claims his bags in the terminals that have one
+        double through = stands.Where(s => mains.All(m => m.Id != homes[s.Id])).Sum(s => (double)TerminalNorms.Passengers(Seats(s.Size)));
+        double floor = mains.Sum(m => Math.Abs(Area(m.Outline.Outer)));
 
         foreach (var t in known)
         {
@@ -109,9 +113,8 @@ public sealed class TerminalPlace
             var served = new List<TerminalStand>();
             foreach (var s in stands)
             {
-                bool contact = s.Kind == StandKind.Contact && s.Terminal != null;
-                var home = contact ? s.Terminal : mains.MinBy(m => Middle(m.Outline.Outer).DistanceTo(s.At))!.Id;
-                if (home != t.Id) continue;
+                bool contact = Contact(s);
+                if (homes[s.Id] != t.Id) continue;
                 var gate = site.Gates.FirstOrDefault(g => g.Stand == s.Id);
                 var bridge = site.JetBridges.FirstOrDefault(b => b.Stand == s.Id);
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
@@ -124,7 +127,7 @@ public sealed class TerminalPlace
             var input = new TerminalInput
             {
                 Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = region.Outer, Holes = region.Holes,
-                Towers = cuts, Lifts = lifts,
+                Towers = cuts, Lifts = lifts, Through = main ? (float)Math.Round(through * Math.Abs(Area(t.Outline.Outer)) / floor) : 0,
                 BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
                 Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
                 Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
@@ -135,6 +138,38 @@ public sealed class TerminalPlace
             all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Radius = outline.Max(p => p.Length()), Floor = geo.H });
         }
         return all;
+    }
+
+    /// <summary>How many bus gates a terminal with a street has when it has no gate mapped.</summary>
+    private const int StreetGates = 6;
+
+    private static bool Contact(SiteStand s) => s.Kind == StandKind.Contact && s.Terminal != null;
+
+    /// <summary>
+    /// The terminal each stand's passengers wait in, by its id. The remote stands are shared by the terminals with bus gates as
+    /// many as each has of them, the nearest first (#2965); where none is mapped they go to the nearest terminal with a street.
+    /// A terminal with a street and no gate at all takes part too: the crowd only knows who flies from where he checks in.
+    /// </summary>
+    private static Dictionary<string, string> Homes(AirportSite site, List<SiteTerminal> known, List<SiteTerminal> mains, List<SiteStand> stands)
+    {
+        var homes = stands.Where(Contact).ToDictionary(s => s.Id, s => s.Terminal!, StringComparer.Ordinal);
+        var remote = stands.Where(s => !Contact(s)).ToList();
+        var gates = known.Select(t => (Terminal: t, Count: site.Gates.Count(g => g.Stand == null && g.Terminal == t.Id))).Where(g => g.Count > 0).ToList();
+        if (gates.Count > 0) gates.AddRange(mains.Where(m => gates.All(g => g.Terminal != m) && !homes.ContainsValue(m.Id)).Select(m => (m, StreetGates)));
+        int all = gates.Sum(g => g.Count);
+        // (whole stands that add up to all of them)
+        var left = new Dictionary<string, int>(StringComparer.Ordinal);
+        int before = 0;
+        foreach (var (t, count) in gates)
+        {
+            left[t.Id] = remote.Count * (before + count) / all - remote.Count * before / all;
+            before += count;
+        }
+        foreach (var (s, t, _) in remote.SelectMany(s => gates.Select(g => (Stand: s, g.Terminal, Far: Middle(g.Terminal.Outline.Outer).DistanceTo(s.At))))
+                     .OrderBy(p => p.Far).ThenBy(p => p.Stand.Id, StringComparer.Ordinal).ThenBy(p => p.Terminal.Id, StringComparer.Ordinal))
+            if (left[t.Id] > 0 && homes.TryAdd(s.Id, t.Id)) left[t.Id]--;
+        foreach (var s in remote) homes.TryAdd(s.Id, mains.MinBy(m => Middle(m.Outline.Outer).DistanceTo(s.At))!.Id);
+        return homes;
     }
 
     /// <summary>

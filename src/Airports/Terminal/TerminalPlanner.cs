@@ -138,7 +138,7 @@ public static partial class TerminalPlanner
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
             _storey = height / Math.Clamp(_in.Storeys ?? (int)(height / 6 + 0.5f), 1, Math.Max(1, (int)(height / 3.5f)));
             foreach (var s in _in.Stands) _stands.Add(s with { Door = _frame.In(s.Door) });
-            _pax = Math.Max(60, _stands.Sum(s => s.Seats * N.LoadFactor * N.TurnsPerHour(s.Seats)));
+            _pax = Math.Max(60, _in.Through + _stands.Sum(s => N.Passengers(s.Seats)));
             // the border side is always to the right in here; a plan whose far stands are on the left is mirrored
             _mirror = MirrorFor();
             if (_mirror)

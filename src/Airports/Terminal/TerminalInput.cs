@@ -70,6 +70,8 @@ public sealed record TerminalInput
     /// <summary>The airport's other terminals right beside this one: no ground between them.</summary>
     public IReadOnlyList<Region> Beside { get; init; } = [];
     public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
+    /// <summary>Passengers an hour who check in and claim their bags here but fly from another building: a dock without a street.</summary>
+    public float Through { get; init; }
     /// <summary>The way from the building to its street, a direction; null: away from the stands.</summary>
     public Vector2? Landside { get; init; }
     /// <summary>The middle of the drop-off kerb, and the station's way in, when known.</summary>
