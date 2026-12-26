@@ -121,6 +121,14 @@ world_shops_open={
 "type": "float",
 "value": 1.0
 }
+real_rock_x={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
+}
+real_rock_y={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
+}
 world_origin_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
@@ -276,6 +284,10 @@ world_real_extent={
 world_real_axes={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 1)
+}
+world_sky_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
 }
 world_true_sun={
 "type": "vec3",

@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ce7ouruypxpas"
-path.bptc="res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.bptc.ctex"
-path.astc="res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.astc.ctex"
+path.s3tc="res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.s3tc.ctex"
+path.etc2="res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/bitumen_nr.jpg"
-dest_files=["res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.bptc.ctex", "res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.astc.ctex"]
+dest_files=["res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.s3tc.ctex", "res://.godot/imported/bitumen_nr.jpg-9d624882f887d899553e847baf2fe803.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
