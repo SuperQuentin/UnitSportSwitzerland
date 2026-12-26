@@ -69,6 +69,8 @@ public partial class AirRampShots : Node
         if (_wait > 1100) { End($"not seen: {string.Join(", ", _open)}"); return; }
         if (_on == null)
         {
+            // an airport may have no stand that needs one
+            if (_open is [AirRamp.Sight.Bus] && !ramp.Buses) { GD.Print("[airrampshots] no buses here"); _open.Clear(); }
             if (_open.Count == 0) { End(null); return; }
             Speed(_open is [AirRamp.Sight.Driving] ? 1 : 6);
             foreach (var o in _open)
@@ -95,14 +97,14 @@ public partial class AirRampShots : Node
 
     private double _stood, _stageAt;
 
-    /// <summary>The player seven metres before a vehicle that drives.</summary>
+    /// <summary>The player on the way of a vehicle that drives.</summary>
     private void InTheWay(FootPlayer me, (Vector3 At, Vector3 Ahead, float Reach, string What) seen)
     {
-        _put = seen.At + seen.Ahead * 11;
+        _put = seen.At;
         me.PlaceAt(_put + Vector3.Up * 0.2f, 0f);
         (_stage, _stageAt, _stood) = (1, _since, 0);
-        _camera.GlobalPosition = seen.At + seen.Ahead * 7 + seen.Ahead.Cross(Vector3.Up).Normalized() * 13 + Vector3.Up * 4;
-        _camera.LookAt(seen.At + seen.Ahead * 6 + Vector3.Up, Vector3.Up);
+        _camera.GlobalPosition = seen.At - seen.Ahead * 4 + seen.Ahead.Cross(Vector3.Up).Normalized() * 13 + Vector3.Up * 4;
+        _camera.LookAt(seen.At - seen.Ahead * 5 + Vector3.Up, Vector3.Up);
         _camera.MakeCurrent();
         GD.Print($"[airrampshots] in the way of the {seen.What}");
     }
@@ -113,7 +115,7 @@ public partial class AirRampShots : Node
         if (_stage == 1)
         {
             _stood += ramp.Counts.Held > 0 ? GetProcessDeltaTime() : 0;
-            if (on < 6) return;
+            if (on < 9) return;
             bool held = _stood > 2, solid = ramp.Counts.Solid > 0, there = me.GlobalPosition.DistanceTo(_put) < 1.5f;
             GD.Print(FormattableString.Invariant($"[airrampshots] held up for {_stood:0.0} s of {on:0.0}, {ramp.Counts.Solid} vehicles solid, the player {me.GlobalPosition.DistanceTo(_put):0.00} m from where they stood"));
             _ok &= held && solid && there;

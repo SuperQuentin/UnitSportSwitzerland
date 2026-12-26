@@ -245,6 +245,8 @@ public partial class AirRamp : Node3D
     /// <summary>What <see cref="AirRampShots"/> looks for.</summary>
     internal enum Sight { Coming, Bridge, Remote, Push, TugHome, Driving, Bus }
 
+    internal bool Buses => _places.Exists(p => p.Buses is { Count: > 0 });
+
     /// <summary>The nearest of them now: its place in the world, the way it looks, how far it reaches, and what it is.</summary>
     internal (Vector3 At, Vector3 Ahead, float Reach, string What)? Find(Sight what)
     {
@@ -271,7 +273,10 @@ public partial class AirRamp : Node3D
                     case Sight.TugHome when l.Tug >= 0 && !double.IsNaN(l.Pushed) && s.Vehicles[l.Tug] is { There: true, Still: false } tug: Is(s.Off, tug.Pose, 9, name); break;
                     case Sight.Driving when s.Off < WholeM:
                         for (int i = 0; i < s.Vehicles.Length; i++)
-                            if (i != l.Tug && s.Vehicles[i] is { There: true, Still: false, Blocked: false } v && l.Turn.Cars[i].LegAt(l.At(i)) is { } on && on.To - l.At(i) > 9 && l.At(i) - on.From > 1) Is(s.Off, v.Pose, 6, $"{v.Kind} at {name}");
+                            // on its way, ten metres before its front (or its back)
+                            if (i != l.Tug && s.Vehicles[i] is { There: true, Still: false, Blocked: false } v && l.Turn.Cars[i].LegAt(l.At(i)) is { } on
+                                && on.Way.After((float)(l.At(i) - on.From)) is { V: > 2.5f } drives && drives.S + RampKit.Of(v.Kind).Front + 10 is var to && on.Way.Length > to + 6)
+                                Is(s.Off, On(s.Wheels, on.Way.At(to)), 6, $"{v.Kind} at {name}");
                         break;
                 }
             }
@@ -515,7 +520,7 @@ public partial class AirRamp : Node3D
         if (p.Asking is { IsCompleted: true } asked)
         {
             p.Asking = null;
-            if (asked.IsCompletedSuccessfully) { p.Flights = asked.Result; Buses(p, now); }
+            if (asked.IsCompletedSuccessfully) { p.Flights = asked.Result; PlanBuses(p, now); }
         }
         if (p.Driving is { IsCompleted: true } driven)
         {
@@ -534,7 +539,7 @@ public partial class AirRamp : Node3D
     // ---- buses ------------------------------------------------------------------------------------------
 
     /// <summary>The day's buses, by the flights alone: the day begins at three, when hardly anybody flies, so all plan the same one.</summary>
-    private void Buses(Place p, double now)
+    private void PlanBuses(Place p, double now)
     {
         if (p.Driving != null || Headless) return;
         double day = Math.Floor((now - 3 * 3600) / 86400) * 86400 + 3 * 3600;
