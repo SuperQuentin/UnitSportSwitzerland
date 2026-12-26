@@ -172,6 +172,29 @@ public class FlightPlanTests
 
     static StandJob Job(string key, double from, double to, StandSize size = StandSize.C, BorderSide side = BorderSide.Open) => new(key, from, to, size, "SWR", false, side, side);
 
+    /// <summary>Two gates numbered alike (Zurich's A02) have a name of their own inside; the one on the door is what people read (#2977).</summary>
+    [Fact]
+    public void A_gate_is_called_as_its_door_says()
+    {
+        var site = new AirportFacilities([new("1", StandSize.C, true, "", ["A02#2"])], [new("A02", "x", null, true), new("A02#2", "", null, false, "A02")], 6, 1, 3000);
+        Assert.Equal("A02#2", new StandPlanner(site).Place(Job("a", 0, 60)).Gate);
+        var f = Assert.Single(Book(Pack(["D|SWR12|LFPG|A320|600|0,,,,,,"]), site).Between(Utc(2026, 12, 21, 0, 0), Utc(2026, 12, 22, 0, 0)));
+        Assert.Equal(("1", "A02"), (f.Stand, f.Gate));
+    }
+
+    [Fact]
+    public void Nobody_is_called_to_a_flight_that_has_no_gate()
+    {
+        var site = new AirportFacilities([new("1", StandSize.C, true, "", ["1"])], [new("1", "", null, false)], 6, 1, 3000);
+        var f = Assert.Single(Book(Pack(["D|SWR12|KJFK|B77W|600|0,,,,,,"]), site).Between(Utc(2026, 12, 21, 0, 0), Utc(2026, 12, 22, 0, 0)));
+        Assert.Null(f.Stand);
+        Assert.Null(f.Gate);
+        var seen = new List<FlightStatus>();
+        for (var t = f.Scheduled.AddHours(-6); t < f.Blocks.AddHours(2); t = t.AddMinutes(1))
+            if (seen.Count == 0 || seen[^1] != f.StatusAt(t)) seen.Add(f.StatusAt(t));
+        Assert.Equal([FlightStatus.Scheduled, FlightStatus.CheckIn, FlightStatus.Scheduled, FlightStatus.Departed, FlightStatus.Airborne], seen);
+    }
+
     [Fact]
     public void A_flight_goes_to_a_gate_on_its_side_of_the_border()
     {
