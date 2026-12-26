@@ -10,7 +10,7 @@ namespace UnitSport.Player;
 /// carrier's hold (<see cref="VehicleDeck.CargoBays"/>). See <c>docs/notes/vehicles/vehicles-in-holds.md</c>.
 ///
 /// <para>
-/// The walk aboard (<c>FootPlayer.Deck.cs</c>) again, for a driver: the carrier's decks are built here
+/// The walk aboard (<see cref="PlayerDecks"/>) again, for a driver: the carrier's decks are built here
 /// as collision while driving near it, a vehicle whose middle is in a bay it fits is carried by the
 /// section's motion each frame (its own physics then runs relative to the hold floor), and it publishes
 /// where it is in the carrier's frame (<see cref="DeckOn"/>, <see cref="DeckPos"/>, <see cref="DeckYaw"/>),
@@ -35,11 +35,11 @@ public partial class FootPlayer
     private const float TieAfter = 0.3f;
 
     /// <summary>Driving a ground vehicle of its own, the kind a hold carries (not a craft, not a boat, not an NPC's).</summary>
-    private bool InHoldRide => _ride is { IsVehicle: true } and not (Flyer or Boat) && RidingWith == 0 && !Npc;
+    internal bool InHoldRide => _ride is { IsVehicle: true } and not (Flyer or Boat) && RidingWith == 0 && !Npc;
 
     /// <summary>The process order after the vehicles a copy is placed from: a carrier first (0), a vehicle carried in it (8), the people aboard either (10).</summary>
-    private int DeckPriority => Ride != RideKind.OnFoot && RidingWith == 0 && DeckOn != "" ? 8
-        : RidingWith != 0 || DeckOn != "" || _decks.Count > 0 ? 10 : 0;
+    internal int DeckPriority => Ride != RideKind.OnFoot && RidingWith == 0 && DeckOn != "" ? 8
+        : RidingWith != 0 || DeckOn != "" || Decks.SetsBuilt > 0 ? 10 : 0;
 
     /// <summary>A vehicle with at least one hold (a carrier).</summary>
     public static bool HasHolds(Rideable ride)
@@ -63,15 +63,13 @@ public partial class FootPlayer
     /// Every frame, driving: the carriers' decks near, placed where they are drawn; carried by the one
     /// whose bay this vehicle is in (and fits), or let go out of it.
     /// </summary>
-    private void CarryInHold(float dt)
+    internal void CarryInHold(float dt)
     {
-        _deckScan -= dt;
-        if (_deckScan <= 0) { _deckScan = 0.5; ScanDecks(holdsOnly: true); }
-        PlaceDecks(dt);
+        Decks.KeepUp(dt, holdsOnly: true);
 
         // carried first, then looked at: a carrier moving fast (or put somewhere) has left the spot the
         // vehicle stood on last frame behind, and that spot is not in its bay any more
-        if (Aboard && _decks.TryGetValue(DeckOn, out var carrying) && SectionFrame(carrying.Host, DeckSection) is { } was && was.IsInsideTree())
+        if (Aboard && Decks.Mine is { } carrying && SectionFrame(carrying.Host, DeckSection) is { } was && was.IsInsideTree())
         {
             var moved = was.GlobalTransform.Orthonormalized();
             if (_tied)
@@ -82,19 +80,18 @@ public partial class FootPlayer
                 Rotation = new Vector3(0, yaw, 0);
                 _motion.Yaw = yaw;
             }
-            else if (_deckCarried)
+            else if (Decks.CarriedFrom is { } from)
             {
-                // the section's motion since the last frame, as a walker aboard is carried (Deck.cs)
-                var delta = moved * _carriedFrom.AffineInverse();
-                float turn = MathX.WrapAngle(YawOf(moved) - YawOf(_carriedFrom));
+                // the section's motion since the last frame, as a walker aboard is carried (PlayerDecks)
+                var delta = moved * from.AffineInverse();
+                float turn = MathX.WrapAngle(YawOf(moved) - YawOf(from));
                 GlobalPosition = delta * GlobalPosition;
                 Rotation = new Vector3(0, Rotation.Y + turn, 0);
                 _motion.Yaw += turn;
                 _viewYaw += turn;
                 Velocity = new Basis(Vector3.Up, turn) * Velocity;
             }
-            _carriedFrom = moved;
-            _deckCarried = true;
+            Decks.CarryFrom(moved);
         }
 
         if (BayHere() is { } bay)
@@ -104,21 +101,19 @@ public partial class FootPlayer
                 // into the hold (or across into another): from now on in its frame
                 DeckOn = bay.Key;
                 DeckSection = bay.Section;
-                _carriedFrom = bay.Frame;
-                _deckCarried = true;
+                Decks.CarryFrom(bay.Frame);
                 _tied = false;
             }
         }
         else if (Aboard) LeaveHold();
 
-        if (!Aboard || !_decks.TryGetValue(DeckOn, out var mine) || SectionFrame(mine.Host, DeckSection) is not { } section)
+        if (!Aboard || Decks.Mine is not { } mine || SectionFrame(mine.Host, DeckSection) is not { } section)
         {
             _holdTilt = Basis.Identity;
             return;
         }
         var now = section.GlobalTransform.Orthonormalized();
-        _carriedFrom = now;
-        _deckCarried = true;
+        Decks.CarryFrom(now);
         DeckPos = now.AffineInverse() * GlobalPosition;
         DeckYaw = MathX.WrapAngle(Rotation.Y - YawOf(now));
         // the floor tilts with the carrier (a climbing freighter): the body is drawn on it, not level
@@ -130,8 +125,8 @@ public partial class FootPlayer
     {
         if (_ride == null) return "on foot";
         var hull = HullSize(_ride);
-        var sb = new System.Text.StringBuilder($"{_decks.Count} deck set(s), hull {hull}");
-        foreach (var set in _decks.Values)
+        var sb = new System.Text.StringBuilder($"{Decks.SetsBuilt} deck set(s), hull {hull}");
+        foreach (var set in Decks.Sets)
             foreach (var (deck, _, _) in set.Sections)
             {
                 if (deck.CargoBays.Length == 0) continue;
@@ -150,7 +145,7 @@ public partial class FootPlayer
         if (_ride == null) return null;
         var hull = HullSize(_ride);
         var feet = GlobalPosition;
-        foreach (var set in _decks.Values)
+        foreach (var set in Decks.Sets)
             foreach (var (deck, _, _) in set.Sections)
             {
                 if (deck.CargoBays.Length == 0 || SectionFrame(set.Host, deck.Section) is not { } node || !node.IsInsideTree()) continue;
@@ -167,7 +162,7 @@ public partial class FootPlayer
     private void LeaveHold()
     {
         DeckOn = "";
-        _deckCarried = false;
+        Decks.Uncarry();
         _tied = false;
         _tieHeld = 0f;
         _holdTilt = Basis.Identity;
@@ -233,10 +228,9 @@ public partial class FootPlayer
         DeckSection = state.CarrierSection;
         DeckPos = state.CarrierPos;
         DeckYaw = state.CarrierYaw;
-        _carriedFrom = frame;
-        _deckCarried = true;
+        Decks.CarryFrom(frame);
         TieDown();
-        _deckScan = 0;
+        Decks.ScanSoon();
     }
 
     /// <summary>The vehicle being driven as it stands in its hold, for the state it is parked with; none outside one.</summary>
@@ -244,7 +238,7 @@ public partial class FootPlayer
         InHoldRide && Aboard ? (DeckOn, DeckSection, DeckPos, DeckYaw) : ("", 0, Vector3.Zero, 0f);
 
     /// <summary>For checks: the carriers whose decks are built round this driver.</summary>
-    public string HoldsSeen => string.Join(" ", _decks.Values.Select(s => s.Key));
+    public string HoldsSeen => string.Join(" ", Decks.Sets.Select(s => s.Key));
 
     // ---- shared with parked vehicles (VehicleBody.Hold.cs) ---------------------------------------
 

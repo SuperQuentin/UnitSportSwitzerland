@@ -20,7 +20,7 @@ timetabled buses and trams after #2062's P6, trains later.
   A door button (`VehicleManager.RequestDoor` for a parked one, `TransitService.PressButton` for any) reopens them only
   during a dwell; driving, nothing.
 - **Riders** are read from the players' own `DeckOn` / `DeckSection` / `DeckPos` (#162): nothing new on the wire for them;
-  every peer draws a rider on its copy of the vehicle (`FootPlayer.PlaceOnDeck`).
+  every peer draws a rider on its copy of the vehicle (`PlayerDecks.PlaceShown`).
 - **Seats**: E aboard a transit vehicle asks the service (`AskSeat(key, seat, answered)`); the server grants a free one
   and the rider sits on the deck (`FootPlayer.TrySitAboard`: `PoseSit` at the seat's hip, `DeckOn` kept, so the deck
   carries it). Standing up puts it beside the seat as the vehicle is now (`StandUpFromSeat`). Never a claim, never a
@@ -53,7 +53,7 @@ timetabled buses and trams after #2062's P6, trains later.
 - **The server's timetabled buses** (#2105 B1b, `TrafficTransit`, `TrafficDeckHost`, `--boardcheck`,
   `tools/boardnetcheck.sh`): a third kind of deck host beside a player's ride and a parked `VehicleBody`: `Player/IDeckHost`
   (key, ride, a frame per section, doors, ready, hulls), found by key in `DeckHosts`; `FootPlayer.Deck.cs`'s `KeyOf`,
-  `HostNamed`, `RideOfHost`, `SectionFrame`, `DoorsOfHost`, `ScanDecks`, `BuildDeck` (the units' boxes excepted) and
+  `HostNamed`, `RideOfHost`, `SectionFrame`, `DoorsOfHost`, `PlayerDecks`' `Scan` and `Build` (the units' boxes excepted) and
   `ButtonInReach` know it. **Key `t:` + the traffic id**; a server region's sim hands out ids from its own base
   (`Traffic.StartIdsAt(region << 22)`), so a key names one bus on the whole server. **Client**: `TrafficView.SpawnBus` hangs a
   `TrafficDeckHost` on the head unit; it is walked as the catalog bus the model is built from (`TransitBuses.Walked`: a `Truck`

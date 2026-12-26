@@ -65,7 +65,7 @@ is where it counts. `--combatcheck` (plane and paraglider) passes on both.
   read it within the pilot's `Drive`, never keep it). Their positions are the tick's snapshot ones.
 - Left as scans on purpose (not per tick): `FootPlayer.DancersAround` (every 0.5 s, from `_Process`,
   where the snapshot may be a tick old), `RaceNpc` `--npccheck` (every 5 s, probe), `RaceManager`'s
-  GO print (once), `VehicleBody._Ready`, `FootPlayer.Deck`/`Passenger` riders (on events),
+  GO print (once), `VehicleBody._Ready`, `PlayerDecks`/`FootPlayer.Passenger` riders (on events),
   `PlayerHits`, `ThrowHits` (per throw).
 - `Traffic.Obstacles` keeps its type `Func<IEnumerable<(Vector3 Pos, Vector3 Vel)>>`. A branch that
   edits the old `Obstacles?.Invoke().ToList()` line keeps the new three lines (`_obstacles` refilled).

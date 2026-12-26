@@ -579,6 +579,7 @@ src/Avatar/PickupMesh    quick  --boattrailercheck speedboat --chunks fixture:la
 src/Player/Steamer       quick  --steamercheck --chunks fixture:lake
 src/Player/FootPlayer.St quick  --steamercheck --chunks fixture:lake
 src/Player/FootPlayer.De quick  --steamercheck --chunks fixture:lake
+src/Player/PlayerDecks   quick  --steamercheck --chunks fixture:lake
 src/Player/Boat          quick  --steamercheck --chunks fixture:lake
 src/Avatar/SteamerMesh   quick  --steamercheck --chunks fixture:lake
 src/Avatar/VehicleDeck   quick  --steamercheck --chunks fixture:lake
@@ -767,6 +768,7 @@ tools/TerrainFormat/SignalPlan net tools/signalnetcheck.sh
 src/Player/Steamer       net    tools/steamernetcheck.sh
 src/Player/FootPlayer.St net    tools/steamernetcheck.sh
 src/Player/FootPlayer.De net    tools/steamernetcheck.sh
+src/Player/PlayerDecks   net    tools/steamernetcheck.sh
 src/Avatar/SteamerMesh   net    tools/steamernetcheck.sh
 src/Avatar/VehicleDeck   net    tools/steamernetcheck.sh
 src/Vehicles/VehicleBody net    tools/steamernetcheck.sh
@@ -841,8 +843,10 @@ src/Player/ShuttleAboardCheck quick  --shuttleaboardcheck --world fixture --traf
 src/Player/FootPlayer.ZeroG quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Avatar/ShuttleDeck   quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --shuttleaboardcheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --shuttleaboardcheck --world fixture --traffic 0
 src/Player/Airliner      quick  --cabincheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --cabincheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --cabincheck --world fixture --traffic 0
 src/Avatar/Airstairs     quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Player/Airstairs     quick  --stairscheck --world fixture --traffic 0 --airliner arcade
 src/Player/FootPlayer.Ai quick  --stairscheck --world fixture --traffic 0 --airliner arcade
@@ -932,6 +936,7 @@ src/Player/StairsNet     net    tools/stairsnetcheck.sh
 src/Player/Airstairs     net    tools/stairsnetcheck.sh
 src/Avatar/Airstairs     net    tools/stairsnetcheck.sh
 src/Player/FootPlayer.De net    tools/stairsnetcheck.sh
+src/Player/PlayerDecks   net    tools/stairsnetcheck.sh
 # and in the world (#2579): the test world's terminal from its network, kerb to gate and back; online with two players and a bot
 src/Airports/             net    tools/terminalnetcheck.sh
 src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
@@ -990,6 +995,7 @@ src/Avatar/Freighter     quick  --freightercheck car --world fixture --traffic 0
 src/Player/FootPlayer.Hold quick --freightercheck car --world fixture --traffic 0
 src/Player/Airliner      quick  --freightercheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --freightercheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --freightercheck --world fixture --traffic 0
 src/Player/Airliner      net    tools/freighternetcheck.sh
 src/Player/FreighterNet  net    tools/freighternetcheck.sh
 src/Avatar/Freighter     net    tools/freighternetcheck.sh
@@ -1004,6 +1010,7 @@ src/Player/Airliner      quick  --an124check --world fixture --traffic 0
 src/Avatar/AirlinerRig   quick  --an124check --world fixture --traffic 0
 src/Player/Flight.cs     quick  --an124check --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --an124check --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --an124check --world fixture --traffic 0
 src/Avatar/An124         quick  --an124check bus --world fixture --traffic 0
 src/Player/An124Check    quick  --an124check bus --world fixture --traffic 0
 src/Player/FootPlayer.Hold quick --an124check bus --world fixture --traffic 0
@@ -1015,6 +1022,7 @@ src/Vehicles/VehicleManager net tools/an124netcheck.sh
 src/Player/FootPlayer.Hold quick --holdcheck --world fixture --traffic 0
 src/Player/HoldCheck     quick  --holdcheck --world fixture --traffic 0
 src/Player/FootPlayer.De quick  --holdcheck --world fixture --traffic 0
+src/Player/PlayerDecks   quick  --holdcheck --world fixture --traffic 0
 src/Vehicles/VehicleBody quick  --holdcheck --world fixture --traffic 0
 src/Vehicles/VehicleState quick --holdcheck --world fixture --traffic 0
 src/Vehicles/CargoFit    quick  --holdcheck --world fixture --traffic 0
@@ -1190,6 +1198,7 @@ src/Interiors/Castles   quick  --collidecheck --world flat --targets castles/
 src/Playtest/            quick  --playtestcheck
 src/Playtest/            quick  --playtest --playtest-smoke --world fixture --chunks fixture:flat
 src/Player/FootPlayer.Deck quick --playtest --playtest-smoke --world fixture --chunks fixture:flat
+src/Player/PlayerDecks   quick  --playtest --playtest-smoke --world fixture --chunks fixture:flat
 src/Playtest/Scenarios/Adv3 quick --playtest --playtest-smoke --world fixture --chunks fixture:flat --festival test --systems terrain,npcs,birds,physics,audio,network,sky,interiors,loot,occasions,ui,build,airports,farming,containers,snow,lifts,adventure --pois fixture --givers fixture --crevasses on --adventure-dir res://test_output/playtest/adv3
 # the playtest recorder (#844): a 20 s recorded session read back (trace, note, report, top view)
 src/Playtest/            quick  --playtest --playtest-record test_output/playtest/recordcheck --playtest-recordcheck --playtest-nomovie --world fixture --chunks fixture:flat

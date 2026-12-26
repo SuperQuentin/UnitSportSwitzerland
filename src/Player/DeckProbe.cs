@@ -452,7 +452,7 @@ public partial class DeckProbe : Node
                         $"b stood up into the aisle: on {me.DeckOn}'s deck at {me.DeckPos}, on its feet {me.IsOnFloor()}");
                     _localZ0 = me.DeckPos.Z;
                 }
-                if (bus!.WorldVelocity.Length() * 3.6f > 15f && _seen.Add("moving")) { me.WalkControls = null; Stage("riding"); Shoot(); me.MaxDeckAccel = 0; _stuns = 0; }
+                if (bus!.WorldVelocity.Length() * 3.6f > 15f && _seen.Add("moving")) { me.WalkControls = null; Stage("riding"); Shoot(); me.Decks.MaxAccel = 0; _stuns = 0; }
                 break;
             case "riding":
                 // pressing the middle door's inside button as the bus drives: it opens, at our risk
@@ -467,7 +467,7 @@ public partial class DeckProbe : Node
                 if (me.DeckPos.Y < -0.5f) { Check(false, $"b is under the floor: {me.DeckPos}"); Finish(); return; }
                 if (me.DeckOn.StartsWith("v:") && ParkedBus is { } stopped && stopped.Velocity.Length() < 0.3f && InStage > 6)
                 {
-                    Check(true, $"b stayed aboard as the driver jumped out and the bus rolled to a stop: on '{me.DeckOn}' at {me.DeckPos}, stunned {_stuns} time(s), hardest {me.MaxDeckAccel:F1} m/s²");
+                    Check(true, $"b stayed aboard as the driver jumped out and the bus rolled to a stop: on '{me.DeckOn}' at {me.DeckPos}, stunned {_stuns} time(s), hardest {me.Decks.MaxAccel:F1} m/s²");
                     Stage("to-button");
                 }
                 else if (InStage > 130) { Check(false, "the bus never stopped with b aboard"); Finish(); }

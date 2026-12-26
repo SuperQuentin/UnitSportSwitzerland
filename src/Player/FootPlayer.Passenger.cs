@@ -301,8 +301,8 @@ public partial class FootPlayer
     public void BoardAs(int host, int seat)
     {
         if (Walk.Sliding) Walk.EndSlide();
-        if (Aboard) LeaveDeck(keepVelocity: false);
-        _deckWait = 0f;
+        if (Aboard) Decks.Leave(keepVelocity: false);
+        Decks.StopWaiting();
         bool boarding = RidingWith == 0;
         RidingWith = host;
         SeatIndex = seat;
@@ -323,8 +323,8 @@ public partial class FootPlayer
     public void TakeVehicle(VehicleState state, int seat)
     {
         float look = _lookYaw;
-        if (Aboard) LeaveDeck(keepVelocity: false);
-        _deckWait = 0f;
+        if (Aboard) Decks.Leave(keepVelocity: false);
+        Decks.StopWaiting();
         if (_seated != null && IsInstanceValid(_seated)) _seated.QueueFree();
         _seated = null;
         RidingWith = 0;
