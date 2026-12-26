@@ -34,6 +34,13 @@ On the default Earth world, real leaves, Cartoon:
 - [ ] Walk along and jump off the terrace walls on the Corniche (`--at 2546522,1149226`), then walk a vine row from end to end → walls hold you, vines appear without a visible pop and stand on the ground
 - [ ] The same walls online with bots about → a bot goes round or stops at them, never through
 
+## Realistic water (PR [#2797](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2797), [#2792](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2792))
+
+- [ ] Realistic+ at Cully or Lavaux, swim out from the shore and dive → clear over the stones, blue-green further out, no jump in colour as the camera goes under
+- [ ] The Aare at Bern or a stream in the mountains → ripples run downstream; white water only where it is steep
+- [ ] Fly from Thun to Brienz → Brienz more turquoise than Thun, no line where near water meets far water
+- [ ] Realistic− in a headset, standing at a shore and with the head at the surface → both eyes agree, no swimming reflections, frame rate held
+
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
 At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
