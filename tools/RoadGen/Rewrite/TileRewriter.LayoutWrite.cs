@@ -138,6 +138,7 @@ public static partial class TileRewriter
             if (jp.Beyond) continue;
             stats.Why[no] = stats.Why.GetValueOrDefault(no) + 1;
             stats.Skipped++;
+            StillNotWritten(jp.Centre);
             Console.Error.WriteLine(FormattableString.Invariant(
                 $"  [WARN] junction planner: a junction not written ({no}) at LV95 {jp.Centre.X:F1},{jp.Centre.Y:F1} (tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y)}, node {jp.Node}, {jp.Arms.Count} arms{(jp.Merged is { Ring: null } ? ", merged" : "")}): today's cap without paint"));
         }
@@ -871,7 +872,7 @@ public static partial class TileRewriter
             // an explicit cross section's street (#2113) is painted by its strips (WriteExplicitStreets), never by the rules
             if (so.Segment.Attributes.Explicit is not null) continue;
             var into = Get(paint, so.Tile);
-            into.RemoveAll(p => ReferenceEquals(p.Segment, so.Painted));
+            into.RemoveAll(p => p.IsOf(so.Painted));   // (its letters too, #2980: "BUS" stood twice)
             var pieces = PiecesOf(so.Segment);
             double s = 0;
             for (int i = 0; i < pieces.Count;)

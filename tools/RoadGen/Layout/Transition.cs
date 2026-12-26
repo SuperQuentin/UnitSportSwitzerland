@@ -110,13 +110,54 @@ public sealed class Transition
         for (int k = 0; k < Strips.Count; k++)
         {
             double w = WidthAt(k, s);
-            if (w < 1e-3) continue;
+            if (w < MinWidth) continue;
             var x = Strips[k].Strip.WithWidth(w);
             if (x.InCarriageway && double.IsNaN(left)) left = SpanAt(k, s).From;
             strips.Add(x);
         }
         return new Section(strips, double.IsNaN(left) ? CentreAt(s) : left) { KerbLeftCm = KerbLeftCm, KerbRightCm = KerbRightCm };
     }
+
+    /// <summary>
+    /// The first station where <see cref="At"/> would not make a section (#2991), null where it makes one everywhere: a strip
+    /// that is no carriageway wider than <see cref="At"/>'s millimetre between two carriageway strips, or a width that is no
+    /// number. Exact, not sampled: every width is linear between the stations, so which strips <see cref="At"/> keeps changes
+    /// only at a station or where a width crosses the millimetre; each of those points and one between every two are tried.
+    /// </summary>
+    public (double S, string Why)? FirstInvalid()
+    {
+        var points = new List<double>(Stations);
+        for (int i = 1; i < Stations.Length; i++)
+            foreach (var x in Strips)
+            {
+                double w0 = x.Widths[i - 1] - MinWidth, w1 = x.Widths[i] - MinWidth;
+                if (w0 * w1 < 0) points.Add(Stations[i - 1] + w0 / (w0 - w1) * (Stations[i] - Stations[i - 1]));
+            }
+        points.Sort();
+        var tried = new List<double>(points.Count * 2);
+        for (int i = 0; i < points.Count; i++)
+        {
+            tried.Add(points[i]);
+            if (i + 1 < points.Count && points[i + 1] - points[i] > 1e-9) tried.Add((points[i] + points[i + 1]) * 0.5);
+        }
+        foreach (double s in tried)
+        {
+            int first = -1, last = -1;
+            for (int k = 0; k < Strips.Count; k++)
+            {
+                double w = WidthAt(k, s);
+                if (double.IsNaN(w)) return (s, $"strip {Strips[k].Strip.Id}'s width is no number");
+                if (w >= MinWidth && Strips[k].Strip.InCarriageway) { if (first < 0) first = k; last = k; }
+            }
+            for (int k = first + 1; k < last; k++)
+                if (!Strips[k].Strip.InCarriageway && WidthAt(k, s) >= MinWidth)
+                    return (s, FormattableString.Invariant($"strip {Strips[k].Strip.Id} ({Strips[k].Strip.Kind}, {WidthAt(k, s):F3} m) between carriageway strips"));
+        }
+        return null;
+    }
+
+    /// <summary>The narrowest strip <see cref="At"/> keeps (m).</summary>
+    private const double MinWidth = 1e-3;
 
     /// <summary>Its stations and every strip's widths there, for <c>--debug-junction</c>.</summary>
     public string Describe()
