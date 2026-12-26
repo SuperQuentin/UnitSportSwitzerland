@@ -5,7 +5,9 @@
 # its seat, and the aircraft is gone once nobody is in it. Output in test_output/passengerflight_*.log.
 #   GODOT=<exe> [PORT=] [DATE=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
 #   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"; Geneva to Zurich: DATE=2027-07-17 TIME=10.0, two aircraft with a cabin] tools/passengerflightcheck.sh
-. "$(dirname "$0")/lib/twoclient.sh" passengerflight
+# (each kind of run its own user://: a start clears it, and took the identity of who was in the air in another one)
+KIND=passengerflight${OFF:+_off}${SOLO:+_solo${TO:-}}
+. "$(dirname "$0")/lib/twoclient.sh" "$KIND"
 PORT=${PORT:-7903}
 WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui")
 [ -n "${WHERE:-}" ] && read -ra WORLD <<< "$WHERE"
@@ -27,7 +29,7 @@ if [ -n "${OFF:-}" ]; then   # logged off while it taxies, then in the air; the 
     tc_server $((S + 200)) 200 "$OUT/passengerflight_off_${AT}_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
     for ROLE in fly back; do
       LOG=$OUT/passengerflight_off_${AT}_$ROLE.log; LOGS+=("$LOG")
-      ( tc_userdata "$PWD/$OUT/userdata_passengerflight/$AT"; tc_client "$S" "$LOG" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger $ROLE --logoff $AT )
+      ( tc_userdata "$PWD/$OUT/userdata_$KIND/$AT"; tc_client "$S" "$LOG" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger $ROLE --logoff $AT )
       grep -ahE "\[passenger" "$LOG" | tail -12
     done
     tc_stop
@@ -37,8 +39,8 @@ if [ -n "${OFF:-}" ]; then   # logged off while it taxies, then in the air; the 
   echo "[passengerflightcheck] RESULT: FAILED (see $OUT/passengerflight_off_*.log)"; exit 1
 fi
 tc_server $((S + 200)) 200 "$OUT/passengerflight_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
-( tc_userdata "$PWD/$OUT/userdata_passengerflight/a"; tc_client "$S" "$OUT/passengerflight_A.log" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger fly ) & A=$!
-( tc_userdata "$PWD/$OUT/userdata_passengerflight/b"; tc_client "$S" "$OUT/passengerflight_B.log" --connect 127.0.0.1:$PORT --name PassB "${WORLD[@]}" --passenger see ) & B=$!
+( tc_userdata "$PWD/$OUT/userdata_$KIND/a"; tc_client "$S" "$OUT/passengerflight_A.log" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger fly ) & A=$!
+( tc_userdata "$PWD/$OUT/userdata_$KIND/b"; tc_client "$S" "$OUT/passengerflight_B.log" --connect 127.0.0.1:$PORT --name PassB "${WORLD[@]}" --passenger see ) & B=$!
 wait "$A"; wait "$B"
 tc_stop
 grep -ahE "\[passenger|\[airtraffic\].*(somebody|gone|aboard|has it)" "$OUT/passengerflight_A.log" "$OUT/passengerflight_B.log"

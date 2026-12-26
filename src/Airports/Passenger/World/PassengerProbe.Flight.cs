@@ -104,22 +104,23 @@ public partial class PassengerProbe
         await Picture("f1_doors_shut");
 
         // on the ground: pushback, taxi, take-off
-        Watched();
-        Expect(await Until(() => { Watched(); return Moving() > 0.5; }, 900), "it is pushed back");
+        ProcessPriority = 1000;
+        _drawn = Watched;
+        Expect(await Until(() => Moving() > 0.5, 900), "it is pushed back");
         await Seconds(8);
         if (s_off == "ground") { GD.Print($"{Log} logs off on the ground"); return; }
         await Views("f2_pushback");
         await Pace(Fast);
-        Expect(await Until(() => { Watched(); return Desk.Record.Trip?.Airborne == true || !Me.Aboard; }, 5400) && Me.Aboard, "it takes off with me in it");
+        Expect(await Until(() => Desk.Record.Trip?.Airborne == true || !Me.Aboard, 5400) && Me.Aboard, "it takes off with me in it");
         await Pace(1);
         Expect(Me.Sitting, "seated still");
         await Views("f3_airborne");
-        Expect(await Until(() => { Watched(); return Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard; }, 900) && Me.Aboard, "beyond the airport it flies on");
+        Expect(await Until(() => Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard, 900) && Me.Aboard, "beyond the airport it flies on");
         if (s_off == "air") { GD.Print($"{Log} logs off in the air"); return; }
         var way = Air.EnRouteOf(Plane!.Name)!;
         double h0 = way.At(AirTraffic.Clock).H;
         await Seconds(10);
-        Watched();
+        _drawn = null;
         Expect(Me.Sitting && Plane != null, "and carries me over the end of the airport's hands");
         GD.Print(F($"{Log} {way.At(AirTraffic.Clock).H - h0:0} m higher after 10 s, {(way.Due - AirTraffic.Clock) / 60:0} min to go, off its way by {OffWay(way):0.00} m at most, in the seat by {_worst:0.000} m ({_worstAt})"));
         Expect(OffWay(way) < 1.5, "where its way says it is");
@@ -184,14 +185,11 @@ public partial class PassengerProbe
         return best;
     }
 
-    /// <summary>Seated: how far from the seat, the most so far.</summary>
+    /// <summary>Seated: how far from the seat, the most so far; once everything has moved in a frame, as it is drawn.</summary>
     private void Watched()
     {
-        if (Me is not { Sitting: true } me || Plane is not { } b || b.Visual is null) return;
-        var hip = b.Ride.Seats[Desk.Record.HasPass ? Desk.Record.Seat : SeatPlan.First].Hip;
-        if (!Desk.Record.HasPass) return;
-        var at = b.Visual.GlobalTransform.AffineInverse() * me.GlobalPosition;
-        double off = Math.Abs(at.X - hip.X);
+        if (Me is not { Sitting: true } me || !Desk.Record.HasPass || Plane is not { Visual: not null } b || FootPlayer.SeatBodySpot(b, Desk.Record.Seat) is not { } spot) return;
+        double off = spot.DistanceTo(me.GlobalPosition);
         if (off > _worst) (_worst, _worstAt) = (off, F($"{AirportFlights.Now:HH:mm:ss}, {Moving():0} m/s"));
     }
 
@@ -357,7 +355,7 @@ public partial class PassengerProbe
         ProcessPriority = 1000;
         _drawn = () =>
         {
-            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || plane.Visual is not { } drawn || !drawn.IsInsideTree() || !IsInstanceValid(a) || a.PoseKind != FootPlayer.PoseSit) return;
+            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || plane.Visual is not { } drawn || !drawn.IsInsideTree() || !IsInstanceValid(a) || !a.IsInsideTree() || a.PoseKind != FootPlayer.PoseSit) return;
             if (FootPlayer.SeatBodySpot(plane, seat) is not { } spot) return;
             moved |= plane.Velocity.Length() > 1;
             double d = spot.DistanceTo(a.GlobalPosition);
