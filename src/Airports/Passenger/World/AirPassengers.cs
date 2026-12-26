@@ -15,6 +15,8 @@ public enum PassengerAsk : byte
     Buy, CheckIn, AnotherSeat, ReadPass, GiveUp,
     /// <summary>The asker was knocked out: what is held comes back.</summary>
     Down,
+    /// <summary>Aboard a flight that is under way: to its destination now.</summary>
+    ToDestination,
 }
 
 /// <summary>
