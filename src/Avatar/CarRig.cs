@@ -516,6 +516,37 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         return m;
     }
 
+    /// <summary>The lamps and panes of a realistic body that is not a car's (<see cref="HeavyRig"/>, #2967): set only on a change.</summary>
+    internal sealed class RealLook
+    {
+        public readonly ShaderMaterial Glass = new() { Shader = RealGlass.Value };
+        public readonly ShaderMaterial Head = RealLampOf(new Color(1f, 0.95f, 0.85f)), Tail = RealLampOf(new Color(1f, 0.05f, 0.03f)), Reverse = RealLampOf(new Color(1f, 0.98f, 0.95f));
+        private float _head, _tail, _reverse;
+        private bool _within;
+
+        public void Lit(bool brake, bool head, bool reverse)
+        {
+            Set(Head, ref _head, head ? 3f : 0f);
+            Set(Tail, ref _tail, brake ? 2.2f : head ? 0.6f : 0f);
+            Set(Reverse, ref _reverse, reverse ? 2.5f : 0f);
+        }
+
+        /// <summary>Whether the eye is inside: the panes are all but clear from there.</summary>
+        public void Seen(bool within)
+        {
+            if (within == _within) return;
+            _within = within;
+            Glass.SetShaderParameter(FromSeat, within ? 1f : 0f);
+        }
+
+        private static void Set(ShaderMaterial m, ref float was, float to)
+        {
+            if (was == to) return;
+            was = to;
+            m.SetShaderParameter(Energy, to);
+        }
+    }
+
     /// <summary>A realistic lamp of a simpler level (#310): a coloured lens the sun lights like the rest, that glows when it is on.</summary>
     internal static StandardMaterial3D LitLamp(Color glow) => new()
     {
