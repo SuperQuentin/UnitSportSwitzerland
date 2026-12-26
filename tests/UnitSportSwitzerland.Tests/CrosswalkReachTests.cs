@@ -209,24 +209,42 @@ public sealed class CrosswalkReachTests
     {
         // London (Thompson at Adelaide): an unlit side street 16 m east meets the main road, its core overlapping the lights', so the
         // two are planned as one junction; OSM's crossing is on the main road 8 m east of the lit node, under the merged core
+        var (signal, arms) = MergedCore(crossingEast: 8);
+        Assert.True(signal.Plan.Arms.Count == 5, $"one merged junction of five arms (arms {arms})");
+        var east = Assert.Single(signal.Plan.Arms, a => Math.Cos(a.Heading) > 0.9);
+        Assert.True(east.Pedestrians, $"the merged junction's east arm is walked (arms {arms})");
+        Assert.False(Assert.Single(signal.Plan.Arms, a => Math.Sin(a.Heading) < -0.9).Pedestrians, $"the south arm, which OSM does not cross, is not (arms {arms})");
+    }
+
+    [Fact]
+    public void A_crossing_in_a_merged_core_nearer_another_arms_node_does_not_walk_the_arm_on_its_line()
+    {
+        // London (Western Road at Wharncliffe Road): the crossing lies on the east arm's line but 2 m from the lit node, where the
+        // other arms leave, 14 m from the east arm's; the east arm, the only one on its line, took it and drew it mid-core
+        var (signal, arms) = MergedCore(crossingEast: 2);
+        Assert.True(signal.Plan.Arms.Count == 5, $"one merged junction of five arms (arms {arms})");
+        Assert.False(Assert.Single(signal.Plan.Arms, a => Math.Cos(a.Heading) > 0.9).Pedestrians, $"the east arm is not walked (arms {arms})");
+    }
+
+    /// <summary>
+    /// The lights of <see cref="WideCrossroads"/> with an unlit side street 16 m east, planned as one junction with them; OSM's crossing
+    /// on the main road <paramref name="crossingEast"/> m east of the lit node, and one on the north street so the lights map theirs.
+    /// </summary>
+    private static (RoadSignal Signal, string Arms) MergedCore(double crossingEast)
+    {
         var design = WideCrossroads(crossingAlong: 6);
-        design.Roads.Single(r => r.Id == "N").Points = [new(500, 500), new(500, 900)];
         var w = design.Roads.Single(r => r.Id == "W");
         w.Points = [new(100, 500), new(500, 500)];
         w.Stretches = [new DesignStretch { From = 0, To = 400, LanesForward = 3, LanesBackward = 3 }];
         design.Roads.Add(new DesignRoad { Id = "E", Points = [new(500, 500), new(900, 500)], Class = w.Class, Importance = w.Importance, Owner = w.Owner, Highway = w.Highway, Sidewalk = w.Sidewalk,
             Stretches = [new DesignStretch { From = 0, To = 400, LanesForward = 3, LanesBackward = 3 }] });
         design.Roads.Add(new DesignRoad { Id = "T", Points = [new(516, 700), new(516, 500)], Class = "4m Strasse", Importance = "k_W", Owner = "Gemeinde", Highway = "residential", Sidewalk = "both" });
-        design.Crossings[0] = new DesignCrossing { Id = "X", Road = "E", Along = 8, Kind = "traffic_signals" };
+        design.Crossings[0] = new DesignCrossing { Id = "X", Road = "E", Along = crossingEast, Kind = "traffic_signals" };
         // a crossing on the north street too: the junction maps its crossings (#711), so only the arms OSM crosses are walked
         design.Crossings.Add(new DesignCrossing { Id = "Y", Road = "N", Along = 20, Kind = "traffic_signals" });
         var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
         var signal = Assert.Single(tile.Signals);
-        var arms = string.Join(", ", signal.Plan.Arms.Select(a => $"{a.Heading:F2}{(a.Pedestrians ? " walked" : "")}"));
-        Assert.True(signal.Plan.Arms.Count == 5, $"one merged junction of five arms (arms {arms})");
-        var east = Assert.Single(signal.Plan.Arms, a => Math.Cos(a.Heading) > 0.9);
-        Assert.True(east.Pedestrians, $"the merged junction's east arm is walked (arms {arms})");
-        Assert.False(Assert.Single(signal.Plan.Arms, a => Math.Sin(a.Heading) < -0.9).Pedestrians, $"the south arm, which OSM does not cross, is not (arms {arms})");
+        return (signal, string.Join(", ", signal.Plan.Arms.Select(a => $"{a.Heading:F2}{(a.Pedestrians ? " walked" : "")}")));
     }
 
     [Theory]
