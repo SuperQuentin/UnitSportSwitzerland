@@ -113,13 +113,24 @@ public partial class PassengerProbe : ChatProbe
 
     private TerminalAnchor? _lane;
 
-    /// <summary>The lane with the most people at it now.</summary>
+    /// <summary>The lane with the most people at it now, by the crowd's plan: they are drawn in batches, and only those near.</summary>
     private TerminalAnchor Staffed()
     {
         var at = new List<Vector3>();
-        if (People.AirportPeople.Instance?.Standing.TryGetValue(Plan.Key, out var people) == true)
-            foreach (var n in people.GetChildren()) if (n is Node3D { Visible: true } f) at.Add(_building.ToLocal(f.GlobalPosition));
-        return Plan.Of(AnchorKind.Lane).MaxBy(l => at.Count(p => p.DistanceTo(AirportTerminals.At3(Plan, l.Level, l.At)) < 4))!;
+        if (People.AirportPeople.Instance?.Standing.TryGetValue(Plan.Key, out var people) == true && people.Crowd is { } crowd)
+        {
+            var now = AirportFlights.Now;
+            int t = (int)(now - People.CrowdPlan.When(now, people.Longitude).Day).TotalMilliseconds;
+            foreach (var p in crowd.People)
+            {
+                int hint = 0;
+                if (p.Track.At(t, ref hint, out var pose)) at.Add(pose.At);
+            }
+        }
+        int Near(TerminalAnchor l) => at.Count(p => p.DistanceTo(AirportTerminals.At3(Plan, l.Level, l.At)) < 4);
+        var lane = Plan.Of(AnchorKind.Lane).MaxBy(Near)!;
+        GD.Print($"{Log} {Near(lane)} people at the lane taken, {at.Count} in the terminal");
+        return lane;
     }
 
     private TerminalDoor Street => Plan.Doors.First(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside);
@@ -205,6 +216,8 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => Count(ItemId.Pistol) == 0 && Count(ItemId.Ammo9mm) == 0, 10), "the pistol and its rounds are held");
         Expect(await Until(() => Desk.LastHeard?.Sound == 0, 5), "the arch was heard");
         Expect(Count(ItemId.Bread) == 2 && Count(ItemId.BoardingPass) == 1, "nothing else is");
+        Expect(await Until(() => Desk.Word.Contains("Security keeps", StringComparison.Ordinal), 5), $"and it is said ({Desk.Word})");
+        await Picture("4a_beep");
         var arch = _lane!.Frame;
         await Picture("4_security", from: (_building.ToGlobal(AirportTerminals.At3(Plan, _lane.Level, arch.Out(new Vector2(TerminalFootprint.ArchX(_lane) + 0.5f, -5.5f))) + Vector3.Up * 2.3f),
             _building.ToGlobal(AirportTerminals.At3(Plan, _lane.Level, arch.Out(new Vector2(TerminalFootprint.ArchX(_lane) - 0.5f, 1))) + Vector3.Up * 1.1f)));
@@ -239,6 +252,7 @@ public partial class PassengerProbe : ChatProbe
         {
             Me!.TryInteract();
             Expect(await Until(() => Desk.Word.Contains("not been called", StringComparison.Ordinal), 5) && Desk.Record.Step == PassengerStep.CheckedIn, "too early is said");
+            await Picture("4b_too_early");   // (the word over the prompt, each on its own line)
             await Pace(Fast);
             Expect(await Until(() => PassengerRules.Boards(flight, AirportFlights.Now), 7200), "boarding is called");
             await Pace(1);

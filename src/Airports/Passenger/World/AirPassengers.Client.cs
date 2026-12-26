@@ -55,6 +55,12 @@ public partial class AirPassengers
         Look(p);
     }
 
+    /// <summary>Seconds a line stays to be read.</summary>
+    private const double ReadSeconds = 2.6;
+    /// <summary>The way on is still to be said.</summary>
+    private bool _guide;
+    private double _wordUntil, _guidedAt = -ReadSeconds;
+
     /// <summary>What comes next, said once when it changes; and a word to who goes out to the aircraft without a pass read.</summary>
     private void Look(FootPlayer p)
     {
@@ -64,10 +70,15 @@ public partial class AirPassengers
         var f = Flight;
         var next = Record.Travels && AirportFlights.Book(Record.Airport) == null ? Next
             : PassengerRules.Next(Record, f, At.Place, AtGate(f), p.Sitting && At.Place == PassengerPlace.Aboard, AirportFlights.Now);
-        if (next == Next && _told) return;
+        bool changed = next != Next || !_told;
         (Next, _told) = (next, true);
-        if (Record.Travels && next is not (PassengerNext.Missed or PassengerNext.Fly)) ItemController.Instance?.Toast(NextText);
-        Changed?.Invoke();
+        if (changed) { _guide = true; Changed?.Invoke(); }
+        // one line for both: an answer (what security keeps) is read before the way on is said
+        if (!_guide || GameClock.Now < _wordUntil) return;
+        _guide = false;
+        if (!Record.Travels || next is PassengerNext.Missed or PassengerNext.Fly) return;
+        _guidedAt = GameClock.Now;
+        ItemController.Instance?.Toast(NextText);
     }
 
     public Flight? Flight => FlightOf(Record);
@@ -147,7 +158,12 @@ public partial class AirPassengers
     private void Tell(string word)
     {
         Word = word;
-        if (_ui is not { IsOpen: true } && word.Length > 0) ItemController.Instance?.Toast(word);
+        if (_ui is not { IsOpen: true } && word.Length > 0)
+        {
+            ItemController.Instance?.Toast(word);
+            _wordUntil = GameClock.Now + ReadSeconds;
+            if (GameClock.Now < _guidedAt + ReadSeconds) _guide = true;   // it took the place of the way on: that again after it
+        }
         Changed?.Invoke();
     }
 
