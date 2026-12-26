@@ -4,7 +4,7 @@ An imported asset depends on its file and its .import settings only, and most of
 So each one this worktree lacks is copied from a worktree that holds the same two files and imported them: the MD5 Godot
 noted is its file's, and the result is no older than its .import.
 
-    python tools/lib/import_seed.py [worktree]      exit 0: the cache is complete, 3: Godot has assets left to import
+    python tools/lib/import_seed.py [worktree]      exit 0: the cache is complete, 3: Godot has files left to import
 """
 import hashlib
 import os
@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 
+SCRIPTS = ('.cs', '.gd', '.gdshader', '.gdshaderinc')   # Godot writes a .uid beside each, as UidFilesTests asks
 CACHES = ('uid_cache.bin', 'global_script_class_cache.cfg', 'scene_groups_cache.cfg')
 
 
@@ -52,6 +53,15 @@ def complete(tree, files):
     return all(os.path.isfile(os.path.join(tree, f)) for f in files)
 
 
+def stale(tree, path, files):
+    """The asset has changed since its results were made (a checkout, a merge). Only a file younger than its note is read."""
+    source, note = os.path.join(tree, path[:-len('.import')]), os.path.join(tree, files[-1])
+    if not os.path.isfile(source) or os.path.getmtime(source) <= os.path.getmtime(note):
+        return False
+    raw = data(source)
+    return not raw.startswith(b'version https://git-lfs') and f'source_md5="{hashlib.md5(raw).hexdigest()}"' not in text(note)
+
+
 def same(donor, tree, path, files):
     """The donor has the same asset and settings, and its results are of them, not of older ones it has yet to import."""
     if text(os.path.join(donor, path)) != text(os.path.join(tree, path)):
@@ -73,6 +83,26 @@ def copy(donor, tree, name):
     os.replace(part, to)
 
 
+def unseen(tree):
+    """The files only Godot can finish (#2907): scripts without their .uid, assets without their .import."""
+    files = set(git(tree, 'ls-files', '-z', '-co', '--exclude-standard').split('\0')) - {''}
+    assets = {os.path.splitext(f[:-len('.import')])[1] for f in files if f.endswith('.import')}
+    ignored = {'': os.path.isfile(os.path.join(tree, '.gdignore'))}
+
+    def skipped(folder):
+        if folder not in ignored:
+            up, name = os.path.split(folder)
+            ignored[folder] = skipped(up) or name.startswith('.') or os.path.isfile(os.path.join(tree, folder, '.gdignore'))
+        return ignored[folder]
+
+    def lacks(f):
+        ext = os.path.splitext(f)[1]
+        made = '.uid' if ext in SCRIPTS else '.import' if ext in assets else ''
+        return made and not skipped(os.path.dirname(f)) and os.path.isfile(os.path.join(tree, f)) and not os.path.isfile(os.path.join(tree, f + made))
+
+    return sorted(f for f in files if lacks(f))
+
+
 def main():
     tree = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '.')
     paths = git(tree, 'ls-files', '-z', '--', '*.import').split('\0')
@@ -81,8 +111,9 @@ def main():
     if not paths:
         print('[import] no imported asset known to git here')
         return 3
-    missing = {p: files for p in paths if not complete(tree, files := results(tree, p))}
-    if not missing and complete(tree, ['.godot/' + name for name in CACHES]):
+    missing = {p: files for p in paths if not complete(tree, files := results(tree, p)) or files and stale(tree, p, files)}
+    new = unseen(tree)
+    if not missing and not new and complete(tree, ['.godot/' + name for name in CACHES]):
         print('[import] the import cache is complete')
         return 0
     trees = [w[len('worktree '):] for w in git(tree, 'worktree', 'list', '--porcelain').splitlines() if w.startswith('worktree ')]
@@ -107,6 +138,9 @@ def main():
         print(f'[import] {copied} of {len(paths)} assets copied from {", ".join(used)}')
     if missing:
         print(f'[import] {len(missing)} left for Godot: {", ".join(sorted(missing)[:5])}{" ..." if len(missing) > 5 else ""}')
+        return 3
+    if new:
+        print(f'[import] {len(new)} new for Godot, without .uid or .import: {", ".join(new[:5])}{" ..." if len(new) > 5 else ""}')
         return 3
     print('[import] the import cache is complete')
     return 0

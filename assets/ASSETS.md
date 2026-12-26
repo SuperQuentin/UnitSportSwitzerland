@@ -14,11 +14,7 @@ pictures. Only CC0, public domain, MIT-style and Swiss open government data so f
 
 | Set | Used for |
 |---|---|
-| [Grass004](https://ambientcg.com/a/Grass004) | meadow and farmland (terrain) |
-| [Ground078](https://ambientcg.com/a/Ground078) | forest floor (terrain) |
-| [Gravel023](https://ambientcg.com/a/Gravel023) | scree, rock debris, paved ground (terrain), railway ballast (roads) |
-| [Rock058](https://ambientcg.com/a/Rock058) | cliffs, triplanar (terrain) |
-| [Snow006](https://ambientcg.com/a/Snow006) | glaciers and snow (terrain) |
+| [Gravel023](https://ambientcg.com/a/Gravel023) | railway ballast (roads) |
 | [Asphalt031](https://ambientcg.com/a/Asphalt031) | carriageways (roads) |
 | [Plaster001](https://ambientcg.com/a/Plaster001) | walls (buildings) |
 | [RoofingTiles006](https://ambientcg.com/a/RoofingTiles006) | roofs (buildings) |
@@ -95,6 +91,12 @@ in alpha, `<name>_nr.jpg` the normal's x and y (OpenGL) with the roughness in bl
 | `plants*.webp`: vines | composed by `tools/trees/plants.py` from ambientCG [LeafSet017](https://ambientcg.com/view?id=LeafSet017) (ivy, recoloured and toothed) | CC0 |
 | `plants*.webp`: hedge | the same, [LeafSet014](https://ambientcg.com/view?id=LeafSet014) | CC0 |
 | `plants*.webp`: bark, post | drawn by `tools/trees/plants.py` | project's own |
+
+## `realistic/sky/` (Realistic−, Realistic+)
+
+| File | Source | Licence |
+|---|---|---|
+| `cloud_noise.png` | tiling cloud noise (64 slices, a 3D texture), made by `tools/realistic/cloud_noise.py` | ours |
 
 ## `audio/`
 
@@ -173,6 +175,10 @@ its author, cropped to the screen's 2.39:1 and scaled to 960x402 (`InteriorNode.
 |---|---|---|
 | `Saira-Variable.ttf` | [Saira](https://github.com/Omnibus-Type/Saira), Google Fonts | SIL OFL 1.1 (`Saira-OFL.txt`) |
 | `SairaCondensed-ExtraBold.ttf`, `SairaCondensed-SemiBold.ttf` | [Saira Condensed](https://fonts.google.com/specimen/Saira+Condensed), Google Fonts | SIL OFL 1.1 (`SairaCondensed-OFL.txt`) |
+
+## `realistic/water/` (Realistic−, Realistic+)
+
+`waves.png`, 32 frames of wind waves (slope, slope squared, height): written by `tools/realistic/water_waves.py`, no third-party content.
 
 ## `skins/` (the menus, #1135)
 

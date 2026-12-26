@@ -236,6 +236,16 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
   2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
   (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
+  JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
+  Tried and dropped: a 256 MB gen0 budget and no concurrent GC for the compiler (313 s each, within the noise).
+- **A library is compiled once, whichever lane builds it (#2896, Dec 25 2026)**: the lanes set the analysers differently, and MSBuild compiles again
+  when that changes, so each change between a test build and a game build compiled TerrainFormat, RoadGen, TerrainPreprocessor and MapCore again
+  (57 and 31 s; now 7 and 8, nothing compiled). `tools/Directory.Build.props` gives them one setting: a new switch for one lane only belongs there too.
+- **A commit compiles nothing again (#2896)**: .NET writes the commit hash into every assembly, so any commit, even one of notes only, compiled
+  the game and its 7 libraries again (138 s; 104 of a day's 357 commits held no code). `Directory.Build.props` leaves it out; for a build's commit, ask git.
+- **A game build prepares while it waits (#2896)**: it reads the sources and compiles its out-of-date libraries in the small lane
+  (`_guard_build_warm`, `BUILD_WARM=0` not), so its turn is mostly the game's own compile.
 - **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
   holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
   `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front

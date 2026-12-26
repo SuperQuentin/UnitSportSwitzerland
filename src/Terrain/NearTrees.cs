@@ -1,14 +1,13 @@
 using System.Collections.Generic;
 using Godot;
 using UnitSport.Core;
-using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
 
 /// <summary>
 /// The 3D trees around the camera, culled per tree on the CPU, for styles whose trees are too
-/// heavy to leave per tile (<see cref="Styles.MeshDetail.High"/>: Cartoon's ~50-120 triangles,
-/// later the realistic ones' thousands).
+/// heavy to leave per tile (<see cref="Styles.MeshDetail.High"/>: Cartoon's ~50-120 triangles;
+/// the realistic ones' thousands in cells of their own, <c>NearTrees.Cells.cs</c>).
 ///
 /// <para>
 /// A tile's trees are one MultiMesh: the shader can collapse the far ones, but the GPU still runs
@@ -35,9 +34,6 @@ public partial class NearTrees : Node3D, IOriginShiftAware
 {
     /// <summary>Trees per kind at first: a dense forest within ~260 m holds ~10k. Grown while zoomed.</summary>
     private const int StartCapacity = 16000;
-
-    /// <summary>Trees per species at first, of the many a realistic style draws.</summary>
-    private const int StartCapacityOfMany = 1024;
 
     /// <summary>Trees per kind at most, however far a zoomed cone reaches.</summary>
     private const int MaxCapacity = 65536;
@@ -94,15 +90,13 @@ public partial class NearTrees : Node3D, IOriginShiftAware
 
         public void Upload()
         {
-            // a species that grows nowhere near costs nothing
-            if (Count > 0) Multi.Buffer = Buffer;
+            Multi.Buffer = Buffer;
             Multi.VisibleInstanceCount = Count;
         }
     }
 
-    // conifers and broadleaves, or a slot for each tree of TreeKinds, picked by the instance's code
+    // conifers and broadleaves
     private readonly Slot[] _slots;
-    private readonly bool _bySpecies;
     private Vector3 _lastAt = new(float.MaxValue, 0, 0);
     private Vector3 _lastDir;
     private int _lastZoom;
@@ -116,21 +110,6 @@ public partial class NearTrees : Node3D, IOriginShiftAware
         _slots = [new Slot(conifer, StartCapacity), new Slot(broadleaf, StartCapacity)];
         AddChild(new MultiMeshInstance3D { Name = "Conifers", Multimesh = _slots[0].Multi });
         AddChild(new MultiMeshInstance3D { Name = "Broadleaves", Multimesh = _slots[1].Multi });
-    }
-
-    /// <param name="trees">A mesh for each tree of <see cref="TreeKinds"/>, in its order.</param>
-    /// <param name="range">The 3D range plus its crossfade.</param>
-    public NearTrees(Mesh[] trees, float range)
-    {
-        Name = "NearTrees";
-        _range = range;
-        _bySpecies = true;
-        _slots = new Slot[trees.Length];
-        for (int i = 0; i < trees.Length; i++)
-        {
-            _slots[i] = new Slot(trees[i], StartCapacityOfMany);
-            AddChild(new MultiMeshInstance3D { Name = TreeKinds.Name(i), Multimesh = _slots[i].Multi });
-        }
     }
 
     public void OnOriginShifted(OriginShift shift) => _lastAt = new Vector3(float.MaxValue, 0, 0);
@@ -167,11 +146,24 @@ public partial class NearTrees : Node3D, IOriginShiftAware
                 int s = i * FloatsPerInstance;
                 into.Add(g * new Vector3(buf[s + 3], buf[s + 7], buf[s + 11]));
             }
+        var both = new HashSet<Vector3>();   // a tree is in several: its shadow's, and round the change of mesh both others
+        foreach (var b in _batches.Values)
+            for (int i = 0; i < b.SentCount; i++)
+            {
+                int s = i * FloatsPerInstance;
+                var p = new Vector3(b.Sent[s + 3], b.Sent[s + 7], b.Sent[s + 11]);
+                if (both.Add(p)) into.Add(g * p);
+            }
     }
 
     public override void _Process(double delta)
     {
         _sinceUpdate += delta;
+        if (_meshes != null)
+        {
+            Refill(force: false);
+            return;
+        }
         if (GetViewport()?.GetCamera3D() is not { } cam) return;
         var at = cam.GlobalPosition;
         int zoom = Styles.LodScale.StepIndex;
@@ -266,7 +258,7 @@ public partial class NearTrees : Node3D, IOriginShiftAware
         }
     }
 
-    /// <summary>Copies a tile's trees within reach, placed relative to this node, to <paramref name="into"/> or each to its species' slot.</summary>
+    /// <summary>Copies a tile's trees within reach, placed relative to this node, to <paramref name="into"/>.</summary>
     private void Gather(float[] src, int count, Vector3 tile, Basis? turn, Vector3 self, in Cone cone, int into)
     {
         var at = cone.At;
@@ -281,7 +273,7 @@ public partial class NearTrees : Node3D, IOriginShiftAware
             }
             else (x, y, z) = (src[s + 3] + tile.X, src[s + 7] + tile.Y, src[s + 11] + tile.Z);
             if (!cone.Takes(x - at.X, z - at.Z)) continue;
-            var slot = _slots[_bySpecies ? TreeKinds.Tree(src[s + 15]) : into];
+            var slot = _slots[into];
             if (slot.Full) continue;
             var dst = slot.Buffer;
             int d = slot.Count++ * FloatsPerInstance;

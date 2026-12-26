@@ -10,6 +10,9 @@
     <!-- optimized in Debug too (#2813): every check, probe and picture runs the Debug build, and Godot's SDK leaves it
          unoptimized; the DEBUG constant and its asserts stay. For a debugger: dotnet build -p:Optimize=false -->
     <Optimize Condition=" '$(Configuration)' == 'Debug' ">true</Optimize>
+    <!-- .NET's CA rules stay out as in tools/build.sh (#2862), so a plain build or the editor's after one of the queue's does not
+         compile the whole game again for the change of setting (#2896). RunAnalyzers=true runs them -->
+    <EnableNETAnalyzers Condition=" '$(EnableNETAnalyzers)' == '' and '$(RunAnalyzers)' != 'true' ">false</EnableNETAnalyzers>
     <!-- SDL3 (steering wheel, SteeringWheel.cs) is a C API: its handles are pointers -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- keep the offline tools, the tests and the data folders out of the game assembly's wildcard compile -->
@@ -43,6 +46,19 @@
   <Target Name="DropUnusedAndroidNatives" AfterTargets="ComputeResolvedFilesToPublishList" Condition=" '$(GodotTargetPlatform)' == 'android' ">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition=" '%(Filename)%(Extension)' == 'libSDL3.so' or '%(Filename)' == 'libmono-component-debugger' or '%(Filename)' == 'libmono-component-hot_reload' or '%(Filename)' == 'libmono-component-diagnostics_tracing' or '%(Extension)' == '.a' or $([System.String]::Copy('%(Filename)').StartsWith('onnxruntime')) or $([System.String]::Copy('%(Filename)').StartsWith('libonnxruntime')) " />
+    </ItemGroup>
+  </Target>
+
+  <!-- Source generators nothing here uses (#2877): the SDKs hand them to every compile, and each looks through every source
+       file. Using [LibraryImport], [GeneratedComInterface], [JSImport] or [LoggerMessage] in the game needs its line gone. Exports keep them all -->
+  <Target Name="DropUnusedGenerators" BeforeTargets="CoreCompile" Condition=" '$(Configuration)' == 'Debug' ">
+    <ItemGroup>
+      <_UnusedGenerator Include="@(Analyzer)" Condition=" '%(Filename)' == 'WinRT.SourceGenerator'
+        or '%(Filename)' == 'System.Windows.Forms.Analyzers' or '%(Filename)' == 'System.Windows.Forms.Analyzers.CSharp'
+        or '%(Filename)' == 'Microsoft.Extensions.Logging.Generators' or '%(Filename)' == 'Microsoft.Interop.ComInterfaceGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.JavaScript.JSImportGenerator' or '%(Filename)' == 'Microsoft.Interop.LibraryImportGenerator'
+        or '%(Filename)' == 'Microsoft.Interop.SourceGeneration' " />
+      <Analyzer Remove="@(_UnusedGenerator)" />
     </ItemGroup>
   </Target>
 

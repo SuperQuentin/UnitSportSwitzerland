@@ -803,13 +803,20 @@ public partial class ConcertCameras : Node3D
     private void Frame(CameraRig r, in Shot shot, Technique technique, float progress, float due, float dt, bool snap)
     {
         Foresee(due);
-        float side = shot.Side != 0f ? shot.Side : (shot.Cam & 1) == 0 ? 1f : -1f;
+        var given = shot;
+        if (shot.Kind is ShotKind.Pair or ShotKind.PairClose)
+        {
+            if (FramePair(r, shot)) return;
+            // the duet over between the pick and the shot: the lead from the chest up
+            given = shot with { Kind = ShotKind.Bust };
+        }
+        float side = given.Side != 0f ? given.Side : (given.Cam & 1) == 0 ? 1f : -1f;
         // a camera that cannot go round goes the way it already stands
         if (technique == Technique.Profile && r.Kind is RigKind.Fixed or RigKind.Rail or RigKind.Jib)
             side = _leadFace0.Cross(r.Position - _shotLead).Y >= 0f ? 1f : -1f;
-        r.Style = shot.Cam < 0 ? TechniqueMove.None : ShotGrammar.At(technique, progress, side, shot.Kind, _clock);
+        r.Style = given.Cam < 0 ? TechniqueMove.None : ShotGrammar.At(technique, progress, side, given.Kind, _clock);
         bool still = technique is Technique.LockedOn or Technique.CentralFraming or Technique.Tableau or Technique.FourthWall;
-        if (shot.Kind == ShotKind.Default)
+        if (given.Kind == ShotKind.Default)
         {
             r.ShotBlend = r.ShotPair = 0f;
             r.PairState = default;
@@ -817,19 +824,19 @@ public partial class ConcertCameras : Node3D
             r.ShotMove = false;
             return;
         }
-        // a two-shot only of two at about the same depth from this camera; else a single of the lead
-        bool single = shot.Kind == ShotKind.TwoShot && GuestAt is { } two && !TwoLevel(r, two);
-        if (shot.Kind != ShotKind.TwoShot) r.TwoLevel = false;
-        var filmed = single ? shot with { Kind = ShotKind.Bust } : shot;
+        // a two-given only of two at about the same depth from this camera; else a single of the lead
+        bool single = given.Kind == ShotKind.TwoShot && GuestAt is { } two && !TwoLevel(r, two);
+        if (given.Kind != ShotKind.TwoShot) r.TwoLevel = false;
+        var filmed = single ? given with { Kind = ShotKind.Bust } : shot;
         r.ShotAt = Subject(still ? filmed with { Side = 0f } : filmed, still ? 0f : progress, out float view);
         r.ShotView = view;
         r.ShotBlend = 1f;
-        // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the shot's side
+        // a slow arc across the front: a sweep of up to 20 degrees (12 for a face) over the cut, the way it starts by the given's side
         float sweep = Mathf.DegToRad(filmed.Kind == ShotKind.Face ? 12f : 20f);
         bool pair = filmed.Kind is ShotKind.Guest or ShotKind.TwoShot && GuestAt != null;
-        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : _shotLead, still ? 0f : sweep * shot.Side * (1f - 2f * progress), onLead: !pair);
-        // somebody else in the frame with the lead: the shot widens to film the two of them
-        if (shot.OnLead) Pair(r, dt, snap);
+        Place(r, pair ? GuestAt!.Value + new Vector3(0, 1.3f, 0) : _shotLead, still ? 0f : sweep * given.Side * (1f - 2f * progress), onLead: !pair);
+        // somebody else in the frame with the lead: the given widens to film the two of them
+        if (given.OnLead) Pair(r, dt, snap);
         else (r.ShotPair, r.PairState) = (0f, default);
     }
 
@@ -871,6 +878,7 @@ public partial class ConcertCameras : Node3D
             PlanFor(song, songT, beat);
             led = Led(map, song, songT, beat, 0f);
             int bars = ShotPicker.Bars(section, feel, led);
+            bars = SeeDuet(bars);
             CutBars = bars;
             int cut = (int)MathF.Floor(beat / 4f / bars);
             progress = beat / 4f / bars - cut;
@@ -884,6 +892,7 @@ public partial class ConcertCameras : Node3D
             how = Choose(cut, now);
             howNext = Choose(cut + 1, next);
             howAfter = Choose(cut + 2, after);
+            if (_pairing != null) (how, howNext, howAfter) = (ForTwo(now, how), ForTwo(next, howNext), ForTwo(after, howAfter));
             // sight rays only for a picture somebody gets; looked at afresh the moment somebody does again
             if (Watched) (now, how) = InSight(now, how, cut * 8 + bars, dt, snap);
             else _sightCut = _instead = -1;
@@ -893,18 +902,26 @@ public partial class ConcertCameras : Node3D
                 : ShotGrammar.Pick(c, seed, section, feel, shot.Kind, _traits[Math.Clamp(shot.Cam, 0, n - 1)], bars * 4f);
         }
         SingerLed = led;
+        OnAirCut = _desk.Camera >= 0 || Forced != null ? -1 : (int)MathF.Floor(_desk.Beat / 4f / Math.Max(1, CutBars));
         _cue = (now, how, progress, next, howNext, after, howAfter);
+        (_wasOnAir, _wasKind) = (OnAir, OnAirShot.Kind);
         OnAirShot = now;
         OnAirTechnique = how;
         OnAir = Math.Clamp(now.Cam, 0, n - 1);
         for (int i = 0; i < n; i++)
         {
             var r = _rigs[i];
+            // a duet's cut onto a two-shot or the partner: framed already, not seen zooming there from the camera's last shot
+            r.FramedNow = _pairing != null && i == OnAir && (OnAir != _wasOnAir || now.Kind != _wasKind) && now.Kind is ShotKind.Pair or ShotKind.PairClose or ShotKind.Guest;
             if (r.Operator != 0 || r.Kind == RigKind.Head) { r.ShotBlend = 0f; r.ShotPair = 0f; r.PairState = default; r.Style = TechniqueMove.None; continue; }
             if (i == OnAir) Frame(r, now, how, progress, 0f, dt, snap);
             else if (i == next.Cam) Frame(r, next, howNext, 0f, (1f - progress) * _cutSeconds, dt, snap);
             else if (i == after.Cam) Frame(r, after, howAfter, 0f, (2f - progress) * _cutSeconds, dt, snap);
-            else Frame(r, none, Technique.LockedOn, 0f, 0f, dt, snap);
+            else
+            {
+                Frame(r, none, Technique.LockedOn, 0f, 0f, dt, snap);
+                if (_pairing != null && r.Kind == RigKind.Rail) Park(r);
+            }
         }
     }
 
@@ -985,6 +1002,7 @@ public partial class ConcertCameras : Node3D
         if (r.Kind == RigKind.Head) return false;
         Balls(cam);
         var lens = r.Position;
+        if (shot.Kind is ShotKind.Pair or ShotKind.PairClose && r.ShotBlend > 0f) return PairHidden(lens);
         if (shot.Kind == ShotKind.Default || r.ShotBlend <= 0f)
             return CameraSight.Fills(lens.ToNumerics(), (-r.Basis.Z).ToNumerics(), r.Fov, _balls);
         var who = shot.Kind == ShotKind.Guest && GuestAt is { } g ? g + new Vector3(0, 1.3f, 0) : LeadAt;
@@ -1027,7 +1045,8 @@ public partial class ConcertCameras : Node3D
             _wasBlocked = blocked || behind || gone;
             // a head gone from the frame has less grace than something passing: with a poll either side of it that stays under half a second
             if (_wasBlocked && (fresh && !gone || _blockedFor >= (gone ? 0.15f : 0.25f)))
-                foreach (int c in Fallbacks)
+                // a two-shot gives way to a wide or the drone, never to the long lens: it would crop one of the two
+                foreach (int c in shot.Kind is ShotKind.Pair or ShotKind.PairClose ? PairFallbacks : Fallbacks)
                     if (c < _rigs.Count && c != shot.Cam && _rigs[c].Operator == 0 && !Blocked(new Shot(c, ShotKind.Default, 0f)))
                     {
                         _instead = c;

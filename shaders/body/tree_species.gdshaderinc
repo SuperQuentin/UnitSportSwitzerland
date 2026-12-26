@@ -2,7 +2,7 @@
 // spruce, larch, arolla, beech, maple, lime, fruit, shrub
 const float SPECIES_GIRTH[8] = float[](0.260, 0.260, 0.260, 0.260, 0.400, 0.380, 0.340, 0.420);
 // light through a leaf, how much one tree differs from the next, how much its outline does, the bark's and the leaves' colour over their pictures
-const float SPECIES_THROUGH[8] = float[](0.550, 1.500, 0.450, 1.000, 0.950, 1.050, 0.950, 0.950);
+const float SPECIES_THROUGH[8] = float[](0.400, 1.050, 0.330, 1.000, 0.950, 1.050, 0.950, 0.950);
 const float SPECIES_VARY[8] = float[](0.800, 0.750, 0.650, 0.700, 0.800, 0.700, 0.750, 0.800);
 const float SPECIES_SHAPE[8] = float[](0.500, 0.500, 0.600, 0.900, 1.000, 1.000, 1.000, 1.000);
 const vec3 SPECIES_BARK[8] = vec3[](vec3(0.85, 1.02, 1.12), vec3(1.00, 1.10, 1.15), vec3(0.95, 1.10, 1.20), vec3(1.25, 1.28, 1.25), vec3(1.05, 1.00, 0.92), vec3(0.85, 0.82, 0.78), vec3(0.80, 0.74, 0.68), vec3(0.90, 0.85, 0.78));

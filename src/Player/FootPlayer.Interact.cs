@@ -48,8 +48,8 @@ public partial class FootPlayer
     {
         if (UnitSport.Vehicles.VehicleReach.Current != null || UnitSport.Combat.FightManager.Client is not { } fights || !UnitSport.Net.NetLink.Online(this)) return null;
         // the Älplerfest's ring (#1269) before another player: the queue for a bout
-        if (RingInteraction() is { } ring) return ring;
-        if (PointedFighter() is not { } rival || NetId(rival.Name) is not { } id) return null;
+        if (Schwing.RingInteraction() is { } ring) return ring;
+        if (Fight.Pointed() is not { } rival || NetId(rival.Name) is not { } id) return null;
         // a breathalyzer in hand (#1271): E offers a test
         if (Items.ItemController.Instance?.Inventory.HeldId == Items.ItemId.Breathalyzer && Adventure.Alcohol.AlcoholService.Instance != null)
             return new(Adventure.Alcohol.AlcoholHud.OfferPrompt, Outline.Of(rival.Visual), InBar: true);

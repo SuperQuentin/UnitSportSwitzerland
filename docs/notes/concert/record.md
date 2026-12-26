@@ -9,11 +9,15 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
   `RenderingDevice.TextureGetDataAsync` (the game never waits for the GPU), `GetImage` without a RenderingDevice.
   `--concertrecordgetimage` forces the latter to compare. A frame drawn late or an encoder behind repeats a picture:
   the frame number comes from the clock, so a freeze never shifts picture against sound.
-- **Sound**: `AudioEffectCapture` at the end of the Concert and Crowd buses (not Master: no voices, footsteps, UI),
-  summed, 16-bit stereo at the mix rate. Effects run before the bus volume: my own concert volume or mute changes
-  nothing. A silent bus still feeds its capture. **A surround output runs the capture once per speaker pair**:
-  `RecordPlan.Downmix` folds them. The ears are the player's, not the camera's. The captures sit before the game's own
-  limiter and a modern CD peaks far over full scale, so `RecordPlan.Mix` has its own (-1 dB, smooth gain).
+- **Sound: a clean feed** (#2886), not what the player hears: while recording, `Feed` plays the CD a PA hang has loaded
+  once more, plain stereo at full level, on the bus `ConcertFeed` (-80 dB, so nobody hears it), and an
+  `AudioEffectCapture` there takes it (effects run before the bus volume; a silent bus still feeds its capture).
+  No room, distance, crowd, voices or UI, and my volume, the PA's level and where I stand change nothing; the operator's
+  voice/music mix is in. It runs on the song's own clock with no travel delay, so it is in time with the lights in the
+  picture. Silence between songs, with the PA stopped and at a show with no CD.
+  16-bit stereo at the mix rate. **A surround output runs the capture once per speaker pair**:
+  `RecordPlan.Downmix` folds them. The capture sits before the game's own
+  limiter and a modern CD peaks over full scale, so `RecordPlan.Mix` has its own (-1 dB, smooth gain).
 - **Files**: `user://concert/recordings/<artist>_<date>_<time>.mp4` or the name given, never overwritten. While
   recording, `<name>.video.mkv` (from ffmpeg) and `<name>.sound.wav` (lengths left open in its header); Stop joins them
   (video copied, AAC 192k) and deletes them. On a failure they stay and the message says where.
@@ -24,7 +28,7 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
   and first waits for the readbacks the GPU still owes: one that came after .NET was gone crashed the exit. A rig built again (a set hosted) is followed.
 - **The REC mark** (top centre, under the compass) is on the screen only.
 - **Check**: `--concertrecordcheck` with `--chunks <main>/terrain_chunks --at 2498751,1114890 --concert 11`, windowed
-  (needs `ffprobe` on PATH): frame cost off / 720p / 1080p, both sizes, flashes and clicks for sound against picture,
+  (needs `ffprobe` on PATH): frame cost off / 720p / 1080p, both sizes, flashes and clicks for sound against picture, clicks on the Concert and Crowd buses that must not be in the file,
   the files read back.
   `--concertrecordcheck music` on a profile with a CD: 40 s of a real song to listen to, then a recording left running to close
   the window's X on (`close`: that part alone, `closeidle`: without a recording). Look at `recordings/quit.mp4` after it (quit while recording).

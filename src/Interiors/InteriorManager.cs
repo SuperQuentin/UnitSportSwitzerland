@@ -555,7 +555,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     }
 
     /// <summary>A body in this manager's frame, from its Earth position: on the server it may be in another region's (#1456).</summary>
-    private Vector3 WorldOf(Node3D body) => body is Player.FootPlayer p && Origin != null ? Origin.ToWorld(p.Global) : body.GlobalPosition;
+    internal Vector3 WorldOf(Node3D body) => body is Player.FootPlayer p && Origin != null ? Origin.ToWorld(p.Global) : body.GlobalPosition;
 
     private Node3D? PlayerBody(long peer) =>
         // a server-run bot's body is named npc_1_n, not by its id (#1330: the venues judge where a bot stands as a player's)
