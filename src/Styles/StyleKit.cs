@@ -87,7 +87,10 @@ public static partial class StyleKit
     public static void ChooseSetting(VisualStyle style)
     {
         _session = null;
-        GameSettings.Current.VisualStyle = style;
+        var s = GameSettings.Current;
+        // Realistic+ is on trial until it is kept in a game that runs on Forward+ (#2940)
+        s.StyleTrial = StyleTrial.AfterChoice(s.StyleTrial, s.VisualStyle, style, OnForwardPlus);
+        s.VisualStyle = style;
     }
 
     /// <summary>The styles the settings menu offers: those with a look of their own so far.</summary>

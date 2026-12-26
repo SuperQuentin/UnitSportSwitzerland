@@ -199,6 +199,12 @@ public partial class GameShell : Node
             Quit();
             return;
         }
+        // Realistic+ picked and not yet kept (#2940): this start is its trial, or finds out how the last one ended
+        if (!Direct && !vr && Styles.TrialRun.AtStart(this, () => _state is State.Title or State.InWorld, () => InWorld, Quit))
+        {
+            Quit();
+            return;
+        }
         // a saved Realistic+ wants Forward+, which Godot only picks at startup (once, likewise)
         if (!Direct && !vr && Styles.RendererRelaunch.Wanted && Styles.RendererRelaunch.Relaunch())
         {
@@ -527,6 +533,7 @@ public partial class GameShell : Node
 
     public void Quit()
     {
+        Styles.TrialRun.WorldLeft();
         _hosted?.Stop();
         GetTree().Quit();
     }
@@ -623,6 +630,7 @@ public partial class GameShell : Node
         ClearStack();
         if (_state != State.Starting) _loading.Begin(Where(launch));
         _state = State.Loading;
+        Styles.TrialRun.WorldLoading();
         _diorama?.QueueFree();
         _diorama = null;
 
@@ -855,6 +863,7 @@ public partial class GameShell : Node
     {
         if (_state is State.Leaving or State.Title) return;
         _state = State.Leaving;
+        Styles.TrialRun.WorldLeft();
         ClearStack();
         _loading.Begin("Back to the menu");
         _loading.Report("Leaving", 1, "");
@@ -940,7 +949,8 @@ public partial class GameShell : Node
     /// <summary>The way out if a world cannot be torn down in place: start the game again.</summary>
     private void HardRestart()
     {
-        var args = CmdArgs.All.Where(a => a != "--leave-restart").ToArray();
+        // without Realistic+'s flag: the engine's own arguments, the renderer with them, are not in its list, so the new game restarts onto Forward+ itself
+        var args = CmdArgs.All.Where(a => a != "--leave-restart" && a != Styles.RendererRelaunch.Flag).ToArray();
         OS.SetRestartOnExit(true, OS.GetCmdlineArgs().TakeWhile(a => a != "--").Concat(args.Length > 0 ? new[] { "--" }.Concat(args) : Array.Empty<string>()).ToArray());
         GetTree().Quit();
     }
