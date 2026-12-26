@@ -12,7 +12,7 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
 | `StoryChain.cs` | the chain: `IQuestSource`, missions in order, `Next`, `Ended`, `Finished`, `Endings`; the builder `StoryChain.M(...)` | no |
 | `StorySteps.cs` | the step kinds `TalkStep`, `CutsceneStep`, `ChoiceStep`, `RideStep`, `EscortNpcStep` and their events `Talked`, `CutsceneDone`, `Chose`, `Rode` | no |
 | `StoryRules.cs` | the co-op credit table, joins and stays, the area's grace, time limits, actors per step, ride kinds, `--story` | no |
-| `StoryCatalog.cs` | `StoryCatalog.Main` (empty until step 6 writes the prologue) and `StoryTestChain` (the checks' four placeholder missions) | no |
+| `StoryCatalog.cs` | `StoryCatalog.Main` (the prologue, `StoryPrologue*.cs`: `prologue`) and `StoryTestChain` (the checks' four placeholder missions) | no |
 | `StoryService.cs` | World/Story: the server's 2 Hz watch, attempts, co-op, RPCs, the server API | yes |
 | `StoryService.Client.cs` | the next points, the client's cues (`StoryHooks`), the stubs | yes |
 | `StoryRides.cs` | what a body rides, as `category/Name` | yes |
@@ -37,7 +37,13 @@ The main story (`docs/plans/main-story.md`) runs on the quest engine: a story mi
   `UiTheme.Story`, glacier blue), a second compass marker otherwise, a diamond on the map, and the tracker's line
   "Next: <title> · <place>" (`StoryMission.NextLine`). An hour window (`HourWindow(21)`, `HourWindow(21, 3)`, wraps over
   midnight) adds "from 21:00" to the line and the marker; walking in before it opens tells the player once and waits.
-- The start is the mission's `StartAt` with its radius plus `StoryRules.SlackM`.
+- The start is the mission's `StartAt` with its radius plus `StoryRules.SlackM`, on foot and within `StoryRules.StartOverM` (6 m) of the
+  ground: whoever comes by train or car is told once a visit to get off, and starts it when they are out; who flies over is told nothing.
+- **A map without the place** (`StoryService.OnMap`, the server's and the client's own tiles): no next point, no start and no call there,
+  and the Journal says "This part of the story takes place around ..., which this map does not have." (`StoryMission.Around`).
+- **Back in the game, or out of a match**, a mission runs again before the server's watch (every 0.5 s) opens its attempt. Whatever the player's client
+  asks meanwhile opens it (`StoryService.Attending`): read the attempt with that in a request, never with `AttemptOf`, or a talk opened at once is lost.
+- **Checks**: a run with another `--...check` or `--...probe` has no main story (`StoryRules.ChecksElse`), so its marker stands in nobody's way.
 
 ## Steps
 
@@ -45,6 +51,7 @@ Every step (`QuestDef.Step`) may now carry:
 - `Checkpoint = true`: a failure restarts here (`QuestState.Checkpoint`; the first step is one). `QuestEngine.Restart`.
 - `When = new FlagCond(...)`: a step whose condition fails is skipped (branches inside a mission). The flag is read from
   the attempt's choices first, then the saved flags (`QuestEngine.Flag`).
+- `UnmarkedSeconds`: its place is marked only after so long (P2's glint: the player may see it first).
 - `LimitSeconds`: the step fails (back to the checkpoint) when it runs longer (`QuestState.StepAt`).
 
 The story's step kinds (all `Plan = "story"`):
@@ -59,6 +66,10 @@ The story's step kinds (all `Plan = "story"`):
 
 `kind` is a category (`car`, `bus`, `truck`, `tractor`, `train`, `tram`, `cablecar`, `boat`, `plane`, `heli`, `moto`,
 `bike`, `aboard`) or a ride's name (`Golf`, `A320`): `StoryRules.RideMatches`.
+
+The place marked for a step is its target; for a `TalkStep` without one, where that person stands, or, for one who walks with the
+host, the last place they were sent to (`StoryPhasing.PlaceOf`), for the host and a helper alike. The Journal lists neither films nor
+the steps of a branch not taken (`StoryRules.Listed`).
 
 ## Hooks for the next steps of #2393
 
@@ -100,7 +111,10 @@ chain's branch; on a step: inside the mission) and `StoryEnding.When`.
 The host is the player running the mission. A party member within `StoryRules.JoinM` (60 m) of the host who runs no story
 mission of its own joins the attempt (`QuestsProgress.Joined`, a `StoryJoin` the tracker shows as "Helping <host>"); it stays
 while inside the area (no area: within 1 km of the host). Its reaches, rides and escorts count for the host's mission; talks
-and choices are the host's alone, cutscenes wait for everyone. On completion, per helper (`StoryRules.Credit`):
+and choices are the host's alone, cutscenes wait for everyone. Two of a party who reach a start together play one mission: the
+second starts none of its own while a member's attempt would take it in (`StoryRules.JoinsInstead`), nor while it is left behind on that mission (`Attempt.Behind`: the
+host over 1 km away, e.g. up the cable car; it is told to catch up, and helps again within 60 m). A party formed only after both
+have begun leaves each with its own. On completion, per helper (`StoryRules.Credit`):
 
 | The helper's own chain | Credit |
 |---|---|

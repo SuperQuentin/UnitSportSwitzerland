@@ -17,6 +17,8 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     /// <summary>The plan a story mission needs: <see cref="QuestEngine.Playable"/> refuses every one while the server's <c>--story off</c>.</summary>
     public const string Plan = "story";
 
+    /// <summary>The town or region a player would look for on a map that lacks it; <see cref="Place"/> when empty.</summary>
+    public string Around { get; init; } = "";
     /// <summary>The start waits for these local hours (Swiss time; the shared clock, never changed by the story). Null: any hour.</summary>
     public HourWindow? Window { get; init; }
     /// <summary>The area the attempt stays in: leaving it ends the attempt, and the start marker comes back. Null: no limit.</summary>
@@ -31,6 +33,8 @@ public sealed record StoryMission(string Chain, string Place, TargetRef StartAt)
     public BanterLine[] Banter { get; init; } = [];
     /// <summary>What the host carries on some steps: lent, and taken back (#2662).</summary>
     public StoryLoad[] Loads { get; init; } = [];
+    /// <summary>What it gives the host to keep on the way (#2659): once ever for a player.</summary>
+    public StoryPresent[] Presents { get; init; } = [];
     /// <summary>Who the host is roped to on some steps (#2662).</summary>
     public StoryRope[] Ropes { get; init; } = [];
     /// <summary>
@@ -101,6 +105,13 @@ public sealed record StoryActor(string Id, string Cast, TargetRef At, int FromSt
 public sealed record StoryLoad(Items.ItemId Item, int FromStep, int ToStep, int Count = 1)
 {
     public bool On(int step) => step >= FromStep && step <= ToStep;
+}
+
+/// <summary>A thing the mission gives its host for good once step <see cref="FromStep"/> is on (#2659).</summary>
+public sealed record StoryPresent(Items.ItemId Item, int FromStep)
+{
+    /// <summary>The line that tells the player who gave it ("Sepp gave you ..."); empty: none.</summary>
+    public string Says { get; init; } = "";
 }
 
 /// <summary>

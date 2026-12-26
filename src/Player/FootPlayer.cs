@@ -1575,7 +1575,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         CollisionMask |= World.TreeColliders.Layer;   // trunks are solid (layer 2)
         // and the decks of walkable vehicles (#162), which only exist on a walking player's own peer
         CollisionMask |= DeckLayer;
-        _walkMask = CollisionMask;
+        WalkMask = CollisionMask;
         // the world's ground: the flat tiles, or the leaves under --frame earth (#1513: the flat streamer is out of the tree)
         Terrain ??= GetNodeOrNull<ChunkManager>("/root/Main/World/Terrain")?.Ground
             ?? GetNodeOrNull<UnitSport.Terrain.Earth.EarthWorld>("/root/Main/World/Earth")?.Ground;
@@ -1894,7 +1894,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (!Npc) ApplyStickLook(dt);
             TickHeldFace();   // #2168: a picked face's time, mounted or not
             // walkable vehicles nearby: their decks where they are drawn, and this player with one it stands on
-            using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) CarryOnDeck(dt);
+            using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck2, Bot)) Decks.Carry(dt);
             if (RidingWith != 0)
             {
                 // a passenger (#158): in its seat on the host's vehicle, looking out of it
@@ -1991,14 +1991,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_body.Disabled != off) _body.Disabled = off;
 
         // off a deck, the spot it last stood on one is forgotten: the next is taken as it comes
-        if (DeckOn == "") (_deckShownValid, _deckHeld, _deckPosOff) = (false, 0f, DeckPos);
+        if (DeckOn == "") Decks.ForgetShown();
         if (RidingWith != 0 && Host is { } host)
         {
             // where its host's copy is, exactly: not its own interpolated stream, which would shake in the seat
             Position = host.Position;
             Rotation = host.Rotation;
         }
-        else if (DeckOn != "" && PlaceOnDeck((float)delta)) { }
+        else if (DeckOn != "" && Decks.PlaceShown((float)delta)) { }
         else if (_interp.HasData)
         {
             // a race NPC whose simulator went silent rolls on, easing off, until the server hands it over: the
@@ -2528,7 +2528,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var wind = Avatar.HumanMeshBuilder.Flutters(_walkPalette.Outfit) ? _walkWind.Update(_walker, dt) : Vector3.Zero;
         _poseWait += dt;
         // a restyle to or from a lit style changes the figure's build (#311): a new look
-        bool smooth = Avatar.HumanMeshBuilder.SmoothFigures;
+        int detail = Avatar.HumanMeshBuilder.FigureDetail;
         // VR hands (#439) as they are: posing the arms is bones only (#1202), no need to snap them to 2 cm
         var vr = pose == PoseStride && dance == null ? VrHands : null;
         // a finger on the phone's screen (#889): the owner's own, keyed to 4 mm
@@ -2542,7 +2542,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a hand held by a friend's (#1266, ArmHold): keyed to 2 cm, the item hand stays the item's
         var hold = pose == PoseStride && dance == null && vr == null ? HoldPose(armed) : null;
         float breath = pose == PoseStride && dance == null ? PhoneBreath(dt) : 0f;
-        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, smooth, vr, point, wind, hold, HeldGrip, breath);
+        var key = new FootPoseKey(_walker, pose, Mathf.Round(Anim.X * 100f), phase, arm, blend, dance, Hat, _walkPalette, detail, vr, point, wind, hold, HeldGrip, breath);
         // the hand is placed from fresh mounts every time the pose changes, even while a throttled
         // mesh waits: what carries or aims an item stays exact (cheap: joint math, no mesh)
         if (key != _mountsKey)
@@ -2568,7 +2568,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseKey = key;
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
-            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip) { Smooth = smooth });
+            _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip));
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;
@@ -2609,7 +2609,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>What the figure was last built from: the same key, the same mesh (#221).</summary>
     private readonly record struct FootPoseKey(MeshInstance3D Walker, int Kind, float Speed, float Phase,
         Avatar.ItemArmPose Arm, float Blend, Avatar.DanceParams? Dance, Avatar.Headwear Hat, Avatar.HumanPalette Palette,
-        bool Smooth, Avatar.HumanMeshBuilder.VrArms? Vr = null, Avatar.HumanMeshBuilder.Pointing? Point = null, Vector3 Wind = default,
+        int Detail, Avatar.HumanMeshBuilder.VrArms? Vr = null, Avatar.HumanMeshBuilder.Pointing? Point = null, Vector3 Wind = default,
         Avatar.HumanMeshBuilder.HandHold? Hold = null, Avatar.GripId Grip = Avatar.GripId.None, float Breath = 0f);
 
     private FootPoseKey _poseKey, _mountsKey;
@@ -3165,8 +3165,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Walk.Sliding) Walk.EndSlide();
         // off the bus's deck and out of every deck now, not in the next _Process: a physics step in
         // between stood the bus just got into on its own parked deck, 0.7 m up, then on its roof (#323)
-        if (Aboard) LeaveDeck(keepVelocity: false);
-        ClearDecks();
+        if (Aboard) Decks.Leave(keepVelocity: false);
+        Decks.Clear();
         var at = Origin!.ToWorld(state.Position);
         GlobalPosition = at;
         // the record's heading and velocity are in GlobalPos's axes at its place: this world's here (#1503)
@@ -3390,7 +3390,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // the record's velocity is in GlobalPos's axes (#1503): this world's for the body
         var velocity = Origin!.Frame.WorldOfGrid(state.Position, state.Velocity);
         ApplyRide(RideKind.OnFoot, velocity + right * 2f);
-        if (aisle is { } spot) StandIn(spot, velocity, (door, right, side, frame, vehicle));
+        if (aisle is { } spot) Decks.StandIn(spot, velocity, (door, right, side, frame, vehicle));
         // down the ramp of a landed saucer (#861): at its foot, if that is clear
         else if (grounded && vehicle.ExitSpot is { } foot && ClearStandAt(frame * foot) is { } stand) GlobalPosition = stand;
         else GlobalPosition = FindExit(door, right, side, frame, vehicle, grounded);
@@ -3406,7 +3406,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// side, so the right side it is. <paramref name="at"/> is the door the sides are taken from;
     /// behind, ahead and on top are the vehicle's own box in <paramref name="frame"/>, its node.
     /// </summary>
-    private Vector3 FindExit(Vector3 at, Vector3 right, float side, Transform3D frame, Rideable? vehicle, bool grounded)
+    internal Vector3 FindExit(Vector3 at, Vector3 right, float side, Transform3D frame, Rideable? vehicle, bool grounded)
     {
         if (!grounded) return at + right * side;
         _standProbe ??= new CapsuleShape3D { Radius = BodyRadius - 0.03f, Height = StandHeight };
@@ -3705,7 +3705,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _flight.Attitude = shift.Transform.Basis * _flight.Attitude;
         }
         _ride?.OnOriginShifted(shift);
-        ShiftDeck(shift);
+        Decks.Shift(shift);
         ShiftCrash(shift);
     }
 
@@ -3816,7 +3816,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // and the decks walked about on go at once, not at the next frame (#303): a steamer taken
         // from its own deck had its hull inside that deck's boxes for a physics step and was shot
         // into the sky by the solver
-        if (kind != RideKind.OnFoot) LeaveDecksNow();
+        if (kind != RideKind.OnFoot) Decks.LeaveNow();
         Swim.Leave();
         EndClimb();   // #1225: no climbing on any ride
         DropPhoneBackdrop();
@@ -4223,7 +4223,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (RangePhysics((float)delta)) return;
         // aboard a walkable vehicle, or about to be (#162)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Deck, Bot))
-            if (_ride == null && DeckPhysics((float)delta)) return;
+            if (_ride == null && Decks.Physics((float)delta)) return;
         // before any path runs, so none of them (mantle, a thrown-out NPC) can skip it
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Void, Bot))
             if (RescueFromVoid(delta)) return;

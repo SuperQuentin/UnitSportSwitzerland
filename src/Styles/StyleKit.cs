@@ -87,7 +87,10 @@ public static partial class StyleKit
     public static void ChooseSetting(VisualStyle style)
     {
         _session = null;
-        GameSettings.Current.VisualStyle = style;
+        var s = GameSettings.Current;
+        // Realistic+ is on trial until it is kept in a game that runs on Forward+ (#2940)
+        s.StyleTrial = StyleTrial.AfterChoice(s.StyleTrial, s.VisualStyle, style, OnForwardPlus);
+        s.VisualStyle = style;
     }
 
     /// <summary>The styles the settings menu offers: those with a look of their own so far.</summary>
@@ -311,6 +314,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -472,6 +476,7 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture>(file));
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
         // the streets' and buildings' materials, in two arrays; the light version at half size

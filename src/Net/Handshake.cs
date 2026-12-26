@@ -172,14 +172,15 @@ public partial class Handshake : Node
     /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
     /// the motions' flags Left and Right are its indicators.
     /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
-    /// 122 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
-    public const int Protocol = 122;
+    /// 122 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 121 build would misread.
+    /// 123 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
+    public const int Protocol = 123;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "122:6285bb2e59140775";
+    public const string RpcFingerprint = "123:6285bb2e59140775";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

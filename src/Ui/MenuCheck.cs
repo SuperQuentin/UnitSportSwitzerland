@@ -5,7 +5,7 @@ namespace UnitSport.Ui;
 
 /// <summary>
 /// <c>godot --headless --path . -- --menucheck</c>: boots to the title screen, then walks the
-/// menus with real input events — Esc on the title (consumed, title stays), Settings, the realistic styles' graphics by pad and mouse (#2791) and back, Character and back,
+/// menus with real input events — Esc on the title (consumed, title stays), Settings, the realistic styles' graphics by pad and mouse (#2791) and back, the "Keep Realistic+?" question by pad, key, mouse and time (#2940), Character and back,
 /// Play solo and back with pad B — starts Explore behind the loading screen, opens and closes the
 /// pause menu with Esc and pad Start / B, the Character menu with P on foot (#1127), and leaves to the title again. Each step waits for its
 /// condition (with a timeout); non-zero exit on the first that fails.
@@ -51,6 +51,18 @@ public partial class MenuCheck : Node
         (() => Styles.StyleKit.Choose(Styles.VisualStyle.RealisticHigh), () => !Disabled("Reflections") && GameSettings.Current.Real == _custom, 0.5, "back in Realistic+ every option is as it was"),
         (CloseRealistic, Top<SettingsScreen>, 1, "pad B goes back to the settings"),
         (Esc, Top<TitleScreen>, 1, "Esc from settings goes back to the title"),
+        (() => AskKeep(15), () => Modal.Current != null && FocusText == "Back to Cartoon", 1, "\"Keep Realistic+?\" opens on the way back (#2940)"),
+        (() => { Pad(JoyButton.DpadDown); Pad(JoyButton.DpadUp); }, () => FocusText == "Back to Cartoon", 0.5, "up and down do not leave it for the title behind"),
+        (() => Pad(JoyButton.DpadRight), () => FocusText == "Keep Realistic+", 0.5, "D-pad right goes to Keep"),
+        (() => Pad(JoyButton.A), () => _answer == "keep" && Modal.Current == null, 0.5, "pad A keeps it"),
+        (() => AskKeep(15), () => Modal.Current != null, 1, "asked again"),
+        (() => Pad(JoyButton.B), () => _answer == "back" && Modal.Current == null, 0.5, "pad B goes back"),
+        (() => AskKeep(15), () => Modal.Current != null, 1, "asked again"),
+        (Esc, () => _answer == "back" && Modal.Current == null, 0.5, "Esc goes back"),
+        (() => AskKeep(15), () => Modal.Current != null, 1, "asked again"),
+        (() => Click(Modal.Current!.FindChildren("*", nameof(Button), true, false).OfType<Button>().Last()), () => _answer == "keep" && Modal.Current == null, 0.5, "a click keeps it"),
+        (() => AskKeep(2), () => _answer == "timed out" && Modal.Current == null, 4, "no answer goes back by itself"),
+        (() => { }, Top<TitleScreen>, 0.5, "the title is still there behind"),
         (() => _shell.Push(CharacterScreen.Create()), Top<CharacterScreen>, 1, "character opens from the title"),
         (Esc, Top<TitleScreen>, 1, "Esc from character goes back to the title"),
         (() => (_shell.Top!.FindChild("AccountButton", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed), Top<AccountScreen>, 1, "the account button opens the Account page (#1209)"),
@@ -71,6 +83,18 @@ public partial class MenuCheck : Node
         (() => { _shell.Back(); GetTree().Root.FindChild("Pause", true, false)?.Free(); }, () => !_shell.MenuOpen && !_shell.MenuLayerUp, 1, "a pause page freed mid-fade leaves no menu layer up (#1831)"),
         (() => _shell.LeaveWorld(null), () => Top<TitleScreen>() && GetTree().Root.GetNodeOrNull("Main/World") == null, 30, "leave to the title, the world is gone"),
     };
+
+    // --- Realistic+ on trial (#2940) ---
+
+    private string _answer = "";
+
+    private string FocusText => (Focus as Button)?.Text ?? "";
+
+    private void AskKeep(int seconds)
+    {
+        _answer = "";
+        Styles.TrialRun.Ask(_shell.Top!, Styles.VisualStyle.Cartoon, seconds, () => _answer = "keep", late => _answer = late ? "timed out" : "back");
+    }
 
     // --- the realistic styles' page (#2791) ---
 

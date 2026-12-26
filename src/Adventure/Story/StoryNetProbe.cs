@@ -20,7 +20,8 @@ namespace UnitSport.Adventure.Story;
 /// phase: Corinne and the tin at C.</item>
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
 /// Lea skips it, and the mission waits for Tom to see it.</item>
-/// <item>Lea sets the clock to 21:30 (admin); Night walk is next for both: Tom walks in, Lea joins, both on the same mission:
+/// <item>Both stand on Night walk's start at noon; Lea sets the clock to 21:30 (admin) and it opens for the two in one pass of the server:
+/// one hosts, the other joins (#2659). Then Tom hosts and Lea joins, both on the same mission:
 /// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper, who leaves the party at once: it counts; back in it, full credit for
 /// Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
@@ -151,9 +152,23 @@ public partial class StoryNetProbe : ChatProbe
 
         // 4. Night walk together: full credit for both
         if (!await LogIn(Password)) return;
+        // both on its start before its hour: the clock opens it for the two in one and the same pass of the server (#2659)
+        Chat.Send("/time set 12:00");
+        await Until(() => false, 1);
+        await GoTo(StoryTestChain.T3(_e0, _n0), -2);
+        Say("noon");
+        Expect(await Heard("FOLLOW", "waits-t3", 30), "Tom waits on Night walk's start too");
+        Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "at noon it does not start");
         Chat.Send("/time set 21:30");
-        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is next");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is next");
+        bool hosts = await OneNight("FOLLOW");
         await GoTo(StoryTestChain.T3(_e0, _n0), 0, 15);
+        if (hosts)   // from here on it is Tom's
+        {
+            Svc.AskAbandon(StoryTestChain.Night);
+            Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "she gives hers up");
+            _said.Clear();
+        }
         Say("near-t3");
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night, 20), "Lea joins Tom's Night walk");
         Expect(await Until(() => Has("story-test-3/sepp"), 10), $"Tom's Sepp, in his phase, for Lea too ({Keys})");
@@ -188,6 +203,21 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
             "her next is Drive (standing at its start, it may have started)");
+    }
+
+    private static bool Plays() => Q.Active.ContainsKey(StoryTestChain.Night) || Q.Joined?.Mission == StoryTestChain.Night;
+
+    /// <summary>Two of a party on a start as it opens: one hosts, the other is in it, never one each. True when this one hosts.</summary>
+    private async Task<bool> OneNight(string other)
+    {
+        Expect(await Until(Plays, 15), "Night walk starts for the two of them");
+        await Until(() => false, 1.5);   // a few of the server's passes
+        bool hosts = Q.Active.ContainsKey(StoryTestChain.Night);
+        Say(hosts ? "night hosts" : "night helps");
+        string wanted = hosts ? "night helps" : "night hosts";
+        string? theirs = await HeardStarting(other, "night", 20);
+        Expect(theirs?.EndsWith(wanted) == true, $"one mission for both, not one each (this one {(hosts ? "hosts" : "helps")}, the other: {theirs})");
+        return hosts;
     }
 
     /// <summary>Asks the server about a shot of the old photo and waits for its word.</summary>
@@ -304,9 +334,13 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Q.Done.ContainsKey(StoryTestChain.Arrival), 30), "seen to its end: Arrival done");
         ExpectBack();
 
-        // 4. Night walk: Tom hosts, Lea on the same mission
+        // 4. Night walk: both on its start as it opens, one of them hosts; then Tom does, Lea on the same mission
+        Expect(await Heard("LEAD", "noon", 40), "Lea waits on Night walk's start at noon");
+        await GoTo(StoryTestChain.T3(_e0, _n0), 3);
+        Say("waits-t3");
+        await OneNight("LEAD");
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
-        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night, 10), "Night walk is Tom's next too");
+        Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is Tom's next too");
         await GoTo(StoryTestChain.T3(_e0, _n0), 3);
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "at 21:30 it starts");
         Expect(await Until(() => Story.Shown.TryGetValue("story-test-3/sepp", out var s) && s.Follows, 10), "Sepp follows Tom");
