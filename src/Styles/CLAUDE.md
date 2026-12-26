@@ -17,6 +17,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, EZ-Tree models through ModelCatalog, side/top impostors, the Realistic finish, night
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), its effects and their settings (shadows, SSAO/SSIL, why no SDFGI, clouds, SSR, air), testing gotcha
 - `realistic-ground` — #2732: the ground's materials in two arrays, cover colour → materials, 9,600 m rule for every size, rock by region, how to add a material
+- `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
 - `swissimage` — SWISSIMAGE: TerrainPreprocessor --photos (WMS, © swisstopo), PhotoLayer's Texture2DArray + photo_slot instance uniform, the blend, client-local
