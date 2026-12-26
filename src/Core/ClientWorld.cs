@@ -651,6 +651,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     _earthGlobe = g;
                 }
                 AddChild(g);
+                // the land round the camera that real lakes mirror where the picture does not show it (#2957)
+                AddChild(new World.ShoreMap(origin, globe));
+                AddChild(new World.ShorePanorama(origin));
                 AddChild(new World.Atmosphere { Name = "Atmosphere", Origin = origin });
                 if (World.AltitudeReadout.Requested) AddChild(new World.AltitudeReadout { Name = "AltitudeReadout", Origin = origin });
             }
@@ -831,6 +834,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the account claimed cash goes to: the server's online, this machine's offline. Made
         // before the items, whose panel shows the balance from its first frame.
         Items.Bank.Create(this, inventory);
+        // players as airline passengers (#2935): before the items too, whose pack security looks into
+        if (Systems.On(Systems.Airports))
+            Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,

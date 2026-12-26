@@ -1392,6 +1392,22 @@ public static partial class ItemIcons
             "..kk........kk..",
         };
 
+        d[ItemId.BoardingPass] = new[]
+        {
+            "................",
+            "................",
+            ".kkkkkkkkkkkkkk.",
+            ".kbbbbbbbbkbbbk.",
+            ".kwwwwwwwwkwwwk.",
+            ".kwkkkwwwwkwkwk.",
+            ".kwwwwwwwwkwkwk.",
+            ".kwkkkkkwwkwkwk.",
+            ".kwwwwwwwwkwwwk.",
+            ".kkkkkkkkkkkkkk.",
+            "................",
+            "................",
+        };
+
         d[ItemId.BirthdayGift] = new[]
         {
             ".....kk..kk.....",

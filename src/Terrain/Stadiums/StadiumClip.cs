@@ -75,7 +75,7 @@ public static class StadiumClip
         return new Building
         {
             Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-            MinY = b.MinY, MaxY = b.MaxY, Triangles = kept.ToArray(),
+            MinY = b.MinY, MaxY = b.MaxY, Triangles = kept.ToArray(), Shaft = b.Shaft,
         };
     }
 

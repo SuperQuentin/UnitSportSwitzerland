@@ -16,7 +16,7 @@ internal static class PlayerProbes
 {
     /// <summary>A probe gets a scratch inventory, never saved: every world tool does, the ones below are listed.</summary>
     public static bool WantScratchInventory =>
-        WorldTools.Requested || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
+        WorldTools.Requested || Airports.Passenger.PassengerProbe.Role != null || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
             || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
             || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
             || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
@@ -230,6 +230,7 @@ internal static class PlayerProbes
         if (World.Ropeways.LiftNetProbe.Role != null) w.Add(new World.Ropeways.LiftNetProbe(w.Items));
         if (World.Coasters.CoasterProbe.Requested) w.Add(new World.Coasters.CoasterProbe(w.Items));   // #2585
         if (Airports.Terminal.JetBridgeProbe.Role is not (null or "SERVER")) w.Add(new Airports.Terminal.JetBridgeProbe(w.Items));
+        if (Airports.Passenger.PassengerProbe.Role != null) w.Add(new Airports.Passenger.PassengerProbe(w.Items));   // #2935
         if (Airports.Terminal.TerminalNetProbe.Role != null) w.Add(new Airports.Terminal.TerminalNetProbe(w.Items));
         if (Airports.Landside.LandsideNetProbe.Role != null) w.Add(new Airports.Landside.LandsideNetProbe(w.Items));
         if (SpeedNetProbe.Role != null) w.Add(new SpeedNetProbe(w.Items));
