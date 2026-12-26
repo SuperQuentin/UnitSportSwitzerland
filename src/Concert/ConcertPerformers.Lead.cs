@@ -31,6 +31,7 @@ public partial class ConcertPerformers
     {
         _placed = false;
         _source = null;
+        _handMic = -1f;
     }
 
     private StageRest? _held;
@@ -246,9 +247,32 @@ public partial class ConcertPerformers
 
     // ---- the moves and the microphone ------------------------------------------------------------------
 
-    private int _songMove;
+    private int _songMove, _songPrev = -1;
+    private double _songFrom;
     private float _micLow = 1f;
     private MicModel? _mic;
+    private HeadsetMic? _headset;
+    /// <summary>How far the microphone is in the hand (<see cref="DanceParams.Mic"/>), 0 with the headset on; below 0 before the first frame.</summary>
+    private float _handMic = -1f;
+    private bool _wears;
+
+    /// <summary>The lead sings into the headset microphone (they change over with the hand at the hip).</summary>
+    internal bool HeadsetOn => Singing && _handMic is >= 0f and < HumanMeshBuilder.MicInHand;
+    /// <summary>A check has the headset on (or off) whatever is tracked.</summary>
+    internal bool? WearHeadset { get; set; }
+
+    /// <summary>
+    /// A song whose tracked dance the show uses is sung with a headset, all of it, so both arms are the video's; between songs the lead keeps what they
+    /// had. Hand in hand with a duet's partner, and for any other song, the microphone is in the hand.
+    /// </summary>
+    private void StepHeadset(CdInfo? cd, float dt)
+    {
+        if ((Use & MotionUse.Dance) == 0 || Partner != 0) _wears = false;
+        else if (cd != null) _wears = cd.Motion is { Dance: > 0f } && ConcertMotion.For(cd) != null;
+        float want = WearHeadset ?? _wears ? 0f : 1f;
+        _handMic = _handMic < 0f ? want : Mathf.MoveToward(_handMic, want, dt * 2f);
+    }
+
     private FigureSkin? _micSkin;
     private Vector3 _micAim;
 
@@ -259,7 +283,9 @@ public partial class ConcertPerformers
     private void LeadMove(bool dancing, ref int move, ref float beatPhase, ref float barPhase, ref int bar)
     {
         if (move >= 0 && !HumanMeshBuilder.SingFits(_style, move)) move = HumanMeshBuilder.SingFallback(bar);
-        _songMove = Math.Max(move, 0);
+        int song = Math.Max(move, 0);
+        if (song != _songMove) (_songPrev, _songFrom) = (_flash == null ? _songMove : -1, _beat);
+        _songMove = song;
         if (!dancing || _shown.Move == StageMove.Dance) return;
         move = HumanMeshBuilder.StageMoveIndex(_shown.Move);
         float beats = MathF.Max(0f, _shown.MoveBeats);
@@ -285,16 +311,29 @@ public partial class ConcertPerformers
         if (dancing != null && _shown.MoveBeats < 1f && Blocking != null)
         {
             var before = Blocking.At(_beat - _shown.MoveBeats - 0.05).Move;
-            prev = before == StageMove.Dance ? _songMove : HumanMeshBuilder.StageMoveIndex(before);
+            // (the song's next move is picked on the same beat: out of the one they were in, which a microphone in the hand hides)
+            int own = _handMic < 1f && _songPrev >= 0 && _songFrom >= _beat - _shown.MoveBeats - 0.1 ? _songPrev : _songMove;
+            prev = before == StageMove.Dance ? own : HumanMeshBuilder.StageMoveIndex(before);
             blend = Math.Max(0f, _shown.MoveBeats);
         }
-        return dance with { Bounce = _dip, Mic = 1f, MicLow = _micLow, MicAt = _micAim, PrevMove = prev, MoveBlend = blend };
+        // the song's own dance from one move to the next: with nothing in the hands to hide it, over a beat too
+        else if (dancing != null && _handMic < 1f && _songPrev >= 0 && _flash == null && _shown.Move == StageMove.Dance && _beat - _songFrom is >= 0 and < 1)
+        {
+            prev = _songPrev;
+            blend = (float)(_beat - _songFrom);
+        }
+        return dance with { Bounce = _dip, Mic = _handMic, MicLow = _micLow, MicAt = _micAim, PrevMove = prev, MoveBlend = blend };
     }
 
-    /// <summary>The microphone node in the lead's fist, placed from the hand's grip frame at this pose.</summary>
+    /// <summary>The microphone node in the lead's fist, placed from the hand's grip frame at this pose, or the headset on their head.</summary>
     private void PlaceMic(SkinnedFigure lead, DanceParams? dance, HumanMeshBuilder.StageStep? step)
     {
         if (!Singing) return;
+        bool worn = HeadsetOn;
+        if (worn && _headset == null) lead.AddChild(_headset = new HeadsetMic());
+        if (_headset != null) _headset.Visible = worn;
+        if (_mic != null) _mic.Visible = !worn;
+        if (worn) { _headset!.Wear(lead); return; }
         if (_mic == null) lead.AddChild(_mic = new MicModel());
         _mic.Transform = HumanMeshBuilder.MicNodeAt(HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, step: step, tracked: _pose));
     }

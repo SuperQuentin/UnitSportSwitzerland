@@ -70,11 +70,12 @@ public static partial class HumanMeshBuilder
         // the microphone is at the mouth while they sing; between the lines it goes where the hand does
         if (dance is { Mic: > 0.001f } d)
         {
-            float sing = d.Mic * (1f - DSm(d.MicLow));
+            // put away for a headset it goes to the hip as in any dance, wherever the hand was
+            float sing = Mathf.Lerp(1f - DSm(d.MicLow), 1f, DSm(Mathf.Min(1f, (1f - d.Mic) / 0.3f)));
             if (sing > 0.001f)
             {
                 var (elbow, wrist, freeElbow, freeWrist) = (elbowL, wristL, elbowR, wristR);
-                MicArms(1f, 0f, d.MicAt, 0f, new Spine(lean, 0f, 0f), shoulderL, shoulderR, hip, neck, hip + up * 0.410f, headBase, headTop,
+                MicArms(d.Mic, 0f, d.MicAt, 0f, new Spine(lean, 0f, 0f), shoulderL, shoulderR, hip, neck, hip + up * 0.410f, headBase, headTop,
                     ref elbow, ref wrist, ref freeElbow, ref freeWrist, ownHand: 1f);
                 wristL = Mx(wristL, wrist, sing);
                 elbowL = Limb.Solve(shoulderL, wristL, UpperArmLength, ForearmLength, Mx(elbowL, elbow, sing) - shoulderL);

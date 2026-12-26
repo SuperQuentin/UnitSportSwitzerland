@@ -409,6 +409,7 @@ public partial class ConcertPerformers : Node3D
         Turn(dt);
         Sing(song, heardT, dt);
         StepPose(cd, heardT, dancing && strobeHz > 0f ? (int)MathF.Floor(strobeT * strobeHz) : null, dt);
+        StepHeadset(cd, dt);
         int bar = (int)Math.Floor(gridBeats / 4.0);
         int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
         var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;
@@ -514,7 +515,7 @@ public partial class ConcertPerformers : Node3D
                 LeadMove(dancing, ref move, ref phaseNow, ref barNow, ref barCount);
             }
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
-            node.Show(new FigureLook(person.Palette, Grip: person.Grip));
+            node.Show(new FigureLook(person.Palette, Grip: p == Singer && HeadsetOn ? GripId.None : person.Grip));
             var dance = dancing && !musician
                 ? new DanceParams(style, move, phaseNow, barNow, barCount, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
                 : (DanceParams?)null;

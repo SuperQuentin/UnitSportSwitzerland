@@ -26,7 +26,11 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 - At the time this listener hears the song. `MotionTrack`'s weight fades each part 0.3 s at a gap; a switch or a duet eases as long.
 - **Dance**: `HumanMeshBuilder.Tracked.cs` builds a rig (hands and feet where seen, the figure's own bones between, soles on the deck) and
   mixes it over the default one. While the blocking carries the lead the legs are its steps (`TrackedPose.Legs`); standing feet are held (`FootHold`).
-  The microphone hand is at the mouth while the CD's vocal is sung, the tracked hand otherwise. A duet partner takes the lead back to
+  A singer wears a **headset microphone** (`Avatar/HeadsetMic`) for the whole of a song whose tracked dance is on, gaps too, so both arms are the video's
+  (`StepHeadset`; between songs they keep what they had). The hand microphone is put away and taken out at the hip as in the Sing emote
+  (`DanceParams.Mic` eased, the swap at `MicInHand`). Its boom is laid on the head the look draws (`HumanMeshBuilder.HeadsetLine`), built once a look and
+  moved by the head bone. Without the hand microphone's arm over them the game's own moves need easing from one song move to the next (`_songPrev`).
+  A duet partner takes the lead back to
   the game's moves. Under a strobe each flash freezes the tracked pose of its instant (`StepPose`), all of it or, in a gap, the game's own strobe pose. A DJ dances it at the decks; the jazz quartet and the other artists never.
 - **Lips**: `DanceFace.Tracked` over jaw, width, smile and brows; the eyes stay the music's.
 - **Place**: `TrackedBlocking`, a blocking like the others, so feet, cameras (`PlanFor`) and lights need nothing special. Laid on the free band
@@ -53,5 +57,5 @@ to lay the song's sound under with ffmpeg. `--concert 5` has a singer in front, 
 - The lead paced at up to 1 m/s under a singer who stood: noise of the depth, taken out by the tracker (`steady`, `video-track`). A file made before that: `--extend`.
 - Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on: not for one who `StaysPut` (this song), still so for one who roams.
 - Lips against the voice (mouth opening and the level of 300 to 3400 Hz, four parts of 20 to 40 s): within 0.04 s.
-- Once the CD's voice is told from its music, the microphone hand stays at the mouth through nearly all the singing, so one arm of the tracked dance is
-  lost and the mouth is half covered. Pictures taken before that analysis is done show both hands: do not judge by them.
+- With the microphone in the hand one arm of the dance was lost through nearly all the singing and the mouth half covered: hence the headset. Pictures of
+  singing taken before the CD's voice is told from its music show the hand microphone lowered: do not judge by them.

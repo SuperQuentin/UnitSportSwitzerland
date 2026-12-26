@@ -102,6 +102,9 @@ public partial class SkinnedFigure : MeshInstance3D
         Poses++;
     }
 
+    /// <summary>What the head bone does to the mesh as last posed: the transform of something laid on the head at rest.</summary>
+    internal Transform3D HeadBone => Leader is var l && l._posed && l._bones.Length > HumanMeshBuilder.BoneHead ? l._bones[HumanMeshBuilder.BoneHead] : Transform3D.Identity;
+
     /// <summary>Where a bone's joint is as last posed, in the figure's own space: for the checks.</summary>
     internal Vector3 BoneAt(int bone)
     {

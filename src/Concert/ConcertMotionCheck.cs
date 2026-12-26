@@ -72,12 +72,36 @@ public static class ConcertMotionCheck
         var bare = new CdInfo(990001, "Motion check", Seconds, 120f, 0.1f, MusicStyle.Pop, 0.6f);
         var cd = ConcertMotion.Give(bare, file);
 
+        // the headset lies on whatever head a lead has, its foam by the mouth
+        float tight = 1f, near = 1f, far = 0f;
+        string tightest = "", farthest = "";
+        int heads = 0;
+        void Head(string name, HumanPalette palette, Headwear hat = Headwear.None)
+        {
+            foreach (bool smooth in new[] { true, false })
+            {
+                var figure = new SkinnedFigure();
+                figure.Show(new FigureLook(palette, Hat: hat) { Smooth = smooth });
+                var (clear, lips) = HumanMeshBuilder.HeadsetFit(figure.Skin!);
+                if (clear < tight) (tight, tightest) = (clear, name);
+                near = MathF.Min(near, lips);
+                if (hat == Headwear.None && lips > far) (far, farthest) = (lips, name);   // a mask's nose is in front of the lips
+                heads++;
+                figure.Free();
+            }
+        }
+        for (int i = 0; i < 12; i++) Head($"rider {i}", HumanPalette.ForRider(i));
+        foreach (var build in Enum.GetValues<BodyBuild>()) Head($"{build}", HumanPalette.ForRider(3).With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)));
+        foreach (var (name, suit) in Fursuits.Presets) Head(name, HumanPalette.ForRider(3) with { Fursuit = suit });
+        foreach (var hat in new[] { Headwear.LarveWaggis, Headwear.PumpkinHead, Headwear.WitchHat, Headwear.PropellerCap }) Head($"{hat}", HumanPalette.ForRider(3), hat);
+        Expect(tight > 0f && near > 0.02f && far < 0.12f, $"a headset clears {heads} heads by {tight * 1000:F1} mm ({tightest}), its foam {near * 100:F1} to {far * 100:F1} cm from the lips ({farthest})");
+
         // off: the same to the bit as a CD with no track
         var without = new Show(sung, bare);
         var off = new Show(sung, cd);
         bool same = true;
         for (int i = 0; i < 30 * 60 && same; i++) same = without.At(i * Dt) == off.At(i * Dt) && without.Artists.Lead!.Transform == off.Artists.Lead!.Transform;
-        Expect(same && off.Artists.PoseNow == null && off.Artists.TrackedNow == null, $"switched off, 30 s of the lead are those of a CD with no track");
+        Expect(same && !off.Artists.HeadsetOn && off.Artists.PoseNow == null && off.Artists.TrackedNow == null, $"switched off, 30 s of the lead are those of a CD with no track");
         off.Free();
 
         // on: from the start of the song
@@ -88,8 +112,11 @@ public static class ConcertMotionCheck
         int followed = 0;
         Look last = default, first = default;
         Vector2? footWas = null;
+        float item = 0f;
+        int bareHead = 0;
         without.Free();
         without = new Show(sung, bare);
+        without.Artists.WearHeadset = true;   // the game's own moves as in a gap: with nothing in the hand
         for (int i = 0; i < (int)(60 / Dt); i++)
         {
             double t = i * Dt;
@@ -111,6 +138,9 @@ public static class ConcertMotionCheck
                 // from the hips: they go with the steps while the lead walks
                 var hips = new Vector3(0f, joints[(int)MotionJoint.Pelvis * 3 + 1], 0f);
                 wrist = MathF.Max(wrist, ((now.WristR - now.Hip) - (want - hips)).Length());
+                var other = new Vector3(joints[(int)MotionJoint.WristL * 3], joints[(int)MotionJoint.WristL * 3 + 1], joints[(int)MotionJoint.WristL * 3 + 2]);
+                item = MathF.Max(item, ((now.WristL - now.Hip) - (other - hips)).Length());
+                if (!on.Artists.HeadsetOn || on.Artists.Lead!.Skin!.Look.Grip != GripId.None) bareHead++;
                 track.SampleLips(t + CdAnalysisRuntime.LipLead, out var lips);
                 jaw = MathF.Max(jaw, MathF.Abs(now.Jaw - lips.Open));
             }
@@ -132,6 +162,7 @@ public static class ConcertMotionCheck
         }
         Expect(on.Artists.TrackedNow != null, $"switched on, the lead keeps to the tracked place");
         Expect(followed > 1500 && wrist < 0.08f, $"the free wrist is on the track's (at most {wrist * 100:F1} cm off, {followed} frames)");
+        Expect(item < 0.08f && bareHead == 0, $"and so is the microphone's hand, a headset on instead (at most {item * 100:F1} cm off, {bareHead} frames without)");
         Expect(jaw < 0.25f, $"the jaw is the track's (at most {jaw:F2} off)");
         Expect(place < 0.35f, $"the place across the stage is the track's, seen from the crowd (at most {place:F2} m off)");
         Expect(gapWeight == 0f && gapWrist < 0.08f && gapJaw < 0.02f, $"in the gap the game's own moves and lips are back (weight {gapWeight:F2}, wrist {gapWrist * 100:F1} cm, jaw {gapJaw:F2} off them)");
@@ -149,7 +180,7 @@ public static class ConcertMotionCheck
             on.Use = i / 180 % 2 == 0 ? MotionUse.None : ConcertMotion.All;
             var now = on.At(t);
             swLeap = MathF.Max(swLeap, new Vector2(now.X - last.X, now.Z - last.Z).Length() / Dt);
-            swHand = MathF.Max(swHand, (now.WristR - last.WristR).Length() / Dt);
+            swHand = MathF.Max(swHand, MathF.Max((now.WristR - last.WristR).Length(), (now.WristL - last.WristL).Length()) / Dt);
             swJaw = MathF.Max(swJaw, MathF.Abs(now.Jaw - last.Jaw));
             last = now;
         }
