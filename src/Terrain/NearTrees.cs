@@ -55,6 +55,20 @@ public partial class NearTrees : Node3D, IOriginShiftAware
 
     private readonly float _range;
 
+    /// <summary>Whether the 3D trees cast shadows: the largest part of what they cost.</summary>
+    public void CastShadows(bool on)
+    {
+        if (_meshes != null)
+        {
+            // the cells' shadows are meshes of their own, never drawn: gathered or not
+            if (_shadows != on) (_shadows, _lastAt) = (on, new Vector3(float.MaxValue, 0, 0));
+            return;
+        }
+        foreach (var node in GetChildren())
+            if (node is MultiMeshInstance3D trees)
+                trees.CastShadow = on ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+    }
+
     /// <summary>One mesh and the trees gathered for it.</summary>
     private sealed class Slot
     {

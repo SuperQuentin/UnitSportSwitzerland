@@ -32,6 +32,8 @@
     <!-- built only, not linked: it takes its sources from src/Airports, and nothing else would notice that it no longer compiles -->
     <ProjectReference Include="..\..\tools\TerminalPlans\TerminalPlans.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\BuildingCellOwners.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Globe\GlobeSynthesis.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\SkyModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
