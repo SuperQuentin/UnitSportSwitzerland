@@ -49,6 +49,8 @@ free play never does, and gives the memory back, so what runs next waits for its
   flights (`AirportFlights.Maker`).
 - **Waking up is one thing a frame**: the week's flights, what is in the way, the step on the worker, its news, the first drawing, the first
   moving (`Launch`, `Field.Woke`). The aircraft themselves are made on the worker with their first samples (`Work.Made`).
+- **The timetable is the step's** (`Host.Book`): `AirportFlights.Book` asked on the main thread makes it there. The radio did, for an airline's name: a frame of
+  13 ms at the first word said. `Host.Airlines` has the names now, looked up in the step (#2937).
 - **What waking up runs for the first time is compiled ahead** on a worker (`JitWarmup.Compile`, in `AirTraffic._Ready`); `--nojitwarmup`
   leaves it out, to compare.
 - **Stairs come in two looks**: where they stand, then the stairs themselves.

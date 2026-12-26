@@ -48,6 +48,13 @@ public partial class AirTraffic
         public double Until = double.NegativeInfinity;
         public readonly Dictionary<ushort, AircraftSample> Last = [];
         public readonly DueEvents Said = new();
+        /// <summary>
+        /// The names of the airlines spoken of so far, by their ICAO code (#2937). Looked up in the step, which has the timetable: asked
+        /// for on the main thread, the first one had the whole timetable made there, a frame of 13 ms.
+        /// </summary>
+        public readonly Dictionary<string, string> Airlines = new(StringComparer.Ordinal);
+        /// <summary>The callsigns' codes looked up already: the step's own.</summary>
+        public readonly HashSet<string> Named = new(StringComparer.Ordinal);
         /// <summary>Gone from the controller, and when its last sample is over.</summary>
         public readonly List<(ushort Number, double At)> Leaving = [];
         /// <summary>Flown out of the airport's hands with somebody aboard.</summary>
@@ -79,6 +86,7 @@ public partial class AirTraffic
         public List<ushort> Gone = [];
         public List<(ushort Number, AircraftSample S)> Samples = [];
         public List<TrafficEvent> Said = [];
+        public List<AirlineInfo> Airlines = [];
     }
 
     private readonly CancellationTokenSource _stop = new();
@@ -358,6 +366,8 @@ public partial class AirTraffic
         foreach (ushort n in h.Last.Keys.ToList())
             if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Forget(n); work.Gone.Add(n); }
         foreach (var e in traffic.Drain()) if (told < 0 || e.At >= At(told)) work.Said.Add(e);
+        foreach (var e in work.Said)
+            if (e.Flight.Length > 0 && e.Callsign.Length >= 3 && h.Named.Add(e.Callsign[..3]) && traffic.Flights.Find(e.Flight, e.At) is { } flight) work.Airlines.Add(flight.Airline);
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return work;
@@ -365,6 +375,7 @@ public partial class AirTraffic
 
     private void Take(Field f, Host h, Work w)
     {
+        foreach (var a in w.Airlines) h.Airlines[a.Icao] = a.Name;
         if (!h.Awake) return;
         h.StepMs = w.Fresh ? 0 : h.StepMs + (w.Ms - h.StepMs) * 0.05;
         if (!w.Fresh) h.WorstMs = Math.Max(h.WorstMs, w.Ms);
