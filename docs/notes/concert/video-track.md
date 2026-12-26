@@ -26,6 +26,20 @@ Parts in `tools/video_track/`. `detect` is the only one that sees pictures; its 
    give the cameras, the most frontal one is the reference. Pans and zooms are taken out first.
 7. **Clips** are merged by quality with a price on changing, so sources do not flicker.
 
+8. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
+
+## Gaps filled with the performer's own moves
+
+- Each gap is played from kept stretches of the same song, at most 8 s from one place. The place is chosen by its sound (4 s of the
+  `sound` bands slid over the song), so a chorus takes the moves of the other chorus, on the beat. The start pose and how often a
+  stretch was used count too. Joins are evened out over 10 frames.
+- Body only. Lips and place are never made up. Needs the song's sound, and one kept stretch of 1.2 s.
+- Frames are flagged `Guess` (8), **never** `Body`: shares, desk and game tell them from what was seen. Confidence is half the likeness.
+- **It is plausible, not accurate.** Real stretches of 3 s hidden and guessed (`extend.hidden`, one song, 22 stretches), elbows and
+  hands off by: 23.0 cm guessed, 30.7 cm any other stretch, 22.5 cm the performer's average pose held still. So the sound picks better
+  than chance, and what is gained over standing still is movement, not closeness to what was really danced. The two song parts
+  that sounded most alike (0.9) were still 25 cm off: this singer does not repeat a fixed choreography. The self-check has a dance that does.
+
 ## What is kept
 
 Body, lips and stage are judged apart, at least 0.7 s long, holes up to 0.2 s closed, and drawn over a cut when both sides agree.

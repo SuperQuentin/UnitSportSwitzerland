@@ -17,7 +17,8 @@ the lead's **dance**, **lips** and **place**, each switched on its own; everythi
 
 ## Switching
 
-`/concert cue dance|lips|stage tracked|default`, or `ConcertMotion.Ask` (the desk): `CueKind.Motion`, kept in the hosted set and sent in `State`
+`/concert cue dance|lips|stage tracked|default`, `/concert cue extend on|off` (`MotionUse.Extend`: with the dance, its gaps play the moves
+made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the game's dance), or `ConcertMotion.Ask` (the desk): `CueKind.Motion`, kept in the hosted set and sent in `State`
 (protocol 120), so a late joiner has it. Default: none. `ConcertMotion.For(cd)` is the file (asking fetches it), `UseAt(stadium)` what is on.
 
 ## Playing (`ConcertPerformers.Tracked.cs`, the lead only)
