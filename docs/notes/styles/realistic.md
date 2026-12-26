@@ -57,7 +57,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
     shore 10 km off was near white at a density good for 180 km; `FairVeil` 0.45 gives the photo's dark blue-green. No aerial perspective from
     the engine: it takes the light map's colour, whiter and stronger than the sky.
-  - **Under trees the exposure rises**, by 0.9 stop at most (`CanopyModel`, `World/CanopyEye`): a forest path in shade was a third as bright as in the
+  - **Under trees the exposure rises**, by 0.9 stop at most (`CanopyModel`, `World/CanopyEye`): a forest path in shade was a fifth as bright as in the
     photo, and more sky light would have flattened the shade. It goes by the trees within 30 m all round the eye, never by the picture: each of
     eight directions counts once however many crowns stand in it, so beside a wood (half the sky free), in a street with trees and over the tops it is
     exactly 1; full from about 10 m inside. It follows over 3 s, so an edge does not pump (`CanopyModelTests` walks and drives along one). None at night.
