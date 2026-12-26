@@ -52,13 +52,13 @@ public static partial class OsmRoads
     /// <summary>What <see cref="MergeDualCarriageways"/> did, for the report.</summary>
     public sealed class DualStats
     {
-        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks;
+        public int Candidates, Paired, Roads, KeptParts, RemovedParts, Moved, Collapsed, Crossings, Inner, OneCrossing, Dropped, LeftPartial, LeftOdd, BusLanes, Restrictions, SkippedLinks, OldTotals, SpeedsTaken;
         public double Km;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
             $"  dual carriageways (#2439): {Candidates:N0} one-way candidates, {Paired:N0} paired; {Roads:N0} roads with a median merged from "
             + $"{KeptParts:N0} kept and {RemovedParts:N0} removed parts ({Km:F1} km); left divided: {LeftPartial:N0} roads with a partner only partly beside, "
-            + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; crossing roads' nodes moved onto the middle {Moved:N0}, "
+            + $"{LeftOdd:N0} with no two sides, {SkippedLinks:N0} links along a carriageway skipped (one carriageway on both sides), {BusLanes:N0} carriageways with a bus lane; carriageways with the old two-way road's lanes split {OldTotals:N0}, directions with no limit given their partner's {SpeedsTaken:N0}; crossing roads' nodes moved onto the middle {Moved:N0}, "
             + $"runs across a median made one point {Collapsed:N0}, crossings of two merged roads made one point {Crossings:N0}, ways between a merged road's carriageways made part of it {Inner:N0}, crossings mapped on both carriageways made one {OneCrossing:N0}, ways left with no length dropped {Dropped:N0}, restrictions on a removed way {Restrictions:N0}\n");
     }
 
@@ -75,9 +75,25 @@ public static partial class OsmRoads
     }
 
     /// <summary>The same road: <c>highway</c>, <c>name</c> and layer alike.</summary>
-    private static bool SameRoad(Part a, Part b) =>
-        a.Tags.GetValueOrDefault("highway") == b.Tags.GetValueOrDefault("highway") && a.Tags.GetValueOrDefault("name") == b.Tags.GetValueOrDefault("name")
+    private static bool SameRoad(Part a, Part b) => SameKind(a, b) && NameOf(a) == NameOf(b);
+
+    /// <summary><c>highway</c> and layer alike, whatever the names.</summary>
+    private static bool SameKind(Part a, Part b) =>
+        a.Tags.GetValueOrDefault("highway") == b.Tags.GetValueOrDefault("highway")
         && a.Attr.Layer == b.Attr.Layer && (a.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == (b.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel));
+
+    private static string NameOf(Part p) => p.Tags.GetValueOrDefault("name") ?? "";
+
+    /// <summary>
+    /// How well <paramref name="o"/> may be <paramref name="p"/>'s other carriageway by name: 0 the same name, 1 one of the two has
+    /// none (#2872: London's Wellington Rd at Grand Ave, its northbound side mapped with no name), -1 no partner (two names).
+    /// </summary>
+    private static int NameRank(Part p, Part o)
+    {
+        if (!SameKind(p, o)) return -1;
+        string a = NameOf(p), b = NameOf(o);
+        return a == b ? 0 : (a.Length == 0) != (b.Length == 0) ? 1 : -1;
+    }
 
     /// <summary>A carriageway's right of its traffic (the kerb side): a sidewalk there, its <c>cycleway</c> value; its traffic against the way's drawing (<see cref="Flow"/>).</summary>
     internal readonly record struct Kerb(bool Walk, string Cycle, sbyte Flow);
@@ -183,6 +199,8 @@ public static partial class OsmRoads
                      || perDirection.Any(p => k == p || k.StartsWith(p + ":", StringComparison.Ordinal))).ToList())
             t.Remove(key);
         t["oneway"] = "no";
+        // a carriageway mapped with no name takes its partner's (#2872)
+        if (string.IsNullOrEmpty(t.GetValueOrDefault("name")) && bwd.GetValueOrDefault("name") is { Length: > 0 } name) t["name"] = name;
         int nf = ThroughLanes(fwd, fwdKerb.Flow), nb = ThroughLanes(bwd, bwdKerb.Flow);
         t["lanes"] = (nf + nb).ToString(CultureInfo.InvariantCulture);
         t["lanes:forward"] = nf.ToString(CultureInfo.InvariantCulture);
@@ -228,9 +246,11 @@ public static partial class OsmRoads
             }
         }
 
-        // 1. pairs: 15 stations per way, each the nearest way of the same road running the other way within the bounds
+        // 1. pairs: 15 stations per way, each the nearest way of the same road running the other way within the bounds; a way of the
+        // same name first, else one where only one of the two has a name (#2872), which counts only where each way picked the other
         var paired = new bool[cand.Count];
         var edges = new Dictionary<(int, int), int>();
+        var unnamedSeen = new HashSet<(int From, int To)>();
         for (int w = 0; w < cand.Count; w++)
         {
             var p = cand[w];
@@ -241,28 +261,34 @@ public static partial class OsmRoads
                 var (e, n, te, tn) = At(p, p.Length * (k + 1) / (PairSamples + 1));
                 double se = te * p.Attr.OneWay, sn = tn * p.Attr.OneWay;   // the traffic's direction
                 if (!grid.TryGetValue(((long)Math.Floor(e / Cell), (long)Math.Floor(n / Cell)), out var near)) continue;
-                int best = -1;
+                int best = -1, bestRank = int.MaxValue;
                 double bestD = double.MaxValue;
                 foreach (var (ow, seg) in near)
                 {
                     if (ow == w) continue;
                     var o = cand[ow];
-                    if (!SameRoad(p, o)) continue;
+                    int rank = NameRank(p, o);
+                    if (rank < 0 || rank > bestRank) continue;
                     double ae = o.E[seg], an = o.N[seg], de = o.E[seg + 1] - ae, dn = o.N[seg + 1] - an, len = Math.Sqrt(de * de + dn * dn);
                     if (len < 1e-6) continue;
                     double ue = de / len * o.Attr.OneWay, un = dn / len * o.Attr.OneWay;
                     if (se * ue + sn * un > -PairCos) continue;   // not running the other way
                     double t = Math.Clamp(((e - ae) * de + (n - an) * dn) / (len * len), 0, 1);
                     double d = Math.Sqrt(Sq(e - ae - t * de) + Sq(n - an - t * dn));
-                    if (d >= PairMinM && d <= PairMaxM && d < bestD) (best, bestD) = (ow, d);
+                    if (d >= PairMinM && d <= PairMaxM && (rank < bestRank || d < bestD)) (best, bestD, bestRank) = (ow, d, rank);
                 }
                 if (best < 0) continue;
                 matches++;
+                if (bestRank > 0) unnamedSeen.Add((w, best));
                 var key = (Math.Min(w, best), Math.Max(w, best));
                 edges[key] = edges.GetValueOrDefault(key) + 1;
             }
             paired[w] = matches * 2 >= PairSamples;
         }
+        // a named way that picked a way of its own name never pairs with an unnamed one beside it too: each must have picked the other
+        foreach (var key in edges.Keys.ToList())
+            if (NameRank(cand[key.Item1], cand[key.Item2]) > 0 && !(unnamedSeen.Contains(key) && unnamedSeen.Contains((key.Item2, key.Item1))))
+                edges.Remove(key);
         stats.Paired = paired.Count(x => x);
 
         // 2. roads: the pairs chained (union-find); a partner that is no pair itself (seen at two stations or more) keeps the road divided
@@ -329,6 +355,9 @@ public static partial class OsmRoads
         var merged = new HashSet<Part>(ReferenceEqualityComparer.Instance);
         var roadOf = new Dictionary<Part, int>(ReferenceEqualityComparer.Instance);   // which merged road a kept part is (#2472)
         var placedOf = new List<Dictionary<long, (double E, double N)>>();   // where each merged road put every node of its two sides
+        var ends = new Dictionary<long, List<Part>>();   // every road by its end nodes, for the carriageways' neighbours (#2899)
+        foreach (var r in region.Roads)
+            foreach (long id in (long[])[r.Refs[0], r.Refs[^1]]) (ends.TryGetValue(id, out var l) ? l : ends[id] = new()).Add(r);
         foreach (var comp in components.OrderBy(g => g.Min(i => cand[i].Id)))
         {
             if (partial.Contains(comp.Key)) { stats.LeftPartial++; continue; }
@@ -342,6 +371,7 @@ public static partial class OsmRoads
             var other = members.Where(i => side[i] != keep).Select(i => cand[i]).ToList();
             foreach (var p in kept.Concat(other)) p.Kerb = KerbOf(p);   // before the drawings turn with their traffic
             foreach (var p in kept.Concat(other)) WithTraffic(p);
+            ThinTags(members, side, cand, edges, ends, stats);
             var placed = new Dictionary<long, (double E, double N)>();
             MergeRoad(region, kept, other, nodeMap, stats, placed);
             placedOf.Add(placed);
@@ -396,6 +426,56 @@ public static partial class OsmRoads
         var still = region.Roads.Select(p => p.Id).ToHashSet();
         var gone = removed.Select(p => p.Id).Where(id => !still.Contains(id)).ToHashSet();
         stats.Restrictions = region.Relations.Count(r => r.Members.Any(m => m.Type == PbfReader.MemberType.Way && gone.Contains(m.Ref)));
+    }
+
+    /// <summary>
+    /// A carriageway's tags that OSM left thin where a road was twinned (#2899; London's Wellington Rd at Grand Ave, twinned on
+    /// 2026-12-08: the new carriageway mapped with no tags, the old way's copied onto the other).
+    /// <list type="bullet">
+    /// <item><b>Lanes</b>: a carriageway whose <c>lanes</c> is that of the two-way way of its name it splits from, at one of its ends,
+    /// while no partner of its has <c>lanes</c>, carries the old road's total (Wellington's 5 = 2 + 2 and a centre lane). It and its
+    /// partners take the lanes of the one-way of its name it continues on its other end, else half the total. One with its own
+    /// <c>turn:lanes</c> or <c>lanes:forward</c>/<c>backward</c> is left as mapped.</item>
+    /// <item><b>Speed</b>: a carriageway with no limit takes its partner's (the one beside it longest); with none on either the
+    /// class default stays.</item>
+    /// </list>
+    /// Decided on the tags as OSM gives them, then applied, so no carriageway's new value feeds another's rule.
+    /// </summary>
+    private static void ThinTags(List<int> members, Dictionary<int, int> side, List<Part> cand, Dictionary<(int, int), int> edges,
+        Dictionary<long, List<Part>> ends, DualStats stats)
+    {
+        var lanes = new Dictionary<Part, string>(ReferenceEqualityComparer.Instance);
+        var speed = new Dictionary<Part, string>(ReferenceEqualityComparer.Instance);
+        foreach (int i in members)
+        {
+            var x = cand[i];
+            var partners = members.Where(j => side[j] != side[i] && (edges.ContainsKey((i, j)) || edges.ContainsKey((j, i))))
+                .OrderByDescending(j => edges.GetValueOrDefault((i, j)) + edges.GetValueOrDefault((j, i))).Select(j => cand[j]).ToList();
+            if (partners.Count == 0) continue;
+            if (ForTraffic(x.Tags, "maxspeed", x.Kerb!.Value.Flow) == ""
+                && partners.Select(q => ForTraffic(q.Tags, "maxspeed", q.Kerb!.Value.Flow)).FirstOrDefault(v => v != "") is { } limit)
+                speed[x] = limit;
+            if (OsmClasses.Int(x.Tags.GetValueOrDefault("lanes")) is not (int total and > 1) || partners.Any(q => q.Tags.ContainsKey("lanes"))
+                || x.Tags.Keys.Any(k => k.StartsWith("turn:lanes", StringComparison.Ordinal) || k is "lanes:forward" or "lanes:backward")) continue;
+            // the two-way way it splits from (its drawing runs with its traffic now: Refs[0] is where traffic enters it)
+            long? split = null;
+            foreach (long end in (long[])[x.Refs[0], x.Refs[^1]])
+                if (ends.GetValueOrDefault(end)?.Exists(r => r != x && r.Attr.OneWay == 0 && SameKind(r, x) && NameOf(r) == NameOf(x)
+                        && r.Tags.GetValueOrDefault("lanes") == x.Tags["lanes"]) == true) { split = end; break; }
+            if (split is not { } at) continue;
+            long far = at == x.Refs[0] ? x.Refs[^1] : x.Refs[0];
+            bool leaves = far == x.Refs[^1];
+            var next = ends.GetValueOrDefault(far)?.FirstOrDefault(r => r != x && r.Attr.OneWay != 0 && NameOf(r) == NameOf(x)
+                && (leaves ? TrafficStart(r) : TrafficEnd(r)) == far && OsmClasses.Int(r.Tags.GetValueOrDefault("lanes")) is > 0);
+            int each = next is { } c ? OsmClasses.Int(c.Tags["lanes"])!.Value : Math.Max(1, total / 2);
+            if (each == total) continue;
+            string v = each.ToString(CultureInfo.InvariantCulture);
+            lanes[x] = v;
+            stats.OldTotals++;
+            foreach (var q in partners) lanes[q] = v;
+        }
+        foreach (var (p, v) in lanes) { p.Tags = new Dictionary<string, string>(p.Tags, StringComparer.Ordinal) { ["lanes"] = v }; }
+        foreach (var (p, v) in speed) { p.Tags = new Dictionary<string, string>(p.Tags, StringComparer.Ordinal) { ["maxspeed"] = v }; stats.SpeedsTaken++; }
     }
 
     /// <summary>The node a one-way's traffic enters it at, and the one it leaves it at.</summary>

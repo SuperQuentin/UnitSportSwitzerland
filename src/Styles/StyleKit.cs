@@ -4,17 +4,6 @@ using UnitSport.Core;
 
 namespace UnitSport.Styles;
 
-/// <summary>How the world looks (docs/plans/visual-styles.md). Client-only: never on the wire.</summary>
-public enum VisualStyle
-{
-    Ps1,
-    Cartoon,
-    /// <summary>Textures and lit materials on the Mobile renderer.</summary>
-    RealisticLow,
-    /// <summary>Realistic− plus Forward+ effects; needs the Forward+ renderer.</summary>
-    RealisticHigh,
-}
-
 /// <summary>
 /// How finely the mesh builders work for a style: rounder tubes, more segments, overhangs. Tile
 /// builds carry it to their builders, which only implement <see cref="Low"/> so far.
@@ -433,13 +422,14 @@ public static partial class StyleKit
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
                 m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
         // the realistic shaders' textures, wherever they are drawn (Realistic+ borrows them)
         if (from == VisualStyle.RealisticLow)
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
-                    m.SetShaderParameter(name, GD.Load<Texture2D>(file));
+                    m.SetShaderParameter(name, GD.Load<Texture>(file));
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -462,8 +452,10 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
     }
 #endif
@@ -522,7 +514,7 @@ public static partial class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 
@@ -570,7 +562,7 @@ public static partial class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;

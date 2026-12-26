@@ -126,7 +126,7 @@ public class ClockDisciplineTests
         // an aura battle (#907) is a rhythm game two peers play on one beat: a player's press keeps the player's time
         ["src/Combat/AuraManager.cs"] = "presentation: an aura battle's beat, its downbeats and every press graded on them, shared by both battlers",
         ["src/Combat/AuraHud.cs"] = "presentation: the aura battle's beat ring and countdown, on the battle's shared beat",
-        ["src/Player/FootPlayer.Aura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
+        ["src/Player/PlayerAura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
         ["src/Combat/AuraManager.Bots.cs"] = "presentation: a bot battler's laugh on the aura battle's shared beat (#914)",
         ["src/Combat/AuraManager.Music.cs"] = "presentation: a radio's CD position, which an aura battle takes its beat from (#914)",
         // the stone put (#1269 part 3): the stamps of its presses are server time, checked against the arrival like an aura battle's
@@ -193,7 +193,7 @@ public class ClockDisciplineTests
         ["src/Items/ThrowAim.cs"] = "presentation: the charge hum's pitch and the full-power flash",
         ["src/Loot/VendingUi.cs"] = "presentation: how long a message stays on the machine's LCD",
         ["src/Player/FootPlayer.cs"] = "presentation and plumbing: net state timestamps and interpolation, the emote blend, the dance crowd poll and the dance on the music's beat, camera shake",
-        ["src/Player/FootPlayer.Fight.cs"] = "presentation: fight animation phase",
+        ["src/Player/PlayerFight.cs"] = "presentation: the camera shake's phase",
         ["src/Player/PlayerFeel.cs"] = "presentation: the chime bank stepping up when chimes come close together",
         ["src/World/Traffic.cs"] = "presentation: a car's age in the debug readout",
 

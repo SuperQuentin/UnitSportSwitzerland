@@ -46,7 +46,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
   - **pairs**: an ordinary one-way car way (trunk, primary, secondary, tertiary, unclassified, residential; no ring, link,
     ramp, motorway or expressway class, busway) whose 15 evenly spaced inner stations find, at half of them or more, a one-way
     of the same `highway`, `name`, layer and structure running the other way (within 30°) 2-30 m away. These are the
-    Cities: Skylines London import's rules (15 interior samples, half matching). Pairs chain into one road, and so do a
+    Cities: Skylines London import's rules (15 interior samples, half matching). **A side with no name** (#2872: London's
+    Wellington Rd at Grand Ave, its twinned northbound side mapped with no name) pairs with a named one-way when all else
+    holds: at each station a way of the same name is picked first, and a named/unnamed pair counts only where each picked
+    the other, so a named pair never takes in an unnamed one-way beside it. The merged road takes the name. Two different
+    names never pair (London has 18 such pairs: Wellington Road / Wellington Road South, Sunningdale Road / West / East,
+    couplets; listed in #2872, not merged). Pairs chain into one road, and so do a
     side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
     road. Its two sides are coloured across the pairings, and the longer side is kept.
   - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn
@@ -63,6 +68,11 @@ TerrainPreprocessor --cube-network --cube-out <region>
     paved below; it stops where the junction's transitions take over). A painted bike lane or a path only where OSM tags
     one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
     limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
+  - **a twinned road's thin tags** (#2899, `ThinTags`, before the merge): a carriageway whose `lanes` is the two-way way of its
+    name it splits from, with no partner tagged `lanes` and no `turn:lanes` / `lanes:forward|backward` of its own, carries the
+    old road's total (Wellington Rd at Grand Ave: `lanes=5` copied when it was twinned, 2026-12-08). It and its partners take
+    the lanes of the one-way it continues at its other end, else half (London wide box: 13 carriageways, Wellington 5 → 2,
+    twelve 2 → 1). A carriageway with no limit takes its partner's (97 pairs); none on either keeps the class default.
   - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
     nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
     goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.

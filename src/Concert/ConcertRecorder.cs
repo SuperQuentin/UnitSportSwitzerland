@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
+using UnitSport.Net;
 
 namespace UnitSport.Concert;
 
@@ -14,13 +15,16 @@ namespace UnitSport.Concert;
 /// The program (the camera on air) and the concert's own sound into an MP4 (#2833,
 /// <c>docs/notes/concert/record.md</c>), owned by <see cref="ConcertBroadcast"/>: client only, nothing on the wire.
 /// Picture: the program viewport at 720p or 1080p, read back off the GPU without waiting for it, piped raw to
-/// ffmpeg at a constant 30 fps. Sound: a capture at the end of the Concert and Crowd buses (not Master: no voices,
-/// footsteps or UI), before the bus volume, so my own volume changes nothing. Both on one wall-clock timeline:
+/// ffmpeg at a constant 30 fps. Sound: a clean feed (#2886), the song on the PA played once more straight from its CD on the
+/// song's own clock, into a bus nobody hears: no room, distance, crowd, voices or volume of mine. Both on one wall-clock timeline:
 /// a slot with no picture repeats the last one, a hole in the sound is silence, so a freeze never shifts them apart.
 /// ffmpeg writes <c>&lt;name&gt;.video.mkv</c> and the game <c>&lt;name&gt;.sound.wav</c>; Stop joins them into the MP4.
 /// </summary>
 public sealed class ConcertRecorder
 {
+    /// <summary>The bus the clean feed plays on, silent to the player: the recorder captures it before its volume.</summary>
+    public const string FeedBus = "ConcertFeed";
+
     /// <summary>A recording stops by itself after this long.</summary>
     public const double MaxSeconds = 3600;
 
@@ -40,7 +44,7 @@ public sealed class ConcertRecorder
     /// <summary>Readbacks taken and frames the writer had no room for (checks).</summary>
     public int Taken { get; private set; }
     public int Dropped { get; private set; }
-    /// <summary>Samples of silence put into the sound where the buses gave none (checks).</summary>
+    /// <summary>Samples of silence put into the sound where the bus gave none (checks).</summary>
     public long Padded { get; private set; }
     public string LastEncoder { get; private set; } = "";
     public bool Async { get; private set; }
@@ -63,7 +67,11 @@ public sealed class ConcertRecorder
     private readonly System.Text.StringBuilder _log = new();
 
     private FileStream? _sound;
-    private AudioEffectCapture? _pa, _crowd;
+    private AudioEffectCapture? _capture;
+    private AudioStreamPlayer? _feed;
+    private int _feedCd;
+    private bool _feedStems;
+    private double _feedSought;
     private long _samples;
     private float _gain = 1;
     private int _rate, _pairs;
@@ -107,6 +115,10 @@ public sealed class ConcertRecorder
         }
 
         Capture(true);
+        _feed = new AudioStreamPlayer { Name = "RecordFeed", Bus = FeedBus };
+        _feedCd = 0;
+        _feedStems = false;
+        ConcertBroadcast.Instance!.AddChild(_feed);
         _say = say;
         _on = true;
         _start = _prev = _drainAt = _diskAt = RealClock.Now;
@@ -197,6 +209,7 @@ public sealed class ConcertRecorder
             try { Drain(RecordPlan.Slot(now - _start)); }
             catch (IOException e) { Stop($"the sound cannot be written ({e.Message})"); return; }
         }
+        if (rig?.Music is { } music) Feed(music, now);   // no rig for a moment: the feed plays on
         if (rig?.Cameras is not { } cams)
         {
             _noRig += delta;
@@ -247,53 +260,83 @@ public sealed class ConcertRecorder
 
     // ---- the sound --------------------------------------------------------------------------------------
 
+    /// <summary>The clean feed's bus, made on the first call; its volume is down, a capture on it hears it all the same.</summary>
+    public static int EnsureFeedBus()
+    {
+        int bus = AudioServer.GetBusIndex(FeedBus);
+        if (bus >= 0) return bus;
+        AudioServer.AddBus();
+        bus = AudioServer.BusCount - 1;
+        AudioServer.SetBusName(bus, FeedBus);
+        AudioServer.SetBusVolumeDb(bus, -80f);
+        return bus;
+    }
+
+    /// <summary>
+    /// The song on the PA, straight from the CD a hang has loaded (its voice/music mix with it), at full level and on the
+    /// song's clock: what is mixed now is what the lights show now. Silent when the PA is off or between two songs.
+    /// </summary>
+    private void Feed(ConcertMusic music, double now)
+    {
+        if (_feed == null) return;
+        foreach (var s in music.Speakers)
+        {
+            if (!s.On || s.CdId == 0 || s.LoadedCd != s.CdId) continue;
+            // the same CD loaded again by a rig built again plays on; stems carry their levels in the stream, so theirs is taken
+            if (s.LoadedCd == _feedCd && s.LoadedStems == _feedStems && (!_feedStems || s.Stream == _feed.Stream)) break;
+            _feed.Stream = s.Stream;   // stops it
+            (_feedCd, _feedStems) = (s.LoadedCd, s.LoadedStems);
+            break;
+        }
+        double at = ClockSync.ServerNow - music.SongStartedAt;
+        if (music.Song?.Id != _feedCd || _feed.Stream is not { } cd || !music.Speakers.Any(s => s.On) || at < 0 || at >= cd.GetLength() - 0.1)
+        {
+            if (_feed.Playing) _feed.Stop();
+            return;
+        }
+        bool off = _feed.Playing && now - _feedSought > 1 && Math.Abs(_feed.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix() - at) > 0.08;
+        if (_feed.Playing && !off) return;
+        _feed.Play((float)at);
+        _feedSought = now;
+    }
+
     private void Capture(bool on)
     {
         if (on)
         {
-            ConcertSound.EnsureBuses();
+            int bus = EnsureFeedBus();
             _pairs = 1 + (int)AudioServer.GetSpeakerMode();
             // ten seconds: a long freeze of the main thread loses nothing
-            _pa = new AudioEffectCapture { BufferLength = 10f * _pairs };
-            _crowd = new AudioEffectCapture { BufferLength = 10f * _pairs };
-            AudioServer.AddBusEffect(AudioServer.GetBusIndex(ConcertSound.BusName), _pa);
-            AudioServer.AddBusEffect(AudioServer.GetBusIndex(ConcertSound.CrowdBus), _crowd);
+            _capture = new AudioEffectCapture { BufferLength = 10f * _pairs };
+            AudioServer.AddBusEffect(bus, _capture);
             return;
         }
-        Remove(ConcertSound.BusName, _pa);
-        Remove(ConcertSound.CrowdBus, _crowd);
-        _pa = _crowd = null;
-
-        static void Remove(string name, AudioEffect? effect)
-        {
-            int bus = AudioServer.GetBusIndex(name);
-            for (int i = bus < 0 ? -1 : AudioServer.GetBusEffectCount(bus) - 1; i >= 0; i--)
-                if (AudioServer.GetBusEffect(bus, i) == effect) AudioServer.RemoveBusEffect(bus, i);
-        }
+        int feed = AudioServer.GetBusIndex(FeedBus);
+        for (int i = feed < 0 ? -1 : AudioServer.GetBusEffectCount(feed) - 1; i >= 0; i--)
+            if (AudioServer.GetBusEffect(feed, i) == _capture) AudioServer.RemoveBusEffect(feed, i);
+        _capture = null;
     }
 
-    /// <summary>Appends what both buses have mixed since the last call, kept level with the picture's timeline.</summary>
+    /// <summary>Appends what the feed's bus has mixed since the last call, kept level with the picture's timeline.</summary>
     private void Drain(int slots)
     {
-        if (_sound == null || _pa == null || _crowd == null) return;
-        int n = Math.Min(_pa.GetFramesAvailable(), _crowd.GetFramesAvailable());
+        if (_sound == null || _capture == null) return;
+        int n = _capture.GetFramesAvailable();
         n -= n % (MixBlock * _pairs);
-        var a = n > 0 ? _pa.GetBuffer(n) : [];
-        var b = n > 0 ? _crowd.GetBuffer(n) : [];
-        n = Math.Min(a.Length, b.Length);
-        n = Math.Min(RecordPlan.Downmix(a.AsSpan(0, n), _pairs, MixBlock), RecordPlan.Downmix(b.AsSpan(0, n), _pairs, MixBlock));
+        var a = n > 0 ? _capture.GetBuffer(n) : [];
+        n = RecordPlan.Downmix(a, _pairs, MixBlock);
         // a surround capture that overflowed lost its place in the rounds: fresh ones start on one
-        bool realign = _pairs > 1 && _pa.GetDiscardedFrames() + _crowd.GetDiscardedFrames() > 0;
+        bool realign = _pairs > 1 && _capture.GetDiscardedFrames() > 0;
         long due = (long)slots * _rate / RecordPlan.Fps;
         var (silence, skip) = RecordPlan.Align(_samples, n, due, _rate * 3 / 20);
-        if (silence > 0 || skip > 0) GD.Print(FormattableString.Invariant($"[concert] recording at {slots / (double)RecordPlan.Fps:F1} s: {silence * 1000 / _rate} ms of silence put in, {skip * 1000 / _rate} ms left out ({_pa.GetDiscardedFrames()} lost by the capture)"));
+        if (silence > 0 || skip > 0) GD.Print(FormattableString.Invariant($"[concert] recording at {slots / (double)RecordPlan.Fps:F1} s: {silence * 1000 / _rate} ms of silence put in, {skip * 1000 / _rate} ms left out ({_capture.GetDiscardedFrames()} lost by the capture)"));
         Padded += silence;
         Pad(silence);
         n -= skip;
         if (realign) { Capture(false); Capture(true); }
         if (n <= 0) return;
         if (_mixed.Length < n * 2) _mixed = new short[n * 2];
-        RecordPlan.Mix(a.AsSpan(skip, n), b.AsSpan(skip, n), _mixed, ref _gain);
+        RecordPlan.Mix(a.AsSpan(skip, n), _mixed, ref _gain);
         _sound.Write(MemoryMarshal.AsBytes(_mixed.AsSpan(0, n * 2)));
         _samples += n;
     }
@@ -335,6 +378,8 @@ public sealed class ConcertRecorder
         catch (Exception e) { GD.PushWarning($"[concert] the recording's sound: {e.Message}"); _sound?.Dispose(); }
         _sound = null;
         Capture(false);
+        _feed?.QueueFree();
+        _feed = null;
         _on = false;
         ConcertCameras.ProgramWanted--;
         foreach (var rig in ConcertRig.Live.Values)

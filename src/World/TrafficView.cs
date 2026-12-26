@@ -28,6 +28,8 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         /// <summary>A bus's model (doors, signs, poles), on its head unit.</summary>
         public Avatar.Transit.TransitVehicle? Model;
         public bool Doors;
+        /// <summary>A car's drawing (#2746): its level, wheels and lamps; null for a bus or a tram.</summary>
+        public TrafficCar? Drawn;
         public uint Id;
         /// <summary>Its last motion's flags: holding, yielding (#2208: a race pilot reads them).</summary>
         public TrafficWire.Flags Flags;
@@ -69,6 +71,9 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
     /// <summary>For checks: the ids drawn, and where car <paramref name="id"/> is drawn at simulation time <paramref name="t"/> (world).</summary>
     public IEnumerable<uint> Ids => _cars.Keys;
     public Vector3? DrawnAt(uint id, double t) => _cars.TryGetValue(id, out var c) ? Place(c, t, 0)?.Pos : null;
+
+    /// <summary>For checks: what car <paramref name="id"/> looks like (<see cref="TrafficCars.Look"/>); null for a bus or a tram.</summary>
+    public ushort? LookOf(uint id) => _cars.TryGetValue(id, out var c) ? c.Drawn?.Look : null;
 
     /// <summary>For checks: car <paramref name="id"/> is a bus or a tram (several units).</summary>
     public bool Transit(uint id) => _cars.TryGetValue(id, out var c) && c.Offsets.Length > 1;
@@ -121,16 +126,12 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
         if (_cars.ContainsKey(s.Id)) return;
         if (s.Kind is TrafficWire.Kind.Bus or TrafficWire.Kind.Trolleybus) { SpawnBus(s); return; }
         if (s.Kind == TrafficWire.Kind.Tram) { SpawnTram(s); return; }
-        bool van = s.Kind == TrafficWire.Kind.Van;
-        var paint = TrafficMeshBuilder.Paints[Mathf.Clamp(s.Look, 0, TrafficMeshBuilder.Paints.Length - 1)];
-        var (body, lamps) = TrafficMeshBuilder.Car(paint, van);
-        var node = new AnimatableBody3D { SyncToPhysics = false, Name = $"Car{s.Id}", Visible = false };
-        node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _body, VisibilityRangeEnd = 600f }));
-        node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lamps, VisibilityRangeEnd = 600f }));
-        var box = body.GetAabb().Merge(lamps.GetAabb());
-        node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
+        // the server's choice of model and paint (#2746): the same car on every client; its driver and its blink by its id
+        var drawn = TrafficCar.Create(s.Look, 600f, s.Id * 2654435761u);
+        var node = drawn.Node;
+        (node.Name, node.Visible) = ($"Car{s.Id}", false);
         AddChild(node);
-        Took(s.Id, new Car { Units = [node] });
+        Took(s.Id, new Car { Units = [node], Drawn = drawn });
     }
 
     private void Took(uint id, Car car)
@@ -372,6 +373,12 @@ public partial class TrafficView : Node3D, Core.IOriginShiftAware
                 var dir = forward.LengthSquared() > 1e-6f ? forward : Vector3.Forward;
                 c.Units[k].GlobalTransform = new Transform3D(Player.Flyer.Orient(dir, Vector3.Up, Vector3.Forward), pos);
                 c.Units[k].Visible = true;
+                if (c.Drawn is { } car)
+                {
+                    float speed = TrafficMotion.Predict(c.Motion, now).Speed;
+                    car.Drive(pos, (float)delta, speed, speed > 0f ? c.Motion.Accel : 0f,
+                        (c.Flags & TrafficWire.Flags.Left) != 0 ? -1 : (c.Flags & TrafficWire.Flags.Right) != 0 ? 1 : 0);
+                }
             }
     }
 

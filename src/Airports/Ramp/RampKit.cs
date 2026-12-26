@@ -6,7 +6,9 @@ namespace UnitSport.Airports.Ramp;
 // Plain C# (linked into the unit tests).
 
 /// <summary>What drives about on an apron to serve an aircraft (#2818).</summary>
-public enum RampVehicle : byte { Tug, Gpu, BeltLoader, ContainerLoader, BagTrain, ContainerTrain, Catering, Dispenser, Refueller, Water, Lavatory, CrewVan }
+public enum RampVehicle : byte { Tug, Gpu, BeltLoader, ContainerLoader, BagTrain, ContainerTrain, Catering, Dispenser, Refueller, Water, Lavatory, CrewVan,
+    // the airport's own (#2818, part 2): they serve no stand but the whole of it
+    Bus, FireEngine, FollowMe, BirdCar, Deicer, Plough }
 
 /// <summary>
 /// A vehicle's size and the way it drives, metres and m/s. Its place is always its rear axle's middle on the ground. Where the
@@ -45,6 +47,14 @@ public static class RampKit
         [RampVehicle.ContainerTrain] = new(RampVehicle.ContainerTrain, 3.0f, 1.6f, 1.9f, 0.7f, 4f, 6f, 4, 3.3f, 2.5f, 1.75f),
         [RampVehicle.Refueller] = new(RampVehicle.Refueller, 9.6f, 2.5f, 3.2f, 2.6f, 8f, 6f),
         [RampVehicle.CrewVan] = new(RampVehicle.CrewVan, 5.4f, 2.0f, 2.4f, 1.1f, 5.5f, 7f),
+        // published figures: an apron bus for 110, a three-axle airport fire engine (120 km/h)
+        [RampVehicle.Bus] = new(RampVehicle.Bus, 13.8f, 3.0f, 3.1f, 3.2f, 9f, 8.3f),
+        [RampVehicle.FireEngine] = new(RampVehicle.FireEngine, 11.8f, 3.0f, 3.75f, 2.9f, 10f, 33f),
+        // by rule: a pick-up, a tanker with a boom, a lorry with a 6.4 m plough (4.6 m across when it stands askew) and a brush behind its cab
+        [RampVehicle.FollowMe] = new(RampVehicle.FollowMe, 5.2f, 1.9f, 2.2f, 1.2f, 5.5f, 14f),
+        [RampVehicle.BirdCar] = new(RampVehicle.BirdCar, 5.2f, 1.9f, 2.2f, 1.2f, 5.5f, 17f),
+        [RampVehicle.Deicer] = new(RampVehicle.Deicer, 9.4f, 2.5f, 3.9f, 2.5f, 7.5f, 6f),
+        [RampVehicle.Plough] = new(RampVehicle.Plough, 11.4f, 5.6f, 3.5f, 2.8f, 10f, 11f),
     };
 
     public static RampSize Of(RampVehicle v) => All[v];
