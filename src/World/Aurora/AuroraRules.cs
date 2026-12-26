@@ -14,12 +14,12 @@ public static class AuroraRules
     public const double PoleLat = 80.8, PoleLon = -72.8;
 
     /// <summary>How far outside the oval its tops still clear the horizon enough to be noticed, degrees of magnetic latitude.</summary>
-    public const float Reach = 9.5f;
+    public const float Reach = 8f;
 
     /// <summary>The oval's edge by how strong the night is: the share of nights at least this strong, and how far down it comes.</summary>
     private static readonly (float Share, float Edge)[] Nights =
     [
-        (0f, 40f), (0.05f, 46f), (0.13f, 50f), (0.22f, 53.5f), (0.36f, 57.2f), (0.55f, 61.6f), (0.85f, 68f), (1f, 71f),
+        (0f, 40f), (0.05f, 45f), (0.13f, 49f), (0.22f, 52f), (0.36f, 55.8f), (0.55f, 60.5f), (0.85f, 67f), (1f, 70f),
     ];
 
     /// <summary>A night's storm: the oval's edge (degrees of magnetic latitude, either pole) and its light, 0 (none) to 1.</summary>
@@ -52,7 +52,7 @@ public static class AuroraRules
 
     /// <summary>The admin's storm (<c>/weather aurora</c>): 0 none, a little (red and low over Switzerland) to 1 (overhead there).</summary>
     public static Storm Asked(float strength) =>
-        strength <= 0f ? Storm.None : new Storm(57f - 13f * Math.Clamp(strength, 0f, 1f), 1f);
+        strength <= 0f ? Storm.None : new Storm(55.5f - 11.5f * Math.Clamp(strength, 0f, 1f), 1f);
 
     internal static float EdgeAt(float share)
     {

@@ -5,7 +5,7 @@
 
 - **When, where** (`World/Aurora/AuroraRules`, pure; `AuroraRulesTests`): a night's storm is a hash of the night's number, as the ski
   weather's day (`SnowWeather`), so every peer has the same one and nothing is sent. It is one number: the magnetic latitude its oval
-  reaches down to (`Storm.Edge`). They are seen up to 9.5° outside it. By the dipole's pole (80.8° N, 72.8° W), so London (Ontario) has more
+  reaches down to (`Storm.Edge`). They are seen up to 8° outside it (further they are there, but too faint over the hills to notice). By the dipole's pole (80.8° N, 72.8° W), so London (Ontario) has more
   than Bern. **On purpose more than real** (owner, Dec 26 2026: more and more frequent the further north, "one in 3 nights or so in
   Switzerland latitudes"): Bern 35 %, Tromsø nearly every night, the equator none. The table `Nights` is the one thing to change.
 - **The night's number changes at the place's own noon** (`NightOf`, by longitude): nobody in the dark sees one storm turn into another. The world
