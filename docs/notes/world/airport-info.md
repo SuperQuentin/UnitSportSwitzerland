@@ -37,6 +37,9 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`AirportVoice`**: an announcement (chime and babble, `AirportSounds`) is made on a worker 25 s before it is due and played from
   the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk, and of the prompt and the word above it.
 - The terminal's builder draws a board's box and glass, and barrier signs; every other sign is drawn here.
+- **Another building's gates** (#2977) are one target of the signs, the cabin that goes there, called by their letter ("Gates E") or,
+  where two buildings share it, from the first to the last ("A50–A59", `TerminalNames.Groups`). A board over the cabin's doors (`cabin N`) has the
+  gates and the building's name; in the dock it says exit and baggage.
 
 ## Checks
 
