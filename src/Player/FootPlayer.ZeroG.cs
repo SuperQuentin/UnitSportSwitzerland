@@ -167,18 +167,11 @@ public partial class FootPlayer
         var rel = Velocity;
         bool pushing = FloatInReach && (FloatWish ?? Vector3.Zero).LengthSquared() + PlayerInput.Move.LengthSquared() > 0.01f;
         var style = pushing ? Avatar.SwimStyle.Under : Avatar.SwimStyle.Tread;
-        _swimMove = rel.Length();
-        _swimPhase = Avatar.HumanMeshBuilder.AdvanceSwim(_swimPhase, style, Mathf.Max(_swimMove, 0.4f), dt);
         // a slow drift of the whole figure, as a floating body turns: about its middle, easing to the push's way
         float lay = pushing && rel.LengthSquared() > 0.05f
             ? Mathf.Atan2(rel.Y, new Vector2(rel.X, rel.Z).Length()) - Mathf.Pi * 0.5f
             : -0.35f + 0.25f * Mathf.Sin((float)GameClock.Now * 0.4f);
-        _swimLay = Mathf.Lerp(_swimLay, lay, 1f - Mathf.Exp(-3f * dt));
-        PoseKind = PoseSwim;
-        Anim = new Vector4(_swimMove, _swimPhase, (float)style, 0f);
-        var pivot = new Vector3(0, SwimPivot, 0);
-        BodyPose = new Transform3D(Basis.Identity, pivot) * new Transform3D(new Basis(Vector3.Right, _swimLay), Vector3.Zero)
-                   * new Transform3D(Basis.Identity, -pivot);
+        Swim.PublishFloating(style, rel.Length(), lay, dt);
     }
 
     /// <summary>The prompts while floating (#1493): what the stick, Jump and Crouch do.</summary>

@@ -291,17 +291,17 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     }
 
     /// <summary>Translucent, a little glossy: glass the cabin shows through and the sun glints off.</summary>
-    public static StandardMaterial3D GlassMaterial() => new()
+    public static StandardMaterial3D GlassMaterial() => Styles.StyleKit.Glass(new()
     {
         VertexColorUseAsAlbedo = true,
         Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
         Roughness = 0.2f,
-    };
+    });
 
     private void Assemble(CarParts p)
     {
-        var body = HumanMeshBuilder.FigureMaterial();   // the driver wears clothes, maybe with a finish (#251)
+        var body = HumanMeshBuilder.VehicleMaterial();
         var glass = _glass = GlassMaterial();
         _headMaterial = TrafficMeshBuilder.LampMaterial();
         _tailMaterial = TrafficMeshBuilder.LampMaterial();
@@ -423,7 +423,7 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
 
         if (_driverPalette is { } palette)
         {
-            _driver = new DriverFigure(palette, cabin.Seat, body, offset);
+            _driver = new DriverFigure(palette, cabin.Seat, HumanMeshBuilder.FigureMaterial(), offset);
             _body.AddChild(_driver.Body);
             _body.AddChild(_driver.Head);
         }
