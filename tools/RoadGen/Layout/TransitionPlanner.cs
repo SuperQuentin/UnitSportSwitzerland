@@ -342,8 +342,27 @@ public static class TransitionPlanner
     private static Transition? Joined(End a, End b, double d)
     {
         var t = Joined(a, b, d, held: false);
-        return t is not null && (MissesLane(t.At(0), a.Arm.Mouth) || MissesLane(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth))
-            ? Joined(a, b, d, held: true) : t;
+        // (#2991: one whose section cannot be made at some station is not asked for its ends: held instead, and where held is
+        // not buildable either, the two ends apart)
+        if (t is null || t.FirstInvalid() is null && !MissesLane(t.At(0), a.Arm.Mouth) && !MissesLane(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth))
+            return t;
+        if (t.FirstInvalid() is { } bad) Unbuildable(a.Arm, "joined", bad);
+        var held = Joined(a, b, d, held: true);
+        if (held?.FirstInvalid() is not { } badHeld) return held;
+        Unbuildable(a.Arm, "joined with both mouths held", badHeld);
+        return null;
+    }
+
+    /// <summary>Joined transitions that could not be built and were planned another way (#2991), since the process started.</summary>
+    public static int UnbuildableJoined => _unbuildableJoined;
+    private static int _unbuildableJoined;
+
+    private static void Unbuildable(ArmPlan a, string how, (double S, string Why) bad)
+    {
+        Interlocked.Increment(ref _unbuildableJoined);
+        var at = a.Axis?.At(0, 0) ?? default;
+        Console.Error.WriteLine(FormattableString.Invariant(
+            $"  [WARN] transition planner (#2991): the street of link {a.LinkId} {how} cannot be built ({bad.Why} at {bad.S:F2} m), mouth at {at.X:F1},{at.Y:F1}; planned another way"));
     }
 
     /// <summary>
