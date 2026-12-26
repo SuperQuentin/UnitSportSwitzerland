@@ -15,12 +15,17 @@ public sealed class DriverFigure
 
     private readonly HumanPalette _palette;
     private readonly DriverSeat _seat;
+    private readonly int _finest;
     private (float Wheel, float Throttle, float Brake) _pose = (float.NaN, 0f, 0f);
     private int _detail;
 
-    /// <summary>Both meshes, children for the caller to add, at <paramref name="offset"/> in its frame.</summary>
-    public DriverFigure(HumanPalette palette, DriverSeat seat, Material material, Vector3 offset = default)
+    /// <summary>
+    /// Both meshes, children for the caller to add, at <paramref name="offset"/> in its frame; <paramref name="finest"/> as
+    /// <see cref="FigureLook.Finest"/> (the traffic's are light ones, #309).
+    /// </summary>
+    public DriverFigure(HumanPalette palette, DriverSeat seat, Material material, Vector3 offset = default, int finest = HumanMeshBuilder.RealFull)
     {
+        _finest = finest;
         _palette = palette;
         _seat = seat;
         Body = new SkinnedFigure { Name = "Driver", MaterialOverride = material, Position = offset };
@@ -33,8 +38,8 @@ public sealed class DriverFigure
     private void Show()
     {
         _detail = HumanMeshBuilder.FigureDetail;
-        Body.Show(new FigureLook(_palette, Head: false));
-        Head.Show(new FigureLook(_palette, Body: false));
+        Body.Show(new FigureLook(_palette, Head: false) { Finest = _finest }.InStyle());
+        Head.Show(new FigureLook(_palette, Body: false) { Finest = _finest }.InStyle());
         Body.Share(Head);
         _pose = (float.NaN, 0f, 0f);
     }

@@ -44,7 +44,8 @@
   A skirt clears a leg by its widest radius and over the rings beside it (`LegClear`, `Clearance`), or the knee comes through in a run. A coarse level
   draws no sock under trousers. A hat sits 1.6 cm lower on the profile table than on the drawn head (`HatLower`), as a real forehead is higher.
 - **A figure alone in its mesh** (`Build`: a portrait, a still) gets the style's own size with its levels; one drawn into another mesh (a bus's passengers) the light one.
-- **Traffic's cyclists** (`TrafficModeMeshBuilder.Rider`) are a light realistic person on the blocky bike, one shared mesh a look.
+- **Traffic's people** (`TrafficRider`, `TrafficDrivers`) are light figures. Past 40 m a cyclist's baked frame is the thinned bike with the person's own `RealThin` triangles
+  as a second surface in the figures' material (`MeshThinner.Surfaces`): `MeshThinner` welds by plain vertex colour, which would lose the hair cards, skin and cloth.
 - **What a crowd costs**: `--avatars 14 out.png --crowdbench 28,120` (28 skinned walkers, 120 baked ones further off; `--evening`), once as it is and once with
   `--classicpeople`: `[crowd]` gives the frame, the drawing and the GPU in ms. The flat test regions have no pedestrians, so a street picture there measures nothing.
 - **Checks**: `--gripcheck` finds the classic hand's parts by the order they are drawn in; the realistic hand is one skin, so `RealBody.LabelHands` has it name the part each
