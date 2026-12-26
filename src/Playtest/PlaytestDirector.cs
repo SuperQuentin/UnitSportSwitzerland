@@ -55,6 +55,8 @@ public partial class PlaytestDirector : Node
     private LoopbackHttp? _http;
     private bool _stageSet;
     private bool _settingUp;
+    /// <summary>A batch waits for its first scenario, or Free play: until then the story starts nothing the scenario would only undo.</summary>
+    private bool _toPick = Batch;
     private bool _resuming = CmdArgs.Has("--playtest-resume"), _relaunching;
 
     /// <summary>
@@ -110,11 +112,20 @@ public partial class PlaytestDirector : Node
     /// <summary>Claude is connected and waiting for the player right now (or was, a moment ago).</summary>
     public bool Listening => Volatile.Read(ref _waiting) > 0 || System.Environment.TickCount64 - Interlocked.Read(ref _lastPollMs) < 5000;
 
-    public override void _EnterTree() => Instance = this;
+    public override void _EnterTree()
+    {
+        Instance = this;
+        // the story starts its mission where a scenario puts the player: not before that scenario is ready, or its opening plays twice
+        Adventure.Story.StoryService.Held = () => Busy || _toPick;
+    }
 
     public override void _ExitTree()
     {
-        if (Instance == this) Instance = null;
+        if (Instance == this)
+        {
+            Instance = null;
+            Adventure.Story.StoryService.Held = null;
+        }
         _http?.Dispose();
         OS.RemoveLogger(_log);
     }
@@ -300,6 +311,7 @@ public partial class PlaytestDirector : Node
             return $"relaunching for {e.Id} ({Needs(e)})";
         }
         await _ctx.Clear();
+        _toPick = false;
         Current = e;
         SetupError = null;
         PlaytestRecorder.Instance?.Event("scenario", ("what", "start"), ("id", e.Id), ("title", e.Title));
@@ -377,6 +389,7 @@ public partial class PlaytestDirector : Node
     public async Task FreePlay()
     {
         await _ctx.Clear();
+        _toPick = false;
         Current = null;
         SetupError = null;
         PlaytestRecorder.Instance?.Event("scenario", ("what", "free play"), ("id", ""));

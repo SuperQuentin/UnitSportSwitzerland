@@ -61,6 +61,8 @@ public sealed class MeshScratch
     private readonly List<Vector3> _glassVertices = new();
     private readonly List<Color> _glassColors = new();
     private readonly List<int> _glassIndices = new();
+    // filled only once a curved pane is drawn (GlassPoint, #310): flat panes carry no normals
+    private readonly List<Vector3> _glassNormals = new();
 
     /// <summary>The name <see cref="Build(Vector3)"/> gives the surface <see cref="Pane"/> fills.</summary>
     public const string GlassSurface = "glass";
@@ -826,12 +828,83 @@ public sealed class MeshScratch
         {
             _glassVertices.Add(c);
             _glassColors.Add(linear);
+            if (_glassNormals.Count > 0) _glassNormals.Add(NoNormal);
         }
         for (int i = 1; i < corners.Length - 1; i++)
         {
             _glassIndices.Add(start); _glassIndices.Add(start + i); _glassIndices.Add(start + i + 1);
             _glassIndices.Add(start); _glassIndices.Add(start + i + 1); _glassIndices.Add(start + i);
         }
+    }
+
+    /// <summary>
+    /// One vertex of a surface a builder works out itself (the realistic car bodies, #310), its colour already linear;
+    /// join them with <see cref="Join"/>. <paramref name="glass"/>: on the panes' surface.
+    /// </summary>
+    internal int Point(Vector3 position, Vector3 normal, Color linear, bool glass = false)
+    {
+        if (!glass)
+        {
+            Add(position, linear, normal);
+            return _vertices.Count - 1;
+        }
+        while (_glassNormals.Count < _glassVertices.Count) _glassNormals.Add(NoNormal);
+        _glassVertices.Add(position);
+        _glassColors.Add(linear);
+        _glassNormals.Add(normal);
+        return _glassVertices.Count - 1;
+    }
+
+    /// <summary>The surface of the shut lines (<see cref="Seam"/>), drawn by <c>shaders/real_car_seam.gdshader</c>.</summary>
+    public const string SeamSurface = "seams";
+    /// <summary>How wide a shut line is, and its colour as a shade of the paint under it: both known to the shader.</summary>
+    internal const float SeamWidth = 0.005f, SeamShade = 0.25f;
+
+    private readonly List<Vector3> _seamVertices = new(), _seamNormals = new();
+    private readonly List<Color> _seamColors = new();
+    private readonly List<int> _seamIndices = new();
+    private readonly List<Vector3> _seamAcross = new();
+
+    /// <summary>
+    /// A shut line along <paramref name="at"/>, lying on a panel with these normals (#310): a strip of its own the shader keeps a
+    /// pixel wide, <paramref name="under"/> the linear paint beneath each stretch (one fewer than the points).
+    /// </summary>
+    internal void Seam(ReadOnlySpan<Vector3> at, ReadOnlySpan<Vector3> normals, ReadOnlySpan<Color> under)
+    {
+        for (int i = 0; i + 1 < at.Length; i++)
+        {
+            if ((at[i + 1] - at[i]).LengthSquared() < 1e-9f) continue;
+            int start = _seamVertices.Count;
+            for (int k = i; k <= i + 1; k++)
+            {
+                var along = at[Mathf.Min(k + 1, at.Length - 1)] - at[Mathf.Max(k - 1, 0)];
+                var across = along.Cross(normals[k]).Normalized();
+                foreach (float side in stackalloc[] { 1f, -1f })
+                {
+                    _seamVertices.Add(at[k] + normals[k] * 0.0015f + across * (side * SeamWidth * 0.5f));
+                    _seamNormals.Add(normals[k]);
+                    _seamAcross.Add(across * side);
+                    var c = under[i];
+                    _seamColors.Add(new Color(c.R * SeamShade, c.G * SeamShade, c.B * SeamShade));
+                }
+            }
+            foreach (var (a, b, c) in stackalloc[] { (start, start + 1, start + 2), (start + 1, start + 3, start + 2) })
+            {
+                bool turn = (_seamVertices[b] - _seamVertices[a]).Cross(_seamVertices[c] - _seamVertices[a]).Dot(_seamNormals[a]) > 0f;
+                _seamIndices.Add(a); _seamIndices.Add(turn ? c : b); _seamIndices.Add(turn ? b : c);
+            }
+        }
+    }
+
+    /// <summary>A triangle of three <see cref="Point"/>s, wound so that it is seen from the side its normals point to; slivers dropped.</summary>
+    internal void Join(int a, int b, int c, bool glass = false)
+    {
+        var (v, n, to) = glass ? (_glassVertices, _glassNormals, _glassIndices) : (_vertices, _normals, _indices);
+        var cross = (v[b] - v[a]).Cross(v[c] - v[a]);
+        if (cross.LengthSquared() < 1e-14f) return;
+        // clockwise from outside is a cross product pointing in
+        if (cross.Dot(n[a] + n[b] + n[c]) > 0f) (b, c) = (c, b);
+        to.Add(a); to.Add(b); to.Add(c);
     }
 
     /// <summary>
@@ -872,6 +945,7 @@ public sealed class MeshScratch
         for (int i = 0; i < _vertices.Count; i++) { var v = _vertices[i]; _vertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
         for (int i = 0; i < _normals.Count; i++) { var n = _normals[i]; _normals[i] = new Vector3(-n.X, n.Y, -n.Z); }
         for (int i = 0; i < _glassVertices.Count; i++) { var v = _glassVertices[i]; _glassVertices[i] = new Vector3(-v.X, v.Y, -v.Z); }
+        for (int i = 0; i < _glassNormals.Count; i++) { var n = _glassNormals[i]; _glassNormals[i] = new Vector3(-n.X, n.Y, -n.Z); }
         for (int i = 0; i < _rest.Count; i++) { var v = _rest[i]; _rest[i] = new Vector3(-v.X, v.Y, -v.Z); }
     }
 
@@ -886,7 +960,8 @@ public sealed class MeshScratch
         Core.ShowcaseTrace.Mark();
         var mesh = new ArrayMesh();
         AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter, _fur, _tangents, Levels());
-        AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, pivot, GlassSurface);
+        AddSurface(mesh, _glassVertices, _glassColors, _glassNormals, null, null, null, _glassIndices, pivot, GlassSurface);
+        AddSurface(mesh, _seamVertices, _seamColors, _seamNormals, null, null, null, _seamIndices, pivot, SeamSurface, across: _seamAcross);
         return mesh;
     }
 
@@ -899,7 +974,8 @@ public sealed class MeshScratch
         _vertices.Clear(); _colors.Clear(); _indices.Clear(); _normals.Clear(); _uvs.Clear(); _uv2s.Clear(); _rest.Clear();
         _bones.Clear(); _weights.Clear(); _flutter.Clear(); _fur.Clear();
         _tangents.Clear(); _levels.Clear(); _ownFrom = _ownCount = 0; Thin = null;
-        _glassVertices.Clear(); _glassColors.Clear(); _glassIndices.Clear();
+        _glassVertices.Clear(); _glassNormals.Clear(); _glassColors.Clear(); _glassIndices.Clear();
+        _seamVertices.Clear(); _seamNormals.Clear(); _seamColors.Clear(); _seamIndices.Clear(); _seamAcross.Clear();
     }
 
     /// <summary>
@@ -912,14 +988,14 @@ public sealed class MeshScratch
         Core.ShowcaseTrace.Mark();
         mesh.ClearSurfaces();
         AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter, _fur, _tangents, Levels());
-        AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
+        AddSurface(mesh, _glassVertices, _glassColors, _glassNormals, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
         return mesh;
     }
 
     private static void AddSurface(ArrayMesh mesh, List<Vector3> vertices, List<Color> colors, List<Vector3>? normals,
         List<Vector2>? uvs, List<Vector2>? uv2s, List<Vector3>? rest, List<int> indices, Vector3 pivot, string name,
         List<int>? bones = null, List<float>? weights = null, List<Vector4>? flutter = null, List<byte>? fur = null,
-        List<float>? tangents = null, Godot.Collections.Dictionary? levels = null)
+        List<float>? tangents = null, Godot.Collections.Dictionary? levels = null, List<Vector3>? across = null)
     {
         if (indices.Count == 0) return;
         var facing = new Vector3[vertices.Count];
@@ -959,6 +1035,13 @@ public sealed class MeshScratch
         {
             while (uv2s.Count < vertices.Count) uv2s.Add(Vector2.Zero);
             arrays[(int)Mesh.ArrayType.TexUV2] = uv2s.ToArray();
+        }
+        if (across != null)
+        {
+            var lines = new float[across.Count * 4];
+            for (int i = 0; i < across.Count; i++)
+                (lines[i * 4], lines[i * 4 + 1], lines[i * 4 + 2], lines[i * 4 + 3]) = (-across[i].X, across[i].Y, -across[i].Z, 1f);
+            arrays[(int)Mesh.ArrayType.Tangent] = lines;
         }
         var flags = (Mesh.ArrayFormat)0;
         if (rest is { Count: > 0 })
@@ -1003,7 +1086,7 @@ public sealed class MeshScratch
             for (int i = 0; i < turned.Length; i += 4) { turned[i] = -turned[i]; turned[i + 2] = -turned[i + 2]; }
             arrays[(int)Mesh.ArrayType.Tangent] = turned;
         }
-        else if (RealFiguresOn())
+        else if (across == null && RealFiguresOn())
         {
             // the realistic figure shader turns a face's moves by the tangents, and warns of every mesh in its material that has none (a bike)
             var flat = new float[vertices.Count * 4];
@@ -1026,8 +1109,15 @@ public sealed class MeshScratch
         instance.MaterialOverride = null;
         if (instance.Mesh is not ArrayMesh mesh) return;
         for (int i = 0; i < mesh.GetSurfaceCount(); i++)
-            instance.SetSurfaceOverrideMaterial(i, mesh.SurfaceGetName(i) == GlassSurface ? glass : body);
+            instance.SetSurfaceOverrideMaterial(i, mesh.SurfaceGetName(i).ToString() switch { GlassSurface => glass, SeamSurface => SeamMaterial, _ => body });
     }
+
+    internal static Material SeamMaterial
+    {
+        get => _seamMaterial ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_car_seam.gdshader") };
+        set => _seamMaterial = value;
+    }
+    private static Material? _seamMaterial;
 
     /// <summary>
     /// Volume enclosed by the triangles, signed by their winding: negative when every face is

@@ -6,8 +6,9 @@ namespace UnitSport.World.Aurora;
 
 /// <summary>
 /// The northern lights (#2945): each frame tonight's storm (<see cref="AuroraRules"/>, or the admin's from <c>/weather
-/// aurora</c>), drawn by <c>shaders/common/aurora.gdshaderinc</c> into a small dome map that the sky's quad and every
-/// lake read, or, from high up and in Realistic+, marched per pixel in the quad. Only the Earth's, by night, under the real
+/// aurora</c>), drawn by <c>shaders/common/aurora.gdshaderinc</c> into a map of the camera's view at a third of its
+/// resolution, which the sky's quad lays behind the ridges, and a small dome map for the lakes (in a headset and at the
+/// lowest quality for the sky too); from high up the quad marches each pixel. Only the Earth's, by night, under the real
 /// sun (a check's fixed day has none unless <c>--weather "aurora strong"</c> asks); nothing is drawn or marched otherwise.
 /// </summary>
 public partial class AuroraSky : Node3D
@@ -28,7 +29,11 @@ public partial class AuroraSky : Node3D
     public static Look Now { get; private set; } = Look.None;
 
     private static readonly StringName PEye = "eye_km", PTo = "to_magnetic", PEdge = "aurora_edge", PPower = "aurora_power",
-        PTime = "aurora_time", PSun = "aurora_sun", PSteps = "steps", PMarched = "marched", GAurora = "world_aurora", GDome = "world_aurora_dome";
+        PTime = "aurora_time", PSun = "aurora_sun", PSteps = "steps", PMarched = "marched", GAurora = "world_aurora", GDome = "world_aurora_dome",
+        PViewMap = "view_map", PViewAxes = "view_axes", PViewReach = "view_reach";
+
+    /// <summary>The view map's pixels for one of the screen's, each way, and how far past the screen's edges it goes.</summary>
+    private const float ViewShare = 1f / 3f, ViewMargin = 1.04f;
 
     // the magnetic axes in Earth-fixed ones: Z the north geomagnetic pole
     private static readonly EcefPos MagZ = Direction(AuroraRules.PoleLat, AuroraRules.PoleLon), MagX = Direction(AuroraRules.PoleLat - 90, AuroraRules.PoleLon),
@@ -36,11 +41,15 @@ public partial class AuroraSky : Node3D
 
     private readonly WorldOrigin _origin;
     private SubViewport _map = null!;
+    /// <summary>The view map, made when first wanted.</summary>
+    private SubViewport? _view;
     private ShaderMaterial _mapMaterial = null!, _skyMaterial = null!;
+    private ShaderMaterial? _viewMaterial;
     private MeshInstance3D _quad = null!;
     private AuroraRules.Storm _storm = AuroraRules.Storm.None;
     private float _shown = -1f, _power;
     private bool? _marched;
+    private Vector2 _viewReach;
 
     public AuroraSky(WorldOrigin origin)
     {
@@ -65,18 +74,7 @@ public partial class AuroraSky : Node3D
         bool lean = GameSettings.Cheap;
         _mapMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/aurora_map.gdshader") };
         _mapMaterial.SetShaderParameter(PSteps, lean ? 24 : 40);
-        _map = new SubViewport
-        {
-            Name = "Dome",
-            Size = lean ? new Vector2I(768, 192) : new Vector2I(2048, 512),
-            Disable3D = true,
-            UseHdr2D = true,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-        };
-        var fill = new ColorRect { Material = _mapMaterial, MouseFilter = Control.MouseFilterEnum.Ignore };
-        fill.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _map.AddChild(fill);
-        AddChild(_map);
+        _map = Drawn("Dome", DomeSize(false), _mapMaterial);
 
         _skyMaterial = new ShaderMaterial
         {
@@ -97,6 +95,65 @@ public partial class AuroraSky : Node3D
         AddChild(_quad);
         RenderingServer.GlobalShaderParameterSet(GDome, _map.GetTexture().GetRid());
         Show(0f);
+    }
+
+    /// <summary>The dome map is the sky itself, or beside a view map only what the lakes mirror.</summary>
+    private static Vector2I DomeSize(bool lakesOnly) => GameSettings.Cheap ? new Vector2I(768, 192) : lakesOnly ? new Vector2I(1024, 256) : new Vector2I(2048, 512);
+
+    /// <summary>A small viewport filled by one shader, stopped until it is wanted.</summary>
+    private SubViewport Drawn(string name, Vector2I size, ShaderMaterial material)
+    {
+        var map = new SubViewport
+        {
+            Name = name,
+            Size = size,
+            Disable3D = true,
+            UseHdr2D = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        };
+        var fill = new ColorRect { Material = material, MouseFilter = Control.MouseFilterEnum.Ignore };
+        fill.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        map.AddChild(fill);
+        AddChild(map);
+        return map;
+    }
+
+    /// <summary>The map of what this camera sees, for this frame.</summary>
+    private void WriteView(Camera3D cam, Vector3 eyeKm, Basis toMagnetic, float time)
+    {
+        var screen = GetViewport().GetVisibleRect().Size * GetViewport().Scaling3DScale;
+        var size = new Vector2I(Math.Max((int)(screen.X * ViewShare), 64), Math.Max((int)(screen.Y * ViewShare), 64));
+        if (_view == null)
+        {
+            _viewMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/aurora_view.gdshader") };
+            _view = Drawn("View", size, _viewMaterial);
+            _skyMaterial.SetShaderParameter(PViewMap, _view.GetTexture());
+        }
+        else if (_view.Size != size) _view.Size = size;
+        var lens = cam.GetCameraProjection();
+        SetReach(new Vector2(ViewMargin / lens.X.X, ViewMargin / lens.Y.Y));
+        var axes = cam.GlobalBasis.Orthonormalized();
+        Write(_viewMaterial!, eyeKm, toMagnetic, time, Vector3.Zero);
+        _viewMaterial!.SetShaderParameter(PViewAxes, axes);
+        _skyMaterial.SetShaderParameter(PViewAxes, axes);
+        if (_view.RenderTargetUpdateMode != SubViewport.UpdateMode.Always) _view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+    }
+
+    private void SetReach(Vector2 reach)
+    {
+        if (reach == _viewReach) return;
+        _viewReach = reach;
+        var dome = DomeSize(reach != Vector2.Zero);
+        if (_map.Size != dome) _map.Size = dome;
+        _skyMaterial.SetShaderParameter(PViewReach, reach);
+        if (reach != Vector2.Zero) _viewMaterial!.SetShaderParameter(PViewReach, reach);
+    }
+
+    /// <summary>No view map this frame: the quad reads the dome map or marches.</summary>
+    private void StopView()
+    {
+        SetReach(Vector2.Zero);
+        if (_view != null && _view.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) _view.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
     }
 
     public override void _ExitTree()
@@ -151,11 +208,13 @@ public partial class AuroraSky : Node3D
         // the sun only where a day side can be in view; on the ground the night has dimmed them already
         var sun = space && Globe.Present ? toMagnetic * Atmosphere.TrueSunWritten : Vector3.Zero;
         float time = (float)(seconds - Math.Floor(seconds / WrapSeconds) * WrapSeconds);
-        bool marched = space || Styles.StyleKit.EffectsOn;
         Write(_skyMaterial, eyeKm, toMagnetic, time, sun);
-        // under water and out in space nothing mirrors them; else the lakes read the map even where the sky is marched
+        // a headset's two eyes share the dome map, and the lowest quality has only that one
+        if (!space && !GameSettings.Cheap && !XR.XrSession.Active) WriteView(cam, eyeKm, toMagnetic, time);
+        else StopView();
+        // under water and out in space nothing mirrors them; else the lakes read the map whatever the sky shows
         if (!space) Write(_mapMaterial, eyeKm, toMagnetic, time, Vector3.Zero);
-        if (marched != _marched) _skyMaterial.SetShaderParameter(PMarched, (_marched = marched).Value);
+        if (space != _marched) _skyMaterial.SetShaderParameter(PMarched, (_marched = space).Value);
         var update = space ? SubViewport.UpdateMode.Disabled : SubViewport.UpdateMode.Always;
         if (_map.RenderTargetUpdateMode != update) _map.RenderTargetUpdateMode = update;
         Show(show * Styles.StyleKit.AuroraGain);
@@ -187,6 +246,8 @@ public partial class AuroraSky : Node3D
         _shown = share;
         RenderingServer.GlobalShaderParameterSet(GAurora, share);
         _quad.Visible = share > 0f;
-        if (share <= 0f && _map.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) _map.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+        if (share > 0f) return;
+        StopView();
+        if (_map.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) _map.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
     }
 }

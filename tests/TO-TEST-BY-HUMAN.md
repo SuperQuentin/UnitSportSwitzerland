@@ -88,6 +88,15 @@ At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --tim
 - [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
 - [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
 
+## Realistic car bodies ([#310](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/310), PR [#2806](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2806))
+
+In Realistic+, then Realistic−:
+- [ ] Get in and out of an RX-7, an Evo VII and a Yaris and drive each in the cockpit view, by keys, pad and wheel → the doors swing clear of the body, the view over the bonnet and the mirrors is free, nothing of the body shows inside
+- [ ] Lights on in a car with pop-up lamps, roof down in a Roadster → the lids come up, the lamps glow, the roof folds with no piece left behind
+- [ ] Crash one until it burns → the wreck is black all over
+- [ ] Sit in one in VR → the roof, pillars and dash read as a real car's at arm's length
+- [ ] Walk a street full of parked cars on the real map → no two cars look broken, no stutter when new models come in
+
 ## Concerts: dance with the artist on the stage ([#2888](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2888))
 
 At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD that has drops:
@@ -2579,9 +2588,20 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
 - [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
-- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; step out right before its nose → you are tumbled aside ("WATCH OUT!"), your health stays
+- [ ] Stay on a taxiway for five minutes at Geneva, then again with a car across it (#2916) → the aircraft brakes, stands, after two and a half minutes swings round you on the pavement or stays put; the ones behind take other taxiways; it goes on when you leave. The swing looks like steering, not sliding
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
 - [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
+
+## Air traffic control on the radio (PR [#2646](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2646), [#2642](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2642))
+
+At `--world fixture --chunks fixture:airport --frame earth --date 2027-07-15 --time 13.2` or at YXU.
+- [ ] In the control tower (E at the door marked TOWER) → the babble sounds like a radio, one can tell pilot from controller, never too loud
+- [ ] Follow one landing and one departure from the tower by ear and subtitles → each call fits what the aircraft does just then
+- [ ] In a cockpit with the engines running → the radio is heard over them, the subtitles are clear of the instruments
+- [ ] U through the frequencies, Shift+U and pick with the mouse; on a pad hold Back, Radio, D-pad and A → the same, and Esc / B leaves
+- [ ] Fly the light aeroplane: ask for start-up, taxi and take-off with O, take off when cleared, come back and ask to land → you are given a gap between the flights, and the others wait for you
+- [ ] VR: quick menu, Radio, in the tower and in a cockpit; the poke in an airliner's cockpit right of the flap lever → reachable, not pressed by accident
 
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 
@@ -2644,6 +2664,13 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
 - [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
 
+## Realistic bicycles and motorbikes (PR [#2866](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2866), [#2864](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2864))
+
+- [ ] Realistic+, ride the road bike → the feet stay on the pedals while the cranks turn, the hands on the hoods, the front wheel turns under the bars
+- [ ] Ride a sport bike, an adventure bike and the scooter in first and third person → hands on the grips, feet on the pegs or boards, the screen does not hide the road
+- [ ] Change the style in the settings while riding (Cartoon → Realistic+ → Cartoon) → the bike changes at once, rider and bike stay together
+- [ ] Two players: the other one's bike and motorbike look the same, wheels and bars move
+
 ## Traffic in the game's own cars and bikes (PR [#2802](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2802), [#2746](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2746))
 
 - [ ] Stand beside a busy road in Cartoon and follow cars from 300 m until they pass → no visible change of shape or colour on the way (25, 90 and 190 m), a driver behind the glass by the time you can see one
@@ -2651,7 +2678,7 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] The same at night → far lamps, brake lamps and indicators shine; at dusk the furthest cars' lamps come on without a pop
 - [ ] Switch Cartoon → Realistic− → Cartoon beside the road → near cars, their wheels, drivers and cyclists all change over
 - [ ] Two clients beside one road on a server → the same cars in the same colours, the same indicators
-- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes (the bikes' material near is still to be set, see the PR)
+- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes
 - [ ] A film recorded beside a road → near cars keep their wheels (they do not turn in a film)
 
 ## Client systems on the Earth world's ground (PR [#2684](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2684), [#2670](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2670))

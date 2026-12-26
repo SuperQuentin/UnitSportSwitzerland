@@ -99,7 +99,7 @@ public partial class TravelSigns : Node3D
             var book = AdventureTravel.Instance?.MyBook;
             var sb = new System.Text.StringBuilder();
             foreach (var (poi, _) in _nearest)
-                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(_ground(origin.ToWorld(poi.E, poi.N, 0)) != null ? 'g' : '.');
+                sb.Append(poi.Id).Append(book?.Has(poi.Id) == true ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(poi.E, poi.N, 0))));
             sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
             string shape = sb.ToString();
             if (shape == _shape) return;
@@ -113,15 +113,23 @@ public partial class TravelSigns : Node3D
         foreach (var l in _layers) if (l != null) l.Multimesh.InstanceCount = 0;
     }
 
+    /// <summary>For the checks: what is shown against the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(_placed.Select(p => ToGlobal(p.Item2)), _ground);
+
+    /// <summary>For the checks: everything placed anew.</summary>
+    internal void Again()
+    {
+        _shape = "";
+        _next = 0;
+    }
+
     private void Place(WorldOrigin origin, TravelBook? book)
     {
         _placed.Clear();
         Span<int> counts = stackalloc int[10];
         foreach (var (poi, _) in _nearest)
         {
-            var w = origin.ToWorld(poi.E, poi.N, poi.Elevation);
-            if (_ground(w) is { } g) w.Y = g;
-            _placed.Add((poi, w - GlobalPosition));
+            _placed.Add((poi, GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(poi.E, poi.N, poi.Elevation), _ground, out _)));
             counts[Layer(poi, book)]++;
         }
         for (int k = 2; k < 10; k++) _layers[k].Multimesh.InstanceCount = counts[k];
@@ -141,7 +149,7 @@ public partial class TravelSigns : Node3D
     public Poi? InReach(FootPlayer p)
     {
         if (_placed.Count == 0 || p.Indoors) return null;
-        var at = p.GlobalPosition - GlobalPosition;
+        var at = ToLocal(p.GlobalPosition);
         Poi? best = null;
         float bd = ReachM * ReachM;
         foreach (var (poi, local) in _placed)

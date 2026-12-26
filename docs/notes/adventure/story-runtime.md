@@ -113,11 +113,19 @@ mission of its own joins the attempt (`QuestsProgress.Joined`, a `StoryJoin` the
 while inside the area (no area: within 1 km of the host). Its reaches, rides and escorts count for the host's mission; talks
 and choices are the host's alone, cutscenes wait for everyone. Two of a party who reach a start together play one mission: the
 second starts none of its own while a member's attempt would take it in (`StoryRules.JoinsInstead`), nor while it is left behind on that mission (`Attempt.Behind`: the
-host over 1 km away, e.g. up the cable car; it is told to catch up, and helps again within 60 m). A party formed only after both
-have begun leaves each with its own. On completion, per helper (`StoryRules.Credit`):
+host over 1 km away, e.g. up the cable car; it is told to catch up, and helps again within 60 m). Two who each
+run the same mission already (a party formed later, or a member who comes within 60 m) are offered to go on together (#2949,
+`StoryService.Together.cs`): the one who is no further (`StoryRules.GivesUp`: step, count, then who began later) gets the invite
+"Go on with Lea on ...?" (kind `storytogether`, 60 s, default no), once per pair of attempts and never over a talk or cutscene of theirs.
+Yes: their own attempt is put aside (`QuestsProgress.Aside`, saved) and they are on the other's, with full credit as below; no: nothing changes.
+What was put aside comes back at its checkpoint once they help on nothing (`TakeUpAside`, read from the state at each look: the friend
+abandoned or left, the party left, a reconnect); it waits while they are only left behind, or outside the mission's area; done or begun anew, it is dropped.
+A host who chose the walk-away ending is never offered. Nobody's story ends by a choice they did not make: when the host walks away
+(`StoryRules.WalksAway`) every helper gets "helped", is not asked to count it, and the mission stays their own next. On completion, per helper (`StoryRules.Credit`):
 
 | The helper's own chain | Credit |
 |---|---|
+| the host walked away with it (an ending of the chain) | helped, whatever the rows below say |
 | this is its next mission | full: the mission counts for it, its rewards, the host's choices become its flags |
 | already past it, or it can no longer come (a branch not taken, a flag already set against it, an ending) | helped: `HelpedRewards` (CHF 60, +5 reputation in the mission's canton, or the mission's own `Helped`) |
 | still ahead (`StoryRules.Reachable`) | helped, plus an invite "Count this mission for you too?" (kind `story`, 120 s, default no). Yes: the mission is done for it with the host's flags and its non-cash rewards; its next point stays its own first undone mission |

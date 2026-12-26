@@ -73,19 +73,13 @@ public partial class SettingsScreen : Screen
             CinemaRow(rows, "Cinema video", s.CinemaVideo, q => GameSettings.Current.CinemaVideo = q);
             // Realistic+ needs Forward+ through a relaunch, which a phone cannot do (#63)
             var styles = Styles.StyleKit.MenuStyles.Where(v => Platform.CanSpawnProcesses || !Styles.StyleKit.NeedsForwardPlus(v)).ToArray();
-            var styleOption = UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
+            UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
                 Math.Max(0, Array.IndexOf(styles, s.VisualStyle)),
                 i =>
                 {
                     Styles.StyleKit.ChooseSetting(styles[i]);
                     if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
-                }, "Switches live; how the world looks, never what it does");
-            for (int i = 0; i < styles.Length; i++)
-                if (Styles.StyleKit.InDevelopment(styles[i]))
-                {
-                    styleOption.SetItemText(i, $"{Styles.StyleKit.Label(styles[i])} (in development)");
-                    styleOption.SetItemDisabled(i, true);
-                }
+                }, "How the world looks, never what it does. Realistic+ needs a strong graphics card");
             RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames
                 UiKit.ToggleRow(rows, "VSync", s.VSync, on => GameSettings.Current.VSync = on);

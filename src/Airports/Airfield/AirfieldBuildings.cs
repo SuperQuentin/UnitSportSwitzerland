@@ -69,7 +69,7 @@ public static class AirfieldBuildings
         var at = SiteGeometry.Centroid(b.Outline.Outer);
         double radius = b.Outline.Outer.Max(p => p.DistanceTo(at)), heading = at.HeadingTo(Middle(ground, at + new SitePoint(0, 1)));
         if (b.Height >= LowestTower && radius <= WidestCab)
-            return new(at, heading, 0, b.Height, b.Height - 3.6, Math.Max(radius + 0.4, 3.5), index, b.Provenance);   // the glass goes round the mapped top
+            return new(at, heading, 0, b.Height, b.Height, Math.Max(radius + 0.4, 3.5), index, b.Provenance);   // on the mapped top: one can stand in it (#2642)
         // a point surely over the building, not in the hollow of an L
         if (!SiteGeometry.Contains(b.Outline, at)) at = b.Outline.Outer.Select(p => p + (at - p) * 0.05).FirstOrDefault(p => SiteGeometry.Contains(b.Outline, p), at);
         double room = SiteGeometry.NearestOnRing(b.Outline.Outer, at).Distance;

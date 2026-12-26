@@ -279,6 +279,111 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void Two_on_the_same_mission_near_each_other_are_offered_to_go_on_together()
+    {
+        Assert.True(StoryRules.OffersTogether(true, true, 2));
+        Assert.True(StoryRules.OffersTogether(true, true, StoryRules.JoinM));
+        Assert.False(StoryRules.OffersTogether(true, true, 61));
+        Assert.False(StoryRules.OffersTogether(false, true, 2));   // another mission
+        Assert.False(StoryRules.OffersTogether(true, false, 2));   // one of them is in a Battle Royale
+    }
+
+    [Fact]
+    public void The_one_who_is_no_further_gives_up_and_never_both()
+    {
+        QuestState At(int step, int count = 0, long started = 100) => new() { Step = step, Count = count, Started = started };
+        void One(QuestState less, QuestState more, long lessId = 2, long moreId = 3)
+        {
+            Assert.True(StoryRules.GivesUp(less, more, lessId, moreId));
+            Assert.False(StoryRules.GivesUp(more, less, moreId, lessId));
+        }
+        One(At(1), At(3));
+        One(At(1, started: 50), At(3, started: 90));   // the step counts, not who began first
+        One(At(2, 1), At(2, 4));
+        One(At(2, started: 200), At(2, started: 100)); // as far: the later one
+        One(At(2), At(2), lessId: 9, moreId: 4);       // began in the same second
+    }
+
+    /// <summary>A player on Night walk's third step, its second step's end the checkpoint.</summary>
+    private static QuestsProgress OnNight(QuestEngine engine)
+    {
+        var p = new QuestsProgress { Done = { [StoryTestChain.Arrival] = 1, [StoryTestChain.Lost] = 1 }, Flags = { [StoryTestChain.Flag] = "keep" } };
+        Assert.Null(engine.Start(p, StoryTestChain.Night, Now, given: true));
+        (p.Active[StoryTestChain.Night].Step, p.Active[StoryTestChain.Night].Checkpoint) = (2, 1);
+        return p;
+    }
+
+    [Fact]
+    public void An_attempt_put_aside_is_saved_and_comes_back_at_its_checkpoint()
+    {
+        var (engine, _) = TestChain();
+        var p = OnNight(engine);
+        p.Active[StoryTestChain.Night].Set = new() { ["said"] = "yes" };
+        Assert.True(engine.PutAside(p, StoryTestChain.Night));
+        Assert.Empty(p.Active);
+        // through a save: a disconnect meanwhile loses nothing
+        p = (QuestsProgress)QuestsProgress.Section.Decode(QuestsProgress.Section.Encode(p), 1);
+        Assert.True(engine.TakeUp(p, Now + 500));
+        var back = p.Active[StoryTestChain.Night];
+        Assert.Equal((1, Now, 1, "yes"), (back.Step, back.Started, back.Tries, back.Set!["said"]));
+        Assert.Equal(StoryTestChain.Night, p.Tracked);
+        Assert.Null(p.Aside);
+        Assert.False(engine.TakeUp(p, Now));   // once
+    }
+
+    [Fact]
+    public void An_attempt_put_aside_is_dropped_once_the_mission_is_done_or_begun_anew()
+    {
+        var (engine, _) = TestChain();
+        var p = OnNight(engine);
+        engine.PutAside(p, StoryTestChain.Night);
+        Assert.True(QuestEngine.Count(p, engine.Resolve(StoryTestChain.Night)!, null, Now));
+        Assert.Null(p.Aside);
+        Assert.False(engine.TakeUp(p, Now));
+
+        p = OnNight(engine);
+        engine.PutAside(p, StoryTestChain.Night);
+        Assert.Null(engine.Start(p, StoryTestChain.Night, Now + 9, given: true));
+        Assert.Null(p.Aside);
+        Assert.Equal(0, p.Active[StoryTestChain.Night].Step);
+    }
+
+    [Fact]
+    public void An_attempt_put_aside_waits_while_its_player_is_left_behind_or_out_of_the_area()
+    {
+        Assert.False(StoryRules.AsideWaits(leftBehind: false, insideArea: null));
+        Assert.False(StoryRules.AsideWaits(leftBehind: false, insideArea: true));
+        Assert.True(StoryRules.AsideWaits(leftBehind: false, insideArea: false));   // it would end again after the grace
+        Assert.True(StoryRules.AsideWaits(leftBehind: true, insideArea: true));
+    }
+
+    [Fact]
+    public void Nobody_goes_on_with_a_host_who_walked_away()
+    {
+        var main = StoryCatalog.Main;
+        var end = main.Endings.First(e => e.Resume != null);
+        Assert.False(StoryRules.WalksAway(main, null));
+        Assert.False(StoryRules.WalksAway(main, new Dictionary<string, string> { [end.When.Flag] = "another answer" }));
+        Assert.True(StoryRules.WalksAway(main, new Dictionary<string, string> { [end.When.Flag] = end.When.Is! }));
+    }
+
+    [Fact]
+    public void A_host_who_walks_away_ends_no_helpers_story()
+    {
+        var (engine, chain) = TestChain();
+        var lost = engine.Resolve(StoryTestChain.Lost)!;
+        var forget = new Dictionary<string, string> { [StoryTestChain.Flag] = "forget" };
+        var keep = new Dictionary<string, string> { [StoryTestChain.Flag] = "keep" };
+        var there = new QuestsProgress { Done = { [StoryTestChain.Arrival] = 1 } };   // Lost and found is their next
+        Assert.Equal(CoopCredit.Full, StoryRules.Credit(there, lost, chain, keep));
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(there, lost, chain, forget));
+        Assert.Equal(StoryTestChain.Lost, chain.Next(there)?.Id);
+        var before = new QuestsProgress();                                            // not there yet: not asked to count it either
+        Assert.Equal(CoopCredit.NotYet, StoryRules.Credit(before, lost, chain, keep));
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(before, lost, chain, forget));
+    }
+
+    [Fact]
     public void Who_joins_and_who_stays()
     {
         Assert.True(StoryRules.Joins(true, true, false, false, 59));
