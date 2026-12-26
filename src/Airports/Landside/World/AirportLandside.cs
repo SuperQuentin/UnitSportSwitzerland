@@ -175,7 +175,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
                 }
                 var (na, nb) = (Side(i - 1), Side(i));
                 var on = plan.Ground.At((line[i - 1] + line[i]) * 0.5);
-                if (on == AccessSurface.Open) Quad(a + na, b + nb, b - nb, a - na, Asphalt, PathLift);
+                if (on is AccessSurface.Open or AccessSurface.Bank) Quad(a + na, b + nb, b - nb, a - na, Asphalt, PathLift);
                 else if (on == AccessSurface.Parking)
                 {
                     foreach (int k in (ReadOnlySpan<int>)[1, -1])

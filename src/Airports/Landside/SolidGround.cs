@@ -3,16 +3,19 @@ using Godot;
 namespace UnitSport.Airports.Landside;
 
 /// <summary>
-/// What of the things that collide stops somebody on foot (#2937): every face that stands upright and has a part between knee and
+/// What of the things that collide stops somebody on foot (#2937): every face that stands upright and has a part between a step and
 /// head over the ground, whatever it belongs to, as the line it makes on the ground. A kerb is under it, a bridge's rail over it. Pure.
 /// </summary>
 public static class SolidGround
 {
-    /// <summary>Lower than the first is stepped over, higher than the second walked under, metres over the ground.</summary>
-    public const float Knee = 0.5f, Head = 1.8f;
+    /// <summary>
+    /// Lower than the first is stepped up, higher than the second walked under, metres over the ground. A body's round foot climbs
+    /// 0.19 m of an upright face: a sidewalk's side over lower ground stops it at 0.3 (its chamfer is no upright face).
+    /// </summary>
+    public const float Step = 0.2f, Head = 1.8f;
     /// <summary>A face flatter than this is a slab or a ramp, not a wall (the upward part of its normal).</summary>
     private const float Upright = 0.7f;
-    /// <summary>Ground that rises more than this a metre is a bank to go round (40 degrees).</summary>
+    /// <summary>Ground that rises more than this a metre is a bank to go round where one can (40 degrees).</summary>
     public const float Steep = 0.84f;
 
     /// <summary>The lines, each once, in the faces' own frame (y up).</summary>
@@ -28,7 +31,7 @@ public static class SolidGround
             var n = (b - a).Cross(c - a);
             if (n.LengthSquared() < 1e-10f || Mathf.Abs(n.Normalized().Y) > Upright) continue;
             float floor = ground((a + b + c) / 3f);
-            if (Math.Max(a.Y, Math.Max(b.Y, c.Y)) - floor < Knee || Math.Min(a.Y, Math.Min(b.Y, c.Y)) - floor > Head) continue;
+            if (Math.Max(a.Y, Math.Max(b.Y, c.Y)) - floor < Step || Math.Min(a.Y, Math.Min(b.Y, c.Y)) - floor > Head) continue;
             // seen from above it is its longest side
             var (p, q) = Flat(a, b) >= Flat(b, c) ? Flat(a, b) >= Flat(c, a) ? (a, b) : (c, a) : Flat(b, c) >= Flat(c, a) ? (b, c) : (c, a);
             var (x0, z0, x1, z1) = (Quarter(p.X), Quarter(p.Z), Quarter(q.X), Quarter(q.Z));

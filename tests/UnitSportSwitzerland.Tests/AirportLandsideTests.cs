@@ -57,13 +57,14 @@ public class AirportLandsideTests
         static Godot.Vector3[] Wall(float x, float low, float high) => [new(x, low, 0), new(x, high, 0), new(x, high, 10), new(x, low, 0), new(x, high, 10), new(x, low, 10)];
         // (two triangles make one line, its own two ends or its diagonal's: the same from above)
         Assert.Single(SolidGround.Lines([.. Wall(0, 100, 101.2f), .. Wall(5, 100, 100.15f), .. Wall(9, 104, 105)], _ => 100));
+        Assert.Single(SolidGround.Lines([.. Wall(0, 99.7f, 100.3f)], _ => 100));   // a sidewalk's side over lower ground
         Assert.Empty(SolidGround.Lines([new(0, 101, 0), new(0, 101, 5), new(5, 101, 0)], _ => 100));
 
         var (site, doors, data) = Fixture();
         var park = SiteGeometry.Centroid(site.Landside.CarParks[0].Area.Outer);
         var mid = (park + doors[0]) * 0.5;
         var (a, b) = (mid + new SitePoint(-30, 0), mid + new SitePoint(30, 0));
-        // half of it a fence, half of it a steep bank
+        // half of it a fence, half of it a steep bank with a gap past its end
         data.Solids.Add((a, mid));
         for (int x = 0; x <= 30; x++) data.Steep.Add(mid + new SitePoint(x, 0));
         var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
