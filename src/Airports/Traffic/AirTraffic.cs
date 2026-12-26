@@ -305,8 +305,10 @@ public partial class AirTraffic : Node
         // before the players: whoever walks aboard moves on where the deck is now
         ProcessPhysicsPriority = -10;
         // an airport wakes up in one frame: what that runs for the first time is compiled by then
-        _ = Terminal.TerminalBuilding.Aside(() => JitWarmup.Compile(typeof(AirTraffic), typeof(AircraftTrack), typeof(AircraftSample), typeof(AircraftWire), typeof(AircraftDress), typeof(Avatar.Fleet.FleetModels),
-            typeof(Radio.RadioDesk), typeof(Radio.RadioStation), typeof(Radio.RadioWords)));
+        _compiled = Terminal.TerminalBuilding.Aside(() => JitWarmup.Compile(typeof(AirTraffic), typeof(AircraftTrack), typeof(AircraftSample), typeof(AircraftWire), typeof(AircraftDress), typeof(Avatar.Fleet.FleetModels),
+            typeof(Radio.RadioDesk), typeof(Radio.RadioStation), typeof(Radio.RadioWords),
+            // and what an aircraft to walk into runs
+            typeof(VehicleManager), typeof(VehicleBody), typeof(VehicleState), typeof(Airliner), typeof(Avatar.AirlinerRig), typeof(Net.NetPlace), typeof(Net.EntityNet), typeof(Hurtbox)));
         if (Decides) Load();
     }
 
@@ -405,25 +407,29 @@ public partial class AirTraffic : Node
         if (_warmed || Airliner.For(RideKind.AirlineA320) is not { } jet || Airliner.TypeOf(RideKind.AirlineA320) is not { } type) return;
         _warmed = _warming = true;
         long asked = System.Diagnostics.Stopwatch.GetTimestamp();
-        while (!Avatar.Fleet.FleetModels.Ready(type, AirlineSchemes.Plain))
+        while (_compiled is { IsCompleted: false } || !Avatar.Fleet.FleetModels.Ready(type, AirlineSchemes.Plain))
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
         }
         _warming = false;
         if (_fields.Count == 0 || _ground.Origin is not { } origin) return;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = Begin();
         var body = VehicleBody.Create(new VehicleState(RideKind.AirlineA320, _fields[0].At, 0f, Vector3.Zero, jet.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: 0,
             Name: $"{VehicleBody.RailPrefix}warm_{AirlineSchemes.Plain.Code}"), null, origin);
         AddChild(body);
         RemoveChild(body);
         body.Free();
+        Took("the one made ahead", t0);
+        double none = 0;
+        Cost(ref none, t0);
         GD.Print(FormattableString.Invariant($"[airtraffic] an aircraft to walk into made ahead: {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms, {System.Diagnostics.Stopwatch.GetElapsedTime(asked, t0).TotalSeconds:0.0} s after the airports"));
         if (!_fields.Any(f => f.Craft.Values.Any(c => c.Dress.Type == type && c.Dress.Scheme == AirlineSchemes.Plain))) Avatar.Fleet.FleetModels.Forget(type, AirlineSchemes.Plain);
     }
 
     /// <summary>Until that one was made no other is: the first real one came before it and paid for it.</summary>
     private bool _warmed, _warming;
+    private System.Threading.Tasks.Task? _compiled;
 
     // ---- the wire ---------------------------------------------------------------------------------------
 

@@ -34,7 +34,8 @@ public partial class AirTrafficBusy : Node
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private string _dir = "";
     private Rid _view;
-    private int _over;
+    private int _over, _overLoading;
+    private bool _landed;
     private double _apron = double.NaN;
 
     public AirTrafficBusy(Func<FootPlayer?> local, Func<IWorldGround?> ground) => (Name, _local, _ground) = ("AirTrafficBusy", local, ground);
@@ -51,7 +52,7 @@ public partial class AirTrafficBusy : Node
         bool ok = false;
         try { ok = await Run(); }
         catch (Exception e) { GD.PushError($"[airtrafficbusy] {e}"); }
-        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({_over} frames over {MostOnce:0} ms of its own{(double.IsNaN(_apron) ? "" : FormattableString.Invariant($", {_apron:0.00} ms a frame from the apron"))})");
+        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({_over} frames over {MostOnce:0} ms of its own, {_overLoading} more before the player was in the world{(double.IsNaN(_apron) ? "" : FormattableString.Invariant($", {_apron:0.00} ms a frame from the apron"))})");
         GetTree().Quit(ok ? 0 : 1);
     }
 
@@ -193,7 +194,9 @@ public partial class AirTrafficBusy : Node
             if (own > _ownWorst) (_ownWorst, _ownWhat) = (own, what);
             if (wall > MostOnce / 2) Log($"  a frame of {own:0.0} ms of its own at {_clock.Elapsed.TotalSeconds:0.0} s: {what}");
         }
-        if (own > MostOnce) _over++;
+        // behind the loading screen a long frame is nobody's: said, not counted
+        _landed |= _local() is { Placed: true };
+        if (own > MostOnce) { if (_landed) _over++; else _overLoading++; }
         air.Longest = "";
         _ticks = air.Ticks;
         _paused = paused;

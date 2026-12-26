@@ -30,7 +30,8 @@ A bridge at rest does nothing a frame and is one mesh; before that the eight wer
 
 Flown in from 42 km (`--arrive air`): air traffic's own work 0.02 to 0.34 ms a frame, no frame over the 8 ms, the longest 6.0.
 Woken up right at the airport, the first aircraft to walk into was a frame of 17 to 25 ms: it is made ahead now, before any real one may be
-(`AirTraffic.WarmBody`, 71 ms while the world loads), and the first real one costs 1.7 ms.
+(`AirTraffic.WarmBody`, 4 to 256 ms, once), and the first real one costs 1.4 to 1.9 ms once the player is in the world. Placed while the world loads it took
+12 to 25 ms of work in most runs, every step of it slower: `_landing` keeps them back until then.
 Most stops of 1 to 3 s in these runs (14 of the 21 in flight and on the road; one of 3.2 s in flight is not explained) are the test run's own, not the game's: it collects its garbage whenever loading goes quiet (`Core/HeapKeeper`), which
 free play never does, and gives the memory back, so what runs next waits for its pages. By road two frames after such a collection were 9 and
 29 ms of air traffic's own. **Measure with `--gcquiet play`** (it takes more RAM).
@@ -65,7 +66,7 @@ free play never does, and gives the memory back, so what runs next waits for its
 - `--arrive air|road|ways` with it, started 42 km out (`--at 46.502,6.495 --arrivefrom 45` for Geneva): each stretch's frames, pictures of the approach; by
   road also every signed way in (`ways`: only those).
 - The jet bridges are measured in turns of their own at the gate and on the apron.
-- `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with.
+- `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with. Frames before the player first lands are said, not counted.
 - **By the main thread's own cycles** (`Core.CpuClock`), never by the wall: on a PC with other work the wall counted 39 idle frames over 8 ms, the
   cycles 13. With the aircraft and without, 24 frames each in turns, the physics tick, the scripts and the drawing apart: a slow frame has
   several ticks, and one frame's cost then grew with how slow the rest was.

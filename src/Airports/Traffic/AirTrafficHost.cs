@@ -163,6 +163,7 @@ public partial class AirTraffic
 
     private readonly List<GlobalPos> _eyes = [];
     private double _lookIn;
+    private bool _landing;
 
     /// <summary>Worked out further ahead than any speed of the clock asks for: the clock went back, and it starts anew. Going slower again is no reason to.</summary>
     private const double Farthest = Ahead * 20 + 5;
@@ -178,6 +179,10 @@ public partial class AirTraffic
             foreach (var p in _players())
                 if (IsInstanceValid(p) && !p.Npc && p.Global.Body == BodyId.Earth) _eyes.Add(p.Global);
             if (Eye?.Invoke() is { } eye && eye.Body == BodyId.Earth) _eyes.Add(eye);
+            // whoever plays here is not in the world yet: nobody to walk into an aircraft, and one made while the world
+            // loads took 16 to 28 ms, afterwards 2 (#2937)
+            _landing = false;
+            if (!_server) foreach (var p in _players()) if (IsInstanceValid(p) && !p.Npc && !p.Bot && !p.Placed && p.IsMultiplayerAuthority()) _landing = true;
             _aboard.Clear();
             foreach (var p in _players()) if (IsInstanceValid(p) && p.Aboard) _aboard.Add(p.DeckOn);
         }
@@ -530,7 +535,7 @@ public partial class AirTraffic
             busy |= Stairs(vehicles, body, c.Bridge != null ? (byte)(doors & ~1) : doors, !busy);
             Took("stairs", t1);
         }
-        if (_warming || busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
+        if (_warming || _landing || busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
         if (!Headless && !Avatar.Fleet.FleetModels.Ready(next.Dress.Type, next.Dress.Scheme)) return;
         _bodies++;
         var there0 = next.Track.At(now);
