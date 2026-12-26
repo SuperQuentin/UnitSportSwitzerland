@@ -135,6 +135,9 @@ public class TerminalAirportTests
     public void A_sign_says_the_gates_of_another_building_in_few_words()
     {
         Assert.Equal(["E", "A50–A59", "A2–A9, B", ""], TerminalNames.Groups([["E16", "E19", "E67"], ["A50", "A59", "A52"], ["A2", "A9", "B31", "B33"], []]));
+        // no range has another building's gate in it, unless all are mixed up
+        Assert.Equal(["A2–A9, A60–A85", "A50–A52"], TerminalNames.Groups([["A2", "A60", "A85", "A9"], ["A52", "A50"]]));
+        Assert.Equal(["C1–C9", "C2–C8"], TerminalNames.Groups([["C1", "C3", "C5", "C7", "C9"], ["C2", "C4", "C6", "C8"]]));
         Assert.Equal("C1–C3, D, E", WayPlan.Runs(["C1", "C2", "C3", "D", "E"], [0, 1, 2, 3, 4], new HashSet<int> { 3, 4 }));
     }
 

@@ -14,9 +14,11 @@ public static class TerminalNames
         return (letters, n);
     }
 
+    private const int MostRuns = 3;
+
     /// <summary>
     /// Each building's gates as a sign says them: their letter where no other building has it ("E"), else from the first number to
-    /// the last ("A50–A86"); "" for one without gates.
+    /// the last ("A50–A86"), in pieces where another building's numbers lie between ("A2–A10, A60–A86"); "" for one without gates.
     /// </summary>
     public static string[] Groups(IReadOnlyList<IReadOnlyList<string>> buildings)
     {
@@ -25,7 +27,14 @@ public static class TerminalNames
         {
             if (l.Trim().Length > 0 && !letters.Where((_, k) => k != i).Any(o => o.Contains(l))) return l.Trim();
             var its = b.Where(g => Split(g).Letters == l).OrderBy(g => Split(g).Number).ThenBy(g => g, StringComparer.Ordinal).ToList();
-            return its.Count == 1 ? its[0] : $"{its[0]}–{its[^1]}";
+            var others = buildings.Where((_, k) => k != i).SelectMany(o => o).Select(Split).Where(g => g.Letters == l).Select(g => g.Number).ToList();
+            var runs = new List<(string From, string To)>();
+            foreach (string g in its)
+                if (runs.Count > 0 && !others.Exists(n => n > Split(runs[^1].To).Number && n < Split(g).Number)) runs[^1] = (runs[^1].From, g);
+                else runs.Add((g, g));
+            // numbers all mixed up: a sign has no room for that
+            if (runs.Count > MostRuns) runs = [(its[0], its[^1])];
+            return string.Join(", ", runs.Select(r => r.From == r.To ? r.From : $"{r.From}–{r.To}"));
         })))];
     }
 }
