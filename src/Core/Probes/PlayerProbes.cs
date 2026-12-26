@@ -122,6 +122,7 @@ internal static class PlayerProbes
         if (Airports.Ramp.AirRampShots.Requested) w.Add(new Airports.Ramp.AirRampShots(w.Player));
         if (Airports.Traffic.AirTrafficBusy.Requested) w.Add(new Airports.Traffic.AirTrafficBusy(w.Player, () => w.Ground));
         if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") w.Add(new Airports.Traffic.AirTrafficCheck(airRole, w.Player));
+        if (Airports.Radio.AirRadioCheck.Role is { } radioRole and not "server") w.Add(new Airports.Radio.AirRadioCheck(radioRole, w.Player));
         if (Airports.Airfield.AirfieldCheck.Requested) w.Add(new Airports.Airfield.AirfieldCheck(w.Player, () => w.Ground));
         if (World.AirportSitesCheck.Requested) w.Add(new World.AirportSitesCheck());   // #2580
     }

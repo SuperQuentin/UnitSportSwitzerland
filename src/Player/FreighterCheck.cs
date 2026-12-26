@@ -102,7 +102,7 @@ public partial class FreighterCheck : Node
     /// the aircraft as drawn now leads it by its motion since the last frame, 1.1 m a physics step
     /// at 68 m/s and several in a long frame, and the walk aimed that far ahead of the spot.
     /// </summary>
-    private Transform3D Pose() => _player()?.DeckFrame ?? Frame()!.GlobalTransform;
+    private Transform3D Pose() => _player()?.Decks.Frame ?? Frame()!.GlobalTransform;
 
     /// <summary>An authored point at height <paramref name="y"/> (+Z forward, +X left) in the world, as the walker's deck stands now.</summary>
     private Vector3 Spot(float x, float y, float z) => Pose() * AircraftMeshBuilder.Flip(new Vector3(x, y, z));

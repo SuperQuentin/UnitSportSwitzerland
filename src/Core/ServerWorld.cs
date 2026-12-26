@@ -310,6 +310,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Radio.AirRadioCheck.Role == "server") AddChild(new Airports.Radio.AirRadioCheck("server", () => null));
         if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
         if (Airports.Terminal.JetBridgeProbe.Role == "SERVER") AddChild(new Airports.Terminal.JetBridgeServerLog());
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
@@ -349,6 +350,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
             }
+            if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
             AddChild(new World.AirportStands(Ground!));
         }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer

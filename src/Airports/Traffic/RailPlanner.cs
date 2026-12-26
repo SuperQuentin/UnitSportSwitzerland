@@ -32,7 +32,21 @@ public sealed partial class RailPlanner(AirfieldMap map)
     public IReadOnlyList<Rail> Arrivals(AirFrame frame, int runway, RunwayEnd end, SiteStand stand)
     {
         var key = (stand.Id, frame.Name, runway, end == map.Runways[runway].A);
-        if (_in.TryGetValue(key, out var had)) return had;
+        if (!_in.TryGetValue(key, out var all)) _in[key] = all = Landings(frame, runway, end, stand, null);
+        if (!Shut || all.Count == 0) return all;
+        if (_inShut.TryGetValue(key, out var had)) return had;
+        var open = all.Where(w => !Closed(w, w.GroundFrom)).ToList();
+        if (open.Count == 0)
+        {
+            var shut = Shuts(frame);
+            open = Landings(frame, runway, end, stand, l => shut.Contains(l.Index)).Where(w => Open(w, w.GroundFrom, stand)).ToList();
+        }
+        // none that is open: as ever, and the controller decides
+        return _inShut[key] = open.Count > 0 ? open : all;
+    }
+
+    private List<Rail> Landings(AirFrame frame, int runway, RunwayEnd end, SiteStand stand, Func<Lane, bool>? shut)
+    {
         var r = map.Runways[runway];
         var far = AirfieldMap.Other(r, end);
         double displaced = end.At.DistanceTo(end.Threshold), touch = displaced + Aim + 150;
@@ -44,7 +58,7 @@ public sealed partial class RailPlanner(AirfieldMap map)
         foreach (var (node, along) in nodes)
             foreach (var exit in map.Out(node))
             {
-                if (exit.OnRunway) continue;
+                if (exit.OnRunway || shut?.Invoke(exit) == true) continue;
                 double turn = AirfieldMap.TurnBetween(heading, exit.Leaves);
                 // slower for a turn, nearly standing for a sharp one
                 double need = stop + (turn > 1.2 ? 20 : 0);
@@ -61,7 +75,8 @@ public sealed partial class RailPlanner(AirfieldMap map)
                     if (turnBack > 2.3) continue;
                     cost = at / 14 + (at - along) / 6 + 600 + AirfieldMap.TurnCost(turnBack) / 9;   // others wait for the runway meanwhile
                 }
-                var ways = From(runway, exit);
+                if (shut == null || !_fromShut.TryGetValue((frame.Name, runway, exit.Index), out var ways))
+                    ways = shut == null ? From(runway, exit) : _fromShut[(frame.Name, runway, exit.Index)] = Search(runway, exit, shut);
                 Lane? last = null;
                 foreach (var l in map.Lanes)
                     if (l.To == stand.Node && !double.IsInfinity(ways.Cost(l)) && (last == null || ways.Cost(l) < ways.Cost(last))) last = l;
@@ -71,7 +86,7 @@ public sealed partial class RailPlanner(AirfieldMap map)
         found.Sort((a, b) => a.Cost.CompareTo(b.Cost));
         var rails = new List<Rail>();
         foreach (var (_, way, turnAt) in found.Take(6)) rails.Add(Landing(frame, runway, r, end, far, touch, way, turnAt, stand));
-        return _in[key] = rails;
+        return rails;
     }
 
     /// <summary>How hard a landing slows: harder where the runway is short.</summary>
@@ -82,7 +97,10 @@ public sealed partial class RailPlanner(AirfieldMap map)
 
     /// <summary>The ways from an exit to everywhere, not along the runway again.</summary>
     private AirfieldMap.Ways From(int runway, Lane exit) => _from.TryGetValue((runway, exit.Index), out var w) ? w
-        : _from[(runway, exit.Index)] = map.Search([(exit, 0)], l => l.OnRunway && map.RunwayIndex(map.Node(l.From).Runway) == runway);
+        : _from[(runway, exit.Index)] = Search(runway, exit, null);
+
+    private AirfieldMap.Ways Search(int runway, Lane exit, Func<Lane, bool>? shut) =>
+        map.Search([(exit, 0)], l => l.OnRunway && map.RunwayIndex(map.Node(l.From).Runway) == runway || shut?.Invoke(l) == true);
 
     /// <summary>The approach alone, down to the touch: the same metres for every landing over an end.</summary>
     private static void Approach(RailBuilder b, RunwayEnd end, double from)
@@ -133,9 +151,18 @@ public sealed partial class RailPlanner(AirfieldMap map)
         else b.Forward([At(exitAt, 0), .. way[0].Line.Skip(1)], RailPart.Rollout, 16, 0.4, 1.3);
         foreach (var l in way.Skip(1)) line.AddRange(l.Line.Skip(1));
         double taxi = b.S;
+        ToStand(b, line, way, stand);
+        double vacated = b.ClearOf(r.A.At, r.B.At, HoldOff(r, way), Math.Max(leaves, taxi - way[0].Length - 30));
+        Crossings(b, way, vacated, -1);   // its own too, when the stand is on the other side
+        return b.Build(true, rail => new Rail(frame, rail) { GroundFrom = leaves, GroundTo = b.S, Runway = down, Threshold = threshold, Vacated = vacated, Via = Names(way), Lanes = way });
+    }
+
+    /// <summary>The last of the way in, along a line and onto the stand.</summary>
+    private static void ToStand(RailBuilder b, List<SitePoint> line, List<Lane> way, SiteStand stand)
+    {
         // the last stretch has the stand's own heading, wherever its lead-in line comes from
         var nose = SitePoint.Dir(stand.Heading);
-        double lead = Math.Min(28, 20 + frame.Wheelbase);
+        double lead = Math.Min(28, 20 + b.Frame.Wheelbase);
         if (line.Count == 0) line.Add(way[^1].Line[^1]);
         var before = Back([b.Nose, .. line], 25);
         if (Math.Abs(RailBuilder.Wrap(Math.Atan2(stand.At.X - before.X, stand.At.Y - before.Y) - Rad(stand.Heading))) > 0.12)
@@ -148,9 +175,6 @@ public sealed partial class RailPlanner(AirfieldMap map)
         b.Settle(stand.At, stand.Heading, 14);
         b.SlowEnd(140, ApronSpeed, RailPart.TaxiIn);
         b.SlowEnd(45, DockSpeed, RailPart.Dock);
-        double vacated = b.ClearOf(r.A.At, r.B.At, HoldOff(r, way), Math.Max(leaves, taxi - way[0].Length - 30));
-        Crossings(b, way, vacated, -1);   // its own too, when the stand is on the other side
-        return b.Build(true, rail => new Rail(frame, rail) { GroundFrom = leaves, GroundTo = b.S, Runway = down, Threshold = threshold, Vacated = vacated, Via = Names(way) });
     }
 
     /// <summary>The point this far before the end of a line.</summary>
@@ -218,7 +242,8 @@ public sealed partial class RailPlanner(AirfieldMap map)
         double tip = b.Frame.Nose - b.Frame.Wheelbase + 1, s = double.NaN;
         for (int k = i; k >= 0 && double.IsNaN(s); k--)
             if (map.Node(way[k].From) is { Kind: TaxiNodeKind.Hold } n && n.Runway == map.Runways[runway].Id) s = b.NearestNose(n.At, from);
-        if (double.IsNaN(s) || at - s > 400) s = at - 75;
+        // none near: as far off as its rules ask, however long a curve the taxiway makes onto the runway
+        if (double.IsNaN(s) || at - s > 400) s = b.LastOff(map.Runways[runway].A.At, map.Runways[runway].B.At, RunwayRules.HoldDistance(map.Runways[runway].CodeNumber, map.Runways[runway].Approach), from, at) is var off && double.IsNaN(off) ? at - 75 : off + tip;
         return Math.Max(from, s - tip);
     }
 
@@ -228,8 +253,13 @@ public sealed partial class RailPlanner(AirfieldMap map)
     public Rail? Departure(AirFrame frame, SiteStand stand, int runway, RunwayEnd end)
     {
         var key = (stand.Id, frame.Name, runway, end == map.Runways[runway].A);
-        if (_out.TryGetValue(key, out var had)) return had;
-        return _out[key] = Leaving(frame, stand, runway, end);
+        if (!_out.TryGetValue(key, out var usual)) _out[key] = usual = Leaving(frame, stand, runway, end, null);
+        if (!Shut || usual == null) return usual;
+        if (_outShut.TryGetValue(key, out var had)) return had;
+        if (!Closed(usual, 0)) return _outShut[key] = usual;
+        var shut = Shuts(frame);
+        // none that is open: as ever, and the controller decides
+        return _outShut[key] = Leaving(frame, stand, runway, end, l => shut.Contains(l.Index)) is { } open && Open(open, 0, stand) ? open : usual;
     }
 
     /// <summary>Where the way back from a stand meets the taxiway behind it: a lane (either direction of it) and how far along.</summary>
@@ -258,7 +288,7 @@ public sealed partial class RailPlanner(AirfieldMap map)
         return best;
     }
 
-    private Rail? Leaving(AirFrame frame, SiteStand stand, int runway, RunwayEnd end)
+    private Rail? Leaving(AirFrame frame, SiteStand stand, int runway, RunwayEnd end, Func<Lane, bool>? shut)
     {
         var starts = new List<(Lane Lane, double Cost, Lane Lead, double At, List<SitePoint> Push)>();
         if (Behind(stand) is { } meet)
@@ -288,35 +318,20 @@ public sealed partial class RailPlanner(AirfieldMap map)
                     if (next.Edge.Kind != TaxiEdgeKind.LeadIn && !next.OnRunway)
                         starts.Add((next, 0, next, 0, [.. line.Skip(1), line[^1] + new SitePoint(Math.Sin(next.Leaves), Math.Cos(next.Leaves)) * -(18 + frame.Wheelbase + 14)]));
             }
+        // one of the taxiway's two directions may be open though the taxiway is not
+        if (shut != null) starts.RemoveAll(s => ShutFrom(frame, s.Lead, s.At, false));
         if (starts.Count == 0) return null;
 
         // not over the runway it leaves from, unless there is no other way
         bool Own(int node) => map.Node(node) is { Kind: TaxiNodeKind.Runway } n && map.RunwayIndex(n.Runway) == runway;
-        return Leaving(frame, stand, runway, end, starts, map.Search(starts.Select(s => (s.Lane, s.Cost)), l => Own(l.From)), Own)
-            ?? Leaving(frame, stand, runway, end, starts, map.Search(starts.Select(s => (s.Lane, s.Cost))), Own);
+        return Leaving(frame, stand, runway, end, starts, map.Search(starts.Select(s => (s.Lane, s.Cost)), l => Own(l.From) || shut?.Invoke(l) == true))
+            ?? Leaving(frame, stand, runway, end, starts, map.Search(starts.Select(s => (s.Lane, s.Cost)), shut));
     }
 
     private Rail? Leaving(AirFrame frame, SiteStand stand, int runway, RunwayEnd end, List<(Lane Lane, double Cost, Lane Lead, double At, List<SitePoint> Push)> starts,
-        AirfieldMap.Ways ways, Func<int, bool> own)
+        AirfieldMap.Ways ways)
     {
-        var r = map.Runways[runway];
-        var far = AirfieldMap.Other(r, end);
-        // onto the runway: as near its start as the take-off needs, or back along it
-        double heading = Rad(end.Heading);
-        Lane? enter = null;
-        double best = double.PositiveInfinity, entered = 0;
-        bool backtrack = false;
-        foreach (var (node, along) in map.NodesOn(r, end))
-            foreach (var l in map.Lanes)
-            {
-                if (l.To != node || l.OnRunway || double.IsInfinity(ways.Cost(l))) continue;
-                double left = r.Length - along, turn = AirfieldMap.TurnBetween(l.Arrives, heading);
-                bool back = left < Math.Min(frame.TakeOffRun, r.Length * 0.8) || turn > 2.4;
-                if (back && AirfieldMap.TurnBetween(l.Arrives, heading + Math.PI) > 2.4) continue;
-                double cost = ways.Cost(l) + along * 0.6 + (back ? 2000 + along * 2 : AirfieldMap.TurnCost(turn));
-                if (cost < best) (best, enter, entered, backtrack) = (cost, l, along, back);
-            }
-        if (enter == null) return null;
+        if (Entry(frame, runway, end, ways) is not { } enter) return null;
         var way = ways.To(enter, map.Lanes);
         var start = starts.Where(s => s.Lane == way[0]).MinBy(s => s.Cost);
 
@@ -336,6 +351,42 @@ public sealed partial class RailPlanner(AirfieldMap map)
         }
         if (first.Count == 0) first.Add(start.Lead.Line[^1]);
         foreach (var l in way.Skip(1)) first.AddRange(l.Line.Skip(1));
+        return ToRunway(b, first, way, way, pushed, runway, end);
+    }
+
+    /// <summary>The lane to come onto the runway by: as near its start as the take-off needs, or back along it.</summary>
+    private Lane? Entry(AirFrame frame, int runway, RunwayEnd end, AirfieldMap.Ways ways)
+    {
+        Lane? enter = null;
+        double best = double.PositiveInfinity;
+        foreach (var (node, along) in map.NodesOn(map.Runways[runway], end))
+            foreach (var l in map.Lanes)
+            {
+                if (l.To != node || l.OnRunway || double.IsInfinity(ways.Cost(l))) continue;
+                bool back = Backtracks(frame, runway, end, l, along, out double turn);
+                if (back && AirfieldMap.TurnBetween(l.Arrives, Rad(end.Heading) + Math.PI) > 2.4) continue;
+                double cost = ways.Cost(l) + along * 0.6 + (back ? 2000 + along * 2 : AirfieldMap.TurnCost(turn));
+                if (cost < best) (best, enter) = (cost, l);
+            }
+        return enter;
+    }
+
+    /// <summary>Whether one that comes onto the runway there has to go back along it before it takes off.</summary>
+    private bool Backtracks(AirFrame frame, int runway, RunwayEnd end, Lane enter, double along, out double turn)
+    {
+        double length = map.Runways[runway].Length;
+        turn = AirfieldMap.TurnBetween(enter.Arrives, Rad(end.Heading));
+        return length - along < Math.Min(frame.TakeOffRun, length * 0.8) || turn > 2.4;
+    }
+
+    /// <summary>The last of the way out, along a line from <paramref name="from"/>, onto the runway and into the air.</summary>
+    private Rail ToRunway(RailBuilder b, List<SitePoint> first, List<Lane> way, List<Lane> lanes, double from, int runway, RunwayEnd end)
+    {
+        var frame = b.Frame;
+        var r = map.Runways[runway];
+        var far = AirfieldMap.Other(r, end);
+        double heading = Rad(end.Heading), entered = map.NodesOn(r, end).First(n => n.Node == way[^1].To).Along;
+        bool backtrack = Backtracks(frame, runway, end, way[^1], entered, out _);
         SitePoint On(double along, double side) => end.At + new SitePoint(Math.Sin(heading), Math.Cos(heading)) * along + new SitePoint(Math.Cos(heading), -Math.Sin(heading)) * side;
         double lined;
         if (!backtrack)
@@ -358,15 +409,15 @@ public sealed partial class RailPlanner(AirfieldMap map)
         }
         b.SlowEnd(25, 4, RailPart.LineUp);
         // where it first meets its runway: from there on it is on it
-        int meets = way.FindIndex(l => own(l.To));
-        double node0 = b.NearestNose(map.Node(way[meets].To).At, pushed);
-        double hold = Hold(b, way, meets, runway, pushed, node0);
-        Crossings(b, way.Take(meets).ToList(), pushed, runway);
+        int meets = way.FindIndex(l => map.Node(l.To) is { Kind: TaxiNodeKind.Runway } n && map.RunwayIndex(n.Runway) == runway);
+        double node0 = b.NearestNose(map.Node(way[meets].To).At, from);
+        double hold = Hold(b, way, meets, runway, from, node0);
+        Crossings(b, way.Take(meets).ToList(), from, runway);
         b.Stop(hold, StopKind.EnterRunway, runway);
         b.Stop(lined, StopKind.TakeOff, runway);
 
         double lift = TakeOff(b, heading, r.Length - AirfieldMap.On(end, far, new(b.Last.X, b.Last.Y)).Along);
-        return b.Build(false, rail => new Rail(frame, rail) { GroundFrom = 0, GroundTo = lined, Runway = lift, Via = Names(way) });
+        return b.Build(false, rail => new Rail(frame, rail) { GroundFrom = 0, GroundTo = lined, Runway = lift, Via = Names(way), Lanes = lanes });
     }
 
     private static double Project(SitePoint[] line, SitePoint p)

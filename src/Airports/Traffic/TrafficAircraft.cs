@@ -50,13 +50,21 @@ public sealed class TrafficAircraft
     /// <summary>The aircraft it stands still for, or null; whether something else is in its way.</summary>
     public TrafficAircraft? WaitsFor { get; internal set; }
     public bool Obstructed { get; internal set; }
+    /// <summary>Held so long that it is out of the order: it waits where it is, the others go round it (#2916).</summary>
+    public bool Aside { get; internal set; }
+
+    /// <summary>Stands for a player who has the runway (<c>AirportTraffic.Ask</c>): on no rail, never drawn.</summary>
+    internal bool Visits { get; init; }
 
     internal int NextStop, Rounds;
     /// <summary>Why it was not cleared to land the last time it asked: what a go-around is told.</summary>
     internal string Refused = "";
-    internal bool Cleared, ToldToWait, TaxiGiven;
+    internal bool Cleared, ToldToWait, TaxiGiven, HasClearance;
+    /// <summary>On its stand, and its way out is closed: nobody waits for it.</summary>
+    internal bool ShutIn;
     internal double Stopped, Blocked, Pace = 1;
-    internal DateTime ReadyAt, Since;
+    /// <summary>Since when something is in its way; when it next tries to find another.</summary>
+    internal DateTime ReadyAt, Since, HeldSince, Retry;
     /// <summary>Not pushed back before this, however late it is: its time on the ground.</summary>
     internal DateTime Earliest;
     /// <summary>What its stand's jet bridge was last told for it, null when nothing (#424); how long that takes, s, −1 without one.</summary>

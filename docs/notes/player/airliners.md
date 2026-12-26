@@ -126,7 +126,7 @@
   holds still (`VehicleBody` waits for collision under it), so only the real map
   (`--chunks <real> --at 2560070,1188200`, Payerne, windowed) walks a moving one; the long-frames stage
   pushes the aircraft itself so it moves on the fixture too. The walk aims in the frame the walker is
-  carried in (`FootPlayer.DeckFrame`), not the aircraft as drawn now, which leads it by a step or more
+  carried in (`player.Decks.Frame`), not the aircraft as drawn now, which leads it by a step or more
   (#542); `tools/freighternetcheck.sh` (net: B sees A's ramp go down,
   walks up the parked one's ramp, shuts it by its button, A sees it shut).
   **Vehicles in the hold** (#418's carrying, merged): the hold is a `CargoBay` between the benches; a

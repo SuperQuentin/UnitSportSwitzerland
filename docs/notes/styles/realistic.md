@@ -161,5 +161,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     eight directions counts once however many crowns stand in it, so beside a wood (half the sky free), in a street with trees and over the tops it is
     exactly 1; full from about 10 m inside. It follows over 3 s, so an edge does not pump (`CanopyModelTests` walks and drives along one). None at night.
     Look at it with `--chunks fixture:forest`: a path through conifers on a slope, with a clearing.
-- **Not yet:** higher-detail car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
+- **Cars** have their own bodies (`avatar/realistic-car-bodies`, #310).
+- **Bicycles and motorbikes** too (`avatar/realistic-bikes`, #2864).
+- **Not yet:** higher-detail avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue).

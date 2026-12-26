@@ -22,7 +22,7 @@ namespace UnitSport.Adventure.Story;
 /// </summary>
 public partial class StoryCheck : ChatProbe
 {
-    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null;
+    public static bool Requested => CmdArgs.Has("--storycheck") || RealPhoto != null || Prologue;
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<bool> _loaded = () => true;
@@ -32,6 +32,16 @@ public partial class StoryCheck : ChatProbe
     public StoryCheck() : this(null!, () => null, () => true, () => "") { }
 
     protected override FootPlayer? Me => _me();
+
+    /// <summary><c>--story-shots &lt;dir&gt;</c>: the pictures go there, so that two runs of one checkout never write the same file.</summary>
+    protected override string Shot(string name)
+    {
+        if (CmdArgs.Value("--story-shots") is not { } dir) return base.Shot(name);
+        System.IO.Directory.CreateDirectory(dir);
+        string path = System.IO.Path.Combine(dir, $"story_{name}.png");
+        GetViewport().GetTexture().GetImage().SavePng(path);
+        return path;
+    }
 
     private static AdventureService Svc => AdventureService.Instance!;
     private static StoryService Story => StoryService.Instance!;
@@ -50,7 +60,7 @@ public partial class StoryCheck : ChatProbe
         Bank.Scratch = true;
         await Until(() => GetViewport().GetCamera3D() != null, 60);
         if (Me == null) GetParent<ClientWorld>().ToggleMode();
-        if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), 90))
+        if (!await Until(() => AdventureService.Instance != null && StoryService.Instance != null && Me is { } me && me.IsOnFloor(), CmdArgs.Has("--connect") ? 300 : 90))
         {
             Fail($"no story service ({StoryService.Instance != null}) or no player on the ground ({Me?.Global})");
             return;
@@ -58,6 +68,12 @@ public partial class StoryCheck : ChatProbe
         if (RealPhoto is { } real)
         {
             await TakeRealPhoto(real);
+            await Finish(0);
+            return;
+        }
+        if (Prologue)
+        {
+            await PlayPrologue();
             await Finish(0);
             return;
         }
@@ -95,7 +111,7 @@ public partial class StoryCheck : ChatProbe
         };
 
         Expect(Story.On, "the story is on by default");
-        Expect(Story.Main.Missions.Count == 0, "the main story has no missions yet (step 6)");
+        Expect(Svc.Quests.Chains.All(c => c != Story.Main), "the main story stays out of the checks' own chain");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Arrival, 5), $"the next point is Arrival ({Story.Next?.Line})");
         Expect(Story.Next?.Line == "Next: Arrival · the spawn", $"its line ({Story.Next?.Line})");
         Expect(await Until(() => Svc.TrackedIsStory && Svc.TrackedTarget?.Label == Story.Next?.Line, 5), $"it is the tracked target, the story's ({Svc.TrackedTarget})");
@@ -105,6 +121,7 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Has("story-test-1/edith"), 5), $"Edith waits at the start for this player ({Keys})");
         Expect(await Until(() => StoryActors.Instance?.Drawn.Contains("story-test-1/edith") == true && StoryActors.Instance.FigureOf("edith") != null, 5),
             "her figure is drawn, a skinned figure the steps to come can reach");
+        await Settles("edith");
         Expect(!Has("story-test-1/heli"), "the helicopter of Arrival's later steps is not there yet");
         if (Windowed)
         {
@@ -127,8 +144,19 @@ public partial class StoryCheck : ChatProbe
         // 1. Arrival: walk in, the talk, a failure, the checkpoint, the cutscene
         long balance = Bank.Instance?.Balance ?? -1;
         var t1 = StoryTestChain.T1(e0, n0);
+        // on a ride: nothing starts, and the player is told why, once; out of it, it starts
+        var rides = Story.RideOf;
+        Story.RideOf = _ => "bike/Test";
+        int hints = 0;
+        void Count(string line) { if (line == StoryRules.GetOffLine(Svc.Quests.Resolve(StoryTestChain.Arrival)!.Title)) hints++; }
+        Story.Toast += Count;
         await GoTo(t1);
-        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 5), "walking into the start starts Arrival");
+        Expect(await Until(() => hints > 0, 5), $"riding onto the start: told to get off ({Story.LastTold})");
+        await Seconds(1.5);
+        Expect(hints == 1 && !Q.Active.ContainsKey(StoryTestChain.Arrival), $"once ({hints}), and nothing started");
+        Story.Toast -= Count;
+        Story.RideOf = rides;
+        Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Arrival), 5), "on foot in the start starts Arrival");
         Expect(await Until(() => toasts?.Last.StartsWith("Mission started") == true, 5), $"a toast says so ({toasts?.Last})");
         Expect(await Until(() => held != null, 5), "the talk hook gets its cue");
         if (held != null) await TalkToEdith(panel, held, play!, () => talks);
@@ -240,8 +268,18 @@ public partial class StoryCheck : ChatProbe
         await GoTo(t3, 3);   // beside Sepp, not on his spot: a rope needs its two ends apart
         Expect(await Until(() => Story.LastTold.Contains("from 21:00"), 5), $"at noon the start waits ({Story.LastTold})");
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "and nothing starts");
+        // the call still ringing when its mission starts is taken back: Sepp stands there, and nothing is said of it
+        var phone = GetParent().GetNodeOrNull<StoryPhone>("StoryPhone");
+        var (heard, tellCall) = (new List<string>(), phone?.Toast);
+        string spoken = phone?.Answered ?? "";
+        if (phone != null) phone.Toast = heard.Add;
+        StoryHooks.Call?.Invoke(Svc.Quests.Resolve(StoryTestChain.Night)!.Story!.Call!);
+        Expect(await Until(() => invites.Newest?.Title == "Sepp is calling", 10), $"Sepp rings while the player waits beside him ({invites.Newest?.Title})");
         Story.HourAt = _ => 21.5;
         Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 5), "at 21:30 it starts");
+        Expect(await Until(() => invites.IncomingCount == 0, 3) && phone!.Answered == spoken && heard.Count == 0,
+            $"and his call is taken back, neither answered nor missed ({invites.IncomingCount}, {phone?.Answered}, {string.Join(" | ", heard)})");
+        if (phone != null) phone.Toast = tellCall;
         // on the way (#2662): his pack, his rope, and what he says, which stops nobody
         Expect(await Until(() => CountOf(ItemId.StakeBundle) == 1, 3), "the pack is lent for the way");
         Expect(Story.Guided && await Until(() => GetParent().GetNodeOrNull<StoryRopeLine>("StoryRope") is { Drawn: true }, 5), "on his rope, and it is drawn");
@@ -257,6 +295,8 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => Has("story-test-3/sepp") && Story.PhasedFor(Local).Any(a => a.Cast == "sepp" && a.Follows), 5), "Sepp follows the host");
         GlobalPos? sepp = null;   // his place while the talk is on (the attempt over, there is no walker to ask)
         Expect(await Until(() => { if (Story.CastAt(Local, "sepp", missionOnly: true) is { } s) sepp = s; return panel.Leads; }, 15), "Sepp talks at D");
+        await Settles("sepp");
+        await StopsAtTheEnd("sepp");
         panel.Skip();
         Expect(panel.Leads, "one press on Skip skips nothing");
         Input.ActionPress(PlayerInput.Jump);
@@ -336,6 +376,12 @@ public partial class StoryCheck : ChatProbe
         Expect(await Until(() => !panel.IsOpen, 5) && !UiFocus.TextEntryActive, "carried off, the talk is left");
         await GoTo(StoryTestChain.T1(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N));
         Expect(await Until(() => panel.Leads, 8), "back beside her, it starts again");
+
+        // back in the game beside her: the talk opens before the server's watch has the attempt again, and is heard all the same
+        int before = talks();
+        Story.ComeBack(Local);
+        Expect(Story.PhaseOf(Local) == null && Story.SceneTo(Local, mission, 0, StoryService.SceneOpen) == null, "after a quit, the talk opened at once is heard");
+        Expect(await Until(() => talks() > before && panel.Leads, 8), "and it is on again");
 
         // the keys: E shows the rest, E goes on, 1 answers
         await Until(() => panel.Speech.Shown > 0, 5);
@@ -478,6 +524,58 @@ public partial class StoryCheck : ChatProbe
 
     private static bool Has(string key) => Story.PhasedFor(Local).Any(a => a.Key == key) && Story.Shown.ContainsKey(key);
     private static string Keys => string.Join(", ", Story.Shown.Keys);
+
+    /// <summary>
+    /// Somebody at rest stands on the ground of the moment (#2659): placed before its tile is there, then on a coarse one three
+    /// metres too high, then on the real one. On a steep slope they used to stay in the air.
+    /// </summary>
+    private async Task Settles(string cast)
+    {
+        var actors = StoryActors.Instance!;
+        var real = actors.Ground;
+        float Over() => actors.Undirected(cast) is { } n && real(n.GlobalPosition) is { } y ? n.GlobalPosition.Y - y : float.NaN;
+        actors.Ground = _ => null;
+        actors.Again();
+        Expect(await Until(() => actors.Drawn.Any(k => k.EndsWith("/" + cast, StringComparison.Ordinal)), 5) && actors.Undirected(cast) == null, $"{cast} without ground is not shown");
+        actors.Ground = p => real(p) + 3;
+        Expect(await Until(() => Mathf.Abs(Over() - 3) < 0.1f, 5), $"{cast} stands on the coarse ground ({Over():F2} m)");
+        actors.Ground = real;
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} comes down to the real ground ({Over():F2} m)");
+        // as after an origin shift: their parent far away and turned by a hundredth of a degree
+        var was = actors.GlobalTransform;
+        actors.GlobalTransform = new Transform3D(new Basis(Vector3.Forward, 0.0004f), was.Origin + new Vector3(2400, 0, 0));
+        actors.Again();
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} stands on the ground after an origin shift ({Over():F2} m)");
+        actors.GlobalTransform = was;
+        actors.Again();
+        Expect(await Until(() => Mathf.Abs(Over()) < 0.1f, 5), $"{cast} is back as before ({Over():F2} m)");
+    }
+
+    /// <summary>
+    /// A follower whose last step and stop come as the escort ends still walks that step to its end (#2659): it stayed part way,
+    /// 27 cm in the rock on the slope above the ice.
+    /// </summary>
+    private async Task StopsAtTheEnd(string cast)
+    {
+        var a = Story.ShownMissionCast(cast)!;
+        // the server may still walk him up to the player, half a second a step: at rest first
+        double still = GameClock.Now;
+        int moves = a.Moves;
+        Expect(await Until(() => { if (a.Moves != moves) (moves, still) = (a.Moves, GameClock.Now); return GameClock.Now - still > 1.5; }, 15), $"{cast} stands still");
+        var node = StoryActors.Instance!.Undirected(cast)!;
+        var (at, follows, speed) = (a.At, a.Follows, a.Speed);
+        var from = node.GlobalPosition;
+        float Gone() { var d = node.GlobalPosition - from; return new Vector2(d.X, d.Z).Length(); }
+        a.At = at.Moved(1.5, 0);
+        (a.Speed, a.Follows) = (0, false);
+        a.Moves++;
+        // one that walked until now: the ease is on, and nothing says "follower" any more
+        StoryActors.Instance.Walking(cast);
+        Expect(await Until(() => Mathf.Abs(Gone() - 1.5f) < 0.05f, 5), $"{cast} walks the last step to its end ({Gone():F2} of 1.50 m)");
+        (a.At, a.Speed, a.Follows) = (at, speed, follows);
+        a.Moves++;
+        Expect(await Until(() => Gone() < 0.05f, 5), $"{cast} is back at his place ({Gone():F2} m off)");
+    }
 
     /// <summary>Puts the body at an area's centre (and <paramref name="east"/> metres east), on the flat ground, and lets the physics settle.</summary>
     private async Task GoTo(AreaTarget at, double east = 0)
