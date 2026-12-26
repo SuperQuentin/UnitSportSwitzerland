@@ -3,7 +3,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Airports.Bridges;
+using UnitSport.Airports.Flights;
 using UnitSport.Airports.Landside;
+using UnitSport.Airports.Passenger;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 
@@ -15,6 +17,8 @@ namespace UnitSport.Bots;
 /// (the grid <c>TerminalWalk</c> walks every terminal with), not a surface baked from its collision: a terminal has hectares.
 /// The server stands the same terminal round its bots (<see cref="AirportTerminals"/>), and its escalators carry them.
 /// Where the gate's jet bridge is at an aircraft that stays a while, it goes through it into the cabin and back (#424).
+/// Half of them travel (#2935): a ticket and a seat by the methods a player's game asks, the gate's reader when boarding is called,
+/// their own seat. They get up again before the bridge leaves: the flight itself is not a bot's yet.
 /// </summary>
 public sealed class BotTerminalVisit(Random rng)
 {
@@ -44,7 +48,7 @@ public sealed class BotTerminalVisit(Random rng)
         var body = bot.Body;
         bot.Intent = BotIntent.Stand;
         if (double.IsNaN(_since)) _since = now;
-        if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (_, building)) return true;
+        if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (place, building)) return true;
         var plan = building.Shape.Plan;
         switch (_phase)
         {
@@ -64,7 +68,7 @@ public sealed class BotTerminalVisit(Random rng)
                     var flat = new Vector2(at.X, at.Z);
                     // --botgate <stand> (the jet bridge's check): to that stand's gate, and waiting there for its bridge
                     int asked = s_gate == null ? -1 : plan.Gates.FindIndex(g => building.Shape.Bridges.Any(b => b.Bridge.Stand == s_gate && b.Bridge.Door == g.Door));
-                    int pick = asked >= 0 ? asked : rng.Next(10000);
+                    int pick = asked >= 0 ? asked : Ticket(body, place.Site.Code, plan) is >= 0 and var its ? its : rng.Next(10000);
                     _key = plan.Key;
                     _trip = TerminalBuilding.Aside(() => AirportTerminals.TripToGate(plan, flat, pick));
                 }
@@ -105,12 +109,13 @@ public sealed class BotTerminalVisit(Random rng)
                 if (!_route.Done) return false;
                 if (_phase == Phase.Back) { GD.Print($"[bots] {body.Name} is back in the street from {_key}"); return true; }
                 GD.Print($"[bots] {body.Name} is at gate {_trip!.Result!.Gate} of {_key} after {now - _since:F0} s");
-                _linger = s_gate != null ? 3000 : 5 + rng.NextDouble() * 10;
+                _linger = s_gate != null ? 3000 : _flight != null ? 3600 : 5 + rng.NextDouble() * 10;
                 Go(Phase.Linger, now);
                 return false;
             }
             case Phase.Linger:
-                if (now - _since < _linger && s_gate == null) return false;
+                if (_flight is { } flight && !Boarding(bot, flight, now)) return false;
+                if (now - _since < _linger && s_gate == null && !_boarded) return false;
                 if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
                     && (s_gate == null || AirTraffic.Clock > bridge.Order!.Value.At + bridge.Seconds + 90))
                 {
@@ -140,11 +145,14 @@ public sealed class BotTerminalVisit(Random rng)
                     return false;
                 }
                 GD.Print($"[bots] {body.Name} is back at gate {_trip!.Result!.Gate} from the aircraft");
+                if (_flight != null) AirPassengers.Instance?.Serve(body, PassengerAsk.GiveUp);
                 _route = new TerminalRoute(_trip.Result.Out);
                 Go(Phase.Back, now);
                 return false;
             case Phase.Seat:
-                // a look round, and out again while the bridge is there
+                // its own seat, or a look round; and out again while the bridge is there
+                if (_boarded && IsInstanceValid(_bridge) && _bridge!.StaysOpen(75)) { Sit(bot, now); return false; }
+                if (body.Sitting) { body.StandUpFromSeat(); _boarded = false; return false; }
                 if (now - _since < 6) return false;
                 if (!IsInstanceValid(_bridge) || !_bridge!.StaysOpen(20)) return GiveUp(bot, "it stays aboard: the bridge leaves");
                 var ashore = BridgeWay.Aboard(_bridge.Plan, _bridge.Pose);
@@ -155,6 +163,63 @@ public sealed class BotTerminalVisit(Random rng)
             default:
                 return true;
         }
+    }
+
+    // ---- travelling (#2935) ----------------------------------------------------------------------------------------------------
+
+    private static readonly bool s_fly = Core.CmdArgs.Has("--botfly");
+    private Flight? _flight;
+    private bool _boarded, _asked;
+    private double _next;
+
+    /// <summary>A ticket and a seat for a flight that leaves by a jet bridge within the hour; its gate's place in the plan, -1 without one.</summary>
+    private int Ticket(Player.FootPlayer body, string airport, TerminalPlan plan)
+    {
+        if (!s_fly && rng.Next(2) == 0 || AirPassengers.Instance is not { } desk || AirportFlights.Book(airport) is not { } book) return -1;
+        var now = AirportFlights.Now;
+        foreach (var (f, no) in PassengerRules.Offers(book, now, 12, f => PassengerPlaces.SeatsOf(airport, f)))
+        {
+            if (no != PassengerAnswer.Ok || (f.Blocks - now).TotalMinutes is < 12 or > 60) continue;
+            int gate = plan.Gates.FindIndex(g => g.Stand == f.Stand && g.Contact && g.Door >= 0);
+            if (gate < 0 || desk.Serve(body, PassengerAsk.Buy, airport, f.Id) != PassengerAnswer.Ok || desk.Serve(body, PassengerAsk.CheckIn) != PassengerAnswer.Ok) continue;
+            _flight = f;
+            return gate;
+        }
+        return -1;
+    }
+
+    /// <summary>At the gate with a ticket: to its reader once boarding is called. True when there is nothing left to do or to wait for.</summary>
+    private bool Boarding(Bot bot, Flight flight, double now)
+    {
+        var (body, desk) = (bot.Body, AirPassengers.Instance);
+        // (read or not, once the gate is shut there is no more going aboard)
+        if (AirportFlights.Now >= flight.At(FlightEventKind.GateClosed)) { (_flight, _linger) = (null, 0); return true; }
+        if (_boarded || desk?.RecordOf(body) is not { HasPass: true }) { if (!_boarded) (_flight, _linger) = (null, 0); return true; }
+        if (now < _next || !PassengerRules.Boards(flight, AirportFlights.Now)) return false;
+        _next = now + 2;
+        var answer = desk.Serve(body, PassengerAsk.ReadPass);
+        if (answer == PassengerAnswer.Ok) { _boarded = true; GD.Print($"[bots] {body.Name} has its pass read at gate {_trip!.Result!.Gate}"); }
+        else GD.Print($"[bots] {body.Name} at gate {_trip!.Result!.Gate}: {answer}");
+        return _boarded;
+    }
+
+    /// <summary>Along the aisle to the row on its pass, and into that seat.</summary>
+    private void Sit(Bot bot, double now)
+    {
+        var body = bot.Body;
+        if (body.Sitting || _asked && now < _next) return;
+        int seat = AirPassengers.Instance?.RecordOf(body).Seat ?? 0;
+        if (seat == 0 || Vehicles.VehicleManager.Instance?.GetNodeOrNull<Vehicles.VehicleBody>(body.DeckOn.Length > 2 ? body.DeckOn[2..] : "-") is not { } plane
+            || Player.FootPlayer.SeatStandSpot(plane, seat) is not { } spot) { _boarded = false; return; }
+        var to = spot - body.GlobalPosition;
+        to.Y = 0;
+        if (to.Length() > 0.5f) { bot.Intent.Wish = to.Normalized(); return; }
+        (_asked, _next) = (true, now + 5);
+        World.TransitService.Instance?.AskSeat(body.DeckOn, seat, granted =>
+        {
+            bool sits = granted == seat && GodotObject.IsInstanceValid(plane) && body.TrySitAboard(plane, granted);
+            GD.Print($"[bots] {body.Name} {(sits ? "sits in" : "did not get")} its seat {AirPassengers.Instance?.RecordOf(body).SeatName}");
+        }, body);
     }
 
     /// <summary>How long a bridge must stay for a bot to go through it and back, seconds.</summary>

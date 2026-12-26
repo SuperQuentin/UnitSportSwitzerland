@@ -63,7 +63,7 @@
   it (`JunctionCore.IsRing`). The same rules mended Conthey's ring (2910634,1321391, a star of asphalt before). `RINGDBG=1` prints
   each ring's arms, their turn, mouths and fillets.
 - **The ring is paved** (`RoundaboutCore.Unpaved`): a core for a ring's nodes leaving over 1 % of the ring's own carriageway unpaved
-  is not written (its nodes stay on the old layout); the written caps are measured again (`UNPAVED` in the log's
+  is not written (its nodes are laid apart, #2934); the written caps are measured again (`UNPAVED` in the log's
   `roundabouts written whole`). That alone misses Sion's old core (its wedges lay outside the ring's circle), so a ring another
   planner laid is listed too (`NOT AS A RING`); either fails `--design-osm-check`. `LargeRingCoreTests` has the Sion ring's arms.
 - **Mini-roundabouts drawn small** (#854, the user, Oct 19, Geneva 2495028,1118214 and 2495546,1119942: 22-24 m across with a
