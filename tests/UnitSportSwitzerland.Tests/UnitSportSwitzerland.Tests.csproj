@@ -128,6 +128,7 @@
     <Compile Include="..\..\src\Avatar\SnowPose.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\PisteCourse.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\Ropeway.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\KnownLifts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Coasters\CoasterTrack.cs;..\..\src\World\Coasters\CoasterRun.cs;..\..\src\World\Coasters\BlueFire.cs;..\..\src\World\Coasters\CoasterSupports.cs;..\..\src\World\Coasters\CoasterStation.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Coasters\blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <Compile Include="..\..\src\Concert\Protocols\ShowProtocols.cs" Link="Game\%(Filename)%(Extension)" />
@@ -515,6 +516,7 @@
     <Compile Include="..\..\src\Adventure\Story\StorySteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryCatalog.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\StoryPrologue*.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- phasing and the story cast (#2483): who sees which story actors, the cast table; the drawing and looks are Godot's -->
     <Compile Include="..\..\src\Adventure\Story\StoryCast.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryPhasing.cs" Link="Game\Adventure\%(Filename)%(Extension)" />

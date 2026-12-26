@@ -264,6 +264,21 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void Who_joins_a_friend_instead_of_starting_a_mission_of_their_own()
+    {
+        Assert.True(StoryRules.JoinsInstead(true, true, false, 2));       // both on the start, the friend was looked at first
+        Assert.True(StoryRules.JoinsInstead(true, true, false, StoryRules.JoinM));
+        Assert.False(StoryRules.JoinsInstead(false, true, false, 2));     // nobody in the party plays one
+        Assert.False(StoryRules.JoinsInstead(true, true, false, 61));     // too far to be taken in: starts its own
+        Assert.False(StoryRules.JoinsInstead(true, false, false, 2));     // not adventuring
+        Assert.False(StoryRules.JoinsInstead(true, true, true, 2));       // helps another already
+        // helped on it and was left behind on its start (the host is up the mountain): still the friend's mission
+        Assert.True(StoryRules.JoinsInstead(true, true, false, 1900, leftBehind: true));
+        Assert.False(StoryRules.JoinsInstead(false, true, false, 1900, leftBehind: true));   // the friend's attempt is over: starts its own
+        Assert.False(StoryRules.JoinsInstead(true, false, false, 1900, leftBehind: true));
+    }
+
+    [Fact]
     public void Who_joins_and_who_stays()
     {
         Assert.True(StoryRules.Joins(true, true, false, false, 59));
@@ -482,10 +497,31 @@ public class StoryRuntimeTests
     }
 
     [Fact]
-    public void The_main_chain_ships_empty_until_the_prologue()
+    public void A_call_is_over_once_the_mission_it_points_at_runs_and_not_before()
+    {
+        var (engine, chain) = TestChain();
+        var p = new QuestsProgress();
+        var call = engine.Resolve(StoryTestChain.Lost)!.Story!.Call!;
+        Assert.False(engine.CallOver(p, call));
+        // the mission before it, still in the player's copy when the phone rings: the call stands
+        Assert.Null(engine.Start(p, StoryTestChain.Arrival, Now, given: true));
+        Assert.False(engine.CallOver(p, call));
+        p = new QuestsProgress();
+        PlayArrival(engine, p);
+        Assert.False(engine.CallOver(p, call));
+        Assert.Null(engine.Start(p, StoryTestChain.Lost, Now, given: true));
+        // as the server sends it, by its words
+        Assert.True(engine.CallOver(p, new StoryCall(call.Cast, call.Line)));
+        Assert.False(engine.CallOver(p, engine.Resolve(StoryTestChain.Night)!.Story!.Call!));
+        // on a friend's attempt at that mission, the caller is there as well
+        var helper = new QuestsProgress { Joined = new StoryJoin { Mission = StoryTestChain.Lost } };
+        Assert.True(engine.CallOver(helper, call));
+    }
+
+    [Fact]
+    public void The_main_chain_starts_with_the_prologues_first_mission()
     {
         Assert.Equal(StoryChain.MainId, StoryCatalog.Main.Id);
-        Assert.Empty(StoryCatalog.Main.Missions);
-        Assert.Null(StoryCatalog.Main.Next(new QuestsProgress()));
+        Assert.Equal(StoryCast.P1, StoryCatalog.Main.Next(new QuestsProgress())?.Id);
     }
 }
