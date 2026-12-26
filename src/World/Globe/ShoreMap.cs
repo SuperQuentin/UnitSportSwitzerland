@@ -37,6 +37,9 @@ public partial class ShoreMap : Node
     /// <summary>No land known here.</summary>
     private const float Nothing = -30000f;
 
+    /// <summary>Whether real water mirrors by the map now: <see cref="ShorePanorama"/> goes with it.</summary>
+    public static bool Shown { get; private set; }
+
     private static readonly StringName GMap = "world_shore_map", GFrame = "world_shore_frame", GShown = "world_shore_shown";
 
     private sealed record Square(FrameAxes Axes, double X, double Z, float[] Cells, bool Whole);
@@ -71,7 +74,7 @@ public partial class ShoreMap : Node
 
     public override void _Ready() => ProcessPriority = 10;
 
-    public override void _ExitTree() => RenderingServer.GlobalShaderParameterSet(GShown, 0f);
+    public override void _ExitTree() => Strength(0f);
 
     public override void _Process(double delta)
     {
@@ -191,6 +194,7 @@ public partial class ShoreMap : Node
     {
         if (to == _strength) return;
         _strength = to;
+        Shown = to > 0f;
         RenderingServer.GlobalShaderParameterSet(GShown, to);
     }
 

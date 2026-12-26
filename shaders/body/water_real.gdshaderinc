@@ -372,7 +372,7 @@ void fragment() {
     float mirror = 1.0;           // the share of the sky's reflection left to Godot
     vec3 reflected = vec3(0.0);
     vec4 land = vec4(0.0);        // what the map of the land says where the picture has no answer (#2957)
-    vec3 land_n = vec3(0.0, 1.0, 0.0);
+    vec3 land_n = vec3(0.0, 1.0, 0.0), land_drawn = vec3(0.0);
     float shine = 1.0 - max(wet * 0.75, foam * 0.85);
     if (ssr_steps > 0 && dist < 6000.0) {
         // The ray leaves a calmer surface than the drawn one and finds the shore; what stands at the heights the wave itself mirrors is
@@ -469,8 +469,9 @@ void fragment() {
                 float flat_r = max(length(rs.xz), 0.02);
                 float low = mix(rs.y, mix(rs.y, middle, 0.25), soft) / flat_r, high = mix(rs.y, mix(rs.y, middle, 1.75), soft) / flat_r;
                 float wide = 0.05 + sigma + abs(high - low) * 0.5, mid = 0.5 * (low + high);
-                land = shore_land(world_pos, normalize(rs.xz + vec2(1e-5, 0.0)), mid - wide, mid + wide, land_n);
+                land = shore_land(world_pos, normalize(rs.xz + vec2(1e-5, 0.0)), mid - wide, mid + wide, land_n, land_drawn);
                 land.a *= unseen;
+                reflected += land_drawn * unseen;
                 mirror *= 1.0 - land.a;
             }
         }
