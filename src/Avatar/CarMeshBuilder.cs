@@ -16,6 +16,12 @@ public sealed record CarParts(ArrayMesh Body, ArrayMesh Head, ArrayMesh Tail, Ar
     /// origin on the nose, where they fold down to lie as lids.
     /// </summary>
     public HingedPart? Flaps { get; init; }
+    /// <summary>Pods that tip up on a hinge by this angle (rad) instead of rising: the realistic bodies' (#310). 0: they rise.</summary>
+    public float FlapTurn { get; init; }
+    /// <summary>A realistic body (#310): its lamps are lit like the rest of the car and glow when they are on.</summary>
+    public bool Real { get; init; }
+    /// <summary>The neon tubes under a realistic body; the others have them in <see cref="Head"/>.</summary>
+    public ArrayMesh? NeonStrip { get; init; }
     /// <summary>A kart's front tyres, smaller than its rear ones (#715); null = <see cref="Wheel"/> on all four.</summary>
     public ArrayMesh? FrontWheel { get; init; }
     public float? FrontWheelRadius { get; init; }
@@ -205,6 +211,8 @@ public static partial class CarMeshBuilder
         if (body.Shape == BodyShape.Kart) return KartMeshBuilder.Build(body, wheelbase);
         // a Moon rover (#1943): a chassis and wire wheels, or a cabin on one
         if (body.Shape.IsRover()) return MoonRoverMeshBuilder.Build(body, wheelbase);
+        // the realistic styles have bodies of their own (CarMeshBuilder.Real.cs, #310)
+        if (smooth != false && RealBodies) return Real(body, wheelbase, gauges ?? CarGauges.Default);
         bool round = (smooth ?? HumanMeshBuilder.SmoothFigures) && RoundedShape(body.Shape);
         var d = For(body, wheelbase);
         var paint = body.Paint;
