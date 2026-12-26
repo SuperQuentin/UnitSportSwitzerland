@@ -88,6 +88,38 @@ public sealed class MedianPocketTests
         }
     }
 
+    /// <summary>
+    /// The car paths from an approach's mouth (#2944, the traffic in the pocket): every left starts on the pocket's centre, and no
+    /// other move starts there. A path end's offset is metres right of a driver arriving on the arm; the transition's are right of
+    /// its drawing, so they flip where the segment starts at the junction.
+    /// </summary>
+    [Fact]
+    public void The_left_paths_start_in_the_pocket()
+    {
+        var tile = Assert.Single(DesignBuild.Run(Design(6.3)).RoadTiles);
+        var approaches = Approaches(tile);
+        Assert.Equal(2, approaches.Count);
+        foreach (var t in approaches)
+        {
+            var p = t.Segment.Points;
+            bool atEnd = Math.Abs(p[^3] - 500) < 30 && Math.Abs(p[^1] - 500) < 30;
+            float mx = atEnd ? p[^3] : p[0], mz = atEnd ? p[^1] : p[2];
+            double s = atEnd ? t.Stations[^1] : 0;
+            int k = t.Strips.FindIndex(x => x.Id == MouthPlanner.LeftPocketId);
+            var (a, b) = t.SpanAt(k, s);
+            float pocket = (a + b) / 2 * (atEnd ? 1 : -1);
+            Assert.True(t.WidthAt(k, s) > MouthPlanner.Lane - 0.05f, "the pocket is open at the mouth: " + Show(t));
+            // (the mouth may be a short piece of the same section past the transition: the paths from the arm's side of the core)
+            var from = tile.JunctionPaths.Where(j => j.Kind == JunctionPathKind.Car && Math.Abs(j.From.Z - mz) < 0.5f
+                && Math.Sign(j.From.X - 500) == Math.Sign(mx - 500) && Math.Abs(j.From.X - mx) < 10f).ToList();
+            var lefts = from.Where(j => j.Move == SignalMoves.Left).ToList();
+            Assert.True(lefts.Count > 0, $"no left from the mouth at {mx:0.0},{mz:0.0}: " + string.Join(", ", tile.JunctionPaths.Select(j => $"{j.Kind}/{j.Move}@{j.From.X:0.0},{j.From.Z:0.0}")));
+            foreach (var j in lefts)
+                Assert.True(Math.Abs(j.From.Offset - pocket) < 0.3f, $"a left starts {j.From.Offset:0.00} m right of the driver, the pocket's centre is {pocket:0.00} m: " + Show(t));
+            Assert.DoesNotContain(from, j => j.Move != SignalMoves.Left && Math.Abs(j.From.Offset - pocket) < 1f);
+        }
+    }
+
     [Fact]
     public void Arrows_only_in_the_turn_lanes()
     {
