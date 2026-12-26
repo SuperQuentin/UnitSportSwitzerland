@@ -162,6 +162,8 @@ public partial class AirRamp : Node3D
         public RampPool? Pool;
         public Task<(RampPool Pool, List<RampYard>? Yards)?>? Pooling;
         public (double Day, List<string> Calls) Pooled = (double.NaN, []);
+        /// <summary>The buses' places, which the rows leave free; found once, before the first rows.</summary>
+        public (List<RampBox> Parked, List<RampBox> Kept)? BusGround;
         /// <summary>Those of the pool in its order; those and all that came out of a door; of these who is behind one again.</summary>
         public Vehicle[] Parked = [];
         public readonly List<Vehicle> All = [];
@@ -227,7 +229,9 @@ public partial class AirRamp : Node3D
             if (had.Day == day && calls.SequenceEqual(had.Calls)) return null;
             p.Pooled = (day, calls);
             var from = System.Diagnostics.Stopwatch.StartNew();
-            var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing());
+            // (a server too, though it plans no buses: its rows are everybody's)
+            var ground = p.BusGround ??= new ApronBuses(new ServiceRoads(site)).Ground();
+            var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing(), ground);
             double took = from.Elapsed.TotalSeconds;
             var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Places.Select(v => v.Box)]);
             GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {next.Places.Count} vehicles in rows of {next.Wanted.Values.Sum()} for {next.Calls} stays, in {took:0.0} s; {yards?.Count ?? 0} stands' yards, in {from.Elapsed.TotalSeconds - took:0.0} s"));
@@ -702,13 +706,12 @@ public partial class AirRamp : Node3D
         var from = System.Diagnostics.Stopwatch.StartNew();
         if (p.Drivers == null)
         {
-            var roads = new ServiceRoads(site);
-            roads.Block(rows);
-            p.Drivers = new ApronBuses(roads);
+            p.Drivers = new ApronBuses(new ServiceRoads(site));
+            p.Drivers.Around(rows);
         }
         var need = site.Stands.Where(p.Drivers.NeedsBus).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var plan = p.Drivers.Plan(visits.Where(v => need.Contains(v.Stand)), id => gates.GetValueOrDefault(id));
-        GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {plan.Runs.Count} buses to {need.Count} stands, {p.Drivers.Left.Count} flights without, in {from.Elapsed.TotalSeconds:0.0} s"));
+        GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {plan.Runs.Count} buses to {need.Count} stands, {p.Drivers.Left.Count} flights without, {p.Drivers.Kerbs.Count} kerbs, {p.Drivers.Park.Count} in the park, in {from.Elapsed.TotalSeconds:0.0} s{(plan.Runs.Count == 0 && p.Drivers.Left.Count > 0 ? ": " + p.Drivers.Left[0] : "")}"));
         return ServiceView.Begin(plan.Runs);
     }
 

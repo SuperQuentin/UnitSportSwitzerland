@@ -20,8 +20,8 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   and aircraft that taxi are looked for ten times a second within 350 m. Each peer does this by itself, so a held-up vehicle can be some metres off
   another peer's for a moment.
 - **Bridges** (`SiteBridges`): a stand's bridge takes the front door and brings power (`RampStand`); its column and its cab's way are shut in the yard's ground.
-- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. A Geneva that wakes up has its yards after
-  20 to 60 s, its buses 15 to 40 s later. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
+- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. A Geneva that wakes up has its rows and yards after
+  10 to 30 s, its buses 10 to 40 s later; a stand's gate and door are found when it first needs them. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
 - **By distance**: a turnaround is whole (`RampView`) within 130 m, made one piece a frame, its vehicles used again (`RampRigs`); of it a vehicle within 40 m or
   raised is itself, farther one instance of its kind's plain mesh (`RampFleet`, all kinds in one draw each, stiff: a train does not bend). People to 150 m,
   shadows to 170 m, vehicles to 900 m, moved less often the farther. All stands together pose four or five people a frame.
@@ -43,7 +43,8 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   stand has another go in its stead (`AirRamp.Borrow`); what has no place or no way comes from the stand's gate.
 - **`RampRows`**: where they are parked. Side by side by kind, fronts in line, 0.8 m apart, driven into from behind and out of ahead (11 m free at both
   ends). Only on a mapped apron; never on a taxi lane's strip (`HalfStrip`), a lead-in line, a stand's `Room`, before a gate or under a bridge; never
-  where a row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
+  in the buses' park or at their stops (`ApronBuses.Ground`, found first: a Saturday's rows once left it no room and no bus drove); never where a
+  row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
   parks 228 of 349, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
 - **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the rows) and how its vehicles get there: from the rows by
   `ServiceRoads` to the stand's **door** (26 m of open ground two can pass on), from there searched; or out of a **gate**: a building's wall one can

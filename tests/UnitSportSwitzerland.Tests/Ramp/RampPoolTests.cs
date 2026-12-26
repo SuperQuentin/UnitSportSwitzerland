@@ -23,23 +23,24 @@ namespace UnitSport.Tests.Ramp;
 /// </summary>
 public class RampPoolTests(ITestOutputHelper log)
 {
-    private sealed record Airport(AirportSite Site, SiteBridges Bridges, List<Flight> Flights, double Day, RampPool Pool, double Seconds)
+    private sealed record Airport(AirportSite Site, SiteBridges Bridges, List<Flight> Flights, double Day, RampPool Pool, double Seconds, (List<RampBox> Parked, List<RampBox> Kept) Buses)
     {
         public RampStand Gives(SiteStand s) => Bridges.ByStand.ContainsKey(s.Id) ? new RampStand(true, true) : new RampStand(false, false);
-        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing());
+        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing(), Buses);
     }
 
     private static readonly ConcurrentDictionary<string, Lazy<Airport>> Made = new();
-    private static Airport Of(string icao) => Made.GetOrAdd(icao, c => new(() =>
+    private static Airport Of(string icao, int date = 15) => Made.GetOrAdd($"{icao} {date}", _ => new(() =>
     {
+        string c = icao;
         var site = c == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000)) : RampTests.Site(c);
         var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
         var bridges = SiteBridges.Of(site);
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code), null, bridges)!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
-        var noon = new DateTime(2027, 7, 15, 12, 0, 0, DateTimeKind.Utc);
+        var noon = new DateTime(2027, 7, date, 12, 0, 0, DateTimeKind.Utc);
         var flights = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(noon), []))!.Between(noon.AddHours(-30), noon.AddHours(30));
-        var a = new Airport(site, bridges, flights, RampPool.DayOf(RampVisit.Seconds(noon)), null!, 0);
+        var a = new Airport(site, bridges, flights, RampPool.DayOf(RampVisit.Seconds(noon)), null!, 0, new ApronBuses(new ServiceRoads(site)).Ground());
         var watch = System.Diagnostics.Stopwatch.StartNew();
         return a with { Pool = a.Again(), Seconds = watch.Elapsed.TotalSeconds };
     })).Value;
@@ -70,6 +71,7 @@ public class RampPoolTests(ITestOutputHelper log)
             Assert.True(roads.Quiet(p.Pose.At) && RampRows.Mapped(a.Site, p.Pose.At), $"{p} is off the apron");
             foreach (var (at, heading, half, across) in a.Bridges.Standing())
                 Assert.False(new RampBox(ServiceRoads.Pose(at, heading), half, half, across * 2).Touches(p.Box, 0), $"{p} stands under a jet bridge");
+            foreach (var b in a.Buses.Parked) Assert.False(b.Touches(p.Box, 0.5f), $"{p} stands in a parked bus");
             foreach (var g in a.Site.Gates) Assert.False(new RampBox(ServiceRoads.Pose(g.At, g.Facing), 0, 20, 12).Touches(p.Box, 0), $"{p} stands before gate {g.Id}");
             for (int k = 0; k < i; k++) Assert.False(places[k].Box.Touches(p.Box, 0.5f), $"{p} in {places[k]}");
         }
@@ -111,7 +113,7 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(serving >= asked * 0.65, $"{serving} of {asked}");
         foreach (var kind in a.Pool.Wanted.Keys) Assert.True(a.Pool.Wanted[kind] <= atOnce * 2 * 1.5 + 6, $"{a.Pool.Wanted[kind]} {kind}");
         // the same on another peer, who asked at another hour
-        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing());
+        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing(), a.Buses);
         Assert.True(other.Same(a.Pool));
         foreach (var c in calls) Assert.Equal(a.Pool.For(c.Key, null)!, other.For(c.Key, null)!);
     }
@@ -175,6 +177,29 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(left <= tasks * 0.2, $"{left} of {tasks}");
     }
 
+    /// <summary>The 17th is a Saturday, with more flights and so more rows: looked for after those, the buses' park had no room left and no bus drove.</summary>
+    [Theory, InlineData("LSGG", 15), InlineData("LSGG", 17), InlineData("LSZH", 15)]
+    public void TheRowsLeaveTheBusesTheirWays(string icao, int date)
+    {
+        var a = Of(icao, date);
+        foreach (var k in a.Buses.Kept) foreach (var p in a.Pool.Places) Assert.False(k.Touches(p.Box, 0), $"{p} stands where buses do");
+        var visits = new List<BusVisit>();
+        foreach (var f in a.Flights)
+            if (!f.Cancelled && !f.Cargo && f.Stand is { } stand && RampVisit.Seconds(f.Blocks) is var at && at >= a.Day && at < a.Day + 86400)
+                visits.Add(new BusVisit(f.Id, stand, AircraftTypes.For(f.Aircraft), (int)(RampStay.Of(AircraftTypes.For(f.Aircraft), null).Seats * 0.82), at, f.Arrives));
+        var free = new ApronBuses(new ServiceRoads(a.Site));
+        // Zurich's day is long: a part of it
+        visits = [.. visits.Where(v => free.NeedsBus(a.Site.Stands.First(s => s.Id == v.Stand))).OrderBy(v => v.At).ThenBy(v => v.Flight, StringComparer.Ordinal).Take(40)];
+        var round = new ApronBuses(new ServiceRoads(a.Site));
+        round.Around([.. a.Pool.Places.Select(p => p.Box)]);
+        int before = free.Plan(visits).Runs.Count, after = round.Plan(visits).Runs.Count;
+        var timed = System.Diagnostics.Stopwatch.StartNew();
+        new ApronBuses(new ServiceRoads(a.Site)).Ground();
+        log.WriteLine($"the buses' ground in {timed.Elapsed.TotalSeconds:0.0} s");
+        log.WriteLine($"{icao}: {after} buses round the rows for {visits.Count} flights, {before} without rows; {string.Join("; ", round.Left.Except(free.Left).Take(12))}");
+        Assert.True(before > 0 && after >= before * 0.9, $"{after} of {before}");
+    }
+
     /// <summary>What tools draw a plan of: outlines, taxi lines, stands, vehicles; one a line.</summary>
     private static void Plan(string icao, Airport a)
     {
@@ -190,6 +215,7 @@ public class RampPoolTests(ITestOutputHelper log)
         l.AddRange(a.Site.Taxi.Edges.Select(e => $"{(e.Kind == TaxiEdgeKind.LeadIn ? "lead" : "taxi")} " + Ring([a.Site.Taxi.Nodes[e.A].At, .. e.Via, a.Site.Taxi.Nodes[e.B].At])));
         l.AddRange(a.Site.Terminals.Select(t => t.Outline).Concat(a.Site.Buildings.Select(b => b.Outline)).Select(o => "building " + Ring(o.Outer)));
         l.AddRange(a.Site.Stands.Select(s => "stand " + Box(RampYard.RoomOf(s))));
+        l.AddRange(a.Buses.Parked.Select(b => "Bus " + Box(b)));
         l.AddRange(a.Pool.Places.Select(p => $"{p.Vehicle} " + Box(p.Box)));
         Directory.CreateDirectory(dir);
         File.WriteAllLines(Path.Combine(dir, icao + ".txt"), l);

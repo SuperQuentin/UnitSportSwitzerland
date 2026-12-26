@@ -57,9 +57,11 @@ public sealed class RampPool
     /// <param name="roads">Its own: the rows are shut in it, and one asks at a time.</param>
     /// <param name="flights">From nine hours before the day to six after it, or more.</param>
     /// <param name="solid">What else stands on the apron: the jet bridges.</param>
-    public static RampPool Of(ServiceRoads roads, IReadOnlyList<Flight> flights, double day, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null)
+    /// <param name="buses">The buses' ground (<see cref="ApronBuses.Ground"/>): they have fewer places to choose from, so theirs come first.</param>
+    public static RampPool Of(ServiceRoads roads, IReadOnlyList<Flight> flights, double day, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null, (List<RampBox> Parked, List<RampBox> Kept)? buses = null)
     {
         var pool = new RampPool(roads);
+        if (buses is { } b) roads.Block(b.Parked);
         var calls = CallsOf(roads.Site, flights, day, gives);
         if (calls.Count == 0) return pool;
         var areas = Areas(calls);
@@ -76,7 +78,7 @@ public sealed class RampPool
             }
             need.Add((a, kinds, areas[a]));
         }
-        var rows = new RampRows(roads, solid ?? []);
+        var rows = new RampRows(roads, solid ?? [], buses?.Kept ?? []);
         foreach (var (a, kinds, near) in need) foreach (var p in rows.Lay(kinds, near)) pool._places.Add(new RampPlace(p.Vehicle, p.Pose, a));
         pool.Tried = rows.Tried;
         pool._boxes.AddRange(pool._places.Select(p => p.Box));
@@ -371,9 +373,10 @@ public sealed class RampRows
         return kept;
     }
 
-    public RampRows(ServiceRoads roads, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid)
+    public RampRows(ServiceRoads roads, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid, IReadOnlyList<RampBox> kept)
     {
         _roads = roads;
+        _kept.AddRange(kept);
         var site = roads.Site;
         _kept.AddRange(Kept(site));
         foreach (var g in site.Gates) _kept.Add(new RampBox(ServiceRoads.Pose(g.At, g.Facing), 1, 26, 16));
