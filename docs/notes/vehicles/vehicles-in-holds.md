@@ -38,7 +38,9 @@
 - **Carrier side**: `WatchGuests` excepts players in a bay (grown 1.5 m) from the hull; a flying carrier
   calls `IgnoreGuests` too (`HasHolds`). **Trap** (`FootPlayer.Overlap.cs`): the overlap easing apart
   took back that exception once "clear" and the A320 flew into the car in its hold; a carrier and what
-  rides in or on it (`DeckOn`) are never eased apart.
+  rides in or on it (`DeckOn`) are never eased apart. **Trap** (#2817): a copy is put in the hold once a drawn frame, the
+  carrier steps up to eight times in a long one (14 m at 110 m/s): judged by where it is drawn alone, the car had "left" and
+  the aircraft flew into it. `WatchGuests` keeps whoever's `DeckOn` names the carrier; the net check slows frames in flight.
 - **Test carrier**: no game vehicle has a hold yet; the checks give the A320 one under its belly
   (`HoldCheck.TestHold`, set as `Airliner.ProbeHold` by the probe on every client; never in the game):
   floor 0.12 m, 3.4 × 1.85 × 16 m, a ramp behind the aft left door (door 3).

@@ -16,7 +16,8 @@ namespace UnitSport.Player;
 /// <item>A (admin) takes an A320, its ramp down. B drives a car up into the hold and ties it down;
 /// A's copy of B's car is carried by A's aircraft, at the spot B says.</item>
 /// <item>A shuts the ramp, taxis (thrust, a turn, the brakes), flies (put up at 200 m, banked, then
-/// down on its wheels again, braked to a stop): B's car never leaves its spot on either peer.</item>
+/// down on its wheels again, braked to a stop): B's car never leaves its spot on either peer, and frames
+/// slowed on purpose do not make A's aircraft hit it.</item>
 /// <item>B gets out: the parked car is carried by A's aircraft (its <c>VehicleState.Carrier</c>), and
 /// stays on its spot on both peers as A taxis again.</item>
 /// <item>B gets back in, still tied down, reverses down the ramp and out; both peers put it on the
@@ -184,10 +185,17 @@ public partial class HoldNetProbe : ChatProbe
         await Seconds(0.5);
         GD.Print($"{Log}   launched: {me.GroundSpeed:F0} m/s, {me.GlobalPosition.Y - ground.Y:F0} m up, parking brake {jet.State.ParkingBrake}, on ground {jet.State.OnGround}");
         Hold(PlayerInput.CrouchSlide, false);
+        float health = me.VehicleHealth;
         Hold(PlayerInput.MoveLeft, true);
         await Watch(3, Track);
         Hold(PlayerInput.MoveLeft, false);
-        await Watch(4, Track);
+        // a slow PC, on purpose: 0.15 s a frame is the most physics steps a frame gets, and B's car, put in the hold once a
+        // frame, is 14 m behind by the last of them. A took it for one that had left the hold and flew into it (#2817)
+        int slow = 0;
+        await Watch(1.5, () => { Track(); slow++; OS.DelayMsec(150); });
+        Expect(me.Ride == RideKind.A320 && me.VehicleHealth >= health,
+            $"slow frames in flight: A's aircraft does not hit the car in its own hold ({slow} frames, {me.GroundSpeed:F0} m/s, ride {me.Ride}, health {me.VehicleHealth:F0} of {health:F0})");
+        await Watch(2.5, Track);
         Hold(PlayerInput.MoveRight, true);
         await Watch(3, Track);
         Hold(PlayerInput.MoveRight, false);

@@ -177,6 +177,9 @@ public partial class FootPlayer
     /// <summary>
     /// Excepts from <paramref name="bodies"/> every player standing within a metre of <paramref name="ride"/>'s
     /// decks (or none, with no ride), and lets go of those who walked off. Shared with parked vehicles.
+    /// Whoever says it is aboard (<see cref="DeckOn"/>) is one wherever it is drawn: a copy is put on its vehicle once a frame,
+    /// and in a long frame the vehicle steps up to eight times without it. An A320 at 110 m/s was 14 m ahead of the car in its
+    /// hold by then, took it for one that had driven out, and flew into it (#2817).
     /// </summary>
     public static void WatchGuests(Node node, Rideable? ride, HashSet<FootPlayer> guests, IReadOnlyList<PhysicsBody3D> bodies,
         Func<int, Node3D?> frameOf)
@@ -186,7 +189,9 @@ public partial class FootPlayer
         var here = ((Node3D)node).GlobalPosition;
         foreach (var p in InTree)
         {
-            if (ride != null && p.GlobalPosition.DistanceSquaredTo(here) < GuestReach * GuestReach && !bodies.Contains(p) && AboutDecks(p, ride, frameOf))
+            if (ride != null && !bodies.Contains(p)
+                && (p.GlobalPosition.DistanceSquaredTo(here) < GuestReach * GuestReach && AboutDecks(p, ride, frameOf)
+                    || p.DeckOn != "" && p.DeckOn == KeyOf((Node3D)node)))
             {
                 if (guests.Add(p))
                     foreach (var body in bodies) body.AddCollisionExceptionWith(p);
