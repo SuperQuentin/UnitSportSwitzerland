@@ -95,6 +95,14 @@ public partial class AirTrafficBusy : Node
         if (Air != null) Log($"waking up: the longest frame of its own so far {_ownWorst:0.0} ms ({_ownWhat}); {_over} over {MostOnce:0} ms");
         if (CmdArgs.Has("--wakingup")) return _over == 0;
 
+        // everything on the ramp planned (#2818): what is measured is all of it at work
+        if (Ramp.AirRamp.Instance is { } ramp)
+        {
+            bool planned = await Until(() => ramp.Settled, 420);
+            Log($"the ramp {(planned ? "is planned" : "IS NOT PLANNED")}: {ramp.Counts}");
+            if (!planned) return false;
+        }
+
         // the gate nearest to that stand
         var (building, gate) = stood ? NearGate(World(heart.At)) : (null, null);
         if (building != null && gate != null)
@@ -112,6 +120,7 @@ public partial class AirTrafficBusy : Node
         Go(me, heart.At, 40);
         var eye = World(Ahead(heart, 75)) + Vector3.Up * 1.7f;
         _apron = await Look("apron", eye, World(heart.At) + Vector3.Up * 4f, 180);
+        if (Ramp.AirRamp.Instance is { } busy) Log($"the ramp from the apron: {busy.Counts}");
         await Along(me, heart, stands);
         if (Air != null && !CmdArgs.Has("--nostopbar")) await Bar(me);
         if (Avatar.Fleet.FleetModels.Held() is { Count: > 0 } held) Log($"models made ahead: {held.Count} of type and airline, {held.Mb:0.0} MB");
@@ -242,7 +251,21 @@ public partial class AirTrafficBusy : Node
         }
         Log($"{name}: {frames.Line()}");
         _camera.Basis = straight;
-        return Air == null ? double.NaN : await Turns(name);
+        if (Air == null) return double.NaN;
+        double all = await Turns(name);
+        if (Ramp.AirRamp.Instance != null)
+        {
+            // its own part of that
+            _ramp = true;
+            await Turns($"{name}, the ramp alone");
+            if (CmdArgs.Has("--rampparts")) foreach (string part in new[] { "people", "plain ones", "plain ones' shadows", "stands" })
+            {
+                _share = part;
+                await Turns($"{name}, the ramp's {part} alone");
+            }
+            (_ramp, _share) = (false, null);
+        }
+        return all;
     }
 
     /// <summary>
@@ -316,9 +339,15 @@ public partial class AirTrafficBusy : Node
         return cost;
     }
 
+    private bool _ramp;
+    private string? _share;
+
     /// <summary>All of it away, and back: drawn aircraft, those to walk into, their stairs, and the work.</summary>
     private void Show(bool on)
     {
+        if (_share != null) { Ramp.AirRamp.Instance?.Without(_share, !on); return; }
+        Ramp.AirRamp.Instance?.Away(!on);
+        if (_ramp) return;
         var mode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         Air!.ProcessMode = mode;
         foreach (var c in _field!.Craft.Values)

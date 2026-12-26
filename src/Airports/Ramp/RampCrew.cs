@@ -24,6 +24,11 @@ public sealed class RampMan
     public required int Who { get; init; }
     /// <summary>Whose seat, stand or plate he has when he is not on foot.</summary>
     public RampCar? Car { get; init; }
+    /// <summary>The vehicle he came with, whose clock he goes by (<see cref="RampLive"/>); null: he is on foot from the start.</summary>
+    public RampCar? By { get => Car ?? _by; init => _by = value; }
+    private readonly RampCar? _by;
+    /// <summary>He speaks with the pilots and goes along with the aircraft when it is pushed.</summary>
+    public bool Speaks { get; init; }
     /// <summary>His place on it: right, ahead; and what he does there.</summary>
     public Vector2 Seat { get; init; }
     public RampAct Aboard { get; init; }
@@ -70,7 +75,11 @@ public enum RampThing : byte { NoseChocks, MainChocks, Cone, Hose, Cable }
 
 /// <param name="From">A hose's end at its vehicle; else where it lies: right, up, ahead of the main wheels.</param>
 /// <param name="To">A hose's end at the aircraft.</param>
-public readonly record struct RampProp(RampThing Thing, Vector3 From, Vector3 To, double Since, double Until);
+public readonly record struct RampProp(RampThing Thing, Vector3 From, Vector3 To, double Since, double Until)
+{
+    /// <summary>The vehicle it belongs to, whose clock it goes by; null: those on foot put it down.</summary>
+    public RampCar? By { get; init; }
+}
 
 /// <summary>
 /// The people of a turnaround and what they put down (#2818), worked out from its vehicles' times: two who chock and cone the aircraft and
@@ -81,6 +90,8 @@ public sealed class RampCrew
 {
     public readonly List<RampMan> Men = [];
     public readonly List<RampProp> Props = [];
+    /// <summary>Where the one who speaks with the pilots stands: right and ahead of the main wheels.</summary>
+    public Vector2 Speaks { get; private set; }
     private readonly RampTurn _turn;
     private readonly RampStay _stay;
     private readonly AircraftType _type;
@@ -164,8 +175,8 @@ public sealed class RampCrew
                 break;
             case RampVehicle.Tug: break;   // its driver is behind his glass
             default:
-                var man = new RampMan { Who = who };
-                foreach (var leg in car.Legs) if (leg is { Job: { } j, Stop: { } s }) Serves(man, leg, j, s);
+                var man = new RampMan { Who = who, By = car };
+                foreach (var leg in car.Legs) if (leg is { Job: { } j, Stop: { } s }) Serves(man, car, leg, j, s);
                 if (man.Walks.Count > 0) Men.Add(man);
                 break;
         }
@@ -195,7 +206,7 @@ public sealed class RampCrew
     }
 
     /// <summary>Down from the cab, along the vehicle to its tail, to what it is joined to and to its panel; back when it is done.</summary>
-    private void Serves(RampMan man, RampLeg leg, RampJob j, RampStop s)
+    private void Serves(RampMan man, RampCar car, RampLeg leg, RampJob j, RampStop s)
     {
         var z = s.Size;
         // left of it, where the driver gets out; right of it when there is no room
@@ -233,7 +244,7 @@ public sealed class RampCrew
         if (s.Task is RampTask.Fuel or RampTask.Power or RampTask.Waste or RampTask.Water)
         {
             var from = s.Pose.Move(-z.Rear - 0.05f, side * 0.3f).At;
-            Props.Add(new(s.Task == RampTask.Power ? RampThing.Cable : RampThing.Hose, new Vector3(from.X, 0.95f, from.Y), s.Point, since, until));
+            Props.Add(new(s.Task == RampTask.Power ? RampThing.Cable : RampThing.Hose, new Vector3(from.X, 0.95f, from.Y), s.Point, since, until) { By = car });
         }
     }
 
@@ -258,7 +269,7 @@ public sealed class RampCrew
         float south = MathF.PI, inward = -side * MathF.PI / 2;
         double hurry = RampTimes.Hurry(_stay);
         Vector2 home = Home(before);
-        var man = new RampMan { Who = side > 0 ? 1 : 2 };
+        var man = new RampMan { Who = side > 0 ? 1 : 2, Speaks = side > 0 };
         double noseOn = double.NaN, mainOn = double.NaN, coneOn = double.NaN, noseOff = double.PositiveInfinity, mainOff = double.PositiveInfinity, coneOff = double.PositiveInfinity;
         double? off = _turn.OffAt;
 
@@ -299,6 +310,9 @@ public sealed class RampCrew
             var last = side > 0 ? new Vector2(2.9f, Nose - 0.8f) : new Vector2(-(_shape.HalfW + 4), Nose - 1.5f);
             last = _walker.Beside(last, new(0, 1), false);
             w.Go(last).Until(side > 0 ? RampAct.Headset : RampAct.Stand, side > 0 ? -MathF.PI / 2 : south, Math.Max(w.T, end));
+            if (side > 0) Speaks = last;
+            // when it has gone
+            else w.Until(RampAct.Stand, south, w.T + 25).Go(home);
         }
         if (w != null) man.Walks.Add(w.Marks);
         Men.Add(man);

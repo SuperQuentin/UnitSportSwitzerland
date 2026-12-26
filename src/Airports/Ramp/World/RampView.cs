@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Core;
@@ -14,8 +15,6 @@ namespace UnitSport.Airports.Ramp;
 /// </summary>
 public partial class RampView : Node3D
 {
-    /// <summary>The tug and the two who see it off are there this long after off blocks, s.</summary>
-    private const double PushS = 240;
     /// <summary>Vehicles are drawn to the first, people to the second, metres from the camera; people are at most the third from the aircraft's middle.</summary>
     public const float SeenM = 900, PeopleM = 150;
     private const float CrewM = 130;
@@ -25,6 +24,8 @@ public partial class RampView : Node3D
     private sealed class Car
     {
         public required RampCar It;
+        /// <summary>Its number in the turn.</summary>
+        public required int No;
         public required RampRig Rig;
         public RampLeg? Leg;
         public float Rolled, S, Bend;
@@ -32,16 +33,21 @@ public partial class RampView : Node3D
         /// <summary>Where it is, and whether it was moved this frame.</summary>
         public RampPose At;
         public bool Moved;
+        /// <summary>On the apron, not behind its gate; drawn with its parts, not as one plain mesh by somebody else.</summary>
+        public bool There = true, Whole = true;
+        public float Up;
     }
 
     private sealed class Man
     {
         public required RampMan It;
         public required int Look;
+        /// <summary>Whose clock he goes by, a vehicle's number; -1: that of those on foot.</summary>
+        public required int By;
         public Car? Car;
         public SkinnedFigure? Figure;
         public MeshInstance3D? Muffs, Item, Other;
-        public double PosedAt = double.NaN;
+        public double PosedAt = double.NaN, Next = double.NegativeInfinity;
         public RampAct Act;
         public float Turned;
         /// <summary>Where his node was last put for.</summary>
@@ -51,20 +57,27 @@ public partial class RampView : Node3D
 
     private readonly List<Car> _cars = [];
     private readonly List<Man> _men = [];
-    private readonly List<(RampProp Prop, MeshInstance3D Node)> _props = [];
+    private readonly List<(RampProp Prop, MeshInstance3D Node, int By)> _props = [];
+    private RampRigs? _pool;
+    private readonly List<int> _toMake = [];
     // when each hold's belt or deck runs, and whether out of the aircraft
     private readonly List<(RampTask Hold, double From, double To, bool Out)> _runs = [];
     private RampTurn _turn = null!;
     private MeshInstance3D? _bar, _head;
-    private RampLeg? _push;
     private Vector3[] _joints = null!;
     private Material _figures = null!, _plain = null!;
     private int _next;
 
     /// <summary>The ground's height over the origin at a place right and ahead of it, m; null: level.</summary>
     public Func<Vector2, float>? Ground { get; set; }
-    /// <summary>The aircraft while it is pushed: its main wheels in this frame and its nose wheel's turn, radians to the right; null: on its stand.</summary>
-    public Func<double, (RampPose At, float Wheel)?>? Pushed { get; set; }
+    public RampLive Live { get; private set; } = null!;
+    /// <summary>
+    /// The aircraft once it is pushed: its main wheels in this frame, its nose wheel's turn, radians to the right, its speed and how far it has gone; null: on
+    /// its stand.
+    /// </summary>
+    public (RampPose At, float Wheel, float Speed, float Gone)? Pushed { get; set; }
+    /// <summary>All its vehicles are made; until then nothing of it is shown.</summary>
+    public bool Made => _toMake.Count == 0;
     /// <summary>For the checks: the last step on the main thread, ms; what was moved and posed in it.</summary>
     public double StepMs { get; private set; }
     public int Moved { get; private set; }
@@ -72,31 +85,103 @@ public partial class RampView : Node3D
 
     public static RampView Create(RampTurn turn, RampCrew crew)
     {
-        var v = new RampView { Name = "Ramp", _turn = turn, _joints = new Vector3[RampPoser.Joints], _figures = HumanMeshBuilder.FigureMaterial(), _plain = HumanMeshBuilder.Material() };
-        v.SetProcess(false);
-        foreach (var c in turn.Cars)
+        var v = Begin(new RampLive(turn, crew), null);
+        while (!v.Made) v.Make();
+        return v;
+    }
+
+    /// <summary>One vehicle more, or at last everything else.</summary>
+    public void Make()
+    {
+        if (_ready is { IsCompleted: false }) return;
+        if (_ready is { IsCompletedSuccessfully: false }) _ready = null;
+        int i = _toMake[^1];
+        if (i >= 0)
         {
+            var c = _turn.Cars[i];
+            var rig = _pool?.Take(c.Vehicle) ?? (_ready != null && _ready.Result.Rigs.Remove(i, out var made) ? made : RampRig.Create(c.Vehicle));
+            AddChild(rig);
+            _cars.Add(new Car { It = c, No = i, Rig = rig });
+        }
+        else if (i == -1) Rest();
+        else Prop(-2 - i);
+        _toMake.RemoveAt(_toMake.Count - 1);
+    }
+
+    /// <summary>The vehicles back to where they were taken from, and it away.</summary>
+    public void Leave()
+    {
+        foreach (var c in _cars)
+        {
+            RemoveChild(c.Rig);
+            if (_pool == null) c.Rig.Free(); else _pool.Give(c.Rig);
+        }
+        _cars.Clear();
+        // what was made for it and not taken
+        _ready?.ContinueWith(r => { if (r.IsCompletedSuccessfully) foreach (var rig in r.Result.Rigs.Values) rig.Free(); });
+        QueueFree();
+    }
+
+    /// <summary>The ground under it is another: everything is put down anew.</summary>
+    public void Settle()
+    {
+        foreach (var c in _cars) c.Still = false;
+        foreach (var m in _men) m.Placed = false;
+    }
+
+    /// <summary>A vehicle's place in this node; null: it is not to be seen.</summary>
+    public RampRig? RigOf(int car)
+    {
+        foreach (var c in _cars) if (c.No == car) return c.There ? c.Rig : null;
+        return null;
+    }
+
+    /// <summary>A turnaround of which nothing is made yet: <see cref="Make"/>, piece by piece.</summary>
+    public static RampView Begin(RampLive live, RampRigs? pool, Func<Func<(Dictionary<int, RampRig>, Mesh[])>, Task<(Dictionary<int, RampRig>, Mesh[])>>? aside = null)
+    {
+        var turn = live.Turn;
+        var v = new RampView { Name = "Ramp", _turn = turn, Live = live, _pool = pool, _joints = new Vector3[RampPoser.Joints], _figures = HumanMeshBuilder.FigureMaterial(), _plain = HumanMeshBuilder.Material() };
+        v.SetProcess(false);
+        v.Visible = false;
+        v._draws = new bool[turn.Cars.Count];
+        Array.Fill(v._draws, true);
+        v._toMake.Add(-1);
+        for (int i = 0; i < live.Crew.Props.Count; i++) v._toMake.Add(-2 - i);
+        for (int i = turn.Cars.Count - 1; i >= 0; i--)
+        {
+            var c = turn.Cars[i];
             if (c.Legs.Count == 0 && c.Gate != null) continue;   // it never comes out
-            var rig = RampRig.Create(c.Vehicle);
-            v.AddChild(rig);
-            v._cars.Add(new Car { It = c, Rig = rig });
+            v._toMake.Add(i);
             foreach (var leg in c.Legs)
             {
                 if (leg.Job is not { } j) continue;
                 if (j.Task is RampTask.TrainForward or RampTask.TrainAft) v._runs.Add((j.Task == RampTask.TrainForward ? RampTask.HoldForward : RampTask.HoldAft, Math.Max(j.Work, leg.To + 20), j.Done, j.Full.Goes));
-                if (j.Task == RampTask.Push) v._push = leg;
             }
         }
+        if (aside != null) v.Prepare(aside);
+        return v;
+    }
+
+    private void Rest()
+    {
+        var (v, turn, crew) = (this, _turn, Live.Crew);
         foreach (var m in crew.Men)
         {
             Car? car = null;
             foreach (var c in v._cars) if (c.It == m.Car) car = c;
-            if (m.Car == null || car != null) v._men.Add(new Man { It = m, Look = RampLooks.Of(m.Who), Car = car });
+            if (m.Car == null || car != null) v._men.Add(new Man { It = m, Look = RampLooks.Of(m.Who), Car = car, By = m.By == null ? -1 : turn.Cars.IndexOf(m.By) });
         }
-        var type = turn.Layout.Type;
-        foreach (var p in crew.Props)
+        if (Live.Push != null && turn.Layout.Towbar > RampLayout.NoBar)
         {
-            var mesh = p.Thing switch
+            v._bar = v.Part(RampModels.Towbar());
+            v._head = v.Part(RampModels.TowHead());
+            v._bar.Visible = v._head.Visible = false;
+        }
+    }
+
+    private static Mesh MeshOf(RampProp p, Fleet.AircraftType type)
+    {
+            return p.Thing switch
             {
                 RampThing.NoseChocks => RampModels.Chocks(type.WheelRadius * 0.7f, 0.55f),
                 RampThing.MainChocks => RampModels.Chocks(type.WheelRadius, 0.9f),
@@ -104,21 +189,46 @@ public partial class RampView : Node3D
                 RampThing.Cable => RampModels.Hose(Authored(p.From), Authored(p.To), 0.032f, RampModels.Rubber),
                 _ => RampModels.Hose(Authored(p.From), Authored(p.To), 0.05f, new Color(0.24f, 0.25f, 0.27f)),
             };
-            // a hose is drawn where it lies, everything else about its own middle
-            var node = v.Part(mesh, p.Thing is RampThing.Hose or RampThing.Cable ? default : new Vector3(p.From.X, p.From.Y, -p.From.Z));
-            node.Visible = false;
-            v._props.Add((p, node));
-        }
-        if (v._push != null && turn.Layout.Towbar > RampLayout.NoBar)
-        {
-            v._bar = v.Part(RampModels.Towbar());
-            v._head = v.Part(RampModels.TowHead());
-            v._bar.Visible = v._head.Visible = false;
-        }
-        return v;
 
         // right, up, ahead as a mesh has it: +X left, +Z ahead
         static Vector3 Authored(Vector3 p) => p with { X = -p.X };
+    }
+
+    private void Prop(int i)
+    {
+        var p = Live.Crew.Props[i];
+        {
+            var mesh = _ready?.Result.Props[i] ?? MeshOf(p, _turn.Layout.Type);
+            // a hose is drawn where it lies, everything else about its own middle
+            var node = Part(mesh, p.Thing is RampThing.Hose or RampThing.Cable ? default : new Vector3(p.From.X, p.From.Y, -p.From.Z));
+            node.Visible = false;
+            _props.Add((p, node, p.By == null ? -1 : _turn.Cars.IndexOf(p.By)));
+        }
+    }
+
+    private Task<(Dictionary<int, RampRig> Rigs, Mesh[] Props)>? _ready;
+
+    /// <summary>What it needs beyond what lies ready in the pool, made on a worker; <see cref="Make"/> waits for it.</summary>
+    private void Prepare(Func<Func<(Dictionary<int, RampRig>, Mesh[])>, Task<(Dictionary<int, RampRig>, Mesh[])>> aside)
+    {
+        var need = new List<(int, RampVehicle)>();
+        var had = new Dictionary<RampVehicle, int>();
+        foreach (int i in _toMake)
+        {
+            if (i < 0) continue;
+            var v = _turn.Cars[i].Vehicle;
+            had[v] = had.GetValueOrDefault(v) + 1;
+            if (had[v] > _pool!.Has(v)) need.Add((i, v));
+        }
+        var (props, type) = (Live.Crew.Props, _turn.Layout.Type);
+        _ready = aside(() =>
+        {
+            var rigs = new Dictionary<int, RampRig>();
+            foreach (var (i, v) in need) rigs[i] = RampRig.Create(v);
+            var meshes = new Mesh[props.Count];
+            for (int i = 0; i < meshes.Length; i++) meshes[i] = MeshOf(props[i], type);
+            return (rigs, meshes);
+        });
     }
 
     private MeshInstance3D Part(Mesh mesh, Vector3 at = default)
@@ -131,14 +241,16 @@ public partial class RampView : Node3D
     private float High(Vector2 at) => Ground?.Invoke(at) ?? 0;
 
     /// <summary>A place on the apron as a node's, lying on the ground between its axles.</summary>
-    private Transform3D Place(in RampPose p, float length)
+    private Transform3D Place(in RampPose p, float length) => Lay(p, length, Ground);
+
+    /// <summary>A pose on the ground of its plane, X right and −Z ahead.</summary>
+    internal static Transform3D Lay(in RampPose p, float length, Func<Vector2, float>? ground)
     {
-        float y = High(p.At);
-        var at = new Vector3(p.At.X, y, -p.At.Y);
-        if (Ground == null) return new Transform3D(new Basis(Vector3.Up, -p.Heading), at);
+        if (ground == null) return new Transform3D(new Basis(Vector3.Up, -p.Heading), new Vector3(p.At.X, 0, -p.At.Y));
+        var at = new Vector3(p.At.X, ground(p.At), -p.At.Y);
         var (front, right) = (p.At + p.Ahead * length, p.At + p.Right);
-        var ahead = (new Vector3(front.X, High(front), -front.Y) - at).Normalized();
-        var side = new Vector3(right.X, High(right), -right.Y) - at;
+        var ahead = (new Vector3(front.X, ground(front), -front.Y) - at).Normalized();
+        var side = new Vector3(right.X, ground(right), -right.Y) - at;
         var up = side.Cross(ahead).Normalized();
         return new Transform3D(new Basis(ahead.Cross(up).Normalized(), up, -ahead), at);
     }
@@ -149,29 +261,57 @@ public partial class RampView : Node3D
     internal static long PoseBytes;
 
     /// <param name="t">Seconds as the turn counts them: after on blocks, or before off blocks.</param>
-    /// <param name="eye">The camera in this node's frame.</param>
     public void Show(double t, Vector3 eye, float delta)
+    {
+        Live.Step(t, null);
+        Show(eye, delta);
+    }
+
+    private double ClockOf(int by) => by < 0 ? Live.Crewed : Live.At(by);
+
+    /// <summary>Vehicles within the first of the eye are whole, beyond the second a plain one stands for them (<see cref="RampFleet"/>), unless they are raised, m; 0: all are.</summary>
+    public (float In, float Out) WholeM { get; set; }
+    /// <summary>Whether a vehicle is drawn here.</summary>
+    public bool Draws(int car) => Made && _draws[car];
+    private bool[] _draws = [];
+
+    /// <summary>Everything where its clock has it (<see cref="Live"/>).</summary>
+    /// <param name="eye">The camera in this node's frame.</param>
+    public void Show(Vector3 eye, float delta)
     {
         long from = Stopwatch.GetTimestamp();
         (Moved, Posed) = (0, 0);
-        bool seen = new Vector2(eye.X, eye.Z).Length() < SeenM && t > _turn.Begins - 60 && t < _turn.Ends + (_push != null ? PushS : 60);
+        bool seen = Made && new Vector2(eye.X, eye.Z).Length() < SeenM && !Live.Over;
         if (Visible != seen) { Visible = seen; foreach (var c in _cars) c.Still = false; }
         if (seen)
         {
-            foreach (var c in _cars) Drive(c, t, delta);
-            if (Measures) DriveMs += Stopwatch.GetElapsedTime(from).TotalMilliseconds;
-            Bar(t);
-            foreach (var (p, node) in _props)
+            foreach (var c in _cars)
             {
+                if (WholeM.Out > 0) Near(c, eye);
+                Drive(c, Live.At(c.No), delta);
+            }
+            if (Measures) DriveMs += Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+            Bar(Live.Crewed);
+            foreach (var (p, node, by) in _props)
+            {
+                double t = ClockOf(by);
                 bool there = t >= p.Since && t < p.Until;
                 if (node.Visible != there) node.Visible = there;
             }
-            Crew(t, eye);
+            Crew(eye);
         }
         StepMs = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
     }
 
     // ---- vehicles -------------------------------------------------------------------------------------
+
+    private void Near(Car c, Vector3 eye)
+    {
+        float off = new Vector2(c.At.At.X - eye.X, -c.At.At.Y - eye.Z).Length();
+        bool whole = c.Up > 0 || off < (c.Whole ? WholeM.Out : WholeM.In);
+        if (whole != c.Whole) (c.Whole, c.Still) = (whole, false);
+        _draws[c.No] = whole;
+    }
 
     private void Drive(Car c, double t, float delta)
     {
@@ -182,10 +322,11 @@ public partial class RampView : Node3D
         bool stands = leg == null || t >= leg.To;
         if (c.Still && same && stands && leg?.Job == null) return;
         bool away = c.It.Away(t);
-        if (c.Rig.Visible == away) c.Rig.Visible = !away;
+        c.There = !away;
+        if (c.Rig.Visible != (c.There && c.Whole)) c.Rig.Visible = c.There && c.Whole;
         if (away) { (c.Leg, c.Still, c.S) = (leg, stands, 0); return; }
         var size = RampKit.Of(c.It.Vehicle);
-        (RampPose At, float Wheel)? pushed = ReferenceEquals(leg, _push) && stands && leg != null ? Pushed?.Invoke(t) : null;
+        var pushed = ReferenceEquals(leg, Live.Push) && stands && leg != null ? Pushed : null;
         if (!(c.Still && same && stands) || pushed != null)
         {
             Moved++;
@@ -194,7 +335,7 @@ public partial class RampView : Node3D
             var at = Place(pose, size.Front);
             c.Rig.Transform = at;
             (c.At, c.Moved) = (pose, true);
-            if (c.Rig.Carts.Count > 0)
+            if (c.Rig.Carts.Count > 0 && c.Whole)
             {
                 var back = at.AffineInverse();
                 for (int i = 0; i < c.Rig.Carts.Count; i++) c.Rig.Carts[i].Transform = back * Place(RampCar.Cart(size, leg, pose, s, i), size.CartLength / 2);
@@ -227,6 +368,8 @@ public partial class RampView : Node3D
             int k = c.It.Legs.IndexOf(leg);
             if (k > 0 && c.It.Legs[k - 1].Job is { Full.Goes: true }) full = size.Carts;
         }
+        c.Up = up;
+        if (!c.Whole) return;
         c.Rig.Show(new RampShow(c.Rolled, c.Bend, lift, up, works, outward, full), t);
     }
 
@@ -234,15 +377,21 @@ public partial class RampView : Node3D
     private void Bar(double t)
     {
         if (_bar == null || _head == null) return;
-        bool there = t >= _push!.From;
+        bool there = t >= Live.Push!.From && !Live.Over;
         if (_bar.Visible != there) _bar.Visible = _head.Visible = there;
         if (!there) return;
         var type = _turn.Layout.Type;
-        var (at, wheel) = Pushed?.Invoke(t) ?? (new RampPose(Vector2.Zero, 0), 0f);
-        var nose = new RampPose(at.Move(type.Wheelbase).At, RampPose.Wrap(at.Heading + wheel));
-        // from the tug, which looks back at the aircraft, to the wheel
         float length = _turn.Layout.Towbar;
-        var tug = Place(nose.Move(length).Flipped(), 1);
+        // from the tug, which looks back at the aircraft, to the wheel; once let go it goes home before the tug
+        Transform3D tug;
+        if (_turn.Cars[Live.Tug] is var car && !double.IsNaN(Live.Pushed) && car.LegAt(t) != Live.Push)
+            tug = Place(car.At(t).Pose.Move(RampKit.Of(car.Vehicle).Front), 1);
+        else
+        {
+            var (at, wheel, _, _) = Pushed ?? (new RampPose(Vector2.Zero, 0), 0f, 0f, 0f);
+            var nose = new RampPose(at.Move(type.Wheelbase).At, RampPose.Wrap(at.Heading + wheel));
+            tug = Place(nose.Move(length).Flipped(), 1);
+        }
         _bar.Transform = tug * new Transform3D(Basis.FromScale(new Vector3(1, 1, length - 0.36f)), Vector3.Zero);
         _head.Transform = tug * new Transform3D(Basis.Identity, new Vector3(0, 0, -(length - 0.02f)));
     }
@@ -251,29 +400,46 @@ public partial class RampView : Node3D
 
     private bool _crewOut = true;
 
-    private void Crew(double t, Vector3 eye)
+    private void Crew(Vector3 eye)
     {
         // too far for anybody to be seen: they are put away once
-        bool near = new Vector2(eye.X, eye.Z).Length() < PeopleM + CrewM;
+        bool near = new Vector2(eye.X, eye.Z).Length() < PeopleM + CrewM && !Nobody;
         if (!near && !_crewOut) return;
         _crewOut = near;
-        int left = PosesPerFrame;
+        // in the world so many a frame over all stands
+        ulong frame = Engine.GetProcessFrames();
+        if (_posedAt != frame) (_posedAt, _posesLeft) = (frame, PosesPerFrame + 1);
+        int left = _pool == null ? PosesPerFrame : Math.Min(PosesPerFrame, _posesLeft);
+        int had = left;
         for (int k = 0; k < _men.Count; k++)
         {
             var m = _men[(k + _next) % _men.Count];
-            var at = near ? m.It.At(t, m.Car is { Rig.Visible: true } its ? its.At : null) : null;
-            bool there = at is { } q && new Vector3(q.At.X, 0, -q.At.Y).DistanceSquaredTo(eye) < PeopleM * PeopleM && (m.Car == null || m.Car.Rig.Visible);
+            double t = ClockOf(m.By);
+            // who is not there, or only stands farther off, is looked at now and then
+            if (near && t < m.Next && t > m.Next - 0.5) continue;
+            m.Next = double.NegativeInfinity;
+            var at = !near ? null : m.It.Speaks && Live.Gone ? Pushed is { } gone ? Live.Escort(gone.At, gone.Speed, gone.Gone) : null
+                : m.It.At(t, m.Car is { There: true } its ? its.At : null);
+            bool there = at is { } q && new Vector3(q.At.X, 0, -q.At.Y).DistanceSquaredTo(eye) < PeopleM * PeopleM && (m.Car == null || m.Car.There);
             if (!there || at is not { } p)
             {
                 if (m.Figure is { Visible: true }) m.Figure.Visible = false;
                 (m.PosedAt, m.Placed) = (double.NaN, false);
+                if (near && !(m.It.Speaks && Live.Gone)) m.Next = t + 0.2;
                 continue;
             }
             bool plate = p.Up > 0, aboard = plate || p.Act is RampAct.Seat or RampAct.Operate;
             float far = new Vector3(p.At.X, 1, -p.At.Y).DistanceTo(eye);
             bool new_ = double.IsNaN(m.PosedAt) || m.Act != p.Act;
-            double every = p.Act switch { RampAct.Walk or RampAct.Beckon or RampAct.Load => far < 15 ? 0 : far < 35 ? 1 / 30.0 : far < 70 ? 1 / 15.0 : 1 / 8.0, _ => far < 15 ? 1 / 20.0 : far < 40 ? 1 / 10.0 : far < 80 ? 1 / 3.0 : 1 };
+            double every = p.Act switch { RampAct.Walk or RampAct.Beckon or RampAct.Load => far < 15 ? 0 : far < 35 ? 1 / 30.0 : far < 70 ? 1 / 12.0 : 1 / 6.0, _ => far < 15 ? 1 / 20.0 : far < 35 ? 1 / 8.0 : far < 70 ? 1 / 2.0 : 2 };
             float turned = m.Turned;
+            // in the world one new figure a frame over all stands, and his look from a worker
+            if (_pool != null && !RampLooks.Ready(m.Look, RampPoser.GripOf(p.Act, plate))) continue;
+            if (_pool != null && m.Figure == null)
+            {
+                if (_figureAt == Engine.GetProcessFrames()) continue;
+                _figureAt = Engine.GetProcessFrames();
+            }
             if (left > 0 && (new_ || Math.Abs(t - m.PosedAt) >= every))
             {
                 left--;
@@ -281,8 +447,13 @@ public partial class RampView : Node3D
                 Pose(m, p, t, plate);
             }
             if (m.Figure is not { } f) continue;
+            if (_pool != null && m.Muffs is { } muffs && muffs.Visible != far < MuffsM) muffs.Visible = !muffs.Visible;
             // who stands where he stood is left there
-            if (m.Placed && m.Stood == p && turned == m.Turned && !(aboard && m.Car is { Moved: true })) continue;
+            if (m.Placed && m.Stood == p && turned == m.Turned && !(aboard && m.Car is { Moved: true }))
+            {
+                if (!aboard && far > 30 && p.Act is not (RampAct.Walk or RampAct.Beckon or RampAct.Load)) m.Next = t + 0.15;
+                continue;
+            }
             (m.Stood, m.Placed) = (p, true);
             // on a vehicle he goes with it, on foot he stands on the ground
             Transform3D node;
@@ -298,7 +469,15 @@ public partial class RampView : Node3D
             f.Transform = node.ScaledLocal(Vector3.One * (p.Act is RampAct.Seat ? 1 : RampLooks.Scale(m.Look)));
             if (f.Visible == double.IsNaN(m.PosedAt)) f.Visible = !f.Visible;
         }
+        _posesLeft -= had - left;
     }
+
+    private static ulong _figureAt = ulong.MaxValue, _posedAt = ulong.MaxValue;
+    private static int _posesLeft;
+    /// <summary>His ear muffs are not to be seen from further, m.</summary>
+    private const float MuffsM = 35;
+    /// <summary>For the measuring: nobody is drawn or posed.</summary>
+    internal static bool Nobody;
 
     private void Pose(Man m, in RampManPose p, double t, bool plate)
     {
@@ -310,6 +489,7 @@ public partial class RampView : Node3D
             m.Figure = f = new SkinnedFigure { Name = "Crew", MaterialOverride = _figures };
             AddChild(f);
             m.Muffs = Held(f, RampModels.Muffs());
+            m.Muffs.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
         f.Show(RampLooks.Skin(m.Look, grip));
         bool drives = p.Act == RampAct.Seat && m.Car != null, belt = m.Car?.It.Vehicle == RampVehicle.BeltLoader;

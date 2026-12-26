@@ -93,6 +93,7 @@ public sealed class RampTurn
     private List<RampSlot> _yardSlots = [];
     private Vector2 _shift;
     private int _most = 9000;
+    private RampYard _yard = null!;
 
     private sealed class Visit
     {
@@ -224,6 +225,8 @@ public sealed class RampTurn
             }
         }
         foreach (var c in Cars) c.Legs.Sort((a, b) => a.From.CompareTo(b.From));
+        // (a megabyte a turn that nobody needs until the push is over)
+        (_yard, _ground, _under) = (yard, null!, null!);
         var all = Cars.SelectMany(c => c.Legs).ToList();
         // its people come before the aircraft, and stay with it until it goes, when the last vehicle but the tug has long gone
         double first = Stay.In ? -RampCrew.Before : -RampCrew.Early, last = OffAt ?? 0;
@@ -347,9 +350,18 @@ public sealed class RampTurn
         return new RampWay(a.Pose, arcs, size.Speed);
     }
 
-    /// <summary>The tug's way back to its slot from where it let the aircraft go.</summary>
-    public RampWay? Home(RampCar car, RampPose from) =>
-        Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
+    /// <summary>The tug's way back to its slot from where it let the aircraft go, round it. Any thread, once the turn is made; one at a time.</summary>
+    /// <param name="aircraft">Its main wheels, where it was pushed to.</param>
+    public RampWay? Home(RampCar car, RampPose from, RampPose aircraft)
+    {
+        _ground = _yard.Ground.Moved(_shift);
+        foreach (var b in Layout.Body.Boxes) _ground.Shut(new RampBox(aircraft.Move(b.Box.At.Y, b.Box.At.X).At, aircraft.Ahead, b.Box.Half, b.Box.Across), 0.15f);
+        _under = _ground;
+        _most = 9000;
+        var way = Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
+        (_ground, _under) = (null!, null!);
+        return way;
+    }
 
     /// <summary>The first moment from which a drive meets nobody else on the move, trying some; NaN: there is none.</summary>
     private double Quiet(RampCar car, RampWay way, double from, int tries, RampJob? job = null)

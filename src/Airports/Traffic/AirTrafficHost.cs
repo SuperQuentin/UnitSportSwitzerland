@@ -338,6 +338,8 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
+                    // one that stood there before anybody looked says since when: the ramp goes by it (#2818)
+                    if (!known && a.Phase == TrafficPhase.Parked) s = s with { T = Math.Min(t, Math.Round(AirportTraffic.Seconds(a.Since))) };
                     if (h.Told.Say(a, work.New) is { } card && !known) work.Made[n] = Of(card);
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
@@ -385,14 +387,18 @@ public partial class AirTraffic
             string cards = AircraftWire.WriteCards(w.New);
             foreach (long peer in h.Peers) RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, false, cards);
         }
+        // where one came to rest is told surely: every peer's ramp goes by that moment (#2818)
+        var rests = w.Samples.Where(x => f.Craft.TryGetValue(x.Number, out var c) && c.Track.Rest == x.S).ToList();
+        if (rests.Count > 0) { Send(f, h.Peers, rests, MethodName.Stand); w.Samples.RemoveAll(rests.Contains); }
         Send(f, h.Peers, w.Samples, MethodName.Move);
     }
 
     private void Send(Field f, IEnumerable<long> peers, List<(ushort, AircraftSample)> samples, StringName how)
     {
-        for (int from = 0; from < samples.Count; from += AircraftWire.MostInPacket)
+        for (int from = 0, count; from < samples.Count; from += count)
         {
-            var packet = AircraftWire.Write(f.Index, f.Epoch, samples, from, Math.Min(AircraftWire.MostInPacket, samples.Count - from));
+            count = AircraftWire.Together(samples, from);
+            var packet = AircraftWire.Write(f.Index, f.Epoch, samples, from, count);
             foreach (long peer in peers) { RpcId(peer, how, packet); BytesOut += packet.Length; }
         }
     }
@@ -409,6 +415,8 @@ public partial class AirTraffic
         foreach (var (n, c) in f.Craft)
             if (c.Track.Any)
             {
+                // since when it stands, or from where it is being pushed
+                if (c.Track.Rest is { } rest && rest.T < now && now < c.Track.Left + 240) l.Add((n, rest));
                 l.Add((n, AircraftWire.Rounded(c.Track.At(now))));
                 l.AddRange(c.Track.After(now).Select(s => (n, s)));
             }
