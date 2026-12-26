@@ -19,3 +19,11 @@ In the two realistic styles the pickup (101) and the G-Class (107) wear bodies b
 - **Traffic**: the mid level comes from the closed body (`CarLevels`): F-150 5,614 triangles in Realistic+, 4,104 in Realistic−, before the far and speck levels every car has.
 - **See it:** `--models,<dir> --modelsonly Raptor --style real+` (or `CDI`), its traffic levels with `--modelsonly F-150`; `--zfight` paints
   what flickers. No maker's badge.
+
+## What one hits never depends on the style
+
+- **Every box comes from the Cartoon body**: `HeavyRig.Create(..., plain: true)` for `Truck.ParkedBox`, `SectionBox` and `ParkedTrailer`;
+  `Rideable.HitBoxes` / `PlainVisual` for the driven hull, the sections' hulls and the hurtbox. `plain` is an argument down to the builders, never a
+  state. A new realistic body whose builder ignores it gives a client other walls than the server.
+- `StyleBoxCheck`, in `--truckcheck`, compares every heavy, trailer and other mount under all four styles (parked boxes; hull and hurtbox of the heavies).
+- Shot at as drawn, so different by style: cars, bicycles, ridden motorbikes.

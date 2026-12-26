@@ -407,9 +407,9 @@ public static class ArmyMeshBuilder
         return (cockpit, seats.ToArray());
     }
 
-    public static HeavyParts GClass(HeavySpec spec, int section, float load)
+    public static HeavyParts GClass(HeavySpec spec, int section, float load, bool plain = false)
     {
-        if (CarMeshBuilder.RealBodies) return RealUte.GClass(spec, section, load, RealFineness.Near);
+        if (CarMeshBuilder.RealBodies && !plain) return RealUte.GClass(spec, section, load, RealFineness.Near);
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);

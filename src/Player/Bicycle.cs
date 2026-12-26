@@ -220,6 +220,9 @@ public sealed class Bicycle : Rideable
 
     public override bool IsVehicle => true;
 
+    /// <summary>Measured from the Cartoon bicycle in every style: the same on every client.</summary>
+    public override (Vector3 Centre, Vector3 Size) ParkedBox => Measured(Kind, _ => new MeshInstance3D { Mesh = BikeMeshBuilder.Build(Spec.Look, frame: Frame, plain: true) });
+
     public override Node3D BuildParkedVisual(int riderIndex) => new MeshInstance3D
     {
         Name = "Bike",

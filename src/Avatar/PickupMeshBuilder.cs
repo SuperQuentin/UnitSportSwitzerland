@@ -30,9 +30,9 @@ public static class PickupMeshBuilder
     /// </summary>
     private static int DoorIndex(bool left, bool rear) => (rear ? 2 : 0) + (left ? 1 : 0);
 
-    public static HeavyParts Build(HeavySpec spec, int section, float load)
+    public static HeavyParts Build(HeavySpec spec, int section, float load, bool plain = false)
     {
-        if (CarMeshBuilder.RealBodies) return RealUte.Pickup(spec, section, load, RealFineness.Near);
+        if (CarMeshBuilder.RealBodies && !plain) return RealUte.Pickup(spec, section, load, RealFineness.Near);
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);
