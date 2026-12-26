@@ -31,10 +31,10 @@ public partial class RadioCaption : CanvasLayer
         var box = _box = UiKit.VBox(2);
         box.Theme = UiTheme.Get();
         box.MouseFilter = Control.MouseFilterEnum.Ignore;
-        box.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        box.GrowHorizontal = Control.GrowDirection.Both;
+        // its foot at one height, as tall as its lines; Fit gives the sides
+        box.AnchorTop = box.AnchorBottom = 1;
+        box.OffsetTop = box.OffsetBottom = -150;
         box.GrowVertical = Control.GrowDirection.Begin;
-        box.OffsetBottom = -150;
         Label Line(int size, Color colour)
         {
             var l = UiKit.Text("", size, colour, align: HorizontalAlignment.Center, wrap: true);
@@ -111,11 +111,11 @@ public partial class RadioCaption : CanvasLayer
             wide = Math.Min(Wide, right - 24);
             middle = right - wide / 2;
         }
-        _words.CustomMinimumSize = _where.CustomMinimumSize = new Vector2(wide, 0);
-        _box.OffsetLeft = _box.OffsetRight = middle - screen / 2;
-        _box.ResetSize();
+        // both sides, never a least width and ResetSize: lines not yet wrapped at the new width made it 2,500 high, and the words stood above the screen
+        _box.OffsetLeft = middle - wide / 2;
+        _box.OffsetRight = middle + wide / 2;
     }
 
     /// <summary>Whether the words run under the key hints, or off the screen (a check's).</summary>
-    public bool Covered => Visible && (_box.GlobalPosition.X < 0 || _box.GlobalPosition.X + _box.Size.X > Math.Min(PromptBar.Left, GetViewport().GetVisibleRect().Size.X));
+    public bool Covered => Visible && (!GetViewport().GetVisibleRect().Encloses(_box.GetGlobalRect()) || _box.GetGlobalRect().End.X > PromptBar.Left);
 }
