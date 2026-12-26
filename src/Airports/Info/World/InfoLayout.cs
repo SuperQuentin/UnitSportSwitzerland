@@ -82,7 +82,7 @@ public static class InfoLayout
     /// <summary>A line's words: the place's own, those in English, the minutes.</summary>
     private static (string First, string Second, string Minutes) Words(WayRow r, StreetLanguage[] lang)
     {
-        var word = r.Kind switch { WayKind.CheckIn => InfoWord.CheckIn, WayKind.Reclaim => InfoWord.Reclaim, WayKind.Exit => InfoWord.Exit, _ => r.All ? InfoWord.AllGates : r.Gates!.Contains(',') || r.Gates.Contains('–') ? InfoWord.Gates : InfoWord.Gate };
+        var word = r.Kind switch { WayKind.CheckIn => InfoWord.CheckIn, WayKind.Reclaim => InfoWord.Reclaim, WayKind.Exit => InfoWord.Exit, _ => r.All ? InfoWord.AllGates : r.Gates!.Contains(',') || r.Gates.Contains('–') || TerminalNames.Split(r.Gates).Number < 0 ? InfoWord.Gates : InfoWord.Gate };
         string first = InfoWords.Of(word, lang[0]), second = lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "";
         if (second == first) second = "";
         if (r.Kind == WayKind.Gate && !r.All) (first, second) = ($"{first} {r.Gates}", second);

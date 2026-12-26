@@ -1,4 +1,6 @@
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
+using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
 
@@ -24,8 +26,10 @@ public class TerminalAirportTests
             // no more than its part of them, and none left out
             Assert.InRange(mine, gates > 0 ? remote * gates / all / 2 : 0, gates > 0 ? remote * gates / all + 1 : remote / 4);
         }
-        // where people check in somebody flies: Terminal 1 too, which has no gate mapped (Terminal 2's hall for the buses has no wall to the apron)
-        Assert.NotEmpty(made.Single(t => t.Place.Terminal.Id == "A").Plan!.Gates);
+        // Terminal 1 has no gate of its own: who checks in there flies from its docks
+        var one = made.Single(t => t.Place.Terminal.Id == "A").Plan!;
+        Assert.Empty(one.Gates);
+        Assert.NotEmpty(one.Stations);
     }
 
     [Fact]
@@ -39,6 +43,126 @@ public class TerminalAirportTests
         Assert.All(made.Except(mains), t => Assert.Equal(0, t.Place.Input.Through));
         // an airport of one terminal has nobody else's
         Assert.All(PlannedTerminals.Airport("CYXU").Terminals, t => Assert.Equal(0, t.Place.Input.Through));
+    }
+
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    public void Every_dock_has_a_cabin_to_one_terminal_and_that_one_a_cabin_back(string code)
+    {
+        var made = PlannedTerminals.Airport(code).Terminals;
+        var plans = made.Where(t => t.Plan != null).ToDictionary(t => t.Place.Terminal.Id, t => t.Plan!);
+        int cabins = 0;
+        foreach (var (place, plan) in made)
+        {
+            // each of the ways found its place in the plan
+            Assert.Equal(place.Input.Ways, plan?.Stations.Select(s => s.Way) ?? []);
+            if (place.Input.Role != TerminalRole.Satellite) continue;
+            Assert.True(place.Input.Stands.Count == 0 || place.Input.Ways.Count == 1, $"{place.Terminal.Id} has {place.Input.Ways.Count} ways");
+            foreach (var way in place.Input.Ways)
+            {
+                cabins++;
+                var back = Assert.Single(plans[way.To].Stations, s => s.Way.To == place.Terminal.Id).Way;
+                Assert.Equal(TerminalRole.Main, plans[way.To].Role);
+                Assert.Equal((way.Offset, way.Metres), (back.Offset, back.Metres));
+                Assert.Equal(place.Input.Stands.Select(s => s.Ref).Order(), back.Stands.Order());
+            }
+        }
+        Assert.True(cabins > 1);
+    }
+
+    /// <summary>Nothing mapped says which gates are for flights abroad: the dock that stands alone is, and its cabin starts behind the passports.</summary>
+    [Fact]
+    public void The_dock_that_stands_alone_is_beyond_the_border()
+    {
+        var (site, made) = PlannedTerminals.Airport("LSZH");
+        Assert.Equal("M1", TerminalPlace.Abroad(site));
+        var dock = made.Single(t => t.Place.Terminal.Id == "M1");
+        var way = Assert.Single(dock.Plan!.Stations).Way;
+        Assert.True(way.Abroad);
+        var home = made.Single(t => t.Place.Terminal.Id == way.To).Plan!;
+        Assert.NotEqual(BorderRule.None, home.Border);
+        foreach (var s in home.Stations)
+            Assert.Equal(s.Way.To == "M1", home.Zones.Any(z => z.IsHall && z.Access == Access.International && z.Level == home.Doors[s.Door].Level && z.Id == home.Doors[s.Door].From));
+        // its gates are the schedule's for flights abroad, and most of those get one
+        var fac = SiteFacilities.Of(site, null)!.Facilities;
+        Assert.All(fac.Gates, g => Assert.Equal(g.Terminal == "M1" ? UnitSport.Airports.Flights.BorderSide.Controlled : null, g.Side));
+        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site));
+        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+    }
+
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    public void The_schedule_has_the_name_of_the_door_for_every_stand(string code)
+    {
+        var (site, made) = PlannedTerminals.Airport(code);
+        var fac = SiteFacilities.Of(site, null)!.Facilities;
+        var shown = fac.Gates.ToDictionary(g => g.Ref, g => g.Shown ?? g.Ref);
+        int remote = 0;
+        foreach (var gate in made.Where(t => t.Plan != null).SelectMany(t => t.Plan!.Gates.Select(g => (Gate: g, t.Plan))))
+        {
+            if (gate.Gate.Door >= 0) Assert.Equal(gate.Gate.Ref, gate.Plan!.Doors[gate.Gate.Door].Ref);
+            if (fac.Stands.FirstOrDefault(s => s.Ref == gate.Gate.Stand) is not { Contact: false } stand) continue;
+            remote++;
+            Assert.Equal(gate.Gate.Ref, shown[Assert.Single(stand.Gates)]);
+        }
+        Assert.True(remote > 5, $"{remote}");
+    }
+
+    [Fact]
+    public void A_cabin_stands_open_at_both_ends_at_once_and_goes_every_minute_alike()
+    {
+        foreach (float metres in new[] { 20f, 900f })
+        {
+            var way = new TerminalPassage("x", "X", metres, "X", [], 17);
+            var (period, stands) = TerminalMotion.Shuttle(way);
+            Assert.Equal(0, 60 % period);
+            for (double t = 0; t < 60; t += 0.25)
+            {
+                var (open, ride, _) = TerminalMotion.Shuttle(t, way);
+                Assert.True(open == 0 || ride == 0);
+                Assert.Equal((open, ride), (TerminalMotion.Shuttle(t + 3600, way).Open, TerminalMotion.Shuttle(t + 3600, way).Ride));
+                var next = TerminalMotion.NextShuttle((int)(t * 1000), way, 5000);
+                Assert.True(next.Shut - Math.Max(next.Open, t * 1000) >= 5000 && next.Open <= t * 1000 + period * 1000);
+                Assert.Equal(1, TerminalMotion.Shuttle((next.Open + next.Shut) / 2000.0, way).Open);
+            }
+            Assert.InRange(stands, 10, period - 10);
+        }
+    }
+
+    [Fact]
+    public void A_sign_says_the_gates_of_another_building_in_few_words()
+    {
+        Assert.Equal(["E", "A50–A59", "A2–A9, B", ""], TerminalNames.Groups([["E16", "E19", "E67"], ["A50", "A59", "A52"], ["A2", "A9", "B31", "B33"], []]));
+        // no range has another building's gate in it, unless all are mixed up
+        Assert.Equal(["A2–A9, A60–A85", "A50–A52"], TerminalNames.Groups([["A2", "A60", "A85", "A9"], ["A52", "A50"]]));
+        Assert.Equal(["C1–C9", "C2–C8"], TerminalNames.Groups([["C1", "C3", "C5", "C7", "C9"], ["C2", "C4", "C6", "C8"]]));
+        Assert.Equal("C1–C3, D, E", WayPlan.Runs(["C1", "C2", "C3", "D", "E"], [0, 1, 2, 3, 4], new HashSet<int> { 3, 4 }));
+    }
+
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    public void The_signs_lead_to_every_cabin(string code)
+    {
+        foreach (var (_, plan) in PlannedTerminals.Airport(code).Terminals.Where(t => t.Plan is { Role: TerminalRole.Main, Stations.Count: > 0 }))
+        {
+            var ways = new WayPlan(plan!);
+            var said = string.Join(" | ", ways.Signs.SelectMany(s => s.Rows).Where(r => r.Kind == WayKind.Gate).Select(r => r.All ? "all" : r.Gates));
+            // none hangs before the board over a cabin's doors
+            foreach (var b in plan!.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true))
+            {
+                var before = ways.Signs.Where(s => s.Level == b.Level && s.Link < 0 && b.Frame.In(s.At) is { Y: > 0.2f and < 8.9f } q && Math.Abs(q.X) < b.W / 2 + 0.7f).ToList();
+                Assert.True(before.Count == 0, $"{code} {plan.Key} {b.Ref} at {b.At}: {string.Join(" ", before.Select(s => $"{b.Frame.In(s.At)} faces {s.Faces} {string.Join("/", s.Rows.Select(r => r.Gates))}"))}");
+            }
+            foreach (var s in plan.Stations.Where(s => s.Way.Gates.Length > 0))
+            {
+                var target = Assert.Single(ways.Targets, t => t.Kind == WayKind.Gate && t.Ref == s.Way.Gates);
+                foreach (var (level, at, from) in ways.Starts())
+                    if (WayPlan.Wanted(from, target)) Assert.True(WayReader.Find(ways, level, at, target.Id).Found, $"{code} {plan.Key}: gates {s.Way.Gates} from {at} on {level}; signs {said}");
+            }
+        }
     }
 
     [Theory]
