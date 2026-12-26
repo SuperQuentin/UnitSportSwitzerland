@@ -4,7 +4,7 @@
     python tools/video-track.py <video or link> [more clips] --song <audio>   clips are found in the song by their sound
     python tools/video-track.py <video>                                       the clip's own time is the song's
     python tools/video-track.py <video> --person 1:20,640,360                 the lead is who is there at 1:20 (px, or 0..1)
-    python tools/video-track.py --get-models                                  download the two MediaPipe models (13 MB)
+    python tools/video-track.py --get-models                                  download the three MediaPipe models (21 MB)
     python tools/video-track.py --selfcheck                                   a made-up concert against its truth
 
 Only what is good is kept; the game fills the rest with its own moves and lips. No picture is ever stored.
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video_track import clip as work, detect, draw, extend, fmt, sound, steady, synth
+from video_track import arms, clip as work, detect, draw, extend, fmt, hands, sound, steady, synth
 from video_track.common import FPS, ROOT, Fail, clock, probe, progress, seconds, spans
 
 
@@ -129,6 +129,18 @@ def track(clips, frames, named=(), make=detect.MediaPipe, begin=0.0, end=None, h
     return work.merge(clips, frames, ncam)
 
 
+def finish(t, audio):
+    """What is done to a whole track: the place steadied, the arms calmed, the gaps filled when there is a song. Returns lines for the report."""
+    body = lambda: (t["has"] & 9) > 0
+    t["hands"] = hands.settle(t["hands"], body())
+    lines = steady.steady(t) + arms.calm(t) + hands.report(t)
+    if audio:
+        lines += extend.extend(t, audio)
+        arms.calm(t)                           # where made up moves join
+        t["hands"] = hands.settle(t["hands"], body())
+    return lines
+
+
 def report(t, clips, notes):
     n, lines = len(t["has"]), []
     share = lambda bit: 100 * ((t["has"] & bit) > 0).mean()
@@ -161,7 +173,7 @@ def main():
     ap.add_argument("--person", action="append", default=[], metavar="[N@]TIME,X,Y", help="who the lead is, in clip N (default 1)")
     ap.add_argument("--full-body", action="store_true", help="keep the body only with its legs in the picture (else a torso and arms alone go on plain standing legs)")
     ap.add_argument("--no-extend", action="store_true", help="leave the gaps in the dance empty (else the performer's own moves from where the song sounds the same, marked as made up)")
-    ap.add_argument("--extend", metavar="MOTION", help="only do that, and steady the place, to a finished file, with --song and -o")
+    ap.add_argument("--extend", metavar="MOTION", help="only do that, steady the place and calm the arms, to a finished file, with --song and -o")
     ap.add_argument("--sheet", action="store_true", help="also a contact sheet .jpg")
     ap.add_argument("--preview", action="store_true", help="also an .mp4 of the skeleton, the mouth and the stage")
     ap.add_argument("--get-models", action="store_true", help="download the missing models first")
@@ -175,7 +187,7 @@ def main():
         if t is None or not args.song or not args.out:
             raise Fail("--extend wants a .motion file, --song and -o")
         t["has"] = t["has"] & ~np.uint8(fmt.GUESS)
-        print("\n".join(steady.steady(t) + extend.extend(t, args.song)))
+        print("\n".join(finish(t, args.song)))
         fmt.write(args.out, t)
         if args.sheet:
             draw.sheet(fmt.read(args.out), Path(args.out).with_suffix(".jpg"))
@@ -187,8 +199,9 @@ def main():
             return 0
     if not args.video:
         ap.error("no video")
-    if detect.missing_models():
-        raise Fail(f"missing {', '.join(detect.missing_models())} in {detect.CACHE}: run with --get-models to download")
+    missing = [m for m in detect.missing_models() if m != detect.HANDS]
+    if missing:
+        raise Fail(f"missing {', '.join(missing)} in {detect.CACHE}: run with --get-models to download")
     if args.song and not Path(args.song).is_file():
         raise Fail(f"{args.song}: not found")
     began = time.monotonic()
@@ -210,9 +223,9 @@ def main():
         clips, frames, notes = set_in_song(clips, args)
         t = track(clips, frames, args.person, begin=seconds(args.begin), end=seconds(args.end) if args.end else None, half=not args.full_body)
         audio = args.song or (clips[0].path if clips[0].sound and clips[0].offset == 0 else None)
-        notes = notes + steady.steady(t)
-        if audio and not args.no_extend:
-            notes = notes + extend.extend(t, audio)
+        if detect.missing_models():
+            notes = notes + ["hands not looked at: their model is missing, --get-models downloads it"]
+        notes = notes + finish(t, None if args.no_extend else audio)
         lines = report(t, clips, notes)
         out.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
@@ -243,6 +256,43 @@ def steady_check():
     s = t["stage"]
     stand, aside, back = at < 38, (at > 45) & (at < 56), at > 64
     return (np.linalg.norm(np.diff(s[stand, :2], axis=0), axis=1).sum(), np.abs(s[aside, 0] - 3).max(), np.abs(s[back, 1] + 4).max())
+
+
+def arms_check():
+    """An arm that waves 20 s, with a wrist thrown off for a frame or two and one change of pose in no time: how far off, how fast after, what else moved."""
+    rng, n = np.random.default_rng(8), 20 * FPS
+    at = np.arange(n) / FPS
+    way = lambda a, b: np.stack([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)], 1)
+    j = np.zeros((n, 17, 3))
+    real = np.stack([way(.6 * np.sin(2 * at), .7 * np.sin(5 * at)), way(.9 * np.sin(3 * at + 1), .8 * np.sin(6 * at))], 1)
+    real[n // 2:, :, 0] *= -1                  # from one side to the other between two frames
+    bad = real.copy()
+    thrown = np.arange(20, n - 20, 40)
+    thrown = thrown[np.abs(thrown - n // 2) > 20]
+    for i in thrown:
+        bad[i:i + rng.integers(1, 3)] = way(rng.uniform(2, 4, 2), rng.uniform(-1, 1, 2))
+    for d, out in ((real, None), (bad, j)):
+        j[:, 5], j[:, 7] = arms.UPPER * d[:, 0], arms.UPPER * d[:, 0] + arms.LOWER * d[:, 1]
+        j[:, 6], j[:, 8] = j[:, 5], j[:, 7]
+        if out is None:
+            truth = j[:, 7].copy()
+    t = {"has": np.full(n, 1, np.uint8), "joints": j}
+    arms.calm(t)
+    off = np.linalg.norm(t["joints"][:, 7] - truth, axis=1)
+    still = np.abs(np.arange(n) - n // 2) > 10
+    return off[still].max(), arms.speeds(t["joints"], np.ones(n, bool)).max(), off[still & (np.abs(np.arange(n)[:, None] - thrown).min(1) > 4)].max()
+
+
+def hands_check():
+    """A hand that opens and closes every second, read in 4 frames of 10 and one of them in eight wrong: share of the time it is told right, and lost."""
+    rng, n = np.random.default_rng(5), 40 * FPS
+    real = (np.arange(n) // FPS % 2).astype(float)
+    read = np.where(real > 0, 1.75, .98) + rng.normal(0, .1, n)
+    read = np.where(rng.random(n) < .125, rng.uniform(.8, 2, n), read)
+    read = np.where(rng.random(n) < .4, read, np.nan)
+    v = hands.settle(hands.judge(np.stack([read, np.full(n, np.nan)], 1), np.zeros(n, int)), np.ones(n, bool))
+    known = ~np.isnan(v[:, 0])
+    return 100 * ((v[known, 0] > .5) != (real[known] > .5)).mean(), 100 * (~known).mean(), 100 * (~np.isnan(v[:, 1])).mean()
 
 
 def extend_check():
@@ -283,7 +333,7 @@ def selfcheck():
     check("confidence of a clip of something else", sound.place(sound.features(other), sound.features(sound.load(song)))[1], .5)
     t = track([c], frames, make=synth.Fake)
     print("\n".join(report(t, [c], [])))
-    print("\n".join(steady.steady(t)))
+    print("\n".join(finish(t, None)))
     fmt.write(out / "selfcheck.motion", t)
     r = fmt.read(out / "selfcheck.motion")
     if r is None or len(r["has"]) != round(synth.SONG * FPS):
@@ -325,6 +375,17 @@ def selfcheck():
     check("a singer who stands, depth unsure: walked in 40 s", paced, .3, " m")
     check("then walks 3 m aside: off by, from 2 s after", late * 100, 30, " cm")
     check("and 4 m to the back: off by, from 2 s after", gone * 100, 80, " cm")
+    thrown, fast, other = arms_check()
+    check("a wrist thrown off for a frame or two: off by, worst", thrown * 100, 12, " cm")
+    check("the fastest hand then", fast, 5.3, " m/s")
+    check("what was right and moved all the same", other * 100, 1, " cm")
+    wrong, lost, unseen = hands_check()
+    check("a hand open or closed, told wrong", wrong, 12, "%")
+    check("not told", lost, 5, "%")
+    check("told of a hand never seen", unseen, 0, "%")
+    kept = ~np.isnan(r["hands"]) & body[:, None]
+    held = np.array([synth.hands(x) for x in at])
+    check("hands in the made-up concert, off by", np.abs(r["hands"] - held)[kept].mean() if kept.any() else 9, .15)
     again = extend_check()
     check("a dance that comes back with its chorus, hands", again[0], 6, " cm")
     check("steps where a made up part joins, worst", again[1], 12, " cm a frame")

@@ -29,12 +29,13 @@ public readonly record struct StageSpot(float X, float Z, float Yaw);
 /// <para>File: gzip of, little endian: "UMOT", u8 version, u8 rate, i32 frames, i32 cameras, then per frame
 /// (<see cref="FrameBytes"/>): u8 <see cref="MotionHas"/>, u8 confidence, 17 joints x 3 i16 (mm), i16 stage x (cm), i16
 /// stage z (cm), i16 yaw (mrad), u16 shot (one more at each camera cut), u8 open, wide, round, press (0..255), i8 smile,
-/// brow (-127..127). Joints are in the rig's author space, facing +Z: +Y up from the floor, x and z from the pelvis,
+/// brow (-127..127), and from version 2 u8 hand L, hand R (0 not known, 1 a fist .. 255 open). Joints are in the rig's author space, facing +Z: +Y up from the floor, x and z from the pelvis,
 /// scaled so the standing pelvis is at 0.935 m. The turn of the body is only in the yaw.</para>
 /// </summary>
 public sealed class MotionTrack
 {
-    public const int Version = 1, Joints = 17, FrameBytes = 2 + Joints * 6 + 8 + 6;
+    public const int Version = 2, Joints = 17, FrameBytes = HandsAt + 2;
+    private const int HandsAt = 2 + Joints * 6 + 8 + 6;   // a frame of version 1 ends here
     /// <summary>Refused above this: 15 minutes at 50 Hz.</summary>
     public const int MaxFrames = 45000;
     /// <summary>Seconds a part takes to come in after a gap, and to go before one.</summary>
@@ -53,10 +54,12 @@ public sealed class MotionTrack
     public float GuessShare { get; }
 
     private readonly byte[] _data;
+    private readonly int _size;   // bytes of a frame
     private readonly float[] _body, _all, _lips, _stage;   // fade weight per frame; _all: seen or made up
 
-    private MotionTrack(int rate, int frames, int cameras, byte[] data)
+    private MotionTrack(int rate, int frames, int cameras, byte[] data, int size)
     {
+        _size = size;
         (Rate, Frames, Cameras, _data) = (rate, frames, cameras, data);
         (_body, DanceShare) = Weights(MotionHas.Body);
         (_all, float all) = Weights(MotionHas.Body | MotionHas.Guess);
@@ -80,8 +83,8 @@ public sealed class MotionTrack
         for (int i = 0; i < Frames; i++)
         {
             if (_stage[i] <= 0f) continue;
-            x.Add(BitConverter.ToInt16(_data, i * FrameBytes + 2 + Joints * 6));
-            z.Add(BitConverter.ToInt16(_data, i * FrameBytes + 4 + Joints * 6));
+            x.Add(BitConverter.ToInt16(_data, i * _size + 2 + Joints * 6));
+            z.Add(BitConverter.ToInt16(_data, i * _size + 4 + Joints * 6));
         }
         return x.Count >= StillSeen * Rate && Range(x) <= StillRange && Range(z) <= StillRange;
 
@@ -114,7 +117,7 @@ public sealed class MotionTrack
         float step = 1f / (Fade * Rate), v = 1f;   // a part there from the start does not fade in
         for (int i = 0; i < Frames; i++)
         {
-            bool has = ((MotionHas)_data[i * FrameBytes] & part) != 0;
+            bool has = ((MotionHas)_data[i * _size] & part) != 0;
             if (has) seen++;
             v = has ? Math.Min(1f, v + step) : 0f;
             w[i] = v;
@@ -136,12 +139,13 @@ public sealed class MotionTrack
             using var zip = new GZipStream(new MemoryStream(file), CompressionMode.Decompress);
             var head = new byte[14];
             zip.ReadExactly(head);
-            if (head[0] != 'U' || head[1] != 'M' || head[2] != 'O' || head[3] != 'T' || head[4] != Version) return null;
+            if (head[0] != 'U' || head[1] != 'M' || head[2] != 'O' || head[3] != 'T' || head[4] is < 1 or > Version) return null;
             int rate = head[5], frames = BitConverter.ToInt32(head, 6), cameras = BitConverter.ToInt32(head, 10);
             if (rate is < 5 or > 50 || frames is < 1 or > MaxFrames) return null;
-            var data = new byte[frames * FrameBytes];
+            int size = head[4] == 1 ? HandsAt : FrameBytes;
+            var data = new byte[frames * size];
             zip.ReadExactly(data);
-            return new MotionTrack(rate, frames, Math.Clamp(cameras, 0, 999), data);
+            return new MotionTrack(rate, frames, Math.Clamp(cameras, 0, 999), data, size);
         }
         catch (Exception e) when (e is IOException or InvalidDataException) { return null; }
     }
@@ -164,11 +168,11 @@ public sealed class MotionTrack
 
     private float I16(int frame, int at, int j, float f, float scale)
     {
-        float a = BitConverter.ToInt16(_data, frame * FrameBytes + at), b = BitConverter.ToInt16(_data, j * FrameBytes + at);
+        float a = BitConverter.ToInt16(_data, frame * _size + at), b = BitConverter.ToInt16(_data, j * _size + at);
         return (a + (b - a) * f) * scale;
     }
 
-    private int Shot(int frame) => BitConverter.ToUInt16(_data, frame * FrameBytes + 2 + Joints * 6 + 6);
+    private int Shot(int frame) => BitConverter.ToUInt16(_data, frame * _size + 2 + Joints * 6 + 6);
 
     /// <summary>The camera shot at a time: a new number after each cut; -1 outside the track.</summary>
     public int ShotAt(double t) => t >= 0 && t * Rate < Frames ? Shot((int)(t * Rate)) : -1;
@@ -183,7 +187,20 @@ public sealed class MotionTrack
     }
 
     /// <summary>Whether the moves at a time are made up, not seen.</summary>
-    public bool GuessedAt(double t) => t >= 0 && t * Rate < Frames && ((MotionHas)_data[(int)(t * Rate) * FrameBytes] & MotionHas.Guess) != 0;
+    public bool GuessedAt(double t) => t >= 0 && t * Rate < Frames && ((MotionHas)_data[(int)(t * Rate) * _size] & MotionHas.Guess) != 0;
+
+    /// <summary>How open each hand is at a time, 0 a fist .. 1 open, the rig's L then R; -1 where it is not known. <paramref name="guess"/> as for the body.</summary>
+    public (float L, float R) SampleHands(double t, bool guess = false)
+    {
+        if (_size <= HandsAt || !At(t, guess ? _all : _body, out int i, out int j, out float f, out _)) return (-1f, -1f);
+        return (Hand(0), Hand(1));
+
+        float Hand(int k)
+        {
+            float a = _data[i * _size + HandsAt + k], b = _data[j * _size + HandsAt + k];
+            return a == 0f ? -1f : ((b == 0f ? a : a + (b - a) * f) - 1f) / 254f;
+        }
+    }
 
     /// <summary>The mouth at a time, and how much to show of it, 0..1.</summary>
     public float SampleLips(double t, out LipShape lips)
@@ -191,8 +208,8 @@ public sealed class MotionTrack
         lips = default;
         if (!At(t, _lips, out int i, out int j, out float f, out float w)) return 0f;
         const int at = 2 + Joints * 6 + 8;
-        float U(int k) { float a = _data[i * FrameBytes + at + k], b = _data[j * FrameBytes + at + k]; return (a + (b - a) * f) / 255f; }
-        float S(int k) { float a = (sbyte)_data[i * FrameBytes + at + k], b = (sbyte)_data[j * FrameBytes + at + k]; return (a + (b - a) * f) / 127f; }
+        float U(int k) { float a = _data[i * _size + at + k], b = _data[j * _size + at + k]; return (a + (b - a) * f) / 255f; }
+        float S(int k) { float a = (sbyte)_data[i * _size + at + k], b = (sbyte)_data[j * _size + at + k]; return (a + (b - a) * f) / 127f; }
         lips = new LipShape(U(0), U(1), U(2), U(3), S(4), S(5));
         return w;
     }
@@ -209,7 +226,7 @@ public sealed class MotionTrack
     }
 
     /// <summary>
-    /// A made-up track for checks and previews: a figure stepping side to side, arms swinging, mouth opening twice a second,
+    /// A made-up track for checks and previews: a figure stepping side to side, arms swinging, the hands opening as they go up, mouth opening twice a second,
     /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20 (with <paramref name="guess"/> its moves there are marked as made up). With <paramref name="still"/> the figure keeps to one spot.
     /// </summary>
     public static byte[] Synth(float seconds, int rate = 25, bool guess = false, bool still = false)
@@ -264,6 +281,8 @@ public sealed class MotionTrack
                 w.Write((byte)0);
                 w.Write((sbyte)(seen ? 40 : 0));
                 w.Write((sbyte)0);
+                w.Write((byte)(body ? 1 + (1f - up) * 254f : 0f));
+                w.Write((byte)(body ? 1 + up * 254f : 0f));
             }
         }
         return to.ToArray();

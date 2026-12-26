@@ -46,8 +46,8 @@ def loud(x, n):
     return e > .01 * np.median(e[e > 0]) if (e > 0).any() else np.zeros(n, bool)
 
 
-def fill_gaps(joints, good, feat, plays, longest=LONGEST):
-    """(joints with the gaps played, likeness of the sound where they were, else 0). `good` frames are not touched."""
+def fill_gaps(joints, good, feat, plays, longest=LONGEST, source=None):
+    """(joints with the gaps played, likeness of the sound where they were, else 0). `good` frames are not touched. source: filled with the frame each came from."""
     n, out, sure = len(good), joints.copy(), np.zeros(len(good))
     left = run_from(good)
     least = int(SHORTEST * FPS)
@@ -79,6 +79,8 @@ def fill_gaps(joints, good, feat, plays, longest=LONGEST):
                 piece += ((joints[b] - piece[-1]) * fall(k))[::-1]
             out[p:p + k], sure[p:p + k] = piece, max(.05, sim[d])
             used[d:d + k] += 1
+            if source is not None:
+                source[p:p + k] = np.arange(d, d + k)
             p += k
     return out, sure
 
@@ -87,8 +89,10 @@ def extend(t, audio):
     """Fills the track's body gaps in place; returns lines for the report."""
     n, good = len(t["has"]), (t["has"] & 1) > 0
     x = sound.load(audio)
-    t["joints"], sure = fill_gaps(np.nan_to_num(np.asarray(t["joints"], float)), good, sound.features(x), loud(x, n))
+    source = np.arange(n)
+    t["joints"], sure = fill_gaps(np.nan_to_num(np.asarray(t["joints"], float)), good, sound.features(x), loud(x, n), source=source)
     new = (sure > 0) & ~good
+    t["hands"] = np.where(new[:, None], t["hands"][source], t["hands"])      # the hands go with the arms they are on
     t["has"] = np.where(new, t["has"] | GUESS, t["has"]).astype(np.uint8)
     t["conf"] = np.where(new, np.clip(sure, 0, 1) * .5, t["conf"])
     same = new & (sure > .5)

@@ -49,6 +49,44 @@ public class MotionTrackTests
     }
 
     [Fact]
+    public void Hands_open_and_close_and_are_unknown_in_a_gap()
+    {
+        var t = MotionTrack.Read(MotionTrack.Synth(20f, guess: true))!;
+        var (l, r) = t.SampleHands(5.24);   // the right arm is up
+        Assert.InRange(l, 0f, 0.01f);
+        Assert.InRange(r, 0.99f, 1f);
+        Assert.Equal((-1f, -1f), t.SampleHands(11.0));
+        Assert.True(t.SampleHands(11.24, guess: true).R > 0.98f);
+        Assert.Equal((-1f, -1f), t.SampleHands(99));
+    }
+
+    [Fact]
+    public void A_file_from_before_the_hands_still_plays()
+    {
+        // version 1: the same frames without their last two bytes
+        using var zip = new System.IO.Compression.GZipStream(new System.IO.MemoryStream(MotionTrack.Synth(4f)), System.IO.Compression.CompressionMode.Decompress);
+        using var all = new System.IO.MemoryStream();
+        zip.CopyTo(all);
+        var raw = all.ToArray();
+        raw[4] = 1;
+        using var to = new System.IO.MemoryStream();
+        using (var w = new System.IO.Compression.GZipStream(to, System.IO.Compression.CompressionLevel.Fastest, true))
+        {
+            w.Write(raw, 0, 14);
+            for (int i = 14; i < raw.Length; i += MotionTrack.FrameBytes) w.Write(raw, i, MotionTrack.FrameBytes - 2);
+        }
+        var old = MotionTrack.Read(to.ToArray())!;
+        var now = MotionTrack.Read(MotionTrack.Synth(4f))!;
+        float[] a = new float[MotionTrack.Joints * 3], b = new float[MotionTrack.Joints * 3];
+        Assert.Equal(now.SampleBody(3.3, b), old.SampleBody(3.3, a));
+        Assert.Equal(b, a);
+        now.SampleLips(3.3, out var lips);
+        old.SampleLips(3.3, out var was);
+        Assert.Equal(lips, was);
+        Assert.Equal((-1f, -1f), old.SampleHands(3.3));
+    }
+
+    [Fact]
     public void Damaged_files_are_refused()
     {
         Assert.Null(MotionTrack.Read(new byte[40]));

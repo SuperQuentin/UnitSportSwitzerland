@@ -13,6 +13,8 @@ public sealed class TrackedPose
     public readonly float[] Joints = new float[MotionTrack.Joints * 3];
     /// <summary>How much of it is shown, 0 the figure's own pose .. 1.</summary>
     public float Weight;
+    /// <summary>How open each hand is, 0 a fist .. 1 open; below 0 where the video did not show it.</summary>
+    public float HandL = -1f, HandR = -1f;
     /// <summary>How much of the legs is the track's; the rest stays on the steps they take (a body crossing the stage steps on the music).</summary>
     public float Legs = 1f;
 

@@ -262,6 +262,21 @@ public partial class SkinnedFigure : MeshInstance3D
         SetBone(skin, at + 1, HumanMeshBuilder.GloveFrame(_handR, 1f, right));
     }
 
+    /// <summary>How open its hands are drawn, 0 a fist .. 1 open wide (the rig's left, then right hand).</summary>
+    internal float FingersL { get; private set; } = HumanMeshBuilder.RelaxedHand;
+    internal float FingersR { get; private set; } = HumanMeshBuilder.RelaxedHand;
+
+    /// <summary>Opens and closes the hands from the next pose on; seen on a look with <see cref="FigureLook.Fingers"/>.</summary>
+    public void SetFingers(float left, float right) => (FingersL, FingersR) = (left, right);
+
+    /// <summary>A point <paramref name="along"/> metres up a bone's Y as last posed, in the figure's own space: for the checks.</summary>
+    internal Vector3 TipOf(int bone, float along)
+    {
+        var leader = Leader;
+        return Skin is { } skin && leader._posed && bone < leader._bones.Length
+            ? leader._bones[bone] * (Flip * skin.BindInverse[bone].AffineInverse()) * new Vector3(0f, along, 0f) : Vector3.Zero;
+    }
+
     private void SetBone(FigureSkin skin, int i, in Transform3D frame)
     {
         var m = Flip * (frame * skin.BindInverse[i]) * Flip;

@@ -10,7 +10,7 @@ BONES = [(0, 1), (1, 3), (1, 4), (3, 5), (5, 7), (4, 6), (6, 8), (1, 2), (2, 9),
 OWN_RIGHT, OWN_LEFT, SPINE = (255, 150, 70), (90, 190, 255), (235, 235, 235)
 
 
-def skeleton(d, joints, yaw, box):
+def skeleton(d, joints, yaw, box, hands=(np.nan, np.nan)):
     """As the audience sees it, turned by the yaw; feet on the box's floor."""
     x0, y0, x1, y1 = box
     k, cx, floor = (y1 - y0) / 2.3, (x0 + x1) / 2, y1 - .04 * (y1 - y0)
@@ -20,6 +20,10 @@ def skeleton(d, joints, yaw, box):
     w = max(2, round(k * .03))
     for a, b in BONES:
         d.line((*at(a), *at(b)), OWN_RIGHT if b % 2 and b > 2 else OWN_LEFT if b > 2 else SPINE, w)
+    for s, v in enumerate(hands):             # a disc for a fist, a ring as wide as the hand is open
+        if not np.isnan(v):
+            (x_, y_), r = at(7 + s), k * (.035 + .05 * v)
+            d.ellipse((x_ - r, y_ - r, x_ + r, y_ + r), fill=None if v > .5 else (OWN_RIGHT, OWN_LEFT)[s], outline=(OWN_RIGHT, OWN_LEFT)[s], width=w)
     r = k * .1
     d.ellipse((at(0)[0] - r, at(0)[1] - r, at(0)[0] + r, at(0)[1] + r), outline=SPINE, width=w)
 
@@ -68,7 +72,7 @@ def preview(t, path, sound=None):
         d = ImageDraw.Draw(img)
         has = t["has"][i]
         if has & 9:
-            skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (20, 40, 560, 530))
+            skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (20, 40, 560, 530), t["hands"][i])
         if has & 2:
             mouth(d, t["lips"][i], (650, 40, 850, 240))
         plan(d, t["stage"], i, t["has"], (600, 270, 940, 530), reach)
@@ -104,7 +108,7 @@ def sheet(t, path):
         x, y, has = k % 8 * cw, 76 + k // 8 * ch, t["has"][i]
         d.rectangle((x, y, x + cw - 1, y + ch - 1), outline=(45, 45, 50))
         if has & 9:
-            skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (x + 4, y + 20, x + cw - 4, y + ch - 4))
+            skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (x + 4, y + 20, x + cw - 4, y + ch - 4), t["hands"][i])
         if has & 2:
             mouth(d, t["lips"][i], (x + cw - 62, y + 22, x + cw - 6, y + 78) if has & 9 else (x + 40, y + 60, x + cw - 40, y + 60 + cw - 80))
         if has & 4:

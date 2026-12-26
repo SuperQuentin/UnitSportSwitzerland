@@ -515,7 +515,9 @@ public partial class ConcertPerformers : Node3D
                 LeadMove(dancing, ref move, ref phaseNow, ref barNow, ref barCount);
             }
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
-            node.Show(new FigureLook(person.Palette, Grip: p == Singer && HeadsetOn ? GripId.None : person.Grip));
+            var held = p == Singer && HeadsetOn ? GripId.None : person.Grip;
+            node.Show(new FigureLook(person.Palette, Grip: held) { Fingers = p == Singer && held == GripId.None });
+            if (p == Singer) node.SetFingers(_pose?.HandL ?? HumanMeshBuilder.RelaxedHand, _pose?.HandR ?? HumanMeshBuilder.RelaxedHand);
             var dance = dancing && !musician
                 ? new DanceParams(style, move, phaseNow, barNow, barCount, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
                 : (DanceParams?)null;
@@ -544,7 +546,7 @@ public partial class ConcertPerformers : Node3D
                 {
                     // the instrument placed from the hand's grip frame at this pose (rule 2: the object is the hand's child)
                     var mounts = HumanMeshBuilder.MountsFor(0f, 0f, ItemArmPose.None, 0f, dance, null, null, pl, step);
-                    if (person.Held is { } held) held.Transform = HumanMeshBuilder.GuitarNodeAt(mounts);
+                    if (person.Held is { } item) item.Transform = HumanMeshBuilder.GuitarNodeAt(mounts);
                 }
             }
         }

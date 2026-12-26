@@ -4,7 +4,7 @@ import os
 
 import numpy as np
 
-from . import body, detect, lead, stage
+from . import body, detect, hands, lead, stage
 from .common import FPS, LEAST, PIECE, Fail, fill, look, one_euro, probe, progress, spans, stretches, wrap
 
 BLOCK = 150            # frames a worker takes at a time
@@ -147,11 +147,12 @@ def second_pass(pool, c, lo, hi):
         looks[c.edges[s]:c.edges[s + 1]] = lead.looks(t, c.edges[s], c.edges[s + 1])
     c.img, c.world = np.full((c.n, 33, 3), np.nan, np.float32), np.full((c.n, 33, 3), np.nan, np.float32)
     c.raw, c.face = np.full((c.n, len(detect.RAW)), np.nan, np.float32), np.full((c.n, 3), np.nan, np.float32)
+    c.hand = np.full((c.n, 2), np.nan, np.float32)
     jobs = [(c.path, c.start, a, min(c.n, a + BLOCK), c.w, c.h, guess[a:a + BLOCK], looks[a:a + BLOCK])
             for a in range(0, c.n, BLOCK) if not np.isnan(guess[a:a + BLOCK, 0]).all()]
-    for a, img, world, raw, face in run(pool, detect.follow, jobs, lo, hi, f"following the lead in {c.name}"):
+    for a, img, world, raw, face, hand in run(pool, detect.follow, jobs, lo, hi, f"following the lead in {c.name}"):
         b = a + len(img)
-        c.img[a:b], c.world[a:b], c.raw[a:b], c.face[a:b] = img, world, raw, face
+        c.img[a:b], c.world[a:b], c.raw[a:b], c.face[a:b], c.hand[a:b] = img, world, raw, face, hand
 
 
 def understand(c, ncam, half=False):
@@ -160,6 +161,8 @@ def understand(c, ncam, half=False):
     for e in c.edges[1:-1]:
         edge[max(0, e - 1):e + 1] = True
     c.img[edge], c.world[edge], c.raw[edge], c.face[edge] = np.nan, np.nan, np.nan, np.nan
+    c.hand[edge] = np.nan
+    c.hands = hands.judge(c.hand, c.shot)
     j = body.judge(c.img, c.world, c.shot, c.w, c.h, c.face[:, 1])
     c.why = j["why"]
     c.why[edge] = "at a cut"
@@ -339,7 +342,7 @@ def merge(clips, frames, ncam):
         lip_q[k, at] = c.lips_kept * c.lip_conf
     from_body, from_lips = best_source(body_q), best_source(lip_q)
     t = {"rate": FPS, "cameras": 0, "has": np.zeros(frames, np.uint8), "conf": np.zeros(frames), "joints": np.zeros((frames, 17, 3)),
-         "stage": np.zeros((frames, 3)), "lips": np.zeros((frames, 6))}
+         "stage": np.zeros((frames, 3)), "lips": np.zeros((frames, 6)), "hands": np.full((frames, 2), np.nan)}
     keys, used = np.full((frames, 2), -1), set()
     for k, c in enumerate(clips):
         i = np.arange(c.n)
@@ -350,6 +353,8 @@ def merge(clips, frames, ncam):
                 part[a:b] = True
             t["has"][c.n0 + i[part]] |= flag
             t[field][c.n0 + i[part]] = getattr(c, field)[part]
+            if flag == 1:
+                t["hands"][c.n0 + i[part]] = c.hands[part]
             t["conf"][c.n0 + i[part]] = np.maximum(t["conf"][c.n0 + i[part]], c.lip_conf[part] if flag == 2 else c.conf[part])
             used |= set(c.cam[c.shot[part]].tolist())
         keys[c.n0 + i[mine], 0] = k * 10000 + c.shot[mine]

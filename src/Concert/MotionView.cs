@@ -222,6 +222,17 @@ public partial class MotionView : Control
             DrawLine(_joints[a], _joints[b], c, width, true);
             DrawCircle(_joints[b], width * 0.75f, c);
         }
+        // a hand: a full disc for a fist, a ring that grows as it opens
+        var (left, right) = _track!.SampleHands(_t, guess: true);
+        DrawHand(_joints[(int)MotionJoint.WristL], left, UiTheme.Story);
+        DrawHand(_joints[(int)MotionJoint.WristR], right, UiTheme.Text);
+        void DrawHand(Vector2 at, float open, Color colour)
+        {
+            if (open < 0f) return;
+            float r = (0.035f + 0.05f * open) * scale;
+            if (open < 0.5f) DrawCircle(at, r, new Color(colour, weight));
+            else DrawArc(at, r, 0f, MathF.Tau, 16, new Color(colour, weight), width * 0.6f, true);
+        }
         DrawCircle(_joints[(int)MotionJoint.Head], 0.11f * scale, new Color(UiTheme.TextDim, weight));
     }
 

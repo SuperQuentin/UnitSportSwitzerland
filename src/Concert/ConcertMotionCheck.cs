@@ -117,6 +117,7 @@ public static class ConcertMotionCheck
         without.Free();
         without = new Show(sung, bare);
         without.Artists.WearHeadset = true;   // the game's own moves as in a gap: with nothing in the hand
+        float handOff = 0f, fist = 0f, wide = 9f, gapHand = 0f;
         for (int i = 0; i < (int)(60 / Dt); i++)
         {
             double t = i * Dt;
@@ -140,6 +141,12 @@ public static class ConcertMotionCheck
                 wrist = MathF.Max(wrist, ((now.WristR - now.Hip) - (want - hips)).Length());
                 var other = new Vector3(joints[(int)MotionJoint.WristL * 3], joints[(int)MotionJoint.WristL * 3 + 1], joints[(int)MotionJoint.WristL * 3 + 2]);
                 item = MathF.Max(item, ((now.WristL - now.Hip) - (other - hips)).Length());
+                var (openL, openR) = track.SampleHands(t);
+                var lead = on.Artists.Lead!;
+                handOff = MathF.Max(handOff, MathF.Max(MathF.Abs(lead.FingersL - openL), MathF.Abs(lead.FingersR - openR)));
+                float reach = HumanMeshBuilder.FingerReachOf(lead, left: false);
+                if (openR < 0.05f) fist = MathF.Max(fist, reach);
+                if (openR > 0.95f) wide = MathF.Min(wide, reach);
                 if (!on.Artists.HeadsetOn || on.Artists.Lead!.Skin!.Look.Grip != GripId.None) bareHead++;
                 track.SampleLips(t + CdAnalysisRuntime.LipLead, out var lips);
                 jaw = MathF.Max(jaw, MathF.Abs(now.Jaw - lips.Open));
@@ -150,6 +157,7 @@ public static class ConcertMotionCheck
             {
                 gapWeight = MathF.Max(gapWeight, now.Weight);
                 gapWrist = MathF.Max(gapWrist, ((now.WristR - now.Hip) - (plain.WristR - plain.Hip)).Length());
+                gapHand = MathF.Max(gapHand, MathF.Abs(on.Artists.Lead!.FingersR - HumanMeshBuilder.RelaxedHand));
                 gapJaw = MathF.Max(gapJaw, MathF.Abs(now.Jaw - plain.Jaw));
             }
             // a foot on the ground, on the deck: how far it goes in a frame while the body is all but still
@@ -163,6 +171,8 @@ public static class ConcertMotionCheck
         Expect(on.Artists.TrackedNow != null, $"switched on, the lead keeps to the tracked place");
         Expect(followed > 1500 && wrist < 0.08f, $"the free wrist is on the track's (at most {wrist * 100:F1} cm off, {followed} frames)");
         Expect(item < 0.08f && bareHead == 0, $"and so is the microphone's hand, a headset on instead (at most {item * 100:F1} cm off, {bareHead} frames without)");
+        Expect(handOff < 0.12f && fist < 0.09f && wide is > 0.12f and < 1f, $"the hands open and close as the track's (at most {handOff:F2} off; fingertips {fist * 100:F1} cm from the wrist in a fist, {wide * 100:F1} open)");
+        Expect(gapHand < 0.01f, $"and hang as any other in the gap ({gapHand:F2} off)");
         Expect(jaw < 0.25f, $"the jaw is the track's (at most {jaw:F2} off)");
         Expect(place < 0.35f, $"the place across the stage is the track's, seen from the crowd (at most {place:F2} m off)");
         Expect(gapWeight == 0f && gapWrist < 0.08f && gapJaw < 0.02f, $"in the gap the game's own moves and lips are back (weight {gapWeight:F2}, wrist {gapWrist * 100:F1} cm, jaw {gapJaw:F2} off them)");

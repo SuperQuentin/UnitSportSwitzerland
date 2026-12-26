@@ -32,6 +32,8 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
   moved by the head bone. Without the hand microphone's arm over them the game's own moves need easing from one song move to the next (`_songPrev`).
   A duet partner takes the lead back to
   the game's moves. Under a strobe each flash freezes the tracked pose of its instant (`StepPose`), all of it or, in a gap, the game's own strobe pose. A DJ dances it at the decks; the jazz quartet and the other artists never.
+- **Hands** (with the dance): `MotionTrack.SampleHands`, how open each is, on the lead's finger bones (`avatar/finger-bones`), eased 0.12 s; not known, in a gap
+  or with something in the fist they hang as any other. A file of version 1 (before the hands) still plays.
 - **Lips**: `DanceFace.Tracked` over jaw, width, smile and brows; the eyes stay the music's.
 - **Place**: `TrackedBlocking`, a blocking like the others, so feet, cameras (`PlanFor`) and lights need nothing special. Laid on the free band
   before the band, scaled down if too wide, held to walking speed. In a gap the lead walks to the plan and back to be there in time; a gap

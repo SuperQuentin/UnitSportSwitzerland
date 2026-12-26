@@ -19,6 +19,8 @@ public partial class ConcertPerformers
 {
     /// <summary>Seconds a switch, a duet or a seek takes to bring a part in or out; the track's own fade at a gap is no faster.</summary>
     private const float Ease = 0.25f;
+    /// <summary>Seconds a hand takes at least from a fist to wide open.</summary>
+    private const float HandEase = 0.12f;
 
     /// <summary>The parts of the tracked performance the show uses (<see cref="ConcertMotion.UseAt"/>), set before <see cref="Step"/>.</summary>
     internal MotionUse Use { get; set; }
@@ -96,9 +98,18 @@ public partial class ConcertPerformers
         }
         _flash = flash;
         float want = 0f;
+        (float L, float R) hands = (-1f, -1f);
         if ((Use & MotionUse.Dance) != 0 && Partner == 0 && cd != null && ConcertMotion.For(cd) is { } track
             && (want = track.SampleBody(heardT, _sampled, (Use & MotionUse.Extend) != 0)) > 0f)
+        {
             Array.Copy(_sampled, _joints.Joints, _sampled.Length);
+            hands = track.SampleHands(heardT, (Use & MotionUse.Extend) != 0);
+        }
+        // a hand not seen hangs as any other; a flash has them as they were at once
+        _joints.HandL = Hand(_joints.HandL, hands.L);
+        _joints.HandR = Hand(_joints.HandR, hands.R);
+        float Hand(float now, float to) => flash != null ? (to < 0f ? HumanMeshBuilder.RelaxedHand : to)
+            : Mathf.MoveToward(now < 0f ? HumanMeshBuilder.RelaxedHand : now, to < 0f ? HumanMeshBuilder.RelaxedHand : to, dt / HandEase);
         _joints.Weight = flash != null ? want >= 0.5f ? 1f : 0f : Mathf.MoveToward(_joints.Weight, want, dt / Ease);
         _joints.Legs = 1f;
         if (_joints.Weight <= 0f) { _footL.Clear(); _footR.Clear(); }

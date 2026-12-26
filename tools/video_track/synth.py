@@ -102,6 +102,11 @@ def seen(t, who=0):
     return px, w * (1, -1, -1)
 
 
+def hands(t):
+    """The own right hand closes and opens every 1.5 s, the left stays open."""
+    return np.array([float(t // 1.5 % 2), 1.0])
+
+
 class Fake:
     """Stands in for detect.MediaPipe: the truth with noise, holes, and its usual mistakes."""
 
@@ -125,6 +130,10 @@ class Fake:
                 img, w = img[swap], w[swap] * (1, 1, -1)
             out.append((img.astype(np.float32), w.astype(np.float32)))
         return out
+
+    def hands(self, frame, t, img):
+        rng = np.random.default_rng(int(round(t * 1000)) + 7)
+        return np.where(rng.random(2) < .5, .98 + .77 * hands(t) + rng.normal(0, .1, 2), np.nan).astype(np.float32)
 
     def faces(self, frame, t, box):
         if camera(t)[0] == "crowd":

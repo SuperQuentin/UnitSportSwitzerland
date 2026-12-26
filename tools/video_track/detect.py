@@ -1,7 +1,8 @@
 """Pictures in, numbers out: the only part that sees the video. Nothing here keeps or writes a picture.
 
-A detector has two functions, so a check can put its own in place of MediaPipe:
+A detector has three functions, so a check can put its own in place of MediaPipe:
   poses(frame, t, box) -> [(img 33x3: x px, y px, visibility; world 33x3: m, MediaPipe's axes)]
+  hands(frame, t, img) -> 2 floats: how open each hand of the body img is as read (hands.openness), the own right first, nan for none
   faces(frame, t, box) -> [{"raw": 11 floats (RAW), "box": x0 y0 x1 y1, "eyes" and "lips": x y px, "yaw": rad, "cover": share of the mouth hidden}]
 box (x0, y0, x1, y1 px) is where to look; None is the whole frame.
 """
@@ -12,13 +13,15 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import quiet
+from . import hands, quiet
 from .common import FPS, Fail, ffmpeg
 
 CACHE = Path.home() / ".cache" / "refsheet"    # shared with tools/refsheet
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 URL = {"pose_landmarker_full.task": "pose_landmarker/pose_landmarker_full/float16/1/",
-       "face_landmarker.task": "face_landmarker/face_landmarker/float16/1/"}
+       "face_landmarker.task": "face_landmarker/face_landmarker/float16/1/",
+       "hand_landmarker.task": "hand_landmarker/hand_landmarker/float16/1/"}
+HANDS = "hand_landmarker.task"                 # without this one everything but the hands is tracked
 RAW = ["jawOpen", "mouthStretch", "mouthSmile", "mouthPucker", "mouthFunnel", "mouthPress", "mouthClose", "mouthFrown",
        "browInnerUp", "browOuterUp", "browDown"]
 TORSO = [11, 12, 23, 24]
@@ -51,6 +54,39 @@ class MediaPipe:
         self.face = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
             base_options=base("face_landmarker.task"), num_faces=3, output_face_blendshapes=True,
             output_facial_transformation_matrixes=True, min_face_detection_confidence=.4, min_face_presence_confidence=.4))
+
+        self.hand = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
+            base_options=base(HANDS), num_hands=1, min_hand_detection_confidence=.2,
+            min_hand_presence_confidence=.2)) if (CACHE / HANDS).exists() else None
+
+    def hands(self, frame, t, img):
+        """Each hand is cut out standing up, as the model knows them best, closer and then wider."""
+        import mediapipe as mp
+        out = np.full(2, np.nan, np.float32)
+        if self.hand is None:
+            return out
+        h, w = frame.shape[:2]
+        size = max(np.linalg.norm(img[11:13, :2].mean(0) - img[23:25, :2].mean(0)), 1.2 * np.linalg.norm(img[11, :2] - img[12, :2]))
+        for s, (wrist, little, index) in enumerate(((16, 18, 20), (15, 17, 19))):
+            way = img[[little, index], :2].mean(0) - img[wrist, :2]
+            up = way / (np.linalg.norm(way) + 1e-6)
+            mid = img[wrist, :2] + .16 * size * up
+            if img[wrist, 2] < .5 or not (0 < mid[0] < w and 0 < mid[1] < h) or size < 40:
+                continue
+            for r in (.30 * size, .45 * size):
+                k = 128 / r
+                m = np.array([[-up[1], up[0], 0], [-up[0], -up[1], 0]]) * k
+                m[:, 2] = 128 - m[:, :2] @ mid
+                part = cv2.warpAffine(frame, m, (256, 256), flags=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
+                got = self.hand.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(part)))
+                if not got.hand_landmarks:
+                    continue
+                p = np.array([[q.x, q.y] for q in got.hand_landmarks[0]]) * 256 / k / size      # in trunk lengths
+                off = np.linalg.norm(p[0] - np.array([128, 128 + .16 * size * k]) / k / size)
+                if off < .16 and .05 < np.linalg.norm(p[9] - p[0]) < .32:                       # this hand, not the other or a lamp
+                    out[s] = hands.openness(np.array([[q.x, q.y, q.z] for q in got.hand_world_landmarks[0]]))
+                    break
+        return out
 
     @staticmethod
     def _crop(frame, box, low, high):
@@ -342,9 +378,10 @@ def follow(job):
     n = b - a
     img, world = np.full((n, 33, 3), np.nan, np.float32), np.full((n, 33, 3), np.nan, np.float32)
     raw, face = np.full((n, len(RAW)), np.nan, np.float32), np.full((n, 3), np.nan, np.float32)    # yaw, height px, covered
+    hand = np.full((n, 2), np.nan, np.float32)
     todo = np.flatnonzero(~np.isnan(guess[:, 0]))
     if not len(todo):
-        return a, img, world, raw, face
+        return a, img, world, raw, face, hand
     box, age = None, 99
     for i, frame in decode(video, start, a + todo[0], a + todo[-1] + 1, w, h):
         k, t = i - a, start + i / FPS
@@ -372,10 +409,11 @@ def follow(job):
             p, age = some[0][1], 0
             box, img[k], world[k] = p["box"], p["img"], p["world"]
             head = p["head"]
+            hand[k] = _det.hands(frame, t, p["img"])
         else:
             head = np.array([g[0] + .25 * (g[2] - g[0]), g[1], g[2] - .25 * (g[2] - g[0]), g[1] + .4 * (g[3] - g[1])])
         look_at = grown(head, 1.3)
         f = face_of(head, _det.faces(frame, t, look_at))
         if f:
             raw[k], face[k] = f["raw"], (f["yaw"], f["box"][3] - f["box"][1], f["cover"])
-    return a, img, world, raw, face
+    return a, img, world, raw, face, hand
