@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Godot;
 using UnitSport.Airports.Fleet;
 
@@ -6,8 +7,8 @@ namespace UnitSport.Avatar.Fleet;
 /// <summary>An aircraft seen from afar (#2637): the same outline in about a thousand triangles, one mesh with nothing that moves, its gear in another.</summary>
 public sealed partial class FleetMeshBuilder
 {
-    private static readonly Dictionary<(string, string), ArrayMesh> FarModels = new();
-    private static readonly Dictionary<string, ArrayMesh> FarGears = new();
+    private static readonly ConcurrentDictionary<(string, string), ArrayMesh> FarModels = new();
+    private static readonly ConcurrentDictionary<string, ArrayMesh> FarGears = new();
     private static readonly Color WindowBand = new(0.55f, 0.58f, 0.63f);
 
     /// <summary>Built once for a type in an airline's colours. Node space, the ground between the main wheels.</summary>

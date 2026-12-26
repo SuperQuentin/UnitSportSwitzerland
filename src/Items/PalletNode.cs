@@ -30,19 +30,31 @@ public partial class PalletNode : Node3D
     private CollisionShape3D? _shape;
 
     /// <summary>A pallet's mesh per load byte: at most 256, built on first use.</summary>
-    private static readonly Dictionary<byte, ArrayMesh> Meshes = new();
+    private static readonly Dictionary<(byte Load, bool Real), ArrayMesh> Meshes = new();
 
     private static ArrayMesh MeshOf(byte load)
     {
-        if (Meshes.TryGetValue(load, out var mesh)) return mesh;
+        bool real = Styles.StyleKit.Applied is Styles.VisualStyle.RealisticLow or Styles.VisualStyle.RealisticHigh;
+        if (Meshes.TryGetValue((load, real), out var mesh)) return mesh;
         var data = InteriorMeshBuilder.PalletPiece(load);
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
         arrays[(int)Mesh.ArrayType.Color] = data.Colors;
+        if (real)
+        {
+            // the realistic figure shader reads tangents (#309), and the renderer warns of every mesh in it that has none:
+            // the engine's own default normal, spelled out, with a flat tangent
+            var normals = new Vector3[data.Vertices.Length];
+            Array.Fill(normals, new Vector3(0f, 0f, 1f));
+            var tangents = new float[data.Vertices.Length * 4];
+            for (int i = 0; i < tangents.Length; i += 4) tangents[i] = tangents[i + 3] = 1f;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.Tangent] = tangents;
+        }
         mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        Meshes[load] = mesh;
+        Meshes[(load, real)] = mesh;
         return mesh;
     }
 
