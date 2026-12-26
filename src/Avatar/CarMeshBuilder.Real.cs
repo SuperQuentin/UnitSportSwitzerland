@@ -604,8 +604,9 @@ public static partial class CarMeshBuilder
 
         private float[] Shares()
         {
-            var f = new List<float> { 0f };
-            if (_q.Seams) { f.Add(0.115f); f.Add(0.115f + Gap / _hw); }
+            // the row beside the shut line stays without one: it holds the lid's rolled edge, or the bonnet looks dented
+            var f = new List<float> { 0f, 0.115f };
+            if (_q.Seams) f.Add(0.115f + Gap / _hw);
             for (int i = 1; i <= _q.Lid; i++)
             {
                 float v = Mathf.Pow(i / (float)_q.Lid, 1.15f);
@@ -1067,7 +1068,6 @@ public static partial class CarMeshBuilder
             else if (!_q.Recess) Flush(Head, 4, LampS0, LampS1, ClearLens);
             else Headlamps();
 
-            if (!_q.Seams) { Plate(true); return; }
             // indicators in the bumper under pop-ups, fog lamps, the plate
             if (_k.Fogs > 0f)
             {
@@ -1196,7 +1196,8 @@ public static partial class CarMeshBuilder
 
         private void Headlamps()
         {
-            var (cover, _, _) = Recess(4, LampS0, LampS1, 0.075f, Chrome, Slat);
+            // (no glass over a distant car's: its walls bright too, or the wing has a black hole)
+            var (cover, _, _) = Recess(4, LampS0, LampS1, 0.075f, Chrome, _closed ? Chrome : Slat);
             // (a distant car's panes are opaque)
             if (!_closed) cover.Draw(Shell, (_, _) => LampGlass, lift: -0.001f, glass: true);
             // the units behind the glass: one or two dishes with a lens, and the indicator at the outer end
