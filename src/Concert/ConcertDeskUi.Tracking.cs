@@ -60,7 +60,7 @@ public partial class ConcertDeskUi
 
         // the switches beside the picture they change; under it when the window is narrow
         var main = Flow(col);
-        var parts = UiKit.VBox(8);
+        var parts = UiKit.VBox(5);
         parts.CustomMinimumSize = new Vector2(300, 0);
         main.AddChild(parts);
         for (int i = 0; i < Parts.Length; i++)
@@ -68,9 +68,9 @@ public partial class ConcertDeskUi
             var (part, id, name, what) = Parts[i];
             int index = i;
             var box = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            box.AddThemeStyleboxOverride("panel", UiTheme.Flat(new Color(1, 1, 1, 0.05f), 8, 10, 8));
+            box.AddThemeStyleboxOverride("panel", UiTheme.Flat(new Color(1, 1, 1, 0.05f), 8, 10, 4));
             parts.AddChild(box);
-            var rows = UiKit.VBox(4);
+            var rows = UiKit.VBox(0);
             box.AddChild(rows);
             var line = UiKit.HBox(8);
             rows.AddChild(line);
