@@ -18,13 +18,20 @@ if [ -n "${HOUR:-}" ]; then
   tc_ok 1 "$OUT/airtraffic_hour.log" && { echo "[airtrafficcheck] RESULT: ok"; exit 0; }
   echo "[airtrafficcheck] RESULT: FAILED (see $OUT/airtraffic_hour.log)"; exit 1
 fi
+cut_off() { grep -aq "The server closed the connection\|Could not connect" "$1" 2>/dev/null; }
 # 13:56 there: A goes to the next one to leave that one can walk into (pushed back at 14:05) and steps aboard
 S=${SECONDS_IN:-840}
-tc_server $((S + 400)) 120 "$OUT/airtraffic_server.log" --server --port $PORT "${WORLD[@]}" --airtrafficcheck server --serverstats
+# (the server is stopped at the end: its own limit only has to outlast two clients that a busy PC keeps loading)
+tc_server $((S + 1200)) 120 "$OUT/airtraffic_server.log" --server --port $PORT "${WORLD[@]}" --airtrafficcheck server --serverstats
 tc_client $((S + 300)) "$OUT/airtraffic_A.log" --connect 127.0.0.1:$PORT --name AirA "${WORLD[@]}" --airtrafficcheck a --seconds $((S + 60)) &
 A=$!
 # B is the late joiner: it comes once A has the airport's aircraft
-for _ in $(seq 1 600); do grep -aq "\[airtrafficcheck a\]" "$OUT/airtraffic_A.log" 2>/dev/null && break; kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
+for _ in $(seq 1 600); do grep -aq "\[airtrafficcheck a\]" "$OUT/airtraffic_A.log" 2>/dev/null && break; kill -0 $A 2>/dev/null || break; cut_off "$OUT/airtraffic_A.log" && break; guard_nap 0.5; done
+if cut_off "$OUT/airtraffic_A.log"; then
+  _guard_kill_tree "$A"; wait $A 2>/dev/null; tc_stop
+  grep -a "\[stall\]" "$OUT/airtraffic_A.log" | sort -t' ' -k6 -n | tail -1 | cut -c1-600
+  echo "[airtrafficcheck] RESULT: FAILED (no verdict: A lost the server while it loaded, see the stall above)"; exit 1
+fi
 tc_client $((S + 240)) "$OUT/airtraffic_B.log" --connect 127.0.0.1:$PORT --name AirB "${WORLD[@]}" --airtrafficcheck b --seconds "$S"
 wait $A
 tc_stop
