@@ -252,6 +252,24 @@ internal sealed class RealHull
         }
     }
 
+    /// <summary>
+    /// The roof: from the hull's upper edge to the middle, <paramref name="crown"/> higher there. Columns run along the outline's ends
+    /// only, its sides being straight.
+    /// </summary>
+    public void Cap(MeshScratch m, float crown, int across, Color colour)
+    {
+        var u = Skin.U.Where(s => s < Line.SideFrom + 0.01f || s > Line.SideTo - 0.01f).ToArray();
+        float zf = Edge(0f).Z, zb = Edge(Line.Length).Z, half = Edge((Line.SideFrom + Line.SideTo) * 0.5f).X;
+        new CarSheet(u.Length, across + 1, (r, c) =>
+        {
+            float f = Mathf.Pow(c / (float)across, 1.6f);
+            var e = Edge(u[r]);
+            float middle = u[r] <= Line.SideFrom + 0.01f ? Mathf.Lerp(zf, e.Z, u[r] / Line.SideFrom) : Mathf.Lerp(zb, e.Z, (Line.Length - u[r]) / (Line.Length - Line.SideTo));
+            float x = e.X * (1f - f);
+            return c == 0 ? e : new Vector3(x, e.Y + crown * (1f - Mathf.Pow(Mathf.Min(x / half, 1f), 2.4f)), Mathf.Lerp(middle, e.Z, (1f - f) * (1f - f)));
+        }, new Vector3(0, -9f, 0)).Draw(m, (_, _) => colour);
+    }
+
     /// <summary>The underside, as wide as the body but for the wheels.</summary>
     public void Belly(MeshScratch m, float y, Color colour)
     {

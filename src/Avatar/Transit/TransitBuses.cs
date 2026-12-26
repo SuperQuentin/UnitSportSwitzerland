@@ -24,8 +24,8 @@ public static class TransitBuses
 
     private static readonly Dictionary<TransitVehicleKind, TransitVehicleSpec> _specs = new();
     private static readonly Dictionary<(bool Articulated, int Livery), HeavySpec> _liveried = new();
-    private static readonly Dictionary<(bool Articulated, int Livery, int Section), (HeavyParts Parts, float Cg)> _parts = new();
-    private static readonly Dictionary<(TransitVehicleKind, int Livery, int Section), (ArrayMesh Extras, ArrayMesh Far)> _meshes = new();
+    private static readonly Dictionary<(bool Articulated, int Livery, int Section, CarDetail? Real), (HeavyParts Parts, float Cg)> _parts = new();
+    private static readonly Dictionary<(TransitVehicleKind, int Livery, int Section, CarDetail? Real), (ArrayMesh Extras, ArrayMesh Far)> _meshes = new();
 
     private static StandardMaterial3D? _lamps, _glow;
     /// <summary>Head and tail lamps: lit, as a bus in service runs with its lights on (one material for every bus).</summary>
@@ -36,6 +36,23 @@ public static class TransitBuses
     };
     private static Material? _glass;
     private static Material GlassMaterial => _glass ??= CarRig.GlassMaterial();
+
+    /// <summary>What the applied style draws them with: null the Cartoon model, else how fine the realistic one is (#2967).</summary>
+    private static CarDetail? Detail => CarMeshBuilder.RealBodies ? RealFineness.Near.Detail : null;
+    /// <summary>The realistic lamps, lit, and panes: one set for every bus.</summary>
+    private static CarRig.RealLook? _look;
+    private static CarRig.RealLook Look
+    {
+        get
+        {
+            if (_look != null) return _look;
+            _look = new CarRig.RealLook();
+            _look.Lit(false, true, false);
+            return _look;
+        }
+    }
+    /// <summary>Past this the realistic bus is its shut model, metres: 70 seats and their poles are not drawn across a whole square.</summary>
+    private const float RealNear = 60f;
 
     /// <summary>The LED signs' amber, the rig's.</summary>
     private static readonly Color Amber = new(1f, 0.62f, 0.1f);
@@ -81,7 +98,9 @@ public static class TransitBuses
         var spec = Spec(kind);
         var v = new TransitVehicle(spec);
         var body = HumanMeshBuilder.VehicleMaterial();
-        var glass = GlassMaterial;
+        var real = CarMeshBuilder.RealBodies ? Look : null;
+        Material glass = real?.Glass ?? GlassMaterial;
+        if (real != null) v.NearEnd = RealNear;
         for (int i = 0; i < v.Sections.Length; i++)
         {
             var (parts, cg) = Parts(kind, livery, i);
@@ -95,10 +114,10 @@ public static class TransitBuses
             near.AddChild(new MeshInstance3D { Name = "Extras", Mesh = extras, MaterialOverride = body });
             if (parts.Glow is { } glow && glow.GetSurfaceCount() > 0)
                 near.AddChild(new MeshInstance3D { Name = "SaloonLights", Mesh = glow, MaterialOverride = Glow });
-            if (parts.Head.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = parts.Head, MaterialOverride = Lamps });
-            if (parts.Tail.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = parts.Tail, MaterialOverride = Lamps });
+            if (parts.Head.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = parts.Head, MaterialOverride = real?.Head ?? (Material)Lamps });
+            if (parts.Tail.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = parts.Tail, MaterialOverride = real?.Tail ?? (Material)Lamps });
             // the reversing lamps unlit: white glass, shaded with the body
-            if (parts.Reverse.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Reversing", Mesh = parts.Reverse, MaterialOverride = body });
+            if (parts.Reverse.GetSurfaceCount() > 0) near.AddChild(new MeshInstance3D { Name = "Reversing", Mesh = parts.Reverse, MaterialOverride = real?.Reverse ?? (Material)body });
             foreach (var w in parts.Wheels)
                 near.AddChild(new MeshInstance3D { Name = "Wheel", Mesh = w.Mesh, Position = w.Hub, MaterialOverride = body });
             if (parts.Cockpit is { } c)
@@ -140,9 +159,9 @@ public static class TransitBuses
     private static (HeavyParts Parts, float Cg) Parts(TransitVehicleKind kind, int livery, int section)
     {
         bool articulated = kind != TransitVehicleKind.Bus12;
-        if (_parts.TryGetValue((articulated, livery, section), out var known)) return known;
+        if (_parts.TryGetValue((articulated, livery, section, Detail), out var known)) return known;
         var spec = Liveried(articulated, livery);
-        return _parts[(articulated, livery, section)] = (BusMeshBuilder.Build(spec, section, 0f), HeavyMesh.Cg(spec.Sections[section], 0f));
+        return _parts[(articulated, livery, section, Detail)] = (BusMeshBuilder.Build(spec, section, 0f), HeavyMesh.Cg(spec.Sections[section], 0f));
     }
 
     private static HeavySpec Liveried(bool articulated, int livery)
@@ -154,11 +173,11 @@ public static class TransitBuses
 
     private static (ArrayMesh, ArrayMesh) Meshes(TransitVehicleKind kind, int livery, int section)
     {
-        if (_meshes.TryGetValue((kind, livery, section), out var known)) return known;
+        if (_meshes.TryGetValue((kind, livery, section, Detail), out var known)) return known;
         var spec = Spec(kind);
         var look = Liveried(kind != TransitVehicleKind.Bus12, livery).Look;
         var (_, cg) = Parts(kind, livery, section);
-        return _meshes[(kind, livery, section)] = (TransitBusMeshes.Extras(kind, spec, look, section, cg), TransitBusMeshes.Far(kind, spec, look, section, Source(kind).Sections[section]));
+        return _meshes[(kind, livery, section, Detail)] = (TransitBusMeshes.Extras(kind, spec, look, section, cg), TransitBusMeshes.Far(kind, spec, look, section, Source(kind).Sections[section]));
     }
 
     /// <summary>
