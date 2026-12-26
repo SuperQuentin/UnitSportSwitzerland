@@ -204,7 +204,7 @@ public partial class SkyBodies : Node3D
 
     private void Place()
     {
-        if (DayNight.Instance is not { Sky: { } sky } day || GetViewport()?.GetCamera3D() is not { } cam)
+        if (Styles.StyleKit.SkyClosed || DayNight.Instance is not { Sky: { } sky } day || GetViewport()?.GetCamera3D() is not { } cam)
         {
             foreach (var e in _entries.Values) Hide(e);
             if (_earthPoint != null) _earthPoint.Visible = false;

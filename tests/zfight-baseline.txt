@@ -557,6 +557,7 @@
 96.1	Emotes / Chicken dance
 2.8	Emotes / Clap
 96.1	Emotes / Dab
+115.4	Emotes / Duet
 3.6	Emotes / Disco point
 403.1	Emotes / Fist pump
 403.1	Emotes / Floss

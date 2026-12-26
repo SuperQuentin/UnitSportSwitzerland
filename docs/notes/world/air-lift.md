@@ -32,8 +32,9 @@
   `AirLiftField.HourOverride` for checks. The clock is `ClockSync.SimNow` (`core/three-clocks`), and `AirClock` takes it as it is:
   it used to apply `/speed` once more (#2643).
 - **The wind for anything else** (windsocks, the airports' runway in use): `AirLiftField.WindNow` / `DayNow`, never worked out again.
-- **Cues**: the variometer (`Audio/Variometer`, `SfxSynth.VarioBank`, Settings > Audio). The circling
-  birds, rising specks, cumulus puff and campfire shimmer of the plan are not built yet.
+- **Cues**: the variometer (`Audio/Variometer`, `SfxSynth.VarioBank`, Settings > Audio); `World/ThermalCues`: rising specks and a
+  cumulus puff at up to four thermals within 1.5 km. The realistic styles show them only while the player flies (#2731): from the
+  ground they were white dots in the sky. The circling birds and campfire shimmer of the plan are not built yet.
 
 ## Measured
 

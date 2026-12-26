@@ -978,10 +978,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);

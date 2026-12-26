@@ -177,6 +177,24 @@ public partial class DroppedItems : Node3D, Core.IOriginContainer
 
     // ---- server side ---------------------------------------------------------------------------
 
+    /// <summary>How far from the dropper an item leaves the hand, or falls off a full pack, m: an arm's length, and a check's few metres.</summary>
+    private const float DropReach = 5f;
+
+    /// <summary>Server: whether the peer is near enough to a place to have dropped or to take something there (#2677), or why not, for the log.</summary>
+    private bool InReach(long peer, Core.GlobalPos at, float reach, out string why)
+    {
+        why = "";
+        if (GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().FirstOrDefault(p => p.Name == peer.ToString()) is not { } asker)
+        {
+            why = "it has no body";
+            return false;
+        }
+        float speed = asker.CarriedSpeed;
+        if (ServerReach.Within(asker.Global, at, reach, speed)) return true;
+        why = System.FormattableString.Invariant($"{asker.Global.DistanceTo(at):F0} m away, {ServerReach.Limit(reach, speed):F0} m allowed");
+        return false;
+    }
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void RequestDrop(Godot.Collections.Dictionary data)
     {
@@ -191,6 +209,12 @@ public partial class DroppedItems : Node3D, Core.IOriginContainer
             || dropped.Velocity.Length() > 40f || !dropped.Position.IsFinite || !dropped.Spin.IsFinite())
         {
             GD.Print($"[drop] refused from {sender}: {dropped.Stack.Id} x{dropped.Stack.Count}, {dropped.Velocity.Length():F1} m/s");
+            RpcId(sender, MethodName.DropRefused, dropped.Token);
+            return;
+        }
+        if (!InReach(sender, dropped.Position, DropReach, out string why))
+        {
+            GD.Print($"[drop] refused from {sender}: {dropped.Stack.Id} x{dropped.Stack.Count}, {why}");
             RpcId(sender, MethodName.DropRefused, dropped.Token);
             return;
         }
@@ -209,6 +233,13 @@ public partial class DroppedItems : Node3D, Core.IOriginContainer
         long sender = Multiplayer.GetRemoteSenderId();
         if (GetNodeOrNull<DroppedItem>(name) is not { } item || !_claimed.Add(name))
         {
+            RpcId(sender, MethodName.PickUpRefused, name);
+            return;
+        }
+        if (!InReach(sender, item.Capture().Position, Reach, out string why))
+        {
+            _claimed.Remove(name);
+            GD.Print($"[drop] {sender} may not pick up {name}: {why}");
             RpcId(sender, MethodName.PickUpRefused, name);
             return;
         }

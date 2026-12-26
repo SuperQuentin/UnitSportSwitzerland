@@ -101,6 +101,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     // --- body dimensions ---
     private const float StandHeight = 1.78f;
     private const float SlideHeight = 0.90f;
+    /// <summary>
+    /// How far off straight at a wall a grounded body slides along it, rad (#2871). On foot always, slowly: Godot's own 15° stopped one dead
+    /// at every door post walked at nearly straight. What one rides keeps the 15°: a car that hits a wall head-on stands.
+    /// </summary>
+    private const float FootWallSlide = 0f, RideWallSlide = Mathf.Pi / 12f;
     private const float BodyRadius = 0.32f;
     private const float SlideEyeHeight = 0.72f;
 
@@ -1681,6 +1686,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         FloorMaxAngle = Mathf.DegToRad(FacetFloorDeg);
         FloorSnapLength = 0.5f;
         FloorBlockOnWall = true;
+        WallMinSlideAngle = FootWallSlide;
         SlideOnCeiling = true;
 
         if (IsMultiplayerAuthority() && Npc)
@@ -2002,11 +2008,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // in a coaster's seat (#2585): the view from it
             if (CoasterView(dt)) return;
             // a fist fight (#495): its own side-on view
-            if (FightView(dt)) return;
+            if (Fight.View(dt)) return;
             // an aura battle (#907): the phone-filmed view over the waiting battler's shoulder
-            if (AuraView(dt)) return;
+            if (Aura.View(dt)) return;
             // Schwingen (#1269): side-on over the grip
-            if (SchwingView(dt)) return;
+            if (Schwing.View(dt)) return;
 
             // Render rate, not physics rate: the look has to answer the mouse the frame it
             // moves, the way rotating the body directly always did.
@@ -2415,10 +2421,16 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
         _danceWeight = Mathf.MoveToward(_danceWeight, want ? 1f : 0f, dt * 4f);
         if (music != null) _danceMusic = music;
+        // a duet (#2888) is the artist's own move on the artist's beat; with no artist, the music's or a step touch
+        if (StepDuet() is { } duet)
+        {
+            _emoteDrawn = -1;
+            return duet;
+        }
         // singing along to music near is the radio's dance with a microphone over it (#2501): the music's own moves
         // only to music that has a beat to dance on: a CD with no tempo yet, or one that ran out, leaves the emote's own sway, so the
         // microphone is still out (the music path below returns no pose for it and the hand would stay down)
-        if (DanceId == 1 || SingingAlong && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
+        if (DanceId == 1 || (SingingAlong || DancingDuet) && music is { } sung && IsInstanceValid(sung.Source) && sung.BeatAt(sung.Now(Net.ClockSync.ServerNow), out _, out _, out _, out _))
             _emoteDrawn = -1;
         if (_emoteDrawn >= 0) return StepEmote(music);
         if (_danceWeight <= 0.001f || _danceMusic is not { } m || !IsInstanceValid(m.Source) || !m.Source.IsInsideTree()
@@ -2579,7 +2591,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         StepMic(dt);
         var danced = StepDance(dt);
         // a fighter's pose (#495) over any dance, which eases out underneath
-        var dance = DrawnDance = Sword.StepPose(dt) ?? StepFightPose(dt) ?? StepAuraPose(dt) ?? StepSchwingPose(dt) ?? danced;
+        var dance = DrawnDance = Sword.StepPose(dt) ?? Fight.StepPose(dt) ?? Aura.StepPose(dt) ?? Schwing.StepPose(dt) ?? danced;
         var arm = _itemArmCur;
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
@@ -2659,6 +2671,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // hit by a thrown thing (#261): rocked away from the blow, then a wobble home
         _walker.Transform *= FlinchPose(dt);
         // a special spin jump turns the whole figure (#2501)
+        _walker.Transform *= DuetPose(dt);
         _walker.Transform *= SpinPose(dance);
         // stood on a slope, the capsule's round bottom holds the body r(1/cos - 1) over the ground under
         // its origin (#883): the figure goes down by that, so its feet are on the slope, not over it
@@ -3162,8 +3175,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (IsOnFloor() && Interiors.InteriorManager.Instance?.TryDoor(this) == true) return true;
         // another player looked at, on foot: challenge them to a fist fight, or take their challenge (#495)
         // the sawdust ring of the Älplerfest (#1269): the queue for a bout
-        if (TryJoinRing()) return true;
-        if (TryEngageFighter()) return true;
+        if (Schwing.TryJoinRing()) return true;
+        if (Fight.TryEngage()) return true;
         // a concert's light desk (#885): its screen, at the front-of-house console, by hand too
         if (IsOnFloor() && Concert.ConcertDeskUi.TryOpen(this)) return true;
         // a stand's row (#885): sit down, by hand too (a VR grip), before music's dance
@@ -3171,6 +3184,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // linked to a friend (#1266): hold E at the rope to haul them up, tap E to let go
         if (!byHand && TryTogetherInteract()) return true;
         if (byHand) return false;
+        // on a concert's stage beside the artist (#2888): E dances with them, before the music's own dance
+        if (TryDuet()) return true;
         // music heard here: E starts the dance; stopping works for as long as it lasts
         if (Items.RadioManager.Instance?.NearestMusic(GlobalPosition, Items.RadioManager.DanceRadius, heard: DanceId == 0) != null)
         {
@@ -3783,11 +3798,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var was = shift.Inverse.Point(GlobalPosition);
         if (!float.IsNaN(_pivotY)) _pivotY = shift.Point(was with { Y = _pivotY }).Y;
         _leftFloorY = shift.Point(was with { Y = _leftFloorY }).Y;
-        _auraCamPos = shift.Point(_auraCamPos);
-        _fightCamPos = shift.Point(_fightCamPos);
-        _fightCamRight = shift.Direction(_fightCamRight);
-        _schwingCamPos = shift.Point(_schwingCamPos);
-        _schwingCamRight = shift.Direction(_schwingCamRight);
+        _aura?.OnOriginShifted(shift);
+        _fight?.OnOriginShifted(shift);
+        _schwing?.OnOriginShifted(shift);
         if (!float.IsNaN(_phoneSeen.Origin.X)) _phoneSeen = shift.Apply(_phoneSeen);
         _sitStand = shift.Point(_sitStand);
         _farm?.OnOriginShifted(shift);
@@ -3935,6 +3948,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // Jura hump launch it for a second at 100 km/h, and a car in the air cannot steer
         // and a boat never: snapped, a hull in a metre of water sat on the bed
         FloorSnapLength = _ride switch { Flyer => 0.05f, Boat => 0f, Car or Motorbike or Truck => 1.2f, _ => 0.5f };
+        WallMinSlideAngle = _ride == null ? FootWallSlide : RideWallSlide;
 
         // the body is the machine's size while in it — a helicopter is not a 0.3 m person
         if (_capsule != null && !_sliding)
@@ -4344,14 +4358,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (ClimbPhysics(dt, onFloor)) return;
         // in the water (#301, FootPlayer.Swim.cs)
         if (SwimPhysics(dt, onFloor)) return;
-        // in a fist fight (#495, FootPlayer.Fight.cs)
-        if (FightPhysics(dt, onFloor)) return;
-        // in a Schwingen bout (#1269, FootPlayer.Schwing.cs)
-        if (SchwingPhysics(dt, onFloor)) return;
+        // in a fist fight (#495, PlayerFight)
+        if (Fight.Physics(dt, onFloor)) return;
+        // in a Schwingen bout (#1269, PlayerSchwing)
+        if (Schwing.Physics(dt, onFloor)) return;
         // in a UFO's tractor beam (#861, FootPlayer.Ufo.cs)
         if (BeamPhysics(dt, onFloor)) return;
-        // in an aura battle (#907, FootPlayer.Aura.cs)
-        if (AuraPhysics(dt, onFloor)) return;
+        // in an aura battle (#907, PlayerAura)
+        if (Aura.Physics(dt, onFloor)) return;
         // flying in creative mode (#1002, FootPlayer.Creative.cs)
         if (CreativePhysics(dt, onFloor)) return;
 
@@ -4620,8 +4634,11 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 // ease into the target velocity rather than snapping, so starts and stops read
                 // a faster /movespeed (#1485) gets there as quickly as a normal start
                 float accel = (onFloor ? 12f : 2.5f) * Mathf.Max(1f, SpeedFactor);
-                velocity.X = Mathf.MoveToward(velocity.X, direction.X * speed, accel * dt);
-                velocity.Z = Mathf.MoveToward(velocity.Z, direction.Z * speed, accel * dt);
+                // along the way walked, never each axis by itself: from rest at a wall that pushed along the world's diagonal,
+                // straight into a slanted wall, and the body stood there instead of sliding along it (#2871)
+                var eased = flat.MoveToward(direction * speed, accel * dt);
+                velocity.X = eased.X;
+                velocity.Z = eased.Z;
             }
         }
 

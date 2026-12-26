@@ -6,7 +6,7 @@
 # --ci: run from .github/workflows/release.yml, which already checked out the tip of main detached.
 # The build runs in a temporary worktree of the released commit, so your working files are never touched.
 # Needs: gh (logged in), dotnet, Godot mono + export templates (windows, linux, macos), export_presets.cfg in the repo root
-# ("Linux", "macOS" and "Android" presets are added when missing), curl, unzip, tar, xz, zip or PowerShell.
+# ("Linux", "macOS" and "Android" presets are added when missing), curl, unzip (or Windows' tar.exe), tar, xz, zip or PowerShell.
 # The APK also needs the Android SDK path in the editor settings (seeded from ANDROID_HOME) and a release keystore in
 # GODOT_ANDROID_KEYSTORE_RELEASE_PATH/_USER/_PASSWORD; without the keystore it is skipped.
 set -euo pipefail
@@ -77,6 +77,7 @@ section() { # title, ERE on the leading emoji code
 echo "Next version: v$V ($bump)"; cat "$OUT/notes.md"
 echo "Build features: ${UNITSPORT_FEATURES:-none} (UNITSPORT_FEATURES, docs/notes/general/build-features.md)"
 [ $DRY = 1 ] && exit 0
+. tools/lib/unzip.sh # stops here, before the build, when nothing can read a zip
 
 WT="$PWD/$OUT/wt"; REPO=$PWD
 git worktree remove --force "$WT" 2>/dev/null || true
@@ -133,6 +134,11 @@ cp "$REPO/export_presets.cfg" .
 sed -i 's|^include_filter=""$|include_filter="assets/music/*, assets/bodies/*"|; s|^include_filter="assets/music/\*"$|include_filter="assets/music/*, assets/bodies/*"|' export_presets.cfg
 # the shipped bases moved (#1849): assets/globe is assets/bodies/earth, beside every other body's in assets/bodies
 sed -i 's|assets/globe/\*|assets/bodies/*|g; s|assets/bodies/earth/\*|assets/bodies/*|g' export_presets.cfg
+# the realistic styles' material sets (436 MB of imported textures) stay out for as long as nothing loads them (#2880)
+if ! git grep -q 'assets/realistic/materials' -- src shaders '*.tscn' '*.tres' ':!*.md'; then
+  echo "Leaving assets/realistic/materials out of the exports: nothing in src/ or shaders/ refers to it"
+  sed -i 's|^exclude_filter="|&assets/realistic/materials/*, |' export_presets.cfg
+fi
 # Android installs an update only over a lower version code, so it follows the semver
 sed -i -E "s|^version/code=.*|version/code=$((MA*10000+MI*100+PA))|; s|^version/name=.*|version/name=\"$V\"|" export_presets.cfg
 # a preset made before #1029 still says no Gradle; only the Android preset has this key
@@ -154,17 +160,23 @@ get() { [ -s "$1" ] || curl -fsSL -o "$1" "$2"; }
 MISSING_TOOLS=()
 fetch() { # platform, tool, file, url
   get "$3" "$4" && return 0
-  rm -f "$3"; echo "WARNING: could not download $2 for $1 ($4); this release ships without it"
-  MISSING_TOOLS+=("$2 ($1)"); return 1
+  rm -f "$3"; echo "WARNING: could not download $2 for $1 ($4)"; return 1
+}
+ship() { # platform, from, bin dir, tools...: what did not arrive or did not unpack is named, never silently left out
+  local p=$1 t=$2 b=$3 f; shift 3
+  for f in "$@"; do
+    if [ -s "$t/$f" ]; then cp "$t/$f" "$b/"
+    else echo "WARNING: no ${f%.exe} for $p; this release ships without it"; MISSING_TOOLS+=("${f%.exe} ($p)"); fi
+  done
 }
 fetch_tools() { # platform, bin dir
-  local t="$TOOLS/$1" f; mkdir -p "$t" "$2"
+  local t="$TOOLS/$1"; mkdir -p "$t" "$2"
   case $1 in
     windows) # LGPL ffmpeg (BtbN, libvorbis included)
       fetch Windows yt-dlp "$t/yt-dlp.exe" $YT/yt-dlp.exe || true
       fetch Windows qjs "$t/qjs.exe" $QJ/qjs-windows-x86_64.exe || true
       [ -s "$t/ffmpeg.exe" ] || { fetch Windows ffmpeg "$t/ffmpeg.zip" $FF/ffmpeg-master-latest-win64-lgpl.zip && unzip -qjo "$t/ffmpeg.zip" '*/bin/ffmpeg.exe' -d "$t"; } || true
-      for f in yt-dlp.exe qjs.exe ffmpeg.exe; do [ -s "$t/$f" ] && cp "$t/$f" "$2/"; done
+      ship Windows "$t" "$2" yt-dlp.exe qjs.exe ffmpeg.exe
       # the NPC model's llama-server (Vulkan), built by hand with tools/build-llama.ps1 into the main checkout (#2377)
       if [ -s "$REPO/$LLAMA_WIN/llama-server.exe" ]; then mkdir -p "$2/llama" && cp "$REPO/$LLAMA_WIN"/* "$2/llama/"
       else echo "WARNING: no $LLAMA_WIN/llama-server.exe (run tools/build-llama.ps1), this release ships without the NPC model's server"; fi ;;
@@ -172,12 +184,12 @@ fetch_tools() { # platform, bin dir
       fetch Linux yt-dlp "$t/yt-dlp" $YT/yt-dlp_linux || true
       fetch Linux qjs "$t/qjs" $QJ/qjs-linux-x86_64 || true
       [ -s "$t/ffmpeg" ] || { fetch Linux ffmpeg "$t/ffmpeg.tar.xz" $FF/ffmpeg-master-latest-linux64-lgpl.tar.xz && tar -xJf "$t/ffmpeg.tar.xz" -C "$t" --wildcards --strip-components=2 '*/bin/ffmpeg'; } || true
-      for f in yt-dlp qjs ffmpeg; do [ -s "$t/$f" ] && cp "$t/$f" "$2/"; done ;;
+      ship Linux "$t" "$2" yt-dlp qjs ffmpeg ;;
     macos) # yt-dlp universal; qjs and ffmpeg (martin-riedl.de, GPL, libvorbis) Apple Silicon only: Intel Macs use PATH
       fetch macOS yt-dlp "$t/yt-dlp" $YT/yt-dlp_macos || true
       fetch macOS qjs "$t/qjs" $QJ/qjs-darwin-arm64 || true
       [ -s "$t/ffmpeg" ] || { fetch macOS ffmpeg "$t/ffmpeg.zip" https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip && unzip -qjo "$t/ffmpeg.zip" ffmpeg -d "$t"; } || true
-      for f in yt-dlp qjs ffmpeg; do [ -s "$t/$f" ] && cp "$t/$f" "$2/"; done ;;
+      ship macOS "$t" "$2" yt-dlp qjs ffmpeg ;;
   esac
   return 0
 }
@@ -204,7 +216,7 @@ export_preset() { # preset, output file: returns 1 (never exits) so the caller c
   SKIPPED+=("$1"); return 1
 }
 has_game() { # export output: an archive (.zip/.apk) or the executable inside its build dir
-  case $1 in *.zip|*.apk) unzip -l "$1" | grep -q '/UnitSportSwitzerland\.dll$' ;;
+  case $1 in *.zip|*.apk) unzip -l "$1" | grep '/UnitSportSwitzerland\.dll$' > /dev/null ;; # not -q: it breaks the pipe
     *) find "$(dirname "$1")" -name UnitSportSwitzerland.dll | grep -q . ;; esac
 }
 
@@ -267,7 +279,7 @@ if [ ${#SKIPPED[@]} -gt 0 ]; then
 fi
 [ -n "${APK_OVER:-}" ] && printf '\n_Size: %s._\n' "$APK_OVER" >> "$REPO/$OUT/notes.md"
 if [ ${#MISSING_TOOLS[@]} -gt 0 ]; then
-  printf '\n_Could not download %s for this release: those builds use the copy on your PATH instead._\n' \
+  printf '\n_This release was built without %s: those builds use the copy on your PATH instead._\n' \
     "$(IFS=,; echo "${MISSING_TOOLS[*]}")" >> "$REPO/$OUT/notes.md"
 fi
 
