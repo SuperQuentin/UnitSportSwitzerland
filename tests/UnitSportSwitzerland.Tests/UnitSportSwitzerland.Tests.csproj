@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
+    <Compile Include="..\..\src\Styles\RockRegions.Kinds.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- built only, not linked: it takes its sources from src/Airports, and nothing else would notice that it no longer compiles -->
     <ProjectReference Include="..\..\tools\TerminalPlans\TerminalPlans.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
@@ -257,6 +258,7 @@
     <Compile Include="..\..\src\Terrain\CoverPalette.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1632 G2 C6: a leaf's lake cut at its edges (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\Earth\LeafWaterClip.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\PathBeside.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\ItemId.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Fass90.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Weapons.cs" Link="Game\%(Filename)%(Extension)" />
