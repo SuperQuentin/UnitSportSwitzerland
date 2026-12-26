@@ -182,5 +182,5 @@ public partial class RealisticScreen : Screen
 internal static class RealCost
 {
     public const string Shadows = "Heavy", ShadowRange = "Light", SoftShadows = "Light", Ambient = "Medium", Clouds = "Light", AirLight = "Medium",
-        Reflections = "Light", Grass = "Medium", GrassReach = "Heavy", TreeReach = "Medium", TreeShadows = "Heavy", Anisotropy = "Light";
+        Reflections = "Light", Grass = "Medium", GrassReach = "Heavy", TreeReach = "Medium", TreeShadows = "Medium", Anisotropy = "Light";
 }

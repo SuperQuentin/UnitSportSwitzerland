@@ -48,21 +48,23 @@ so **a difference under about 0.5 ms is noise**.
 | Light in the air | off | -1.2 (-0.6 to -2.0) |
 | Clouds | Low / Off | noise |
 | Texture filtering | 4x / 1x | noise |
-| Tree shadows (wood) | Low / Off | noise / -6.4 |
+| Tree shadows (wood) | Low / Off | noise / about -1 (-2.6 to +0.8, a busy PC) |
 | Tree distance (wood) | 40 m / 140 m | -0.8 / +0.7 (noise there about 1.5) |
 | Shadow distance | 200 m / 1000 m | noise, also in the wood |
 
 Bounced light (SDFGI) is no option: it turned shade black (`realistic-plus`). A file that still has `realBounce` loads, the value ignored.
-Ultra was measured with it on, so it now costs less than the table says.
 "Wood" is the `narrow` region, a view full of trees. Light in the air, clouds, filtering and trees were measured on the combined build of the realistic lanes. Not measured: Realistic−, other cards, the real map.
 
 | Preset | Meadow | Street | Wood |
 |---|---|---|---|
-| Low | 3.0 | 3.4 | 3.0 |
-| Medium | 6.5 | not measured | 10.1 |
-| High | 10 | 11 | 16.7 |
-| Ultra | 12.9 | not measured | not measured |
+| Low | 2.1 | 2.3 | 3.6 |
+| Medium | 5.3 | 5.4 | 6.5 |
+| High | 7.7 | 7.9 | 9.4 to 10.7 |
+| Ultra | 7.6 | 8.0 | not measured |
 
-In a wood the shadows of the trees are the dearest thing by far: the first option to turn off there.
+The presets and the tree shadows were measured again with ground, towns, trees and water together on `main` (4a81e9f36); the other rows are older, against a High of 10.
+**Trees cast by meshes of their own since #2750**: their shadows were 6.4 ms of a wood's 16.7. High casts twig by twig to 26 m, Low to 8 m (`StyleKit.TreeShadeNear`),
+which saves nothing measurable here; Off gathers no casters. Either change makes the near trees anew. Ultra costs what High does here: its extra reach shows in wide views, not measured.
+Realistic− in the wood: 8 to 9 at High, 4.4 Medium.
 
 Again: `/graphics` and `measure` lines in a `--shot-queue`, each value between two High readings.
