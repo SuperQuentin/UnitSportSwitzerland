@@ -40,8 +40,10 @@ public static class BuildingCellBench
                     if (tiles.Count >= want) break;
                     var leaf = CubeBundle.ReadLeaf(f, key);
                     if (leaf?.Sections.FirstOrDefault(x => x.Kind == LeafKind.Buildings) is not { } bs) continue;
-                    var t = LeafBuildings.Decode(bs);
-                    t.Profile = leaf.Profile;
+                    var raw = LeafBuildings.Decode(bs);
+                    raw.Profile = leaf.Profile;
+                    // in its stand-in tile's frame, as EarthWorld cuts it (the leaf's own frame is centred on the leaf)
+                    var t = Leaves.LeafStandIn.Buildings(raw, Leaves.LeafStandIn.Id(key));
                     if (t.Buildings.Count > 0) tiles.Add((key.ToString(), t));
                 }
         }
