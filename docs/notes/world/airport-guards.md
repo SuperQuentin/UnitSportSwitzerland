@@ -16,7 +16,7 @@ way out, and gives up on who does not follow. Keep it that way for every new rea
 - *Crew* is who came in an aircraft of their own, until they are landside or away.
 - **Only when seen**: staff at its place with a free line on the walk grid (`TerminalWalk.Sees`), 25 m inside, 70 m across the
   apron, for 1.5 s. Sneaking past stays possible.
-- Comes → Tells → Leads (waits for who lags) → Leaves. Quiet for 45 s after, 240 s after giving up. One guard a player.
+- Comes → Tells → Leads (waits for who lags) → Leaves. Quiet for 45 s after, 240 s after giving up, 8 s when nothing was said. The way out is back through the nearest arch when that is shorter to landside; the guard keeps the pace of who follows. One guard a player.
 - Ways come from the terminal's own walk grid on a worker thread; no airport by name. Bots are ignored: they buy passes.
 - The server decides and walks them, `Moved` (unreliable) and `Spoke` tell the clients; the figure wears the staff's security uniform.
 

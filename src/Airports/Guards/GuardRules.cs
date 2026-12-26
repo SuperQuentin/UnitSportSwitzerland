@@ -32,6 +32,8 @@ public static class GuardRules
     public const float ComesFromM = 60, NearestM = 14;
     /// <summary>After a guard has gone: quiet for this long, and for longer when they gave up, seconds.</summary>
     public const double Quiet = 45, QuietGivenUp = 240;
+    /// <summary>And when they never got to say a word, seconds.</summary>
+    public const double QuietUnsaid = 8;
 
     public static GuardReason Reason(in GuardSubject s)
     {
@@ -141,11 +143,44 @@ public static class GuardRules
             way.Add(At3(plan, 0, d.At + d.Out));
         }
         var field = walk.From(level, flat);
+        var round = Street(plan, field);
+        // back through the nearest arch, as only a guard takes one: the hall is right behind it
+        static Vector2 Arch(TerminalAnchor a, float z) => a.Frame.Out(new Vector2(TerminalFootprint.ArchX(a), z));
+        var (lane, far) = plan.Anchors.Where(a => a.Kind == AnchorKind.Lane).Select(a => (Lane: a, Far: field.To(a.Level, Arch(a, 1.6f)))).Where(a => float.IsFinite(a.Far)).OrderBy(a => a.Far).FirstOrDefault();
+        if (lane != null && (round.Count == 0 || far < ToLandside(plan, round)))
+        {
+            var back = field.Path(lane.Level, Arch(lane, 1.6f)).Select(p => At3(plan, p.Level, p.At)).ToList();
+            var on = Street(plan, walk.From(lane.Level, Arch(lane, -2.6f)));
+            back.Add(At3(plan, lane.Level, Arch(lane, 1.6f)));
+            back.Add(At3(plan, lane.Level, Arch(lane, -2.6f)));
+            back.AddRange(on);
+            if (on.Count > 0) round = back;
+        }
+        if (round.Count == 0) return [];
+        way.AddRange(round);
+        return way;
+    }
+
+    /// <summary>How much of a way is still behind security, metres.</summary>
+    public static float ToLandside(TerminalPlan plan, List<Vector3> way)
+    {
+        float sum = 0;
+        for (int i = 1; i < way.Count; i++)
+        {
+            if (PassengerRules.PlaceIn(plan, AirportLevel(plan, way[i].Y), new Vector2(way[i].X, way[i].Z)) == PassengerPlace.Landside) break;
+            sum += way[i].DistanceTo(way[i - 1]);
+        }
+        return sum;
+    }
+
+    private static int AirportLevel(TerminalPlan plan, float y) => Enumerable.Range(0, plan.Levels.Count).MinBy(i => Math.Abs(plan.Levels[i].Y - y));
+
+    /// <summary>Out of the nearest door to the street; empty when none can be reached.</summary>
+    private static List<Vector3> Street(TerminalPlan plan, TerminalWalk.Field field)
+    {
         var exit = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).Select(d => (Door: d, Far: field.To(d.Level, d.At - d.Out * 1.1f))).Where(d => float.IsFinite(d.Far)).OrderBy(d => d.Far).FirstOrDefault().Door;
         if (exit == null) return [];
-        way.AddRange(field.Path(exit.Level, exit.At - exit.Out * 1.1f).Select(p => At3(plan, p.Level, p.At)));
-        way.Add(At3(plan, exit.Level, exit.At + exit.Out * 2.5f));
-        return way;
+        return [.. field.Path(exit.Level, exit.At - exit.Out * 1.1f).Select(p => At3(plan, p.Level, p.At)), At3(plan, exit.Level, exit.At + exit.Out * 2.5f)];
     }
 
     public static float Length(IReadOnlyList<Vector3> way)

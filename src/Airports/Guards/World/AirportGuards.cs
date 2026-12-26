@@ -144,14 +144,20 @@ public partial class AirportGuards : Node
         foreach (var w in _watched.Values)
         {
             if (w.Guard is not { } g || w.Terminal is not { } t || w.Plan is not { } plan || !IsInstanceValid(w.Player)) continue;
-            if (w.Way is { IsCompleted: true } way) { w.Way = null; g.Take(way.IsCompletedSuccessfully ? way.Result : []); }
+            if (w.Way is { IsCompleted: true } way)
+            {
+                w.Way = null; 
+                var found = way.IsCompletedSuccessfully ? way.Result : [];
+                GD.Print($"[guards] {(g.Act == GuardAct.Comes ? "the way to" : "the way out for")} {w.Player.Name}: {GuardRules.Length(found):F0} m, from {g.At}, them at {PassengerPlaces.Local(t, plan, w.Player.Global)}");
+                g.Take(found);
+            }
             // (who has gone to another terminal is gone)
             g.Step(dt, w.Spot.Terminal == t ? w.Reason : GuardReason.None, PassengerPlaces.Local(t, plan, w.Player.Global));
             if (g.Act == GuardAct.Gone)
             {
                 GD.Print($"[guards] the one with {w.Player.Name} is gone{(g.GaveUp ? ", giving up" : "")}");
                 (w.Guard, w.Way, w.Noticed) = (null, null, 0);
-                w.QuietUntil = GameClock.Now + (g.GaveUp ? GuardRules.QuietGivenUp : GuardRules.Quiet);
+                w.QuietUntil = GameClock.Now + (g.GaveUp ? GuardRules.QuietGivenUp : g.Spoke ? GuardRules.Quiet : GuardRules.QuietUnsaid);
                 continue;
             }
             if (!_server) { Moved(w.Id, t.Key, g.At, g.Yaw, g.Speed); continue; }

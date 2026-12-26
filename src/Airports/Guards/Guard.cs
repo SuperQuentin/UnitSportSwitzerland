@@ -28,19 +28,27 @@ public sealed class Guard(GuardReason why, List<Vector3> coming)
     /// <summary>Whether it ended with the guard giving up.</summary>
     public bool GaveUp { get; private set; }
 
+    /// <summary>Whether a word was said.</summary>
+    public bool Spoke => _said;
+
     private List<Vector3> _way = coming;
     /// <summary>Where it has been, to go back by.</summary>
     private readonly List<Vector3> _trail = coming.Count > 0 ? [coming[0]] : [];
     private int _leg = 1, _told;
     private double _since, _clean, _wait;
-    private bool _asked, _said, _follow;
+    private bool _asked, _said, _follow, _near;
 
     /// <summary>The way asked for; empty when there is none, which ends it.</summary>
     public void Take(List<Vector3> way)
     {
         if (!_asked) return;
         _asked = false;
-        if (way.Count < 2) { if (Act == GuardAct.Tells) Give(); else Leave(); return; }
+        if (way.Count < 2)
+        {
+            // no way to them (behind a rope, on a counter): said from here, if that is near enough
+            if (Act == GuardAct.Tells) Give(); else if (_near) Tell(GuardReason.None); else Leave();
+            return;
+        }
         (_way, _leg) = ([At, .. way.Skip(1)], 1);
     }
 
@@ -52,6 +60,7 @@ public sealed class Guard(GuardReason why, List<Vector3> coming)
         Speed = 0;
         _clean = now == GuardReason.None ? _clean + dt : 0;
         float far = At.DistanceTo(player);
+        _near = far < LostM && Math.Abs(At.Y - player.Y) < 1.5f;
         if (Act is GuardAct.Comes or GuardAct.Tells or GuardAct.Leads && _clean > 0.8)
         {
             // settled: a thank you when it was said, and off
@@ -63,6 +72,8 @@ public sealed class Guard(GuardReason why, List<Vector3> coming)
             case GuardAct.Comes:
                 if (far < SpeaksM && Math.Abs(At.Y - player.Y) < 1.5f) { Tell(now); break; }
                 if (_since > ComesFor) { Leave(); break; }
+                // (as near as the way goes, a rope or a counter between: said from here)
+                if (_leg >= _way.Count && _near && _way[^1].DistanceTo(player) <= 4) { Tell(now); break; }
                 if (_leg >= _way.Count || _way[^1].DistanceTo(player) > 4) AskFor(false);
                 Walk(dt, ComesAt);
                 break;
@@ -84,7 +95,8 @@ public sealed class Guard(GuardReason why, List<Vector3> coming)
                     break;
                 }
                 _wait = 0;
-                Walk(dt, LeadsAt);
+                // (at the pace of who follows)
+                Walk(dt, LeadsAt * Mathf.Clamp((LagM - far) / 3, 0.3f, 1));
                 // at the way's end, and still a reason: enough
                 if (_leg >= _way.Count) Give();
                 break;

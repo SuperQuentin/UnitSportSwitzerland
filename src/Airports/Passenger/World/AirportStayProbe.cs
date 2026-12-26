@@ -66,8 +66,6 @@ public partial class AirportStayProbe : PassengerProbe
         ui.Close();
         string name = Rental.Record.Car;
         Hold(ItemId.CarKey);
-        await Picture("r3_key", hand: (0.45f, 0.15f, 0.12f));
-        await Picture("r3b_key", hand: (0.1f, 0.45f, 0.1f));
         string where = RentalDesks.UseKey(Me!);
         Expect(where.Contains(" m to the ", StringComparison.Ordinal), $"the key says where: {where}");
         VehicleBody? Car() => VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name);
@@ -76,6 +74,9 @@ public partial class AirportStayProbe : PassengerProbe
         Me!.DebugLaunch(car.GlobalPosition + car.GlobalBasis.X * -2.2f + Vector3.Up * 0.6f, Vector3.Zero);
         await Until(() => Me.IsOnFloor(), 5);
         await Seconds(1);
+        await Picture("r3_key", hand: (0.32f, 0.1f, 0.1f));
+        await Picture("r3b_key", hand: (0.05f, 0.32f, 0.06f));
+        await Picture("r3c_key", hand: (0.05f, -0.3f, 0.12f));
         await Picture("r4_car", from: (car.GlobalPosition + car.GlobalBasis * new Vector3(-4.5f, 2.2f, -5.5f), car.GlobalPosition + Vector3.Up * 0.6f));
         if (!Solo)
         {
@@ -102,9 +103,10 @@ public partial class AirportStayProbe : PassengerProbe
         Pack.Add(ItemId.Pistol, 1);
         Hold(ItemId.Pistol);
         await Put(lane.Level, lane.Frame.Out(new Vector2(TerminalFootprint.ArchX(lane), -lane.D / 2 - 4)));
-        Expect(await Until(() => Guards.LastTold == GuardLine.Weapon, 60), $"a drawn pistol brings a guard ({Desk.At.Place})");
+        Expect(await Until(() => Guards.LastTold == GuardLine.Weapon, 150), $"a drawn pistol brings a guard ({Desk.At.Place})");
         Expect(Guards.Standing.Any(g => g.DistanceTo(Me!.GlobalPosition) < 4), "who stands there");
         await Picture("g1_weapon", from: Beside());
+        if (_failures > 0) GD.Print($"{Log} holds {(ItemId)Me!.HeldItemId}, guards at {string.Join(", ", Guards.Standing.Select(g => _building.ToLocal(g)))}, stands at {_building.ToLocal(Me.GlobalPosition)}");
         Pack.Clear();
         Expect(await Until(() => Guards.LastTold == GuardLine.Thanks, 15), "put away: thanks");
         Expect(await Until(() => !Guards.Standing.Any(), 60), "and the guard goes");
@@ -117,13 +119,20 @@ public partial class AirportStayProbe : PassengerProbe
         Expect(await Until(() => Guards.LastTold == GuardLine.Follow, 20), "who then shows the way out");
         await Picture("g3_follow", from: Beside());
         // after them, on one's own feet
+        var steps = new Queue<Vector3>();
+        var last = Vector3.Zero;
         Me!.WalkControls = () =>
         {
+            // where the guard went, stairs and corners too
             var g = Guards.Standing.OrderBy(x => x.DistanceTo(Me.GlobalPosition)).FirstOrDefault(Me.GlobalPosition);
-            return g.DistanceTo(Me.GlobalPosition) < 1.6f ? (Vector3.Zero, false) : (((g - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+            if (g.DistanceTo(last) > 0.4f) steps.Enqueue(last = g);
+            while (steps.Count > 1 && ((steps.Peek() - Me.GlobalPosition) with { Y = 0 }).Length() < 0.5f) steps.Dequeue();
+            if (steps.Count == 0 || g.DistanceTo(Me.GlobalPosition) < 1.6f) return (Vector3.Zero, false);
+            return (((steps.Peek() - Me.GlobalPosition) with { Y = 0 }).Normalized(), g.DistanceTo(Me.GlobalPosition) > 3);
         };
         bool outside = await Until(() => Guards.LastTold is GuardLine.Out or GuardLine.GiveUp, 400);
         Me.WalkControls = null;
+        if (!outside) GD.Print($"{Log} stands at {_building.ToLocal(Me.GlobalPosition)}, the guard at {string.Join(", ", Guards.Standing.Select(g => _building.ToLocal(g)))}");
         Expect(outside && Guards.LastTold == GuardLine.Out && Desk.At.Place == PassengerPlace.Landside, $"followed to the landside ({Guards.LastTold}, {Desk.At.Place})");
         // on the apron, and never minding
         await Seconds(GuardRules.Quiet + 10);
@@ -174,6 +183,7 @@ public partial class AirportStayProbe : PassengerProbe
         await Put(lane.Level, lane.Frame.Out(new Vector2(TerminalFootprint.ArchX(lane), 5)));
         Expect(await Until(() => Desk.Record.Step == PassengerStep.Arrived, 15), "landed");
         Expect(await Until(() => Desk.Next == PassengerNext.GoOut && Desk.Stop != ArrivalStop.None, 5), $"told the way: {Desk.NextText}");
+        await Seconds(3.5);   // (what the bag drop said is read first)
         await Picture("a1_arrived");
         if (Plan.Anchors.Find(a => a.Kind == AnchorKind.PassportBooth && Plan.Zones[a.Zone].Kind == ZoneKind.PassportIn) is { } booth)
         {

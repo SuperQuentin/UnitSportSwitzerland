@@ -63,14 +63,7 @@ public partial class AirPassengers
                 foreach (var g in _going) there |= g.Bag == bag;
                 if (there || AirportTerminals.Instance?.Standing.GetValueOrDefault(bag.Terminal) is not { } building || BeltsOf(building.Shape.Plan).Find(b => b.Number == bag.Belt) is not { } belt) continue;
                 var node = new Node3D { Name = "BeltBag" };
-                if (Enum.TryParse<ItemId>(bag.Item, out var id) && ItemDefs.HandMesh(id) is { } mesh)
-                {
-                    // laid on its back in the middle of its own box
-                    var box = mesh.GetAabb();
-                    var lying = new Basis(Vector3.Right, -MathF.PI / 2);
-                    var laid = new Transform3D(lying, Vector3.Zero) * box;
-                    node.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = ItemDefs.Material, Transform = new Transform3D(lying, new Vector3(-laid.GetCenter().X, -laid.Position.Y, -laid.GetCenter().Z)) });
-                }
+                if (Enum.TryParse<ItemId>(bag.Item, out var id)) node.AddChild(new MeshInstance3D { Mesh = BeltBagMesh.Of(id), MaterialOverride = ItemDefs.Material });
                 building.AddChild(node);
                 _going.Add(new Going { Bag = bag, Belt = belt, Building = building, Node = node });
             }

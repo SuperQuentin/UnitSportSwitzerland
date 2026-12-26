@@ -112,6 +112,19 @@ public class GuardTests
     }
 
     [Fact]
+    public void RightBehindSecurityOneIsLedBackThroughTheArch()
+    {
+        var plan = PlannedTerminals.Airport("LSGG").Terminals.First(t => t.Plan != null && t.Plan.Anchors.Exists(a => a.Kind == AnchorKind.Lane)).Plan!;
+        var walk = new TerminalWalk(plan, lifts: false);
+        var lane = plan.Anchors.First(a => a.Kind == AnchorKind.Lane);
+        var at = lane.Frame.Out(new Vector2(TerminalFootprint.ArchX(lane), 4));
+        var way = GuardRules.Out(plan, walk, lane.Level, new Vector3(at.X, plan.Levels[lane.Level].Y, at.Y), outside: false);
+        Assert.True(way.Count > 2);
+        float sum = GuardRules.ToLandside(plan, way);
+        Assert.True(sum < 25, $"{sum:F0} m: {string.Join(" ", way.Take(12))}, arch {lane.At}");
+    }
+
+    [Fact]
     public void OnTheApronAGuardComesOutByADoorAndLeadsInAgain()
     {
         var plan = PlannedTerminals.Airport("LSGG").Terminals.Select(t => t.Plan).First(p => p != null && p.Anchors.Exists(a => a.Kind == AnchorKind.Lane)
