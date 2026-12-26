@@ -29,6 +29,7 @@ public partial class DeckProbe : Node
     private readonly string _role;
     private readonly System.Func<FootPlayer?> _local;
     private double _t = -1, _clock, _snap;
+    private Vector3 _spotOff;
     private int _failed;
     private string _stage = "start";
     private double _stageAt;
@@ -529,10 +530,14 @@ public partial class DeckProbe : Node
             if (stunned && !_wasStunned) { _stuns++; Log($"knocked over at {Driver?.WorldVelocity.Length() * 3.6f:F0} km/h"); }
             _wasStunned = stunned;
         }
+        // the spot b's copy carries while it is off the bus: what it still says until its first one aboard lands
+        if (_role == "a" && Walker is { DeckOn: "" } ashore) _spotOff = ashore.DeckPos;
         _snap += GetPhysicsProcessDeltaTime();
         if (_snap < 0.5) return;
         _snap = 0;
         if (_role != "a" || Walker is not { DeckOn: not "" } b || Driver is not { Visual: { } rig } bus) return;
+        // just boarded, and only that is known here yet: b is drawn where it was on purpose (#2606), nothing to hold it to
+        if (b.DeckPos == _spotOff) return;
         // b's copy here, drawn on the bus: its spot in the bus's frame is what b published
         var local = rig.GlobalTransform.AffineInverse() * b.GlobalPosition;
         float off = local.DistanceTo(b.DeckPos);
