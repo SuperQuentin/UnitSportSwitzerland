@@ -98,8 +98,8 @@ public static class TownBlockRule
     /// Reads the tile's solids again (<see cref="Reads"/>, <see cref="ReadsHouses"/>, <see cref="ReadsBarn"/> when
     /// <paramref name="barns"/>); returns how many. Each one read is replaced by a copy with the new kind, everything else kept.
     /// The place is the settlement map of the tile as given (<see cref="SettlementMap.For"/>), computed before any change.
-    /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own in
-    /// the leaf build), or null where none are known (an earth stand-in today): then no block of houses is found.
+    /// <paramref name="entrances"/>: the tile's register entrances in the tile's frame (the address tile's, or the leaf's own
+    /// section's, #2837), or null where none are known (a leaf without that section): then no block of houses is found.
     /// </summary>
     public static int Apply(BuildingTile tile, IReadOnlyList<Entrance>? entrances, bool barns = true)
     {
@@ -114,7 +114,7 @@ public static class TownBlockRule
             var (x, z, _) = SettlementMap.Footprint(b);
             var place = map.At(x, z);
             float wall = b.MaxY - b.MinY;
-            if (!Town(place) && wall >= MinWallM && entrances is { Count: > 0 }) others ??= OtherEntrances(tile, entrances);
+            if (!Town(place) && wall >= MinWallM && entrances is { Count: > 0 }) others ??= OtherEntrances(tile, InReach(tile, entrances));
             var kind = Reads(b.Kind, wall, place) || others != null && ReadsHouses(b.Kind, wall, others[i]) ? BuildingKind.Other
                 : barns && ReadsBarn(b.Kind, wall, place, b.YearBuilt) ? BuildingKind.Agricultural
                 : b.Kind;
@@ -127,6 +127,23 @@ public static class TownBlockRule
             count++;
         }
         return count;
+    }
+
+    /// <summary>
+    /// The entrances that can be a door of a solid <see cref="Apply"/> might read as a block of houses: within
+    /// <see cref="EntranceReachM"/> of its box (#2837). A leaf holds up to a thousand, nearly all at other buildings, and which
+    /// solid a door belongs to is asked of every building near it; a door left out here has no such solid as its owner.
+    /// </summary>
+    private static List<Entrance> InReach(BuildingTile tile, IReadOnlyList<Entrance> entrances)
+    {
+        var boxes = new List<(float X0, float Z0, float X1, float Z1)>();
+        foreach (var b in tile.Buildings)
+            if (Candidate(b) && b.MaxY - b.MinY >= MinWallM) boxes.Add(Box(b));
+        var near = new List<Entrance>();
+        foreach (var e in entrances)
+            foreach (var box in boxes)
+                if (In(box, e.X, e.Z, EntranceReachM)) { near.Add(e); break; }
+        return near;
     }
 
     /// <summary>

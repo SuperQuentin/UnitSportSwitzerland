@@ -140,7 +140,7 @@ public class TownBlocksTests
         Assert.Equal(row.Egid, tile.Buildings[0].Egid);
         Assert.Same(row.Triangles, tile.Buildings[0].Triangles);
         Assert.Equal(0, TownBlocks.Apply(tile, doors));
-        // without entrances (an earth stand-in today) no block of houses is found
+        // without entrances (a leaf with no address section) no block of houses is found
         var bare = new BuildingTile { Id = tile.Id, Buildings = [row, barn] };
         Assert.Equal(0, TownBlocks.Apply(bare));
     }
