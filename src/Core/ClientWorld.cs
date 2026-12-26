@@ -443,7 +443,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             // (before the parked ones: where there are flights those have the stands, #2606)
             if (Airports.Traffic.AirTraffic.Requested)
-                Airports.Traffic.AirTraffic.Create(this, Ground!, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), server: false);
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>();
+                Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
+                // what serves them on their stands (#2818): seen by this camera
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
+            }
             AddChild(new World.AirportStands(Ground!));
         }
         // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)

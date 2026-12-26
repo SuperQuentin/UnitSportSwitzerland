@@ -7,10 +7,29 @@ Plan: `docs/plans/airports.md`, phase 10. First part: Chocks and cones, ground p
 fuel, water, waste, cleaners, the tug, the marshaller. `src/Airports/Ramp/` decides (engine-free, tier 0: `RampTests`, `RampAirportTests`),
 `Ramp/World/` shows. **Nothing is sent**: every peer works the same turnaround out from the network, the type and the flight's times.
 
-**Not joined to the traffic yet** (it waited for the jet bridges, #2647): nothing of this is on an airport's apron in the game so far. To join it: a
-`RampView` per occupied stand, `Show(t, eye, delta)` with `t` in seconds after on blocks (a lone departure: before off blocks, negative),
-`Ground` for the apron's slope and `Pushed` for the aircraft's place while the tug pushes. Plan off the main thread: `RampYard.Of` takes seconds an
-airport (17 to 22 s of processor time for the 81 stands of LSGG and the 105 of LSZH, on up to four threads), `RampTurn.Of` about one a stay.
+## In the world: `AirRamp`
+
+One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fields`, `Craft`) and the flights, and sends nothing.
+
+- **Which stay**: an aircraft at rest with its nose wheel on a stand's stop is on that stand; `AircraftTrack.StoodSince` says since when, the same on
+  every peer (the sample of its coming to rest goes reliably, and to who joins later). `RampVisit` makes the stay of that and of its flights. An aircraft
+  on its way in is planned from the timetable, and its crew's clock runs by its distance (`RampLive.Coming`), so chocks never go under a rolling wheel.
+- **The push** is the traffic's: the tug and the headset man follow the aircraft (`RampPush.Tug`, `RampLive.Escort`), and when it rests again the way home is
+  planned from there (`RampTurn.Home`). Who joins after the push does not see that tug.
+- **Giving way** (`RampPace`): each vehicle has its own clock, behind the turn's while somebody is in its way, and catching up after. Players, vehicles
+  and aircraft that taxi are looked for ten times a second within 350 m. Each peer does this by itself, so a held-up vehicle can be some metres off
+  another peer's for a moment.
+- **Bridges** (`SiteBridges`): a stand's bridge takes the front door and brings power (`RampStand`); its column and its cab's way are shut in the yard's ground.
+- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. A Geneva that wakes up has its rows and yards after
+  35 to 80 s (measured beside other runs), its buses 15 to 20 s later; a stand's gate and door are found when it first needs them. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
+- **By distance**: a turnaround is whole (`RampView`) within 130 m, made one piece a frame, its vehicles used again (`RampRigs`); of it a vehicle within 40 m or
+  raised is itself, farther one instance of its kind's plain mesh (`RampFleet`, all kinds in one draw each, stiff: a train does not bend). People to 150 m,
+  shadows to 170 m, vehicles to 900 m, moved less often the farther. All stands together pose four or five people a frame.
+- **Solid** (`AnimatableBody3D`) within 30 m of whom this peer moves. **Slope**: every pose is laid on `IWorldGround`, and anew when that changes.
+- **On the server** it only runs near bots. Nobody rides the buses: that needs a vehicle body with a deck.
+
+- **Checks**: `--airrampshots [dir]` (windowed, offline: a picture of each thing the ramp does, and a vehicle that stops for the player);
+  `tools/airtrafficcheck.sh` compares two clients' vehicles too; `--airtrafficbusy` counts the ramp in the traffic's cost.
 
 ## Who does what
 
@@ -18,9 +37,19 @@ airport (17 to 22 s of processor time for the 81 stands of LSGG and the 105 of L
   the bridge's side and the doors people use; on a real apron clear of its ground too. First place that fits, in a fixed order.
 - **`RampTimes`**: when each job begins and ends. Less time than all needs: everything goes as much quicker (to 0.35), then jobs are left out;
   more: what the arrival needs is done after it, what the departure needs before that.
-- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft) and where its vehicles come from. Tug, power unit and loaders
-  wait beside the stand when there is a slot joined to its road; all else comes from a **gate**: a building's wall one can drive to, or, where none
-  serves, a place about 100 m off on the apron. Gates are scored by which vehicles can get from there to their place and back.
+- **`RampPool`**: the vehicles all stands share. As many of each kind as the day's flights need at one time (`Need`: jobs of 25 minutes apart are two
+  errands, five minutes for each drive), for each part of the aprons (`Areas`, one for about seven turnarounds at once), and one spare where that is four
+  or more. `Give`: each flight has its vehicles by the flights alone, so every peer has the same. The day begins at three. One that is late for its next
+  stand has another go in its stead (`AirRamp.Borrow`); what has no place or no way comes from the stand's gate.
+- **`RampRows`**: where they are parked. Side by side by kind, fronts in line, 0.8 m apart, driven into from behind and out of ahead (11 m free at both
+  ends). Only on a mapped apron; never on a taxi lane's strip (`HalfStrip`), a lead-in line, a stand's `Room`, before a gate or under a bridge; never
+  in a floodlight mast (`AirfieldLights.MastsOf`), in the buses' park or at their stops (`ApronBuses.Ground`, found first: a Saturday's rows once left it no room and no bus drove); never where a
+  row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
+  parks 228 of 349, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
+- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the rows) and how its vehicles get there: from the rows by
+  `ServiceRoads` to the stand's **door** (26 m of open ground two can pass on), from there searched; or out of a **gate**: a building's wall one can
+  drive to, or, where none serves, a place about 100 m off on the apron. Both are looked for when first asked for, and scored by which vehicles get to
+  their place and back.
 - **`RampRouter`**: arcs as a vehicle drives them, backwards near the aircraft, carts following the tractor's axle; keeps off everything standing.
 - **`RampTurn`**: events in order; who finds no way waits, tries again, and is left out with the reason in `Left`.
 - **`RampCrew`**: two at the wheels and wing tips, one of them the marshaller where there is no bridge, then on the headset; loaders ride on the
@@ -42,14 +71,14 @@ from the nose wheel's stop. Use `PlanMath`, never `MathF.Sin`: the search must c
 - **`RampModels`** builds each mesh once, **`RampRig`** moves its parts as nodes: wheels turned, scissor arms stretched, belt tilted. A hose is
   built once a stand. A face lies at least 11 mm proud of the next: nearer than 8 mm they flicker.
 - **`RampView`**: what stands is not touched, vehicle or person; poses are renewed by distance (every frame under 15 m, once a second for who
-  only stands past 80 m), four a frame and stand at most; people to 150 m, vehicles to 900 m. The stand lasts until the aircraft is gone (`RampTurn.Ends`).
+  only stands past 80 m), four a frame at most; people to 150 m, vehicles to 900 m. The stand lasts until the aircraft is gone (`RampTurn.Ends`).
 - **`RampPoser`**: wands are a declared grip (`HandGrip.Wand`, `--gripcheck`), a galley trolley has the luggage trolley's uprights
   (`HandGrip.Cart`); a seat's wheel is built from the same `DriverSeat` as its driver.
 - Look: the model viewer's `Ramp: …` and `Ramp crew: …`. Cost and "no mesh once shown": `--rampcheck`.
 
 ## The airport's own vehicles (part 2)
 
-Engine-free like the rest (`ServiceTests`), from the airport's data, no airport named; not joined to the traffic yet either. All give `ServiceRun`s: drives
+Engine-free like the rest (`ServiceTests`), from the airport's data, no airport named. In the world so far: the buses. All give `ServiceRun`s: drives
 and what is done between them, `At(t)` on the planner's clock. `ServiceView.Create(runs)` / `Show(t, eye)` draws them, standing in their places in between.
 
 - **`ServiceRoads`**: the whole airport as a 4 m grid (aprons, taxiways, runways, their strips). `Way` drives from pose to pose, keeping right; the ends
@@ -78,10 +107,9 @@ and what is done between them, `At(t)` on the planner's clock. `ServiceView.Crea
 
 - At LSZH twelve stands are joined to the rest only over ground that is not mapped as pavement: no bus. CYXU's second runway is not ploughed (no room to
   line up). A busy runway (a movement every 4 to 5 minutes) is not ploughed at all: the real airport closes it, and the traffic must learn to.
-- Ploughs, buses and patrols do not see each other's kinds; nor do they see aircraft that taxi. That is for the joining.
+- Ploughs, buses and patrols do not see each other's kinds; nor do they see aircraft that taxi. Only the buses are in the world.
 - Nobody is drawn at these vehicles' wheels, and no sound yet.
 
-- Vehicles of two stands do not see each other. Vehicles from a far gate appear and disappear there.
+- Vehicles of two stands are planned without each other; on the way the later one waits. Vehicles from a far gate appear and disappear there.
 - On tight real stands about a tenth of the jobs find no place or no way, the tug among them at some nose-in stands.
 - A man may be inside a passing vehicle for a few seconds. Cleaners are a van and its driver only.
-- The tug's way back after the push is not planned.

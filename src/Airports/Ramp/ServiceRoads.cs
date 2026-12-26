@@ -188,6 +188,42 @@ public sealed class ServiceRoads
         }
     }
 
+    /// <summary>
+    /// Whether something that is kept (<see cref="Keep"/>) here would cut ground that hangs together now into pieces with no way between them. A corner of
+    /// a few cells that is left over does not count.
+    /// </summary>
+    public bool Cuts(RampBox box)
+    {
+        const int corner = 5;
+        var prices = Prices(ServiceReach.Apron, false);
+        var gone = new HashSet<int>();
+        Within(box, (float)FromWall, c => { if (prices[c] > 0) gone.Add(c); });
+        var rim = new HashSet<int>();
+        void Round(int i, Action<int> with)
+        {
+            var (y, x) = Math.DivRem(i, _w);
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (x + dx >= 0 && y + dy >= 0 && x + dx < _w && y + dy < _h && i + dy * _w + dx is var j && prices[j] > 0 && !gone.Contains(j)) with(j);
+        }
+        foreach (int c in gone) Round(c, j => rim.Add(j));
+        int large = 0;
+        var seen = new HashSet<int>();
+        var next = new Queue<int>();
+        while (rim.Count > 0)
+        {
+            int first = rim.Min(), before = seen.Count;
+            rim.Remove(first);
+            seen.Add(first);
+            next.Clear();
+            next.Enqueue(first);
+            // the nearest first: most of the rim is met at once
+            while (rim.Count > 0 && next.TryDequeue(out int i)) Round(i, j => { if (seen.Add(j)) { rim.Remove(j); next.Enqueue(j); } });
+            if ((next.Count > 0 || seen.Count - before > corner) && ++large > 1) return true;
+        }
+        return false;
+    }
+
     private void Within(RampBox box, float grow, Action<int> set)
     {
         float reach = box.Reach + grow;
@@ -328,10 +364,19 @@ public sealed class ServiceRoads
     }
 
     /// <summary>A building that is not in the network, planned by rule.</summary>
-    public void Block(RampBox box)
+    public void Block(RampBox box) => Block([box]);
+
+    /// <summary>What stands there for good: nobody drives through it.</summary>
+    public void Block(IReadOnlyList<RampBox> boxes)
     {
-        Add(new Solid(box, -1, 0));
-        Within(box, (float)FromWall, c => { _shut[c] = true; _by.Remove(c); });
+        foreach (var b in boxes) Add(new Solid(b, -1, 0));
+        Keep(boxes);
+    }
+
+    /// <summary>The ways go round these from now on; who asks for one sees for himself that it is clear of them (they may be where it begins).</summary>
+    public void Keep(IReadOnlyList<RampBox> boxes)
+    {
+        foreach (var b in boxes) Within(b, (float)FromWall, c => { _shut[c] = true; _by.Remove(c); });
         Clearances();
     }
 
