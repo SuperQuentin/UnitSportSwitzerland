@@ -19,6 +19,7 @@ public sealed partial class TerminalWalk
     private readonly bool[] _solid;
     private readonly bool[] _soft;
     private readonly bool[] _scrape;    // so near a thing that a body there touches it: walked only when nothing else joins two places
+    private readonly bool[] _wall;      // the same beside a wall, of a hall or of a room, out of the way through its doors: dear to walk, but one may stand there
     private readonly bool[] _tight;     // beside a wall or something solid: walked only when there is no other way
     private readonly Dictionary<(int, int), List<TerminalDoor>> _doors = [];
     private readonly Dictionary<int, List<(int To, float Cost)>> _jump = [];
@@ -70,6 +71,8 @@ public sealed partial class TerminalWalk
             if (l.CarriesUp) Jump(a, b, cost);
             if (l.CarriesDown) Jump(b, a, cost);
         }
+        _wall = new bool[_zone.Length];
+        Walls();
         // half a metre between two things is no way for anybody
         bool Shut(int k) => _zone[k] < 0 || _solid[k];
         var slits = new List<int>();
@@ -88,6 +91,47 @@ public sealed partial class TerminalWalk
                     if (i + a < 0 || j + b < 0 || i + a >= _w || j + b >= _d) { _tight[k] = true; continue; }
                     int q = k + b * _w + a;
                     _tight[k] = _zone[q] < 0 || _solid[q] || _zone[q] != _zone[k] && !Passes(k, q, staff: true, beside: true);
+                }
+        }
+    }
+
+    /// <summary>
+    /// The cells whose middle is so near a wall that a body there touches it: a cell counts as floor by its middle, which may be a
+    /// few centimetres off a corner. A wall is its line and as thick as the game builds it; a door is a gap in it.
+    /// </summary>
+    private void Walls()
+    {
+        const float room = Body + Interiors.RoomShapes.WallInset;
+        foreach (var level in _plan.Levels)
+            foreach (var w in TerminalWall.Of(_plan, level.Index)) Beside(level.Index, w.A, w.B);
+        foreach (var z in _plan.Zones)
+        {
+            if (z.IsHall || z.Patch || z.Room is not { } r) continue;
+            Vector2[] c = [z.Frame.Out(new(r.X0, r.Z0)), z.Frame.Out(new(r.X1, r.Z0)), z.Frame.Out(new(r.X1, r.Z1)), z.Frame.Out(new(r.X0, r.Z1))];
+            for (int i = 0; i < 4; i++) Beside(z.Level, c[i], c[(i + 1) % 4]);
+        }
+
+        void Beside(int level, Vector2 a, Vector2 b)
+        {
+            float length = a.DistanceTo(b);
+            if (length < 0.02f) return;
+            var along = (b - a) / length;
+            // the doors in it, metres along it
+            var gaps = new List<(float From, float To)>();
+            foreach (var d in _plan.Doors)
+                if (d.Level == level && Math.Abs(d.Out.Dot(along)) < 0.3f && Math.Abs((d.At - a).Cross(along)) < 0.12f && (d.At - a).Dot(along) is var u && u > -d.Width / 2 && u < length + d.Width / 2)
+                    gaps.Add((u - d.Width / 2, u + d.Width / 2));
+            var (lo, hi) = (a.Min(b) - new Vector2(room, room) - _o, a.Max(b) + new Vector2(room, room) - _o);
+            for (int j = Math.Max(0, (int)(lo.Y / Cell)); j <= Math.Min(_d - 1, (int)(hi.Y / Cell)); j++)
+                for (int i = Math.Max(0, (int)(lo.X / Cell)); i <= Math.Min(_w - 1, (int)(hi.X / Cell)); i++)
+                {
+                    int k = level * _n + j * _w + i;
+                    var p = Middle(k) - a;
+                    float at = p.Dot(along), off = p.Cross(along), near = Math.Clamp(at, 0, length);
+                    // in a doorway the nearest of the wall is a jamb
+                    foreach (var (from, to) in gaps)
+                        if (near > from && near < to) near = from > 0 && (to >= length || near - from < to - near) ? from : to < length ? to : float.PositiveInfinity;
+                    if ((at - near) * (at - near) + off * off < room * room) _wall[k] = true;
                 }
         }
     }
@@ -207,7 +251,7 @@ public sealed partial class TerminalWalk
 
             void Go(int to, float metres)
             {
-                float cost = metres + (_soft[to] ? 15 : _scrape[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
+                float cost = metres + (_soft[to] ? 15 : _scrape[to] || _wall[to] ? 12 * Cell : _tight[to] ? 2 * Cell : 0);
                 if (_solid[to] || _zone[to] < 0 || closed[_zone[to]] || price[to] <= at + cost) return;
                 if (to / _n == k / _n && _zone[to] != _zone[k] && !Passes(k, to, staff)) return;
                 price[to] = at + cost;
