@@ -38,6 +38,7 @@ uniform float sky_span = 0.05;
 // the seen sky's colour and its share, by the direction from the sun and the height (StyleKit.FillWaterSky)
 uniform sampler2D sky_drawn : hint_default_transparent, repeat_disable, filter_linear;
 uniform float foam_amount = 1.0;
+uniform float night_dim = 0.6;            // how much of its own light a lake loses by night
 // one metre of water: what it takes (red, green, blue), by body
 uniform vec3 take_stream = vec3(0.42, 0.12, 0.10);
 uniform vec3 take_lake = vec3(0.50, 0.19, 0.21);
@@ -389,7 +390,7 @@ void fragment() {
         float t = max(0.4, dist * 0.02), before = 0.0;
         for (int i = 0; i < ssr_steps; i++) {
             // short steps for a jetty or a post close by, then longer ones: 24 reach a lake's other shore some 4 km off, not 470 m
-            float stride = i < 10 ? 1.32 : mix(1.32, 1.55, soft);
+            float stride = i < 10 ? 1.32 : 1.55;
             vec3 p = drawn + rv * t;
             vec4 c = PROJECTION_MATRIX * vec4(p, 1.0);
             if (c.w <= 0.0) {
@@ -467,7 +468,7 @@ void fragment() {
             if (unseen > 0.004) {
                 float flat_r = max(length(rs.xz), 0.02);
                 float low = mix(rs.y, mix(rs.y, middle, 0.25), soft) / flat_r, high = mix(rs.y, mix(rs.y, middle, 1.75), soft) / flat_r;
-                float wide = 0.012 + sigma + abs(high - low) * 0.5, mid = 0.5 * (low + high);
+                float wide = 0.05 + sigma + abs(high - low) * 0.5, mid = 0.5 * (low + high);
                 land = shore_land(world_pos, normalize(rs.xz + vec2(1e-5, 0.0)), mid - wide, mid + wide, land_n);
                 land.a *= unseen;
                 mirror *= 1.0 - land.a;
@@ -507,6 +508,14 @@ void fragment() {
         shine *= 1.0 - wet * dry;
         lit_glint *= 1.0 - wet;
         colour *= 1.0 - wet;
+    }
+    // By night nobody sees a lake's colour: under a bluish light the green-blue of an alpine one was the strongest colour in the
+    // picture, its bed lit up under a black sky (#2957). It greys and dims as the last light goes, like the land round it.
+    float night = smoothstep(0.02, -0.12, world_sky_sun.y);
+    if (night > 0.0) {
+        vec3 grey = vec3(0.25, 0.6, 0.15);
+        colour = mix(colour, vec3(dot(colour, grey)), 0.75 * night) * (1.0 - night_dim * night);
+        rises = mix(rises, vec3(dot(rises, grey)), 0.75 * night) * (1.0 - night_dim * night);
     }
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
     // the land from the map is lit where it stands, by the same sun and sky (light())
