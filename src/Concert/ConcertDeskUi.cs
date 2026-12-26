@@ -11,10 +11,11 @@ namespace UnitSport.Concert;
 /// The concert management screen (#885, reworked #2060): the light desk's, the camera switcher's and the
 /// show's network. Opened at the front-of-house console (E; pad Y; in VR Y, or reach out and grip it), or
 /// anywhere with <c>/concert desk</c> or the quick menu's "Concert desk" wedge (no walk-away close then).
-/// Six tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
+/// Seven tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
 /// left, play a song now, next / previous, move a song, add a CD of the server's library or take one out, shuffle; the PA's
 /// level for everyone and my own concert volume), <b>Lights</b> (master, blackout, tap tempo, the PA's
-/// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air) and
+/// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air),
+/// <b>Tracking</b> (the song's performance taken from a video: what there is, a switch per part, live) and
 /// <b>Network</b> (Art-Net / sACN / OSC, NDI, MVR, the patch). It sizes to the window's visible rect and
 /// scrolls only a page taller than that. Each button has an info marker (i): its bubble says what the
 /// button does and the <c>/concert</c> command it sends; a pad's or a VR hand's focus shows the bubble too.
@@ -31,7 +32,7 @@ public partial class ConcertDeskUi : CanvasLayer
     /// <summary>The tabs: id, title.</summary>
     public static readonly (string Id, string Title)[] TabList =
     {
-        ("show", "Show"), ("music", "Music"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("network", "Network"),
+        ("show", "Show"), ("music", "Music"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("tracking", "Tracking"), ("network", "Network"),
     };
 
     private static string _lastTab = "show";
@@ -191,6 +192,7 @@ public partial class ConcertDeskUi : CanvasLayer
         BuildLights(Page("lights"));
         BuildEffects(Page("effects"));
         BuildCameras(Page("cameras"));
+        BuildTracking(Page("tracking"));
         BuildNetwork(Page("network"));
 
         _hint = Text(col, "", UiTheme.FontTiny, UiTheme.TextFaint);
@@ -989,6 +991,7 @@ public partial class ConcertDeskUi : CanvasLayer
         if (CurrentTab == "network") RefreshXchange();
         if (CurrentTab == "cameras") RefreshCameras();
         if (CurrentTab == "music") RefreshMusic();
+        if (CurrentTab == "tracking") RefreshTracking();
         string hint = InputHints.Format("{ui_accept} press · {ui_cancel} close") + (InputHints.Pad ? " · LB / RB tabs" : " · PgUp / PgDn tabs");
         if (_hint.Text != hint) _hint.Text = hint;
     }

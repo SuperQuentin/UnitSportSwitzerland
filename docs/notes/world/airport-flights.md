@@ -15,6 +15,9 @@ Phase 3 of `docs/plans/airports.md`: which flights an airport has now, from real
   `AirportSite`, #2580). Until then `FacilityRule.For(pack)` makes up a site big enough for the pack. `StandPlanner`: one aircraft a stand with
   10 min between, size, border side (`FlightRules.Border`, Schengen), an arrival and the next departure of its aircraft on one stand.
   It counts in local minutes: on the night the clocks change two stays may be closer than the buffer.
+- **A gate's name** (#2977): inside, two gates of one number are apart (`GateSpot.Ref`, "A02#2"); `Flight.Gate` is what the door says
+  (`Shown`, "A02"), for boards, passes and speakers. A departure no stand is large enough for has no gate: `StatusAt` never says
+  boarding or a call for it. Zurich's network has four usable stands for wide bodies, so 178 of its 2,018 departures a week wait.
 - **Packs** (`FlightPack`): rows `A|SWR1013|EDDL|BCS3|435|3,,12:A320,x,?` = way, callsign, other end, type, timetable minute (local), then a
   day each: delay, `:TYPE` if another flew, `x` cancelled, `?` expected. Turns `arrival:departure:days later:days hex`.
 - **Sources, best first:** live (`--flights-url`, else the official site's `/flights/`, every 5 min, cached in `user://flights`), the recorded week

@@ -137,6 +137,68 @@ public static partial class HumanMeshBuilder
     internal static Vector3 MouthPosed(HeadSurface h, Vector3[] posed) =>
         h.MouthTri < 0 ? h.Mouth : posed[h.Tris[h.MouthTri]] * h.MouthBary.X + posed[h.Tris[h.MouthTri + 1]] * h.MouthBary.Y + posed[h.Tris[h.MouthTri + 2]] * h.MouthBary.Z;
 
+    /// <summary>
+    /// A headset microphone's boom at rest (mount space), from the figure's left ear along the cheek to the corner of the mouth: each point where a line
+    /// from outside to the middle of the head comes near its drawn surface, so it lies on whatever the look draws there. The last is the foam's middle.
+    /// </summary>
+    internal static Vector3[] HeadsetLine(FigureSkin skin)
+    {
+        var h = HeadOf(skin);
+        var middle = h.MouthHuman + new Vector3(0f, 0f, 0.10f);
+        const int n = 12;
+        var axis = new Vector3[n];
+        var outward = new Vector3[n];
+        var reach = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (n - 1f), angle = Mathf.DegToRad(Mathf.Lerp(90f, 22f, t));
+            float clear = i == n - 1 ? HeadsetMic.FoamRadius + 0.004f : 0.006f;
+            axis[i] = middle + new Vector3(0f, Mathf.Lerp(0.032f, -0.016f, Mathf.SmoothStep(0f, 1f, t)), 0f);
+            outward[i] = new Vector3(-Mathf.Sin(angle), 0f, -Mathf.Cos(angle));
+            // in from outside, by the distance alone: under a hat's brim the nearest surface has its back to it
+            float r = 0.6f;
+            for (int k = 0; k < 80 && r > 0.05f; k++)
+            {
+                float over = h.Grid.Distance(axis[i] + outward[i] * r, 0.30f) - clear;
+                if (over < 0.0005f) break;
+                r -= over;
+            }
+            reach[i] = r;
+        }
+        // one easy curve over the corners of a face: only ever further out than the surface asks
+        for (int pass = 0; pass < 40; pass++)
+            for (int i = 1; i < n - 1; i++) reach[i] = Mathf.Max(reach[i], (reach[i - 1] + reach[i + 1]) * 0.5f);
+        var line = new Vector3[n];
+        for (int i = 0; i < n; i++) line[i] = axis[i] + outward[i] * reach[i];
+        // a straight piece between two points may cut a corner (a suit's cheek): both ends out until it does not
+        for (int pass = 0; pass < 12; pass++)
+        {
+            bool cut = false;
+            for (int i = 0; i + 1 < n; i++)
+                for (int k = 1; k < 4; k++)
+                    if (h.Grid.Distance(line[i].Lerp(line[i + 1], k / 4f), 0.02f) < HeadsetMic.BoomRadius + 0.0015f)
+                    {
+                        line[i] += outward[i] * 0.003f;
+                        line[i + 1] += outward[i + 1] * 0.003f;
+                        cut = true;
+                        break;
+                    }
+            if (!cut) break;
+        }
+        return line;
+    }
+
+    /// <summary>How a headset sits on a look: the least the boom's surface clears the drawn head, and how far the foam's middle is from the lips, m.</summary>
+    internal static (float Clear, float ToLips) HeadsetFit(FigureSkin skin)
+    {
+        var h = HeadOf(skin);
+        var line = HeadsetLine(skin);
+        float least = h.Grid.Distance(line[^1], 0.30f) - HeadsetMic.FoamRadius;
+        for (int i = 0; i + 1 < line.Length; i++)
+            for (int k = 0; k <= 4; k++) least = Mathf.Min(least, h.Grid.Distance(line[i].Lerp(line[i + 1], k / 4f), 0.30f) - HeadsetMic.BoomRadius);
+        return (least, line[^1].DistanceTo(h.Mouth));
+    }
+
     private static int DominantBone(int[] bones, float[] weights, int vertex)
     {
         int best = bones[vertex * 4];

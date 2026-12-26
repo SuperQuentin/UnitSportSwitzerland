@@ -16,6 +16,8 @@ public enum AccessSurface : byte
     /// <summary>A carriageway where the road's own data has a crossing painted.</summary>
     Zebra,
     Blocked,
+    /// <summary>Open ground steeper than <see cref="SolidGround.Steep"/>: climbed only where there is no other way.</summary>
+    Bank,
 }
 
 /// <summary>A road's centreline round an airport, on the site's plane, as the streamed tiles have it.</summary>
@@ -158,7 +160,7 @@ public sealed class AccessGround
     // ---- ways -----------------------------------------------------------------------------------
 
     /// <summary>What a metre of each surface costs: a carriageway is crossed, not walked along.</summary>
-    private static int Cost(AccessSurface s) => s switch { AccessSurface.Walk or AccessSurface.Sidewalk => 10, AccessSurface.Parking => 12, AccessSurface.Zebra => 14, AccessSurface.Open => 16, AccessSurface.Carriageway => 60, _ => 0 };
+    private static int Cost(AccessSurface s) => s switch { AccessSurface.Walk or AccessSurface.Sidewalk => 10, AccessSurface.Parking => 12, AccessSurface.Zebra => 14, AccessSurface.Open => 16, AccessSurface.Bank => 50, AccessSurface.Carriageway => 60, _ => 0 };
 
     private static readonly (int X, int Y, int Len)[] Steps = [(1, 0, 10), (0, 1, 10), (-1, 0, 10), (0, -1, 10), (1, 1, 14), (-1, 1, 14), (-1, -1, 14), (1, -1, 14)];
 

@@ -53,12 +53,13 @@ public partial class AirPassengers
     private PassengerRecord RecordOf(string id) => _records.TryGetValue(id, out var r) ? r : _records[id] = new PassengerRecord();
 
     /// <summary>What a player's record is kept under: a player not proven yet can fly, but nothing of theirs is held.</summary>
-    private string KeyOf(long peer) => !_server ? LocalId : _ids?.IdOf(peer) ?? UnprovenPrefix + peer;
+    private string KeyOf(long peer) => !_server && peer == Self ? LocalId : _ids?.IdOf(peer) ?? UnprovenPrefix + peer;
 
     /// <summary>What a passenger holds, for bots and checks. The server's own: not to be changed.</summary>
     public PassengerRecord RecordOf(FootPlayer p) => RecordOf(KeyOf(PeerOf(p)));
 
-    private long PeerOf(FootPlayer p) => _server ? FootPlayer.NetId(p.Name) ?? 0 : Self;
+    /// <summary>Whose a body is. Played alone, only the player's own is theirs: a bot beside them has its own record, or none.</summary>
+    private long PeerOf(FootPlayer p) => _server ? FootPlayer.NetId(p.Name) ?? 0 : p == _me() ? Self : FootPlayer.NetId(p.Name) is { } id && id != Self ? id : 0;
 
     private FootPlayer? BodyOf(long peer)
     {
@@ -75,6 +76,7 @@ public partial class AirPassengers
             _records[id] = early;
         }
         Tell(peer, id);
+        if (_belts.Count > 0) ToOwner(peer, MethodName.OnBelts, () => { }, JsonSerializer.Serialize(_belts));
     }
 
     private void Tell(long peer, string id)
@@ -108,6 +110,7 @@ public partial class AirPassengers
     private PassengerAnswer Decide(long peer, PassengerRecord r, PassengerAsk what, string airport, string flight)
     {
         var now = AirportFlights.Now;
+        if (r.Step == PassengerStep.Flying && what is not (PassengerAsk.Down or PassengerAsk.ToDestination)) return PassengerAnswer.InFlight;
         switch (what)
         {
             case PassengerAsk.Buy:
@@ -124,6 +127,16 @@ public partial class AirPassengers
                 if (PassengerRules.Offered(f, now, SeatPlan()) is var no && no != PassengerAnswer.Ok) return no;
                 return PassengerRules.CheckIn(r, SeatPlan()!.Value, Taken(r), what == PassengerAsk.AnotherSeat);
                 SeatPlan? SeatPlan() => PassengerPlaces.SeatsOf(r.Airport, f);
+            }
+            case PassengerAsk.TakeBag:
+            {
+                if (_belts.Find(b => r.Held.Exists(h => h.Token == b.Token)) is not { } bag || r.Held.Find(h => h.Token == bag.Token) is not { } held) return PassengerAnswer.NoBag;
+                if (BodyOf(peer) is not { } taker || PassengerPlaces.Of(taker) is not { Terminal: { } t, Plan: { } hall } at || t.Key != bag.Terminal
+                    || BeltsOf(hall).Find(b => b.Number == bag.Belt) is not { } belt || !ArrivalRules.At(belt, at.Level, at.At)) return PassengerAnswer.NotHere;
+                held.Due = true;
+                _belts.Remove(bag);
+                TellBelts();
+                return PassengerAnswer.Ok;
             }
             case PassengerAsk.ReadPass:
             {
@@ -228,6 +241,7 @@ public partial class AirPassengers
             string id = KeyOf(peer);
             if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
             var at = PassengerPlaces.Of(p);
+            Arrival(peer, id, r, at, real);
             if (r.Travels && AirportFlights.Book(r.Airport) is { } book)
             {
                 var f = book.Find(r.Flight, AirportFlights.Now);
@@ -243,6 +257,58 @@ public partial class AirPassengers
             }
             if (r.Held.Count > 0) Return(peer, id, r, at, real);
         }
+    }
+
+    // ---- the arrival -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>The passengers' bags that go round on the belts now, everywhere.</summary>
+    private readonly List<BeltBag> _belts = [];
+    /// <summary>Since when somebody waits in the reclaim hall.</summary>
+    private readonly Dictionary<string, double> _waits = [];
+    private static readonly bool s_lands = CmdArgs.Has("--passengerlands");
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, List<UnitSport.Airports.People.CrowdBelt>> s_belts = new();
+    private static List<UnitSport.Airports.People.CrowdBelt> BeltsOf(TerminalPlan plan) => s_belts.GetValue(plan, ArrivalRules.Belts);
+
+    private void Arrival(long peer, string id, PassengerRecord r, in PassengerPlaces.Spot at, double now)
+    {
+        // (a bag that is back, or was left behind for the street)
+        if (_belts.RemoveAll(b => r.Held.Exists(h => h.Token == b.Token && h.Due)) > 0) TellBelts();
+        // (a check of the arrival alone: who has dropped a bag and is through security has just landed here)
+        if (s_lands && r is { Step: PassengerStep.CheckedIn, BagDropped: true } && at.Place == PassengerPlace.Airside)
+        {
+            (r.Step, r.Trip) = (PassengerStep.Arrived, new PassengerTrip { Airport = at.Airport, Belt = 1, Border = true });
+            Tell(peer, id);
+        }
+        if (r.Step != PassengerStep.Arrived) { _waits.Remove(id); return; }
+        if (ArrivalRules.Over(r, at.Place))
+        {
+            GD.Print($"[passenger] {id}: arrived in {r.City}, out in the street");
+            foreach (var h in r.Held) h.Due = true;
+            _belts.RemoveAll(b => r.Held.Exists(h => h.Token == b.Token));
+            TellBelts();
+            _waits.Remove(id);
+            r.EndJourney();
+            Tell(peer, id);
+            return;
+        }
+        if (at is not { Terminal: { } t, Plan: { } plan } || r.Held.Find(h => h.Kind == HeldKind.Bag && !h.Due) is not { } bag || _belts.Exists(b => b.Token == bag.Token)) return;
+        if (plan.ZoneAt(at.Level, at.At, patches: false) is not (>= 0 and var z) || plan.Zones[z].Kind != ZoneKind.Reclaim) { _waits.Remove(id); return; }
+        var belts = BeltsOf(plan);
+        if (belts.Count == 0) return;
+        if (!_waits.TryGetValue(id, out double since)) _waits[id] = since = now;
+        bool first = r.Trip is { Airport: var icao, Flight.Length: > 0 } trip && AirportFlights.Book(icao)?.Find(trip.Flight, AirportFlights.Now) is { } f && AirportFlights.Now >= f.At(FlightEventKind.FirstBag);
+        if (!first && now - since < ArrivalRules.BagAfter) return;
+        int number = ArrivalRules.BeltOf(belts, r.Trip?.Belt ?? 0);
+        _belts.Add(ArrivalRules.Put(bag.Token, t.Key, belts.Find(b => b.Number == number)!, bag.Stacks[0].Item, Traffic.AirTraffic.Clock));
+        GD.Print($"[passenger] {id}: the bag is on belt {number} of {t.Key}");
+        TellBelts();
+    }
+
+    private void TellBelts()
+    {
+        if (!_server) { TakeBelts([.. _belts]); return; }
+        string json = JsonSerializer.Serialize(_belts);
+        foreach (int peer in Multiplayer.GetPeers()) RpcId(peer, MethodName.OnBelts, json);
     }
 
     private void Return(long peer, string id, PassengerRecord r, in PassengerPlaces.Spot at, double now)

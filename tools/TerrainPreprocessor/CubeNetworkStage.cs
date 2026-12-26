@@ -189,6 +189,14 @@ public static class CubeNetworkStage
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
+        // (#2991: counted at the end, so that a build with many junctions fallen back does not look healthy; blocks and halos count a junction more than once)
+        if (TileRewriter.PlannerFailuresAll is { Threw: > 0 } failed)
+            Console.WriteLine($"    WARNING: junction planner (#1427, #2991): {failed.Threw:N0} plans threw and fell back, {failed.NotBuilt:N0} of them in a transition, an exterior or a transition's paint (not written: capped without transitions or laid apart); see the [WARN] lines");
+        if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
+            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
+        if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
+            Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
             + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));

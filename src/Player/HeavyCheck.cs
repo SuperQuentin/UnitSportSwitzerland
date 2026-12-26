@@ -18,7 +18,8 @@ namespace UnitSport.Player;
 /// <item>the air: pumping the brakes with the engine off lets the spring brakes on;</item>
 /// <item>rollover: a full tanker thrown into a bend too fast;</item>
 /// <item>the pickup and the boat trailers (#463): what takes a ball trailer, the nose weight on the
-/// ball, launching and winching the boat, the server's count of what is driven.</item>
+/// ball, launching and winching the boat, the server's count of what is driven;</item>
+/// <item>what one hits, the same in every style (<see cref="StyleBoxCheck"/>).</item>
 /// </list>
 /// </summary>
 public static class HeavyCheck
@@ -60,6 +61,7 @@ public static class HeavyCheck
         Roads();
         BoatTrailers();
         Army();
+        StyleBoxCheck.Run(Check);
 
         settings.RideProfile = was;
         GD.Print(_failures == 0 ? "[truck] RESULT: ok" : $"[truck] RESULT: FAILED ({_failures})");

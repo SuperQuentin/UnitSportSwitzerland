@@ -653,7 +653,7 @@ public partial class ItemController : Node
                 break;
 
             case ItemUse.Read:
-                _ui.Toast(Airports.Passenger.AirPassengers.PassText(_inventory[slot].Data));
+                _ui.Toast(def.Id == ItemId.CarKey ? Airports.Rental.RentalDesks.UseKey(player) : Airports.Passenger.AirPassengers.PassText(_inventory[slot].Data));
                 break;
 
             case ItemUse.Open:

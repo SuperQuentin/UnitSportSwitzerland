@@ -93,7 +93,9 @@ public class TerminalPlaceTests
                 var (qx, qy, qz) = p.Frame.ToLocal(key.Anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
                 var at = new Vector2((float)qx, (float)qz);
                 if (p.Outline.Contains(at)) { under++; Assert.InRange(qy, -TerminalGround.Under - 0.03, -TerminalGround.Under + 0.03); }
-                else if (p.Outline.EdgeDistance(at) > TerminalGround.Blend) { same++; Assert.Equal(heights[k], leaf.Heights.Heights[k]); }
+                // (on its street side the ground comes down to the way to the kerb, #2970)
+                else if (p.Street is { } street && qy > street.Most(at) - 0.05) Assert.True(leaf.Heights.Heights[k] <= heights[k]);
+                else if (p.Outline.EdgeDistance(at) > TerminalGround.Blend && p.Street?.Governs(at) != true) { same++; Assert.Equal(heights[k], leaf.Heights.Heights[k]); }
             }
             Assert.True(under > 0 && same > 0);
         }

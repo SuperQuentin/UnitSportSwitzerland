@@ -21,7 +21,7 @@ public class StageBlockingTests
         return new StageFloor(w, d, false, catwalk, catwalk > 0 ? 12f : 0f, 0.6f, 0f, z, areas);
     }
 
-    private static IEnumerable<StageFloor> Floors()
+    internal static IEnumerable<StageFloor> Floors()
     {
         yield return End(16f, 11f);
         yield return End(26f, 16f);
@@ -32,7 +32,7 @@ public class StageBlockingTests
             new[] { new StageArea(-3.5f, 0f, 1.7f, 0.95f, true), new StageArea(3.5f, 0f, 1.7f, 0.95f, true) });
     }
 
-    private static StageSong Song(float bpm, uint seed, int bars = 96)
+    internal static StageSong Song(float bpm, uint seed, int bars = 96)
     {
         var rng = new Random((int)seed);
         var kinds = new ShowSection[bars];

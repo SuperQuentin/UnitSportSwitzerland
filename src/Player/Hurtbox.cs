@@ -31,13 +31,14 @@ public partial class Hurtbox : Area3D
     /// Null when nothing is drawn yet (a headless peer builds no meshes).
     /// </summary>
     /// <param name="alike">Names what is drawn the same each time: measured once, as reading a mesh back takes tens of ms (#2645).</param>
-    public static Hurtbox? Fit(Node3D visual, string? alike = null)
+    /// <param name="ride">What stands there, when it is measured as something else than it is drawn (<see cref="Rideable.HitBoxes"/>).</param>
+    public static Hurtbox? Fit(Node3D visual, string? alike = null, Rideable? ride = null)
     {
         // the same two boxes the hull uses: body and cabin, frame and rider, wings and fuselage
         // below and above the cut — a round passing over a car's bonnet beside the cabin misses
         if (alike == null || !Known.TryGetValue(alike, out var boxes))
         {
-            boxes = Avatar.MeshBounds.Split(visual, Cut);
+            boxes = ride?.HitBoxes(visual, parked: true) ?? Avatar.MeshBounds.Split(visual, Cut);
             if (alike != null) Known[alike] = boxes;
         }
         return Of(visual, boxes);

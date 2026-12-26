@@ -391,6 +391,8 @@ public sealed class CubeLeafContent
 
     public CubeTile? Heights { get; set; }
     public byte[]? Cover { get; set; }
+    /// <summary>The lattice points under a floor the game itself lays there (a generated terminal's, #2970): no road lifts them. Never in a file.</summary>
+    public bool[]? Floored { get; set; }
     /// <summary>Hole quads, sorted (<see cref="LeafHoles.Quad"/>).</summary>
     public int[]? Holes { get; set; }
     public CubeWater? Water { get; set; }

@@ -100,6 +100,7 @@ The airport goes on, nobody is run over, and all of it is decided by the control
   last 10 s are sent and said. `OWN=1 SHOTS=<dir> tools/airradiocheck.sh` ends with such a jump.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
   to leave in the book, boards it and is carried off.
+- `--airtrafficviews stand,gate` with it: only those.
 - `--airtrafficshots <dir> --airlinesatgates`: three airlines side by side at their gates, at an airport large enough.
 - `--airtrafficshots <dir> --terminaltour`: each terminal with its life round it: the gate with the most aircraft from the apron, and the
   hall behind the street doors (#2938).

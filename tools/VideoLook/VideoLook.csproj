@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The audio half of tools/video-look.py: the game's own CD analyser (src/Audio/Cd/BeatAnalyzer.cs) run
+       on a recording's sound, with no engine loaded. Stubs.cs stands in for what needs ONNX. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Optimize>true</Optimize>
+    <!-- the linked files' doc comments cref game types this project does not compile -->
+    <NoWarn>CS1574;CS1584;CS1581;CS1580;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- only for the RPC dictionaries in CdInfo and CdAnalysis, never called here -->
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <Compile Include="..\..\src\Audio\Fft.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\BeatAnalyzer.cs;..\..\src\Audio\Cd\CdAnalysis.cs;..\..\src\Audio\Cd\CdInfo.cs;..\..\src\Audio\Cd\HardDance.cs;..\..\src\Audio\Cd\SongMood.cs;..\..\src\Audio\Cd\VocalAnalyzer.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\Lyrics\LyricTypes.cs;..\..\src\Audio\Cd\Lyrics\LyricConfig.cs;..\..\src\Audio\Cd\Lyrics\LyricWire.cs" Link="Game\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
