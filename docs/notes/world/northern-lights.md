@@ -20,11 +20,16 @@
   sheet's width integrated exactly, then its height and rays are read where the ray crosses it, found once more by a secant (without it
   the hems were saw teeth). 48 steps, 40 for the map, 24 on cheap presets. **A ray along a sheet** (down a fold) stays in it for many steps: parts of 2.5 km there, finer
   than its rays (3.3 km at the smallest), or it shows notches and fine level lines. No parts where the curtain is dark, no wind far outside the edge.
-  Marched per pixel in Realistic+ at 2560x1392 a strong storm cost 6.4 ms of GPU (20.1 against 13.7 ms, Dec 26 2026, 4 parts and before those two skips).
+  Marched per pixel in Realistic+ at 2560x1392, a strong storm added about 27 ms a frame on a busy card, 7 of them the dome map's, which no measurement
+  had shown: the `measure` line of a shot queue now adds the **other viewports'** time. The view map below brought that to 4 ms (Dec 26 2026, flat ground;
+  2.5 to 4 ms in Cartoon and Realistic-).
 - **Its clock wraps at 16,384 s**: every speed and every count of noise cells divides it, so there is no jump. Keep powers of 2.
-- **Drawn once** (`AuroraSky`): a dome map (2048x512, 768x192 on cheap presets, across the way round, up the angle over the horizon) in a small HDR viewport,
-  `world_aurora_dome`; the sky's quad and the lakes read it, scaled by `world_aurora` (night, cloud, the breath of the storm, the style's gain). Realistic+
-  and the view from above 20 km march every pixel instead. With none, the quad is hidden and the map is not drawn.
+- **Drawn small** (`AuroraSky`), into HDR viewports, scaled by `world_aurora` (night, cloud, the breath of the storm, the style's gain):
+  - the **view map** (`aurora_view.gdshader`): what the camera sees, a third of its resolution and 4 % past its edges. The lights are soft, so it looks the same
+    as every pixel marched. The sky's quad reads it by direction, not by pixel, and lays it behind the ridges at full resolution;
+  - the **dome map** `world_aurora_dome` (across the way round, up the angle over the horizon), 1024x256 for the lakes. In a headset (two eyes) and at the lowest
+    quality it is the sky too, with no view map: 2048x512, or 768x192 at the lowest quality.
+  From above 20 km the quad marches every pixel, up to the ground the scene drew there. With no lights, the quad is hidden and neither map is drawn.
 - **Lakes**: `aurora_mirrored` (`common/aurora_dome.gdshaderinc`). The realistic water adds it by its own Fresnel, drawn out by its small waves
   (neither its sky table nor the engine's light map has them); Cartoon and PS1 water, which mirror no sky, by a gentler one of their own.
 - **The land**: `AuroraSky.Now.Glow`, green under them, a trace of red when low, in steps: Cartoon's ambient, the realistic sky's night floor
