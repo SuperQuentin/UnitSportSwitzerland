@@ -78,7 +78,8 @@ public sealed class ParkedTrailer : Rideable
     private static (Vector3 Centre, Vector3 Size) Box(float cg, float fromAt, float toAt, float y0, float y1, float width) =>
         (new Vector3(0f, (y0 + y1) * 0.5f, -(cg - (fromAt + toAt) * 0.5f)), new Vector3(width, y1 - y0, toAt - fromAt));
 
-    protected override Node3D? PlainVisual(bool parked) => Avatar.CarMeshBuilder.RealBodies ? Built(plain: true) : null;
+    // (measured at its own angles each time: a millisecond)
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked) => Avatar.CarMeshBuilder.RealBodies ? (null, () => Built(plain: true)) : null;
 
     public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => Built(plain: false);
 

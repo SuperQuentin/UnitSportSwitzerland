@@ -479,12 +479,17 @@ public sealed partial class Truck : Rideable, IEngined, IBed
         ? HeavyRig.Create(Spec, k, Load, plain: plain)
         : HeavyRig.CreateTrailer(Trailer!, k - OwnSections, TrailerCatalog.Load(TrailerCode), plain: plain);
 
-    /// <summary>Section <paramref name="k"/>'s two hull boxes, as <see cref="HitBoxes"/>; <paramref name="drawn"/> is its <see cref="SectionRig"/>.</summary>
-    public (Aabb Lower, Aabb Upper) SectionBoxes(Node3D drawn, int k) =>
-        SplitPlain(drawn, Avatar.CarMeshBuilder.RealBodies ? SectionRig(k, plain: true) : null);
+    /// <summary>Section <paramref name="k"/>'s two hull boxes, as <see cref="HitBoxes"/>, in its <see cref="SectionRig"/>'s space.</summary>
+    public (Aabb Lower, Aabb Upper) SectionBoxes(int k) => k < OwnSections
+        ? Split((Kind, k, Load), () => SectionRig(k, plain: true))
+        : Split(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections, TrailerCatalog.Load(TrailerCode)), () => SectionRig(k, plain: true));
 
-    protected override Node3D? PlainVisual(bool parked) => !Avatar.CarMeshBuilder.RealBodies ? null
-        : parked ? Parked(plain: true) : HeavyRig.Create(Spec, 0, Load, HumanPalette.ForRider(1), plain: true);
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked)
+    {
+        if (!parked) return ((Kind, "driven", Load), () => HeavyRig.Create(Spec, 0, Load, HumanPalette.Default, plain: true));
+        // a train stands at its own angles, a farm machine with its tools as they were left: measured each time
+        return Train.Count > 1 || Spec.Farm ? (null, () => Parked(plain: true)) : ((Kind, "parked", Load), () => Parked(plain: true));
+    }
 
     /// <summary>The bounds of section <paramref name="k"/>'s rig in its own node space, measured once.</summary>
     public (Vector3 Centre, Vector3 Size) SectionBox(int k) => k < OwnSections

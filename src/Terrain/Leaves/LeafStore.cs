@@ -52,6 +52,9 @@ public sealed class LeafStore : ILeafSource
     /// </summary>
     public Action<CubeLeafContent>? Dress { get; set; }
 
+    /// <summary>What the game changes on a leaf's roads as they are read, with the leaf or alone (#2970); null: nothing. It gives another tile, never this one changed.</summary>
+    public Func<CubeKey, RoadTile, RoadTile>? DressRoads { get; set; }
+
     /// <summary>The folder the bundles were read from.</summary>
     public string Dir { get; }
 
@@ -220,8 +223,12 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is not { } s) return null;
         var roads = LeafRoads.Decode(s);
         roads.Profile = _profiles[key];
-        return roads;
+        return DressRoads?.Invoke(key, roads) ?? roads;
     }
+
+    /// <summary>A leaf's roads as the region has them, before <see cref="DressRoads"/>, read anew and not kept.</summary>
+    public RoadTile? RawRoadsOf(CubeKey key) =>
+        Entry(key, LeafKind.Roads) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s ? LeafRoads.Decode(s) : null;
 
     /// <summary>
     /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them and its buildings, dressed as <see cref="Sections"/> dresses
@@ -239,6 +246,7 @@ public sealed class LeafStore : ILeafSource
         {
             roads = LeafRoads.Decode(s);
             roads.Profile = profile;
+            roads = DressRoads?.Invoke(key, roads) ?? roads;
         }
         if ((remote ? Entry(key, LeafKind.Buildings) : bytes) is not { } more || CubeLeafCodec.ReadSection(more, LeafKind.Buildings) is not { } bs)
             return (roads, null);
@@ -309,6 +317,7 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key) is not { } bytes) return null;
         var c = CubeLeafContent.Decode(bytes);
         _profiles[key] = c.Profile;
+        if (c.Roads is { } roads) c.Roads = DressRoads?.Invoke(key, roads) ?? roads;
         Dress?.Invoke(c);
         return c;
     }

@@ -728,11 +728,18 @@ public partial class Motorcyclist : Node3D
     private Node3D _pivot = null!;
     private Vector3 _steerAxis;
 
-    /// <param name="plain">The Cartoon bike whatever the style, to measure its boxes from (#2967): never to be drawn.</param>
-    public static Motorcyclist Create(MotoLook look, int riderIndex, bool rider = true, Outfit outfit = default, bool plain = false)
+    public static Motorcyclist Create(MotoLook look, int riderIndex, bool rider = true, Outfit outfit = default)
     {
-        var node = new Motorcyclist { Name = "Motorbike", _look = look, _plain = plain };
+        var node = new Motorcyclist { Name = "Motorbike", _look = look };
         node.Assemble(rider ? HumanPalette.ForRider(riderIndex) with { Outfit = outfit } : null);
+        return node;
+    }
+
+    /// <summary>The Cartoon bike whatever the style, <paramref name="ridden"/> by a rider like no player in particular: what its boxes are measured from (#2983).</summary>
+    internal static Motorcyclist Plain(MotoLook look, bool ridden)
+    {
+        var node = new Motorcyclist { Name = "Motorbike", _look = look, _plain = true };
+        node.Assemble(ridden ? HumanPalette.Default : null);
         return node;
     }
 

@@ -41,6 +41,9 @@ public sealed class TerminalPlace
     /// <summary>The ground between its walls and an apron that stops short of them, null where there is none.</summary>
     public required ApronStrip? Strip { get; init; }
 
+    /// <summary>How high the ground may stand before its street doors, over its floor; null where no kerb is near.</summary>
+    public KerbGround? Street { get; init; }
+
     /// <summary>Whether a point of the terminal's plan is inside the airport's boundary; true where none is known.</summary>
     public bool InAirport(Vector2 p) => (_boundary ??= new Region(Site.Boundary.Outer.Select(In).ToList())) is not { Outer.Length: >= 3 } b || b.Contains(p);
     private Region? _boundary;
@@ -82,11 +85,13 @@ public sealed class TerminalPlace
         double through = stands.Where(s => mains.All(m => m.Id != homes[s.Id])).Sum(s => (double)TerminalNorms.Passengers(Seats(s.Size)));
         double floor = mains.Sum(m => Math.Abs(Area(m.Outline.Outer)));
 
+        SiteKerb? KerbOf(SiteTerminal t) => kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();
+        var floors = known.ToDictionary(t => t, t => TerminalLevelling.Of(site, t, KerbOf(t), mains.Contains(t)));
         foreach (var t in known)
         {
             var middle = Middle(t.Outline.Outer);
-            var kerb = kerbs[t.Id].OrderBy(k => k.Layer).ThenByDescending(k => k.Line.Count).FirstOrDefault();
-            var levels = TerminalLevelling.Of(site, t, kerb, mains.Contains(t));
+            var kerb = KerbOf(t);
+            var levels = floors[t];
             var geo = site.ToGeo(middle, levels.Floor);
             var frame = new EnuFrame(new Geodetic(geo.Lat, geo.Lon, geo.H));
             Vector2 P(SitePoint p) => In(frame, site, p);
@@ -122,6 +127,11 @@ public sealed class TerminalPlace
                     : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
                 served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, gate is { Ref.Length: > 0 } ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null));
             }
+            // the ground round its walls as every terminal's street leaves it, its neighbours' too
+            KerbGround? Before(SiteTerminal o) => floors[o] is var f && KerbOf(o) is { } k
+                ? KerbGround.Of(o, k, f.Floor + (f.Uphill == UphillSide.Street ? f.Storey : 0) - levels.Floor, k.Ground - levels.Floor, P) : null;
+            var streets = known.Select(Before).OfType<KerbGround>().ToList();
+            float Rim(double own, SitePoint off) => (float)Math.Round(streets.Aggregate(own - levels.Floor, (y, s) => s.Settled(P(off), (float)y)), 2);
             var station = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance)
                 .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
             var input = new TerminalInput
@@ -129,13 +139,13 @@ public sealed class TerminalPlace
                 Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = region.Outer, Holes = region.Holes,
                 Towers = cuts, Lifts = lifts, Through = main ? (float)Math.Round(through * Math.Abs(Area(t.Outline.Outer)) / floor) : 0,
                 BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
-                Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
+                Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), Rim(r.First, r.Second.Off))).ToList(),
                 Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
                  Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels, Storeys = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
-            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Radius = outline.Max(p => p.Length()), Floor = geo.H });
+            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Street = Before(t), Radius = outline.Max(p => p.Length()), Floor = geo.H });
         }
         return all;
     }

@@ -28,6 +28,8 @@ internal static class StyleBoxCheck
             StyleKit.Pretend(VisualStyle.Cartoon);
             Rideable.ForgetMeasured();
             var cartoon = Measure();
+            foreach (var (mount, off) in Strays())
+                check(false, $"{mount}: its boxes are kept {(off * 100f).ToString("F0", System.Globalization.CultureInfo.InvariantCulture)} cm from what Cartoon draws");
             var worst = cartoon.Keys.ToDictionary(k => k, _ => (Off: 0f, What: ""));
             foreach (var style in Others)
             {
@@ -47,6 +49,32 @@ internal static class StyleBoxCheck
         {
             StyleKit.Pretend(was);
             Rideable.ForgetMeasured();
+        }
+    }
+
+    /// <summary>How far a kept box may be from the Cartoon drawing with a player on it, m: riders are not all of one build.</summary>
+    private const float Rider = 0.12f;
+
+    /// <summary>
+    /// The mounts whose boxes are kept (<see cref="Rideable.MeasuredApart"/>) from something else than what Cartoon draws: the same in every
+    /// style, and wrong (a steamer with the small boats' boxes).
+    /// </summary>
+    private static IEnumerable<(string Mount, float Off)> Strays()
+    {
+        for (int i = 1; i < 256; i++)
+        {
+            if ((RideKind)i == RideKind.Trailer || Rideable.Create((RideKind)i) is not { } ride) continue;
+            foreach (bool parked in new[] { false, true })
+            {
+                if (!ride.MeasuredApart(parked)) continue;
+                var drawn = parked ? ride.BuildParkedVisual(1) : ride.BuildVisual(1);
+                (drawn as Cyclist)?.Assemble();
+                var (low, high) = MeshBounds.Split(drawn, Hurtbox.Cut);
+                var (keptLow, keptHigh) = ride.HitBoxes(drawn, parked);
+                drawn.Free();
+                float off = Mathf.Max(Off(low, keptLow), Off(high, keptHigh));
+                if (off > (parked ? Same : Rider)) yield return ($"{ride.Label}{(parked ? " (parked)" : "")}", off);
+            }
         }
     }
 
@@ -75,8 +103,7 @@ internal static class StyleBoxCheck
         }
         for (int i = 1; i < 256; i++)   // every other mount there is, the catalogues' too
             if ((RideKind)i != RideKind.Trailer && HeavyCatalog.For((RideKind)i) is null && Rideable.Create((RideKind)i) is { IsVehicle: true } and not Train and { } ride)
-                // (a car, a bicycle, a craft and whoever rides a motorbike are shot at as they are drawn)
-                all[$"{ride.Label} ({i})"] = ride is Motorbike ? Boxes(ride) : new() { ["parked"] = Of(ride.ParkedBox) };
+                all[$"{ride.Label} ({i})"] = Boxes(ride);
         all["street traffic bus"] = new() { ["box"] = TrafficBusMeshBuilder.Solid() };
         return all;
     }
@@ -88,15 +115,18 @@ internal static class StyleBoxCheck
         var boxes = new Dictionary<string, Aabb> { ["parked"] = Of(ride.ParkedBox) };
         int k = 0;
         foreach (var (_, centre, size) in ride.ExtraBoxes()) boxes[$"parked part {++k}"] = Of((centre, size));
-        void Hit(string part, Node3D drawn, Func<Node3D, (Aabb, Aabb)> of)
+        // drawn only where that is what is measured: a realistic body is 20 ms
+        void Hit(string part, bool parked, Func<Node3D> draw)
         {
-            (boxes[$"{part}, low"], boxes[$"{part}, high"]) = of(drawn);
+            var drawn = ride.MeasuredApart(parked) ? new Node3D() : draw();
+            (boxes[$"{part}, low"], boxes[$"{part}, high"]) = ride.HitBoxes(drawn, parked);
             drawn.Free();
         }
-        Hit("shot at, parked", ride.BuildParkedVisual(1), v => ride.HitBoxes(v, parked: true));
+        Hit("shot at, parked", true, () => ride.BuildParkedVisual(1));
+        if (ride is ParkedTrailer) return boxes;
+        Hit("driven", false, () => ride.BuildVisual(1));
         if (ride is not Truck truck) return boxes;
-        Hit("driven", ride.BuildVisual(1), v => ride.HitBoxes(v, parked: false));
-        for (int s = 1; s < truck.SectionCount; s++) Hit($"driven section {s}", truck.SectionRig(s), v => truck.SectionBoxes(v, s));
+        for (int s = 1; s < truck.SectionCount; s++) (boxes[$"driven section {s}, low"], boxes[$"driven section {s}, high"]) = truck.SectionBoxes(s);
         return boxes;
     }
 }

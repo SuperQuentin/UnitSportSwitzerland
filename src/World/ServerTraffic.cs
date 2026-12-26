@@ -72,6 +72,8 @@ public partial class ServerTraffic : Node
         public Traffic? Sim;
         internal readonly List<(Vector3 Pos, Vector3 Vel)> Seen = new();
         public bool Building;
+        /// <summary>Its graphs were built from roads that changed since.</summary>
+        public bool Stale;
         public int Builds;
         public double EmptySince = double.NaN;
         /// <summary>This review's wants (cars, riders, trains) before the cap, and the cars after it.</summary>
@@ -175,6 +177,7 @@ public partial class ServerTraffic : Node
         var s = GameSettings.Current;
         var hosts = _hosts.Values.ToArray();
         var want = new int[hosts.Length];
+        if (_graphs.Reread()) foreach (var h in hosts) h.Stale = true;
         for (int i = 0; i < hosts.Length; i++)
         {
             var h = hosts[i];
@@ -191,7 +194,7 @@ public partial class ServerTraffic : Node
 
     private static bool NeedsBuild(Host h)
     {
-        if (h.Graphs is not { } g) return true;
+        if (h.Graphs is not { } g || h.Stale) return true;
         foreach (var f in h.Foci)
         {
             bool covered = false;
@@ -205,6 +208,7 @@ public partial class ServerTraffic : Node
     private void StartBuild(Host h)
     {
         h.Building = true;
+        h.Stale = false;
         h.Builds++;
         var frame = h.Region.Origin.Frame;
         var foci = h.Foci.ToArray();

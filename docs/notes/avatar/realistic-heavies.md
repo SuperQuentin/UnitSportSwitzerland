@@ -46,7 +46,10 @@ In the two realistic styles the pickup (101) and the G-Class (107) wear bodies b
 ## What one hits never depends on the style
 
 - **Every box comes from the Cartoon body**: `HeavyRig.Create(..., plain: true)` for `Truck.ParkedBox`, `SectionBox` and `ParkedTrailer`;
-  `Rideable.HitBoxes` / `PlainVisual` for the driven hull, the sections' hulls and the hurtbox. `plain` is an argument down to the builders, never a
+  `Rideable.HitBoxes` for the driven hull, the sections' hulls and the hurtbox. `plain` is an argument down to the builders, never a
   state. A new realistic body whose builder ignores it gives a client other walls than the server.
-- `StyleBoxCheck`, in `--truckcheck`, compares every heavy, trailer and other mount under all four styles (parked boxes; hull and hurtbox of the heavies).
-- Shot at as drawn, so different by style: cars, bicycles, ridden motorbikes.
+- **`Rideable.PlainBody`** (#2983) is what a car, motorbike, bicycle, small boat or heavy is measured from: the Cartoon body, with
+  `HumanPalette.Default` riding (built under `HumanMeshBuilder.Cartoon()`, this thread only). Its two boxes are kept per model, setup, garage
+  parts and load: a build is 5 to 20 ms. So a player's clothes and build are not in them. A subclass that draws something else overrides it too.
+- `StyleBoxCheck`, in `--truckcheck`, compares every mount under all four styles, parked and ridden, and the kept boxes with the Cartoon drawing.
+- Still shot at as drawn, so different by style: skis, snowboard, wingsuit and canopies (up to 16 cm), whose figure is most of them.

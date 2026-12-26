@@ -38,6 +38,9 @@ public partial class Traffic
     /// <summary>Where the graphs were last built around (the earth world's <see cref="_builtAround"/>).</summary>
     private GlobalPos? _builtLeaf;
 
+    /// <summary>The <see cref="Airports.Terminal.TerminalGround.RoadsMoved"/> the graphs were built after.</summary>
+    private int _roadsMoved;
+
     /// <summary>
     /// The view this far from where the graphs were built (m), they are built again: as often as the flat world's, which
     /// rebuilds on entering a new kilometre tile, and ~1.7 km inside the near square's edge, past the cars' 950 m.
@@ -68,6 +71,15 @@ public partial class Traffic
         var geo = at.Geodetic;
         var here = LeafFrames.LeafAt(geo.LatDeg, geo.LonDeg);
         uint wanted = ModesWanted();
+        // a terminal's street brought its roads down (#2970): those leaves are read again
+        var (moved, movedLeaves) = Airports.Terminal.TerminalGround.RoadsMoved;
+        if (moved != _roadsMoved)
+        {
+            _roadsMoved = moved;
+            bool held = false;
+            foreach (var k in movedLeaves) held |= _leafTiles.TryRemove(k, out _);
+            if (held) _builtLeaf = null;
+        }
         if (_builtLeaf is { } b && b.HorizontalDistanceTo(at) < RebuildAfter && (wanted & ~_modesBuilt) == 0) return;
         _building = true;
         var origin = _origin.Frame;
