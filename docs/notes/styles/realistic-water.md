@@ -47,6 +47,9 @@
   - **The sky's own meshes** (stars, the sun's glow, the moon) are squares that count as covered in a picture with a clear background, by day too: the lake
     mirrored a dark dot for each. `shore_panorama_sky.gdshader`, drawn last and seen by this camera alone, clears what has no depth.
   - The map's lake may stand a little above the drawn one: the march forgives 2.5 m (`SHORE_SILL`), or a ray meets the water at its own feet.
+  - A place just come to is still loading: the panorama is retaken after 3, 6, 12, then every 20 s.
+  - Cost at Bettmersee, 1600 x 900, on a busy machine (main view 16.5 ms, 7.8 when quiet): the lake +0.4 to +0.6 ms; one side 4.0 to 4.8 ms GPU and 1.3 to 2.5 ms CPU, in its own
+    frame, about 0.02 ms a frame on average standing still. `measure`'s "other viewports" counts only those drawn every frame, not this one.
   - Rejected, measured at Bettmersee: a planar mirror at half size 2.9 ms GPU and 1.4 ms CPU every frame; a `ReflectionProbe` a 322 ms frame on a refresh.
   - The map's own colours only fill in before the first panorama and above its 54 degrees. The map alone has no houses or trees to show; the panorama
     alone has no distance, and slides along with the camera.

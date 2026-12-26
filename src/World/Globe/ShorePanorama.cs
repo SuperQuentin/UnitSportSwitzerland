@@ -20,6 +20,9 @@ public partial class ShorePanorama : Node
     /// <summary>A new one this far from the last one's place, or this long after it (the light moves, far land streams in); never sooner than <see cref="SoonestS"/>.</summary>
     private const float MoveAt = 15f, OldestS = 20f, SoonestS = 2f, FadeS = 1f;
 
+    /// <summary>A place just come to is still loading: a new one after this long, then twice that, up to <see cref="OldestS"/>. A jump this far is another place.</summary>
+    private const float FirstS = 3f, JumpAt = 200f;
+
     /// <summary>Frames between two sides, so no frame has two.</summary>
     private const int Every = 6;
 
@@ -39,7 +42,7 @@ public partial class ShorePanorama : Node
     private readonly bool[] _held = new bool[2];
     private int _row, _side = -1, _wait;
     private double _clock, _taken = double.NegativeInfinity;
-    private float _mix, _strength;
+    private float _mix, _again = FirstS / 2f;
     private Vector4 _written = new(-1f, 0f, 0f, 0f);
     private OriginFrame? _placed;
 
@@ -79,8 +82,13 @@ public partial class ShorePanorama : Node
         RenderingServer.GlobalShaderParameterSet(GShown, shown);
     }
 
-    private bool Due(Vector3 eye) => !_held[_row] || _clock - _taken > OldestS
-        || Here(_at[_row], _frames[_row]!).DistanceSquaredTo(eye) > MoveAt * MoveAt;
+    private bool Due(Vector3 eye)
+    {
+        if (!_held[_row]) return true;
+        float far = Here(_at[_row], _frames[_row]!).DistanceSquaredTo(eye);
+        if (far > JumpAt * JumpAt) _again = FirstS / 2f;
+        return _clock - _taken > _again || far > MoveAt * MoveAt;
+    }
 
     /// <summary>A point of another frame's world in this one's.</summary>
     private Vector3 Here(Vector3 at, OriginFrame of) => ReferenceEquals(of, _origin.Frame) ? at : _origin.Frame.ToWorld(of.ToGlobal(at));
@@ -112,6 +120,7 @@ public partial class ShorePanorama : Node
         {
             _side = -1;
             _held[_row] = true;
+            _again = Mathf.Min(_again * 2f, OldestS);
             _taken = _clock;
             _placed = null;
             return;
@@ -190,6 +199,7 @@ public partial class ShorePanorama : Node
         _held[0] = _held[1] = false;
         _side = -1;
         _taken = double.NegativeInfinity;
+        _again = FirstS / 2f;
     }
 
     /// <summary>The picture, for a check (<c>null</c> while there is none).</summary>
