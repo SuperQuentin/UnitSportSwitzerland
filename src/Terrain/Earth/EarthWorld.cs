@@ -948,6 +948,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         bool even = Styles.StyleKit.GroundErrorPx > 0;
         if (even) cover = BathingGround.Dress(cover, n, content.Profile);
         var ice = even ? IceDebris.Distances(cover, n) : null;
+        var woods = even ? WoodEdge.Shares(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -960,6 +961,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
                 var painted = ColourAt(cover, n, i, j, alt, even);
+                if (woods != null) painted = WoodEdge.Blend(painted, (CoverClass)cover![k], woods[k], alt);
                 if (ice != null && alt < CoverPalette.SnowLine && IceDebris.Of((CoverClass)cover![k], ice[k]) is > 0f and var bare)
                     painted = painted.Lerp(IceDebris.Mark with { A = painted.A }, bare);
                 colours[k] = painted.SrgbToLinear();

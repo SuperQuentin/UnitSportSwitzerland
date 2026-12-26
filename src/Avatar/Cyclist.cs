@@ -112,7 +112,7 @@ public partial class Cyclist : Node3D
     private static readonly Dictionary<(Player.BikeFrame, BikePalette, int), ArrayMesh> CrankSteps = new();
     private int _shownStep = -1;
     /// <summary>Whether the rider shown was built smooth (<see cref="HumanMeshBuilder.SmoothFigures"/>).</summary>
-    private bool _riderSmooth;
+    private int _riderDetail;
 
     /// <summary>Live cadence. Drives the crank; set it from the router and the legs follow.</summary>
     public float CadenceRpm
@@ -202,7 +202,7 @@ public partial class Cyclist : Node3D
 
         // the rider and its legs, built once and posed by its bones: the legs from the cranks
         _rider = new SkinnedFigure { Name = "Rider", MaterialOverride = material };
-        _riderSmooth = HumanMeshBuilder.SmoothFigures;
+        _riderDetail = HumanMeshBuilder.FigureDetail;
         _rider.Show(Look);
         _sway.AddChild(_rider);
 
@@ -216,9 +216,9 @@ public partial class Cyclist : Node3D
     public override void _Process(double delta)
     {
         // a restyle to or from a lit style (#311): the rider is a new look, parked or not
-        if (HumanMeshBuilder.SmoothFigures != _riderSmooth)
+        if (HumanMeshBuilder.FigureDetail != _riderDetail)
         {
-            _riderSmooth = HumanMeshBuilder.SmoothFigures;
+            _riderDetail = HumanMeshBuilder.FigureDetail;
             _rider.Show(Look);
             PoseRider();
         }

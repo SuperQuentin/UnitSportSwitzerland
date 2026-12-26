@@ -777,7 +777,7 @@ public partial class Motorcyclist : Node3D
     private SkinnedFigure? _riderMesh;
     private readonly FigureWind _wind = new();
     private Vector3 _windKey = new(float.NaN, 0, 0);
-    private bool _riderSmooth = HumanMeshBuilder.SmoothFigures;
+    private int _riderDetail = HumanMeshBuilder.FigureDetail;
 
     public override void _Process(double delta)
     {
@@ -785,9 +785,9 @@ public partial class Motorcyclist : Node3D
         if (_rider is { } r && _riderMesh != null)
         {
             // a restyle to or from a lit style (#311) is a new look
-            if (_riderSmooth != HumanMeshBuilder.SmoothFigures)
+            if (_riderDetail != HumanMeshBuilder.FigureDetail)
             {
-                _riderSmooth = HumanMeshBuilder.SmoothFigures;
+                _riderDetail = HumanMeshBuilder.FigureDetail;
                 _riderMesh.Show(new FigureLook(r, FullFace: true));
                 _windKey = new Vector3(float.NaN, 0, 0);
             }

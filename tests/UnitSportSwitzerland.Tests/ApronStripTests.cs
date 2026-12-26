@@ -7,7 +7,7 @@ using Xunit;
 namespace UnitSport.Tests;
 
 /// <summary>The ground between a terminal's wall and an apron mapped a few metres short of it is apron (#2901).</summary>
-[Collection("TerminalGround")]
+[Collection(UnitSport.Tests.FixtureWorld.Collection)] // shares TerminalGround with TerminalPlaceTests, which builds a fixture course too
 public class ApronStripTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     /// <summary>A hall 40 m by 20 m, its wall at y = 0 looking down on an apron <paramref name="gap"/> metres off.</summary>

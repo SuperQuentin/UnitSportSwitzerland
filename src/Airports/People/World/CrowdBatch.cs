@@ -16,6 +16,8 @@ internal sealed class CrowdBatch
         parent.AddChild(_node);
     }
 
+    public void Free() => _node.QueueFree();
+
     public void Begin()
     {
         // (more room makes the whole buffer anew: before anything is placed)

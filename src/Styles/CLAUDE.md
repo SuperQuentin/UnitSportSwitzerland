@@ -14,11 +14,13 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `facet-normals-and-aa` — #768: facet normals from view-space `VERTEX` (`facet_normal`, world-space derivatives fuzzed faces the sun grazes), the main view's anti-aliasing setting (FXAA default, off in PS1, MSAA sparkles distant ground; #1987: the terrain reads colour and smoothed normal `flat` where a pixel spans a cell, `facet_m` the mesh's cell), `--aa`
 - `tree-lod` — 3D trees near, ray-traced billboards far (17 plane tests per pixel), complementary dither crossfade, per-tile range from the AABB incl. height, `world_cam_pos`, NearTrees (per-tree culling of heavy trees), Cartoon's traced shapes
 - `zoom-lod` — #1433: every distance LOD by size on screen: `ZoomRule`/`LodScale` (68° = x1, steps of x1.25, at most x1100: `MaxZoom`, #1813), `world_lod_scale` in the tree shaders, `NearTrees` cone, sun shadow distance, `ZoomRanges` (track every new `VisibilityRangeEnd`), terrain rings by ring / zoom in the cone, `--zoom-lod off`
-- `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, EZ-Tree models through ModelCatalog, side/top impostors, the Realistic finish, night
+- `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, eight tree species through ModelCatalog, impostors lit like them, the Realistic finish, night
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), its effects and their settings (shadows, SSAO/SSIL, why no SDFGI, clouds, SSR, air), testing gotcha
+- `realistic-options` — #2791: Low/Medium/High/Ultra presets and single options (`GraphicsPresets`, `RealisticScreen`), the preset by graphics card, what each costs in ms, adding one, `/graphics`, `measure`
 - `realistic-ground` — #2732: the ground's materials in two arrays, cover colour → materials, 9,600 m rule for every size, rock by region, how to add a material
 - `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
 - `realistic-ground-cost` — the near leaves in fewer triangles in the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, Cartoon and PS1 whole
+- `realistic-plants` — #2885: the realistic styles' vine rows (three details, no edge at 62 m), hedges, garden trees, terrace walls and steps: `RealPlants`, `RealGeo`, `real_plant`, `real_masonry`, `tools/trees/plants.py`
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
 - `swissimage` — SWISSIMAGE: TerrainPreprocessor --photos (WMS, © swisstopo), PhotoLayer's Texture2DArray + photo_slot instance uniform, the blend, client-local
@@ -29,4 +31,4 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 
 ## Commands
 
-- `commands` — --style, /style, --bake-impostors, --style-report, --tree-lod, --tree-near, tools/style-shots.sh (Windows, pixel checks, when to discard a run), chat lines in --shot-queue
+- `commands` — --style, /style, --style-report, --tree-lod, --tree-near, tools/style-shots.sh (Windows, pixel checks, when to discard a run), chat lines in --shot-queue

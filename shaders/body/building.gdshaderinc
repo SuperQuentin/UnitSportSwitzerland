@@ -80,7 +80,7 @@ varying vec3 world_pos;
 varying flat float rs_clad;     // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
 varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
 varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
-varying flat vec2 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf
+varying flat vec4 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf; zw: 1 where the wall run only bends at its start, its far end (BuildingMeshBuilder.BluntEndStep). One varying: 32 is the limit
 // the realistic styles' surface goes through every wall function; the other styles' have no such argument
 #define SURF_ARG , inout RealSurf rs
 #define SURF , rs
@@ -285,9 +285,16 @@ vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, flo
     if (dress == 3) {
         // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
         float course = 0.42;
+#ifdef STYLE_REAL
+        course = 0.32;   // the molasse's own courses (real_molasse)
+#endif
         float ci = floor(y_m / course);
         float qw = mod(ci, 2.0) < 1.0 ? 0.92 : 0.58;
         float from_end = min(u, run_len - u);
+#ifdef STYLE_REAL
+        // stones of 30 and 55 cm; none where the wall only bends
+        qw = (u < run_len - u ? rs_corner.z : rs_corner.w) > 0.5 ? 0.0 : mod(ci, 2.0) < 1.0 ? 0.55 : 0.32;
+#endif
         if (run_len > 4.0 && from_end < qw && y_m > 0.0) {
             float joint = min(fract(y_m / course) * course, qw - from_end);
             col = mix(col, joint < 0.025 ? col * 0.78 : raised, k * fine_detail(0.05, px));
@@ -310,6 +317,9 @@ vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, flo
         // the surround: jambs and head round the opening, a keystone in the historic head
         float w = dress == 3 ? 0.15 : 0.09;
         float head = dress == 3 ? 0.24 : w;
+#ifdef STYLE_REAL
+        if (dress == 3) { w = 0.11; head = 0.17; }
+#endif
         float mid = (lo.x + hi.x) * 0.5;
         bool key = dress == 3 && abs(q.x - mid) < 0.11 + (q.y - hi.y) * 0.25 && q.y < hi.y + head + 0.07;
         bool jamb = q.x > lo.x - w && q.x < hi.x + w && q.y > lo.y && q.y < hi.y + head;
@@ -1440,7 +1450,9 @@ void vertex() {
     bool rs_village = relief_dress > 106.5 && relief_dress < 107.5 || relief_dress > 109.5 && relief_dress < 110.5;   // RegionalLook.VaudFarm, OldVillage
     rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village, storey_count, relief_dress > 2.5 && relief_dress < 99.5);
     rs_clad = real_clad_tower(COLOR.rgb) ? 1.0 : 0.0;
-    rs_corner = floor(pattern_xz(world_pos) * 2.0 + 0.5);
+    // the ends ride on the plain wall's flag (0) or the semi-basement's (0.05), in steps of 0.005
+    float ends = garage_flag < 0.0 || garage_flag > 0.07 ? 0.0 : floor((garage_flag > 0.04 ? garage_flag - 0.05 : garage_flag) * 200.0 + 0.5);
+    rs_corner = vec4(floor(pattern_xz(world_pos) * 2.0 + 0.5), mod(ends, 2.0), step(1.5, ends));
 #endif
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
 }
@@ -1578,21 +1590,23 @@ void fragment() {
     // a front door (BuildingFootprint.DoorLeafColorFor's two commonest leaves), each its own
     if (rs_wall && storey_count < 0.5 && (all(lessThan(abs(COLOR.rgb - vec3(0.0395, 0.0550, 0.0732)), vec3(0.0045)))
             || all(lessThan(abs(COLOR.rgb - vec3(0.1329, 0.0509, 0.0194)), vec3(0.0045))))) {
-        col = real_door(real_hash(rs_corner), rs_p, rs);
+        col = real_door(real_hash(rs_corner.xy), rs_p, rs);
         rs.wall = col;
     } else if (rs_wall && !castle && garage_flag > -1.5 && (garage_flag < 0.5 || garage_flag > 1.5)) {
         // every wall that laid no material of its own (timber, rubble) is rendered, or a historic front's ashlar; an
         // Ontario building lays its brick or siding below
         if (ont == 0 && rs.rough < 0.0) {
             if (garage_flag < -0.5) col = real_concrete(col, rs_p, rs);
-            else if (relief_dress > 2.5 && relief_dress < 99.5 && col.g > 0.79 * col.r
+            else if (relief_dress > 2.5 && relief_dress < 99.5 && col.g > 0.83 * col.r
                     && (rs_seed < 0.25 || rs_seed < 0.60 && facade.y >= 0.0 && facade.y < 1.0)) {
                 // one historic front in four is cut stone to the eave, one in three over its ground floor only
-                col = real_molasse(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 0.80) * 0.50, rs_p, rs);   // greyer than lime
+                float lime = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                col = real_molasse(mix(vec3(lime), col, 0.85) * (lime > 0.5 ? vec3(0.46, 0.44, 0.385) : vec3(0.72)), rs_p, rs);   // greyer than lime; under a white front too
                 rs.trim = rs_seed < 0.25 ? vec3(0.335, 0.300, 0.232) : vec3(0.300, 0.272, 0.215);   // a little lighter than the wall
             } else {
-                // surrounds darker than a pale wall, paler than a dark one
-                rs.trim = dot(col, vec3(0.2126, 0.7152, 0.0722)) > 0.36 ? vec3(0.300, 0.272, 0.215) : vec3(0.52, 0.475, 0.375);
+                // corners and surrounds near the wall's own tone: a little darker than a pale wall, a little paler than a dark one
+                rs.trim = dot(col, vec3(0.2126, 0.7152, 0.0722)) > 0.30 ? mix(col * 0.80, vec3(0.300, 0.272, 0.215), 0.35)
+                    : mix(col * 1.25, vec3(0.400, 0.365, 0.290), 0.5);
                 col = real_render(col, rs_p, rs_old > 0.6, rs);
             }
         }

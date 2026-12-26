@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Avatar.Real;
 using UnitSport.Combat;
 using UnitSport.Items;
 
@@ -51,8 +52,10 @@ public static partial class HumanMeshBuilder
         if (_gripSkins.TryGetValue(name, out var cached)) return cached;
         var log = HandPartLog = new List<(string, int, int)>();
         FigureSkin skin;
+        RealHands = default;
+        RealBody.LabelHands = true;
         try { skin = BuildSkin(look); }
-        finally { HandPartLog = null; }
+        finally { HandPartLog = null; RealBody.LabelHands = false; }
         var g = new GripSkin { Name = name, Skin = skin };
         var a = skin.Mesh.SurfaceGetArrays(0);
         g.Rest = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -72,6 +75,13 @@ public static partial class HumanMeshBuilder
             g.Parts[h] = new int[GripPartNames.Length][];
             for (int p = 0; p < GripPartNames.Length; p++)
             {
+                if (RealHands.Parts is { } real && maps[h].Count == 0)
+                {
+                    // a realistic hand is one skin: a triangle is on the part all its corners are on, or the finger any of them is on
+                    int bone = (h == 0 ? BoneArmL : BoneArmR) + 3;
+                    g.Parts[h][p] = Enumerable.Range(0, g.Tri.Length / 3).Select(t => t * 3).Where(t => Dominant(g, g.Tri[t]) == bone && RealPartOf(real, g.Tri, t) == p).ToArray();
+                    continue;
+                }
                 if (!maps[h].TryGetValue(GripPartNames[p], out var range)) { g.Parts[h][p] = []; continue; }
                 var list = new int[range.Item2 - range.Item1];
                 for (int i = 0; i < list.Length; i++) list[i] = (range.Item1 + i) * 3;
@@ -120,6 +130,13 @@ public static partial class HumanMeshBuilder
         g.Head = HeadOf(skin);
         GD.Print($"[gripcheck] {name}: {g.Rest.Length} vertices, hand parts (triangles) L {string.Join('/', g.Parts[0].Select(x => x.Length))} R {string.Join('/', g.Parts[1].Select(x => x.Length))}, body {g.BodyTris.Length}, forearm {g.ForearmTris.Length}");
         return _gripSkins[name] = g;
+    }
+
+    private static int RealPartOf(Dictionary<int, int> parts, int[] tri, int t)
+    {
+        int most = -1;
+        for (int k = 0; k < 3; k++) most = Math.Max(most, parts.GetValueOrDefault(tri[t + k] - RealHands.From, -1));
+        return most;
     }
 
     private static int Dominant(GripSkin g, int vertex)
@@ -462,7 +479,8 @@ public static partial class HumanMeshBuilder
         var args = OS.GetCmdlineUserArgs();
         bool update = args.Contains("update");
         _gripTrace = args.Contains("trace");
-        string? only = args.Where(x => !x.StartsWith("--") && x != "update" && x != "check" && x != "noaim" && x != "trace").FirstOrDefault();
+        // (what follows the switch itself: another switch's value, "--style real+", is no filter)
+        string? only = args.SkipWhile(x => x != "--gripcheck").Skip(1).TakeWhile(x => !x.StartsWith("--")).Where(x => x != "update" && x != "check" && x != "noaim" && x != "trace").FirstOrDefault();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int failed = 0;
         var groups = new List<GripGroup>();
@@ -767,6 +785,8 @@ public static partial class HumanMeshBuilder
         }
         if (mislabelled > 0) { failed++; GD.Print($"[gripcheck] FAIL {mislabelled} triangles labelled as a hand's part are not on its bone: the labels are off"); }
 
+        // nothing measured is not a pass (a hand whose parts are not found)
+        if (groups.Sum(x => x.Cases) + items.Count == 0) { failed++; GD.Print("[gripcheck] FAIL no hand was found on any look: nothing was measured"); }
         failed += CompareKnownGaps(items, update);
         GD.Print($"[gripcheck] {groups.Sum(x => x.Cases) + items.Count} cases in {sw.ElapsedMilliseconds} ms");
         GD.Print(failed == 0 ? "[gripcheck] RESULT: ok" : $"[gripcheck] RESULT: FAILED — {failed} groups off");
@@ -838,7 +858,7 @@ public static partial class HumanMeshBuilder
             foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
             // the head as drawn (a suit's muzzle, a beard, a hat): the grille and the handle may not sink into it (rule 7)
             float headClear = float.MaxValue;
-            var headGrid = new TriangleGrid(posed, g.Head.Tris, 0.03f, 0.05f);
+            var headGrid = new TriangleGrid(posed, g.Head.Tris, 0.03f, 0.05f) { Layered = g.Skin.Look.Real != RealNone };
             foreach (var v in obj.V) headClear = Mathf.Min(headClear, HeadClearAt(headGrid, g.Head.Orient, v));
             group.HeadClear = Mathf.Min(group.HeadClear, headClear);
             if (headClear < GripBodyClear) bad.Add("through the head");
@@ -879,7 +899,7 @@ public static partial class HumanMeshBuilder
         {
             t[i * 3] = g.Tri[g.BodyTris[i]]; t[i * 3 + 1] = g.Tri[g.BodyTris[i] + 1]; t[i * 3 + 2] = g.Tri[g.BodyTris[i] + 2];
         }
-        return new TriangleGrid(posed, t, 0.03f, 0.05f);
+        return new TriangleGrid(posed, t, 0.03f, 0.05f) { Layered = g.Skin.Look.Real != RealNone };
     }
 
     /// <summary>How far a point is from the head and trunk's surface: 0 or below if it is on or past it (judged by the nearest triangle's side), the distance otherwise.</summary>
@@ -888,7 +908,7 @@ public static partial class HumanMeshBuilder
         if (!body.Nearest(p, 0.05f, out int tri, out var at)) return 0.05f;
         float d = p.DistanceTo(at);
         var n = body.Normal(tri, orient);
-        return (p - at).Dot(n) >= 0f ? d : -d;
+        return (p - at).Dot(n) >= 0f || body.Layered && !body.Encloses(p) ? d : -d;
     }
 
     /// <summary>The old placement (#2501): the item hand where MicArms put it, open, and the microphone aimed from the hand mount at the mouth. The rules must see that it is wrong.</summary>
