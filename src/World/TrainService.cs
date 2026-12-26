@@ -292,17 +292,7 @@ public partial class TrainService : Node
 
     private Dictionary<string, List<ServiceSheet>> Load()
     {
-        if (_records is not null) return _records;
-        try
-        {
-            if (Godot.FileAccess.FileExists(RecordsFile))
-            {
-                using var f = Godot.FileAccess.Open(RecordsFile, Godot.FileAccess.ModeFlags.Read);
-                _records = JsonSerializer.Deserialize<Dictionary<string, List<ServiceSheet>>>(f.GetAsText(), Json);
-            }
-        }
-        catch (Exception ex) { GD.PushWarning($"[trainservice] {RecordsFile}: {ex.Message}"); }
-        return _records ??= new();
+        return _records ??= Core.JsonStore.Load<Dictionary<string, List<ServiceSheet>>>(RecordsFile, Json);
     }
 
     // ---- every peer: the records ----

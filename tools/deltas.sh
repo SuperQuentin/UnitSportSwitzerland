@@ -5,9 +5,10 @@
 # --upload attaches them to vB's GitHub release; the game then updates vA -> vB with them.
 # A platform vB has no archive for gets no delta; one vA lacks starts from the newest earlier release that has
 # it (#1170: v0.104-v0.106 shipped no Windows build, the game steps over such releases).
-# Usage: tools/deltas.sh vA vB [--upload]      (Git Bash, WSL, Linux or macOS; needs gh, dotnet, unzip, tar)
+# Usage: tools/deltas.sh vA vB [--upload]      (Git Bash, WSL, Linux or macOS; needs gh, dotnet, tar, unzip or Windows' tar.exe)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. tools/lib/unzip.sh
 [ $# -ge 2 ] || { echo "usage: tools/deltas.sh vA vB [--upload]"; exit 2; }
 A0=$1 B=$2 UPLOAD=0; [ "${3:-}" = "--upload" ] && UPLOAD=1
 OUT=test_output/release/deltas; mkdir -p "$OUT"
@@ -57,7 +58,8 @@ for p in windows:windows.zip linux-x86_64:linux-x86_64.tar.gz macos:macos.tar.gz
   DG make --from "$A" --to "$B" --old "$old" --new "$new" --out "$delta" "${flags[@]}" | tail -1
 
   # the proof: apply it to a copy of vA (the game's own staging and swap script) and compare with vB
-  rm -rf "$OUT/check"; cp -r "$old" "$OUT/check"
+  rm -rf "$OUT/check"; mkdir "$OUT/check"
+  tar -C "$old" -cf - . | tar -C "$OUT/check" -xf - # not cp -r: Git Bash's refuses RoadGen beside RoadGen.exe
   DG apply "$OUT/check" "$A" "$B" "$delta" > /dev/null
   diff -rq "$OUT/check" "$new" > /dev/null || { echo "$plat: applying the delta does not give $B"; exit 1; }
   rm -rf "$OUT/check"

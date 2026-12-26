@@ -9,7 +9,7 @@
 - **Fix (`FootPlayer`):**
   - `FloorMaxAngle` = `FacetFloorDeg` (66°): facets pass. `FloorBlockOnWall` true: pushing into a wall
     no longer lifts a grounded body off its floor.
-  - `TooSteep`: the floor is too steep to stand on only when the facet AND, on the terrain, the
+  - `PlayerWalk.TooSteep`: the floor is too steep to stand on only when the facet AND, on the terrain, the
     ground's slope over ±2 m (`SteepReachM`, the drawn heights) are past `StandMaxDeg` (52°). The
     average alone carried a body standing on flat ground off a cliff's top edge; the facet alone
     is the noise above. Off the terrain (feet over 0.6 m from the drawn ground: a roof, a rock) the

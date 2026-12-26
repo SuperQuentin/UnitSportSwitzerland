@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
+using UnitSport.Terrain.Leaves;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
 
@@ -49,13 +50,42 @@ public static class AirportSites
         return all;
     }
 
+    // the files of this run whose heights were filled in, by when they were written
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string File, DateTime Written), Lazy<string>> Filled = new();
+
+    /// <summary>
+    /// A site; one written before the ground at its terminals' walls and kerbs was (#2653) gets it from the folder's own leaves,
+    /// so no region has to be built again for it. A client has its server's.
+    /// </summary>
+    private static AirportSite WithLevels(string file, string folder)
+    {
+        var site = AirportSite.FromJson(File.ReadAllText(file));
+        if (!SiteLevels.Missing(site)) return site;
+        string filled = Filled.GetOrAdd((Path.GetFullPath(file), File.GetLastWriteTimeUtc(file)), _ => new(() =>
+        {
+            var leaves = LeafStore.Open(folder, 1);
+            if (leaves.Count == 0) return "";
+            var held = new Dictionary<CubeKey, CubeTile?>();
+            SiteLevels.Fill(site, p =>
+            {
+                var g = site.ToGeo(p);
+                var (face, u, v) = CubeSphere.FromLatLon(g.Lat, g.Lon);
+                var key = CubeKey.FromFace(face, u, v, LeafFrames.LeafLevel);
+                if (!held.TryGetValue(key, out var tile)) held[key] = tile = leaves.HeightsOf(key);
+                return tile == null ? double.NaN : SiteLevels.HeightOn(tile, u, v) - site.Origin.H;
+            });
+            return site.ToJson();
+        })).Value;
+        return filled.Length > 0 ? AirportSite.FromJson(filled) : site;
+    }
+
     /// <summary>A folder's sites; one that does not parse, or is of a later version, is logged and skipped.</summary>
     public static List<AirportSite> Read(string folder)
     {
         var list = new List<AirportSite>();
         if (!Directory.Exists(folder)) return list;
         foreach (var file in AirportSite.FilesIn(folder))
-            try { list.Add(AirportSite.FromJson(File.ReadAllText(file))); }
+            try { list.Add(WithLevels(file, folder)); }
             catch (Exception e) { GD.PushWarning($"[airports] {file}: {e.Message}"); }
         return list;
     }

@@ -239,7 +239,7 @@ public partial class ClipRecorder : Node
     private bool StartEncoder()
     {
         // libx264, else Cisco's libopenh264 (Krita's ffmpeg on Windows has only that, #1105), else a GIF alone
-        string encoders = Encoders();
+        string encoders = BundledTools.FfmpegEncoders();
         _hasX264 ??= encoders.Contains("libx264") || encoders.Contains("libopenh264");
         string[] h264 = encoders.Contains("libx264")
             ? ["-c:v", "libx264", "-preset", HighQuality ? "slow" : "medium", "-crf", HighQuality ? "16" : "20"]
@@ -361,28 +361,6 @@ public partial class ClipRecorder : Node
         else GD.Print($"[clip] {message}");
         _reply?.Invoke(failed ? $"Clip failed: {message}" : $"Clip {message}");
         if (_quitAfter) GetTree().Quit(failed ? 1 : 0);
-    }
-
-    /// <summary>The encoders this ffmpeg was built with; empty when it does not run.</summary>
-    private static string Encoders()
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo(BundledTools.Resolve("ffmpeg"), "-hide_banner -encoders")
-            {
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            });
-            if (p == null) return "";
-            string text = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(5000);
-            return text;
-        }
-        catch (System.Exception)
-        {
-            return "";
-        }
     }
 
     public override void _ExitTree()

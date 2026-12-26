@@ -22,22 +22,6 @@ public static partial class CarMeshBuilder
     /// <summary>The detail a car somebody can walk up to has in the applied style.</summary>
     private static CarDetail RealDetail => Styles.StyleKit.Applied == Styles.VisualStyle.RealisticHigh ? CarDetail.Full : CarDetail.Medium;
 
-    /// <summary>
-    /// A realistic car at one level without its cabin, the doors shut and in the body (#310, #2746): for cars nobody sits in.
-    /// Its frame and materials are <see cref="CarParts"/>'s.
-    /// </summary>
-    public sealed record CarLevel(ArrayMesh Body, ArrayMesh Head, ArrayMesh Tail, ArrayMesh Wheel, float WheelRadius, float FrontAxleZ, float RearAxleZ, float HalfTrack);
-
-    /// <summary>The level <paramref name="detail"/> of a car with a shell; null for a kart or a rover, which have builders of their own.</summary>
-    public static CarLevel? RealLevel(CarBody body, float wheelbase, CarDetail detail)
-    {
-        if (body.Shape.OwnBuilder()) return null;
-        var car = new RealCar(body, For(body, wheelbase), detail, closed: true);
-        car.Build();
-        float ax = wheelbase * 0.5f;
-        return new CarLevel(car.Shell.Build(), car.Head.Build(), car.Tail.Build(), car.Wheel().Build(), body.WheelRadius, ax, -ax, car.D.Track * 0.5f);
-    }
-
     /// <summary>The whole car for a <see cref="CarRig"/>.</summary>
     /// <remarks>Kept per car: a street of the same model shares its meshes.</remarks>
     private static CarParts Real(CarBody body, float wheelbase, CarGauges gauges)

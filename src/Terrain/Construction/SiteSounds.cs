@@ -55,13 +55,13 @@ public partial class SiteSounds : Node
         public float Db;
     }
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private readonly Func<Node3D?> _listener;
     private readonly Random _rng = new(617);
 
     private readonly Dictionary<TileId, Planned[]> _tiles = new();
     private readonly Dictionary<TileId, Task<Planned[]>> _loading = new();
-    private readonly List<TileId> _scratch = new();
+    private readonly List<TileId> _scratch = new(), _around = new();
     private readonly AudioStreamPlayer3D[] _pool = new AudioStreamPlayer3D[PoolSize];
     private readonly SfxBank?[] _banks = new SfxBank?[6];
     private readonly Blow[] _queue = new Blow[QueueSize];
@@ -74,9 +74,9 @@ public partial class SiteSounds : Node
     private bool _haveHere, _baked;
     private double _now, _tickIn;
 
-    public SiteSounds(ChunkManager chunks, Func<Node3D?> listener)
+    public SiteSounds(IWorldGround ground, Func<Node3D?> listener)
     {
-        _chunks = chunks;
+        _ground = ground;
         _listener = listener;
     }
 
@@ -95,7 +95,7 @@ public partial class SiteSounds : Node
 
     public override void _Process(double delta)
     {
-        if (_chunks == null) return;
+        if (_ground == null) return;
         _now += delta;
         RunQueue();
         _tickIn -= delta;
@@ -107,19 +107,18 @@ public partial class SiteSounds : Node
     /// <summary>The planned sites round the listener, the nearest asked for their next sound.</summary>
     private void Tick()
     {
-        var origin = _chunks.Origin;
-        var source = _chunks.Source;
+        var origin = _ground.Origin;
+        var source = _ground.Content;
         if (origin == null || source == null || _listener() is not { } ears) return;
         var pos = ears.GlobalPosition;
-        var (e, n) = origin.ToLv95(pos);
-        var here = TileId.FromLv95(e, n);
+        var here = _ground.NameAt(pos);
         if (!_haveHere || here != _here)
         {
             _here = here;
             _haveHere = true;
-            Evict(here);
+            Evict(origin, pos);
         }
-        Request(source, here, e, n);
+        Request(source, pos);
         Collect();
         Pick(origin, pos);
         if (_near[0] == null) return;
@@ -145,21 +144,11 @@ public partial class SiteSounds : Node
     }
 
     /// <summary>Plans, on a worker, every tile within reach that has not been.</summary>
-    private void Request(IChunkSource source, TileId here, double e, double n)
+    private void Request(IChunkSource source, Vector3 pos)
     {
-        // dz (south) from +1 down to -1: the order the tiles were always visited in
-        for (int sx = -1; sx <= 1; sx++)
-            for (int sz = 1; sz >= -1; sz--)
-            {
-                var id = here.Neighbour(sx, sz);
-                if (_tiles.ContainsKey(id) || _loading.ContainsKey(id)) continue;
-                // how far the listener is from the tile's square, in its own frame (#1443)
-                var (x, z) = id.Local(e, n);
-                double dx = Math.Max(0, Math.Max(-x, x - 1000));
-                double dz = Math.Max(0, Math.Max(z - 1000, -z));
-                if (dx * dx + dz * dz > TileReach * TileReach) continue;
-                _loading[id] = Task.Run(() => PlanTile(source, id));
-            }
+        _ground.NamesAround(pos, TileReach, _around);
+        foreach (var id in _around)
+            if (!_tiles.ContainsKey(id) && !_loading.ContainsKey(id)) _loading[id] = Task.Run(() => PlanTile(source, id));
     }
 
     private static async Task<Planned[]> PlanTile(IChunkSource source, TileId id)
@@ -192,12 +181,14 @@ public partial class SiteSounds : Node
         }
     }
 
-    /// <summary>Tiles two or more away are forgotten: a site is re-planned if the listener comes back.</summary>
-    private void Evict(TileId here)
+    /// <summary>Tiles whose middle is this far are forgotten: a site is re-planned if the listener comes back.</summary>
+    private const float KeepM = 2500f;
+
+    private void Evict(WorldOrigin origin, Vector3 pos)
     {
         _scratch.Clear();
         foreach (var id in _tiles.Keys)
-            if (Math.Abs(id.E - here.E) > 2 || Math.Abs(id.N - here.N) > 2) _scratch.Add(id);
+            if (MathX.FlatDistance(origin.TileToWorld(id, new Vector3(500, 0, 500)), pos) > KeepM) _scratch.Add(id);
         foreach (var id in _scratch) _tiles.Remove(id);
     }
 
@@ -269,7 +260,7 @@ public partial class SiteSounds : Node
             if (!_queue[i].Used || _queue[i].Due > _now) continue;
             var b = _queue[i];
             _queue[i].Used = false;
-            if (_chunks.Origin is not { } origin) continue;
+            if (_ground.Origin is not { } origin) continue;
             Play(b.Kind, origin.TileTransform(b.Tile) * b.Local, b.Db);
         }
     }

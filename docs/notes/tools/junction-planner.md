@@ -457,7 +457,8 @@ off, `--junctions new` plans and reports without writing.
   each mouth and the next (`InLineKerb`), else, where those cross, the mouths joined in their order round their centre; the
   outline pushed out (`MergedCore.Envelope`, up to `FallbackPush` 20 m; only a mouth's own line is never pushed) and its loops
   cut (a mouth may be cut away: its arm then ends inside the paved core). Only an outline crossing itself holds it back
-  (`JunctionPlan.CoreFails`). A ring failing its checks is written as laid (`JunctionCore.AsLaid`: its island, its teeth).
+  (`JunctionPlan.CoreFails`). A ring failing its checks is written as laid (`JunctionCore.AsLaid`: its island, its teeth) if
+  `RoundaboutCore` laid it (#2759).
   `FALLBACKDBG=1` prints each. 168 real tiles: 88 plain cores, 6 rings as laid; old layout 191 -> 128 (no check failure nor
   overlap left); JPTH points off their core 0 -> 24 (fallback cores, within 0.6 m near a mouth). A fallback core's mouths stand
   short of the first node where anything joins their street (`JoinLimit`, by that node's join margin), and a core whose only
@@ -478,6 +479,10 @@ off, `--junctions new` plans and reports without writing.
   (41 merged groups refused, 17 more sharing a transition with one); kerb check zebras 32 -> 35 and bike crossings 23 -> 19
   on a vertical kerb, signal check main heads missing 7 -> 11, bad junction paths 207 -> 194. Leaves pick it up from a
   `--cube-network` run (Geneva's frame F0/L9/249_254: 4 refused).
+- **A starred fallback is held near** (#2759): the mouths joined round their centre with one far out (two streets side by side, the
+  gore's nose tens of metres off) paved the field between them: 1,168 m2 at Sion's Etoile (2910773,1320621). Laid again with its
+  mouths at most 20 and 12 m out (not an arm's with a transition: its lanes start at its mouth), straight between them or in along both arms' kerbs; the smallest is written if it paves under
+  `RetryLessThan` 0.75 of the first, keeps every mouth and leaves no more points of its paths unpaved.
 - **Today's caps as cores** (#854, the user, Oct 20): what no plain core holds (a road joining within a join margin of the node,
   a path's or slip lane's stub meeting it) is written as today's cap by the planner (`CorePlanner.Cap`, `JunctionCore.IsCap`):
   the cap's boundary with each mouth at today's trim across the planner's carriageway there (its transition starts at the

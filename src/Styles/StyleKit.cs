@@ -4,17 +4,6 @@ using UnitSport.Core;
 
 namespace UnitSport.Styles;
 
-/// <summary>How the world looks (docs/plans/visual-styles.md). Client-only: never on the wire.</summary>
-public enum VisualStyle
-{
-    Ps1,
-    Cartoon,
-    /// <summary>Textures and lit materials on the Mobile renderer.</summary>
-    RealisticLow,
-    /// <summary>Realistic− plus Forward+ effects; needs the Forward+ renderer.</summary>
-    RealisticHigh,
-}
-
 /// <summary>
 /// How finely the mesh builders work for a style: rounder tubes, more segments, overhangs. Tile
 /// builds carry it to their builders, which only implement <see cref="Low"/> so far.
@@ -322,6 +311,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -460,9 +450,12 @@ public static partial class StyleKit
             case MaterialRole.Tree:
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
+                if (HasUniform(shader, "mid_near")) TreeLevels(m);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
@@ -471,18 +464,20 @@ public static partial class StyleKit
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
-                m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("ssr_steps", EffectsOn && GameSettings.Current.RealReflections ? WaterSteps : 0);
+                m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
         // the realistic shaders' textures, wherever they are drawn (Realistic+ borrows them)
         if (from == VisualStyle.RealisticLow)
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
-                    m.SetShaderParameter(name, GD.Load<Texture2D>(file));
-        // the streets' and buildings' materials, in two arrays; the light version at half size
-        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+                    m.SetShaderParameter(name, GD.Load<Texture>(file));
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -506,9 +501,11 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
         lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
     }
 #endif
@@ -555,7 +552,7 @@ public static partial class StyleKit
 
     /// <summary>A style's look beyond its shaders; null borrows the parent's.</summary>
     private sealed record Look(MeshDetail? Detail = null, int? FinestStride = null, bool? Sun = null, Finish? Finish = null,
-        float? TreeNear = null, bool? Effects = null, bool? Photos = null);
+        float? TreeNear = null, bool? Effects = null, bool? Photos = null, float? GroundErrorPx = null);
 
     /// <summary>
     /// A style's finish outside its shaders: how its sky, ambient light and haze are made and
@@ -567,7 +564,7 @@ public static partial class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 
@@ -575,13 +572,14 @@ public static partial class StyleKit
     {
         [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false),
+            Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
-        // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f),
+        // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
+        // and the far ones are pictures of the same trees
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true),
+        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -602,6 +600,12 @@ public static partial class StyleKit
     /// </summary>
     public static int FinestStride => Pick(Applied, l => l.FinestStride).Value;
 
+    /// <summary>
+    /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// </summary>
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
+
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;
 
@@ -615,7 +619,7 @@ public static partial class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;
@@ -657,9 +661,12 @@ public static partial class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, the realistic styles 80). "--tree-near m" overrides it in every style.
+    /// 220, the realistic styles their setting's, <see cref="RealTreeNear"/>). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? (StyleFinish == Finish.Realistic ? RealTreeNear : Pick(Applied, l => l.TreeNear).Value);
+
+    /// <summary>Whether the trees are Realistic−'s cheap ones: also for a Realistic+ choice drawn without its effects (<see cref="EffectsOn"/>).</summary>
+    private static bool LightTrees => StyleFinish == Finish.Realistic && !EffectsOn;
 
     private static readonly float? TreeNearArg = CmdArgs.Float("--tree-near");
 
@@ -671,8 +678,8 @@ public static partial class StyleKit
     /// </summary>
     public static float TreeNearRange(Aabb bounds) => TreeNear + TreeFade + bounds.Size.Length() * 0.5f;
 
-    /// <summary>The crossfade's width, as in the tree shaders' <c>tree_fade</c>.</summary>
-    private const float TreeFade = 40f;
+    /// <summary>The crossfade's width, the tree shaders' <c>tree_fade</c>: short where the far trees are pictures of the near ones (#2734).</summary>
+    private static float TreeFade => StyleFinish == Finish.Realistic ? TreeNear * 0.17f : 40f;
 
     /// <summary>How far any 3D tree can show: the handover plus its crossfade (<c>Terrain/NearTrees</c>).</summary>
     public static float TreeReach => TreeNear + TreeFade;
@@ -695,7 +702,7 @@ public static partial class StyleKit
     {
         int failures = 0;
         if (Looks[Base] is not { Detail: not null, FinestStride: not null, Sun: not null, Finish: not null, TreeNear: not null,
-            Effects: not null, Photos: not null })
+            Effects: not null, Photos: not null, GroundErrorPx: not null })
         {
             GD.PrintErr($"[style-report] FAIL: the base style {Base} has an incomplete look");
             failures++;

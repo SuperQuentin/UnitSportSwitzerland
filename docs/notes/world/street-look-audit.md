@@ -22,6 +22,10 @@ minutes when starting is slow). All 17 spots take 9 min; `SETTLE=4` (7.5 min) is
 
 The spot table, with LV95 positions and yaws, is at the top of the script.
 
+It shows the earth world, the game's default, since #2676; `FRAME=flat` gives the flat LV95 tiles of every audit before it
+(never pair an earth shot with a flat one: the ground, the light and the far view differ). `LEAVES=` names other cube leaves.
+A spot outside the leaves' LV95 range fails and its pictures are deleted (#2709): it would show the generated fill, not the place.
+
 Tiles: `D:/UnitSportSwitzerland/terrain_chunks` (`CHUNKS=`). Those tiles predate S4's parking bays, so there are no
 parked cars until the tiles are rebuilt.
 
@@ -184,3 +188,17 @@ New spots, does it feel real, and the first thing that breaks it:
 Top gaps: S35 #2671, S36 #2672, S37 #2673, S38 #2674, S39 #2675.
 
 Not filed: pedestrian areas mapped as polygons could not be judged, because D: has no OSM surface layer yet. Look at them again after the D: rebuild.
+
+## Round 5 on earth, Dec 24-25 2026 (main ef2ca9010, then r6 on main 82498a4bc)
+
+The round 5 spots were reshot on earth (B4 leaves, 2027-07-15 11:00). The per-spot table is `E:/UnitSportSwitzerland/streetlook/r5-earth-ef2ca9010/table.md`, and r6's pictures are in `r6-earth-82498a4bc`. Long launches there can run out of memory or stop with "not complete", so `scratch/s4/r5/run-r6.sh` runs one guarded launch per spot and retakes once.
+
+- **Sky dots (S35, #2671):** none at any valid earth spot, so it was closed as flat-only.
+- **Le Lignon (S39, #2675):** confirmed on earth, the same window-grid cliff. The earth leaves need their address section (doors) before an estate reads as one; D:'s B4 leaves predate it.
+- **Paquis, Rue du Môle (r6):** the kerbside bays are filled on earth.
+- **Eaux-Vives (r6):** the olive carriageway and the blank right-hand wall are gone on main.
+- **Coinsins (r6):** the Vaud arched timber barns are back (#2721). The yard is still paved (#2686).
+- **Cully (r6, S37 #2673):** the lane is cobbled to the walls, but a pale hump remains where it meets the side pavement.
+- **Servette (r6):** still grey and white, with no stone plinth band and only thin balcony tabs.
+- **Walkers on earth:** none stand at S1's walker places at any spot, although earth has about as many places as flat.
+- **Traffic on earth:** 35 cars per focus gives 1.2-1.7 cars per km in a Geneva disc, too few for a city (S42).

@@ -304,13 +304,14 @@ def worktree_of(path):
     return norm(path)
 
 
-def is_build(name, cmd):
-    """A .NET build, or a part of one: MSBuild and its nodes, the C# compiler, the compiler server."""
-    if name not in ("dotnet.exe", "msbuild.exe"):
-        return name == "vbcscompiler.exe"
-    parts = {re.split(r"[\\/]", a)[-1].lower() for a in cmd[1:]}
-    return (name == "msbuild.exe" or not parts.isdisjoint(("csc.dll", "msbuild.dll", "vbcscompiler.dll"))
-            or cmd[1:2] != [] and cmd[1].lower() in ("build", "publish", "msbuild", "pack", "restore"))
+def is_batch(name, cmd, kind):
+    """Project work nobody plays, times or queues for, so it runs behind the rest, level with the test Godots: a map tool
+    (RoadGen, TerrainPreprocessor), a script, a Godot import. Never a build: three at most run at once (tools/build.sh) and
+    two dozen may wait for the one that compiles the game. Put behind too, it got no CPU on a full machine: 30 min for one
+    compile, 23 waiting (Dec 24 2026, #2751). Nor a test host (its tests time things), nor any other Godot: a person may play it."""
+    if kind == "godot":
+        return "--import" in cmd
+    return kind == "tool" and name not in ("testhost.exe", "dotnet.exe")
 
 
 def session_of(proc):
@@ -336,7 +337,7 @@ class Seen:
         self.suspended = False
         self.nice = None
         self.session = ""
-        self.build = False
+        self.batch = False   # runs behind the person's programs and the builds
 
 
 class Guard:
@@ -368,7 +369,7 @@ class Guard:
         if ONLY and not ours or s.game:
             return
         if name == "vbcscompiler.exe":
-            s.kind, s.build = "cache", True
+            s.kind = "cache"
             return
         if not (godot or ours or name in TOOLS) or s.p.pid == self.me:
             return
@@ -392,7 +393,7 @@ class Guard:
             return   # this service, and the editor's MCP server
         elif ours or norm(cwd).startswith(self.roots) or any(r in text for r in self.roots):
             s.kind = "tool"
-        s.build = s.kind in ("tool", "cache") and is_build(name, cmd)
+        s.batch = is_batch(name, cmd, s.kind)
 
     def scan(self, dt):
         pids = set(psutil.pids())
@@ -406,8 +407,10 @@ class Guard:
                     self.classify(s)
                     if s.kind in ("godot", "tool"):
                         s.session = session_of(s.p)   # now: the shell in between may be gone later
-                    if s.build:
+                    if s.batch:
                         self.behind(s)
+                    if not self.game:
+                        self.unidle(s)
                 except (psutil.Error, OSError):
                     self.seen.setdefault(pid, None)
         front = self.seen.get(foreground_pid())
@@ -415,10 +418,31 @@ class Guard:
             front.front_s += dt
 
     def behind(self, s):
-        """Game or not, a build runs behind the person's own programs, level with the Godot runs. What it starts inherits it."""
+        """Game or not, batch work runs behind the person's own programs and the builds, level with the Godot runs. What it starts inherits it."""
         if not self.dry and read_override() != "off" and s.p.nice() in (
                 psutil.NORMAL_PRIORITY_CLASS, psutil.ABOVE_NORMAL_PRIORITY_CLASS, psutil.HIGH_PRIORITY_CLASS):
             s.p.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+
+    def own_nice(self, s):
+        """The priority a process has without the game's cap. Idle is never its own: a capped process started it, and it was born with
+        that (#2769). Noted as its own, it kept a compile idle for 25 min after a game, 26 builds waiting behind it."""
+        nice = s.p.nice()
+        if nice != psutil.IDLE_PRIORITY_CLASS:
+            return nice
+        try:
+            parent = self.seen.get(s.p.ppid())
+            if parent and parent.start <= s.start:
+                nice = parent.p.nice() if parent.nice is None else parent.nice
+                if nice == psutil.BELOW_NORMAL_PRIORITY_CLASS:   # the one other priority Windows hands down
+                    return nice
+        except (psutil.Error, OSError):
+            pass
+        return psutil.BELOW_NORMAL_PRIORITY_CLASS if s.batch else psutil.NORMAL_PRIORITY_CLASS
+
+    def unidle(self, s):
+        """No game: a project process still idle was started by a capped one and never capped itself (a compiler cache, a late child)."""
+        if s.kind in ("godot", "tool", "cache") and not self.dry and s.p.nice() == psutil.IDLE_PRIORITY_CLASS:
+            s.p.nice(self.own_nice(s))
 
     def forget(self, pid):
         s = self.seen.pop(pid)
@@ -560,7 +584,7 @@ class Guard:
                     if not s.job.add(m):
                         log(f"  no memory limit on {self.seen[m].name} {m} (error {C.get_last_error()})")
                     try:
-                        self.seen[m].nice = self.seen[m].p.nice()
+                        self.seen[m].nice = self.own_nice(self.seen[m])
                         self.seen[m].p.nice(psutil.IDLE_PRIORITY_CLASS)
                     except (psutil.Error, OSError):
                         pass
@@ -584,6 +608,11 @@ class Guard:
         for s in self.seen.values():
             if s and (s.job or s.suspended or s.nice is not None):
                 self.loosen(s)
+        for s in sorted((s for s in self.seen.values() if s), key=lambda s: s.start):   # parents first
+            try:
+                self.unidle(s)
+            except (psutil.Error, OSError):
+                pass
         self.save_paused()
 
     # -- what guard.sh reads: one key=value a line, `beat` so a dead service is never obeyed

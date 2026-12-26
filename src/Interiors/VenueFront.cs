@@ -288,13 +288,13 @@ public partial class VenueFronts : Node
 {
     private const string NodeName = "VenueFronts";
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private ShaderMaterial _prop = null!;
 
-    public VenueFronts(ChunkManager chunks)
+    public VenueFronts(IWorldGround ground)
     {
         Name = "VenueFronts";
-        _chunks = chunks;
+        _ground = ground;
     }
 
     public VenueFronts() : this(null!) { }
@@ -305,8 +305,8 @@ public partial class VenueFronts : Node
         _prop.SetShaderParameter("flicker", 0f);
         FogUniforms.Apply(_prop);
         GameSettings.Changed += ApplyFog;
-        _chunks.Ground.TileFurnished += OnFurnished;
-        _chunks.Ground.TileUnfurnished += OnUnfurnished;
+        _ground.TileFurnished += OnFurnished;
+        _ground.TileUnfurnished += OnUnfurnished;
     }
 
     private void ApplyFog() => FogUniforms.Apply(_prop);
@@ -314,9 +314,9 @@ public partial class VenueFronts : Node
     public override void _ExitTree()
     {
         GameSettings.Changed -= ApplyFog;
-        if (_chunks == null) return;
-        _chunks.Ground.TileFurnished -= OnFurnished;
-        _chunks.Ground.TileUnfurnished -= OnUnfurnished;
+        if (_ground == null) return;
+        _ground.TileFurnished -= OnFurnished;
+        _ground.TileUnfurnished -= OnUnfurnished;
     }
 
     private static void OnUnfurnished(GroundTile tile, ChunkNode node) => node.GetNodeOrNull(NodeName)?.QueueFree();

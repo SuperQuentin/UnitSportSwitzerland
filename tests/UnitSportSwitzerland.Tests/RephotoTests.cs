@@ -142,6 +142,7 @@ public class RephotoTests
     }
 
     /// <summary>A missing picture would show the checks' drawn hill to players.</summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_old_photo_has_its_picture()
     {

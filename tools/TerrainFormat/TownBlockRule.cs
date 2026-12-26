@@ -175,35 +175,56 @@ public static class TownBlockRule
 
     public static int[] OtherEntrances(BuildingTile tile, IReadOnlyList<Entrance> entrances)
     {
+        var owners = DoorOwners(tile, entrances);
+        var egids = new HashSet<uint>?[tile.Buildings.Count];
+        for (int k = 0; k < entrances.Count; k++)
+        {
+            int owner = owners[k];
+            var e = entrances[k];
+            if (owner < 0 || !StreetDoor(e) || e.Egid == tile.Buildings[owner].Egid) continue;
+            (egids[owner] ??= new()).Add(e.Egid);
+        }
+        var count = new int[tile.Buildings.Count];
+        for (int i = 0; i < count.Length; i++) count[i] = egids[i]?.Count ?? 0;
+        return count;
+    }
+
+    /// <summary>
+    /// The solid each entrance is a door of (its index in the tile, -1 for none): the solid covering its point, else the
+    /// nearest within <see cref="EntranceReachM"/>. An entrance with no EGID or a sub-number (<see cref="Secondary"/>) has
+    /// none. Shared by the blocks of houses and the house rows (#2711), so both read the same doors.
+    /// </summary>
+    public static int[] DoorOwners(BuildingTile tile, IReadOnlyList<Entrance> entrances)
+    {
         int n = tile.Buildings.Count;
         var boxes = new (float X0, float Z0, float X1, float Z1)[n];
         for (int i = 0; i < n; i++) boxes[i] = Box(tile.Buildings[i]);
-        var egids = new HashSet<uint>?[n];
-        foreach (var e in entrances)
+        var owners = new int[entrances.Count];
+        for (int k = 0; k < entrances.Count; k++)
         {
-            if (e.Egid == 0 || Secondary(e.Number) || !StreetDoor(e)) continue;
+            var e = entrances[k];
             int owner = -1;
-            for (int i = 0; i < n && owner < 0; i++)
-                if (In(boxes[i], e.X, e.Z, 0f) && tile.Buildings[i].Covers(e.X, e.Z)) owner = i;
-            if (owner < 0)
+            if (e.Egid != 0 && !Secondary(e.Number))
             {
-                float best = float.MaxValue;
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < n && owner < 0; i++)
+                    if (In(boxes[i], e.X, e.Z, 0f) && tile.Buildings[i].Covers(e.X, e.Z)) owner = i;
+                if (owner < 0)
                 {
-                    if (!In(boxes[i], e.X, e.Z, EntranceReachM)) continue;
-                    var b = tile.Buildings[i];
-                    // the reach tried on the four sides, then the corners: the nearest step that lands on the footprint
-                    for (float r = 0.5f; r <= EntranceReachM + 1e-3f && r < best; r += 0.5f)
-                        if (b.Covers(e.X + r, e.Z) || b.Covers(e.X - r, e.Z) || b.Covers(e.X, e.Z + r) || b.Covers(e.X, e.Z - r))
-                        { best = r; owner = i; }
+                    float best = float.MaxValue;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!In(boxes[i], e.X, e.Z, EntranceReachM)) continue;
+                        var b = tile.Buildings[i];
+                        // the reach tried on the four sides, then the corners: the nearest step that lands on the footprint
+                        for (float r = 0.5f; r <= EntranceReachM + 1e-3f && r < best; r += 0.5f)
+                            if (b.Covers(e.X + r, e.Z) || b.Covers(e.X - r, e.Z) || b.Covers(e.X, e.Z + r) || b.Covers(e.X, e.Z - r))
+                            { best = r; owner = i; }
+                    }
                 }
             }
-            if (owner < 0 || e.Egid == 0 || e.Egid == tile.Buildings[owner].Egid) continue;
-            (egids[owner] ??= new()).Add(e.Egid);
+            owners[k] = owner;
         }
-        var count = new int[n];
-        for (int i = 0; i < n; i++) count[i] = egids[i]?.Count ?? 0;
-        return count;
+        return owners;
     }
 
     private static (float, float, float, float) Box(Building b)

@@ -129,11 +129,12 @@ public class InteractOutlineTests
     private static Dictionary<string, int> Untargeted(string root)
     {
         var found = new Dictionary<string, int>();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var file in GameSources.Files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (IsHarness(relative)) continue;
-            string text = Comment.Replace(File.ReadAllText(file), "");
+            if (!file.Text.Contains("PlayerInput.InteractMount", StringComparison.Ordinal)) continue;   // most files make none: no need to take their comments out
+            string text = Comment.Replace(file.Text, "");
             var prompts = InteractPrompt.Matches(text);
             if (prompts.Count == 0) continue;
             var methods = Methods(text);
@@ -149,6 +150,7 @@ public class InteractOutlineTests
         return found;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryInteractPromptNamesItsOutline()
     {
@@ -160,6 +162,7 @@ public class InteractOutlineTests
             + "or list the method with why): " + string.Join("; ", unlisted));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheListHoldsNoStaleEntries()
     {

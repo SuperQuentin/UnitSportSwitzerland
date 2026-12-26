@@ -960,21 +960,14 @@ public sealed class Inventory
     public static Inventory Load(string? serverKey = null)
     {
         string path = FileFor(serverKey);
-        try
+        Inventory? loaded = null;
+        // one that does not read is kept aside: the starter kit below is saved at once, over it (#2679)
+        Core.JsonStore.Read(path, json => loaded = FromJson(json) ?? throw new JsonException("the file says null"));
+        if (loaded != null)
         {
-            using var f = Godot.FileAccess.FileExists(path)
-                ? Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read)
-                : null;
-            if (f != null && FromJson(f.GetAsText()) is { } loaded)
-            {
-                loaded._file = path;
-                if (loaded.Sealed) loaded.Save();
-                return loaded;
-            }
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[inventory] could not read {path}: {e.Message}; starting fresh");
+            loaded._file = path;
+            if (loaded.Sealed) loaded.Save();
+            return loaded;
         }
 
         var inv = new Inventory { _file = path };

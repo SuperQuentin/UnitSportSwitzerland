@@ -23,7 +23,7 @@ public partial class HornGame : Node
 
     private readonly Func<FootPlayer?> _local;
     private readonly Func<WorldOrigin?> _origin;
-    private readonly Func<ChunkManager?> _chunks;
+    private readonly Func<IWorldGround?> _world;
     private readonly View _view;
     private readonly CanvasLayer _layer = new() { Layer = 7, Name = "HornHud" };
     private readonly Node3D _echoes = new() { Name = "Echoes" };
@@ -57,11 +57,11 @@ public partial class HornGame : Node
     private HornResult? _result;
     private (HornPart, InputDevice) _hintKey = (HornPart.Melody, (InputDevice)(-1));
 
-    public HornGame(Func<FootPlayer?> local, Func<WorldOrigin?> origin, Func<ChunkManager?> chunks)
+    public HornGame(Func<FootPlayer?> local, Func<WorldOrigin?> origin, Func<IWorldGround?> world)
     {
         _local = local;
         _origin = origin;
-        _chunks = chunks;
+        _world = world;
         Name = "HornGame";
         _view = new View(this) { MouseFilter = Control.MouseFilterEnum.Ignore };
         _view.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -274,7 +274,7 @@ public partial class HornGame : Node
         var g = p.Global;
         var cam = GetViewport().GetCamera3D();
         double bearing = cam == null ? 0 : Math.Atan2(-cam.GlobalTransform.Basis.Z.X, cam.GlobalTransform.Basis.Z.Z);
-        var ground = Ground ?? ((e, n) => _chunks() is { } chunks && chunks.Ground.TryGetHeight(origin.ToWorld(e, n, 0), out float h) ? h : null);
+        var ground = Ground ?? ((e, n) => _world() is { } world && world.TryGetHeight(origin.ToWorld(e, n, 0), out float h) ? h : null);
         if (EchoFinder.Find(ground, g.Lv95.E, g.Lv95.N, bearing, g.Lv95.E, g.Lv95.N) is not { } echo) { LastEcho = null; return; }
         LastEcho = echo;
         int slot = _nextEcho++ % _echoVoices.Length;

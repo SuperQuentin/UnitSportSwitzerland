@@ -43,9 +43,17 @@ public readonly record struct SiteRect(Vector2 Center, Vector2 AxisU, float Widt
 
     public Vector2[] Corners()
     {
+        var c = new Vector2[4];
+        Corners(c);
+        return c;
+    }
+
+    /// <summary>The same without an array each time: a yard's planner asks at every place of its grid.</summary>
+    public void Corners(Span<Vector2> c)
+    {
         var u = AxisU * (Width / 2);
         var v = AxisV * (Depth / 2);
-        return new[] { Center - u - v, Center + u - v, Center + u + v, Center - u + v };
+        (c[0], c[1], c[2], c[3]) = (Center - u - v, Center + u - v, Center + u + v, Center - u + v);
     }
 
     /// <summary>Points over the rectangle about <paramref name="step"/> m apart, edges and corners included (#1926).</summary>
@@ -67,19 +75,22 @@ public readonly record struct SiteRect(Vector2 Center, Vector2 AxisU, float Widt
     /// <summary>Whether two rectangles come closer than <paramref name="gap"/> (separating axes).</summary>
     public bool Overlaps(SiteRect o, float gap = 0f)
     {
-        foreach (var axis in new[] { AxisU, AxisV, o.AxisU, o.AxisV })
+        Span<Vector2> mine = stackalloc Vector2[4], theirs = stackalloc Vector2[4];
+        Corners(mine);
+        o.Corners(theirs);
+        foreach (var axis in (ReadOnlySpan<Vector2>)[AxisU, AxisV, o.AxisU, o.AxisV])
         {
-            var (a0, a1) = Along(axis);
-            var (b0, b1) = o.Along(axis);
+            var (a0, a1) = Along(mine, axis);
+            var (b0, b1) = Along(theirs, axis);
             if (b0 - a1 >= gap || a0 - b1 >= gap) return false;
         }
         return true;
     }
 
-    private (float Min, float Max) Along(Vector2 axis)
+    private static (float Min, float Max) Along(ReadOnlySpan<Vector2> corners, Vector2 axis)
     {
         float min = float.MaxValue, max = float.MinValue;
-        foreach (var c in Corners())
+        foreach (var c in corners)
         {
             float t = c.Dot(axis);
             min = Math.Min(min, t);
@@ -874,7 +885,8 @@ public static class ConstructionSites
                 if (r.Overlaps(c)) return false;
             foreach (var t in _taken)
                 if (r.Overlaps(t, Gap)) return false;
-            var corners = r.Corners();
+            Span<Vector2> corners = stackalloc Vector2[4];
+            r.Corners(corners);
             foreach (var p in corners)
                 if (!area.Contains(p, -Gap)) return false;
             if (blocked(r.Center)) return false;

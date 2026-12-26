@@ -29,7 +29,10 @@ public sealed class SeatStart
     private readonly RideKind _kind;
     private readonly SeatOverlay _overlay;
     private FootPlayer? _player;
-    private ChunkManager? _chunks;
+    private IWorldGround? _ground;
+
+    /// <summary>The earth world's roads, a leaf's own (<c>EarthLeaves.RoadsOf</c>); null on the flat world.</summary>
+    public Func<Terrain.Format.CubeKey, Terrain.Format.RoadTile?>? LeafRoads { get; set; }
     private WorldOrigin? _origin;
     private Phase _phase = Phase.Waiting;
     private Task<RaceRoute?>? _road;
@@ -51,9 +54,9 @@ public sealed class SeatStart
     }
 
     /// <summary>The body is in the world: hold it still and take the seat from here.</summary>
-    public void Attach(FootPlayer player, ChunkManager chunks, WorldOrigin origin)
+    public void Attach(FootPlayer player, IWorldGround ground, WorldOrigin origin)
     {
-        (_player, _chunks, _origin) = (player, chunks, origin);
+        (_player, _ground, _origin) = (player, ground, origin);
         player.WalkControls = Still;
         _phase = Phase.Road;
         _overlay.Status("Finding solid ground");
@@ -71,7 +74,7 @@ public sealed class SeatStart
     public bool Step(double delta)
     {
         if (Done) return true;
-        if (_player == null || _chunks == null || _origin == null) return false;
+        if (_player == null || _ground == null || _origin == null) return false;
         _waited += delta;
         if (_waited > GiveUpAfter || !GodotObject.IsInstanceValid(_player))
         {
@@ -86,10 +89,10 @@ public sealed class SeatStart
             if (_road == null)
             {
                 _overlay.Status("Finding the road");
-                var source = _chunks.Source;
+                var source = _ground.Content;
                 var frame = _origin.Frame;
                 var at = _player.GlobalPosition;
-                _road = source == null ? Task.FromResult<RaceRoute?>(null) : Task.Run(() => RaceRoute.BuildAsync(source, frame, at));
+                _road = source == null ? Task.FromResult<RaceRoute?>(null) : Task.Run(() => RaceRoute.BuildAsync(source, frame, at, leafRoads: LeafRoads));
                 return false;
             }
             if (!_road.IsCompleted) return false;
@@ -129,7 +132,7 @@ public sealed class SeatStart
                 if (wish is { } w && along.Dot(w) < 0f) along = -along;
                 facing = along;
                 var road = route.Centre[0];
-                float ground = _chunks!.Ground.TryGetSurface(road, out float h) ? h : road.Y;
+                float ground = _ground!.TryGetSurface(road, out float h) ? h : road.Y;
                 at = new Vector3(road.X, ground + 0.5f, road.Z);
                 GD.Print($"[seat] on the road {MathX.FlatDistance(road, _player.GlobalPosition):F0} m from where the body landed");
             }

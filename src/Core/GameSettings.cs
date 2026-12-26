@@ -89,7 +89,7 @@ public enum RideProfile
     Sim,
 }
 
-public sealed class GameSettings
+public sealed class GameSettings : RealSettings
 {
     private const string File = "user://settings.json";
 
@@ -120,12 +120,23 @@ public sealed class GameSettings
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
 
-    /// <summary>The realistic styles' grass, flowers and stones near the eye (#2732, <see cref="Terrain.GroundScatter"/>): how thick, 0 (none) to 1.</summary>
-    public double GrassDensity { get; set; } = 1;
+    /// <summary>The preset for this machine's graphics card; High, the defaults, where there is none (headless).</summary>
+    public static GraphicsPreset SuggestedPreset()
+    {
+        if (DisplayServer.GetName() == "headless") return GraphicsPreset.High;
+        if (Platform.IsMobile) return GraphicsPreset.Low;
+        return GraphicsPresets.For(RenderingServer.GetVideoAdapterName(),
+            RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu);
+    }
 
-    /// <summary>How far that grass is drawn, metres.</summary>
-    public int GrassReachM { get; set; } = 50;
-    public const int MinGrassReachM = 20, MaxGrassReachM = 100;
+    /// <summary>The suggested preset's options, unless one was chosen already. The style is never touched.</summary>
+    private void GiveSuggestedPreset()
+    {
+        if (Real != GraphicsPresets.Defaults) return;
+        var preset = SuggestedPreset();
+        Real = GraphicsPresets.Options(preset)!;
+        GD.Print($"[settings] realistic styles: {preset} for {RenderingServer.GetVideoAdapterName()}");
+    }
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -742,12 +753,10 @@ public sealed class GameSettings
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
         {
-            if (Godot.FileAccess.FileExists(File))
+            // a file that does not read is kept aside (#2679), and this run starts from the defaults
+            if (Godot.FileAccess.FileExists(File)) JsonStore.Read(File, text =>
             {
-                using var file = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-                string text = file.GetAsText();
-                file.Close();
-                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? new();
+                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object");
                 // a file from before G2 A2b (LV95 places): converted in place, the file itself (not this run's flags) written back (#1503)
                 if (EarthSaves.Settings(root))
                 {
@@ -762,9 +771,11 @@ public sealed class GameSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                loaded.CarryShadows(text);
+                if (loaded.WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
-            }
+            });
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
         catch (Exception e)
@@ -883,6 +894,9 @@ public sealed class GameSettings
             if (whenGrown && mb < _printedPeakMb + 64) return;
             _printedPeakMb = mb;
             GD.Print($"[mem] peak {mb} MB");
+            // (#2813) what .NET spent compiling the game's code this launch, of all the CPU it took
+            if (!whenGrown) GD.Print($"[jit] {System.Runtime.JitInfo.GetCompiledMethodCount()} methods in {System.Runtime.JitInfo.GetCompilationTime().TotalSeconds:0.0} s, "
+                + $"{self.TotalProcessorTime.TotalSeconds:0.0} s of CPU in all");
         }
         catch (Exception) { }
     }
@@ -999,6 +1013,7 @@ public sealed class GameSettings
     {
         var s = new GameSettings();
         if (Platform.IsMobile) s.UsePhoneDefaults();
+        s.GiveSuggestedPreset();
         return s;
     }
 
@@ -1011,9 +1026,8 @@ public sealed class GameSettings
     {
         try
         {
-            var root = Godot.FileAccess.FileExists(File)
-                ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
-                : null;
+            System.Text.Json.Nodes.JsonObject? root = null;
+            JsonStore.Read(File, json => root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object"));
             // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
             // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
             root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
@@ -1045,8 +1059,7 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
-        GrassDensity = Math.Clamp(GrassDensity, 0, 1);
-        GrassReachM = Math.Clamp(GrassReachM, MinGrassReachM, MaxGrassReachM);
+        ClampReal();
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
@@ -1121,6 +1134,8 @@ public sealed class GameSettings
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
                 case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
+                // the realistic styles' options of a preset for this run (#2791), whatever the card
+                case "--graphics" when Enum.TryParse<GraphicsPreset>(v, true, out var gp) && GraphicsPresets.Options(gp) is { } real: Real = real; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;

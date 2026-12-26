@@ -240,6 +240,7 @@ public static partial class JsonWriter
                 foreach (var p in t.JunctionPaths) _paths.Add((t, p));
                 foreach (var a in t.Approaches) _approaches.Add((t, a));
             }
+            BuildProgress.Enter(BuildProgress.Stage.Export);
             BuildCarGraph();
 
             w.WriteStartObject();
@@ -264,6 +265,7 @@ public static partial class JsonWriter
             Signals();
             Pxos();
             Plan();
+            BuildProgress.Within(1, 2);
             Endpoints();
             LaneGraph();
             w.WriteEndObject();

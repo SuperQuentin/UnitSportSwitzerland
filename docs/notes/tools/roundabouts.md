@@ -44,12 +44,28 @@
   splitter island (raised, 2.5 m wide at the ring, from 1 m in from the mouth to 1 m out from the ring; 8 m long where TLM
   draws no tip) with the entry and exit flaring round it, the kerbs filleted into the ring's outer circle (0.4 of its outer
   radius plus 2 m) between arms, meeting at a point where two arms are too close for fillets (or crossing before the ring),
-  grass between an entry line and an exit line drawn close; the give-way row at the ring's edge (in the core: `Teeth`), every
+  grass between one road's exit line and entry line drawn close; the give-way row at the ring's edge (in the core: `Teeth`), every
   lane joined to every other arm's departing lane on circular fillets onto the ring lane (its centreline), counter-clockwise,
   its width easing from its lane's to the exit lane's round the ring. The central island is laid again for the wider ring.
   No riders' crossing through the ring (the paths are carried round its corners). A ring with an arm turned more than 50
-  degrees from its radius (a bypass, a slip) stays on the old layout; so does one failing its checks. Large rings (as T's on
+  degrees from its radius (a bypass, a slip) is refused; a one-way arm turned with the ring's traffic is one up to
+  75 (below). Large rings (as T's on
   the one-way ring) are not built: none in the real tiles.
+- **Dual carriageways on a larger ring** (#2759, OSM, Sion 2910723,1320643: ring radius 14 m, two lanes, nine arms): their one-way
+  halves run onto and off the ring at up to 56 degrees from its radius. One such arm used to refuse the ring; its nodes were then
+  laid as one plain junction (`CorePlanner.Plan`), failed the checks, and "a ring failing its checks is written as laid" let it
+  through: straight kerbs between the arms, unpaved wedges in the carriageway, no teeth. Now: `PastRingWithFlow` 75 degrees; a
+  leaning arm's fillet on the side it leans to is no longer than a square arm's, its teeth follow the ring's edge; a mouth keeps
+  to its share of a short street (its fillets smaller); an entry beside the next road's exit gets one rounded corner from kerb to
+  kerb, kerbs with no room for fillets go down to the ring and along it, never straight from mouth to mouth. One road's exit and entry
+  meeting again out from the ring keep their mouths short of there, the median's grass between them. A path leaving the kerbs is
+  laid again on smaller fillets (to `PathLeast` 3 m) before any kerb is pushed out. Written as laid only if `RoundaboutCore` laid
+  it (`JunctionCore.IsRing`). The same rules mended Conthey's ring (2910634,1321391, a star of asphalt before). `RINGDBG=1` prints
+  each ring's arms, their turn, mouths and fillets.
+- **The ring is paved** (`RoundaboutCore.Unpaved`): a core for a ring's nodes leaving over 1 % of the ring's own carriageway unpaved
+  is not written (its nodes stay on the old layout); the written caps are measured again (`UNPAVED` in the log's
+  `roundabouts written whole`). That alone misses Sion's old core (its wedges lay outside the ring's circle), so a ring another
+  planner laid is listed too (`NOT AS A RING`); either fails `--design-osm-check`. `LargeRingCoreTests` has the Sion ring's arms.
 - **Mini-roundabouts drawn small** (#854, the user, Oct 19, Geneva 2495028,1118214 and 2495546,1119942: 22-24 m across with a
   striped traversable centre, TLM draws them as 2-3 m loops): a ring fitted under `MinRadius` but from `DrawnSmall` 1 m is laid
   at `MiniOuter` 11 m outer radius about the same centre, with a flush centre of `MiniCentre` 2.4 m (8.6 m wide, so a mini and

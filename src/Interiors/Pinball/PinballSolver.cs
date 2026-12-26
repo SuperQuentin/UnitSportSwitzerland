@@ -278,9 +278,14 @@ public sealed class PinballSolver
         hitBest = -1;
         discBest = false;
         var walls = Table.Walls;
+        // nothing touches the ball that stays clear of the box round its way (a hair wider, for the rounding)
+        const float hair = 1e-4f;
+        float x0 = Mathf.Min(p.X, p.X + d.X) - r - hair, x1 = Mathf.Max(p.X, p.X + d.X) + r + hair;
+        float y0 = Mathf.Min(p.Y, p.Y + d.Y) - r - hair, y1 = Mathf.Max(p.Y, p.Y + d.Y) + r + hair;
         for (int i = 0; i < walls.Count; i++)
         {
             var w = walls[i];
+            if (w.A.X < x0 && w.B.X < x0 || w.A.X > x1 && w.B.X > x1 || w.A.Y < y0 && w.B.Y < y0 || w.A.Y > y1 && w.B.Y > y1) continue;
             if (Down[i]) continue;
             if (w.Kind == PinballTable.WallKind.Gate && d.Dot(w.Pass) >= 0) continue;
             if (SweepSegment(p, d, w.A, w.B, r, out float t, out var n) && t < tBest) { tBest = t; nBest = n; hitBest = i; discBest = false; }

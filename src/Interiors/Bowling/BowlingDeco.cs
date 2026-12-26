@@ -83,7 +83,7 @@ public partial class BowlingDeco : Node3D
             Name = "Bowler", MaterialOverride = deco._figureMaterial,
             Transform = new Transform3D(new Basis(Vector3.Up, turns * Mathf.Pi / 2) * new Basis(Vector3.Up, Mathf.Pi), at),
         };
-        figure.Show(new FigureLook(HumanPalette.ForRider(look)));
+        figure.Show(new FigureLook(HumanPalette.ForStranger(look)));
         HumanMeshBuilder.PosePosed(figure, HumanPose.Standing);
         deco.AddChild(figure);
         return figure;

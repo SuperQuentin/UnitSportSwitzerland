@@ -17,7 +17,11 @@ public partial class AirlinerRig
     /// <summary>Legs with no doors to close behind them are hidden once they are up.</summary>
     private bool _hideStowed;
 
-    public static AirlinerRig CreateFleet(AircraftType type, AirlineScheme scheme)
+    /// <summary>Main thread: the one made ahead, if there is one (<see cref="FleetModels"/>).</summary>
+    public static AirlinerRig CreateFleet(AircraftType type, AirlineScheme scheme) => FleetModels.Take(type, scheme) ?? ForFleet(type, scheme);
+
+    /// <summary>The same, made here and now, on any thread.</summary>
+    internal static AirlinerRig ForFleet(AircraftType type, AirlineScheme scheme)
     {
         var rig = new AirlinerRig { Name = type.Code, _spec = type.Propellers ? AirlinerCatalog.Freighter : AirlinerCatalog.A320, _hideStowed = true };
         var model = FleetMeshBuilder.Build(type, scheme);
@@ -37,9 +41,9 @@ public partial class AirlinerRig
         rig._bellyLift = FleetMeshBuilder.BellyLift(type);
         if (type.Walkable)
         {
+            var shape = FleetShape.Of(type);
             for (int i = 0; i < type.Doors.Length; i++)
-                if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
-                    rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+                if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig.SlideDoor(i, door, type.DoorWidth, shape.DoorOpen(i));
         }
         else if (type.OwnStairs && model.GetNodeOrNull<Node3D>("Door0") is { } stairs)
         {

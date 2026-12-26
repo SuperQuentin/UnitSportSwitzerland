@@ -18,7 +18,9 @@ public class MvrFixtureTests
         using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var (name, bytes) in files)
             {
-                using var s = z.CreateEntry(name).Open();
+                var entry = z.CreateEntry(name);
+                entry.LastWriteTime = new DateTimeOffset(2026, 6, 17, 12, 0, 0, TimeSpan.Zero);   // the same bytes each time: a zip keeps the time to 2 s (#2789)
+                using var s = entry.Open();
                 s.Write(bytes, 0, bytes.Length);
             }
         return ms.ToArray();

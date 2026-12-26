@@ -7,11 +7,14 @@
 # at its own door (src/Farming/CoopNetProbe). Real map data: not in checkmap.txt, run by hand.
 #   CHUNKS=<terrain_chunks> GODOT=<exe> tools/coopnetcheck.sh [E,N]   (default: Seeland farmland by Aarberg)
 . "$(dirname "$0")/lib/twoclient.sh" coopnet
+[ -n "${CHUNKS:-}" ] || { echo "[coopnetcheck] RESULT: FAILED (CHUNKS=<terrain_chunks> is not set: it needs the real map)"; exit 1; }
 AT=${1:-2585000,1208000}
+# the flat map's tiles and door keys
+WORLD="--frame flat --date 2027-07-15 --time 12 --occasion none"
 PORT=7841
-tc_server 480 120 $OUT/coopnet_server.log --server --port $PORT --admin-password test ${CH[@]+"${CH[@]}"}
+tc_server 480 120 $OUT/coopnet_server.log --server --port $PORT $WORLD --admin-password test ${CH[@]+"${CH[@]}"}
 tc_client 420 $OUT/coopnet_a.log --connect 127.0.0.1:$PORT --name CoopA --cache "$OUT/coopnet_cache_a" \
-    --at "$AT" --traffic 0 --coopnet A ${CH[@]+"${CH[@]}"}
+    --at "$AT" $WORLD --traffic 0 --coopnet A ${CH[@]+"${CH[@]}"}
 tc_stop
 grep -h "\[coopnet A\]" $OUT/coopnet_a.log
 grep -h "\[shop\] peer" $OUT/coopnet_server.log

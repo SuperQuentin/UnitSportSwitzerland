@@ -29,7 +29,7 @@ public partial class Atmosphere : Node3D
     /// <summary>The shell quad's culling box half side, metres: past the largest body and its shell, so it is never culled.</summary>
     private const float ShellBoxM = 1e9f;
 
-    private static readonly StringName PlanetCentre = "planet_centre", PlanetR = "planet_r", AtmoR = "atmo_r",
+    private static readonly StringName SkyEnergy = "energy", PlanetCentre = "planet_centre", PlanetR = "planet_r", AtmoR = "atmo_r",
         SunDir = "sun_dir", Intensity = "intensity", WorldSpace = "world_space", SkyFloor = "world_sky_floor", SkyDown = "world_sky_down", TrueSunParam = "world_true_sun",
         BetaR = "beta_r", BetaM = "beta_m", HeightR = "h_r", HeightM = "h_m", GM = "g_m", MExt = "m_ext",
         AbsorbR = "absorb_r", SunPower = "sun_power", MaxMarch = "max_march", Pole = "pole", Squash = "squash";
@@ -368,6 +368,12 @@ public partial class Atmosphere : Node3D
             // and the horizon's haze down to the limb: the gradient's default curve (0.02) reached the ground's dark
             // bottom colour within 2°, a grey band under the limb's haze
             if (sky.GroundCurve != LimbGroundCurve) sky.GroundCurve = LimbGroundCurve;
+        }
+        else if (env.Sky?.SkyMaterial is ShaderMaterial air)
+        {
+            // the realistic styles' sky (#2731) is right at any height in the air; over it the shell draws
+            if (env != _env || Mathf.Abs(_skyEnergy - keep) > 1e-3f || (keep is 0f or 1f && _skyEnergy != keep))
+                air.SetShaderParameter(SkyEnergy, _skyEnergy = keep);
         }
         else if (env.BackgroundMode == Godot.Environment.BGMode.Color)
         {

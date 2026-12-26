@@ -30,7 +30,7 @@ public static partial class HumanMeshBuilder
         new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
         new[] { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 },
         new[] { 30, 31, 32, 33, 34, 35, 36, 37, 38 },
-        new[] { 9, 40, 41, 42 },
+        new[] { 9, 40, 41, 42, 43 },
     };
 
     /// <summary>How many slots page <paramref name="page"/> has.</summary>
@@ -83,6 +83,8 @@ public static partial class HumanMeshBuilder
         ("Toprock", DanceMove.Toprock), ("Windmill", DanceMove.BreakWindmill), ("Headspin", DanceMove.BreakHeadspin),
         // #2501: sing along with a microphone, and the special moves of a new best pogo combo (page 5, "Show")
         ("Sing", DanceMove.Sing), ("Spin jump", DanceMove.SpinJump), ("Knee slide", DanceMove.KneeSlide), ("Star jump", DanceMove.StarJump),
+        // #2888: dance with the artist on a concert's stage; anywhere else to the music, or a step touch
+        ("Duet", DanceMove.StageStepTouch),
     };
 
     public static int EmoteCount => EmoteTable.Length;

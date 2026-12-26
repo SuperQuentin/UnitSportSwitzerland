@@ -4,6 +4,7 @@ using System.Globalization;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Junctions;
+using UnitSport.Tools.RoadGen.Layout;
 using UnitSport.Tools.RoadGen.Meshing;
 using UnitSport.Tools.RoadGen.Network;
 
@@ -151,10 +152,11 @@ public static partial class TileRewriter
     /// path at the sidewalk's height and the sidewalk (layouts 1 and 2), and a Velo symbol where
     /// the path starts or ends (a junction, or a stretch without it).
     /// </summary>
-    private static void EmitTrackPaint(List<RoadSegment> pieces, bool startsAtJunction, bool endsAtJunction,
+    public static void EmitTrackPaint(List<RoadSegment> pieces, bool startsAtJunction, bool endsAtJunction,
         List<RoadPaint> into, TileId tile)
     {
         static bool Track(RoadSegment s, bool right) => (right ? s.Attributes.Right : s.Attributes.Left).HasTrack;
+        bool lined = MarkingRules.For(tile).TrackSidewalkLine;   // Ontario's none (#2850)
         for (int i = 0; i < pieces.Count; i++)
         {
             var p = pieces[i];
@@ -164,7 +166,7 @@ public static partial class TileRewriter
                 if (!side.HasTrack) continue;
                 // beside a turn lane's widening the side is shifted out (#123): along a steady shift the
                 // paint moves with it, along a taper (a varying shift) there is none
-                bool dashed = side.Bike == BikeKind.Track && side.BufferDm == 0 && side.SidewalkDm > 0;
+                bool dashed = lined && StreetPaint.TrackLined(side);
                 if (side.ShiftStartCm != side.ShiftEndCm) { if (dashed) PaintEmitter.TaperTrackLine(p, right, into); continue; }
                 float sign = right ? 1f : -1f, half = p.Width * 0.5f + side.ShiftStartCm / 100f;
                 if (dashed)

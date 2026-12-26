@@ -18,7 +18,9 @@ public partial class MovieStudio : Screen
     private MovieStage _stage = null!;
     private StudioCamera _camera = null!;
     private TimelineView _timeline = null!;
-    private ChunkManager? _chunks;
+    /// <summary>The world's ground, which streams round the camera, and the node that streams it (kept going while the game is paused).</summary>
+    private IWorldGround? _ground;
+    private Node? _terrain;
     private Camera3D? _previousCamera;
     private FootPlayer? _frozen;
     private ProcessModeEnum _frozenMode;
@@ -117,8 +119,9 @@ public partial class MovieStudio : Screen
 
     public override void _Ready()
     {
-        _chunks = _world.Chunks;
-        var origin = _chunks?.Origin ?? _world.StudioPlayer?.Origin ?? new WorldOrigin(2_600_000, 1_200_000);
+        _ground = _world.WorldGround;
+        _terrain = _world.TerrainNode;
+        var origin = _ground?.Origin ?? _world.StudioPlayer?.Origin ?? new WorldOrigin(2_600_000, 1_200_000);
         _stage = new MovieStage(MovieSession.Project, origin);
         _world.AddChild(_stage);
         _origin = origin;
@@ -134,7 +137,7 @@ public partial class MovieStudio : Screen
                 : "";
         };
         _world.AddChild(_camera);
-        _chunks?.AddAnchor(_camera);
+        _ground?.AddAnchor(_camera);
 
         // full screen (#779): an editor of its own, the scene in a preview player rather than behind the panels
         var backdrop = new Panel { MouseFilter = MouseFilterEnum.Stop };
@@ -364,7 +367,7 @@ public partial class MovieStudio : Screen
         if (IsInstanceValid(_camera))
         {
             // the world may be on its way out with the studio still open (leaving to the menu)
-            if (_chunks != null && IsInstanceValid(_chunks)) _chunks.RemoveAnchor(_camera);
+            if (_terrain != null && IsInstanceValid(_terrain)) _ground?.RemoveAnchor(_camera);
             _camera.QueueFree();
         }
         if (IsInstanceValid(_stage)) _stage.QueueFree();
@@ -399,11 +402,11 @@ public partial class MovieStudio : Screen
             _stage.ProcessMode = _camera.ProcessMode = _gizmos.ProcessMode = ProcessModeEnum.Always;
             _shellMode = Shell.ProcessMode;
             Shell.ProcessMode = ProcessModeEnum.Always;   // the menus and their Esc
-            if (_chunks != null)
+            if (_terrain != null)
             {
                 // the terrain keeps loading where the camera flies
-                _chunksMode = _chunks.ProcessMode;
-                _chunks.ProcessMode = ProcessModeEnum.Always;
+                _chunksMode = _terrain.ProcessMode;
+                _terrain.ProcessMode = ProcessModeEnum.Always;
             }
             GetTree().Paused = true;
         }
@@ -421,7 +424,7 @@ public partial class MovieStudio : Screen
             _pausedTree = false;
             GetTree().Paused = false;
             if (IsInstanceValid(Shell)) Shell.ProcessMode = _shellMode;
-            if (_chunks != null && IsInstanceValid(_chunks)) _chunks.ProcessMode = _chunksMode;
+            if (_terrain != null && IsInstanceValid(_terrain)) _terrain.ProcessMode = _chunksMode;
         }
         if (_frozen != null && IsInstanceValid(_frozen))
         {
@@ -930,7 +933,7 @@ public partial class MovieStudio : Screen
     {
         var p = MovieSession.Project;
         if (_exporter is { Running: true }) return false;
-        if (_chunks == null)
+        if (_world.Replay is not { } replay)
         {
             Modal.Inform(this, "Cannot export here", "The export waits for the terrain to load, and this world has none.");
             return false;
@@ -945,7 +948,7 @@ public partial class MovieStudio : Screen
             return false;
         }
         _exporter?.QueueFree();
-        _exporter = Gpx.VideoExporter.Create(source, _chunks);
+        _exporter = Gpx.VideoExporter.Create(source, replay);
         AddChild(_exporter);
         _exportDone = done;
         _exporter.Completed += () =>

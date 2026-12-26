@@ -126,7 +126,7 @@ public partial class GameShell : Node
             // (not --at: a spawn point on the command line means "put me there", straight into the world, the user;
             // PlayAt sends that run through the loading screen, #1296)
             "--traffic", "--streetlights", "--mirrors", "--tyrewear", "--brakewear", "--gearbox", "--airliner", "--perflog",
-            "--origin", "--curvature", "--frame", "--style", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
+            "--origin", "--curvature", "--frame", "--style", "--classicpeople", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
             "--menu", "--fakeversion", "--updatefeed", "--updateaccept", "--settings", "--licenses", "--controls", "--tutorial",
             "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--mapdownload", "--leavecheck",
             "--leave-restart", "--mobile", "--quest", "--autostart", "--wheellock", "--fakewheel", "--ffblog", "--vr", "--xrsim", "--xrload", "--xrstats", "--vrhz", "--vrdetail", "--vrmsaa", "--vrscale", "--vrfoveation", "--shadows", "--rendercensus", "--hidenodes", "--hidetoggle", "--xrhole", "--xrhandlog", "--xrpopup", "--soakcheck", "--replayminutes", "--perflevel", "--foveation", "--nosky", "--overdraw", "--hideui", "--plainterrain", "--litterrain", "--terrainvariant", "--vrmult", "--vrfloor", "--verticallod", "--noverticallod", "--buildingrings", "--vrmonitor", "--xrheadshot", "--xrwrist", "--xrprofile", "--xrcab", "--xrhands", "--xrring", "--xrspace",
@@ -220,7 +220,7 @@ public partial class GameShell : Node
                         "OpenXR did not start. Connect the headset with Quest Link (Meta set as the OpenXR runtime), "
                         + "then turn VR mode on again in Settings. Playing on the screen for now.", null)).CallDeferred();
             }
-            if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+            if (CmdArgs.Has("--settings")) OpenSettings();
             // "--licenses": Settings on its About tab, the licenses and data sources (#118), for screenshotting it
             else if (CmdArgs.Has("--licenses"))
             {
@@ -265,12 +265,14 @@ public partial class GameShell : Node
     {
         if (Instance == this) Instance = null;
         _hosted?.Stop();
+        // the one place that blocks: nothing is drawn any more, and a server left behind that does not end would hold its port
+        HostedServer.Ending.Wait();
         _hostProbe?.Dispose();
     }
 
     public override void _Notification(int what)
     {
-        // closing the window while hosting must not leave the server behind
+        // closing the window while hosting must not leave the server behind: asked now, waited for in _ExitTree
         if (what == NotificationWMCloseRequest) _hosted?.Stop();
         // Android's Back (button or edge swipe) is the phone's Esc (#1023): it closes what is open,
         // or pauses. It never quits (application/config/quit_on_go_back=false); Quit is in the pause menu
@@ -387,9 +389,16 @@ public partial class GameShell : Node
                 Callable.From(() =>
                 {
                     OpenPause();
-                    if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+                    if (CmdArgs.Has("--settings")) OpenSettings();
                 }).CallDeferred();
         }
+    }
+
+    /// <summary>"--settings [tab]", for screenshots; "--settings realistic" the realistic styles' page over it.</summary>
+    private void OpenSettings()
+    {
+        Push(SettingsScreen.Create());
+        if (CmdArgs.Value("--settings") == "realistic") Push(RealisticScreen.Create());
     }
 
     // ---- screens --------------------------------------------------------------------------------
@@ -827,7 +836,7 @@ public partial class GameShell : Node
 
     private void ReturnWithError(string? error)
     {
-        _hosted?.Stop();
+        _hosted?.Abandon();
         _hosted = null;
         _hostProbe?.Dispose();
         _hostProbe = null;
@@ -891,6 +900,9 @@ public partial class GameShell : Node
             HardRestart();
             return;
         }
+        // a hosted server saves before it ends, into the user:// the next world reads: the "Leaving" screen stays up meanwhile (#2679)
+        if (!HostedServer.Ending.IsCompleted) _loading.Report("Saving your server's world", 1, "");
+        while (!HostedServer.Ending.IsCompleted) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         GD.Print($"[shell] teardown {clock.ElapsedMilliseconds} ms (world out of the tree {removeMs} ms)");
         if (CmdArgs.Has("--leave-restart")) { HardRestart(); return; }
 

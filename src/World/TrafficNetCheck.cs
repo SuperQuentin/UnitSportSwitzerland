@@ -40,6 +40,14 @@ public partial class TrafficNetCheck : Node
     /// <summary>#2208: instants with cars drawn near, and those where the game's readers (Traffic.CarsNear, MovingBodiesNear, Describe) missed them.</summary>
     private int _readerAsks, _readerMisses;
     private readonly List<PhysicsBody3D> _bodies = new();
+    /// <summary>What each car looked like when last logged: a server's traffic that emptied and came back counts its cars from 1 again (#2746).</summary>
+    private readonly Dictionary<uint, ushort> _looks = new();
+    private bool NewLook(uint id, ushort look)
+    {
+        if (_looks.TryGetValue(id, out ushort had) && had == look) return false;
+        _looks[id] = look;
+        return true;
+    }
     private long _bytesAtStart;
     private bool _done;
 
@@ -90,6 +98,8 @@ public partial class TrafficNetCheck : Node
             for (int i = 0; i < sim.CarCount; i++)
             {
                 var car = sim.CarAt(i);
+                // what it is and from when (#2746): on change, for the script to hold the clients' against
+                if (NewLook(car.Id, car.Look)) Line($"look {car.Id} {car.Look} {F(at)}");
                 var p = origin.ToGlobal(car.Head).Ecef;
                 var q = origin.ToGlobal(car.Head + car.Forward).Ecef;
                 Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)}");
@@ -309,6 +319,7 @@ public partial class TrafficNetCheck : Node
             if (view.PastPath(id, now)) { _past++; continue; }
             var p = view.Origin.ToGlobal(at).Ecef;
             Line($"drawn {F(now)} {id} {F(p.X)} {F(p.Y)} {F(p.Z)}");
+            if (view.LookOf(id) is { } look && NewLook(id, look)) Line($"look {id} {look} {F(now)}");
             drawn++;
         }
         Flush();

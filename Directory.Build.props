@@ -1,0 +1,9 @@
+<Project>
+  <!-- No commit hash in the assemblies (#2896): .NET writes it in each one's version and source-link file, so after any commit,
+       even one of notes only, the game, the tests and every tool were compiled again from unchanged sources. Nothing reads it.
+       tools/Directory.Build.props and tools/RideLink's take this file in -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

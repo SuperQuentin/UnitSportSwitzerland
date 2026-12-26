@@ -686,9 +686,8 @@ public partial class PhoneScreens : Node
         {
             bool earth = Earth, convert = earth && !Godot.FileAccess.FileExists(EarthRecentsFile);
             string file = earth && !convert ? EarthRecentsFile : RecentsFile;
-            if (!Godot.FileAccess.FileExists(file)) return;
-            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Read);
-            if (Json.ParseString(f.GetAsText()).Obj is not Godot.Collections.Array list) return;
+            Godot.Collections.Array? list = null;
+            if (!JsonStore.Read(file, json => list = Json.ParseString(json).Obj as Godot.Collections.Array ?? throw new System.IO.InvalidDataException("not a list")) || list == null) return;
             foreach (var item in list)
             {
                 if (item.Obj is not Godot.Collections.Array a) continue;
@@ -698,7 +697,6 @@ public partial class PhoneScreens : Node
                 Place? place = at is { } g ? all.FirstOrDefault(p => EarthOf(p).DistanceTo(g) < 1) : null;
                 if (place != null && !Recents.Contains(place)) Recents.Add(place);
             }
-            f.Close();
             // the flat file's LV95 pairs, read once into the earth file; the flat one stays for a rollback
             if (convert) SaveRecents();
         }
@@ -723,9 +721,7 @@ public partial class PhoneScreens : Node
                 list.Add(new Godot.Collections.Array { x, y, z });
             }
             string file = earth ? EarthRecentsFile : RecentsFile;
-            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(file.GetBaseDir()));
-            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Write);
-            f.StoreString(Json.Stringify(list));
+            JsonStore.SaveText(file, Json.Stringify(list));
         }
         catch (Exception e) { GD.PushWarning($"[phone] recents not saved: {e.Message}"); }
     }

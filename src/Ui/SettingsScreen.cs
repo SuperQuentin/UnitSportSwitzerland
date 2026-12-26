@@ -78,7 +78,7 @@ public partial class SettingsScreen : Screen
                 i =>
                 {
                     Styles.StyleKit.ChooseSetting(styles[i]);
-                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus) AskForwardPlus(this, Shell);
+                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
                 }, "Switches live; how the world looks, never what it does");
             for (int i = 0; i < styles.Length; i++)
                 if (Styles.StyleKit.InDevelopment(styles[i]))
@@ -86,14 +86,11 @@ public partial class SettingsScreen : Screen
                     styleOption.SetItemText(i, $"{Styles.StyleKit.Label(styles[i])} (in development)");
                     styleOption.SetItemDisabled(i, true);
                 }
+            RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames
                 UiKit.ToggleRow(rows, "VSync", s.VSync, on => GameSettings.Current.VSync = on);
             UiKit.ToggleRow(rows, "Distance fog", s.Fog, on => GameSettings.Current.Fog = on, "Off by default: the far horizon is the point");
             UiKit.ToggleRow(rows, "Sun rays", s.SunRays, on => GameSettings.Current.SunRays = on, "Light shafts when the sun is low behind ridges, trees and buildings");
-            UiKit.SliderRow(rows, "Grass thickness", 0, 1, 0.1, s.GrassDensity, v => GameSettings.Current.GrassDensity = v,
-                v => v <= 0 ? "off" : $"{v * 100:F0} %", "Realistic styles: grass blades, flowers and stones near you");
-            UiKit.SliderRow(rows, "Grass distance", GameSettings.MinGrassReachM, GameSettings.MaxGrassReachM, 5, s.GrassReachM,
-                v => GameSettings.Current.GrassReachM = (int)v, v => $"{v:F0} m");
             UiKit.ToggleRow(rows, "Speed lines", s.SpeedLines, on => GameSettings.Current.SpeedLines = on, "Streaks at the screen edge at speed");
             SkinRows(rows);
             // VR is a relaunch with OpenXR (#63); a standalone headset is always in it (#1112)
@@ -722,6 +719,28 @@ public partial class SettingsScreen : Screen
     private static void CinemaRow(Container into, string name, Interiors.CinemaVideo.Quality current, Action<Interiors.CinemaVideo.Quality> set) =>
         UiKit.OptionRow(into, name, new[] { "Low (480p)", "Medium (720p)", "High (1080p)" }, (int)current,
             i => set((Interiors.CinemaVideo.Quality)i), "A cinema's film decoded on this computer; higher is sharper and costs more CPU");
+
+    /// <summary>
+    /// The realistic styles' own page (<see cref="RealisticScreen"/>, #2791), beside the style; greyed out in the others.
+    /// </summary>
+    private void RealisticRow(Container into)
+    {
+        var open = UiKit.ActionRow(into, "Realistic graphics", RealisticScreen.Chosen, () => Shell.Push(RealisticScreen.Create()),
+            "Presets and single options of the Realistic styles; pick one of them as Visual style first");
+        void Sync()
+        {
+            open.Disabled = Styles.StyleKit.Style is not (Styles.VisualStyle.RealisticLow or Styles.VisualStyle.RealisticHigh);
+            open.Text = RealisticScreen.Chosen;
+        }
+        Sync();
+        Styles.StyleKit.ChoiceChanged += Sync;
+        GameSettings.Changed += Sync;   // the style row above, and the page itself
+        open.TreeExiting += () =>
+        {
+            Styles.StyleKit.ChoiceChanged -= Sync;
+            GameSettings.Changed -= Sync;
+        };
+    }
 
     private static void AntiAliasingRow(Container into, AntiAliasing current)
     {

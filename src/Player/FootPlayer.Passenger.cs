@@ -300,7 +300,7 @@ public partial class FootPlayer
     /// <summary>Sat in seat <paramref name="seat"/> of <paramref name="host"/>'s vehicle (boarded, or the vehicle changed hands).</summary>
     public void BoardAs(int host, int seat)
     {
-        if (_sliding) EndSlide();
+        if (Walk.Sliding) Walk.EndSlide();
         if (Aboard) LeaveDeck(keepVelocity: false);
         _deckWait = 0f;
         bool boarding = RidingWith == 0;
@@ -372,8 +372,19 @@ public partial class FootPlayer
         StepOut(hard ? velocity * 0.25f + Vector3.Up * 6f : velocity);
         if (hard) _stunTimer = 1.2f;
         // out of a car that sank (#299): up to the surface, swimming (#301)
-        SurfaceIfInWater();
+        Swim.SurfaceIfIn();
     }
+
+    /// <summary>
+    /// Server: how fast this player goes over the ground, m/s, whatever carries it (the vehicle it rides in or walks about
+    /// in): what a range check allows for (<see cref="Net.ServerReach"/>). Its own velocity is relative to a deck.
+    /// </summary>
+    public float CarriedSpeed => WorldVelocity.Length() + (RidingAlong ? Host : Aboard ? HostNamed(DeckOn) : null) switch
+    {
+        FootPlayer host => host.WorldVelocity.Length(),
+        VehicleBody parked => parked.Velocity.Length(),
+        _ => 0f,
+    };
 
     /// <summary>
     /// The server's copy of a host that left the game: its vehicle as the server last saw it, for its

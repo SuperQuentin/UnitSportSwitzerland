@@ -7,6 +7,7 @@
 #
 # <dir>/queue.txt is the queue, <dir>/lab.log the game's log, <dir>/OPEN exists while the game takes lines. It ends on
 # "quit", on MINUTES (45), or IDLE minutes (12) with no new line, so it never keeps the slot for nothing.
+# No traffic or walkers by default: their network took 6.5 minutes of a real place's run (PLAYER="--walkers 60 --traffic 20 ..." for them).
 # Env: STYLE (real+), METHOD (forward_plus; mobile for Realistic-), AT (E,N or lat,lon), CHUNKS, LEAVES, SIZE, RINGS, PLAYER, ARGS, GODOT.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -18,7 +19,7 @@ q=$dir/queue.txt
 [ -f "$q" ] || : > "$q"
 STYLE=${STYLE:-real+} METHOD=${METHOD:-forward_plus} AT=${AT:-2583250,1113250}
 CHUNKS=${CHUNKS:-D:/UnitSportSwitzerland/terrain_chunks} LEAVES=${LEAVES:-E:/UnitSportSwitzerland/scratch/realistic/leaves}
-PLAYER=${PLAYER:---walkers 60 --traffic 20 --detail high --render-scale 1}
+PLAYER=${PLAYER:---walkers 0 --traffic 0 --detail high --render-scale 1}
 MINUTES=${MINUTES:-45} IDLE=${IDLE:-12}
 export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
 export GUARD_WHAT=${GUARD_WHAT:-"realistic look lab: many pictures in one launch (at most $MINUTES min)"}
@@ -29,11 +30,22 @@ if [ -z "${GODOT:-}" ] && _guard_windows; then
   done
 fi
 GODOT=${GODOT:-godot}
+# every asset imported? (by name: a .import file committed from a machine that never imported it holds no path)
+missing() {
+  { ls .godot/imported 2>/dev/null | sed 's/-[0-9a-f]\{32\}\..*//' | sort -u; echo ==; git ls-files 'assets/realistic/*.import' | sed 's,.*/,,;s/\.import$//'; } |
+    awk '$0=="=="{n=1;next} !n{have[$0]=1;next} !($0 in have)'
+}
+for try in 1 2 3; do
+  [ -z "$(missing)" ] && break
+  [ $try = 3 ] && { echo "[lab] not imported: $(missing | tr '\n' ' ')"; exit 2; }
+  echo "[lab] $(missing | wc -l) assets to import"; bash tools/realistic/import.sh "$dir/import.log"
+done
+# a picture whose folder is missing is lost, after minutes of loading
+grep -o '[A-Za-z]:/[^ ]*\.png' "$q" | sed 's,/[^/]*$,,' | sort -u | while read -r d; do mkdir -p "$d"; done
 guard_test_userdata "$dir/userdata" || exit 2
 guard_lock "${WAIT:-28800}" $((MINUTES * 60 + 300)) || { echo "[lab] no slot"; exit 1; }
 idle_pid=
 trap '[ -n "$idle_pid" ] && kill "$idle_pid" 2>/dev/null; rm -f "$dir/OPEN"; guard_unlock' EXIT
-[ -d .godot/imported ] || { echo "[lab] import first: tools/realistic/import.sh"; exit 2; }
 dll=.godot/mono/temp/bin/Debug/UnitSportSwitzerland.dll
 [ "$dll" -nt src/Styles/LookLab.cs ] || { echo "[lab] build first: tools/build.sh"; exit 2; }
 date > "$dir/OPEN"
@@ -47,7 +59,7 @@ date > "$dir/OPEN"
 idle_pid=$!
 guard_run $((MINUTES * 60)) "$dir/lab.log" "$GODOT" --rendering-method "$METHOD" --resolution "${SIZE:-1600x900}" --audio-driver Dummy --path . -- \
   --chunks "$CHUNKS" --leaves "$LEAVES" --frame earth --at "$AT" --origin "$AT" --nohud --style "$STYLE" \
-  --date 2027-07-15 --time 11 --sun real --occasion none --weather clear --rings "${RINGS:-3}" $PLAYER --title "realistic look lab" \
+  --date 2027-07-15 --time 11 --sun real --occasion none --weather clear --rings "${RINGS:-3}" --shot-wait "${SHOT_WAIT:-300}" $PLAYER --title "realistic look lab" \
   ${ARGS:-} --shot-queue "$q" < /dev/null
 rc=$?
 echo "[lab] ended ($rc)"

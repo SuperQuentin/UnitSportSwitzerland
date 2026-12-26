@@ -104,18 +104,14 @@ public partial class CinemaBooths
     /// <summary>The server's saved list, read once at start (a client's is replaced by its server's on join).</summary>
     private void LoadPool()
     {
-        try
+        Core.JsonStore.Read(PoolFile, json =>
         {
-            string path = ProjectSettings.GlobalizePath(PoolFile);
-            if (!File.Exists(path)) return;
-            var films = JsonSerializer.Deserialize<List<CinemaVideo.Film>>(File.ReadAllText(path));
-            if (films == null) return;
+            var films = JsonSerializer.Deserialize<List<CinemaVideo.Film>>(json) ?? throw new JsonException("the file says null");
             _pool.Clear();
             _pool.AddRange(films.Where(f => CinemaVideo.Allowed(f.Link) && f.Seconds > 0));
             _poolVersion++;
             GD.Print($"[cinema] {_pool.Count} film(s) of this server's own");
-        }
-        catch (Exception e) { GD.PushWarning($"[cinema] {PoolFile} unreadable: {e.Message}"); }
+        });
     }
 
     private void SavePool()

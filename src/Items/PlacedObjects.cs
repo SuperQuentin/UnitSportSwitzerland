@@ -699,11 +699,10 @@ public partial class PlacedObjects : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
-        try
+        Core.JsonStore.Read(_storePath, json =>
         {
-            if (!File.Exists(_storePath)) return;
             // System.Text.Json reads and writes numbers culture-invariantly
-            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_storePath)) as System.Text.Json.Nodes.JsonObject ?? new();
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
             // a file from before G2 A2b (LV95, grid axes): converted in place, written back below (#1503)
             bool migrated = Core.EarthSaves.Placed(root);
             var store = JsonSerializer.Deserialize<Store>(root) ?? new Store();
@@ -726,8 +725,7 @@ public partial class PlacedObjects : Node
                 return;
             }
             if (migrated) Save();
-        }
-        catch (Exception ex) { GD.PushWarning($"[placed] {_storePath}: {ex.Message}"); }
+        });
     }
 
     private void Save()

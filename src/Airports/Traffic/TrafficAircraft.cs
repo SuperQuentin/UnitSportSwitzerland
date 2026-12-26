@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Flights;
 using UnitSport.Terrain.Format.Airports;
 
@@ -14,7 +15,7 @@ public enum TrafficPhase : byte { Parked, Approach, GoAround, Rollout, TaxiIn, P
 public enum TrafficLook : ushort
 {
     None = 0, GearDown = 1, Engines = 2, Reverse = 4, Spoilers = 8, Nav = 16, Beacon = 32, Strobe = 64, Landing = 128, DoorsOpen = 256, Airborne = 512,
-    /// <summary>The front door too: on a remote stand, where stairs go to both; at a gate it is the jet bridge's.</summary>
+    /// <summary>The front door: on a remote stand, where stairs go to both; at a gate while the jet bridge is at it (#424).</summary>
     FrontDoor = 1024,
     /// <summary>It has leave to pass the runway's holding position ahead of it, until it is over it: the stop bar there is off.</summary>
     Leave = 2048,
@@ -56,6 +57,12 @@ public sealed class TrafficAircraft
     internal bool Cleared, ToldToWait, TaxiGiven;
     internal double Stopped, Blocked, Pace = 1;
     internal DateTime ReadyAt, Since;
+    /// <summary>Not pushed back before this, however late it is: its time on the ground.</summary>
+    internal DateTime Earliest;
+    /// <summary>What its stand's jet bridge was last told for it, null when nothing (#424); how long that takes, s, −1 without one.</summary>
+    public BridgeOrder? Bridge { get; internal set; }
+    internal float? BridgeTakes;
+    internal DateTime? BridgeHeld;
     internal readonly HashSet<int> LetPast = [];
 
     internal bool Moving => Rail != null;
@@ -112,6 +119,8 @@ public sealed class TrafficAircraft
         // boarding and getting off: from three minutes after it stands to a few before it leaves
         if (Phase == TrafficPhase.Parked && (Arrival == null || now > Since.AddMinutes(2)) && Departure != null && now < Departure.Blocks.AddMinutes(-4)
             && now > Departure.Blocks.AddMinutes(-50)) l |= TrafficLook.DoorsOpen | (Stand.Kind == StandKind.Remote ? TrafficLook.FrontDoor : 0);
+        // the front door is open as long as the bridge is at it: whoever is aboard gets out, whenever that is
+        if (Phase == TrafficPhase.Parked && Bridge is { } b && b.Docked(AirportTraffic.Seconds(now), BridgeTakes ?? 0)) l |= TrafficLook.FrontDoor;
         return l;
     }
 }

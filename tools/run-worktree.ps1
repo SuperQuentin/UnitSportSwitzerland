@@ -26,9 +26,10 @@ Write-Host "Running $($tree.Branch) from $($tree.Path)"
 dotnet build (Join-Path $tree.Path "UnitSportSwitzerland.csproj") /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# A fresh worktree has no .godot/ yet: import once, headless, before the first run
-if (-not (Test-Path (Join-Path $tree.Path ".godot"))) {
-    & $Godot --headless --path $tree.Path --import
+# A fresh worktree has no imported assets yet: copied from the others, or imported once, headless (#2819)
+if (-not (Test-Path (Join-Path $tree.Path ".godot/imported"))) {
+    python (Join-Path $PSScriptRoot "lib/import_seed.py") $tree.Path
+    if ($LASTEXITCODE -ne 0) { & $Godot --headless --path $tree.Path --import }
 }
 
 $extra = @($GameArgs -split '\s+' | Where-Object { $_ })

@@ -130,6 +130,11 @@ public sealed class TerminalPlan
     public float BaseY { get; init; }
     public float Height { get; init; }
     public BorderRule Border { get; init; }
+    /// <summary>The side whose ground the upper floor is on (<see cref="TerminalInput.Uphill"/>).</summary>
+    public UphillSide Uphill { get; init; }
+    /// <summary>The ground round the outline (<see cref="TerminalApron"/>).</summary>
+    public IReadOnlyList<TerminalRim> Rim { get; init; } = [];
+    public IReadOnlyList<Region> Beside { get; init; } = [];
     public List<TerminalLevel> Levels { get; init; } = [];
     public List<TerminalZone> Zones { get; init; } = [];
     public List<TerminalDoor> Doors { get; init; } = [];
@@ -179,6 +184,7 @@ public sealed class TerminalPlan
         foreach (var d in Doors) { I((int)d.Kind); I(d.Level); I(d.From); I(d.To); V(d.At); V(d.Out); F(d.Width); F(d.Height); I(d.OneWay ? 1 : 0); S(d.Ref); }
         foreach (var l in Links) { I((int)l.Kind); I(l.LowerLevel); I(l.UpperLevel); T(l.Frame); F(l.Width); F(l.Run); F(l.Rise); I(l.Forward ? 1 : 0); }
         foreach (var a in Anchors) { I((int)a.Kind); I(a.Zone); I(a.Level); V(a.At); F(a.Yaw); F(a.W); F(a.D); F(a.Y); S(a.Ref); I(a.Solid ? 1 : 0); }
+        foreach (var r in Rim) { V(r.At); F(r.Y); }
         foreach (var g in Gates) { S(g.Ref); S(g.Stand); I(g.Zone); I(g.Door); I(g.Seats); }
         return h;
     }

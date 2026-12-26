@@ -16,16 +16,7 @@ public static class PlayerIdsCache
 
     private static Dictionary<string, string>? Load()
     {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(File);
-            return System.IO.File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, string>>(System.IO.File.ReadAllText(path)) : null;
-        }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
-        {
-            GD.PushWarning($"[ids] {File} unreadable: {e.Message}");
-            return null;
-        }
+        return Core.JsonStore.Load<Dictionary<string, string>>(File);
     }
 
     // a copy: the write runs off the main thread while the cache may change again

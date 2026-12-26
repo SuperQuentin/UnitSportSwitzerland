@@ -62,15 +62,25 @@ public sealed class DesignZones
     public byte[] BorderBand(TileId id)
     {
         var cells = new byte[CoverFormat.Size * CoverFormat.Size];
+        // only the vertices round each border: all of them for every border was 38 % of a test region build (#2804)
+        static (int From, int To) Near(double from, double to) =>
+            (Math.Max(0, (int)Math.Floor(Math.Max(from / ChunkFormat.SpacingM, 0)) - 1),
+             Math.Min(CoverFormat.Size - 1, (int)Math.Ceiling(Math.Min(to / ChunkFormat.SpacingM, CoverFormat.Size)) + 1));
         foreach (var b in _borders)
-            for (int row = 0; row < CoverFormat.Size; row++)
-                for (int col = 0; col < CoverFormat.Size; col++)
+        {
+            var (e0, e1) = b.AlongN ? (b.At, b.At) : (b.From, b.To);
+            var (n0, n1) = b.AlongN ? (b.From, b.To) : (b.At, b.At);
+            var (col0, col1) = Near(e0 - BorderBandHalf - id.MinE, e1 + BorderBandHalf - id.MinE);
+            var (row0, row1) = Near(id.MaxN - n1 - BorderBandHalf, id.MaxN - n0 + BorderBandHalf);
+            for (int row = row0; row <= row1; row++)
+                for (int col = col0; col <= col1; col++)
                 {
                     double e = id.MinE + ChunkFormat.SpacingM * col, n = id.MaxN - ChunkFormat.SpacingM * row;   // row 0 north
                     var (across, along) = b.AlongN ? (e, n) : (n, e);
                     if (Math.Abs(across - b.At) <= BorderBandHalf && along >= b.From - BorderBandHalf && along <= b.To + BorderBandHalf)
                         cells[row * CoverFormat.Size + col] = (byte)CoverClass.Border;
                 }
+        }
         return cells;
     }
 
