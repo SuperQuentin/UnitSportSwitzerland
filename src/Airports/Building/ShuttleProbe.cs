@@ -69,8 +69,9 @@ public partial class ShuttleProbe : ChatProbe
         else
         {
             if (_role == "A") await Heard("B", "watching", 240);
-            Say("riding");
             await Before(home.Shuttles[0], home);
+            await Seconds(2);
+            Say("riding");
             if (await Ride(home, there)) { Say("in the dock"); await Seconds(3); await Ride(there, home); }
             Say("back");
         }
@@ -111,10 +112,14 @@ public partial class ShuttleProbe : ChatProbe
         Me.WalkControls = () => (Toward(doors), false);
         await Until(() => cabin.Ride > 0.35f, 40);
         Expect(cabin.Holds(Me.GlobalPosition), string.Create(CultureInfo.InvariantCulture, $"{way}: the shut doors hold, at {cabin.ToLocal(Me.GlobalPosition).Snapped(0.1f)}"));
-        Me.WalkControls = () => (Vector3.Zero, false);
-        await Until(() => cabin.Ride > 0.45f, 20);
+        // where one last stood in this cabin, asked at every step of the body
         var before = cabin.ToLocal(Me.GlobalPosition);
         float faced = Angle(cabin);
+        Me.WalkControls = () =>
+        {
+            if (cabin.Holds(Me.GlobalPosition)) (before, faced) = (cabin.ToLocal(Me.GlobalPosition), Angle(cabin));
+            return (Vector3.Zero, false);
+        };
         bool over = await Until(() => far.Holds(Me.GlobalPosition), 25);
         var after = far.ToLocal(Me.GlobalPosition);
         Expect(over && after.DistanceTo(before) < 0.3f && Mathf.Abs(Mathf.AngleDifference(faced, Angle(far))) < 0.05f,
@@ -139,6 +144,7 @@ public partial class ShuttleProbe : ChatProbe
         await Before(there.Shuttles[0], there, aside: -5);
         Say("watching");
         int inDock = 0, hall = 0, between = 0, badly = 0, bots = 0;
+        var seen = new List<string>();
         await Until(() =>
         {
             foreach (var n in GetTree().GetNodesInGroup(FootPlayer.Group))
@@ -154,12 +160,16 @@ public partial class ShuttleProbe : ChatProbe
                     if (!p.IsVisibleInTree() || Math.Abs(q.Y) > 0.6f) badly++;
                 }
                 else if (_heard.Any(l => l.Contains("SR A riding", StringComparison.Ordinal)) && home.ToLocal(p.GlobalPosition) is var h
-                    && home.Shape.Plan.Outline.EdgeDistance(new Vector2(h.X, h.Z)) > 8 && !home.Shape.Plan.Outline.Contains(new Vector2(h.X, h.Z))) between++;
+                    && home.Shape.Plan.Outline.EdgeDistance(new Vector2(h.X, h.Z)) > 8 && !home.Shape.Plan.Outline.Contains(new Vector2(h.X, h.Z)))
+                {
+                    between++;
+                    if (seen.Count < 6) seen.Add(h.Snapped(0.1f).ToString());
+                }
             }
             return _heard.Any(l => l.Contains("SR A back", StringComparison.Ordinal));
         }, 500);
         Expect(inDock > 100 && hall > 50 && badly == 0, $"B saw A in the dock ({inDock} frames, {hall} in its hall, {badly} hidden or off its floor)");
-        Expect(between == 0, $"B never saw A between the buildings ({between} frames)");
+        Expect(between == 0, $"B never saw A between the buildings ({between} frames {string.Join(" ", seen)})");
         if (CmdArgs.Has("--shuttlebot"))
             Expect(bots > 0 || await Until(() => GetTree().GetNodesInGroup(FootPlayer.Group).OfType<FootPlayer>().Any(p => FootPlayer.NetId(p.Name) is long id && id < 0
                 && there.ToLocal(p.GlobalPosition) is var q && there.Shape.Plan.Outline.Contains(new Vector2(q.X, q.Z))), 400), "B saw the server's bot in the dock");

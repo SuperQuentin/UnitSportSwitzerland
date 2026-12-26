@@ -14,6 +14,8 @@ public sealed class WayPlan
     public const float Reach = 25, Read = 30;
     /// <summary>The least room a sign hangs in: a word and its arrow, still large enough to read.</summary>
     private const float Narrowest = 0.95f;
+    /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
+    private const float BoardFree = 9;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -251,8 +253,10 @@ public sealed class WayPlan
             (bestLeft, back) = (d, other);
         }
         if (back != null) best = back;
+        // who comes along a cabin's front reads its board too late: a sign out from its corner, clear of the board
+        if (link < 0 && left < Read && Flag(from, arrow, level, at, target) is { } flag) best = flag;
         // a new one, unless that one is nearly as good; first where it hangs well, then where it hangs at all
-        for (int pass = 0; pass < 3 && best == null | pass == 0; pass++)
+        for (int pass = 0; pass < 3 && best == null | pass == 0 && best?.Id != Signs.Count; pass++)
         {
             bool tight = pass > 0, last = pass > 1;
             for (int j = Math.Min(end, (int)(2.5f * Reach / TerminalWalk.Cell)); j >= (last ? 2 : 3); j--)
@@ -277,6 +281,21 @@ public sealed class WayPlan
         if (best == null) { Notes.Add($"no sign can lead from {at} on level {level} to {Name(target)}, {left:0} m to go"); return; }
         var on = way.Path(level, best.At, Read);
         Name(best, target, on);
+    }
+
+    /// <summary>A sign out from the corner of the cabin to a target, for who comes along its front; null when it is not seen from there.</summary>
+    private WaySign? Flag(WaySign? from, WayArrow? arrow, int level, Vector2 at, int target)
+    {
+        if (Targets[target].Kind != WayKind.Gate) return null;
+        int n = Plan.Stations.FindIndex(s => s.Way.Gates == Targets[target].Ref && Plan.Doors[s.Door].Level == level);
+        if (n < 0 || Plan.Anchors.FirstOrDefault(a => a.Kind == AnchorKind.Board && a.Ref == $"cabin {n + 1}") is not { } board) return null;
+        int side = board.Frame.In(at).X < 0 ? -1 : 1;
+        var p = board.Frame.Out(new Vector2(side * (board.W / 2 + 0.8f), 1.3f));
+        var faces = board.Frame.AxisX * side;
+        if (at.DistanceTo(p) is < 1.5f or > Reach || Dir(at - p).Dot(faces) < WayReader.Aside || !InCone(from, arrow, at, p) || !Walk.Sees(level, at, p)) return null;
+        int zone = Walk.ZoneOf(level, p);
+        if (zone < 0 || Plan.ClearAt(zone, p) < Under + 2 * RowHeight || Signs.Exists(s => s.Level == level && s.At.DistanceTo(p) < 1.5f)) return null;
+        return new WaySign { Id = Signs.Count, Level = level, At = p, Faces = faces, Y = Under, Room = 2.2f, Clear = Plan.ClearAt(zone, p) };
     }
 
     private string Name(int target) => $"{Targets[target].Kind} {Targets[target].Ref}".TrimEnd();
@@ -405,7 +424,9 @@ public sealed class WayPlan
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
         foreach (var o in Plan.Anchors)
-            if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
+            // nor before the board over a cabin's doors, which says the same and is read from there
+            if (o.Kind == AnchorKind.Board && o.Level == level && o.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true && o.Frame.In(centre) is var q && q.Y is > 0 and < BoardFree && Math.Abs(q.X) < o.W / 2 + 2) return false;
+            else if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
         return true;
     }
 

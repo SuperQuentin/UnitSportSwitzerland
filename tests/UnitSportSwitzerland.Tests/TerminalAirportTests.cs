@@ -150,7 +150,13 @@ public class TerminalAirportTests
         {
             var ways = new WayPlan(plan!);
             var said = string.Join(" | ", ways.Signs.SelectMany(s => s.Rows).Where(r => r.Kind == WayKind.Gate).Select(r => r.All ? "all" : r.Gates));
-            foreach (var s in plan!.Stations.Where(s => s.Way.Gates.Length > 0))
+            // none hangs before the board over a cabin's doors
+            foreach (var b in plan!.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true))
+            {
+                var before = ways.Signs.Where(s => s.Level == b.Level && s.Link < 0 && b.Frame.In(s.At) is { Y: > 0.2f and < 8.9f } q && Math.Abs(q.X) < b.W / 2 + 0.7f).ToList();
+                Assert.True(before.Count == 0, $"{code} {plan.Key} {b.Ref} at {b.At}: {string.Join(" ", before.Select(s => $"{b.Frame.In(s.At)} faces {s.Faces} {string.Join("/", s.Rows.Select(r => r.Gates))}"))}");
+            }
+            foreach (var s in plan.Stations.Where(s => s.Way.Gates.Length > 0))
             {
                 var target = Assert.Single(ways.Targets, t => t.Kind == WayKind.Gate && t.Ref == s.Way.Gates);
                 foreach (var (level, at, from) in ways.Starts())
