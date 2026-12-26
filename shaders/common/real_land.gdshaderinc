@@ -49,7 +49,18 @@ vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, vec2 parc
     // cut grass is pale and yellow, uncut deep and full of leaf
     vec3 cut = parcel.x > 0.0 ? mix(vec3(1.0), vec3(1.13, 1.06, 1.18), parcel.x) : mix(vec3(1.0), vec3(0.80, 0.88, 0.82), -parcel.x);
     col *= mix(vec3(1.0), cut * (1.0 + parcel.y * 0.03), meadow);
-    // a photo's meadow is less pure than the palette's
-    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), mix(0.12, 0.22, meadow) * green) * mix(vec3(1.0), vec3(1.04, 0.96, 1.06), meadow);
+    // a photo's meadow is less pure than the palette's, and a middle green with some straw: under the game's light it was lemon
+    return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), mix(0.12, 0.09, meadow) * green) * mix(vec3(1.0), vec3(0.70, 0.86, 0.88), meadow);
+}
+
+// Above the mown pastures no slope is one green: dwarf shrubs, dark, between dry straw-coloured grass and grey-green turf.
+vec3 rg_alpine(vec3 col, float y, float n1, float n2, float n3) {
+    float high = smoothstep(1950.0, 2100.0, y + (n3 - 0.5) * 100.0);
+    float shrub = smoothstep(0.50, 0.66, n1 * 0.35 + n2 * 0.45 + n3 * 0.20);
+    float straw = smoothstep(0.52, 0.72, (1.0 - n1) * 0.5 + (1.0 - n2) * 0.5);
+    vec3 c = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.05, 1.0, 0.72), 0.55) * 0.88;
+    c = mix(c, vec3(0.120, 0.104, 0.058), straw * 0.55);
+    c = mix(c, vec3(0.036, 0.044, 0.023), shrub * 0.8);
+    return mix(col, c, high);
 }
 #endif

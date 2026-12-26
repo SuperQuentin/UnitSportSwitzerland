@@ -15,13 +15,21 @@ public static class GrassShapes
     /// <summary>How many tufts of each kind there are, so a field is not one stamp.</summary>
     public const int Variants = 3;
 
-    private static readonly ArrayMesh?[] Near = new ArrayMesh?[Variants], Far = new ArrayMesh?[Variants], Blooms = new ArrayMesh?[Variants];
+    private static readonly ArrayMesh?[] Near = new ArrayMesh?[Variants], Mid = new ArrayMesh?[Variants], Far = new ArrayMesh?[Variants], Blooms = new ArrayMesh?[Variants];
 
-    /// <summary>A tuft for the ground by the feet: thin blades of three pieces, curved.</summary>
-    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 56, 3, 0.0034f);
+    /// <summary>A tuft by how far it stands, <see cref="GroundScatter.TierOf"/>: 0 by the feet, 1 a few steps off, 2 beyond.</summary>
+    public static ArrayMesh Tuft(int i, int tier) => tier == 0 ? Tuft(i) : tier == 1 ? MidTuft(i) : FarTuft(i);
 
-    /// <summary>A tuft for further off: fewer, wider blades of one piece.</summary>
-    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 10, 18, 1, 0.010f);
+    /// <summary>By the feet: thin blades of two pieces, curved (150 triangles).</summary>
+    public static ArrayMesh Tuft(int i) => Near[i] ??= Blades(i, 50, 2, 0.0038f);
+
+    // the same width of leaf in all three, so the field is as thick where one follows the other
+
+    /// <summary>A few steps off: blades of one triangle (26).</summary>
+    public static ArrayMesh MidTuft(int i) => Mid[i] ??= Blades(i + 10, 26, 1, 0.0073f);
+
+    /// <summary>Further, where a blade is the colour of the ground and only the tufts' tops are seen (9 triangles).</summary>
+    public static ArrayMesh FarTuft(int i) => Far[i] ??= Blades(i + 20, 9, 1, 0.019f);
 
     /// <summary>A few flowers on their stems.</summary>
     public static ArrayMesh Flowers(int i) => Blooms[i] ??= Bloom(i);
@@ -33,6 +41,7 @@ public static class GrassShapes
         {
             int k = i;
             yield return ($"tuft {k + 1}", () => Shown(Tuft(k)));
+            yield return ($"middle tuft {k + 1}", () => Shown(MidTuft(k)));
             yield return ($"far tuft {k + 1}", () => Shown(FarTuft(k)));
             yield return ($"flowers {k + 1}", () => Shown(Flowers(k)));
         }

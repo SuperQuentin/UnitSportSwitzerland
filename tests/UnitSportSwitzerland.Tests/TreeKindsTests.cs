@@ -70,6 +70,36 @@ public class TreeKindsTests
     }
 
     [Fact]
+    public void ADyingTreeStandsInAMountainForestOnly()
+    {
+        int Dying(float altitude, byte kind)
+        {
+            var random = new Random(6);
+            return Enumerable.Range(0, 40000).Select(_ => TreeKinds.Code(new TreeInstance(random.NextSingle() * 1000, altitude, random.NextSingle() * 1000, 20, kind)))
+                .Count(c => c % 1 == TreeKinds.DyingTurn / 64f && TreeKinds.Tree(c) % TreeKinds.Shapes == 1);
+        }
+        Assert.InRange(Dying(1500, 0), 150, 500);
+        Assert.Equal(0, Dying(400, 0));
+        for (byte kind = 1; kind <= StreetTreeLayout.KindStreetConifer; kind++) Assert.Equal(0, Dying(1500, kind));
+    }
+
+    [Fact]
+    public void ATreeAloneIsAFarmsBroadleafInTheValleyAndMostlyASpruceOnTheAlps()
+    {
+        Dictionary<TreeSpecies, int> Alone(float altitude)
+        {
+            var random = new Random(3);
+            return Enumerable.Range(0, 5000).Select(_ => TreeKinds.Of(new TreeInstance(random.NextSingle() * 1000, altitude, random.NextSingle() * 1000, 14, 3)))
+                .GroupBy(s => s).ToDictionary(g => g.Key, g => g.Count());
+        }
+        Assert.DoesNotContain(Alone(450).Keys, s => s <= TreeSpecies.Arolla);
+        var high = Alone(1900);
+        Assert.DoesNotContain(high.Keys, s => s > TreeSpecies.Arolla);
+        Assert.InRange(high[TreeSpecies.Spruce], 3400, 3800);
+        Assert.InRange(high[TreeSpecies.Larch], 750, 1050);
+    }
+
+    [Fact]
     public void AStreetsTreesKeepTheirSpecies()
     {
         TreeSpecies Of(StreetTreeSpecies s) => TreeKinds.Of(new TreeInstance(12, 400, 30, 12, StreetTreeLayout.KindOf(s)));

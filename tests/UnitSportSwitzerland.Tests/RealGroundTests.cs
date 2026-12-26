@@ -21,6 +21,7 @@ public class RealGroundTests
     public void EachMountainHasItsRock(double lon, double lat, double gneiss) => Assert.Equal(gneiss, RockRegions.Gneiss(lon, lat), 2);
 
     [Fact]
+    [Trait("Reads", "Repo")]
     public void TheShadersLayersAreTheListsOrder()
     {
         string code = File.ReadAllText(Path.Combine(Root(), "src", "Styles", "RealGround.cs"));

@@ -94,7 +94,7 @@ internal static class WorldTools
         // the player's own camera across the earth ground's re-anchor, on foot and in a car (#1763)
         new(ReanchorCamCheck.Requested, ToolAnchor.AtTarget, w => new ReanchorCamCheck(w.Ground!, w.Origin)),
         new(SyncProbe.Requested, ToolAnchor.AtTarget, w => new SyncProbe(w.Chunks, w.Origin)),
-        new(MantleProbe.Requested, ToolAnchor.AtTarget, w => new MantleProbe(w.Chunks, w.Origin)),
+        new(MantleProbe.Requested, ToolAnchor.AtTarget, w => new MantleProbe(w.Ground!, w.Origin)),
         new(SlopeWalkProbe.Requested, ToolAnchor.AtTarget, w => new SlopeWalkProbe(w.Ground!, w.Earth == null ? w.Chunks : null, w.Origin)),
         // the far horizon at its corners, across origin shifts (#1429)
         new(Terrain.HorizonCheck.Requested, ToolAnchor.AtTarget, w => new Terrain.HorizonCheck(w.Chunks, w.Origin)),

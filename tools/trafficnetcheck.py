@@ -44,6 +44,19 @@ def read(path):
     return rows
 
 
+STALL = re.compile(r"\[stall\] the main thread stood (\d+) ms.*?on the CPU (\d+) ms of it; the process (\d+) ms of CPU; the machine (\d+) % busy")
+
+
+def starved(name, path):
+    """How long a client's main thread stood, and how much processor it got meanwhile: little of it is a starved PC, not slow code."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        rows = [tuple(map(int, m.groups())) for m in map(STALL.search, f) if m]
+    if rows:
+        wall, cpu, process, busy = (sum(c) for c in zip(*rows))
+        print(f"[trafficnetcheck] {name}: {len(rows)} stalls, {wall / 1000:.1f} s in all; its main thread had {cpu / 1000:.1f} s of processor "
+              f"meanwhile ({100 * cpu / max(1, wall):.0f} %), the process {process / 1000:.1f} s, the PC {busy / len(rows):.0f} % busy")
+
+
 def pct(xs, p):
     xs = sorted(xs)
     return xs[min(len(xs) - 1, int(p * len(xs)))] if xs else float("nan")
@@ -51,6 +64,8 @@ def pct(xs, p):
 
 def main(server, a, b, real=False):
     p95, worst = (REAL_P95, REAL_WORST) if real else (P95, WORST)
+    starved("A", a)
+    starved("B", b)
     if real:
         print(f"[trafficnetcheck] a real region: drawn within {p95} m of the truth (95%), worst {worst} m")
     truth = {}  # id -> sorted [(t, pos, fwd, speed)]
@@ -164,7 +179,36 @@ def main(server, a, b, real=False):
         ok = False
     if not doors(server, a, b, sorted(set(lagged_clock))):
         ok = False
+    if not looks(server, a, b):
+        ok = False
     return 0 if ok else 1
+
+
+LOOK = re.compile(r"\[trafficnetcheck (\w+)\] look (\d+) (\d+) (\S+)")
+
+
+def looks(server, a, b):
+    """Every car a client drew is the model and paint the server's is (#2746), so both clients draw the same car. A look counts
+    from its time on: a server's traffic that emptied and came back gives the same ids to other cars."""
+    def of(path):
+        out = {}
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for m in map(LOOK.search, f):
+                if m:
+                    out.setdefault(int(m.group(2)), []).append((float(m.group(4)), int(m.group(3))))
+        return out
+    truth, ok = of(server), True
+    for name, path in (("A", a), ("B", b)):
+        got = [(i, t, look) for i, seen in of(path).items() for t, look in seen]
+        held = wrong = 0
+        for i, t, look in got:
+            # the server logs at its instants, 0.5 s apart: what the car was at the last one before, or became just after
+            then = [k for at, k in truth.get(i, ()) if at <= t][-1:] + [k for at, k in truth.get(i, ()) if t < at <= t + 1.0]
+            held += bool(then)   # one here and gone between two of the server's instants is not in its log
+            wrong += bool(then) and look not in then
+        print(f"[trafficnetcheck] {name}: {held} cars' looks held against the server's (of {len(got)} drawn), {len({k & 255 for _, _, k in got})} models, {wrong} unlike")
+        ok &= not wrong and held > 0 and held * 2 > len(got)
+    return ok
 
 
 DOORS = re.compile(r"\[trafficnetcheck (\w+)\] doors (\S+) (\d+) ([01])(.*)")

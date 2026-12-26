@@ -151,13 +151,13 @@ public partial class PlayerFeel : Node3D
 
         _player.Landed += OnLanded;
         _player.Jumped += () => Play(SfxSynth.WhooshBank, 0.30f, 1.25f);
-        _player.WallJumped += () =>
+        _player.Walk.WallJumped += () =>
         {
             Play(SfxSynth.WhooshBank, 0.6f, 0.9f);
             Play(SfxSynth.StepsBank, 0.7f, 0.8f);   // the foot hitting the wall
             AddTrauma(0.18f);
         };
-        _player.SlideStarted += () => Play(SfxSynth.WhooshBank, 0.45f, 0.7f);
+        _player.Walk.SlideStarted += () => Play(SfxSynth.WhooshBank, 0.45f, 0.7f);
         // in the water (#301): the plunge, each stroke, a breath after a long time under
         _player.Splashed += strength =>
         {
@@ -170,7 +170,7 @@ public partial class PlayerFeel : Node3D
         _player.ClimbSlipped += () => Play(SfxSynth.GaspBank, 0.5f, 0.7f);   // empty on a face: a low grunt, the hands slide
         _player.ClimbStarted += () => Play(SfxSynth.StepsBank, 0.45f, 0.8f);   // hands on the rock
         _player.ClimbJumped += () => Play(SfxSynth.StepsBank, 0.55f, 0.65f);
-        _player.Mantled += () =>
+        _player.Walk.Mantled += () =>
         {
             Play(SfxSynth.StepsBank, 0.6f, 0.75f);   // hands on the lip
             Play(SfxSynth.WhooshBank, 0.25f, 1.3f);

@@ -1395,18 +1395,24 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private void ApplyNearTrees()
     {
         ApplyGrass(restyled: true);
-        // every restyle: each style has its own trees and range
+        MakeNearTrees();
+    }
+
+    /// <summary>Every restyle, each style having its own trees and range, and a changed option of the realistic trees (<see cref="ApplyTreeOptions"/>).</summary>
+    private void MakeNearTrees()
+    {
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
-        if (CatalogueTrees() is { } trees) _nearTrees = new NearTrees(trees, StyleKit.TreeReach);
+        if (CatalogueTrees(1) is { } full && CatalogueTrees(2) is { } mid && CatalogueTrees(3) is { } shade && CatalogueTrees(4) is { } dapple)
+            _nearTrees = new NearTrees(full, mid, shade, dapple, StyleKit.TreeReach, StyleKit.TreeMid, StyleKit.TreeMid + StyleKit.TreeMidFade, StyleKit.TreeShadeNear);
         else
         {
             var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
             _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
         }
         _nearTrees.CastShadows(StyleKit.TreeShadows);
-        _treeReach = StyleKit.TreeReach;
+        (_treeReach, _treeShade) = (StyleKit.TreeReach, StyleKit.TreeShadeNear);
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
@@ -1414,13 +1420,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
     }
 
-    private float _treeReach;
+    private float _treeReach, _treeShade;
 
     /// <summary>The realistic styles' tree distance and tree shadows (#2791), live; the materials have theirs from <see cref="StyleKit.ApplyEffects"/>.</summary>
     private void ApplyTreeOptions()
     {
-        if (!Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach)) _nearTrees!.Range = _treeReach = StyleKit.TreeReach;
-        _nearTrees!.CastShadows(StyleKit.TreeShadows);
+        // the shadow meshes' materials hold both distances and are not restyled: trees made anew
+        if (StyleKit.Realistic && !(Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach) && Mathf.IsEqualApprox(_treeShade, StyleKit.TreeShadeNear))) MakeNearTrees();
+        _nearTrees?.CastShadows(StyleKit.TreeShadows);
     }
 
     /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>
@@ -1440,12 +1447,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     /// <summary>The applied style's model of every tree of <see cref="TreeKinds"/>; null where the style has none and the builders' two serve.</summary>
-    private static Mesh[]? CatalogueTrees()
+    private static Mesh[]? CatalogueTrees(int level)
     {
         var trees = new Mesh[TreeKinds.Count];
         for (int i = 0; i < trees.Length; i++)
         {
-            if (ModelCatalog.Tree(i) is not { } mesh) return null;
+            if (ModelCatalog.Tree(i, level) is not { } mesh) return null;
             trees[i] = mesh;
         }
         return trees;

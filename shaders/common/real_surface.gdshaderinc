@@ -39,11 +39,12 @@ struct RealSurf {
     vec2 tilt;    // the normal's x and y in the frame (along, up)
     float rough;  // -1 until a set is laid
     float ao;     // how open to the sky the grain is, 1 on top
+    vec3 trim;    // the dressed stone of a town house's corners and windows
     vec3 wall;    // the bare material's colour: what is painted over it later is told by the difference
 };
 
 RealSurf real_surf(vec2 p, vec2 shift) {
-    return RealSurf(dFdx(p), dFdy(p), shift, vec2(0.0), -1.0, 1.0, vec3(-1.0));
+    return RealSurf(dFdx(p), dFdy(p), shift, vec2(0.0), -1.0, 1.0, vec3(0.5), vec3(-1.0));
 }
 
 // Lays a set at p (metres along and up), `size` metres a picture. The baked colour gives the hue and the picture its
@@ -54,15 +55,17 @@ vec3 real_lay_even(float layer, vec2 p, float size, vec3 col, float chroma, floa
     vec2 uv = (p + s.shift) * k;
     vec4 a = textureGrad(town_ah, vec3(uv, layer), s.dx * k, s.dy * k);
     vec3 b = textureGrad(town_nr, vec3(uv, layer), s.dx * k, s.dy * k).xyz;
-    vec3 mean = max(textureLod(town_ah, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.01));
+    vec4 whole = textureLod(town_ah, vec3(0.5, 0.5, layer), 12.0);
+    vec3 mean = max(whole.rgb, vec3(0.01));
     // most of what a picture shows at an eighth of its size is a stain that would come back every `size` metres: divided out
-    vec3 broad = textureLod(town_ah, vec3(uv, layer), max(log2(float(textureSize(town_ah, 0).x)) - fine, 0.0)).rgb;
+    vec4 wide = textureLod(town_ah, vec3(uv, layer), max(log2(float(textureSize(town_ah, 0).x)) - fine, 0.0));
+    vec3 broad = wide.rgb;
     vec3 g = a.rgb / mix(mean, max(broad, mean * 0.35), even);
     g = mix(vec3(dot(g, vec3(0.2126, 0.7152, 0.0722))), g, chroma);
     g = clamp(g, vec3(0.22), vec3(2.0));
     s.tilt = (b.xy * 2.0 - 1.0) * relief;
     s.rough = b.z;
-    s.ao = mix(0.5, 1.0, smoothstep(0.0, 0.45, a.a));
+    s.ao = mix(0.5, 1.0, smoothstep(0.0, 0.45, a.a - (wide.a - whole.a) * even));   // its broad hollows too
     return col * g;
 }
 

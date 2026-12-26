@@ -17,15 +17,18 @@ uniform bool leaves = false;
 uniform sampler2D impostor_colour : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D impostor_shape : filter_linear_mipmap, repeat_disable;          // normal x, y in the picture; blue: sky
 
-uniform float leaf_through = 1.0;    // light through the leaves
+uniform float leaf_through = 2.2;    // light through the leaves
 uniform float leaf_scatter = 0.13;   // the sun's light that wanders through a crown to its shaded side
-uniform float leaf_glow = 0.30;      // the share of it that gets past the leaves in front
+uniform float leaf_glow = 0.40;      // the share of it that gets past the leaves in front
 uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
-uniform float sky_floor = 0.60;      // what still reaches the innermost leaves
-uniform float shadow_sprays = 0.5;   // the share of its sprays a tree some way off casts its shadow with
-uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
+uniform float sky_floor = 0.50;      // what still reaches the innermost leaves
+uniform int tree_level = 0;          // which of a tree's meshes this is: 0 the only one, 1 the full one up to mid_near, 2 the middle one from there on
+uniform float mid_near = 28.0;
+uniform float mid_fade = 5.0;
+uniform float shade_near = 26.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2); real metres, zoomed or not
+uniform vec2 far_shade = vec2(0.75, 0.10);   // how much of the sun an impostor's inner leaves lose: among other trees, and a conifer alone. A 3D tree's shadow map does it
 
 varying flat vec3 tree_tint;
 varying flat float tree_turn;
@@ -38,13 +41,22 @@ vec3 tree_varied(float code, int kind) {
     float amount = SPECIES_VARY[kind] * leaf_vary;
     float bright = exp2((a - 0.5) * 1.1 * amount);
     float warm = (b - 0.5) * amount;
-    return bright * vec3(1.0 + 0.42 * warm, 1.0 + 0.10 * warm, 1.0 - 0.45 * warm) * leaf_gain;
+    vec3 tint = bright * vec3(1.0 + 0.42 * warm, 1.0 + 0.10 * warm, 1.0 - 0.45 * warm) * SPECIES_LEAF[kind] * leaf_gain;
+    // in a mountain forest one conifer in 128 is dying, its needles a dull grey-brown (Terrain.Format.TreeKinds.DyingTurn)
+    return kind < 3 && int(code) % 2 == 1 && abs(fract(code) * 64.0 - 37.0) < 0.5 ? vec3(1.20, 0.62, 0.85) : tint;
 }
 
 // How wide a tree is for its height: its model's own proportions, a little slimmer or fuller by its turn. The instance's
 // radius is the other styles' (Terrain/ChunkNode.Pack goes by kind, not by species).
-float tree_girth(float code) {
-    return mix(0.88, 1.18, fract(fract(code) * 13.7));
+// Crowns are not round either: x and z differ (world axes, as near and far both have them), and one tree is taller than the next.
+// A conifer that stands alone (Pack gives a surveyed single tree a broadleaf's girth: `packed`, its radius over its height) had
+// light from all sides: its boughs are longer than those of a tree in a forest.
+vec3 tree_size(float code, int kind, float packed) {
+    float a = fract(fract(code) * 13.7), b = fract(fract(code) * 5.93), c = fract(fract(code) * 17.3);
+    float amount = SPECIES_SHAPE[kind];
+    float girth = exp2((a - 0.45) * 0.75 * amount), oval = exp2((b - 0.5) * 0.45 * amount), tall = exp2((c - 0.5) * 0.45 * amount);
+    girth *= kind < 3 && packed > 0.33 ? (kind == 0 ? 1.95 : kind == 1 ? 1.75 : 1.45) : 1.0;
+    return vec3(girth * oval, 1.0, girth / oval) * tall;
 }
 
 vec3 turned(vec3 v, float turn) {
@@ -74,11 +86,23 @@ float leaf_cut(vec3 p, float level) {
     return mix(0.40, 0.10 + 0.72 * h, smoothstep(0.0, 1.8, level));
 }
 
+// The trunk inside its crown is dim and grey-brown: sunlit through the gaps it was a red line up a spruce.
+float bark_open(float sky) {
+    return smoothstep(0.08, 0.45, sky);
+}
+
+vec3 bark_calm(vec3 col, float open) {
+    return mix(dot(col, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.02, 0.97, 0.80), col, 0.12 + 0.28 * open);
+}
+
 #ifdef TREE_BILLBOARD
 varying flat vec3 bb_origin;
 varying flat vec3 bb_scale;    // world metres of one unit of the pictures' space: height 1, real proportions
 varying flat vec4 bb_frame;    // column a, column b, share of b, tier (whole) with its share of the next (fraction)
-varying flat int bb_tree;      // species * 2 + shape
+// its cell in the sheet, its reach over its height, the light its leaves let through. Not the tree's number: an integer
+// remainder in the fragment shader leaves Mobile on D3D12 without a pipeline (0x8007000e), and no far tree is drawn
+varying flat vec4 bb_sheet;
+varying flat float bb_shade;
 
 // The pictures: TREE_AZIMUTHS turns by three heights of the eye.
 const float TIER[3] = float[](0.0872665, 0.6108652, 1.3089969);   // 5, 35 and 75 degrees
@@ -87,19 +111,34 @@ varying vec3 crown_n;          // world space, before any card's own relief
 varying vec3 leaf_spot;        // metres from the trunk's foot, turning with the tree
 #endif
 
+#ifdef TREE_SHADE
+// What casts the 3D trees' shadows (trees.py's "_shade" meshes): plain triangles, no picture and nothing discarded, so that the
+// sun's shadow maps take a forest without reading a texel. A tree casts while it is 3D; at the change to its impostor the shadow goes.
+void vertex() {
+    vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+    VERTEX.xz *= SPECIES_GIRTH[species] * size.y / size.x;
+    VERTEX = turned(VERTEX, fract(COLOR.a) * TAU) * tree_size(COLOR.a, species, size.x / size.y);
+    float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos);   // the zoom does not move shade_near (NearTrees.Gather)
+    if (tree_lod && ((away <= shade_near) != (tree_level == 1) || away > (tree_near + 0.5 * tree_fade) * world_lod_scale)) {
+        VERTEX = vec3(0.0);
+    }
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    POSITION = CURVED_CLIP(PROJECTION_MATRIX * VIEW_MATRIX * vec4(world_pos, 1.0), world_pos);
+}
+#else
 void vertex() {
     float code = COLOR.a;
     tree_turn = fract(code) * TAU;
 #ifdef TREE_BILLBOARD
     vec3 origin = MODEL_MATRIX[3].xyz;
-    float h = length(MODEL_MATRIX[1].xyz);
     int tree = int(floor(code));
     int kind = tree / 2;
+    bb_scale = tree_size(code, kind, length(MODEL_MATRIX[0].xyz) / length(MODEL_MATRIX[1].xyz)) * length(MODEL_MATRIX[1].xyz);
+    float h = bb_scale.y;
     lod_keep = smoothstep(tree_near, tree_near + tree_fade, distance(origin, world_cam_pos) / world_lod_scale);
-    float girth = h * tree_girth(code);
-    bb_scale = vec3(girth, h, girth);
     bb_origin = origin;
-    bb_tree = tree;
+    bb_shade = kind < 3 && length(MODEL_MATRIX[0].xyz) > 0.33 * length(MODEL_MATRIX[1].xyz) ? far_shade.y : far_shade.x;   // as tree_size tells one
+    bb_sheet = vec4(float(tree % TREE_SHEET.x), float(tree / TREE_SHEET.x), TREE_RADIUS[tree], SPECIES_THROUGH[kind]);
     tree_tint = tree_varied(code, kind);
     vec3 eye = turned((CAMERA_POSITION_WORLD - origin) / bb_scale - vec3(0.0, 0.5, 0.0), -tree_turn);
     float az = atan(eye.x, eye.z) / TAU * float(TREE_AZIMUTHS);
@@ -114,7 +153,7 @@ void vertex() {
     right = dot(right, right) > 1e-6 ? normalize(right) : vec3(1.0, 0.0, 0.0);
     vec3 up = cross(right, fwd);
     float sin_e = abs(fwd.y), cos_e = sqrt(max(1.0 - sin_e * sin_e, 0.0));
-    float wide = TREE_RADIUS[tree] * girth;
+    float wide = TREE_RADIUS[tree] * max(bb_scale.x, bb_scale.z);
     vec2 half_size = vec2(wide, h * 0.5 * cos_e + wide * sin_e) * 1.08;
     vec3 wp = centre + right * (UV.x * 2.0 - 1.0) * half_size.x + up * (UV.y * 2.0 - 1.0) * half_size.y;
     if (lod_keep <= 0.0) {
@@ -130,22 +169,21 @@ void vertex() {
     // the unit mesh scaled by the instance: its normals are already those of the real proportions,
     // so the scale Godot multiplies them by is taken out first
     vec3 size = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
-    VERTEX.xz *= tree_girth(code) * SPECIES_GIRTH[species] * size.y / size.x;
+    VERTEX.xz *= SPECIES_GIRTH[species] * size.y / size.x;
     leaf_spot = VERTEX * size;
-    VERTEX = turned(VERTEX, tree_turn);
+    VERTEX = turned(VERTEX, tree_turn) * tree_size(code, species, size.x / size.y);
     crown_n = normalize(mat3(MODEL_MATRIX) * (turned(NORMAL, tree_turn) / size));
     NORMAL = turned(NORMAL, tree_turn) / size;
     TANGENT = turned(TANGENT, tree_turn) / size;
     BINORMAL = turned(BINORMAL, tree_turn) / size;
     if (tree_lod) {
-        lod_keep = 1.0 - smoothstep(tree_near, tree_near + tree_fade, distance(MODEL_MATRIX[3].xyz, world_cam_pos) / world_lod_scale);
-        if (lod_keep <= 0.0) {
-            VERTEX = vec3(0.0);   // collapsed: the impostor stands here
+        float away = distance(MODEL_MATRIX[3].xyz, world_cam_pos) / world_lod_scale;
+        lod_keep = 1.0 - smoothstep(tree_near, tree_near + tree_fade, away);
+        // the full mesh changes to the middle one spray by spray, by the number of each, whole: no dots
+        float full = 1.0 - smoothstep(mid_near, mid_near + mid_fade, away);
+        if (lod_keep <= 0.0 || (tree_level == 1 && UV2.y >= full) || (tree_level == 2 && UV2.y < full)) {
+            VERTEX = vec3(0.0);   // collapsed: the impostor, or the tree's other mesh, stands here
         }
-    }
-    // most of a forest's cost was its shadow maps: from 15 m on a tree casts its shadow with fewer of its sprays
-    if (IN_SHADOW_PASS && leaves && UV2.y > mix(1.0, shadow_sprays, smoothstep(15.0, 45.0, distance(MODEL_MATRIX[3].xyz, world_cam_pos)))) {
-        VERTEX = vec3(0.0);
     }
     tree_tint = leaves ? tree_varied(code, species) : SPECIES_BARK[species];
     sky_seen = UV2.x;
@@ -177,7 +215,6 @@ void fragment() {
     // interleaved gradient noise (Jimenez 2014): bayer4's grid of dots showed over a whole forest seen from above
     float threshold = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 #ifdef TREE_BILLBOARD
-    int kind = bb_tree / 2;
     // which picture: a second and third threshold, so neighbouring pixels do not all switch together
     float t2 = fract(threshold * 5.0 + 0.37), t3 = fract(threshold * 3.0 + 0.71);
     float column = t2 < bb_frame.z ? bb_frame.y : bb_frame.x;
@@ -192,12 +229,12 @@ void fragment() {
     vec3 d = turned(ray / bb_scale, -tree_turn);
     float t = -dot(o, toward) / dot(d, toward);
     vec3 p = o + d * t;
-    float wide = TREE_RADIUS[bb_tree];
+    float wide = bb_sheet.z;
+    float through = bb_sheet.w;
     vec2 span = vec2(wide, 0.5 * cos(e) + wide * sin(e)) * TREE_MARGIN;
     vec2 at = vec2(dot(p, right), -dot(p, up)) / span * 0.5 + 0.5;
     bool off = t <= 0.0 || at != clamp(at, vec2(0.0), vec2(1.0));
-    ivec2 cell = ivec2(bb_tree % TREE_SHEET.x, bb_tree / TREE_SHEET.x);
-    vec2 uv = (vec2(cell) + (vec2(column, float(tier)) + at) / vec2(float(TREE_AZIMUTHS), 3.0)) / vec2(TREE_SHEET);
+    vec2 uv = (bb_sheet.xy + (vec2(column, float(tier)) + at) / vec2(float(TREE_AZIMUTHS), 3.0)) / vec2(TREE_SHEET);
     // neighbouring pixels read different pictures, so the size on screen comes from the place in the picture; and
     // nothing is discarded before the last read, or a neighbour's derivatives are lost
     vec2 per = 1.0 / (vec2(float(TREE_AZIMUTHS), 3.0) * vec2(TREE_SHEET));
@@ -214,12 +251,17 @@ void fragment() {
     vec3 n = normalize(right * nxy.x + up * nxy.y + toward * sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
     n = turned(n, tree_turn);
     vec3 wpos = CAMERA_POSITION_WORLD + ray * dot((bb_origin + turned(p + vec3(0.0, 0.5, 0.0), tree_turn) * bb_scale) - CAMERA_POSITION_WORLD, ray);
-    vec3 col = pic.rgb * tree_tint;
+    // every leaf in the pictures is greener than red and every trunk redder than green
+    float bark = smoothstep(-0.1, 0.1, (pic.r - pic.g) / max(max(pic.r, pic.g), 1e-3));
+    float leaf = 1.0 - bark;
     float sky = shape.b;
-    float leaf = 1.0;
-    float sun = mix(1.0, smoothstep(0.1, 0.8, sky), far_shade);
+    float sun = mix(1.0, smoothstep(0.1, 0.8, sky), bb_shade);
+    sky = min(sky / mix(1.0, 0.4, bark), 1.0);   // the bake dims a trunk's sky to 0.4 of it
+    float open = bark_open(sky);
+    sun *= mix(1.0, mix(0.5, 1.0, open), bark);
+    vec3 col = mix(pic.rgb * tree_tint, bark_calm(pic.rgb, open), bark);
 #else
-    int kind = species;
+    float through = SPECIES_THROUGH[species];
     vec2 uv = UV;
     vec4 pic = texture(albedo_tex, uv, leaves ? -0.6 : 0.0);
     vec3 shape = texture(normal_tex, uv).rgb;
@@ -228,13 +270,14 @@ void fragment() {
     vec3 col = pic.rgb * tree_tint;
     float sky = sky_seen;
     float leaf = 0.0;
-    float sun = 1.0;
+    float open = bark_open(sky);
+    float sun = leaves ? 1.0 : mix(0.5, 1.0, open);
     if (leaves) {
         // a card seen on edge is a line, not a leaf
         vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
         float edge = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : abs(dot(face, normalize(VERTEX)));
         vec3 spot = leaf_spot;
-        // a shadow needs no needle by needle cut, and its passes draw every card up to four times more
+        // a shadow needs no needle by needle cut (a tree alone in the model viewer; in the world TREE_SHADE casts it)
         if (IN_SHADOW_PASS ? pic.a < 0.35 : pic.a < leaf_cut(spot, level_of(uv, vec2(textureSize(albedo_tex, 0)))) || edge < 0.04 + 0.14 * hash3(floor(spot * 60.0))) {
             discard;
         }
@@ -245,18 +288,27 @@ void fragment() {
         vec2 relief = (shape.xy * 2.0 - 1.0) * (FRONT_FACING ? 1.0 : -1.0);
         vec3 tw = normalize((INV_VIEW_MATRIX * vec4(TANGENT, 0.0)).xyz), bw = normalize((INV_VIEW_MATRIX * vec4(BINORMAL, 0.0)).xyz);
         n = normalize(n + (tw * relief.x + bw * relief.y) * 0.65);
+    } else {
+        col = bark_calm(col, open);
     }
 #endif
     if (portal_clipped(wpos, CAMERA_POSITION_WORLD)) {
         discard;
     }
-    float keep = min(sightline_keep(wpos), near_keep(view_pos));
+    float keep = sightline_keep(wpos);
 #ifndef TREE_BILLBOARD
-    keep = min(keep, lod_keep);
-#endif
+    // a spray in the way of the camera is cut clean at a distance of its own, not dotted away; a trunk stands,
+    // unless it hides the player
+    float cut = leaves ? 0.02 + 0.96 * (spray_tone - 0.74) / 0.52 : threshold;
+    keep = leaves ? min(keep, near_keep(view_pos)) : keep;
+    if (keep < cut || lod_keep < threshold) {
+        discard;
+    }
+#else
     if (keep < threshold) {
         discard;
     }
+#endif
     col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), leaf_pale * leaf);
     // snow settles on what looks up (a running occasion's world_snow)
     col = occasion_snow_amount(col, smoothstep(0.25, 0.75, n.y) * 0.8);
@@ -280,8 +332,8 @@ void fragment() {
     lit_leaf = leaf;
     lit_sun = sun;
     // through a leaf the light comes out yellower and more saturated
-    lit_through = vec3(1.55, 1.60, 0.75) * SPECIES_THROUGH[kind] * leaf_through * leaf * mix(0.35, 1.0, sky);
-    lit_scatter = mix(vec3(0.55, 0.52, 0.42), vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
+    lit_through = vec3(1.55, 1.60, 0.75) * through * leaf_through * leaf * mix(0.35, 1.0, sky);
+    lit_scatter = mix(vec3(0.55, 0.52, 0.42) * lit_sun, vec3(1.15, 1.25, 0.70) * mix(0.45, 1.0, sky), leaf);
     EMISSION = col * door_light(wpos, n);
 }
 
@@ -290,7 +342,7 @@ void light() {
     float shade = ATTENUATION * lit_sun;
 #ifdef TREE_BILLBOARD
     // the side away from the sun stands in the crown's own shadow, which a 3D tree has from the shadow map
-    shade *= mix(1.0, smoothstep(-0.35, 0.45, ndl), far_shade);
+    shade *= mix(1.0, smoothstep(-0.35, 0.45, ndl), bb_shade);
 #endif
     // a mass of leaves has no hard terminator: the light wraps a little round it
     float wrap = 0.30 * lit_leaf;
@@ -312,3 +364,4 @@ void light() {
     float spec = pow(max(dot(NORMAL, h), 0.0), gloss) * (gloss + 2.0) / 8.0 * 0.006 * max(ndl, 0.0);
     SPECULAR_LIGHT += spec * shade * LIGHT_COLOR / PI * mix(0.3, 1.0, lit_leaf);
 }
+#endif
