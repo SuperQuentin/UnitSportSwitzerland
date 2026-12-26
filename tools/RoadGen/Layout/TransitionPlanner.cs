@@ -54,6 +54,15 @@ public static class TransitionPlanner
     }
 
     /// <summary>(#2930) A median's change at a seam: over the left pocket's longest taper that leaves half the street, else half of it.</summary>
+    /// <summary>
+    /// (#2930, #2944) Where a band of a held arm changes toward the seam: over the seam's taper (or its own <paramref name="ease"/>,
+    /// if longer) ending there, but not before the carriageway strips outside it (toward its kerb) have closed
+    /// (<paramref name="outsideClosed"/>: a verge opening while the right pocket beyond it still closed lay between the lanes, two
+    /// London junctions not built), nor before it is held to (<paramref name="end"/>); at the seam itself when nothing is left.
+    /// </summary>
+    public static (double From, double To) SeamSpan(double outsideClosed, double ease, double end, double seam, double seamTaper) =>
+        (Math.Min(seam, Math.Max(Math.Max(end, outsideClosed), seam - Math.Max(seamTaper, ease))), seam);
+
     internal static double MedianTaper(double street) =>
         PocketRules.Left.Sizes.Select(z => z.Taper).Where(t => t <= street * 0.5).DefaultIfEmpty(street * 0.5).Max();
 
@@ -372,6 +381,14 @@ public static class TransitionPlanner
             // a band the street beyond has none of (a verge where its sidewalk stands at the kerb) closes
             return k < 0 ? wn : k < theirs.Count ? theirs[k].Width : 0;
         }
+        // (#2944) where the carriageway strips outside a band (toward its kerb: a right pocket beyond a verge) have last changed
+        double OutsideClosed(Strip x)
+        {
+            int at = order.FindIndex(y => y.Id == x.Id);
+            bool rightOfLanes = !order.Skip(at + 1).Any(OpenAtEnd);
+            var outside = rightOfLanes ? order.Skip(at + 1) : order.Take(at);
+            return outside.Where(y => y.InCarriageway).Select(y => widths[y.Id].End).DefaultIfEmpty(0).Max();
+        }
         foreach (var x in order)
         {
             if (handled.Contains(x.Id)) continue;
@@ -383,7 +400,7 @@ public static class TransitionPlanner
             // verge inside a right pocket) stays as at the mouth: the lane beyond it runs on
             if (seamEnd is not null && !x.InCarriageway && Between(x.Id)) continue;
             // on a held arm every width changes at the seam, over its taper (the mouth's widths held to there, as the pockets are)
-            if (seamEnd is { } se) (from, to) = (Math.Max(widths[x.Id].End, se - Math.Max(seamTaper, to - from)), se);
+            if (seamEnd is { } se) (from, to) = SeamSpan(OutsideClosed(x), to - from, widths[x.Id].End, se, seamTaper);
             widths[x.Id].HoldThen(from, to, wn);
             events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m{(seamEnd is not null && !x.InCarriageway ? ", as the street beyond" : "")}"));
         }
