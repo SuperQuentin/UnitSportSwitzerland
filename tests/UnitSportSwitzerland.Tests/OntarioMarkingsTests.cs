@@ -13,7 +13,7 @@ public class OntarioMarkingsTests
 {
     private static List<RoadTile> SwissTiles()
     {
-        var build = TestRegionBuilds.Get(writeJunctions: true);
+        var build = TestRegionBuilds.Region;
         Assert.Equal(0, build.Code);
         var tiles = new List<RoadTile>();
         foreach (string path in Directory.EnumerateFiles(build.Dir, "roads_*.road"))
