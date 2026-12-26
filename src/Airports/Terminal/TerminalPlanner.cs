@@ -58,6 +58,7 @@ public static partial class TerminalPlanner
         private readonly List<TerminalLink> _links = [];
         private readonly List<TerminalAnchor> _anchors = [];
         private readonly List<TerminalGate> _gates = [];
+        private readonly List<TerminalStation> _stations = [];
 
         // the processor and its lines
         private Rect _core;
@@ -93,6 +94,7 @@ public static partial class TerminalPlanner
             LevelLinks();
             StaffDoors();
             Controls();
+            Stations();
             Gates();
             Travelators();
             Rooms();

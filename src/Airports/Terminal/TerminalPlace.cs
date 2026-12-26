@@ -65,22 +65,13 @@ public sealed class TerminalPlace
     public static List<TerminalPlace> Of(AirportSite site)
     {
         var all = new List<TerminalPlace>();
-        var known = site.Terminals.Where(t => t.Outline.Outer.Count >= 3 && double.IsFinite(t.Base)).OrderBy(t => t.Id, StringComparer.Ordinal).ToList();
+        var (known, mains) = Buildings(site);
         if (known.Count == 0) return all;
         var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).ToLookup(k => k.Terminal);
-        bool Street(SiteTerminal t) => kerbs.Contains(t.Id);
-        var mains = known.Where(Street).ToList();
-        if (mains.Count == 0) mains.Add(known.MaxBy(t => Math.Abs(Area(t.Outline.Outer)))!);
-
-        // positions painted over one another are one stand: the largest
-        var stands = new List<SiteStand>();
-        foreach (var s in site.Stands.Where(s => s.Use == ApronUse.Passenger).OrderByDescending(s => s.Size).ThenBy(s => s.Id, StringComparer.Ordinal))
-            if (!stands.Any(o => o.Excludes?.Contains(s.Id) == true || s.Excludes?.Contains(o.Id) == true)) stands.Add(s);
-        stands.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        var stands = Stands(site);
         var homes = Homes(site, known, mains, stands);
-        // who flies from a dock without a street checks in, is searched and claims his bags in the terminals that have one
-        double through = stands.Where(s => mains.All(m => m.Id != homes[s.Id])).Sum(s => (double)TerminalNorms.Passengers(Seats(s.Size)));
-        double floor = mains.Sum(m => Math.Abs(Area(m.Outline.Outer)));
+        var buses = BusGates(site, known, stands, homes);
+        var ways = Ways(site, known, mains, stands, homes, buses);
 
         foreach (var t in known)
         {
@@ -120,14 +111,15 @@ public sealed class TerminalPlace
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
                 var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
                     : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
-                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, gate is { Ref.Length: > 0 } ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null));
+                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s)));
             }
             var station = site.Landside.Stops.Where(s => s.Kind is LandsideStopKind.Station or LandsideStopKind.StationEntrance)
                 .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
             var input = new TerminalInput
             {
                 Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = region.Outer, Holes = region.Holes,
-                Towers = cuts, Lifts = lifts, Through = main ? (float)Math.Round(through * Math.Abs(Area(t.Outline.Outer)) / floor) : 0,
+                Towers = cuts, Lifts = lifts, Ways = ways[t.Id],
+                Through = main ? (float)Math.Round(stands.Where(s => ways[t.Id].Any(w => w.To == homes[s.Id])).Sum(s => (double)TerminalNorms.Passengers(Seats(s.Size)))) : 0,
                 BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
                 Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
                 Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
@@ -140,22 +132,36 @@ public sealed class TerminalPlace
         return all;
     }
 
-    /// <summary>How many bus gates a terminal with a street has when it has no gate mapped.</summary>
-    private const int StreetGates = 6;
+    /// <summary>The buildings whose ground is known, and those of them with a street; at least the largest counts as one.</summary>
+    private static (List<SiteTerminal> Known, List<SiteTerminal> Mains) Buildings(AirportSite site)
+    {
+        var known = site.Terminals.Where(t => t.Outline.Outer.Count >= 3 && double.IsFinite(t.Base)).OrderBy(t => t.Id, StringComparer.Ordinal).ToList();
+        var mains = known.Where(t => site.Landside.Kerbs.Exists(k => k.Line.Count > 1 && k.Terminal == t.Id)).ToList();
+        if (mains.Count == 0 && known.Count > 0) mains.Add(known.MaxBy(t => Math.Abs(Area(t.Outline.Outer)))!);
+        return (known, mains);
+    }
+
+    /// <summary>The passengers' stands; positions painted over one another are one: the largest.</summary>
+    private static List<SiteStand> Stands(AirportSite site)
+    {
+        var stands = new List<SiteStand>();
+        foreach (var s in site.Stands.Where(s => s.Use == ApronUse.Passenger).OrderByDescending(s => s.Size).ThenBy(s => s.Id, StringComparer.Ordinal))
+            if (!stands.Any(o => o.Excludes?.Contains(s.Id) == true || s.Excludes?.Contains(o.Id) == true)) stands.Add(s);
+        stands.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+        return stands;
+    }
 
     private static bool Contact(SiteStand s) => s.Kind == StandKind.Contact && s.Terminal != null;
 
     /// <summary>
     /// The terminal each stand's passengers wait in, by its id. The remote stands are shared by the terminals with bus gates as
     /// many as each has of them, the nearest first (#2965); where none is mapped they go to the nearest terminal with a street.
-    /// A terminal with a street and no gate at all takes part too: the crowd only knows who flies from where he checks in.
     /// </summary>
     private static Dictionary<string, string> Homes(AirportSite site, List<SiteTerminal> known, List<SiteTerminal> mains, List<SiteStand> stands)
     {
         var homes = stands.Where(Contact).ToDictionary(s => s.Id, s => s.Terminal!, StringComparer.Ordinal);
         var remote = stands.Where(s => !Contact(s)).ToList();
         var gates = known.Select(t => (Terminal: t, Count: site.Gates.Count(g => g.Stand == null && g.Terminal == t.Id))).Where(g => g.Count > 0).ToList();
-        if (gates.Count > 0) gates.AddRange(mains.Where(m => gates.All(g => g.Terminal != m) && !homes.ContainsValue(m.Id)).Select(m => (m, StreetGates)));
         int all = gates.Sum(g => g.Count);
         // (whole stands that add up to all of them)
         var left = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -170,6 +176,103 @@ public sealed class TerminalPlace
             if (left[t.Id] > 0 && homes.TryAdd(s.Id, t.Id)) left[t.Id]--;
         foreach (var s in remote) homes.TryAdd(s.Id, mains.MinBy(m => Middle(m.Outline.Outer).DistanceTo(s.At))!.Id);
         return homes;
+    }
+
+    private static string? GateName(AirportSite site, SiteStand s) =>
+        site.Gates.FirstOrDefault(g => g.Stand == s.Id) is { Ref.Length: > 0 } gate ? gate.Ref : s.Ref.Length > 0 ? s.Ref : null;
+
+    /// <summary>Stands boarded by bus have a door for three of them, eight in a building at most.</summary>
+    internal static int BusDoors(int stands) => stands == 0 ? 0 : Math.Clamp((stands + 2) / 3, 1, 8);
+
+    /// <summary>
+    /// What the door says that the bus to each remote stand leaves from: the bus gates mapped in its terminal, else the names of its
+    /// first stands. The schedule has the same (<see cref="BusGates(AirportSite)"/>), so a board, a pass and the door agree in every building.
+    /// </summary>
+    private static Dictionary<string, string> BusGates(AirportSite site, List<SiteTerminal> known, List<SiteStand> stands, Dictionary<string, string> homes)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var t in known)
+        {
+            var remote = stands.Where(s => !Contact(s) && homes[s.Id] == t.Id).ToList();
+            var doors = site.Gates.Where(g => g.Stand == null && g.Terminal == t.Id && g.Ref.Length > 0).Select(g => g.Ref).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            if (doors.Count == 0) doors = remote.Select(s => GateName(site, s)).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+            int n = Math.Min(BusDoors(remote.Count), doors.Count);
+            for (int i = 0; i < remote.Count && n > 0; i++) names[remote[i].Id] = doors[i % n];
+        }
+        return names;
+    }
+
+    /// <summary>The gate every remote stand is boarded from and its terminal, by the stand's id: the plans' own, without making them.</summary>
+    public static Dictionary<string, (string Terminal, string Gate)> BusGates(AirportSite site)
+    {
+        var (known, mains) = Buildings(site);
+        if (known.Count == 0) return [];
+        var stands = Stands(site);
+        var homes = Homes(site, known, mains, stands);
+        return BusGates(site, known, stands, homes).ToDictionary(b => b.Key, b => (homes[b.Key], b.Value), StringComparer.Ordinal);
+    }
+
+    /// <summary>A dock without a stand of its own is on the way for its size alone: this large, square metres.</summary>
+    private const double Hub = 2500;
+    /// <summary>The most docks one terminal has a cabin to.</summary>
+    private const int MostWays = 8;
+
+    /// <summary>
+    /// The ways between the airport's buildings (#2977): from every dock to the terminal its passengers check in at, one with a street
+    /// and a third of the largest one's floor, and back. By the building's id.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<TerminalPassage>> Ways(AirportSite site, List<SiteTerminal> known, List<SiteTerminal> mains, List<SiteStand> stands,
+        Dictionary<string, string> homes, Dictionary<string, string> buses)
+    {
+        var ways = known.ToDictionary(t => t.Id, _ => (IReadOnlyList<TerminalPassage>)[], StringComparer.Ordinal);
+        double Floor(SiteTerminal t) => Math.Abs(Area(t.Outline.Outer));
+        double most = mains.Max(Floor);
+        var large = mains.Where(m => Floor(m) * 3 >= most).ToList();
+        var its = stands.ToLookup(s => homes[s.Id], StringComparer.Ordinal);
+        List<string> Gates(string terminal) => its[terminal].Select(s => buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s)).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        // the nearest; for one far from all of them, whose way is long anyway, the one with the most room left for its passengers
+        float Load(string terminal) => its[terminal].Sum(s => (float)Seats(s.Size));
+        var load = large.ToDictionary(m => m.Id, m => Load(m.Id), StringComparer.Ordinal);
+        var docks = new List<(SiteTerminal Dock, SiteTerminal Main)>();
+        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || Floor(d) >= Hub)
+            .Select(d => (Dock: d, Near: large.OrderBy(m => Apart(m, d)).ThenBy(m => m.Id, StringComparer.Ordinal).First()))
+            .OrderBy(d => Apart(d.Near, d.Dock) > TerminalNorms.FarDock).ThenByDescending(d => Load(d.Dock.Id)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal))
+        {
+            var main = Apart(near, d) <= TerminalNorms.FarDock ? near : large.OrderBy(m => (load[m.Id] + Load(d.Id)) / Floor(m)).ThenBy(m => m.Id, StringComparer.Ordinal).First();
+            load[main.Id] += Load(d.Id);
+            docks.Add((d, main));
+        }
+        foreach (var m in large)
+        {
+            var mine = docks.Where(d => d.Main == m).OrderByDescending(d => its[d.Dock.Id].Sum(s => Seats(s.Size))).ThenBy(d => d.Dock.Id, StringComparer.Ordinal).Take(MostWays).Select(d => d.Dock).ToList();
+            var said = TerminalNames.Groups([Gates(m.Id), .. mine.Select(d => Gates(d.Id))]);
+            ways[m.Id] = [.. mine.Select((d, i) => new TerminalPassage(d.Id, d.Name, Metres(m, d), said[i + 1], [.. its[d.Id].Select(s => s.Id)], Offset(d)))];
+            foreach (var d in mine) ways[d.Id] = [new TerminalPassage(m.Id, m.Name, Metres(m, d), said[0], [.. its[m.Id].Select(s => s.Id)], Offset(d))];
+        }
+        return ways;
+        static float Metres(SiteTerminal a, SiteTerminal b) => (float)Math.Round(Apart(a, b));
+        static int Offset(SiteTerminal dock)
+        {
+            uint h = 2166136261;
+            foreach (char c in dock.Id) h = (h ^ c) * 16777619;
+            return (int)(h % 60);
+        }
+    }
+
+    /// <summary>Metres from a building's wall to another's.</summary>
+    private static double Apart(SiteTerminal a, SiteTerminal b)
+    {
+        double best = double.MaxValue;
+        foreach (var (from, to) in new[] { (a.Outline.Outer, b.Outline.Outer), (b.Outline.Outer, a.Outline.Outer) })
+            foreach (var p in from)
+                for (int i = 0; i < to.Count; i++)
+                {
+                    var (q, r) = (to[i], to[(i + 1) % to.Count]);
+                    var (dx, dy) = (r.X - q.X, r.Y - q.Y);
+                    double l = dx * dx + dy * dy, u = l > 0 ? Math.Clamp(((p.X - q.X) * dx + (p.Y - q.Y) * dy) / l, 0, 1) : 0;
+                    best = Math.Min(best, p.DistanceTo(new SitePoint(q.X + dx * u, q.Y + dy * u)));
+                }
+        return best;
     }
 
     /// <summary>

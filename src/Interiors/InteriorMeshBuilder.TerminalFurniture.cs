@@ -33,7 +33,8 @@ public static partial class InteriorMeshBuilder
         glass.C.AddRange(g.C);
         foreach (var v in t.Col) s.Col.Add(P(v));
         foreach (var r in m) steps.Add(r with { Mesh = r.Mesh with { Vertices = r.Mesh.Vertices.Select(P).ToArray() }, Pitch = R(r.Pitch), Pivot = P(r.Pivot) });
-        if (a.Kind is AnchorKind.Board or AnchorKind.Sign && a.Ref != "barrier") return;
+        // (a cabin is solid by its own walls: one walks in)
+        if (a.Kind is AnchorKind.Board or AnchorKind.Shuttle or AnchorKind.Sign && a.Ref != "barrier") return;
         foreach (var r in TerminalFootprint.Solids(a))
         {
             // (a tape is a cell wide for the plan's walk, and as thin as it is for a body)
@@ -276,6 +277,9 @@ public static partial class InteriorMeshBuilder
                 B(-x + 0.05f, 0.25f, -z + 0.05f, x - 0.05f, 0.28f, z - 0.05f, FitGrey);
                 On(-x, 0.88f, -z, x, 1.2f, -z + 0.03f, FitSteel);
                 break;
+            case AnchorKind.Shuttle:
+                ShuttleCabin(s, glass, w);
+                break;
             case AnchorKind.Trolleys:
                 // pushed into each other, a hand's width a trolley
                 for (float p = -x + 0.55f; p < x - 0.35f; p += 0.24f) Trolley(p);
@@ -412,6 +416,92 @@ public static partial class InteriorMeshBuilder
         return InteriorNode.BuildMesh(new MeshData(vs, cs, []), Avatar.HumanMeshBuilder.Material());
     }
 
+    /// <summary>Half the doorway of a cabin to another building, its height, and the planes its door leaves slide in (the second pair behind the first), metres.</summary>
+    public const float ShuttleDoor = 2, ShuttleDoorTop = 2.3f, ShuttleLeafZ = 2.62f, ShuttleLeafZ2 = 2.56f;
+    /// <summary>How far to both sides of a cabin's middle a lamp of the tunnel is seen behind its windows, metres.</summary>
+    public const float ShuttleWindow = 2.45f;
+
+    /// <summary>
+    /// The cabin to another building (#2977), in the frame of its anchor: its doorway toward +z, windows on the other three sides with
+    /// the dark of the tunnel behind them. Its doors and the lamps that go by move (<see cref="ShuttleParts"/>).
+    /// </summary>
+    private static void ShuttleCabin(Scratch s, Scratch glass, float size)
+    {
+        float o = size / 2, i = o - 0.4f, door = ShuttleDoor, top = 3.05f, head = 2.45f, front = o - 0.02f;
+        void B(float x0, float y0, float z0, float x1, float y1, float z1, Color c) => s.Box(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), c, false);
+        void On(float x0, float y0, float z0, float x1, float y1, float z1, Color c) => s.Laid(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), c);
+        void Wall(float x0, float z0, float x1, float z1) => s.Collider(new Vector3(x0, 0, z0), new Vector3(x1, top, z1));
+        // the house round it
+        B(-o, 0, -o, -o + 0.06f, top, front - 0.3f, FitWhite);
+        B(o - 0.06f, 0, -o, o, top, front - 0.3f, FitWhite);
+        B(-o + 0.06f, 0, -o, o - 0.06f, top, -o + 0.06f, FitWhite);
+        On(-o - 0.03f, top, -o - 0.03f, o + 0.03f, top + 0.08f, front + 0.03f, FitGrey);
+        // its front: a frame round the doorway, the line's colour over it
+        foreach (int side in new[] { -1, 1 })
+        {
+            float a = side * door, b = side * o;
+            B(Math.Min(a, b), 0, front - 0.3f, Math.Max(a, b), top, front, FitWhite * 0.96f);
+            B(Math.Min(a, b) + (side > 0 ? 0 : o - door - 0.08f), 0, front - 0.02f, Math.Max(a, b) - (side > 0 ? o - door - 0.08f : 0), ShuttleDoorTop, front + 0.02f, FitBlue);
+            Wall(Math.Min(a, b), front - 0.3f, Math.Max(a, b), front);
+            // the pocket its leaves go into, closed toward the cabin
+            B(Math.Min(a, side * i), 0, ShuttleLeafZ2 - 0.14f, Math.Max(a, side * i), head, ShuttleLeafZ2 - 0.09f, FitWhite);
+            Wall(Math.Min(side * i, b), -o, Math.Max(side * i, b), front - 0.3f);
+        }
+        B(-door, ShuttleDoorTop, front - 0.3f, door, top, front, FitWhite * 0.96f);
+        B(-door, ShuttleDoorTop, front - 0.01f, door, ShuttleDoorTop + 0.12f, front + 0.02f, FitBlue);
+        Wall(-i, -o, i, -i);
+        s.Collider(new Vector3(-door, ShuttleDoorTop, front - 0.3f), new Vector3(door, top, front));
+        // inside: the floor, the sill, the ceiling with its lamps
+        B(-i, 0.004f, -i, i, 0.022f, front - 0.3f, FitDark);
+        B(-door, 0.004f, front - 0.3f, door, 0.026f, front, FitSteel);
+        B(-i, head, -i, i, head + 0.05f, front - 0.3f, FitWhite);
+        foreach (float x in new[] { -1.35f, 1.35f })
+        {
+            s.Quad(new(x - 0.13f, head - 0.012f, -i + 0.3f), new(x + 0.13f, head - 0.012f, -i + 0.3f), new(x + 0.13f, head - 0.012f, i - 0.5f), new(x - 0.13f, head - 0.012f, i - 0.5f), LampGlow, false);
+            // a rail to hold on to, on three hangers
+            Rod(s, new Vector3(x * 0.6f, 2.06f, -i + 0.25f), new Vector3(x * 0.6f, 2.06f, i - 0.45f), 0.018f, FitSteel);
+            foreach (float z in new[] { -i + 0.5f, -0.1f, i - 0.7f }) B(x * 0.6f - 0.012f, 2.06f, z - 0.012f, x * 0.6f + 0.012f, head + 0.02f, z + 0.012f, FitSteel);
+        }
+        // three walls with a window each: the wall under and over it, the dark behind it
+        const float sill = 0.95f, over = 2.02f;
+        for (int k = 0; k < 3; k++)
+        {
+            var f = new Turn(Vector2.Zero, (k - 1) * MathF.PI / 2);
+            float l = k == 1 ? i : i - 0.02f, end = k == 1 ? i : 0;
+            void W(float x0, float y0, float z0, float x1, float y1, float z1, Color c)
+            {
+                var (p, q) = (f.Out(new Vector2(x0, z0)), f.Out(new Vector2(x1, z1)));
+                B(Math.Min(p.X, q.X), y0, Math.Min(p.Y, q.Y), Math.Max(p.X, q.X), y1, Math.Max(p.Y, q.Y), c);
+            }
+            W(-l, 0.02f, -i - 0.05f, l, sill, -i, FitWhite);
+            W(-l, 0.02f, -i - 0.03f, l, 0.14f, -i + 0.02f, FitGrey);
+            W(-l, over, -i - 0.05f, l, head, -i, FitWhite);
+            W(-l, sill, -i - 0.05f, -l + 0.2f, over, -i, FitWhite);
+            W(l - 0.2f, sill, -i - 0.05f, l, over, -i, FitWhite);
+            W(-l, sill - 0.05f, -o + 0.07f, l, over + 0.05f, -o + 0.09f, FitRubber * 0.4f);
+            var (a, b) = (f.Out(new Vector2(-l + 0.2f, -i - 0.02f)), f.Out(new Vector2(l - 0.2f, -i - 0.02f)));
+            glass.Quad(new(a.X, sill, a.Y), new(b.X, sill, b.Y), new(b.X, over, b.Y), new(a.X, over, a.Y), PaneTint, false);
+        }
+    }
+
+    /// <summary>What moves at a cabin to another building: one leaf of its doors (closed at x 0..1, the other one of its side beyond it), and a lamp of the tunnel behind both side windows.</summary>
+    public static (MeshData Leaf, MeshData Glass, MeshData Lamp) ShuttleParts(float size)
+    {
+        var (leaf, glass, lamp) = (new Scratch(), new Scratch(), new Scratch());
+        const float w = ShuttleDoor / 2, h = ShuttleDoorTop + 0.03f;
+        void B(float x0, float y0, float x1, float y1, Color c) => leaf.Box(new Vector3(x0, y0, -0.02f), new Vector3(x1, y1, 0.02f), c, false);
+        B(0.004f, 0.03f, w, 0.32f, FitSteel);
+        B(0.004f, h - 0.16f, w, h, FitSteel);
+        B(0.004f, 0.32f, 0.08f, h - 0.16f, FitSteel);
+        B(w - 0.06f, 0.32f, w, h - 0.16f, FitSteel);
+        glass.Quad(new(0.08f, 0.32f, 0), new(w - 0.06f, 0.32f, 0), new(w - 0.06f, h - 0.16f, 0), new(0.08f, h - 0.16f, 0), PaneTint, false);
+        leaf.Collider(new Vector3(0, 0, -0.03f), new Vector3(w, h, 0.03f));
+        float x = size / 2 - 0.12f;
+        foreach (int side in new[] { -1, 1 }) lamp.Box(new Vector3(side * x - 0.012f, 1.2f, -0.05f), new Vector3(side * x + 0.012f, 1.75f, 0.05f), LampGlow, false);
+        static MeshData Data(Scratch t) => new(t.V.ToArray(), t.C.ToArray(), t.Col.ToArray());
+        return (Data(leaf), Data(glass), Data(lamp));
+    }
+
     /// <summary>Every fitting of a terminal at the sizes the planner gives them.</summary>
     [Showcase("Airport")]
     private static IEnumerable<(string Name, Func<Node3D> Make)> TerminalFittings()
@@ -425,6 +515,7 @@ public static partial class InteriorMeshBuilder
             ("Ticket desk", AnchorKind.TicketDesk, 2.2f, 0.8f, 0, "1"), ("Car rental desk", AnchorKind.RentalDesk, 2.2f, 0.8f, 0, "1"), ("Information desk", AnchorKind.InfoDesk, 3.6f, 1.6f, 0, null),
             ("Trolleys", AnchorKind.Trolleys, 4, 1, 0, null), ("Board, blank", AnchorKind.Board, 4, 0.2f, 0.4f, "departures"), ("Sign, blank", AnchorKind.Sign, 3, 0.1f, 0.4f, "exit"),
             ("Barrier", AnchorKind.Sign, 2, 0.3f, 0, "barrier"), ("Loudspeaker", AnchorKind.Speaker, 0.3f, 0.3f, 0.1f, null),
+            ("Cabin to another building", AnchorKind.Shuttle, TerminalNorms.Station, TerminalNorms.Station, 0, null),
         ];
         foreach (var (label, kind, w, d, y, name) in all)
             yield return (label, () =>

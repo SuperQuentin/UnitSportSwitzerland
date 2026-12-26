@@ -6,7 +6,7 @@ namespace UnitSport.Airports.Flights;
 
 // Plain C# (linked into the unit tests and tools/FlightService).
 
-/// <summary>A stand as the schedule needs it. <see cref="Gates"/>: the gates whose bridge or door leads to it (contact stands).</summary>
+/// <summary>A stand as the schedule needs it. <see cref="Gates"/>: the gates whose bridge or door leads to it, for a remote one the door its bus leaves from (none: any).</summary>
 public sealed record StandSpot(string Ref, StandSize Size, bool Contact, string Terminal, string[] Gates, bool Cargo = false);
 
 /// <summary>
@@ -111,7 +111,7 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
         if (stand >= 0 && !job.Cargo)
         {
             var s = site.Stands[stand];
-            if (s.Contact)
+            if (s.Contact || s.Gates.Length > 0)
             {
                 string? any = s.Gates.Length > 0 ? s.Gates[0] : null;
                 if (job.In is { } i) arrival = GateFor(s, i) is >= 0 and var a ? site.Gates[a].Ref : any;

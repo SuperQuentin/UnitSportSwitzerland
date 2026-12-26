@@ -28,6 +28,8 @@ public sealed class WayPlan
     public List<string> Notes { get; } = [];
     private readonly List<TerminalWalk.Way?> _ways = [];
     private readonly TerminalWalk.Way? _toilets;
+    // which of the gates' targets are another building's
+    private readonly HashSet<int> _away = [];
     private readonly Queue<(int Sign, int Target)> _todo = [];
     private readonly HashSet<(int Link, bool Up, int Target)> _landed = [];
 
@@ -156,6 +158,14 @@ public sealed class WayPlan
         // (two doors with one number are one gate to whoever looks for it)
         foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
             Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
+        // the gates of another building are at the cabin that goes there
+        if (Plan.Role == TerminalRole.Satellite) return;
+        foreach (var s in Plan.Stations.Where(s => s.Way.Gates.Length > 0).OrderBy(s => s.Way.Gates, GateOrder))
+        {
+            _away.Add(Targets.Count(t => t.Kind == WayKind.Gate));
+            var d = Plan.Doors[s.Door];
+            Add(WayKind.Gate, s.Way.Gates, Access.Airside, [(d.Level, d.At - d.Out * 0.8f, -d.Out)]);
+        }
     }
 
     /// <summary>A free place beside something solid that a board hangs over: round it in widening rings.</summary>
@@ -415,7 +425,7 @@ public sealed class WayPlan
             if (group.Key.Kind == WayKind.Gate)
             {
                 all = gates.Count > 2 && group.Count() == gates.Count;
-                names = Runs(gates.Select(g => g.Ref!).ToList(), group.Select(n => gates.FindIndex(g => g.Id == n.Key)).OrderBy(i => i).ToList());
+                names = Runs(gates.Select(g => g.Ref!).ToList(), group.Select(n => gates.FindIndex(g => g.Id == n.Key)).OrderBy(i => i).ToList(), _away);
             }
             bool here = wc == group.Key.Value;
             if (here) wc = null;
@@ -425,13 +435,14 @@ public sealed class WayPlan
     }
 
     /// <summary>Gates in few words: neighbours in the terminal's own order become "A1–A4".</summary>
-    public static string Runs(List<string> order, List<int> picked)
+    /// <param name="away">Those that are already a building's gates in few words.</param>
+    public static string Runs(List<string> order, List<int> picked, IReadOnlySet<int>? away = null)
     {
         var parts = new List<string>();
         for (int i = 0; i < picked.Count;)
         {
             int j = i;
-            while (j + 1 < picked.Count && picked[j + 1] == picked[j] + 1) j++;
+            while (away?.Contains(picked[i]) != true && j + 1 < picked.Count && picked[j + 1] == picked[j] + 1 && away?.Contains(picked[j + 1]) != true) j++;
             if (j - i >= 2) parts.Add($"{order[picked[i]]}–{order[picked[j]]}");
             else for (int k = i; k <= j; k++) parts.Add(order[picked[k]]);
             i = j + 1;

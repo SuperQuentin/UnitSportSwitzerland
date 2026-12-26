@@ -62,6 +62,21 @@ public sealed class CrowdGate
     public bool Reached, Leaves;
 }
 
+/// <summary>The cabin to another building as the crowd sees it (#2977).</summary>
+public sealed class CrowdCabin
+{
+    public required TerminalPassage Way { get; init; }
+    /// <summary>In the middle before its doors, and the flow there.</summary>
+    public required CrowdSpot Front { get; init; }
+    public required int FlowId { get; init; }
+    /// <summary>In its doorway.</summary>
+    public required CrowdSpot Sill { get; init; }
+    /// <summary>Where one waits for it, and where one stands in it.</summary>
+    public CrowdSpot[] Waits = [], Inside = [];
+    public CrowdVisit[] Visits = [];
+    public bool Reached, Leaves;
+}
+
 /// <summary>A shop, a counter or a room somebody goes to, with the places taken in it.</summary>
 public sealed record CrowdVisit(ZoneKind Kind, CrowdSpot[] Spots);
 
@@ -131,6 +146,10 @@ public sealed class CrowdPlaces
     public CrowdServer[] BoothsIn { get; }
     public List<CrowdServer> Servers { get; } = [];
     public CrowdGate[] Gates { get; }
+    /// <summary>The cabins to other buildings, as the plan has them.</summary>
+    public CrowdCabin[] Cabins { get; }
+    /// <summary>A dock: its passengers come from the terminal they checked in at, and go there with their bags still to claim.</summary>
+    public bool Away => Plan.Role == TerminalRole.Satellite && Cabins.Length > 0;
     public CrowdBelt[] Belts { get; }
     /// <summary>The doors to the street (a satellite's: to its passage), inside; the next one's place is outside before it.</summary>
     public (CrowdSpot In, CrowdSpot Out)[] Doors { get; }
@@ -202,9 +221,11 @@ public sealed class CrowdPlaces
         var beyond = BoothsOut.Length > 0 ? BoothsOut[BoothsOut.Length / 2].Out : null;
         var made = new Dictionary<int, CrowdGate>();
         Gates = [.. plan.Gates.Select((g, i) => Gate(g, seats, rooms, home, beyond))];
+        Cabins = [.. plan.Stations.Select(s => Cabin(s, rooms, after))];
         MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
         MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
-            .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)).Take(160)];
+            .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
+                || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
         Belts = [.. plan.Of(AnchorKind.Belt).Select((a, i) => Belt(a, int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number)];
     }
 
@@ -498,6 +519,30 @@ public sealed class CrowdPlaces
     }
 
     private readonly List<CrowdGate> _gates = [];
+
+    private CrowdCabin Cabin(TerminalStation s, List<CrowdVisit> rooms, CrowdSpot? home)
+    {
+        var d = Plan.Doors[s.Door];
+        var f = new Turn(d.At, Turn.Facing(-d.Out));
+        float into = Turn.Facing(d.Out);
+        CrowdSpot At(float x, float z, float yaw) => Spot(d.Level, f.Out(new Vector2(x, z)), yaw);
+        var front = At(0, 1.1f, into);
+        var c = new CrowdCabin { Way = s.Way, Front = front, FlowId = Flow(front), Sill = At(0, -0.3f, into) };
+        var waits = new List<CrowdSpot>();
+        // to both sides of its doors, those who get out go through the middle
+        for (int j = 0; j < 5; j++)
+            foreach (float x in new[] { 0.95f, -0.95f, 1.8f, -1.8f, 2.65f, -2.65f })
+            {
+                var p = f.Out(new Vector2(x + (j & 1) * 0.3f, 1 + j * 0.85f));
+                if (Walk.Free(d.Level, p) && Walk.ZoneIn(d.Level, p) == Walk.ZoneIn(d.Level, front.At) && Reaches(c.FlowId, new CrowdSpot(0, d.Level, p, 0))) waits.Add(Spot(d.Level, p, into));
+            }
+        c.Waits = [.. waits];
+        c.Inside = [.. Enumerable.Range(0, 20).Select(i => At((i % 5 - 2) * 0.85f + (i / 5 & 1) * 0.2f, -5 + i / 5 * 0.95f, into + MathF.PI + (i % 3 - 1) * 0.5f))];
+        c.Reached = home == null || Reaches(c.FlowId, home);
+        c.Leaves = Exits.Any(e => Reaches(e.Flow, front));
+        if (c.Reached && home != null) c.Visits = [.. rooms.Where(v => Ways(c.FlowId, home, v.Spots[0]))];
+        return c;
+    }
 
     /// <summary>Whether one gets from the first to the second by a flow, and on from there.</summary>
     private bool Ways(int flow, CrowdSpot from, CrowdSpot to) => Reaches(flow, to) && Way(flow, from, to) != null;

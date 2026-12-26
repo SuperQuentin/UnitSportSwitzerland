@@ -63,7 +63,7 @@ public static class TerminalFootprint
     public static float High(AnchorKind kind) => kind switch
     {
         AnchorKind.Lane => 1.6f, AnchorKind.PassportBooth => 2.3f, AnchorKind.EGate => 1.3f, AnchorKind.Kiosk => 1.5f, AnchorKind.Seat => 0.9f, AnchorKind.Belt => 0.72f,
-        AnchorKind.Sign => 2f, AnchorKind.Queue or AnchorKind.CustomsBench => 0.95f, _ => 1.1f,
+        AnchorKind.Sign => 2f, AnchorKind.Shuttle => 3f, AnchorKind.Queue or AnchorKind.CustomsBench => 0.95f, _ => 1.1f,
     };
 
     /// <summary>A board's picture is this high over its <see cref="TerminalAnchor.Y"/>, by its width; a sign's face is <see cref="SignHeight"/>.</summary>
