@@ -991,7 +991,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin, () => LocalPlayer?.IsFlying == true));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1319,6 +1319,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // before the terrain takes the settings: its rings and mesh detail are the style's
         if (StyleKit.Restyle()) ApplyStyle();
+        else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
