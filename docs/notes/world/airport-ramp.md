@@ -25,6 +25,9 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
 - **Solid** (`AnimatableBody3D`) within 30 m of whom this peer moves. **Slope**: every pose is laid on `IWorldGround`, and anew when that changes.
 - **On the server** it only runs near bots. Nobody rides the buses: that needs a vehicle body with a deck.
 
+- **Checks**: `--airrampshots [dir]` (windowed, offline: a picture of each thing the ramp does, and a vehicle that stops for the player);
+  `tools/airtrafficcheck.sh` compares two clients' vehicles too; `--airtrafficbusy` counts the ramp in the traffic's cost.
+
 ## Who does what
 
 - **`RampLayout`**: where each vehicle stands round a type (`RampBody`: the type as boxes, out of `FleetShape`), clear of wings, engines, propellers,

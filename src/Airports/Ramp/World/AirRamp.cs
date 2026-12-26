@@ -124,6 +124,9 @@ public partial class AirRamp : Node3D
         public bool Rested;
         public Task<RampWay?>? Home;
 
+        /// <summary>What was over here last, or could not be planned: not again.</summary>
+        public (AirTraffic.Craft Who, RampStay Stay)? Done;
+
         public AirTraffic.Craft? For;
         public RampVisit Due;
         public Task<RampLive>? Plan;
@@ -455,6 +458,7 @@ public partial class AirRamp : Node3D
             }
             if (s == null || s.Off > PlanM) continue;
             if (RampVisit.Of(arrives, leaves, c.Dress.Type, since) is not { } visit) continue;
+            if (s.Done is { } done && done.Who == c && done.Stay == visit.Stay) continue;
             if (s.Who == c && s.Visit.Stay == visit.Stay && s.Live != null)
             {
                 s.Visit = visit;
@@ -482,7 +486,7 @@ public partial class AirRamp : Node3D
     {
         if (s.Plan is not { IsCompleted: true } plan) return;
         s.Plan = null;
-        if (!plan.IsCompletedSuccessfully) { if (plan.Exception is { } e) GD.PushError($"[airramp] {p.Site.Code} {s.Yard.Stand.Id}: {e.GetBaseException()}"); return; }
+        if (!plan.IsCompletedSuccessfully) { if (s.For is { } its) s.Done = (its, s.Due.Stay); if (plan.Exception is { } e) GD.PushError($"[airramp] {p.Site.Code} {s.Yard.Stand.Id}: {e.GetBaseException()}"); return; }
         if (s.For is not { Gone: false } c) return;
         Unview(s);
         (s.Live, s.Who, s.Visit) = (plan.Result, c, s.Due);
@@ -641,6 +645,7 @@ public partial class AirRamp : Node3D
     private void Finished(Place p, Stand s)
     {
         Unview(s);
+        if (s.Who is { } its) s.Done = (its, s.Visit.Stay);
         (s.Live, s.Who) = (null, null);
         Park(p, s);
     }
