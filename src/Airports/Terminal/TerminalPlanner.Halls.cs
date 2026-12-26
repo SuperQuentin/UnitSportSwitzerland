@@ -708,25 +708,52 @@ public static partial class TerminalPlanner
             return new Rect(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
         }
 
+        /// <summary>
+        /// The cabin of a way to another building (#2977): a block <see cref="N.Station"/> m square in a hall, its doors at the front and the
+        /// floor before them free. A dock has its place for one even while nobody knows where it leads.
+        /// </summary>
+        private bool Station(int hall, Vector2 near, TerminalPassage? way, string name, float lean = 1)
+        {
+            const float half = N.Station / 2;
+            var g = Grid(hall);
+            if (g.Place(N.Station, N.Station, g.Frame.In(near), 40, 0, lean: lean) is not { } at) { _notes.Add("no room for the way up from the link"); return false; }
+            g.Take(Box(new Turn(Vector2.Zero, 0) with { Origin = g.Frame.In(at.Origin) }, new Rect(-half, -half, half, half)));
+            var o = at.AxisZ;
+            _doors.Add(new TerminalDoor(DoorKind.Opening, _zones[hall].Level, hall, TerminalDoor.Outside, at.Out(new Vector2(0, half)), -o, 4, 2.6f, false, name));
+            KeepFree(hall, at.Out(new Vector2(0, half)), o, 4);
+            if (way == null) return true;
+            _stations.Add(new TerminalStation(way, _doors.Count - 1));
+            Anchor(AnchorKind.Shuttle, hall, at.Origin, at.Yaw, N.Station, N.Station, name: way.To, solid: true);
+            // over its doors, as large as the hall is high
+            const float low = 2.6f;
+            float wide = Math.Clamp((HeadroomAt(hall, at.Out(new Vector2(0, half + 0.1f))) - 0.1f - low) / 0.36f, 1.5f, 3.6f);
+            Anchor(AnchorKind.Board, hall, at.Out(new Vector2(0, half + 0.12f)), at.Yaw, wide, 0.2f, low, name: $"cabin {_stations.Count}");
+            return true;
+        }
+
+        /// <summary>A terminal's cabins to its docks, past security: the busiest dock's first, all as near as they go to where one comes out of it.</summary>
+        private void Stations()
+        {
+            if (_lounge < 0) return;
+            var near = new Vector2((_bag + _sec) / 2, Math.Min(_z2 + 14, (_z2 + _core.Z1) / 2));
+            foreach (var way in _in.Ways)
+            {
+                // behind the passports, as soon as one is through them
+                if (way.Abroad && _cut is { } cut && _abroad >= 0) Station(_abroad, new Vector2(cut + Strip + 12, (_z2 + _core.Z1) / 2), way, $"link {way.To}");
+                else Station(_lounge, near, way, $"link {way.To}");
+            }
+        }
+
         private void Satellite()
         {
             _core = new Rect(_outline.Min.X, _outline.Min.Y, _outline.Max.X, _outline.Max.Y);
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
             _levels.Add(new TerminalLevel(0, 0, Hall(height)));
-            bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && _stands.Count(s => s.International == true) * 2 > _stands.Count;
+            bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && (_stands.Count(s => s.International == true) * 2 > _stands.Count || _in.Ways.Any(w => w.Abroad));
             _lounge = Add(0, ZoneKind.Pier, abroad ? Access.International : Access.Airside, [_outline], MainYaw(_outline));
             Arms();
             // where the way under the apron comes up: nearest the middle
-            var g = Grid(_lounge);
-            var mid = g.Frame.In((_outline.Min + _outline.Max) / 2);
-            if (g.Place(6, 6, mid, 40, 0) is { } at)
-            {
-                g.Take(Box(new Turn(Vector2.Zero, 0) with { Origin = g.Frame.In(at.Origin) }, new Rect(-3, -3, 3, 3)));
-                var o = at.AxisZ;
-                _doors.Add(new TerminalDoor(DoorKind.Opening, 0, _lounge, TerminalDoor.Outside, at.Out(new Vector2(0, 3)), -o, 4, 2.6f, false, "link"));
-                KeepFree(_lounge, at.Out(new Vector2(0, 3)), o, 4);
-            }
-            else _notes.Add("no room for the way up from the link");
+            Station(_lounge, (_outline.Min + _outline.Max) / 2, _in.Ways.Count > 0 ? _in.Ways[0] : null, "link");
             Lifts();
             Gates();
             Travelators();

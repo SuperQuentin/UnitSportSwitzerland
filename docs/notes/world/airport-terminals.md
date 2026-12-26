@@ -30,11 +30,27 @@ tickets and who may pass (9).
   The duty free is placed before the lounges and leaves the floor before every gate's door (`HallGrid.Hold`).
 - **An airport's terminals share the work** (`TerminalPlace.Homes`, #2965): a remote stand's passengers wait where the bus gates
   are mapped, each terminal as many stands as its part of them; with none mapped, in the nearest terminal with a street. Those
-  with a street are sized for the passengers of the docks without one too (`TerminalInput.Through`). The crowd does not know
-  that yet: it checks in only who also flies from there, so a terminal with a street and no gate at all counts as six gates.
+  with a street are sized for the passengers of their docks too (`TerminalInput.Through`).
+- **Docks and their terminal** (`TerminalPlace.Ways`, #2977): every building without a street belongs to one terminal with one, the
+  nearest of those with a third of the largest one's floor; one farther than `TerminalNorms.FarDock` (150 m) from all goes where the
+  most room is left. A building without gates takes part from 2,500 m2. Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
+  (`AnchorKind.Shuttle`, 6 x 6 m) past security, all of a terminal's side by side.
+- **The cabin** (`TerminalMotion.Shuttle`): there is one at each end, on one clock (the flights'), so doors shut and open at both together, every
+  30 s, every minute for a far one. Nothing goes through the ground: half way along, `AirportTerminals.Shuttles.cs` puts who stands in one into the
+  same place of the other, each copy of the game the bodies it has authority over. The hall at the other end is built during the ride; if it is
+  not there in time the doors open again at this end. `TerminalShuttle` moves the door leaves and the lamps behind the windows.
+- **The dock beyond the border** (`TerminalPlace.Abroad`, #2977): no data says which gates are for flights abroad. Where a dock stands alone (over
+  `FarDock` from its terminal, `BorderDock` stands at its walls), the farthest one is (Zurich's Dock E): its terminal gets the border strip though it
+  has no gate of its own, the cabin starts behind it (`TerminalPassage.Abroad`), and the schedule has its gates for flights abroad alone.
+- **One name for a gate** (`TerminalPlace.BusGates`): the door a bus leaves from has the mapped bus gate's name, else its first stands' names,
+  and `SiteFacilities` gives the schedule the same, so board, pass, sign and door agree in every building.
 - **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
   the tower goes down to the ground by itself: the mapped faces above are drawn on downward, a low one gets a shaft. No window
   looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
+- **The ride's check**: `--shuttleride solo` with `--chunks fixture:airport --airportdock` (the test airport gets a dock), and
+  `tools/shuttleridecheck.sh` with a second player and a bot (`--botcabin`: its visits all go by cabin).
+- **A body on a way** (`TerminalRoute`) that ran wide at a turn comes back to the line before it goes on: aimed at the next point, tens of metres
+  off, it crept along the shop the way goes round and gave up (`--terminalnet solo` says what it touched).
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
 - **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`

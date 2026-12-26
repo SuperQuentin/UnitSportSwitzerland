@@ -14,6 +14,8 @@ public sealed class WayPlan
     public const float Reach = 25, Read = 30;
     /// <summary>The least room a sign hangs in: a word and its arrow, still large enough to read.</summary>
     private const float Narrowest = 0.95f;
+    /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
+    private const float BoardFree = 9;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -28,6 +30,8 @@ public sealed class WayPlan
     public List<string> Notes { get; } = [];
     private readonly List<TerminalWalk.Way?> _ways = [];
     private readonly TerminalWalk.Way? _toilets;
+    // which of the gates' targets are another building's
+    private readonly HashSet<int> _away = [];
     private readonly Queue<(int Sign, int Target)> _todo = [];
     private readonly HashSet<(int Link, bool Up, int Target)> _landed = [];
 
@@ -156,6 +160,14 @@ public sealed class WayPlan
         // (two doors with one number are one gate to whoever looks for it)
         foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
             Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
+        // the gates of another building are at the cabin that goes there
+        if (Plan.Role == TerminalRole.Satellite) return;
+        foreach (var s in Plan.Stations.Where(s => s.Way.Gates.Length > 0).OrderBy(s => s.Way.Gates, GateOrder))
+        {
+            _away.Add(Targets.Count(t => t.Kind == WayKind.Gate));
+            var d = Plan.Doors[s.Door];
+            Add(WayKind.Gate, s.Way.Gates, Access.Airside, [(d.Level, d.At - d.Out * 0.8f, -d.Out)]);
+        }
     }
 
     /// <summary>A free place beside something solid that a board hangs over: round it in widening rings.</summary>
@@ -241,8 +253,10 @@ public sealed class WayPlan
             (bestLeft, back) = (d, other);
         }
         if (back != null) best = back;
+        // who comes along a cabin's front reads its board too late: a sign out from its corner, clear of the board
+        if (link < 0 && left < Read && Flag(from, arrow, level, at, target) is { } flag) best = flag;
         // a new one, unless that one is nearly as good; first where it hangs well, then where it hangs at all
-        for (int pass = 0; pass < 3 && best == null | pass == 0; pass++)
+        for (int pass = 0; pass < 3 && best == null | pass == 0 && best?.Id != Signs.Count; pass++)
         {
             bool tight = pass > 0, last = pass > 1;
             for (int j = Math.Min(end, (int)(2.5f * Reach / TerminalWalk.Cell)); j >= (last ? 2 : 3); j--)
@@ -267,6 +281,21 @@ public sealed class WayPlan
         if (best == null) { Notes.Add($"no sign can lead from {at} on level {level} to {Name(target)}, {left:0} m to go"); return; }
         var on = way.Path(level, best.At, Read);
         Name(best, target, on);
+    }
+
+    /// <summary>A sign out from the corner of the cabin to a target, for who comes along its front; null when it is not seen from there.</summary>
+    private WaySign? Flag(WaySign? from, WayArrow? arrow, int level, Vector2 at, int target)
+    {
+        if (Targets[target].Kind != WayKind.Gate) return null;
+        int n = Plan.Stations.FindIndex(s => s.Way.Gates == Targets[target].Ref && Plan.Doors[s.Door].Level == level);
+        if (n < 0 || Plan.Anchors.FirstOrDefault(a => a.Kind == AnchorKind.Board && a.Ref == $"cabin {n + 1}") is not { } board) return null;
+        int side = board.Frame.In(at).X < 0 ? -1 : 1;
+        var p = board.Frame.Out(new Vector2(side * (board.W / 2 + 0.8f), 1.3f));
+        var faces = board.Frame.AxisX * side;
+        if (at.DistanceTo(p) is < 1.5f or > Reach || Dir(at - p).Dot(faces) < WayReader.Aside || !InCone(from, arrow, at, p) || !Walk.Sees(level, at, p)) return null;
+        int zone = Walk.ZoneOf(level, p);
+        if (zone < 0 || Plan.ClearAt(zone, p) < Under + 2 * RowHeight || Signs.Exists(s => s.Level == level && s.At.DistanceTo(p) < 1.5f)) return null;
+        return new WaySign { Id = Signs.Count, Level = level, At = p, Faces = faces, Y = Under, Room = 2.2f, Clear = Plan.ClearAt(zone, p) };
     }
 
     private string Name(int target) => $"{Targets[target].Kind} {Targets[target].Ref}".TrimEnd();
@@ -395,7 +424,9 @@ public sealed class WayPlan
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
         foreach (var o in Plan.Anchors)
-            if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
+            // nor before the board over a cabin's doors, which says the same and is read from there
+            if (o.Kind == AnchorKind.Board && o.Level == level && o.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true && o.Frame.In(centre) is var q && q.Y is > 0 and < BoardFree && Math.Abs(q.X) < o.W / 2 + 2) return false;
+            else if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
         return true;
     }
 
@@ -415,7 +446,7 @@ public sealed class WayPlan
             if (group.Key.Kind == WayKind.Gate)
             {
                 all = gates.Count > 2 && group.Count() == gates.Count;
-                names = Runs(gates.Select(g => g.Ref!).ToList(), group.Select(n => gates.FindIndex(g => g.Id == n.Key)).OrderBy(i => i).ToList());
+                names = Runs(gates.Select(g => g.Ref!).ToList(), group.Select(n => gates.FindIndex(g => g.Id == n.Key)).OrderBy(i => i).ToList(), _away);
             }
             bool here = wc == group.Key.Value;
             if (here) wc = null;
@@ -425,13 +456,14 @@ public sealed class WayPlan
     }
 
     /// <summary>Gates in few words: neighbours in the terminal's own order become "A1–A4".</summary>
-    public static string Runs(List<string> order, List<int> picked)
+    /// <param name="away">Those that are already a building's gates in few words.</param>
+    public static string Runs(List<string> order, List<int> picked, IReadOnlySet<int>? away = null)
     {
         var parts = new List<string>();
         for (int i = 0; i < picked.Count;)
         {
             int j = i;
-            while (j + 1 < picked.Count && picked[j + 1] == picked[j] + 1) j++;
+            while (away?.Contains(picked[i]) != true && j + 1 < picked.Count && picked[j + 1] == picked[j] + 1 && away?.Contains(picked[j + 1]) != true) j++;
             if (j - i >= 2) parts.Add($"{order[picked[i]]}–{order[picked[j]]}");
             else for (int k = i; k <= j; k++) parts.Add(order[picked[k]]);
             i = j + 1;

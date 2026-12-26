@@ -26,6 +26,12 @@ public static class TerminalNorms
     public const float DeskPitch = 1.9f, DeskDepth = 3.2f, DeskHeight = 1.1f;
     public const float LanePitch = 4.6f, LaneLength = 12f, LaneShort = 8f;
     public const float BoothPitch = 2.4f, EGatePitch = 1.6f;
+    /// <summary>The block of a cabin to another building, square.</summary>
+    public const float Station = 6;
+    /// <summary>A building further than this from another is far: its cabin rides longer, and it need not belong to the nearest.</summary>
+    public const float FarDock = 150;
+    /// <summary>A far dock with this many stands at its walls is the one for flights abroad, where nothing says so.</summary>
+    public const int BorderDock = 8;
     public const float BeltWidth = 5.4f, BeltPitch = 15f;
     public const float SeatPitch = 0.6f, SeatRowPitch = 3.2f;
     public const float EntranceWidth = 4.2f;

@@ -246,8 +246,10 @@ public static partial class TerminalPlanner
                 wants.Add((s, at.Zone, at.At, at.Out, off));
             }
             var busFacade = _bus >= 0 ? Facade(_bus).Select(f => (Zone: _bus, _zones[_bus].Access, f.A, f.B, f.Out)).Where(f => f.A.DistanceTo(f.B) >= 3).ToList() : walls;
-            // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands
-            int doors = bus.Count == 0 ? 0 : Math.Clamp((bus.Count + 2) / 3, 1, 8);
+            // stands without a wall of their own share doors to the buses (or to the apron on foot), one for three stands; each door
+            // has the name the schedule has for them
+            var called = bus.Select(s => s.Gate).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+            int doors = called.Count == 0 || called.Count == bus.Count ? TerminalPlace.BusDoors(bus.Count) : Math.Min(8, called.Count);
             var spots = new List<(int Zone, Vector2 At, Vector2 Out)>();
             for (int i = 0; i < doors; i++)
             {
@@ -305,7 +307,7 @@ public static partial class TerminalPlanner
             foreach (var at in spots)
             {
                 number++;
-                string name = $"{number}";
+                string name = made < called.Count ? called[made] : $"{number}";
                 int door = _doors.Count;
                 _doors.Add(new TerminalDoor(DoorKind.Apron, _zones[at.Zone].Level, at.Zone, TerminalDoor.Outside, at.At, at.Out, 2.4f, 2.4f, false, name));
                 Anchor(AnchorKind.BusDoor, at.Zone, at.At, Turn.Facing(at.Out), 2.4f, 0, name: name);
@@ -317,7 +319,7 @@ public static partial class TerminalPlanner
             if (made == 0) { _notes.Add("no wall for a bus gate"); return; }
             for (int i = 0; i < bus.Count; i++)
             {
-                var (door, zone, name) = ids[i % ids.Count];
+                var (door, zone, name) = bus[i].Gate is { } its && ids.FindIndex(d => d.Name == its) is >= 0 and var own ? ids[own] : ids[i % ids.Count];
                 _gates.Add(new TerminalGate(bus[i].Gate ?? name, bus[i].Ref, false, _zones[_doors[door].From].Access, zone, door, bus[i].Seats, bus[i].Gate != null, 0));
             }
         }
@@ -643,7 +645,8 @@ public static partial class TerminalPlanner
             if (street == null) return;
             var start = street.At - street.Out * 0.9f;
             var ends = plan.Doors.Where(d => d.Kind is DoorKind.Gate or DoorKind.Apron).Select(d => (d.Level, At: d.At - d.Out * 0.9f))
-                .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
+                .Concat(plan.Doors.Where(d => d.Kind == DoorKind.Room).Select(d => (d.Level, At: d.At - d.Out * 0.9f)))
+                .Concat(plan.Stations.Select(s => plan.Doors[s.Door]).Select(d => (d.Level, At: d.At - d.Out * 0.9f))).ToList();
             var walk = new TerminalWalk(plan).From(street.Level, start);
             var shut = ends.Where(e => !float.IsFinite(walk.To(e.Level, e.At))).ToList();
             if (shut.Count > 0)
@@ -681,7 +684,7 @@ public static partial class TerminalPlanner
             {
                 Key = _in.Key, Role = _in.Role, Frame = _frame, Outline = _outline, BaseY = _in.BaseY, Height = _in.RoofY - _in.BaseY,
                 Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Storey = _storey, Levels = _levels, Notes = _notes,
-                Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
+                Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates, Stations = _stations,
                 Uphill = _in.Uphill, Rim = _in.Rim.Select(r => r with { At = _frame.In(r.At) }).ToList(), Beside = _in.Beside.Select(r => r.Map(_frame.In)).ToList(),
                 Towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList(),
             };
@@ -701,7 +704,7 @@ public static partial class TerminalPlanner
                 Doors = _doors.Select(d => d with { At = Flip(d.At), Out = Flip(d.Out) }).ToList(),
                 Links = _links.Select(l => l with { Frame = T(l.Frame) }).ToList(),
                 Anchors = _anchors.Select(a => a with { At = Flip(a.At), Yaw = -a.Yaw }).ToList(),
-                Gates = _gates,
+                Gates = _gates, Stations = _stations,
             };
             Unblock(seen);
             return seen;

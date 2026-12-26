@@ -229,10 +229,17 @@ public partial class TerminalNetProbe : ChatProbe
             double from = GameClock.Now;
             Me.WalkControls = () => (building.Ready(building.ToLocal(Me.GlobalPosition), 12) ? route.Wish(building, Me.GlobalPosition, GameClock.Now) : Vector3.Zero, true);
             await Until(() => route.Done || route.Stuck, 400);
-            Me.WalkControls = null;
             var at = building.ToLocal(Me.GlobalPosition);
-            Expect(route.Done, string.Create(CultureInfo.InvariantCulture,
-                $"walked from {name}: {route.Length:F0} m in {GameClock.Now - from:F0} s{(route.Done ? "" : $", stopped at {at.X:F1}, {at.Y:F1}, {at.Z:F1}, point {route.Leg} of {route.Points.Count}")}"));
+            string why = "";
+            if (!route.Done)
+            {
+                why = string.Create(CultureInfo.InvariantCulture, $", stopped at {at.Snapped(0.01f)}, point {route.Leg} of {route.Points.Count}: {string.Join(" ", route.Points.Skip(Math.Max(0, route.Leg - 2)).Take(4).Select(p => p.Snapped(0.01f)))}");
+                for (int i = 0; i < Me.GetSlideCollisionCount(); i++)
+                    if (Me.GetSlideCollision(i) is { } hit)
+                        why += string.Create(CultureInfo.InvariantCulture, $"; against {(hit.GetCollider() as Node)?.Name} at {building.ToLocal(hit.GetPosition()).Snapped(0.01f)} facing {(building.GlobalBasis.Inverse() * hit.GetNormal()).Snapped(0.01f)}");
+            }
+            Me.WalkControls = null;
+            Expect(route.Done, string.Create(CultureInfo.InvariantCulture, $"walked from {name}: {route.Length:F0} m in {GameClock.Now - from:F0} s{why}"));
             if (route.Done && name.StartsWith("the kerb", StringComparison.Ordinal)) { Say("at the gate"); await Seconds(4); }
         }
         Say("back");

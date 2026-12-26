@@ -233,6 +233,7 @@ internal static class PlayerProbes
         if (World.Coasters.CoasterProbe.Requested) w.Add(new World.Coasters.CoasterProbe(w.Items));   // #2585
         if (Airports.Terminal.JetBridgeProbe.Role is not (null or "SERVER")) w.Add(new Airports.Terminal.JetBridgeProbe(w.Items));
         if (Airports.Passenger.PassengerProbe.Role != null) w.Add(new Airports.Passenger.PassengerProbe(w.Items));   // #2935
+        if (Airports.Terminal.ShuttleProbe.Role != null) w.Add(new Airports.Terminal.ShuttleProbe(w.Items));
         if (Airports.Passenger.AirportStayProbe.Role != null) w.Add(new Airports.Passenger.AirportStayProbe(w.Items));
         if (Airports.Terminal.TerminalNetProbe.Role != null) w.Add(new Airports.Terminal.TerminalNetProbe(w.Items));
         if (Airports.Landside.LandsideNetProbe.Role != null) w.Add(new Airports.Landside.LandsideNetProbe(w.Items));

@@ -19,6 +19,7 @@ namespace UnitSport.Bots;
 /// Where the gate's jet bridge is at an aircraft that stays a while, it goes through it into the cabin and back (#424).
 /// Half of them travel (#2935): a ticket and a seat by the methods a player's game asks, the gate's reader when boarding is called,
 /// their own seat. They get up again before the bridge leaves: the flight itself is not a bot's yet.
+/// Where the gates are in another building it rides the cabin there (#2977), looks at a gate and rides back.
 /// </summary>
 public sealed class BotTerminalVisit(Random rng)
 {
@@ -27,7 +28,7 @@ public sealed class BotTerminalVisit(Random rng)
     /// <summary>How far off a marked way one is followed from.</summary>
     private const float WayRadius = 25f;
 
-    private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Done }
+    private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Done, Cabin, Arrived }
 
     private Phase _phase;
     private double _since = double.NaN;
@@ -37,6 +38,10 @@ public sealed class BotTerminalVisit(Random rng)
     private System.Collections.Generic.List<Vector3>? _way;
     private Core.WorldOrigin? _wayFrame;
     private int _leg;
+    // by cabin to a dock: whether it goes there, is there, the way at home, and where it stands in the cabin
+    private bool _away, _over;
+    private AirportTerminals.GateTrip? _home;
+    private float _aside;
 
     /// <summary>Whether a terminal stands near enough to visit, or a marked way to one begins here.</summary>
     public static bool Near(Bot bot) => AirportTerminals.For(bot.Body.Origin) is { } here
@@ -49,6 +54,9 @@ public sealed class BotTerminalVisit(Random rng)
         bot.Intent = BotIntent.Stand;
         if (double.IsNaN(_since)) _since = now;
         if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (place, building)) return true;
+        var inside = building;
+        // (another building may be nearer to it than the one it goes to)
+        if (_key.Length > 0 && AirportTerminals.For(body.Origin)!.Standing.TryGetValue(_key, out var its0)) building = its0;
         var plan = building.Shape.Plan;
         switch (_phase)
         {
@@ -70,7 +78,8 @@ public sealed class BotTerminalVisit(Random rng)
                     int asked = s_gate == null ? -1 : plan.Gates.FindIndex(g => building.Shape.Bridges.Any(b => b.Bridge.Stand == s_gate && b.Bridge.Door == g.Door));
                     int pick = asked >= 0 ? asked : Ticket(body, place.Site.Code, plan) is >= 0 and var its ? its : rng.Next(10000);
                     _key = plan.Key;
-                    _trip = TerminalBuilding.Aside(() => AirportTerminals.TripToGate(plan, flat, pick));
+                    _away = asked < 0 && _flight == null && plan.Stations.Exists(s => s.Way.Stands.Count > 0) && (s_cabin || plan.Gates.Count == 0 || rng.Next(3) == 0);
+                    _trip = TerminalBuilding.Aside(() => _away ? AirportTerminals.TripToCabin(plan, flat, pick) : AirportTerminals.TripToGate(plan, flat, pick));
                 }
                 if (!_trip.IsCompleted) return false;
                 if (_trip.IsFaulted || _trip.Result == null) { GD.Print($"[bots] {body.Name} finds no way into {_key}"); return true; }
@@ -107,12 +116,47 @@ public sealed class BotTerminalVisit(Random rng)
                 bot.Intent.Wish = _route!.Wish(building, body.GlobalPosition, now, step: 0.5f);
                 if (_route.Stuck) return GiveUp(bot, $"stuck at point {_route.Leg} of {_route.Points.Count}, {building.ToLocal(body.GlobalPosition).Snapped(0.1f)}");
                 if (!_route.Done) return false;
+                if (_away && _over == (_phase == Phase.Back))
+                {
+                    _home ??= _trip!.Result;
+                    _aside = rng.NextSingle() * 3 - 1.5f;
+                    Go(Phase.Cabin, now);
+                    return false;
+                }
                 if (_phase == Phase.Back) { GD.Print($"[bots] {body.Name} is back in the street from {_key}"); return true; }
                 GD.Print($"[bots] {body.Name} is at gate {_trip!.Result!.Gate} of {_key} after {now - _since:F0} s");
                 _linger = s_gate != null ? 3000 : _flight != null ? 3600 : 5 + rng.NextDouble() * 10;
                 Go(Phase.Linger, now);
                 return false;
             }
+            case Phase.Cabin:
+            {
+                // it was taken over, half way
+                if (inside != building)
+                {
+                    GD.Print($"[bots] {body.Name} rode from {_key} to {inside.Shape.Plan.Key} in {now - _since:F0} s");
+                    (_key, _over) = (inside.Shape.Plan.Key, !_over);
+                    int pick = rng.Next(10000);
+                    var there = inside.Shape.Plan;
+                    if (_over) _trip = TerminalBuilding.Aside(() => AirportTerminals.TripFromCabin(there, pick));
+                    Go(Phase.Arrived, now);
+                    return false;
+                }
+                if (CabinHere(building) is not { } cabin) return GiveUp(bot, "no cabin there");
+                var spot = cabin.ToGlobal(new Vector3(_aside, 0, -0.4f)) - body.GlobalPosition;
+                spot.Y = 0;
+                if (spot.Length() > 0.5f && (cabin.Holds(body.GlobalPosition) || cabin.OpenFor(6))) bot.Intent.Wish = spot.Normalized();
+                return now - _since > 300 && GiveUp(bot, "the cabin never took it");
+            }
+            case Phase.Arrived:
+                if (now - _since > 120) return GiveUp(bot, "the cabin's doors stay shut");
+                if (CabinHere(building) is not { } stood || !stood.OpenFor(0.5) || !building.Ready(building.ToLocal(body.GlobalPosition), 12)) return false;
+                if (!_over) { _route = new TerminalRoute(_home!.Out); Go(Phase.Back, now); return false; }
+                if (!_trip!.IsCompleted) return false;
+                if (_trip.IsFaulted || _trip.Result == null) return GiveUp(bot, "no way to a gate there");
+                _route = new TerminalRoute(_trip.Result.In);
+                Go(Phase.In, now);
+                return false;
             case Phase.Linger:
                 if (_flight is { } flight && !Boarding(bot, flight, now)) return false;
                 if (now - _since < _linger && s_gate == null && !_boarded) return false;
@@ -126,7 +170,8 @@ public sealed class BotTerminalVisit(Random rng)
                     return false;
                 }
                 if (now - _since < _linger) return false;
-                _route = new TerminalRoute(_trip!.Result!.Out);
+                // (in a dock the way ends before the cabin's doors, not behind them)
+                _route = new TerminalRoute(_over ? _trip!.Result!.Out[..^1] : _trip!.Result!.Out);
                 Go(Phase.Back, now);
                 return false;
             case Phase.Aboard:
@@ -167,6 +212,8 @@ public sealed class BotTerminalVisit(Random rng)
 
     // ---- travelling (#2935) ----------------------------------------------------------------------------------------------------
 
+    // --botcabin (a check's): always by cabin to a dock where there is one
+    private static readonly bool s_cabin = Core.CmdArgs.Has("--botcabin");
     private static readonly bool s_fly = Core.CmdArgs.Has("--botfly");
     private Flight? _flight;
     private bool _boarded, _asked;
@@ -231,6 +278,13 @@ public sealed class BotTerminalVisit(Random rng)
     {
         foreach (var b in building.Bridges.All)
             if (b.Plan.Door == _trip!.Result!.Door) return b;
+        return null;
+    }
+
+    /// <summary>The cabin it goes by: at home the one its way ends at, in the dock the one it came with.</summary>
+    private TerminalShuttle? CabinHere(TerminalBuilding building)
+    {
+        foreach (var s in building.Shuttles) if (_over || s.Door == _home!.Door) return s;
         return null;
     }
 
