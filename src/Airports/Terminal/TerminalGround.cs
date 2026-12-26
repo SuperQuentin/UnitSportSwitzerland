@@ -23,6 +23,20 @@ public static class TerminalGround
 
     private static volatile TerminalPlace[] _places = [];
 
+    private sealed record Moved(int Times, HashSet<CubeKey> Leaves);
+    private static volatile Moved _moved = new(0, []);
+
+    /// <summary>
+    /// How often a terminal's street changed the <see cref="Roads"/> of some leaves, and the leaves it ever did: whoever keeps roads read
+    /// from leaves (the traffic's graphs) reads those again when the count moved.
+    /// </summary>
+    public static (int Times, IReadOnlySet<CubeKey> Leaves) RoadsMoved => _moved is var m ? (m.Times, m.Leaves) : default;
+
+    private static void Changed(TerminalPlace p)
+    {
+        if (p.Street != null) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
+    }
+
     /// <summary>The terminals the ground is laid for.</summary>
     public static IReadOnlyList<TerminalPlace> Places => _places;
 
@@ -34,14 +48,16 @@ public static class TerminalGround
     public static void Add(TerminalPlace place, TerminalPlan plan)
     {
         place.Laid ??= (new TerminalApron(plan), plan.Frame);
-        if (!Has(place)) _places = [.. _places.Where(p => p.Key != place.Key), place];
+        if (Has(place)) return;
+        _places = [.. _places.Where(p => p.Key != place.Key), place];
+        Changed(place);
     }
 
     /// <summary>The terminal of this key is no more: its ground and the data's building are as they were.</summary>
     public static void Remove(string key)
     {
         foreach (var p in _places)
-            if (p.Key == key) { _places = [.. _places.Where(o => o != p)]; return; }
+            if (p.Key == key) { _places = [.. _places.Where(o => o != p)]; Changed(p); return; }
     }
 
     public static bool Has(TerminalPlace place) => Array.IndexOf(_places, place) >= 0;
