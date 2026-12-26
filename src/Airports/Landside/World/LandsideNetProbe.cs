@@ -14,6 +14,7 @@ namespace UnitSport.Airports.Landside;
 /// <list type="bullet">
 /// <item>A (and SOLO) walks the marked way from the furthest car park to the door and into the hall, on its own feet, through every collision;</item>
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
+/// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
 /// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb.</item>
 /// </list>
 /// </summary>
@@ -37,7 +38,7 @@ public partial class LandsideNetProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Any(p => p.Input.Role == TerminalRole.Main), 60);
         Expect(known, "the airport's network has a terminal with a street");
         if (!known) { await Finish(0); return; }
-        var place = AirportTerminals.Known.First(p => p.Input.Role == TerminalRole.Main);
+        var place = AirportTerminals.Known.Where(p => p.Input.Role == TerminalRole.Main).OrderBy(p => p.Terminal.Id == CmdArgs.Value("--landsideterminal") ? 0 : 1).First();
         var kerb = place.Input.Kerb ?? new Vector2(0, place.Outline.Min.Y - 12);
         Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(kerb.X, 3, kerb.Y))), Vector3.Zero);
         TerminalBuilding? building = null;
@@ -48,13 +49,20 @@ public partial class LandsideNetProbe : ChatProbe
         if (!planned) { await Finish(0); return; }
         var walks = ready!.Plan.Walks;
         GD.Print($"{Log} ways {ready.Plan.Fingerprint():x16}");
-        Expect(walks.Walks.Count > 0 && walks.Notes.Count == 0, $"every car park and stop has its way ({walks.Walks.Count} of {walks.Places.Count})");
+        Expect(walks.Walks.Count > 0 && walks.Notes.Count == 0, $"every car park and stop has its way ({walks.Walks.Count} of {walks.Places.Count}) {string.Join("; ", walks.Notes)}");
         var walk = walks.Walks.FirstOrDefault(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark);
         Expect(walk != null, "one of them comes from a car park");
         if (walk != null)
         {
             var line = ready.Way(walk);
-            if (_role == "LOOK") await Look(place, ready, walk);
+            if (_role == "SOLO" && CmdArgs.Value("--landsidefrom") is { } from)
+                foreach (string name in from.Split(','))
+                {
+                    var named = walks.Walks.FirstOrDefault(w => walks.Places[w.Place] is var p && (p.Label.Length > 0 ? p.Label : p.Kind.ToString()) == name || $"{walks.Places[w.Place].Kind} {walks.Places[w.Place].Label}" == name);
+                    Expect(named != null, $"a way from {name}");
+                    if (named != null) await Walk(place, building!, name, ready.Way(named));
+                }
+            else if (_role == "LOOK") await Look(place, ready, walk);
             else if (_role == "B") await Watch(place, line); else await Walk(place, building!, walks.Places[walk.Place].Label, line);
         }
         await Finish(3);
