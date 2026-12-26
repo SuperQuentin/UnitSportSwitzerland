@@ -169,11 +169,13 @@ public static class TransitionPlanner
             && extra - (holdLeft ? Cars(PocketRules.Left) : 0) >= Cars(PocketRules.Right) && !mouth.Strips.Any(x => x.Id == MouthPlanner.RightBikeId);
         double? seamEnd = holdLeft || holdRight ? seam : null;
         double laneN = normal.CarLanes(StripWay.In).Select(l => l.Strip.Width).DefaultIfEmpty(3.0).First();
+        // every width that changes toward the seam changes over the median's taper (or what the arm has of it), never in a step
+        double seamTaper = MedianTaper(seam);
         // a held pocket's lanes widen to the street's lanes by the seam
         void ToSeam(int id)
         {
             double w = widths[id].Knots[^1].V;
-            if (Math.Abs(w - laneN) > 1e-3) widths[id].HoldThen(Math.Max(widths[id].End, seam - Math.Max(EaseMin, Math.Abs(w - laneN) * EasePerMetre)), seam, laneN);
+            if (Math.Abs(w - laneN) > 1e-3) widths[id].HoldThen(Math.Max(widths[id].End, seam - Math.Max(seamTaper, Math.Max(EaseMin, Math.Abs(w - laneN) * EasePerMetre))), seam, laneN);
             else widths[id].HoldThen(seam, seam, w);
         }
         var ownEased = new HashSet<int>();
@@ -338,18 +340,37 @@ public static class TransitionPlanner
             bool Open(Strip y) => y.InCarriageway && widths[y.Id].Knots[^1].V > 1e-3;
             return order.Take(at).Any(Open) && order.Skip(at + 1).Any(Open);
         }
+        // (#2930) at a held seam the road's outer bands (sidewalk, verge) meet the street beyond's, side by side from the kerb out:
+        // the kerb and the sidewalk run on without a step
+        bool OpenAtEnd(Strip y) => y.InCarriageway && widths[y.Id].Knots[^1].V > 1e-3;
+        double Target(Strip x)
+        {
+            double wn = W(normal, x.Id);
+            if (seamEnd is null || beyond is null || x.InCarriageway) return wn;
+            int at = order.FindIndex(y => y.Id == x.Id);
+            bool left = !order.Take(at).Any(OpenAtEnd), rightSide = !order.Skip(at + 1).Any(OpenAtEnd);
+            if (left == rightSide) return wn;
+            var mine = (left ? order.AsEnumerable() : order.AsEnumerable().Reverse()).TakeWhile(y => !OpenAtEnd(y)).Where(y => y.Kind == x.Kind).ToList();
+            var theirs = (left ? beyond.Strips.AsEnumerable() : beyond.Strips.AsEnumerable().Reverse())
+                .TakeWhile(y => !(y.InCarriageway && y.Width > 1e-3)).Where(y => y.Kind == x.Kind).ToList();
+            int k = mine.FindIndex(y => y.Id == x.Id);
+            // a band the street beyond has none of (a verge where its sidewalk stands at the kerb) closes
+            return k < 0 ? wn : k < theirs.Count ? theirs[k].Width : 0;
+        }
         foreach (var x in order)
         {
             if (handled.Contains(x.Id)) continue;
-            double wm = W(mouth, x.Id), wn = W(normal, x.Id);
+            // a held transition meets the street beyond, never its own normal section: its bands go to the beyond's straight
+            double wm = W(mouth, x.Id), wb = Target(x), wn = seamEnd is null ? W(normal, x.Id) : wb;
             if (Math.Abs(wm - wn) < 1e-3) continue;
             double from = right.Contains(x.Id) ? eIn : eOut, to = from + Math.Max(EaseMin, Math.Abs(wm - wn) * EasePerMetre);
             // (#2930) a transition run on to the seam has every width the street's there; a band a held pocket took the place of (the
             // verge inside a right pocket) stays as at the mouth: the lane beyond it runs on
             if (seamEnd is not null && !x.InCarriageway && Between(x.Id)) continue;
-            if (seamEnd is { } se && to > se) (from, to) = (Math.Max(widths[x.Id].End, se - (to - from)), se);
+            // on a held arm every width changes at the seam, over its taper (the mouth's widths held to there, as the pockets are)
+            if (seamEnd is { } se) (from, to) = (Math.Max(widths[x.Id].End, se - Math.Max(seamTaper, to - from)), se);
             widths[x.Id].HoldThen(from, to, wn);
-            events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m"));
+            events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m{(seamEnd is not null && !x.InCarriageway ? ", as the street beyond" : "")}"));
         }
         if (!centreDone && Math.Abs(centre.Knots[^1].V - cN) > 1e-3)
         {

@@ -162,13 +162,13 @@ public sealed class MedianPocketTests
     /// metres of median (none: 0) and <paramref name="outerForward"/> lanes toward the lights, the inner one with a median of
     /// <paramref name="island"/> metres arriving <c>left|||right</c> on its two through lanes (the merge's turn:lanes way).
     /// </summary>
-    private static RoadDesign SeamDesign(double outerIsland, int outerForward, double island)
+    private static RoadDesign SeamDesign(double outerIsland, int outerForward, double island, double outerWalk = 2)
     {
         var design = Design(island);
-        var outer = new List<DesignStrip> { S("sidewalk", 2), S("lane", 3.3, "backward"), S("lane", 3.3, "backward") };
+        var outer = new List<DesignStrip> { S("sidewalk", outerWalk), S("lane", 3.3, "backward"), S("lane", 3.3, "backward") };
         if (outerIsland > 0) outer.Add(S("island", outerIsland));
         for (int k = 0; k < outerForward; k++) outer.Add(S("lane", 3.3, "forward"));
-        outer.Add(S("sidewalk", 2));
+        outer.Add(S("sidewalk", outerWalk));
         design.Roads[0].Points = [new(350, 500), new(500, 500)];
         design.Roads[0].Stretches![0].To = 150;
         design.Roads.Add(new DesignRoad
@@ -242,6 +242,37 @@ public sealed class MedianPocketTests
         var (t, s) = AtSeam(tile).First(x => x.T.Strips.Any(z => z.Id == MouthPlanner.LeftPocketId));
         var pocket = t.Strips.FindIndex(z => z.Id == MouthPlanner.LeftPocketId);
         Assert.True(t.WidthAt(pocket, s) > 3.2f, $"the pocket is {t.WidthAt(pocket, s):0.00} m at the seam: " + Show(t));
+    }
+
+    [Fact]
+    public void The_kerbs_and_the_lane_widths_run_on_across_a_held_seam()
+    {
+        // (London: Oxford Street E, the sidewalk stepping out 2 m at the seam; Wonderland Road N, four lanes widening 2.8 to 3.5 m
+        // within 6 m) the street beyond with wider sidewalks: the outer edges meet them, and no width changes faster than the
+        // left pocket's shortest taper allows
+        var tile = Assert.Single(DesignBuild.Run(SeamDesign(0, 3, 4.7, outerWalk: 3)).RoadTiles);
+        SeamMeets(tile, 0);
+        var seam = AtSeam(tile);
+        float Outer(RoadTransition t, double s, bool right) => right
+            ? Enumerable.Range(0, t.Strips.Count).Max(k => t.SpanAt(k, s).To)
+            : Enumerable.Range(0, t.Strips.Count).Min(k => t.SpanAt(k, s).From);
+        foreach (bool right in new[] { false, true })
+        {
+            var e = seam.Select(x => Outer(x.T, x.S, right)).ToList();
+            Assert.True(Math.Abs(e[0] - e[1]) < 0.05f, $"the {(right ? "right" : "left")} edge {e[0]:0.00} against {e[1]:0.00}: " + string.Join(" || ", seam.Select(x => Show(x.T))));
+        }
+        var (held, at) = seam.First(x => x.T.Strips.Any(z => z.Id == MouthPlanner.LeftPocketId));
+        for (int i = 0; i < held.Strips.Count; i++)
+            for (int k = 1; k < held.Stations.Length; k++)
+            {
+                double ds = held.Stations[k] - held.Stations[k - 1];
+                // the seam's taper only (the mouth's eases are the junction's)
+                if (Math.Abs(held.Stations[k] - at) > 30.5 && Math.Abs(held.Stations[k - 1] - at) > 30.5) continue;
+                float a = held.WidthAt(i, held.Stations[k - 1]), b = held.WidthAt(i, held.Stations[k]);
+                // a pocket closing at its own taper is not the seam's
+                if (a < 0.05f || b < 0.05f || held.Strips[i].Kind is not (StripKind.CarLane or StripKind.Sidewalk or StripKind.Verge)) continue;
+                Assert.True(Math.Abs(b - a) <= 1.0 * ds / 20 + 0.02, $"{held.Strips[i].Kind}#{held.Strips[i].Id} changes {Math.Abs(b - a):0.00} m over {ds:0.0} m: " + Show(held));
+            }
     }
 
     private static float RightPocketWidth(RoadTransition t) =>
