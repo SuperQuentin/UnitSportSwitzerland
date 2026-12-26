@@ -44,6 +44,10 @@
   - *What does it look like?* `World/Globe/ShorePanorama`: the scene's four sides from the camera without its sky (alpha), 320 x 256 each, one side at a time six frames
     apart, again after 15 m or 20 s, fading over the last one in a second. It is looked up toward the place the map gives, not along the ray: that is the parallax
     correction. On the bench a panorama taken 43 m away was within 1.7 of 255 of a fresh one.
+  - **The sky's own meshes** (stars, the sun's glow, the moon) are squares that count as covered in a picture with a clear background, by day too: the lake
+    mirrored a dark dot for each. `shore_panorama_sky.gdshader`, drawn last and seen by this camera alone, clears what has no depth.
+  - The map's lake may stand a little above the drawn one: the march forgives 2.5 m (`SHORE_SILL`), or a ray meets the water at its own feet.
+  - Rejected, measured at Bettmersee: a planar mirror at half size 2.9 ms GPU and 1.4 ms CPU every frame; a `ReflectionProbe` a 322 ms frame on a refresh.
   - The map's own colours only fill in before the first panorama and above its 54 degrees. The map alone has no houses or trees to show; the panorama
     alone has no distance, and slides along with the camera.
   - The two sides' constants are kept equal by `ShoreShaderTests`.
