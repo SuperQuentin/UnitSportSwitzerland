@@ -391,9 +391,34 @@ public static partial class TerminalPlanner
                     float len = a.DistanceTo(b);
                     if (len < 0.3f) continue;
                     var o = Outward(a, b);
-                    if (_outline.Contains((a + b) / 2 + o * 0.05f) || _towers.Exists(t => t.Contains((a + b) / 2 + o * 0.25f))) continue;
-                    yield return (a, b, o);
+                    // a wing may meet a part of the edge only: the outline has a corner where it ends
+                    var d = (b - a) / len;
+                    float from = -1, last = 0;
+                    foreach (float stop in Corners(a, d, len))
+                    {
+                        var mid = a + d * ((last + stop) / 2);
+                        bool open = !_outline.Contains(mid + o * 0.05f) && !_towers.Exists(t => t.Contains(mid + o * 0.25f));
+                        if (open && from < 0) from = last;
+                        if (!open && from >= 0) { yield return (a + d * from, a + d * last, o); from = -1; }
+                        last = stop;
+                    }
+                    if (from >= 0) yield return (from == 0 ? a : a + d * from, b, o);
                 }
+        }
+
+        /// <summary>How far along an edge the outline's corners on it are, and its end.</summary>
+        private List<float> Corners(Vector2 a, Vector2 d, float len)
+        {
+            var stops = new List<float>();
+            foreach (var ring in _outline.Holes.Prepend(_outline.Outer))
+                foreach (var p in ring)
+                {
+                    float u = (p - a).Dot(d);
+                    if (u > 0.3f && u < len - 0.3f && Math.Abs((p - a).Cross(d)) < 0.1f) stops.Add(u);
+                }
+            stops.Sort();
+            stops.Add(len);
+            return stops;
         }
 
         /// <summary>How far the ground outside a place on the wall is from a height: more than a metre and a half is no place for a door one walks out of. 0 where nobody knows it.</summary>
