@@ -111,7 +111,7 @@ public sealed class PlanReuse
             w.Write(merged.Ring is { } ring ? _rings.TryGetValue(ring, out int id) ? id : _rings[ring] = _rings.Count : -1);
             w.Write(merged.Members?.Count ?? -1);
             w.Write(alone is not null);
-            foreach (int node in merged.Members ?? [])
+            foreach (int node in merged.Members ?? new HashSet<int>())
             {
                 w.Write(node);
                 // the member by itself: where it lies and the streets it lies on (MergedCore gives them the merged plan's sections)
