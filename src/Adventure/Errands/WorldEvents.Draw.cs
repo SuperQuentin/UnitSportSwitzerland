@@ -141,7 +141,7 @@ public partial class WorldEvents
 
     private static FigureLook HikerLook(int id)
     {
-        var palette = HumanPalette.ForRider(id & 0x7FFFFF);
+        var palette = HumanPalette.ForStranger(id & 0x7FFFFF);
         if (Garments.Get(ItemId.GuideHat) is { } hat) palette = palette with { Outfit = palette.Outfit.With(hat.Slot, hat.Code) };
         return new FigureLook(palette);
     }
