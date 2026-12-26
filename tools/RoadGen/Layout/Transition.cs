@@ -156,6 +156,42 @@ public sealed class Transition
         return null;
     }
 
+    /// <summary>
+    /// The same transition with every strip that is no carriageway (a verge, a buffer) moved, on its side of the centre line, out
+    /// past the carriageway strips beyond it to the kerb side (#2991). Null where nothing is to move. A join with both mouths held
+    /// keeps the near mouth's kerb-side verge and eases it shut over the very metres where the far end's kerb-side pocket opens
+    /// outside it: at either end one of the two is 0 wide, so the order between them changes nothing there, and in between the
+    /// verge belongs at the kerb, the pocket beside the lanes.
+    /// </summary>
+    public Transition? WithKerbSideVerges()
+    {
+        var left = Strips.Take(Anchor).Reverse().ToList();   // from the centre line out
+        var right = Strips.Skip(Anchor).ToList();
+        bool moved = false;
+        List<TransitionStrip> Out(List<TransitionStrip> side)
+        {
+            int outer = side.FindLastIndex(x => x.Strip.InCarriageway);
+            if (outer < 0) return side;
+            var inner = side.Take(outer + 1).ToList();
+            var keep = inner.Where(x => x.Strip.InCarriageway).ToList();
+            var go = inner.Where(x => !x.Strip.InCarriageway).ToList();
+            if (go.Count > 0) moved = true;
+            return keep.Concat(go).Concat(side.Skip(outer + 1)).ToList();
+        }
+        var l = Out(left);
+        var r = Out(right);
+        if (!moved) return null;
+        l.Reverse();
+        var t = new Transition
+        {
+            Arm = Arm, Far = Far, Stations = Stations, Strips = l.Concat(r).ToList(), Centre = Centre, Anchor = Anchor,
+            KerbLeftCm = KerbLeftCm, KerbRightCm = KerbRightCm, Markings = Markings, Squeezed = Squeezed,
+        };
+        t.Events.AddRange(Events);
+        t.Events.Add("verges and buffers between the lanes moved to the kerb side (#2991)");
+        return t;
+    }
+
     /// <summary>The narrowest strip <see cref="At"/> keeps (m).</summary>
     private const double MinWidth = 1e-3;
 
