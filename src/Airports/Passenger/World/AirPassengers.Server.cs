@@ -108,6 +108,7 @@ public partial class AirPassengers
     private PassengerAnswer Decide(long peer, PassengerRecord r, PassengerAsk what, string airport, string flight)
     {
         var now = AirportFlights.Now;
+        if (r.Step == PassengerStep.Flying && what is not (PassengerAsk.Down or PassengerAsk.ToDestination)) return PassengerAnswer.InFlight;
         switch (what)
         {
             case PassengerAsk.Buy:

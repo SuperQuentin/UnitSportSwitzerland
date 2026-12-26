@@ -16,6 +16,10 @@ public enum PassengerStep : byte
     CheckedIn,
     /// <summary>The gate has read the pass.</summary>
     Boarded,
+    /// <summary>The doors shut with them aboard, whatever ticket they had: <see cref="PassengerRecord.Trip"/> says where to.</summary>
+    Flying,
+    /// <summary>At the destination, off the aircraft (or put there), until they are out of its airport.</summary>
+    Arrived,
 }
 
 /// <summary>Why the server holds something of a player's.</summary>
@@ -36,6 +40,30 @@ public sealed record HeldThing(string Token, HeldKind Kind, string Airport, List
     public bool Due { get; set; }
 }
 
+/// <summary>
+/// Where a flight takes its passengers, set as its doors shut and kept until the journey is over (#2935). All the arrival needs: the
+/// destination's book may not have this flight, or no longer.
+/// </summary>
+public sealed record PassengerTrip
+{
+    /// <summary>ICAO of the destination when it is an airport of this world, "" when only its coordinates are known.</summary>
+    public string Airport { get; init; } = "";
+    /// <summary>The destination's coordinates, degrees.</summary>
+    public double Lat { get; init; }
+    public double Lon { get; init; }
+    /// <summary>The arrival in the destination's book, "" when it has none for it; its stand, gate and reclaim belt there (0: none).</summary>
+    public string Flight { get; init; } = "";
+    public string Stand { get; init; } = "";
+    public string Gate { get; init; } = "";
+    public int Belt { get; init; }
+    /// <summary>The flight crosses a border with controls (<c>FlightRules.Border</c>).</summary>
+    public bool Border { get; init; }
+    /// <summary>When it is there, seconds of the flights' clock (<c>AirTraffic.Clock</c>).</summary>
+    public double Due { get; init; }
+    /// <summary>It has left the ground: who is gone since comes back at the destination, before that at the departure airport.</summary>
+    public bool Airborne { get; init; }
+}
+
 /// <summary>What the server keeps of one player as a passenger. Saved by the player's id; its owner gets a copy at every change.</summary>
 public sealed class PassengerRecord
 {
@@ -52,10 +80,12 @@ public sealed class PassengerRecord
     /// <summary>The seat's place in the cabin's list (<see cref="SeatPlan"/>), 0 without one, and its name.</summary>
     public int Seat { get; set; }
     public string SeatName { get; set; } = "";
+    /// <summary>From <see cref="PassengerStep.Flying"/> on.</summary>
+    public PassengerTrip? Trip { get; set; }
     public List<HeldThing> Held { get; set; } = [];
 
     [JsonIgnore] public bool Travels => Step != PassengerStep.None;
-    [JsonIgnore] public bool HasPass => Step >= PassengerStep.CheckedIn;
+    [JsonIgnore] public bool HasPass => Step >= PassengerStep.CheckedIn && Seat > 0;
     [JsonIgnore] public bool Empty => !Travels && Held.Count == 0;
     [JsonIgnore] public bool BagDropped => Held.Exists(h => h.Kind == HeldKind.Bag);
 
@@ -63,6 +93,7 @@ public sealed class PassengerRecord
     public void EndJourney()
     {
         (Step, Airport, Flight, Number, City, Airline, Time, Seat, SeatName) = (PassengerStep.None, "", "", "", "", "", "", 0, "");
+        Trip = null;
     }
 
     public string ToJson() => JsonSerializer.Serialize(this);

@@ -113,6 +113,7 @@ public partial class AirPassengers
                 PassengerNext.GoAboard => $"Go through the gate to the aircraft. Your seat is {Record.SeatName}.",
                 PassengerNext.Sit => $"Find your seat, {Record.SeatName}: {(Record.SeatName.Length > 0 ? $"row {Record.SeatName[..^1]} from the front" : "any free one")}.",
                 PassengerNext.Fly => "Seated. Have a good flight.",
+                PassengerNext.GoOut => $"Welcome to {Record.City}. Follow the signs to the exit.",
                 _ => "The gate has closed. Another ticket is free.",
             };
         }
@@ -143,6 +144,8 @@ public partial class AirPassengers
         PassengerAnswer.Full => "No seat is left on that flight.",
         PassengerAnswer.Unproven => "Your identity is not confirmed yet: keep your bag for now.",
         PassengerAnswer.Cancelled => "The flight is cancelled. Another ticket is free.",
+        PassengerAnswer.InFlight => "Not while you are under way: after the landing.",
+        PassengerAnswer.NotFlying => "Only aboard a flight that is under way.",
         _ => "",
     };
 
