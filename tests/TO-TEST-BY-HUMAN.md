@@ -2518,10 +2518,21 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
 
+## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
+- [ ] Walk from the lounge through a docked bridge into the cabin and to a seat, then back out after a landing → no snag, no hop, the light and the colours do not jump at the joints
+- [ ] Stand in the tunnel, then in the cab, while it swings to an aircraft and while it leaves → you go with it, the view turns with it, the picture does not shake; walking meanwhile feels normal
+- [ ] The same in a headset → comfortable; the floor stays under the feet
+- [ ] Stand in the doorway as it is due to leave → it waits a while, then leads you back in and closes; you never fall
+- [ ] Watch one dock and leave from the apron, and stand in its wheels' way → it reads as a real one, and the wheels never push you
+- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
+
 ## Every door reaches its street (#2570, PR #2575)
 
 - [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump
 - [ ] In multiplayer, a second player walks up the same door steps → same height on both screens (the steps collide on the server too)
+
 
 ## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
 

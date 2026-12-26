@@ -187,7 +187,7 @@ public sealed partial class FleetMeshBuilder
         }), Rep(c, 5), c);
     }
 
-    /// <summary>A door that opens: hinged at its front edge, it swings out and forward (<see cref="A320MeshBuilder.DoorOpenAngle"/>).</summary>
+    /// <summary>A door that opens, its origin in its front edge: it moves out and forward (<see cref="FleetShape.DoorTurn"/>).</summary>
     private Piece DoorLeaf(int i)
     {
         var (z, sg) = _k.Door(i);
@@ -203,7 +203,7 @@ public sealed partial class FleetMeshBuilder
         }
         var edges = new Color[n * 2];
         for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(_k.DoorFrom + j, _k.DoorTo)) : Cream;
-        part.Loft([Ring(z0), Ring(z1)], edges, _body);
+        part.Loft([Ring(z0), Ring(z1)], edges, _body, band: true);
         DoorWindow(part.P, part.S, z, sg);
         return Of($"Door{i}", part, pivot, Basis.Identity);
     }

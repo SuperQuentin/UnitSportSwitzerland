@@ -17,7 +17,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   finish. A go-around at most three times, then the flight diverts.
 - **Every size comes from the type** (`AirFrame.For(AircraftType)`, `world/airport-fleet`): footprint, wheelbase, landing and climb. The
   timetable and the stands know a letter only: `AirFrame.For(AircraftCode)` is the longest type of that letter, as wide as its widest.
-- `SiteFacilities.Of(site, known, kept)` says which stands exist for the timetable. Where two are in each other's way, the one in the way
+- `SiteFacilities.Of(site, known, parked, bridges)` says which stands exist for the timetable. Where two are in each other's way, the one in the way
   of most is used for a letter smaller (`StandSpot.Size`), and dropped only when there is none left. With real sizes, against all
   drawn as A320s: Geneva 69 stands (65), London 8 (7), Zurich 115 (115). **The price**: Geneva's largest gates (31 to 44) go to smaller
   aircraft, so of a summer day's 17 widebodies 9 have a stand there, not 15.
@@ -45,12 +45,17 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   keep their doors shut and get no stairs. Turboprops have their own engine sound.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
-- The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
+- The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320. Of those, one in the way of a stand
+  with a jet bridge (standing there, or beside the way to it) is parked elsewhere (`ParkedAircraft`, #424): the stand where it fits, blocks no bridge
+  and the fewest others, then the nearest; if there is none it stays away. Decided on the deciding peer before the timetable; `AirportStands.Move` puts it
+  there, the file stays as it is. Geneva: the AN-124 of stand 19 cost 18 of 69 stands, all of Terminal 1's bridges among them; it is on E1 and costs 3.
+- A stand with a bridge has its terminal's gate in the timetable also where the network has none (Geneva's stand 3): without a gate no flight came.
 - **Held up for more than 1.6 s** (the server or a client on a full PC), aircraft wait at the last sample they have, then stand where
   they should be again: a jump, not smoothed on purpose. `airtrafficcheck.py` leaves those seconds out and counts them.
 - **Cost**: 0.65 ms of the main thread a frame from Geneva's apron with 30 aircraft (`world/airport-traffic-cost`); waking up replays
   25 min on the worker, 1-8 s of a full PC; 0.1 KiB/s to each client (3 aircraft).
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
+- **A stand with a jet bridge** (`airport-jet-bridges`): the controller orders it, no stairs come to the front door, and the way out waits until it is away.
 
 ## Somebody stays on a taxiway (#2916, `AirportTraffic.Held.cs`, `RailPlanner.Ways.cs`)
 
@@ -71,7 +76,10 @@ The airport goes on, nobody is run over, and all of it is decided by the control
   within 1500 m (`Watched`) the plan has its flight again instead (`TakenOver`): on its stand, or gone.
 - **The order holds**: a new way is taken only at a place in the order where nobody before it has to roll over it (`Takes`).
 - Ways other than the usual one may pass closer to the stands than `SiteFacilities` looked at: they are tested against what may be parked
-  (`Standing`, `Open`).
+  (`Standing`, `Open`), and against the scenery's aircraft where they were settled (`ParkedAircraft.Places`, stand ""). Going past also
+  keeps clear of the jet bridges, waiting and at a door (`SiteBridges.Posts`).
+- **A player or bot in a jet bridge is not on the ground** (`AirportTraffic.Walk`), on foot or on something. The bridge is taken as it was when
+  they were seen, not at the controller's moment 1.6 s later: a moving one would have gone from under them.
 - A runway is closed by who is on it, not by who stands beside it. An aircraft already lined up when somebody walks onto the runway stays there.
 - Measured at Geneva, 90 minutes from 10:43 on a summer morning, a person or a car on the taxi lines for up to 73 minutes at 54 random
   places: nobody touched, no two aircraft overlap; 0 of 33 flights lost at 51 of them (19 before, at the one place first seen), up to

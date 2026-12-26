@@ -25,7 +25,7 @@ public sealed partial class RailPlanner
     private readonly Dictionary<(string Frame, int Runway, int Exit), AirfieldMap.Ways> _fromShut = [];
     private AirfieldGround? _ground;
 
-    /// <summary>What may be parked on the stands. The usual ways are known to pass clear of it (<see cref="SiteFacilities"/>), others have to be looked at.</summary>
+    /// <summary>What may be parked on the stands, and what always is, on none (""). The usual ways are known to pass clear of it (<see cref="SiteFacilities"/>), others have to be looked at.</summary>
     public IReadOnlyList<(string Stand, AircraftCode Size, Footprint At)> Standing { get; set; } = [];
 
     /// <summary>Whether some of the ground is closed.</summary>
@@ -286,7 +286,9 @@ public sealed partial class RailPlanner
             if (!_ground!.Paved(At(0, track)) || !_ground.Paved(At(0, -track)) || !_ground.Paved(At(frame.Wheelbase, 0))) return false;
             if (i % 3 != 0) continue;
             if (_ground.InBuilding(At(0, half), 1) || _ground.InBuilding(At(0, -half), 1) || _ground.InBuilding(At(frame.Nose, 0), 1) || _ground.InBuilding(At(-frame.Tail, 0), 1)) return false;
-            if (taken(new Footprint(frame, p.X, p.Y, p.Heading, Rail.Margin, 1.5))) return false;
+            var f = new Footprint(frame, p.X, p.Y, p.Heading, Rail.Margin, 1.5);
+            if (taken(f)) return false;
+            foreach (var (stand, _, there) in Standing) if (stand.Length == 0 && f.Touches(there)) return false;
         }
         return true;
     }

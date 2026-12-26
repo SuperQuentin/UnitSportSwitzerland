@@ -205,7 +205,7 @@ public sealed partial class AirportTraffic
         {
             var near = _obstacles.Where(o => Math.Abs(o.X - a.Pose.X) + Math.Abs(o.Y - a.Pose.Y) < 500).ToList();
             var others = _all.Where(o => o != a && (o.Rail == null || o.Aside)).Select(o => o.Outline()).ToList();
-            if (Planner.Past(a.Rail!, From(a), Behind(a), a.Runway, a.End!, a.Stand, a.Leaving, near, f => others.Any(o => f.Touches(o))) is { } rail)
+            if (Planner.Past(a.Rail!, From(a), Behind(a), a.Runway, a.End!, a.Stand, a.Leaving, near, f => others.Any(o => f.Touches(o)) || Posts.Any(o => f.Touches(o.X, o.Y, o.Radius, o.Tall))) is { } rail)
             {
                 if (Takes(a, rail))
                 {
@@ -279,7 +279,7 @@ public sealed partial class AirportTraffic
         if (next is not { Cancelled: false }) return;
         b.Departure = next;
         _seen.Add(next.Id);
-        b.ReadyAt = Now.AddMinutes(Math.Min(15, b.Kind.Turnaround * 0.5));
+        b.ReadyAt = b.Earliest = Now.AddMinutes(Math.Min(15, b.Kind.Turnaround * 0.5));
     }
 
     /// <summary>Whether a way leads over what is closed, and nobody has been able to go past there.</summary>

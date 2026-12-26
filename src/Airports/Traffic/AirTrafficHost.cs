@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Core;
@@ -29,6 +30,9 @@ public partial class AirTraffic
     {
         public required SiteFacilities Site { get; init; }
         public AirportTraffic? Traffic;
+        /// <summary>Its jet bridges, planned on the worker as the airport first wakes; what was said of each aircraft and its bridge.</summary>
+        public SiteBridges? Bridges;
+        public readonly CraftCards Told = new();
         /// <summary>The game's wind today, the one gliders and windsocks have.</summary>
         public (double From, double Speed) Wind;
         public int BookVersion = -1;
@@ -49,6 +53,9 @@ public partial class AirTraffic
         /// <summary>What the next step is made of, one piece a frame (<see cref="Launch"/>).</summary>
         public Func<FlightPlanBook>? Book;
         public List<Obstacle>? Way;
+        /// <summary>The players and bots there, taken with <see cref="Way"/> at this moment of the clock: in the way only outside a jet bridge.</summary>
+        public List<(EcefPos At, Obstacle Self)> Walkers = [];
+        public double Seen;
         public double StepMs, WorstMs, Seconds;
     }
 
@@ -68,6 +75,7 @@ public partial class AirTraffic
     private readonly HashSet<long> _told = [];
     /// <summary>The scenery's stands that flights have now.</summary>
     private readonly HashSet<string> _given = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AirportStand> _moved = new(StringComparer.Ordinal);
 
     // ---- the airports -----------------------------------------------------------------------------------
 
@@ -89,11 +97,18 @@ public partial class AirTraffic
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 var scenery = parked.Airports.Where(a => a.Code == site.Code).SelectMany(a => a.Stands).ToList();
                 var stay = Scenery(scenery);
-                var made = await Terminal.TerminalBuilding.Aside(() => SiteFacilities.Of(site, known.GetValueOrDefault(site.Code), Under(site, stay)));
+                var (made, bridges, aside) = await Terminal.TerminalBuilding.Aside(() =>
+                {
+                    var b = SiteBridges.Of(site);
+                    var p = new ParkedAircraft(site, stay, b.ByStand.Keys.ToHashSet(StringComparer.Ordinal));
+                    return (SiteFacilities.Of(site, known.GetValueOrDefault(site.Code), p, b), b, p);
+                });
                 if (!IsInsideTree() || made == null || _fields.Count >= 255) continue;
-                foreach (var s in scenery) if (!stay.Contains(s)) _given.Add(s.Id);
+                foreach (var s in scenery) if (!stay.Contains(s) || aside.Away.Contains(s)) _given.Add(s.Id);
+                foreach (var s in aside.Moved.Values) { _moved[s.Id] = s; GD.Print($"[airtraffic] {site.Code}: the parked {s.Id} ({s.Use}) stands on {(s.Ref.Length > 0 ? s.Ref : "a stand without a name")}, clear of the jet bridges"); }
+                foreach (var s in aside.Away) GD.Print($"[airtraffic] {site.Code}: the parked {s.Id} ({s.Use}) stays away: in a jet bridge's way, and it fits nowhere else");
                 var f = Add(new AirportWire(made.Airport, made.Zone, made.Facilities, site.Origin.Lat, site.Origin.Lon, Finite(site.Origin.H), Levels(made.Map, site)));
-                f.Host = new Host { Site = made };
+                f.Host = new Host { Site = made, Bridges = bridges };
                 GD.Print(FormattableString.Invariant($"[airtraffic] {site.Code}: {made.Usable.Count} of {site.Stands.Count} stands, {made.Map.Runways.Count} runways, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms"));
             }
         }
@@ -114,24 +129,8 @@ public partial class AirTraffic
     /// <summary>Whether the scenery's aircraft may stand there now: not before it is known where flights go.</summary>
     public bool Leaves(AirportStand stand) => _ready && !_given.Contains(stand.Id);
 
-    /// <summary>The stands the parked scenery takes: where an aircraft of the stand's size would touch it.</summary>
-    private static HashSet<string> Under(AirportSite site, List<AirportStand> scenery)
-    {
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var s in scenery)
-        {
-            var at = site.FromGeo(s.Place.LatDeg, s.Place.LonDeg);
-            var size = AirportPlanner.SizeOf(s.Use);
-            var there = new Footprint(size.Span, size.Nose, size.Tail, at.X, at.Y, s.TrueHeading * Math.PI / 180, 0.5, 0);
-            foreach (var stand in site.Stands)
-            {
-                var frame = AirFrame.For(stand.Size);
-                double h = stand.Heading * Math.PI / 180;
-                if (there.Touches(new Footprint(frame, stand.At.X - Math.Sin(h) * frame.Wheelbase, stand.At.Y - Math.Cos(h) * frame.Wheelbase, h))) taken.Add(stand.Id);
-            }
-        }
-        return taken;
-    }
+    /// <summary>The scenery's aircraft that stand elsewhere because of a jet bridge (<see cref="ParkedAircraft"/>), by their id; null until it is known.</summary>
+    public IReadOnlyDictionary<string, AirportStand>? Moved => _ready ? _moved : null;
 
     /// <summary>The runway ends' heights, ellipsoidal; one the site does not know is left out.</summary>
     private static double[] Levels(AirfieldMap map, AirportSite site)
@@ -238,7 +237,7 @@ public partial class AirTraffic
         h.Said.Clear();
         h.Until = double.NegativeInfinity;
         h.Traffic = null;
-        (h.Book, h.Way) = (null, null);
+        (h.Book, h.Way, h.Walkers) = (null, null, []);
     }
 
     private void Launch(Field f, Host h, double to)
@@ -255,24 +254,27 @@ public partial class AirTraffic
         }
         if (h.Way == null)
         {
-            h.Way = origin == null ? [] : Obstacles(f, h, origin);
+            (h.Walkers, h.Seen) = ([], Clock);
+            h.Way = origin == null ? [] : Obstacles(f, h, origin, h.Walkers);
             return;
         }
-        var (book, obstacles) = (h.Book, h.Way);
-        (h.Book, h.Way) = (null, null);
+        var (book, obstacles, walkers) = (h.Book, h.Way, h.Walkers);
+        (h.Book, h.Way, h.Walkers) = (null, null, []);
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
         var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
         bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
-        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, eyes));
+        double seen = h.Seen;
+        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, walkers, seen, eyes));
     }
 
     /// <summary>On a worker, one at a time for an airport: the controller up to <paramref name="to"/>, and what changed.</summary>
-    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, (double X, double Y)[] eyes)
+    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, List<(EcefPos At, Obstacle Self)> walkers, double seen, (double X, double Y)[] eyes)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var work = new Work { Fresh = fresh };
-        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Standing = h.Site.Standing, Wind = _ => h.Wind };
+        var bridges = h.Bridges ??= SiteBridges.Of(h.Site.Map.Site);
+        if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Standing = h.Site.Standing, Wind = _ => h.Wind, BridgeTime = bridges.Seconds, Posts = bridges.Posts };
         else if (book != null) h.Traffic.Flights = new BookSource(book());
         var traffic = h.Traffic;
         traffic.Watched = (x, y) => Array.Exists(eyes, e => (e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y) < 1500 * 1500);
@@ -281,8 +283,10 @@ public partial class AirTraffic
         if (fresh)
         {
             h.Last.Clear();
+            h.Told.Clear();
             traffic.Reset(At(t));
         }
+        traffic.Walk(bridges, walkers, obstacles, seen);
         for (; ; t += Every)
         {
             if (t > h.Until || fresh)
@@ -293,12 +297,7 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
-                    if (!known)
-                    {
-                        var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "");
-                        work.New.Add(card);
-                        work.Made[n] = Of(card);
-                    }
+                    if (h.Told.Say(a, work.New) is { } card && !known) work.Made[n] = Of(card);
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));
@@ -308,7 +307,7 @@ public partial class AirTraffic
             if (t + Every > end + 1e-6) break;
         }
         foreach (ushort n in h.Last.Keys.ToList())
-            if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); work.Gone.Add(n); }
+            if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Forget(n); work.Gone.Add(n); }
         work.Said.AddRange(traffic.Drain());
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -332,11 +331,8 @@ public partial class AirTraffic
             f.Woke = Engine.GetProcessFrames();
         }
         h.Until = w.Until;
-        foreach (var (n, c) in w.Made)
-        {
-            Drop(f, n);
-            f.Craft[n] = c;
-        }
+        foreach (ushort n in w.Made.Keys) Drop(f, n);
+        CraftCards.Take(f.Craft, w.New, Of, w.Made);
         foreach (var (n, s) in w.Samples) if (!w.Made.ContainsKey(n) && f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
         foreach (var e in w.Said) h.Said.Add(e);
@@ -365,7 +361,7 @@ public partial class AirTraffic
     /// <summary>Everything at the airport, to one who has just come near it.</summary>
     private void All(Field f, Host h, long peer)
     {
-        RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, true, AircraftWire.WriteCards(f.Craft.Values.Select(c => c.Card)));
+        RpcId(peer, MethodName.Here, (int)f.Index, (int)f.Epoch, true, AircraftWire.WriteCards(f.Craft.Values.Select(c => c.Card with { Bridge = c.Bridge })));
         var l = new List<(ushort, AircraftSample)>();
         double now = Clock;
         foreach (var (n, c) in f.Craft)
@@ -380,8 +376,11 @@ public partial class AirTraffic
 
     // ---- what is in the way -----------------------------------------------------------------------------
 
-    /// <summary>The players and vehicles on the ground there, in the site's plane: an aircraft stops for them.</summary>
-    private List<Obstacle> Obstacles(Field f, Host h, WorldOrigin origin)
+    /// <summary>
+    /// The players and vehicles on the ground there, in the site's plane: an aircraft stops for them. The players go to
+    /// <paramref name="walkers"/>: one in a jet bridge, on foot or on something, is in nobody's way.
+    /// </summary>
+    private List<Obstacle> Obstacles(Field f, Host h, WorldOrigin origin, List<(EcefPos At, Obstacle Self)> walkers)
     {
         var l = new List<Obstacle>();
         int next = -1;
@@ -393,13 +392,13 @@ public partial class AirTraffic
             var (x, _, z) = f.Frame.ToLocal(origin.ToGlobal(at).Ecef);
             return new Obstacle(x, -z, radius, tall);
         }
-        void Put(Vector3 at, float radius, bool tall) { if (Of(at, radius, tall) is { } o) l.Add(o); }
         static float Radius((Vector3 Centre, Vector3 Size) box) => Mathf.Max(box.Size.X, box.Size.Z) * 0.5f;
         foreach (var p in _players())
         {
             if (!IsInstanceValid(p) || p.Global.Body != BodyId.Earth || p.Aboard) continue;
             var ride = FootPlayer.RideOfHost(p);
-            Put(origin.ToWorld(p.Global), ride != null ? Mathf.Max(1f, Radius(ride.ParkedBox)) : 0.6f, ride is { IsVehicle: true });
+            if (Of(origin.ToWorld(p.Global), ride != null ? Mathf.Max(1f, Radius(ride.ParkedBox)) : 0.6f, ride is { IsVehicle: true }) is not { } self) continue;
+            walkers.Add((p.Global.Ecef, self));
         }
         if (VehicleManager.Instance is { } vehicles)
         {
@@ -466,7 +465,8 @@ public partial class AirTraffic
             if (!IsInstanceValid(body) || !body.IsNodeReady()) continue;
             if (body.DoorsOpen != doors) body.DoorsOpen = doors;
             long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-            busy |= Stairs(vehicles, body, doors, !busy);
+            // (a bridge serves the front door: no stairs there)
+            busy |= Stairs(vehicles, body, c.Bridge != null ? (byte)(doors & ~1) : doors, !busy);
             Took("stairs", t1);
         }
         if (busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;

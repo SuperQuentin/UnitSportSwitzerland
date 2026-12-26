@@ -1,6 +1,7 @@
 using System.Reflection;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Airfield;
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
@@ -39,10 +40,13 @@ public class AirportTrafficTests
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
-        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind };
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind, BridgeTime = Bridged(icao).Seconds, Posts = Bridged(icao).Posts };
         if (reset) t.Reset(start);
         return new Field { Facilities = fac, Book = book, Traffic = t };
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<SiteBridges>> Bridges = new();
+    private static SiteBridges Bridged(string icao) => Bridges.GetOrAdd(icao, i => new Lazy<SiteBridges>(() => SiteBridges.Of(Site(i)))).Value;
 
     private static DateTime At(int hour, int minute = 0) => new(2027, 7, 15, hour, minute, 0, DateTimeKind.Utc);
 
@@ -60,6 +64,13 @@ public class AirportTrafficTests
             foreach (var a in f.Traffic.Aircraft)
             {
                 var p = a.Pose;
+                // nobody moves with a bridge at the door, and the door is open only while it is there
+                if (a.Bridge is { } bridge)
+                {
+                    double clock = (now - DateTime.UnixEpoch).TotalSeconds, takes = Bridged(f.Facilities.Airport.Icao).Seconds(a.Stand.Id, a.Frame)!.Value;
+                    if (a.Phase != TrafficPhase.Parked) Assert.True(bridge.Away(clock, takes), $"{now:HH:mm:ss} #{a.Number} {a.Phase} with the bridge of stand {a.Stand.Id} still out");
+                    Assert.Equal(a.Phase == TrafficPhase.Parked && bridge.Docked(clock, takes), (a.Look(now) & TrafficLook.FrontDoor) != 0);
+                }
                 if (had.TryGetValue(a.Number, out var q))
                 {
                     double moved = Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.H - q.H) * (p.H - q.H));
@@ -90,9 +101,10 @@ public class AirportTrafficTests
         Assert.Equal(fac.Usable.Order(), fac.Facilities.Stands.Select(s => s.Ref).Order());
         // the same again: every peer works it out for itself
         Assert.Equal(fac.Facilities.Stands.Select(s => s.Ref), SiteFacilities.Of(Site(icao), null)!.Facilities.Stands.Select(s => s.Ref));
-        // a stand kept for the scenery is given to nobody
+        // a stand something is parked on is given to nobody
         string one = fac.Usable.Order().First();
-        Assert.DoesNotContain(one, SiteFacilities.Of(site, null, new HashSet<string> { one })!.Usable);
+        var there = ParkedAircraftTests.On(site, site.Stands.First(s => s.Id == one), UnitSport.Terrain.Format.StandUse.Airliner);
+        Assert.DoesNotContain(one, SiteFacilities.Of(site, null, new ParkedAircraft(site, [there], new HashSet<string>()))!.Usable);
     }
 
     [Theory]
@@ -319,6 +331,143 @@ public class AirportTrafficTests
     }
 
     // ---- what is in the way -------------------------------------------------------------------------
+
+    private sealed class Had(AircraftCard card) : ICarded
+    {
+        public BridgeOrder? Bridge { get; set; } = card.Bridge;
+    }
+
+    /// <summary>
+    /// An aircraft everybody has already gets a bridge while it stands there, and it is called back before the pushback: the peer that
+    /// decides must have both as a client does (its bridges, its bots and an offline game go by its own copy; lost once in a merge, #424).
+    /// </summary>
+    [Fact]
+    public void What_a_bridge_is_told_reaches_an_aircraft_that_stands_there_already()
+    {
+        var f = Open("LSXX", At(6));
+        var told = new CraftCards();
+        Dictionary<ushort, Had> host = [], client = [];
+        HashSet<ushort> sent = [], back = [];
+        for (int step = 0; step < 8 * 3600; step++)
+        {
+            // one step of the host's: two of the controller's, its new aircraft made beforehand
+            var cards = new List<AircraftCard>();
+            var made = new Dictionary<ushort, Had>();
+            for (int k = 0; k < 2; k++)
+            {
+                f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing);
+                foreach (var a in f.Traffic.Aircraft)
+                    if (told.Say(a, cards) is { } card && !host.ContainsKey(card.Number)) made.TryAdd(card.Number, new Had(card));
+            }
+            Assert.Equal(cards.Count, cards.Select(c => c.Number).Distinct().Count());
+            var before = host.ToDictionary(h => h.Key, h => (Craft: h.Value, h.Value.Bridge));
+            CraftCards.Take(host, cards, c => new Had(c), made);
+            CraftCards.Take(client, AircraftWire.ReadCards(AircraftWire.WriteCards(cards)), c => new Had(c));
+            foreach (var a in f.Traffic.Aircraft)
+            {
+                ushort n = (ushort)a.Number;
+                string who = $"{f.Traffic.Now:HH:mm:ss} #{n} {a.Phase}";
+                Assert.True(host[n].Bridge == a.Bridge, $"{who}: its bridge was told {a.Bridge}, the host has {host[n].Bridge}");
+                Assert.True(client[n].Bridge?.Out == a.Bridge?.Out && Math.Abs((client[n].Bridge?.At ?? 0) - (a.Bridge?.At ?? 0)) < 0.01, $"{who}: its bridge was told {a.Bridge}, a client has {client[n].Bridge}");
+                if (!before.TryGetValue(n, out var was)) continue;
+                Assert.Same(was.Craft, host[n]);
+                if (was.Bridge == null && a.Bridge is { Out: true }) sent.Add(n);
+                if (was.Bridge is { Out: true } && a.Bridge is { Out: false }) back.Add(n);
+            }
+            foreach (ushort n in host.Keys.Where(n => !f.Traffic.Aircraft.Any(a => a.Number == n)).ToList()) { host.Remove(n); client.Remove(n); told.Forget(n); }
+        }
+        Assert.True(sent.Count > 0 && back.Count > 0, $"{sent.Count} bridges sent to an aircraft that stood there, {back.Count} called back");
+    }
+
+    private static double Clock(DateTime at) => (at - DateTime.UnixEpoch).TotalSeconds;
+
+    /// <summary>Where a stand's bridge is at a moment, as everybody sees it.</summary>
+    private static BridgePose Seen(Field f, SiteBridges.Built b, double clock) =>
+        f.Traffic.Aircraft.FirstOrDefault(a => a.Bridge != null && a.Stand.Id == b.Stand.Id) is { } a && b.Dock(a.Frame) is { } dock ? BridgeMotion.At(b.Bridge, dock, a.Bridge, clock) : b.Bridge.Parked;
+
+    /// <summary>
+    /// Whoever is in a jet bridge, wherever in it and also while it moves, is not on the ground to an aircraft (#424, #2916): the
+    /// controller is ahead of the picture, and must not look for them where the bridge will be. Who stands under it is on the ground.
+    /// </summary>
+    [Fact]
+    public void Who_is_in_a_jet_bridge_is_never_in_the_way()
+    {
+        var f = Open("LSXX", At(6));
+        var all = Bridged("LSXX");
+        var riding = all.ByStand.Values.Select(b => (Built: b, Was: b.Bridge.Parked, On: BridgeWay.Points(b.Bridge, b.Bridge.Parked).Skip(3).SkipLast(1).ToArray())).ToArray();
+        var self = new Obstacle(0, 0, 0.6, false);
+        int moved = 0;
+        for (int step = 0; step < 2 * 7200; step++)
+        {
+            double seen = Clock(f.Traffic.Now) - 1.6;
+            var people = new List<(UnitSport.Terrain.Format.EcefPos, Obstacle)>();
+            for (int i = 0; i < riding.Length; i++)
+            {
+                var (b, was, on) = riding[i];
+                for (int k = 9; k >= 0; k--)
+                {
+                    var now = Seen(f, b, seen - k * 0.05);
+                    if (now == was) continue;
+                    moved++;
+                    for (int j = 0; j < on.Length; j++) on[j] = BridgeParts.Carry(b.Bridge, was, now, on[j]) * on[j];
+                    was = now;
+                }
+                riding[i].Was = was;
+                people.AddRange(on.Select(q => (b.Out(q), self)));
+            }
+            var ground = new List<Obstacle>();
+            f.Traffic.Walk(all, people, ground, seen);
+            Assert.True(ground.Count == 0, $"{f.Traffic.Now:HH:mm:ss}: {ground.Count} of {people.Count} in a bridge count as on the ground");
+            if (step % 600 == 0)
+            {
+                f.Traffic.Walk(all, [.. riding.Select(r => (r.Built.Out(new Godot.Vector3(r.On[^1].X, r.Built.Bridge.Ground, r.On[^1].Z)), self))], ground, seen);
+                Assert.Equal(riding.Length, ground.Count);
+            }
+            f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing);
+        }
+        Assert.True(moved > 1000, "no bridge moved");
+    }
+
+    /// <summary>Somebody in the doorway from the bridge to the aircraft: the bridge stays, and the aircraft with it, until they have gone.</summary>
+    [Fact]
+    public void An_aircraft_waits_for_who_is_in_its_doorway()
+    {
+        var all = Bridged("LSXX");
+        // when each bridge goes back, with nobody and with somebody who leaves the doorway a minute and a half later
+        Dictionary<int, DateTime> Backs(Dictionary<int, DateTime>? usual)
+        {
+            var f = Open("LSXX", At(6));
+            var back = new Dictionary<int, DateTime>();
+            for (int step = 0; step < 4 * 7200; step++)
+            {
+                double seen = Clock(f.Traffic.Now) - 1.6;
+                var people = new List<(UnitSport.Terrain.Format.EcefPos, Obstacle)>();
+                if (usual != null)
+                    foreach (var a in f.Traffic.Aircraft)
+                        if (a.Bridge is { Out: true } && usual.TryGetValue(a.Number, out var then) && f.Traffic.Now > then.AddSeconds(-20) && f.Traffic.Now < then.AddSeconds(90))
+                        {
+                            var b = all.ByStand[a.Stand.Id];
+                            people.Add((b.Out(BridgeParts.Cab(b.Bridge, Seen(f, b, seen)) * new Godot.Vector3(0, 0, BridgeSize.Front)), new Obstacle(a.Stand.At.X, a.Stand.At.Y, 0.6, false)));
+                        }
+                var ground = new List<Obstacle>();
+                f.Traffic.Walk(all, people, ground, seen);
+                Assert.Empty(ground);
+                f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), ground);
+                foreach (var e in f.Traffic.Drain())
+                {
+                    if (e.Kind == TrafficEventKind.BridgeBack) back.TryAdd(e.Aircraft, e.At);
+                    if (e.Kind == TrafficEventKind.Pushback && back.TryGetValue(e.Aircraft, out var since)) Assert.True((e.At - since).TotalSeconds > 20, $"#{e.Aircraft} is pushed back with its bridge still at it");
+                }
+            }
+            return back;
+        }
+        var free = Backs(null);
+        Assert.NotEmpty(free);
+        // (the first of them: what comes later may have changed with it)
+        var (who, at) = free.MinBy(b => b.Value);
+        var held = Backs(new() { [who] = at });
+        Assert.InRange((held[who] - at).TotalSeconds, 88, 95);
+    }
 
     [Fact]
     public void An_aircraft_stops_for_a_person_and_goes_on()
