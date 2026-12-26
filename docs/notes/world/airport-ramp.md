@@ -10,7 +10,7 @@ fuel, water, waste, cleaners, the tug, the marshaller. `src/Airports/Ramp/` deci
 **Not joined to the traffic yet** (it waited for the jet bridges, #2647): nothing of this is on an airport's apron in the game so far. To join it: a
 `RampView` per occupied stand, `Show(t, eye, delta)` with `t` in seconds after on blocks (a lone departure: before off blocks, negative),
 `Ground` for the apron's slope and `Pushed` for the aircraft's place while the tug pushes. Plan off the main thread: `RampYard.Of` takes seconds an
-airport (3 to 22 measured on a busy PC), `RampTurn.Of` about one a stay.
+airport (17 to 22 s of processor time for the 81 stands of LSGG and the 105 of LSZH, on up to four threads), `RampTurn.Of` about one a stay.
 
 ## Who does what
 
@@ -66,7 +66,11 @@ and what is done between them, `At(t)` on the planner's clock. `ServiceView.Crea
   (`Order`). Whole runway, halves or thirds; a small yard sends fewer, who clear the middle.
 - **`RunwayGaps`**: nobody is in a runway's strip from 75 s before to 45 s after a movement. `TaxiTrack` is what the traffic has to give for an aircraft.
 - **Measured** (unit tests, busy PC): stands with buses LSGG 34 of 42, LSZH 17 of 24 of those a road leads to; first engine at a runway's end 113 to 227 s (the rule is 180: the far
-  ends are over it, along mapped taxiways). Planning a day's buses takes about one to two minutes on a busy PC, the rest seconds: off the main thread, stand by stand.
+  ends are over it, along mapped taxiways). Planning a day's buses takes about 17 s of processor time, the ploughs' first day up to 5, the rest under one
+  (#2915): off the main thread, stand by stand.
+- **What makes it fast** (#2915; `ServiceTests` took 495 s, most of it the same work again): `ServicePlan` skips the seconds two vehicles need at least to
+  come near each other; `ServiceRoads` keeps lines, turns, prices a cell and ground that nothing leads out of, until `Block` or `Join` changes the airport;
+  `RampQueue` is the searches' heap. All of it gives the same plans to the bit: compare a fingerprint of the plans before and after when changing it.
 - **Sizes**: bus 13.8 x 3.0 x 3.1 m (COBUS 3000), engine 11.8 x 3.0 x 3.75 m and 120 km/h (Panther 6x6), de-icer's reach 21 m (Vestergaard BETA), ploughs of
   6.4 to 8.5 m (Boschung, Zurich): published. Pick-ups, turning circles, category to engines, the gaps' seconds: by rule.
 

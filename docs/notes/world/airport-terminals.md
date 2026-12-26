@@ -87,6 +87,13 @@ tickets and who may pass (9).
   the data has there. Its faces must run clockwise from above: they once faced down, were culled, and the wall seen
   through the gap passed for a pale slab in the pictures. Walks do not see that (collision has both sides);
   `TheSlabIsSeenFromAboveInGroundOfItsOwnColour` does.
+- **An apron mapped a few metres short of a wall reaches it** (#2901, `ApronStrip`): straight out from the wall there is an apron
+  within 8 m and nothing before it. Same place and paving as the slab's (`TerminalGround.Pave`, as a leaf is read: no region is
+  rebuilt); trees in it go, water stays. A wider green, the street's side, car parks and a field without a paved runway keep
+  their ground. Filled: YXU 807 m², Zurich 648 m², Geneva none (its other gaps are 10 m and more, and paved in swisstopo's cover).
+- **A spot of grass closed in by paving is paved** (#2901, `TerminalGround.Whole`): up to 4 ground points across (about 5 m), inside
+  the airport's boundary, on the leaves its terminals stand on. YXU: the 4 single points at Apron V. Not on the field's other
+  leaves (YXU has about ten such spots there), nor at a leaf's edge: those are for the region build.
 - Two terminals wall to wall (`Beside`): neither lays ground or slab in the other, and what is under a floor stays under it.
 - **No door opens into a neighbour** (`Shut`): bus, staff and street doors skip walls with a `Beside` building right in front.
   Three of Zurich's bus doors did, one with a 1.4 m step. `NobodyStepsDownAtADoor` measures the sill and every step 6 m out of

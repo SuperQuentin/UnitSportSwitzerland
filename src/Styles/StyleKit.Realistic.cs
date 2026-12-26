@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using UnitSport.Core;
 
@@ -283,6 +284,7 @@ public static partial class StyleKit
             m.SetShaderParameter(PNightTop, dark * 9f);
             m.SetShaderParameter(PNightLow, dark * 14f);
         }
+        FillWaterSky(dark, grade, earth);
         env.AmbientLightSource = earth ? Godot.Environment.AmbientSource.Sky : Godot.Environment.AmbientSource.Color;
         env.AmbientLightColor = sky;
         env.AmbientLightEnergy = 1f;
@@ -294,6 +296,39 @@ public static partial class StyleKit
         // the ground's own air: CameraGlobal thins it over 3 km
         float ground = Mathf.Min(_skyFor.Altitude, 3f);
         CameraGlobal.SetHaze(env, !earth ? 0f : HazePerKm(ground, FairHaze + CoverHaze * _skyFor.Cover) / 1000f, _skyFor.Altitude * 1000.0);
+    }
+
+    // the sky real water mirrors: across, from under the sun to behind one's back; up, the square root of the direction's height
+    private const int WaterSkyW = 8, WaterSkyH = 8;
+    private static readonly byte[] _waterSkyBytes = new byte[WaterSkyW * WaterSkyH * 16];
+    private static ImageTexture? _waterSky;
+
+    /// <summary>real_water's <c>sky_drawn</c>, one texture for all its materials, filled again as the sky changes.</summary>
+    private static ImageTexture WaterSky => _waterSky ??= ImageTexture.CreateFromImage(
+        Image.CreateFromData(WaterSkyW, WaterSkyH, false, Image.Format.Rgbaf, _waterSkyBytes));
+
+    private static void FillWaterSky(Vector3 dark, Vector3 grade, bool earth)
+    {
+        var cells = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(_waterSkyBytes.AsSpan());
+        var flat = new Vector3(_skyFor.Sun.X, 0f, _skyFor.Sun.Z);
+        flat = flat.LengthSquared() > 1e-8f ? flat.Normalized() : Vector3.Forward;
+        var side = new Vector3(flat.Z, 0f, -flat.X);
+        float haze = FairHaze + CoverHaze * _skyFor.Cover, there = earth ? SkyModel.Low(_skyFor.Altitude) : 0f;
+        // a closing deck hides the clear sky, and its light map is close to what one sees
+        there *= 1f - Mathf.SmoothStep(0.55f, 0.95f, _skyFor.Cover);
+        for (int j = 0, at = 0; j < WaterSkyH; j++)
+            for (int i = 0; i < WaterSkyW; i++, at += 4)
+            {
+                float v = (j + 0.5f) / WaterSkyH, up = v * v, out_ = Mathf.Sqrt(1f - up * up);
+                float c = 1f - 2f * (i + 0.5f) / WaterSkyW, s = Mathf.Sqrt(1f - c * c);
+                var dir = (flat * c + side * s) * out_ + Vector3.Up * up;
+                var (seen, map) = there <= 0f ? default : SkyModel.Sky(dir, _skyFor.Sun, _skyFor.Altitude, haze, _skyFor.Cover, SunPower, _adapt,
+                    dark * Mathf.Lerp(9f, 14f, Mathf.Pow(1f - up, 4f)));
+                var (colour, share) = there <= 0f ? default : SkyModel.WaterSky(seen * grade, map * grade);
+                (cells[at], cells[at + 1], cells[at + 2], cells[at + 3]) = (colour.X, colour.Y, colour.Z, share * there);
+            }
+        using var image = Image.CreateFromData(WaterSkyW, WaterSkyH, false, Image.Format.Rgbaf, _waterSkyBytes);
+        WaterSky.Update(image);
     }
 
     private static (Vector3, Vector3)? _midday;

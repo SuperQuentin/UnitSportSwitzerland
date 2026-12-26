@@ -36,17 +36,24 @@ public sealed class ServiceRoads
     private readonly bool[] _shut, _line;
     /// <summary>Of a cell that is shut by aircraft on stands and by nothing else, which.</summary>
     private readonly Dictionary<int, List<int>> _by = new();
-    /// <summary>Stands taken as empty by who asks now: the one it goes to, and those that cannot be used together with it.</summary>
-    private HashSet<int> _empty = [];
-    private readonly int[] _cost, _from, _seen;
+    /// <summary>The stand that who asks now goes to: it and those that cannot be used together with it are taken as empty.</summary>
+    private string? _but;
+    private struct Step { public int Cost, From, Seen; }
+    private readonly Step[] _steps;
     /// <summary>Which piece of open ground a cell belongs to, without and with the runways: between two pieces there is no way.</summary>
     private readonly int[][] _piece = [[], []];
     private int _round;
 
     /// <summary>Something solid: of a stand's aircraft (<see cref="Stand"/> its index) or of a building (−1).</summary>
-    private readonly record struct Solid(RampBox Box, int Stand, float Low);
+    private readonly record struct Solid(RampBox Box, int Stand, float Low)
+    {
+        public readonly float Reach = Box.Reach;
+    }
     private readonly List<Solid> _solids = [];
     private readonly Dictionary<(int, int), List<int>> _near = new();
+    /// <summary>No solid is nearer to any place in a cell, m; not above <see cref="ClearMost"/>.</summary>
+    private readonly float[] _clear;
+    private const float ClearMost = 16;
     private const float Hash = 32;
 
     public ServiceRoads(AirportSite site, IEnumerable<SitePoint>? also = null)
@@ -58,7 +65,9 @@ public sealed class ServiceRoads
         _w = (int)((all.Max(p => p.X) + 60 - _x0) / Cell) + 1;
         _h = (int)((all.Max(p => p.Y) + 60 - _y0) / Cell) + 1;
         int n = _w * _h;
-        (_kind, _room, _shut, _line, _cost, _from, _seen) = (new byte[n], new byte[n], new bool[n], new bool[n], new int[n], new int[n], new int[n]);
+        (_kind, _room, _shut, _line, _steps) = (new byte[n], new byte[n], new bool[n], new bool[n], new Step[n]);
+        _clear = new float[n];
+        Array.Fill(_clear, ClearMost);
         Pave();
         Build();
         Clearances();
@@ -192,7 +201,15 @@ public sealed class ServiceRoads
     {
         int k = _solids.Count;
         _solids.Add(s);
-        float reach = s.Box.Half + s.Box.Across;
+        float reach = s.Box.Half + s.Box.Across, corner = Cell * 0.7072f + 0.01f, wide = s.Box.Reach + ClearMost + corner;
+        for (int y = Math.Max(0, Y(s.Box.At.Y - wide)); y <= Math.Min(_h - 1, Y(s.Box.At.Y + wide)); y++)
+            for (int x = Math.Max(0, X(s.Box.At.X - wide)); x <= Math.Min(_w - 1, X(s.Box.At.X + wide)); x++)
+            {
+                int i = y * _w + x;
+                var d = Middle(i) - s.Box.At;
+                float along = MathF.Max(0, MathF.Abs(d.Dot(s.Box.Along)) - s.Box.Half), across = MathF.Max(0, MathF.Abs(d.X * s.Box.Along.Y - d.Y * s.Box.Along.X) - s.Box.Across);
+                _clear[i] = MathF.Min(_clear[i], MathF.Sqrt(along * along + across * across) - corner);
+            }
         // along a long wall only the squares it touches
         for (int y = (int)MathF.Floor((s.Box.At.Y - reach) / Hash); y <= (int)MathF.Floor((s.Box.At.Y + reach) / Hash); y++)
             for (int x = (int)MathF.Floor((s.Box.At.X - reach) / Hash); x <= (int)MathF.Floor((s.Box.At.X + reach) / Hash); x++)
@@ -214,17 +231,24 @@ public sealed class ServiceRoads
                 int x = i % _w, y = i / _w;
                 if (x == 0 || y == 0 || x == _w - 1 || y == _h - 1 || _room[i - 1] == d - 1 || _room[i + 1] == d - 1 || _room[i - _w] == d - 1 || _room[i + _w] == d - 1) _room[i] = d;
             }
+        Array.Clear(_prices);
+        _turns.Clear();
+        _lines.Clear();
+        _enclosed.Clear();
+        _but = null;
+        _broad = false;
         foreach (var reach in new[] { ServiceReach.Apron, ServiceReach.Runway }) _piece[(int)reach] = Pieces(reach);
     }
 
     private int[] Pieces(ServiceReach reach)
     {
         var piece = new int[_kind.Length];
+        var prices = Prices(reach, false);
         var next = new Stack<int>();
         int n = 0;
         for (int first = 0; first < piece.Length; first++)
         {
-            if (piece[first] != 0 || Price(first, reach, false) == 0) continue;
+            if (piece[first] != 0 || prices[first] == 0) continue;
             piece[first] = ++n;
             next.Push(first);
             while (next.TryPop(out int i))
@@ -235,7 +259,7 @@ public sealed class ServiceRoads
                     {
                         if (x + dx < 0 || y + dy < 0 || x + dx >= _w || y + dy >= _h) continue;
                         int j = i + dy * _w + dx;
-                        if (piece[j] == 0 && Price(j, reach, false) > 0) { piece[j] = n; next.Push(j); }
+                        if (piece[j] == 0 && prices[j] > 0) { piece[j] = n; next.Push(j); }
                     }
             }
         }
@@ -262,10 +286,9 @@ public sealed class ServiceRoads
     /// <summary>What a vehicle would stand in or pass through; null: nothing. <paramref name="but"/>: a stand whose aircraft is looked at by who asks.</summary>
     public string? Hits(in RampBox box, float height, float gap = 0.25f, string? but = null)
     {
+        float round = box.Reach, reach = round + gap;
+        if (Index(box.At) is >= 0 and var at && _clear[at] > reach + 0.01f) return null;
         var empty = but == null ? null : EmptyWith(but);
-        // four cells from everything: nothing as short as this reaches it
-        if (box.Reach + gap < 2 * Cell && Index(box.At) is >= 0 and var at && _room[at] >= 4) return null;
-        float reach = box.Reach + gap;
         for (int y = (int)MathF.Floor((box.At.Y - reach) / Hash); y <= (int)MathF.Floor((box.At.Y + reach) / Hash); y++)
             for (int x = (int)MathF.Floor((box.At.X - reach) / Hash); x <= (int)MathF.Floor((box.At.X + reach) / Hash); x++)
             {
@@ -273,7 +296,8 @@ public sealed class ServiceRoads
                 foreach (int k in l)
                 {
                     var s = _solids[k];
-                    if (s.Low > height + 0.4f || s.Stand >= 0 && empty?.Contains(s.Stand) == true || !s.Box.Touches(box, gap)) continue;
+                    float both = s.Reach + round + gap;
+                    if ((box.At - s.Box.At).LengthSquared() > both * both || s.Low > height + 0.4f || s.Stand >= 0 && empty?.Contains(s.Stand) == true || !s.Box.Touches(box, gap)) continue;
                     return s.Stand < 0 ? "a building" : $"the aircraft on {Site.Stands[s.Stand].Id}";
                 }
             }
@@ -343,70 +367,118 @@ public sealed class ServiceRoads
         return Boxes(a).Any(x => other.Any(y => x.Touches(y, 0)));
     }
 
-    /// <summary>Whether something solid that counts is here.</summary>
-    private bool Shut(int i)
-    {
-        if (!_shut[i]) return false;
-        if (_empty.Count == 0 || !_by.TryGetValue(i, out var by)) return true;
-        foreach (int s in by) if (!_empty.Contains(s)) return true;
-        return false;
-    }
-
     /// <summary>For one as broad as a plough: further from everything where it can.</summary>
     private bool _broad;
 
-    /// <summary>What a cell costs; 0: closed.</summary>
-    private int Price(int i, ServiceReach reach, bool hurry)
+    /// <summary>What every cell costs, 0: closed; by reach, hurry and breadth, with the cells that are open for the stand of <see cref="_but"/>.</summary>
+    private readonly (byte[] Of, string? But)?[] _prices = new (byte[], string?)?[8];
+    private readonly Dictionary<string, int[]> _opened = new(StringComparer.Ordinal);
+
+    private byte[] Prices(ServiceReach reach, bool hurry)
     {
-        if (Shut(i)) return 0;
+        int k = (int)reach + (hurry ? 2 : 0) + (_broad ? 4 : 0);
+        if (_prices[k] is not { } had)
+        {
+            // what is shut may have changed too
+            _opened.Clear();
+            var all = new byte[_kind.Length];
+            for (int i = 0; i < all.Length; i++) if (!_shut[i]) all[i] = Price(i, reach, hurry);
+            had = (all, null);
+        }
+        if (had.But != _but)
+        {
+            if (had.But != null) foreach (int i in Opened(had.But)) had.Of[i] = 0;
+            if (_but != null) foreach (int i in Opened(_but)) had.Of[i] = Price(i, reach, hurry);
+        }
+        _prices[k] = (had.Of, _but);
+        return had.Of;
+    }
+
+    /// <summary>The cells shut by nothing but the aircraft on stands that are empty with a stand.</summary>
+    private int[] Opened(string but)
+    {
+        if (_opened.TryGetValue(but, out var had)) return had;
+        var empty = EmptyWith(but);
+        return _opened[but] = [.. _by.Where(b => b.Value.All(empty.Contains)).Select(b => b.Key)];
+    }
+
+    /// <summary>What a cell costs if it is not shut; 0: closed.</summary>
+    private byte Price(int i, ServiceReach reach, bool hurry)
+    {
         int k = _kind[i] switch { Apron => 10, Taxiway => hurry ? 10 : 26, Near or Runway => reach == ServiceReach.Runway ? hurry ? 10 : 30 : 0, _ => 0 };
         if (k == 0) return 0;
         if (_line[i] && !hurry) k += 8;
-        return k + _room[i] switch { 1 => _broad ? 160 : 24, 2 => _broad ? 50 : 10, 3 => _broad ? 10 : 3, _ => 0 };
+        return (byte)(k + _room[i] switch { 1 => _broad ? 160 : 24, 2 => _broad ? 50 : 10, 3 => _broad ? 10 : 3, _ => 0 });
     }
 
     private int Open(Vector2 p, ServiceReach reach)
     {
         int x0 = X(p.X), y0 = Y(p.Y), best = -1;
         float near = float.MaxValue;
+        var prices = Prices(reach, false);
         for (int y = Math.Max(0, y0 - 6); y <= Math.Min(_h - 1, y0 + 6); y++)
             for (int x = Math.Max(0, x0 - 6); x <= Math.Min(_w - 1, x0 + 6); x++)
-                if (Price(y * _w + x, reach, false) > 0 && Middle(y * _w + x).DistanceSquaredTo(p) is var d && d < near) (best, near) = (y * _w + x, d);
+                if (prices[y * _w + x] > 0 && Middle(y * _w + x).DistanceSquaredTo(p) is var d && d < near) (best, near) = (y * _w + x, d);
         return best;
     }
+
+    private readonly Dictionary<(int, int, ServiceReach, bool, bool, string?), Vector2[]?> _lines = new();
 
     /// <summary>The cheapest way over the grid, its corners cut; null: none.</summary>
     public List<Vector2>? Line(Vector2 from, Vector2 to, ServiceReach reach = ServiceReach.Apron, bool hurry = false)
     {
         int a = Open(from, reach), b = Open(to, reach);
-        if (a < 0 || b < 0 || _piece[(int)reach][a] is not 0 and var pa && _piece[(int)reach][b] is not 0 and var pb && pa != pb && _empty.Count == 0) return null;
+        if (a < 0 || b < 0 || _piece[(int)reach][a] is not 0 and var pa && _piece[(int)reach][b] is not 0 and var pb && pa != pb && _but == null) return null;
+        // (what is open does not hang on the hurry or the breadth)
+        if (_enclosed.TryGetValue((reach, _but), out var closed)) foreach (var ground in closed) if (ground[a] != ground[b]) return null;
+        var key = (a, b, reach, hurry, _broad, _but);
+        if (!_lines.TryGetValue(key, out var line)) _lines[key] = line = Cheapest(a, b, reach, hurry);
+        return line == null ? null : [.. line];
+    }
+
+    /// <summary>Pieces of ground that a search went all over without finding its goal: nothing leads into one or out of it.</summary>
+    private readonly Dictionary<(ServiceReach, string?), List<System.Collections.BitArray>> _enclosed = new();
+
+    private Vector2[]? Cheapest(int a, int b, ServiceReach reach, bool hurry)
+    {
         _round++;
+        var steps = _steps;
         int bx = b % _w, by = b / _w;
-        int Left(int i) { int dx = Math.Abs(i % _w - bx), dy = Math.Abs(i / _w - by); return 10 * Math.Max(dx, dy) + 4 * Math.Min(dx, dy); }
-        var open = new PriorityQueue<int, (int, int)>();
-        (_cost[a], _from[a], _seen[a]) = (0, -1, _round);
-        open.Enqueue(a, (Left(a), a));
+        int Left(int x, int y) { int dx = Math.Abs(x - bx), dy = Math.Abs(y - by); return 10 * Math.Max(dx, dy) + 4 * Math.Min(dx, dy); }
+        var prices = Prices(reach, hurry);
+        _open.Clear();
+        steps[a] = new() { Cost = 0, From = -1, Seen = _round };
+        _open.Add(Left(a % _w, a / _w), a);
         bool found = false;
-        while (open.TryDequeue(out int i, out var f))
+        while (_open.Take(out int f, out int i))
         {
             if (i == b) { found = true; break; }
-            if (f.Item1 > _cost[i] + Left(i)) continue;
-            int x = i % _w, y = i / _w;
+            var (y, x) = Math.DivRem(i, _w);
+            int gone = steps[i].Cost;
+            if (f > gone + Left(x, y)) continue;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     if (dx == 0 && dy == 0 || x + dx < 0 || y + dy < 0 || x + dx >= _w || y + dy >= _h) continue;
-                    int j = i + dy * _w + dx, price = Price(j, reach, hurry);
+                    int j = i + dy * _w + dx, price = prices[j];
                     if (price == 0) continue;
-                    int cost = _cost[i] + (dx != 0 && dy != 0 ? price * 14 / 10 : price);
-                    if (_seen[j] == _round && _cost[j] <= cost) continue;
-                    (_cost[j], _from[j], _seen[j]) = (cost, i, _round);
-                    open.Enqueue(j, (cost + Left(j), j));
+                    int cost = gone + (dx != 0 && dy != 0 ? price * 14 / 10 : price);
+                    ref var step = ref steps[j];
+                    if (step.Seen == _round && step.Cost <= cost) continue;
+                    (step.Cost, step.From, step.Seen) = (cost, i, _round);
+                    _open.Add(cost + Left(x + dx, y + dy), j);
                 }
         }
-        if (!found) return null;
+        if (!found)
+        {
+            var ground = new System.Collections.BitArray(steps.Length);
+            for (int i = 0; i < steps.Length; i++) if (steps[i].Seen == _round) ground[i] = true;
+            if (!_enclosed.TryGetValue((reach, _but), out var all)) _enclosed[(reach, _but)] = all = [];
+            all.Add(ground);
+            return null;
+        }
         var cells = new List<int>();
-        for (int i = b; i >= 0; i = _from[i]) cells.Add(i);
+        for (int i = b; i >= 0; i = steps[i].From) cells.Add(i);
         cells.Reverse();
         // straight on as long as that costs no more
         var line = new List<Vector2> { Middle(a) };
@@ -415,28 +487,30 @@ public sealed class ServiceRoads
             int good = i + 1;
             for (int step = 2; i + step < cells.Count; step += Math.Max(1, step / 3))
             {
-                if (!Straight(cells[i], cells[i + step], _cost[cells[i + step]] - _cost[cells[i]], reach, hurry)) { if (step > 40) break; continue; }
+                if (!Straight(cells[i], cells[i + step], steps[cells[i + step]].Cost - steps[cells[i]].Cost, prices)) { if (step > 40) break; continue; }
                 good = i + step;
             }
             i = good;
             line.Add(Middle(cells[i]));
         }
-        return line;
+        return [.. line];
     }
 
-    private bool Straight(int a, int b, int cost, ServiceReach reach, bool hurry)
+    private bool Straight(int a, int b, int cost, byte[] prices)
     {
         var (p, q) = (Middle(a), Middle(b));
         float far = p.DistanceTo(q);
         int n = Math.Max(1, (int)(far / 2)), sum = 0;
         for (int i = 1; i <= n; i++)
         {
-            int price = Price(Index(p.Lerp(q, i / (float)n)), reach, hurry);
+            int price = prices[Index(p.Lerp(q, i / (float)n))];
             if (price == 0) return false;
             sum += price;
         }
         return sum * (far / n) / Cell <= cost * 1.06f + 12;
     }
+
+    private readonly Dictionary<(RampVehicle, RampPose, RampPose, ServiceReach, string?), List<RampArc>?> _turns = new();
 
     /// <summary>Why the last way was not found.</summary>
     public string Why { get; private set; } = "";
@@ -449,13 +523,21 @@ public sealed class ServiceRoads
     /// <param name="also">Whether a place on the way is free of what else stands there.</param>
     public RampWay? Way(RampSize size, RampPose from, RampPose to, float lead, float end, ServiceReach reach = ServiceReach.Apron, bool hurry = false, float speed = 0, string? but = null, Func<RampBox, bool>? also = null)
     {
-        _empty = but == null ? [] : EmptyWith(but);
+        _but = but;
         _broad = size.WidthMost > 4;
         var (a, b) = (from.Move(lead), to.Move(-end));
-        bool Free(RampPose p)
+        bool Free(RampPose p) => Clear(p, p.Ahead);
+        bool Clear(RampPose p, Vector2 ahead)
         {
-            var box = new RampBox(p, size.Rear, size.Front, size.WidthMost);
+            var box = new RampBox(p.At, ahead, size.Rear, size.Front, size.WidthMost);
             return Paved(p.At, reach) && Hits(box, size.Height, 0.3f, but) == null && (also == null || also(box));
+        }
+        // the same turn is asked for on the way to many places; not where somebody looks at more than the ground
+        List<RampArc>? Turned(RampPose p, RampPose q)
+        {
+            if (also != null) return Turn(size, p, q, Clear, reach);
+            var key = (size.Kind, p, q, reach, but);
+            return _turns.TryGetValue(key, out var had) ? had : _turns[key] = Turn(size, p, q, Clear, reach);
         }
         if (!Free(a)) { Why = "shut in where it starts"; return null; }
         if (!Free(b)) { Why = "shut in where it gets to"; return null; }
@@ -479,7 +561,7 @@ public sealed class ServiceRoads
             if (Drive(size, a, b, way) is { } plain && Whole(plain) is { } easy) return easy;
             if (all < 110)
             {
-                if (Turn(size, a, b, Free, reach) is { } near && Whole(near) is { } w) return w;
+                if (Turned(a, b) is { } near && Whole(near) is { } w) return w;
                 Why = "no room to turn";
                 continue;
             }
@@ -496,7 +578,7 @@ public sealed class ServiceRoads
                 {
                     if (PoseOn(way, first ? d : all - d) is not { } p || !Free(p)) continue;
                     tries++;
-                    if ((first ? Turn(size, a, p, Free, reach) : Turn(size, p, b, Free, reach)) is { } arcs) return (arcs, p, d);
+                    if ((first ? Turned(a, p) : Turned(p, b)) is { } arcs) return (arcs, p, d);
                 }
                 return null;
             }
@@ -530,40 +612,56 @@ public sealed class ServiceRoads
         return r;
     }
 
+    // what the searches use again and again
+    private const int TurnHalf = 42;
+    private readonly int[] _far = new int[(2 * TurnHalf + 1) * (2 * TurnHalf + 1)];
+    private readonly List<int>[] _rim = [.. Enumerable.Range(0, 16).Select(_ => new List<int>())];
+    private readonly RampQueue _open = new();
+
     /// <summary>
     /// A short way by arcs from pose to pose where there is room, forwards only: a search over places and headings, ended by the shortest
     /// bend-straight-bend that is free.
     /// </summary>
-    private List<RampArc>? Turn(RampSize size, RampPose from, RampPose to, Func<RampPose, bool> free, ServiceReach reach, int most = 900)
+    private List<RampArc>? Turn(RampSize size, RampPose from, RampPose to, Func<RampPose, Vector2, bool> free, ServiceReach reach, int most = 900)
     {
         const float step = 3;
         // how far it is round what stands there, from the goal
-        const int half = 42;
+        const int half = TurnHalf;
         const int wide = 2 * half + 1;
         int gx = X(to.At.X), gy = Y(to.At.Y);
-        var far = new int[wide * wide];
+        var far = _far;
         Array.Fill(far, int.MaxValue);
+        var prices = Prices(reach, true);
         int In(Vector2 p)
         {
             int x = X(p.X) - gx + half, y = Y(p.Y) - gy + half;
             return x < 0 || y < 0 || x >= wide || y >= wide ? -1 : y * wide + x;
         }
-        var rim = new PriorityQueue<int, (int, int)>();
+        // a bucket queue: no step is longer than 14
+        foreach (var b in _rim) b.Clear();
+        int waiting = 0;
         // the goal's own cell and those round it, for a place close to a wall lies in a cell that is shut
-        for (int y = half - 2; y <= half + 2; y++) for (int x = half - 2; x <= half + 2; x++) { far[y * wide + x] = 0; rim.Enqueue(y * wide + x, (0, y * wide + x)); }
-        while (rim.TryDequeue(out int i, out var f))
+        for (int y = half - 2; y <= half + 2; y++) for (int x = half - 2; x <= half + 2; x++) { far[y * wide + x] = 0; _rim[0].Add(y * wide + x); waiting++; }
+        for (int f = 0; waiting > 0; f++)
         {
-            if (f.Item1 > far[i]) continue;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int x = i % wide + dx, y = i / wide + dy, cx = gx - half + x, cy = gy - half + y;
-                    if (x < 0 || y < 0 || x >= wide || y >= wide || cx < 0 || cy < 0 || cx >= _w || cy >= _h || Price(cy * _w + cx, reach, true) == 0) continue;
-                    int cost = far[i] + (dx != 0 && dy != 0 ? 14 : 10);
-                    if (cost >= far[y * wide + x]) continue;
-                    far[y * wide + x] = cost;
-                    rim.Enqueue(y * wide + x, (cost, y * wide + x));
-                }
+            var now = _rim[f % _rim.Length];
+            waiting -= now.Count;
+            foreach (int i in now)
+            {
+                if (f > far[i]) continue;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int x = i % wide + dx, y = i / wide + dy, cx = gx - half + x, cy = gy - half + y;
+                        if (x < 0 || y < 0 || x >= wide || y >= wide || cx < 0 || cy < 0 || cx >= _w || cy >= _h || prices[cy * _w + cx] == 0) continue;
+                        int cost = f + (dx != 0 && dy != 0 ? 14 : 10);
+                        if (cost >= far[y * wide + x]) continue;
+                        far[y * wide + x] = cost;
+                        _rim[cost % _rim.Length].Add(y * wide + x);
+                        waiting++;
+                    }
+            }
+            now.Clear();
         }
         // metres still to go by it; a cell beside a shut one counts as its neighbour
         float Round(Vector2 p)
@@ -575,25 +673,26 @@ public sealed class ServiceRoads
             return least == int.MaxValue ? float.MaxValue : least * Cell / 10;
         }
         if (Round(from.At) == float.MaxValue) return null;
-        bool Passes(RampPose p, RampArc a)
+        bool Passes(RampPose p, Vector2 ahead, RampArc a)
         {
             int k = Math.Max(1, (int)MathF.Ceiling(a.Length / 1.5f));
-            for (int i = 1; i <= k; i++) if (!free(p.Drive(a.Length * i / k, a.Bend))) return false;
+            for (int i = 1; i <= k; i++) if (!free(p.Drive(a.Length * i / k, a.Bend, ahead, out var there), there)) return false;
             return true;
         }
         var nodes = new List<(RampPose Pose, float Cost, int From, RampArc Arc)> { (from, 0, -1, default) };
         var best = new Dictionary<(int, int, int), float>();
-        var open = new PriorityQueue<int, (int, int)>();
-        open.Enqueue(0, (0, 0));
+        _open.Clear();
+        _open.Add(0, 0);
         ReadOnlySpan<float> bends = [0, 1 / size.Turn, -1 / size.Turn, 0.4f / size.Turn, -0.4f / size.Turn];
-        for (int seen = 0; seen < most && open.TryDequeue(out int at, out _); seen++)
+        for (int seen = 0; seen < most && _open.Take(out _, out int at); seen++)
         {
             var n = nodes[at];
+            var ahead = n.Pose.Ahead;
             if (seen % 4 == 0 && RampRouter.Onto(n.Pose, to, size.Turn) is { } on)
             {
                 var p = n.Pose;
                 bool good = true;
-                foreach (var a in on) { if (a.Length > 0.001f) { good = Passes(p, a); if (!good) break; p = p.Drive(a.Length, a.Bend); } }
+                foreach (var a in on) { if (a.Length > 0.001f) { good = Passes(p, p.Ahead, a); if (!good) break; p = p.Drive(a.Length, a.Bend); } }
                 if (good)
                 {
                     var arcs = new List<RampArc>();
@@ -605,16 +704,16 @@ public sealed class ServiceRoads
             foreach (float bend in bends)
             {
                 var arc = new RampArc(step, bend, 1);
-                var p = n.Pose.Drive(step, bend);
+                var p = n.Pose.Drive(step, bend, ahead, out _);
                 float cost = n.Cost + step + (bend != n.Arc.Bend ? 1 : 0);
                 var key = ((int)MathF.Floor(p.At.X / 2), (int)MathF.Floor(p.At.Y / 2), (int)MathF.Floor((p.Heading / MathF.Tau + 1) * 24 + 0.5f) % 24);
-                if (best.TryGetValue(key, out float had) && had <= cost + 0.1f || !Passes(n.Pose, arc)) continue;
+                if (best.TryGetValue(key, out float had) && had <= cost + 0.1f || !Passes(n.Pose, ahead, arc)) continue;
                 best[key] = cost;
                 nodes.Add((p, cost, at, arc));
                 float round = Round(p.At);
                 if (round == float.MaxValue) continue;
                 float left = MathF.Max(RampRouter.Shortest(p, to, size.Turn, out _, out _, out _), round);
-                open.Enqueue(nodes.Count - 1, ((int)((cost + left * 1.5f) * 10), nodes.Count));
+                _open.Add((int)((cost + left * 1.5f) * 10), nodes.Count - 1);
             }
         }
         return null;
