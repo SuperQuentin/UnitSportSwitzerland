@@ -262,6 +262,8 @@ public partial class PassengerProbe
         if (there == null) return;
         _building = there;
         var belt = Plan.Anchors.Find(a => a.Kind == AnchorKind.Belt)!;
+        // (up first: a seat holds who sits in it)
+        Me!.LeaveDeck();
         await Put(belt.Level, belt.Frame.Out(new Vector2(belt.W / 2 + 1, 0)));
         Expect(await Until(() => Desk.Stop is ArrivalStop.BagWaits or ArrivalStop.BagIsHere, 15), $"in the reclaim hall: {Desk.NextText}");
         Expect(await Until(() => Desk.Stop == ArrivalStop.BagIsHere && Desk.BagsSeen == 1, 90), Desk.NextText);
