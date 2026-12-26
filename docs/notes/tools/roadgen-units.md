@@ -139,6 +139,8 @@ LV95 references: main's `RoadGen --rewrite` of the same raw input (`test_b3/road
   for the machine are free. The region's points (OSM nodes, stops, signs) are put at their ground's height only within
   15 km of the frame (`FrameTileLoop.NearM`): sampling under all of them had loaded every leaf of the region into each frame
   (1015 MB for one of Geneva's, 465 MB now).
+- **Measured** (B4's region, 2,412 leaves, 12 frames, 4 blocks at once, Dec 25, other sessions on the PC): 2,141 s, peak 11.0 GB;
+  the two heaviest frames, 249_254 (Geneva) and 252_255, were done after 1,260 s.
 - **What must hold for a block to run on any thread**: run state in statics is per thread and set by the block itself
   (`Inputs.UncontrolledTram`), and what the blocks of a frame share is safe to read together (`FrameGround`, `FrameBuildings`,
   `FrameUnits`, `RegionHeights`, `CrossingNodes`). Walls, density and footprints are made per block. A new cache in one of the
