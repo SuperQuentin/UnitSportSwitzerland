@@ -53,4 +53,3 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
 - Rims in a light grey become `Alloy`, a shade `body/vehicle_real` draws as metal; gold and coloured ones stay lacquer. Nothing of the
   brakes that should stand still (a calliper) can be in the wheel's mesh: it turns.
 - `Number` writes a Swiss plate as strokes in the body's mesh, the number made from the model's name: every car of a model wears the same.
-- The levels AI traffic uses (`RealLevel`, `_closed`) keep plain colours: their tail mesh is all red, the other lenses are in the body.
