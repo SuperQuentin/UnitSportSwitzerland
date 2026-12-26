@@ -258,6 +258,13 @@ public partial class PassengerProbe : ChatProbe
             await Pace(1);
         }
         GD.Print($"{Log} boarding {flight.Number}, {AirportFlights.Now:HH:mm:ss} for {flight.Blocks:HH:mm:ss}: {Desk.NextText}");
+        if (_dir != null)
+        {
+            var voice = UnitSport.Airports.Info.AirportInfoNode.Instance?.Voice;
+            Expect(await Until(() => voice?.Caption.Length > 0, 60), $"the call is written too ({voice?.Caption})");
+            ItemController.Instance?.Toast(Desk.NextText);   // (faded by then: again, to see all three lines)
+            await Picture("4c_called");
+        }
         Me!.TryInteract();
         Expect(await Until(() => Desk.Record.Step == PassengerStep.Boarded, 10) && await Until(() => Desk.LastHeard?.Sound == 1, 5), "the pass is read, and it is heard");
         await Seconds(3);   // (a board is looked at about once a second)
