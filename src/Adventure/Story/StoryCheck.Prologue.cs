@@ -16,6 +16,7 @@ namespace UnitSport.Adventure.Story;
 /// it to whoever is new in its <c>--adventure-dir</c>); <c>--prologue-to p1|p2</c> ends after an earlier one. <c>--prologue-quick</c> skips the cutscenes and the walk.
 /// <c>--prologue-scout &lt;file&gt;</c>: orders read from a file while the game runs (<see cref="Scout"/>), to stage the scenes.
 /// Online with a helper: <c>tools/prologuenetcheck.sh</c>.
+/// <c>--prologue-places &lt;leaves&gt;</c>: only whether each place of the cast is clear on the built map (<see cref="StandAll"/>).
 /// <c>--prologue-again</c>: after "forget", the story started anyway and played to its other end.
 /// </summary>
 public partial class StoryCheck
@@ -55,6 +56,7 @@ public partial class StoryCheck
             await Seconds(1);
         }
         else Expect(await Until(() => chain.Next(Q)?.Id == played[0].Id, 60), $"the server has this player at {played[0].Id} ({chain.Next(Q)?.Id})");
+        if (CmdArgs.Value("--prologue-places") is { } leaves) { await StandAll(leaves); return; }
         Story.Overheard += l => GD.Print($"{Log} said on the way: {l.Text}");
         double began = RealClock.Now;
         if (CmdArgs.Has("--prologue-help"))
@@ -66,9 +68,14 @@ public partial class StoryCheck
         {
             Expect(await Until(() => Other() != null, 300), "the helper is on the server");
             await Seconds(3);
-            Chat!.Send("/party invite Tom");
-            // the helper answers once they stand: a player without a map waits for the server's ground first
-            if (!await Until(() => Net.Parties.Client?.InParty == true, 420)) { Fail("in a party"); return; }
+            // the helper answers once they stand: a player without a map waits for the server's ground first, longer than an invite lasts
+            bool together = false;
+            for (int i = 0; i < 6 && !together; i++)
+            {
+                Chat!.Send("/party invite Tom");
+                together = await Until(() => Net.Parties.Client?.InParty == true, 70);
+            }
+            if (!together) { Fail("in a party"); return; }
         }
         if (CmdArgs.Value("--prologue-scout") is { } orders)
         {

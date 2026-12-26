@@ -124,7 +124,7 @@ public static class StoryCast
     public static readonly AreaTarget BettmeralpGuides = new("Bettmeralp, the guides' bench", 2648114, 1138063, 1);
     public static readonly AreaTarget Bettmerhorn = new("Bettmerhorn", 2649322, 1140558, 1);
     public static readonly AreaTarget BrigPolice = new("Kantonspolizei Wallis, Brig", 2642388, 1129860.5, 1);
-    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642320, 1129848, 1);
+    public static readonly AreaTarget BrigFilmLab = new("Fotolabor, Brig", 2642320, 1129854, 1);
     public static readonly AreaTarget SionHeliport = new("Ruppen Heli, Sion", 2591887, 1118900, 1);
     public static readonly AreaTarget Jungfraujoch = new("Jungfraujoch research station", 2641927, 1155291, 1);
     public static readonly AreaTarget GotthardFortress = new("Gotthard fortress museum", 2686450, 1156722, 1);

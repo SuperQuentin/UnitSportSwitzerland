@@ -47,6 +47,10 @@ Sepp is four minutes and his lines sit close together.
 - `--prologuecheck [keep|forget]` on a map with the places (`--chunks <dir>`): plays it all offline, goes down to the ice at a run and
   tells the time, looks that everyone stands clear of walls. Windowed: a picture of each talk and shot, `test_output/story_prologue_*.png`.
   `--prologue-from p2|p3`, `--prologue-to p1|p2` (one mission per launch: a whole playthrough beside other runs met the RAM floor), `--prologue-quick` (cutscenes skipped, no walk), `--prologue-again` (after `forget`, on to the other end).
+- **Is every place still clear?** `--prologuecheck keep --prologue-places <leaves' folder> --world fixture --chunks fixture:flat --systems ui,physics,adventure`
+  (headless, under a minute, no big world): each place of the cast against the built leaves' solid pieces (`StoryCheck.Places.cs`); one not clear
+  prints a plan of its surroundings, `--prologue-cast <id>` prints it for one place anyway. After any change to what the map is dressed with:
+  the village dressing on leaves (#2676) put a garden wall through the film lab's man.
 - **To stage a scene**: `--prologue-scout <file>` keeps the game open and does each line added to the file (`StoryCheck.Scout.cs`): any step of
   any mission, a cutscene held at a second, another camera, a figure moved, a picture. One launch instead of a build for each try.
 - `CHUNKS=<dir> tools/prologuenetcheck.sh`: the same online, with a helper without a map who joins every mission, sees every cutscene and stands on the server's ground beside the host; `p1`, `p2` or `p3` after it plays that one alone.
