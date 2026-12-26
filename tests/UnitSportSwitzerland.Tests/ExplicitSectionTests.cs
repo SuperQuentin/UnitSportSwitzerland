@@ -45,6 +45,7 @@ public sealed class ExplicitSectionTests
             r => Assert.True(r.Id.StartsWith("ON-MD", StringComparison.Ordinal) || r.Id.StartsWith("ON-TW", StringComparison.Ordinal), r.Id));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_explicit_example_validates_and_is_written_as_RoadGen_writes_it()
     {

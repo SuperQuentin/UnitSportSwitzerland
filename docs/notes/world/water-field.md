@@ -45,13 +45,9 @@
   - Cartoon: cel-lit (`style.gdshaderinc` `light()`) flat bands by depth (0.9 / 3 / 9 m), a lighter
     ripple tone up close, a broken white foam line in the last 3-5 cm of depth and flecks on crests
     taller than 0.8 of the local amplitude; alpha 0.35 to 0.97 over 4 m.
-  - Realistic: Fresnel (Schlick, F0 0.02), the sky and sun from Godot's PBR (`ROUGHNESS` 0.02),
-    refraction of the screen behind with per-channel absorption along the path through water
-    (clear at the shore, blue-green deep) as `EMISSION`, scatter as `ALBEDO`, detail ripples on the
-    normal; Realistic+ on Forward+ adds its own screen-space reflections (`ssr_steps` 24, set by
-    `StyleKit.Configure`: Godot's SSR does not reach transparent materials); Snell's window from below.
+  - Realistic: its own `fragment()` (`styles/realistic-water`).
   - Underwater (`WaterSurface.Look`): PS1 dark teal, 22 m; Cartoon bright turquoise, 20 m;
-    Realistic blue-green, 14 m (metres for 63 % of the view).
+    Realistic colour by colour, in two passes (`styles/realistic-water`).
 - **No lattice, at any distance**: the fine ripples (`water_detail`, shading only) are six sine
   trains of 1.35-3.4 m spread round the compass, their phases scrambled by five slower trains
   (6-57 m), all whole cycles over 9.6 km and 20 min (origin- and clock-safe). Tried and dropped:
@@ -63,7 +59,7 @@
   over sub-pixel triangles it drew the mesh grid over the lake.
 - **The water writes depth** (`depth_draw_always` on every wrapper): it is drawn in the transparent
   pass, unsorted within a tile, so without it a farther tile or crest painted over a nearer one in
-  polygons. The lit wrappers also skip received shadows (`shadows_disabled`).
+  polygons. Cartoon's wrapper also skips received shadows (`shadows_disabled`).
 - **Shallows read as water**: PS1 tints them blue-green over the bed (alpha 0.45 at the waterline
   to 0.92 at 6 m) and draws a broken pale shoreline in the last 3-9 cm; Realistic a wet line;
   Cartoon its foam line. PS1 underwater is a lighter teal (22 m).

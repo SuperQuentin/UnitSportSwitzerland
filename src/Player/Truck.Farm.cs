@@ -41,7 +41,7 @@ public sealed partial class Truck
 
     /// <summary>
     /// The lowered implement's bar is over soil (a field, open ground), not over a road or paving:
-    /// set by the driver's peer before each step (<c>FootPlayer.SenseSoil</c>). Off the soil it
+    /// set by the driver's peer before each step (<c>PlayerFarmwork.SenseSoil</c>). Off the soil it
     /// neither pulls nor works.
     /// </summary>
     public bool OnSoil { get; set; } = true;

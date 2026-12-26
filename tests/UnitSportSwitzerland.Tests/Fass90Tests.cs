@@ -113,6 +113,7 @@ public class Fass90Tests
         Assert.True(Fass90.All.First(v => v.Precision).MuzzleReach > Fass90.All.First(v => !v.Precision).MuzzleReach);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_texts_name_no_wrong_calibre()
     {
@@ -122,6 +123,7 @@ public class Fass90Tests
         Assert.DoesNotContain("Assault rifle", items);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void A_scoped_gun_gets_the_rifle_scope_and_the_binoculars_keep_their_own_overlay()
     {

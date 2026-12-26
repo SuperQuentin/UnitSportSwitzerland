@@ -24,6 +24,10 @@
   line, nothing else. Argument lists, never a shell string: the link is user input. Hosts are
   whitelisted (youtube.com, youtu.be, music.youtube.com); one burn at a time, one per player per
   minute; a local file path is accepted only from this process (`--cdfixture <wav>` for tests).
+- **The bundled beat is burnt once per PC (#2827).** From the editor build a start without the chess type beat, so every
+  test run (empty `user://`), takes the finished CD, analysis and stems from `<temp>/unitsport-cd/beat-<song>-v<version>-<vocal
+  model>` (`CdLibrary.Bundled.cs`). Not there: burnt and analysed as any CD, then kept. `CdAnalysis.CurrentVersion` is in
+  the name, so raise it when the analyser changes; delete the folder to burn again. 72 of 122 launches of a day burnt it.
 - **Default CDs (#718).** `CdLibrary.DefaultUrls` (the chess type beat first, then 9 songs): an
   exported build (`OS.HasFeature("template")`, or `--defaultcds` from the editor) burns each link it
   has no CD of yet (`CdInfo.Source = "default:<url>"`) through the fixture queue at start, one at a

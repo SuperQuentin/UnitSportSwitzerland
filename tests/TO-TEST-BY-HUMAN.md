@@ -7,11 +7,45 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## On foot: starting, stopping and sharp turns (PR [#2873](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2873))
+
+Speeding up is the same in every compass direction now; at a slant to the world's axes, and in a 90° turn from one axis to the other, it was up to 41 % quicker:
+- [ ] Run, stop dead, start again and turn sharply (90° and back), facing north, then north-east, by keys, by pad and in the headset → it feels the same facing either way, answers at once, and is not sluggish or slippery
+- [ ] Press at a slant along house walls that stand at any angle, walking and running → you slide along them and never stand still
+
+## Realistic light, sky and effects (PR [#2735](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2735), [#2731](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2731))
+
+- [ ] Settings › Video › "Realistic+ effects" in Realistic+, each row from Off to High with the mouse, then a pad → the picture changes at once, no flicker or black frame; in another style the rows are greyed out
+- [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
+- [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
+- [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
+
+## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
+
+At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
+- [ ] Record two or three minutes from the desk's Cameras tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
+- [ ] While recording, talk in voice chat, walk about and far from the stage, turn your own concert volume down → the file has the music alone, clean and at one level: no crowd, echo or voices (#2886); the game itself sounds as before
+- [ ] Press Record and Stop with a pad and with the VR laser; in VR, the REC mark is readable and not in the way
+
 ## No saved data lost silently (PR [#2681](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2681), [#2679](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2679))
 
 In a window, on real tiles, Multiplayer › Host...:
 - [ ] Drop an item, leave to the title → "Saving your server's world" for a moment at most, then the title; host again on the same port at once → it starts, the item is still there
 - [ ] Drop an item, close the window with its X while hosting → the window goes without the system calling it frozen, no Godot process is left after a few seconds; host again → the item is there
+
+## Village dressing and vineyards on the Earth world ([#2676](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2676))
+
+On the default Earth world, real leaves, Cartoon:
+- [ ] Walk, then drive, into hedges, garden walls and fences in Chéserex (`--at 2502840,1140197`) → you stop where the piece is drawn, nothing invisible in the way, gates let you through
+- [ ] Walk along and jump off the terrace walls on the Corniche (`--at 2546522,1149226`), then walk a vine row from end to end → walls hold you, vines appear without a visible pop and stand on the ground
+- [ ] The same walls online with bots about → a bot goes round or stops at them, never through
+
+## Realistic water (PR [#2797](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2797), [#2792](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2792))
+
+- [ ] Realistic+ at Cully or Lavaux, swim out from the shore and dive → clear over the stones, blue-green further out, no jump in colour as the camera goes under
+- [ ] The Aare at Bern or a stream in the mountains → ripples run downstream; white water only where it is steep
+- [ ] Fly from Thun to Brienz → Brienz more turquoise than Thun, no line where near water meets far water
+- [ ] Realistic− in a headset, standing at a shore and with the head at the surface → both eyes agree, no swimming reflections, frame rate held
 
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
@@ -26,6 +60,15 @@ At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --tim
 - [ ] Watch the flames, gerbs and jets at the deck's front from the crowd (`--concert 18`, and the thrust `--concert 16`) → the show's people play from behind them, the catwalk's mouth is open, nothing looks empty or odd
 - [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
 - [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
+
+## Concerts: dance with the artist on the stage ([#2888](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2888))
+
+At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD that has drops:
+- [ ] Walk onto the deck and press E near the singer ("Dance with ...") → you dance their moves, they walk over, and it reads as two people dancing together, not two copies side by side
+- [ ] Watch the glances and a drop from the front rows → the eye contact, the face-to-face wind-up and the jump land with the music
+- [ ] The same with a pad (Y) and in VR (the pad's interact, and the wheel's Duet): the prompt shows, walking off ends it; in VR the lead looks at you and nothing moves your view
+- [ ] Watch the big screens (or `/concert camera program`) through a glance and a drop → the pictures cut with the duet, never crop one of you, and the changes feel like a director's
+- [ ] With two or three players dancing, and one of them watching another from a second client → everybody in unison, the singer with one of them
 
 ## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
 
@@ -2545,6 +2588,13 @@ In a window, Cartoon, `--date 2027-07-15 --time 13 --occasion none`, the test ch
 - [ ] In VR: the ghost sits on the phone's glass and lines up while aiming the phone by hand; the "Old photo" button by fingertip; the reveal is readable at arm's length
 - [ ] The Bettmerhorn's old photo and the view of today → the lost ice hits you
 
+## Server request checks (PR [#2685](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2685), [#2677](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2677))
+
+Two players over the internet (a real ping, not loopback) on the dedicated server, neither an admin. Afterwards its log must hold no `may not take`, `may not spawn`, `may not pick up`, `[drop] refused` or `crossing of … refused` for them:
+- [ ] Run up to a parked car and get in without stopping, drive, get out, ten times; the same with a trailer hitched on the road → never refused, the vehicle is never lost
+- [ ] Drive with a passenger, give them the wheel, get out while rolling, quit the game at the wheel → the passenger goes on with it
+- [ ] Drop things and pick them up at a run, and aboard a moving steamer; drive a car into a garage; run in and out of a house → all go through
+
 ## Blocks of houses outside towns (PR [#2692](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2692), [#2672](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2672))
 
 Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks --at 2504080,1130191`), Cartoon, `--date 2027-07-15 --time 11 --occasion none`:
@@ -2552,6 +2602,16 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] A second client on a server → the same doors and storeys on the block, the same door opens for both
 - [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
 - [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
+
+## Traffic in the game's own cars and bikes (PR [#2802](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2802), [#2746](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2746))
+
+- [ ] Stand beside a busy road in Cartoon and follow cars from 300 m until they pass → no visible change of shape or colour on the way (25, 90 and 190 m), a driver behind the glass by the time you can see one
+- [ ] The same through binoculars or a zoom → still no jump, lamps there
+- [ ] The same at night → far lamps, brake lamps and indicators shine; at dusk the furthest cars' lamps come on without a pop
+- [ ] Switch Cartoon → Realistic− → Cartoon beside the road → near cars, their wheels, drivers and cyclists all change over
+- [ ] Two clients beside one road on a server → the same cars in the same colours, the same indicators
+- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes (the bikes' material near is still to be set, see the PR)
+- [ ] A film recorded beside a road → near cars keep their wheels (they do not turn in a film)
 
 ## Client systems on the Earth world's ground (PR [#2684](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2684), [#2670](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2670))
 

@@ -24,12 +24,19 @@ public static class StyleCommand
     public static string? Run(string text)
     {
         if (!text.StartsWith('/')) return null;
+#if DEBUG
+        if (LookLab.Run(text) is { } look) return look;
+#endif
         string[] parts = text[1..].Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || !parts[0].Equals("style", System.StringComparison.OrdinalIgnoreCase)) return null;
 
         if (parts.Length == 1)
             return $"Visual style: {StyleKit.NameOf(StyleKit.Applied)}. Styles: "
                 + string.Join(", ", StyleKit.Names.Select(n => n.Name).Distinct().Take(4)) + ".";
+#if DEBUG
+        if (parts[1].Equals("reload", System.StringComparison.OrdinalIgnoreCase))
+            return StyleKit.ReloadShaders(parts.Length > 2 ? parts[2] : null, parts.Length > 3 ? parts[3] : null);
+#endif
         if (parts.Length != 2) return Usage;
 
         if (parts[1].Equals("rebuild", System.StringComparison.OrdinalIgnoreCase))

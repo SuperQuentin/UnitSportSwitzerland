@@ -1,0 +1,46 @@
+# The realistic styles' material sets: name | source | id | what it is for. Fetched and packed by fetch_materials.py.
+# ph: Poly Haven (CC0), acg: ambientCG (CC0)
+# ground
+meadow          | acg | Grass006                 | meadow, lawn
+pasture         | acg | Grass004                 | worn grass, pasture, verge
+alpine          | ph  | aerial_grass_rock        | alpine grass over rock, far
+needles         | ph  | forest_leaves_03         | spruce forest floor
+litter          | ph  | forest_leaves_02         | broadleaf forest floor
+moss            | ph  | concrete_moss            | moss on rock and roofs
+soil            | ph  | farm_soil                | ploughed field, vineyard soil
+dirt            | ph  | dirt                     | tracks, bare earth
+scree           | ph  | gray_rocks               | scree, rock debris
+gravel          | ph  | gravel_floor_02          | gravel paths, yards
+pebbles         | ph  | ganges_river_pebbles     | lake shore, river bed
+snow            | acg | Snow010A                 | snow
+ice             | acg | Ice002                   | glacier ice
+# rock
+limestone       | acg | Rock028                  | grey limestone cliff
+gneiss          | acg | Rock030                  | layered dark rock, Valais and the high Alps
+rockface        | acg | Rock051                  | broken, tilted strata
+rockfar         | ph  | aerial_rocks_02          | mountain sides seen from afar
+# roads
+asphalt         | ph  | asphalt_04               | worn grey carriageway
+asphalt_dark    | ph  | asphalt_02               | newer, patched asphalt
+setts           | ph  | cobblestone_floor_001    | old-town setts
+setts_arc       | ph  | floor_pattern_02         | setts laid in arcs
+slabs           | ph  | large_grey_tiles         | paving slabs
+concrete        | ph  | concrete_wall_008        | kerbs, walls, slabs
+# walls
+render          | ph  | plastered_wall           | fine render
+render_old      | ph  | painted_plaster_wall     | older painted render
+ashlar          | ph  | seaworn_sandstone_brick  | molasse ashlar
+stone_pale      | ph  | white_sandstone_blocks_02| pale stone courses, plinths
+rubble          | ph  | old_stone_wall           | rubble masonry, barns
+logs            | ph  | weathered_plank_siding   | chalet timber, dark
+boards          | ph  | weathered_planks         | upright barn boards
+timber          | ph  | wood_planks              | fresh timber
+brick           | ph  | red_brick                | Ontario brick
+siding          | ph  | exterior_wall_cladding_03| Ontario siding
+# roofs
+tiles_flat      | ph  | clay_roof_tiles_03       | flat clay tiles
+tiles_roman     | ph  | ceramic_roof_01          | profiled clay tiles
+slates          | ph  | roof_slates_03           | slate
+shingles        | ph  | grey_roof_01             | shingles
+bitumen         | ph  | bitumen                  | flat roofs
+metal           | ph  | corrugated_iron          | sheds, halls

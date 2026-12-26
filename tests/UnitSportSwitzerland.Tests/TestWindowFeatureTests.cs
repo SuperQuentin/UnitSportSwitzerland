@@ -10,6 +10,7 @@ namespace UnitSport.Tests;
 /// </summary>
 public class TestWindowFeatureTests
 {
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Project_declares_the_feature_its_test_windows_start_under()
     {

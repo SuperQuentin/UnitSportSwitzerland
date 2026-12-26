@@ -42,8 +42,12 @@ public static class VineyardBuilder
     /// <summary>One vine cell: its MultiMesh buffer (12 transform floats, 4 colour floats an instance), count and bounds.</summary>
     public sealed record VineCell(float[] Buffer, int Count, Aabb Bounds);
 
-    public sealed record Result(PierMeshBuilder.MeshData?[]? WallCells, PierMeshBuilder.MeshData?[]? StoneCells, Vector3[] Faces,
-        VineCell?[]? Vines, VineyardLayout Layout);
+    /// <summary>A tile's planned vineyards; <paramref name="Valais"/>: its walls are schist, not Lavaux's limestone.</summary>
+    public sealed record Dressing(VineyardLayout Layout, bool Valais);
+
+    /// <summary>What a tile's vineyards draw: the walls and steps by <see cref="CellM"/> cell, the stones by
+    /// <see cref="StoneCellM"/>, the vine rows by <see cref="VineCellM"/> (null: <c>--nowallstones</c>, <c>--novinerows</c>).</summary>
+    public sealed record Drawn(PierMeshBuilder.MeshData?[] WallCells, PierMeshBuilder.MeshData?[]? StoneCells, VineCell?[]? Vines);
 
     // a tile's plan, kept while its decoded grid is: the LOD and collision rebuilds read the same grid, cover and roads
     private sealed record Memo(byte[] Cover, RoadTile? Roads, bool WallsOnly, VineyardLayout Layout);
@@ -56,7 +60,7 @@ public static class VineyardBuilder
         if (Plans.TryGetValue(grid, out var memo) && ReferenceEquals(memo.Cover, cover) && ReferenceEquals(memo.Roads, roads)
             && (!memo.WallsOnly || wallsOnly))
             return memo.Layout;
-        var layout = VineyardPlan.Plan(new VineyardPlan.Input(id, grid, cover, roads, boxes) { WallsOnly = wallsOnly });
+        var layout = VineyardPlan.Plan(new VineyardPlan.Input(id, grid, cover, roads, boxes) { WallsOnly = wallsOnly, Area = Leaves.TileArea.Of(id) });
         Plans.AddOrUpdate(grid, new Memo(cover, roads, wallsOnly, layout));
         return layout;
     }
@@ -64,9 +68,10 @@ public static class VineyardBuilder
     /// <summary>Whether a cover raster holds enough vineyard to plan (a cheap scan, so a tile without any costs nothing more).</summary>
     public static bool HasVineyard(byte[]? cover) => cover != null && Array.IndexOf(cover, (byte)CoverClass.Vineyard) >= 0;
 
-    public static Result? Build(TileId id, ChunkGrid grid, byte[]? cover, RoadTile? roads, BuildingTile? buildings, bool mesh, bool collision)
+    /// <param name="drawn">The rows and steps too, not the walls alone (a server plans what it collides).</param>
+    public static Dressing? For(TileId id, ChunkGrid grid, byte[]? cover, RoadTile? roads, BuildingTile? buildings, bool drawn)
     {
-        if (!Enabled || grid.Stride != 1 || !(mesh || collision) || !HasVineyard(cover)) return null;
+        if (!Enabled || grid.Stride != 1 || !HasVineyard(cover)) return null;
         List<(Vector2, Vector2, float, float)>? boxes = null;
         if (buildings is { Buildings.Count: > 0 })
         {
@@ -74,35 +79,37 @@ public static class VineyardBuilder
             foreach (var b in Interiors.BuildingTypes.For(buildings).Boxes)
                 if (b is { } x) boxes.Add((x.Center, x.AxisU, x.Width, x.Depth));
         }
-        var layout = Planned(id, grid, cover!, roads, boxes, wallsOnly: !mesh);
-        if (layout.VineyardCells == 0) return null;
-        bool valais = VillageBuilder.CantonOf(id) == "VS";
+        var layout = Planned(id, grid, cover!, roads, boxes, wallsOnly: !drawn);
+        return layout.VineyardCells == 0 ? null : new Dressing(layout, VillageBuilder.CantonOf(id, buildings) == "VS");
+    }
 
-        var faces = new VillagePieces.Geo { Mesh = false, Collision = collision };
-        var cells = mesh ? new VillagePieces.Geo?[Cells * Cells] : null;
-        var stoneCells = mesh && Stones ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
+    /// <summary>The terrace walls' collision faces, in the tile's frame.</summary>
+    public static Vector3[] Faces(Dressing plan)
+    {
+        var faces = new VillagePieces.Geo { Mesh = false, Collision = true };
+        foreach (var w in plan.Layout.Walls) VineyardPieces.Wall(faces, w, plan.Valais);
+        return faces.Faces.ToArray();
+    }
+
+    /// <summary>What the vineyards draw (planned with <c>drawn</c>).</summary>
+    public static Drawn Meshes(Dressing plan)
+    {
+        var (layout, valais) = plan;
+        var cells = new VillagePieces.Geo?[Cells * Cells];
+        var stoneCells = Stones ? new VillagePieces.Geo?[StoneCells * StoneCells] : null;
         int CellOf(Vector2 p) => Math.Clamp((int)(p.Y / CellM), 0, Cells - 1) * Cells + Math.Clamp((int)(p.X / CellM), 0, Cells - 1);
         int StoneCellOf(Vector2 p) =>
             Math.Clamp((int)(p.Y / StoneCellM), 0, StoneCells - 1) * StoneCells + Math.Clamp((int)(p.X / StoneCellM), 0, StoneCells - 1);
         foreach (var w in layout.Walls)
         {
             var mid = w.Front[w.Count / 2];
-            if (cells != null) VineyardPieces.Wall(cells[CellOf(mid)] ??= new VillagePieces.Geo { Collision = false }, w, valais, stones: false);
+            VineyardPieces.Wall(cells[CellOf(mid)] ??= new VillagePieces.Geo { Collision = false }, w, valais, stones: false);
             if (stoneCells != null)
                 VineyardPieces.Wall(stoneCells[StoneCellOf(mid)] ??= new VillagePieces.Geo { Collision = false }, w, valais, body: false);
-            if (collision) VineyardPieces.Wall(faces, w, valais);
         }
-        PierMeshBuilder.MeshData?[]? wallCells = null, stoneData = null;
-        VineCell?[]? vines = null;
-        if (cells != null)
-        {
-            foreach (var s in layout.Steps)
-                VineyardPieces.Steps(cells[CellOf(s.At)] ??= new VillagePieces.Geo { Collision = false }, s);
-            wallCells = Data(cells);
-            stoneData = stoneCells != null ? Data(stoneCells) : null;
-            vines = Rows ? Pack(layout.Rows) : null;
-        }
-        return new Result(wallCells, stoneData, faces.Faces.ToArray(), vines, layout);
+        foreach (var s in layout.Steps)
+            VineyardPieces.Steps(cells[CellOf(s.At)] ??= new VillagePieces.Geo { Collision = false }, s);
+        return new Drawn(Data(cells), stoneCells != null ? Data(stoneCells) : null, Rows ? Pack(layout.Rows) : null);
     }
 
     private static PierMeshBuilder.MeshData?[] Data(VillagePieces.Geo?[] cells)

@@ -25,6 +25,11 @@ public partial class TrainServiceNetCheck : Node
     /// <summary>Each remote driver's place at the last sample: standing is not moving between two samples.</summary>
     private readonly Dictionary<ulong, Vector3> _was = new();
     private double _next, _end;
+    /// <summary>
+    /// How long B still looks once the trip is free (s): it ends as the doors open at its last stop, a moment after the train
+    /// came to a stand there, and standing takes two samples.
+    /// </summary>
+    private const double LookAfter = 8;
     private int _samples;
 
     public TrainServiceNetCheck(System.Func<IEnumerable<FootPlayer>> players) => _players = players;
@@ -40,15 +45,20 @@ public partial class TrainServiceNetCheck : Node
             svc.Changed += (line, trip, taken) =>
             {
                 if (taken && _taken is null) { _taken = (line, trip); GD.Print($"[trainservicenet] B: the server says line {line} trip {trip} is taken"); }
-                else if (!taken && _taken == (line, trip)) { _freed = true; GD.Print("[trainservicenet] B: the trip is free again"); }
+                else if (!taken && _taken == (line, trip))
+                {
+                    _freed = true;
+                    _end = GameClock.Now + LookAfter;
+                    GD.Print("[trainservicenet] B: the trip is free again");
+                }
             };
         }
         if (GameClock.Now < _next) return;
         _next = GameClock.Now + 0.5;
-        if (_taken is { } t && !_freed && World.Traffic.Current is { } traffic)
+        if (_taken is { } t && World.Traffic.Current is { } traffic)
         {
-            _samples++;
-            if (traffic.AiRuns(t.Line, t.Trip) && !_aiSeen) { _aiSeen = true; GD.Print("[trainservicenet] B: an AI copy of the taken trip runs here"); }
+            if (!_freed) _samples++;
+            if (!_freed && traffic.AiRuns(t.Line, t.Trip) && !_aiSeen) { _aiSeen = true; GD.Print("[trainservicenet] B: an AI copy of the taken trip runs here"); }
             // A's train standing at a board of the line
             FootPlayer? me = null, driver = null;
             foreach (var p in _players())
@@ -69,7 +79,7 @@ public partial class TrainServiceNetCheck : Node
             if (me != null && driver != null && me.GlobalPosition.DistanceTo(driver.GlobalPosition) > 60f)
                 me.DebugLaunch(driver.GlobalPosition + new Vector3(40f, 30f, 0f), Vector3.Zero);
         }
-        if (_freed || GameClock.Now > _end) Finish();
+        if ((_freed && _stopsSeen.Count >= StopsWanted) || GameClock.Now > _end) Finish();
     }
 
     private static string TrainLines(int line) => line < World.Traffic.TrainLines.Count ? World.Traffic.TrainLines[line].Number : $"line {line}";

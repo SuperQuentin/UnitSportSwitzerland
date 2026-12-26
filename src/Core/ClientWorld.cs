@@ -210,6 +210,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);
@@ -450,7 +451,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
@@ -677,7 +678,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 },
             };
             // the earth world (#1636): its graphs from the leaves round the view
-            if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
+            if (_earth != null) { _traffic.LeafRoads = _earth.Leaves.RoadsOf; _traffic.LeafStreets = _earth.Leaves.StreetOf; }   // #2709: the walkers' classes
             AddChild(_traffic);
             // where the rules let a driver turn right on its red, a HUD line says so (#2228)
             AddChild(new World.RedTurnHint(() => LocalPlayer));
@@ -990,7 +991,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin, () => LocalPlayer?.IsFlying == true));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1318,6 +1319,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // before the terrain takes the settings: its rings and mesh detail are the style's
         if (StyleKit.Restyle()) ApplyStyle();
+        else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -2236,12 +2238,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {
@@ -2341,6 +2343,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // a stand's seat (#885), before the dance: E sits there first
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
+                // on a concert's stage beside the artist (#2888), before the music's own dance
+                else if (p.DuetInteraction() is { } duet) yield return (PlayerInput.InteractMount, duet.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
                     && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");

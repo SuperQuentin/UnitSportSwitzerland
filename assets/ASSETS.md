@@ -6,7 +6,7 @@
 Imported art for the visual styles (`docs/plans/visual-styles.md`): one row per file or set,
 with its source and licence. Binaries live in **Git LFS** (`.gitattributes`): run
 `git lfs install` once, and `git lfs pull` if a checkout shows small text pointers instead of
-pictures. Only CC0, public domain, MIT-style and Swiss open government data so far; nothing AI-generated.
+pictures. Only CC0, public domain, MIT-style and Swiss open government data so far (CC-BY allowed since #2728, with its credit in the row); nothing AI-generated.
 
 ## `realistic/textures/` (Realistic−, Realistic+)
 
@@ -23,6 +23,54 @@ pictures. Only CC0, public domain, MIT-style and Swiss open government data so f
 | [Plaster001](https://ambientcg.com/a/Plaster001) | walls (buildings) |
 | [RoofingTiles006](https://ambientcg.com/a/RoofingTiles006) | roofs (buildings) |
 
+## `realistic/materials/` (Realistic−, Realistic+)
+
+2K sets from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), all **CC0 1.0**, listed in
+`tools/realistic/materials.txt` and packed by `tools/realistic/fetch_materials.py`: `<name>_ah.webp` is the colour with the height
+in alpha, `<name>_nr.jpg` the normal's x and y (OpenGL) with the roughness in blue.
+
+| Name | Source | For |
+|---|---|---|
+| `meadow` | [Grass006](https://ambientcg.com/a/Grass006) | meadow, lawn |
+| `pasture` | [Grass004](https://ambientcg.com/a/Grass004) | worn grass, pasture, verge |
+| `alpine` | [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) | alpine grass over rock, far |
+| `needles` | [forest_leaves_03](https://polyhaven.com/a/forest_leaves_03) | spruce forest floor |
+| `litter` | [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) | broadleaf forest floor |
+| `moss` | [concrete_moss](https://polyhaven.com/a/concrete_moss) | moss on rock and roofs |
+| `soil` | [farm_soil](https://polyhaven.com/a/farm_soil) | ploughed field, vineyard soil |
+| `dirt` | [dirt](https://polyhaven.com/a/dirt) | tracks, bare earth |
+| `scree` | [gray_rocks](https://polyhaven.com/a/gray_rocks) | scree, rock debris |
+| `gravel` | [gravel_floor_02](https://polyhaven.com/a/gravel_floor_02) | gravel paths, yards |
+| `pebbles` | [ganges_river_pebbles](https://polyhaven.com/a/ganges_river_pebbles) | lake shore, river bed |
+| `snow` | [Snow010A](https://ambientcg.com/a/Snow010A) | snow |
+| `ice` | [Ice002](https://ambientcg.com/a/Ice002) | glacier ice |
+| `limestone` | [Rock028](https://ambientcg.com/a/Rock028) | grey limestone cliff |
+| `gneiss` | [Rock030](https://ambientcg.com/a/Rock030) | layered dark rock, Valais and the high Alps |
+| `rockface` | [Rock051](https://ambientcg.com/a/Rock051) | broken, tilted strata |
+| `rockfar` | [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) | mountain sides seen from afar |
+| `asphalt` | [asphalt_04](https://polyhaven.com/a/asphalt_04) | worn grey carriageway |
+| `asphalt_dark` | [asphalt_02](https://polyhaven.com/a/asphalt_02) | newer, patched asphalt |
+| `setts` | [cobblestone_floor_001](https://polyhaven.com/a/cobblestone_floor_001) | old-town setts |
+| `setts_arc` | [floor_pattern_02](https://polyhaven.com/a/floor_pattern_02) | setts laid in arcs |
+| `slabs` | [large_grey_tiles](https://polyhaven.com/a/large_grey_tiles) | paving slabs |
+| `concrete` | [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) | kerbs, walls, slabs |
+| `render` | [plastered_wall](https://polyhaven.com/a/plastered_wall) | fine render |
+| `render_old` | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | older painted render |
+| `ashlar` | [seaworn_sandstone_brick](https://polyhaven.com/a/seaworn_sandstone_brick) | molasse ashlar |
+| `stone_pale` | [white_sandstone_blocks_02](https://polyhaven.com/a/white_sandstone_blocks_02) | pale stone courses, plinths |
+| `rubble` | [old_stone_wall](https://polyhaven.com/a/old_stone_wall) | rubble masonry, barns |
+| `logs` | [weathered_plank_siding](https://polyhaven.com/a/weathered_plank_siding) | chalet timber, dark |
+| `boards` | [weathered_planks](https://polyhaven.com/a/weathered_planks) | upright barn boards |
+| `timber` | [wood_planks](https://polyhaven.com/a/wood_planks) | fresh timber |
+| `brick` | [red_brick](https://polyhaven.com/a/red_brick) | Ontario brick |
+| `siding` | [exterior_wall_cladding_03](https://polyhaven.com/a/exterior_wall_cladding_03) | Ontario siding |
+| `tiles_flat` | [clay_roof_tiles_03](https://polyhaven.com/a/clay_roof_tiles_03) | flat clay tiles |
+| `tiles_roman` | [ceramic_roof_01](https://polyhaven.com/a/ceramic_roof_01) | profiled clay tiles |
+| `slates` | [roof_slates_03](https://polyhaven.com/a/roof_slates_03) | slate |
+| `shingles` | [grey_roof_01](https://polyhaven.com/a/grey_roof_01) | shingles |
+| `bitumen` | [bitumen](https://polyhaven.com/a/bitumen) | flat roofs |
+| `metal` | [corrugated_iron](https://polyhaven.com/a/corrugated_iron) | sheds, halls |
+
 ## `realistic/trees/` (Realistic−, Realistic+)
 
 | File | Source | Licence |
@@ -32,6 +80,12 @@ pictures. Only CC0, public domain, MIT-style and Swiss open government data so f
 | `bark_pine_*.jpg` | EZ-Tree's bark, from [TextureCan 588](https://www.texturecan.com/details/588/) | CC0 |
 | `bark_oak_*.jpg` | EZ-Tree's bark, from [Poly Haven bark_brown_02](https://polyhaven.com/a/bark_brown_02) | CC0 |
 | `*_side.png`, `*_top.png` | impostors baked from the two trees by the game (`--bake-impostors`) | as the trees |
+
+## `realistic/sky/` (Realistic−, Realistic+)
+
+| File | Source | Licence |
+|---|---|---|
+| `cloud_noise.png` | tiling cloud noise (64 slices, a 3D texture), made by `tools/realistic/cloud_noise.py` | ours |
 
 ## `audio/`
 
@@ -110,6 +164,10 @@ its author, cropped to the screen's 2.39:1 and scaled to 960x402 (`InteriorNode.
 |---|---|---|
 | `Saira-Variable.ttf` | [Saira](https://github.com/Omnibus-Type/Saira), Google Fonts | SIL OFL 1.1 (`Saira-OFL.txt`) |
 | `SairaCondensed-ExtraBold.ttf`, `SairaCondensed-SemiBold.ttf` | [Saira Condensed](https://fonts.google.com/specimen/Saira+Condensed), Google Fonts | SIL OFL 1.1 (`SairaCondensed-OFL.txt`) |
+
+## `realistic/water/` (Realistic−, Realistic+)
+
+`waves.png`, 32 frames of wind waves (slope, slope squared, height): written by `tools/realistic/water_waves.py`, no third-party content.
 
 ## `skins/` (the menus, #1135)
 

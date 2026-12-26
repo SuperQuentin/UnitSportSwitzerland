@@ -18,10 +18,8 @@ public sealed class TerminalApron
     public const float Dip = 0.3f;
     /// <summary>The ground is under the floor this far from the wall: more than its points are apart (1.2 m, on the diagonal).</summary>
     public const float Low = 1.75f;
-    /// <summary>The ground lies this far under what it is laid for.</summary>
+    /// <summary>The ground lies this far under what it is laid for, all the way under a slab: further down there, it came up through the slab's flange in teeth.</summary>
     public const float Under = 0.05f;
-    /// <summary>And this much further where a slab lies over it, away from the slab's edge.</summary>
-    private const float Deeper = 0.15f;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
     /// <summary>A gate this far over or under the ground outside is a bridge's.</summary>
@@ -102,11 +100,17 @@ public sealed class TerminalApron
         float near = _plan.Outline.EdgeDistance(p), w = 1 - Mathf.SmoothStep(Flat, Blend, near);
         if (w <= 0) return null;
         float y = HeightAt(p);
-        return Mathf.Lerp(own, y - Under - (y > 0.02f && near < Flat - 0.5f ? Deeper : 0), w);
+        return Mathf.Lerp(own, y - Under, w);
     }
 
     /// <summary>Whether the ground has to be under this floor at a point: inside, and so near the wall that what it does there shows inside.</summary>
     public bool Covers(Vector2 p) => _plan.Outline.Contains(p) || _plan.Outline.EdgeDistance(p) < Low;
+
+    /// <summary>
+    /// Whether the ground at a point is paved as the slab is: under one and a cell of the ground past its edge, so that the slab
+    /// goes over into ground of its own colour whatever the data has there.
+    /// </summary>
+    public bool Paved(Vector2 p) => !_plan.Outline.Contains(p) && _plan.Outline.EdgeDistance(p) < Flat + Flange + Low && !Built(p) && HeightAt(p) > 0.02f;
 
     private bool Built(Vector2 p)
     {
@@ -132,7 +136,8 @@ public sealed class TerminalApron
 
     /// <summary>
     /// What stands outside at the walls: the slab that carries the ground's height to the wall where the floor is below it, and
-    /// the wall's foot where the ground is lower. Four corners each, over the ground floor: x, up, z.
+    /// the wall's foot where the ground is lower. Four corners each, over the ground floor: x, up, z; clockwise as seen from above or
+    /// from outside, for a material that draws one side.
     /// </summary>
     public IEnumerable<(Vector3 A, Vector3 B, Vector3 C, Vector3 D, bool Foot)> Faces()
     {
@@ -143,18 +148,21 @@ public sealed class TerminalApron
             if (Math.Max(ra, rb) <= 0) continue;
             float ya = HeightAt(a + oa * 0.05f), yb = HeightAt(b + ob * 0.05f);
             if (Math.Min(ya, yb) < -0.02f && a != b)
-                yield return (At(a, Math.Min(ya, 0) - 0.4f), At(b, Math.Min(yb, 0) - 0.4f), At(b, 0), At(a, 0), true);
+                yield return Seen(At(a, Math.Min(ya, 0) - 0.4f), At(b, Math.Min(yb, 0) - 0.4f), At(b, 0), At(a, 0), new Vector3(oa.X, 0, oa.Y), true);
             if (Math.Max(ya, yb) < 0.02f) continue;
             // out in steps: the middle is not on the line between the ends beside a door
             float from = 0;
             foreach (float to in new[] { Flat / 2, Flat, Flat + Flange })
             {
                 if (from >= Math.Max(ra, rb)) break;
-                yield return (Out(a, oa, Math.Min(from, ra)), Out(b, ob, Math.Min(from, rb)), Edge(b, ob, Math.Min(to, rb)), Edge(a, oa, Math.Min(to, ra)), false);
+                yield return Seen(Out(a, oa, Math.Min(from, ra)), Out(b, ob, Math.Min(from, rb)), Edge(b, ob, Math.Min(to, rb)), Edge(a, oa, Math.Min(to, ra)), Vector3.Up, false);
                 from = to;
             }
         }
         static Vector3 At(Vector2 p, float y) => new(p.X, y, p.Y);
+        // (which way round the walls run differs between a building's outside and a courtyard)
+        static (Vector3, Vector3, Vector3, Vector3, bool) Seen(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 from, bool foot) =>
+            ((b - a).Cross(c - a) + (c - a).Cross(d - a)).Dot(from) > 0 ? (d, c, b, a, foot) : (a, b, c, d, foot);
         Vector3 Out(Vector2 at, Vector2 o, float d) => At(at + o * d, HeightAt(at + o * Math.Max(0.05f, d)));
         // (its outer edge dips into the ground, one that ends at a wall does not)
         Vector3 Edge(Vector2 at, Vector2 o, float d) { var p = Out(at, o, d); return d < Flat + Flange ? p : p with { Y = p.Y - Dip }; }

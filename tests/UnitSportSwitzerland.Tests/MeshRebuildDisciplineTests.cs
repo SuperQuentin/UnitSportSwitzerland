@@ -82,6 +82,7 @@ public class MeshRebuildDisciplineTests
         ["src/Core/DebugOverlay.cs:Upload"] = "tool: the debug overlay, once a second while on",
         ["src/Terrain/LanePlanDebug.cs:Upload"] = "tool: the lane plan debug view",
         ["src/World/RailDebug.cs:Build"] = "tool: the rail tracks debug view, rebuilt on a new graph, 300 m of travel or an origin shift (#2063)",
+        ["src/Avatar/TrafficCar.cs:Step"] = "cache: a traffic driver, built once per person and model, a part a frame (TrafficDrivers)",
         ["src/World/Traffic.Debug.cs:StepDebugDraw"] = "tool: the traffic debug lines",
         ["src/World/Traffic.Buses.Debug.cs:StepBusDebug"] = "tool: the timetabled buses' debug lines (#2064), four times a second while a view is on",
         // ---- small lines while they show ----
@@ -205,6 +206,7 @@ public class MeshRebuildDisciplineTests
         return found;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void No_per_frame_path_builds_a_mesh_without_a_stated_reason()
     {
@@ -217,6 +219,7 @@ public class MeshRebuildDisciplineTests
             + string.Join("\n  ", offenders));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_allow_list_has_no_stale_entries()
     {

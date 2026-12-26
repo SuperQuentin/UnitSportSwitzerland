@@ -110,6 +110,7 @@ public class EarthIdsTests
     /// On B4's D: region (both builds on D:, skipped elsewhere): every building whose EGID is in both the LV95 build and
     /// the leaf build gets the same id from each, but for the few whose centre sits on a unit's edge.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_lv95_and_leaf_builds_of_the_d_region_agree_on_building_ids()
     {

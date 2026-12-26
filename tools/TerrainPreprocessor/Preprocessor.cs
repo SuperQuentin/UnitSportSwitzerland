@@ -202,7 +202,7 @@ public static partial class Preprocessor
         string? shopsFile = null;
         string? streetTreesFile = null;
         // errand givers (#1339): post offices, dairies, Beizen and farms from OSM and the built tiles, into givers.tsv.gz the game embeds
-        bool addresses = false;
+        bool addresses = false, buildingYears = false;
         string? giversFile = null;
         // neighbourhoods and localities for NPCs (#2346): GWR + BFS hectare data into npc_areas.tsv.gz the game embeds
         string? npcAreasFile = null, npcData = null, npcBox = null, npcModel = null, npcModelName = null, npcTexts = null;
@@ -279,6 +279,7 @@ public static partial class Preprocessor
                 case "--streettrees": streetTreesFile = args[++i]; break;
                 case "--givers": giversFile = args[++i]; break;
                 case "--addresses": addresses = true; break;
+                case "--building-years": buildingYears = true; break;
                 case "--npc-areas": npcAreasFile = args[++i]; break;
                 case "--npc-data": npcData = args[++i]; break;
                 case "--npc-box": npcBox = args[++i]; break;
@@ -463,6 +464,17 @@ public static partial class Preprocessor
         }
 
         // ---- addresses (#2462): the GWR entrances' numbers and streets, per tile, for the street signs
+        // the register's years into built tiles, the rest unchanged (#2775)
+        if (buildingYears)
+        {
+            if (outDir == null || gwrPath == null)
+            {
+                Console.Error.WriteLine("--building-years requires --gwr <data.sqlite> and --out <chunk dir>");
+                return 2;
+            }
+            return BuildingYearsStage.Run(outDir, gwrPath, tilesFile);
+        }
+
         if (addresses)
         {
             if (outDir == null || gwrPath == null)

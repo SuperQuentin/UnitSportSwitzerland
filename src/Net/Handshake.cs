@@ -168,9 +168,17 @@ public partial class Handshake : Node
     /// 116 (#2552): World/ConcertService State's mix is a Vector3 (voice, music, the crowd's emoji level), and CueKind.Emoji.
     /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
     /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
-    /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt).
-    /// 120 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 119 build would misread.
-    public const int Protocol = 120;
+    /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
+    /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
+    /// the motions' flags Left and Right are its indicators.
+    /// 121 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 120 build would misread.
+    public const int Protocol = 121;
+
+    /// <summary>
+    /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
+    /// fails when they change without a bump, and says what to write here.
+    /// </summary>
+    public const string RpcFingerprint = "121:6a654947d146a64b";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

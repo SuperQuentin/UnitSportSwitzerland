@@ -126,7 +126,7 @@ public class ClockDisciplineTests
         // an aura battle (#907) is a rhythm game two peers play on one beat: a player's press keeps the player's time
         ["src/Combat/AuraManager.cs"] = "presentation: an aura battle's beat, its downbeats and every press graded on them, shared by both battlers",
         ["src/Combat/AuraHud.cs"] = "presentation: the aura battle's beat ring and countdown, on the battle's shared beat",
-        ["src/Player/FootPlayer.Aura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
+        ["src/Player/PlayerAura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
         ["src/Combat/AuraManager.Bots.cs"] = "presentation: a bot battler's laugh on the aura battle's shared beat (#914)",
         ["src/Combat/AuraManager.Music.cs"] = "presentation: a radio's CD position, which an aura battle takes its beat from (#914)",
         // the stone put (#1269 part 3): the stamps of its presses are server time, checked against the arrival like an aura battle's
@@ -145,6 +145,7 @@ public class ClockDisciplineTests
         ["src/Occasions/Festivals/FestivalService.Fahnen.cs"] = "clock: a routine's start, its stamps and its settlement are on the server's real clock (the drum's beat, 96 BPM), not the simulated one /speed scales",
         ["src/Concert/PogoQte.cs"] = "presentation: the pogo QTE judges a press against the beat of the music as heard, which plays on the shared clock in real time",
         ["src/Concert/ScreenFxShots.cs"] = "presentation: the picture probe starts a song at a moment of the shared clock the show plays it on",
+        ["src/Concert/ConcertRecorder.cs"] = "plumbing: a recording's name",
         ["src/Concert/ConcertBeatDebug.cs"] = "presentation: the beat debug window scrolls its own history in real time",
         ["src/Concert/Mvr/Mdns.cs"] = "plumbing: mDNS answers at most once a second, real time on its receive thread",
         ["src/Concert/Mvr/MvrXchangeStation.cs"] = "plumbing: an MVR-xchange station retries a silent peer after 30 s of real time, on a socket task",
@@ -192,7 +193,7 @@ public class ClockDisciplineTests
         ["src/Items/ThrowAim.cs"] = "presentation: the charge hum's pitch and the full-power flash",
         ["src/Loot/VendingUi.cs"] = "presentation: how long a message stays on the machine's LCD",
         ["src/Player/FootPlayer.cs"] = "presentation and plumbing: net state timestamps and interpolation, the emote blend, the dance crowd poll and the dance on the music's beat, camera shake",
-        ["src/Player/FootPlayer.Fight.cs"] = "presentation: fight animation phase",
+        ["src/Player/PlayerFight.cs"] = "presentation: the camera shake's phase",
         ["src/Player/PlayerFeel.cs"] = "presentation: the chime bank stepping up when chimes come close together",
         ["src/World/Traffic.cs"] = "presentation: a car's age in the debug readout",
 
@@ -228,6 +229,7 @@ public class ClockDisciplineTests
         return type.EndsWith("Probe", StringComparison.Ordinal) || type.EndsWith("Check", StringComparison.Ordinal);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_wall_clock_read_in_gameplay_code_has_a_stated_reason()
     {
@@ -261,6 +263,7 @@ public class ClockDisciplineTests
     /// The allow-list is a list of exceptions, so a stale entry is as bad as a missing one: it
     /// would quietly permit a future wall-clock read in a file that had stopped needing one.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_allow_list_has_no_stale_entries()
     {

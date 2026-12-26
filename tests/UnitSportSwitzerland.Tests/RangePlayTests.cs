@@ -240,6 +240,7 @@ public class RangePlayTests(ITestOutputHelper output)
         Assert.Empty(b.Of(1)!.Series.Marks);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_lent_gun_never_touches_an_inventory()
     {
@@ -434,6 +435,7 @@ public class RangePlayTests(ITestOutputHelper output)
 
     private static string Here([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetDirectoryName(here)!;
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Combat_keeps_its_spread()
     {

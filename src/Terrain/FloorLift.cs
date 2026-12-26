@@ -142,10 +142,17 @@ public static class FloorLift
         {
             if (_cells.Length == 0) return false;
             int c0 = (int)MathF.Round(x), r0 = (int)MathF.Round(z);
-            for (int r = r0 - reach; r <= r0 + reach; r++)
-                for (int c = c0 - reach; c <= c0 + reach; c++)
-                    if (r >= 0 && c >= 0 && r < Size && c < Size && (r - r0) * (r - r0) + (c - c0) * (c - c0) <= reach * reach
-                        && Array.BinarySearch(_cells, r * Size + c) >= 0) return true;
+            // the circle row by row: whether any blended cell lies between the row's two ends, one search each (#2844)
+            for (int r = Math.Max(0, r0 - reach); r <= Math.Min(Size - 1, r0 + reach); r++)
+            {
+                int left = reach * reach - (r - r0) * (r - r0), half = 0;
+                while ((half + 1) * (half + 1) <= left) half++;
+                int from = Math.Max(0, c0 - half), to = Math.Min(Size - 1, c0 + half);
+                if (from > to) continue;
+                int k = Array.BinarySearch(_cells, r * Size + from);
+                if (k < 0) k = ~k;
+                if (k < _cells.Length && _cells[k] <= r * Size + to) return true;
+            }
             return false;
         }
     }
