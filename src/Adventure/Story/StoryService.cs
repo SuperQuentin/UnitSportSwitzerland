@@ -438,9 +438,13 @@ public partial class StoryService : Node
         WatchPhases();
     }
 
+    /// <summary>A playtest sets up its scenario (<c>PlaytestDirector</c>): no mission starts by itself until it is ready.</summary>
+    public static Func<bool>? Held { get; set; }
+
     /// <summary>A peer with no story mission: walking into its next mission's start starts it, when its hour has come.</summary>
     private void WatchStart(long peer, PlayerProgress p, QuestsProgress q)
     {
+        if (Held?.Invoke() == true) return;
         if (_adventure.PositionOf?.Invoke(peer) is not { } at) return;
         // on the ground there: whoever flies over starts nothing and is told nothing
         if (OverGround?.Invoke(peer) is { } over && Math.Abs(over) > StoryRules.StartOverM) return;
