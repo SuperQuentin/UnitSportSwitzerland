@@ -200,9 +200,9 @@ public partial class RewardWorld : Node3D
                 sb.Append(gone ? '-' : '+').Append(Unsealed(s) ? 'u' : 's');
             }
             else sb.Append(taken?.Contains(s.Id) == true ? '-' : '+');
-            sb.Append(_ground(origin.ToWorld(s.E, s.N, s.Alt)) != null ? 'g' : '.');
+            sb.Append(GroundSpot.Key(_ground(origin.ToWorld(s.E, s.N, s.Alt))));
         }
-        foreach (var p in _nearPois) sb.Append(p.Hash % 1000);
+        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/').Append(GroundSpot.Key(_ground(origin.ToWorld(p.E, p.N, p.Elevation))));
         sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
         string shape = sb.ToString();
         if (shape == _shape) return;
@@ -217,11 +217,21 @@ public partial class RewardWorld : Node3D
         // a rope team's chest (#1266): open while this player is roped to a friend beside it
         || chest.Seal == SealKind.Roped && Together.TogetherService.Instance?.RopedHere(chest.E, chest.N, Seals.RopedReachM) == true;
 
-    private Vector3 Snap(WorldOrigin origin, double e, double n, float alt)
+    private Vector3 Snap(WorldOrigin origin, double e, double n, float alt) =>
+        GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(e, n, alt), _ground, out _);
+
+    /// <summary>For the checks: what is shown against the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(
+        _chests.Values.Where(c => !c.Opening).Select(c => c.Position)
+            .Concat(_props.Values.SelectMany(p => p.At.Select(a => p.Layout.Kind == SealKind.Rings ? a - new Vector3(0, 1.8f, 0) : a)))
+            .Concat(_flowers.Select(f => f.At)).Concat(_cairns.Select(c => c.At)).Concat(_posts.Select(p => p.At)).Concat(_boxes.Select(b => b.At))
+            .Select(ToGlobal), _ground);
+
+    /// <summary>For the checks: everything placed anew.</summary>
+    internal void Again()
     {
-        var w = origin.ToWorld(e, n, alt);
-        if (_ground(w) is { } g) w.Y = g;
-        return w - GlobalPosition;
+        Clear();
+        _next = 0;
     }
 
     private void Clear()
@@ -437,7 +447,7 @@ public partial class RewardWorld : Node3D
     {
         var me = _me();
         if (me == null || !IsInstanceValid(me) || Svc is not { } svc || _props.Count == 0) return;
-        var feet = me.GlobalPosition - GlobalPosition;
+        var feet = ToLocal(me.GlobalPosition);
         var body = feet + new Vector3(0, 1f, 0);
         foreach (var (id, p) in _props)
         {
@@ -498,7 +508,7 @@ public partial class RewardWorld : Node3D
     {
         var best = (Thing.None, "", 0, Vector3.Zero);
         if (p.Indoors) return best;
-        var at = p.GlobalPosition - GlobalPosition;
+        var at = ToLocal(p.GlobalPosition);
         float bd = RewardRules.AskReachM * RewardRules.AskReachM;
         void Try(Thing kind, string id, int index, Vector3 where, float reach = RewardRules.AskReachM)
         {
@@ -615,8 +625,8 @@ public partial class RewardWorld : Node3D
     /// <summary>The edelweiss or cairn the gather hold reaches from the feet or just ahead, or null.</summary>
     public RewardSpot? CollectibleNear(Vector3 feet, Vector3 ahead)
     {
-        var f = feet - GlobalPosition;
-        var a = ahead - GlobalPosition;
+        var f = ToLocal(feet);
+        var a = ToLocal(ahead);
         RewardSpot? best = null;
         float bd = 1.6f * 1.6f;
         var taken = AdventureService.Instance?.Mine.Get(CollectProgress.Section).Taken;

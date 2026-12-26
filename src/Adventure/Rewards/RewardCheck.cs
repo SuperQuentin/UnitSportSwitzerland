@@ -60,6 +60,10 @@ public partial class RewardCheck : ChatProbe
         var spots = Svc.Map.Fixed!;
         RewardSpot Chest(SealKind seal, ChestTier? tier = null) => spots.First(s => s.Kind == SpotKind.Chest && s.Seal == seal && (tier == null || s.Tier == tier));
 
+        // the whole check under holders as an origin shift leaves them (#2948)
+        foreach (var holder in new Node3D[] { World, GuideNode.Instance!, TrialRunner.Instance! }) GroundSpot.AsAfterShift(holder);
+        World.Again();
+        await Stands(World.OffGround, "chests, seals, flowers, cairns, posts and boxes stand");
         await CommonChest(Chest(SealKind.None, ChestTier.Common));
         await Bonfire(Chest(SealKind.Bonfire));
         await Bells(Chest(SealKind.Bells));
@@ -202,6 +206,7 @@ public partial class RewardCheck : ChatProbe
         Expect(RewardWorld.PromptFor(Me!)?.Contains("Wake the marmot") == true, $"the burrow's prompt ({RewardWorld.PromptFor(Me!)})");
         Me!.TryInteract();
         Expect(await Until(() => Svc.Guide is { Leg: 1 } && GuideNode.Instance?.Visible == true, 3), "the marmot pops out and sets off");
+        await Stands(GuideNode.Instance!.OffGround, "the marmot runs");
         await Seconds(0.6);
         if (Windowed) GD.Print($"{Log} shot {Shot("guide")}");
         for (int leg = 1; leg < layout.Props.Length; leg++)
@@ -289,6 +294,7 @@ public partial class RewardCheck : ChatProbe
         Me!.TryInteract();
         Expect(await Until(() => Svc.Trial?.Id == def.Id, 3), "the trial started: its gates arrived");
         var gates = Svc.Trial!.Gates;
+        Expect(TrialRunner.Instance!.GatesOff() is { Gates: > 0, WorstM: < 0.1f }, $"the gates stand in their places after an origin shift ({TrialRunner.Instance!.GatesOff()})");
         foreach (var g in gates) await WalkTo(g.E, g.N, 5);
         Expect(await Until(() => Adv.Mine.Get(TrialsProgress.Section).Best.ContainsKey(def.Id), 5), $"finished: a personal best kept ({TrialRunner.Instance?.Reported} gates reported)");
         var best = Adv.Mine.Get(TrialsProgress.Section).Best.GetValueOrDefault(def.Id);
