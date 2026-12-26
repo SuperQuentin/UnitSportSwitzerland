@@ -186,7 +186,7 @@ public partial class SwordService : Node
     private void Acted(long who, int move, float trueYaw, int code)
     {
         if (BodyOf(who) is not { } body) return;
-        body.SwordSeen((SwordMove)move, _origin.WorldYaw(body.GlobalPosition, trueYaw), code);
+        body.Sword.Seen((SwordMove)move, _origin.WorldYaw(body.GlobalPosition, trueYaw), code);
         Swung?.Invoke(who, (SwordMove)move);
     }
 
@@ -278,7 +278,7 @@ public partial class SwordService : Node
         {
             // a bot is run here: the server is its victim side
             victim.ShotHit(def.Damage, who);
-            victim.SwordKnocked(knockWorld);
+            victim.Sword.Knocked(knockWorld);
             hp = victim.Health;
         }
         GD.Print(FormattableString.Invariant($"[sword] {who} hit {kind} {id} for {def.Damage:F0} ({move})"));
@@ -324,12 +324,12 @@ public partial class SwordService : Node
         if (dummy != null) dummy.Struck(s.Knock, s.Damage, s.Hp, s.Down);
         if (victim != null)
         {
-            if (victim.IsMultiplayerAuthority() && !victim.Bot && !victim.Npc) victim.SwordHurt(s.Attacker, s.Damage, s.Knock, s.Move);
+            if (victim.IsMultiplayerAuthority() && !victim.Bot && !victim.Npc) victim.Sword.Hurt(s.Attacker, s.Damage, s.Knock, s.Move);
             else victim.Flinch(s.Knock, heavy ? 1.1f : 0.6f);   // every other copy rocks with it
         }
         // the swinger feels it: the hands stop for a moment, the screen shakes
         if (BodyOf(s.Attacker) is { } swinger && swinger.IsMultiplayerAuthority() && !swinger.Bot)
-            swinger.SwordLanded(s.Move, s.Down);
+            swinger.Sword.Landed(s.Move, s.Down);
         Landed?.Invoke(s);
     }
 

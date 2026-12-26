@@ -28,14 +28,39 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     the seed. Tile red is not kept: `real_clay` gives brown-grey to dull orange by the place on the map. Baked leaf colours pick the
     front doors, `real_door` paints one of eight by the leaf's corner: change those colours in the mesh and here together. An opened
     door's swinging leaf is interior code and keeps the old one. The driveway is in the house mesh: `real_drive` knows its four colours.
+  - **Village render** (`real_plaster`, vertex): houses, blocks of flats, Vaud farms and old village houses are baked in a few creams;
+    each house gets white, cream, grey, pinkish or ochre from `rs_house`. Told by the baked hue (red x blue over green squared, which
+    `ApplyAge` keeps): change `WallColor`'s House or Apartment and change it there.
+    A far stand-in has no storeys, so it wears the mean of them.
+  - **Town render** (`real_town`): `FacadeColours` was picked to survive the Cartoon's blue shade (pastel yellow, pale green, deep
+    ochre). Here its saturation is cut, greens turn to sand, and historic or tall houses are drawn toward molasse. Photos of Lausanne,
+    Nyon, Geneva, Riex and Cully: hue 35 to 46 degrees, 8 to 19 % saturated (hazy Riex 6 %). The tone curve takes about half the saturation away, so
+    albedos are written stronger than they look; a wall in shade turns blue whatever its paint.
+  - **Dressed stone** (corners, surrounds, string courses) has its own colour, `RealSurf.trim`: made from the wall's it vanished on a
+    pale one. Of the historic fronts that are not pink, one in four is cut stone to the eave and one in three over its ground floor.
+  - **Molasse** (`real_molasse`) is drawn, not laid: 32 cm courses, 6 mm joints gone by 1.5 cm a pixel (some 15 m off). The picture
+    (`real_ashlar`) has a castle's deep joints: a town front laid with it reads as a fortress.
+  - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
+    made a village look like bare concrete.
+  - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs
+    part dark slate, and red tiles turn grey between 1,150 and 1,350 m (`real_clay`), all by the place on the map.
+  - **Brick** is 20 x 6.7 cm by the picture's count (20 courses, 6 bricks): it read three times too large from its deep joints and its
+    change of tone, not its size. Keep relief near 0.4.
+  - **Towers of glass** (`rs_clad`, by the baked tint): a blue or grey one gets bright panels and ribbons of dark glass, a green or
+    bronze one is all glass. Their glass is metallic (a coating), so the sky shows by angle; each pane hangs a little off. A bar too
+    thin to read goes back to glass (`glass = 1 - fd`), never to the wall's colour. Near and far (`ont_tower_far`) must agree.
+  - **Painted shop fronts** in the shader know no name: a plain board or light box, never blocks for letters. Real words are `ShopDress`.
+  - **A scaffold's net and toe boards** wear the prop material and are told by hue (`body/prop`): change `SiteShellBuilder.Colors` and
+    change it there.
+  - A mesh wearing the figures' material needs normals and tangents in the realistic styles (the face's moves read them, #309):
+    `MeshScratch` adds them, a builder of its own must (`PalletNode`), or the renderer warns once per mesh.
   - **Unpaved paths:** `body/path_real`, the ground's surface, called for warm upward faces. Its ragged edge is painted, never cut: the
     drawn ground lies 0.35 m under a road (`terrain/earth-world`), a hole there is a trench.
   - **Panes:** roughness 0.04 mirroring the sky map and SSR; `ROOM_REAL_GLASS` takes the painted sky out of `room_behind`. Shop fronts
     have a role of their own, `ShopGlass`.
   - **Streets** (`body/road_real`): the kind is the ribbon's style id and baked colour. Width in metres comes from derivatives
     (`real_per_metre`), 0 on a junction's cap: no lanes, patches or gutters there. Paint wears grain by grain (`real_paint`).
-- **Water:**
-  dark and glossy, the ripple normal.
+- **Water:** its own body, `styles/realistic-water`.
 - **Trees:** `ModelCatalog` ("tree:conifer", "tree:broadleaf") gives the EZ-Tree meshes,
   unit size, two surfaces (bark with a normal map, alpha-cut leaf cards with backlight), each a
   Tree-role material from `StyleKit.TreeSurface`. Drawn by `NearTrees` to 80 m (the style's own
@@ -44,10 +69,6 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   a top view on the horizontal plane at mid crown, picked by the camera's elevation.
   The instance colours vary each tree around its kind's mean green (`tint_ref`,
   `tint_ref_conifer`): one reference for both darkened every conifer by a quarter.
-- **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
-  reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
-  At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
-  a black screen.
 - **Figures and vehicles** (#2733): the meshes carry a colour a vertex and mostly no normals (`MeshScratch.NoNormal`), so the
   shaders light each facet by its own normal and know the material by its colour (`common/real_figure`): `real_avatar` tells skin, hair
   and leather from cloth by `Appearance`'s tables; `real_vehicle` tells chrome, metal, rubber, panes and seat cloth from lacquer (clear
@@ -56,5 +77,38 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   `VehicleMaterial(plain: true)` is for what wore the plain `Material()`, whose PS1 and Cartoon pixels it keeps.
   See-through glass (`StyleKit.Glass`) gets an additive next pass that mirrors the sky. What still wears `Material()` or
   `StyleKit.Solid` (items, birds, trams' bodies) is one PBR surface of roughness 0.55.
+- **Light and air** (#2731, `StyleKit.Realistic.cs`): one physical day, so sun, sky, haze and exposure always agree.
+  - `Styles/SkyModel` (C#) and `shaders/real_sky.gdshaderinc` do **the same sums**: Rayleigh, haze and ozone scattered once, a term for the
+    rest, from the camera's altitude. `SkyModelTests` compares their constants: change both.
+  - `DayNight` calls `StyleKit.TrackSky` each frame (true sun, altitude, `SnowService`'s cloud, an occasion's re-colouring). The sums are done again
+    only when the sun has moved 0.1-0.3°; that also redoes the sky's light map (incremental). The sky itself reads the globals
+    `world_sky_sun` and `water_time`, so sun and clouds move every frame without redoing the light map.
+  - **Exposure:** the tonemapper's is constant (ACES 0.7, white 8, contrast 1.08 by day and 1 at night); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
+    lit windows keep their energies and gain on the dusk by themselves. ACES over AgX: AgX greyed the sky's blue well under the photos'.
+  - **Balance** measured on the reference photos: sun about 6 times the sky, zenith near sRGB (78,130,205), a sunlit white wall near 205.
+    It expects **real albedos** (meadow 0.10,0.145,0.035 linear; white render 0.7; asphalt 0.1): ground too pale is an albedo to darken.
+  - **Sky in the light map** is nearly neutral and 1.85 times the sky drawn (`lights`): it stands in for light thrown back by sunlit ground, walls
+    and leaves. Shaded asphalt under trees at noon is then 1.9 stops under the sunlit, a dull grey (it was 3.25, and blue). Under a deck `lights_deck`.
+  - **Clouds** follow `/weather`: none, fair-weather cumulus and cirrus, to a full deck that takes the sun away (`SkyModel.SunShare`).
+    `real_sky_low` (Realistic−, or Clouds on Low) marches 6 steps in one pass, `real_sky` 22 at half size, each cut in four inside a cloud (`CLOUD_FINE`): whole ones there are opaque and showed the dither as grain.
+  - **The sun's disc and its glare** are the sky's, behind its clouds (`SunDisc` keeps only the shafts). The glare goes with the
+    sun that reaches the eye: past the horizon the night's exposure (x32) would light half the sky with it. Below -0.8° the light is the moon's as before.
+  - **Night:** the afterglow ends with the sun about 12° down. The floor under it comes from `DayNight.Midnight`, never the hour's own palette:
+    the sunset palette's pink, raised to a night floor, turned the whole dusk near-white. Sky and ground must fall together.
+  - **Closed deck** (`StyleKit.SkyClosed`: cover over 0.8, camera under 2.5 km): stars, moon and planets are not drawn.
+  - **The sky seen is not the sky that lights:** `deepen` (`deep`) makes a high sun's clear sky darker and bluer, fitted on eleven points of
+    the photos' clear skies (Cully, London, Nyon, Bettmerhorn, Aletsch); a low sun, a deck and the air from space are left alone. The light map does not have it.
+    The last degrees over the horizon have no blue left to deepen: they take `deep_low`, a soft pale blue (left out of the deepening they were a hard white band).
+    `milk` pales it: a little in the valleys (a quarter of it from 2 km up), more on a day with clouds. A photo with a pale sky is weather, not altitude: Riederalp's has clouds, the glacier's at the same height is deep blue.
+  - **Far ground too bright?** Compare near and far first: haze is 0.5-3 % at 0.4-2 km, and the exposure is right when near grass and white walls match the photo. It is then the far albedo (Dec 2026).
+  - **Haze:** depth fog in the colour 20 km of level air add (`Haze`), as dense as the day's air (`HazePerKm`: 0.017 a km fair, more under cloud;
+    `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
+    shore 10 km off was near white at a density good for 180 km; `FairVeil` 0.45 gives the photo's dark blue-green. No aerial perspective from
+    the engine: it takes the light map's colour, whiter and stronger than the sky.
+  - **Under trees the exposure rises**, by 0.9 stop at most (`CanopyModel`, `World/CanopyEye`): a forest path in shade was a fifth as bright as in the
+    photo, and more sky light would have flattened the shade. It goes by the trees within 30 m all round the eye, never by the picture: each of
+    eight directions counts once however many crowns stand in it, so beside a wood (half the sky free), in a street with trees and over the tops it is
+    exactly 1; full from about 10 m inside. It follows over 3 s, so an edge does not pump (`CanopyModelTests` walks and drives along one). None at night.
+    Look at it with `--chunks fixture:forest`: a path through conifers on a slope, with a clearing.
 - **Not yet:** higher-detail car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
   is its own issue), a species set beyond one conifer and one broadleaf.

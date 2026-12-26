@@ -148,6 +148,39 @@ public class RoadLanesTests
     }
 
     [Fact]
+    public void A_merged_roads_span_rows_together_give_its_line_a_row_but_separate_osm_ways_do_not()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "overlay-2876-" + Guid.NewGuid().ToString("N") + ".tsv");
+        // (#2876) a merged dual carriageway's overlay is one row per span of its other side, each with the span's cross section:
+        // London's Commissioners Rd E, 514 m in five rows, the longest 255 m; a line along all of it had no row, so the junction
+        // it meets Frontenac Rd at was not "covered" and lost its OSM lights
+        const string Profile = "walk:150|verge:200|car:350:-|car:350:-|island:193|car:350:+|car:350:+|verge:200|walk:150";
+        static string Row(string uuid, double from, double to, string profile)
+        {
+            var cols = new string[36];
+            Array.Fill(cols, "");
+            (cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], cols[7], cols[8]) =
+                (uuid, "0", FormattableString.Invariant($"{from:F1}"), FormattableString.Invariant($"{to:F1}"), "1", "+", "secondary", "0", "4");
+            (cols[18], cols[19], cols[31]) = ("0", "0", profile);
+            return string.Join('\t', cols);
+        }
+        File.WriteAllLines(path, ["uuid\tpart",
+            Row("{m}", 0, 47.5, Profile), Row("{m}", 47.5, 147.5, Profile), Row("{m}", 147.5, 402.5, Profile), Row("{m}", 402.5, 452.5, Profile), Row("{m}", 452.5, 514.3, Profile),
+            // three OSM ways along one swissTLM3D line, none over half of it: no row, as before
+            Row("{t}", 0, 150, ""), Row("{t}", 150, 300, ""), Row("{t}", 300, 450, "")]);
+        try
+        {
+            var overlay = OsmOverlayReader.TryLoad(path)!;
+            var merged = overlay.Best("{m}", 0, 0, 514.3);
+            Assert.NotNull(merged);
+            Assert.Equal(147.5, merged!.From);   // the span overlapping the line most
+            Assert.NotNull(merged.Explicit);
+            Assert.Null(overlay.Best("{t}", 0, 0, 450));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void The_row_at_a_line_end_is_the_short_way_there_not_the_one_covering_the_line()
     {
         string path = Path.Combine(Path.GetTempPath(), "overlay-700-" + Guid.NewGuid().ToString("N") + ".tsv");

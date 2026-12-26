@@ -42,6 +42,7 @@ public static partial class StyleKit
     /// <summary>The CC0 sets the realistic shaders sample, by role (assets/ASSETS.md).</summary>
     private static (string Uniform, string File)[] RealTextures(MaterialRole role) => role switch
     {
+        MaterialRole.Water => [("waves_tex", "res://assets/realistic/water/waves.png"), ("tex_bed", RealTex + "Gravel023_1K-JPG_Color.jpg")],
         MaterialRole.Interior => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg")],
         MaterialRole.TreeFar =>
         [

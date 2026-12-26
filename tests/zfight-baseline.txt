@@ -15,6 +15,24 @@
 3523.4	Airport / Airport staff at their posts
 476	Airport / Pushing a trolley
 476	Airport / Pushing a trolley, walking
+1741.1	Airport / Ramp crew: Beckon
+1741.1	Airport / Ramp crew: Cross
+1673.5	Airport / Ramp crew: Headset
+1643.6	Airport / Ramp crew: Load
+1729	Airport / Ramp crew: Low
+1706.5	Airport / Ramp crew: Operate
+1720.5	Airport / Ramp crew: Reach
+1702.4	Airport / Ramp crew: Seat
+1718.4	Airport / Ramp crew: Stand
+1793.4	Airport / Ramp crew: Walk
+1706.5	Airport / Ramp crew: Work
+1788.9	Airport / Ramp crew: with a trolley
+7155.4	Airport / Ramp: a stand at work
+3123.5	Airport / Ramp: a stand before pushback
+5708.3	Airport / Ramp: a stand with a bridge at work
+3190.6	Airport / Ramp: a stand, chocks on
+3156.3	Airport / Ramp: a stand, waiting for the aircraft
+7813.4	Airport / Ramp: a wide aircraft's stand at work
 458.3	Airport / Rolling a case
 476	Airport / Rolling a case, walking
 3610.9	Airport / Travellers waiting
@@ -539,6 +557,7 @@
 96.1	Emotes / Chicken dance
 2.8	Emotes / Clap
 96.1	Emotes / Dab
+115.4	Emotes / Duet
 3.6	Emotes / Disco point
 403.1	Emotes / Fist pump
 403.1	Emotes / Floss

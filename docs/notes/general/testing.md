@@ -72,6 +72,8 @@ Run the cheapest tier that can catch the bug. Heavy tiers only when the change n
 - **A run that died goes on**: every result is appended to `test_output/tests/results.tsv` as it lands
   (time, check, verdict, seconds, log); `TEST_RESUME=1 tools/test.sh <tier>` skips what it holds as PASS,
   the 10 min unit stage included. A full run once died after 5 h with only an in-memory table.
+- **A unit suite that passed on exactly these files does not run again** (#2846, `tools/lib/unit_passed.sh`): the key is a git tree of everything git sees in the checkout, committed or not, untracked files too, so committing what was tested keeps the pass and any edit or merge ends it. The table says "passed on these same files" and when; `TEST_UNIT_AGAIN=1` runs it anyway. Kept per checkout in `test_output/tests/unit-passed.tsv`.
+- **On an unchanged test program only the tests that read the repository run** (#2848): after the build, `tools/test.sh` hashes `tests/UnitSportSwitzerland.Tests/bin` (assemblies and fixtures). When that program passed before, only the tests with `[Trait("Reads", "Repo")]` run: the source rules, the docs tables, the shipped data. **A test that reads a file of the repository carries that trait**, or it is skipped when only such a file changed; `RepoReadersTests` fails on one that reaches for the repository without it.
 - Network, authority or replicated state changed: `tools/test.sh net` before the PR (root `CLAUDE.md`).
 
 ## Why: the tiers and what they cost (PR #232)
@@ -148,7 +150,12 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
 - **The game's Debug build is optimized too (#2813)**, with `TerrainFormat`, `MapCore` and `TerrainPreprocessor`: Godot's SDK
   leaves Debug unoptimized, so every check ran slower code than a player's. DEBUG and its asserts stay. To step through it in
   a debugger: `dotnet build -p:Optimize=false`. A test run prints on exit what .NET spent compiling (`[jit] ...`).
-  `guard_run` turns .NET's profiling off for headless runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
+  `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
+  It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
+  for collections instead of 99 s, with a lower peak), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
+- **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
+  the queued games a tenth of what it got. At their low priority it took over 15 min instead of 5, so it keeps its own.
+  `TEST_UNIT_TIMEOUT` is 2400 s. It starts with 3.5 GB free (`GUARD_TEST_NEED_MB`, #2865), or after 10 min all the same.
 - Fast because optimized (#1716): the test project and `tools/RoadGen` build with `<Optimize>true</Optimize>` in Debug
   too (DEBUG asserts kept). Unoptimized, the signal test region took 175 s to build against 29 s, and the stage
   319 s against ~90 s (4,655 tests, 16 threads). A fixture several classes read is built once per run through a
@@ -200,7 +207,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `guard_run <timeout_s> <log> cmd...`. Windows (Git Bash) and Linux.
 - **Shared C# compiler (#2682)**: `test.sh` turns it on when `guard_shared_compiler` finds 10 GB free (3 GB when the
   server, 6 GB, already runs from a build by hand) and no game
-  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). Waiting for a run: `agent-waits`, never a sleep.
+  (`UseSharedCompilation` or `GUARD_SHARED_COMPILER_MB` override). By hand leave it alone: with `-p:UseSharedCompilation=false`
+  the game took 188 and 198 s, with the shared one 138 and 186 s (Dec 25 2026). Waiting for a run: `agent-waits`, never a sleep.
 - **While a person plays a video game** `guard_lock` and `guard_run` wait for the gaming guard's room (`gaming-guard`, #2611).
 - **Auto lock (Dec 12 2026)**: a `guard_run` whose command names a Godot binary takes a heavy-run slot for
   its script (owner `$$`, shared by that script's sibling runs, freed when the script exits) unless one is
@@ -210,7 +218,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   A Godot started by hand, outside `guard_run`, still takes no slot: wrap it in `guard_lock`.
 - **Builds take turns (#2611, #2700, Dec 23 2026)**: `tools/build.sh [dotnet build arguments]` (default the game's csproj;
   `-- cmd...` for another command that compiles, `status` for who builds and who waits), whichever session or worktree
-  starts it, in one of two lanes; 75 when its turn or the RAM never came. **Use it instead of a bare `dotnet build`, in
+  starts it, in one of two lanes; 75 when its turn or the RAM never came. The game's leave .NET's own analysers out (the CA rules,
+  #2862: 15 % of its CPU) and keep Godot's; `RunAnalyzers=true` runs all. **Use it instead of a bare `dotnet build`, in
   the background.** The game: one at a time, with `BUILD_NEED_MB` (6144) free. **Small builds**, a `dotnet` command on
   a project that does not compile the game (a tool, the unit tests, a probe in any folder): two at a time beside it,
   without a compiler server left behind or the code analysers (#2809: 40 % of the unit tests' build; `RunAnalyzers=true tools/build.sh ...`
@@ -223,6 +232,20 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   later (eight at once left 0.6 GB). For `dotnet test`, build the test project first, then `dotnet test --no-build`, as
   `tools/test.sh` does by itself (`guard_build` in `guard.sh`, for scripts). Checked by `tools/lib/build_selftest.sh` and
   `tools/lib/build_lanes_test.sh` (~1 min each).
+- **A build of the game gives way when RAM runs short (#2865, Dec 25 2026)**: it takes 5-6.5 GB and had no floor of its own, so the runs beside
+  it were stopped at theirs (small jobs 2.5 GB free, long runs 1.5) after hours in the queue. Under `BUILD_FLOOR_MB` (a sixteenth of the RAM,
+  2 GB of 32; at 2.7 a build that started with just its 6 GB was stopped twice) a plain `dotnet build` in the game's lane is stopped, waits for its 6 GB with its turn kept and starts over, twice at most
+  (`BUILD_GIVE_WAY`). The compiler server is not a leak: 5.5 GB for most of a minute after a build, then 1.5-2.5.
+- **The game compiles without the source generators nothing uses (#2877)**: `DropUnusedGenerators` in the csproj (WinRT, Windows Forms, COM,
+  JavaScript, logging, LibraryImport): 320 -> 300 s of CPU, the assembly byte-identical. Using one of them means taking its line out.
+  Tried and dropped: a 256 MB gen0 budget and no concurrent GC for the compiler (313 s each, within the noise).
+- **A library is compiled once, whichever lane builds it (#2896, Dec 25 2026)**: the lanes set the analysers differently, and MSBuild compiles again
+  when that changes, so each change between a test build and a game build compiled TerrainFormat, RoadGen, TerrainPreprocessor and MapCore again
+  (57 and 31 s; now 7 and 8, nothing compiled). `tools/Directory.Build.props` gives them one setting: a new switch for one lane only belongs there too.
+- **A commit compiles nothing again (#2896)**: .NET writes the commit hash into every assembly, so any commit, even one of notes only, compiled
+  the game and its 7 libraries again (138 s; 104 of a day's 357 commits held no code). `Directory.Build.props` leaves it out; for a build's commit, ask git.
+- **A game build prepares while it waits (#2896)**: it reads the sources and compiles its out-of-date libraries in the small lane
+  (`_guard_build_warm`, `BUILD_WARM=0` not), so its turn is mostly the game's own compile.
 - **Build before you take a slot (#2700)**: a script of its own that calls `guard_lock`, then `tools/test.sh` or a build,
   holds a heavy slot while it waits in the build queue (47 min on Dec 23 2026, with 16 runs behind it). Run
   `tools/build.sh` first, then `guard_lock`: the build inside finds nothing to do. A build under a slot goes to the front
@@ -242,6 +265,9 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   (others 1.5), so it gives way before a long run does. No extra slot while a person plays, or under 24 GB of RAM.
   `touch $TEMP/unitsport-heavy.lock.nosmall` turns the slot off for the machine. guard.sh from before does not know
   it. A third slot for everyone failed twice (runs grew to 6-7 GB after launch). `tools/lib/guard_small_test.sh`.
+  **Short ones first (#2823)**: the turn goes to the lowest queue time + 6 x the duration the job says, so a `~40 s` bench
+  passes the 8 min checks that came up to ~45 min earlier, and none waits for ever. Say it in `GUARD_WHAT` as `(~40 s)`,
+  `(~3 min)` or `(~6-12 min)` (the upper one counts), or `GUARD_SMALL_S`; a job that says nothing counts as 5 min.
   **A second small slot**, number 5 (ports +5000), opens when the first is taken and 8.6 GB are free: both jobs at their
   limit plus the floor (Dec 24 2026: 39 runs waited, up to 171 min, many of 3-10 min, with 11 GB free).
   `GUARD_SMALL_SLOTS=1` keeps to one; `.nosmall` turns off both. A run that starts to wait undeclared is told of them.

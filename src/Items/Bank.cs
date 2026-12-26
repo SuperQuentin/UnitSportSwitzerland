@@ -419,32 +419,14 @@ public partial class Bank : Node
 
     private void LoadNames()
     {
-        try
-        {
-            if (!Godot.FileAccess.FileExists(NamesFile)) return;
-            using var f = Godot.FileAccess.Open(NamesFile, Godot.FileAccess.ModeFlags.Read);
-            if (JsonSerializer.Deserialize<Dictionary<string, string>>(f.GetAsText()) is { } data)
-                foreach (var (id, name) in data) _names[id] = name;
-        }
-        catch (Exception e) { GD.PushWarning($"[bank] could not read {NamesFile}: {e.Message}"); }
+        foreach (var (id, name) in Core.JsonStore.Load<Dictionary<string, string>>(NamesFile)) _names[id] = name;
     }
 
     // ---- storage --------------------------------------------------------------------------------
 
     private void LoadAccounts(string file)
     {
-        try
-        {
-            if (!Godot.FileAccess.FileExists(file)) return;
-            using var f = Godot.FileAccess.Open(file, Godot.FileAccess.ModeFlags.Read);
-            var data = JsonSerializer.Deserialize<Dictionary<string, long>>(f.GetAsText());
-            if (data != null)
-                foreach (var (name, balance) in data) _accounts[name] = balance;
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[bank] could not read {file}: {e.Message}");
-        }
+        foreach (var (name, balance) in Core.JsonStore.Load<Dictionary<string, long>>(file)) _accounts[name] = balance;
     }
 
     // written in the background (json-store): a claim does not wait for the disk

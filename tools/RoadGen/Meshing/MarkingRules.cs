@@ -37,6 +37,10 @@ using UnitSport.Tools.RoadGen.Geometry;
 /// <param name="Freeway">A motorway's, expressway's and ramp's own lines (#2488); null keeps the Swiss ones (ASTRA, <see cref="PaintEmitter"/>).</param>
 /// <param name="OtmArrows">Lane arrows in OTM Book 11 Fig. 53's shapes (#2505, #2513): long narrow heads, a turn's square to the
 /// side (the SSV turn head points 45 degrees forward and read as straight on in the user's London trailer); else the SSV's.</param>
+/// <param name="TrackSidewalkLine">A separated path at sidewalk height is parted from its sidewalk by the yellow dashed line
+/// (the Swiss, #120), on its plain pieces and along a junction's transition (#2850); Ontario's none (#2850: under OTM and the
+/// MUTCDC yellow parts opposing traffic; OTM Book 18 was not read, see the note <c>tools/ontario-street-sources</c>, and the
+/// user: bikes rarely have markings there).</param>
 public sealed record MarkingRules(
     float LineWidth,
     uint CentreRgba,
@@ -50,7 +54,7 @@ public sealed record MarkingRules(
     float CrossingBar, float CrossingGap,
     bool Crossrides, uint BikeConflictRgba,
     uint BusLaneRgba = 0, bool TurnGuidesOnly = false, bool BikeJunctionMarks = true, bool SolidCentre = false,
-    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null, bool OtmArrows = false)
+    bool ArrowsWhereUnexpected = false, FreewayMarkings? Freeway = null, bool OtmArrows = false, bool TrackSidewalkLine = true)
 {
     /// <summary>
     /// A reserved bus lane's red (#2441): the user's London playtest, as Toronto's RapidTO and the US MUTCD 11th edition's red
@@ -133,7 +137,9 @@ public sealed record MarkingRules(
         Freeway: new FreewayMarkings(Line: 0.10f, Wide: 0.20f, LeftEdgeRgba: CentreYellow, Dash: 3f, Gap: 9f, ContinuityDash: 3f, ContinuityGap: 3f,
             GoreChevrons: false),
         // the London trailer's stills (#2505)
-        OtmArrows: true);
+        OtmArrows: true,
+        // no yellow between a cycle track and its sidewalk (#2850)
+        TrackSidewalkLine: false);
 
     /// <summary>The row of a marking set.</summary>
     public static MarkingRules Of(MarkingSet set) => set == MarkingSet.OntarioOtm ? Ontario : Swiss;

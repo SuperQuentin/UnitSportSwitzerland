@@ -37,7 +37,7 @@ kill $over 2>/dev/null; wait $over 2>/dev/null
 # 4. a live, beating owner is waited for, then the lock passes on
 ( guard_lock; sleep 6; guard_unlock ) & live=$!; sleep 1
 t=$(took)
-check "live lock waited for (${t}s)" '[ "$t" -ge 4 ] && [ "$t" -le 12 ]'
+check "live lock waited for (${t}s)" '[ "$t" -ge 4 ] && [ "$t" -le 25 ]'
 wait $live 2>/dev/null
 
 # 4b. slots (#1008): with two, a second run takes slot 1 at once while slot 0 is held, and says so
@@ -49,28 +49,44 @@ wait $live 2>/dev/null
 GUARD_LOCK_DIR=$_guard_lock_base; ( GUARD_SLOTS=2; GUARD_LOCK_DIR=$(_guard_slot_dir 1); _guard_drop_lock )
 
 # 5. RAM watchdog: with the floor above the machine's free RAM, guard_run kills the run (and its
-#    child) within a few seconds and returns 137; guard_watch does the same for a PID it watches
+#    child) within a few seconds (a full PC: 8, #2819; the runs last 50, so the limits are 30) and returns 137; guard_watch does the same for a PID it watches
 log=${TMPDIR:-${TEMP:-/tmp}}/unitsport-guard-selftest.$$.log
 t0=$SECONDS
 GUARD_MIN_FREE_MB=999999999 guard_run 60 "$log" bash -c 'sleep 50 & wait' 2>/dev/null; rc=$?
-check "guard_run killed at the RAM floor (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 137 ] && [ $(( SECONDS - t0 )) -le 6 ]'
+check "guard_run killed at the RAM floor (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 137 ] && [ $(( SECONDS - t0 )) -le 30 ]'
 check "guard_run logged why" 'grep -q "floor" "$log"'
 check "its child died with it" '! ps -ef | grep -q "[s]leep 50"'
 bash -c 'sleep 50' & victim=$!
 t0=$SECONDS
 w=$(guard_watch "$victim" 999999999 2>/dev/null)
 wait "$victim" 2>/dev/null
-check "guard_watch killed its PID at the floor ($(( SECONDS - t0 ))s)" '[ $(( SECONDS - t0 )) -le 6 ]'
+check "guard_watch killed its PID at the floor ($(( SECONDS - t0 ))s)" '[ $(( SECONDS - t0 )) -le 30 ]'
 kill "$w" 2>/dev/null; rm -f "$log"
 # a script watching itself ($$, as tools/lib/twoclient.sh does) loses its children, then exits 143:
 # killed outright it exited 0 with no RESULT line, which tools/test.sh read as a pass
 t0=$SECONDS
 out=$(GUARD_MIN_FREE_MB=999999999 bash -c '. tools/lib/guard.sh; guard_watch $$ > /dev/null; trap "echo trapped" TERM EXIT
   sleep 51 & sleep 52; wait' 2>/dev/null); rc=$?
-check "guard_watch \$\$ ends its script 143 (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 143 ] && [ $(( SECONDS - t0 )) -le 10 ]'
+check "guard_watch \$\$ ends its script 143 (rc $rc, $(( SECONDS - t0 ))s)" '[ "$rc" = 143 ] && [ $(( SECONDS - t0 )) -le 30 ]'
 check "with its traps run" '[[ $out == *trapped* ]]'
 check "and its children dead" '! ps -ef | grep -q "[s]leep 5[12]"'
 check "free RAM is read ($(guard_free_mb) MB)" '[ "$(guard_free_mb)" -gt 0 ]'
+
+# what a run is started with (#2853): a game its budget, one that measures its own none, dotnet test a few processors
+got=; for a in "godot --headless --path ." "/c/x/Godot_v4.7.2_console.exe --path . -- --shot-queue q" "godot --path . -- --perflog" "dotnet test --no-build x" "dotnet build x" "bash tools/x.sh godot-notes.md"; do
+  _guard_run_kind_into $a; got="$got${_guard_run_kind:-none} "; done
+check "a run's kind ($got)" '[ "$got" = "game game none tests none game " ]'
+d=$(mktemp -d); printf '#!/usr/bin/env bash\necho "$DOTNET_GCgen0size $DOTNET_PROCESSOR_COUNT $(nice)"\n' | tee "$d/godot" > "$d/dotnet"; chmod +x "$d/godot" "$d/dotnet"
+for a in "godot --path ." "godot --perflog" "dotnet test x"; do
+  ( unset DOTNET_GCgen0size DOTNET_PROCESSOR_COUNT; NUMBER_OF_PROCESSORS=16 GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 GUARD_TEST_NEED_MB=0 guard_run 30 "$d/log" "$d/"$a ); cat "$d/log"; done > "$d/all" 2>&1
+check "a run's settings ($(tr '\n' ',' < "$d/all"))" '[ "$(tr -d " " < "$d/all" | tr "\n" ,)" = "$GUARD_GEN0""0,0,40," ]'; rm -rf "$d"
+
+# dotnet test waits for free RAM (#2865): starts at once with enough, after its longest wait without, and says so
+d=$(mktemp -d); printf '#!/usr/bin/env bash\necho ran\n' > "$d/dotnet"; chmod +x "$d/dotnet"; got=
+for need in 1 99999999; do t0=$SECONDS
+  GUARD_POLL=1 GUARD_NEED_WAIT=4 GUARD_TEST_NEED_MB=$need GUARD_AUTO_LOCK=0 GUARD_MIN_FREE_MB=0 guard_run 30 "$d/log" "$d/dotnet" test x 2>/dev/null
+  got="$got$(grep -c '^ran' "$d/log")$(grep -c 'the tests wait' "$d/log")$([ $(( SECONDS - t0 )) -ge 4 ] && echo late) "; done
+check "dotnet test waits for free RAM, then starts all the same ($got)" '[[ $got =~ ^10(late)?\ 11late\ $ ]]'; rm -rf "$d"
 
 # an old tools/test.sh is told of the fast one (#2798), today's and other scripts are not
 h=$(mktemp -d); mkdir "$h/tools"; printf '. "%s"\ndone < tools/lib/checkmap.txt\n' "$PWD/tools/lib/guard.sh" > "$h/tools/test.sh"

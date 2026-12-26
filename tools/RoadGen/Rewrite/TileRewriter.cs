@@ -609,8 +609,13 @@ public static partial class TileRewriter
                     IsCarRoad: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class),
                     // tracks meeting at a switch run on through it uncut (#1057 trams; #2063 every rail: a junction trimmed them back,
                     // a gap in the track at every switch, under a cap of ballast)
-                    ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway }));
+                    ThroughNode: l => l.Tag is Source { Segment.Class: RoadClass.Railway },
+                    // OSM's crossroads on a point of both ways (#2835); a 3 m road (OSM service) and paths stay as they were
+                    NodeSharedVertices: l => l.Tag is Source s && PriorityPlanner.IsCarRoad(s.Segment.Class) && s.Segment.Class != RoadClass.Lane));
                 netStats.Priority.NearEndsJoined += result.NearEndsJoined;
+                netStats.Priority.SharedVerticesNoded += result.SharedVerticesNoded;
+                netStats.Priority.SharedStretchVertices += result.SharedStretchVertices;
+                netStats.Priority.ShortestSharedPiece = Math.Min(netStats.Priority.ShortestSharedPiece, result.ShortestSharedPiece);
                 // traffic lights: from OSM where the overlay covers a junction, else where two main
                 // roads cross in a dense core (#348)
                 var priority = PlanPriority(result, j => Lights(j, result.Network, field, signalSites,
@@ -1302,6 +1307,8 @@ public static partial class TileRewriter
             log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (inputs.Crossings is { } crossingSpans) log(crossingSpans.SpansReport());
+            if (Net.Priority is var sv && (sv.SharedVerticesNoded > 0 || sv.SharedStretchVertices > 0))
+                log(string.Create(CultureInfo.InvariantCulture, $"  crossroads on a shared vertex (#2835): {sv.SharedVerticesNoded:N0} cut (blocks and halos count a place more than once), {sv.SharedStretchVertices:N0} vertices on stretches two links share left uncut, shortest piece {sv.ShortestSharedPiece:F1} m"));
             if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
                 overlapBefore, overlapAfter, carriageway, audit.Result(), guarded, Net);

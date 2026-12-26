@@ -62,6 +62,7 @@ public class FlatLv95RatchetTests
             Baseline: 0, Instead: "the GroundTile itself, or IWorldGround's own queries (TileAt, GroundAt, ContentName, Content)"),
     };
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Flat_LV95_arithmetic_in_the_game_never_grows()
     {
@@ -103,6 +104,7 @@ public class FlatLv95RatchetTests
     /// #1684: a <c>GroundTile</c> is made from an LV95 tile key, or read back to one, by the flat world alone
     /// (<c>ChunkManager</c>, which step D deletes); everything else asks the ground.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Flat_tile_keys_stay_in_the_flat_world()
     {

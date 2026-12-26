@@ -28,6 +28,35 @@
   Which rock: `Styles/RockRegions`, a small map (limestone north of a Mont Blanc - Sion - Jungfrau - Calanda line, gneiss south),
   placed by the globals `real_rock_x`/`_y`, set again at every origin shift. Outside the map: `rock_region`.
 - **Summer snow** (`melted`) lies on gentle ground only, on less the lower; steep white cover is rock, or every peak is a white cone.
+- **Debris by the ice** (`Terrain/Earth/IceDebris`): loose or unmapped ground within ~40 m of a glacier (fading out to 120 m) gets a vertex
+  colour no cover has (red over green by 0.065), read as `debris`: bare grey stones, no heath. The mapped islands in a glacier are its medial
+  moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
+- **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
+  OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
+- **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the
+  ground's own rules, noise and palette: change `terrain_real`'s grass, wood or alpine colours and check the strip beside them again.
+- **North America's pavements are pale concrete** in 1.5 m flags: `overseas` in `terrain_real`, by how far west the rock map's own `u` runs.
+- **A slab hanging over a valley, a comb on a ridge** is no ground fault: a globe tile left coarse where the pyramid has no levels 5-13
+  (a region added without its own, as Aletsch is here). #2878, #2884.
+- **Noise seen flat on**: a far pixel is long and narrow, so fading a noise by the pixel's length drops the fine octaves first and leaves
+  smooth blots of the coarse one. The heath fades by the narrow side.
+- **Town paving is asphalt**, as Swiss old towns are up to their walls: slabs broke on uneven ground at a door. Slabs (40 cm) are left for
+  poured concrete, told apart by the palette's lightness: `TownPaving` 0.49, `TunnelRoof` 0.59.
+- **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and
+  the noise is cut along its cells (straight lines, taken for triangle edges). Wrap the corners with `mod` first, as `rg_noise` does, and
+  bench at real pattern points: near 0 the fault does not show.
+- **Vineyards past 80-170 m** (`in_leaf`): the ground stands for the rows, which end at 180-220 m: leaves only, no soil strips, and 0.62
+  as light from above, where the shade between rows shows; seen along the slope the rows are as light as a leaf (`facing`). Measured on the
+  vines lane's rows: judge any change with rows and ground in one picture, from above and from low.
+- **Moraines and crevasses** (`Terrain/Earth/IceRelief`, `ice_baked`): the glacier's own heights over a plane through ~50 m of ice, averaged
+  along its fall: ridges along the flow are moraines (debris shields the ice under it), the rest crevasses. In the leaf mesh's UV, metres.
+  Worked out per leaf, so a band may step a little at an edge. Other meshes' UVs are something else: `ice_baked` is the leaves' material's.
+- **A path among stones above ~2,000 m** is drawn about half its mapped width and in the rock's grey (`real_path_high`).
+- **Alpine turf** (`rg_alpine`, shared with the blades) from ~2000 m: greyer, with dark dwarf shrubs and straw. Heath's edges widen with the
+  pixel; a cut edge on n1's cells drew worms on far slopes.
+- **Far ground is darker than near ground** (`own_shade`, 150-600 m): the shade between tufts and stones is too fine to draw there. The light
+  lane inverted the tonemapper on lab pictures and photos (#2731): exposure right, haze under 3 % at 2 km, but our slopes grew lighter with
+  distance and a photo's darker. Albedo a photo implies at 1-2 km: Aletsch rock 0.11,0.10,0.08; Riederalp's grass slope 0.09,0.10,0.04.
 - **Mapped rock and scree under ~2,500 m** is half heath and turf (`heath`). **Steep paving under ~900 m** is a grass bank (`bank`), and soil
   holds on steeper slopes there: a town's cutting is no cliff. Without the height limit, far grey mountains turned green.
 - **`common/real_land`** holds the noise and the cover's photo colour; the grass uses the same, so blades match the land.
@@ -37,3 +66,9 @@
 - **Not there:** the real medial moraines, wet shores, seasons of the crops.
 - **Tuning:** `/look terrain.ground_scale|ground_own_colour|ground_relief|ground_gain|rock_region`. `/look` cannot set an array: the
   lab's build must have `RealGround`. **Judge colour in the lab's real places:** a meadow made paler on a bench scene came out 30 too blue there.
+
+**An unpaved path's edge** (`body/path_real`) is the ground beside it: `Terrain/Earth/PathBeside` writes stones, woods, turf or meadow into the
+alpha of a path vertex's colour when a leaf is furnished (no other style reads it; 1 is unknown). Nothing there is measured with the ribbon's
+width, which comes from derivatives and jumps from triangle to triangle, nor with the length along, which starts anew each segment.
+**Snow in July** lies by slope, height and side (less toward the sun, world -z is north), ice falls off walls too. Noise finer than a pixel fades to its
+mean, or far slopes sparkle. Rock fading to the palette's snow (2900-3150 m) passes through a paving's grey: nothing is paved above 2900 m.

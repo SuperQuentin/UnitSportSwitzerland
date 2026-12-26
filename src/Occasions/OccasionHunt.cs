@@ -192,19 +192,7 @@ public partial class OccasionHunt : Node, Core.IOriginShiftAware
         if (_seen.TryGetValue(key, out var seen)) OccasionDecor.Instance?.Refresh(seen.World);
     }
 
-    private void Load()
-    {
-        try
-        {
-            if (!Godot.FileAccess.FileExists(File)) return;
-            using var f = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-            _claims = JsonSerializer.Deserialize<Dictionary<string, HashSet<string>>>(f.GetAsText()) ?? new();
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[occasions] could not read {File}: {e.Message}");
-        }
-    }
+    private void Load() => _claims = Core.JsonStore.Load<Dictionary<string, HashSet<string>>>(File);
 
     private void Save()
     {

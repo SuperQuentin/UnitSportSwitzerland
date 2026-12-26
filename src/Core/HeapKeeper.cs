@@ -42,6 +42,15 @@ public partial class HeapKeeper : Node
     private static readonly long QuietBytesPerSecond = (long)(CmdArgs.Int("--gcquiet-rate") ?? 48) << 20;
     private const int QuietSeconds = 2;
 
+    /// <summary>
+    /// A picture run (#2869) also collects while it loads, once the heap is this far over what the last collection left (MB,
+    /// <c>--gcquiet-pile</c>, 0 never): going from place to place it may not be quiet for eight places in a row, and
+    /// reached 10 GB with 2-3 GB of it in use. Not in a check: it may time what a second's pause would break.
+    /// </summary>
+    private static readonly long PileBytes =
+        CmdArgs.Has("--shot") || CmdArgs.Has("--shot-queue") ? (long)(CmdArgs.Int("--gcquiet-pile") ?? 2048) << 20 : 0;
+    private static long _left;
+
     /// <summary>Set by the server world: true while no client is connected, so a pause stalls nobody.</summary>
     public static Func<bool>? NobodyWatching { get; set; }
 
@@ -79,6 +88,12 @@ public partial class HeapKeeper : Node
         long allocated = GC.GetTotalAllocatedBytes();
         long second = allocated - _lastSecond;
         _lastSecond = allocated;
+        if (AnyQuiet && PileBytes > 0 && GC.GetTotalMemory(false) - _left > PileBytes)
+        {
+            _quiet = 0;
+            Compact("piled up");
+            return;
+        }
         _quiet = second < QuietBytesPerSecond ? _quiet + 1 : 0;
         if (_quiet < QuietSeconds || allocated - _atCompaction < BurstBytes) return;
         if (!AnyQuiet && NobodyWatching?.Invoke() != true) return;
@@ -96,6 +111,7 @@ public partial class HeapKeeper : Node
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, Aggressive ? GCCollectionMode.Aggressive : GCCollectionMode.Forced, blocking: true, compacting: true);
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        _left = GC.GetTotalMemory(false);
         GD.Print(FormattableString.Invariant(
             $"[heap] {why} ({(Aggressive ? "aggressive" : "compact")}): heap {before >> 20} -> {GC.GetTotalMemory(false) >> 20} MB, committed {committed >> 20} -> {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20} MB, ws {ws >> 20} -> {System.Environment.WorkingSet >> 20} MB in {ms:F0} ms"));
     }

@@ -102,6 +102,26 @@ public partial class SkinnedFigure : MeshInstance3D
         Poses++;
     }
 
+    /// <summary>A copy of the bones as last posed, for <see cref="Replay"/>.</summary>
+    internal Transform3D[] CopyBones() => (Transform3D[])Leader._bones.Clone();
+
+    /// <summary>
+    /// A pose kept from a figure of the same look (<see cref="CopyBones"/>), set again without solving it: for a motion that repeats
+    /// (a cyclist's pedalling, #2746). Only the bones that differ go to the server.
+    /// </summary>
+    internal void Replay(Transform3D[] bones)
+    {
+        if (Leader is var leader && leader != this) { leader.Replay(bones); return; }
+        int n = Math.Min(bones.Length, _bones.Length);
+        for (int i = 0; i < n; i++)
+        {
+            if (bones[i] == _bones[i]) continue;
+            _bones[i] = bones[i];
+            RenderingServer.SkeletonBoneSetTransform(_skeleton, i, bones[i]);
+        }
+        Poses++;
+    }
+
     /// <summary>Where a bone's joint is as last posed, in the figure's own space: for the checks.</summary>
     internal Vector3 BoneAt(int bone)
     {
@@ -125,6 +145,16 @@ public partial class SkinnedFigure : MeshInstance3D
         var up = frame.Basis.Y;
         if (up.LengthSquared() < 1e-8f) return frame;
         return new Transform3D(new Basis(up.Normalized(), yaw) * frame.Basis, frame.Origin);
+    }
+
+    /// <summary>How far the pose itself has the head turned from the figure's front, rad, positive to its left, without the gaze.</summary>
+    internal float PoseHeadYaw
+    {
+        get
+        {
+            var ahead = -HeadPose.Basis.Z;
+            return HasHead ? Mathf.Wrap(Mathf.Atan2(-ahead.X, -ahead.Z) - _gaze, -Mathf.Pi, Mathf.Pi) : 0f;
+        }
     }
 
     /// <summary>

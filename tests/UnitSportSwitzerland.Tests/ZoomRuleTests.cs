@@ -63,6 +63,7 @@ public class ZoomRuleTests
     /// <c>ZoomRanges</c> (src/Styles/LodScale.cs) so a zoomed camera rescales it. Exempt: the
     /// network-interest fade (#689) and the movie recorder, which only reads ranges.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_visibility_range_is_tracked_for_the_zoom()
     {

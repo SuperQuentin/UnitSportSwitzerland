@@ -237,10 +237,20 @@ public readonly record struct Rect(float X0, float Z0, float X1, float Z1)
 public readonly record struct Turn(Vector2 Origin, float Yaw)
 {
     public static readonly Turn None = new(Vector2.Zero, 0);
-    public Vector2 AxisX => new(PlanMath.Cos(Yaw), -PlanMath.Sin(Yaw));
-    public Vector2 AxisZ => new(PlanMath.Sin(Yaw), PlanMath.Cos(Yaw));
-    public Vector2 Out(Vector2 local) => Origin + AxisX * local.X + AxisZ * local.Y;
-    public Vector2 In(Vector2 p) => new((p - Origin).Dot(AxisX), (p - Origin).Dot(AxisZ));
+    public Vector2 AxisX => PlanMath.SinCos(Yaw) is var (sin, cos) ? new(cos, -sin) : default;
+    public Vector2 AxisZ => PlanMath.SinCos(Yaw) is var (sin, cos) ? new(sin, cos) : default;
+    public Vector2 Out(Vector2 local)
+    {
+        var (sin, cos) = PlanMath.SinCos(Yaw);
+        return Origin + new Vector2(cos, -sin) * local.X + new Vector2(sin, cos) * local.Y;
+    }
+
+    public Vector2 In(Vector2 p)
+    {
+        var (sin, cos) = PlanMath.SinCos(Yaw);
+        var d = p - Origin;
+        return new(d.Dot(new Vector2(cos, -sin)), d.Dot(new Vector2(sin, cos)));
+    }
 
     /// <summary>The yaw whose front points along <paramref name="d"/>.</summary>
     public static float Facing(Vector2 d) => PlanMath.Atan2(d.X, d.Y);

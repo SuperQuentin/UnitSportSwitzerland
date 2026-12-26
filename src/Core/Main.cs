@@ -49,6 +49,7 @@ public partial class Main : Node
 
 	public override void _EnterTree()
 	{
+		StoreFile.LogError = line => GD.PushError(line);   // a saved file that does not read (#2679)
 		// a test's window: behind whatever a person has open (#2747)
 		BackgroundWindow.ShowBehind();
 		// a headless run: the main thread holds the dummy renderer's mesh store, the workers queue for it (#2274)

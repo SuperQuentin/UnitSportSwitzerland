@@ -28,7 +28,7 @@ public static class TrainDriver
     /// A timetabled trip's driver (#76 T3): toward the next stop's board on the braking curve (<see cref="StopBrake"/>), the
     /// cab's target above; standing there, the doors opened, shut again once the departure time has come and they stood open
     /// <see cref="MinDoorsOpen"/> s, then off; at the terminus the doors opened ends it. Its route is the trip's
-    /// (<see cref="FootPlayer.TakeService"/> set it). Without a trip it holds the cab's target as <see cref="Step"/>.
+    /// (<see cref="PlayerTrainTrips.Take"/> set it). Without a trip it holds the cab's target as <see cref="Step"/>.
     /// </summary>
     public static Func<RideInput> Service(FootPlayer me) => () => ServiceStep(me);
 
@@ -47,7 +47,7 @@ public static class TrainDriver
 
     public static RideInput ServiceStep(FootPlayer me)
     {
-        if (me.Service is not { } run || me.TrainState is not { Dynamics: var d, Target: var cabTarget }) return Step(me);
+        if (me.Trips.Current is not { } run || me.TrainState is not { Dynamics: var d, Target: var cabTarget }) return Step(me);
         float v = Godot.Mathf.Abs(d.Speed);
         double now = World.Traffic.BusClock();
         if (!double.IsNaN(run.StoodAt))

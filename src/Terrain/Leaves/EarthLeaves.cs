@@ -211,6 +211,25 @@ public sealed class EarthLeaves : ILeafSource
     }
 
     /// <summary>
+    /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them, and its buildings, from the same read: the walkers' settlement
+    /// classes and footprints on the earth world.
+    /// </summary>
+    public (RoadTile? Roads, BuildingTile? Buildings) StreetOf(CubeKey key)
+    {
+        if (Real.Has(key) && !Filled(key)) return Real.StreetOf(key);
+        if (Real.Has(key) || _fixtureHas?.Invoke(key) == true)
+        {
+            // merged with the fill (the region's roads, the merged buildings) or a fixture course's: the made leaf
+            var made = Real.Has(key) ? Cached(key) : Get(key);
+            if (made != null) return (made.Roads, made.Buildings);
+            // not made yet (the walk graph is built before the leaves round a launch's spot are): the region's own street,
+            // whose buildings give the classes the merge keeps; a read without buildings would make the whole leaf open country
+            return Real.Has(key) ? Real.StreetOf(key) : (null, null);
+        }
+        return Filled(key) && Cached(key) is { } fill ? (fill.Roads, fill.Buildings) : (null, null);
+    }
+
+    /// <summary>
     /// A leaf's rules profile (#2216): the region's leaf's as its entry gave it, a fixture leaf's as it was built; null for a
     /// fill leaf (no build decided one) or one not read yet. Never reads or makes a leaf: safe per frame.
     /// </summary>

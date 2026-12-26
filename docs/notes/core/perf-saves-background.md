@@ -34,7 +34,8 @@ in one file, snapshot (deep copy) on the main thread and serialize in the writer
 
 - Same bytes: the same `JsonSerializer.Serialize(value, options)` call as before, UTF-8 without BOM.
 - Nothing lost on quit: `Main._ExitTree` (after every child's, Godot exits children first) calls
-  `SaveQueue.Flush()`; `AppDomain.ProcessExit` also flushes. A `kill -9` loses at most the saves of
+  `SaveQueue.Flush()`; `AppDomain.ProcessExit` also flushes. Writing over a file that did not
+  read may be refused (`unreadable-stores`): it arrives as a write error. A `kill -9` loses at most the saves of
   the last few milliseconds (the old synchronous save could be cut mid-file the same way, minus the atomicity).
 - Order: one writer, per-file FIFO, last write wins; never an older text over a newer one.
 - `SaveQueue` is plain .NET (no Godot), linked into the tier-0 tests (`SaveQueueTests`).

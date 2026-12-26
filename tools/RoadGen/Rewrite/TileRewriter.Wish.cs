@@ -88,6 +88,12 @@ public static partial class TileRewriter
     /// </summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> UnmarkedLeftTurns = new();
 
+    /// <summary>
+    /// The OSM pieces' ends where a turn no marked lane makes found its outer lane marked for something else (#2821), so no
+    /// lane makes it; keyed with OSM's turn:lanes, for the network log.
+    /// </summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> UnmarkedLostTurns = new();
+
     private static SignalMoves[]? WishedLanes(OsmOverlayReader? overlay, RoadLink link, LinkEnd end, SignalMoves allowed)
     {
         if (overlay is null || link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2) return null;
@@ -112,9 +118,11 @@ public static partial class TileRewriter
         }
         // the unmarked lanes: every allowed move, or on Ontario's tiles the turns no marked lane makes (#2183)
         var at = atEnd ? link.Centreline[^1] : link.Centreline[0];
-        var result = DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns);
+        var result = DataLanes.Unmarked(marked, allowed, Plane.Rules(Plane.TileAt(at.X, at.Y)).UnmarkedLanesLeaveTurns, out var lost);
         if (!result.AsSpan().SequenceEqual(DataLanes.Unmarked(marked, allowed, leaveTurns: false)))
             UnmarkedLeftTurns.TryAdd(string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}:{key.Part}:{(atEnd ? 'e' : 's')}"), 0);
+        if (lost != SignalMoves.None)
+            UnmarkedLostTurns.TryAdd(string.Create(CultureInfo.InvariantCulture, $"{key.Uuid}:{key.Part}:{(atEnd ? 'e' : 's')} {string.Join(';', lanes)} lost {lost}"), 0);
         return result;
     }
 
