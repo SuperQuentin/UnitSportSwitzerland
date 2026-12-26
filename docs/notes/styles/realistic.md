@@ -47,6 +47,8 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
     pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
     a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
+    Their inner shade (`far_shade`) stands in for the shadow map: after a change of the casters or of the light through the leaves, a 3D tree
+    beside its picture must be as bright, with the sun before and behind. It is now within a quarter; at 0.8 the 3D tree was up to 1.6 times as bright.
   - **Mobile on D3D12** (Windows' driver) makes no pipeline for an integer `%` in the impostors' fragment shader ("PipelineState failed with
     error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
   - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in

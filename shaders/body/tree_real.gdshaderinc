@@ -17,9 +17,9 @@ uniform bool leaves = false;
 uniform sampler2D impostor_colour : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D impostor_shape : filter_linear_mipmap, repeat_disable;          // normal x, y in the picture; blue: sky
 
-uniform float leaf_through = 1.0;    // light through the leaves
+uniform float leaf_through = 2.2;    // light through the leaves
 uniform float leaf_scatter = 0.13;   // the sun's light that wanders through a crown to its shaded side
-uniform float leaf_glow = 0.30;      // the share of it that gets past the leaves in front
+uniform float leaf_glow = 0.40;      // the share of it that gets past the leaves in front
 uniform float leaf_gain = 1.0;       // the leaves' own colour
 uniform float leaf_pale = 0.16;      // the pictures of single leaves are greener than a crown in a photo
 uniform float leaf_vary = 1.0;       // how much one tree differs from the next
@@ -28,7 +28,7 @@ uniform int tree_level = 0;          // which of a tree's meshes this is: 0 the 
 uniform float mid_near = 28.0;
 uniform float mid_fade = 5.0;
 uniform float shade_near = 26.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2); real metres, zoomed or not
-uniform float far_shade = 0.80;      // how much of the sun the impostors' inner leaves lose: a 3D tree's shadow map does it
+uniform vec2 far_shade = vec2(0.30, 0.10);   // how much of the sun the inner leaves of an impostor lose, broadleaf and conifer: a 3D tree's shadow map does it, and lets much through
 
 varying flat vec3 tree_tint;
 varying flat float tree_turn;
@@ -102,6 +102,7 @@ varying flat vec4 bb_frame;    // column a, column b, share of b, tier (whole) w
 // its cell in the sheet, its reach over its height, the light its leaves let through. Not the tree's number: an integer
 // remainder in the fragment shader leaves Mobile on D3D12 without a pipeline (0x8007000e), and no far tree is drawn
 varying flat vec4 bb_sheet;
+varying flat float bb_shade;
 
 // The pictures: TREE_AZIMUTHS turns by three heights of the eye.
 const float TIER[3] = float[](0.0872665, 0.6108652, 1.3089969);   // 5, 35 and 75 degrees
@@ -136,6 +137,7 @@ void vertex() {
     float h = bb_scale.y;
     lod_keep = smoothstep(tree_near, tree_near + tree_fade, distance(origin, world_cam_pos) / world_lod_scale);
     bb_origin = origin;
+    bb_shade = kind < 3 ? far_shade.y : far_shade.x;
     bb_sheet = vec4(float(tree % TREE_SHEET.x), float(tree / TREE_SHEET.x), TREE_RADIUS[tree], SPECIES_THROUGH[kind]);
     tree_tint = tree_varied(code, kind);
     vec3 eye = turned((CAMERA_POSITION_WORLD - origin) / bb_scale - vec3(0.0, 0.5, 0.0), -tree_turn);
@@ -253,7 +255,7 @@ void fragment() {
     float bark = smoothstep(-0.1, 0.1, (pic.r - pic.g) / max(max(pic.r, pic.g), 1e-3));
     float leaf = 1.0 - bark;
     float sky = shape.b;
-    float sun = mix(1.0, smoothstep(0.1, 0.8, sky), far_shade);
+    float sun = mix(1.0, smoothstep(0.1, 0.8, sky), bb_shade);
     sky = min(sky / mix(1.0, 0.4, bark), 1.0);   // the bake dims a trunk's sky to 0.4 of it
     float open = bark_open(sky);
     sun *= mix(1.0, mix(0.5, 1.0, open), bark);
@@ -340,7 +342,7 @@ void light() {
     float shade = ATTENUATION * lit_sun;
 #ifdef TREE_BILLBOARD
     // the side away from the sun stands in the crown's own shadow, which a 3D tree has from the shadow map
-    shade *= mix(1.0, smoothstep(-0.35, 0.45, ndl), far_shade);
+    shade *= mix(1.0, smoothstep(-0.35, 0.45, ndl), bb_shade);
 #endif
     // a mass of leaves has no hard terminator: the light wraps a little round it
     float wrap = 0.30 * lit_leaf;
