@@ -34,8 +34,8 @@
 - **Far out the lanes even out** (`lanes_far`, from 1 to 5 km): at full contrast they were white and dark streaks under the Lavaux horizon.
 - **Near by there are no lanes** (they come in from 100 to 700 m): a calm lane at one's feet mirrors the blue sky and hides the green of the Cully photo.
 - **Not water:** the flat blue patches by the shore are mapped bathing grounds (`CoverClass.Pool`), painted by the terrain.
-- **The picture's sides** (#2945): a shore's reflection is not faded out toward them, and a ray that leaves sideways reads the edge column (up to a
-  quarter of the picture out). Calm water mirrors nearly straight up and down, so what it needs is on the screen; faded, the sky and the
+- **The picture's sides** (#2945): a shore's reflection is not faded out toward them, and a ray that leaves sideways reads the edge column, less and
+  less of it up to a quarter of the picture out (a mast on the very edge would be pulled into a smear). Calm water mirrors nearly straight up and down, so what it needs is on the screen; faded, the sky and the
   northern lights shone through the hills down both sides. Only the top and bottom still fade.
 - **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
   Realistic+; Realistic− keeps the sky alone.

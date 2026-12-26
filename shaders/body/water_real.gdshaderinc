@@ -392,6 +392,7 @@ void fragment() {
             if (uv.x < -0.25 || uv.x > 1.25 || uv.y < 0.0 || uv.y > 1.0) {
                 break;
             }
+            float aside = max(max(-uv.x, uv.x - 1.0), 0.0) * 4.0;   // 1 a quarter of the picture out: the guess is given up by then
             uv.x = clamp(uv.x, 0.001, 0.999);
             float sz = scene_z(uv, INV_PROJECTION_MATRIX);
             if (p.z < sz && p.z > sz - max(2.0, (t - before) * 2.0)) {
@@ -402,8 +403,9 @@ void fragment() {
                     vec3 q = drawn + rv * mid;
                     vec4 qc = PROJECTION_MATRIX * vec4(q, 1.0);
                     vec2 quv = qc.xy / qc.w * 0.5 + 0.5;
+                    float out_x = max(max(-quv.x, quv.x - 1.0), 0.0) * 4.0;
                     quv.x = clamp(quv.x, 0.001, 0.999);
-                    if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; } else { lo = mid; }
+                    if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; aside = out_x; } else { lo = mid; }
                 }
                 // what lies under the water is no reflection: a bed, and far out the level ground a lake is drawn over (past its bulge too)
                 vec3 hit_at = UNCURVED_FRAGMENT((INV_VIEW_MATRIX * vec4(scene_at(uv, INV_PROJECTION_MATRIX), 1.0)).xyz);
@@ -415,7 +417,7 @@ void fragment() {
                 }
                 float rim = min(uv.y, 1.0 - uv.y);
                 // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
-                float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
+                float hit = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(0.0, 1.0, aside)) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
                 float blur = max(clamp(sigma * 28.0, 0.0, 4.0), 3.0 * soft * smoothstep(40.0, 300.0, off_m));
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
