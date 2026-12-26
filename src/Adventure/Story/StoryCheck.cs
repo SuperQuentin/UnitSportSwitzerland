@@ -558,6 +558,10 @@ public partial class StoryCheck : ChatProbe
     private async Task StopsAtTheEnd(string cast)
     {
         var a = Story.ShownMissionCast(cast)!;
+        // the server may still walk him up to the player, half a second a step: at rest first
+        double still = GameClock.Now;
+        int moves = a.Moves;
+        Expect(await Until(() => { if (a.Moves != moves) (moves, still) = (a.Moves, GameClock.Now); return GameClock.Now - still > 1.5; }, 15), $"{cast} stands still");
         var node = StoryActors.Instance!.Undirected(cast)!;
         var (at, follows, speed) = (a.At, a.Follows, a.Speed);
         var from = node.GlobalPosition;
