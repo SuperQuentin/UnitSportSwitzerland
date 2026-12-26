@@ -515,6 +515,14 @@ deleted, with `--junctions`; "the old layout" below is that one, and its counts 
   198 -> 205, all new ones within 100 m of a junction that had none before, most under 1 m off their lane. Cost: a refused merge
   plans its block again, 20 tiles 399 -> 498 s and 282 -> 422 s (one run each on a loaded PC). Open: a plain core has no
   sidewalk corners, so a street loses its path and sidewalk along it (Geneva's quay, ~25 m).
+- **A transition or exterior that cannot be built** (#2991, Dec 26): `Transition.FirstInvalid` (exact: every station and every
+  point a width crosses 1 mm) checks each joined transition where `PlanAll` makes it (unbuildable: held, else the ends apart,
+  `[WARN] transition planner (#2991)`) and each arm's before its exterior. A throw in step 8 or 9 (`NotBuilt`) settles the junction
+  not written, so the next round caps it without transitions or lays it apart; one still not written at the end keeps the roads
+  stage's cap with plain paint, counted as `still not written: N, at ...`. All three counts end the cube network stage as
+  WARNING lines. `NOTBUILTDBG=1` prints a not-built junction's transitions and plan; `TileRewriter.ExteriorFaultForTests` makes
+  one throw in a test (`JunctionNotBuiltTests`). London's 44 joins on 9 mouths: a held join's kerb-side verge outside the far
+  pocket (#2997).
 - **The nodes no plan writes** (#2934): bends and joints, road ends, a way joining one road, `Kind`s with under three car arms.
   Plain writers over `unplanned` in `TileRewriter.cs`: `EmitUnplannedPriority` (Wartelinien, signs, the main road's centre line and
   edges through a joint), `EmitUnplannedLanes` (own lanes' arrows, solid lines, pair guides), `EmitUnplannedCrossings` (OSM's
