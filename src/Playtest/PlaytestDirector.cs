@@ -55,6 +55,8 @@ public partial class PlaytestDirector : Node
     private LoopbackHttp? _http;
     private bool _stageSet;
     private bool _settingUp;
+    /// <summary>A batch waits for its first scenario, or Free play: until then the story starts nothing the scenario would only undo.</summary>
+    private bool _toPick = Batch;
     private bool _resuming = CmdArgs.Has("--playtest-resume"), _relaunching;
 
     /// <summary>
@@ -114,7 +116,7 @@ public partial class PlaytestDirector : Node
     {
         Instance = this;
         // the story starts its mission where a scenario puts the player: not before that scenario is ready, or its opening plays twice
-        Adventure.Story.StoryService.Held = () => Busy || !_stageSet;
+        Adventure.Story.StoryService.Held = () => Busy || _toPick;
     }
 
     public override void _ExitTree()
@@ -309,6 +311,7 @@ public partial class PlaytestDirector : Node
             return $"relaunching for {e.Id} ({Needs(e)})";
         }
         await _ctx.Clear();
+        _toPick = false;
         Current = e;
         SetupError = null;
         PlaytestRecorder.Instance?.Event("scenario", ("what", "start"), ("id", e.Id), ("title", e.Title));
@@ -386,6 +389,7 @@ public partial class PlaytestDirector : Node
     public async Task FreePlay()
     {
         await _ctx.Clear();
+        _toPick = false;
         Current = null;
         SetupError = null;
         PlaytestRecorder.Instance?.Event("scenario", ("what", "free play"), ("id", ""));
