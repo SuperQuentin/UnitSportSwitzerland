@@ -431,53 +431,55 @@ public static partial class InteriorMeshBuilder
         void B(float x0, float y0, float z0, float x1, float y1, float z1, Color c) => s.Box(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), c, false);
         void On(float x0, float y0, float z0, float x1, float y1, float z1, Color c) => s.Laid(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1), c);
         void Wall(float x0, float z0, float x1, float z1) => s.Collider(new Vector3(x0, 0, z0), new Vector3(x1, top, z1));
+        // (no two faces in one plane: each piece goes a little into the next, or stands a centimetre off it)
+        const float lip = 0.012f;
         // the house round it
-        B(-o, 0, -o, -o + 0.06f, top, front - 0.3f, FitWhite);
-        B(o - 0.06f, 0, -o, o, top, front - 0.3f, FitWhite);
+        B(-o, 0, -o, -o + 0.06f, top, front - 0.25f, FitWhite);
+        B(o - 0.06f, 0, -o, o, top, front - 0.25f, FitWhite);
         B(-o + 0.06f, 0, -o, o - 0.06f, top, -o + 0.06f, FitWhite);
         On(-o - 0.03f, top, -o - 0.03f, o + 0.03f, top + 0.08f, front + 0.03f, FitGrey);
         // its front: a frame round the doorway, the line's colour over it
         foreach (int side in new[] { -1, 1 })
         {
-            float a = side * door, b = side * o;
-            B(Math.Min(a, b), 0, front - 0.3f, Math.Max(a, b), top, front, FitWhite * 0.96f);
-            B(Math.Min(a, b) + (side > 0 ? 0 : o - door - 0.08f), 0, front - 0.02f, Math.Max(a, b) - (side > 0 ? o - door - 0.08f : 0), ShuttleDoorTop, front + 0.02f, FitBlue);
+            float a = side * door, b = side * o, wide = side * (o + lip);
+            B(Math.Min(a, wide), 0, front - 0.3f, Math.Max(a, wide), top + 0.02f, front, FitWhite * 0.96f);
+            B(side > 0 ? door - lip : -door - 0.08f, 0, front - 0.04f, side > 0 ? door + 0.08f : -door + lip, ShuttleDoorTop + 0.02f, front + 0.02f, FitBlue);
             Wall(Math.Min(a, b), front - 0.3f, Math.Max(a, b), front);
             // the pocket its leaves go into, closed toward the cabin
             B(Math.Min(a, side * i), 0, ShuttleLeafZ2 - 0.14f, Math.Max(a, side * i), head, ShuttleLeafZ2 - 0.09f, FitWhite);
             Wall(Math.Min(side * i, b), -o, Math.Max(side * i, b), front - 0.3f);
         }
-        B(-door, ShuttleDoorTop, front - 0.3f, door, top, front, FitWhite * 0.96f);
-        B(-door, ShuttleDoorTop, front - 0.01f, door, ShuttleDoorTop + 0.12f, front + 0.02f, FitBlue);
+        B(-door, ShuttleDoorTop, front - 0.3f, door, top + 0.02f, front, FitWhite * 0.96f);
+        B(-door - 0.08f, ShuttleDoorTop - lip, front - 0.01f, door + 0.08f, ShuttleDoorTop + 0.12f, front + 0.02f, FitBlue);
         Wall(-i, -o, i, -i);
         s.Collider(new Vector3(-door, ShuttleDoorTop, front - 0.3f), new Vector3(door, top, front));
         // inside: the floor, the sill, the ceiling with its lamps
-        B(-i, 0.004f, -i, i, 0.022f, front - 0.3f, FitDark);
-        B(-door, 0.004f, front - 0.3f, door, 0.026f, front, FitSteel);
-        B(-i, head, -i, i, head + 0.05f, front - 0.3f, FitWhite);
+        B(-i - 0.02f, -0.02f, -i - 0.02f, i + 0.02f, 0.022f, front - 0.28f, FitDark);
+        B(-door - 0.02f, -0.035f, front - 0.31f, door + 0.02f, 0.036f, front - lip, FitSteel);
+        B(-i, head, -i, i, head + 0.05f, front - 0.28f, FitWhite);
         foreach (float x in new[] { -1.35f, 1.35f })
         {
             s.Quad(new(x - 0.13f, head - 0.012f, -i + 0.3f), new(x + 0.13f, head - 0.012f, -i + 0.3f), new(x + 0.13f, head - 0.012f, i - 0.5f), new(x - 0.13f, head - 0.012f, i - 0.5f), LampGlow, false);
             // a rail to hold on to, on three hangers
             Rod(s, new Vector3(x * 0.6f, 2.06f, -i + 0.25f), new Vector3(x * 0.6f, 2.06f, i - 0.45f), 0.018f, FitSteel);
-            foreach (float z in new[] { -i + 0.5f, -0.1f, i - 0.7f }) B(x * 0.6f - 0.012f, 2.06f, z - 0.012f, x * 0.6f + 0.012f, head + 0.02f, z + 0.012f, FitSteel);
+            foreach (float z in new[] { -i + 0.5f, -0.1f, i - 0.7f }) B(x * 0.6f - 0.007f, 2.06f, z - 0.007f, x * 0.6f + 0.007f, head + 0.02f, z + 0.007f, FitSteel);
         }
         // three walls with a window each: the wall under and over it, the dark behind it
         const float sill = 0.95f, over = 2.02f;
         for (int k = 0; k < 3; k++)
         {
             var f = new Turn(Vector2.Zero, (k - 1) * MathF.PI / 2);
-            float l = k == 1 ? i : i - 0.02f, end = k == 1 ? i : 0;
+            float l = k == 1 ? i : i - 0.02f, skirt = k == 1 ? l - lip : l + 0.01f;
             void W(float x0, float y0, float z0, float x1, float y1, float z1, Color c)
             {
                 var (p, q) = (f.Out(new Vector2(x0, z0)), f.Out(new Vector2(x1, z1)));
                 B(Math.Min(p.X, q.X), y0, Math.Min(p.Y, q.Y), Math.Max(p.X, q.X), y1, Math.Max(p.Y, q.Y), c);
             }
-            W(-l, 0.02f, -i - 0.05f, l, sill, -i, FitWhite);
-            W(-l, 0.02f, -i - 0.03f, l, 0.14f, -i + 0.02f, FitGrey);
+            W(-l, -0.035f, -i - 0.05f, l, sill, -i, FitWhite);
+            W(-skirt, -0.01f, -i - 0.03f, skirt, 0.14f, -i + 0.02f, FitGrey);
             W(-l, over, -i - 0.05f, l, head, -i, FitWhite);
-            W(-l, sill, -i - 0.05f, -l + 0.2f, over, -i, FitWhite);
-            W(l - 0.2f, sill, -i - 0.05f, l, over, -i, FitWhite);
+            W(-l, sill - lip, -i - 0.05f, -l + 0.2f, over + lip, -i, FitWhite);
+            W(l - 0.2f, sill - lip, -i - 0.05f, l, over + lip, -i, FitWhite);
             W(-l, sill - 0.05f, -o + 0.07f, l, over + 0.05f, -o + 0.09f, FitRubber * 0.4f);
             var (a, b) = (f.Out(new Vector2(-l + 0.2f, -i - 0.02f)), f.Out(new Vector2(l - 0.2f, -i - 0.02f)));
             glass.Quad(new(a.X, sill, a.Y), new(b.X, sill, b.Y), new(b.X, over, b.Y), new(a.X, over, a.Y), PaneTint, false);
