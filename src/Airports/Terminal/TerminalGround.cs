@@ -72,6 +72,15 @@ public static class TerminalGround
         foreach (var p in places) Dress(leaf, p, cap: true);
     }
 
+    /// <summary>A leaf's roads with those on a terminal's street side brought down with its ground (<see cref="KerbRoads"/>).</summary>
+    /// <param name="raw">A leaf's roads as the region has them.</param>
+    public static RoadTile Roads(CubeKey leaf, RoadTile roads, Func<CubeKey, RoadTile?> raw)
+    {
+        foreach (var p in _places)
+            if (p.Street is { } street && !Far(leaf.Anchor, p, street.Max.DistanceTo(street.Min))) roads = KerbRoads.Lowered(leaf, roads, p, street, raw);
+        return roads;
+    }
+
     /// <summary>The ground of a terminal's street side, no higher than <see cref="KerbGround"/> has it.</summary>
     private static void Lower(CubeLeafContent leaf, TerminalPlace p, KerbGround street)
     {

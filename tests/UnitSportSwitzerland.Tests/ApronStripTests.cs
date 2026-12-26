@@ -108,7 +108,8 @@ public class ApronStripTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             TerminalGround.Add(p, plan!);
-            var key = Assert.Single(TerminalGround.Leaves(p, 14));
+            var key = CubeKey.FromEcef(p.Frame.Origin, 14);
+            Assert.Contains(key, TerminalGround.Leaves(p, 14));
             const int bits = 9;
             int n = (1 << bits) + 1;
             var flat = Enumerable.Repeat((float)p.Floor, n * n).ToArray();

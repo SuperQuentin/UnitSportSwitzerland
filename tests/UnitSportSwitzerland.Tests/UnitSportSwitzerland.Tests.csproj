@@ -729,6 +729,8 @@
     <!-- the buildings round a leaf in its frame, for the canopy trees (#2696): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\LeafNeighbourBuildings.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\LeafCollision\LeafRoadBlend.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\LargeBuildings.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\Landmarks.cs" Link="Game\%(Filename)%(Extension)" />

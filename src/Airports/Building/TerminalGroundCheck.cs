@@ -14,8 +14,10 @@ namespace UnitSport.Airports.Terminal;
 /// </summary>
 public static class TerminalGroundCheck
 {
-    /// <summary>What a passenger's trolley and a car take between two points a metre apart, and the climb from door to kerb.</summary>
-    private const float Step = 0.35f, Climb = 0.1f;
+    /// <summary>What feet and wheels take between two points a metre apart.</summary>
+    private const float Step = 0.35f;
+    /// <summary>A kerb has this much in one go for cars and buses, metres, or half of a short one.</summary>
+    private const float Stretch = 40;
 
     public static bool Requested => CmdArgs.Value("--terminalgroundcheck") != null;
 
@@ -74,26 +76,58 @@ public static class TerminalGroundCheck
                 var kerb = site.Landside.Kerbs.Where(k => k.Terminal == p.Terminal.Id && k.Layer <= 0).SelectMany(k => LandsideRules.Every(k.Line, 1)).Select(p.In).ToList();
                 if (kerb.Count == 0) continue;
                 var stand = TerminalPlace.Stand(plan!);
+                // a bus stops along it: the longest stretch without a step
+                float steep = 0, run = 0, best = 0;
+                for (int i = 1; i < kerb.Count; i++)
+                {
+                    float rise = kerb[i].DistanceTo(kerb[i - 1]) < 1.5f && Height(near, kerb[i - 1]) is var (h0, _) && Height(near, kerb[i]) is var (h1, _) ? Math.Abs(h1 - h0) : 99;
+                    run = rise <= Step ? run + 1 : 0;
+                    (best, steep) = (Math.Max(best, run), rise < 99 ? Math.Max(steep, rise) : steep);
+                }
+                bool drives = best >= Math.Min(Stretch, kerb.Count / 2f);
+                ok &= drives;
+                GD.Print($"[terminalground] {(drives ? "ok  " : "FAIL")} {p.Key} kerb of {kerb.Count} m: {best:F0} m of it in one go, steepest metre {steep:F2}{(steep <= Step ? "" : "; its steps: " + Steps())}");
+                string Steps() => string.Join(", ", Enumerable.Range(1, kerb.Count - 1).Where(i => kerb[i].DistanceTo(kerb[i - 1]) < 1.5f)
+                    .Select(i => (At: kerb[i], A: Height(near, kerb[i - 1]), B: Height(near, kerb[i]))).Where(k => k is { A: not null, B: not null } && Math.Abs(k.A.Value.Y - k.B.Value.Y) > Step).Take(12)
+                    .Select(k => $"({k.At.X:F0},{k.At.Y:F0}) {k.A!.Value.Y:F1} (road {k.A.Value.Road:F1}) to {k.B!.Value.Y:F1} (road {k.B.Value.Road:F1}), most {p.Street?.Most(k.At):F1}"));
                 foreach (var d in plan!.Doors.Where(d => d.Kind == DoorKind.Entrance))
                 {
-                    Vector2 Placed(Vector2 q) => stand * new Vector3(q.X, 0, q.Y) is var w ? new Vector2(w.X, w.Z) : q;
-                    var (from, to) = (Placed(d.At + d.Out * (TerminalApron.Flat + TerminalApron.Flange)), kerb.MinBy(k => k.DistanceSquaredTo(Placed(d.At))));
-                    float floor = plan.Levels[d.Level].Y, last = floor, worst = 0, high = 0, length = Math.Max(1, from.DistanceTo(to));
-                    var way = new List<string>();
-                    for (float s = 0; s <= length; s += 1)
-                    {
-                        if (Height(near, from.Lerp(to, s / length)) is not var (y, road)) continue;
-                        way.Add(Math.Abs(road) > 0.02f ? $"{y:F1}r{road:+0.0;-0.0}" : $"{y:F1}");
-                        (worst, high, last) = (Math.Max(worst, Math.Abs(y - last)), Math.Max(high, Math.Abs(y - floor)), y);
-                    }
-                    bool walks = worst <= Step && high <= Math.Max(1.2f, length * Climb);
+                    var q = d.At + d.Out * (TerminalApron.Flat + TerminalApron.Flange);
+                    var w = stand * new Vector3(q.X, 0, q.Y);
+                    var (way, high) = Walk(near, new Vector2(w.X, w.Z), plan.Levels[d.Level].Y, kerb, [p.Outline]);
+                    bool walks = way != null;
                     ok &= walks;
-                    GD.Print($"[terminalground] {(walks ? "ok  " : "FAIL")} {p.Key} street door at {d.At.X:F0},{d.At.Y:F0}: {length:F0} m to the kerb, steepest metre {worst:F2}, {high:F2} m off the floor at most{(walks ? "" : $"; over the floor, metre by metre (r: a road moved it): {string.Join(" ", way)}")}");
+                    GD.Print($"[terminalground] {(walks ? "ok  " : "FAIL")} {p.Key} street door at {d.At.X:F0},{d.At.Y:F0}: {(walks ? $"{way:F0} m on foot to the kerb, {high:F2} m off the floor at most" : "no way to the kerb without a step")}");
                 }
             }
         }
         finally { TerminalGround.Clear(); }
         return ok;
+    }
+
+    /// <summary>The shortest way over the ground from a door to its kerb, a metre at a time and never over <see cref="Step"/>; null without one.</summary>
+    private static (float? Length, float High) Walk(Dictionary<(int, int), List<(Vector3 At, float Road)>> near, Vector2 from, float floor, List<Vector2> kerb, List<Region> walls)
+    {
+        var done = new HashSet<(int, int)>();
+        var open = new PriorityQueue<(int X, int Z, float Y, float High), float>();
+        if (Height(near, from) is not var (start, _) || Math.Abs(start - floor) > Step) return (null, 0);
+        open.Enqueue((0, 0, start, Math.Abs(start - floor)), 0);
+        while (open.TryDequeue(out var c, out float gone))
+        {
+            if (!done.Add((c.X, c.Z))) continue;
+            var at = from + new Vector2(c.X, c.Z);
+            if (kerb.Any(k => k.DistanceSquaredTo(at) < 1)) return (gone, c.High);
+            if (gone > 80) return (null, 0);
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    var to = at + new Vector2(i, j);
+                    if ((i, j) == (0, 0) || walls.Any(r => r.Contains(to)) || Height(near, to) is not var (y, _)) continue;
+                    float step = i != 0 && j != 0 ? 1.4142f : 1;
+                    if (Math.Abs(y - c.Y) <= Step * step) open.Enqueue((c.X + i, c.Z + j, y, Math.Max(c.High, Math.Abs(y - floor))), gone + step);
+                }
+        }
+        return (null, 0);
     }
 
     private static (float Y, float Road)? Height(Dictionary<(int, int), List<(Vector3 At, float Road)>> near, Vector2 at)

@@ -21,6 +21,8 @@ public sealed class KerbGround
     private const float Lane = 6;
     /// <summary>Then this grade for this far, and <see cref="Bank"/> until <see cref="Reach"/>.</summary>
     private const float Grade = 0.08f, Gentle = 10, Bank = 2f / 3;
+    /// <summary>The room over a kerb that a deck leaves, metres.</summary>
+    private const float Clear = 2.8f;
     /// <summary>Ground farther than this from every line is not this street's, metres.</summary>
     public const float Reach = 36;
 
@@ -78,6 +80,13 @@ public sealed class KerbGround
     }
 
     private static float Along(Vector2 a, Vector2 b, Vector2 p) => Math.Clamp((p - a).Dot(b - a) / Math.Max(1e-6f, (b - a).LengthSquared()), 0, 1);
+
+    /// <summary>Whether something this wide, metres to each side, passes over the street's kerb at a point, high enough for a bus under it.</summary>
+    public bool Over(Vector3 p, float half) =>
+        p.Y > _kerb + Clear && _lines.Any(l => l.Kerb.DistanceSquaredTo(new Vector2(p.X, p.Z)) < (half + Lane) * (half + Lane));
+
+    /// <summary>Whether the street has a say at a point.</summary>
+    public bool Governs(Vector2 p) => !float.IsPositiveInfinity(Most(p));
 
     /// <summary>The highest the ground may stand at a point; infinite where the street has no say.</summary>
     public float Most(Vector2 p)
