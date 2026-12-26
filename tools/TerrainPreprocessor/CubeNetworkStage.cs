@@ -176,6 +176,9 @@ public static class CubeNetworkStage
         // (#2991: counted at the end, so that a build with many junctions fallen back does not look healthy; blocks and halos count a junction more than once)
         if (TileRewriter.PlannerFailuresAll is { Threw: > 0 } failed)
             Console.WriteLine($"    WARNING: junction planner (#1427, #2991): {failed.Threw:N0} plans threw and fell back, {failed.NotBuilt:N0} of them in a transition, an exterior or a transition's paint (not written: capped without transitions or laid apart); see the [WARN] lines");
+        if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
+            Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
