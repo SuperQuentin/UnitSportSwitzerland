@@ -53,9 +53,9 @@ public partial class RampRig : Node3D
         foreach (var w in wheels)
         {
             r._length = MathF.Max(r._length, w.Z);
-            // what steers turns wheel by wheel, any other axle is one piece; their shadows are in the vehicle's
-            if (!w.Steers) r._wheels.Add((Small(Part(r, RampModels.Wheel(w.Radius, w.Width, w.Out), new Vector3(0, w.Radius, -w.Z))), w, 0));
-            else foreach (int side in new[] { -1, 1 }) r._wheels.Add((Small(Part(r, RampModels.Wheel(w.Radius, w.Width), new Vector3(side * w.Out, w.Radius, -w.Z))), w, side));
+            // what steers turns wheel by wheel, any other axle is one piece
+            if (!w.Steers) r._wheels.Add((Part(r, RampModels.Wheel(w.Radius, w.Width, w.Out), new Vector3(0, w.Radius, -w.Z)), w, 0));
+            else foreach (int side in new[] { -1, 1 }) r._wheels.Add((Part(r, RampModels.Wheel(w.Radius, w.Width), new Vector3(side * w.Out, w.Radius, -w.Z)), w, side));
         }
         switch (v)
         {
