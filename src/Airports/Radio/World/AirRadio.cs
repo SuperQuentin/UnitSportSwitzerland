@@ -86,7 +86,6 @@ public partial class AirRadio : Node
     }
 
     private readonly Dictionary<string, Desk> _desks = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _airlines = new(StringComparer.Ordinal);
     private double _look;
 
     private void OnSaid(string code, TrafficEvent e)
@@ -94,14 +93,12 @@ public partial class AirRadio : Node
         if (Field(code) is not { Host: { } h } f) return;
         if (!_desks.TryGetValue(code, out var desk)) _desks[code] = desk = new Desk { Radio = new RadioDesk(Station(f)), Epoch = f.Epoch };
         if (desk.Epoch != f.Epoch) { desk.Epoch = f.Epoch; desk.Radio.Clear(); }
-        if (e.Flight.Length > 0 && !_airlines.ContainsKey(Icao(e.Callsign)) && AirportFlights.Book(code)?.Find(e.Flight, e.At) is { } flight) _airlines[flight.Airline.Icao] = flight.Airline.Name;
         // a place has no name of its own: the taxiway it is on
         if (e.Kind is TrafficEventKind.WayClosed or TrafficEventKind.WayFree) e = e with { Via = h.Site.Map.TaxiwayAt(e.X, e.Y) };
-        desk.Radio.Hear(e, h.Wind, Called);
+        desk.Radio.Hear(e, h.Wind, callsign => RadioWords.Callsign(callsign, h.Airlines.GetValueOrDefault(Icao(callsign)) ?? ""));
     }
 
     private static string Icao(string callsign) => callsign.Length > 3 ? callsign[..3] : callsign;
-    private string Called(string callsign) => RadioWords.Callsign(callsign, _airlines.GetValueOrDefault(Icao(callsign)) ?? "");
 
     public override void _PhysicsProcess(double delta)
     {
