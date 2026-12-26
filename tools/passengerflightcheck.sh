@@ -3,13 +3,13 @@
 # SOLO=1: one game alone. Otherwise a server and two clients at the test airport: A sits in an aircraft that leaves, is carried through
 # pushback, take-off and climb, walks about in the cruise, and takes the button to the destination; B watches from the apron: A stays in
 # its seat, and the aircraft is gone once nobody is in it. Output in test_output/passengerflight_*.log.
-#   GODOT=<exe> [PORT=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
-#   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"] tools/passengerflightcheck.sh
+#   GODOT=<exe> [PORT=] [DATE=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
+#   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"; Geneva to Zurich: DATE=2027-07-17 TIME=10.0, two aircraft with a cabin] tools/passengerflightcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" passengerflight
 PORT=${PORT:-7903}
 WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui")
 [ -n "${WHERE:-}" ] && read -ra WORLD <<< "$WHERE"
-WORLD+=(--traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}")
+WORLD+=(--traffic 0 --airtraffic 1 --date "${DATE:-2027-07-15}" --time "${TIME:-13.25}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --passengershots "$SHOTS"); }
