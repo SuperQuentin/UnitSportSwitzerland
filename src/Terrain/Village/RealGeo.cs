@@ -27,7 +27,7 @@ public sealed partial class RealGeo
 
     private sealed class Surface
     {
-        public readonly List<Vector3> V = new(), N = new();
+        public readonly List<Vector3> V = new(), Normals = new();
         public readonly List<float> T = new();
         public readonly List<Color> C = new();
         public readonly List<Vector2> U = new(), U2 = new();
@@ -43,11 +43,11 @@ public sealed partial class RealGeo
 
     /// <summary>The masonry's box, and its normals. For the tests.</summary>
     public (Vector3 Lo, Vector3 Hi) Bounds => (_stone.V.Aggregate((a, b) => a.Min(b)), _stone.V.Aggregate((a, b) => a.Max(b)));
-    public IReadOnlyList<Vector3> StoneNormals => _stone.N;
+    public IReadOnlyList<Vector3> StoneNormals => _stone.Normals;
 
     private void Corner(Vector3 p, Vector3 n, Color c, Vector2 uv, float high, Kind kind)
     {
-        _stone.V.Add(p); _stone.N.Add(n); _stone.C.Add(c with { A = 1f }); _stone.U.Add(uv); _stone.U2.Add(new Vector2(high, (float)kind));
+        _stone.V.Add(p); _stone.Normals.Add(n); _stone.C.Add(c with { A = 1f }); _stone.U.Add(uv); _stone.U2.Add(new Vector2(high, (float)kind));
     }
 
     private void Join(int from, bool quad)
@@ -111,7 +111,7 @@ public sealed partial class RealGeo
         for (int i = 0; i < piece.Vertices.Length; i++)
         {
             _plants.V.Add(t * (piece.Vertices[i] * scale));
-            _plants.N.Add((t.Basis * piece.Normals[i]).Normalized());
+            _plants.Normals.Add((t.Basis * piece.Normals[i]).Normalized());
             var tan = (t.Basis * new Vector3(piece.Tangents[i * 4], piece.Tangents[i * 4 + 1], piece.Tangents[i * 4 + 2])).Normalized();
             _plants.T.Add(tan.X); _plants.T.Add(tan.Y); _plants.T.Add(tan.Z); _plants.T.Add(piece.Tangents[i * 4 + 3]);
             _plants.C.Add(tint with { A = 1f });
@@ -130,7 +130,7 @@ public sealed partial class RealGeo
         foreach (var (x, y) in corners)
         {
             _plants.V.Add(t * (foot + along * x + up * y));
-            _plants.N.Add((t.Basis * new Vector3(along.Z * 0.2f, 1f, -along.X * 0.2f + x * 0.4f)).Normalized());
+            _plants.Normals.Add((t.Basis * new Vector3(along.Z * 0.2f, 1f, -along.X * 0.2f + x * 0.4f)).Normalized());
             _plants.T.Add(tan.X); _plants.T.Add(tan.Y); _plants.T.Add(tan.Z); _plants.T.Add(1f);
             _plants.C.Add(tint with { A = 1f });
             _plants.U.Add(new Vector2(cell.Position.X + cell.Size.X * (x + 0.5f), cell.End.Y - cell.Size.Y * y));

@@ -22,7 +22,7 @@ public sealed partial class RealGeo
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = s.V.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = s.N.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = s.Normals.ToArray();
         if (s.T.Count > 0) arrays[(int)Mesh.ArrayType.Tangent] = s.T.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = s.C.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = s.U.ToArray();
