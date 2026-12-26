@@ -54,6 +54,7 @@ public partial class UseAnimProbe : ChatProbe
         inv.Put(3, new ItemStack(ItemId.WitchHat, 1));
         inv.Put(5, new ItemStack(ItemId.BeerBottle, 2));   // two, so it is still held (and seen) when the first is drunk (#716)
         Expect(await Heard("B", "ready", 150), "B joined");
+        Say("here");
         me.Heal(FootPlayer.MaxHealth);   // a spawn fall may have hurt it: start full so 60 damage never knocks it out
         me.TakeDamage(60f);
         inv.Select(0);
@@ -164,7 +165,12 @@ public partial class UseAnimProbe : ChatProbe
 
     private async Task RunB(FootPlayer me)
     {
-        Say("ready");
+        // A may join after the first line (its ground loads at its own pace): say it again until it answers
+        for (int i = 0; i < 50; i++)
+        {
+            Say("ready");
+            if (await Heard("A", "here", 3)) break;
+        }
         Expect(await Until(() => Other() != null, 30), "A is visible here");
         if (Other() == null) return;
         me.LookPitch = -0.1f;
