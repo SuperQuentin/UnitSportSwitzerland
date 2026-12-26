@@ -20,6 +20,8 @@ namespace UnitSport.Airports.Passenger;
 public partial class PassengerProbe
 {
     private static readonly string? s_to = CmdArgs.Value("--flightto");
+    /// <summary>Where this one logs off: <c>ground</c> (pushed back) or <c>air</c>; for BACK, where it did.</summary>
+    private static readonly string? s_off = CmdArgs.Value("--logoff");
 
     private AirTraffic Air => AirTraffic.Instance!;
     private double _worst;
@@ -93,6 +95,7 @@ public partial class PassengerProbe
         Watched();
         Expect(await Until(() => { Watched(); return Moving() > 0.5; }, 900), "it is pushed back");
         await Seconds(8);
+        if (s_off == "ground") { GD.Print($"{Log} logs off on the ground"); return; }
         await Views("f2_pushback");
         await Pace(Fast);
         Expect(await Until(() => { Watched(); return Desk.Record.Trip?.Airborne == true || !Me.Aboard; }, 5400) && Me.Aboard, "it takes off with me in it");
@@ -100,6 +103,7 @@ public partial class PassengerProbe
         Expect(Me.Sitting, "seated still");
         await Views("f3_airborne");
         Expect(await Until(() => { Watched(); return Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard; }, 900) && Me.Aboard, "beyond the airport it flies on");
+        if (s_off == "air") { GD.Print($"{Log} logs off in the air"); return; }
         var way = Air.EnRouteOf(Plane!.Name)!;
         double h0 = way.At(AirTraffic.Clock).H;
         await Seconds(10);
@@ -266,6 +270,21 @@ public partial class PassengerProbe
         GD.Print($"{Log} pictures {name}");
         before?.MakeCurrent();
         camera.QueueFree();
+    }
+
+    // ---- logged off in flight, and back ----------------------------------------------------------------------------------------
+
+    private async Task Back()
+    {
+        double Off() => Me is { Origin: not null } me && Air is { Fields.Count: > 0 } air ? air.Fields.Min(f => me.Global.HorizontalDistanceTo(f.At)) : -1;
+        await Until(() => Desk.Record.Step == PassengerStep.Flying, 20);
+        bool air = s_off == "air";
+        Expect(await Until(() => Off() is >= 0 and var m && (air ? m > 50_000 : m < 3000) && !Me!.Aboard && Desk.Record.Step == PassengerStep.None, 90),
+            F($"back from {(air ? "the air: at the destination" : "the taxiway: at the airport")} ({Off() / 1000:0.0} km from it, journey {Desk.Record.Step})"));
+        await Until(() => Me!.Placed && Me.IsOnFloor(), 40);
+        await Seconds(4);
+        Expect(!Me!.Aboard && !Me.KnockedOut && Me.Health > FootPlayer.MaxHealth - 1, F($"and well, on the ground (floor {Me.IsOnFloor()}, health {Me.Health:0}, place {Desk.At.Place})"));
+        if (!air) Expect(Desk.At.Place is PassengerPlace.Landside or PassengerPlace.Away, $"in the street, not behind security ({Desk.At.Place})");
     }
 
     // ---- who watches -----------------------------------------------------------------------------------------------------------

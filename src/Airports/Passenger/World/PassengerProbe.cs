@@ -57,10 +57,10 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => AirportTerminals.Known.Count > 0 && AirPassengers.Instance != null, 120), "there is an airport with a terminal");
         if (_failures > 0) { await Finish(0); return; }
         if (_role == "C") { await ComeBack(); await Finish(5); return; }
-        if (_role is "FLY" or "FLYSOLO" or "SEE") 
+        if (_role is "FLY" or "FLYSOLO" or "SEE" or "BACK") 
         {
             // (one that breaks ends here, not when the run's time is up)
-            try { if (_role == "SEE") await See(); else await FlyAway(); }
+            try { if (_role == "SEE") await See(); else if (_role == "BACK") await Back(); else await FlyAway(); }
             catch (Exception e) { Expect(false, $"the probe itself: {e}"); }
             await Finish(5);
             return;

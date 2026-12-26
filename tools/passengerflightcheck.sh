@@ -3,7 +3,7 @@
 # SOLO=1: one game alone. Otherwise a server and two clients at the test airport: A sits in an aircraft that leaves, is carried through
 # pushback, take-off and climb, walks about in the cruise, and takes the button to the destination; B watches from the apron: A stays in
 # its seat, and the aircraft is gone once nobody is in it. Output in test_output/passengerflight_*.log.
-#   GODOT=<exe> [PORT=] [TIME=] [SOLO=1] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
+#   GODOT=<exe> [PORT=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
 #   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"] tools/passengerflightcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" passengerflight
 PORT=${PORT:-7903}
@@ -21,6 +21,21 @@ if [ -n "${SOLO:-}" ]; then
   echo "[passengerflightcheck] RESULT: FAILED (see $OUT/passengerflight_solo${TO:-}.log)"; exit 1
 fi
 S=${SECONDS_IN:-2000}
+if [ -n "${OFF:-}" ]; then   # logged off while it taxies, then in the air; the same player back on the same server
+  LOGS=()
+  for AT in ground air; do
+    tc_server $((S + 200)) 200 "$OUT/passengerflight_off_${AT}_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
+    for ROLE in fly back; do
+      LOG=$OUT/passengerflight_off_${AT}_$ROLE.log; LOGS+=("$LOG")
+      ( tc_userdata "$PWD/$OUT/userdata_passengerflight/$AT"; tc_client "$S" "$LOG" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger $ROLE --logoff $AT )
+      grep -ahE "\[passenger" "$LOG" | tail -12
+    done
+    tc_stop
+    grep -ahE "\[passenger\]|\[sleepers\]" "$OUT/passengerflight_off_${AT}_server.log" | tail -6
+  done
+  tc_ok 4 "${LOGS[@]}" && { echo "[passengerflightcheck] RESULT: ok"; exit 0; }
+  echo "[passengerflightcheck] RESULT: FAILED (see $OUT/passengerflight_off_*.log)"; exit 1
+fi
 tc_server $((S + 200)) 200 "$OUT/passengerflight_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
 ( tc_userdata "$PWD/$OUT/userdata_passengerflight/a"; tc_client "$S" "$OUT/passengerflight_A.log" --connect 127.0.0.1:$PORT --name PassA "${WORLD[@]}" --passenger fly ) & A=$!
 ( tc_userdata "$PWD/$OUT/userdata_passengerflight/b"; tc_client "$S" "$OUT/passengerflight_B.log" --connect 127.0.0.1:$PORT --name PassB "${WORLD[@]}" --passenger see ) & B=$!
