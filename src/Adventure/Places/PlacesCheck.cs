@@ -96,6 +96,12 @@ public partial class PlacesCheck : ChatProbe
         // the summit cross: E syncs the view
         await WalkTo(peak.E, peak.N);
         var markers = PoiMarkers.Instance;
+        if (markers != null)
+        {
+            GroundSpot.AsAfterShift(markers);
+            markers.Again();
+            await Stands(markers.OffGround, "the markers stand");
+        }
         Expect(await Until(() => markers?.InReach(Me!) == peak, 5), $"the cross's marker is in reach ({markers?.Placed.Count} placed)");
         Expect(PoiMarkers.PromptFor(Me!)?.Contains("Look out") == true, $"the prompt says so ({PoiMarkers.PromptFor(Me!)})");
         Expect(Me!.TryInteract(), "E at the cross");
