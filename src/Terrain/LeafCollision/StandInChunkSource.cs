@@ -14,6 +14,9 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
 
     private Task<LeafStand?> Stand(CubeKey leaf, CancellationToken ct) => Task.Run(() => stands(leaf), ct);
 
+    /// <summary>A leaf's whole stand-in by its name; null for a real tile, or a leaf that is not there.</summary>
+    public async Task<LeafStand?> StandAsync(TileId id, CancellationToken ct = default) => LeafStandIn.TryLeaf(id, out var leaf) ? await Stand(leaf, ct) : null;
+
     public Task<TerrainManifest> LoadManifestAsync(CancellationToken ct = default) => Inner.LoadManifestAsync(ct);
 
     public async Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) =>

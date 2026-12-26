@@ -142,6 +142,20 @@ public static class LandsideReader
         foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
     }
 
+    /// <summary>
+    /// All that collides on a leaf but its ground, its buildings' shells and what is walked on, as <see cref="LeafCollision.Prepare"/>
+    /// puts it together, in the stand-in tile's frame.
+    /// </summary>
+    private static List<Vector3> Solid(LeafStand stand)
+    {
+        var faces = new List<Vector3>([.. stand.ExtraFaces, .. stand.SiteFaces]);
+        if (stand.Roads is { } roads)
+            faces.AddRange([.. RoadWallBuilder.BuildCollisionFaces(roads), .. RailingBuilder.BuildCollisionFaces(roads), .. RoadSignBuilder.BuildCollisionFaces(roads),
+                .. CatenaryBuilder.BuildCollisionFaces(roads), .. ParkingBuilder.BuildCollisionFaces(roads), .. StopBuilder.BuildCollisionFaces(roads),
+                .. SignalBuilder.BuildCollisionFaces(roads), .. RoadStreetBuilder.BuildCollisionFaces(roads)]);
+        return faces;
+    }
+
     public static async Task<(LandsideData Data, LandsideHeights Heights, List<SitePoint> StopPoles)> ReadAsync(Terminal.TerminalPlace place, IChunkSource source)
     {
         var (site, data, heights, poles) = (place.Site, new LandsideData(), new LandsideHeights(), new List<SitePoint>());
@@ -204,6 +218,9 @@ public static class LandsideReader
                     if (Near(ring[0])) data.Buildings.Add(ring);
                 }
             }
+            if (source is StandInChunkSource stands && await stands.StandAsync(id) is { } stand)
+                foreach (var (a, b) in SolidGround.Lines(Solid(stand), p => { var (e, n) = stand.Id.Global(p.X, p.Z); return (float)stand.Grid.SampleMeshHeight(e, n); }))
+                    if (P(E(a.X, a.Y, a.Z)) is var from && Near(from)) data.Solids.Add((from, P(E(b.X, b.Y, b.Z))));
             foreach (var t in trees ?? [])
                 if (P(E(t.X, t.Y, t.Z)) is var at && Near(at)) data.Trees.Add(at);
 

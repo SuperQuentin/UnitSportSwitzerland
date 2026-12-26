@@ -113,7 +113,7 @@ public partial class LandsideNetProbe : ChatProbe
         Expect(leg >= line.Count, string.Create(CultureInfo.InvariantCulture, $"walked the marked way from {from} to the door: {length:F0} m in {GameClock.Now - began:F0} s (point {leg} of {line.Count})"));
         if (leg < line.Count)
         {
-            var on = Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Where(c => MathF.Abs(c.GetNormal().Y) < 0.7f).Select(c => c.GetCollider() is Node n ? $"{n.GetParent()?.Name}/{n.Name}" : "?").Distinct();
+            var on = Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Where(c => MathF.Abs(c.GetNormal().Y) < 0.7f).Select(c => c.GetCollider() is Node n ? $"{n.GetParent()?.Name}/{n.Name} at {c.GetPosition() - Me.GlobalPosition} from the feet, normal {c.GetNormal()}" : "?").Distinct();
             var here = AirportTerminals.Instance!.Transform(place).AffineInverse() * Me.GlobalPosition;
             GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} stuck at {here} of the terminal, {Me.Global.Geodetic}, on the way to {line[leg]}, against {string.Join(", ", on)}"));
             Say("back");

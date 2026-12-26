@@ -50,6 +50,27 @@ public class AirportLandsideTests
         }
     }
 
+    /// <summary>A fence between the car park and the doors is walked round; a kerb is stepped over, a bridge's rail walked under (#2937).</summary>
+    [Fact]
+    public void A_walk_goes_round_whatever_collides_at_the_height_of_a_body()
+    {
+        static Godot.Vector3[] Wall(float x, float low, float high) => [new(x, low, 0), new(x, high, 0), new(x, high, 10), new(x, low, 0), new(x, high, 10), new(x, low, 10)];
+        // (two triangles make one line, its own two ends or its diagonal's: the same from above)
+        Assert.Single(SolidGround.Lines([.. Wall(0, 100, 101.2f), .. Wall(5, 100, 100.15f), .. Wall(9, 104, 105)], _ => 100));
+        Assert.Empty(SolidGround.Lines([new(0, 101, 0), new(0, 101, 5), new(5, 101, 0)], _ => 100));
+
+        var (site, doors, data) = Fixture();
+        var park = SiteGeometry.Centroid(site.Landside.CarParks[0].Area.Outer);
+        var mid = (park + doors[0]) * 0.5;
+        var (a, b) = (mid + new SitePoint(-30, 0), mid + new SitePoint(30, 0));
+        data.Solids.Add((a, b));
+        var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
+        Assert.Empty(plan.Walks.Notes);
+        foreach (var w in plan.Walks.Walks)
+            foreach (var p in LandsideRules.Every(plan.Walks.Whole(w), 0.5))
+                Assert.True(SiteGeometry.NearestOnLine(new List<SitePoint> { a, b }, p).Distance > 0.1);
+    }
+
     [Fact]
     public void A_station_is_walked_to_by_its_entrance()
     {
