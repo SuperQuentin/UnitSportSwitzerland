@@ -74,6 +74,25 @@ public partial class HoldNetProbe : ChatProbe
     /// <summary>A point in the carrier's section frame (node space) as this peer draws it.</summary>
     private static Vector3 InFrame(Node3D carrier, Vector3 world) => FootPlayer.HoldFrame(carrier, 0).AffineInverse() * world;
 
+    /// <summary>
+    /// How far a parked car is from the spot it was left on, in its carrier's frame; each new worst past 5 cm is said once a
+    /// second, with what carries it and how fast that goes: a car left behind for a moment and one that moved read the same at the end.
+    /// </summary>
+    private float OffSpot(FootPlayer carrier, VehicleBody parked, Vector3 left, float worst)
+    {
+        var at = InFrame(carrier, parked.GlobalPosition);
+        float off = at.DistanceTo(left);
+        if (off > 0.05f && off > worst && GameClock.Now >= _nextOff)
+        {
+            _nextOff = GameClock.Now + 1;
+            GD.Print($"[holdnet]   off its spot by {off * 100f:F1} cm: at {F(at)}, left at {F(left)}, its own spot {F(parked.CarrierPos)}, "
+                + $"carrier '{parked.Carrier}', hooked {parked.Hooked}, at {carrier.WorldVelocity.Length():F1} m/s, frame {GetProcessDeltaTime() * 1000:F0} ms");
+        }
+        return Mathf.Max(worst, off);
+    }
+
+    private double _nextOff;
+
     private VehicleBody? ParkedCar() => VehicleManager.Instance?.GetChildren().OfType<VehicleBody>()
         .FirstOrDefault(v => v.Kind == (RideKind)CarCatalog.First && !v.IsQueuedForDeletion());
 
@@ -218,12 +237,12 @@ public partial class HoldNetProbe : ChatProbe
         Hold(PlayerInput.Sprint, true);
         await Watch(6, () =>
         {
-            worst = Mathf.Max(worst, InFrame(me, parked.GlobalPosition).DistanceTo(left));
+            worst = OffSpot(me, parked, left, worst);
         });
         Hold(PlayerInput.Sprint, false);
         Hold(PlayerInput.CrouchSlide, true);
         Hold(PlayerInput.Jump, true);
-        _onFrame = () => worst = Mathf.Max(worst, InFrame(me, parked.GlobalPosition).DistanceTo(left));
+        _onFrame = () => worst = OffSpot(me, parked, left, worst);
         await Until(() => me.GroundSpeed < 0.3f, 40);
         _onFrame = null;
         Hold(PlayerInput.Jump, false);
@@ -309,7 +328,7 @@ public partial class HoldNetProbe : ChatProbe
         if (parked == null) return;
         var left = parked.CarrierPos;
         worst = 0f;
-        _onFrame = () => { if (IsInstanceValid(parked)) worst = Mathf.Max(worst, InFrame(a, parked.GlobalPosition).DistanceTo(left)); };
+        _onFrame = () => { if (IsInstanceValid(parked)) worst = OffSpot(a, parked, left, worst); };
         if (!await Heard("A", "taxied again", 90)) { Fail("A never taxied again"); return; }
         _onFrame = null;
         Expect(worst < 0.05f, $"here too the parked car stays on its spot as A taxis (off by {worst * 100f:F1} cm at most)");
