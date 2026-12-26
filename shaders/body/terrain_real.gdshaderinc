@@ -132,6 +132,8 @@ void rg_layer(int layer, vec2 p, vec2 px, vec2 py, vec3 cover, float near, out v
             rg_tap(layer, p, size, vec2(0.4, 0.0), vec2(0.0, 0.4), soft, unused);
             grain = mix(1.0, clamp(rg_lum(ah.rgb) / max(rg_lum(soft.rgb), 0.01), 0.75, 1.3), 1.0 - smoothstep(8.0, 40.0, max(length(px), length(py)) * 1000.0));
             own = 0.0;
+            // its height too: the stains are in it as well, and as hollows in the ground's shade they were back
+            ah.a = clamp(0.5 + (ah.a - soft.a) * 0.6, 0.0, 1.0);
         }
     }
     ah.rgb = mix(cover * grain, ah.rgb * G_GAIN[layer], own) * patches;
@@ -300,7 +302,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     vec3 cover = col * mix(1.0, 0.45, smoothstep(0.5, 0.75, luma) * (1.0 - snow) * (1.0 - paved) * (1.0 - stone - yard) * (1.0 - dry));
     cover = mix(cover, vec3(0.20, 0.185, 0.155), bared);
     cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, rg_parcel(p, n.y, pos.y) * grass, n1, n2, n3);
-    cover = mix(cover, rg_alpine(cover, pos.y, n1, n2, n3), grass + turf);
+    cover = mix(cover, rg_alpine(rg_lowland(cover, pos.y), pos.y, n1, n2, n3), grass + turf);
     // near by a wood's colour is its floor's: grey-brown needles and leaves, moss, grass where light gets in (the pictures' own
     // leaves are orange). Further off it stands for the trees
     float close_by = 1.0 - smoothstep(200.0, 600.0, dist);
@@ -310,15 +312,17 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // stones as light as the palette's shone like sand: weathered they are a fifth white, and never one tone over a slope
     cover *= mix(1.0, 0.74 * (1.0 + (n3 - 0.5) * 0.35 + (n2 - 0.5) * 0.30), (stone + heath) * (1.0 - bared));
     cover = mix(cover, vec3(0.135, 0.125, 0.108) * (1.0 + (n2 - 0.5) * 0.3), min(debris * 1.2, 1.0));
-    vec3 laid_town = vec3(0.150, 0.142, 0.128) * (1.0 + (n2 - 0.5) * 0.14);
+    vec3 laid_town = vec3(0.150, 0.142, 0.128) * (1.0 + (n2 - 0.5) * 0.08);
     // over the Atlantic (the rock map's own measure of how far west: -17 in Ontario, -2 in Brittany) a pavement is pale
     // concrete, cut into flags of 1.5 m
     float overseas = 1.0 - smoothstep(-6.0, -5.0, dot(real_rock_x, vec3(pos.x, pos.z, 1.0)));
     if (overseas > 0.0 && paved * town > 0.0) {
         vec2 flag = p / 1.5, joint = abs(fract(flag) - 0.5), blur = max(abs(px), abs(py)) / 1.5;
-        vec2 cut = smoothstep(vec2(0.488) - blur, vec2(0.496), joint) * (1.0 - smoothstep(vec2(0.05), vec2(0.35), blur));
+        // a joint is a centimetre wide: spread over a wider pixel it is that much fainter, or every line is as thick and black
+        // as a kerb, and each fall of the ground shows as a bend in it
+        vec2 cut = smoothstep(vec2(0.488) - blur, vec2(0.496), joint) * (1.0 - smoothstep(vec2(0.05), vec2(0.35), blur)) * 0.010 / (0.010 + blur);
         vec2 k = mod(floor(flag), 6400.0);
-        vec3 concrete = vec3(0.300, 0.290, 0.268) * (1.0 + (rg_hash(k) - 0.5) * 0.10 + (n2 - 0.5) * 0.12) * (1.0 - 0.45 * max(cut.x, cut.y));
+        vec3 concrete = vec3(0.300, 0.290, 0.268) * (1.0 + (rg_hash(k) - 0.5) * 0.05 + (n2 - 0.5) * 0.06) * (1.0 - 0.45 * max(cut.x, cut.y));
         laid_town = mix(laid_town, concrete, overseas);
     }
     cover = mix(cover, laid_town, paved * town);
@@ -341,7 +345,7 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     cover = mix(cover, vec3(0.090, 0.125, 0.035), bank);
     cover = mix(cover, mix(vec3(0.027, 0.037, 0.016), vec3(0.060, 0.066, 0.034), smoothstep(0.35, 0.75, n2 * 0.6 + n1 * 0.4)), heath * 0.92);
     cover = mix(cover, vec3(0.24, 0.23, 0.215), dirty * 0.85);
-    cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow);
+    cover *= 1.0 + (n1 - 0.5) * 0.14 * (1.0 - snow) * (1.0 - paved * 0.8);
 
     float near = 1.0 - smoothstep(25.0, 220.0, dist);
     vec4 ah; vec3 nr;
