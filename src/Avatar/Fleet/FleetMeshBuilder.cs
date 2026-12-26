@@ -64,7 +64,7 @@ public sealed partial class FleetMeshBuilder
         foreach (var p in pieces)
         {
             var mesh = new MeshInstance3D { Name = p.Name + "Mesh", Mesh = p.Mesh };
-            MeshScratch.Paint(mesh, HumanMeshBuilder.FigureMaterial(), _glass ??= CarRig.GlassMaterial());
+            MeshScratch.Paint(mesh, HumanMeshBuilder.VehicleMaterial(), _glass ??= CarRig.GlassMaterial());
             var node = new Node3D { Name = p.Name, Transform = p.At };
             node.AddChild(mesh);
             root.AddChild(node);

@@ -148,7 +148,7 @@ public partial class AirTraffic
     private Drawn Make(ushort number, AircraftDress dress)
     {
         var root = new Node3D { Name = $"Aircraft{number}" };
-        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = HumanMeshBuilder.FigureMaterial() };
+        MeshInstance3D Mesh(string name, Mesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = HumanMeshBuilder.VehicleMaterial() };
         var hull = Mesh("Hull", FleetMeshBuilder.Far(dress.Type, dress.Scheme));
         var gear = Mesh("Gear", FleetMeshBuilder.FarGear(dress.Type));
         root.AddChild(hull);
