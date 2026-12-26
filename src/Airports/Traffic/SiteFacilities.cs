@@ -57,7 +57,7 @@ public sealed class SiteFacilities
             Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
             Zone = zone,
             // counters and belts are not in the site: by the stands, as many as their flights fill
-            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null))],
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,

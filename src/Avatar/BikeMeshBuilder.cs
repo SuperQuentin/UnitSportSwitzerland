@@ -26,11 +26,12 @@ public static partial class BikeMeshBuilder
     /// <see cref="Parts.Front"/> is the fork, front wheel, stem and bars, still in bike space: turn it
     /// about the steering axis (<see cref="BikeFrame.HeadTop"/>, <see cref="BikeFrame.SteererUp"/>).
     /// </param>
-    public static ArrayMesh Build(BikePalette? palette = null, bool includeCranks = true, BikeFrame? frame = null, Parts parts = Parts.All)
+    /// <param name="plain">The Cartoon bicycle whatever the style: what its collision box is measured from (#2967).</param>
+    public static ArrayMesh Build(BikePalette? palette = null, bool includeCranks = true, BikeFrame? frame = null, Parts parts = Parts.All, bool plain = false)
     {
         var f = frame ?? BikeFrame.Default;
         var p = palette ?? f.Spec.Look;
-        if (Real) return RealBuild(p, includeCranks, f, parts);
+        if (Real && !plain) return RealBuild(p, includeCranks, f, parts);
         var s = new MeshScratch();
 
         bool disc = f.Spec.Brakes == BikeBrakes.Disc;
@@ -424,10 +425,10 @@ public static partial class BikeMeshBuilder
     }
 
     /// <summary>Just the cranks and pedals, so they can be spun as their own node.</summary>
-    public static ArrayMesh BuildCranks(BikePalette? palette = null, float crankAngle = 0f, BikeFrame? frame = null)
+    public static ArrayMesh BuildCranks(BikePalette? palette = null, float crankAngle = 0f, BikeFrame? frame = null, bool plain = false)
     {
         var f = frame ?? BikeFrame.Default;
-        if (Real) return RealCranks(palette ?? f.Spec.Look, crankAngle, f);
+        if (Real && !plain) return RealCranks(palette ?? f.Spec.Look, crankAngle, f);
         var s = new MeshScratch();
         Cranks(s, palette ?? f.Spec.Look, crankAngle, f);
         return s.Build();

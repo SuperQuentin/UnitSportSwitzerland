@@ -1721,6 +1721,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // an NPC keeps its colours whoever simulates it: they come from the client that asked for it
         int rider = RiderIndex();
+        Rideable? ridden = null;
         // the figure a player chose, found by every ride drawn from this index (#394); an NPC's only
         // when it was given one (#880: an alien bot): unset, it keeps what a trailer actor registered
         if (!Npc || AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
@@ -1744,7 +1745,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         else
         {
             _walker = null;
-            var drawn = _ride ?? CarSetups.Ride(kind, CarSetupId, TuningBits);
+            // a remote copy too: its setup and garage parts are in its hull as in what is drawn
+            var drawn = ridden = _ride ?? CarSetups.Ride(kind, CarSetupId, TuningBits);
             // a board's stance and switch (#922) come in the bits
             if (drawn is Snowboard board) board.Bits = TuningBits;
             _visual = drawn?.BuildVisual(rider, new Avatar.Outfit(OutfitBits));
@@ -1755,8 +1757,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _visual.Name = "Body";
             AddChild(_visual);
             // a machine is far bigger than the capsule it moves with; shots hit what is drawn
-            if (kind != RideKind.OnFoot) Hurtbox.Fit(_visual);
-            FitHull(kind == RideKind.OnFoot ? null : _ride ?? Rideable.Create(kind));
+            if (ridden != null) Hurtbox.Of(_visual, ridden.HitBoxes(_visual, parked: false));
+            FitHull(ridden);
             // a craft's mesh is not authored level (the wingsuit is an upright figure); pose it
             // level for a remote copy, which only receives position and yaw
             if (_ride == null && Rideable.Create(kind) is Flyer remoteFlyer)
@@ -1812,7 +1814,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // measured at rest: the pose is applied per frame, so the visual's own transform is undone
         var pose = _visual!.Transform;
         _visual.Transform = Transform3D.Identity;
-        var (lower, upper) = ride!.HullBoxes ?? Avatar.MeshBounds.Split(_visual, HullCut);
+        var (lower, upper) = ride!.HullBoxes ?? ride.HitBoxes(_visual, parked: false);
         _visual.Transform = pose;
         _hullLeans = ride is not (Car or Truck);   // lean-steered: yaw and pitch only (see AlignHull)
         var parts = new[] { ride.Solid(lower, 0), ride.Solid(upper, 0) };

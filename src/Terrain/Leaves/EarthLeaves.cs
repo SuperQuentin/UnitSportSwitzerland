@@ -174,12 +174,12 @@ public sealed class EarthLeaves : ILeafSource
     public bool IsReal(CubeKey key) => Real.Has(key);
 
     /// <summary>
-    /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf, or a fixture
+    /// Whether a place stands on the region's own data, not the generated fill: a real leaf, or a fixture
     /// course's own (the course is the region, as its tile is on the flat world: #1683).
     /// </summary>
-    public bool InRegion(double e, double n)
+    public bool InRegion(EcefPos at)
     {
-        var key = CubeKey.FromEcef(Core.GlobalPos.FromLv95(e, n, 0).ToEcef(), LeafFrames.LeafLevel);
+        var key = CubeKey.FromEcef(at, LeafFrames.LeafLevel);
         return IsReal(key) || (IsFixture && Has(key));
     }
 
