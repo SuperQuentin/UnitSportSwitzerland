@@ -75,6 +75,9 @@ public partial class TravelCheck : ChatProbe
         // the station's sign: lit, its board
         await WalkTo(station.E + 1.5, station.N + 1.5);
         var signs = TravelSigns.Instance!;
+        GroundSpot.AsAfterShift(signs);
+        signs.Again();
+        await Stands(signs.OffGround, "the signs stand");
         Expect(await Until(() => signs.InReach(Me!) == station, 4), $"the station's sign is in reach ({signs.Placed.Count} signs)");
         Expect(TravelSigns.PromptFor(Me!)?.Contains("Departures") == true, $"the prompt ({TravelSigns.PromptFor(Me!)})");
         Expect(Me!.TryInteract(), "E at the sign");

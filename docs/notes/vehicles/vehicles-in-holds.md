@@ -15,13 +15,13 @@
   (2.65 × 3.26 × 12.6 m measured) fits an AN-124's hold, not a Transall-sized freighter's.
   In a bay = the vehicle's ground point over the bay's floor plan, at most 0.5 m under the floor.
 - **Driving** (`Player/FootPlayer.Hold.cs`): a ground vehicle (`IsVehicle`, not a `Flyer` or `Boat`,
-  not an NPC) builds the decks of carriers near it (`ScanDecks(holdsOnly)`, the walker's `DeckSet`s,
+  not an NPC) builds the decks of carriers near it (`Decks.KeepUp(dt, holdsOnly: true)`, the walker's `DeckSet`s,
   their hulls excepted). Each frame (`CarryInHold`, before anything is drawn from it): **carried
   first, then looked at** (a carrier at 60 m/s has left last frame's spot behind; tested the other way
   round a teleport or a fast carrier dropped the car out of the hold), then in a bay it fits: `DeckOn`
   = the carrier's key, `DeckSection`, and the section's motion since the last frame carries it, as a
   walker is carried; its own ride physics runs relative to the floor. `DeckPos`/`DeckYaw` publish the
-  spot; every other peer draws it from its copy of the carrier (`PlaceOnDeck`, unchanged). The body is
+  spot; every other peer draws it from its copy of the carrier (`Decks.PlaceShown`, unchanged). The body is
   drawn tilted with the floor (`_holdTilt` in `PoseRideVisual`, carried to others in `BodyPose`).
 - **Tie-down**: stopped (< 0.5 m/s) in a hold with the handbrake held 0.3 s (a two-wheeler: the brake)
   it is tied (`TiedDown`): no ride physics, put exactly at its spot in the carrier's frame every frame.
@@ -38,7 +38,9 @@
 - **Carrier side**: `WatchGuests` excepts players in a bay (grown 1.5 m) from the hull; a flying carrier
   calls `IgnoreGuests` too (`HasHolds`). **Trap** (`FootPlayer.Overlap.cs`): the overlap easing apart
   took back that exception once "clear" and the A320 flew into the car in its hold; a carrier and what
-  rides in or on it (`DeckOn`) are never eased apart.
+  rides in or on it (`DeckOn`) are never eased apart. **Trap** (#2817): a copy is put in the hold once a drawn frame, the
+  carrier steps up to eight times in a long one (14 m at 110 m/s): judged by where it is drawn alone, the car had "left" and
+  the aircraft flew into it. `WatchGuests` keeps whoever's `DeckOn` names the carrier; the net check slows frames in flight.
 - **Test carrier**: no game vehicle has a hold yet; the checks give the A320 one under its belly
   (`HoldCheck.TestHold`, set as `Airliner.ProbeHold` by the probe on every client; never in the game):
   floor 0.12 m, 3.4 × 1.85 × 16 m, a ramp behind the aft left door (door 3).

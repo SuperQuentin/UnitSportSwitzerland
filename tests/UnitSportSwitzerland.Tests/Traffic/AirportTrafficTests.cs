@@ -17,7 +17,7 @@ public class AirportTrafficTests
 {
     private static readonly List<Obstacle> Nothing = [];
 
-    private static AirportSite Site(string icao)
+    internal static AirportSite Site(string icao)
     {
         if (icao == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json");
@@ -573,6 +573,56 @@ public class AirportTrafficTests
         Run(f, 40, longestStop: 2400);
         Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Aside || a.Obstructed);
         Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == one.Number && a.Phase is TrafficPhase.TaxiIn or TrafficPhase.TaxiOut);
+    }
+
+    /// <summary>
+    /// A player who flies asks for the runway again and again and never uses it (#2642), while somebody stays on a taxiway (#2916): the
+    /// runway held for them is on no rail, and nothing that is done about the other trips over it.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_player_has_the_runway_while_somebody_stays_on_a_taxiway(bool seen)
+    {
+        var f = Open("LSXX", At(6));
+        var t = f.Traffic;
+        t.Watched = (_, _) => seen;
+        var (_, at) = Taxiing(f, 60, _ => true);
+        var there = new Obstacle(at.X, at.Y, 0.5, false);
+        int given = 0, taken = 0;
+        bool has = false;
+        var said = Run(f, 90, _ =>
+        {
+            // beside the holding point nearest the runway's end, wherever that is now
+            var (runway, end) = t.Leaving;
+            var hold = t.Map.Site.Taxi.Nodes.Where(n => n.Kind == TaxiNodeKind.Hold && n.Runway == t.Map.Runways[runway].Id).MinBy(n => n.At.DistanceTo(end.At))!.At;
+            var me = new Visitor(AirportTraffic.FirstVisitor, "HB-KLA", hold.X, hold.Y, 0, 0);
+            t.Visitors([me]);
+            t.Ask(me, VisitorAsk.TakeOff);
+            foreach (var a in t.Aircraft)
+            {
+                Assert.NotEqual(me.Number, a.Number);
+                Assert.False(a.Pose.H < 3 && a.Outline().Touches(there.X, there.Y, there.Radius, there.Tall), $"#{a.Number} ran over them");
+            }
+            return [there];
+        }, longestStop: 5400);
+        foreach (var e in said.Where(e => e.Aircraft == AirportTraffic.FirstVisitor))
+        {
+            if (e.Kind == TrafficEventKind.ClearedForTakeOff) { given++; has = true; }
+            if (e.Kind == TrafficEventKind.OwnCancel) { taken++; has = false; }
+        }
+        Assert.True(given >= 2 && given - taken == (has ? 1 : 0), $"given {given} times, taken back {taken} times");
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.WayClosed);
+        Assert.Contains(said, e => e.Kind is TrafficEventKind.GoesPast or TrafficEventKind.StandsAside or TrafficEventKind.TakenOver or TrafficEventKind.Rerouted);
+        // while they have it nobody else is let onto it
+        has = false;
+        foreach (var e in said)
+            if (e.Aircraft == AirportTraffic.FirstVisitor) has = e.Kind == TrafficEventKind.ClearedForTakeOff || has && e.Kind != TrafficEventKind.OwnCancel;
+            else Assert.False(has && e.Kind is (TrafficEventKind.LineUp or TrafficEventKind.ClearedToLand), $"{e} while a player has the runway");
+        // both gone: everything flows again
+        Run(f, 40, longestStop: 5400);
+        Assert.DoesNotContain(t.Aircraft, a => a.Aside || a.Obstructed);
+        Assert.True(f.Traffic.Order.Count(a => a.Phase == TrafficPhase.HoldShort) < 3);
     }
 
     /// <summary>Somebody who keeps coming back in front of the same aircraft, about 14 m before its nose, each time it moves again.</summary>

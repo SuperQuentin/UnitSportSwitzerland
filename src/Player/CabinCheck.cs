@@ -74,11 +74,11 @@ public partial class CabinCheck : Node
     private static bool Drawn => DisplayServer.GetName() != "headless";
 
     /// <summary>
-    /// The aircraft's frame as the walker aboard stands in it (<see cref="FootPlayer.DeckFrame"/>, where the last carry put
+    /// The aircraft's frame as the walker aboard stands in it (<see cref="PlayerDecks.Frame"/>, where the last carry put
     /// it), else as it is drawn now. In flight the drawn frame leads the walker's by a frame's motion (2 m at 122 m/s): a
     /// walk aimed from it pointed forward, into the cockpit's front, and never got out of the cockpit (#1741).
     /// </summary>
-    private Transform3D Pose() => _player()?.DeckFrame ?? Frame()!.GlobalTransform;
+    private Transform3D Pose() => _player()?.Decks.Frame ?? Frame()!.GlobalTransform;
 
     /// <summary>An authored cabin point (+Z forward, +X left) in the world, in <see cref="Pose"/>.</summary>
     private Vector3 Cabin(float x, float z) => Pose() * AircraftMeshBuilder.Flip(new Vector3(x, A320Layout.FloorY + 0.05f, z));
