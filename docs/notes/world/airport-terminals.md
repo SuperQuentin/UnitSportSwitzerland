@@ -49,6 +49,8 @@ tickets and who may pass (9).
   looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
 - **The ride's check**: `--shuttleride solo` with `--chunks fixture:airport --airportdock` (the test airport gets a dock), and
   `tools/shuttleridecheck.sh` with a second player and a bot (`--botcabin`: its visits all go by cabin).
+- **A body on a way** (`TerminalRoute`) that ran wide at a turn comes back to the line before it goes on: aimed at the next point, tens of metres
+  off, it crept along the shop the way goes round and gave up (`--terminalnet solo` says what it touched).
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
 - **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`
