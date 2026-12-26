@@ -72,6 +72,7 @@ internal static class PlayerProbes
         if (Concert.ConcertHardProbe.Requested) w.Add(new Concert.ConcertHardProbe(w.Player));
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
+        if (Concert.MotionShots.Requested) w.Add(new Concert.MotionShots(w.Player));
         if (Concert.ConcertStageProbe.Requested) w.Add(new Concert.ConcertStageProbe(w.Player));
         if (Concert.StageDuetProbe.Requested) w.Add(new Concert.StageDuetProbe(w.Player));
         if (Concert.ScreenFxShots.Requested) w.Add(new Concert.ScreenFxShots());
@@ -209,6 +210,7 @@ internal static class PlayerProbes
         if (Player.TrainNetProbe.Role != null) w.Add(new Player.TrainNetProbe(w.Items));
         if (Occasions.SightingNetProbe.Role != null) w.Add(new Occasions.SightingNetProbe(w.Items));
         if (Concert.ConcertNetProbe.Role != null) w.Add(new Concert.ConcertNetProbe(w.Items));
+        if (Concert.ConcertMotionNetProbe.Role != null) w.Add(new Concert.ConcertMotionNetProbe(w.Items));
         if (Concert.SingNetProbe.Role != null) w.Add(new Concert.SingNetProbe(w.Items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) w.Add(new Concert.ConcertSongProbe(w.Items, w.Player));   // #2126
         if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) w.Add(new Audio.Cd.Lyrics.LyricNetProbe(w.Items));   // #2552

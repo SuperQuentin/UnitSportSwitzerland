@@ -27,10 +27,20 @@ public static class LeafRoadBlend
     /// <summary>A leaf's merged band per grid cell: dense, NaN where no road constrains it.</summary>
     public sealed class Bands(float[] lo, float[] hi, float[] clear)
     {
+        /// <summary>The same without the ground raised over tunnels; null: no tunnel reaches the leaf.</summary>
+        public Bands? Open { get; init; }
+
         public float[] Lo { get; } = lo;
         public float[] Hi { get; } = hi;
         public float[] Clear { get; } = clear;
     }
+
+    /// <summary>
+    /// The most the ground is raised to close over a tunnel, metres: a bore's height, its cover and about 3 m of a cutting's
+    /// slope. Where it would take more, the tube runs over the ground, through a building: the survey's "tunnel" in Zurich
+    /// airport's car parks is their road 7 m up, and the ground stood before the street in cliffs 13 m high (#2970).
+    /// </summary>
+    public const float MostRoof = 10;
 
     /// <summary>
     /// The bands of a leaf from its roads and its neighbours' (each in its own anchor frame; null: none); null when no road
@@ -38,11 +48,21 @@ public static class LeafRoadBlend
     /// </summary>
     public static Bands? For(CubeKey leaf, RoadTile? own, Func<CubeKey, RoadTile?>? neighbours)
     {
+        var tiles = new List<RoadTile>();
+        if (own is { Segments.Count: > 0 }) tiles.Add(Shifted(own, null, leaf.Anchor));
+        if (neighbours != null)
+            foreach (var k in leaf.Neighbours())
+                if (neighbours(k) is { Segments.Count: > 0 } theirs) tiles.Add(Shifted(theirs, k.Anchor, leaf.Anchor));
+        bool bores = tiles.Exists(t => t.Segments.Exists(RoadTunnels.IsBore));
+        return Merged(tiles, roofs: true, bores ? Merged(tiles, roofs: false, null) : null, bores);
+    }
+
+    private static Bands? Merged(List<RoadTile> tiles, bool roofs, Bands? open, bool bores = false)
+    {
         float[]? lo = null, hi = null, clear = null;
-        var anchor = leaf.Anchor;
         void Merge(RoadTile tile)
         {
-            var blend = TerrainMeshBuilder.ComputeRoadBlend(tile);
+            var blend = TerrainMeshBuilder.ComputeRoadBlend(tile, roofs);
             if (blend.Cells.Length == 0) return;
             if (lo is null)
             {
@@ -67,15 +87,26 @@ public static class LeafRoadBlend
             }
         }
 
-        if (own is { Segments.Count: > 0 }) Merge(Shifted(own, null, anchor));
-        if (neighbours != null)
-            foreach (var k in leaf.Neighbours())
-                if (neighbours(k) is { Segments.Count: > 0 } theirs) Merge(Shifted(theirs, k.Anchor, anchor));
-        return lo is null ? null : new Bands(lo, hi!, clear!);
+        foreach (var tile in tiles) Merge(tile);
+        return lo is null ? null : new Bands(lo, hi!, clear!) { Open = !bores ? null : open ?? None };
     }
 
-    /// <summary>Clamps the leaf's lattice vertices (anchor frame, x y z a vertex) into the bands, in place.</summary>
-    public static void Apply(float[] vertices, Bands bands, double clearance)
+    /// <summary>Bands that hold nothing: a leaf whose only roads are tunnels, without their roofs.</summary>
+    private static readonly Bands None = Nothing();
+
+    private static Bands Nothing()
+    {
+        var nan = new float[N * N];
+        Array.Fill(nan, float.NaN);
+        return new Bands(nan, nan, nan);
+    }
+
+    /// <summary>
+    /// Clamps the leaf's lattice vertices (anchor frame, x y z a vertex) into the bands, in place. Those of <paramref name="floored"/>
+    /// lie under a floor (<see cref="CubeLeafContent.Floored"/>) and are never lifted: a footbridge's landing in Zurich's Terminal 1
+    /// raised the ground to the hall's ceiling.
+    /// </summary>
+    public static void Apply(float[] vertices, Bands bands, double clearance, bool[]? floored = null)
     {
         for (int v = 0; v + 2 < vertices.Length; v += 3)
         {
@@ -84,8 +115,28 @@ public static class LeafRoadBlend
             double gx = vertices[v] + Offset, gz = vertices[v + 2] + Offset;
             if (gx < 0 || gz < 0 || gx > N - 1 || gz > N - 1) continue;
             if (Band(bands, gx, gz, clearance) is not var (lo, hi)) continue;
+            if (bands.Open is { } open && Top(bands, gx, gz) - y > MostRoof)
+            {
+                // that far up for a tunnel's roof: as if there were none (a road's own embankment stays)
+                if (Band(open, gx, gz, clearance) is not var (low, high)) continue;
+                (lo, hi) = (low, high);
+            }
+            if (y < lo && floored?[v / 3] == true) continue;
             vertices[v + 1] = y < lo ? lo : y > hi ? hi : y;
         }
+    }
+
+    /// <summary>
+    /// The highest the four cells round a point raise it. Between a roof's cell and one beside it the band is a mean of both, and
+    /// one point in a few stood up under <see cref="MostRoof"/> as a spike along the tube's edge.
+    /// </summary>
+    private static float Top(Bands b, double gx, double gz)
+    {
+        int k = Math.Min((int)gz, N - 2) * N + Math.Min((int)gx, N - 2);
+        float top = float.NegativeInfinity;
+        foreach (int c in (ReadOnlySpan<int>)[k, k + 1, k + N, k + N + 1])
+            if (b.Lo[c] > top) top = b.Lo[c];
+        return top;
     }
 
     private static (float Lo, float Hi)? Band(Bands b, double gx, double gz, double clearance)
