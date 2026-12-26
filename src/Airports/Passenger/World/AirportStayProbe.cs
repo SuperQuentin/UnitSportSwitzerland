@@ -30,9 +30,10 @@ public partial class AirportStayProbe : PassengerProbe
     private protected override async Task Play()
     {
         if (_role == "B") { await See(); return; }
-        await Rent();
-        await Guarded();
-        await Land();
+        string only = CmdArgs.Value("--airportstayonly", notFlag: true) ?? "rent,guards,land";
+        if (only.Contains("rent", StringComparison.Ordinal)) await Rent();
+        if (only.Contains("guards", StringComparison.Ordinal)) await Guarded();
+        if (only.Contains("land", StringComparison.Ordinal)) await Land();
         Say("done");
     }
 
