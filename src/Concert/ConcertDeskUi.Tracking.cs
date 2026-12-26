@@ -28,7 +28,7 @@ public partial class ConcertDeskUi
     {
         (MotionUse.Dance, "dance", "Dance", "The lead's body: the moves of the video where they were seen, or the game's own dance."),
         (MotionUse.Lips, "lips", "Lips", "The lead's mouth: the lips of the video where they were seen, or the game's own lip sync."),
-        (MotionUse.Stage, "stage", "Stage place", "Where the lead stands and faces: as in the video where it was seen, or the game's own stage plan."),
+        (MotionUse.Stage, "stage", "Stage place", "Where the lead stands and faces: as in the video where it was seen, or the game's own stage plan. A singer who hardly moves in the video holds their last spot in the gaps."),
         (MotionUse.Extend, "extend", "Extend to gaps", "With Dance tracked, the gaps are filled with more of the performer's own moves, from where the song sounds the same. They are made up, not seen. Off: the game's own dance."),
     };
 

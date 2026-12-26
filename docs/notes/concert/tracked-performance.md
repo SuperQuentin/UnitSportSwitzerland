@@ -31,7 +31,9 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 - **Lips**: `DanceFace.Tracked` over jaw, width, smile and brows; the eyes stay the music's.
 - **Place**: `TrackedBlocking`, a blocking like the others, so feet, cameras (`PlanFor`) and lights need nothing special. Laid on the free band
   before the band, scaled down if too wide, held to walking speed. In a gap the lead walks to the plan and back to be there in time; a gap
-  too short for both walks (about 8 beats and the way) is spent in place. The other artists step aside of all its width.
+  too short for both walks (about 8 beats and the way) is spent in place. **A performer who hardly moves** (`MotionTrack.StaysPut`: at least 10 s
+  of place seen, 98 % of it within 1 m) never goes to the plan: every gap is spent on the last spot seen, facing the audience, and
+  they step to the next one just in time (`TrackedBlocking.Hold`). It is read from the file, so every peer has the same; shares count only what was seen. The other artists step aside of all its width.
 - **The track's x is the audience's, the deck's is the artist's** (stage +x is the artist's own right): `TrackedBlocking` turns x and yaw over.
 
 ## Checks
@@ -47,4 +49,4 @@ desk, in `test_output/concert/motion/`, with the lead's state in the log. `--con
 - Arms and turn match the video where the body was seen.
 - Strobe bursts replace the tracked moves by the game's frozen poses: 0 to 22 % of the frames of 4 s windows of the last chorus, nothing else did.
 - The lead paced at up to 1 m/s under a singer who stood: noise of the depth, taken out by the tracker (`steady`, `video-track`). A file made before that: `--extend`.
-- Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on.
+- Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on: not for one who `StaysPut` (this song), still so for one who roams.

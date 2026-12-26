@@ -12,6 +12,7 @@ plays it live. Files: `ConcertDeskUi.Tracking.cs` (the page), `MotionView.cs` (`
   Keyboard and pad focus, the info bubble and VR's panel are the desk's own; no new key.
 - **Extend to gaps**: the fourth switch, only of use with Dance. Its share is what was made up, told apart from what was seen; the picture says
   "Extended (made up)" and draws it fainter, the strip has it paler in the dance row. A track without any disables it.
+- **Held**: the stage pane of a performer who `StaysPut` says "Held (they hardly move)" in a gap and draws the spot fainter; the strip stays empty there.
 - **Time**: `ConcertRig.HeardSongTime()`, the song as this listener hears it, the same clock the artists are posed on.
 - **As the audience sees it**: the figure faces the viewer, so author x goes to the screen unmirrored: x < 0 (the joints named L, the
   person's own right) on the left. The body's turn is only in the plan's arrow. Plan: audience at the bottom, +X right, +Z down.

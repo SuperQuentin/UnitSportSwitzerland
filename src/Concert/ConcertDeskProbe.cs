@@ -288,6 +288,12 @@ public partial class ConcertDeskProbe : Node
             Check((show.Use & MotionUse.Extend) != 0 && ui.Switch(3).Text == "On", $"the switch extends the moves to the gaps ({show.Use})");
             if (windowed) Check(ui.Motion.StateText(0) == "Extended (made up)", $"and switched on ({ui.Motion.StateText(0)})");
             Shot("desk_tracking_extended.png");
+            if (windowed) Check(ui.Motion.StateOf(2) == MotionState.Unseen, $"a singer who roams is on the game's plan in a gap ({ui.Motion.StateText(2)})");
+            show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40, still: true));
+            await At(11);
+            if (windowed) Check(ui.Motion.StateText(2) == "Held (they hardly move)" && ui.Motion.StateOf(0) == MotionState.Unseen, $"one who stays put is held there ({ui.Motion.StateText(2)})");
+            Check(ui.PartInfo(2) == "Seen in 60% of the song", $"a held place is not counted as seen ({ui.PartInfo(2)})");
+            Shot("desk_tracking_held.png");
             if (!windowed) return;
             foreach (var size in new[] { new Vector2I(1280, 720), new Vector2I(800, 600), new Vector2I(1920, 1080) })
             {

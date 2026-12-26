@@ -76,6 +76,34 @@ public class TrackedBlockingTests
     }
 
     [Fact]
+    public void A_singer_who_hardly_moves_holds_the_spot_through_every_gap()
+    {
+        Assert.False(MotionTrack.Read(MotionTrack.Synth(Seconds))!.StaysPut);
+        Assert.False(MotionTrack.Read(MotionTrack.Synth(8f, still: true))!.StaysPut);   // too little seen to say
+        var track = MotionTrack.Read(MotionTrack.Synth(Seconds, still: true))!;
+        Assert.True(track.StaysPut);
+        Assert.True(track.HeldStage(11.0, out var held) && !track.HeldStage(5.0, out _));
+        foreach (var (floor, bpm) in Shows())
+        {
+            var t = new TrackedBlocking(PlanFor(floor, bpm), track, floor, bpm, 0.0);
+            double per = 60.0 / bpm;
+            var last = t.At(0);
+            // past the end of the track too
+            for (double s = 0.02; s < Seconds + 20; s += 0.02)
+            {
+                var now = t.At(s / per);
+                Assert.True(t.OnTrackAt(s / per) && !t.OnPlan(s / per), $"left the spot at {s:F2} s");
+                Assert.True(Far(now, t.At(0)) < 0.7f, $"{Far(now, t.At(0)):F2} m off at {s:F2} s");
+                Assert.True(Far(now, last) < 0.03f && MathF.Abs(StageFeet.Wrap(now.Yaw - last.Yaw)) < 0.1f, $"jumped at {s:F2} s");
+                last = now;
+            }
+            Assert.True(MathF.Abs(StageFeet.Wrap(t.At(11.0 / per).Yaw)) < 0.05f, "faces the audience in the gap");
+        }
+        var wide = new TrackedBlocking(PlanFor(StageBlockingTests.Floors().ElementAt(1), 120f), track, StageBlockingTests.Floors().ElementAt(1), 120f, 0.0);
+        Assert.Equal(-held.X, wide.At(22).X, 1);
+    }
+
+    [Fact]
     public void Those_on_the_deck_stand_aside_of_all_of_it()
     {
         var track = MotionTrack.Read(MotionTrack.Synth(Seconds))!;

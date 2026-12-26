@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 
@@ -62,6 +63,48 @@ public sealed class MotionTrack
         GuessShare = MathF.Max(0f, all - DanceShare);
         (_lips, LipShare) = Weights(MotionHas.Lips);
         (_stage, StageShare) = Weights(MotionHas.Stage);
+        StaysPut = Still();
+    }
+
+    /// <summary>
+    /// Whether the performer hardly moves about in what was seen (at least <see cref="StillSeen"/> s, nearly all of it within
+    /// <see cref="StillRange"/>): then they are taken to stand where they were last seen through the gaps too.
+    /// </summary>
+    public bool StaysPut { get; }
+    private const float StillSeen = 10f, StillRange = 1f;
+
+    private bool Still()
+    {
+        var x = new List<short>();
+        var z = new List<short>();
+        for (int i = 0; i < Frames; i++)
+        {
+            if (_stage[i] <= 0f) continue;
+            x.Add(BitConverter.ToInt16(_data, i * FrameBytes + 2 + Joints * 6));
+            z.Add(BitConverter.ToInt16(_data, i * FrameBytes + 4 + Joints * 6));
+        }
+        return x.Count >= StillSeen * Rate && Range(x) <= StillRange && Range(z) <= StillRange;
+
+        static float Range(List<short> v)
+        {
+            v.Sort();
+            int off = v.Count / 50;   // a stray place or two is no walk
+            return (v[^(1 + off)] - v[off]) * 0.01f;
+        }
+    }
+
+    /// <summary>In a gap of a performer who <see cref="StaysPut"/>: where they were last seen (or will be first), facing the audience. False anywhere else.</summary>
+    public bool HeldStage(double t, out StageSpot spot)
+    {
+        spot = default;
+        if (!StaysPut || !(t >= 0) || t * Rate >= Frames) return false;
+        int at = (int)(t * Rate), i = at;
+        if (_stage[at] > 0f) return false;
+        while (i >= 0 && _stage[i] <= 0f) i--;
+        if (i < 0) for (i = at; i < Frames && _stage[i] <= 0f;) i++;
+        const int off = 2 + Joints * 6;
+        spot = new StageSpot(I16(i, off, i, 0f, 0.01f), I16(i, off + 2, i, 0f, 0.01f), 0f);
+        return true;
     }
 
     private (float[], float) Weights(MotionHas part)
@@ -167,9 +210,9 @@ public sealed class MotionTrack
 
     /// <summary>
     /// A made-up track for checks and previews: a figure stepping side to side, arms swinging, mouth opening twice a second,
-    /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20 (with <paramref name="guess"/> its moves there are marked as made up).
+    /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20 (with <paramref name="guess"/> its moves there are marked as made up). With <paramref name="still"/> the figure keeps to one spot.
     /// </summary>
-    public static byte[] Synth(float seconds, int rate = 25, bool guess = false)
+    public static byte[] Synth(float seconds, int rate = 25, bool guess = false, bool still = false)
     {
         int n = Math.Clamp((int)(seconds * rate), 1, MaxFrames);
         using var to = new MemoryStream();
@@ -210,8 +253,8 @@ public sealed class MotionTrack
                     }
                 }
                 foreach (float v in p) w.Write((short)MathF.Round(v * 1000f));
-                w.Write((short)(seen ? 200f * MathF.Sin(t * 0.4f) : 0));
-                w.Write((short)(seen ? 80f * MathF.Cos(t * 0.3f) : 0));
+                w.Write((short)(seen ? (still ? 15f : 200f) * MathF.Sin(t * 0.4f) : 0));
+                w.Write((short)(seen ? (still ? 20f : 80f) * MathF.Cos(t * 0.3f) : 0));
                 w.Write((short)(seen ? 500f * MathF.Sin(t * 0.5f) : 0));
                 w.Write((ushort)(t / 4f));
                 float open = seen ? MathF.Abs(MathF.Sin(t * MathF.PI * 2f)) : 0f;

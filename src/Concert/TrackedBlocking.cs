@@ -14,7 +14,8 @@ namespace UnitSport.Concert;
 /// <para>
 /// The track is laid on the free band of the deck in front of the band: scaled down when it is wider or deeper, smoothed, and held to a
 /// speed the steps of the music can cover. Where a gap starts the lead walks to the plan (<see cref="StageCatchUp"/>), and back so as to
-/// be in place when the track comes in again; a gap too short for both walks is spent where they are.
+/// be in place when the track comes in again; a gap too short for both walks is spent where they are. A performer who hardly moves in the
+/// video (<see cref="MotionTrack.StaysPut"/>) holds the last place seen through every gap instead, facing the audience, and never goes to the plan.
 /// </para>
 /// </summary>
 public sealed class TrackedBlocking : IStageBlocking
@@ -70,10 +71,14 @@ public sealed class TrackedBlocking : IStageBlocking
             seen[i] &= k < runs.Count && i >= runs[k].From;
         }
         Fill(seen);
+        if (track.StaysPut) Hold(seen);
+        foreach (var v in new[] { _x, _z }) { Smooth(v, 5); Smooth(v, 5); }
+        Smooth(_yaw, 3);
         Reach = Lay(floor, seen);
         _floors = FloorsOf(floor, Reach);
         LimitSpeed(MathF.Max(1f, plan.At(0).StepsPerSecond) * Step);
-        Join(runs);
+        if (track.StaysPut) _stretches.Add(new Stretch(double.NegativeInfinity, null, false));
+        else Join(runs);
     }
 
     // ---- making it -----------------------------------------------------------------------------------
@@ -117,9 +122,35 @@ public sealed class TrackedBlocking : IStageBlocking
             last = i;
         }
         for (int j = last + 1; j < seen.Length; j++) (_x[j], _z[j], _yaw[j]) = (_x[last], _z[last], _yaw[last]);
-        Smooth(_x, 5); Smooth(_x, 5);
-        Smooth(_z, 5); Smooth(_z, 5);
-        Smooth(_yaw, 3);
+    }
+
+    /// <summary>
+    /// The gaps of a lead who stays put: standing where they were last seen, turned to the audience, and off to the next place only just in time
+    /// for it (<see cref="Fill"/>'s even drift would have them creep there for minutes).
+    /// </summary>
+    private void Hold(bool[] seen)
+    {
+        const float pace = 0.6f, turn = 1f;   // m/s, and s to turn to the audience or back
+        int n = seen.Length;
+        for (int a = 0; a < n; a++)
+        {
+            if (seen[a]) continue;
+            int b = a;
+            while (b < n && !seen[b]) b++;
+            int from = a > 0 ? a - 1 : b, to = b < n ? b : from;
+            float dx = _x[to] - _x[from], dz = _z[to] - _z[from], x = _x[from], z = _z[from], yaw0 = _yaw[from], yaw1 = _yaw[to];
+            float front = MathF.Round(yaw0 / MathF.Tau) * MathF.Tau, ahead = MathF.Round(yaw1 / MathF.Tau) * MathF.Tau;
+            float walk = Math.Clamp(MathF.Sqrt(dx * dx + dz * dz) / pace * Hz, 1f, Math.Max(1f, b - a));
+            for (int i = a; i < b; i++)
+            {
+                float k = Math.Clamp(1f - (to - i) / walk, 0f, 1f);
+                (_x[i], _z[i]) = (x + dx * k, z + dz * k);
+                float leave = a > 0 ? Math.Clamp(1f - (i - a) / (turn * Hz), 0f, 1f) : 0f, come = b < n ? Math.Clamp(1f - (b - i) / (turn * Hz), 0f, 1f) : 0f;
+                float mid = leave > 0f ? front + (yaw0 - front) * leave : ahead;
+                _yaw[i] = mid + (yaw1 - mid) * come;
+            }
+            a = b;
+        }
     }
 
     /// <summary>Each sample the mean of those within <paramref name="r"/> of it.</summary>

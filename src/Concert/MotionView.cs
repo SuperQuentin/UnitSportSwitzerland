@@ -5,7 +5,7 @@ using UnitSport.Ui;
 namespace UnitSport.Concert;
 
 /// <summary>What a tracked part gives at one moment of the song.</summary>
-public enum MotionState { Unseen, Fading, Tracked, Guessed }
+public enum MotionState { Unseen, Fading, Tracked, Guessed, Held }
 
 /// <summary>
 /// The desk's live picture of a <see cref="MotionTrack"/>: the skeleton from the front, the mouth and brows, and the place
@@ -162,17 +162,18 @@ public partial class MotionView : Control
         float stage = _track?.SampleStage(t, out spot) ?? 0f;
         Say(0, body, guessed ? MotionUse.Dance | MotionUse.Extend : MotionUse.Dance, guessed);
         Say(1, mouth, MotionUse.Lips);
-        Say(2, stage, MotionUse.Stage);
+        bool held = stage <= 0f && _track?.HeldStage(t, out spot) == true;
+        Say(2, held ? 1f : stage, MotionUse.Stage, held: held);
         DrawFloor();
         if (body > 0f) DrawBody(guessed ? body * 0.55f : body);
         if (mouth > 0f) DrawFace(lips, mouth);
-        DrawPlan(t, spot, stage);
+        DrawPlan(t, spot, held ? 0.45f : stage);
     }
 
     /// <summary>A part's state in words, set only when it changed.</summary>
-    private void Say(int i, float weight, MotionUse part, bool guessed = false)
+    private void Say(int i, float weight, MotionUse part, bool guessed = false, bool held = false)
     {
-        var s = _now[i] = guessed && weight > 0f ? MotionState.Guessed : weight >= FullWeight ? MotionState.Tracked : weight > 0f ? MotionState.Fading : MotionState.Unseen;
+        var s = _now[i] = held ? MotionState.Held : guessed && weight > 0f ? MotionState.Guessed : weight >= FullWeight ? MotionState.Tracked : weight > 0f ? MotionState.Fading : MotionState.Unseen;
         bool on = (_use & part) == part;
         int key = _track == null ? 100 : (int)s * 2 + (on ? 1 : 0);
         if (key == _shown[i]) return;
@@ -182,13 +183,15 @@ public partial class MotionView : Control
             (null, _, _) => "Default (no track)",
             (_, MotionState.Tracked, true) => "Tracked",
             (_, MotionState.Tracked, false) => "Tracked, switched off",
+            (_, MotionState.Held, true) => "Held (they hardly move)",
+            (_, MotionState.Held, false) => "Held, switched off",
             (_, MotionState.Guessed, true) => "Extended (made up)",
             (_, MotionState.Guessed, false) => "Made up, switched off",
             (_, MotionState.Fading, true) => "Fading",
             (_, MotionState.Fading, false) => "Fading, switched off",
             _ => "Default (not seen here)",
         };
-        _states[i].AddThemeColorOverride("font_color", s switch { MotionState.Tracked when on => UiTheme.Good, MotionState.Guessed when on => UiTheme.Story, MotionState.Fading => UiTheme.Warn, _ => UiTheme.TextDim });
+        _states[i].AddThemeColorOverride("font_color", s switch { MotionState.Tracked when on => UiTheme.Good, MotionState.Guessed or MotionState.Held when on => UiTheme.Story, MotionState.Fading => UiTheme.Warn, _ => UiTheme.TextDim });
         _empty[i].Visible = s == MotionState.Unseen;
     }
 
