@@ -344,6 +344,13 @@ public static partial class TileRewriter
                 var (lo, hi, forward) = SpanOf(net, b.LinkId, source, lineEnd);
                 return (PriorityPlanner.EndAt(net, j, b) == LinkEnd.End) == forward ? hi : lo;
             }
+            Vec2 ArmNode(JunctionArm b)
+            {
+                var l = net.Links[b.LinkId];
+                int node = PriorityPlanner.EndAt(net, j, b) == LinkEnd.Start ? l.StartNode : l.EndNode;
+                return node >= 0 && node < net.Nodes.Count ? net.Nodes[node].Position : j.Centre;
+            }
+            static double Dist(Vec2 p, Vec2 q) => Math.Sqrt((p - q).LengthSquared);
             var arms = j.Arms.Where(b => net.Links[b.LinkId].Tag is Source { Key: { } k } && k == key).Select(b => (Arm: b, At: NodeAt(b))).ToList();
             double mine = NodeAt(a);
             var (alo, _, _) = SpanOf(net, a.LinkId, source, lineEnd);
@@ -357,8 +364,14 @@ public static partial class TileRewriter
                 if (!inner.Any(s => x >= s.Lo - CutTolerance && x <= s.Hi + CutTolerance)) continue;
                 double gap = Math.Abs(x - mine);
                 if (arms.Any(b => b.Arm != a && Math.Abs(x - b.At) < gap)) continue;
+                // and nearer this arm's node than any other arm's of the junction, on whichever line: a crossing at the far side of a
+                // large core, where the junction's arm on its line leaves at the other side, is the arm's there (London, Western Road at
+                // Wharncliffe Road: the signalled crossing by the south arms went to the north-east arm 24 m away, drawn mid-core)
+                var at = PointAlong(source.Plan, x);
+                double own = Dist(at, ArmNode(a));
+                if (j.Arms.Any(b => b != a && Dist(at, ArmNode(b)) < own - 1)) continue;
                 double d = (x - mine) * sign;
-                if (best is null || d > best) best = d;   // the nearest to the mouth: the least far inside
+                if (best is null || d > best) best = d;
             }
             return best;
         }
