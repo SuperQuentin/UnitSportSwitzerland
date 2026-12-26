@@ -60,6 +60,9 @@ to say, as everywhere (`items/inventory`). Others see the pass by `HeldItemId`, 
 - **At a counter**: E opens `PassengerUi` (flights, check in, another seat, bag, give up); the phone's Activities › Flights is
   the same sheet (`PassengerSheet`) without the bag. At the gate E reads the pass. Where to go next is one line on the sheet
   and in the toast after each step (`PassengerRules.Next`): the names on it are those of the signs and boards.
+- **In the hand** the pass is pinched by its stub (`PassMesh.InHand`, in the item hand's bone frame: `ItemDefs.InHand`, `FootPlayer.ItemBoneLocal`;
+  `--gripcheck "Boarding pass"` measures it there): on the finger pads, the thumb on its corner, printed on the wearer's side.
+- A desk board without a flight of its own says "All flights" while one can still be had, for any counter serves any flight (`InfoBoards.Desks`).
 - **The pass** (`ItemId.BoardingPass`, `PassMesh`) is an item, printed at check-in; the record on the server is what counts, a
   lost pass is printed again at any counter.
 - **The seat**: `FootPlayer.TryDeckSeat` asks `AirPassengers.SeatAt`: at their row E offers "Sit in 12A", at another it says where
