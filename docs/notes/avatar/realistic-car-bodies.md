@@ -35,8 +35,21 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
   `MeshScratch.Paint` hands the material out; a mesh drawn with a `MaterialOverride` shows them as plain strips.
 - `shaders/common/real_lacquer.gdshaderinc`: the paint every realistic vehicle and the shut lines share. What mirrors the ground is
   darker than what mirrors the sky, which gives a white side its tone.
+- The roof stays level until 0.14 m behind the driver's eye and ends 0.32 m behind it or later (`_roofFall`, `_rearTop`), whatever the row in
+  `CarLook` says: a bun came through the back edge of three coupes.
 - The roof is flat over the seats (`Crown`, `RoofY`) and its middle stands 4 mm over the catalogue's, its columns closer together
   toward the edge: evenly spaced, few columns cut under the curve and hair came through. Hair reaches about 190 mm over the eye; the
   Cartoon roof is 200 there, these 187-200 over the crown of the head. A mohawk or spikes can still come through, in every style.
 - A camera placed at a side window cuts through the glass and shows the roof's edge and the black frame from outside, hard-edged:
   the camera's place, not the body.
+
+## Lamps, wheels, plates, glass
+
+- `shaders/real_car_lamp.gdshader` draws both lamp meshes (`CarRig.RealLampOf`; `energy` is the light, set only on a change): cells of a
+  reflector 14 mm behind the glass that shift with the eye and fade into their mean with distance. The lens is the vertex colour; an
+  alpha under 0.9 (`Unlit`) does not light with the lamp, so amber, clear and fog lenses share the mesh and cost no draw call.
+- `shaders/real_car_glass.gdshader`: a car's panes in one pass (premultiplied alpha), in place of `CarRig.GlassMaterial` and its added sheen:
+  tinted and mirroring from outside, all but clear with `from_seat`. An alpha under 0.2 is a headlamp's cover. Other vehicles keep the sheen.
+- Rims in a light grey become `Alloy`, a shade `body/vehicle_real` draws as metal; gold and coloured ones stay lacquer. Nothing of the
+  brakes that should stand still (a calliper) can be in the wheel's mesh: it turns.
+- `Number` writes a Swiss plate as strokes in the body's mesh, the number made from the model's name: every car of a model wears the same.
