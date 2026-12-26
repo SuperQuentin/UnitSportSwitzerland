@@ -26,7 +26,7 @@ public partial class RealisticScreen : Screen
 
     public override void _Ready()
     {
-        var (body, _) = Framed("Realistic graphics", "Changes apply at once and are saved; the other styles keep their own look", new Vector2(960, 590));
+        var (body, header) = Framed("Realistic graphics", "Changes apply at once and are saved; the other styles keep their own look", new Vector2(960, 590));
         var top = UiKit.VBox(4);
         body.AddChild(top);
         var suggested = GameSettings.SuggestedPreset();
@@ -44,12 +44,23 @@ public partial class RealisticScreen : Screen
         scroll.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(scroll);
         Fill(rows);
+        // the preset sits far right of the back arrow: by position alone, down from the arrow would pass it over
+        Link(header.GetChild<Control>(0), _preset);
+        Link(_preset, _options[0].Option);
         // "--settings realistic --scroll 400": the rows further down, for a screenshot
         if (CmdArgs.Int("--scroll") is { } down) Callable.From(() => scroll.ScrollVertical = down).CallDeferred();
         Sync();
         GameSettings.Changed += Sync;
         StyleKit.ChoiceChanged += Sync;
     }
+
+    private static void Link(Control above, Control below)
+    {
+        above.FocusNeighborBottom = above.GetPathTo(below);
+        below.FocusNeighborTop = below.GetPathTo(above);
+    }
+
+    public override void OnShown() => _preset.CallDeferred(Control.MethodName.GrabFocus);
 
     public override void _ExitTree()
     {
@@ -148,9 +159,16 @@ public partial class RealisticScreen : Screen
         foreach (var (slider, value) in _sliders)
             if (!Mathf.IsEqualApprox(slider.Value, value())) slider.Value = value();
         bool plus = StyleKit.Style == VisualStyle.RealisticHigh, real = plus || StyleKit.Style == VisualStyle.RealisticLow;
-        foreach (var row in _plusOnly) row.Disabled = !plus;
-        _where.Text = plus && !StyleKit.OnForwardPlus ? "Until the game restarts for Realistic+, it looks like Realistic−: the grey options wait."
-            : plus && XR.XrSession.Active ? "In the headset Realistic+ is drawn as Realistic−: light, clouds, reflections and upscaling do nothing there."
+        // the headset first: it always runs on the Mobile renderer, and no restart changes that; a headless check draws nothing
+        bool headset = XR.XrSession.Active, waits = !headset && !StyleKit.OnForwardPlus && DisplayServer.GetName() != "headless";
+        foreach (var row in _plusOnly)
+        {
+            row.Disabled = !plus || headset || waits;
+            // a switch has no greyed look of its own
+            if (row is CheckButton) row.Modulate = row.Disabled ? new Color(1, 1, 1, 0.35f) : Colors.White;
+        }
+        _where.Text = plus && headset ? "In the headset Realistic+ is drawn as Realistic−, which has no use for the grey options."
+            : plus && waits ? "Until the game restarts for Realistic+, it looks like Realistic−: the grey options wait."
             : plus ? "" : real ? "Realistic− has no use for the grey options: they are Realistic+'s." : "These show once Visual style is Realistic.";
         _where.Visible = _where.Text.Length > 0;
         _syncing = false;

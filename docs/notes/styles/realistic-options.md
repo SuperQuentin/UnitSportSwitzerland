@@ -19,7 +19,10 @@ Settings › Video › "Realistic graphics" (`Ui/RealisticScreen`, opened from t
 - **Live:** `StyleKit.ApplyEffects` (light), `StyleKit.Options.cs` (tree and water materials, texture filtering of the main view),
   `ClientWorld.ApplyTreeOptions` and `ApplyGrass`, `DisplaySettings` (upscaler). Leaving a realistic style puts the shadow map and the filtering back.
 - **Realistic−** takes shadow distance (400 m at most), tree distance (95 m at most), tree shadows, grass (`realistic-grass`) and
-  filtering; the rest is Realistic+'s and greyed out. In VR Realistic+ is drawn as Realistic−.
+  filtering; the rest is Realistic+'s and greyed out. In VR Realistic+ is drawn as Realistic−, on the Mobile renderer:
+  the same rows are grey there, and picking Realistic+ offers no restart onto Forward+.
+- **Checked by** `--menucheck` (the page by pad and mouse, a preset, Custom, the switch to Realistic− and back). It prints the options it
+  starts with, which shows what a settings file loads as.
 - **Trying one:** `--graphics low` for a run, `/graphics RealShadows Low` or `/graphics ultra` in a debug build (not saved), and
   `measure 5 <label>` in a `--shot-queue` for the GPU time after it.
 

@@ -78,7 +78,7 @@ public partial class SettingsScreen : Screen
                 i =>
                 {
                     Styles.StyleKit.ChooseSetting(styles[i]);
-                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus) AskForwardPlus(this, Shell);
+                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
                 }, "Switches live; how the world looks, never what it does");
             for (int i = 0; i < styles.Length; i++)
                 if (Styles.StyleKit.InDevelopment(styles[i]))
