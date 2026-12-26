@@ -108,6 +108,7 @@ public partial class StoryCheck
     /// </summary>
     private async Task Help()
     {
+        _helps = true;
         var film = StoryCutscenePlayer.Instance!;
         var seen = new List<string>();
         var joined = new HashSet<string>(StringComparer.Ordinal);
@@ -116,6 +117,7 @@ public partial class StoryCheck
         double end = RealClock.Now + 2400, lost = 0;
         var played = Played();
         string? ground = null;
+        (string Label, double E, double N, float RadiusM)? last = null;   // where the mission led when the host was last with them
         while (RealClock.Now < end && !Q.Done.ContainsKey(played[^1].Id))
         {
             await Seconds(0.25);
@@ -123,7 +125,16 @@ public partial class StoryCheck
             if (Q.Joined is { } j && joined.Add(j.Mission)) GD.Print($"{Log} helps on {j.Mission}, step {j.Step}");
             if (Q.Joined == null && played.FirstOrDefault(m => Q.Active.ContainsKey(m.Id)) is { } own) { Fail($"began {own.Id} as its host: it helps nobody"); return; }
             if (film.Now == StoryCutscenePlayer.Phase.Playing && film.Scene != now) seen.Add(now = film.Scene ?? "");
-            if (film.Active || Net.Parties.Client?.InParty != true || Other() is not { } host) continue;
+            if (Q.Joined != null && Svc.TrackedIsStory && Svc.TrackedTarget is { } led) last = led;
+            if (film.Active || Net.Parties.Client?.InParty != true) continue;
+            if (Other() is not { } host)
+            {
+                // left behind and the host out of view: after them, to where the mission led
+                if (joined.Count == 0 || last is not { } way || (lost += 0.25) < 2) continue;
+                lost = 0;
+                await Go(new AreaTarget(way.Label, way.E, way.N, way.RadiusM));
+                continue;
+            }
             // beside them on a mission; between two, near enough to join and not in the start's circle, which would make this one the host
             double far = Me!.Global.HorizontalDistanceTo(host.Global.WithAlt(Me.Global.Alt));
             // without a map of their own: what they stand on is the server's ground, level with the host's
@@ -185,7 +196,7 @@ public partial class StoryCheck
         }
     }
 
-    private bool _cameBack;
+    private bool _cameBack, _helps;
 
     /// <summary>Quits on the ice and comes back: the mission goes on at the rope, and Sepp is there although nobody walked him down this time.</summary>
     private async Task ComeBack()
@@ -298,6 +309,14 @@ public partial class StoryCheck
         };
         var hits = space.IntersectShape(query, 4);
         Expect(hits.Count == 0, $"{who} stands clear ({string.Join(", ", hits.Select(h => (h["collider"].AsGodotObject() as Node)?.Name.ToString() ?? "?"))})");
+        // what it is: its place in the tree, the shape and where
+        foreach (var h in hits)
+            if (h["collider"].AsGodotObject() is CollisionObject3D body)
+            {
+                uint owner = body.ShapeFindOwner(h["shape"].AsInt32());
+                var shape = body.ShapeOwnerGetShape(owner, 0);
+                GD.Print($"{Log}   {body.GetPath()} layer {body.CollisionLayer}, {body.GetParent()?.GetType().Name}, {shape?.GetClass()} {(shape is BoxShape3D b ? b.Size.ToString() : "")} at {(body.GlobalTransform * body.ShapeOwnerGetTransform(owner)).Origin - feet} from the feet");
+            }
     }
 
     /// <summary>In front of a cast member, facing them, two metres off.</summary>
@@ -336,6 +355,10 @@ public partial class StoryCheck
         await Until(() => landed && Me!.IsOnFloor(), 120);
         Teleporter.Arrived -= Landed;
         if (Windowed) await Settled();
+        // with a friend one does not run off: they catch up, and help again (the server looks twice a second)
+        if (!Permissions.Online || _helps) return;
+        Expect(await Until(() => Other() is { } o && o.Global.HorizontalDistanceTo(Me!.Global.WithAlt(o.Global.Alt)) < 55, 150), $"the friend catches up at {name}");
+        await Seconds(1.5);
     }
 
     /// <summary>A place near by, set down on its ground.</summary>

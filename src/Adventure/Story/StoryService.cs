@@ -561,7 +561,9 @@ public partial class StoryService : Node
             // only too far away: they may come back, and are told how
             a.Behind.Add(m);
             string host = NameOf?.Invoke(a.Host) ?? "your friend";
-            Tell(m, $"You are too far from {host} to help. Catch up to go on together.");
+            // where: out of view, the friend is on no map
+            string where = a.State.Step < def.Steps.Length ? $" Where they are going: {def.Steps[a.State.Step].Line}." : "";
+            Tell(m, $"You are too far from {host} to help. Catch up to go on together.{where}");
             GD.Print($"[story] {(_adventure.KeyOf(m) is { } k ? Short(k) : "?")} is left behind on {a.Mission}");
         }
         if (party == null || hostAt is not { } hpos) return;
