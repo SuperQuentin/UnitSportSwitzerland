@@ -4,10 +4,10 @@
 # and gets it back in the street and when knocked out, has the pass read and sits in its seat; B hears the arch and the reader,
 # is refused A's seat and sees A in it; then the server is restarted and A comes back (C): what was held is still given back.
 # The server's own bot takes a flight too. No terrain data needed. Output in test_output/passenger_*.log.
-#   GODOT=<exe> [PORT=] [TIME=9.5] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] tools/passengercheck.sh
+#   GODOT=<exe> [PORT=] [TIME=13.25: KL 2497 at 12:05 boards at 11:27 there] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] tools/passengercheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" passenger
 PORT=${PORT:-7899}
-WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-9.5}")
+WORLD=(--world fixture --chunks fixture:airport --systems "airports,physics,network,interiors,sky,ui" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --passengershots "$SHOTS"); }

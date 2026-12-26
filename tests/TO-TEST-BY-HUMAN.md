@@ -2503,7 +2503,7 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 
 ## From the ticket to the seat (PR [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
 
-At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 9.5`), then Geneva or London:
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 13.25`), then Geneva or London:
 - [ ] Buy a ticket, check in, take another seat and drop a bag at a desk with the mouse, then a pad, then the laser in VR → every button is reached, the focus never gets lost, Escape / B closes
 - [ ] The same on the phone (Activities › Flights) → the same flight and seat as at the desk
 - [ ] Hold the boarding pass, on foot in third person and in VR → it lies between the fingers, readable, and sinks into nothing

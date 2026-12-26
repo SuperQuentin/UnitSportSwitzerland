@@ -174,7 +174,10 @@ public partial class PassengerProbe : ChatProbe
         await Seconds(10);
         Expect(Pack.Bag.IsEmpty, "and does not give it back to who is still on their way");
         Hold(ItemId.BoardingPass);
-        await Picture("3_pass_in_hand", face: true);
+        await Picture("3_pass_in_hand", (1.9f, 0.6f, 0.2f));
+        await Picture("3b_pass_from_ahead", (0.55f, 0.1f, 0.12f));
+        await Picture("3c_pass_from_the_side", (0.1f, 0.55f, 0.1f));
+        await Picture("3d_pass_as_its_holder_sees_it", (-0.42f, 0.05f, 0.35f));
 
         // security
         Say("to security");
@@ -323,23 +326,32 @@ public partial class PassengerProbe : ChatProbe
 
     // ---- pictures ----------------------------------------------------------------------------------------------------------------
 
-    private async Task Picture(string name, bool face = false)
+    /// <summary>Where what A holds is.</summary>
+    private Vector3 InHand()
+    {
+        foreach (var n in Me!.GetNode("HeldItem").FindChildren("*", "MeshInstance3D", true, false))
+            if (n is MeshInstance3D { Mesh: not null } m && m.IsVisibleInTree()) return m.GlobalTransform * m.GetAabb().GetCenter();
+        return Me.GlobalPosition + Vector3.Up * 1.1f;
+    }
+
+    /// <param name="hand">Of what is held, from so far ahead, to the right and above; as played without it.</param>
+    private async Task Picture(string name, (float Ahead, float Right, float Up)? hand = null)
     {
         if (_dir == null) return;
         Directory.CreateDirectory(_dir);
         Camera3D? camera = null;
         var before = GetViewport().GetCamera3D();
-        if (face)
+        await Seconds(0.6);
+        if (hand is { } from)
         {
-            await Seconds(1.5);
-            camera = new Camera3D { Fov = 40, Near = 0.05f };
+            camera = new Camera3D { Fov = 50, Near = 0.02f, Far = 4000 };
             AddChild(camera);
             var ahead = -Me!.GlobalBasis.Z;
-            var eye = Me.GlobalPosition + Vector3.Up * 1.35f;
-            camera.LookAtFromPosition(eye + ahead * 1.7f + ahead.Cross(Vector3.Up) * 0.6f, eye - Vector3.Up * 0.2f);
+            var at = InHand();
+            camera.LookAtFromPosition(at + ahead * from.Ahead + ahead.Cross(Vector3.Up) * from.Right + Vector3.Up * from.Up, at);
             camera.MakeCurrent();
+            await Seconds(0.1);
         }
-        await Seconds(0.6);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(Path.Combine(_dir, name + ".png"));
         GD.Print($"{Log} picture {name}");
