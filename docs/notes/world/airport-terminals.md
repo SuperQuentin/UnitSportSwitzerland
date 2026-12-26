@@ -135,6 +135,9 @@ tickets and who may pass (9).
 
 - `TerminalWalk` cells are 0.5 m and a body is 0.68 m wide: thin glass is grown (`TerminalFootprint.Walked`), and a cell where
   a body would brush something costs extra. Without that the plan said "clear" where the game's body got stuck.
+  Walls of halls and rooms count too, with their doors as gaps (#2995: a line in Zurich's Dock E ran 5 cm from a corner).
+  They only make a way dearer: `Free` and `Clear` (where a crowd stands and walks) do not ask them. `TerminalLineTests` holds
+  every line between street and gate of the test airport, London, Geneva and Zurich to a player's width.
 - `AirportTerminals.TripToGate` gives a way in and a way out, `TerminalRoute` walks it for whoever reads no keys. They are
   two ways: many doors are one-way.
 - **Bots** (`BotTerminalVisit`, one of `WanderBrain`'s visits) use that grid, not a baked surface: `InteriorManager`'s baker
