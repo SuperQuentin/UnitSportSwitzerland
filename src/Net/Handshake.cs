@@ -177,13 +177,15 @@ public partial class Handshake : Node
     /// 124 (#2935): World/AirPassengers (Ask, Hand, Got; Mine, Said, Kept, Back, Heard): tickets, passes, seats and what security holds.
     /// 125 (#2935): a passenger's record says a flight under way and its arrival (Trip), and AirPassengers.Ask takes ToDestination; World/AirTraffic flies on to
     /// the destination with whoever is aboard.
-    public const int Protocol = 125;
+    /// 126 (#2935): World/RentalDesks (Ask; Mine, Said, Offered: rental cars), World/AirportGuards (Moved, Spoke: a guard and its words), AirPassengers.OnBelts
+    /// (the passengers' bags on the reclaim belts) and Ask's TakeBag.
+    public const int Protocol = 126;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "125:05e57d3acaa19baf";
+    public const string RpcFingerprint = "126:8852f8722c51a041";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

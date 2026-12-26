@@ -17,6 +17,8 @@ public enum PassengerAsk : byte
     Down,
     /// <summary>Aboard a flight that is under way: to its destination now.</summary>
     ToDestination,
+    /// <summary>One's own bag, off the belt.</summary>
+    TakeBag,
 }
 
 /// <summary>
@@ -135,6 +137,10 @@ public partial class AirPassengers : Node
     {
         if (Unpack(stacks) is { } l) TakeBack(token, (HeldKind)kind, l);
     }
+
+    /// <summary>Everybody: the passengers' bags on the reclaim belts, all of them, when they change.</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void OnBelts(string bags) => TakeBelts(JsonSerializer.Deserialize<List<BeltBag>>(bags) ?? []);
 
     /// <summary>Everybody: an arch or a gate's reader was heard. Lost ones are no loss.</summary>
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]

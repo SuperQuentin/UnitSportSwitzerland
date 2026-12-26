@@ -958,6 +958,11 @@ src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
 tools/jetbridgecheck      net    tools/jetbridgecheck.sh
 # a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
 src/Airports/Passenger/   net    tools/passengercheck.sh
+src/Airports/Passenger/   net    tools/airportstaycheck.sh
+# a rental car, the guards and the arrival (#2935 part 2b), with a second player watching
+src/Airports/Rental/      net    tools/airportstaycheck.sh
+src/Airports/Guards/      net    tools/airportstaycheck.sh
+tools/airportstaycheck    net    tools/airportstaycheck.sh
 src/Bots/BotTerminalVisit net    tools/passengercheck.sh
 src/World/TransitService  net    tools/passengercheck.sh
 src/Player/FootPlayer.Deck net   tools/passengercheck.sh
