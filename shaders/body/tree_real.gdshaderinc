@@ -28,7 +28,7 @@ uniform int tree_level = 0;          // which of a tree's meshes this is: 0 the 
 uniform float mid_near = 28.0;
 uniform float mid_fade = 5.0;
 uniform float shade_near = 26.0;     // a shadow is cast twig by twig (tree_level 1) up to here, then more coarsely (2); real metres, zoomed or not
-uniform vec2 far_shade = vec2(0.30, 0.10);   // how much of the sun the inner leaves of an impostor lose, broadleaf and conifer: a 3D tree's shadow map does it, and lets much through
+uniform vec2 far_shade = vec2(0.75, 0.10);   // how much of the sun an impostor's inner leaves lose: among other trees, and a conifer alone. A 3D tree's shadow map does it
 
 varying flat vec3 tree_tint;
 varying flat float tree_turn;
@@ -137,7 +137,7 @@ void vertex() {
     float h = bb_scale.y;
     lod_keep = smoothstep(tree_near, tree_near + tree_fade, distance(origin, world_cam_pos) / world_lod_scale);
     bb_origin = origin;
-    bb_shade = kind < 3 ? far_shade.y : far_shade.x;
+    bb_shade = kind < 3 && length(MODEL_MATRIX[0].xyz) > 0.33 * length(MODEL_MATRIX[1].xyz) ? far_shade.y : far_shade.x;   // as tree_size tells one
     bb_sheet = vec4(float(tree % TREE_SHEET.x), float(tree / TREE_SHEET.x), TREE_RADIUS[tree], SPECIES_THROUGH[kind]);
     tree_tint = tree_varied(code, kind);
     vec3 eye = turned((CAMERA_POSITION_WORLD - origin) / bb_scale - vec3(0.0, 0.5, 0.0), -tree_turn);
