@@ -8,10 +8,10 @@ namespace UnitSport.Airports.Rental;
 // Plain C# (linked into the unit tests).
 
 /// <summary>Answers of a rental desk. Added at the end only: on the wire.</summary>
-public enum RentalAnswer : byte { Ok, NotHere, Gone, NoCars, NoRental, GivenBack, Wrecked, Idle, Locked, Key }
+public enum RentalAnswer : byte { Ok, NotHere, Gone, NoRental, GivenBack, Wrecked, Idle, Locked }
 
 /// <summary>What a player asks a rental desk. Added at the end only: on the wire.</summary>
-public enum RentalAsk : byte { Offers, Rent, GiveBack, Key }
+public enum RentalAsk : byte { Offers, Rent, GiveBack }
 
 /// <summary>What the server keeps of a player's rented car. Saved by the player's id; its owner gets a copy at every change.</summary>
 public sealed class RentalRecord
@@ -95,6 +95,20 @@ public static class RentalRules
     /// <summary>Why a rental is over by itself; <see cref="RentalAnswer.Ok"/> while it goes on.</summary>
     public static RentalAnswer Over(RentalRecord r, bool wrecked, DateTime now) =>
         !r.Rents ? RentalAnswer.NoRental : wrecked ? RentalAnswer.Wrecked : now - r.Used > Idle ? RentalAnswer.Idle : RentalAnswer.Ok;
+
+    /// <summary>The words for an answer, "" when the screen shows it by itself.</summary>
+    public static string Say(RentalAnswer a, RentalRecord r) => a switch
+    {
+        RentalAnswer.Ok => r.Rents ? $"The {r.Label} is yours{(r.Park.Length > 0 ? $", in {r.Park}" : "")}. Here is the key." : "",
+        RentalAnswer.NotHere => "Come to the desk of a car rental.",
+        RentalAnswer.Gone => "That car has just gone. Choose another.",
+        RentalAnswer.NoRental => "You have no rental car.",
+        RentalAnswer.GivenBack => "The car is given back. Thank you.",
+        RentalAnswer.Wrecked => "Your rental car is a wreck. Any desk has another.",
+        RentalAnswer.Idle => "Your rental car stood for a day and was given back.",
+        RentalAnswer.Locked => "Somebody has rented this car. You can ride along.",
+        _ => "",
+    };
 
     /// <summary>Who may get behind a car's wheel: anybody, but of a rented one only who rents it.</summary>
     public static bool MayDrive(IReadOnlyDictionary<string, RentalRecord> records, string car, string id)

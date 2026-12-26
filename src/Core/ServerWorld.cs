@@ -524,6 +524,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         {
             var flying = _players!;
             Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Rental.RentalDesks.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
         }
 
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted

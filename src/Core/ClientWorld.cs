@@ -834,6 +834,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // players as airline passengers (#2935): before the items too, whose pack security looks into
         if (Systems.On(Systems.Airports))
             Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+        if (Systems.On(Systems.Airports))
+            Airports.Rental.RentalDesks.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,

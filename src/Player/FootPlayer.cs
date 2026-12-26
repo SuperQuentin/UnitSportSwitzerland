@@ -3046,7 +3046,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // an empty colony's terminal: its log's next page (#1944)
         if (World.Moon.ColonyTerminals.TryUse(this)) return true;
         // an airport's check-in desk, kiosk or gate at hand (#2935)
-        if (Airports.Passenger.AirPassengers.TryInteract(this)) return true;
+        if (Airports.Passenger.AirPassengers.TryInteract(this) || Airports.Rental.RentalDesks.TryInteract(this)) return true;
 
         // a slice of a birthday cake at hand (#1423)
         if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
@@ -3162,6 +3162,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Takes over a vehicle from the world: its position, heading, momentum and damage.</summary>
     /// <summary>The name of the vehicle got into (#837): it is parked under it again (a Battle Royale match's car stays the match's).</summary>
     private string _rideName = "";
+    /// <summary>That name, where this process drives them (the player themself, or the server's bots); "" on foot.</summary>
+    public string RideName => _rideName;
 
     private void EnterVehicle(VehicleState state)
     {
