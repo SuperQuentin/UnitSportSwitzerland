@@ -545,7 +545,8 @@ public class AirportRadioTests(ITestOutputHelper output)
     public void The_jet_bridges_and_what_the_desk_does_not_know_stay_silent()
     {
         var desk = new RadioDesk(Small);
-        foreach (var kind in new[] { TrafficEventKind.BridgeTo, TrafficEventKind.BridgeBack, (TrafficEventKind)255 })
+        foreach (var kind in new[] { TrafficEventKind.BridgeTo, TrafficEventKind.BridgeBack, TrafficEventKind.WayClosed, TrafficEventKind.WayFree, TrafficEventKind.Rerouted,
+            TrafficEventKind.GoesPast, TrafficEventKind.StandsAside, TrafficEventKind.TakenOver, (TrafficEventKind)255 })
             desk.Hear(new TrafficEvent(At(10), kind, 7, Callsign: "SWR2323", Stand: "5"), (220, 4), c => c);
         Assert.Equal(0, desk.Waiting);
         Assert.Null(desk.Next(At(10, 1), 1));
