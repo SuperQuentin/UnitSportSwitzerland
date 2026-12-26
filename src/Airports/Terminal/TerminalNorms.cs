@@ -28,6 +28,10 @@ public static class TerminalNorms
     public const float BoothPitch = 2.4f, EGatePitch = 1.6f;
     /// <summary>The block of a cabin to another building, square.</summary>
     public const float Station = 6;
+    /// <summary>People walk past a cabin: so much floor round it has nothing on it, metres.</summary>
+    public const float StationRound = 1.5f;
+    /// <summary>And so much before its doors, where people wait and others come out: no other cabin opens into it.</summary>
+    public const float StationFront = 8;
     /// <summary>A building further than this from another is far: its cabin rides longer, and it need not belong to the nearest.</summary>
     public const float FarDock = 150;
     /// <summary>A far dock with this many stands at its walls is the one for flights abroad, where nothing says so.</summary>

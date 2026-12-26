@@ -294,7 +294,7 @@ public sealed class WayPlan
         var faces = board.Frame.AxisX * side;
         if (at.DistanceTo(p) is < 1.5f or > Reach || Dir(at - p).Dot(faces) < WayReader.Aside || !InCone(from, arrow, at, p) || !Walk.Sees(level, at, p)) return null;
         int zone = Walk.ZoneOf(level, p);
-        if (zone < 0 || Plan.ClearAt(zone, p) < Under + 2 * RowHeight || Signs.Exists(s => s.Level == level && s.At.DistanceTo(p) < 1.5f)) return null;
+        if (zone < 0 || BeforeCabin(level, p, 0.75f, board) || Plan.ClearAt(zone, p) < Under + 2 * RowHeight || Signs.Exists(s => s.Level == level && s.At.DistanceTo(p) < 1.5f)) return null;
         return new WaySign { Id = Signs.Count, Level = level, At = p, Faces = faces, Y = Under, Room = 2.2f, Clear = Plan.ClearAt(zone, p) };
     }
 
@@ -423,11 +423,18 @@ public sealed class WayPlan
         if (room < (tight ? Narrowest : 2.2f) || Plan.ClearAt(zone, centre) < Under + 2 * RowHeight) return false;
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
+        if (BeforeCabin(level, centre, 2, null)) return false;
         foreach (var o in Plan.Anchors)
-            // nor before the board over a cabin's doors, which says the same and is read from there
-            if (o.Kind == AnchorKind.Board && o.Level == level && o.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true && o.Frame.In(centre) is var q && q.Y is > 0 and < BoardFree && Math.Abs(q.X) < o.W / 2 + 2) return false;
-            else if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
+            if (o.Kind == AnchorKind.Board && o.Level == level && Math.Abs((o.At - centre).Dot(faces)) < (tight ? 0.4f : 1.2f) && Math.Abs((o.At - centre).Dot(across)) < o.W / 2 + (tight ? 1.2f : 2.2f)) return false;
         return true;
+    }
+
+    /// <summary>Whether a point is before the board over a cabin's doors, or so far beside: it says where one goes, nothing hangs in its way.</summary>
+    private bool BeforeCabin(int level, Vector2 p, float beside, TerminalAnchor? but)
+    {
+        foreach (var o in Plan.Anchors)
+            if (o != but && o.Kind == AnchorKind.Board && o.Level == level && o.Ref?.StartsWith("cabin", StringComparison.Ordinal) == true && o.Frame.In(p) is var q && q.Y is > 0 and < BoardFree && Math.Abs(q.X) < o.W / 2 + beside) return true;
+        return false;
     }
 
     // ── what it says ──

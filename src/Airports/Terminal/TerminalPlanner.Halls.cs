@@ -717,10 +717,12 @@ public static partial class TerminalPlanner
             const float half = N.Station / 2;
             var g = Grid(hall);
             if (g.Place(N.Station, N.Station, g.Frame.In(near), 40, 0, lean: lean) is not { } at) { _notes.Add("no room for the way up from the link"); return false; }
-            g.Take(Box(new Turn(Vector2.Zero, 0) with { Origin = g.Frame.In(at.Origin) }, new Rect(-half, -half, half, half)));
+            var body = Box(new Turn(Vector2.Zero, 0) with { Origin = g.Frame.In(at.Origin) }, new Rect(-half, -half, half, half));
+            g.Take(body);
+            g.Reserve(body.Grow(N.StationRound));
             var o = at.AxisZ;
             _doors.Add(new TerminalDoor(DoorKind.Opening, _zones[hall].Level, hall, TerminalDoor.Outside, at.Out(new Vector2(0, half)), -o, 4, 2.6f, false, name));
-            KeepFree(hall, at.Out(new Vector2(0, half)), o, 4);
+            KeepFree(hall, at.Out(new Vector2(0, half)), o, 4, N.StationFront);
             if (way == null) return true;
             _stations.Add(new TerminalStation(way, _doors.Count - 1));
             Anchor(AnchorKind.Shuttle, hall, at.Origin, at.Yaw, N.Station, N.Station, name: way.To, solid: true);

@@ -641,6 +641,20 @@ public static partial class TerminalPlanner
         /// <summary>The plan walked from the street to every gate and room: seats a way has to go through are taken out.</summary>
         private static void Unblock(TerminalPlan plan)
         {
+            // a gate's rows of seats know nothing of a cabin beside its lounge
+            foreach (var c in plan.Anchors.Where(a => a.Kind == AnchorKind.Shuttle).ToList())
+            {
+                var round = new Rect(-c.W / 2, -c.D / 2, c.W / 2, c.D / 2).Grow(N.StationRound - 0.05f);
+                plan.Anchors.RemoveAll(s =>
+                {
+                    if (s.Kind != AnchorKind.Seat || s.Level != c.Level || s.At.DistanceTo(c.At) > 16) return false;
+                    int n = (int)MathF.Ceiling(s.W / 0.25f);
+                    for (int k = 0; k <= n; k++)
+                        foreach (float z in new[] { -s.D / 2, 0, s.D / 2 })
+                            if (round.Holds(c.Frame.In(s.Frame.Out(new Vector2(-s.W / 2 + s.W * k / n, z))))) return true;
+                    return false;
+                });
+            }
             var street = plan.Doors.FirstOrDefault(d => d.Kind == DoorKind.Entrance || d.Ref == "link");
             if (street == null) return;
             var start = street.At - street.Out * 0.9f;
