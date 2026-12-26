@@ -160,6 +160,40 @@ public sealed class Region
 
     public List<Region> ClipRect(Rect r) => ClipRect(r, Turn.None);
 
+    /// <summary>The two sides of a line across it between two points of its outer ring, left of it first; null when an end is not on the ring.</summary>
+    public (Region Left, Region Right)? Split(Vector2 a, Vector2 b)
+    {
+        int i = On(a), j = On(b);
+        if (i < 0 || j < 0) return null;
+        // from b round to a the floor is on the line's left
+        var (left, right) = (Walk(b, j, a, i), Walk(a, i, b, j));
+        if (left.Count < 3 || right.Count < 3 || RoomShapes.Area(left) <= 0.01f || RoomShapes.Area(right) <= 0.01f) return null;
+        return (new Region(left, Holes.Where(h => RoomShapes.Contains(left, h[0]))), new Region(right, Holes.Where(h => RoomShapes.Contains(right, h[0]))));
+
+        int On(Vector2 p)
+        {
+            for (int k = 0; k < Outer.Length; k++)
+            {
+                var (s, e) = (Outer[k], Outer[(k + 1) % Outer.Length] - Outer[k]);
+                float l = e.LengthSquared();
+                if (l < 1e-8f) continue;
+                float u = Math.Clamp((p - s).Dot(e) / l, 0, 1);
+                if ((s + e * u).DistanceSquaredTo(p) < 1e-4f) return u >= 0.99999f ? (k + 1) % Outer.Length : k;
+            }
+            return -1;
+        }
+        List<Vector2> Walk(Vector2 from, int edge, Vector2 to, int until)
+        {
+            var ring = new List<Vector2> { from };
+            int n = Outer.Length;
+            // (both on one edge: round the whole ring, or straight along it)
+            bool round = edge == until && (to - from).Dot(Outer[(edge + 1) % n] - Outer[edge]) < 0;
+            for (int k = edge; k != until || round; k = (k + 1) % n) { round = false; ring.Add(Outer[(k + 1) % n]); }
+            ring.Add(to);
+            return RoomShapes.Tidy(ring, 0.002f);
+        }
+    }
+
     /// <summary>The parts outside another region without holes, each component its own; null when the two only touch somewhere (move one a little).</summary>
     public List<Region>? Minus(Region cut)
     {

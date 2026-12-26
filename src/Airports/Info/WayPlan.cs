@@ -257,7 +257,7 @@ public sealed class WayPlan
                 if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre) && !(last && room >= Narrowest)) continue;
                 if (!Walk.Sees(level, at, centre) || !InCone(from, arrow, at, centre) || Dir(at - centre).Dot(faces) < WayReader.Aside) continue;
                 if (!tight && Onward(way.Path(level, centre, 8)) is < 4) continue;
-                var hung = new WaySign { Id = Signs.Count, Level = level, At = centre, Faces = faces, Y = Under, Room = room, Clear = Plan.Zones[zone].Clear };
+                var hung = new WaySign { Id = Signs.Count, Level = level, At = centre, Faces = faces, Y = Under, Room = room, Clear = Plan.ClearAt(zone, centre) };
                 if (!tight && Backward(ArrowOn(hung, way.Path(level, centre, Read)))) continue;
                 best = hung;
                 break;
@@ -362,7 +362,7 @@ public sealed class WayPlan
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
         var at = l.Frame.Out(new Vector2(0, up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
-        var s = new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = Under, Room = Math.Max(2.4f, l.Width), Clear = Plan.Zones[up ? l.LowerZone : l.UpperZone].Clear, Link = link, Up = up };
+        var s = new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = Under, Room = Math.Max(2.4f, l.Width), Clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), Link = link, Up = up };
         Signs.Add(s);
         return s;
     }
@@ -391,7 +391,7 @@ public sealed class WayPlan
         float half = Math.Min(tight ? 0.8f : 2.2f, (a + b) / 2);
         centre = p + across * (Math.Max(0, half - a) - Math.Max(0, half - b));
         if (tight) room = Math.Min(room, 2 * Math.Min(a, b) + 0.4f);
-        if (room < (tight ? Narrowest : 2.2f) || Plan.Zones[zone].Clear < Under + 2 * RowHeight) return false;
+        if (room < (tight ? Narrowest : 2.2f) || Plan.ClearAt(zone, centre) < Under + 2 * RowHeight) return false;
         foreach (var s in Signs)
             if (s.Level == level && s.At.DistanceTo(centre) < (tight ? 1.5f : s.Link >= 0 ? 3 : 5) && !(s.Faces.Dot(faces) < -0.9f && Math.Abs((s.At - centre).Dot(faces)) < 0.6f && Math.Abs((s.At - centre).Dot(across)) < 0.6f)) return false;
         foreach (var o in Plan.Anchors)

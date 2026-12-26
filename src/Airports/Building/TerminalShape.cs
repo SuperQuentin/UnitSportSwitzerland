@@ -6,10 +6,13 @@ namespace UnitSport.Airports.Terminal;
 /// <summary>A cut in a wall piece, metres along it and over its floor: a door's opening, a window, or a room's back standing against it.</summary>
 public readonly record struct WallCut(float U0, float U1, float Bottom, float Top, WallCutKind Kind, int Door = -1);
 
-public enum WallCutKind { Window, Door, Room }
+/// <summary><see cref="Blind"/>: glass from outside where a room stands against the wall; the inside knows nothing of it.</summary>
+public enum WallCutKind { Window, Door, Blind }
 
 /// <summary>At most about 12 m of a level's wall with what is cut in it: what a section's inside and the shell both build, so they line up.</summary>
-public sealed record WallPiece(TerminalWall Wall, float FromY, float TopY, IReadOnlyList<WallCut> Cuts)
+/// <param name="Clear">The headroom of its hall there.</param>
+/// <param name="Roofed">Whether the building's roof is on it, or an arm's.</param>
+public sealed record WallPiece(TerminalWall Wall, float FromY, float TopY, IReadOnlyList<WallCut> Cuts, float Clear = 0, bool Roofed = false)
 {
     public Vector2 Middle => (Wall.A + Wall.B) / 2;
     public Vector2 At(float u, float outward) => Wall.A + Wall.Along * u + Wall.Out * outward;
@@ -81,6 +84,26 @@ public sealed class TerminalShape
     public IReadOnlyList<TerminalZone> RoomsOf(TerminalTile t) => _roomsOf.TryGetValue(t, out var l) ? l : [];
     public float Y(int level) => Plan.Levels[level].Y;
 
+    /// <summary>The roof over the building's body, and those of its arms with their height; the mouths, each with the hall it opens into.</summary>
+    public (Region Body, IReadOnlyList<(Region Floor, float Y)> Arms) Roofs()
+    {
+        var body = Plan.Outline;
+        var arms = new List<(Region, float)>();
+        foreach (var (z, a) in Mouths)
+            if (body.Split(a.A, a.B) is { } parts) { body = parts.Right; arms.Add((parts.Left, Y(z.Level) + TerminalArm.Roof)); }
+        return (body, arms);
+    }
+
+    public IEnumerable<(TerminalZone Hall, TerminalArm Arm)> Mouths => Plan.Zones.SelectMany(z => z.Arms.Select(a => (z, a)));
+
+    /// <summary>The storeys of a wall over what is under it, from its lower to its upper edge: as high as the building's own, none where that is not the height of a window.</summary>
+    public IReadOnlyList<(float From, float To)> Storeys(float from, float to)
+    {
+        if (to - from < 2.8f) return [];
+        int n = Math.Max(1, (int)((to - from) / Plan.Storey + 0.5f));
+        return [.. Enumerable.Range(0, n).Select(i => (from + (to - from) * i / n, from + (to - from) * (i + 1) / n))];
+    }
+
     /// <summary>The floor over a point of a level, or the roof.</summary>
     public float Above(int level, Vector2 p)
     {
@@ -123,25 +146,47 @@ public sealed class TerminalShape
             if (at > stops[^1] + 1 && at < len - 1 && !cuts.Any(c => at > c.U0 - 0.3f && at < c.U1 + 0.3f)) stops.Add(at);
         }
         stops.Add(len);
+        // and at an arm's mouth, where the roof goes down
+        foreach (var arm in zone.Arms)
+            foreach (var m in new[] { arm.A, arm.B })
+                if (Math.Abs((m - w.A).Dot(w.Out)) < 0.03f && (m - w.A).Dot(d) is var at && at > 0.05f && at < len - 0.05f && !cuts.Any(c => at > c.U0 - 0.05f && at < c.U1 + 0.05f))
+                {
+                    stops.RemoveAll(s => s > 0 && s < len && Math.Abs(s - at) < 1);
+                    stops.Add(at);
+                }
+        stops.Sort();
         for (int i = 0; i + 1 < stops.Count; i++)
         {
             var (u0, u1) = (stops[i], stops[i + 1]);
             var part = w with { A = w.A + d * u0, B = w.A + d * u1 };
             var mine = cuts.Where(c => c.U0 >= u0 - 0.01f && c.U1 <= u1 + 0.01f).Select(c => c with { U0 = c.U0 - u0, U1 = c.U1 - u0 }).ToList();
             float l = u1 - u0;
+            var inside = part.A + (part.B - part.A) / 2 - w.Out * 0.3f;
+            bool arm = zone.Arms.Exists(a => a.Floor.Contains(inside));
+            float clear = arm ? Math.Min(zone.Clear, TerminalArm.Clear) : zone.Clear;
             if (w.Other == TerminalWall.Outside && Glazed(zone) && !Plan.AtTower((part.A + part.B) / 2, w.Out))
             {
                 // glass in what the doors leave, sill to a beam under the ceiling
-                float top = Math.Min(zone.Clear - 0.45f, 9), from = 0;
-                // but a room built against the wall has a panel behind it, not its back in the window
-                var shut = mine.Select(c => (c.U0, c.U1)).Concat(Backs(new WallPiece(part, 0, 0, []), w.Zone, w.Out, 0.5f).Select(b => (U0: b.U0 - 0.1f, U1: b.U1 + 0.1f))).OrderBy(c => c.U0).ToList();
-                foreach (var c in shut) { Pane(from, c.U0); from = Math.Max(from, c.U1); }
-                Pane(from, l);
-                void Pane(float a, float b) { if (b - a > 1.1f && top > 1.6f) mine.Add(new WallCut(a + 0.15f, b - 0.15f, 0.3f, top, WallCutKind.Window)); }
+                float top = Math.Min(clear - 0.45f, 9), from = 0;
+                // but a room built against the wall has a panel behind it, not its back in the window: blind glass from outside
+                var backs = Backs(new WallPiece(part, 0, 0, []), w.Zone, w.Out, 0.5f).Select(b => (U0: b.U0 - 0.1f, U1: b.U1 + 0.1f)).OrderBy(b => b.U0).ToList();
+                foreach (var (d0, d1) in mine.Select(c => (c.U0, c.U1)).Append((l, l)).ToList())
+                {
+                    foreach (var b in backs)
+                    {
+                        if (b.U1 <= from || b.U0 >= d0) continue;
+                        Pane(from, b.U0, WallCutKind.Window);
+                        Pane(Math.Max(from, b.U0), Math.Min(b.U1, d0), WallCutKind.Blind);
+                        from = Math.Min(b.U1, d0);
+                    }
+                    Pane(from, d0, WallCutKind.Window);
+                    from = Math.Max(from, d1);
+                }
+                void Pane(float a, float b, WallCutKind kind) { if (b - a > 1.1f && top > 1.6f) mine.Add(new WallCut(a + 0.15f, b - 0.15f, 0.3f, top, kind)); }
                 mine.Sort((x, y) => x.U0.CompareTo(y.U0));
             }
-            var inside = part.A + (part.B - part.A) / 2 - w.Out * 0.3f;
-            into.Add(new WallPiece(part, level.Y, Above(level.Index, inside), mine));
+            float over = Above(level.Index, inside);
+            into.Add(new WallPiece(part, level.Y, arm ? level.Y + TerminalArm.Roof : over, mine, clear, arm || over >= Plan.Height - 0.01f));
         }
     }
 

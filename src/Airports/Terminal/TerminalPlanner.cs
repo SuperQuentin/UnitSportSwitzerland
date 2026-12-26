@@ -49,6 +49,7 @@ public static partial class TerminalPlanner
         private bool _mirror;
         private Region _outline = null!;
         private List<Region> _towers = [];
+        private float _storey;                        // the building's, from outside
         private readonly List<TerminalStand> _stands = [];
         private readonly List<string> _notes = [];
         private readonly List<TerminalLevel> _levels = [];
@@ -88,6 +89,7 @@ public static partial class TerminalPlanner
             Halls();
             Connect();
             Lifts();
+            Arms();
             LevelLinks();
             StaffDoors();
             Controls();
@@ -132,6 +134,9 @@ public static partial class TerminalPlanner
             _frame = new Turn(mid, Turn.Facing(-dir));
             _outline = region.Map(_frame.In);
             _towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList();
+            // the storeys it is mapped with, where they are high enough for one
+            float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
+            _storey = height / Math.Clamp(_in.Storeys ?? (int)(height / 6 + 0.5f), 1, Math.Max(1, (int)(height / 3.5f)));
             foreach (var s in _in.Stands) _stands.Add(s with { Door = _frame.In(s.Door) });
             _pax = Math.Max(60, _stands.Sum(s => s.Seats * N.LoadFactor * N.TurnsPerHour(s.Seats)));
             // the border side is always to the right in here; a plan whose far stands are on the left is mirrored
@@ -404,6 +409,16 @@ public static partial class TerminalPlanner
 
         // ---- sizes ----------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// The one hall's headroom: as many of the building's storeys as go into 12 m. What is over it are storeys nobody gets to,
+        /// with windows of their own (<see cref="TerminalPlan.Storey"/>).
+        /// </summary>
+        private float Hall(float height)
+        {
+            float under = Math.Min(height, 12 + N.Slab);
+            return Math.Max(_storey, _storey * MathF.Floor(under / _storey + 0.01f)) - N.Slab;
+        }
+
         private void Size()
         {
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY), w = _core.W, d = _core.D;
@@ -412,7 +427,7 @@ public static partial class TerminalPlanner
             if (sloped) levels = 2;
             else if (levels == 2 && (height < 8.6f || w < MinStackW || d < MinStackD)) { levels = 1; _notes.Add("two levels mapped, but the building is too low or too narrow for them"); }
             _top = levels - 1;
-            if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Math.Min(12, height - N.Slab)));
+            if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Hall(height)));
             else
             {
                 float y1 = sloped ? _in.Storey : Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);

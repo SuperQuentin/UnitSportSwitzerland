@@ -68,8 +68,17 @@ public sealed class TerminalZone
     public Turn Frame { get; init; }
     /// <summary>A room's or a patch's rectangle in <see cref="Frame"/>; its front is +z.</summary>
     public Rect? Room { get; init; }
-    /// <summary>Headroom, metres.</summary>
+    /// <summary>Headroom, metres; lower in its <see cref="Arms"/>.</summary>
     public float Clear { get; internal set; }
+    /// <summary>What sticks out of a high hall and is one storey high, and the hall's floor without it.</summary>
+    public List<TerminalArm> Arms { get; internal set; } = [];
+    public List<Region> Body { get => Arms.Count == 0 ? Pieces : _body; internal set => _body = value; }
+    private List<Region> _body = [];
+    public float ClearAt(Vector2 p)
+    {
+        foreach (var a in Arms) if (a.Floor.Contains(p)) return Math.Min(Clear, TerminalArm.Clear);
+        return Clear;
+    }
     public string? Name { get; init; }
     public bool Mapped { get; init; }
 
@@ -154,6 +163,16 @@ public sealed class TerminalPlan
     /// <summary>What a rule could not do, in words: for the check and the debug view.</summary>
     public List<string> Notes { get; init; } = [];
 
+    /// <summary>A storey of the building as it looks from outside, metres: over the hall's own ceiling the walls go on in such storeys.</summary>
+    public float Storey { get; init; } = 6;
+
+    /// <summary>Headroom at a point of a zone, the hall's where it is a patch of one.</summary>
+    public float ClearAt(int zone, Vector2 p)
+    {
+        while (Zones[zone].Patch && Zones[zone].Parent >= 0) zone = Zones[zone].Parent;
+        return Zones[zone].ClearAt(p);
+    }
+
     /// <summary>The zone standing at a point of a level: its room or patch before its hall; -1 outside.</summary>
     public int ZoneAt(int level, Vector2 p, bool patches = true)
     {
@@ -187,6 +206,7 @@ public sealed class TerminalPlan
         {
             I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear);
             foreach (var p in z.Pieces) R(p);
+            foreach (var a in z.Arms) R(a.Floor);
             if (z.Room is { } r) { F(r.X0); F(r.Z0); F(r.X1); F(r.Z1); }
         }
         foreach (var d in Doors) { I((int)d.Kind); I(d.Level); I(d.From); I(d.To); V(d.At); V(d.Out); F(d.Width); F(d.Height); I(d.OneWay ? 1 : 0); S(d.Ref); }

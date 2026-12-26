@@ -91,7 +91,7 @@ public sealed class TerminalPlace
             // a control tower in it stands on the ground by itself, and the floor goes round it
             var whole = new Region(outline, holes);
             var region = whole;
-            var (towers, cuts, lifts) = (new List<Region>(), new List<Region>(), new List<TerminalLift>());
+            var (towers, cuts, lifts) = (new List<Region>(), new List<Region>(), new List<TowerLift>());
             foreach (var b in site.Buildings.Where(b => TerminalTowers.In(t, b)))
             {
                 var foot = TerminalTowers.Of(b);
@@ -101,7 +101,7 @@ public sealed class TerminalPlace
                 cuts.Add(cut);
                 if (foot.Shaft <= 0) towers.Add(new Region(walls.Select(P).ToList()));
                 if (TerminalTowers.Door(site, b) is { Into: { } into } d && into == t)
-                    lifts.Add(new TerminalLift(P(d.At), (P(d.At + SitePoint.Dir(d.Outward) * 10) - P(d.At)).Normalized()));
+                    lifts.Add(new TowerLift(P(d.At), (P(d.At + SitePoint.Dir(d.Outward) * 10) - P(d.At)).Normalized()));
             }
             // too little of it left: the building stays, and the tower on it
             if (region.Area < TerminalTowers.Least * whole.Area) continue;
@@ -128,7 +128,7 @@ public sealed class TerminalPlace
                 BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
                 Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
                 Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
-                 Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
+                 Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels, Storeys = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };

@@ -242,6 +242,32 @@ public static partial class TerminalPlanner
             g.Joined.Add(g.Frame.In(at + into * 2));
         }
 
+        /// <summary>
+        /// Walkways to the gates and bays that stick out of a high hall under the roof are one storey high (<see cref="TerminalArm"/>):
+        /// a building is not as high as its body where it is three metres wide.
+        /// </summary>
+        private void Arms()
+        {
+            foreach (var z in _zones)
+            {
+                if (!z.IsHall || z.Level != _top || z.Clear < TerminalArm.Clear + TerminalArm.Step) continue;
+                var body = new List<Region>();
+                foreach (var p in z.Pieces)
+                {
+                    var (rest, arms) = TerminalArm.Of(p, (a, b) => a.DistanceTo(b) < 0.02f || !_outline.Contains((a + b) / 2 + Outward(a, b) * 0.05f));
+                    body.Add(rest);
+                    z.Arms.AddRange(arms);
+                }
+                z.Body = body;
+            }
+        }
+
+        private float HeadroomAt(int zone, Vector2 p)
+        {
+            while (_zones[zone].Patch && _zones[zone].Parent >= 0) zone = _zones[zone].Parent;
+            return _zones[zone].ClearAt(p);
+        }
+
         /// <summary>The way to a control tower's lift stays free.</summary>
         private void Lifts()
         {
@@ -661,9 +687,10 @@ public static partial class TerminalPlanner
         {
             _core = new Rect(_outline.Min.X, _outline.Min.Y, _outline.Max.X, _outline.Max.Y);
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
-            _levels.Add(new TerminalLevel(0, 0, Math.Min(12, height - N.Slab)));
+            _levels.Add(new TerminalLevel(0, 0, Hall(height)));
             bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && _stands.Count(s => s.International == true) * 2 > _stands.Count;
             _lounge = Add(0, ZoneKind.Pier, abroad ? Access.International : Access.Airside, [_outline], MainYaw(_outline));
+            Arms();
             // where the way under the apron comes up: nearest the middle
             var g = Grid(_lounge);
             var mid = g.Frame.In((_outline.Min + _outline.Max) / 2);
