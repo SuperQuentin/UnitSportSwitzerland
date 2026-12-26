@@ -66,4 +66,6 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
   to leave in the book, boards it and is carried off.
 - `--airtrafficshots <dir> --airlinesatgates`: three airlines side by side at their gates, at an airport large enough.
+- `--airtrafficshots <dir> --terminaltour`: each terminal with its life round it: the gate with the most aircraft from the apron, and the
+  hall behind the street doors (#2938).
 - `AirportTrafficTests` (also Geneva and Zurich for 80 busy minutes: nobody touches, nobody stuck), `AircraftTrackTests`.
