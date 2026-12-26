@@ -12,15 +12,25 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   styles relaunch (`Styles/RendererRelaunch`): picking Realistic+ in the settings asks and
   restarts with `--rendering-method forward_plus`; a saved Realistic+ launched on Mobile
   relaunches once at boot (`GameShell`, after the VR check). The relaunch carries
-  `--forward-plus-relaunch`, and a run with it never relaunches: a machine without Forward+
-  draws Realistic+ as Realistic− (`StyleKit.EffectsOn` is false off Forward+). Runs that go
+  `--forward-plus-relaunch`, and a run with it never relaunches: a machine without Forward+ is told so
+  and its setting becomes Realistic−. Any other restart (`HardRestart`, VR) leaves that flag out. Runs that go
   straight into a world (`--shot-queue`, `--connect`) never relaunch: pass
   `--rendering-method forward_plus` to them yourself (`ENGINE=` for `style-shots`).
+- **On trial until it is kept** (#2940; `Styles/StyleTrial` the pure rules, `Styles/TrialRun` the rest): picking it saves
+  `styleTrial` (the former style, a stage) with the settings. The restarted game asks "Keep Realistic+?" for 15 s
+  (`Modal.Countdown`, over the title or a world, on a layer above the loading screen); no answer, Esc or pad B goes back to the former
+  style and restarts on the project's renderer, since Forward+ itself may be what does not draw. While it asks, the title's valley
+  draws with Realistic+'s effects.
+  - *Every stage is written before the step it guards*, so the next start reads how the last one ended: `Restarting` or `Asking` left over
+    is a crash, a hang or a kill, and the former style comes back with one line about it.
+  - *The title does not have the world's shaders*: after Keep, the first world is under watch from its loading until it has stayed up 20 s
+    (`FirstWorld`). Leaving by the menu counts as fine; closing the window before that does not.
+  - Never a trial: `--style`, a check (`GameSettings.TestRun`), a run straight into a world, a headset, headless.
 - **Gotcha when testing it from a shell:** the relaunched game inherits the parent's stdout,
   so a shell that pipes or captures the output waits for the child, and `timeout` kills both.
   Launch through PowerShell's `Start-Process` (or a desktop shortcut) to see the real behaviour.
-- **Effects** (`StyleKit.ApplyEffects`, live on a settings change; Settings > Video > "Realistic+ effects", greyed out in other styles), each Off/Low/High:
-  - *Shadows*: Low 400 m on a 4096 atlas, High 700 m on 8192 with the best filter and blended cascades (the project's atlas is put back on a style change).
+- **Effects** (`StyleKit.ApplyEffects`, live on a settings change; its options, presets and costs: `realistic-options`), each Off/Low/High:
+  - *Shadows*: Low on a 4096 atlas, High on 8192 with blended cascades; the distance and the filter are options of their own (the project's atlas is put back on a style change).
   - *Contact shading*: SSAO, High adds SSIL.
   - *No SDFGI*: not a setting. In Nyon everything in shade went pitch black, still 12 s after it came on, also with `SdfgiReadSkyLight` on and its
     occlusion off (Dec 25 2026; the cause was not found). A floating-origin shift also re-voxelises every cascade in one frame
@@ -30,3 +40,11 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   - Door portals draw without SDFGI, SSIL and volumetric fog (`DayNight.Flat`).
 - **Greyed out in the settings** (`StyleKit.InDevelopment`) while it is unfinished: on some machines
   it renders nothing. `--style real+` still picks it; a saved `RealisticHigh` still loads.
+- **"Renders nothing", what is known** (55ec02570, Oct 2 2026): no machine, card, log or cause was written down, and it was never
+  seen on the RTX 4070 here. Looked at on Dec 26 2026, nothing proven:
+  - *Direct3D 12 is the first suspect*: it is the project's driver on Windows, and it refuses a pipeline that Vulkan takes; the mesh is then
+    not drawn, with only "PipelineState failed" in the log (seen once here, on Mobile: `realistic`, integer `%`). Drivers differ in what they refuse.
+    To try on a machine that shows nothing: `--rendering-method forward_plus --rendering-driver vulkan -- --style real+`, and its `user://logs`.
+  - *SDFGI* was on by default then and is gone since: pitch-black shade, not an empty picture.
+  - Fullscreen: the old game only quits once the new one is started, so for a moment two windows want the screen. The new one is seconds from its
+    first frame by then; not tried here in fullscreen.

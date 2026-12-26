@@ -76,7 +76,7 @@
   80 km/h). Seats: `Train.Seats` = the driver's seat in the leading cab, then every seat car by car
   (`TrainInterior.SeatIndices`), each `SeatAnchor` with its car's `Section`; `StandSpot` in the aisle at its knee room; the
   same seat from the other end `TrainInterior.Turned`. `DrivenFromInside` false: the cab is got into from its door outside.
-  `FootPlayer.SectionFrame` is a train's `Rigs[k]` (driven or parked), `DeckReachOf` counts each car's place behind the first,
+  `FootPlayer.SectionFrame` is a train's `Rigs[k]` (driven or parked), `PlayerDecks.ReachOf` counts each car's place behind the first,
   the walker is excepted from the cars with a deck (a loco's box stays solid). A copy's ride is its code's train
   (`Train.OfCode`, the server's too). The boarding contract (`world/transit-boarding`): a player's train is the service's on
   no line (Hosted by the driver's name, Parked `v:` + name), seats asked of it; parking and getting back in move riders and
@@ -85,10 +85,10 @@
   rider faced the seat's back (`TrySitAboard` read the seat's +Z).
 - **Net traps met** (#2135): a copy's consist arrives after its first frames (its `TrainVisual` built again): a deck set kept
   from before had the old consist's decks and excepted cars that were gone, and the new car boxes walled the door
-  (`ScanDecks` rebuilds a train's set when its `Decks` or `Cars` change). A copy's doors are its pose's (`Anim.Y`), never its
+  (`PlayerDecks.Scan` rebuilds a train's set when its `Decks` or `Cars` change). A copy's doors are its pose's (`Anim.Y`), never its
   idle ride object's. `DeckSection` replicates on change (reliable) and `DeckPos` every send: across a joint they landed apart
   and other peers drew the walker a car's length off for a frame; the section switch now writes `DeckPos` in the same step and
-  `PlaceOnDeck` holds the last spot (0.3 s at most) until section and place agree. A check reading a copy's place must read it
+  `PlayerDecks.PlaceShown` holds the last spot (0.3 s at most) until section and place agree. A check reading a copy's place must read it
   after every `_Process` (`TrainNetProbe.UntilLate`): read before, the copy stood where the last frame put it on cars this
   frame's physics had moved on (3 m at 80 km/h at a loaded machine's frame rate). The net check's course was laid a metre under
   A's feet (cars sunk, door lintels at head height): it is laid on the ground now.

@@ -247,7 +247,7 @@ public partial class AirstairsCheck : Node
             await Seconds(1);
             me.DebugLaunch(Frame() * seat + Vector3.Up * 0.05f, Vector3.Zero);
             aboard = await Until(() => me.Aboard, 3);
-            if (!aboard) GD.Print($"[stairs]   not aboard at {AircraftMeshBuilder.Flip(Frame().AffineInverse() * me.GlobalPosition)} (decks {me.DeckSetsBuilt}, floor {me.IsOnFloor()}, ride {me.Ride}, {me.WalkState})");
+            if (!aboard) GD.Print($"[stairs]   not aboard at {AircraftMeshBuilder.Flip(Frame().AffineInverse() * me.GlobalPosition)} (decks {me.Decks.SetsBuilt}, floor {me.IsOnFloor()}, ride {me.Ride}, {me.WalkState})");
         }
         await Seconds(0.5);
         bool took = aboard && me.TryInteract() && await Until(() => me.Vehicle is Airliner, 6);

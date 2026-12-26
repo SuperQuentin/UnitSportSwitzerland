@@ -561,7 +561,7 @@ public partial class SteamerCheck : Node
         Log(F($"calm, afloat: draught {draught:F2} m (La Suisse 1.68), pitch {Deg(s.Pitch):F2}°, roll {Deg(s.Roll):F2}°, drift {s.Velocity.Length():F2} m/s"));
         Expect(draught > 1.45f && draught < 1.9f, "floats at its draught");
         Expect(Mathf.Abs(Deg(s.Pitch)) < 1f && Mathf.Abs(Deg(s.Roll)) < 1f, "floats level in a calm");
-        Expect(me.DeckSetsBuilt == 0, "its driver builds no decks of its own");
+        Expect(me.Decks.SetsBuilt == 0, "its driver builds no decks of its own");
         await Shot("parked_calm", () => Look(me, side: -1f, back: -0.35f, up: 0.16f, distance: 0.75f));
     }
 
@@ -630,8 +630,8 @@ public partial class SteamerCheck : Node
 
     private async Task UpperDeck(FootPlayer me)
     {
-        me.MaxDeckTilt = 0f;
-        me.MaxDeckAccel = 0f;
+        me.Decks.MaxTilt = 0f;
+        me.Decks.MaxAccel = 0f;
         float u = SteamerMeshBuilder.UpperY;
         Expect(await Walk(me, new[] { (0f, 34.6f), (1.5f, 35.6f), (1.5f, 41f), (0f, 43f), (0f, 55f) }, u),
             $"out of the wheelhouse and aft along the upper deck ({WhereText(me)})");
@@ -654,10 +654,10 @@ public partial class SteamerCheck : Node
         }
         _each = null;
         Log(F($"20 s standing on the upper deck, gamey: feet {lo - u:F2}..{hi - u:F2} m off the deck, wandered {worst:F2} m, ") +
-            F($"deck tilt up to {Deg(me.MaxDeckTilt):F2}°, deck acceleration up to {me.MaxDeckAccel:F2} m/s², stumble {me.Stumble.Length():F2} m/s, the ship heaving {heaveHi - heaveLo:F2} m"));
+            F($"deck tilt up to {Deg(me.Decks.MaxTilt):F2}°, deck acceleration up to {me.Decks.MaxAccel:F2} m/s², stumble {me.Decks.Stumble.Length():F2} m/s, the ship heaving {heaveHi - heaveLo:F2} m"));
         Expect(!off && me.Aboard, "stays aboard the whole time");
         Expect(lo - u > -0.1f && hi - u < 0.35f, "on the deck, neither through it nor thrown off it");
-        Expect(me.MaxDeckTilt > Mathf.DegToRad(0.2f), "the deck heels and trims under the walker (the stumble feels it)");
+        Expect(me.Decks.MaxTilt > Mathf.DegToRad(0.2f), "the deck heels and trims under the walker (the stumble feels it)");
         Expect(heaveHi - heaveLo > 0.08f, "the parked steamer rides the swell");
         Expect(worst < 2.5f, "and the walker is not slid across the deck");
     }
@@ -705,8 +705,8 @@ public partial class SteamerCheck : Node
         Expect(await Walk(me, new[] { (3.8f, 40f), (3.8f, 29f), (3.8f, 12f), (1.6f, 6.5f), (1.0f, 2.4f) }, d, run: true, timeout: 50), $"forward to the bow ({WhereText(me)})");
         await Wait(1);
         float fromMiddle = Parked() is { } p ? MathX.FlatDistance(p.GlobalPosition, me.GlobalPosition) : 0f;
-        Expect(me.Aboard && me.DeckSetsBuilt > 0 && Mathf.Abs(Where(me).Y - d) < 0.25f,
-            F($"at the bow, {fromMiddle:F1} m from the ship's middle: still aboard, on its deck ({me.DeckSetsBuilt} deck sets built)"));
+        Expect(me.Aboard && me.Decks.SetsBuilt > 0 && Mathf.Abs(Where(me).Y - d) < 0.25f,
+            F($"at the bow, {fromMiddle:F1} m from the ship's middle: still aboard, on its deck ({me.Decks.SetsBuilt} deck sets built)"));
         Expect(fromMiddle > 30f, "farther out than a bus's 30 m deck reach");
     }
 

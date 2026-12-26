@@ -8,7 +8,7 @@ namespace UnitSport.Player;
 /// <summary>
 /// On the paddle steamer's bridge (#303): the telegraph, the whistle, the gangways; and climbing
 /// aboard it from the water by a gangway. The ship itself is a <see cref="Boat"/> (FootPlayer.Boat.cs);
-/// its decks are walked like a bus's (FootPlayer.Deck.cs). See <c>docs/notes/player/steamer.md</c>.
+/// its decks are walked like a bus's (<see cref="PlayerDecks"/>). See <c>docs/notes/player/steamer.md</c>.
 /// </summary>
 public partial class FootPlayer
 {
@@ -119,7 +119,7 @@ public partial class FootPlayer
                 var spot = t * BoatMeshBuilder.Flip(new Vector3(side * (SteamerMeshBuilder.DeckHalf(z) - 0.7f), SteamerMeshBuilder.DeckY + 0.05f, z));
                 OffLadder(null);
                 Release(spot, Vector3.Zero);
-                StandIn(spot, hostVelocity);
+                Decks.StandIn(spot, hostVelocity);
                 GD.Print($"[steamer] {Name} climbs over the rail onto the deck");
                 return null;
             }

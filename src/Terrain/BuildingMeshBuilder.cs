@@ -592,6 +592,7 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
                 && b.Kind != BuildingKind.Garage
                 ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
+            var bluntEnds = relief == FacadeDress.Historic ? BluntEnds(b, runs) : null;
             Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
             if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
@@ -757,6 +758,8 @@ public static partial class BuildingMeshBuilder
                     frames[f + 2] = third;
                     frames[f + 3] = dressed;
                 }
+                if (bluntEnds != null && dressed != 0f && triUv2.Y is 0f or SemiBasementFlag && bluntEnds.TryGetValue((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start), out int blunt))
+                    triUv2.Y += BluntEndStep * blunt;
 
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
                 vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = triUv2;
@@ -868,6 +871,45 @@ public static partial class BuildingMeshBuilder
             }
         }
         return semi;
+    }
+
+    /// <summary>
+    /// What a historic wall's UV2.y gains for each end where the wall only bends: 1 its start, 2 its far end, 3 both. Small
+    /// enough to stay under every flag the shader tests (the first is at 0.025, <see cref="SemiBasementFlag"/>'s): only the
+    /// realistic styles read it, to leave the corner stones out there (#2733).
+    /// </summary>
+    public const float BluntEndStep = 0.005f;
+
+    /// <summary>The wall runs that only bend into another (<see cref="WallBends"/>): by run, 1 at its start + 2 at its far end. Null when none does.</summary>
+    private static Dictionary<(float, float, float), int>? BluntEnds(Building b, List<WallRun> runs)
+    {
+        var index = new Dictionary<(float, float, float), int>();
+        var along = new List<(float, float)>();
+        var ends = new List<(int, int, float, float)>();
+        for (int t = 0; t < b.TriangleCount && t < runs.Count; t++)
+        {
+            var run = runs[t];
+            if (run.Length <= 0f) continue;
+            var key = (run.Tangent.X, run.Tangent.Z, run.Start);
+            if (!index.TryGetValue(key, out int at))
+            {
+                index[key] = at = along.Count;
+                along.Add((run.Tangent.X, run.Tangent.Z));
+            }
+            var (a, c, d) = b.Tri(t);
+            for (int k = 0; k < 3; k++)
+            {
+                var p = k == 0 ? a : k == 1 ? c : d;
+                float u = p.X * run.Tangent.X + p.Z * run.Tangent.Z - run.Start;
+                if (u < 0.05f) ends.Add((at, 1, p.X, p.Z));
+                else if (u > run.Length - 0.05f) ends.Add((at, 2, p.X, p.Z));
+            }
+        }
+        var bends = WallBends.Of(along, ends);
+        Dictionary<(float, float, float), int>? blunt = null;
+        foreach (var (key, at) in index)
+            if (bends[at] != 0) (blunt ??= new())[key] = bends[at];
+        return blunt;
     }
 
     private readonly record struct WallRun(Vector3 Tangent, float Start, float Scale, float Bottom = 0f, float Top = 0f, bool Level = false, float Length = 0f);

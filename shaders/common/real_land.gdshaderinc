@@ -53,6 +53,13 @@ vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, vec2 parc
     return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), mix(0.12, 0.09, meadow) * green) * mix(vec3(1.0), vec3(0.70, 0.86, 0.88), meadow);
 }
 
+// The low country's grass, gardens and parks among it: the palette's green there is purer than the mountains', and beside a photo
+// of a town it was lime. A little darker and greyer, back to the palette's by the height of the mountain pastures.
+vec3 rg_lowland(vec3 col, float y) {
+    float low = 1.0 - smoothstep(750.0, 1150.0, y);
+    return mix(col, mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), 0.20) * 0.88, low);
+}
+
 // What a wood's floor is at a place, 0..1 each: x conifer needles (else leaves), y moss, z grass, where light gets in.
 // `light`: how much more of it than a closed wood has. n0: rg_noise at 1.5 m.
 vec3 rg_wood_floor(float y, float light, float n0, float n1, float n2, float n3) {

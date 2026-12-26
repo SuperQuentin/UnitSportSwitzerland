@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
+
+With the style on Realistic+, then Realistic−:
+- [ ] Third person: walk, run, crouch, sit in a car, ride a bike, dance, hold a few items → no skin through the clothes, hands closed round what they hold, no jump between the distance levels
+- [ ] Change the style in the settings while people are around, both ways → everybody changes figure at once, nobody is left grey or broken
+- [ ] Talk, smile, blink (emotes, voice) → the lids, the mouth and the brows move; look at faces from 1 m in evening light
+
 ## On foot: starting, stopping and sharp turns (PR [#2873](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2873))
 
 Speeding up is the same in every compass direction now; at a slant to the world's axes, and in a 90° turn from one axis to the other, it was up to 41 % quicker:
@@ -15,7 +22,12 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 
 ## Realistic light, sky and effects (PR [#2735](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2735), [#2731](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2731))
 
-- [ ] Settings › Video › "Realistic+ effects" in Realistic+, each row from Off to High with the mouse, then a pad → the picture changes at once, no flicker or black frame; in another style the rows are greyed out
+- [ ] Settings › Video › Realistic graphics in Realistic+, each row from its lowest to its highest with the mouse, then a pad → the picture changes at once, no flicker or black frame, and the preset says Custom; a preset moves every row; restarted, all is as it was; in Cartoon the page's button is greyed out ([#2800](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2800))
+- [ ] The same page in VR with the laser → rows readable and easy to hit
+- [ ] On another graphics card (AMD, Intel, an old one), pick Realistic+ and restart → "Keep Realistic+?" counts down from 15; left alone, the game comes back in the former style by itself and says so, also with a black picture. If it was black: the card, the driver version and `logs/godot.log` go into `docs/notes/styles/realistic-plus.md` ([#2940](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2940))
+- [ ] The same question with a real pad: left and right choose, A answers, B goes back; in fullscreen the game returns to fullscreen both times
+- [ ] Realistic+ with Upscaling on Quality, FSR 1 then FSR 2, walk and drive through grass and trees → which one smears or shimmers less; that one should be the default
+- [ ] A game with no settings.json on another graphics card → the page names the card, and its suggested preset holds a good frame rate in Realistic+
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
 - [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
@@ -67,6 +79,15 @@ At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --tim
 - [ ] Watch the flames, gerbs and jets at the deck's front from the crowd (`--concert 18`, and the thrust `--concert 16`) → the show's people play from behind them, the catwalk's mouth is open, nothing looks empty or odd
 - [ ] Watch the singer on a fast CD (150 bpm up, a hardstyle too) and on a slow one → a bounce on every beat, more in choruses and drops, little in verses and breaks, none in a ballad; it reads as a person moving to the music, the face stays framed in close shots, no jerk at a section change, a seek or a new song
 - [ ] Watch close shots of the singer while a musician plays upstage, a Steadicam operator stands at the side, then two artists stand level (`--concert 5 --time 22`) → the picture widens only for the two level ones, without the zoom pumping; join as guest, take a camera (`/concert camera take 2`) and sing → never widened for you
+
+## Realistic car bodies ([#310](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/310), PR [#2806](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2806))
+
+In Realistic+, then Realistic−:
+- [ ] Get in and out of an RX-7, an Evo VII and a Yaris and drive each in the cockpit view, by keys, pad and wheel → the doors swing clear of the body, the view over the bonnet and the mirrors is free, nothing of the body shows inside
+- [ ] Lights on in a car with pop-up lamps, roof down in a Roadster → the lids come up, the lamps glow, the roof folds with no piece left behind
+- [ ] Crash one until it burns → the wreck is black all over
+- [ ] Sit in one in VR → the roof, pillars and dash read as a real car's at arm's length
+- [ ] Walk a street full of parked cars on the real map → no two cars look broken, no stutter when new models come in
 
 ## Concerts: dance with the artist on the stage ([#2888](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2888))
 
@@ -248,6 +269,20 @@ The test chain (`--world fixture --chunks fixture:flat --story-test`):
 - [ ] The same call on a phone (touch) → the card can be tapped
 - [ ] Night walk with Sepp, walking and running → his rope hangs from your harness to his and does not cut through either body; his lines do not get in the way of walking
 - [ ] After "Hand it in", Journal › Quests → "Start the story anyway" with the pad and in VR
+
+## The prologue (PR [#2661](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2661), [#2659](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2659))
+
+How it feels to play is the playtest's (`tools/playtest.sh story`, five scenarios). Here what only another device shows:
+- [ ] Gamepad, "Ankunft" from the platform to the title → every talk, answer and skip by the pad; the cable car boarded with it; no prompt names a key
+- [ ] Gamepad, "Fundbüro" → the phone's camera, its lens and the shutter for the old photo by the pad
+- [ ] VR, "Ankunft" → the cutscenes on their screen in front of you, nobody's face cut off; the lines and the answers readable; the black between two cutscenes is not a lost picture
+- [ ] VR, "First errand" → after the cutscene at the ridge you stand on the way down, looking down the valley, without a lurch; Sepp's rope from your waist
+- [ ] VR, "Fundbüro" → the 1957 print fills the cutscene screen; the photo taken with the phone in the hand
+- [ ] Phone (touch), "Ankunft" → answers tapped, Skip tapped twice, the captions not under the on-screen buttons
+- [ ] Two people, one helps in each mission → the helper is in the cutscenes, comes along to the way down after `p2-down`, and is never left waiting
+- [ ] Two people, "Fundbüro" to its end (no scripted run got there with a helper) → both see the print at the film lab, the old photo, Sepp and the bench; it counts for the helper too
+- [ ] Two people, "Ankunft", the helper misses the cable car → told to catch up and where the friend is going; no mission of their own starts on the platform; up there they help again
+- [ ] A new profile (no settings), the start map → Betten Talstation is the first suggestion and the marker is on it when that map is built
 
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
 
@@ -2515,10 +2550,21 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
 
+## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
+- [ ] Walk from the lounge through a docked bridge into the cabin and to a seat, then back out after a landing → no snag, no hop, the light and the colours do not jump at the joints
+- [ ] Stand in the tunnel, then in the cab, while it swings to an aircraft and while it leaves → you go with it, the view turns with it, the picture does not shake; walking meanwhile feels normal
+- [ ] The same in a headset → comfortable; the floor stays under the feet
+- [ ] Stand in the doorway as it is due to leave → it waits a while, then leads you back in and closes; you never fall
+- [ ] Watch one dock and leave from the apron, and stand in its wheels' way → it reads as a real one, and the wheels never push you
+- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
+
 ## Every door reaches its street (#2570, PR #2575)
 
 - [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump
 - [ ] In multiplayer, a second player walks up the same door steps → same height on both screens (the steps collide on the server too)
+
 
 ## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
 
@@ -2599,6 +2645,13 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
 - [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
 
+## Realistic bicycles and motorbikes (PR [#2866](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2866), [#2864](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2864))
+
+- [ ] Realistic+, ride the road bike → the feet stay on the pedals while the cranks turn, the hands on the hoods, the front wheel turns under the bars
+- [ ] Ride a sport bike, an adventure bike and the scooter in first and third person → hands on the grips, feet on the pegs or boards, the screen does not hide the road
+- [ ] Change the style in the settings while riding (Cartoon → Realistic+ → Cartoon) → the bike changes at once, rider and bike stay together
+- [ ] Two players: the other one's bike and motorbike look the same, wheels and bars move
+
 ## Traffic in the game's own cars and bikes (PR [#2802](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2802), [#2746](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2746))
 
 - [ ] Stand beside a busy road in Cartoon and follow cars from 300 m until they pass → no visible change of shape or colour on the way (25, 90 and 190 m), a driver behind the glass by the time you can see one
@@ -2606,7 +2659,7 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] The same at night → far lamps, brake lamps and indicators shine; at dusk the furthest cars' lamps come on without a pop
 - [ ] Switch Cartoon → Realistic− → Cartoon beside the road → near cars, their wheels, drivers and cyclists all change over
 - [ ] Two clients beside one road on a server → the same cars in the same colours, the same indicators
-- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes (the bikes' material near is still to be set, see the PR)
+- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes
 - [ ] A film recorded beside a road → near cars keep their wheels (they do not turn in a film)
 
 ## Client systems on the Earth world's ground (PR [#2684](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2684), [#2670](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2670))

@@ -87,7 +87,10 @@ public static partial class StyleKit
     public static void ChooseSetting(VisualStyle style)
     {
         _session = null;
-        GameSettings.Current.VisualStyle = style;
+        var s = GameSettings.Current;
+        // Realistic+ is on trial until it is kept in a game that runs on Forward+ (#2940)
+        s.StyleTrial = StyleTrial.AfterChoice(s.StyleTrial, s.VisualStyle, style, OnForwardPlus);
+        s.VisualStyle = style;
     }
 
     /// <summary>The styles the settings menu offers: those with a look of their own so far.</summary>
@@ -311,6 +314,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -463,7 +467,7 @@ public static partial class StyleKit
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
-                m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("ssr_steps", EffectsOn && GameSettings.Current.RealReflections ? WaterSteps : 0);
                 m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
@@ -472,10 +476,11 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture>(file));
-        // the streets' and buildings' materials, in two arrays; the light version at half size
-        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -499,8 +504,8 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
-        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
         if (_realSky != null) _realSky.Shader = SkyShader();
@@ -659,9 +664,9 @@ public static partial class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, Realistic− 45, Realistic+ 95). "--tree-near m" overrides it in every style.
+    /// 220, the realistic styles their setting's, <see cref="RealTreeNear"/>). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(LightTrees ? VisualStyle.RealisticLow : Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? (StyleFinish == Finish.Realistic ? RealTreeNear : Pick(Applied, l => l.TreeNear).Value);
 
     /// <summary>Whether the trees are Realistic−'s cheap ones: also for a Realistic+ choice drawn without its effects (<see cref="EffectsOn"/>).</summary>
     private static bool LightTrees => StyleFinish == Finish.Realistic && !EffectsOn;

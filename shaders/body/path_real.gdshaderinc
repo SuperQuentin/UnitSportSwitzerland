@@ -65,7 +65,7 @@ vec3 real_path(vec3 col, vec2 p, vec2 surf, float width, inout RealSurf s) {
     float is_meadow = smoothstep(0.6, 0.75, beside), is_wood = 1.0 - smoothstep(0.35, 0.5, beside);
     vec3 plants = mix(vec3(0.078, 0.119, 0.040), mix(vec3(0.098, 0.188, 0.042), vec3(0.155, 0.188, 0.059), smoothstep(900.0, 1700.0, height)), is_meadow);
     plants = rg_land_colour(plants, 1.0, 1.0, 0.0, rg_parcel(q, 1.0, height) * is_meadow, g1, g2, g3);
-    plants = rg_alpine(plants, height, g1, g2, g3);
+    plants = rg_alpine(rg_lowland(plants, height), height, g1, g2, g3);
     // measured beside the drawn ground: what its pictures' own colours make of the cover's
     plants *= mix(vec3(0.97, 1.05, 0.83), vec3(0.90, 0.83, 0.74), smoothstep(900.0, 1700.0, height));
     vec3 floor_is = rg_wood_floor(height, 0.0, rg_noise(q, 1.5, 15.0), g1, g2, g3);

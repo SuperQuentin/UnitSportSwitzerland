@@ -156,8 +156,8 @@ public partial class TrainNetProbe
                 nextLog = Core.GameClock.Now + 1.0;
                 var local = v.Rigs[from].GlobalTransform.Orthonormalized().AffineInverse() * me.GlobalPosition;
                 GD.Print(string.Create(CultureInfo.InvariantCulture,
-                    $"{Log} walking in: at {local} in car {from + 1} (aim {vestibule}), floor {me.IsOnFloor()}, decks {me.DeckSetsBuilt}, "
-                    + $"its deck {me.HasDeckOf(a)}, aboard '{me.DeckOn}', {me.WalkState}"));
+                    $"{Log} walking in: at {local} in car {from + 1} (aim {vestibule}), floor {me.IsOnFloor()}, decks {me.Decks.SetsBuilt}, "
+                    + $"its deck {me.Decks.HasDeckOf(a)}, aboard '{me.DeckOn}', {me.WalkState}"));
             }
             return me.DeckOn == a.Name && TrainCheck.FlatFrom(me, Vis, from, vestibule) < 0.2f;
         }, 25);

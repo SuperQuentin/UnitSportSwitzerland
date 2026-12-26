@@ -17,7 +17,7 @@
   (`MantleMin` 0.45 m is the only climbing), so every change of floor height is a ramp to it, door
   steps included (0.8 m out from the wall, to the road). **A ramp meets the floor flush**: its top
   edge on the floor slab's edge; ending 2 cm inside left a 9 mm lip that stopped the walk dead.
-- **On the walking player's peer** (`FootPlayer.Deck.cs`): every walkable vehicle within 30 m
+- **On the walking player's peer** (`PlayerDecks`, `player.Decks`; what is replicated, what a host is, its doors and seats: `FootPlayer.Deck.cs`): every walkable vehicle within 30 m
   (players driving one, parked ones) gets its decks as `StaticBody3D`s on `DeckLayer` (layer 11,
   top level children of the player), put where the vehicle is drawn **every frame in `_Process`**,
   after the vehicles' copies moved (`ProcessPriority` 10), door parts switched by the vehicle's
@@ -32,8 +32,8 @@
   since that frame (1.1 m a step at 68 m/s, several steps in a long frame: a tile build, an origin
   shift). Read from the live frame, a walker on the last metres of a flying freighter's level ramp
   stood "past" the deck's end, stepped off and fell out. A check aiming a walk aims in
-  `FootPlayer.DeckFrame` for the same reason.
-- **Aboard** (`DeckPhysics`, each physics step): standing in a deck's aboard box. The player is then
+  `player.Decks.Frame` for the same reason.
+- **Aboard** (`Decks.Physics`, each physics step): standing in a deck's aboard box. The player is then
   **carried** in `_Process` by the section's motion since the last frame (position, heading, view
   and velocity turned with it), its velocity is the vehicle frame's, its mask is `DeckLayer` only,
   its capsule 0.2 m (a bus aisle is 57 cm between seats). Walking out of the box steps off, with the
@@ -57,7 +57,7 @@
   builds no collision patch under an airborne body, so an A320 left in flight stood still in the sky under `--frame
   earth`, and the walker who stood up was never on a deck and fell. The flat world's cabin row passed only because
   the aircraft froze there too, over the fixture's edge, and the walk got through while it stood.
-- **A check aims a walk in `FootPlayer.DeckFrame`** (`CabinCheck.Pose`, `FreighterCheck.Pose`): in flight the drawn
+- **A check aims a walk in `player.Decks.Frame`** (`CabinCheck.Pose`, `FreighterCheck.Pose`): in flight the drawn
   frame leads the walker's by a frame's motion (2 m at 122 m/s), and a walk aimed from it pointed the wrong way.
 - **The vehicle ignores its guests** (`WatchGuests`, called by a driven walkable vehicle's host and
   by a parked one): every player within a metre of its decks is excepted from its hull. Without it,
@@ -110,7 +110,7 @@
   (the driver's seat is up on its platform: a passenger seat beside it came out nearer). A parked
   bus is claimed (`TakeVehicle`, driverless from that seat or at the wheel); in a hosted one the
   server seats you (`AskSeatAt`) or hands the wheel over (`AskWheelOf`). E again stands up into the
-  aisle (passenger, driverless host, or driver: `ExitVehicle` → `StandIn`), held where the deck
+  aisle (passenger, driverless host, or driver: `ExitVehicle` → `Decks.StandIn`), held where the deck
   will be until the vehicle's new form (parked, or rehosted) is here. E from outside still drives a
   parked bus; it no longer seats a passenger (walk in).
 - **Up from the wheel, waiting for the parked bus** (`StandIn`, `_standInExit`): the server spawns
@@ -133,7 +133,7 @@
 - **A parked vehicle's ground ray skips players** (`VehicleBody.Ground`): a player standing in the
   bus by its front axle was read as the road, and the frame stood two metres up on their head.
 - **Floating origin** (#185, offline): the deck state kept in world space (`_carriedFrom`, each
-  deck's `LastPos`, `_standInExit`) moves in `ShiftDeck`. Without it the first shift dropped the
+  deck's `LastPos`, `_standInExit`) moves in `PlayerDecks.Shift`. Without it the first shift dropped the
   driver who got up from a rolling bus 17 m behind it (`--exitcheck --originstress 20`).
 - **Checks**: `--decknet a|b` (loopback server + 2 clients: a drives a city bus, b walks in by the
   middle door, sits, stands when it stops, presses the middle door open from inside as the bus
@@ -155,15 +155,15 @@
   (`--steamernet`: 3 cm apart under way in a gamey swell). New: on a boat the stumble reads the
   **deck's own velocity under the walker** (from the carry, `_deckSpotVel`, so the roll swinging a
   walker high on the ship counts) and **the deck's heel and trim** as a slope gravity pushes down
-  (`g · (up.x, 0, up.z)`, shared and gripped like the rest); `MaxDeckTilt` for checks. At ±1.3° in a
+  (`g · (up.x, 0, up.z)`, shared and gripped like the rest); `Decks.MaxTilt` for checks. At ±1.3° in a
   gamey lake the grip takes it all (the steamer is heavy): the stumble stays 0.
-- **The deck's reach is its size** (`DeckReachOf`): decks are built for a walkable vehicle within
+- **The deck's reach is its size** (`PlayerDecks.ReachOf`): decks are built for a walkable vehicle within
   `max(30 m, its decks' farthest corner from its middle + 10 m)`, the same for door buttons. A walker
   at the bow of the 76 m steamer is 37 m from its middle and had no deck under them at 30.
 - **A floor plan aboard** (`VehicleDeck.Plan`, `DeckBuilder.PlanAt`, `VehicleDeck.Contains`): a
   polygon inside the aboard box; a ship's tapering hull, out past the rail at the bow, is not aboard.
   `DeckBuilder.Wall` lays a rotated wall or rail between two plan points (a hull that tapers).
-- **Getting into a vehicle leaves the decks at once** (`LeaveDecksNow` in `ApplyRide`): the deck bodies
+- **Getting into a vehicle leaves the decks at once** (`Decks.LeaveNow` in `ApplyRide`): the deck bodies
   used to go at the next frame, and for a physics step the steamer just taken from its own deck had its
   hull inside that deck's boxes (and the walker's mask was still the deck layer): the solver shot it into the sky.
 - **Limits**: buses, the steamer, the A320, a player's trains (#2135: a deck per car, gangways between saloons, `vehicles/driven-trains`), the shuttle (#1493, floating in free fall: `shuttle-aboard`) and the military freighter (#420: its ramp is a `DoorStep` slope to the ground, its troop seats face across with `SeatAnchor.Yaw`, see `airliners`); no hand on a pole is drawn; a rolling parked train's trailer boxes take its pose only once it is at rest (#173).

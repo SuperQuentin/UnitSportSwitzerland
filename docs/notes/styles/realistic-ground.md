@@ -46,6 +46,12 @@
   (a region added without its own, as Aletsch is here). #2878, #2884.
 - **Noise seen flat on**: a far pixel is long and narrow, so fading a noise by the pixel's length drops the fine octaves first and leaves
   smooth blots of the coarse one. The heath fades by the narrow side.
+- **A picture's stains are in its height too**: asphalt keeps only its grit, in colour and in height (`rg_layer`, both against the same
+  picture at 40 cm a pixel). With the colour alone cleaned, `cavity` drew the stains again as dark blotches metres wide.
+- **A line thinner than a pixel fades by its share of it** (the 1 cm joints of the flags): drawn at full strength over the pixel, far joints
+  were as thick and black as kerbs, and every fall of the ground showed as a bend in them.
+- **Lowland grass** (`rg_lowland`, `common/real_land`): a town's lawns are class Open, the same colour as a meadow, so it goes by height: below
+  750-1,150 m the green is a little darker and greyer. Ground, path strips and blades all call it.
 - **Town paving is asphalt**, as Swiss old towns are up to their walls: slabs broke on uneven ground at a door. Slabs (40 cm) are left for
   poured concrete, told apart by the palette's lightness: `TownPaving` 0.49, `TunnelRoof` 0.59.
 - **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and

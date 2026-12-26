@@ -27,6 +27,8 @@ public enum TrafficEventKind : byte
     Left,
     /// <summary>Something stands in the way on the ground; it is gone again.</summary>
     Blocked, Unblocked,
+    /// <summary>The jet bridge of <see cref="TrafficEvent.Stand"/> sets off to the aircraft, and back from it (#424).</summary>
+    BridgeTo, BridgeBack,
 }
 
 /// <param name="Aircraft">Its number at this airport (<see cref="TrafficAircraft.Number"/>); 0 for the airport's own.</param>

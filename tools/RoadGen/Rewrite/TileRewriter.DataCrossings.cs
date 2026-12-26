@@ -31,7 +31,7 @@ public static partial class TileRewriter
         private readonly Dictionary<(string Uuid, int Part), List<OsmNodesReader.Entry>> _byLine = new();
 
         /// <summary>A junction's end of a link, as a crossing's owner sees it (#2567): where its mouth is, whether it has lights.</summary>
-        private readonly record struct LinkEndAt(double Mouth, bool Lights);
+        private readonly record struct LinkEndAt(double Mouth, bool Lights, bool Through = false);
 
         /// <summary>Each block network's link ends (<see cref="Ends"/>): one region's crossings serve every block, built side by side.</summary>
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<(int Link, LinkEnd End), LinkEndAt>> _ends = new();
@@ -44,11 +44,44 @@ public static partial class TileRewriter
         public void Ends(RoadNetwork net, IEnumerable<(Junction Junction, bool Lights)> junctions)
         {
             var map = new Dictionary<(int Link, LinkEnd End), LinkEndAt>();
+            var lit = new List<Junction>();
             foreach (var (j, lights) in junctions)
+            {
+                // a junction where only paths and tracks join one road (two car arms): for the cars, that road runs on through it
+                bool through = j.Arms.Count(x => InfoOf(net.Links[x.LinkId]) is { } i && PriorityPlanner.IsCarRoad(i.Class)) == 2;
                 foreach (var a in j.Arms)
-                    map[(a.LinkId, PriorityPlanner.EndAt(net, j, a))] = new LinkEndAt(Mouth(a), lights);
+                    map[(a.LinkId, PriorityPlanner.EndAt(net, j, a))] = new LinkEndAt(Mouth(a), lights, through);
+                if (lights) lit.Add(j);
+            }
             _ends.AddOrUpdate(net, map);
+            _lit.AddOrUpdate(net, lit);
+            _litPast.Remove(net);
         }
+
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, List<Junction>> _lit = new();
+
+        /// <summary>
+        /// The signalled crossings a lit arm takes past the junction at its street's far end, where only paths and tracks join the road
+        /// (#2910): each with the junction node and arm that draw it. That junction's own arm on past it reads the crossing too, and
+        /// without the lights behind it would draw it a second time.
+        /// </summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<RoadNetwork, Dictionary<long, (int Node, int Arm)>> _litPast = new();
+
+        private Dictionary<long, (int Node, int Arm)> LitPast(RoadNetwork net)
+        {
+            if (_litPast.TryGetValue(net, out var claims)) return claims;
+            claims = new Dictionary<long, (int Node, int Arm)>();
+            if (_lit.TryGetValue(net, out var lit))
+                foreach (var j in lit)
+                    for (int i = 0; i < j.Arms.Count; i++)
+                        if (Claim(j, i, net, false, null) is { Past: true, Entry: { } e })
+                            claims.TryAdd(e.OsmId, (j.NodeId, i));
+            _litPast.AddOrUpdate(net, claims);
+            return claims;
+        }
+
+        /// <summary>Past the street's far junction node by more than this (m), a crossing lies on one of that junction's other links.</summary>
+        private const double PastFarNode = 0.5;
 
         /// <summary>Where a crossing lies on the cut between two links of one line, within this (m), it is the cut's (#2725).</summary>
         private const double CutTolerance = 0.01;
@@ -150,54 +183,197 @@ public static partial class TileRewriter
         /// </summary>
         public double? OnArm(Junction j, int arm, RoadNetwork net, bool unmarked = false)
         {
+            var claims = _ends.TryGetValue(net, out _) ? LitPast(net) : null;
+            if (Claim(j, arm, net, unmarked, claims) is not { } c) return null;
+            return c.D - j.Arms[arm].Trim;
+        }
+
+        /// <summary>
+        /// <see cref="OnArm"/>'s reading, measured from the junction node: the crossing, and whether it lies past the street's far
+        /// junction node. <paramref name="claims"/>: crossings that a lit arm elsewhere draws (<see cref="LitPast"/>), skipped here.
+        /// </summary>
+        private (double D, OsmNodesReader.Entry? Entry, bool Past)? Claim(Junction j, int arm, RoadNetwork net, bool unmarked,
+            Dictionary<long, (int Node, int Arm)>? claims)
+        {
             var a = j.Arms[arm];
             var link = net.Links[a.LinkId];
-            if (link.Tag is not Source { Key: { } key } source || source.Plan.Length < 2
-                || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
+            if (link.Tag is not Source { Plan.Length: >= 2 }) return null;
             var nearEnd = PriorityPlanner.EndAt(net, j, a);
-            bool atEnd = nearEnd == LinkEnd.End;
-            // measured along the line over the link's own stretch of it (#2725): an OSM way runs on through its junctions, one line
-            // under several links, and read from the line's ends every inner junction took the crossings by the way's ends. A line
-            // under one link (TLM's end at their junctions) is that link's whole, read as before. Either way round: a link may be
-            // drawn against its line.
-            double lineEnd = source.AlongOf(source.Plan[^1]);
-            var (lo, hi, forward) = SpanOf(net, a.LinkId, source, lineEnd);
-            double nearS = atEnd == forward ? hi : lo, farS = atEnd == forward ? lo : hi, sign = farS >= nearS ? 1 : -1;
-            double m = key.FromM + nearS;
-            double length = hi - lo;
-            // where the line goes on behind the junction, what lies behind its node is the other link's: a crossing on the cut
-            // itself (within a centimetre) goes to the link running on from it along the line: one arm, never both, never neither
-            bool behindIsLine = nearS > 0 && nearS < lineEnd;
             // where each end's junction stops the road, read the same from both ends so that their tests mirror each other; a
             // network nobody described (Ends) falls back on the link's trims, no lights known
             var ends = _ends.TryGetValue(net, out var map) ? map : null;
-            var farEnd = atEnd ? LinkEnd.Start : LinkEnd.End;
             var near = ends?.GetValueOrDefault((a.LinkId, nearEnd)) ?? new LinkEndAt(Mouth(a), false);
-            var far = ends is null ? new LinkEndAt(atEnd ? link.TrimStart : link.TrimEnd, false) : ends.GetValueOrDefault((a.LinkId, farEnd));
-            double Out(OsmNodesReader.Entry e) => (e.Along - m) * sign;   // out from the junction node along the arm
+            // the arm's street (#2876): its link, then on through the plain nodes where only two links meet (an OSM way split where
+            // nothing joins: a way's end, a tag changing) to the next junction. London's signals spread over several nodes left an
+            // arm a link of a few metres, and its crossing lay on the next one, which no junction read
+            var street = Street(net, a.LinkId, nearEnd, near.Mouth + CrossingReach);
+            double total = street[^1].Offset + LinkLength(net.Links[street[^1].LinkId]);
+            var (lastId, lastNear, _) = street[^1];
+            var lastFar = lastNear == LinkEnd.End ? LinkEnd.Start : LinkEnd.End;
+            int farNode = lastFar == LinkEnd.End ? net.Links[lastId].EndNode : net.Links[lastId].StartNode;
+            // the street's far end: the next junction's mouth on it; none within reach (the street runs on through plain nodes, or
+            // stops) leaves the crossings on it to this arm
+            bool open = farNode >= 0 && farNode < net.Nodes.Count && net.Nodes[farNode].Degree == 2;
+            var lastLink = net.Links[lastId];
+            var far = open ? new LinkEndAt(double.NegativeInfinity, false)
+                : ends is null ? new LinkEndAt(lastFar == LinkEnd.Start ? lastLink.TrimStart : lastLink.TrimEnd, false) : ends.GetValueOrDefault((lastId, lastFar));
+            var found = new List<(OsmNodesReader.Entry E, double D)>();
+            foreach (var (id, end, offset) in street) Read(net, j, a, id, end, offset, id == a.LinkId, found);
             // the crossing a lit end draws: its first marked one; one further out stays with the plain rule, or nobody would draw it
             // (#2567: Geneva, a signalled crossing beside an unlit square went to the lights, whose arm had its own at the mouth)
+            // past the far junction's node a crossing lies on one of that junction's other links, and is theirs (#2910), save for a
+            // signalled one that lights take across a junction where only paths and tracks join (London: Frontenac Road's lights, the
+            // crossing just past the cycle tracks' junction 15 m out, which drew it too)
+            bool Past(double d) => !open && d > total + PastFarNode;
+            bool litAcross = near.Lights && !far.Lights && far.Through;
             double litFirst = double.MaxValue;
             if (near.Lights != far.Lights)
-                foreach (var e in list)
-                    if (Marked(e) && (near.Lights ? Out(e) : length - Out(e)) is var o && o >= -1) litFirst = Math.Min(litFirst, o);
-            bool inside = near.Lights != far.Lights && LinkLength(link) < InternalLinkM;
+                foreach (var (e, d) in found)
+                    if (Marked(e) && (!Past(d) || litAcross) && (near.Lights ? d : total - d) is var o && o >= -1) litFirst = Math.Min(litFirst, o);
+            bool inside = near.Lights != far.Lights && total < InternalLinkM;
             double? best = null;
-            foreach (var e in list)
+            OsmNodesReader.Entry? bestEntry = null;
+            foreach (var (e, d) in found)
             {
-                double d = Out(e);
-                // from either mouth (#2567); a node belongs to the nearer one: on a short link, to one junction, never both
-                double here = d - near.Mouth, there = length - d - far.Mouth;
+                if (Past(d) && !(litAcross && e.Value == "traffic_signals")) continue;
+                if (claims is not null && claims.TryGetValue(e.OsmId, out var by) && by != (j.NodeId, arm)) continue;
+                // from either mouth (#2567); a node belongs to the nearer one: on a short street, to one junction, never both
+                double here = d - near.Mouth, there = total - d - far.Mouth;
                 bool mine = here <= there;
                 // a crossing belongs to the lights where one end has them, reaches it and draws it first (#2567), if it is signalled
                 // (London's lit arms lost theirs to an unlit neighbour a metre nearer) or on a street inside the lights, where only the
                 // lights draw (#348; Geneva, a zebra at the far end of a 17 m street went to the unlit end, which may not draw it)
-                if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : length - d) <= litFirst + 0.01
+                if (near.Lights != far.Lights && (near.Lights ? here : there) <= CrossingReach && (near.Lights ? d : total - d) <= litFirst + 0.01
                     && (e.Value == "traffic_signals" || inside && Marked(e))) mine = near.Lights;
-                if ((!behindIsLine ? d < -1 : sign > 0 ? d < -CutTolerance : d <= CutTolerance) || here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
-                if (best is null || d < best) best = d;
+                if (here > CrossingReach || !mine || !unmarked && !Marked(e)) continue;
+                if (best is null || d < best) (best, bestEntry) = (d, e);
             }
-            return best - a.Trim;
+            // a merged junction (#818 phase 5c): a crossing on a street between two of its members lies under its core, and goes to
+            // its arm that leaves the core on that crossing's line nearest to it, where the arm has none of its own (#2876, London: Thompson Road's crossing at the lit
+            // member went with the street between it and the unlit one, and the merged junction's arm on past it lost its walk)
+            if (best is not null) return (best.Value, bestEntry, Past(best.Value));
+            if (Inner(j, a, net, unmarked) is { } inner) return (inner, null, false);
+            return null;
+        }
+
+        /// <summary>
+        /// A street out from a junction along its link <paramref name="linkId"/> (#2876): each link with the end nearer the junction and
+        /// how far along the street that end lies, on through every plain node (two links) until a junction, a link nobody imported
+        /// or <paramref name="reach"/> m.
+        /// </summary>
+        private static List<(int LinkId, LinkEnd Near, double Offset)> Street(RoadNetwork net, int linkId, LinkEnd nearEnd, double reach)
+        {
+            var street = new List<(int, LinkEnd, double)> { (linkId, nearEnd, 0) };
+            var seen = new HashSet<int> { linkId };
+            double offset = 0;
+            int id = linkId;
+            var end = nearEnd;
+            while (true)
+            {
+                var link = net.Links[id];
+                offset += LinkLength(link);
+                if (offset > reach) break;
+                int node = end == LinkEnd.Start ? link.EndNode : link.StartNode;
+                if (node < 0 || node >= net.Nodes.Count || net.Nodes[node].Degree != 2) break;
+                var next = net.Nodes[node].Approaches.FirstOrDefault(x => x.LinkId != id);
+                if (!seen.Add(next.LinkId) || net.Links[next.LinkId].Tag is not Source { Plan.Length: >= 2 }) break;
+                id = next.LinkId;
+                end = next.End;
+                street.Add((id, end, offset));
+            }
+            return street;
+        }
+
+        /// <summary>
+        /// The crossings on link <paramref name="id"/>'s own stretch of its line (#2725), with their distance out along the street from
+        /// the junction node, its near end <paramref name="nearEnd"/> lying <paramref name="offset"/> m out. Measured along the line
+        /// over the link's own stretch of it: an OSM way runs on through its junctions, one line under several links, and read from
+        /// the line's ends every inner junction took the crossings by the way's ends. A line under one link (TLM's end at their
+        /// junctions) is that link's whole, read as before. Either way round: a link may be drawn against its line.
+        /// </summary>
+        private void Read(RoadNetwork net, Junction j, JunctionArm a, int id, LinkEnd nearEnd, double offset, bool first, List<(OsmNodesReader.Entry, double)> found)
+        {
+            if (net.Links[id].Tag is not Source { Key: { } key } source || source.Plan.Length < 2
+                || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return;
+            bool atEnd = nearEnd == LinkEnd.End;
+            double lineEnd = source.AlongOf(source.Plan[^1]);
+            var (lo, hi, forward) = SpanOf(net, id, source, lineEnd);
+            double nearS = atEnd == forward ? hi : lo, farS = atEnd == forward ? lo : hi, sign = farS >= nearS ? 1 : -1;
+            double m = key.FromM + nearS;
+            // where the line goes on behind the link's near end, what lies behind it is the other link's: a crossing on the cut itself
+            // (within a centimetre) goes to the link running on from it along the line: one arm, never both, never neither
+            bool behindIsLine = nearS > 0 && nearS < lineEnd;
+            // a link further out reads its own stretch only: what lies past it is the next link's
+            double length = hi - lo;
+            foreach (var e in list)
+            {
+                double d = (e.Along - m) * sign;
+                if (!behindIsLine ? d < -1 : sign > 0 ? d < -CutTolerance : d <= CutTolerance) continue;
+                if (!first && d > length + CutTolerance) continue;
+                found.Add((e, d + offset));
+            }
+        }
+
+        /// <summary>
+        /// For a merged junction (<see cref="Junction.Members"/>, not a ring), the nearest marked crossing (or any, with
+        /// <paramref name="unmarked"/>) on a street between two members on arm <paramref name="a"/>'s line, where that arm is the
+        /// junction's arm on the line nearest it: its distance out from the arm's node along the arm (negative: inside the core).
+        /// </summary>
+        private double? Inner(Junction j, JunctionArm a, RoadNetwork net, bool unmarked)
+        {
+            if (j.Members is null || j.Ring is not null || net.Links[a.LinkId].Tag is not Source { Key: { } key } source
+                || source.Plan.Length < 2 || !_byLine.TryGetValue((key.Uuid, key.Part), out var list)) return null;
+            double lineEnd = source.AlongOf(source.Plan[^1]);
+            // the stretches of the line under streets between two members
+            var inner = new List<(double Lo, double Hi)>();
+            foreach (int node in j.Members)
+            {
+                if (node < 0 || node >= net.Nodes.Count) continue;
+                foreach (var x in net.Nodes[node].Approaches)
+                {
+                    var l = net.Links[x.LinkId];
+                    if (!j.Holds(l.StartNode) || !j.Holds(l.EndNode) || l.Tag is not Source { Key: { } k } s || k != key) continue;
+                    var (lo, hi, _) = SpanOf(net, x.LinkId, s, lineEnd);
+                    inner.Add((lo, hi));
+                }
+            }
+            if (inner.Count == 0) return null;
+            // where each of the junction's arms on this line leaves it: its link's end at the junction, as a distance along the line
+            double NodeAt(JunctionArm b)
+            {
+                var (lo, hi, forward) = SpanOf(net, b.LinkId, source, lineEnd);
+                return (PriorityPlanner.EndAt(net, j, b) == LinkEnd.End) == forward ? hi : lo;
+            }
+            // a crossing is another arm's when that arm's mouth is nearer than this share of the distance to this arm's mouth
+            const double FarSideRatio = 0.6;
+            // where an arm's ribbon ends at the core: the middle of its trimmed end
+            static Vec2 MouthOf(JunctionArm b) => (b.Left + b.Right) * 0.5;
+            static double Dist(Vec2 p, Vec2 q) => Math.Sqrt((p - q).LengthSquared);
+            var arms = j.Arms.Where(b => net.Links[b.LinkId].Tag is Source { Key: { } k } && k == key).Select(b => (Arm: b, At: NodeAt(b))).ToList();
+            double mine = NodeAt(a);
+            var (alo, _, _) = SpanOf(net, a.LinkId, source, lineEnd);
+            // out along the arm is toward the far end of its own stretch
+            double sign = (mine == alo) ? 1 : -1;
+            double? best = null;
+            foreach (var e in list)
+            {
+                if (!unmarked && !Marked(e)) continue;
+                double x = e.Along - key.FromM;
+                if (!inner.Any(s => x >= s.Lo - CutTolerance && x <= s.Hi + CutTolerance)) continue;
+                double gap = Math.Abs(x - mine);
+                if (arms.Any(b => b.Arm != a && Math.Abs(x - b.At) < gap)) continue;
+                // and not far nearer another arm's mouth of the junction, on whichever line: a crossing at the far side of a large core,
+                // where the junction's arm on its line leaves at the other side, is the arm's there (London, Western Road at Wharncliffe
+                // Road: the signalled crossing by the south arms went to the north-east arm, drawn mid-core; its mouth 29.4 m off, a
+                // south arm's 14.3 m). A crossing at the edge of a merged core stays its line's arm's even with a mouth a little nearer
+                // (Grand Avenue's south-west arm: 17.7 m, another's 12.2 m)
+                var at = PointAlong(source.Plan, x);
+                double own = Dist(at, MouthOf(a));
+                if (j.Arms.Any(b => b != a && Dist(at, MouthOf(b)) < own * FarSideRatio)) continue;
+                double d = (x - mine) * sign;
+                if (best is null || d > best) best = d;
+            }
+            return best;
         }
     }
 

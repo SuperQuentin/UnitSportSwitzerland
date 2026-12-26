@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Styles;
@@ -64,7 +65,7 @@ public static partial class StyleKit
     public static float TreeMidFade => LightTrees ? 3f : 5f;
 
     /// <summary>How far trees cast their shadow twig by twig, in metres whatever the zoom; beyond, by a coarser mesh.</summary>
-    public const float TreeShadeNear = 26f;
+    public static float TreeShadeNear => 26f * (GameSettings.Current.RealTreeShadows == EffectLevel.High ? 1f : 0.3f);
 
     /// <summary>
     /// A material for one surface of a realistic tree (<see cref="ModelCatalog.Tree"/>): its bark, or its leaf cards, as the applied

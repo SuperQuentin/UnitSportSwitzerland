@@ -264,6 +264,17 @@ public sealed record Saucers(Occasions.SightingKind Kind, Spot At, float Heading
 public sealed record Cows(Spot At, int Count = 8, Farming.CowBreed Breed = Farming.CowBreed.Brown, float Radius = 18f);
 
 /// <summary>
+/// A scripted city bus (#2294): the model a region's bus lines run (<see cref="Avatar.Transit.TransitVehicleModels"/>, a
+/// 12 m bus in <paramref name="Livery"/>), its signs showing <paramref name="Line"/> and <paramref name="Headsign"/> in the
+/// line's colours, driven from the go along the straight line from <paramref name="From"/> toward <paramref name="To"/> at
+/// <paramref name="Speed"/> m/s on the ground. With <paramref name="StopAt"/> (metres along) it brakes at 1.2 m/s² to stand
+/// there, kneels and opens its doors. The traffic's buses spawn out of sight (300 m out): a shot that needs one in frame
+/// scripts it. Not a physics body: it neither collides nor carries anyone.
+/// </summary>
+public sealed record Coach(Spot From, Spot To, string Line, string Headsign, float Speed = 9f, float StopAt = float.NaN,
+    string Colour = "#FFFFFF", string TextColour = "#000000", int Livery = 1);
+
+/// <summary>
 /// One shot of the trailer: where and when, who is in it, how the camera moves, what it says.
 /// It runs from the start of bar <see cref="FromBar"/> for <see cref="Bars"/> bars of the song.
 /// </summary>
@@ -275,6 +286,12 @@ public sealed record Shot : ICameraMove
     public required int Bars { get; init; }
     /// <summary>The feature it shows, for the log and the storyboard.</summary>
     public string Feature { get; init; } = "";
+    /// <summary>
+    /// Its bearings (actors, props, sightings, craft, the camera's <see cref="Pt.Dir"/>) are written from true north
+    /// already, not from LV95's grid north (#2294): a film abroad written in latitudes and longitudes
+    /// (<see cref="Spot.Geo"/>), where the grid's north is far from true.
+    /// </summary>
+    public bool TrueNorth { get; init; }
 
     /// <summary>Hour of the day when it rolls (pre-roll included).</summary>
     public double Hour { get; init; } = 11;
@@ -293,6 +310,8 @@ public sealed record Shot : ICameraMove
     public IReadOnlyList<Saucers> Ufos { get; init; } = Array.Empty<Saucers>();
     /// <summary>Herds of cows in the shot (#863), grazing from the staging on.</summary>
     public IReadOnlyList<Cows> Herds { get; init; } = Array.Empty<Cows>();
+    /// <summary>Scripted city buses (#2294), moving from the go.</summary>
+    public IReadOnlyList<Coach> Coaches { get; init; } = Array.Empty<Coach>();
     public required IReadOnlyList<Key> Keys { get; init; }
     /// <summary>Key time at the shot's first frame: shots that carry one move on each start further along it.</summary>
     public double KeysFrom { get; init; }
@@ -302,6 +321,23 @@ public sealed record Shot : ICameraMove
     public float Shake { get; init; }
     /// <summary>Seconds the actors move before the camera rolls (cars up to speed).</summary>
     public double Preroll { get; init; } = 2;
+
+    /// <summary>
+    /// An alternative take (#2294), filmed only when asked for by number: it is not part of the film, so the cut's checks,
+    /// "all" and the cut itself leave it out, its files named <c>takeNN</c> rather than <c>shotNN</c>.
+    /// </summary>
+    public bool Take { get; init; }
+    /// <summary>The stem of this shot's files: <c>shotNN</c>, or <c>takeNN</c> for a take.</summary>
+    public string FileStem => $"{(Take ? "take" : "shot")}{Number:00}";
+
+    /// <summary>
+    /// Pins the traffic lights (#2294): the vehicle head nearest this place that faces the first key's eye turns red
+    /// <see cref="RedAt"/> s into the clip, every other junction on the same pinned clock; null leaves them on the server's.
+    /// </summary>
+    public Spot? LightsAt { get; init; }
+
+    /// <summary>With <see cref="LightsAt"/>: seconds into the clip the head turns from amber to red.</summary>
+    public double RedAt { get; init; }
 
     public IReadOnlyList<Caption> Captions { get; init; } = Array.Empty<Caption>();
     public IReadOnlyList<Line> Chat { get; init; } = Array.Empty<Line>();

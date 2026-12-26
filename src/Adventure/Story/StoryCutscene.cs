@@ -44,7 +44,11 @@ public sealed record CutStage
 }
 
 /// <summary>Where someone stands when the cutscene begins: metres right and back on the stage, facing <paramref name="Heading"/> degrees from the stage's ahead (90: its right).</summary>
-public sealed record CutMark(string Who, float Right, float Back, float Heading = 0);
+public sealed record CutMark(string Who, float Right, float Back, float Heading = 0)
+{
+    /// <summary>Metres over the stage's own ground, in the air (a cabin on its cable); null: on the ground there.</summary>
+    public float? Up { get; init; }
+}
 
 /// <summary>
 /// Something a figure does, <paramref name="T"/> seconds into its shot: made with <see cref="Put"/>, <see cref="Walk"/>,
@@ -54,12 +58,15 @@ public sealed record CutMark(string Who, float Right, float Back, float Heading 
 public sealed record CutAct(double T, string Who)
 {
     public (float Right, float Back)? To { get; private init; }
+    /// <summary>The height it has there (<see cref="CutMark.Up"/>); null: as before.</summary>
+    public float? Up { get; init; }
     /// <summary>Metres a second to <see cref="To"/>; 0: there at once.</summary>
     public float Speed { get; private init; }
     public float? Heading { get; private init; }
     public string? Toward { get; private init; }
     public CutPose? Holds { get; private init; }
     public bool? Seen { get; private init; }
+    public bool Startles { get; private init; }
 
     /// <summary>There at once, facing a way: a new place for a new shot.</summary>
     public static CutAct Put(double t, string who, float right, float back, float heading) => new(t, who) { To = (right, back), Heading = heading };
@@ -68,6 +75,8 @@ public sealed record CutAct(double T, string Who)
     /// <summary>Turns to someone with a place on the stage, and keeps facing them.</summary>
     public static CutAct Face(double t, string who, string toward) => new(t, who) { Toward = toward };
     public static CutAct Pose(double t, string who, CutPose pose) => new(t, who) { Holds = pose };
+    /// <summary>The choughs at their feet go up, all at once (Anna's, and the empty bench's). No mark needed.</summary>
+    public static CutAct Startle(double t, string who) => new(t, who) { Startles = true };
     public static CutAct Hide(double t, string who) => new(t, who) { Seen = false };
     public static CutAct Show(double t, string who) => new(t, who) { Seen = true };
 }
@@ -115,6 +124,10 @@ public sealed record StoryCutscene(string Id, CutStage Stage, CutShot[] Shots)
     public static readonly string[] Friends = ["friend1", "friend2", "friend3"];
 
     public CutMark[] Marks { get; init; } = [];
+    /// <summary>Where the players are put down when it is over, seen or skipped (#2659): a stretch of the way the story leaves out. Null: where they were.</summary>
+    public AreaTarget? EndsAt { get; init; }
+    /// <summary>Which way they look there, degrees from true north.</summary>
+    public float EndsHeading { get; init; }
 
     private CutTiming? _timing;
     /// <summary>When each shot, line and act comes: the same on every peer.</summary>
@@ -204,7 +217,11 @@ public sealed record StoryCutscene(string Id, CutStage Stage, CutShot[] Shots)
 }
 
 /// <summary>Where a figure is and what it does at a moment of the cutscene, on the stage (right, back; the heading from its ahead, degrees).</summary>
-public readonly record struct CutState(float Right, float Back, float Heading, float Speed, float Walked, CutPose Pose, bool Seen);
+public readonly record struct CutState(float Right, float Back, float Heading, float Speed, float Walked, CutPose Pose, bool Seen)
+{
+    /// <summary>Metres over the stage's ground; null: on the ground under it.</summary>
+    public float? Up { get; init; }
+}
 
 /// <summary>
 /// A cutscene laid out in time: the shots end to end, the lines by how long they take to say and read, the acts on the
@@ -270,6 +287,13 @@ public sealed class CutTiming
     public double StartOf(int shot) => _starts[shot];
     public double LengthOf(int shot) => _starts[shot + 1] - _starts[shot];
 
+    /// <summary>The first startle after one moment and up to another: who it is for, or null.</summary>
+    public string? StartledIn(double after, double upTo)
+    {
+        foreach (var (at, a) in _acts) if (a.Startles && at > after && at <= upTo) return a.Who;
+        return null;
+    }
+
     /// <summary>The shot on at a time (the last one past the end).</summary>
     public int ShotAt(double t)
     {
@@ -312,6 +336,7 @@ public sealed class CutTiming
         foreach (var m in _scene.Marks) if (m.Who == who) mark = m;
         if (mark == null) return null;
         float right = mark.Right, back = mark.Back, heading = mark.Heading, speed = 0, walked = 0;
+        float? up = mark.Up, upTo = mark.Up;
         (float Right, float Back)? to = null;
         double since = 0;
         float pace = 0;
@@ -325,7 +350,8 @@ public sealed class CutTiming
             Along(at);   // where the walk before it has come: one that ended leaves the heading to this order
             if (a.To is { } go)
             {
-                if (a.Speed <= 0) { (right, back) = go; to = null; }
+                upTo = a.Up ?? up;
+                if (a.Speed <= 0) { (right, back) = go; up = upTo; to = null; }
                 else { to = go; since = at; pace = a.Speed; toward = null; }
             }
             if (a.Heading is { } h) { heading = h; toward = null; }
@@ -339,7 +365,7 @@ public sealed class CutTiming
             float dr = they.Right - right, db = they.Back - back;
             if (dr * dr + db * db > 0.01f) heading = Mathf.RadToDeg(Mathf.Atan2(dr, -db));
         }
-        return new CutState(right, back, heading, speed, walked, pose, seen);
+        return new CutState(right, back, heading, speed, walked, pose, seen) { Up = up };
 
         // moves the figure along the walk it is on, as far as it has come at a moment
         void Along(double now)
@@ -352,12 +378,14 @@ public sealed class CutTiming
             if (gone >= far)
             {
                 (right, back) = end;
+                up = upTo;
                 walked += far;
                 to = null;
                 return;
             }
             right += dr * gone / far;
             back += db * gone / far;
+            if (up is { } u && upTo is { } v) up = u + (v - u) * gone / far;
             walked += gone;
             speed = pace;
             since = now;
@@ -371,8 +399,8 @@ public sealed class CutTiming
 /// </summary>
 public static class StoryCutscenes
 {
-    /// <summary>The main story's: ids <c>p2-tin</c>, ... (mission first). None written yet.</summary>
-    public static readonly StoryCutscene[] Main = [];
+    /// <summary>The main story's: ids <c>p2-tin</c>, ... (mission first). See <see cref="StoryPrologue"/>.</summary>
+    public static readonly StoryCutscene[] Main = StoryPrologue.Cutscenes;
 
     private static readonly Dictionary<string, StoryCutscene> ById = Index();
 
@@ -418,7 +446,17 @@ public static class StoryCutscenes
 /// </summary>
 public static class CutStart
 {
-    public const double LoadSeconds = 12, LeadSeconds = 0.4, GraceSeconds = 6;
+    public const double LoadSeconds = 12, LeadSeconds = 0.4, GraceSeconds = 12;
+    /// <summary>Real seconds a client loads at most, horizon and all, and while what stands close by is still coming.</summary>
+    public const double HorizonSeconds = 15, HereSeconds = 30;
+
+    /// <summary>
+    /// How long a client keeps it black at most before it plays as it is. The long wait (a cold start: the forest is not there yet)
+    /// is only for the host, so for whoever is alone: a helper is ready after <see cref="HorizonSeconds"/>, and with it the server
+    /// starts at most <see cref="LoadSeconds"/> later, so that nobody comes more than 3 s late into a scene begun without them.
+    /// </summary>
+    public static double LoadMost(bool host, bool here) => host && !here ? HereSeconds : HorizonSeconds;
+
     /// <summary>With less than this left, someone who comes late does not begin it.</summary>
     public const double WorthSeconds = 2;
 

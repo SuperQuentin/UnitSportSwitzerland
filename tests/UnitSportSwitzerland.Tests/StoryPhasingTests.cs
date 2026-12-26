@@ -167,7 +167,7 @@ public class StoryPhasingTests
         Assert.Equal(0.75, walk.East, 6);
         var run = StoryPhasing.Follow(0, 20, 0.5);
         Assert.Equal(StoryPhasing.RunMps, run.Speed);
-        Assert.Equal(2.25, run.North, 6);
+        Assert.Equal(StoryPhasing.RunMps * 0.5, run.North, 6);
         var snap = StoryPhasing.Follow(300, 0, 0.5);
         Assert.Equal(0, snap.Speed);
         Assert.Equal(300 - StoryPhasing.KeepM, snap.East, 6);

@@ -60,6 +60,10 @@ public partial class RewardCheck : ChatProbe
         var spots = Svc.Map.Fixed!;
         RewardSpot Chest(SealKind seal, ChestTier? tier = null) => spots.First(s => s.Kind == SpotKind.Chest && s.Seal == seal && (tier == null || s.Tier == tier));
 
+        // the whole check under holders as an origin shift leaves them (#2948)
+        foreach (var holder in new Node3D[] { World, GuideNode.Instance!, TrialRunner.Instance! }) GroundSpot.AsAfterShift(holder);
+        World.Again();
+        await Stands(World.OffGround, "chests, seals, flowers, cairns, posts and boxes stand");
         await CommonChest(Chest(SealKind.None, ChestTier.Common));
         await Bonfire(Chest(SealKind.Bonfire));
         await Bells(Chest(SealKind.Bells));
@@ -164,6 +168,20 @@ public partial class RewardCheck : ChatProbe
     private async Task Rings(RewardSpot chest)
     {
         var layout = Svc.Map.LayoutOf(chest);
+        // a ring stands on ground of its own, far from the chest: finer ground under it alone lifts it (#2948)
+        await WalkTo(chest.E + 3, chest.N);
+        await Until(() => World.PropsOf(chest.Id).Count == layout.Props.Length, 5);
+        if (World.PropsOf(chest.Id) is { Count: > 1 } before)
+        {
+            int far = before.Count - 1;
+            World.Sharpened = w => new Vector2(w.X - before[far].X, w.Z - before[far].Z).Length() < 3 ? 1f : 0f;
+            float Lifted(int i) => World.PropsOf(chest.Id) is { } now && now.Count > i ? now[i].Y - before[i].Y : float.NaN;
+            Expect(await Until(() => Mathf.Abs(Lifted(far) - 1) < 0.1f, 5) && Mathf.Abs(Lifted(0)) < 0.1f,
+                $"finer ground 1 m up under the last ring lifts it, and not the first ({Lifted(far):F2} m, {Lifted(0):F2} m)");
+            World.Sharpened = null;
+            await Until(() => Mathf.Abs(Lifted(far)) < 0.1f, 5);
+        }
+        else Expect(false, "the rings are shown from beside their chest");
         // run through them at a brisk run's pace: the body's middle through each ring's centre
         for (int i = 0; i < layout.Props.Length; i++)
         {
@@ -202,6 +220,7 @@ public partial class RewardCheck : ChatProbe
         Expect(RewardWorld.PromptFor(Me!)?.Contains("Wake the marmot") == true, $"the burrow's prompt ({RewardWorld.PromptFor(Me!)})");
         Me!.TryInteract();
         Expect(await Until(() => Svc.Guide is { Leg: 1 } && GuideNode.Instance?.Visible == true, 3), "the marmot pops out and sets off");
+        await Stands(GuideNode.Instance!.OffGround, "the marmot runs");
         await Seconds(0.6);
         if (Windowed) GD.Print($"{Log} shot {Shot("guide")}");
         for (int leg = 1; leg < layout.Props.Length; leg++)
@@ -289,6 +308,7 @@ public partial class RewardCheck : ChatProbe
         Me!.TryInteract();
         Expect(await Until(() => Svc.Trial?.Id == def.Id, 3), "the trial started: its gates arrived");
         var gates = Svc.Trial!.Gates;
+        Expect(TrialRunner.Instance!.GatesOff() is { Gates: > 0, WorstM: < 0.1f }, $"the gates stand in their places after an origin shift ({TrialRunner.Instance!.GatesOff()})");
         foreach (var g in gates) await WalkTo(g.E, g.N, 5);
         Expect(await Until(() => Adv.Mine.Get(TrialsProgress.Section).Best.ContainsKey(def.Id), 5), $"finished: a personal best kept ({TrialRunner.Instance?.Reported} gates reported)");
         var best = Adv.Mine.Get(TrialsProgress.Section).Best.GetValueOrDefault(def.Id);
