@@ -15,15 +15,21 @@ public sealed class RampWay
     public readonly RampPose Start, End;
     public readonly RampArc[] Arcs;
     public readonly float Length, Seconds;
+    /// <summary>The most it ever does, m/s.</summary>
+    public readonly float Fastest;
     private readonly RampPose[] _from;
     private readonly float[] _at;
     // every half metre or so: how far, when, and how fast
     private readonly float[] _s, _t, _v;
 
     private const float Gain = 0.9f, Lateral = 1.1f, Back = 1.3f, Creep = 0.9f, CreepFrom = 4f;
+    /// <summary>With its lights on: as hard as a fire engine gains speed (80 km/h in 25 s) and takes a bend.</summary>
+    private const float GainMost = 1.1f, LateralMost = 2.4f;
 
-    public RampWay(RampPose start, IEnumerable<RampArc> arcs, float fastest)
+    /// <param name="hurry">An emergency: it takes bends faster and does not creep up to where it stops.</param>
+    public RampWay(RampPose start, IEnumerable<RampArc> arcs, float fastest, bool hurry = false)
     {
+        var (gain, lateral) = hurry ? (GainMost, LateralMost) : (Gain, Lateral);
         Start = start;
         Arcs = [.. arcs];
         _from = new RampPose[Arcs.Length + 1];
@@ -42,7 +48,7 @@ public sealed class RampWay
         for (int i = 0; i < Arcs.Length; i++)
         {
             var a = Arcs[i];
-            float top = a.Gear < 0 ? Back : MathF.Min(fastest, MathF.Abs(a.Bend) < 1e-5f ? fastest : MathF.Sqrt(Lateral / MathF.Abs(a.Bend)));
+            float top = a.Gear < 0 ? Back : MathF.Min(fastest, MathF.Abs(a.Bend) < 1e-5f ? fastest : MathF.Sqrt(lateral / MathF.Abs(a.Bend)));
             int n = Math.Max(1, (int)MathF.Ceiling(a.Length / 0.5f));
             // the slower of two pieces where they meet; standing still where the gear changes
             if (i > 0) v[^1] = Arcs[i - 1].Gear != a.Gear ? 0 : MathF.Min(v[^1], top);
@@ -51,11 +57,12 @@ public sealed class RampWay
         v[^1] = 0;
         (_s, _v, _t) = ([.. s], [.. v], new float[s.Count]);
         for (int i = 0; i < _s.Length; i++)
-            if (_v[i] > 0) _v[i] = MathF.Min(_v[i], MathF.Min(Near(_s[i]), Near(Length - _s[i])));
-        for (int i = 1; i < _s.Length; i++) _v[i] = MathF.Min(_v[i], MathF.Sqrt(_v[i - 1] * _v[i - 1] + 2 * Gain * (_s[i] - _s[i - 1])));
-        for (int i = _s.Length - 2; i >= 0; i--) _v[i] = MathF.Min(_v[i], MathF.Sqrt(_v[i + 1] * _v[i + 1] + 2 * Gain * (_s[i + 1] - _s[i])));
+            if (_v[i] > 0 && !hurry) _v[i] = MathF.Min(_v[i], MathF.Min(Near(_s[i]), Near(Length - _s[i])));
+        for (int i = 1; i < _s.Length; i++) _v[i] = MathF.Min(_v[i], MathF.Sqrt(_v[i - 1] * _v[i - 1] + 2 * gain * (_s[i] - _s[i - 1])));
+        for (int i = _s.Length - 2; i >= 0; i--) _v[i] = MathF.Min(_v[i], MathF.Sqrt(_v[i + 1] * _v[i + 1] + 2 * gain * (_s[i + 1] - _s[i])));
         for (int i = 1; i < _s.Length; i++) _t[i] = _t[i - 1] + 2 * (_s[i] - _s[i - 1]) / MathF.Max(0.1f, _v[i] + _v[i - 1]);
         Seconds = _t.Length == 0 ? 0 : _t[^1];
+        foreach (float most in _v) Fastest = MathF.Max(Fastest, most);
     }
 
     private static float Near(float s) => s < CreepFrom ? Creep : MathF.Sqrt(Creep * Creep + 2 * Gain * (s - CreepFrom));
@@ -65,7 +72,7 @@ public sealed class RampWay
     {
         if (t <= 0 || _t.Length < 2) return (0, 0);
         if (t >= Seconds) return (Length, 0);
-        int i = Array.BinarySearch(_t, t);
+        int i = Mark(_t, t);
         if (i < 0) i = ~i;
         i = Math.Clamp(i, 1, _t.Length - 1);
         float d = _t[i] - _t[i - 1], k = d <= 0 ? 1 : (t - _t[i - 1]) / d;
@@ -74,9 +81,22 @@ public sealed class RampWay
         return (Math.Clamp(s, _s[i - 1], _s[i]), (_v[i - 1] + (_v[i] - _v[i - 1]) * k) * Arcs[ArcAt(s)].Gear);
     }
 
+    /// <summary>As <c>Array.BinarySearch</c>, which asks a comparer.</summary>
+    private static int Mark(float[] all, float it)
+    {
+        int lo = 0, hi = all.Length - 1;
+        while (lo <= hi)
+        {
+            int i = lo + ((hi - lo) >> 1);
+            if (all[i] == it) return i;
+            if (all[i] < it) lo = i + 1; else hi = i - 1;
+        }
+        return ~lo;
+    }
+
     private int ArcAt(float s)
     {
-        int i = Array.BinarySearch(_at, s);
+        int i = Mark(_at, s);
         if (i < 0) i = ~i - 1;
         return Math.Clamp(i, 0, Arcs.Length - 1);
     }
@@ -121,6 +141,8 @@ public static class RampRouter
     /// <summary>Halves: how much more what is left counts than what is driven, for a way soon rather than the shortest.</summary>
     internal static int Haste = 7;
 
+    [ThreadStatic] private static int[]? _far;
+
     private readonly record struct Node(RampPose Pose, int Cost, int From, RampArc Arc);
 
     /// <param name="gear">The gear it leaves its place in, straight: 1, −1; 0: forwards all the way (a train).</param>
@@ -141,6 +163,7 @@ public static class RampRouter
         // corners cut corners between two places: against what stands it is looked at every 0.4 m
         bool Passes(in RampPose p, float length, float arcBend)
         {
+            if (standing.Count == 0) return true;
             int k = Math.Max(1, (int)MathF.Ceiling(MathF.Abs(length) / 0.4f));
             for (int i = 1; i < k; i++)
             {
@@ -173,7 +196,7 @@ public static class RampRouter
         for (float e = 0; e <= end + 0.01f; e += 1f) (ahead, back) = (ahead && Free(goal.Move(-e), false), back && Free(goal.Move(e), false));
         if (!ahead && !back) { Why = $"its slot is blocked by {Blocker(goal)}"; return null; }
 
-        var far = ground.From(ahead ? arrive.At : backing.At, width / 2 + Gap);
+        var far = _far = ground.From(ahead ? arrive.At : backing.At, width / 2 + Gap, _far);
         int Left(in RampPose p) => RampGround.IndexOf(p.At) is >= 0 and var i ? far[i] : int.MaxValue;
         // with bends no tighter than it can drive it is further than that: a train has to come round, others can also go back and forth
         float share = gear == 0 ? 10 : 6;
@@ -181,10 +204,10 @@ public static class RampRouter
         if (Left(from) == int.MaxValue) { Why = "nothing leads there"; return null; }
 
         var nodes = new List<Node> { new(from, 0, -1, new RampArc(s, 0, way)) };
-        var open = new PriorityQueue<int, (int, int)>();
+        var open = new RampQueue();
         var best = new Dictionary<int, int>();
-        open.Enqueue(0, (Left(from), 0));
-        for (int seen = 0; open.TryDequeue(out int at, out _) && seen < most; seen++)
+        open.Add(Left(from), 0);
+        for (int seen = 0; open.Take(out _, out int at) && seen < most; seen++)
         {
             var n = nodes[at];
             // straight onto the goal, when it is near or once in a while
@@ -219,7 +242,7 @@ public static class RampRouter
                     if (best.TryGetValue(key, out int had) && had <= cost) continue;
                     best[key] = cost;
                     nodes.Add(new(p, cost, at, arc));
-                    open.Enqueue(nodes.Count - 1, (cost + Still(p, h) * Haste / 2, nodes.Count));
+                    open.Add(cost + Still(p, h) * Haste / 2, nodes.Count - 1);
                 }
         }
         Why = $"none in {nodes.Count} tries, {Left(from) / 10} m from it";
@@ -244,7 +267,7 @@ public static class RampRouter
         return ((RampGround.IndexOf(p.At) * Turns) + h) * 2 + (gear > 0 ? 1 : 0);
     }
 
-    private static List<RampArc> Joined(List<RampArc> arcs)
+    internal static List<RampArc> Joined(List<RampArc> arcs)
     {
         var r = new List<RampArc>();
         foreach (var a in arcs)
@@ -263,15 +286,16 @@ public static class RampRouter
         return all == float.MaxValue ? null : [new(l.X, i / turn, 1), new(l.Y, 0, 1), new(l.Z, j / turn, 1)];
     }
 
-    private static float Shortest(in RampPose a, in RampPose b, float turn, out int first, out int second, out Vector3 lengths)
+    internal static float Shortest(in RampPose a, in RampPose b, float turn, out int first, out int second, out Vector3 lengths)
     {
         float shortest = float.MaxValue;
         (first, second, lengths) = (0, 0, default);
+        Vector2 rightA = a.Right, rightB = b.Right;
         for (int i = -1; i <= 1; i += 2)
             for (int j = -1; j <= 1; j += 2)
             {
                 // the circles' middles, i and j to the right (1) or left
-                Vector2 ca = a.At + a.Right * (i * turn), cb = b.At + b.Right * (j * turn), d = cb - ca;
+                Vector2 ca = a.At + rightA * (i * turn), cb = b.At + rightB * (j * turn), d = cb - ca;
                 float far = d.Length(), along = Terminal.PlanMath.Atan2(d.X, d.Y), straight;
                 if (i == j) straight = far;
                 else
