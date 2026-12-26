@@ -228,6 +228,14 @@ public static class AirfieldLights
 
     // ---- aprons ----
 
+    /// <summary>The floodlight masts alone, as in the whole plan.</summary>
+    public static List<FloodMast> MastsOf(AirportSite site)
+    {
+        var plan = new AirfieldPlan();
+        Masts(plan, new AirfieldGround(site));
+        return plan.Masts;
+    }
+
     /// <summary>Masts between the stands at their heads, lighting the aprons from the side away from the pilots' eyes; along the edge of an apron without stands.</summary>
     private static void Masts(AirfieldPlan plan, AirfieldGround ground)
     {
