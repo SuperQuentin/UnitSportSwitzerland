@@ -69,8 +69,8 @@ vec2 au_sphere(vec3 o, vec3 d, float r) {
 	return vec2(-b - s, -b + s);
 }
 
-// the light along a ray from `eye` toward `dir`, up to `reach_km` (what the scene drew there), in `steps` steps
-vec3 aurora(vec3 eye, vec3 dir, float reach_km, int steps) {
+// the light along a ray from `eye` toward `dir`, up to `reach_km` (what the scene drew there), in `count` steps
+vec3 aurora(vec3 eye, vec3 dir, float reach_km, int count) {
 	if (aurora_power <= 0.0) return vec3(0.0);
 	vec2 top = au_sphere(eye, dir, AU_EARTH + AU_TOP);
 	if (top.y <= 0.0 || top.x > top.y) return vec3(0.0);
@@ -84,14 +84,14 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int steps) {
 	if (hollow && low.x > 0.0) to = min(to, low.x);
 	if (to <= from) return vec3(0.0);
 
-	float ds = (to - from) / float(steps);
+	float ds = (to - from) / float(count);
 	float fine = 1.0 - smoothstep(14.0, 45.0, ds);
 	vec3 sum = vec3(0.0);
 	vec3 p0 = eye + dir * from;
 	vec2 a0 = au_place(p0);
 	float w0 = a0.y + au_wind(a0, fine);
 	float h0 = length(p0) - AU_EARTH;
-	for (int i = 1; i <= steps; i++) {
+	for (int i = 1; i <= count; i++) {
 		vec3 p1 = eye + dir * (from + ds * float(i));
 		vec2 a1 = au_place(p1);
 		float w1 = a1.y + au_wind(a1, fine);

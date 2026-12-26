@@ -106,6 +106,9 @@ public partial class SkyProbe : Node
     private async Task Lights(DayNight day)
     {
         if (Snow.SnowService.Instance is not { } weather) { Fail("no weather for the northern lights"); return; }
+        // one that does not compile has no uniforms, and draws nothing
+        foreach (string shader in new[] { "aurora_map", "aurora_sky" })
+            Expect(GD.Load<Shader>($"res://shaders/{shader}.gdshader").GetShaderUniformList().Count > 5, $"{shader} compiles");
         day.HourOverride = 23.0;
         weather.Command("aurora strong", true, out _);
         await Until(() => Aurora.AuroraSky.Now.Showing > 0.4f, 12);
