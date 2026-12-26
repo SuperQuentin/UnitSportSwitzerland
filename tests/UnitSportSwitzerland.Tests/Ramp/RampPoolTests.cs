@@ -27,7 +27,7 @@ public class RampPoolTests(ITestOutputHelper log)
     private sealed record Airport(AirportSite Site, SiteBridges Bridges, List<Flight> Flights, double Day, RampPool Pool, double Seconds, (List<RampBox> Parked, List<RampBox> Kept) Buses)
     {
         public RampStand Gives(SiteStand s) => Bridges.ByStand.ContainsKey(s.Id) ? new RampStand(true, true) : new RampStand(false, false);
-        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing(), Buses);
+        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing(), new ApronBuses(new ServiceRoads(Site)));
     }
 
     private static readonly ConcurrentDictionary<string, Lazy<Airport>> Made = new();
@@ -117,7 +117,7 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(serving >= asked * 0.65, $"{serving} of {asked}");
         foreach (var kind in a.Pool.Wanted.Keys) Assert.True(a.Pool.Wanted[kind] <= atOnce * 2 * 1.5 + 6, $"{a.Pool.Wanted[kind]} {kind}");
         // the same on another peer, who asked at another hour
-        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing(), a.Buses);
+        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site)));
         Assert.True(other.Same(a.Pool));
         foreach (var c in calls) Assert.Equal(a.Pool.For(c.Key, null)!, other.For(c.Key, null)!);
     }
@@ -181,6 +181,32 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(left <= tasks * 0.2, $"{left} of {tasks}");
     }
 
+    /// <summary>Who joins late sees other turnarounds first: the stands' doors and the ways to them are the same.</summary>
+    [Theory, InlineData("LSXX"), InlineData("CYXU")]
+    public void WhoeverAsksFirstTheWaysAreTheSame(string icao)
+    {
+        var a = Of(icao);
+        var byId = a.Flights.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
+        // stands that several stays use, with vehicles from different places
+        var calls = RampPool.CallsOf(a.Site, a.Flights, a.Day, a.Gives).GroupBy(c => c.Stand.Id).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(8)
+            .SelectMany(g => new[] { g.First(), g.Last() }).ToList();
+        Dictionary<string, string> Asked(IEnumerable<RampPool.Call> order)
+        {
+            var pool = a.Again();
+            var yards = RampYard.Of(a.Site, a.Gives, a.Bridges.Standing(), [.. pool.Places.Select(p => p.Box)]).ToDictionary(y => y.Stand.Id);
+            var told = new Dictionary<string, string>();
+            foreach (var c in order)
+            {
+                var (slots, places) = pool.SlotsFor(yards[c.Stand.Id], AircraftTypes.For(byId[c.Key].Aircraft), a.Gives(c.Stand), c.Key, null);
+                told[c.Key] = string.Join(" | ", slots.Select((s, i) => $"{places[i]} {s.Exit} {s.Entry} {string.Join(",", s.Out)} {string.Join(",", s.In)}"));
+            }
+            return told;
+        }
+        var (one, two) = (Asked(calls), Asked(Enumerable.Reverse(calls)));
+        foreach (var (key, told) in one) Assert.Equal(told, two[key]);
+        Assert.Contains(one.Values, t => t.Length > 200);
+    }
+
     /// <summary>The 17th is a Saturday, with more flights and so more rows: looked for after those, the buses' park had no room left and no bus drove.</summary>
     [Theory, InlineData("LSGG", 15), InlineData("LSGG", 17), InlineData("LSZH", 15)]
     public void TheRowsLeaveTheBusesTheirWays(string icao, int date)
@@ -197,9 +223,6 @@ public class RampPoolTests(ITestOutputHelper log)
         var round = new ApronBuses(new ServiceRoads(a.Site));
         round.Around([.. a.Pool.Places.Select(p => p.Box)]);
         int before = free.Plan(visits).Runs.Count, after = round.Plan(visits).Runs.Count;
-        var timed = System.Diagnostics.Stopwatch.StartNew();
-        new ApronBuses(new ServiceRoads(a.Site)).Ground();
-        log.WriteLine($"the buses' ground in {timed.Elapsed.TotalSeconds:0.0} s");
         log.WriteLine($"{icao}: {after} buses round the rows for {visits.Count} flights, {before} without rows; {string.Join("; ", round.Left.Except(free.Left).Take(12))}");
         Assert.True(before > 0 && after >= before * 0.9, $"{after} of {before}");
     }

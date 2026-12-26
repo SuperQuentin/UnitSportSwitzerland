@@ -151,6 +151,80 @@ public sealed class ApronBuses
         return ([.. Park.Select(p => At(p))], kept);
     }
 
+    /// <summary>A way the buses need, and where it goes now.</summary>
+    private sealed class Needed
+    {
+        public required Func<RampWay?> Find;
+        public required RampWay Way;
+    }
+    private List<Needed>? _needed;
+
+    /// <summary>
+    /// The ways that must stay: at every stand to and from the stops at the terminal (a bus takes the next one where it would meet another), and between those and the park. What is not there without anything parked is not missed.
+    /// </summary>
+    private List<Needed> FindNeeded()
+    {
+        var all = new List<Needed>();
+        void Add(Func<RampWay?> find) { if (find() is { } way) all.Add(new Needed { Find = find, Way = way }); }
+        if (Park.Count == 0) return all;
+        foreach (var k in Kerbs) { Add(() => Way(Park[0], k.Pose)); Add(() => Way(k.Pose, Park[0])); }
+        // to the stop the buses use first from every stand; to the others, where all of them turn alike, from some
+        int n = 0;
+        foreach (var s in _site.Stands.Where(NeedsBus))
+            if (Stops(s, RampYard.Largest(s.Size)).FirstOrDefault() is { } stop)
+                foreach (var k in KerbsFor(s, null).Take(n++ % 4 == 0 ? 5 : 1)) { Add(() => To(k.Pose, stop, s.Id)); Add(() => From(stop, k.Pose, s.Id)); }
+        return all;
+    }
+
+    /// <summary>All that was let stand is gone again.</summary>
+    public void Clear()
+    {
+        bool any = false;
+        while (_roads.Undo()) any = true;
+        if (!any) return;
+        _ways.Clear();
+        _needed = null;
+    }
+
+    /// <summary>
+    /// Lets something stand on the apron from now on if every bus still gets where it must, found by driving anew the ways that pass near it: how much room
+    /// a turn needs no strip kept free can say. False: it does not stand there.
+    /// </summary>
+    public bool Lets(IReadOnlyList<RampBox> boxes)
+    {
+        // so near to what stands there the ground costs more or is shut: a way further off stays the cheapest, and as it is
+        const float near = 16;
+        _needed ??= FindNeeded();
+        // ways that go by it over the same pieces of ground fare alike: one of them is asked for
+        var had = new HashSet<(int, int, int)>();
+        bool Passes(RampWay way)
+        {
+            bool other = false;
+            for (float d = 0; d <= way.Length; d += 6)
+                if (way.At(d) is var p)
+                    foreach (var b in boxes)
+                        if (new RampBox(b.At, b.Along, b.Half + near, b.Across + near).Has(p.At))
+                        {
+                            other |= had.Add(((int)MathF.Floor(p.At.X / 12), (int)MathF.Floor(p.At.Y / 12), (int)MathF.Round(RampPose.Wrap(p.Heading) * 1.5f)));
+                            break;
+                        }
+            return other;
+        }
+        var asked = _needed.Where(n => Passes(n.Way)).ToList();
+        _roads.Try(boxes);
+        _ways.Clear();
+        var ways = new List<RampWay>();
+        foreach (var n in asked)
+        {
+            if (n.Find() is { } way) { ways.Add(way); continue; }
+            _roads.Undo();
+            _ways.Clear();
+            return false;
+        }
+        for (int i = 0; i < ways.Count; i++) asked[i].Way = ways[i];
+        return true;
+    }
+
     /// <summary>What is parked on the aprons since: they drive round it.</summary>
     public void Around(IReadOnlyList<RampBox> rows)
     {

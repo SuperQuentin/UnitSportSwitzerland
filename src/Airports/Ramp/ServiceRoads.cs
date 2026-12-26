@@ -373,6 +373,36 @@ public sealed class ServiceRoads
         Keep(boxes);
     }
 
+    private readonly Stack<(int Solids, float[] Clear, List<int> Shut, List<(int Cell, List<int> By)> By)> _tried = new();
+
+    /// <summary><see cref="Block(IReadOnlyList{RampBox})"/> that <see cref="Undo"/> takes back.</summary>
+    public void Try(IReadOnlyList<RampBox> boxes)
+    {
+        var (shut, by) = (new List<int>(), new List<(int, List<int>)>());
+        foreach (var b in boxes)
+            Within(b, (float)FromWall, c =>
+            {
+                if (!_shut[c]) { shut.Add(c); _shut[c] = true; }
+                if (_by.Remove(c, out var who)) by.Add((c, who));
+            });
+        _tried.Push((_solids.Count, [.. _clear], shut, by));
+        foreach (var b in boxes) Add(new Solid(b, -1, 0));
+        Clearances();
+    }
+
+    /// <summary>Takes back what was tried last; false: there is nothing.</summary>
+    public bool Undo()
+    {
+        if (!_tried.TryPop(out var t)) return false;
+        foreach (var l in _near.Values) l.RemoveAll(k => k >= t.Solids);
+        _solids.RemoveRange(t.Solids, _solids.Count - t.Solids);
+        t.Clear.CopyTo(_clear, 0);
+        foreach (int c in t.Shut) _shut[c] = false;
+        foreach (var (c, who) in t.By) _by[c] = who;
+        Clearances();
+        return true;
+    }
+
     /// <summary>The ways go round these from now on; who asks for one sees for himself that it is clear of them (they may be where it begins).</summary>
     public void Keep(IReadOnlyList<RampBox> boxes)
     {

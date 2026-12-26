@@ -163,7 +163,7 @@ public partial class AirRamp : Node3D
         public Task<(RampPool Pool, List<RampYard>? Yards)?>? Pooling;
         public (double Day, List<string> Calls) Pooled = (double.NaN, []);
         /// <summary>The buses' places, which the rows leave free; found once, before the first rows.</summary>
-        public (List<RampBox> Parked, List<RampBox> Kept)? BusGround;
+        public ApronBuses? BusGround;
         /// <summary>Those of the pool in its order; those and all that came out of a door; of these who is behind one again.</summary>
         public Vehicle[] Parked = [];
         public readonly List<Vehicle> All = [];
@@ -230,7 +230,7 @@ public partial class AirRamp : Node3D
             p.Pooled = (day, calls);
             var from = System.Diagnostics.Stopwatch.StartNew();
             // (a server too, though it plans no buses: its rows are everybody's)
-            var ground = p.BusGround ??= new ApronBuses(new ServiceRoads(site)).Ground();
+            var ground = p.BusGround ??= new ApronBuses(new ServiceRoads(site));
             var next = RampPool.Of(new ServiceRoads(site), flights, day, Of, bridges.Standing(), ground);
             double took = from.Elapsed.TotalSeconds;
             var yards = pool?.Same(next) == true ? null : RampYard.Of(site, Of, bridges.Standing(), [.. next.Places.Select(v => v.Box)]);

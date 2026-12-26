@@ -69,8 +69,8 @@ public sealed class RampYard
     }
     private bool _looked;
     private RampDoor? _door;
-    /// <summary>Where vehicles from the rows come to and leave from; the first who asks says which places they get to.</summary>
-    /// <param name="joined">Whether one gets to a door's exit and away from its entry, in this frame.</param>
+    /// <summary>Where vehicles from the rows come to and leave from. Found once, for the first who asks: what is asked must be the same for all.</summary>
+    /// <param name="joined">Whether the airport's vehicles get to a door's exit and away from its entry, in this frame.</param>
     public RampDoor? DoorBy(Func<RampPose, RampPose, bool> joined)
     {
         lock (_lock) { if (!_looked) (_door, _looked) = (DoorOf(Stand.Size, Ground, joined), true); return _door; }

@@ -43,9 +43,10 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   stand has another go in its stead (`AirRamp.Borrow`); what has no place or no way comes from the stand's gate.
 - **`RampRows`**: where they are parked. Side by side by kind, fronts in line, 0.8 m apart, driven into from behind and out of ahead (11 m free at both
   ends). Only on a mapped apron; never on a taxi lane's strip (`HalfStrip`), a lead-in line, a stand's `Room`, before a gate or under a bridge; never
-  in a floodlight mast (`AirfieldLights.MastsOf`), in the buses' park or at their stops (`ApronBuses.Ground`, found first: a Saturday's rows once left it no room and no bus drove); never where a
+  in a floodlight mast (`AirfieldLights.MastsOf`), in the buses' park or at their stops (`ApronBuses.Ground`, found first: a Saturday's rows once left it no room and no bus drove; each row is then
+  tried on the buses' own roads, `ApronBuses.Lets`, and stands only if the ways that pass it are still found: strips kept free do not say how much room a turn needs); never where a
   row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
-  parks 228 of 349, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
+  parks 225 of 352, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
 - **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the rows) and how its vehicles get there: from the rows by
   `ServiceRoads` to the stand's **door** (26 m of open ground two can pass on), from there searched; or out of a **gate**: a building's wall one can
   drive to, or, where none serves, a place about 100 m off on the apron. Both are looked for when first asked for, and scored by which vehicles get to

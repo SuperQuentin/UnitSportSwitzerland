@@ -57,11 +57,13 @@ public sealed class RampPool
     /// <param name="roads">Its own: the rows are shut in it, and one asks at a time.</param>
     /// <param name="flights">From nine hours before the day to six after it, or more.</param>
     /// <param name="solid">What else stands on the apron: the jet bridges.</param>
-    /// <param name="buses">The buses' ground (<see cref="ApronBuses.Ground"/>): they have fewer places to choose from, so theirs come first.</param>
-    public static RampPool Of(ServiceRoads roads, IReadOnlyList<Flight> flights, double day, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null, (List<RampBox> Parked, List<RampBox> Kept)? buses = null)
+    /// <param name="buses">The buses, none planned: they have fewer places to choose from, so theirs come first, and no row stands where one of them would not get through.</param>
+    public static RampPool Of(ServiceRoads roads, IReadOnlyList<Flight> flights, double day, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null, ApronBuses? buses = null)
     {
         var pool = new RampPool(roads);
-        if (buses is { } b) roads.Block(b.Parked);
+        buses?.Clear();
+        var ground = buses?.Ground();
+        if (ground is { } g) roads.Block(g.Parked);
         var calls = CallsOf(roads.Site, flights, day, gives);
         if (calls.Count == 0) return pool;
         var areas = Areas(calls);
@@ -78,7 +80,7 @@ public sealed class RampPool
             }
             need.Add((a, kinds, areas[a]));
         }
-        var rows = new RampRows(roads, solid ?? [], buses?.Kept ?? []);
+        var rows = new RampRows(roads, solid ?? [], ground?.Kept ?? [], buses);
         foreach (var (a, kinds, near) in need) foreach (var p in rows.Lay(kinds, near)) pool._places.Add(new RampPlace(p.Vehicle, p.Pose, a));
         pool.Tried = rows.Tried;
         pool._boxes.AddRange(pool._places.Select(p => p.Box));
@@ -284,11 +286,22 @@ public sealed class RampPool
         {
             var stop = ServiceRoads.Pose(yard.Stand.At, yard.Stand.Heading);
             var p = _places[place];
-            if (yard.DoorBy((exit, entry) => _roads.Line(p.Pose.At, Out(stop, exit).At) != null && _roads.Line(Out(stop, entry).At, p.Pose.At) != null) is not { } door) return No("no door");
+            if (DoorFor(yard) is not { } door) return No("no door");
             if (Way(place, p.Pose, Out(stop, door.Exit), true) is not { } go || Way(place, Out(stop, door.Entry), p.Pose, false) is not { } come) return No(_roads.Why);
             RampSlot? No(string why) { Lost.Add($"{yard.Stand.Id}: {p.Vehicle} {(int)p.Pose.At.DistanceTo(stop.At)} m off: {why}"); return null; }
             return new RampSlot(p.Vehicle, Into(stop, p.Pose), [.. go.Arcs], [.. come.Arcs], door.Exit, door.Entry);
         }
+    }
+
+    /// <summary>
+    /// A stand's door: one that a vehicle from the nearest places gets to. Whichever asks first, on whichever peer, finds the same: the vehicles are solid, and
+    /// their ways have to be the same for all.
+    /// </summary>
+    private RampDoor? DoorFor(RampYard yard)
+    {
+        var stop = ServiceRoads.Pose(yard.Stand.At, yard.Stand.Heading);
+        var near = _places.Select((p, i) => (p.Pose.At, Far: (int)p.Pose.At.DistanceTo(stop.At), i)).OrderBy(p => p.Far).ThenBy(p => p.i).Take(12).Select(p => p.At).ToList();
+        return yard.DoorBy((exit, entry) => near.Exists(n => _roads.Line(n, Out(stop, exit).At) != null && _roads.Line(Out(stop, entry).At, n) != null));
     }
 
     /// <summary>A drive of the vehicle of a place, clear of all the others that are parked; not one that takes longer than it has.</summary>
@@ -335,6 +348,7 @@ public sealed class RampRows
     }
 
     private readonly ServiceRoads _roads;
+    private readonly ApronBuses? _buses;
     /// <summary>Where nothing is parked, and where nobody drives to a row either.</summary>
     private readonly List<RampBox> _kept = [], _closed = [];
     private readonly List<(RampBox Row, RampBox Aisles)> _rows = [];
@@ -373,9 +387,9 @@ public sealed class RampRows
         return kept;
     }
 
-    public RampRows(ServiceRoads roads, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid, IReadOnlyList<RampBox> kept)
+    public RampRows(ServiceRoads roads, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)> solid, IReadOnlyList<RampBox> kept, ApronBuses? buses = null)
     {
-        _roads = roads;
+        (_roads, _buses) = (roads, buses);
         _kept.AddRange(kept);
         var site = roads.Site;
         _kept.AddRange(Kept(site));
@@ -502,35 +516,33 @@ public sealed class RampRows
         return spots;
     }
 
+    /// <summary>The first place, the best before, that has room, that one gets out of and in to, and that lets the buses through.</summary>
     private RampPose? Place(List<(RampVehicle V, float X)> row, float wide, Vector2 near, List<(int Worth, RampPose At)> spots)
     {
         float deep = row.Max(r => RampKit.Of(r.V) is var s ? s.Front + s.Tail : 0), high = row.Max(r => RampKit.Of(r.V).Height);
-        RampPose? best = null;
-        int worth = int.MaxValue, tried = 0;
+        int tried = 0;
         // in one line with a row that is there, or in a second one behind or before it
         var more = new List<(int Worth, RampPose Front)>();
         foreach (var (line, front, their) in _lines)
             foreach (var next in new[] { front.Move(0, (their + wide) / 2 + 2.1f), front.Move(0, -(their + wide) / 2 - 2.1f), front.Move(deep + Aisle + 1), front.Move(-line.Half * 2 - Aisle - 1) })
                 more.Add(((int)next.At.DistanceTo(near) - 150, next));
-        foreach (var (w, front) in more.OrderBy(m => m.Worth).Concat(spots.Select(s => (s.Worth, s.At.Move(deep / 2)))))
+        foreach (var front in more.OrderBy(m => m.Worth).Select(m => m.Front).Concat(spots.Select(s => s.At.Move(deep / 2))))
         {
-            if (w >= worth || tried > 25) break;
+            if (tried > 25) break;
             var body = new RampBox(front, deep, 0, wide);
             var aisles = new RampBox(front, deep + Aisle, Aisle, wide + 2);
             if (_failed.Any(f => f.At.DistanceSquaredTo(front.At) < 60 && f.Heading == front.Heading)) continue;
             if (!Good(body, aisles, front, deep, wide, high) || _roads.Cuts(body)) continue;
             tried++;
-            if (Joined(row, front, wide)) (best, worth) = (front, w);
-            else _failed.Add(front);
+            Tried++;
+            if (!Joined(row, front, wide) || _buses?.Lets([.. row.Select(r => RampSlot.BoxAt(r.V, At(front, r.V, r.X, wide)))]) == false) { _failed.Add(front); continue; }
+            _rows.Add((body, aisles));
+            _lines.Add((body, front, wide));
+            // whoever drives by goes round it
+            _roads.Keep([body]);
+            return front;
         }
-        Tried += tried;
-        if (best is not { } at) return null;
-        var box = new RampBox(at, deep, 0, wide);
-        _rows.Add((box, new RampBox(at, deep + Aisle, Aisle, wide + 2)));
-        _lines.Add((box, at, wide));
-        // whoever drives by goes round it
-        _roads.Keep([box]);
-        return at;
+        return null;
     }
 
     private bool Good(in RampBox body, in RampBox aisles, in RampPose front, float deep, float wide, float high)
