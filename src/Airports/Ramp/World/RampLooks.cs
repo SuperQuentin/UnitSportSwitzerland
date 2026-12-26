@@ -45,7 +45,7 @@ public static class RampLooks
         if (Making[i] is not { } on)
         {
             var its = new FigureLook(Palette(look), Grip: grip);
-            Making[i] = Terminal.TerminalBuilding.Aside(() => HumanMeshBuilder.SkinApart(its));
+            Making[i] = AirRamp.AtOnce(() => HumanMeshBuilder.SkinApart(its));
             return false;
         }
         if (!on.IsCompleted) return false;
