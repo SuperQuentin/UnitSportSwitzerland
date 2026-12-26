@@ -269,6 +269,8 @@ How it feels to play is the playtest's (`tools/playtest.sh story`, five scenario
 - [ ] VR, "Fundbüro" → the 1957 print fills the cutscene screen; the photo taken with the phone in the hand
 - [ ] Phone (touch), "Ankunft" → answers tapped, Skip tapped twice, the captions not under the on-screen buttons
 - [ ] Two people, one helps in each mission → the helper is in the cutscenes, comes along to the way down after `p2-down`, and is never left waiting
+- [ ] Two people, "Fundbüro" to its end (no scripted run got there with a helper) → both see the print at the film lab, the old photo, Sepp and the bench; it counts for the helper too
+- [ ] Two people, "Ankunft", the helper misses the cable car → told to catch up and where the friend is going; no mission of their own starts on the platform; up there they help again
 - [ ] A new profile (no settings), the start map → Betten Talstation is the first suggestion and the marker is on it when that map is built
 
 ## Vehicle paths debug drawing (PR [#2447](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2447), [#2436](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2436))
