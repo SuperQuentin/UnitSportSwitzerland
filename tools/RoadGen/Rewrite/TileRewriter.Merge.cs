@@ -303,7 +303,7 @@ public static partial class TileRewriter
     /// <summary>
     /// The priority plans with each tight roundabout (<see cref="RoundaboutCore.Tight"/>) one junction: the ring's nodes (the
     /// roundabout plans standing on its circle) merged, every other link an arm. A ring some of whose nodes are not planned with
-    /// the block, or that will not merge, or whose core could not be written (<paramref name="apart"/>, #2934), keeps its nodes. Null where no ring changed anything.
+    /// the block, or that will not merge, or with under three car roads out (#2980), or whose core could not be written (<paramref name="apart"/>, #2934), keeps its nodes. Null where no ring changed anything.
     /// </summary>
     private static PriorityResult? Rings(PriorityResult priority, IReadOnlyList<RoundaboutShaper.Ring> rings, RoadNetwork net,
         Func<Junction, bool> planned, MergeStats stats, IReadOnlySet<int> apart)
@@ -337,6 +337,9 @@ public static partial class TileRewriter
             if (!members.All(p => planned(p.Junction)) || nodes.Overlaps(apart)) continue;
             if (Merge(priority, nodes, net, nodes, out string? no, ring) is { } m)
             {
+                // (#2980) a ring with one or two car roads out is no junction of its own, as a node with as many is none: its nodes stay,
+                // each planned where three car roads meet at it (the ring's two and the road out)
+                if (m.Junction.Arms.Count(x => InfoOf(net.Links[x.LinkId]) is { } i && PriorityPlanner.IsCarRoad(i.Class)) < 3) continue;
                 made.Add(m);
                 gone.UnionWith(nodes);
                 stats.Rings++;
