@@ -10,13 +10,15 @@ using UnitSport.Tools.RoadGen.Network;
 /// <summary>
 /// Junctions under 30 m apart whose cores overlap (#818 phase 5c, the user, Oct 15 2026: "merge only if overlapping"): each
 /// group is planned again as one junction, its arms the members' arms but the short streets between them, which lie under
-/// the one core. The old layout still sees the members (their priority plans stay as they were).
+/// the one core. A group (or a tight roundabout) no core holds whole is laid apart again, each node its own core (#2934).
 /// </summary>
 public static partial class TileRewriter
 {
     /// <summary>
     /// The junctions planned: each node on its own, then, where cores overlap, every group of them merged and the block
-    /// planned again with the merged junctions in place of their members.
+    /// planned again with the merged junctions in place of their members. A merge is only kept where its core can be written
+    /// (<see cref="Settle"/>, #2934): one that cannot is taken back and the block planned again with its nodes apart, each its own
+    /// core, plain core or today's cap; a tight roundabout alike.
     /// </summary>
     private static List<JunctionPlan> PlanAndMerge(PriorityResult priority, RoadGenResult result,
         Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf, Dictionary<TileId, List<RoadSegment>> output,
@@ -25,9 +27,31 @@ public static partial class TileRewriter
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
         MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null)
     {
+        var apart = new HashSet<int>();
+        while (true)
+        {
+            var tried = new MergeStats();
+            int before = apart.Count;
+            var plans = PlanAndMerge(priority, result, segmentOf, output, block, wanted, near, rings, grids, buildings, streetSide, overlay, restrictions, crossings,
+                tried, streetSideAlong, apart);
+            if (apart.Count > before) continue;
+            stats.Add(tried);
+            return plans;
+        }
+    }
+
+    /// <param name="ringsApart">The nodes of the tight roundabouts laid apart; a ring refused here is added, its plans to be made again.</param>
+    private static List<JunctionPlan> PlanAndMerge(PriorityResult priority, RoadGenResult result,
+        Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf, Dictionary<TileId, List<RoadSegment>> output,
+        HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IReadOnlyList<RoundaboutShaper.Ring> rings,
+        IGround? grids, Footprints buildings,
+        Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, CrossingNodes? crossings,
+        MergeStats stats, Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong, HashSet<int> ringsApart)
+    {
+        var junctions = result.Junctions.ToDictionary(j => j.NodeId);
         // a tight roundabout is one junction, its ring's nodes its members (#854, the user, Oct 18): laid whole by RoundaboutCore
         bool Planned(Junction j) => block.Contains(Home(j)) && wanted.Contains(Home(j)) || near.Contains(j.NodeId);
-        if (rings.Count > 0 && Rings(priority, rings, result.Network, Planned, stats) is { } withRings)
+        if (rings.Count > 0 && Rings(priority, rings, result.Network, Planned, stats, ringsApart) is { } withRings)
         {
             priority = withRings;
             near = new HashSet<int>(near);
@@ -66,7 +90,7 @@ public static partial class TileRewriter
         var groups = JunctionPlan.OverlapGroups(plans, joins).Where(g => g.Any(p => p.CoresOverlap && p.CoreFails || joined.Contains(p))).ToList();
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
-        if (groups.Count == 0) return plans;
+        if (groups.Count == 0) return Kept(plans, [], out _);
         var sets = new List<HashSet<int>>();
         foreach (var group in groups)
         {
@@ -85,7 +109,7 @@ public static partial class TileRewriter
                         Console.WriteLine(FormattableString.Invariant($"[overlap-group] {p.Centre.X:F0},{p.Centre.Y:F0} {group.Count} members: {no}"));
             }
         }
-        if (sets.Count == 0) return plans;
+        if (sets.Count == 0) return Kept(plans, [], out _);
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
@@ -118,8 +142,34 @@ public static partial class TileRewriter
             stats.Regrown++;
             again = Replan(sets);
         }
+        // the merges whose core cannot be written taken back, until every one kept can be
+        while (true)
+        {
+            again = Kept(again, sets, out bool all);
+            if (all) break;
+            again = Replan(sets);
+        }
         stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
         return again;
+
+        // every merged core settled: a group refused is taken out of the sets to merge, a ring refused noted as laid apart (all: none was)
+        List<JunctionPlan> Kept(List<JunctionPlan> tried, List<HashSet<int>> merges, out bool all)
+        {
+            all = true;
+            foreach (var p in tried.Where(p => p.Merged is not null))
+            {
+                if (Settle(p, result, segmentOf, junctions) is not { } no) continue;
+                if (Environment.GetEnvironmentVariable("WHYDBG") is not null && !p.Beyond)
+                    Console.WriteLine(FormattableString.Invariant($"[apart] {p.Centre.X:F0},{p.Centre.Y:F0} {p.Nodes.Count()} nodes, {p.Arms.Count} arms{(p.Merged!.Ring is null ? "" : ", a roundabout")}: {no}"));
+                if (p.Merged!.Ring is not null) { ringsApart.UnionWith(p.Nodes); continue; }
+                all = false;
+                merges.RemoveAll(x => x.Overlaps(p.Nodes));
+                if (p.Beyond) continue;
+                stats.Apart++;
+                stats.ApartWhy[no] = stats.ApartWhy.GetValueOrDefault(no) + 1;
+            }
+            return tried;
+        }
 
         // the block planned again with each set of nodes one merged junction
         List<JunctionPlan> Replan(List<HashSet<int>> nodeSets)
@@ -208,10 +258,10 @@ public static partial class TileRewriter
     /// <summary>
     /// The priority plans with each tight roundabout (<see cref="RoundaboutCore.Tight"/>) one junction: the ring's nodes (the
     /// roundabout plans standing on its circle) merged, every other link an arm. A ring some of whose nodes are not planned with
-    /// the block, or that will not merge, keeps its nodes. Null where no ring changed anything.
+    /// the block, or that will not merge, or whose core could not be written (<paramref name="apart"/>, #2934), keeps its nodes. Null where no ring changed anything.
     /// </summary>
     private static PriorityResult? Rings(PriorityResult priority, IReadOnlyList<RoundaboutShaper.Ring> rings, RoadNetwork net,
-        Func<Junction, bool> planned, MergeStats stats)
+        Func<Junction, bool> planned, MergeStats stats, IReadOnlySet<int> apart)
     {
         var made = new List<(Junction, PriorityPlanner.Plan)>();
         var gone = new HashSet<int>();
@@ -239,7 +289,7 @@ public static partial class TileRewriter
                     members.Add(t);
                     nodes.Add(tip);
                 }
-            if (!members.All(p => planned(p.Junction))) continue;
+            if (!members.All(p => planned(p.Junction)) || nodes.Overlaps(apart)) continue;
             if (Merge(priority, nodes, net, nodes, out string? no, ring) is { } m)
             {
                 made.Add(m);
@@ -266,13 +316,25 @@ public static partial class TileRewriter
     /// <summary>The merges of a region (#818 phase 5c).</summary>
     public sealed class MergeStats
     {
-        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams;
+        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart;
         public readonly Dictionary<string, int> Why = new();
+        /// <summary>Why merged cores were taken back, their nodes laid apart (#2934).</summary>
+        public readonly Dictionary<string, int> ApartWhy = new();
         /// <summary>Pairs joined for a tram between them (#1161), where (the first few).</summary>
         public readonly List<Vec2> ForTramsAt = new();
 
+        public void Add(MergeStats o)
+        {
+            (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
+            (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
+            foreach (var (k, n) in o.Why) Why[k] = Why.GetValueOrDefault(k) + n;
+            foreach (var (k, n) in o.ApartWhy) ApartWhy[k] = ApartWhy.GetValueOrDefault(k) + n;
+            ForTramsAt.AddRange(o.ForTramsAt.Take(Math.Max(0, 30 - ForTramsAt.Count)));
+        }
+
         public string Summary() =>
             $"    merged cores (#818 phase 5c): {Merged:N0} of {Members:N0} junctions ({ByMembers:N0} laid member by member, #854; grown again {Regrown:N0} times where a merged core reached another junction; {HeldApart:N0} overlapping ones laid apart, held at half the street between); tight roundabouts laid whole {Rings:N0} (#854); pairs joined for a tram between them {ForTrams:N0} (#1161{(ForTramsAt.Count > 0 ? ": " + string.Join(" ", ForTramsAt.Select(v => FormattableString.Invariant($"{v.X:F0},{v.Y:F0}"))) : "")})"
+            + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
             + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "");
     }
 }

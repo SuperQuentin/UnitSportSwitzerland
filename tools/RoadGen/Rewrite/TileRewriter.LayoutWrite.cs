@@ -105,10 +105,8 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// The junctions the planner may write: a core with its checks passed (kerbs inside the mouths, connectors inside the
-    /// outline, an outline not crossing itself), every arm a car road of the block, no core overlapping its neighbour's (a merged
-    /// core is phase 5), every street a transition runs on in the block and at grade, and the far junction of every transition shared
-    /// with one written too.
+    /// The junctions the planner writes: every one planned, its core settled (<see cref="Settle"/>). One left out would go to the old
+    /// layout, with the junction beyond a transition shared with it; #2934 leaves none.
     /// </summary>
     private static HashSet<int> WritableLayouts(List<JunctionPlan> plans, RoadGenResult result, Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf,
         LayoutWriteStats stats)
@@ -117,104 +115,17 @@ public static partial class TileRewriter
         var why = new Dictionary<int, string>();
         foreach (var jp in plans)
         {
-            string? no = null;
-            // a ring its builder refuses (an arm running past it): laid as any junction instead (#854)
-            if (jp.Core is { Refused: not null } && jp.Merged?.Ring is not null)
+            string? no = Settle(jp, result, segmentOf, junctions);
+            // (WHYDBG=1: a transition starting wider or narrower than its mouth, the far end's changes reaching it: #2934 holds only one that moves a lane off it)
+            if (!jp.Beyond && Environment.GetEnvironmentVariable("WHYDBG") is not null)
+                foreach (var a in jp.Arms.Where(a => a.Transition is not null))
+                    if (ExteriorPlanner.SectionAt(a, 0) is var at && Math.Max(Math.Abs(at.CarriagewayLeft - a.Mouth.CarriagewayLeft), Math.Abs(at.CarriagewayRight - a.Mouth.CarriagewayRight)) is > 0.1 and var step)
+                        Console.WriteLine(FormattableString.Invariant($"[mouth step] {jp.Centre.X:F0},{jp.Centre.Y:F0} arm {a.Arm}: {step:F2} m"));
+            if (jp.Core is { } settled && !jp.Beyond)
             {
-                jp.Core = CorePlanner.Plan(jp);
-                CorePlanner.Lift(jp.Core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
-            }
-            // a core failing its checks: a ring written as laid (its island, its teeth), any other as a plain core from its mouths
-            // (#854, the user, Oct 20: so the old layout can go)
-            if (jp.Core is { Refused: null } failing && jp.CoreFails)
-            {
-                if (failing.IsRing)
-                {
-                    failing.AsLaid = true;
-                    if (!jp.Beyond) stats.RingsAsLaid++;
-                }
-                else
-                {
-                    jp.Core = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
-                    CorePlanner.Lift(jp.Core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                        ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
-                    if (!jp.Beyond) stats.Fallbacks++;
-                }
-            }
-            // (a ring's core must pave its ring: kerbs drawn straight between the arms of one its builder refused cut unpaved wedges into
-            // the carriageway, #2759: its nodes are left to the old layout then)
-            if (jp.Merged?.Ring is { } circle && jp.Core is { Refused: null } laid && RoundaboutCore.Unpaved(laid.Outline, laid.Triangles, circle) > RoundaboutCore.MostUnpaved)
-                laid.Refused = "its ring's carriageway is not all paved";
-            if (jp.Core is not { } core) no = "no core";
-            else if (core.Refused is { } refused) no = refused;
-            // two junctions under InternalLink apart stay two cores where both fit on the link between (the user, Oct 15), held at
-            // half of it where they wanted more (Oct 17); a group where that fails a check was merged (TileRewriter.Merge), or
-            // could not be: "cores overlap"
-            else if (jp.CoresOverlap && jp.CoreFails)
-            {
-                no = "cores overlap";
-                if (Environment.GetEnvironmentVariable("OVERLAPDBG") is not null && !jp.Beyond)
-                    Console.WriteLine(FormattableString.Invariant($"[overlap] {jp.Centre.X:F0},{jp.Centre.Y:F0} merged {jp.Merged is not null} local {jp.Local} arms {jp.Arms.Count} kerbs {core.KerbsNotTangent} outside {core.ConnectorsOutside} simple {core.Simple}"));
-            }
-            else if (jp.CoreFails)
-                no = jp.Arms.Any(a => a.Internal) ? "a check failed next to a junction under 30 m" : "a check failed";
-            // (a path meeting a roundabout's node is its crossing's: no arm of it, #854)
-            else if ((jp.Merged ?? junctions.GetValueOrDefault(jp.Node)) is not { } j
-                || (j.Ring is null ? Directions(j.Arms.Where(x => !Degenerate(result.Network.Links[x.LinkId])).Select(x => x.OutwardHeading))
-                    : j.Arms.Count(x => InfoOf(result.Network.Links[x.LinkId]) is { } i && Junctions.PriorityPlanner.IsCarRoad(i.Class)))
-                    != (j.Ring is null ? Directions(jp.Arms.Select(x => x.Heading)) : jp.Arms.Count))
-                no = "a path or track joins";
-            else if (jp.Arms.Any(a => a.Axis is null || !core.Mouths.Any(m => m.Arm == a.Arm))) no = "an arm without a mouth";
-            // a road joining an arm short of its mouth: a plain core, its mouths held in short of it (#854, the user, Oct 20)
-            else if (jp.Merged?.Ring is null && !core.IsFallback && jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station))
-                && CorePlanner.Fallback(jp, core, a => JoinLimit(result, a)) is { Simple: true, Refused: null } held
-                && !jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, held.Mouths.First(m => m.Arm == a.Arm).Station)))
-            {
-                jp.Core = held;
-                CorePlanner.Lift(jp.Core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
-                if (!jp.Beyond) stats.Fallbacks++;
-                if (jp.Arms.Any(MissesMouth)) no = "a transition misses its mouth";
-            }
-            else if (jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station)))
-            {
-                no = "a road joins short of a mouth";
-                if (Environment.GetEnvironmentVariable("JOINDBG") is not null && !jp.Beyond)
-                    foreach (var a in jp.Arms)
-                        if (NodeShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station) is int node)
-                        {
-                            var n = result.Network.Nodes[node];
-                            var kinds = n.Approaches.Select(x => InfoOf(result.Network.Links[x.LinkId]) is { } i ? (Junctions.PriorityPlanner.IsCarRoad(i.Class) ? "car" : i.Class.ToString()) : "?");
-                            Console.WriteLine(FormattableString.Invariant($"[join] {jp.Centre.X:F0},{jp.Centre.Y:F0} merged {jp.Merged is not null} node {n.Position.X:F0},{n.Position.Y:F0} at {a.Axis!.StationPast(n.Position):F1} of mouth {core.Mouths.First(m => m.Arm == a.Arm).Station:F1}: {string.Join(" ", kinds)} planned {plans.Any(p => p.Nodes.Contains(node))}"));
-                        }
-            }
-            else if (jp.Arms.Any(MissesMouth)) no = "a transition misses its mouth";
-            else
-                foreach (var a in jp.Arms)
-                    foreach (int link in a.StreetOn.Select(x => x.Link).Prepend(a.LinkId))
-                        if (!segmentOf.TryGetValue(link, out var so)) no ??= "a street beyond the block";
-                        // (a transition over a bridge or tunnel is not written yet; an arm keeping its normal section has none: its
-                        // bridge is only trimmed to the mouth, #854)
-                        else if ((so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0 && a.Transition is not null) no ??= "a bridge or tunnel";
-            // what no plain core can hold (a road joining right at the node, a path's stub meeting it): today's cap, written by the
-            // planner (#854, the user, Oct 20)
-            if (no is "a road joins short of a mouth" or "a path or track joins" && jp.Merged is null && junctions.GetValueOrDefault(jp.Node) is { } today
-                && CorePlanner.Cap(jp, today, jp.Core?.Connectors ?? []) is { Simple: true } capCore)
-            {
-                jp.Core = capCore;
-                CorePlanner.Lift(jp.Core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
-                if (!jp.Beyond) stats.Caps++;
-                no = null;
-            }
-            // (a ring or a merged core a road joins right at, or a stub meets: written as laid, the joining node's own cap meeting
-            // its mouth as today's caps' do, a stub's end under its paving)
-            if (no is "a road joins short of a mouth" or "a path or track joins" && jp.Merged is not null && jp.Core is { } ringCore)
-            {
-                ringCore.AsLaid = true;
-                if (!jp.Beyond) stats.RingsAsLaid++;
-                no = null;
+                if (settled.IsCap) stats.Caps++;
+                else if (settled.AsLaid) stats.RingsAsLaid++;
+                else if (settled.IsFallback) stats.Fallbacks++;
             }
             if (no is not null && jp.Merged?.Ring is not null) no = "a roundabout: " + no;
             if (no is not null) why[jp.Node] = no;
@@ -257,6 +168,112 @@ public static partial class TileRewriter
     }
 
     /// <summary>
+    /// Settles a junction's core for writing, and why none can be written (null where one can). It has passed its checks (kerbs
+    /// inside the mouths, connectors inside the outline, an outline not crossing itself), every arm a car road of the block, no core
+    /// overlapping its neighbour's, no road joining short of a mouth; where one fails, a plain core from its mouths stands for it
+    /// (<see cref="CorePlanner.Fallback"/>), a ring or a merged core is written as laid, and one node's is today's cap written by the
+    /// planner (<see cref="CorePlanner.Cap"/>), whatever refused it (#2934). A merged junction or a ring with a reason left is not
+    /// one junction: <see cref="PlanAndMerge"/> lays its nodes apart.
+    /// </summary>
+    private static string? Settle(JunctionPlan jp, RoadGenResult result, Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf,
+        IReadOnlyDictionary<int, Junctions.Junction> junctions)
+    {
+        if (jp.Settled) return jp.NotWritten;
+        jp.Settled = true;
+        return jp.NotWritten = Written(jp, result, segmentOf, junctions);
+    }
+
+    private static string? Written(JunctionPlan jp, RoadGenResult result, Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf,
+        IReadOnlyDictionary<int, Junctions.Junction> junctions)
+    {
+        string? no = null;
+        // the core that stands for the planned one, its surface on the arms' heights at the mouths
+        void Lay(JunctionCore core)
+        {
+            jp.Core = core;
+            CorePlanner.Lift(core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
+                ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+        }
+        // a ring its builder refuses (an arm running past it): laid as any junction instead (#854)
+        if (jp.Core is { Refused: not null } && jp.Merged?.Ring is not null)
+            Lay(CorePlanner.Plan(jp));
+        // a core failing its checks: a ring written as laid (its island, its teeth), any other as a plain core from its mouths
+        // (#854, the user, Oct 20: so the old layout can go)
+        if (jp.Core is { Refused: null } failing && jp.CoreFails)
+        {
+            if (failing.IsRing) failing.AsLaid = true;
+            else Lay(CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a)));
+        }
+        // (a ring's core must pave its ring: kerbs drawn straight between the arms of one its builder refused cut unpaved wedges into
+        // the carriageway, #2759: its nodes are laid apart then, #2934)
+        if (jp.Merged?.Ring is { } circle && jp.Core is { Refused: null } laid && RoundaboutCore.Unpaved(laid.Outline, laid.Triangles, circle) > RoundaboutCore.MostUnpaved)
+            laid.Refused = "its ring's carriageway is not all paved";
+        if (jp.Core is not { } core) no = "no core";
+        else if (core.Refused is { } refused) no = refused;
+        // two junctions under InternalLink apart stay two cores where both fit on the link between (the user, Oct 15), held at
+        // half of it where they wanted more (Oct 17); a group where that fails a check was merged (TileRewriter.Merge), or
+        // could not be: "cores overlap"
+        else if (jp.CoresOverlap && jp.CoreFails)
+        {
+            no = "cores overlap";
+            if (Environment.GetEnvironmentVariable("OVERLAPDBG") is not null && !jp.Beyond)
+                Console.WriteLine(FormattableString.Invariant($"[overlap] {jp.Centre.X:F0},{jp.Centre.Y:F0} merged {jp.Merged is not null} local {jp.Local} arms {jp.Arms.Count} kerbs {core.KerbsNotTangent} outside {core.ConnectorsOutside} simple {core.Simple}"));
+        }
+        else if (jp.CoreFails)
+            no = jp.Arms.Any(a => a.Internal) ? "a check failed next to a junction under 30 m" : "a check failed";
+        // (a path meeting a roundabout's node is its crossing's: no arm of it, #854)
+        else if ((jp.Merged ?? junctions.GetValueOrDefault(jp.Node)) is not { } j
+            || (j.Ring is null ? Directions(j.Arms.Where(x => !Degenerate(result.Network.Links[x.LinkId])).Select(x => x.OutwardHeading))
+                : j.Arms.Count(x => InfoOf(result.Network.Links[x.LinkId]) is { } i && Junctions.PriorityPlanner.IsCarRoad(i.Class)))
+                != (j.Ring is null ? Directions(jp.Arms.Select(x => x.Heading)) : jp.Arms.Count))
+            no = "a path or track joins";
+        else if (jp.Arms.Any(a => a.Axis is null || !core.Mouths.Any(m => m.Arm == a.Arm))) no = "an arm without a mouth";
+        // a road joining an arm short of its mouth: a plain core, its mouths held in short of it (#854, the user, Oct 20)
+        else if (jp.Merged?.Ring is null && !core.IsFallback && jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station))
+            && CorePlanner.Fallback(jp, core, a => JoinLimit(result, a)) is { Simple: true, Refused: null } held
+            && !jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, held.Mouths.First(m => m.Arm == a.Arm).Station)))
+        {
+            Lay(held);
+            if (jp.Arms.Any(MissesMouth)) no = "a transition misses its mouth";
+        }
+        else if (jp.Arms.Any(a => RoadJoinsShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station)))
+        {
+            no = "a road joins short of a mouth";
+            if (Environment.GetEnvironmentVariable("JOINDBG") is not null && !jp.Beyond)
+                foreach (var a in jp.Arms)
+                    if (NodeShortOfMouth(result, a, core.Mouths.First(m => m.Arm == a.Arm).Station) is int node)
+                    {
+                        var n = result.Network.Nodes[node];
+                        var kinds = n.Approaches.Select(x => InfoOf(result.Network.Links[x.LinkId]) is { } i ? (Junctions.PriorityPlanner.IsCarRoad(i.Class) ? "car" : i.Class.ToString()) : "?");
+                        Console.WriteLine(FormattableString.Invariant($"[join] {jp.Centre.X:F0},{jp.Centre.Y:F0} merged {jp.Merged is not null} node {n.Position.X:F0},{n.Position.Y:F0} at {a.Axis!.StationPast(n.Position):F1} of mouth {core.Mouths.First(m => m.Arm == a.Arm).Station:F1}: {string.Join(" ", kinds)} "));
+                    }
+        }
+        else if (jp.Arms.Any(MissesMouth)) no = "a transition misses its mouth";
+        else
+            foreach (var a in jp.Arms)
+                foreach (int link in a.StreetOn.Select(x => x.Link).Prepend(a.LinkId))
+                    if (!segmentOf.TryGetValue(link, out var so)) no ??= "a street beyond the block";
+                    // (no transition runs over a bridge or tunnel: such an arm keeps its street's section, #2934)
+                    else if ((so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0 && a.Transition is not null) no ??= "a bridge or tunnel";
+        // what no plain core can hold (a road joining right at the node, a path's stub meeting it; #2934: a planner that threw, an
+        // outline still crossing itself): today's cap, written by the planner (#854, the user, Oct 20)
+        if (no is not (null or "a transition misses its mouth" or "a street beyond the block" or "a bridge or tunnel") && jp.Merged is null
+            && junctions.GetValueOrDefault(jp.Node) is { } today)
+        {
+            Lay(CorePlanner.CapOf(jp, today, jp.Core?.Connectors ?? []));
+            no = null;
+        }
+        // (a ring or a merged core a road joins right at, or a stub meets: written as laid, the joining node's own cap meeting
+        // its mouth as today's caps' do, a stub's end under its paving)
+        if (no is "a road joins short of a mouth" or "a path or track joins" && jp.Merged is not null && jp.Core is { } ringCore)
+        {
+            ringCore.AsLaid = true;
+            no = null;
+        }
+        return no;
+    }
+
+    /// <summary>
     /// Another road joins the arm's street short of its mouth (the user, Oct 14 2026): a node the street runs on through within
     /// <see cref="JoinMargin"/> past the mouth where anything else meets it (a road dividing, a link, a track). The junction spans
     /// several nodes: the old layout keeps it until phase 5 plans such cores whole.
@@ -288,11 +305,7 @@ public static partial class TileRewriter
     /// </summary>
     private static bool MissesMouth(ArmPlan a)
     {
-        if (a.Transition is null) return false;
-        static List<(double From, double To)> Lanes(Section s) =>
-            Enumerable.Range(0, s.Strips.Count).Where(k => s.Strips[k].IsCarLane && s.Strips[k].Width > 0.1).Select(s.Span).ToList();
-        var got = Lanes(ExteriorPlanner.SectionAt(a, 0));
-        return Lanes(a.Mouth).Any(l => !got.Any(g => (l.From + l.To) * 0.5 > g.From + 0.05 && (l.From + l.To) * 0.5 < g.To - 0.05));
+        return a.Transition is not null && TransitionPlanner.MissesLane(ExteriorPlanner.SectionAt(a, 0), a.Mouth);
     }
 
     /// <summary>A link from a node back to itself under a metre long (a stitch left on a tile's border): no arm.</summary>
