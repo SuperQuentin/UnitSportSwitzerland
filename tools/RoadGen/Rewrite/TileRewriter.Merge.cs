@@ -132,7 +132,8 @@ public static partial class TileRewriter
         // refused may be written with the junction it reaches in it too (62 taken back on Geneva's quay block instead of 45)
         while (Refused(again) is { Count: > 0 } refused)
         {
-            sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes)));
+            // (nothing to take back: planning again would refuse the same for ever)
+            if (sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes))) == 0) break;
             again = Replan(sets);
         }
         stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
