@@ -3027,6 +3027,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (World.Moon.ColonyAirlocks.TryUse(this)) return true;
         // an empty colony's terminal: its log's next page (#1944)
         if (World.Moon.ColonyTerminals.TryUse(this)) return true;
+        // an airport's check-in desk, kiosk or gate at hand (#2935)
+        if (Airports.Passenger.AirPassengers.TryInteract(this)) return true;
 
         // a slice of a birthday cake at hand (#1423)
         if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;

@@ -214,17 +214,21 @@ public static class PassengerRules
         _ => CounterService.None,
     };
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TerminalPlan, TerminalAnchor[]> s_counters = new();
+
     /// <summary>How far before its front a counter is used from, and the slack to each side, metres.</summary>
     public const float FrontM = 1.5f, SideM = 0.35f;
 
     /// <summary>The counter a passenger stands at, the nearest one; null when none is at hand. <paramref name="slack"/>: more for a server's check.</summary>
     public static TerminalAnchor? CounterAt(TerminalPlan plan, int level, Vector2 at, float slack = 0)
     {
+        // (asked every frame, and an airport has a thousand anchors)
+        var counters = s_counters.GetValue(plan, static p => [.. p.Anchors.Where(a => ServiceOf(p, a) != CounterService.None)]);
         TerminalAnchor? best = null;
         float near = float.MaxValue;
-        foreach (var a in plan.Anchors)
+        foreach (var a in counters)
         {
-            if (a.Level != level || ServiceOf(plan, a) == CounterService.None) continue;
+            if (a.Level != level) continue;
             var p = a.Frame.In(at);
             float side = Math.Max(0, Math.Abs(p.X) - a.W / 2), front = p.Y - a.D / 2;
             if (a.Kind is AnchorKind.GateReader or AnchorKind.GateDesk)

@@ -946,6 +946,12 @@ src/Airports/Building/JetBridge net tools/jetbridgecheck.sh
 src/Airports/Traffic/AirTraffic.Bridges net tools/jetbridgecheck.sh
 src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
 tools/jetbridgecheck      net    tools/jetbridgecheck.sh
+# a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
+src/Airports/Passenger/   net    tools/passengercheck.sh
+src/Bots/BotTerminalVisit net    tools/passengercheck.sh
+src/World/TransitService  net    tools/passengercheck.sh
+src/Player/FootPlayer.Deck net   tools/passengercheck.sh
+tools/passengercheck      net    tools/passengercheck.sh
 # from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
 src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/Airports/Landside/    net    tools/landsidenetcheck.sh

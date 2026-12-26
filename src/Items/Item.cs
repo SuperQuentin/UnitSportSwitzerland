@@ -339,6 +339,8 @@ public static class ItemDefs
             ItemUse.Place, 1, new Color("#d29462"), "CK", 0, ItemCategory.Food, 0f),
         new(ItemId.BirthdayRocket, "Birthday rocket", "{use_item} lights a minute of fireworks of your own where you stand, on your birthday. Everyone near sees it.",
             ItemUse.Firework, 3, new Color("#3f8ceb"), "BR", 0, ItemCategory.Gear, 0f),
+        new(ItemId.BoardingPass, "Boarding pass", "{use_item} reads it: the flight, the gate and your seat. Lost it? Any check-in desk or kiosk prints another.",
+            ItemUse.Read, 1, new Color("#e8ecf0"), "BP", 0, ItemCategory.Gear, 0f),
         // Montreux Jazz (#1394): the festival wristband, given on the first song heard
         new(ItemId.JazzPass, "Jazz pass", "The Montreux Jazz wristband, given for the first song you heard at the lake stage. Worth nothing but the look in the hand.",
             ItemUse.Material, 1, new Color("#e0a030"), "JP", 0, ItemCategory.Cosmetic, 2f),
@@ -845,6 +847,9 @@ public static class ItemDefs
                 s.Tube(new Vector3(-0.1f, 0, 0), new Vector3(0.1f, 0, 0), 0.032f, 0.032f, new Color(0.69f, 0.31f, 0.18f), 8);
                 s.Box(new Vector3(0.0f, 0.032f, 0.0f), new Vector3(0.12f, 0.006f, 0.02f), new Color(0.3f, 0.12f, 0.07f));   // the char of the grill
                 s.Tube(new Vector3(0.1f, 0, 0), new Vector3(0.2f, 0.03f, 0), 0.008f, 0.008f, new Color(0.45f, 0.32f, 0.2f), 5);   // the stick
+                break;
+            case ItemId.BoardingPass:
+                Airports.Passenger.PassMesh.Append(s);
                 break;
             case ItemId.JazzPass:
                 // a wristband: an amber loop with a dark clasp and a stripe of the festival's blue

@@ -31,16 +31,17 @@ by the same code.
   nothing: it is decided when they are back. In a match they wait until it is over: the pack there is a borrowed one.
 - A player whose id is not proven yet is not held anything of: it could not be given back. The scanner beeps all the same.
 
-## Over the wire (`World/Passenger`, protocol 123)
+## Over the wire (`World/AirPassengers`, protocol 123)
 
 | from | RPC | what |
 |---|---|---|
 | player | `Ask(what, airport, id)` | buy, check in, another seat, read the pass, give up |
-| player | `Hand(token, kind, airport, stacks)` | what security or the bag drop takes; `Short` when part of it was gone meanwhile |
-| player | `Got(token)` | it has them back |
+| player | `Hand(token, kind, airport, stacks)` | what security or the bag drop takes |
+| player | `Got(token, missing)` | it has them back, but for what its pack had no room for: that stays held |
 | server | `Mine(record)` | the owner's record, at every change |
-| server | `Said(answer)` | the answer to an `Ask` |
-| server | `Kept(token)`, `Back(token, stacks)` | take them out of the pack; put them in again (every 5 s until `Got`) |
+| server | `Said(what, answer)` | the answer to an `Ask` |
+| server | `Kept(token, kept)`, `Back(token, kind, stacks)` | take them out of the pack; put them in again (every 5 s until `Got`; the owner keeps the last 64 tokens it took, so an offer that crosses its answer gives nothing twice) |
+| server | `Heard(sound, terminal, anchor)`, unreliable | the arch or a reader sounds, to who is near |
 
 The server checks the flight in its own book, the counter and the place from its own plan. What is in the pack is the client's
 to say, as everywhere (`items/inventory`). Others see the pass by `HeldItemId`, the seat by the deck (`transit-boarding`).
@@ -53,3 +54,19 @@ to say, as everywhere (`items/inventory`). Others see the pass by `HeldItemId`, 
 - The dropped bag is the bag worn, with what is in its rows. Weapons in it go with it, unseen by security.
 - Weapons are guns, blades, their ammunition, the flare gun, smoke and fireworks.
 - Knocked out airside, weapons come back at once: better armed in the lounge than disarmed for good.
+
+## Where it is shown
+
+- **At a counter**: E opens `PassengerUi` (flights, check in, another seat, bag, give up); the phone's Activities › Flights is
+  the same sheet (`PassengerSheet`) without the bag. At the gate E reads the pass. Where to go next is one line on the sheet
+  and in the toast after each step (`PassengerRules.Next`): the names on it are those of the signs and boards.
+- **The pass** (`ItemId.BoardingPass`, `PassMesh`) is an item, printed at check-in; the record on the server is what counts, a
+  lost pass is printed again at any counter.
+- **The seat**: `FootPlayer.TryDeckSeat` asks `AirPassengers.SeatAt`: at their row E offers "Sit in 12A", at another it says where
+  theirs is. The server gives a passenger's seat to nobody else (`TransitService.Reserved`), nor a pilot's.
+- **Bots** (`BotTerminalVisit.Ticket/Boarding/Sit`) go by `AirPassengers.Serve`, the method a client's `Ask` ends in.
+
+## Checks
+
+`PassengerTests` (rules), `tools/passengercheck.sh` (server, two clients, a bot, and a return after a server restart;
+`SOLO=1 SHOTS=<dir>` for one game with pictures).

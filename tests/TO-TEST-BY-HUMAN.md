@@ -2501,6 +2501,16 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
 
+## From the ticket to the seat (PR [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 9.5`), then Geneva or London:
+- [ ] Buy a ticket, check in, take another seat and drop a bag at a desk with the mouse, then a pad, then the laser in VR → every button is reached, the focus never gets lost, Escape / B closes
+- [ ] The same on the phone (Activities › Flights) → the same flight and seat as at the desk
+- [ ] Hold the boarding pass, on foot in third person and in VR → it lies between the fingers, readable, and sinks into nothing
+- [ ] Go through security with a rifle and a sword, then out by the arrivals door → a beep that is not painful, both back in the street
+- [ ] Follow only the words and the signs from the desk to the seat, without knowing the airport → no moment where you do not know where to go
+- [ ] Two players on one flight → two seats, side by side if both take "Another seat" often enough
+
 ## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
 
 In Geneva's or Zurich's terminal, in the morning by the sun; checked in still pictures and headless only.

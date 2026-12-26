@@ -654,10 +654,10 @@ public partial class InventoryUi : CanvasLayer
         // a gun is its own object: its number is shown with its worth, and nothing else of it is hidden (#2498)
         string number = !stack.IsEmpty && Guns.IsGun(stack.Id) && stack.Data != null ? $"No. {stack.Data}" : "";
         _infoValue.Text = (def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "") + (number.Length > 0 && def is { Value: > 0 } ? "  ·  " : "") + number;
-        _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open);
+        _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open or ItemUse.Read);
         _useButton.Text = def?.Use is ItemUse.Bag or ItemUse.Wear
             ? slot == Inventory.BagSlot || worn ? "Take off" : "Wear"
-            : def?.Use == ItemUse.Open ? "Open" : "Use";
+            : def?.Use == ItemUse.Open ? "Open" : def?.Use == ItemUse.Read ? "Read" : "Use";
         _handButton.Disabled = def == null || slot == Inv.Selected || slot == Inventory.BagSlot || worn;
         _dropButton.Disabled = def == null || !ItemsActive;
     }
