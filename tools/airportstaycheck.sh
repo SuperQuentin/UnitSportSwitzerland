@@ -4,13 +4,13 @@
 # with a bag and takes it off the belt; B may not drive A's car, sees the guard and the bag. No terrain data needed. Output in
 # test_output/airportstay_*.log.
 #   GODOT=<exe> [PORT=] [TIME=13.25] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] [ONLY=rent,guards,land]
-#   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport] tools/airportstaycheck.sh
+#   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/airportstaycheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" airportstay
 PORT=${PORT:-7911}
 WORLD=(--world fixture --chunks fixture:airport)
 # shellcheck disable=SC2206
 [ -n "${WHERE:-}" ] && WORLD=($WHERE)
-WORLD+=(${ONLY:+--airportstayonly "$ONLY"} --systems "airports,dormant,physics,network,interiors,sky,ui" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}")
+WORLD+=(${ONLY:+--airportstayonly "$ONLY"} --systems "${SYSTEMS:-airports,dormant,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13.25}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --passengershots "$SHOTS"); }

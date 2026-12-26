@@ -83,7 +83,14 @@ public partial class AirportStayProbe : PassengerProbe
             Say($"car {name}");
             Expect(await Heard("B", "refused", 120), "B may not drive it");
         }
-        Expect(await Until(() => { Me.TryGetIn(); return Me.RideName == name; }, 20), $"A gets in ({Me.Ride})");
+        // (E once at a time: the door opens, then in)
+        for (int i = 0; i < 8 && Me.RideName != name; i++)
+        {
+            Me.DebugLaunch(car.GlobalPosition + car.GlobalBasis.X * (i % 4 < 2 ? -2 : 2) + car.GlobalBasis.Z * (i % 2 == 0 ? 0.8f : 0) + Vector3.Up * 0.6f, Vector3.Zero);
+            await Until(() => Me.IsOnFloor(), 3);
+            for (int k = 0; k < 2 && Me.RideName != name; k++) { Me.TryGetIn(); await Until(() => Me.RideName == name, 2); }
+        }
+        Expect(Me.RideName == name, $"A gets in ({Me.Ride}, {VehicleReach.Find(Me)?.Vehicle?.Name ?? "nothing in reach"})");
         Expect(RentalDesks.UseKey(Me).StartsWith("You are driving", StringComparison.Ordinal), "and the key knows");
         await Seconds(1);
         Me.ExitVehicle();
@@ -154,6 +161,9 @@ public partial class AirportStayProbe : PassengerProbe
         var g = Guards.Standing.OrderBy(x => x.DistanceTo(me)).FirstOrDefault(me + Me.GlobalBasis.X);
         var mid = (me + g) / 2;
         var side = (g - me).Cross(Vector3.Up).Normalized();
+        // (the side without a wall)
+        bool Free(Vector3 s) => Me.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(mid + Vector3.Up * 1.3f, mid + s * 4 + Vector3.Up * 1.9f, 1)).Count == 0;
+        if (!Free(side)) side = -side;
         return (mid + side * 3.6f + Vector3.Up * 1.9f, mid + Vector3.Up * 1.1f);
     }
 
