@@ -37,6 +37,17 @@
 - **The picture's sides** (#2945): a shore's reflection is not faded out toward them, and a ray that leaves sideways reads the edge column, less and
   less of it up to a quarter of the picture out (a mast on the very edge would be pulled into a smear). Calm water mirrors nearly straight up and down, so what it needs is on the screen; faded, the sky and the
   northern lights shone through the hills down both sides. Only the top and bottom still fade.
+- **The shore that is not in the picture** (#2957, Realistic+ with Reflections on; lakes and rivers, not channels). Where the screen-space ray leaves the picture, two things answer
+  together (`shaders/common/shore_map.gdshaderinc`), and the share that is land comes off the sky and the northern lights:
+  - *How far is it?* `World/Globe/ShoreMap`: heights (trees and houses in them) and ground colours round the camera in three rings (8, 40, 320 m a cell), read from
+    the globe's pyramid on a worker, marched in 24 steps. Every point of the lake has its own skyline, at its own level.
+  - *What does it look like?* `World/Globe/ShorePanorama`: the scene's four sides from the camera without its sky (alpha), 320 x 256 each, one side at a time six frames
+    apart, again after 15 m or 20 s, fading over the last one in a second. It is looked up toward the place the map gives, not along the ray: that is the parallax
+    correction. On the bench a panorama taken 43 m away was within 1.7 of 255 of a fresh one.
+  - The map's own colours only fill in before the first panorama and above its 54 degrees. The map alone has no houses or trees to show; the panorama
+    alone has no distance, and slides along with the camera.
+  - The two sides' constants are kept equal by `ShoreShaderTests`.
+- **By night a lake greys and dims** (`night_dim`, from sunset to 7 degrees under): in the bluish night light the glacier colour of a lake over 1750 m was the strongest in the picture.
 - **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
   Realistic+; Realistic− keeps the sky alone.
 - **Sun:** `light()`, Beckmann, with `lit_glint` breaking the far path into flashes.
