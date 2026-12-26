@@ -16,6 +16,22 @@ The worker takes 1 ms for each half second (worst 1.6 s, on the full PC). 21 mod
 first body, the first stairs. In the measured runs the loading screen was up or had just gone; flying in from elsewhere was not measured.
 After it, no frame was over 8 ms (26,000 looked at). Compiling ahead showed no clear gain at Geneva (3 and 1 frames with it, 2 without).
 
+## With the city, and arriving (#2937, 26 Dec 2026)
+
+Geneva with the whole region round it, 27 aircraft, 10:32 local time, other work on the PC. Main thread, ms a frame, with and without in turns:
+
+| | aircraft | the 8 jet bridges | whole frame, median |
+|---|---|---|---|
+| from the apron (limit 1) | 0.93 (quarters -0.64 to 1.70) | 0.48 (-0.24 to 1.08), gpu 0, 100 draw calls | 19.5 |
+| from a gate in the terminal (limit 3) | 1.25 (0.41 to 1.89) | 0.82 (-0.25 to 2.27), gpu 0.2, 81 draw calls | 24.4 |
+
+Aircraft and bridges together are 1.4 ms from the apron. The quarters are wide: the city's own frame moves more than what is measured.
+
+Flown in from 42 km (`--arrive air`): air traffic's own work was 0.02 to 0.38 ms a frame. The aircraft wake 25 km out; one frame was over the 8 ms,
+their first drawing with 9.4 ms of its own work (102 ms by the wall). On the ground, the first body made one of 10.9 ms. **Still not within the limit.**
+The long frames of an arrival are the game's, not the airport's: whole collections of 3.1 s stopped it twice (about one full collection
+every 10 s of flight), median frames went from 9 ms out there to 20 ms at 5 km.
+
 ## Rules that keep it there
 
 - **One at rest is left alone.** `AircraftTrack.Rests` and `Changes` say that nothing will change until a sample says something new: until
@@ -41,6 +57,9 @@ After it, no frame was over 8 ms (26,000 looked at). Compiling ahead showed no c
 - **Where the player stands counts**: aircraft wait for whoever is on their taxiway, for as long as it takes, and the others queue behind them. A check
   that measures flights puts its player clear of the lines (`--at`).
 - `--airtrafficbusy <dir>`: at a gate in the terminal, on the apron, then at a run along 14 stands; a picture of each, and RESULT against the limits.
+- `--arrive air|road` with it, started 42 km out (`--at 46.502,6.495 --arrivefrom 45` for Geneva): each stretch's frames, pictures of the approach; by
+  road also every signed way in.
+- The jet bridges are measured in turns of their own at the gate and on the apron.
 - `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with.
 - **By the main thread's own cycles** (`Core.CpuClock`), never by the wall: on a PC with other work the wall counted 39 idle frames over 8 ms, the
   cycles 13. With the aircraft and without, 24 frames each in turns, the physics tick, the scripts and the drawing apart: a slow frame has
