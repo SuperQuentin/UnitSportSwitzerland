@@ -139,6 +139,12 @@ public partial class DayNight : Node
         return flat;
     }
 
+    private readonly CanopyEye _canopy = new();
+
+    /// <summary>The camera while it is out in the world, not in a room's own space.</summary>
+    private Camera3D? OutdoorCamera() =>
+        GetViewport()?.GetCamera3D() is { } cam && cam.GlobalPosition.Y >= Interiors.InteriorManager.InteriorBaseY + 1000f ? cam : null;
+
     private float _skyAltitude = 500f, _cloud = -1f;
 
     /// <summary>The camera's altitude in metres for the sky; the last one while it is indoors.</summary>
@@ -391,6 +397,7 @@ public partial class DayNight : Node
             // no air, no sky light (#2024): the shadows of a figure, a rover, a colony are near black; what fills them is
             // the lit ground round them, a little
             if (moved && airless) _environment.AmbientLightEnergy *= AirlessAmbient;
+            Styles.StyleKit.ExposeForCanopy(_environment, _canopy.Follow(OutdoorCamera(), Night, delta));
 #if DEBUG
             Styles.LookLab.Drive(_environment, Sun);
 #endif

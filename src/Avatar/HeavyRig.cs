@@ -281,7 +281,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
     private static HeavyRig Assemble(HeavyParts p, HumanPalette? driver)
     {
         var rig = new HeavyRig { Name = "Heavy", _driverPalette = driver, Seats = p.Seats, Deck = p.Deck };
-        var body = HumanMeshBuilder.FigureMaterial();   // the driver wears clothes, maybe with a finish (#251)
+        var body = HumanMeshBuilder.VehicleMaterial();
         var glass = rig._glass = CarRig.GlassMaterial();
         rig._head = TrafficMeshBuilder.LampMaterial();
         rig._tail = TrafficMeshBuilder.LampMaterial();
@@ -492,7 +492,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
 
         if (_driverPalette is { } palette)
         {
-            _driver = new DriverFigure(palette, c.Seat, body);
+            _driver = new DriverFigure(palette, c.Seat, HumanMeshBuilder.FigureMaterial());
             _body.AddChild(_driver.Body);
             _body.AddChild(_driver.Head);
         }
