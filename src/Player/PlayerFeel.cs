@@ -159,13 +159,13 @@ public partial class PlayerFeel : Node3D
         };
         _player.Walk.SlideStarted += () => Play(SfxSynth.WhooshBank, 0.45f, 0.7f);
         // in the water (#301): the plunge, each stroke, a breath after a long time under
-        _player.Splashed += strength =>
+        _player.Swim.Splashed += strength =>
         {
             Play(SfxSynth.SplashBank, 0.35f + 0.65f * strength, 1.15f - 0.3f * strength);
             AddTrauma(strength * 0.35f);
         };
-        _player.Stroked += () => Play(SfxSynth.StrokeBank, 0.22f, 0.9f + (float)_rng.NextDouble() * 0.2f);
-        _player.Gasped += () => Play(SfxSynth.GaspBank, 0.55f, 1f);
+        _player.Swim.Stroked += () => Play(SfxSynth.StrokeBank, 0.22f, 0.9f + (float)_rng.NextDouble() * 0.2f);
+        _player.Swim.Gasped += () => Play(SfxSynth.GaspBank, 0.55f, 1f);
         _player.WindedStarted += () => Play(SfxSynth.PantBank, 0.55f, 1f);   // out of breath (#1225)
         _player.ClimbSlipped += () => Play(SfxSynth.GaspBank, 0.5f, 0.7f);   // empty on a face: a low grunt, the hands slide
         _player.ClimbStarted += () => Play(SfxSynth.StepsBank, 0.45f, 0.8f);   // hands on the rock
@@ -386,9 +386,9 @@ public partial class PlayerFeel : Node3D
                 float run = Mathf.Clamp(speed / _player.RunSpeed, 0f, 1f);
                 // wading (#380): a slosh a stride instead of the ground's step, louder deeper; both
                 // under the world, never on top of it: a step is there, not a drum (#375)
-                if (_player.WadeDepth > 0.06f)
-                    Play(SfxSynth.WadeBank, (0.13f + 0.2f * run) * Wading.StrideVolume(_player.WadeDepth) + 0.05f,
-                        1.05f - 0.15f * Mathf.Clamp(_player.WadeDepth, 0f, 1f) + (float)_rng.NextDouble() * 0.1f);
+                if (_player.Swim.WadeDepth > 0.06f)
+                    Play(SfxSynth.WadeBank, (0.13f + 0.2f * run) * Wading.StrideVolume(_player.Swim.WadeDepth) + 0.05f,
+                        1.05f - 0.15f * Mathf.Clamp(_player.Swim.WadeDepth, 0f, 1f) + (float)_rng.NextDouble() * 0.1f);
                 else
                     Play(Surfaces.Steps(SurfaceUnderfoot()), 0.14f + 0.3f * run,
                         0.9f + (float)_rng.NextDouble() * 0.2f);
@@ -845,7 +845,7 @@ public partial class PlayerFeel : Node3D
         // the air reserve (#301), just above health: only while it is not full
         _airBar = new ProgressBar
         {
-            MinValue = 0, MaxValue = FootPlayer.AirMax, Step = 0.01, ShowPercentage = false,
+            MinValue = 0, MaxValue = PlayerSwim.AirMax, Step = 0.01, ShowPercentage = false,
             MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
         };
         _airBar.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
@@ -1168,12 +1168,12 @@ public partial class PlayerFeel : Node3D
         _healthBar.Visible = _player.Health < FootPlayer.MaxHealth - 0.5f;
         if (_healthBar.Visible && _healthBar.Value != _player.Health) _healthBar.Value = _player.Health;
         // air: shown while it is not full, blinking once it runs low
-        float air = _player.Air;
-        _airBar.Visible = air < FootPlayer.AirMax - 0.05f;
+        float air = _player.Swim.Air;
+        _airBar.Visible = air < PlayerSwim.AirMax - 0.05f;
         if (_airBar.Visible)
         {
             if (_airBar.Value != air) _airBar.Value = air;
-            bool low = air < FootPlayer.AirMax * 0.25f;
+            bool low = air < PlayerSwim.AirMax * 0.25f;
             var colour = low && Mathf.PosMod(_time * 3f, 1f) < 0.5f ? new Color(1f, 0.35f, 0.25f) : new Color(0.35f, 0.75f, 1f);
             if (_airFill.BgColor != colour) _airFill.BgColor = colour;
         }
@@ -1240,7 +1240,7 @@ public partial class PlayerFeel : Node3D
         {
             case RideKind.OnFoot when _player.IsSwimming:
                 // the first moments in the water (#301): how to go down and up
-                if (_player.SwimTime < 5f) text = InputHints.Format("{crouch_slide}  dive     {jump}  up · climb out");
+                if (_player.Swim.Time < 5f) text = InputHints.Format("{crouch_slide}  dive     {jump}  up · climb out");
                 break;
             case RideKind.OnFoot when _player.IsClimbing:
                 // the first climb of the session (#1225): the face's controls

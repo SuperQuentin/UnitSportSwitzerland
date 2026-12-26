@@ -53,6 +53,23 @@ vec3 rg_land_colour(vec3 col, float green, float meadow, float forest, vec2 parc
     return mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), mix(0.12, 0.09, meadow) * green) * mix(vec3(1.0), vec3(0.70, 0.86, 0.88), meadow);
 }
 
+// What a wood's floor is at a place, 0..1 each: x conifer needles (else leaves), y moss, z grass, where light gets in.
+// `light`: how much more of it than a closed wood has. n0: rg_noise at 1.5 m.
+vec3 rg_wood_floor(float y, float light, float n0, float n1, float n2, float n3) {
+    return vec3(smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((y - 650.0) / 500.0, -0.3, 0.6)),
+                smoothstep(0.55, 0.75, n1 * 0.7 + n0 * 0.3),
+                smoothstep(0.42, 0.62, n1 * 0.4 + n2 * 0.6 + clamp((y - 1300.0) / 4000.0, 0.0, 0.15) + 0.22 * light));
+}
+
+const vec3 WOOD_GRASS = vec3(0.080, 0.110, 0.038);
+
+// Its colour: grey-brown needles and leaves, moss, shaded grass.
+vec3 rg_wood_floor_colour(vec3 is, float n2) {
+    vec3 c = mix(vec3(0.098, 0.087, 0.061), vec3(0.082, 0.074, 0.057), is.x) * (1.0 + (n2 - 0.5) * 0.35);
+    c = mix(c, vec3(0.066, 0.084, 0.034), is.y * 0.7);
+    return mix(c, WOOD_GRASS, is.z * 0.9);
+}
+
 // Above the mown pastures no slope is one green: dwarf shrubs, dark, between dry straw-coloured grass and grey-green turf.
 vec3 rg_alpine(vec3 col, float y, float n1, float n2, float n3) {
     float high = smoothstep(1950.0, 2100.0, y + (n3 - 0.5) * 100.0);
