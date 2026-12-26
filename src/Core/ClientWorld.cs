@@ -648,6 +648,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     _earthGlobe = g;
                 }
                 AddChild(g);
+                // the land round the camera that real lakes mirror where the picture does not show it (#2957)
+                AddChild(new World.ShoreMap(origin, globe));
                 AddChild(new World.Atmosphere { Name = "Atmosphere", Origin = origin });
                 if (World.AltitudeReadout.Requested) AddChild(new World.AltitudeReadout { Name = "AltitudeReadout", Origin = origin });
             }
