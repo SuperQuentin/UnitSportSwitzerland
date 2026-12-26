@@ -273,6 +273,27 @@ public class AirportTrafficTests
         Assert.Equal(Moving(a), Moving(late));
     }
 
+    /// <summary>A full airport: whoever finds its stand taken and no other free waits or does without, and all the others go on.</summary>
+    [Theory]
+    [InlineData("LSXX", 6, 14)]
+    [InlineData("LSGG", 5, 8)]
+    public void With_no_other_stand_free_it_still_runs(string icao, int from, int hours)
+    {
+        var open = Open(icao, At(from), reset: false);
+        var t = new AirportTraffic(open.Facilities.Map, new BookSource(open.Book))
+            { Usable = new HashSet<string>(), Standing = open.Facilities.Standing, BridgeTime = Bridged(icao).Seconds, Posts = Bridged(icao).Posts };
+        t.Reset(At(from));
+        int gone = 0;
+        // somebody stands in the way of one that taxies for a while, so that stands stay taken
+        for (var end = At(from + hours); t.Now < end;)
+        {
+            var now = t.Now.AddSeconds(0.5);
+            t.Step(now, now.Minute < 25 && t.Aircraft.FirstOrDefault(a => a.Phase == TrafficPhase.TaxiOut) is { } a ? [new Obstacle(a.Pose.X + Math.Sin(a.Pose.Heading) * 40, a.Pose.Y + Math.Cos(a.Pose.Heading) * 40, 1, true)] : Nothing);
+            gone += t.Drain().Count(e => e.Kind == TrafficEventKind.Airborne);
+        }
+        Assert.True(gone > 0);
+    }
+
     [Fact]
     public void Whenever_it_starts_no_aircraft_is_missing()
     {

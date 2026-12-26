@@ -300,7 +300,8 @@ public sealed partial class AirportTraffic
     }
 
     /// <summary>Another stand it fits, free and not needed soon: the smallest, then the nearest to its own.</summary>
-    private SiteStand? Another(AircraftKind kind, SiteStand? own) => Others(kind, own).MinBy(o => o.Cost).Stand;
+    private SiteStand? Another(AircraftKind kind, SiteStand? own) =>
+        Others(kind, own).Select(o => ((SiteStand Stand, double Cost)?)o).MinBy(o => o!.Value.Cost)?.Stand;
 
     private IEnumerable<(SiteStand Stand, double Cost)> Others(AircraftKind kind, SiteStand? own)
     {

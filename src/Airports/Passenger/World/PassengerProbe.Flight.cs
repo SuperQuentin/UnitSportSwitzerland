@@ -50,7 +50,9 @@ public partial class PassengerProbe
         if (!await Until(() => (next = Leaving()) != null, 60))
         {
             await Pace(Fast);
-            Expect(await Until(() => (next = Leaving()) != null, 14400), $"an aircraft to walk into leaves{(s_to != null ? $" for {s_to}" : "")}");
+            for (int i = 0; i < 48 && !await Until(() => (next = Leaving()) != null, 300); i++)
+                GD.Print($"{Log} {AirportFlights.Now:HH:mm:ss}: none yet; doors open: {string.Join(" ", Air.Fields.SelectMany(f => f.Craft.Values).Where(c => c.Track.Any && (c.Track.At(AirTraffic.Clock).Look & (TrafficLook.DoorsOpen | TrafficLook.FrontDoor)) != 0).Select(c => c.Card.Callsign))}");
+            Expect(next != null, $"an aircraft to walk into leaves{(s_to != null ? $" for {s_to}" : "")}");
             await Pace(1);
         }
         if (next is not var (field, craft, flight)) return;
