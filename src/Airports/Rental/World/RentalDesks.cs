@@ -190,7 +190,7 @@ public partial class RentalDesks : Node
             if (s.Train != 0 || fleet.IsAwake(s)) continue;
             if (!s_labels.TryGetValue(s.KindId, out string? label)) s_labels[s.KindId] = label = (Rideable.Create((RideKind)s.KindId) as Car)?.Label;
             if (label == null) continue;
-            var g = GlobalPos.FromLv95(s.E, s.N, s.Height).Geodetic;
+            var g = DormantVehicles.PlaceOf(s).Geodetic;
             cars.Add(new RentalCar(s.NodeName, label, t.Site.FromGeo(g.LatDeg, g.LonDeg)));
         }
         return RentalRules.Offers(cars, parks, t.Terminal.Outline, _records.Values.Where(r => r.Rents).Select(r => r.Car).ToHashSet(StringComparer.Ordinal));
@@ -204,7 +204,7 @@ public partial class RentalDesks : Node
         foreach (var s in fleet.Slots()) if (s.NodeName == car) { its = s; break; }
         if (its is not { } slot) return false;
         fleet.Wake(slot);
-        at = GlobalPos.FromLv95(slot.E, slot.N, slot.Height);
+        at = DormantVehicles.PlaceOf(slot);
         return VehicleManager.Instance?.GetNodeOrNull(car) != null;
     }
 
