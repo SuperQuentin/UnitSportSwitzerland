@@ -41,6 +41,8 @@ public static class PlanPicture
                 for (int i = 0; i + 2 < t.Count; i += 3) c.Triangle(S(t[i]), S(t[i + 1]), S(t[i + 2]), Colour(z.Kind, z.Access));
             }
         foreach (var z in here.Where(z => z.Patch)) Poly(z.Frame, z.Room!.Value, Colour(z.Kind, z.Access));
+        // where the roof goes down: an arm's mouth
+        foreach (var z in here) foreach (var arm in z.Arms) c.Line(S(arm.A), S(arm.B), 0xE000E0, 3);
         foreach (var w in TerminalWall.Of(p, level)) c.Line(S(w.A), S(w.B), w.Other == TerminalWall.Drop ? 0xA0A0A0u : 0x303030u, 2);
         foreach (var d in p.Doors.Where(d => d.Level == level && d.Kind == DoorKind.Opening && d.Ref == null))
         {

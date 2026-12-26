@@ -12,7 +12,7 @@ using UnitSport.Tools.RoadGen.Network;
 /// <summary>
 /// The lanes OSM gives an approach (#700): <c>turn:lanes</c> at the junction end of the arm's TLM
 /// line, assigned to the lanes the carriageway holds and, where it holds fewer than the data
-/// shows, built as left pockets. Plan: docs/plans/intersection-lanes.md.
+/// shows, planned as left pockets. Plan: docs/plans/intersection-lanes.md.
 /// </summary>
 public static partial class TileRewriter
 {
@@ -205,56 +205,147 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// Arrows over the carriageway's own lanes where OSM's lane data assigned them (#700), two per lane at
-    /// the same distances as a pocket's, from the stop line. <paramref name="centre"/> is the leftmost lane's centre
-    /// from the centre line toward the approaching driver's right, <paramref name="laneWidth"/> one lane's width.
+    /// The lanes of the nodes no plan writes (#2934): a bend or joint of a main road with two car arms, where OSM's lane data (or the
+    /// lanes each way on, #711) give an approach's own lanes different moves (#700). They get their arrows in place and solid lines
+    /// between them before the node, and two lanes going the same way a guide between them through it. No pocket: no road joins.
     /// </summary>
-    private static int OwnArrows(RoadSegment seg, RoadSegment painted, TileId tile, bool atEnd, List<RoadPaint> paint, double centre, double laneWidth,
-        SignalMoves[] own, double stop, JunctionRules rules)
+    private static void EmitUnplannedLanes(PriorityResult unplanned, RoadGenResult result,
+        Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf, HashSet<TileId> block, HashSet<TileId> wanted,
+        Dictionary<TileId, List<RoadPaint>> paint, TurnLaneStats stats, Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay,
+        Restrictions? restrictions)
     {
-        var way = new Widening(seg, painted, tile, 0, atEnd, atEnd ? 1 : -1, 1, 0);
-        // the lines between the lanes go solid before the junction (#711: at every junction): at the lights up to the stop line, without them to the mouth
-        if (own.Length > 1) way.SolidToStop(paint, rules.Has(JunctionRule.StopLine) ? stop - SignalStopLine * 0.5 : stop,
-            rules.Has(JunctionRule.SolidCentreBeforeStop) ? CentreSolidAtLights : TurnSolid, centreAt: centre - laneWidth * 0.5);
-        double total = SegmentLength(seg);
-        int made = 0;
-        var marks = MarkingRules.For(tile);   // (#2488: Ontario's arrows only where a lane is unexpected, as TransitionPaint's; the Swiss all)
-        foreach (double tip in (ReadOnlySpan<double>)[5 + PaintEmitter.ArrowLength, 20 + PaintEmitter.ArrowLength])
+        var net = result.Network;
+        var rules = JunctionRules.NoLights;
+        var scratchLanes = new LaneStats();
+        foreach (var (junction, plan) in unplanned.Plans)
         {
-            double back = tip + stop - 0.1;
-            if (back > total - 2) continue;
-            for (int k = 0; k < own.Length; k++)
+            if (plan.Kind != PriorityPlanner.Kind.Main) continue;
+            var home = Home(junction);
+            if (!block.Contains(home) || !wanted.Contains(home)) continue;
+            for (int i = 0; i < junction.Arms.Count && i < plan.Arms.Count; i++)
             {
-                if (ArrowOf(own[k]) is not { } kind || !marks.PaintsArrow(kind, k == 0, k == own.Length - 1)) continue;
-                double offset = centre + k * laneWidth;
-                var tail = way.At(tile, back, offset);
-                var head = way.At(tile, back - PaintEmitter.ArrowLength, offset);
-                paint.Add(PaintEmitter.Arrow(tail[0], tail[1], tail[2], head[0] - tail[0], head[2] - tail[2], kind, head[1]));
-                made++;
+                if (NeedsOf(junction, plan, i, rules, net, [], segmentOf, streetSide, overlay, restrictions, scratchLanes) is not { } need
+                    || (need.Wished ?? need.Inferred) is not { } lanes || !segmentOf.TryGetValue(plan.Arms[i].LinkId, out var so)) continue;
+                var own = Assign(lanes, need.OwnLanes, rightPocketPossible: false, leftPockets: false)!.Own;
+                stats.InPlace++;
+                var (centre, laneWidth, count) = OwnLanes(junction, i, net);
+                if (count != own.Length) continue;
+                if (count >= 2 && Anchors(junction, net) is { Count: > 0 } anchors)
+                    stats.PairGuides += EmitPairGuides(Get(paint, home), home, junction, net, i, own, centre, laneWidth, anchors);
+                // arrows only where the data restricts a lane: a lane of every turn the approach has shows none
+                if (own.All(m => m == need.Can)) continue;
+                stats.Arrows += new OwnLanePaint(so.Segment, so.Painted, so.Tile, plan.Arms[i].End == LinkEnd.End)
+                    .Lay(Get(paint, so.Tile), centre, laneWidth, own, rules.StopAt(MouthSkew(junction, junction.Arms[i])));
             }
         }
-        return made;
+    }
+
+    /// <summary>The paint over a carriageway's own lanes along the junction end of a segment; distances run from the mouth out.</summary>
+    private sealed class OwnLanePaint
+    {
+        private readonly RoadSegment _seg, _painted;
+        private readonly TileId _tile;
+        private readonly bool _atEnd;
+        private readonly int _side;
+        private readonly double[] _along;
+        private readonly double _total;
+
+        /// <param name="painted">The segment the road's lines were laid on (the one they name), <paramref name="seg"/> or an Urban-flagged copy of it.</param>
+        public OwnLanePaint(RoadSegment seg, RoadSegment painted, TileId tile, bool atEnd)
+        {
+            (_seg, _painted, _tile, _atEnd, _side) = (seg, painted, tile, atEnd, atEnd ? 1 : -1);
+            var p = seg.Points;
+            _along = new double[seg.PointCount];
+            for (int k = 1; k < _along.Length; k++)
+                _along[k] = _along[k - 1] + Math.Sqrt(Sq(p[k * 3] - p[k * 3 - 3]) + Sq(p[k * 3 + 2] - p[k * 3 - 1]));
+            _total = _along[^1];
+        }
+
+        /// <summary>
+        /// Arrows, two per lane at the same distances as a pocket's, and the lines between the lanes solid up to <paramref name="stop"/> m
+        /// from the mouth (#711). <paramref name="centre"/> is the leftmost lane's centre from the centre line toward the approaching
+        /// driver's right, <paramref name="laneWidth"/> one lane's width. Returns how many arrows.
+        /// </summary>
+        public int Lay(List<RoadPaint> paint, double centre, double laneWidth, SignalMoves[] own, double stop)
+        {
+            if (own.Length > 1) SolidToStop(paint, stop, centre - laneWidth * 0.5);
+            int made = 0;
+            var marks = MarkingRules.For(_tile);   // (#2488: Ontario's arrows only where a lane is unexpected, as TransitionPaint's; the Swiss all)
+            foreach (double tip in (ReadOnlySpan<double>)[5 + PaintEmitter.ArrowLength, 20 + PaintEmitter.ArrowLength])
+            {
+                double back = tip + stop - 0.1;
+                if (back > _total - 2) continue;
+                for (int k = 0; k < own.Length; k++)
+                {
+                    if (ArrowOf(own[k]) is not { } kind || !marks.PaintsArrow(kind, k == 0, k == own.Length - 1)) continue;
+                    double offset = centre + k * laneWidth;
+                    var tail = At(back, offset);
+                    var head = At(back - PaintEmitter.ArrowLength, offset);
+                    paint.Add(PaintEmitter.Arrow(tail[0], tail[1], tail[2], head[0] - tail[0], head[2] - tail[2], kind, head[1]));
+                    made++;
+                }
+            }
+            return made;
+        }
+
+        /// <summary>
+        /// The dashed lines from the approach's left edge <paramref name="leftEdge"/> (its centre line: with more lanes toward the junction
+        /// than away it lies past the axis, #711) to the kerb: solid over the <see cref="TurnSolid"/> metres before
+        /// <paramref name="stop"/>, and none past it.
+        /// </summary>
+        private void SolidToStop(List<RoadPaint> paint, double stop, double leftEdge)
+        {
+            double nearest = Math.Min(-0.05, leftEdge - 0.3);
+            var lines = paint.Where(q => (q.Segment == _painted || q.Segment == _seg) && q.Type == PaintType.WhiteDashed && q.Dash > 0
+                && q.Offset * _side > nearest && q.Offset * _side < _seg.Width * 0.5 - 0.5).ToList();
+            double near = AlongOf(stop), far = AlongOf(stop + TurnSolid);
+            foreach (var line in lines)
+            {
+                paint.Remove(line);
+                // the dashes as they were, away from the junction (never more than was left of a line cut before, #700)
+                double from = _atEnd ? line.From : Math.Max(far, line.From), to = _atEnd ? Math.Min(far, line.To) : line.To;
+                if (Math.Min(to, _total) - from > 1)
+                    paint.Add(RoadPaint.AlongSegment(line.Segment ?? _seg, line.Type, line.Rgba, line.Width, line.Dash, line.Gap, line.Offset, from, to, line.Variant));
+                // (#711: no further than the segment, a short one ends before the solid stretch would)
+                double a = Math.Clamp(Math.Min(near, far), 0, _total), b = Math.Clamp(Math.Max(near, far), 0, _total);
+                if (b - a > 1) paint.Add(RoadPaint.AlongSegment(_seg, PaintType.WhiteSolid, line.Rgba, line.Width, 0, 0, line.Offset, a, b));
+            }
+        }
+
+        /// <summary>Along-segment metres of a distance from the mouth.</summary>
+        private double AlongOf(double dist) => _atEnd ? _total - dist : dist;
+
+        /// <summary>A point beside the segment, <paramref name="offset"/> out from its centre line toward the approaching driver's right, in the tile's frame.</summary>
+        private float[] At(double dist, double offset)
+        {
+            double a = AlongOf(dist);
+            int n = _seg.PointCount, k = 1;
+            var p = _seg.Points;
+            while (k < n - 1 && _along[k] < a) k++;
+            double span = Math.Max(1e-9, _along[k] - _along[k - 1]), t = Math.Clamp((a - _along[k - 1]) / span, 0, 1);
+            double x = p[k * 3 - 3] + (p[k * 3] - p[k * 3 - 3]) * t, z = p[k * 3 - 1] + (p[k * 3 + 2] - p[k * 3 - 1]) * t;
+            double y = p[k * 3 - 2] + (p[k * 3 + 1] - p[k * 3 - 2]) * t;
+            double fx = (p[k * 3] - p[k * 3 - 3]) / span, fz = (p[k * 3 + 2] - p[k * 3 - 1]) / span;
+            double sx = -fz * _side, sz = fx * _side;   // right of the drawing is (-fz, fx), X east and Z south
+            return [(float)(x + sx * offset), (float)y, (float)(z + sz * offset)];
+        }
     }
 }
 
 public static partial class TileRewriter
 {
     /// <summary>
-    /// Two lanes side by side that make the same turn (a double left, two through lanes, #700) stay apart through the
-    /// junction: one dashed guide line (0.15 m, 1 m / 1 m, as #682's left-turn guide) from the crosswalk's junction edge of
-    /// the approach, at the line between them, to the line between the lanes they enter on the exit arm, its departing
-    /// lanes taken from the centre line out in the same order. None where the exit has too few lanes (they merge).
-    /// Returns how many it drew.
+    /// Two lanes of arm <paramref name="arm"/> side by side that make the same turn (two through lanes, #700) stay apart through
+    /// the node: one dashed guide line (0.15 m, 1 m / 1 m) from its mouth, at the line between them, to the line between the lanes they
+    /// enter on the exit arm, its departing lanes taken from the centre line out in the same order. None where the exit has too few
+    /// lanes (they merge). Returns how many it drew.
     /// </summary>
-    private static int EmitPairGuides(Dictionary<TileId, List<RoadPaint>> paint, TileId home, Junction junction, RoadNetwork net,
-        List<(int Arm, RoadApproach Record)> records, List<(Vec2 At, float Height)> anchors, JunctionRules? rules = null)
+    private static int EmitPairGuides(List<RoadPaint> paint, TileId home, Junction junction, RoadNetwork net, int arm, SignalMoves[] own,
+        double centre, float laneWidth, List<(Vec2 At, float Height)> anchors)
     {
-        bool stopLine = (rules ?? JunctionRules.Lights).Has(JunctionRule.StopLine);
         var marks = MarkingRules.For(home);   // (#2516: Ontario's only between two lanes of one turn, none between two through lanes)
         int drawn = 0;
-        foreach (var (arm, record) in records)
         {
-            var cars = record.Lanes.Where(l => l.Kind == ApproachLaneKind.Car).ToList();
             var from = junction.Arms[arm];
             var u = Vec2.FromHeading(from.OutwardHeading);
             foreach (var move in (ReadOnlySpan<SignalMoves>)[SignalMoves.Left, SignalMoves.Through, SignalMoves.Right])
@@ -272,7 +363,7 @@ public static partial class TileRewriter
                 if (!marks.PaintsGuide("pair", move)) continue;
                 if (to < 0 || DepartingLanes(junction, to, net) is not { } exit) continue;
                 // the lanes showing the turn, left to right; each neighbouring pair gets a line, the r-th pair onto the exit's r-th
-                var showing = Enumerable.Range(0, cars.Count).Where(k => (cars[k].Moves & move) != 0).ToList();
+                var showing = Enumerable.Range(0, own.Length).Where(k => (own[k] & move) != 0).ToList();
                 // a right turn's lanes are counted from the kerb, the others from the centre line
                 for (int p = 0; p + 1 < showing.Count; p++)
                 {
@@ -280,15 +371,12 @@ public static partial class TileRewriter
                     int rank = move == SignalMoves.Right ? showing.Count - 2 - p : p;
                     int c = move == SignalMoves.Right ? exit.Lanes - 2 - rank : rank;   // the exit's lanes from its centre line
                     if (c < 0 || c + 1 >= exit.Lanes) continue;
-                    double entry = record.LaneCentre + (cars[showing[p]].Offset + cars[showing[p + 1]].Offset) * 0.5;
+                    double entry = (float)centre + (showing[p] * laneWidth + showing[p + 1] * laneWidth) * 0.5;
                     double outAt = (exit.Centre(c) + exit.Centre(c + 1)) * 0.5;
                     var target = junction.Arms[to];
                     var ut = Vec2.FromHeading(target.OutwardHeading);
-                    // at the lights from the crosswalk's junction edge; without them from the mouth (#711)
-                    double crossIn = MouthSkew(junction, from) + (stopLine ? SignalStopSetback - ZebraClear - ZebraDepth : 0);
-                    double crossOut = MouthSkew(junction, target) + (stopLine ? SignalStopSetback - ZebraClear - ZebraDepth : 0);
-                    Vec2 start = (from.Left + from.Right) * 0.5 + u.Perp * entry + u * Math.Max(0, crossIn);
-                    Vec2 end = (target.Left + target.Right) * 0.5 - ut.Perp * outAt + ut * Math.Max(0, crossOut);
+                    Vec2 start = (from.Left + from.Right) * 0.5 + u.Perp * entry + u * MouthSkew(junction, from);
+                    Vec2 end = (target.Left + target.Right) * 0.5 - ut.Perp * outAt + ut * MouthSkew(junction, target);
                     var line = new List<Vec2>();
                     double den = (-u).Cross(ut);
                     if (Math.Abs(den) < 0.1) line.AddRange([start, end]);   // straight across
@@ -302,7 +390,7 @@ public static partial class TileRewriter
                             line.Add(start * (mt * mt) + control * (2 * mt * t) + end * (t * t));
                         }
                     }
-                    Get(paint, home).Add(new RoadPaint
+                    paint.Add(new RoadPaint
                     {
                         Shape = PaintShape.Polyline, Type = PaintType.WhiteDashed, Rgba = PaintEmitter.White, Width = PaintEmitter.LineWidth,
                         Dash = 1f, Gap = 1f, Vertices = Local(home, line, q => HeightAt(anchors, q), 0f),
@@ -348,29 +436,5 @@ public static partial class TileRewriter
         if (restrictions?.Forbids(net, node, from, to) == true) return true;
         var lanes = WishedLanes(overlay, net.Links[from.LinkId], from.End, SignalMoves.Left | SignalMoves.Through | SignalMoves.Right);
         return lanes is not null && lanes.All(m => (m & SignalMoves.Right) == 0);
-    }
-}
-
-public static partial class TileRewriter
-{
-    private static readonly LaneStats NoCount = new();
-
-    /// <summary>
-    /// The turns a signalised approach may not make (#700): those no lane of its OSM lane data shows, and those an OSM
-    /// restriction forbids. The plan leaves them out of its groups, so nothing waits for a turn nobody can make.
-    /// </summary>
-    private static SignalMoves BannedTurns(Junction j, int arm, RoadNetwork net, Dictionary<(int Node, int Arm), ArmLanes> pockets, Restrictions? restrictions)
-    {
-        var all = SignalMoves.Left | SignalMoves.Through | SignalMoves.Right;
-        var banned = restrictions?.Banned(j, arm, net, NoCount) ?? SignalMoves.None;
-        if (pockets.GetValueOrDefault((j.NodeId, arm)) is { } lanes && (lanes.OwnMoves is not null || lanes.PocketMoves is not null))
-        {
-            var shown = SignalMoves.None;
-            foreach (var m in lanes.OwnMoves ?? []) shown |= m;
-            foreach (var m in lanes.PocketMoves ?? []) shown |= m;
-            if (lanes.RightWay is not null) shown |= SignalMoves.Right;   // a right pocket from data
-            banned |= all & ~shown;
-        }
-        return banned & all;
     }
 }

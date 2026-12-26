@@ -651,6 +651,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     _earthGlobe = g;
                 }
                 AddChild(g);
+                // the land round the camera that real lakes mirror where the picture does not show it (#2957)
+                AddChild(new World.ShoreMap(origin, globe));
+                AddChild(new World.ShorePanorama(origin));
                 AddChild(new World.Atmosphere { Name = "Atmosphere", Origin = origin });
                 if (World.AltitudeReadout.Requested) AddChild(new World.AltitudeReadout { Name = "AltitudeReadout", Origin = origin });
             }
@@ -1947,7 +1950,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     /// <summary>Whether a place (LV95 notation) stands on the region's own data, as the server asks it (<c>ServerWorld.InRegion</c>).</summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? _earth.Leaves.InRegion(e, n)
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>My own networked player node, once the server has spawned it.</summary>

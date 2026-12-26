@@ -19,13 +19,15 @@ public static class StoryScenarios
     /// <summary>Where the batch starts: the platform at Betten Talstation.</summary>
     public const string Betten = "2649140,1135753";
 
+    private const string Bettmeralp = "2648125,1138050", Brig = "2642388,1129885";
+
     private static readonly string[] Covers = ["src/Adventure/Story/StoryPrologue*.cs", "src/Adventure/Story/StoryCast.cs", "src/Adventure/Story/StoryCastLooks.cs"];
 
     private static string[] At(string lv95, string time) =>
         ["--chunks", Chunks, "--at", lv95, "--date", "2027-07-15", "--time", time, "--occasion", "none", "--story", "on", "--adventure-dir", "res://test_output/playtest/story"];
 
-    /// <summary>The story as it stands before <paramref name="mission"/>, whatever was played before.</summary>
-    private static async Task Before(PlaytestContext c, string mission, params (string Flag, string Value)[] flags)
+    /// <summary>The story as it stands before <paramref name="mission"/>, the player at <paramref name="at"/>, whatever was played before.</summary>
+    private static async Task Before(PlaytestContext c, string at, string mission, params (string Flag, string Value)[] flags)
     {
         Bank.Scratch = true;
         for (int i = 0; i < 100 && AdventureService.Instance?.Progress(AdventureService.LocalPeer) == null; i++) await c.Wait(0.1);
@@ -43,6 +45,11 @@ public static class StoryScenarios
         p.Touch(QuestsProgress.Section);
         // last: a cutscene still playing holds the player off their feet until the story under it is gone
         await c.OnFoot();
+        // 4 has the flags of 3, so the game does not relaunch: it would begin where 3 ended, on the mountain
+        double[] place = [.. at.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
+        await c.GoTo(place[0], place[1]);
+        // the phone rings when the mission before is done: here nothing was played, so it is rung for them
+        if (StoryCatalog.Main.Missions.First(m => m.Id == mission).Story?.Call is { } call) StoryHooks.Call?.Invoke(call);
     }
 
     [PlaytestScenario("story-1-ankunft", "Ankunft: the arrival (about 12 minutes)", Category)]
@@ -59,7 +66,7 @@ public static class StoryScenarios
             "The birds go up, the title comes: a good moment",
             "Everyone stands on open ground, faces you, and no camera is inside a wall",
         ],
-        Covers = Covers, Flags = At(Betten, "10"), Setup = c => Before(c, StoryCast.P1),
+        Covers = Covers, Flags = At(Betten, "10"), Setup = c => Before(c, Betten, StoryCast.P1),
     };
 
     [PlaytestScenario("story-2-errand", "First errand: down to the ice (about 15 minutes)", Category)]
@@ -76,7 +83,7 @@ public static class StoryScenarios
             "The tin: you see the lid, you can read it, and it is quiet",
             "His \"We're going up\" tells you something is wrong",
         ],
-        Covers = Covers, Flags = At("2648125,1138050", "13"), Setup = c => Before(c, StoryCast.P2, (StoryPrologue.Ate, "no")),
+        Covers = Covers, Flags = At(Bettmeralp, "13"), Setup = c => Before(c, Bettmeralp, StoryCast.P2, (StoryPrologue.Ate, "no")),
     };
 
     [PlaytestScenario("story-3-fundbuero", "Fundbüro: whose is it? (about 15 minutes)", Category)]
@@ -93,7 +100,7 @@ public static class StoryScenarios
             "The last shot on the terrace makes you guess something",
             "It ends honestly: it says that the story goes on in a later version, and nothing points at nowhere",
         ],
-        Covers = Covers, Flags = At("2642388,1129885", "15"), Setup = c => Before(c, StoryCast.P3, (StoryPrologue.Ate, "no")),
+        Covers = Covers, Flags = At(Brig, "15"), Setup = c => Before(c, Brig, StoryCast.P3, (StoryPrologue.Ate, "no")),
     };
 
     [PlaytestScenario("story-4-forget", "The other ending, then the story anyway (about 8 minutes)", Category)]
@@ -108,7 +115,7 @@ public static class StoryScenarios
             "The Journal says that the story is over, and why",
             "\"Start the story anyway\" puts you back at Corinne's, who remembers",
         ],
-        Covers = Covers, Flags = At("2642388,1129885", "15"), Setup = c => Before(c, StoryCast.P3, (StoryPrologue.Ate, "yes")),
+        Covers = Covers, Flags = At(Brig, "15"), Setup = c => Before(c, Brig, StoryCast.P3, (StoryPrologue.Ate, "yes")),
     };
 
     [PlaytestScenario("story-5-winter-night", "The arrival on a December night (about 5 minutes)", Category)]
@@ -123,6 +130,6 @@ public static class StoryScenarios
         ],
         Covers = Covers,
         Flags = ["--chunks", Chunks, "--at", Betten, "--date", "2027-12-12", "--time", "19", "--occasion", "none", "--story", "on", "--adventure-dir", "res://test_output/playtest/story"],
-        Setup = c => Before(c, StoryCast.P1),
+        Setup = c => Before(c, Betten, StoryCast.P1),
     };
 }

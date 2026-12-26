@@ -99,7 +99,7 @@ changes (the test region's chunks and raw input stay byte-identical to main's, c
   (`PaintEmitter.BusText`, 15 m in, then every 60 m). Example `tools/RoadGen/Design/examples/bus-lane.json` (J1 at lights:
   a bus lane each way at the kerb, a left-turn and a through-right lane each way); `BusLaneProfileTests`.
 - **Limits**: a segment takes its dominant row's profile, so a profile changing between two junctions changes at a segment, not
-  mid-way. A junction the planner leaves to the old layout (#123 pockets) widens beside the section by the rules.
+  mid-way.
 - **Checks**: `--design-check tools/RoadGen/Design/examples/explicit-sections.json` (with three profile edits: a lane widened,
   a profile reset, a median added; every rebuild equal to a full build), `--format-check` (the text and the section's TRNS round
   trip), `ExplicitSectionTests`, the editor's `explicit-browser.mjs` (`road-editor`).
@@ -130,7 +130,7 @@ every edit with a full build of the edited design. How, why it is exact, the num
 
 ## Commands
 
-- `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N] [--junctions old|new]`: the design's chunk directory, as
+- `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N]`: the design's chunk directory, as
   `--test-region` writes its (FILE `test-region` = its design). Clears DIR only if a design command wrote it.
 - `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6] [--sweep N]`: JSON round trip, memory vs file, each edit's rebuild
   vs a full build (`roadgen-junction-rebuild`).

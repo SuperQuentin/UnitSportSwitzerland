@@ -18,7 +18,7 @@
 #                           (tools/lib/cube-nas-chain.sh; docs/notes/tools/cube-nas-run.md):
 #     cube check            the sources every stage reads, on the NAS: what is missing and how to fetch it
 #     cube start | resume   publish, check, run the stages detached; FROM=<stage> redoes that stage and the later ones
-#                           (heights roads buildings sources places network cover water covernet trees fields pistes files)
+#                           (heights roads buildings sources places network cover water covernet trees fields addresses pistes files)
 #     cube status | stop | log [N]
 #     cube test [geneva|E0,N0,E1,N1]   every stage, foreground, on a small LV95 box in metres (geneva:
 #                           2499800,1117300,2501000,1118500, 9 leaves) into terrain_chunks_cube_test/<name>

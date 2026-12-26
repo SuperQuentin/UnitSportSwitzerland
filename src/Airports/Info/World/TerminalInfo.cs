@@ -96,7 +96,7 @@ public partial class TerminalInfo : Node3D
             // one name for the doors and the stairs side by side
             if (hung.Exists(n => n.Level == a.Level && n.Ref == a.Ref && n.Faces.Dot(faces) > 0.7f && n.At.DistanceTo(a.At) < 6)) continue;
             hung.Add((a.Level, a.Ref, a.At, faces));
-            float floor = plan.Levels[a.Level].Y, ceiling = floor + plan.Zones[a.Zone].Clear, room = Math.Max(a.W, 1.4f) + 0.6f;
+            float floor = plan.Levels[a.Level].Y, ceiling = floor + plan.ClearAt(a.Zone, a.At), room = Math.Max(a.W, 1.4f) + 0.6f;
             string kind = a.Ref.StartsWith("to ", StringComparison.Ordinal) ? a.Ref[3..] : a.Ref;
             if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
             else if (plan.Gates.Exists(g => g.Ref == kind)) Name(kind, "", true);
@@ -115,7 +115,7 @@ public partial class TerminalInfo : Node3D
                 {
                     float floor = plan.Levels[level].Y;
                     int zone = plan.ZoneAt(level, at, patches: false);
-                    InfoLayout.Name(Cell(level, at), at - f * 0.55f, f, floor + 2.7f, floor + (zone >= 0 ? plan.Zones[zone].Clear : 4), 4, InfoWords.Of(InfoWord.Exit, lang[0]), lang.Length > 1 ? InfoWords.Of(InfoWord.Exit, lang[1]) : "", false, look);
+                    InfoLayout.Name(Cell(level, at), at - f * 0.55f, f, floor + 2.7f, floor + (zone >= 0 ? plan.ClearAt(zone, at) : 4), 4, InfoWords.Of(InfoWord.Exit, lang[0]), lang.Length > 1 ? InfoWords.Of(InfoWord.Exit, lang[1]) : "", false, look);
                 }
         crossing = panels.Crossing;
         return [.. cells.Where(c => !c.Value.Empty).Select(c => (new Vector3((c.Key.Item2 + 0.5f) * CellM, plan.Levels[c.Key.Item1].Y + 2, (c.Key.Item3 + 0.5f) * CellM), c.Value))];

@@ -109,6 +109,21 @@ internal sealed class HallGrid
         _dirty = true;
     }
 
+    /// <summary>Keeps floor free for a while: the cells that were not kept before, for <see cref="Release"/>.</summary>
+    public List<int> Hold(Rect r, Turn frame)
+    {
+        var held = Under(r, frame).Where(k => (_c[k] & Keep) == 0).Distinct().ToList();
+        foreach (int k in held) _c[k] |= Keep;
+        _dirty = true;
+        return held;
+    }
+
+    public void Release(List<int> held)
+    {
+        foreach (int k in held) _c[k] &= unchecked((byte)~Keep);
+        _dirty = true;
+    }
+
     /// <summary>Whether a turned rectangle is floor nothing stands on or is kept for.</summary>
     public bool Empty(Rect r, Turn frame)
     {
