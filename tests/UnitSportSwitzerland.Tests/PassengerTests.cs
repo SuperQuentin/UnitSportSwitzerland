@@ -91,6 +91,36 @@ public class PassengerTests
         Assert.False(r.Empty);
     }
 
+    [Fact]
+    public void WhoeverIsAboardAsTheDoorsShutFliesWithOrWithoutThatTicket()
+    {
+        var trip = new PassengerTrip { Airport = "LSZH", Lat = 47.46, Lon = 8.55, Gate = "A71", Belt = 3, Due = 1e9 };
+        var ticket = CheckedIn();
+        int seat = ticket.Seat;
+        PassengerRules.Depart(ticket, "TSTA", Of(), trip);
+        Assert.Equal((PassengerStep.Flying, seat, trip), (ticket.Step, ticket.Seat, ticket.Trip));
+        Assert.True(ticket.HasPass);
+        // none, and another flight's: this one's number and city, no seat of it
+        var none = new PassengerRecord();
+        var wrong = CheckedIn();
+        wrong.Held.Add(Kept(HeldKind.Bag));
+        PassengerRules.Depart(none, "TSTA", Of(), trip);
+        PassengerRules.Depart(wrong, "TSTA", Of("F2"), trip);
+        Assert.Equal(("F1", "Düsseldorf", false), (none.Flight, none.City, none.HasPass));
+        Assert.Equal(("F2", 0, true), (wrong.Flight, wrong.Seat, wrong.BagDropped));
+        // under way nothing is missed, whatever the book says by now; there, one goes out
+        Assert.False(PassengerRules.Missed(ticket, null, Before(-300), false));
+        Assert.Equal(PassengerNext.Fly, PassengerRules.Next(ticket, null, PassengerPlace.Aboard, false, false, Before(-30)));
+        var back = PassengerRecord.FromJson(ticket.ToJson())!;
+        Assert.Equal((trip, PassengerStep.Flying), (back.Trip, back.Step));
+        PassengerRules.Arrive(back);
+        Assert.Equal(PassengerNext.GoOut, PassengerRules.Next(back, null, PassengerPlace.Airside, false, false, Before(-300)));
+        PassengerRules.Arrive(none = new PassengerRecord());
+        Assert.False(none.Travels);
+        back.EndJourney();
+        Assert.True(back is { Travels: false, Trip: null });
+    }
+
     [Theory]
     [InlineData(28, 3, 3)]
     [InlineData(18, 2, 2)]
