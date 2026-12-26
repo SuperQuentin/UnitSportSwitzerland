@@ -160,4 +160,52 @@ public class AirportRoutesTests
         Assert.Empty(routes.Signs);
         Assert.NotEmpty(routes.Notes);
     }
+
+    /// <summary>Two junctions eight metres apart (Geneva's forecourt, #2937): no sign fits between them, one before both says the way out.</summary>
+    [Fact]
+    public void Junctions_close_together_are_signed_as_one()
+    {
+        List<AccessRoad> roads = [new([P(0, -1500), P(0, -6)], RoadClass.Major, 8), new([P(-6, 0), P(-600, 0)], RoadClass.Road, 6), new([P(6, 0), P(14, 0)], RoadClass.Road, 6),
+            new([P(26, 0), P(600, 0)], RoadClass.Road, 6), new([P(20, 6), P(20, 300)], RoadClass.Road, 6)];
+        var routes = new AccessRoutes(roads, [new(P(0, 0), 6, 0), new(P(20, 0), 6, 0)], new SiteKerb { Line = [P(20, 150), P(20, 290)] }, []);
+        Assert.Single(routes.Routes);
+        Assert.Empty(routes.Notes);
+        var sign = Assert.Single(routes.Signs, s => s.Through);
+        Assert.Equal(RoadClass.Major, sign.On);
+        Assert.Equal(0, routes.DriveBySigns(0));
+    }
+
+    /// <summary>A junction's paving is long and thin where roads meet at an angle: the round about it holds ends that are not its own.</summary>
+    [Fact]
+    public void A_road_belongs_to_the_junction_whose_paving_it_ends_at()
+    {
+        SitePoint[][] Box(double x0, double y0, double x1, double y1) => [[P(x0, y0), P(x1, y0), P(x1, y1)], [P(x0, y0), P(x1, y1), P(x0, y1)]];
+        var wide = new AccessJunction(P(0, 0), 15, 0, Box(-15, -3, 15, 3));
+        var small = new AccessJunction(P(0, 10), 5, 0, Box(-3, 6, 3, 14));
+        Assert.Equal(0, wide.From(P(14, 0)));
+        Assert.Equal(7, wide.From(P(0, 10)), 3);
+        Assert.True(small.Misfit(P(0, 6)) < wide.Misfit(P(0, 6)));
+        // the airport's road ends at the small one, inside the round of the wide one
+        List<AccessRoad> roads = [new([P(-800, 0), P(-15, 0)], RoadClass.Major, 6), new([P(15, 0), P(800, 0)], RoadClass.Major, 6),
+            new([P(-800, 10), P(-3, 10)], RoadClass.Major, 6), new([P(0, 14), P(0, 400)], RoadClass.Road, 6)];
+        var routes = new AccessRoutes(roads, [wide, small], new SiteKerb { Line = [P(0, 200), P(0, 390)] }, []);
+        Assert.All(routes.Routes, r => Assert.Equal(10, r[0].Y));
+        Assert.Single(routes.Routes);
+    }
+
+    /// <summary>A kerb is drawn as somebody drew it: a one-way street under it is driven its own way.</summary>
+    [Fact]
+    public void A_kerb_drawn_against_its_one_way_street_is_reached_all_the_same()
+    {
+        var (roads, junctions, kerb) = Town();
+        kerb.Line.Reverse();
+        var routes = new AccessRoutes(roads, junctions, kerb, []);
+        Assert.NotEmpty(routes.Routes);
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+        var terminal = new SiteTerminal { Outline = new SiteArea { Outer = [P(1520, 1310), P(1680, 1310), P(1680, 1350), P(1520, 1350)] } };
+        var bays = KerbPlan.Of(kerb, terminal, [P(1600, 1308)], [], roads, []);
+        Assert.NotEmpty(bays);
+        // (that street is driven to the west there)
+        Assert.All(bays, b => Assert.True(SiteGeometry.AngleBetween(b.Drives, P(1700, 1300).HeadingTo(P(1500, 1300))) < 5));
+    }
 }

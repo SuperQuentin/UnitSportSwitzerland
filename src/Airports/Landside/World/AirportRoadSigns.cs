@@ -99,13 +99,21 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         try
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            // the longest kerb, one on the ground before one above it
-            if (site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is not { } kerb) return [];
+            // the longest kerb, one on the ground before one above it; another only where no road leads to that
+            var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).Take(4).ToList();
+            if (kerbs.Count == 0) return [];
+            var kerb = kerbs[0];
             var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
             var read = new HashSet<CubeKey>();
             var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
             long came = clock.ElapsedMilliseconds;
             var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
+            foreach (var other in kerbs.Skip(1))
+            {
+                if (routes.Routes.Count > 0) break;
+                var next = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, other, posts)).ConfigureAwait(false);
+                if (next.Routes.Count > 0) (kerb, routes) = (other, next);
+            }
             if (!routes.Signs.Any(s => s.Motorway))
             {
                 var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);

@@ -181,6 +181,21 @@ public class AirportLandsideTests
     }
 
     [Fact]
+    public void Where_car_parks_have_numbers_only_those_meant_for_passengers_are_signed()
+    {
+        var site = FixtureAirport.Site(Place);
+        var ring = site.Landside.CarParks[0].Area.Outer;
+        SiteCarPark Park(string id, string name) => new() { Id = id, Name = name, Capacity = 300, Area = new SiteArea { Outer = [.. ring] } };
+        site.Landside.CarParks.Clear();
+        site.Landside.CarParks.AddRange([Park("a", "P1"), Park("b", "P20"), Park("c", "P45 (privé)"), Park("d", "P51"), Park("e", ""), Park("f", "Long stay")]);
+        var parks = LandsidePlan.PlacesOf(site, site.Terminals[0]).Where(p => p.Kind == AccessPlaceKind.CarPark).ToList();
+        Assert.Equal(["a", "b", "d", "f"], parks.Select(p => p.Id).Order(StringComparer.Ordinal));
+        // an unnumbered one takes no number another has
+        Assert.Equal(4, parks.Select(p => p.Label).Distinct().Count());
+        Assert.DoesNotContain("P45", parks.Select(p => p.Label));
+    }
+
+    [Fact]
     public void Nothing_is_parked_on_a_marked_way_nor_a_yards_lorry_before_the_terminal()
     {
         List<SitePoint> terminal = [new(0, 0), new(100, 0), new(100, 40), new(0, 40)];
