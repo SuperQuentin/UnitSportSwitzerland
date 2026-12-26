@@ -134,7 +134,9 @@ public static class LandsideReader
             if (c.VertexCount == 0) continue;
             var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
             var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
-            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer));
+            var paving = new List<SitePoint[]>(c.Indices.Length / 3);
+            for (int k = 0; k + 2 < c.Indices.Length; k += 3) paving.Add([ring[c.Indices[k]], ring[c.Indices[k + 1]], ring[c.Indices[k + 2]]]);
+            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer, paving));
         }
         foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
         foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));

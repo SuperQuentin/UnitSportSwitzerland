@@ -81,21 +81,27 @@ public static class KerbPlan
         return bays;
     }
 
-    /// <summary>The mapped kerb put on the road as built, and that road's width.</summary>
+    /// <summary>The mapped kerb put on the road as built, the way that road is driven, and its width.</summary>
     private static (List<SitePoint> Line, double Width) OnRoad(List<SitePoint> kerb, IReadOnlyList<AccessRoad> roads)
     {
         var cars = roads.Where(r => r.Drivable && !r.NoFeet && r.Layer == 0 && r.Line.Count > 1).ToList();
         var line = new List<SitePoint>();
         var widths = new List<double>();
+        // (metres of a one-way road driven as the kerb is mapped, less those driven against it)
+        double with = 0;
         foreach (var p in LandsideRules.Every(kerb, 5))
         {
             var (at, d, w) = (p, 12.0, 0.0);
+            AccessRoad? on = null;
             foreach (var r in cars)
-                if (SiteGeometry.NearestOnLine(r.Line, p) is var n && n.Distance < d) (at, d, w) = (n.At, n.Distance, r.Width);
+                if (SiteGeometry.NearestOnLine(r.Line, p) is var n && n.Distance < d) (at, d, w, on) = (n.At, n.Distance, r.Width, r);
             if (w > 0) widths.Add(w);
+            if (on is { OneWay: not 0 })
+                with += Math.Sign(SiteGeometry.Dot(SitePoint.Dir(kerb[0].HeadingTo(kerb[^1])), SitePoint.Dir(AccessWalks.Along(on.Line, Project(on.Line, p, out _)).Heading))) * on.OneWay;
             if (line.Count == 0 || line[^1].DistanceTo(at) > 1) line.Add(at);
         }
         widths.Sort();
+        if (with < 0) line.Reverse();
         return line.Count > 1 ? (line, widths.Count > 0 ? widths[widths.Count / 2] : 6) : (kerb, 6);
     }
 

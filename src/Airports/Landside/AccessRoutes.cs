@@ -3,8 +3,46 @@ using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Landside;
 
-/// <summary>A junction's paved middle, on the site's plane: the roads that end at its edge meet in it.</summary>
-public sealed record AccessJunction(SitePoint At, double Radius, int Layer);
+/// <summary>
+/// A junction's paved middle, on the site's plane: the roads that end at its edge meet in it. <paramref name="Paving"/> is what is paved, as
+/// triangles; without it the round of <paramref name="Radius"/> is.
+/// </summary>
+public sealed record AccessJunction(SitePoint At, double Radius, int Layer, IReadOnlyList<SitePoint[]>? Paving = null)
+{
+    /// <summary>How far a point is from the paving, metres; 0 in it.</summary>
+    public double From(SitePoint p)
+    {
+        if (Paving is not { Count: > 0 } paving) return Math.Max(0, At.DistanceTo(p) - Radius);
+        double far = double.MaxValue;
+        foreach (var t in paving)
+        {
+            if (SiteGeometry.InRing(t, p)) return 0;
+            far = Math.Min(far, SiteGeometry.NearestOnRing(t, p).Distance);
+        }
+        return far;
+    }
+
+    /// <summary>
+    /// How badly a road's end sits at this junction, metres: it ends at the paving's edge, so of two pavings that meet or overlap its own is
+    /// the one whose edge it lies on, not the one it is deeper in.
+    /// </summary>
+    public double Misfit(SitePoint p) => Paving is { Count: > 0 } && From(p) is > 0 and var d ? d : Paving is { Count: > 0 } ? Edge(p) : At.DistanceTo(p) - Radius;
+
+    private double Edge(SitePoint p)
+    {
+        // the paving's outline: the sides only one triangle has
+        double far = double.MaxValue;
+        for (int i = 0; i < Paving!.Count; i++)
+            for (int k = 0; k < Paving[i].Length; k++)
+            {
+                var (a, b) = (Paving[i][k], Paving[i][(k + 1) % Paving[i].Length]);
+                bool shared = false;
+                for (int o = 0; o < Paving.Count && !shared; o++) shared = o != i && Array.IndexOf(Paving[o], a) >= 0 && Array.IndexOf(Paving[o], b) >= 0;
+                if (!shared) far = Math.Min(far, SiteGeometry.Project(p, a, b).At.DistanceTo(p));
+            }
+        return far;
+    }
+}
 
 public enum RouteTurn { Straight, HalfLeft, Left, HalfRight, Right, Back }
 
@@ -71,7 +109,7 @@ public sealed class AccessRoutes
             _starts.Add(whole.Count > 0 ? whole[0] : w[0]);
             Routes.Add(whole.Concat(w).SelectMany((e, i) => i == 0 ? e.Line : e.Line.Skip(1)).ToList());
         }
-        if (ways.Count == 0) Notes.Add("no large road leads here");
+        if (ways.Count == 0) Notes.Add($"no large road leads here: {EndsOfSearch()}");
         PutSigns(ways, keepClear);
     }
 
@@ -101,7 +139,7 @@ public sealed class AccessRoutes
                     if (s < 0.5 || s > SiteGeometry.Length(roads[k].Line) - 0.5) continue;
                     hit = (k, s, AccessWalks.Along(roads[k].Line, s).At, off);
                 }
-                if (hit is not { } h || junctions.Any(j => j.At.DistanceTo(end) <= j.Radius + JunctionReach)) continue;
+                if (hit is not { } h || junctions.Any(j => Holds(j, end))) continue;
                 if (!cuts.TryGetValue(h.Road, out var list)) cuts[h.Road] = list = [];
                 list.Add(h.S);
                 if (h.Far > 0.01) lines[i].Insert(first ? 0 : lines[i].Count, h.At);
@@ -135,6 +173,9 @@ public sealed class AccessRoutes
         return made;
     }
 
+    /// <summary>Whether a road that ends here ends at the junction.</summary>
+    private static bool Holds(AccessJunction j, SitePoint end) => j.At.DistanceTo(end) <= j.Radius + JunctionReach && j.From(end) <= JunctionReach;
+
     private void Join(IReadOnlyList<AccessRoad> roads, IReadOnlyList<AccessJunction> junctions)
     {
         var cells = new Dictionary<(int, int), List<int>>();
@@ -160,7 +201,7 @@ public sealed class AccessRoutes
         {
             if (big.TryGetValue(((int)Math.Floor(p.X / 40), (int)Math.Floor(p.Y / 40)), out var near))
             {
-                var hits = near.Where(n => n.J.At.DistanceTo(p) <= n.J.Radius + JunctionReach).OrderBy(n => n.J.Layer == layer ? 0 : 1).ThenBy(n => n.J.At.DistanceTo(p) - n.J.Radius).ToList();
+                var hits = near.Where(n => Holds(n.J, p)).OrderBy(n => n.J.Layer == layer ? 0 : 1).ThenBy(n => n.J.Misfit(p)).ThenBy(n => n.Node).ToList();
                 if (hits.Count > 0) return hits[0].Node;
             }
             var c = ((int)Math.Floor(p.X / 4), (int)Math.Floor(p.Y / 4));
@@ -207,7 +248,8 @@ public sealed class AccessRoutes
             int on = line.Count(p => SiteGeometry.NearestOnLine(e.Line, p).Distance < 6);
             if (on < 2 && on < line.Count) continue;
             var (a, b) = (KerbPlan.Project(e.Line, line[0], out _), KerbPlan.Project(e.Line, line[^1], out _));
-            if (b < a || SiteGeometry.AngleBetween(heading, e.Line[0].HeadingTo(e.Line[^1])) > 120 && e.Length < 200) continue;
+            // (against the mapped way only where the road is driven no other: what the leaves say of a one-way street is what is driven)
+            if (e.Back != null && (b < a || SiteGeometry.AngleBetween(heading, e.Line[0].HeadingTo(e.Line[^1])) > 120 && e.Length < 200)) continue;
             (e.Kerb, e.Rest) = (true, 0);
             queue.Enqueue(e, (0, order++));
         }
@@ -225,6 +267,14 @@ public sealed class AccessRoutes
                 queue.Enqueue(e, (cost, order++));
             }
         }
+    }
+
+    /// <summary>In words, how far back from the kerb the roads could be followed: for the log, where a way in is cut.</summary>
+    private string EndsOfSearch()
+    {
+        var known = _out.SelectMany(o => o).Where(e => e.Rest < double.MaxValue).ToList();
+        var ends = known.Where(e => _in[e.From].All(i => i == e.Back)).OrderBy(e => e.Rest).Select(e => $"{_nodes[e.From]} {e.Road.Class}").Take(6);
+        return $"{known.Count} roads do, that begin at {string.Join(", ", ends)}";
     }
 
     // ---- the ways in ----------------------------------------------------------------------------
