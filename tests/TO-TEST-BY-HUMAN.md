@@ -2591,6 +2591,16 @@ Flat (`--frame flat --globe off --chunks D:/UnitSportSwitzerland/terrain_chunks 
 - [ ] On earth, once the leaves are rebuilt with #2672 (`--frame earth --leaves <rebuilt>`) → the same as flat
 - [ ] Gy, Hermance or a farm hamlet → barns and sheds along the road stay plain board or stone, without house windows
 
+## Traffic in the game's own cars and bikes (PR [#2802](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2802), [#2746](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2746))
+
+- [ ] Stand beside a busy road in Cartoon and follow cars from 300 m until they pass → no visible change of shape or colour on the way (25, 90 and 190 m), a driver behind the glass by the time you can see one
+- [ ] The same through binoculars or a zoom → still no jump, lamps there
+- [ ] The same at night → far lamps, brake lamps and indicators shine; at dusk the furthest cars' lamps come on without a pop
+- [ ] Switch Cartoon → Realistic− → Cartoon beside the road → near cars, their wheels, drivers and cyclists all change over
+- [ ] Two clients beside one road on a server → the same cars in the same colours, the same indicators
+- [ ] Together with #310, #309 and #2866 in Realistic− → traffic has the realistic bodies, people and bikes (the bikes' material near is still to be set, see the PR)
+- [ ] A film recorded beside a road → near cars keep their wheels (they do not turn in a film)
+
 ## Client systems on the Earth world's ground (PR [#2684](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2684), [#2670](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2670))
 
 On the default Earth world with real leaves (none of this was looked at or listened to in a running game):

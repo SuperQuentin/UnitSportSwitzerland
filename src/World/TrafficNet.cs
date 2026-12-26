@@ -123,8 +123,7 @@ public partial class TrafficNet : Node
         for (int i = 0; i < sim.CarCount; i++)
         {
             var car = sim.CarAt(i);
-            bool van = (car.Look & Traffic.CarLookVan) != 0;
-            var spawn = new TrafficWire.Spawn(car.Id, van ? TrafficWire.Kind.Van : TrafficWire.Kind.Car, (ushort)(car.Look & 0xFF), 0, 0, 0, van ? 5.2f : 4.4f);
+            var spawn = new TrafficWire.Spawn(car.Id, TrafficWire.Kind.Car, car.Look, 0, 0, 0, Avatar.TrafficCars.Models[Avatar.TrafficCars.ModelOf(car.Look)].Length);
             Offer(held, spawn, car, 0, PathBehind, sim, Mover.Car, i, origin, body, toAnchor, stamp);
         }
         // the timetabled buses (#2062 P6): their line (an index into the lines every peer loads), trip, doors
@@ -199,7 +198,8 @@ public partial class TrafficNet : Node
             h.Path = new TrafficPath(path.S0, path.Epoch, points);
             _paths.Add(path);
         }
-        var flags = (car.Holding ? TrafficWire.Flags.Holding : 0) | (car.Yielding ? TrafficWire.Flags.Yielding : 0) | extra;
+        var flags = (car.Holding ? TrafficWire.Flags.Holding : 0) | (car.Yielding ? TrafficWire.Flags.Yielding : 0)
+            | (car.Indicating < 0 ? TrafficWire.Flags.Left : car.Indicating > 0 ? TrafficWire.Flags.Right : 0) | extra;
         var motion = new TrafficWire.Motion(car.Id, h.Epoch, flags, car.Odo, car.Speed, AccelOf(car, stamp), car.Lateral, 0f);
         bool changed = flags != h.Sent.Flags;
         if (DiagOn && h.Path != null && !double.IsInfinity(h.SentAt))
