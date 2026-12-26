@@ -2753,6 +2753,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     }
                     treeList = withStreet;
                 }
+                if (dressing?.Trees is { } garden) treeList = [.. treeList ?? [], .. garden];
                 if (treeList is { Count: > 0 } && treeMaterial != null)
                 {
                     if (pits is { Count: > 0 })
