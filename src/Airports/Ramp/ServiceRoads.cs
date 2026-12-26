@@ -367,7 +367,6 @@ public sealed class ServiceRoads
         return Boxes(a).Any(x => other.Any(y => x.Touches(y, 0)));
     }
 
-
     /// <summary>For one as broad as a plough: further from everything where it can.</summary>
     private bool _broad;
 
@@ -613,14 +612,16 @@ public sealed class ServiceRoads
         return r;
     }
 
+    // what the searches use again and again
+    private const int TurnHalf = 42;
+    private readonly int[] _far = new int[(2 * TurnHalf + 1) * (2 * TurnHalf + 1)];
+    private readonly List<int>[] _rim = [.. Enumerable.Range(0, 16).Select(_ => new List<int>())];
+    private readonly RampQueue _open = new();
+
     /// <summary>
     /// A short way by arcs from pose to pose where there is room, forwards only: a search over places and headings, ended by the shortest
     /// bend-straight-bend that is free.
     /// </summary>
-    private readonly int[] _far = new int[(2 * TurnHalf + 1) * (2 * TurnHalf + 1)];
-    private readonly List<int>[] _rim = [.. Enumerable.Range(0, 16).Select(_ => new List<int>())];
-    private readonly RampQueue _open = new();
-    private const int TurnHalf = 42;
     private List<RampArc>? Turn(RampSize size, RampPose from, RampPose to, Func<RampPose, Vector2, bool> free, ServiceReach reach, int most = 900)
     {
         const float step = 3;

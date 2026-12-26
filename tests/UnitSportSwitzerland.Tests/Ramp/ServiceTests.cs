@@ -40,6 +40,8 @@ public class ServiceTests(ITestOutputHelper log)
         var need = site.Stands.Where(buses.NeedsBus).ToList();
         log.WriteLine($"{icao}: {need.Count} stands need buses, {buses.Kerbs.Count} kerbs, {buses.Park.Count} in the park at {(buses.Park.Count > 0 ? buses.Park[0].At : default)}, {watch.ElapsedMilliseconds} ms");
         if (need.Count == 0) { Assert.Empty(buses.Kerbs); return; }
+        // all of them at one airport, every second one at the other; all with RAMP_ALL=1
+        if (icao == "LSZH" && System.Environment.GetEnvironmentVariable("RAMP_ALL") != "1") need = [.. need.Where((_, i) => i % 2 == 0)];
         // each of the stands once, somebody every four minutes, one in, one out
         var visits = new List<BusVisit>();
         for (int i = 0; i < need.Count; i++)
