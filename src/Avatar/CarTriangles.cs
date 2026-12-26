@@ -259,8 +259,11 @@ public sealed partial class CarTriangles
         var metal = tyre.Lerp(inner.Count > 0 ? inner.C / inner.Count : tyre, inner.Count / (float)Math.Max(1, disc));
         if (!rim) metal = tyre = tyre.Lerp(metal, 0.4f);
         float x = hub.X + side * width * 0.5f;
-        // proud of the hull, whose flank runs straight across the arch
-        x = side * Mathf.Max(Mathf.Abs(x), o.HalfWidth(hub.Z, hub.Y) + 0.012f);
+        // proud of the hull, whose flank runs straight across the arch: by its widest behind the disc, or the two flicker (#2954)
+        float flank = o.HalfWidth(hub.Z, hub.Y);
+        foreach (float z in new[] { hub.Z - radius, hub.Z, hub.Z + radius })
+            foreach (var p in o.Ring(z, 4)[..2]) flank = Mathf.Max(flank, p.X);
+        x = side * Mathf.Max(Mathf.Abs(x), flank + 0.012f);
         void Disc(float r, float at, Color colour)
         {
             Vector3 P(int k) => new(at, hub.Y + r * Mathf.Cos(k * Mathf.Tau / sides), hub.Z + r * Mathf.Sin(k * Mathf.Tau / sides));
