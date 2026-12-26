@@ -190,8 +190,8 @@ public static class HeavyCabin
         float dashTop = f.DashTop + 0.03f;
         float dashBottom = Mathf.Min(Mathf.Max(f.DashTop - 0.42f, seat.Hip.Y + 0.3f), dashTop - 0.1f);
         float dashRear = dialZ + 0.08f;
-        float dashFront = f.Front - (f.RoundedNose ? 0.15f : 0.06f);
-        float x0 = f.InnerHalf - (f.RoundedNose ? 0.03f : 0f), x1 = Mathf.Max(-x0, f.DashToX);
+        float dashFront = f.Front - (f.RoundedNose ? 0.2f : 0.06f);
+        float x0 = f.InnerHalf - (f.RoundedNose ? 0.05f : 0f), x1 = Mathf.Max(-x0, f.DashToX);
         if (dashFront > dashRear)
             m.Box(new Vector3((x0 + x1) * 0.5f, (dashTop + dashBottom) * 0.5f, (dashRear + dashFront) * 0.5f),
                 new Vector3(x0 - x1, dashTop - dashBottom, dashFront - dashRear), Dash);
