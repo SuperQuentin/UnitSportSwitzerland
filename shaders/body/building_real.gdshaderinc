@@ -26,8 +26,12 @@ vec3 real_town(vec3 g, float house, float storeys, bool historic) {
     // an ox-blood or a terracotta house is one on purpose: half of it stays
     float keep = sat < 0.14 ? 1.0 : (0.14 + (sat - 0.14) * (g.r > 1.45 * g.g ? 0.55 : 0.38)) / sat;
     g = mix(vec3(l), g, keep);
-    float stone = historic || storeys > 3.6 ? 0.55 : house > 0.0 ? 0.2 : 0.4;   // a far stand-in knows neither: between the two
-    g = mix(g, vec3(0.715, 0.655, 0.545), g.r > 1.45 * g.g ? stone * 0.3 : stone);
+    bool grand = historic || storeys > 3.6, red = g.r > 1.45 * g.g;
+    // one front in five is near white, as in Nyon and beside Lausanne's stone ones
+    if (grand && !red && house > 0.0 && fract(house * 131.0) < 0.2) return vec3(0.604, 0.578, 0.515);
+    float stone = grand ? 0.6 : house > 0.0 ? 0.25 : 0.42;   // a far stand-in knows neither: between the two
+    if (!red) g = mix(vec3(l), g, grand ? 0.75 : 0.9) * (grand ? 0.82 : house > 0.0 ? 0.97 : 0.925);
+    g = mix(g, grand ? vec3(0.628, 0.580, 0.512) : vec3(0.672, 0.618, 0.542), red ? stone * 0.3 : stone);
     return pow((g + 0.055) / 1.055, vec3(2.4));
 }
 
@@ -211,7 +215,13 @@ vec3 real_door(float k, vec2 p, inout RealSurf s) {
 vec3 real_roof(vec3 col, vec2 q, float kind, inout RealSurf s) {
     bool clay = col.r > 1.35 * col.b;
     // one roof against the next; the colour itself is real_clay's
-    if (clay) col *= mix(vec3(0.82, 0.86, 0.92), vec3(1.14, 1.08, 1.0), fract(kind * 13.7));
+    if (clay) {
+        col *= mix(vec3(0.82, 0.86, 0.92), vec3(1.14, 1.08, 1.0), fract(kind * 13.7));
+        // side by side in one village: one in four pinkish, one in four grey-brown, whole roofs (a patch by the map broke in mid-slope)
+        float kin = fract(kind * 47.3);
+        if (kin < 0.25) col = mix(col, vec3(0.200, 0.128, 0.104), 0.65);
+        else if (kin > 0.75) col = mix(col, vec3(0.104, 0.098, 0.091), 0.8);
+    }
     vec2 at = s.shift;
     s.shift = vec2(at.x, 0.0);   // courses start at the eave
     vec3 c;
