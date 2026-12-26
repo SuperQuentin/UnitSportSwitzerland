@@ -59,14 +59,15 @@ public static partial class TileRewriter
         var junctions = result.Junctions.ToDictionary(j => j.NodeId);
         // a tight roundabout is one junction, its ring's nodes its members (#854, the user, Oct 18): laid whole by RoundaboutCore
         bool Planned(Junction j) => block.Contains(Home(j)) && wanted.Contains(Home(j)) || near.Contains(j.NodeId);
-        if (rings.Count > 0 && Rings(priority, rings, result.Network, Planned, stats, ringsApart) is { } withRings)
+        var capped = new HashSet<int>();
+        if (rings.Count > 0 && Rings(priority, rings, result.Network, Planned, stats, ringsApart, capped) is { } withRings)
         {
             priority = withRings;
             near = new HashSet<int>(near);
             foreach (var (j, _) in priority.Plans) if (j.Ring is not null && j.Members!.Any(near.Contains)) near.Add(j.NodeId);
         }
         stats.Plannings++;
-        var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong, reuse: reuse);
+        var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong, capped: capped, reuse: reuse);
         // (a ring no core paves is seen here already: planned again without it at once, not after every merge)
         foreach (var p in plans.Where(p => p.Merged?.Ring is not null && RingUnpaved(p))) RingApart(p, "its ring's carriageway is not all paved");
         if (plans.Any(p => p.Merged?.Ring is not null && ringsApart.Contains(p.Node))) return plans;
@@ -103,7 +104,6 @@ public static partial class TileRewriter
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
         var sets = new List<HashSet<int>>();
-        var capped = new HashSet<int>();
         if (groups.Count == 0) return Writable(plans);
         foreach (var group in groups)
         {
@@ -303,10 +303,12 @@ public static partial class TileRewriter
     /// <summary>
     /// The priority plans with each tight roundabout (<see cref="RoundaboutCore.Tight"/>) one junction: the ring's nodes (the
     /// roundabout plans standing on its circle) merged, every other link an arm. A ring some of whose nodes are not planned with
-    /// the block, or that will not merge, or with under three car roads out (#2980), or whose core could not be written (<paramref name="apart"/>, #2934), keeps its nodes. Null where no ring changed anything.
+    /// the block, or that will not merge, or whose core could not be written (<paramref name="apart"/>, #2934), keeps its nodes; so does one with
+    /// under three car roads out, each of its nodes today's cap (#2980). Null where no ring changed anything.
     /// </summary>
+    /// <param name="capped">The nodes to write as today's cap: such a ring's are added.</param>
     private static PriorityResult? Rings(PriorityResult priority, IReadOnlyList<RoundaboutShaper.Ring> rings, RoadNetwork net,
-        Func<Junction, bool> planned, MergeStats stats, IReadOnlySet<int> apart)
+        Func<Junction, bool> planned, MergeStats stats, IReadOnlySet<int> apart, HashSet<int> capped)
     {
         var made = new List<(Junction, PriorityPlanner.Plan)>();
         var gone = new HashSet<int>();
@@ -338,8 +340,13 @@ public static partial class TileRewriter
             if (Merge(priority, nodes, net, nodes, out string? no, ring) is { } m)
             {
                 // (#2980) a ring with one or two car roads out is no junction of its own, as a node with as many is none: its nodes stay,
-                // each planned where three car roads meet at it (the ring's two and the road out)
-                if (m.Junction.Arms.Count(x => InfoOf(net.Links[x.LinkId]) is { } i && PriorityPlanner.IsCarRoad(i.Class)) < 3) continue;
+                // each planned where three car roads meet at it (the ring's two and the road out). As today's cap: a core of their own
+                // draws its kerbs straight between the mouths, across a circle this small and its island (Geneva 2500362,1118198)
+                if (m.Junction.Arms.Count(x => InfoOf(net.Links[x.LinkId]) is { } i && PriorityPlanner.IsCarRoad(i.Class)) < 3)
+                {
+                    capped.UnionWith(nodes);
+                    continue;
+                }
                 made.Add(m);
                 gone.UnionWith(nodes);
                 stats.Rings++;
