@@ -19,6 +19,7 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
 - [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
+- [ ] Realistic+, clear noon: walk into a forest, along its edge and out again, then drive a road through it → inside the shade opens up slowly and unnoticed, at the edge and outside nothing brightens or pumps (PR [#2918](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2918))
 
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 

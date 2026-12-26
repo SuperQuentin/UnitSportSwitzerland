@@ -14,11 +14,7 @@ pictures. Only CC0, public domain, MIT-style and Swiss open government data so f
 
 | Set | Used for |
 |---|---|
-| [Grass004](https://ambientcg.com/a/Grass004) | meadow and farmland (terrain) |
-| [Ground078](https://ambientcg.com/a/Ground078) | forest floor (terrain) |
-| [Gravel023](https://ambientcg.com/a/Gravel023) | scree, rock debris, paved ground (terrain), railway ballast (roads) |
-| [Rock058](https://ambientcg.com/a/Rock058) | cliffs, triplanar (terrain) |
-| [Snow006](https://ambientcg.com/a/Snow006) | glaciers and snow (terrain) |
+| [Gravel023](https://ambientcg.com/a/Gravel023) | railway ballast (roads) |
 | [Asphalt031](https://ambientcg.com/a/Asphalt031) | carriageways (roads) |
 | [Plaster001](https://ambientcg.com/a/Plaster001) | walls (buildings) |
 | [RoofingTiles006](https://ambientcg.com/a/RoofingTiles006) | roofs (buildings) |

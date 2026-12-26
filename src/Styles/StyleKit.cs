@@ -38,6 +38,12 @@ public enum MaterialRole
     /// shaded like <see cref="StyleKit.Figure"/>'s plain ones.
     /// </summary>
     Figure,
+    /// <summary>The panes of a shop's or a venue's glazed front (<c>Interiors/VenueFront</c>).</summary>
+    ShopGlass,
+    /// <summary>Vehicles' bodies (<c>Avatar/HumanMeshBuilder.VehicleMaterial</c>): the figures' shaders until a style has its own.</summary>
+    Vehicle,
+    /// <summary>The vehicles that wear the plain material in PS1 and Cartoon (traffic, trains, helicopters): <c>VehicleMaterial(plain: true)</c>.</summary>
+    VehiclePlain,
 }
 
 /// <summary>
@@ -162,6 +168,8 @@ public static partial class StyleKit
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/ps1_vehicle_plain.gdshader",
         },
         // interiors are unshaded in every style (rooms float in the dark under the terrain, out of
         // the sun) but lit by the hour and finished like the style (#388); the snow is unshaded
@@ -179,8 +187,11 @@ public static partial class StyleKit
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/cartoon_avatar.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/cartoon_vehicle_plain.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/shop_glass.gdshader",   // PS1's too
         },
-        // prop, path and snowfall are Cartoon's
+        // path and snowfall are Cartoon's
         [VisualStyle.RealisticLow] = new()
         {
             [MaterialRole.Interior] = "res://shaders/real_interior.gdshader",
@@ -191,6 +202,10 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/real_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/real_water.gdshader",
             [MaterialRole.Figure] = "res://shaders/real_avatar.gdshader",
+            [MaterialRole.Vehicle] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.VehiclePlain] = "res://shaders/real_vehicle.gdshader",
+            [MaterialRole.Prop] = "res://shaders/real_prop.gdshader",
+            [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),
     };
@@ -292,6 +307,10 @@ public static partial class StyleKit
                 if (weak.TryGetTarget(out var m))
                     Shade(m, plain);
         }
+        lock (Panes)
+            foreach (var weak in Panes)
+                if (weak.TryGetTarget(out var m))
+                    Mirror(m);
         return true;
     }
 
@@ -342,6 +361,26 @@ public static partial class StyleKit
         Shade(m, plain);
         return m;
     }
+
+    /// <summary>
+    /// A vehicle's see-through glass: as built in every style, with what the pane mirrors added over it in the realistic
+    /// ones (#2733). Kept and restyled live like a figure. Any thread.
+    /// </summary>
+    public static StandardMaterial3D Glass(StandardMaterial3D m)
+    {
+        lock (Panes)
+        {
+            Panes.RemoveAll(p => !p.TryGetTarget(out _));
+            Panes.Add(new System.WeakReference<StandardMaterial3D>(m));
+        }
+        Mirror(m);
+        return m;
+    }
+
+    private static readonly List<System.WeakReference<StandardMaterial3D>> Panes = new();
+    private static readonly System.Lazy<ShaderMaterial> Sheen = new(() => new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_glass_sheen.gdshader") });
+
+    private static void Mirror(StandardMaterial3D m) => m.NextPass = StyleFinish == Finish.Realistic ? Sheen.Value : null;
 
     private static void Shade(StandardMaterial3D m, PlainFigure plain)
     {
@@ -433,6 +472,10 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture>(file));
+        // the streets' and buildings' materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role is (MaterialRole.Road or MaterialRole.Building)) RealTowns.Apply(m, half: !EffectsOn);
+        // the ground's materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -448,6 +491,7 @@ public static partial class StyleKit
             foreach (var (weak, role) in Live)
                 if (weak.TryGetTarget(out var m))
                     Configure(m, role, Applied);
+        ReconfigureOwned();
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
@@ -455,6 +499,7 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
         if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
@@ -505,7 +550,7 @@ public static partial class StyleKit
 
     /// <summary>A style's look beyond its shaders; null borrows the parent's.</summary>
     private sealed record Look(MeshDetail? Detail = null, int? FinestStride = null, bool? Sun = null, Finish? Finish = null,
-        float? TreeNear = null, bool? Effects = null, bool? Photos = null);
+        float? TreeNear = null, bool? Effects = null, bool? Photos = null, float? GroundErrorPx = null);
 
     /// <summary>
     /// A style's finish outside its shaders: how its sky, ambient light and haze are made and
@@ -525,14 +570,14 @@ public static partial class StyleKit
     {
         [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false),
+            Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
         // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
         // and the far ones are pictures of the same trees
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f),
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true),
+        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -552,6 +597,12 @@ public static partial class StyleKit
     /// (<see cref="Terrain.LodPolicy.Create"/>).
     /// </summary>
     public static int FinestStride => Pick(Applied, l => l.FinestStride).Value;
+
+    /// <summary>
+    /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// </summary>
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
 
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;
@@ -649,7 +700,7 @@ public static partial class StyleKit
     {
         int failures = 0;
         if (Looks[Base] is not { Detail: not null, FinestStride: not null, Sun: not null, Finish: not null, TreeNear: not null,
-            Effects: not null, Photos: not null })
+            Effects: not null, Photos: not null, GroundErrorPx: not null })
         {
             GD.PrintErr($"[style-report] FAIL: the base style {Base} has an incomplete look");
             failures++;
