@@ -386,6 +386,12 @@ public sealed class RampRows
             _kept.Add(box);
             _closed.Add(box);
         }
+        foreach (var m in Airfield.AirfieldLights.MastsOf(site))
+        {
+            var box = new RampBox(ServiceRoads.Pose(m.At, m.Heading), 0.9f, 0.9f, 1.8f);
+            _kept.Add(box);
+            _closed.Add(box);
+        }
         foreach (var outline in site.Terminals.Select(t => t.Outline).Concat(site.Buildings.Select(b => b.Outline)))
             for (int i = 0; i < outline.Outer.Count; i++)
             {

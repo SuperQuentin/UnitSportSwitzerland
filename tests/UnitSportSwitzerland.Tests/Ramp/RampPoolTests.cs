@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Godot;
+using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
@@ -61,6 +62,8 @@ public class RampPoolTests(ITestOutputHelper log)
         foreach (var kind in new[] { RampVehicle.Tug, RampVehicle.Gpu }) Assert.Equal(a.Pool.Wanted[kind], places.Count(p => p.Vehicle == kind));
 
         var kept = RampRows.Kept(a.Site);
+        var masts = AirfieldPlan.Of(a.Site).Masts;
+        Assert.Equal(masts, AirfieldLights.MastsOf(a.Site));
         var roads = new ServiceRoads(a.Site);
         for (int i = 0; i < places.Count; i++)
         {
@@ -71,6 +74,7 @@ public class RampPoolTests(ITestOutputHelper log)
             Assert.True(roads.Quiet(p.Pose.At) && RampRows.Mapped(a.Site, p.Pose.At), $"{p} is off the apron");
             foreach (var (at, heading, half, across) in a.Bridges.Standing())
                 Assert.False(new RampBox(ServiceRoads.Pose(at, heading), half, half, across * 2).Touches(p.Box, 0), $"{p} stands under a jet bridge");
+            foreach (var m in masts) Assert.False(new RampBox(ServiceRoads.Pose(m.At, 0), 0.6f, 0.6f, 1.2f).Touches(p.Box, 0), $"{p} stands in a mast");
             foreach (var b in a.Buses.Parked) Assert.False(b.Touches(p.Box, 0.5f), $"{p} stands in a parked bus");
             foreach (var g in a.Site.Gates) Assert.False(new RampBox(ServiceRoads.Pose(g.At, g.Facing), 0, 20, 12).Touches(p.Box, 0), $"{p} stands before gate {g.Id}");
             for (int k = 0; k < i; k++) Assert.False(places[k].Box.Touches(p.Box, 0.5f), $"{p} in {places[k]}");

@@ -71,8 +71,8 @@ public partial class ServiceView : Node3D
     public int Planned => _cars.Count + _toMake.Count;
 
     public int Count => _cars.Count;
-    /// <summary>A vehicle of these: its kind, where it is drawn and whether it drives.</summary>
-    public (RampVehicle Kind, Transform3D At, bool Drives) this[int i] => (_cars[i].Rig.Vehicle, _cars[i].Rig.Transform, !_cars[i].Stands);
+    /// <summary>A vehicle of these: its kind, where it is drawn and whether it drives; one out of sight is not kept up to date and does not.</summary>
+    public (RampVehicle Kind, Transform3D At, bool Drives) this[int i] => (_cars[i].Rig.Vehicle, _cars[i].Rig.Transform, _cars[i].Seen && !_cars[i].Stands);
 
     /// <summary>Whole within the first, beyond the second a plain one stands for it (<see cref="RampFleet"/>), m; 0: always whole.</summary>
     public (float In, float Out) WholeM { get; set; }
