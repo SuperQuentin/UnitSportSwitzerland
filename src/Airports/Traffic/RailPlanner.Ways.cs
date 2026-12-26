@@ -22,6 +22,7 @@ public sealed partial class RailPlanner
     private readonly Dictionary<(string Stand, string Frame, int Runway, bool A), Rail?> _outShut = [];
     private readonly Dictionary<(string Stand, string Frame, int Runway, bool A), IReadOnlyList<Rail>> _inShut = [];
     private readonly Dictionary<string, HashSet<int>> _tight = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Frame, int Runway, int Exit), AirfieldMap.Ways> _fromShut = [];
     private AirfieldGround? _ground;
 
     /// <summary>What may be parked on the stands. The usual ways are known to pass clear of it (<see cref="SiteFacilities"/>), others have to be looked at.</summary>
@@ -35,6 +36,7 @@ public sealed partial class RailPlanner
     {
         (_closed, _hulls) = (closed, hulls);
         _shut.Clear();
+        _fromShut.Clear();
         _outShut.Clear();
         _inShut.Clear();
     }
@@ -63,9 +65,23 @@ public sealed partial class RailPlanner
         return true;
     }
 
+    // the stands beside the lane looked at: a large airport has hundreds
+    private readonly List<(string Stand, AircraftCode Size, Footprint At)> _beside = [];
+
+    /// <summary>Whether a lane leads along any stand; keeps which.</summary>
+    private bool Beside(Lane lane, double reach)
+    {
+        double x0 = double.MaxValue, y0 = x0, x1 = double.MinValue, y1 = x1;
+        foreach (var p in lane.Line) (x0, y0, x1, y1) = (Math.Min(x0, p.X), Math.Min(y0, p.Y), Math.Max(x1, p.X), Math.Max(y1, p.Y));
+        _beside.Clear();
+        foreach (var s in Standing)
+            if (reach + s.At.Radius is var r && s.At.X > x0 - r && s.At.X < x1 + r && s.At.Y > y0 - r && s.At.Y < y1 + r) _beside.Add(s);
+        return _beside.Count > 0;
+    }
+
     private bool Brushes(in Footprint f, SiteStand? own)
     {
-        foreach (var (stand, _, at) in Standing)
+        foreach (var (stand, _, at) in own == null ? _beside : Standing)
             if (f.Touches(at) && (own == null || stand != own.Id && own.Excludes?.Contains(stand) != true)) return true;
         return false;
     }
@@ -87,7 +103,7 @@ public sealed partial class RailPlanner
             _tight[frame.Name] = tight = [];
             if (Standing.Count > 0)
                 foreach (var lane in map.Lanes)
-                    if (lane.Edge.Kind is not (TaxiEdgeKind.LeadIn or TaxiEdgeKind.Runway) && ShutFrom(frame, lane, 0, true)) tight.Add(lane.Index);
+                    if (lane.Edge.Kind is not (TaxiEdgeKind.LeadIn or TaxiEdgeKind.Runway) && Beside(lane, Math.Max(frame.Length, frame.Span) + 8) && ShutFrom(frame, lane, 0, true)) tight.Add(lane.Index);
         }
         var l = new HashSet<int>(tight);
         double reach = Math.Max(frame.Length, frame.Span) + 8;

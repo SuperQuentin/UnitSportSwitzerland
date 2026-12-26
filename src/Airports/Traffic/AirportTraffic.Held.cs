@@ -74,12 +74,15 @@ public sealed partial class AirportTraffic
         Tell();
         foreach (var a in _aside.ToList()) Aside(a);
         Tell();
+        bool looked = false;
         foreach (var a in _movers.ToList())
         {
             if (!_movers.Contains(a)) continue;
             // round the closed place by other taxiways
-            if (Planner.Shut && Now >= a.Retry && Turns(a) && Planner.Closed(a.Rail!, a.S))
+            // (one of them a second: at a large airport each takes a while to reckon)
+            if (!looked && Planner.Shut && Now >= a.Retry && Turns(a) && Planner.Closed(a.Rail!, a.S))
             {
+                looked = true;
                 a.Retry = Now.AddSeconds(10);
                 if (Detour(a, a.Stand) || Elsewhere(a)) continue;
             }

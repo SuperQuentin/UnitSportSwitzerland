@@ -70,6 +70,9 @@ The airport goes on, nobody is run over, and all of it is decided by the control
 - Measured at Geneva, 90 minutes from 10:43 on a summer morning, a person or a car on the taxi lines for up to 73 minutes at 54 random
   places: nobody touched, no two aircraft overlap; 0 of 33 flights lost at 51 of them (19 before, at the one place first seen), up to
   4 at the 3 places on the runway itself.
+  Zurich, an hour, 12 places: the same, 2 of 25 lost at one, whose stands have no other way out. London, a day, 9 places: none of 6 lost.
+- **Its cost**: closing a place plans many ways anew, one aircraft a second; the worst step is 0.16 s at Zurich (1.5 s when every stand was
+  looked at for every lane), and must stay well below the 1.6 s the controller is ahead.
 
 ## Checks
 

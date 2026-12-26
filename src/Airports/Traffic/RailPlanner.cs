@@ -75,7 +75,8 @@ public sealed partial class RailPlanner(AirfieldMap map)
                     if (turnBack > 2.3) continue;
                     cost = at / 14 + (at - along) / 6 + 600 + AirfieldMap.TurnCost(turnBack) / 9;   // others wait for the runway meanwhile
                 }
-                var ways = shut == null ? From(runway, exit) : Search(runway, exit, shut);
+                if (shut == null || !_fromShut.TryGetValue((frame.Name, runway, exit.Index), out var ways))
+                    ways = shut == null ? From(runway, exit) : _fromShut[(frame.Name, runway, exit.Index)] = Search(runway, exit, shut);
                 Lane? last = null;
                 foreach (var l in map.Lanes)
                     if (l.To == stand.Node && !double.IsInfinity(ways.Cost(l)) && (last == null || ways.Cost(l) < ways.Cost(last))) last = l;
