@@ -5,7 +5,7 @@ namespace UnitSport.Player;
 /// <summary>
 /// A walkable vehicle that is neither a player's ride nor a parked <c>VehicleBody</c> (#2105 B1b): the server's timetabled
 /// buses as a client draws them (<c>World.TrafficView</c>), boarded by the contract of <c>World.TransitService</c>. The deck
-/// walk (<c>FootPlayer.Deck.cs</c>) builds, carries and draws riders on it as on the other two kinds of host; it is found by
+/// walk (<see cref="PlayerDecks"/>) builds, carries and draws riders on it as on the other two kinds of host; it is found by
 /// its key (<see cref="DeckKey"/>, what a rider's <c>DeckOn</c> says) in <see cref="DeckHosts"/>.
 /// </summary>
 public interface IDeckHost
