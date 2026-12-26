@@ -10,8 +10,8 @@ using UnitSport.Tools.RoadGen.Network;
 /// <summary>
 /// The junction planner (#818, <c>docs/plans/junction-layout.md</c>), step 1: each arm's mouth section from the data
 /// (<see cref="NeedsOf"/>) on its street's normal section, the facing through lanes lined up across the junction, the
-/// room measured beside each arm and the section shrunk to it. Runs beside the pocket layout behind <c>--junctions new</c>
-/// until it replaces it; its plans are reported, nothing is written from them yet.
+/// room measured beside each arm and the section shrunk to it. What it plans is written by <c>TileRewriter.LayoutWrite</c>
+/// and <c>TileRewriter.ExteriorWrite</c>; it is the only junction layout (#2934: the pocket layout is gone).
 /// </summary>
 public static partial class TileRewriter
 {
@@ -38,7 +38,7 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, Action<string>? log,
         CrossingNodes? crossings = null, IReadOnlyDictionary<int, JunctionPlan>? alone = null,
-        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null)
+        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, IReadOnlySet<int>? capped = null)
     {
         var net = result.Network;
         // a merged junction's members are all lit where it is (#818 phase 5c)
@@ -334,6 +334,13 @@ public static partial class TileRewriter
             a.TransitionRoom = Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0));
         }
         TransitionPlanner.PlanAll(plans);
+        if (capped is not null)
+            foreach (var jp in plans.Where(p => capped.Contains(p.Node)))
+            {
+                CapWithoutTransitions(jp, capOf[jp.Node], () => GuardedCore(jp, null, buildings.Contains).Connectors);
+                CorePlanner.Lift(jp.Core!, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
+                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            }
         var planOf = plans.SelectMany(p => p.Arms.Select(a => (a, p))).ToDictionary(x => x.a, x => x.p);
         // 8. each arm's exterior (phase 4): its stack of bars from the mouth out
         var signalJunctions = priority.Plans.Where(p => p.Plan.Kind == PriorityPlanner.Kind.Signal).ToDictionary(p => p.Junction.NodeId, p => p.Junction);
@@ -381,6 +388,28 @@ public static partial class TileRewriter
         return plans;
     }
 
+    /// <summary>
+    /// A junction whose transition cannot be written (#2934): today's cap written by the planner, every arm on its street's own
+    /// section with no transition, the moves between those lanes. A junction it shared one with has its own, planned alone.
+    /// </summary>
+    /// <param name="moves">The junction's connectors, asked for once its arms are back on their streets.</param>
+    public static void CapWithoutTransitions(JunctionPlan jp, Junction today, Func<IReadOnlyList<Connector>> moves)
+    {
+        var shared = new List<(ArmPlan Here, ArmPlan There)>();
+        foreach (var a in jp.Arms)
+        {
+            if (a.Transition is not { } t) continue;
+            if ((t.Arm == a ? t.Far : t.Arm) is { } there && !jp.Arms.Contains(there)) shared.Add((a, there));
+            a.GiveUpTransition();
+        }
+        double Mouth(ArmPlan a) => jp.Core?.Mouths.FirstOrDefault(m => m.Arm == a.Arm)?.Station ?? a.OldTrim;
+        var before = shared.Select(s => Mouth(s.Here)).ToList();
+        jp.Core = CorePlanner.CapOf(jp, today, moves());
+        // (the street between is as much shorter as the cap reaches further out along it than the core did)
+        for (int k = 0; k < shared.Count; k++)
+            TransitionPlanner.PlanAlone(shared[k].There, Math.Max(0, shared[k].There.TransitionRoom - Math.Max(0, Mouth(shared[k].Here) - before[k])));
+    }
+
     /// <summary>Junction plans that threw on degenerate geometry and fell back (#1427); logged in the stage's summary.</summary>
     private static int _plannerFailures;
 
@@ -409,7 +438,7 @@ public static partial class TileRewriter
             }
             catch (Exception again) when (again is not OutOfMemoryException)
             {
-                WarnJunction(jp, e, "no planned layout (the old caps)");
+                WarnJunction(jp, e, "today's cap");
                 return new JunctionCore { Refused = "the planner threw: " + e.GetType().Name };
             }
         }

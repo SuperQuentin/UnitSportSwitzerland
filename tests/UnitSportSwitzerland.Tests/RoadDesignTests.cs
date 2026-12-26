@@ -138,7 +138,7 @@ public sealed class RoadDesignTests
     [Fact]
     public void The_in_memory_build_is_the_file_builds_byte_for_byte()
     {
-        var files = TestRegionBuilds.Get(writeJunctions: true);
+        var files = TestRegionBuilds.Region;
         var build = DesignBuild.Run(SignalTestRegion.Design());
         var onDisk = Directory.EnumerateFiles(files.Dir, "roads_*.road").Select(Path.GetFileName).ToHashSet();
         // #2324: the files also lay in Perly (a place fixture outside the design, as the browser's build has none): its two tiles

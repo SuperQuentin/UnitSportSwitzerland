@@ -696,7 +696,7 @@ public static partial class SignalTestRegion
             lines.Add(Line("BLN", "10m Strasse", "Verbindungsstrasse", "Gemeinde", [(ce, cn), (ce, cn + arm)], "secondary",
                 Rows: [Row(0, arm, TurnBwd: Arrows)]));
             junctions.Add(new Junction("J23-bus-lane", ce, cn, "a 2+2 artery arriving with a kerb bus lane: bus stop line, a transit group per bus move, Romandy T heads",
-                Arms(null, "L|TR", "L|TR", "L|TR")));   // (W: the planner's, PlannerDesign: the pocket layout knows no bus lane)
+                Arms(null, "L|TR", "L|TR", "L|TR")));   // (W: with its bus lane, PlannerDesign)
         }
         {
             const double ce = ContraflowE, cn = ContraflowN, arm = 160;
@@ -872,8 +872,7 @@ public static partial class SignalTestRegion
 
     /// <param name="rules">The rules profile every tile is built under (#2223, <c>--rules ontario</c>: far-side heads, Ontario's paint and
     /// signs); null = Switzerland's.</param>
-    public static int Run(string chunkDir, string? tempDir, Action<string> log, bool newJunctions = true, bool writeJunctions = true,
-        string? rules = null)
+    public static int Run(string chunkDir, string? tempDir, Action<string> log, string? rules = null)
     {
         tempDir ??= RawRoads.DefaultTempDir(chunkDir);
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -898,30 +897,20 @@ public static partial class SignalTestRegion
         log($"test region (#386): {compiled.Tiles.Count} flat tiles, {design.Roads.Count} lines on {roadTiles.Count} road tiles, "
             + $"{design.Buildings.Count} buildings, {junctions.Count} signal nodes; written in {clock.Elapsed.TotalSeconds:F1} s");
 
-        var options = compiled.FileOptions(tempDir, newJunctions, writeJunctions);
+        var options = compiled.FileOptions(tempDir);
         if (perly is not null) options = options with { MotorwaySigns = Path.Combine(tempDir, MotorwaySignsFile) };
         var stats = TileRewriter.Run(chunkDir, roadTiles, options, log);
         log(stats.Network.Format(stats.TilesWritten));
         log("");
-        int bad = Report(chunkDir, junctions, log) + BorderReport(chunkDir, log);
+        int table = Report(chunkDir, junctions, log) + BorderReport(chunkDir, log);
         // its traffic (#1134): generators and destinations on every lit junction, rates from what the lights pass
         log("");
-        if (WriteTraffic(chunkDir, junctions, compiled.Roads, log).Count == 0) bad++;
-        int planned = 0;
-        if (newJunctions)
-        {
-            log("");
-            planned = ReportPlans(stats.Network.Layouts, junctions, log,
-                (e, n) => rules is "ontario" ? RulesProfileId.Ontario : RulesAt((int)Math.Floor(e / 1000), (int)Math.Floor(n / 1000)));
-            log(planned == 0 ? "[testregion] planner (#818): every designed approach as designed" : $"[testregion] planner (#818): {planned} approaches not as designed");
-        }
-        // the planner writing its junctions (#818 phase 3): their lights and lane records come with phases 4 and 5, so the table
-        // above is the old layout's only where it still builds; the planner's own report decides
-        if (writeJunctions)
-        {
-            log($"[testregion] the planner wrote its junctions: the lights' table above is left out of the result ({bad} approaches there)");
-            bad = planned;
-        }
+        if (WriteTraffic(chunkDir, junctions, compiled.Roads, log).Count == 0) table++;
+        log("");
+        int bad = ReportPlans(stats.Network.Layouts, junctions, log,
+            (e, n) => rules is "ontario" ? RulesProfileId.Ontario : RulesAt((int)Math.Floor(e / 1000), (int)Math.Floor(n / 1000)));
+        log(bad == 0 ? "[testregion] planner (#818): every designed approach as designed" : $"[testregion] planner (#818): {bad} approaches not as designed");
+        log($"[testregion] the planner's report decides: the lights' table above is left out of the result ({table} approaches there)");
         log(string.Create(CultureInfo.InvariantCulture, $"{clock.Elapsed.TotalSeconds:F1} s; chunks {chunkDir}, raw input {tempDir}"));
         log(bad == 0 ? "[testregion] RESULT: ok" : $"[testregion] RESULT: FAILED {bad} approaches not as designed");
         return bad == 0 ? 0 : 2;
@@ -1156,11 +1145,10 @@ public static partial class SignalTestRegion
     /// as planned, left to right. Returns how many designed approaches came out otherwise (or are missing).
     /// </summary>
     /// <summary>
-    /// Where the planner's lanes are meant to differ from the pocket layout's design (#818, the user's decisions), by junction
+    /// Where the planner's lanes are meant to differ from the lanes the design notes (#818, the user's decisions), by junction
     /// and arm (J3 N: room for a pocket or a through bike lane, not both: the bike lane stays, as designed, LTR). J3 S (#971): its
     /// 52 m hold the west arm's right pocket's exit (a right pocket at the lights in town since then), so its own right pocket goes.
-    /// J23 W (#1107): the bus lane is the planner's alone; the pocket layout takes it for a car lane (not designed there).
-    /// Merged into <see cref="Junction.Design"/> at the switch.
+    /// J23 W (#1107): its bus lane, which the design does not note.
     /// </summary>
     public static readonly IReadOnlyDictionary<(string Junction, string Arm), string> PlannerDesign =
         new Dictionary<(string, string), string> { [("J3-mismatch", "S")] = "LTR", [("J23-bus-lane", "W")] = "L|TR" };
