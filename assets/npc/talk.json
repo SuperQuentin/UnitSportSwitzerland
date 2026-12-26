@@ -1382,6 +1382,69 @@
     "It is, for the pay and for the book I read on the train.",
     "Everyone says so, and we all do it anyway."
    ]
+  },
+  {
+   "id": "aurora_look",
+   "if": [
+    "sky:aurora"
+   ],
+   "not": [],
+   "w": 8,
+   "topic": "aurora",
+   "line": "Have you seen the sky? Northern lights, here! I have looked up so long that my neck hurts.",
+   "question": "Have you ever seen them before?",
+   "options": [
+    "Never. They are wonderful.",
+    "What makes them glow?",
+    "I had not even noticed."
+   ],
+   "replies": [
+    "Then stay a while. Nobody will ask you why.",
+    "The sun throws something at us, and the air answers. That is all I know, and it is enough.",
+    "Then look north, away from the lamps. I will wait."
+   ]
+  },
+  {
+   "id": "aurora_phone",
+   "if": [
+    "sky:aurora"
+   ],
+   "not": [],
+   "w": 8,
+   "topic": "aurora",
+   "line": "My sister rang to say the sky is on fire. I told her to go to bed. Then I looked out, and I had to ring her back.",
+   "question": "Did somebody have to tell you too?",
+   "options": [
+    "No, I saw them myself.",
+    "What did your sister say?",
+    "I thought it was a disco."
+   ],
+   "replies": [
+    "Good eyes. Most people only look at their feet.",
+    "She said I told you so. She has waited years for that.",
+    "In this place? The last disco was a wedding."
+   ]
+  },
+  {
+   "id": "aurora_tip",
+   "if": [
+    "sky:aurora"
+   ],
+   "not": [],
+   "w": 8,
+   "topic": "aurora",
+   "line": "If you want to see the lights well, go where it is dark, by a lake if you can. You get them twice there.",
+   "question": "Will you go and look?",
+   "options": [
+    "Yes, right now.",
+    "Do they come often?",
+    "It is too cold for me."
+   ],
+   "replies": [
+    "Take a jacket, and turn your lamp off.",
+    "Some nights, when the sun is in a mood. Further north they have them all the time.",
+    "Then look from the window. It is free as well."
+   ]
   }
  ],
  "closers": [

@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Northern lights ([#2945](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2945), PR [#2947](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2947))
+
+`/time set 23:45`, `/weather clear`, `/weather aurora strong` (or `weak`), then `/weather auto`:
+- [ ] Stand by a lake for a few minutes, strong then weak → the curtains move slowly and never jump; strong is green and overhead, weak a red glow to the north
+- [ ] In a town with walkers → now and then somebody stops off the road, looks up for a while and walks on; ask one of them about the sky
+- [ ] In the headset → they stand far away behind the mountains, the same in both eyes, and the frame rate holds
+- [ ] From the shuttle on a winter night → a glowing ring round each pole, no seam while climbing through 20 km
+
 ## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
 
 With the style on Realistic+, then Realistic−:
