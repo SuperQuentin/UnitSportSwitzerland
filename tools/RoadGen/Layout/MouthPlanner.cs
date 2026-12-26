@@ -270,8 +270,9 @@ public static class MouthPlanner
             arriving.Add(new Strip(StripKind.CarLane, k == 0 && turnLane is { } tl ? tl.Width : laneIn, StripWay.In, pocket[k] & allowed, LeftPocketId + k));
         // (#2930) a median's left pocket is built in the median: the island gives the pocket its lanes' width and keeps what is left
         // beside it (TransitionPlanner opens the island as the pocket closes, the road's edge unmoved); where the median is narrower
-        // than the pocket the approach widens outward by the rest. Without a pocket the island ends at the mouth, as before
-        var median = MedianLeft(island, pocket.Length > 0 && !turnLanePocket ? arriving.Sum(x => x.Width) : -1);
+        // than the pocket the approach widens outward by the rest. Without a pocket the island runs on to the mouth as it is (dropped
+        // there, its width came back as hatches the transition's first section missed: Highbury Ave S left to the old layout)
+        var median = MedianLeft(island, turnLanePocket ? -1 : pocket.Length > 0 ? arriving.Sum(x => x.Width) : 0);
         if (pocket.Length > 0 && w.LeftTurnBikeLane)
             arriving.Add(new Strip(StripKind.BikeLane, LeftBikeLane, StripWay.In, SignalMoves.Left, LeftBikeId));
         // the through riders first (the user, Oct 13 2026): where they have neither a painted lane nor a path on this side and
@@ -330,7 +331,7 @@ public static class MouthPlanner
 
     /// <summary>
     /// (#2930) What is left of a median <paramref name="island"/> at the mouth beside a left pocket <paramref name="pocket"/> metres
-    /// wide built in it (negative: no pocket); null where nothing is left, or there is no median or no pocket.
+    /// wide built in it (0: no pocket, the whole island; negative: none kept); null where nothing is left or there is no median.
     /// </summary>
     public static Strip? MedianLeft(Strip? island, double pocket) =>
         island is { } i && pocket >= 0 && i.Width - pocket > 0.05 ? i.WithWidth(i.Width - pocket) : null;

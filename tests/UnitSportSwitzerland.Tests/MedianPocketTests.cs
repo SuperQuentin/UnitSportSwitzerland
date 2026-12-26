@@ -30,7 +30,7 @@ public sealed class MedianPocketTests
     /// A lit crossroads of the arterial (west and east arms, each arriving with <c>left|||right</c> on its two through lanes,
     /// as the merge writes them) and a tertiary street.
     /// </summary>
-    private static RoadDesign Design(double island) => new()
+    private static RoadDesign Design(double island, bool lefts = true) => new()
     {
         Name = "median-pockets",
         Rules = "ontario",
@@ -41,13 +41,13 @@ public sealed class MedianPocketTests
             {
                 Id = "W", Points = [new(50, 500), new(500, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
                 Highway = "primary", Profile = Arterial(island),
-                Stretches = [new DesignStretch { From = 0, To = 450, LanesForward = 2, LanesBackward = 2, TurnForward = Turns("left", "", "", "right") }],
+                Stretches = [new DesignStretch { From = 0, To = 450, LanesForward = 2, LanesBackward = 2, TurnForward = lefts ? Turns("left", "", "", "right") : Turns("through", "through", "right") }],
             },
             new DesignRoad
             {
                 Id = "E", Points = [new(500, 500), new(950, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
                 Highway = "primary", Profile = Arterial(island),
-                Stretches = [new DesignStretch { From = 0, To = 450, LanesForward = 2, LanesBackward = 2, TurnBackward = Turns("left", "", "", "right") }],
+                Stretches = [new DesignStretch { From = 0, To = 450, LanesForward = 2, LanesBackward = 2, TurnBackward = lefts ? Turns("left", "", "", "right") : Turns("through", "through", "right") }],
             },
             new DesignRoad { Id = "S", Points = [new(500, 100), new(500, 500)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
             new DesignRoad { Id = "N", Points = [new(500, 500), new(500, 900)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" },
@@ -120,6 +120,41 @@ public sealed class MedianPocketTests
             float grown = Math.Abs(mouth - street);
             Assert.True(Math.Abs(grown - (pocket.Widths.Max() - 1.2f + RightPocketWidth(t))) < 0.1f, $"grown {grown:0.00}: " + Show(t));
         }
+    }
+
+    [Fact]
+    public void Without_a_left_pocket_the_median_runs_on_to_the_mouth()
+    {
+        // (Highbury Ave S: dropped at the mouth, the median came back as hatches the transition's first section missed)
+        var tile = Assert.Single(DesignBuild.Run(Design(6.3, lefts: false)).RoadTiles);
+        var islands = tile.Transitions.SelectMany(t => t.Strips.Where(s => s.Kind == StripKind.Island).Select(s => (t, s))).ToList();
+        Assert.NotEmpty(islands);
+        Assert.DoesNotContain(islands, x => x.t.Strips.Any(s => s.Id == MouthPlanner.LeftPocketId));
+        foreach (var (t, s) in islands)
+            Assert.True(s.Widths.All(w => Math.Abs(w - 6.3f) < 0.02f), Show(t));
+    }
+
+    [Fact]
+    public void A_short_street_between_two_lights_has_one_median()
+    {
+        // (Highbury Ave: one transition for both ends of a short street; the median left of the centre line at each end came
+        // out twice, the lanes beside it a median's width off the far mouth, and the junction was left to the old layout)
+        var design = Design(6.3);
+        design.Roads[1].Points = [new(500, 500), new(560, 500)];
+        design.Roads[1].Stretches![0].To = 60;
+        design.Roads.Add(new DesignRoad
+        {
+            Id = "E2", Points = [new(560, 500), new(950, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
+            Highway = "primary", Profile = Arterial(6.3),
+            Stretches = [new DesignStretch { From = 0, To = 390, LanesForward = 2, LanesBackward = 2, TurnBackward = Turns("left", "", "", "right") }],
+        });
+        design.Roads.Add(new DesignRoad { Id = "S2", Points = [new(560, 100), new(560, 500)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" });
+        design.Roads.Add(new DesignRoad { Id = "N2", Points = [new(560, 500), new(560, 900)], Class = "6m Strasse", Importance = "Verbindungsstrasse", Owner = "Gemeinde", Highway = "tertiary" });
+        design.Signals.Add(new DesignSignal { Id = "J2", At = new(560, 500) });
+        var tile = Assert.Single(DesignBuild.Run(design).RoadTiles);
+        Assert.Contains(tile.Transitions, t => t.Strips.Any(s => s.Kind == StripKind.Island));
+        foreach (var t in tile.Transitions)
+            Assert.True(t.Strips.Count(s => s.Kind == StripKind.Island) <= 1, Show(t));
     }
 
     private static float RightPocketWidth(RoadTransition t) =>

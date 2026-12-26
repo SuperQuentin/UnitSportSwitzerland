@@ -361,6 +361,11 @@ public static class TransitionPlanner
         var mirrored = Enumerable.Reverse(b.Order).Select(x => (Right: !b.Right.Contains(x.Id), Strip: x with { Id = Map(x.Id), Way = Flip(x.Way) })).ToList();
         var left = a.Order.Where(x => !a.Right.Contains(x.Id)).ToList();
         var rightSide = a.Order.Where(x => a.Right.Contains(x.Id)).ToList();
+        // (#2930) a strip left of both ends' centre lines (a merged dual carriageway's median: the centre line runs along the
+        // arriving lanes' edge at each end) is one strip, on the near end's side; the far end's centre line, on its other edge,
+        // is moved across it below
+        var straddles = mirrored.Where(x => x.Right && x.Strip.Kind == StripKind.Island && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
+        mirrored = mirrored.Where(x => !(x.Right && straddles.Contains(x.Strip.Id))).ToList();
         MergeInto(left, mirrored.Where(x => !x.Right).Select(x => x.Strip));
         MergeInto(rightSide, mirrored.Where(x => x.Right).Select(x => x.Strip));
         var order = left.Concat(rightSide).ToList();
@@ -409,7 +414,10 @@ public static class TransitionPlanner
             strips.Add(new TransitionStrip(x, w));
         }
         double cA = a.Arm.Normal.CentreLine ?? 0, cB = -(b.Arm.Normal.CentreLine ?? 0);
-        var centre = at0.Select(s => cA + (cB - cA) * (s / d) + (a.Centre.At(s) - cA) + (-b.Centre.At(d - s) - cB)).ToArray();
+        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
+        // and its width at the far end's stations on top)
+        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
+        var centre = at0.Select(s => cA + (cB - cA) * (s / d) + (a.Centre.At(s) - cA) + (-b.Centre.At(d - s) - cB) + Across(s)).ToArray();
         var t = new Transition
         {
             Arm = a.Arm, Far = b.Arm, Stations = at0, Strips = strips, Centre = centre, Anchor = order.Count(x => !right.Contains(x.Id)),
