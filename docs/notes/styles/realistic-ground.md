@@ -31,6 +31,12 @@
 - **Debris by the ice** (`Terrain/Earth/IceDebris`): loose or unmapped ground within ~40 m of a glacier (fading out to 120 m) gets a vertex
   colour no cover has (red over green by 0.065), read as `debris`: bare grey stones, no heath. The mapped islands in a glacier are its medial
   moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
+- **A wood's floor** is grey-brown needles and leaves, moss, and grass wherever light gets in: along the edge, in a thin wood (a lighter
+  cover), more with the height. Its hue is a colour in the shader, not the pictures', whose leaves are orange; from 200-600 m the cover's own
+  dark green takes over, for the trees. Judge it on `--chunks fixture:forest`.
+- **A wood's edge** (`Terrain/Earth/WoodEdge`): a cover changes within one 1.2 m cell, so any edge cut from its colour is a zigzag of triangles,
+  whatever noise is added. Where wood meets meadow the colour now runs over some ten metres and the shader's noise cuts the edge. The window
+  narrows to nothing at a leaf's border, so neighbours agree on it. Any other soft edge that shows teeth wants the same.
 - **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
 - **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the

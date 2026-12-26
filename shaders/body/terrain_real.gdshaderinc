@@ -49,9 +49,9 @@ const int G_COUNT = 19;
 // every size here, and every noise's cell, goes a whole number of times into 9600 m, or a seam would show there.
 // metres a repeat; how much of the material's own colour shows near the eye; how strong its normal is
 const float G_SIZE[19] = { 2.4, 2.5, 9.6, 1.6, 2.4, 3.2, 2.5, 2.0, 2.4, 2.4, 4.0, 7.5, 7.5, 7.5, 9.6, 64.0, 2.5, 3.0, 1.2 };
-const float G_OWN[19] = { 0.28, 0.4, 0.22, 0.8, 0.7, 0.35, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.35, 0.35, 0.3 };
+const float G_OWN[19] = { 0.28, 0.4, 0.22, 0.25, 0.16, 0.35, 0.65, 0.4, 0.45, 0.6, 0.15, 0.4, 0.3, 0.3, 0.3, 0.2, 0.35, 0.35, 0.3 };
 // the material's own colour, brought to the light the others are taken in
-const float G_GAIN[19] = { 0.95, 0.9, 0.8, 0.6, 0.42, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
+const float G_GAIN[19] = { 0.95, 0.9, 0.8, 1.6, 0.50, 1.0, 1.0, 0.95, 0.75, 0.9, 1.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 1.0 };
 const float G_BUMP[19] = { 0.8, 0.8, 0.9, 0.9, 0.9, 1.1, 0.8, 1.2, 0.8, 0.9, 0.35, 0.6, 1.2, 1.2, 1.2, 1.0, 0.9, 0.5, 0.35 };
 
 float rg_line(float x, float seed) {
@@ -228,7 +228,8 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     // the wood's edge wanders by some metres, grass under its last trees
     // brightness alone does not tell a wood from a dark vertex of a meadow (it did: brown blobs all over them); a wood is
     // also less red against its blue. Wood 0.21-0.29, meadow and park 0.35-0.40, the jitter 0.03
-    float shade = luma + rb * 0.5 + (n1 - 0.5) * 0.03 + (n0 - 0.5) * 0.02;
+    // at its edge the colour runs over some ten metres (Terrain/Earth/WoodEdge): the noise cuts an uneven line through that
+    float shade = luma + rb * 0.5 + (n1 - 0.5) * 0.055 + (n12 - 0.5) * 0.045 + (n0 - 0.5) * 0.02;
     float forest = rest * smoothstep(0.05, 0.10, gr) * (1.0 - smoothstep(0.315, 0.345, shade));
     rest -= forest;
     float turf = rest * (1.0 - smoothstep(0.0, 0.11, gr + (n2 - 0.5) * 0.05));
@@ -254,12 +255,14 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     w[G_ALPINE] = turf + heath;
     float conifer = smoothstep(0.35, 0.6, n3 * 0.6 + n2 * 0.4 + clamp((pos.y - 650.0) / 500.0, -0.3, 0.6));
     // under larch and in clearings grass comes through, more with the height
-    float open = smoothstep(0.45, 0.7, n1 * 0.4 + n2 * 0.6 + clamp((pos.y - 1300.0) / 4000.0, 0.0, 0.15));
+    // and wherever light gets in: along the wood's edge and in a thin wood, which the cover paints lighter
+    float open = smoothstep(0.42, 0.62, n1 * 0.4 + n2 * 0.6 + clamp((pos.y - 1300.0) / 4000.0, 0.0, 0.15) + 0.22 * smoothstep(0.215, 0.30, luma + rb * 0.5));
     w[G_NEEDLES] = forest * conifer * (1.0 - open * 0.7);
     w[G_LITTER] = forest * (1.0 - conifer) * (1.0 - open * 0.5);
     w[G_PASTURE] += forest * open * 0.9;
     w[G_PASTURE] += bank;
-    w[G_MOSS] = forest * smoothstep(0.62, 0.8, n1);
+    float moss = smoothstep(0.55, 0.75, n1 * 0.7 + n0 * 0.3);
+    w[G_MOSS] = forest * moss * (1.0 - open * 0.6);
     // a vineyard: bare soil under the vines, grass sown between every other row
     float strip = 0.0, in_leaf = vine * smoothstep(80.0, 170.0, dist);   // where the drawn rows sink into the ground (220 m, 180 m)
     if (vine > 0.0) {
@@ -299,6 +302,15 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     cover = mix(cover, vec3(0.20, 0.185, 0.155), bared);
     cover = rg_land_colour(cover, grass + turf + forest + vine, grass + turf, forest, rg_parcel(p, n.y, pos.y) * grass, n1, n2, n3);
     cover = mix(cover, rg_alpine(cover, pos.y, n1, n2, n3), grass + turf);
+    // near by a wood's colour is its floor's: grey-brown needles and leaves, moss, grass where light gets in (the pictures' own
+    // leaves are orange). Further off it stands for the trees
+    vec3 floor_colour = mix(vec3(0.098, 0.087, 0.061), vec3(0.082, 0.074, 0.057), conifer) * (1.0 + (n2 - 0.5) * 0.35);
+    floor_colour = mix(floor_colour, vec3(0.066, 0.084, 0.034), moss * 0.7);
+    floor_colour = mix(floor_colour, vec3(0.080, 0.110, 0.038), open * 0.9);
+    float close_by = 1.0 - smoothstep(200.0, 600.0, dist);
+    cover = mix(cover, floor_colour, forest * close_by);
+    // meadow with some of the wood's colour in it came out lime: it goes over to the shaded grass (greener ground is a park)
+    cover = mix(cover, vec3(0.080, 0.110, 0.038), grass * close_by * (1.0 - smoothstep(0.340, 0.388, luma + rb * 0.5)) * (1.0 - smoothstep(0.145, 0.165, gr)));
     // stones as light as the palette's shone like sand: weathered they are a fifth white, and never one tone over a slope
     cover *= mix(1.0, 0.74 * (1.0 + (n3 - 0.5) * 0.35 + (n2 - 0.5) * 0.30), (stone + heath) * (1.0 - bared));
     cover = mix(cover, vec3(0.135, 0.125, 0.108) * (1.0 + (n2 - 0.5) * 0.3), min(debris * 1.2, 1.0));
