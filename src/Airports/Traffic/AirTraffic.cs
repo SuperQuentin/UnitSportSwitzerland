@@ -353,6 +353,19 @@ public partial class AirTraffic : Node
     /// </summary>
     private void Warm()
     {
+        if (_fields.Count > 0 && AircraftTypes.For(AircraftKind.Of("A320")) is { } any)
+        {
+            // the first aircraft somebody comes near was made solid in a frame of 11 ms (#2937)
+            var solid = Boxes(0, any);
+            RemoveChild(solid);
+            solid.Free();
+            if (!Headless)
+            {
+                // and the first one in sight waited for their letters, their glass and their paint: 9 ms, 102 by the wall
+                Avatar.Fleet.FleetMeshBuilder.Prepare();
+                Paints();
+            }
+        }
         if (Headless || _fields.Count == 0 || _ground.Origin is not { } origin) return;
         foreach (var kind in new[] { RideKind.AirlineA320, RideKind.B737, RideKind.E175 })
         {
