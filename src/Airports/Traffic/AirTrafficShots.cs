@@ -42,7 +42,7 @@ public partial class AirTrafficShots : Node
     private GlobalPos? _from;
     private View? _view;
     private double _since, _wait, _pressed;
-    private bool _writing, _apron;
+    private bool _writing, _apron, _undrawn;
     private int _written;
     private ulong _told;
 
@@ -112,6 +112,16 @@ public partial class AirTrafficShots : Node
         Follow(air, craft, now);
         // a moment for the whole model and the ground there; given up when it no longer does it
         if (_since < _view.Settle) return;
+        // its model is made on a worker, late on a busy PC: no picture of an empty stand (#2645)
+        if (craft.Body == null && craft.Drawn is not { Seen: true })
+        {
+            if (_since < 60) return;
+            GD.PushError($"[airtrafficshots] {_view.Name}: {craft.Card.Callsign} {craft.Dress.Type.Code} is still not drawn after {_since:0} s");
+            _views.Remove(_view);
+            (_view, _on, _undrawn) = (null, null, true);
+            return;
+        }
+        if (_since > _view.Settle + 1) GD.Print(FormattableString.Invariant($"[airtrafficshots] {_view.Name}: {craft.Card.Callsign} drawn after {_since:0.0} s"));
         if (!_view.When(craft.Track.At(now)) && _since < 6) { if (_since > 5) (_view, _on) = (null, null); }
         else Write(_view.Name, craft);
     }
@@ -259,6 +269,7 @@ public partial class AirTrafficShots : Node
     private void End(bool ok)
     {
         _writing = true;
+        ok &= !_undrawn;
         GD.Print($"[airtrafficshots] RESULT: {(ok ? "ok" : "FAILED")} ({_written} pictures; missing: {string.Join(' ', _views.Select(v => v.Name))})");
         GetTree().Quit(ok ? 0 : 1);
     }

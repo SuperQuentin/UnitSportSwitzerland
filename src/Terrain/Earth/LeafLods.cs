@@ -26,6 +26,45 @@ public static class LeafLods
     /// </summary>
     public static bool GroundCastsShadow { get; } = CmdArgs.Value("--groundshadow") is { } v ? v != "off" : !(Platform.IsMobile && !Platform.IsStandaloneVr);
 
+    /// <summary>
+    /// The levels of a style that allows an error (<c>StyleKit.GroundErrorPx</c>, #2732): the largest cell and how far a vertex may be
+    /// from it, metres. Where a level comes in, that error is <c>GroundErrorPx</c> pixels, and a cell about 20 times as many.
+    /// </summary>
+    private static readonly (int Cell, float Tolerance)[] Levels = [(2, 0.1f), (4, 0.2f), (8, 0.4f)];
+
+    private const float CastTolerance = 0.3f;
+
+    /// <summary>The error allowed now, pixels; 0 draws every leaf whole. <c>--leaflod 0</c> turns it off, another number scales it as the phone's.</summary>
+    public static float ErrorPx => Styles.StyleKit.GroundErrorPx is > 0 and var px && Asked != 0 ? px / (Asked ?? 1f) : 0f;
+
+    private static readonly float? Asked = CmdArgs.Float("--leaflod");
+
+    /// <summary>On a worker: the coarser index buffers by the height error at which each may be drawn, for <paramref name="errorPx"/> &gt; 0.</summary>
+    public static Godot.Collections.Dictionary? Build(Vector3[] pos, bool[] open, int n, LeafSimplify.Look look, float errorPx, int fullCount)
+    {
+        var lods = new Godot.Collections.Dictionary();
+        int last = fullCount;
+        foreach (var (cell, tolerance) in Levels)
+        {
+            var index = LeafSimplify.Index(pos, open, n, cell, tolerance, look);
+            if (index.Length == 0 || index.Length > last * 0.8f) continue;   // not worth a level
+            last = index.Length;
+            lods[tolerance / errorPx] = index;
+        }
+        return lods.Count > 0 ? lods : null;
+    }
+
+    /// <summary>On a worker: a light mesh of the leaf for the sun's shadow alone. The drawn one went whole into every cascade it met.</summary>
+    public static Godot.Collections.Array Caster(Vector3[] pos, bool[] open, int n)
+    {
+        var (vertices, index) = LeafSimplify.Caster(pos, open, n, 8, CastTolerance, CastTolerance + 0.05f);
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Mesh.ArrayType.Index] = index;
+        return arrays;
+    }
+
     private static readonly int[] Steps = [2, 4, 8];
 
     /// <summary>The surface's LODs for an <paramref name="n"/> x <paramref name="n"/> lattice, or null when it has none.</summary>

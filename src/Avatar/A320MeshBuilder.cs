@@ -64,7 +64,7 @@ public static partial class A320MeshBuilder
     /// <summary>The whole aircraft, node space, ready to add to a scene.</summary>
     public static Node3D Build(Color tailPaint)
     {
-        var bodyMat = HumanMeshBuilder.FigureMaterial();
+        var bodyMat = HumanMeshBuilder.VehicleMaterial();
         var glassMat = CarRig.GlassMaterial();
         var root = new Node3D { Name = "A320" };
 

@@ -71,6 +71,9 @@ public sealed partial class EarthWorld
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
             if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
+                // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
+                if (content.Cover is { } cells && cells.Length >= side * side)
+                    PathBeside.Bake(roadData.Vertices, roadData.Colors, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
                 if (roadCells)
@@ -164,9 +167,10 @@ public sealed partial class EarthWorld
             else ChunkNode.WithPiers(f.Sites, decks, pierProp);
         }
 
-        if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
+        if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = LeafStandIn.Trees(leafTrees);
+            var trees = content.Trees is { } leafTrees ? LeafStandIn.Trees(leafTrees) : [];
+            if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
                 foreach (var t in streetTrees)
