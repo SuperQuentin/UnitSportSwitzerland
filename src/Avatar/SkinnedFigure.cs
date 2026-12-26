@@ -127,6 +127,16 @@ public partial class SkinnedFigure : MeshInstance3D
         return new Transform3D(new Basis(up.Normalized(), yaw) * frame.Basis, frame.Origin);
     }
 
+    /// <summary>How far the pose itself has the head turned from the figure's front, rad, positive to its left, without the gaze.</summary>
+    internal float PoseHeadYaw
+    {
+        get
+        {
+            var ahead = -HeadPose.Basis.Z;
+            return HasHead ? Mathf.Wrap(Mathf.Atan2(-ahead.X, -ahead.Z) - _gaze, -Mathf.Pi, Mathf.Pi) : 0f;
+        }
+    }
+
     /// <summary>
     /// Turns the head <paramref name="yaw"/> radians to the figure's left (negative: right) on top of its pose: the head's bone about its up
     /// axis, the neck's and collar's by 0.45 of it. Bones only, from the frames the last pose set (a new pose carries the turn on): no mesh,

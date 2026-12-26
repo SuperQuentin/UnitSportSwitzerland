@@ -9,7 +9,7 @@ namespace UnitSport.Airports.Ramp;
 /// <summary>What a drawn vehicle is doing.</summary>
 /// <param name="Lift">What it raises to, over the ground, m; 0: down.</param>
 /// <param name="Up">How far it is raised, 0..1.</param>
-/// <param name="Works">Its belt runs, its deck goes up and down.</param>
+/// <param name="Works">Its belt runs, its deck goes up and down, its water is on, its brush turns.</param>
 /// <param name="Out">What is on the belt comes out of the aircraft.</param>
 /// <param name="Full">How many of its carts are loaded, from the first.</param>
 public readonly record struct RampShow(float Rolled, float Bend, float Lift, float Up, bool Works, bool Out, int Full);
@@ -24,6 +24,7 @@ public partial class RampRig : Node3D
     public readonly List<Node3D> Carts = [];
     private readonly List<(MeshInstance3D Node, RampWheel Wheel, int Side)> _wheels = [];
     private readonly List<MeshInstance3D> _cartWheels = [], _loads = [], _bags = [];
+    private MeshInstance3D? _boom, _basket, _jet, _nozzle, _blade, _brush;
     private MeshInstance3D? _belt, _box, _plate, _deck, _bridge, _arms, _arms2, _ride;
     private float _length;
     private static Material? _look;
@@ -66,6 +67,21 @@ public partial class RampRig : Node3D
                 r._box = Part(r, RampModels.CateringBox());
                 r._plate = Part(r, RampModels.CateringPlate());
                 r._arms = Part(r, RampModels.Scissor(0.85f, 3.6f), Node(new Vector3(0, 0.96f, 1.1f)));
+                break;
+            case RampVehicle.FireEngine:
+                r._nozzle = Part(r, RampModels.Nozzle(), Node(RampModels.Monitor));
+                r._jet = Part(r, RampModels.Jet(false), Node(RampModels.Monitor + new Vector3(0, 0.33f, 0.68f)));
+                break;
+            case RampVehicle.Deicer:
+                r._boom = Part(r, RampModels.Boom(), Node(RampModels.BoomFoot));
+                r._basket = Part(r, RampModels.Basket());
+                r._jet = Part(r._basket, RampModels.Jet(true), Node(new Vector3(0.3f, -0.1f, 1.6f)));
+                r._jet.Scale = new Vector3(0.6f, 0.5f, 7);
+                break;
+            case RampVehicle.Plough:
+                r._blade = Part(r, RampModels.PloughBlade());
+                r._blade.Rotation = new Vector3(0, RampModels.Askew, 0);
+                r._brush = Part(r, RampModels.PloughBrush());
                 break;
         }
         var size = RampKit.Of(v);
@@ -162,8 +178,37 @@ public partial class RampRig : Node3D
             _plate.Visible = out_ > 0.02f;
             Reach(_arms!, floor - 0.24f - 0.96f);
         }
+        if (_jet != null && _jet.Visible != a.Works) _jet.Visible = a.Works;
+        if (_nozzle != null)
+        {
+            // the monitor raised as steep as its water leaves it: over a height at a distance twice as far as to the middle
+            float high = MathF.Max(4, a.Lift), far = Throw;
+            _nozzle.Rotation = new Vector3(a.Works ? MathF.Atan2(4 * high, far) : 0, 0, 0);
+            float lift = a.Works ? _nozzle.Rotation.X : 0;
+            _jet!.Position = Node(RampModels.Monitor) + new Vector3(0, MathF.Sin(lift), -MathF.Cos(lift)) * 0.78f;
+            _jet.Scale = new Vector3(1.6f, high, far);
+        }
+        if (_boom != null)
+        {
+            // level over the cab when it drives; at work the basket is up at what it sprays
+            float rise = Mathf.Lerp(0, MathF.Max(0, a.Lift + 1.2f - RampModels.BoomFoot.Y), up);
+            float angle = MathF.Asin(Mathf.Clamp(rise / RampModels.BoomLength, 0, 0.95f));
+            _boom.Rotation = new Vector3(angle, 0, 0);
+            _basket!.Position = Node(RampModels.BoomFoot) + new Vector3(0, MathF.Sin(angle), -MathF.Cos(angle)) * RampModels.BoomLength;
+            if (a.Works) _basket.Rotation = new Vector3(-0.12f, 0.5f * MathF.Sin((float)(t % 14 / 14) * MathF.Tau), 0);
+            else _basket.Rotation = Vector3.Zero;
+        }
+        if (_blade != null)
+        {
+            _blade.Position = Node(RampModels.Blade) + new Vector3(0, a.Works ? 0 : 0.3f, 0);
+            _brush!.Position = Node(RampModels.Brush) + new Vector3(0, a.Works ? 0 : 0.12f, 0);
+            _brush.Basis = new Basis(Vector3.Up, RampModels.Askew * 0.6f) * new Basis(Vector3.Right, a.Works ? (float)(t % 1) * MathF.Tau : 0);
+        }
         (_was, _shown) = (a, true);
     }
+
+    /// <summary>How far an engine's water falls, m: over the middle of an aircraft's way at half of it.</summary>
+    public float Throw { get; set; } = 48;
 
     /// <summary>Crossed arms up to what they lift; folded away under it they are not seen.</summary>
     private static void Reach(MeshInstance3D arms, float high)
@@ -178,6 +223,13 @@ public partial class RampRig : Node3D
         foreach (var v in Enum.GetValues<RampVehicle>())
         {
             yield return ($"Ramp: {v}", () => Create(v));
+            if (v is RampVehicle.FireEngine or RampVehicle.Deicer or RampVehicle.Plough)
+                yield return ($"Ramp: {v} at work", () =>
+                {
+                    var r = Create(v);
+                    r.Show(new RampShow(0.4f, 0.05f, v == RampVehicle.FireEngine ? 13 : 5, 1, true, false, 0), 3);
+                    return r;
+                });
             if (v is RampVehicle.BeltLoader or RampVehicle.ContainerLoader or RampVehicle.Catering or RampVehicle.BagTrain or RampVehicle.ContainerTrain)
                 yield return ($"Ramp: {v} at work", () =>
                 {

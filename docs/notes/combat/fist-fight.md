@@ -5,7 +5,7 @@ Two players on foot fight a best-of-three; real health, armour and items are unt
 ## Flow
 
 - **Challenge** (`FootPlayer.TryEngageFighter`, last E target before the dance): look at another player on
-  foot within 3.5 m (`PointedFighter`: a 0.4 rad cone of the camera, nearest the centre, from
+  foot within 3.5 m (`PlayerFight.Pointed`: a 0.4 rad cone of the camera, nearest the centre, from
   `PlayerSnapshot`), press interact. Prompt bar: `Challenge to a fight` / `Accept <name>'s fight` /
   `Challenge sent...` (`FightManager.Prompt`). Chat: `/fight <player>`, `/fight accept [player]`,
   `/fight decline`, `/fight leave` (forfeit). A challenge to someone who already challenged you is an accept.
@@ -73,12 +73,12 @@ through `InputHints.Format`.
 ## Drawing
 
 - `FootPlayer.FightPose` (`[Export] int`, OnChange, ≤ 0.1 s late): a `FightStance` or `MoveBase` + move.
-  Every peer draws it with the dance layer (`StepFightPose` → `DanceParams.Move = HumanMeshBuilder.FightMoves`
+  Every peer draws it with the dance layer (`PlayerFight.StepPose` → `DanceParams.Move = HumanMeshBuilder.FightMoves`
   (3000) + pose, `BarPhase` = progress through the move from when that copy saw it start, a 1.2 s loop for a
   stance, 80 ms crossfade). Poses in `Avatar/HumanMeshBuilder.Fight.cs`: orthodox stance (the figure's left
   side leads, `Psi` −0.38), no groove (`DanceMove.FightStand` and after). A fighter's `PoseKind` is always
   Stride, so the dance layer draws it in the air too.
-- Camera (`FightView`, not in VR): side-on from the arena's perpendicular, the local fighter on the left,
+- Camera (`PlayerFight.View`, not in VR): side-on from the arena's perpendicular, the local fighter on the left,
   side chosen once per fight, distance 3.6-8 m with the gap, `ArmReach` pull-in. VR keeps the head's view and
   never turns the body under the headset.
 - `FightHud` (layer 8): bars draining to the middle with a white trail, round pips, the clock (red under

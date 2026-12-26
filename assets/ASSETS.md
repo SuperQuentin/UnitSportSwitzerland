@@ -81,6 +81,12 @@ in alpha, `<name>_nr.jpg` the normal's x and y (OpenGL) with the roughness in bl
 | `bark_oak_*.jpg` | EZ-Tree's bark, from [Poly Haven bark_brown_02](https://polyhaven.com/a/bark_brown_02) | CC0 |
 | `*_side.png`, `*_top.png` | impostors baked from the two trees by the game (`--bake-impostors`) | as the trees |
 
+## `realistic/sky/` (Realistic−, Realistic+)
+
+| File | Source | Licence |
+|---|---|---|
+| `cloud_noise.png` | tiling cloud noise (64 slices, a 3D texture), made by `tools/realistic/cloud_noise.py` | ours |
+
 ## `audio/`
 
 | File | Source | Licence |
@@ -158,6 +164,10 @@ its author, cropped to the screen's 2.39:1 and scaled to 960x402 (`InteriorNode.
 |---|---|---|
 | `Saira-Variable.ttf` | [Saira](https://github.com/Omnibus-Type/Saira), Google Fonts | SIL OFL 1.1 (`Saira-OFL.txt`) |
 | `SairaCondensed-ExtraBold.ttf`, `SairaCondensed-SemiBold.ttf` | [Saira Condensed](https://fonts.google.com/specimen/Saira+Condensed), Google Fonts | SIL OFL 1.1 (`SairaCondensed-OFL.txt`) |
+
+## `realistic/water/` (Realistic−, Realistic+)
+
+`waves.png`, 32 frames of wind waves (slope, slope squared, height): written by `tools/realistic/water_waves.py`, no third-party content.
 
 ## `skins/` (the menus, #1135)
 
