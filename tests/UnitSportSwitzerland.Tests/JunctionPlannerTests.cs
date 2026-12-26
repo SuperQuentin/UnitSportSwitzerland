@@ -563,6 +563,8 @@ public class JunctionPlannerTests(JunctionPlannerFixture region) : IClassFixture
         var written = log.FirstOrDefault(l => l.Contains("junction planner written (#818 phase 3)", StringComparison.Ordinal));
         Assert.NotNull(written);
         Assert.Contains("pieces lost by a later cut 0", written);
+        // (#2980: a mini roundabout with two car roads out, its nodes three-armed, had none)
+        Assert.DoesNotContain("without a plan", written);
         Assert.Contains(log, l => l.Contains("paint encoding", StringComparison.Ordinal) && l.Contains(" 0 decoded differently", StringComparison.Ordinal));
         int transitions = 0;
         foreach (var file in Directory.EnumerateFiles(dir, "roads_*.road"))

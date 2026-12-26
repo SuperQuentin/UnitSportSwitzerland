@@ -386,6 +386,13 @@ public sealed class RoadPaint
     /// Build one with <see cref="AlongSegment"/>, which rounds the numbers to what the file keeps.
     /// </summary>
     public RoadSegment? Segment { get; init; }
+    /// <summary>
+    /// The street whose own paint this is, where its vertices do not follow one (<see cref="Segment"/>): letters, any mark of triangles.
+    /// While a tile is made only, never in the file: a street painted again takes all of its paint back (<see cref="IsOf"/>, #2980).
+    /// </summary>
+    public RoadSegment? Street { get; init; }
+    /// <summary>Whether this is <paramref name="street"/>'s own paint, whatever its shape.</summary>
+    public bool IsOf(RoadSegment street) => ReferenceEquals(Segment, street) || ReferenceEquals(Street, street);
     /// <summary>Metres right of the segment's drawing direction (mm in the file).</summary>
     public float Offset { get; init; }
     /// <summary>Horizontal metres along the offset line (cm in the file); To past the end (infinity) = to the end.</summary>

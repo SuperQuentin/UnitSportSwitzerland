@@ -133,7 +133,10 @@ public class BusLaneTests
         var a = new RoadAttributes(LanesForward: 1, LanesBackward: 1, WidthCm: 900, Flags: RoadAttrFlags.Urban,
             Right: new RoadSide(BusDm: 30, BusTravel: 1));
         var paint = new List<RoadPaint>();
-        PaintEmitter.Emit(Road(9, a), 0, paint, startsAtJunction: true, endsAtJunction: true);
+        var street = Road(9, a);
+        PaintEmitter.Emit(street, 0, paint, startsAtJunction: true, endsAtJunction: true);
+        // the lines and the letters say whose they are: painted again, a street takes them all back (#2980)
+        Assert.All(paint, p => Assert.True(p.IsOf(street), $"{p.Type}"));
         // the yellow line 3 m in from the right edge (4.5 - 3)
         var line = Assert.Single(paint, p => p.Type == PaintType.YellowSolid);
         Assert.Equal(1.5f, line.Offset, 3);
@@ -150,5 +153,24 @@ public class BusLaneTests
         Assert.Equal(117f, maxX, 2);
         float midZ = Enumerable.Range(0, texts[0].Vertices.Length / 3).Average(i => texts[0].Vertices[i * 3 + 2]);
         Assert.Equal(503f, midZ, 0);
+    }
+
+    [Fact]
+    public void No_BUS_is_written_twice_where_a_transition_took_part_of_its_street()
+    {
+        // (#2980: the street painted again on what its transitions left kept its first letters: 44 of the region's 90 words)
+        var words = new List<(double E, double N)>();
+        foreach (string file in Directory.EnumerateFiles(TestRegionBuilds.Region.Dir, "roads_*.road"))
+        {
+            using var fs = File.OpenRead(file);
+            var tile = RoadCodec.Decode(fs);
+            foreach (var p in tile.Paint.Where(p => p.Type == PaintType.BusText))
+            {
+                var at = Enumerable.Range(0, p.Vertices.Length / 3).ToList();
+                words.Add((tile.Id.MinE + at.Average(i => p.Vertices[i * 3]), tile.Id.MaxN - at.Average(i => p.Vertices[i * 3 + 2])));
+            }
+        }
+        Assert.True(words.Count > 20, $"{words.Count} words");
+        Assert.Empty(words.Where((a, i) => words.Skip(i + 1).Any(b => Math.Abs(a.E - b.E) < 5 && Math.Abs(a.N - b.N) < 5)));
     }
 }

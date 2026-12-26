@@ -872,7 +872,8 @@ public static partial class SignalTestRegion
 
     /// <param name="rules">The rules profile every tile is built under (#2223, <c>--rules ontario</c>: far-side heads, Ontario's paint and
     /// signs); null = Switzerland's.</param>
-    public static int Run(string chunkDir, string? tempDir, Action<string> log, string? rules = null)
+    /// <param name="planWhole">Every junction planned each time its block is (<see cref="TileRewriter.Options.ReusePlans"/>), to compare.</param>
+    public static int Run(string chunkDir, string? tempDir, Action<string> log, string? rules = null, bool planWhole = false)
     {
         tempDir ??= RawRoads.DefaultTempDir(chunkDir);
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -897,7 +898,7 @@ public static partial class SignalTestRegion
         log($"test region (#386): {compiled.Tiles.Count} flat tiles, {design.Roads.Count} lines on {roadTiles.Count} road tiles, "
             + $"{design.Buildings.Count} buildings, {junctions.Count} signal nodes; written in {clock.Elapsed.TotalSeconds:F1} s");
 
-        var options = compiled.FileOptions(tempDir);
+        var options = compiled.FileOptions(tempDir) with { ReusePlans = !planWhole };
         if (perly is not null) options = options with { MotorwaySigns = Path.Combine(tempDir, MotorwaySignsFile) };
         var stats = TileRewriter.Run(chunkDir, roadTiles, options, log);
         log(stats.Network.Format(stats.TilesWritten));

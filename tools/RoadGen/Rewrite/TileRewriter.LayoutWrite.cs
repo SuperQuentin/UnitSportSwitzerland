@@ -871,7 +871,7 @@ public static partial class TileRewriter
             // an explicit cross section's street (#2113) is painted by its strips (WriteExplicitStreets), never by the rules
             if (so.Segment.Attributes.Explicit is not null) continue;
             var into = Get(paint, so.Tile);
-            into.RemoveAll(p => ReferenceEquals(p.Segment, so.Painted));
+            into.RemoveAll(p => p.IsOf(so.Painted));   // (its letters too, #2980: "BUS" stood twice)
             var pieces = PiecesOf(so.Segment);
             double s = 0;
             for (int i = 0; i < pieces.Count;)

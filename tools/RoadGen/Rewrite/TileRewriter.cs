@@ -94,7 +94,12 @@ public static partial class TileRewriter
         /// <summary>Bike corrals in some kerbside bays near shops, schools, stops and stations (#2374). False: every bay a car's.</summary>
         bool BikeCorrals = true,
         /// <summary><c>motorway_signs.tsv</c> (#2196, the preprocessor's <c>--motorway-signs</c> or <c>--osm-overlay</c>); null or missing = no motorway signs.</summary>
-        string? MotorwaySigns = null);
+        string? MotorwaySigns = null,
+        /// <summary>
+        /// A block planned again takes the cores nothing changed as they were laid (#2980, <see cref="Layout.PlanReuse"/>). False
+        /// (<c>--plan-whole</c>): every junction planned every time, to check the tiles are the same.
+        /// </summary>
+        bool ReusePlans = true);
 
     public sealed record Stats(
         int TilesRead, int TilesWritten, int Junctions, int SegmentsWritten, int SegmentsDropped,
@@ -978,7 +983,7 @@ public static partial class TileRewriter
                     return default;
                 }
                 BuildProgress.Enter(BuildProgress.Stage.Plan);
-                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong);
+                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong, options.ReusePlans);
                 if (options.KeepPlans) netStats.Layouts.AddRange(layouts.Where(p => !p.Beyond));
                 // the junctions the planner writes (#818 phase 3); the nodes left are those it plans none for: bends, joints and side
                 // paths, under three car roads (#2934), their signs and paint written plainly

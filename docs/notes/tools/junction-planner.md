@@ -513,13 +513,25 @@ deleted, with `--junctions`; "the old layout" below is that one, and its counts 
   24 -> 57); Lausanne 2534-2538 / 1151-1154: 35 -> 0 (17 merges, 3 rings). Cap check 1 -> 1 and 0 -> 0 swallowed streets, zebras on
   a vertical kerb 46 -> 36 and 25 -> 23, main heads missing 8 -> 2 and 0 -> 0; bad junction paths 314 -> 352 (1.9 -> 2.0 %) and
   198 -> 205, all new ones within 100 m of a junction that had none before, most under 1 m off their lane. Cost: a refused merge
-  plans its block again, 20 tiles 399 -> 498 s and 282 -> 422 s (one run each on a loaded PC). Open: a plain core has no
+  plans its block again, 20 tiles 399 -> 498 s and 282 -> 422 s (one run each on a loaded PC); mostly taken back by #2980, below. Open: a plain core has no
   sidewalk corners, so a street loses its path and sidewalk along it (Geneva's quay, ~25 m).
 - **The nodes no plan writes** (#2934): bends and joints, road ends, a way joining one road, `Kind`s with under three car arms.
   Plain writers over `unplanned` in `TileRewriter.cs`: `EmitUnplannedPriority` (Wartelinien, signs, the main road's centre line and
   edges through a joint), `EmitUnplannedLanes` (own lanes' arrows, solid lines, pair guides), `EmitUnplannedCrossings` (OSM's
   zebras), `EmitUnplannedBikesThrough` (a lane or path carried on). A node of three car roads or with lights among them is warned of
-  in the report (`CountUnplanned`): a roundabout's circle keeps such nodes, 5 on each of the two places above.
+  in the report (`CountUnplanned`); none on the two places above since #2980.
+- **A block planned again takes what nothing changed as laid** (#2980, `PlanReuse`): a ring laid apart, a merge taken back or a node
+  capped plans the whole block again, and few junctions change. Each core and each arm's room beside the road are kept under every
+  value their planner reads and looked up by those values: nothing works out what a change reaches, so nothing can be missed. A value
+  a core's planner newly reads belongs in `PlanReuse.Key` (a test names every property of a plan and an arm that is neither in the
+  key nor in `LeftOut` with its reason). Taken as a copy: later steps write on a core. `--plan-whole` (`--rewrite`,
+  `--test-region`) plans everything again, for a byte comparison: identical on both places above and both test regions. Cores laid /
+  taken as laid: Geneva 8,243 / 37,539, Lausanne 7,888 / 51,310. Not kept: `CorePlanner.Fallback` of merged cores (~60 s of
+  Geneva's planning), which moves the failed core's connectors.
+- **A ring with one or two car roads out** (#2980) is no junction of its own: `Rings` leaves its nodes single, each today's cap with
+  its lanes' paths (`capped`). Tried and dropped: a core of their own (its straight kerbs run across the circle and its island, Geneva
+  2499740,1119684 and 2500362,1118198); the ring laid whole by `RoundaboutCore` (at least 6 m wide, it runs into the junctions 2 m
+  away at 2500362,1118198 and gets a sidewalk across its carriageway at Lausanne 2535803,1152857).
 - **A single junction that cannot be written** (a transition off its mouth, over a bridge or tunnel; none on real tiles since the rule
   above): the block is planned again with it as today's cap, its arms on their streets without a transition, the far end of a shared
   one planned alone (`PlanAndMerge`'s `Writable`, `CapWithoutTransitions`). A merged junction or ring refused with nothing left to

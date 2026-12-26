@@ -120,6 +120,8 @@ public static class PaintEmitter
     /// (a bike lane starts or ends there: its symbol, #120); same for <paramref name="endsAtJunction"/>.</param>
     /// <param name="bikeLanes">Paint the bike lanes too; the network stage paints them later, on the
     /// street's final pieces (<see cref="BikeLanes"/>), which may be shifted off a turn lane.</param>
+    /// <remarks>Every primitive says whose it is (<see cref="RoadPaint.IsOf"/>, #2980): a street a transition runs on is painted again,
+    /// and all it was painted with first goes.</remarks>
     public static void Emit(RoadSegment seg, double station, List<RoadPaint> into,
         bool startsAtJunction = false, bool endsAtJunction = false, bool bikeLanes = true, TileId? tile = null)
     {
@@ -257,7 +259,7 @@ public static class PaintEmitter
                 var cut = RoadPaintGeometry.Along(seg, RoadPaint.FileOffset(mid), (float)from, (float)(from + BusLetterLength));
                 if (cut.Length < 6) continue;
                 float[] back = along ? cut[..3] : cut[^3..], front = along ? cut[^3..] : cut[..3];
-                Add(into, BusText(back, front));
+                Add(into, BusText(back, front, seg));
             }
         }
     }
@@ -280,7 +282,8 @@ public static class PaintEmitter
     /// <paramref name="front"/> (their far edge's): read upright by a driver coming from the back, the word across the lane.
     /// Triangles, like the arrows: any build draws them.
     /// </summary>
-    public static RoadPaint BusText(float[] back, float[] front)
+    /// <param name="street">The street whose own paint it is (<see cref="RoadPaint.Street"/>); null where a transition's.</param>
+    public static RoadPaint BusText(float[] back, float[] front, RoadSegment? street = null)
     {
         float fx = front[0] - back[0], fz = front[2] - back[2], len = MathF.Sqrt(fx * fx + fz * fz);
         fx /= len; fz /= len;
@@ -306,7 +309,7 @@ public static class PaintEmitter
         }
         return new RoadPaint
         {
-            Shape = PaintShape.Triangles, Type = PaintType.BusText, Rgba = Yellow, Vertices = v.ToArray(), Indices = idx.ToArray(),
+            Shape = PaintShape.Triangles, Type = PaintType.BusText, Rgba = Yellow, Vertices = v.ToArray(), Indices = idx.ToArray(), Street = street,
         };
     }
 
