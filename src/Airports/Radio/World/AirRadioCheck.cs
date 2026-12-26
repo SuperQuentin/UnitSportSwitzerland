@@ -82,7 +82,7 @@ public partial class AirRadioCheck : Node
                 Log($"call {c.Start:F2} {code} {c.Channel} {c.Kind} {c.Number} takes {RadioWords.Times(c, RadioWords.Lines(c, radio.Station(air.Fields.First(f => f.Code == code))))[^1] * c.Rate:F2} at {AirTraffic.Clock:F2} rate {c.Rate:F0} {c.Callsign}");
             };
             if (_role == "server") air.Said += (_, e) => Log($"event {(e.At - DateTime.UnixEpoch).TotalSeconds:F2} {e.Kind} {e.Aircraft} after {(AirTraffic.Clock - (e.At - DateTime.UnixEpoch).TotalSeconds) / SimClock.Scale:F2}");
-            if (CmdArgs.Double("--airradioscale", 1) is var larger && larger > 1) GetTree().Root.ContentScaleFactor = (float)larger;
+            if ((CmdArgs.Double("--airradioscale") ?? 1) is var larger && larger > 1) GetTree().Root.ContentScaleFactor = (float)larger;
             _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airradiodir", notFlag: true) ?? "res://test_output/airradio");
         }
         if (_role == "server") { Pace(air); return; }
@@ -103,7 +103,7 @@ public partial class AirRadioCheck : Node
         }
         Notice(radio);
         double since = _wait - _stageAt;
-        if (since > CmdArgs.Double("--airradiowait", 1500)) { Finish(false, $"stage {_stage} never ended; heard {string.Join(' ', _kinds)}"); return; }
+        if (since > (CmdArgs.Double("--airradiowait") ?? 1500)) { Finish(false, $"stage {_stage} never ended; heard {string.Join(' ', _kinds)}"); return; }
         if (_role == "b") Cockpit(radio, air, field!, me, since, _stage);
         else Tower(radio, air, field!, me, since);
     }
@@ -256,7 +256,7 @@ public partial class AirRadioCheck : Node
     {
         Speed(4);
         if (since > _tellAt) { _tellAt += 30; Log($"{since:F0} s, {_put} exchanges, {radio.Played} played, collections {GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)}, memory {System.Environment.WorkingSet >> 20} MB, of it managed {GC.GetTotalMemory(false) >> 20} MB"); }
-        if (since > CmdArgs.Double("--airradiofor", 420)) { Finish(StressHow != "on" || radio.Played > 50, $"radio {StressHow}: {_put} exchanges, {radio.Played} played in {since:F0} s"); return; }
+        if (since > (CmdArgs.Double("--airradiofor") ?? 420)) { Finish(StressHow != "on" || radio.Played > 50, $"radio {StressHow}: {_put} exchanges, {radio.Played} played in {since:F0} s"); return; }
         if (StressHow == "on" && radio.Played != _hammered) { (_hammered, _nextTry) = (radio.Played, _wait + 0.1); return; }
         if (StressHow == "off" || _wait < _nextTry) return;
         if (StressHow == "made" ? _made is { IsCompleted: false } : _put > radio.Played && since < _pressed + 5) return;
