@@ -419,6 +419,63 @@ public class AirportTrafficTests
         Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == one.Number && a.Phase is TrafficPhase.TaxiIn or TrafficPhase.TaxiOut);
     }
 
+    /// <summary>Somebody who keeps coming back in front of the same aircraft, about 14 m before its nose, each time it moves again.</summary>
+    [Fact]
+    public void Who_comes_back_in_front_of_it_is_never_run_over()
+    {
+        var f = Open("LSGG", At(8, 40));
+        f.Traffic.Watched = (_, _) => true;
+        var (one, at) = Taxiing(f, 30, _ => true);
+        Obstacle? there = new Obstacle(at.X, at.Y, 0.5, false);
+        double stood = 0;
+        int back = 0;
+        for (int i = 0; i < 6000 && back < 8 && one.Rail != null; i++)
+        {
+            Run(f, 0.25 / 60, _ => there is { } o ? [o] : [], longestStop: 2400);
+            if (there is { } p)
+            {
+                Assert.False(one.Outline().Touches(p.X, p.Y, p.Radius, p.Tall), $"ran over them the {back + 1}. time, at {one.V:F1} m/s");
+                stood = one.V < 0.05 ? stood + 0.25 : 0;
+                if (stood > 20) (there, stood) = (null, 0);
+            }
+            else if (one.V > 2)
+            {
+                var q = one.Rail.At(one.S + 30);
+                there = new Obstacle(q.X, q.Y, 0.5, false);
+                back++;
+            }
+        }
+        Assert.True(back >= 3 || one.Rail == null, $"it moved again only {back} times");
+    }
+
+    /// <summary>Nobody on the ground stops an aircraft in the air: under the approach it flies on, with somebody on the runway it goes round.</summary>
+    [Theory]
+    [InlineData(-400, false)]
+    [InlineData(700, true)]
+    public void One_cleared_to_land_flies_on_or_goes_round(double past, bool round)
+    {
+        var f = Open("LSGG", At(8, 40));
+        TrafficAircraft? one = null;
+        for (int i = 0; i < 4000 && one == null; i++)
+        {
+            Run(f, 0.02, longestStop: 1200);
+            one = f.Traffic.Aircraft.FirstOrDefault(a => a.Phase == TrafficPhase.Approach && f.Traffic.Order.Contains(a) && a.Rail!.Threshold - a.S > 1200);
+        }
+        Assert.NotNull(one);
+        var end = one!.End!;
+        double h = end.Heading * Math.PI / 180;
+        var there = new Obstacle(end.At.X + Math.Sin(h) * past, end.At.Y + Math.Cos(h) * past, 0.5, false);
+        double slowest = 99;
+        var said = new List<TrafficEvent>();
+        for (int i = 0; i < 240 && one.Pose.H > 3; i++)
+        {
+            said.AddRange(Run(f, 0.25 / 60, _ => [there], longestStop: 1200));
+            if (one.Pose.H > 3) slowest = Math.Min(slowest, one.V);
+        }
+        Assert.True(slowest > 55, $"{slowest:F0} m/s in the air");
+        Assert.Equal(round, said.Any(e => e.Kind == TrafficEventKind.GoAround && e.Aircraft == one.Number));
+    }
+
     [Fact]
     public void Who_stands_beside_the_runway_closes_nothing()
     {

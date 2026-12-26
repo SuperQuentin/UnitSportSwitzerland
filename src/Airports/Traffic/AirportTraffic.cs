@@ -192,6 +192,16 @@ public sealed partial class AirportTraffic
         if (Now >= _heldLook) { _heldLook = Now.AddSeconds(1); Held(); }
         Inbound();
         Outbound();
+        // somebody has got onto the runway of one cleared to land: round again, while it still can
+        if (_obstacles.Count > 0)
+            for (int i = _movers.Count - 1; i >= 0; i--)
+                if (_movers[i] is { Phase: TrafficPhase.Approach, Cleared: true } a && a.Rail!.Threshold - a.S > Decide && RunwayObstructed(a.Runway, a.End!))
+                {
+                    LeaveOrder(a);
+                    foreach (var u in _use) u.RemoveAll(x => x.Who == a);
+                    (a.Cleared, a.Obstructed, a.Refused) = (false, false, "runway obstructed");
+                    GoRound(a);
+                }
         // the first in the order first: the later ones see where it is now
         for (int i = 0; i < _movers.Count; i++) Roll(_movers[i], i, dt);
         for (int i = _all.Count - 1; i >= 0; i--)
@@ -406,7 +416,7 @@ public sealed partial class AirportTraffic
     {
         var rail = a.Rail!;
         double limit = double.PositiveInfinity;
-        if (a.Phase == TrafficPhase.TakeOff && a.V < 55 && InTheWay(a, rail, 250)) limit = a.S;
+        if (a.Phase == TrafficPhase.TakeOff && a.V < 55 && InTheWay(a, rail, Math.Max(250, a.V * a.V / 9 + 30))) limit = a.S;
         Advance(a, limit, dt, limit <= a.S ? 3 : 0);
         switch (a.Phase)
         {
@@ -677,7 +687,9 @@ public sealed partial class AirportTraffic
             stop = next.S;
             break;
         }
-        bool blocked = InTheWay(a, rail, a.V * a.V / 1.0 + 18);
+        // (nothing on the ground stops one in the air)
+        double meets = a.Phase == TrafficPhase.Approach ? double.PositiveInfinity : Meets(a, rail, a.V * a.V / 1.0 + 18);
+        bool blocked = !double.IsInfinity(meets);
         // it looks less far the slower it rolls, and creeps up to what stands there: held from a hundred metres on, not from as far as it
         // first slowed down, and free when nothing is there any more, not on the way
         if (blocked != a.Obstructed && (blocked ? a.V * a.V + 18 < 100 || InTheWay(a, rail, 100) : !InTheWay(a, rail, 110)))
@@ -688,7 +700,8 @@ public sealed partial class AirportTraffic
         }
         double to = Math.Min(limit, stop);
         if (blocked) to = Math.Min(to, a.S + (a.V < 1 ? 0 : a.V * a.V / 3));
-        Advance(a, to, dt, blocked ? 1.6 : 0);
+        // as gently as there is room for; who steps out right before it makes it brake as hard as it can
+        Advance(a, to, dt, blocked ? Math.Clamp(a.V * a.V / (2 * Math.Max(0.5, meets - 1)) / 1.6, 1.6, Hardest / 1.6) : 0);
 
         bool still = a.V < 0.05;
         a.Stopped = still ? a.Stopped + dt : 0;
@@ -905,20 +918,39 @@ public sealed partial class AirportTraffic
 
     // ---- players and vehicles ---------------------------------------------------------------------
 
-    private bool InTheWay(TrafficAircraft a, Rail rail, double ahead)
+    /// <summary>The hardest an aircraft brakes on the ground, m/s².</summary>
+    private const double Hardest = 6;
+
+    private bool InTheWay(TrafficAircraft a, Rail rail, double ahead) => !double.IsInfinity(Meets(a, rail, ahead));
+
+    /// <summary>How far it can roll until it would touch something, to a metre; infinite when nothing is so near ahead.</summary>
+    private double Meets(TrafficAircraft a, Rail rail, double ahead)
     {
-        if (_obstacles.Count + _aside.Count == 0) return false;
+        if (_obstacles.Count + _aside.Count == 0) return double.PositiveInfinity;
         double to = Math.Min(a.S + ahead, rail.Length);
         for (double s = a.S; ; s = Math.Min(to, s + 6))
         {
+            if (Touches(s))
+            {
+                while (s - 1 > a.S && Touches(s - 1)) s--;
+                return s - a.S;
+            }
+            if (s >= to) return double.PositiveInfinity;
+        }
+
+        bool Touches(double s)
+        {
             var p = rail.At(s);
+            if (p.H > Over) return false;
             var f = new Footprint(a.Frame, p.X, p.Y, p.Heading, 1);
             foreach (var o in _obstacles)
                 if (o.Height < 12 && f.Touches(o.X, o.Y, o.Radius, o.Tall)) return true;
-            if (_aside.Count > 0 && Hulls(a, f)) return true;
-            if (s >= to) return false;
+            return _aside.Count > 0 && Hulls(a, f);
         }
     }
+
+    /// <summary>Higher than this over the ground it flies over whoever is there, m.</summary>
+    private const double Over = 8;
 
     /// <summary>Someone on a runway, or flying low over it or its approach.</summary>
     private bool RunwayObstructed(int runway, RunwayEnd end)

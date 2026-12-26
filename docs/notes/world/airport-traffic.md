@@ -56,6 +56,12 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 
 The airport goes on, nobody is run over, and all of it is decided by the controller, so every peer sees the same.
 
+- **Who steps out before a rolling one** (`Meets`): it brakes gently when there is room, else as hard as 6 m/s²: at taxi speed 8 m, after
+  touchdown up to 400 m. The controller is 1.6 s ahead of the picture, up to 15 m more. Nearer than that they are touched, never hurt:
+  a body on rails tumbles a walker out of its way without damage (`FootPlayer.KnockedByVehicle`). They come back: it stops again, every
+  time; the place's clock runs on when they were gone for less than 10 s, so it goes past, or aside, sooner.
+- **In the air nothing on the ground stops it** (it hovered over whoever stood under the approach). One cleared to land goes round when
+  somebody gets onto the runway while it is still 900 m out.
 - At once: the aircraft holds, `Blocked` said once. It is free again only when nothing is within 110 m of its way.
 - After 60 s (`Closes`) the place is closed, `WayClosed` with its X and Y: those under way take open taxiways (`Rerouted`), an arrival
   with no way left takes the nearest stand it can reach, landings and pushbacks are given open ways only. `WayFree` when nobody has
