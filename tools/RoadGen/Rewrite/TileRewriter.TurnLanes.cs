@@ -27,7 +27,7 @@ public static partial class TileRewriter
             $"    lanes at bends and joints (#700, no junction planned there): {InPlace:N0} approaches with lanes of their own moves, {Arrows:N0} arrows over them, {PairGuides:N0} guides between two lanes of one turn; junction corners left tight, no right turn round them {TightCorners:N0}\n");
     }
 
-    private const double TurnLane = 3.0, TurnSolid = 10, TurnClear = 5;
+    private const double TurnSolid = 10, TurnClear = 5;
 
     /// <summary>At the lights the centre line goes solid this far before the stop line on an approach without a left pocket (#711, the user's rule).</summary>
     private const double CentreSolidAtLights = 20;
