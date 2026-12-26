@@ -41,6 +41,7 @@ After it, no frame was over 8 ms (26,000 looked at). Compiling ahead showed no c
 - **Where the player stands counts**: aircraft wait for whoever is on their taxiway, for as long as it takes, and the others queue behind them. A check
   that measures flights puts its player clear of the lines (`--at`).
 - `--airtrafficbusy <dir>`: at a gate in the terminal, on the apron, then at a run along 14 stands; a picture of each, and RESULT against the limits.
+- The ramp's vehicles (#2818) are in it: it waits until they are planned, and measures them once more alone; `--rampparts` takes them apart (people, plain ones, ...).
 - `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with.
 - **By the main thread's own cycles** (`Core.CpuClock`), never by the wall: on a PC with other work the wall counted 39 idle frames over 8 ms, the
   cycles 13. With the aircraft and without, 24 frames each in turns, the physics tick, the scripts and the drawing apart: a slow frame has

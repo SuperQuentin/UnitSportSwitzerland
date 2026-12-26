@@ -258,7 +258,7 @@ public partial class AirTrafficBusy : Node
             // its own part of that
             _ramp = true;
             await Turns($"{name}, the ramp alone");
-            foreach (string part in new[] { "people", "plain ones", "plain ones' shadows", "stands" })
+            if (CmdArgs.Has("--rampparts")) foreach (string part in new[] { "people", "plain ones", "plain ones' shadows", "stands" })
             {
                 _share = part;
                 await Turns($"{name}, the ramp's {part} alone");
