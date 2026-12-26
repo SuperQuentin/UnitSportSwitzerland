@@ -34,7 +34,11 @@ public static partial class TileRewriter
             int before = apart.Count;
             var plans = PlanAndMerge(priority, result, segmentOf, output, block, wanted, near, rings, grids, buildings, streetSide, overlay, restrictions, crossings,
                 tried, streetSideAlong, apart);
-            if (apart.Count > before) continue;
+            if (apart.Count > before)
+            {
+                stats.Plannings += tried.Plannings;
+                continue;
+            }
             stats.Add(tried);
             return plans;
         }
@@ -57,6 +61,7 @@ public static partial class TileRewriter
             near = new HashSet<int>(near);
             foreach (var (j, _) in priority.Plans) if (j.Ring is not null && j.Members!.Any(near.Contains)) near.Add(j.NodeId);
         }
+        stats.Plannings++;
         var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong);
         // (a ring no core paves is seen here already: planned again without it at once, not after every merge)
         foreach (var p in plans.Where(p => p.Merged?.Ring is not null && RingUnpaved(p))) RingApart(p, "its ring's carriageway is not all paved");
@@ -115,18 +120,19 @@ public static partial class TileRewriter
         if (sets.Count == 0) { Refused(plans); return plans; }
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
-        // planned again until nothing changes: a junction a merged core's mouth now reaches short of joins it too (two rounds, #854:
-        // the merged cores reach further than their members did), and a merge whose core cannot be written is taken back (#2934)
-        for (int round = 0; ; round++)
+        // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
+        // too, and the block is planned again (#854)
+        for (int round = 0; round < 2 && Grown(again, sets) is { } grown; round++)
         {
-            var grown = round < 2 ? Grown(again, sets) : null;
-            if (grown is not null) stats.Regrown++;
-            // (settled last: it changes the cores the growth reads)
-            var refused = Refused(again);
-            // (a group that grew is a new one, to be tried)
-            int taken = (grown ?? sets).RemoveAll(x => refused.Any(p => x.SetEquals(p.Nodes)));
-            if (grown is null && taken == 0) break;
-            sets = grown ?? sets;
+            sets = grown;
+            stats.Regrown++;
+            again = Replan(sets);
+        }
+        // the merges whose core cannot be written taken back, until every one kept can be (#2934). Only once they have grown: a group
+        // refused may be written with the junction it reaches in it too (62 taken back on Geneva's quay block instead of 45)
+        while (Refused(again) is { Count: > 0 } refused)
+        {
+            sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes)));
             again = Replan(sets);
         }
         stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
@@ -190,6 +196,7 @@ public static partial class TileRewriter
         // the block planned again with each set of nodes one merged junction
         List<JunctionPlan> Replan(List<HashSet<int>> nodeSets)
         {
+            stats.Plannings++;
             var merged = new PriorityResult();
             var gone = new HashSet<int>();
             foreach (var nodes in nodeSets)
@@ -332,7 +339,7 @@ public static partial class TileRewriter
     /// <summary>The merges of a region (#818 phase 5c).</summary>
     public sealed class MergeStats
     {
-        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart;
+        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart, Plannings;
         public readonly Dictionary<string, int> Why = new();
         /// <summary>Why merged cores were taken back, their nodes laid apart (#2934).</summary>
         public readonly Dictionary<string, int> ApartWhy = new();
@@ -343,6 +350,7 @@ public static partial class TileRewriter
         {
             (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
             (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
+            Plannings += o.Plannings;
             foreach (var (k, n) in o.Why) Why[k] = Why.GetValueOrDefault(k) + n;
             foreach (var (k, n) in o.ApartWhy) ApartWhy[k] = ApartWhy.GetValueOrDefault(k) + n;
             ForTramsAt.AddRange(o.ForTramsAt.Take(Math.Max(0, 30 - ForTramsAt.Count)));
@@ -351,6 +359,7 @@ public static partial class TileRewriter
         public string Summary() =>
             $"    merged cores (#818 phase 5c): {Merged:N0} of {Members:N0} junctions ({ByMembers:N0} laid member by member, #854; grown again {Regrown:N0} times where a merged core reached another junction; {HeldApart:N0} overlapping ones laid apart, held at half the street between); tight roundabouts laid whole {Rings:N0} (#854); pairs joined for a tram between them {ForTrams:N0} (#1161{(ForTramsAt.Count > 0 ? ": " + string.Join(" ", ForTramsAt.Select(v => FormattableString.Invariant($"{v.X:F0},{v.Y:F0}"))) : "")})"
             + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
+            + $"; blocks planned {Plannings:N0} times"
             + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "");
     }
 }

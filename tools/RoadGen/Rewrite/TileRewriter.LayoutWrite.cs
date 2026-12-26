@@ -938,8 +938,10 @@ public static partial class TileRewriter
             if (!coreCorners.TryGetValue(home, out var byCap)) coreCorners[home] = byCap = new(ReferenceEqualityComparer.Instance);
             // (a paved apron: flush, no sidewalk corner round its core, #854)
             // (today's cap written as a core keeps today's sidewalk corners)
-            if (core.IsCap) continue;
-            byCap[cap] = jp.Apron ? [] : list;
+            // (but where an arm has no piece left, its whole street under the cores of the junctions beyond: today's corners pair the
+            // pieces that meet the cap, and would run a sidewalk across that arm, #2934: a roundabout's node laid apart)
+            if (core.IsCap && jp.Arms.All(a => EndOf(a) is not null)) continue;
+            byCap[cap] = jp.Apron || core.IsCap ? [] : list;
             if (jp.Apron && !jp.Beyond)
             {
                 stats.Aprons++;
