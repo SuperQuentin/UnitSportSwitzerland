@@ -110,11 +110,20 @@ public partial class PlaytestDirector : Node
     /// <summary>Claude is connected and waiting for the player right now (or was, a moment ago).</summary>
     public bool Listening => Volatile.Read(ref _waiting) > 0 || System.Environment.TickCount64 - Interlocked.Read(ref _lastPollMs) < 5000;
 
-    public override void _EnterTree() => Instance = this;
+    public override void _EnterTree()
+    {
+        Instance = this;
+        // the story starts its mission where a scenario puts the player: not before that scenario is ready, or its opening plays twice
+        Adventure.Story.StoryService.Held = () => Busy || !_stageSet;
+    }
 
     public override void _ExitTree()
     {
-        if (Instance == this) Instance = null;
+        if (Instance == this)
+        {
+            Instance = null;
+            Adventure.Story.StoryService.Held = null;
+        }
         _http?.Dispose();
         OS.RemoveLogger(_log);
     }

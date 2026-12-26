@@ -28,7 +28,6 @@ public static class StoryScenarios
     private static async Task Before(PlaytestContext c, string mission, params (string Flag, string Value)[] flags)
     {
         Bank.Scratch = true;
-        await c.OnFoot();
         for (int i = 0; i < 100 && AdventureService.Instance?.Progress(AdventureService.LocalPeer) == null; i++) await c.Wait(0.1);
         if (AdventureService.Instance is not { } adventure || adventure.Progress(AdventureService.LocalPeer) is not { } p) throw new InvalidOperationException("no adventure service: launch with tools/playtest.sh story");
         var q = p.Get(QuestsProgress.Section);
@@ -42,6 +41,8 @@ public static class StoryScenarios
         foreach (var m in StoryCatalog.Main.Missions.TakeWhile(m => m.Id != mission)) q.Done[m.Id] = 1;
         foreach (var (flag, value) in flags) q.Flags[flag] = value;
         p.Touch(QuestsProgress.Section);
+        // last: a cutscene still playing holds the player off their feet until the story under it is gone
+        await c.OnFoot();
     }
 
     [PlaytestScenario("story-1-ankunft", "Ankunft: the arrival (about 12 minutes)", Category)]
