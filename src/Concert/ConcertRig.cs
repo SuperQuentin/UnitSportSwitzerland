@@ -126,6 +126,7 @@ public partial class ConcertRig : Node3D
     private float[] _reach = Array.Empty<float>();
 
     /// <summary>The fastest strobe running now (Hz, 0 when none is fast), its duty, its clock, and what the screens do with it.</summary>
+    internal float StrobeHz => _strobeHz;
     private float _strobeHz, _strobeDuty = 0.1f, _strobeT, _feedLevel = 1f, _screenFlash = -1f;
 
     /// <summary>

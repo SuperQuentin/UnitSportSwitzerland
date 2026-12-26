@@ -72,6 +72,7 @@ internal static class PlayerProbes
         if (Concert.ConcertHardProbe.Requested) w.Add(new Concert.ConcertHardProbe(w.Player));
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
+        if (Concert.MotionShots.Requested) w.Add(new Concert.MotionShots(w.Player));
         if (Concert.ConcertStageProbe.Requested) w.Add(new Concert.ConcertStageProbe(w.Player));
         if (Concert.StageDuetProbe.Requested) w.Add(new Concert.StageDuetProbe(w.Player));
         if (Concert.ScreenFxShots.Requested) w.Add(new Concert.ScreenFxShots());

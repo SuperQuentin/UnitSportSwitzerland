@@ -38,3 +38,13 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 
 `TrackedBlockingTests`, `CdMotionTests`; `--concertmotioncheck --systems ui` (off = a CD with none, on = on the track, gaps, switches, strobe, DJ);
 `tools/concertmotioncheck.sh` (switches and file on a remote and a late client). `--motionfixture` gives a check's fixture CDs a made-up track.
+`--motionfixture file.motion` gives them that one. **Pictures of a real track**: `tools/probe.sh -- --chunks <tiles> --at 2498751,1114890 --concert 5
+--time 22 --world fixture --cdfixture song.ogg --motionfixture song.motion --motionshots 20,42.5` (`MotionShots`): the lead at those seconds and the
+desk, in `test_output/concert/motion/`, with the lead's state in the log. `--concert 5` has a singer in front, 11 a DJ.
+
+## Seen on a real song (one TV performance, Dec 2026)
+
+- Arms and turn match the video where the body was seen.
+- Strobe bursts replace the tracked moves by the game's frozen poses: 0 to 22 % of the frames of 4 s windows of the last chorus, nothing else did.
+- The singer stood nearly still, the lead paces at up to 1 m/s: the track's depth on the stage is noisy (`video-track`), and stepping legs hide the tracked ones.
+- Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on.

@@ -199,11 +199,11 @@ public partial class CdLibrary
         return true;
     }
 
-    /// <summary><c>--motionfixture</c>: a check's own fixture CDs (never a player's) get the made-up track (<see cref="MotionTrack.Synth"/>).</summary>
+    /// <summary><c>--motionfixture</c>: a check's own fixture CDs (never a player's) get the made-up track (<see cref="MotionTrack.Synth"/>), or the <c>.motion</c> file named after it.</summary>
     private void GiveFixtureMotion()
     {
         if (!Owns || !CmdArgs.Has("--motionfixture")) return;
         foreach (var cd in _all.Values.Where(c => IsFixture(c) && c.Motion == null).ToList())
-            AttachMotion(cd.Id, MotionTrack.Synth(cd.Duration));
+            AttachMotion(cd.Id, CmdArgs.Value("--motionfixture", notFlag: true) is { } file && File.Exists(file) ? File.ReadAllBytes(file) : MotionTrack.Synth(cd.Duration));
     }
 }
