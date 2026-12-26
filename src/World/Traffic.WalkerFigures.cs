@@ -251,7 +251,7 @@ public partial class Traffic
                 Ease(g.People[1].Root, g.Want1, dt);
             }
             for (int i = 0; i < g.Count; i++)
-                if (DrawPerson(g.People[i], m.Speed, d, dt)) skinned++;
+                if (DrawPerson(g.People[i], m.Speed, d, dt, m.Holding && Aurora.Stargazers.Watching(m.Habit, _now))) skinned++;
         }
         _skinnedCount = skinned;
         if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye, camera);
@@ -300,7 +300,7 @@ public partial class Traffic
     }
 
     /// <summary>One person this tick (see <see cref="DrawWalkers"/>): true when it is skinned.</summary>
-    private bool DrawPerson(Person p, float speed, float d, float dt)
+    private bool DrawPerson(Person p, float speed, float d, float dt, bool gazing = false)
     {
         // dressed under another style (its mesh is that style's): the same person again in this one's
         if (p.Look.Detail != HumanMeshBuilder.FigureDetail) Place(p, p.Look.InStyle(), p.LookIndex);
@@ -335,6 +335,8 @@ public partial class Traffic
                 p.StoodPosed = false;
             }
             bool standing = legs < HumanMeshBuilder.StandingSpeed;
+            // a walker that stopped for the northern lights looks up at them (#2945); its head comes down as it walks on
+            Aurora.Stargazers.LookUp(p.Figure, gazing ? 1f - legs / 0.8f : 0f, dt);
             if (standing)
             {
                 if (!p.StoodPosed)

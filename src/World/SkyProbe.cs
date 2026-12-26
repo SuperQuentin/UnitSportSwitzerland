@@ -6,10 +6,10 @@ using UnitSport.Player;
 namespace UnitSport.World;
 
 /// <summary>
-/// <c>--skycheck</c> (offline, <c>--systems ui,physics,sky --sun real --date 2026-12-11 --occasion none</c>,
+/// <c>--skycheck</c> (offline, <c>--systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none</c>,
 /// #1444): the stars loaded; every planet and big moon where a fresh ephemeris puts it; satellites
 /// sunlit before dawn; and through a set-up telescope, the lock holding Jupiter at 04:00, Saturn at
-/// 20:00 and a satellite at 06:20. Windowed it saves <c>test_output/sky_jupiter.png</c>,
+/// 20:00 and a satellite at 06:20; the northern lights by <c>/weather</c> (#2945). Windowed it saves <c>test_output/sky_jupiter.png</c>,
 /// <c>sky_saturn.png</c> and <c>sky_satellite.png</c>. The telescope it set up is gone at the end.
 /// </summary>
 public partial class SkyProbe : Node
@@ -98,6 +98,31 @@ public partial class SkyProbe : Node
             Expect(skyOff < 0.5f && turned > skyOff * 10f, $"held on the same spot of the sky ({skyOff:0.00}″ off on the sphere, turned {turned:0.0}″ with it)");
         }
         view.ToggleLock();
+        view.Close();
+        await Lights(day);
+    }
+
+    /// <summary>The northern lights (#2945) by <c>/weather aurora</c>: strong ones green, weak ones red and low, both to the north; none by day or when off.</summary>
+    private async Task Lights(DayNight day)
+    {
+        if (Snow.SnowService.Instance is not { } weather) { Fail("no weather for the northern lights"); return; }
+        day.HourOverride = 23.0;
+        weather.Command("aurora strong", true, out _);
+        await Until(() => Aurora.AuroraSky.Now.Showing > 0.4f, 12);
+        var strong = Aurora.AuroraSky.Now;
+        Expect(strong.Showing > 0.4f && strong.Glow.Y > strong.Glow.X && strong.Toward is { Z: < -0.1f, Y: > 0.5f }, $"strong northern lights, green and high ({strong})");
+        await Shot("aurora_strong");
+        weather.Command("aurora weak", true, out _);
+        await Until(() => Aurora.AuroraSky.Now is { Showing: > 0.1f } n && n.Glow.X > n.Glow.Y, 20);
+        var weak = Aurora.AuroraSky.Now;
+        Expect(weak.Showing > 0.1f && weak.Glow.X > weak.Glow.Y && weak.Toward is { Z: < -0.5f, Y: < 0.5f }, $"weak ones, red and low ({weak})");
+        day.HourOverride = 12.0;
+        Expect(await Until(() => Aurora.AuroraSky.Now.Showing == 0f, 5), "none by day");
+        day.HourOverride = 23.0;
+        weather.Command("aurora off", true, out _);
+        Expect(await Until(() => Aurora.AuroraSky.Now.Showing == 0f, 10), "none when an admin turns them off");
+        weather.Command("auto", true, out _);
+        day.HourOverride = null;
     }
 
     /// <summary>At <paramref name="hour"/>, aims at <paramref name="body"/>, zooms all the way, locks, and checks it stays in the middle.</summary>

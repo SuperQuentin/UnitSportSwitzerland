@@ -200,6 +200,12 @@ public partial class Traffic
             break;
         }
         if (!crossingAhead) m.Wait = 0f;
+        // stopped to look at the northern lights (#2945), on a walkway only: never on a crossing, at one or on a lane's tarmac
+        if (!crossingAhead && here == null && Aurora.Stargazers.Watching(m.Habit, _now) && LaneGraph.LaneWalkOf(route.Edge) is null)
+        {
+            want = 0f;
+            m.Holding = true;
+        }
         // on a village lane's tarmac (#2620): aside for the cars
         return StepLaneWalker(m, want, dt);
     }

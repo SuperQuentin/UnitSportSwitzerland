@@ -12,9 +12,6 @@ namespace UnitSport.World.Aurora;
 /// </summary>
 public partial class AuroraSky : Node3D
 {
-    /// <summary>The same for every peer, as the snow's weather seed.</summary>
-    public const int Seed = 2945;
-
     /// <summary>The shader's clock comes round after this many seconds, with no jump (its speeds divide it).</summary>
     private const double WrapSeconds = 16384;
 
@@ -43,8 +40,6 @@ public partial class AuroraSky : Node3D
     private MeshInstance3D _quad = null!;
     private AuroraRules.Storm _storm = AuroraRules.Storm.None;
     private float _shown = -1f, _power;
-    private long _day;
-    private double _lastHour = double.NaN;
     private bool? _marched;
 
     public AuroraSky(WorldOrigin origin)
@@ -82,7 +77,6 @@ public partial class AuroraSky : Node3D
         fill.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _map.AddChild(fill);
         AddChild(_map);
-        _day = Calendar.Today.DayNumber;
 
         _skyMaterial = new ShaderMaterial
         {
@@ -112,25 +106,11 @@ public partial class AuroraSky : Node3D
         RenderingServer.GlobalShaderParameterSet(GDome, default(Variant));
     }
 
-    /// <summary>Seconds of the world's own calendar, days counted: online the server's clock, offline this game's hours as they come round.</summary>
-    private double Env()
-    {
-        if (WorldClock.Active) return WorldClock.EnvNow + WorldClock.HourShift;
-        double hour = WorldClock.CurrentHour;
-        if (hour < _lastHour - 12) _day++;
-        _lastHour = hour;
-        return (_day * 24.0 + hour) * 3600.0;
-    }
-
-    /// <summary>The admin's strength for today, or null: the night's own storm.</summary>
-    private static float? Asked() =>
-        Snow.SnowService.Instance is { Override: { Aurora: { } a } ov } snow && (ov.Sticky || ov.Day == snow.Day) ? a : null;
-
     public override void _Process(double delta)
     {
-        float? asked = Asked();
+        bool asked = AuroraNights.Asked() != null;
         if (_origin == null || _origin.Body != BodyId.Earth || WorldChoice.FunActive || DayNight.Instance is not { } day
-            || !(DayNight.RealSun || asked != null) || GetViewport()?.GetCamera3D() is not { } cam)
+            || !(DayNight.RealSun || asked) || GetViewport()?.GetCamera3D() is not { } cam)
         {
             Show(0f);
             return;
@@ -139,9 +119,9 @@ public partial class AuroraSky : Node3D
         if (eye.Y < Interiors.InteriorManager.InteriorBaseY + 1000f) { Show(0f); return; }
         double altitude = _origin.AltitudeOf(eye);
         var place = _origin.ToGlobal(eye).Geodetic;
-        long night = AuroraRules.NightOf(Env(), place.Lon);
-        var want = asked is { } a ? AuroraRules.Asked(a) : AuroraRules.Of(night, Seed);
-        double magnetic = AuroraRules.MagneticLatitude(place.Lat, place.Lon);
+        long night = AuroraNights.Night(place.LonDeg);
+        var want = AuroraNights.Tonight(night);
+        double magnetic = AuroraRules.MagneticLatitude(place.LatDeg, place.LonDeg);
         bool space = altitude > MapToM;
 
         // a new storm while they are up (a command): the old one fades, then the new one comes

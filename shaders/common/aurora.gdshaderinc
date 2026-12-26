@@ -48,7 +48,7 @@ float au_wind(vec2 at, float fine) {
 	float t = aurora_time;
 	float w = (au_noise(vec2(at.x * 48.0, t / 64.0), 48.0) - 0.5) * 260.0;
 	w += (au_noise(vec2(at.x * 220.0 + 7.0, t / 32.0), 220.0) - 0.5) * 110.0;
-	w += (au_noise(vec2(at.x * 900.0 + 3.0, t / 16.0), 900.0) - 0.5) * 34.0 * fine;
+	w += (au_noise(vec2(at.x * 900.0 + 3.0, t / 16.0), 900.0) - 0.5) * 20.0 * fine;
 	return w;
 }
 
@@ -57,8 +57,8 @@ vec3 au_colour(float h, float reach) {
 	float g = smoothstep(96.0, 109.0, h) * exp(-max(h - 109.0, 0.0) / (22.0 + 26.0 * reach));
 	float p = smoothstep(115.0, 175.0, h) * exp(-max(h - 175.0, 0.0) / 55.0);
 	float r = smoothstep(180.0, 260.0, h) * exp(-max(h - 280.0, 0.0) / 60.0);
-	return vec3(0.10, 1.0, 0.38) * g + vec3(0.42, 0.14, 0.78) * p * 0.34 + vec3(0.95, 0.10, 0.20) * r * 0.17
-		+ vec3(0.95, 0.20, 0.55) * smoothstep(94.0, 98.0, h) * (1.0 - smoothstep(98.0, 105.0, h)) * 0.35 * reach;
+	return vec3(0.10, 1.0, 0.38) * g + vec3(0.40, 0.12, 0.85) * p * 0.20 + vec3(0.95, 0.07, 0.16) * r * 0.075
+		+ vec3(0.95, 0.20, 0.55) * smoothstep(94.0, 98.0, h) * (1.0 - smoothstep(98.0, 105.0, h)) * 0.3 * reach;
 }
 
 vec2 au_sphere(vec3 o, vec3 d, float r) {
@@ -107,15 +107,19 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int steps) {
 			float through = abs(dg) > 0.02 ? (au_bell(g1) - au_bell(g0)) / dg : 0.6 / pow(cosh(1.2 * mid / width - 1.2 * line / width), 2.0);
 			through *= ds / width;
 			float at = clamp(abs(dg) > 1e-4 ? -g0 / dg : 0.5, 0.0, 1.0);
-			float h = mix(h0, h1, at);
-			// the shorter way round where the ray passes the back of the pole
-			float turn = a1.x - a0.x;
-			turn -= round(turn);
-			float x = a0.x + turn * at;
+			// the line winds between the two steps: once more from where it was thought to be, or the hems are drawn as saw teeth
+			if (g0 * g1 < 0.0) {
+				vec2 am = au_place(mix(p0, p1, at));
+				float gm = (am.y + au_wind(am, fine) - line) / width;
+				at = g0 * gm < 0.0 ? at * g0 / (g0 - gm) : at + (1.0 - at) * gm / (gm - g1);
+			}
+			vec3 hit = mix(p0, p1, at);
+			float h = length(hit) - AU_EARTH;
+			float x = au_place(hit).x;
 			float t = aurora_time;
 			// a curtain is bright here and gone there, and drifts
 			float body = au_noise(vec2(x * 90.0 + k * 13.0, t / 32.0 + k * 31.0), 90.0);
-			body = smoothstep(0.22, 0.8, body) * exp(-max(mid, 0.0) / 900.0) * (k == 0.0 ? 1.0 : 0.62);
+			body = smoothstep(0.22, 0.8, body) * (0.18 + 0.82 * exp(-max(mid, 0.0) / 420.0)) * (k == 0.0 ? 1.0 : 0.7);
 			// its rays: fine upright streaks, each to its own height
 			float rays = au_noise(vec2(x * 4096.0 + t * 0.25, t / 8.0 + k * 17.0), 4096.0) * 0.6 + au_noise(vec2(x * 8192.0 - t * 0.5, t / 4.0), 8192.0) * 0.4;
 			rays = mix(0.5, rays, 1.0 - smoothstep(25.0, 80.0, ds));
@@ -124,13 +128,17 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int steps) {
 			// the soft light round and between them, and the high red of the whole oval
 			float wash = smoothstep(-170.0, 90.0, mid) * exp(-max(mid, 0.0) / 700.0);
 			float hm = 0.5 * (h0 + h1);
-			sum += (au_colour(hm, 0.4) * 0.16 + vec3(0.95, 0.12, 0.22) * smoothstep(170.0, 250.0, hm) * (1.0 - smoothstep(320.0, 415.0, hm)) * 0.13)
-				* wash * (0.5 + body) * ds / 60.0;
+			sum += (au_colour(hm, 0.4) * 0.035 + vec3(0.95, 0.07, 0.17) * smoothstep(170.0, 250.0, hm) * (1.0 - smoothstep(320.0, 415.0, hm)) * 0.011)
+				* wash * (0.35 + 1.2 * body) * ds / 60.0;
 		}
 		p0 = p1; a0 = a1; w0 = w1; h0 = h1;
 	}
 	// by night only: gone where the sun stands less than some 6 degrees under the horizon
 	vec3 over = normalize(eye + dir * 0.5 * (from + to));
 	float night = dot(aurora_sun, aurora_sun) > 0.0 ? smoothstep(-0.05, -0.2, dot(over, aurora_sun)) : 1.0;
-	return sum * aurora_power * night;
+	// low over the horizon the light comes through many times the air, which takes the green out before the red: why a far
+	// aurora is seen red. From the ground only
+	float high = length(eye) - AU_EARTH;
+	float airs = exp(-high / 8.0) / (max(dot(dir, eye) / length(eye), 0.0) + 0.03);
+	return sum * exp(-vec3(0.035, 0.105, 0.13) * airs) * aurora_power * night;
 }
