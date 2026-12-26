@@ -17,7 +17,7 @@ public partial class FootPlayer
     public float WadeDepth { get; private set; }
 
     /// <summary>The walk's pace in the water (<see cref="Wading.SpeedFactor"/>): 1 out of it.</summary>
-    private float WadePace(bool running) => Wading.SpeedFactor(WadeDepth, running);
+    internal float WadePace(bool running) => Wading.SpeedFactor(WadeDepth, running);
 
     private GpuParticles3D? _wadeSpray, _wadeFoam;
     private Vector2 _wadeSprayWater, _wadeFoamWater;
@@ -27,7 +27,7 @@ public partial class FootPlayer
     private void StepWade(bool wet, float sub)
     {
         WadeDepth = wet && sub > 0f ? sub : 0f;
-        if (_sliding && WadeDepth > Wading.Knee) EndSlide();
+        if (Walk.Sliding && WadeDepth > Wading.Knee) Walk.EndSlide();
     }
 
     /// <summary>
