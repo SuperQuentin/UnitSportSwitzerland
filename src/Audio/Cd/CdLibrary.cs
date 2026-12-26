@@ -327,10 +327,13 @@ public partial class CdLibrary : Node
     }
 
     /// <summary>A shared burn that ended: who asked (0: this process), the link or file, whether it was an upload, and the CD (null: it failed).</summary>
-    internal readonly record struct BurnEnd(long Peer, string Source, bool Upload, CdInfo? Cd);
+    internal readonly record struct BurnEnd(long Peer, string Source, bool Upload, CdInfo? Cd, bool Refused = false);
 
     /// <summary>The library's owner: a shared burn ended, its CD already in the list and told to every client.</summary>
     internal event Action<BurnEnd>? Burnt;
+
+    /// <summary>Server: an upload of <paramref name="peer"/>'s came to nothing before its burn; <paramref name="refused"/>: it was never let in (an earlier one may still be on its way).</summary>
+    internal void UploadFailed(long peer, bool refused) => Burnt?.Invoke(new BurnEnd(peer, "", true, null, refused));
 
     /// <summary>Whether a burn of <paramref name="peer"/>'s would start now: none is running, and theirs of the last minute is over.</summary>
     internal bool CanBurn(long peer) =>

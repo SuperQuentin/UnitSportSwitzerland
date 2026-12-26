@@ -51,8 +51,6 @@ public partial class ConcertService
         if (peer != 0 && cds.MayBurn is { } may && !may(peer)) return "You may not burn CDs on this server.";
         if (ask.ToSet && !MayMoveSongs(sender, stadium, admin))
             return "Only the show's operator or an admin adds to the set ('/concert host' takes a show); without 'set' it goes to the server's library only.";
-        // the last announced upload is the one that counts: an earlier one was refused, or never sent
-        if (ask.IsUpload) _newSongs.RemoveAll(w => w.Peer == peer && w.Ask.IsUpload && w.Cd == null);
         if (_newSongs.Count >= MaxNewSongs || _newSongs.Count(w => w.Peer == peer) >= MaxNewSongsEach)
             return "Too many songs are waiting already; try again when one is done.";
         string untracked = "";
@@ -105,7 +103,9 @@ public partial class ConcertService
     /// <summary>A burn of the library ended: the song it was of, if it was one asked for here, goes on to the set and the tracker.</summary>
     private void NewSongBurnt(CdLibrary.BurnEnd end)
     {
-        var w = _newSongs.Find(n => n.Cd == null && n.Peer == end.Peer && (end.Upload ? n.Ask.IsUpload : n.Burning && n.Ask.Source == end.Source));
+        bool Its(Waiting n) => n.Cd == null && n.Peer == end.Peer && (end.Upload ? n.Ask.IsUpload : n.Burning && n.Ask.Source == end.Source);
+        // uploads come in the order they were announced; one the server would not take is the last announced
+        var w = end.Refused ? _newSongs.FindLast(Its) : _newSongs.Find(Its);
         if (w == null) return;
         w.Burning = false;
         // the burner has said why on the status line; the chat says which

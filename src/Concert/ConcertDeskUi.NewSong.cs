@@ -116,6 +116,7 @@ public partial class ConcertDeskUi
         var videos = _newTrack.ButtonPressed ? _newVideos.Text.Split(new[] { ' ', ',', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(SongLink.Short).ToArray() : Array.Empty<string>();
         var ask = new NewSong(upload ? NewSong.Upload : file ? source : SongLink.Short(source), _newToSet.ButtonPressed, _newTrack.ButtonPressed, videos);
         if (ask.Fault(cds.OwnsFiles ? File.Exists : null) is { } fault) { Say(fault, UiTheme.Warn); return; }
+        if (upload && CdUpload.Instance is not { Sending: false }) { Say("A file is still on its way to the server; wait for it.", UiTheme.Warn); return; }
         string line = "/concert song new " + ask.Words();
         FollowLibrary();
         if (cds.OwnsFiles)

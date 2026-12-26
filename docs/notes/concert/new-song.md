@@ -8,7 +8,7 @@ joins the set ("Add to the set", on) and has its performance tracked ("Track the
   file has no picture, so tracking one needs a link. A file's path works offline and from the server's console only.
 - **Links** are cut to `https://youtu.be/<id>` by the desk: several must fit a chat line (240), and a playlist or start time goes.
 - **A file online** is `/concert song new upload [set] [track <links>]`, then the ordinary upload (`CdUpload`: 20 MB, virus scan). No RPC was
-  added: the server ties the player's next finished upload to the last `upload` they announced, for 10 minutes. A clean upload now waits for the
+  added: the server ties the player's uploads to the `upload`s they announced, in order; one refused or never come (10 minutes) is dropped (`CdLibrary.UploadFailed`). A clean upload now waits for the
   burner; it was refused and deleted when another CD was burning.
 - **Queue** (server only): 12 songs, 6 a player; one burn at a time and one a minute each (the library's own rules), one video at a time,
   after the new CD's singer is separated (both take gigabytes).
