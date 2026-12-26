@@ -403,10 +403,14 @@ public partial class RampView : Node3D
     private void Crew(Vector3 eye)
     {
         // too far for anybody to be seen: they are put away once
-        bool near = new Vector2(eye.X, eye.Z).Length() < PeopleM + CrewM;
+        bool near = new Vector2(eye.X, eye.Z).Length() < PeopleM + CrewM && !Nobody;
         if (!near && !_crewOut) return;
         _crewOut = near;
-        int left = PosesPerFrame;
+        // in the world so many a frame over all stands
+        ulong frame = Engine.GetProcessFrames();
+        if (_posedAt != frame) (_posedAt, _posesLeft) = (frame, PosesPerFrame + 1);
+        int left = _pool == null ? PosesPerFrame : Math.Min(PosesPerFrame, _posesLeft);
+        int had = left;
         for (int k = 0; k < _men.Count; k++)
         {
             var m = _men[(k + _next) % _men.Count];
@@ -439,6 +443,7 @@ public partial class RampView : Node3D
                 Pose(m, p, t, plate);
             }
             if (m.Figure is not { } f) continue;
+            if (_pool != null && m.Muffs is { } muffs && muffs.Visible != far < MuffsM) muffs.Visible = !muffs.Visible;
             // who stands where he stood is left there
             if (m.Placed && m.Stood == p && turned == m.Turned && !(aboard && m.Car is { Moved: true })) continue;
             (m.Stood, m.Placed) = (p, true);
@@ -456,9 +461,15 @@ public partial class RampView : Node3D
             f.Transform = node.ScaledLocal(Vector3.One * (p.Act is RampAct.Seat ? 1 : RampLooks.Scale(m.Look)));
             if (f.Visible == double.IsNaN(m.PosedAt)) f.Visible = !f.Visible;
         }
+        _posesLeft -= had - left;
     }
 
-    private static ulong _figureAt = ulong.MaxValue;
+    private static ulong _figureAt = ulong.MaxValue, _posedAt = ulong.MaxValue;
+    private static int _posesLeft;
+    /// <summary>His ear muffs are not to be seen from further, m.</summary>
+    private const float MuffsM = 35;
+    /// <summary>For the measuring: nobody is drawn or posed.</summary>
+    internal static bool Nobody;
 
     private void Pose(Man m, in RampManPose p, double t, bool plate)
     {

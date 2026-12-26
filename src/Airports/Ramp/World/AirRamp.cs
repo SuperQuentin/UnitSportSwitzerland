@@ -33,7 +33,7 @@ public partial class AirRamp : Node3D
     /// <summary>Of those the vehicles so near are whole, out to the second; plain ones cast shadows this near; m.</summary>
     private const float PartsM = 60, PartsOut = 72, ShadowsM = 170;
     /// <summary>Vehicles look who is in their way so near to a player; they are solid so near to one; m.</summary>
-    private const float LooksM = 350, TouchM = 30;
+    private const float LooksM = 250, TouchM = 30;
 
     private readonly IWorldGround _ground;
     private readonly Action<List<Vector3>> _eyes;
@@ -163,6 +163,8 @@ public partial class AirRamp : Node3D
         public ApronBuses? Drivers;
         public List<BusVisit> Visits = [];
         public ServiceView? Buses;
+        /// <summary>Of each bus its number among the plain ones, which of those it is one of now, and its last move.</summary>
+        public (int Far, RampFleet? In, int Moves)[] Plain = [];
         public AnimatableBody3D?[] BusSolid = [];
 
         public readonly List<RampHurdle> Hurdles = [], Mine = [];
@@ -315,6 +317,18 @@ public partial class AirRamp : Node3D
         return best;
     }
 
+    /// <summary>For the measuring: a part of it away, and back.</summary>
+    internal void Without(string part, bool away)
+    {
+        if (part == "people") RampView.Nobody = away;
+        foreach (var p in _places)
+        {
+            if (part == "plain ones") { if (p.Fleet != null) p.Fleet.Visible = !away; if (p.Near != null) p.Near.Visible = !away; }
+            if (part == "plain ones' shadows" && p.Near != null) p.Near.Visible = !away;
+            if (part == "stands") foreach (var s in p.Stands) if (s.View != null) s.View.Position += new Vector3(0, away ? -4000 : 4000, 0);
+        }
+    }
+
     /// <summary>For the measuring: all of it away, and back.</summary>
     internal void Away(bool away)
     {
@@ -355,16 +369,27 @@ public partial class AirRamp : Node3D
                 if (hurdles) Hurdles(p, now);
                 air.Took("the ramp's look round", t1);
                 t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-                foreach (var s in p.Stands)
-                {
-                    if (s.Live != null) Go(p, s, now);
-                }
+                // each time from another one on: there are so many poses a frame for all
+                for (int i = 0; i < p.Stands.Count; i++)
+                    if (p.Stands[(i + _frame) % p.Stands.Count] is { Live: not null } s) Go(p, s, now);
                 if (p.Buses is { } buses && !Headless)
                 {
                     if (hurdles) buses.Look(p.Mine);
                     if (!_made && buses.Make()) _made = true;
                     var eye = p.Back * _at[0];
                     buses.Show(now, eye);
+                    for (int i = 0; i < buses.Count; i++)
+                    {
+                        var (plain, moves) = buses.Drawn(i);
+                        ref var b = ref p.Plain[i];
+                        if (moves == b.Moves && plain == (b.In != null)) continue;
+                        var (kind, at, _) = buses[i];
+                        if (b.Far < 0) b.Far = Math.Max(p.Near!.Add(kind), p.Fleet!.Add(kind));
+                        var to = !plain ? null : at.Origin.DistanceTo(eye) < ShadowsM ? p.Near : p.Fleet;
+                        if (b.In != to) b.In?.Hide(b.Far);
+                        (b.In = to)?.Put(b.Far, at);
+                        b.Moves = moves;
+                    }
                 }
                 air.Took("the ramp", t1);
             }
@@ -598,6 +623,10 @@ public partial class AirRamp : Node3D
     private void Drive(Place p, ServiceView plan)
     {
         p.Buses?.QueueFree();
+        foreach (var b in p.Plain) b.In?.Hide(b.Far);
+        p.Plain = new (int, RampFleet?, int)[plan.Planned];
+        Array.Fill(p.Plain, (-1, null, -1));
+        plan.WholeM = (PartsM + 20, PartsOut + 25);
         foreach (var b in p.BusSolid) b?.QueueFree();
         p.Buses = plan;
         p.Buses.Ground = p.High;
@@ -610,7 +639,7 @@ public partial class AirRamp : Node3D
     private void Go(Place p, Stand s, double now)
     {
         // far off a step may be longer
-        if ((s.No + _frame) % (s.View != null ? s.Off < 60 ? 1 : 2 : s.Off < LooksM ? 3 : 6) != 0) return;
+        if ((s.No + _frame) % (s.View != null ? s.Off < 60 ? 1 : s.Off < 100 ? 2 : 3 : s.Off < LooksM ? 3 : 6) != 0) return;
         var (live, c) = (s.Live!, s.Who!);
         double dt = double.IsNaN(s.Last) ? 0 : now - s.Last;
         s.Last = now;

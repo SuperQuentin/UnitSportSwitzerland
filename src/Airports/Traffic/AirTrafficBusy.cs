@@ -258,7 +258,12 @@ public partial class AirTrafficBusy : Node
             // its own part of that
             _ramp = true;
             await Turns($"{name}, the ramp alone");
-            _ramp = false;
+            foreach (string part in new[] { "people", "plain ones", "plain ones' shadows", "stands" })
+            {
+                _share = part;
+                await Turns($"{name}, the ramp's {part} alone");
+            }
+            (_ramp, _share) = (false, null);
         }
         return all;
     }
@@ -335,10 +340,12 @@ public partial class AirTrafficBusy : Node
     }
 
     private bool _ramp;
+    private string? _share;
 
     /// <summary>All of it away, and back: drawn aircraft, those to walk into, their stairs, and the work.</summary>
     private void Show(bool on)
     {
+        if (_share != null) { Ramp.AirRamp.Instance?.Without(_share, !on); return; }
         Ramp.AirRamp.Instance?.Away(!on);
         if (_ramp) return;
         var mode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;

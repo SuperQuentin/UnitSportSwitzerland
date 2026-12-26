@@ -14,6 +14,7 @@ public partial class RampFleet : Node3D
     private sealed class Kind
     {
         public required MultiMesh All;
+        public required MultiMeshInstance3D Node;
         public readonly List<int> Who = [];
         /// <summary>What the engine has: asking it for them would wait for the drawing.</summary>
         public readonly List<Transform3D> At = [];
@@ -65,10 +66,10 @@ public partial class RampFleet : Node3D
         // one box for good: worked out from its instances it would be anew whenever one moves
         var box = _box;
         var all = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Mesh(v), InstanceCount = 128, VisibleInstanceCount = 0, CustomAabb = box };
-        var node = new MultiMeshInstance3D { Name = v.ToString(), Multimesh = all, MaterialOverride = HumanMeshBuilder.Material(), CastShadow = _shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box };
+        var node = new MultiMeshInstance3D { Name = v.ToString(), Multimesh = all, MaterialOverride = HumanMeshBuilder.Material(), CastShadow = _shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box, Visible = false };
         AddChild(node);
         _nodes.Add(node);
-        return _kinds[(int)v] = new Kind { All = all };
+        return _kinds[(int)v] = new Kind { All = all, Node = node };
     }
 
     public void Put(int who, in Transform3D at)
@@ -84,6 +85,7 @@ public partial class RampFleet : Node3D
             _seen[who] = (v, i);
             k.All.SetInstanceTransform(i, at);
             k.All.VisibleInstanceCount = k.Who.Count;
+            if (i == 0) k.Node.Visible = true;
         }
         else { k.At[i] = at; k.All.SetInstanceTransform(i, at); }
     }
@@ -105,6 +107,7 @@ public partial class RampFleet : Node3D
         k.At.RemoveAt(last);
         _seen[who] = (v, -1);
         k.All.VisibleInstanceCount = last;
+        if (last == 0) k.Node.Visible = false;
     }
 
     private static void Grow(Kind k)

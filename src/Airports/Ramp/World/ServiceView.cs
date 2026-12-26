@@ -23,6 +23,10 @@ public partial class ServiceView : Node3D
         public readonly RampPace Pace = new();
         public double Clock;
         public bool Blocked;
+        /// <summary>In its place with nothing to do: not looked at again before.</summary>
+        public double Rest = double.NegativeInfinity;
+        public bool Seen, Whole = true;
+        public int Moves;
     }
 
     /// <summary>Seen so far, m; every frame so near.</summary>
@@ -70,6 +74,11 @@ public partial class ServiceView : Node3D
     /// <summary>A vehicle of these: its kind, where it is drawn and whether it drives.</summary>
     public (RampVehicle Kind, Transform3D At, bool Drives) this[int i] => (_cars[i].Rig.Vehicle, _cars[i].Rig.Transform, !_cars[i].Stands);
 
+    /// <summary>Whole within the first, beyond the second a plain one stands for it (<see cref="RampFleet"/>), m; 0: always whole.</summary>
+    public (float In, float Out) WholeM { get; set; }
+    /// <summary>Whether somebody else has to draw it as a plain one, and how often it was put down so far.</summary>
+    public (bool Plain, int Moves) Drawn(int i) => (_cars[i].Seen && !_cars[i].Whole, _cars[i].Moves);
+
     /// <summary>Who stands in whose way now (<see cref="RampPace"/>).</summary>
     public void Look(IReadOnlyList<RampHurdle> hurdles)
     {
@@ -90,7 +99,7 @@ public partial class ServiceView : Node3D
     /// <summary>The ground is another: all are put down anew.</summary>
     public void Settle()
     {
-        foreach (var c in _cars) c.Drawn = double.NegativeInfinity;
+        foreach (var c in _cars) c.Drawn = c.Rest = double.NegativeInfinity;
     }
 
     private double _last = double.NaN;
@@ -104,6 +113,7 @@ public partial class ServiceView : Node3D
         _last = now;
         foreach (var c in _cars)
         {
+            if (now < c.Rest && now > c.Rest - 0.5) continue;
             var on = c.Runs[c.Now];
             bool drives = false;
             if (c.Clock >= on.Begins && c.Clock <= on.Ends) foreach (var l in on.Legs) drives |= c.Clock >= l.From && c.Clock < l.To;
@@ -116,7 +126,13 @@ public partial class ServiceView : Node3D
             bool idle = t < run.Begins || t > run.Ends;
             float off = new Vector2(s.Pose.At.X - eye.X, -s.Pose.At.Y - eye.Z).Length();
             bool seen = off < Far;
-            if (c.Rig.Visible != seen) { c.Rig.Visible = seen; c.Drawn = double.NegativeInfinity; }
+            bool whole = WholeM.Out <= 0 || off < (c.Whole ? WholeM.Out : WholeM.In);
+            if (c.Seen != seen || c.Whole != whole)
+            {
+                (c.Seen, c.Whole, c.Drawn) = (seen, whole, double.NegativeInfinity);
+                c.Rig.Visible = seen && whole;
+            }
+            if (idle) c.Rest = now + 0.25;
             if (!seen) continue;
             bool still = idle || s.V == 0 && !Works(s.Act);
             if (still && c.Stands && t >= c.Drawn) continue;
@@ -134,9 +150,11 @@ public partial class ServiceView : Node3D
                 pitch = MathF.Atan2(Ground(at + ahead) - y, c.Length * 0.5f);
             }
             c.Rig.Transform = new Transform3D(new Basis(Vector3.Up, -s.Pose.Heading) * new Basis(Vector3.Right, pitch), new Vector3(at.X, y, -at.Y));
+            c.Moves++;
+            Moved++;
+            if (!whole) continue;
             bool works = !idle && Works(s.Act) && !(s.Act == ServiceAct.Salute && !Pouring(run, t));
             c.Rig.Show(new RampShow(s.Rolled, s.Bend, 13, works ? 1 : 0, works, false, 0), t);
-            Moved++;
         }
     }
 
