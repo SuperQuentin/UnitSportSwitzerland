@@ -12,13 +12,13 @@ internal readonly record struct RealFineness(CarDetail Detail)
     /// <summary>A traffic model's mid level: shut, nobody inside, no shut lines.</summary>
     public bool Closed => Detail is CarDetail.Distant or CarDetail.DistantLight;
     /// <summary>The longest step round a corner, along a flank, and up it.</summary>
-    public float End => Detail switch { CarDetail.Full => 0.07f, CarDetail.Medium => 0.16f, CarDetail.Distant => 0.2f, _ => 0.32f };
+    public float End => Detail switch { CarDetail.Full => 0.07f, CarDetail.Medium => 0.16f, CarDetail.Distant => 0.2f, _ => 0.4f };
     public float Side => Detail switch { CarDetail.Full => 0.3f, CarDetail.Medium => 0.9f, CarDetail.Distant => 1.2f, _ => 2f };
     public float Up => Detail switch { CarDetail.Full => 0.12f, CarDetail.Medium => 0.35f, CarDetail.Distant => 0.5f, _ => 0.9f };
     /// <summary>Steps round half an arch, round a tyre, round a lamp.</summary>
-    public int Arch => Detail switch { CarDetail.Full => 12, CarDetail.Medium => 6, CarDetail.Distant => 6, _ => 4 };
-    public int Tyre => Detail switch { CarDetail.Full => 40, CarDetail.Medium => 20, CarDetail.Distant => 16, _ => 12 };
-    public int Lamp => Detail switch { CarDetail.Full => 20, CarDetail.Medium => 12, _ => 8 };
+    public int Arch => Detail switch { CarDetail.Full => 12, CarDetail.Medium => 6, CarDetail.Distant => 5, _ => 3 };
+    public int Tyre => Detail switch { CarDetail.Full => 40, CarDetail.Medium => 20, CarDetail.Distant => 14, _ => 10 };
+    public int Lamp => Detail switch { CarDetail.Full => 20, CarDetail.Medium => 12, CarDetail.Distant => 8, _ => 6 };
 
     /// <summary>What the applied style draws a vehicle somebody can walk up to with.</summary>
     public static RealFineness Near => new(Styles.StyleKit.Applied == Styles.VisualStyle.RealisticHigh ? CarDetail.Full : CarDetail.Medium);
@@ -86,7 +86,9 @@ internal sealed class RealSkin
     public CarSheet Under(Patch p, float deep)
     {
         int c0 = Near(U, p.U0), c1 = Near(U, p.U1), r0 = Near(V, p.V0), r1 = Near(V, p.V1);
-        return new CarSheet(r1 - r0 + 1, c1 - c0 + 1, (r, c) => Sheet[r0 + r, c0 + c] - Sheet.Normal(r0 + r, c0 + c) * deep, Middle(p) - Way(p) * 50f);
+        return new CarSheet(r1 - r0 + 1, c1 - c0 + 1, (r, c) => Sheet[r0 + r, c0 + c] - Sheet.Normal(r0 + r, c0 + c) * deep,
+            // the way in between both ends' normals: a patch may go round a corner
+            Middle(p) - (Sheet.Normal(r0, c0) + Sheet.Normal(r1, c1)).Normalized() * 50f);
     }
 
     public Vector3 Middle(Patch p) => Sheet[Near(V, (p.V0 + p.V1) * 0.5f), Near(U, (p.U0 + p.U1) * 0.5f)];
@@ -288,6 +290,13 @@ internal sealed class RealHull
 /// <summary>Round and small parts the realistic vehicles share.</summary>
 internal static class RealParts
 {
+    /// <summary>A small rounded piece, as finely as the level asks: a plain box on a far traffic model.</summary>
+    public static void Round(MeshScratch m, Vector3 at, Vector3 size, Color colour, RealFineness q, Basis? turn = null)
+    {
+        if (q.Closed) m.Box(at, size, colour, turn);
+        else m.RoundedBox(at, size, colour, turn, q.Full ? 6 : 4, q.Full ? 12 : 8);
+    }
+
     /// <summary>A closed profile turned about X in <paramref name="frame"/>, drawn on both faces: a tyre, a rim. Points are (out along the axle, radius).</summary>
     public static void Lathe(MeshScratch m, Transform3D frame, int n, Color colour, bool bothFaces, params (float X, float R)[] half)
     {
@@ -425,26 +434,29 @@ internal static class RealWheels
 
     private static void Spokes(MeshScratch m, Transform3D at, float rim, float face, int n, RealFineness q)
     {
-        RealParts.Lathe(m, at, n, Alloy, true, (face * 0.9f, rim + 0.006f), (face * 0.94f, rim - 0.004f), (face * 0.88f, rim - 0.022f));
+        bool light = q.Detail == CarDetail.DistantLight;   // the fewest triangles: a wheel is a tenth of the whole model
+        if (light) RealParts.Lathe(m, at, n, Alloy, true, (face * 0.92f, rim + 0.006f), (face * 0.88f, rim - 0.022f));
+        else RealParts.Lathe(m, at, n, Alloy, true, (face * 0.9f, rim + 0.006f), (face * 0.94f, rim - 0.004f), (face * 0.88f, rim - 0.022f));
         RealParts.Lathe(m, at, n, Dark, true, (face * 0.88f, rim - 0.022f), (0f, rim - 0.035f));
-        RealParts.Lathe(m, at, n * 2 / 3, Iron, true, (face * 0.24f, rim * 0.8f), (face * 0.24f, 0.05f));
-        RealParts.Lathe(m, at, Mathf.Max(n / 2, 8), Dark, true, (face * 0.62f, 0.085f), (face * 0.74f, 0.07f), (face * 0.76f, 0f));
-        const int spokes = 6;
+        if (!q.Closed) RealParts.Lathe(m, at, n * 2 / 3, Iron, true, (face * 0.24f, rim * 0.8f), (face * 0.24f, 0.05f));
+        if (light) RealParts.Lathe(m, at, 6, Dark, true, (face * 0.7f, 0.085f), (face * 0.76f, 0f));
+        else RealParts.Lathe(m, at, Mathf.Max(n / 2, 8), Dark, true, (face * 0.62f, 0.085f), (face * 0.74f, 0.07f), (face * 0.76f, 0f));
+        int spokes = light ? 5 : 6;
         foreach (float side in new[] { 1f, -1f })
             for (int i = 0; i < spokes; i++)
-                foreach (float off in new[] { -0.17f, 0.17f })
+                foreach (float off in q.Closed ? new[] { 0f } : new[] { -0.17f, 0.17f })   // a far one: a pair as one
                 {
                     var rings = new List<Vector3[]>();
                     int steps = q.Full ? 3 : 1;
                     for (int k = 0; k <= steps; k++)
                     {
-                        float t = k / (float)steps, rad = Mathf.Lerp(0.07f, rim - 0.014f, t), half = Mathf.Lerp(0.022f, 0.026f, t);
+                        float t = k / (float)steps, rad = Mathf.Lerp(0.07f, rim - 0.014f, t), half = Mathf.Lerp(0.022f, 0.026f, t) * (q.Closed ? 2.1f : 1f);
                         float x = face * Mathf.Lerp(0.68f, 0.87f, t), turn = Mathf.Tau * i / spokes + off * Mathf.Lerp(0.55f, 1.15f, t);
                         Vector3 way = new(0, Mathf.Cos(turn), Mathf.Sin(turn)), across = new(0, -Mathf.Sin(turn), Mathf.Cos(turn));
                         Vector3 P(float u, float d) => at * (new Vector3(side * (x - d), 0, 0) + way * rad + across * u);
-                        rings.Add(new[] { P(-half, 0.01f), P(-half * 0.6f, 0f), P(half * 0.6f, 0f), P(half, 0.01f), P(half * 0.8f, 0.045f), P(-half * 0.8f, 0.045f) });
+                        rings.Add(q.Closed ? new[] { P(-half, 0f), P(half, 0f), P(half * 0.8f, 0.045f), P(-half * 0.8f, 0.045f) } : new[] { P(-half, 0.01f), P(-half * 0.6f, 0f), P(half * 0.6f, 0f), P(half, 0.01f), P(half * 0.8f, 0.045f), P(-half * 0.8f, 0.045f) });
                     }
-                    m.Loft(rings, Enumerable.Repeat(Alloy, 6).ToArray(), Alloy, averaged: true);
+                    m.Loft(rings, Enumerable.Repeat(Alloy, rings[0].Length).ToArray(), Alloy, averaged: true);
                 }
         if (!q.Closed) Nuts(m, at, 6, 0.05f, face * 0.75f, 0.012f, 0.009f);
     }

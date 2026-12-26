@@ -54,7 +54,7 @@ internal sealed class RealUte
     private static readonly Color Lining = new(0.2f, 0.2f, 0.21f), Matt = new(0.078f, 0.078f, 0.08f), Chrome = Steel;
     private static readonly Color LampGlass = new(0.86f, 0.9f, 0.93f, 0.16f);
     private static readonly Color ClearLens = new(0.95f, 0.95f, 0.92f);
-    private const float Gap = 0.03f, Thick = 0.07f;
+    private const float Gap = 0.03f, Thick = 0.07f, AmberBand = 0.065f;
 
     private float Z(float at) => _cg - at;
 
@@ -75,15 +75,15 @@ internal sealed class RealUte
         _doors = _u.Doors.Select(d => new Patch(_line.AtZ(Z(d.At0)), _line.AtZ(Z(d.At1)), _u.DoorFoot, _u.Belt)).ToArray();
         if (_pickup)
         {
-            _grille = new(0f, _line.NoseX(0.62f), 0.8f, 1.15f);
-            _lamp = new(_line.NoseX(0.67f), _line.AtZ(Z(0.34f)), 0.97f, 1.15f);
+            _grille = new(0f, _line.NoseX(0.63f), 0.77f, 1.175f);
+            _lamp = new(_line.NoseX(0.655f), _line.AtZ(Z(0.36f)), 0.9f, 1.175f);
             _tailLamp = new(_line.AtZ(Z(_u.Tail - 0.16f)), _line.TailX(0.86f), 0.97f, 1.24f);
             _reverse = _tailLamp with { V0 = 0.86f, V1 = 0.96f };
             _gate = new(_line.TailX(0.84f), _line.Length, 0.74f, _u.Belt);
         }
         else
         {
-            _grille = new(0f, _line.NoseX(0.47f), 0.64f, 0.97f);
+            _grille = new(0f, _line.NoseX(0.51f), 0.64f, 0.975f);
             _lamp = default;
             _tailLamp = new(_line.TailX(0.8f), _line.TailX(0.7f), 0.82f, 1.06f);
             _reverse = _tailLamp with { V0 = 0.7f, V1 = 0.79f };
@@ -98,6 +98,7 @@ internal sealed class RealUte
             if (p == default) continue;
             us.Add(p.U0); us.Add(p.U1); vs.Add(p.V0); vs.Add(p.V1);
         }
+        vs.Add(_tailLamp.V1 - AmberBand);
         if (_pickup) { us.Add(_gap.U0); us.Add(_gap.U1); }
         _hull = new RealHull(_line, arches, _u.Bottom, _pickup ? 0.965f : 0.86f, _u.Belt, TopAt, Inset, us, vs, q);
         _skin = _hull.Skin;
@@ -158,7 +159,7 @@ internal sealed class RealUte
             Nose = 0.14f, Tail = 4.18f, Cowl = 1.27f, CabBack = 4.18f, ScreenFoot = 1.3f, ScreenTop = 1.55f, ScreenRound = 0.08f,
             Half = (w - 0.06f) * 0.5f, Bottom = 0.38f, Floor = 0.55f, DoorFoot = 0.43f, Belt = 1.16f, Roof = 1.97f,
             NoseTop = 1.05f, NoseRound = 0.07f, NoseSquare = 3.4f, NoseTaper = 0f, Roll = 0.022f, Lean = 0.055f,
-            ArchGap = 0.06f, Flare = 0.06f, FlareOut = 0.024f,
+            ArchGap = 0.05f, Flare = 0.085f, FlareOut = 0.027f,
             Doors = new[] { (1.4f, 2.29f, false), (2.39f, 3.14f, true) },
             // the bonnet stands between the wings
             Bonnet = (x, t) => 0.105f * (1f - Smooth(0.53f, 0.57f, x)) * Smooth(0f, 0.07f, t) + 0.012f * (1f - Sq(Mathf.Clamp(x / 0.53f, 0f, 1f))),
@@ -194,11 +195,9 @@ internal sealed class RealUte
         }
 
         // the cabin's floor and lining, then the cockpit and seats of the Cartoon model
-        float inner = _u.Half - 0.07f;
         Along(_m, _cg, _u.Cowl + 0.02f, _u.CabBack - 0.03f, _u.Floor - 0.03f, _u.Floor + 0.01f, (_u.Half - 0.1f) * 2f, HeavyCabin.FloorColour);
         var (cockpit, seats) = _pickup ? PickupMeshBuilder.Cabin(_m, _spec, _s, _cg) : ArmyMeshBuilder.GCabin(_m, _spec, _s, _cg);
         Along(_m, _cg, _u.Cowl + 0.45f, _u.CabBack - 0.3f, _u.Floor + 0.01f, _u.Floor + 0.16f, 0.3f, HeavyCabin.Dash);
-        _ = inner;
         var leaves = new List<HeavyDoorLeaf>();
         for (int i = 0; i < _doors.Length; i++)
             foreach (int k in new[] { 0, 1 })
@@ -249,10 +248,10 @@ internal sealed class RealUte
                 float y = _u.Belt - 0.13f, z = Z(at1 - 0.17f);
                 var p = _hull.Point(_line.AtZ(z), y) with { Z = z };
                 p.X *= side;
-                leaf.RoundedBox(p + new Vector3(side * 0.002f, 0, 0), new Vector3(0.014f, 0.055f, 0.2f), Trim);
-                leaf.RoundedBox(p + new Vector3(side * 0.028f, 0.004f, 0), new Vector3(0.022f, 0.03f, 0.18f), _pickup ? _look.Paint : Trim);
+                RealParts.Round(leaf, p + new Vector3(side * 0.002f, 0, 0), new Vector3(0.014f, 0.055f, 0.2f), Trim, _q);
+                RealParts.Round(leaf, p + new Vector3(side * 0.028f, 0.004f, 0), new Vector3(0.022f, 0.03f, 0.18f), _pickup ? _look.Paint : Trim, _q);
                 float mid = Z((_u.Doors[i].At0 + at1) * 0.5f);
-                leaf.RoundedBox(new Vector3(side * (_u.Half - Thick - 0.05f), _u.Belt - 0.3f, mid), new Vector3(0.07f, 0.05f, 0.42f), Trim);
+                RealParts.Round(leaf, new Vector3(side * (_u.Half - Thick - 0.05f), _u.Belt - 0.3f, mid), new Vector3(0.07f, 0.05f, 0.42f), Trim, _q);
                 if (_pickup) continue;
                 // the G's hinges stand on its skin
                 foreach (float hy in new[] { 0.6f, 0.98f })
@@ -295,7 +294,7 @@ internal sealed class RealUte
             float z = middle + (e.Z - middle) * Mathf.Pow(1f - f[c], 3f);
             return c == 0 ? e : new Vector3(x, High(x, z), z);
         }, new Vector3(0, -3f, 0));
-        _m_Lid(lid, f);
+        DrawLid(lid, f);
         // the scuttle under the glass
         new CarSheet(2, f.Length, (r, c) => r == 0 ? lid[lid.Rows - 1, c] : lid[lid.Rows - 1, c] + new Vector3(0, -0.02f, -0.22f), new Vector3(0, -3f, 0)).Draw(_m, (_, _) => Trim);
         if (_q.Closed) return;
@@ -306,7 +305,7 @@ internal sealed class RealUte
         }
     }
 
-    private void _m_Lid(CarSheet lid, float[] f)
+    private void DrawLid(CarSheet lid, float[] f)
     {
         // the pickup's two vents beside its dome
         bool Vent(int r, int c)
@@ -422,7 +421,8 @@ internal sealed class RealUte
         }
         Color Solid(float u, float v) => BandAt(u) switch
         {
-            Band.Screen or Band.RearGlass or Band.Quarter => Trim,
+            Band.Quarter => _pickup || v is > 0.06f and < 0.93f ? Trim : _look.Paint,
+            Band.Screen or Band.RearGlass => Trim,
             Band.Door => _pickup || v is > 0.06f and < 0.93f ? Trim : _look.Paint,
             Band.Post => _pickup ? Trim : _look.Paint,
             _ => _look.Paint,
@@ -501,38 +501,37 @@ internal sealed class RealUte
 
     private void PickupFace()
     {
-        var paint = _look.Paint;
         float edge = _grille.U1;
         _skin.Recess(_m, _grille, 0.09f, Trim, Matt);
         // two heavy bars and the mesh behind them
         float Y(float v) => _hull.YOf(0f, v);
-        Bar(edge, Y(0.93f), Y(1.03f), 0.012f, Matt);
+        Bar(edge, Y(0.92f), Y(1.03f), 0.012f, Matt);
         if (!_q.Closed)
         {
-            foreach (float v in new[] { 0.83f, 0.865f, 0.9f, 1.055f, 1.085f, 1.115f }) Bar(edge, Y(v), Y(v) + 0.007f, 0.05f, Matt);
-            for (int i = -9; i <= 9; i++)
+            foreach (float v in new[] { 0.8f, 0.83f, 0.86f, 0.89f, 1.055f, 1.085f, 1.115f, 1.145f }) Bar(edge, Y(v), Y(v) + 0.007f, 0.05f, Matt);
+            for (int i = -10; i <= 10; i++)
             {
-                float x = i * 0.062f, u = _line.NoseX(Mathf.Abs(x));
+                float x = i * 0.058f, u = _line.NoseX(Mathf.Abs(x));
                 var p = _hull.Point(u, 0.975f, 0.062f);
-                _m.Box(new Vector3(x, Y(0.975f), p.Z), new Vector3(0.007f, Y(1.15f) - Y(0.8f), 0.01f), Matt);
+                _m.Box(new Vector3(x, Y(0.975f), p.Z), new Vector3(0.007f, Y(1.17f) - Y(0.775f), 0.01f), Matt);
             }
             _skin.SeamRound(_m, _grille, Trim);
         }
         foreach (float x in new[] { -0.16f, 0f, 0.16f })
         {
             var p = _hull.Point(_line.NoseX(Mathf.Abs(x)), Y(1.0f), 0.004f);
-            _m.RoundedBox(p with { X = x }, new Vector3(0.085f, 0.02f, 0.02f), Amber, null, 4, 8);
+            RealParts.Round(_m, p with { X = x }, new Vector3(0.085f, 0.02f, 0.02f), Amber, _q);
         }
         // lamps: a bright housing, two lenses, the light's outline
-        _skin.Recess(_m, _lamp, 0.07f, _q.Closed ? Chrome : Matt, _q.Closed ? Chrome : Matt);
+        _skin.Recess(_m, _lamp, 0.07f, Matt, Matt);
         if (!_q.Closed) _skin.Under(_lamp, 0f).Draw(_m, (_, _) => LampGlass, glass: true);
         float mid = (_lamp.V0 + _lamp.V1) * 0.5f;
         foreach (float f in new[] { 0.2f, 0.46f })
         {
             float u = Mathf.Lerp(_lamp.U0, _lamp.U1, f), y = _hull.YOf(u, mid);
             var way = _hull.Way(u);
-            RealParts.Dish(_m, _hull.Point(u, y, 0.045f), way, 0.062f, -0.02f, Chrome, _q.Lamp, _q.Full ? 2 : 1);
-            RealParts.Dish(_head, _hull.Point(u, y, 0.05f), way, 0.045f, 0.022f, ClearLens, _q.Lamp, _q.Full ? 3 : 1);
+            RealParts.Dish(_m, _hull.Point(u, y, 0.045f), way, 0.074f, -0.02f, Chrome, _q.Lamp, _q.Full ? 2 : 1);
+            RealParts.Dish(_head, _hull.Point(u, y, 0.05f), way, 0.056f, 0.022f, ClearLens, _q.Lamp, _q.Full ? 3 : 1);
         }
         foreach (float v in new[] { _lamp.V0 + 0.02f, _lamp.V1 - 0.02f })
         {
@@ -542,20 +541,20 @@ internal sealed class RealUte
         }
         float ua = Mathf.Lerp(_lamp.U0, _lamp.U1, 0.86f);
         var am = _hull.Point(ua, _hull.YOf(ua, mid), 0.03f);
-        foreach (float side in new[] { 1f, -1f })
-            _m.RoundedBox(new Vector3(am.X * side, am.Y, am.Z), new Vector3(0.03f, 0.1f, 0.07f), Amber, new Basis(Vector3.Up, side * Mathf.Atan2(_hull.Way(ua).X, _hull.Way(ua).Z) * 0.3f), 6, 8);
+        foreach (float side in _q.Closed ? System.Array.Empty<float>() : new[] { 1f, -1f })
+            RealParts.Round(_m, new Vector3(am.X * side, am.Y, am.Z), new Vector3(0.03f, 0.1f, 0.07f), Amber, _q, new Basis(Vector3.Up, side * Mathf.Atan2(_hull.Way(ua).X, _hull.Way(ua).Z) * 0.3f));
 
         // the steel bumper, its fog lamps, hooks and skid plate
         _hull.Bumper(_m, true, _line.AtZ(Z(0.41f)), 0.5f, 0.755f, 0.055f, _look.Lower, 0.035f);
         float fu = _line.NoseX(0.76f);
         RealParts.Dish(_m, _hull.Point(fu, 0.63f, -0.058f), _hull.Way(fu), 0.06f, -0.01f, Trim, _q.Lamp);
         RealParts.Dish(_q.Closed ? _m : _head, _hull.Point(fu, 0.63f, -0.058f) + _hull.Way(fu) * 0.004f, _hull.Way(fu), 0.045f, 0.012f, RealParts.Unlit(ClearLens, _q), _q.Lamp);
-        Box(new Vector3(0, 0.6f, _hull.Point(0f, 0.6f).Z + 0.052f), new Vector3(0.86f, 0.13f, 0.012f), Trim);
+        Box(new Vector3(0, 0.6f, _hull.Point(0f, 0.6f).Z + 0.06f), new Vector3(0.86f, 0.13f, 0.012f), Trim);
         if (!_q.Closed)
         {
             foreach (float side in new[] { -1f, 1f })
                 _m.Ring(new Vector3(side * 0.52f, 0.53f, Z(0.0f)), Vector3.Right, 0.022f, 0.045f, 0.022f, Steel, 14);
-            _m.Box(new Vector3(0, 0.4f, Z(0.34f)), new Vector3(0.95f, 0.012f, 0.55f), Steel, new Basis(Vector3.Right, 0.32f));
+            _m.Box(new Vector3(0, 0.44f, Z(0.4f)), new Vector3(0.95f, 0.012f, 0.5f), new Color(0.24f, 0.24f, 0.25f), new Basis(Vector3.Right, 0.3f));
         }
         Plate(0.67f, Z(0.0f) + 0.004f, true);
 
@@ -563,12 +562,11 @@ internal sealed class RealUte
         foreach (float side in new[] { -1f, 1f })
         {
             float x = side * (_u.Half - 0.01f);
-            _m.RoundedBox(new Vector3(x, 0.375f, Z((_u.Cowl + _u.CabBack) * 0.5f)), new Vector3(0.17f, 0.055f, _u.CabBack - _u.Cowl - 0.2f), Trim, null, 6, 12);
+            RealParts.Round(_m, new Vector3(x, 0.375f, Z((_u.Cowl + _u.CabBack) * 0.5f)), new Vector3(0.17f, 0.055f, _u.CabBack - _u.Cowl - 0.2f), Trim, _q);
             if (_q.Closed) continue;
             foreach (float at in new[] { 2.1f, 2.9f, 3.7f })
                 _m.Box(new Vector3(side * (_u.Half - 0.12f), 0.41f, Z(at)), new Vector3(0.2f, 0.03f, 0.06f), Trim);
         }
-        _ = paint;
     }
 
     private void Box(Vector3 at, Vector3 size, Color colour) => _m.Box(at, size, colour);
@@ -590,21 +588,21 @@ internal sealed class RealUte
         foreach (float side in new[] { -1f, 1f })
         {
             Along(_m, _cg, from, gate, floor, rail, 0.02f, _look.Cargo, side * (inner - 0.01f));
-            _m.RoundedBox(new Vector3(side * (inner - 0.12f), floor + 0.1f, Z(axle.At)), new Vector3(0.24f, 0.26f, 2f * r + 0.2f), _look.Cargo, null, 6, 12);
+            RealParts.Round(_m, new Vector3(side * (inner - 0.12f), floor + 0.1f, Z(axle.At)), new Vector3(0.24f, 0.26f, 2f * r + 0.2f), _look.Cargo, _q);
             // the rail's cap
-            _m.RoundedBox(new Vector3(side * (_u.Half - 0.075f), top + 0.006f, Z((from + gate) * 0.5f)), new Vector3(0.11f, 0.035f, gate - from), Trim, null, 6, 12);
+            _m.Box(new Vector3(side * (_u.Half - 0.075f), top + 0.006f, Z((from + gate) * 0.5f)), new Vector3(0.11f, 0.035f, gate - from), Trim);
         }
-        _m.RoundedBox(new Vector3(0, top + 0.006f, Z(gate - 0.02f)), new Vector3(inner * 2f, 0.03f, 0.08f), Trim, null, 6, 12);
+        _m.Box(new Vector3(0, top + 0.006f, Z(gate - 0.02f)), new Vector3(inner * 2f, 0.03f, 0.08f), Trim);
 
         // the tailgate: its line, a pressed panel, the handle
         if (!_q.Closed)
         {
             _skin.SeamRound(_m, _gate, paint);
             var skin = _hull.Point(_line.Length, 1.05f);
-            _m.RoundedBox(new Vector3(0, 0.98f, skin.Z + 0.004f), new Vector3(1.3f, 0.26f, 0.02f), paint, null, 6, 12);
+            _m.RoundedBox(new Vector3(0, 0.98f, skin.Z + 0.004f), new Vector3(1.3f, 0.26f, 0.02f), paint, null, 6, 32);
         }
         float zt = _hull.Point(_line.Length, 1.2f).Z;
-        _m.RoundedBox(new Vector3(0, 1.2f, zt - 0.004f), new Vector3(0.26f, 0.065f, 0.02f), Trim, null, 6, 12);
+        RealParts.Round(_m, new Vector3(0, 1.2f, zt - 0.004f), new Vector3(0.26f, 0.065f, 0.02f), Trim, _q);
 
         // the bumper's two ends and its step with the plate, the receiver, the ball on its shank
         _hull.Bumper(_m, false, _line.AtZ(Z(5.5f)), 0.46f, 0.68f, 0.055f, _look.Lower, 0.035f);
@@ -613,7 +611,7 @@ internal sealed class RealUte
         Along(_m, _cg, _s.Length - 0.45f, _s.Length + 0.02f, 0.46f, 0.54f, 0.08f, Trim);
         Along(_m, _cg, _s.Length, _s.HitchAt + 0.05f, _s.HitchHeight - 0.05f, _s.HitchHeight, 0.07f, Steel);
         _m.Tube(new Vector3(0, _s.HitchHeight, Z(_s.HitchAt)), new Vector3(0, _s.HitchHeight + 0.04f, Z(_s.HitchAt)), 0.016f, Steel, 6);
-        _m.RoundedBox(new Vector3(0, _s.HitchHeight + 0.055f, Z(_s.HitchAt)), new Vector3(0.052f, 0.05f, 0.052f), Steel, null, 8, 12);
+        RealParts.Round(_m, new Vector3(0, _s.HitchHeight + 0.055f, Z(_s.HitchAt)), new Vector3(0.052f, 0.05f, 0.052f), Steel, _q);
         // the exhaust's end and the brake lamp over the back window
         _m.Ring(new Vector3(-0.72f, 0.5f, Z(5.72f)), Vector3.Back, 0.036f, 0.044f, 0.2f, Steel, 16);
         _m.Box(new Vector3(0, _u.Roof - 0.075f, Z(_u.CabBack - 0.005f)), new Vector3(0.36f, 0.035f, 0.03f), Trim);
@@ -622,30 +620,29 @@ internal sealed class RealUte
 
     private void GFace()
     {
-        var paint = _look.Paint;
         float z = Z(_u.Nose);
         _skin.Recess(_m, _grille, 0.05f, Trim, Matt);
-        // three broad bars in a frame that stands on the face
-        float w = 0.47f;
-        for (int i = 0; i < 3; i++)
+        // five broad slats in a frame that stands on the face
+        float w = 0.51f;
+        for (int i = 0; i < 5; i++)
         {
-            float y = _hull.YOf(0f, 0.7f + i * 0.105f);
-            _m.RoundedBox(new Vector3(0, y, z - 0.005f), new Vector3(w * 2f - 0.02f, 0.05f, 0.03f), Matt, null, 6, 12);
+            float y = _hull.YOf(0f, 0.685f + i * 0.064f);
+            _m.Box(new Vector3(0, y, z - 0.005f), new Vector3(w * 2f - 0.02f, 0.034f, 0.03f), Matt);
         }
         float g0 = 0.625f, g1 = _hull.YOf(0f, 0.985f);
         foreach (float side in new[] { -1f, 1f }) Box(new Vector3(side * (w + 0.012f), (g0 + g1) * 0.5f, z + 0.006f), new Vector3(0.03f, g1 - g0, 0.024f), Matt);
         foreach (float y in new[] { g0, g1 }) Box(new Vector3(0, y, z + 0.006f), new Vector3(w * 2f + 0.054f, 0.026f, 0.024f), Matt);
 
         // round lamps in their rings, the indicators on the wings
-        var lamp = new Vector3(0.665f, 0.845f, z);
+        var lamp = new Vector3(0.685f, 0.845f, z);
         RealParts.Dish(_m, lamp + new Vector3(0, 0, 0.004f), Vector3.Back, 0.118f, 0.006f, Matt, _q.Lamp);
         RealParts.Dish(_m, lamp + new Vector3(0, 0, 0.012f), Vector3.Back, 0.102f, 0.004f, Chrome, _q.Lamp);
         RealParts.Dish(_head, lamp + new Vector3(0, 0, 0.019f), Vector3.Back, 0.09f, 0.02f, ClearLens, _q.Lamp, _q.Full ? 4 : 1);
         foreach (float side in new[] { -1f, 1f })
         {
             float x = side * (_u.Half - 0.12f), at = 0.3f;
-            _m.RoundedBox(new Vector3(x, TopAt(Z(at)) + 0.024f, Z(at)), new Vector3(0.1f, 0.055f, 0.15f), Trim, null, 6, 12);
-            _m.RoundedBox(new Vector3(x, TopAt(Z(at)) + 0.03f, Z(at) + 0.022f), new Vector3(0.088f, 0.046f, 0.13f), Amber, null, 6, 12);
+            RealParts.Round(_m, new Vector3(x, TopAt(Z(at)) + 0.024f, Z(at)), new Vector3(0.1f, 0.055f, 0.15f), Trim, _q);
+            RealParts.Round(_m, new Vector3(x, TopAt(Z(at)) + 0.036f, Z(at) + 0.026f), new Vector3(0.09f, 0.052f, 0.135f), Amber, _q);
         }
         _hull.Bumper(_m, true, _line.AtZ(Z(0.33f)), 0.4f, 0.6f, 0.125f, _look.Lower, 0.022f);
         if (!_q.Closed)
@@ -654,6 +651,10 @@ internal sealed class RealUte
                 _m.Ring(new Vector3(side * 0.45f, 0.43f, Z(0.0f)), Vector3.Right, 0.02f, 0.042f, 0.022f, Trim, 12);
             Along(_m, _cg, 0.3f, _u.Cowl - 0.05f, 0.42f, 0.8f, 0.9f, Trim);   // the engine between the wings
         }
+        // mud flaps behind the wheels
+        foreach (var a in _s.Axles)
+            foreach (float side in new[] { -1f, 1f })
+                _m.Box(new Vector3(side * (_u.Half - 0.1f), 0.36f, Z(a.At + Tyre.Radius(a.Tyre) + 0.1f)), new Vector3(0.24f, 0.32f, 0.012f), Trim);
         ArmyPlate(0.5f, Z(0f) + 0.006f, 1f);
         // the strip along its flank, door by door
         var strips = new List<(float, float, int)> { (_u.Cowl + 0.03f, _u.Doors[0].At0 - 0.015f, -1), (_u.Doors[^1].At1 + 0.012f, 3.67f - 0.53f, -1) };
@@ -665,10 +666,9 @@ internal sealed class RealUte
             {
                 var m = door < 0 ? _m : _leaves[door * 2 + k];
                 float x = _hull.Point(_line.AtZ(Z((a + b) * 0.5f)), 0.74f).X;
-                m.RoundedBox(new Vector3((k == 0 ? 1f : -1f) * (x + 0.004f), 0.74f, Z((a + b) * 0.5f)), new Vector3(0.026f, 0.055f, b - a), Trim, null, 6, 12);
+                m.Box(new Vector3((k == 0 ? 1f : -1f) * (x + 0.004f), 0.74f, Z((a + b) * 0.5f)), new Vector3(0.026f, 0.055f, b - a), Trim);
             }
         }
-        _ = paint;
     }
 
     private void GRear()
@@ -678,7 +678,7 @@ internal sealed class RealUte
         var tyre = _s.Axles[0].Tyre;
         float w = Tyre.Width(tyre), r = Tyre.Radius(tyre) * 0.97f, z = Z(_s.Length) + w * 0.5f + 0.03f;
         RealWheels.Draw(_m, new Transform3D(new Basis(Vector3.Up, Mathf.Pi * 0.5f), new Vector3(0, 1f, z)), tyre, false, RealWheelKind.OffroadSteel, _q.Closed ? _q : new RealFineness(CarDetail.Medium));
-        RealParts.Dish(_m, new Vector3(0, 1f, z - w * 0.5f - 0.008f), Vector3.Forward, r * 0.8f, 0.018f, _look.Paint, _q.Tyre, _q.Full ? 3 : 1, 1);
+        RealParts.Dish(_m, new Vector3(0, 1f, z - w * 0.5f - 0.022f), Vector3.Forward, r * 0.84f, 0.018f, _look.Paint, _q.Tyre, _q.Full ? 3 : 1, 1);
         Box(new Vector3(0, 1f, Z(_u.CabBack) - 0.02f), new Vector3(0.24f, 0.3f, 0.06f), Trim);
         // hinges, the handle, the step
         if (!_q.Closed)
@@ -687,8 +687,8 @@ internal sealed class RealUte
                 float x = -0.7f;
                 _m.Tube(new Vector3(x, y - 0.05f, Z(_u.CabBack) - 0.012f), new Vector3(x, y + 0.05f, Z(_u.CabBack) - 0.012f), 0.015f, _look.Paint, 8);
             }
-        _m.RoundedBox(new Vector3(0.56f, 0.95f, Z(_u.CabBack) - 0.014f), new Vector3(0.13f, 0.04f, 0.03f), Trim, null, 6, 12);
-        _m.RoundedBox(new Vector3(0, 0.475f, Z(_u.CabBack + 0.06f)), new Vector3(_u.Half * 2f - 0.3f, 0.17f, 0.16f), _look.Lower, null, 6, 14);
+        RealParts.Round(_m, new Vector3(0.56f, 0.95f, Z(_u.CabBack) - 0.014f), new Vector3(0.13f, 0.04f, 0.03f), Trim, _q);
+        RealParts.Round(_m, new Vector3(0, 0.475f, Z(_u.CabBack + 0.06f)), new Vector3(_u.Half * 2f - 0.3f, 0.17f, 0.16f), _look.Lower, _q);
         ArmyPlate(0.5f, Z(_u.CabBack + 0.14f) - 0.004f, -1f);
     }
 
@@ -697,17 +697,11 @@ internal sealed class RealUte
         foreach (var (p, into, colour) in new[] { (_tailLamp, _tail, TailLamp), (_reverse, _rev, White) })
         {
             _skin.Recess(_m, p, 0.018f, Trim, Trim);
-            // the indicator is a band across the tail lamp
-            var cover = _skin.Under(p, 0.004f);
-            cover.Draw(into, (_, _) => colour);
+            var below = p == _tailLamp ? p with { V1 = p.V1 - AmberBand } : p;
+            _skin.Under(below, 0.004f).Draw(into, (_, _) => colour);
         }
-        foreach (float side in new[] { 1f, -1f })
-        {
-            float u = (_tailLamp.U0 + _tailLamp.U1) * 0.5f;
-            var at = _hull.Point(u, _hull.YOf(u, _tailLamp.V1) - 0.05f, -0.002f);
-            var way = _hull.Way(u);
-            _m.RoundedBox(new Vector3(at.X * side, at.Y, at.Z), new Vector3(0.09f, 0.055f, 0.014f), Amber, new Basis(Vector3.Up, side * Mathf.Atan2(way.X, way.Z)), 6, 12);
-        }
+        // the indicator is a band across the tail lamp's top
+        _skin.Under(_tailLamp with { V0 = _tailLamp.V1 - AmberBand }, 0.004f).Draw(_m, (_, _) => Amber);
     }
 
     private void Plate(float y, float z, bool front)
@@ -715,9 +709,9 @@ internal sealed class RealUte
         float way = front ? 1f : -1f;
         var size = front ? new Vector3(0.3f, 0.08f, 0.008f) : new Vector3(0.5f, 0.11f, 0.008f);
         Box(new Vector3(0, y, z), size + new Vector3(0.016f, 0.016f, 0f), Trim);
-        Box(new Vector3(0, y, z + way * 0.005f), size, CarMeshBuilder.SwissPlateWhite);
-        if (!_q.Closed) CarMeshBuilder.SwissNumber(_m, _spec.Label, new Vector3(0, y, z + way * 0.0105f), way, size.X, size.Y, front);
-        else Box(new Vector3(0, y, z + way * 0.009f), new Vector3(size.X * 0.75f, size.Y * 0.6f, 0.008f), new Color(0.6f, 0.6f, 0.58f));
+        Box(new Vector3(0, y, z + way * 0.009f), size, CarMeshBuilder.SwissPlateWhite);
+        if (!_q.Closed) CarMeshBuilder.SwissNumber(_m, _spec.Label, new Vector3(0, y, z + way * 0.0145f), way, size.X, size.Y, front);
+        else Box(new Vector3(0, y, z + way * 0.014f), new Vector3(size.X * 0.75f, size.Y * 0.6f, 0.008f), new Color(0.6f, 0.6f, 0.58f));
     }
 
     private void ArmyPlate(float y, float z, float way)
