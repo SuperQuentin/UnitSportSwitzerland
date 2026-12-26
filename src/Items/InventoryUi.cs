@@ -1207,7 +1207,7 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;
         float bottom = Mathf.Min(ToastBottom, -Adventure.Story.StoryDialogue.Covers - 8);   // over an open story dialogue, never across it
-        if (Interiors.InteriorManager.Floating != null) bottom -= 30;   // over the prompt of what is in reach (#2935)
+        if (Interiors.InteriorManager.Instance?.Floating != null) bottom -= 30;   // over the prompt of what is in reach (#2935)
         if (_toast.OffsetBottom != bottom) { _toast.OffsetTop = bottom - 24; _toast.OffsetBottom = bottom; }
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
         if (_flash.Color.A > 0)
