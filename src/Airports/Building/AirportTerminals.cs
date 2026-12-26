@@ -301,7 +301,10 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// travelators as anybody goes; empty when there is none. Some milliseconds to a tenth of a second: for a worker thread.
     /// </summary>
     public static List<(int Level, Vector2 At)> Way(TerminalPlan plan, int fromLevel, Vector2 from, int toLevel, Vector2 to) =>
-        Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
+        WalkOf(plan).From(fromLevel, from).Path(toLevel, to);
+
+    /// <summary>Where people walk in a plan, made once: a tenth of a second the first time, for a worker thread.</summary>
+    public static TerminalWalk WalkOf(TerminalPlan plan) => Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value;
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
     public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out);

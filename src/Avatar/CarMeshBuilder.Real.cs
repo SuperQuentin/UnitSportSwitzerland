@@ -100,6 +100,11 @@ public static partial class CarMeshBuilder
     private static readonly Color Alloy = new(0.72f, 0.72f, 0.74f);
     private static readonly Color CastIron = new(0.45f, 0.46f, 0.5f);
 
+    /// <summary>A Swiss plate's white, and its writing, for the other realistic vehicles (#2967).</summary>
+    internal static Color SwissPlateWhite => PlateWhite;
+    internal static void SwissNumber(MeshScratch m, string? model, Vector3 at, float way, float wide, float tall, bool front) =>
+        RealCar.Number(m, model, at, way, wide, tall, front);
+
     /// <summary>One car being built, authored facing +Z like the rest, its +X half drawn and mirrored.</summary>
     private sealed class RealCar
     {
@@ -954,33 +959,8 @@ public static partial class CarMeshBuilder
         }
 
         /// <summary>A round thing on the skin at <paramref name="at"/>, facing <paramref name="way"/>: a rim, a dished face.</summary>
-        private void Round(MeshScratch m, Vector3 at, Vector3 way, float radius, float dish, Color colour)
-        {
-            int n = _detail == CarDetail.Full ? 16 : _closed ? 8 : 10, rings = _detail == CarDetail.Full ? 3 : 1;
-            var right = Vector3.Up.Cross(way).Normalized();
-            var up = way.Cross(right);
-            foreach (float side in new[] { 1f, -1f })
-            {
-                var points = new int[(rings + 1) * n];
-                var c = colour.SrgbToLinear();
-                for (int r = 0; r <= rings; r++)
-                    for (int i = 0; i < n; i++)
-                    {
-                        float a = Mathf.Tau * i / n, f = r / (float)rings;
-                        var radial = right * Mathf.Cos(a) + up * Mathf.Sin(a);
-                        var p = at + radial * (radius * f) + way * (dish * (1f - f * f));
-                        var nrm = (way * radius + radial * (2f * dish * f)).Normalized();
-                        points[r * n + i] = m.Point(Mirrored(p, side), Mirrored(nrm, side), c);
-                    }
-                for (int r = 0; r < rings; r++)
-                    for (int i = 0; i < n; i++)
-                    {
-                        int a = points[r * n + i], b = points[r * n + (i + 1) % n], d = points[(r + 1) * n + i], e = points[(r + 1) * n + (i + 1) % n];
-                        m.Join(a, d, e);
-                        m.Join(a, e, b);
-                    }
-            }
-        }
+        private void Round(MeshScratch m, Vector3 at, Vector3 way, float radius, float dish, Color colour) =>
+            RealParts.Dish(m, at, way, radius, dish, colour, _detail == CarDetail.Full ? 16 : _closed ? 8 : 10, _detail == CarDetail.Full ? 3 : 1);
 
         private void Slats(int band, float s1, int bars, float deep, Color colour)
         {
@@ -1100,7 +1080,7 @@ public static partial class CarMeshBuilder
             var size = front ? new Vector3(0.3f, 0.08f, 0.008f) : new Vector3(0.5f, 0.11f, 0.008f);
             Shell.Box(new Vector3(0, y, z - way * 0.006f), size + new Vector3(0.016f, 0.016f, 0.004f), Trim);
             Shell.Box(new Vector3(0, y, z), size, PlateWhite);
-            if (!_closed) Number(new Vector3(0, y, z + way * 0.0065f), way, size.X, size.Y, front);
+            if (!_closed) Number(Shell, _b.Model, new Vector3(0, y, z + way * 0.0065f), way, size.X, size.Y, front);
             // from across the street: the writing's grey between the shields
             else Shell.Box(new Vector3(0, y, z + way * 0.004f), new Vector3(size.X * (front ? 0.8f : 0.6f), size.Y * 0.66f, 0.008f), PlateWhite.Lerp(Trim, 0.35f));
         }
@@ -1109,10 +1089,10 @@ public static partial class CarMeshBuilder
         /// A Swiss plate's writing, stroke by stroke: the canton and a number that is the model's own, and at the back the
         /// two shields. <paramref name="at"/> is the middle of the plate's face.
         /// </summary>
-        private void Number(Vector3 at, float way, float wide, float tall, bool front)
+        public static void Number(MeshScratch m, string? model, Vector3 at, float way, float wide, float tall, bool front)
         {
             uint n = 2166136261;
-            foreach (char ch in _b.Model ?? "") n = (n ^ ch) * 16777619;
+            foreach (char ch in model ?? "") n = (n ^ ch) * 16777619;
             var (canton, top, foot) = (n >> 20 & 3) switch
             {
                 0 => ("VD", new Color(0.92f, 0.92f, 0.9f), new Color(0.1f, 0.5f, 0.2f)),
@@ -1125,10 +1105,10 @@ public static partial class CarMeshBuilder
             {
                 // seen from outside, x to the right
                 var linear = colour.SrgbToLinear();
-                int P(Vector2 p) => Shell.Point(at + new Vector3(p.X * way, p.Y, proud * way), new Vector3(0, 0, way), linear);
+                int P(Vector2 p) => m.Point(at + new Vector3(p.X * way, p.Y, proud * way), new Vector3(0, 0, way), linear);
                 int i = P(a), j = P(b), k = P(c), l = P(d);
-                Shell.Join(i, j, k);
-                Shell.Join(i, k, l);
+                m.Join(i, j, k);
+                m.Join(i, k, l);
             }
             void Bar(float x0, float y0, float x1, float y1, Color colour, float proud) =>
                 Quad(new(x0, y0), new(x1, y0), new(x1, y1), new(x0, y1), colour, proud);
@@ -1468,48 +1448,23 @@ public static partial class CarMeshBuilder
             float r = D.WheelR, w = D.TyreW * (_b.Slicks ? 1.35f : 1f), h = w * 0.5f;
             float rim = r - Mathf.Max(_k.Sidewall - 0.025f * _b.RimSize, 0.045f);
             int n = _q.Tyre;
-            void Lathe(Color colour, float axis, params (float X, float R)[] half)
-            {
-                // a closed profile, drawn on both faces of the wheel
-                var c = colour.SrgbToLinear();
-                foreach (float side in new[] { 1f, -1f })
-                    for (int k = 0; k + 1 < half.Length; k++)
-                    {
-                        var (a, b) = (half[k], half[k + 1]);
-                        var points = new int[(n + 1) * 2];
-                        for (int i = 0; i <= n; i++)
-                        {
-                            float t = Mathf.Tau * i / n;
-                            var way = new Vector3(0, Mathf.Cos(t), Mathf.Sin(t));
-                            for (int e = 0; e < 2; e++)
-                            {
-                                var p = e == 0 ? a : b;
-                                Vector2 One(int q) { var (u, v) = (half[Mathf.Clamp(q, 0, half.Length - 2)], half[Mathf.Clamp(q + 1, 1, half.Length - 1)]); return new Vector2(u.R - v.R, v.X - u.X).Normalized(); }
-                                var own = One(k);
-                                var next = e == 0 ? One(k - 1) : One(k + 1);
-                                var nn = own.Dot(next) > 0.6f ? (own + next).Normalized() : own;
-                                nn *= axis;
-                                points[i * 2 + e] = m.Point(new Vector3(side * p.X, 0, 0) + way * p.R, new Vector3(side * nn.X, 0, 0) + way * nn.Y, c);
-                            }
-                        }
-                        for (int i = 0; i < n; i++) { m.Join(points[i * 2], points[i * 2 + 1], points[i * 2 + 3]); m.Join(points[i * 2], points[i * 2 + 3], points[i * 2 + 2]); }
-                    }
-            }
+            // a closed profile, drawn on both faces of the wheel
+            void Lathe(Color colour, params (float X, float R)[] half) => RealParts.Lathe(m, Transform3D.Identity, n, colour, true, half);
             // tread to bead, the shoulder rounded and the sidewall full
             if (_q.Seams && !_b.Slicks)
-                Lathe(Rubber, 1f, (0f, r), (h * 0.40f, r - 0.0005f), (h * 0.43f, r - 0.007f), (h * 0.52f, r - 0.007f), (h * 0.55f, r - 0.001f), (h * 0.82f, r - 0.005f),
+                Lathe(Rubber, (0f, r), (h * 0.40f, r - 0.0005f), (h * 0.43f, r - 0.007f), (h * 0.52f, r - 0.007f), (h * 0.55f, r - 0.001f), (h * 0.82f, r - 0.005f),
                     (h * 0.95f, r - 0.018f), (h * 1.03f, Mathf.Lerp(rim, r, 0.62f)), (h * 1.05f, Mathf.Lerp(rim, r, 0.42f)), (h * 0.99f, Mathf.Lerp(rim, r, 0.16f)), (h * 0.87f, rim));
             else
-                Lathe(Rubber, 1f, (0f, r), (h * 0.8f, r - 0.003f), (h, Mathf.Lerp(rim, r, 0.6f)), (h * 0.88f, rim));
+                Lathe(Rubber, (0f, r), (h * 0.8f, r - 0.003f), (h, Mathf.Lerp(rim, r, 0.6f)), (h * 0.88f, rim));
             var metal = _b.Rim is { S: < 0.1f, V: > 0.7f } ? Alloy : _b.Rim;
             // the rim's lip and barrel, then the disc behind the spokes
-            Lathe(metal, 1f, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.84f, rim - 0.014f));
-            Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.84f, rim - 0.014f), (0f, rim - 0.03f));
+            Lathe(metal, (h * 0.86f, rim + 0.004f), (h * 0.9f, rim - 0.004f), (h * 0.84f, rim - 0.014f));
+            Lathe(new Color(0.2f, 0.2f, 0.22f), (h * 0.84f, rim - 0.014f), (0f, rim - 0.03f));
             n = n * 2 / 3;
             // the brake disc and its hat
-            if (_q.Seams) Lathe(CastIron, 1f, (h * 0.18f, rim * 0.8f), (h * 0.24f, rim * 0.8f), (h * 0.24f, rim * 0.44f), (h * 0.36f, rim * 0.42f), (h * 0.36f, 0.05f));
-            else Lathe(new Color(0.2f, 0.2f, 0.22f), 1f, (h * 0.2f, rim - 0.02f), (h * 0.2f, 0f));
-            Lathe(metal, 1f, (h * 0.52f, 0.062f), (h * 0.68f, 0.05f), (h * 0.7f, 0f));
+            if (_q.Seams) Lathe(CastIron, (h * 0.18f, rim * 0.8f), (h * 0.24f, rim * 0.8f), (h * 0.24f, rim * 0.44f), (h * 0.36f, rim * 0.42f), (h * 0.36f, 0.05f));
+            else Lathe(new Color(0.2f, 0.2f, 0.22f), (h * 0.2f, rim - 0.02f), (h * 0.2f, 0f));
+            Lathe(metal, (h * 0.52f, 0.062f), (h * 0.68f, 0.05f), (h * 0.7f, 0f));
 
             var (spokes, twin, foot, tip) = _k.Rims switch
             {

@@ -303,6 +303,15 @@ public static partial class BuildingMeshBuilder
                 wall = ApplyAge(RegionalLooks.LowlandWall(canton, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.LowlandRoof(BuildingPlace.Seed(tile, bi)).SrgbToLinear();
             }
+            // a large office block or hall, and a large flat roof (#2970), as the near mesh has them
+            bool swissPlain = ontario == null && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0;
+            var (farPlan, farFlat) = swissPlain ? RoofAreas(b) : default;
+            bool gravel = swissPlain && LargeBuildings.Gravel(kind, farFlat);
+            if (swissPlain && StyleOf(LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
+            {
+                (storey, storeyCount) = Storeys(b);
+                if (storeyCount > 0) wall.A = OntarioHouses.Alpha(office);
+            }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
@@ -314,7 +323,7 @@ public static partial class BuildingMeshBuilder
                 var p2 = new Vector3(t[i + 6], t[i + 7], t[i + 8]);
                 if (MathF.Abs((p1.X - p0.X) * (p2.Z - p0.Z) - (p1.Z - p0.Z) * (p2.X - p0.X)) < 0.01f) continue;   // a wall, edge-on from above
                 if ((p0.Y + p1.Y + p2.Y) / 3f < bottom + 1f) continue;   // the floor
-                ProxyTriangle(verts, colors, p0, p1, p2, roof);
+                ProxyTriangle(verts, colors, p0, p1, p2, gravel && FlatRoof(p0, p1, p2, b.MinY) ? GravelRoof.SrgbToLinear() : roof);
                 ProxyPlain(uvs, uv2s, frames, 3);
                 var inside = new Vector2((p0.X + p1.X + p2.X) / 3f, (p0.Z + p1.Z + p2.Z) / 3f);
                 Edge(edges, p0, p1, inside);
@@ -460,6 +469,17 @@ public static partial class BuildingMeshBuilder
                 wall.A = OntarioHouses.Alpha(style);
                 roof = OntarioHouses.Roof(style, StyleRoofPitched(b), oseed).SrgbToLinear();
             }
+            // a large office block or hall by its use and size (#2970): the shader's ribbons or curtain wall, or no windows
+            var large = LargeLook.None;
+            bool gravel = false;
+            if (ontario == null && !castle && part == BuildingPart.None && type == BuildingType.None)
+            {
+                var (planArea, level) = RoofAreas(b);
+                large = LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
+                gravel = LargeBuildings.Gravel(kind, level);
+                style = StyleOf(large);
+                if (style != OntarioStyle.None) wall.A = OntarioHouses.Alpha(style);
+            }
             // a town building's render by its region and era (#2460, S22)
             if (!castle && style == OntarioStyle.None && part == BuildingPart.None && TownWall(tile, b, kind, type, townCanton) is { } town)
                 wall = town.SrgbToLinear();
@@ -475,6 +495,7 @@ public static partial class BuildingMeshBuilder
                 // grid of flats painted across 200 m of blue sheet is the one thing that would
                 // stop it reading as an IKEA (#501)
                 _ when type == BuildingType.Ikea => (0f, 0),
+                _ when large == LargeLook.Hall => (0f, 0),
                 // a bowling centre or a cinema that is its whole building (#1235, #1238) is a blind box:
                 // lanes and auditoriums have no windows
                 _ when Venues.Planned(Venues.HallOf(types, bi)) && Venues.WholeBuilding(b) => (0f, 0),
@@ -663,7 +684,7 @@ public static partial class BuildingMeshBuilder
 
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
-                var color = isRoof ? roof : wall;
+                var color = !isRoof ? wall : gravel && FlatRoof(a, c, d, b.MinY) ? GravelRoof.SrgbToLinear() : roof;
 
                 // A pitched roof's own frame (#683): CUSTOM0 = the unit up-slope vector and 1,
                 // UV = (metres along the eave, -1: still no windows), UV2 = (metres up the slope

@@ -346,11 +346,11 @@ public static class FarmMeshBuilder
     /// <summary>How far a tipping trailer's bin tips up about its back edge, rad (~50°: grain slides out).</summary>
     public const float TipAngle = 0.87f;
 
-    public static HeavyParts Implement(TrailerSpec spec, int section, float load)
+    public static HeavyParts Implement(TrailerSpec spec, int section, float load, bool plain = false)
     {
         var s = spec.Sections[section];
         // the tipping trailer's dolly is any drawbar trailer's
-        if (s.Pivot == Coupling.Drawbar) return TrailerMeshBuilder.Build(spec, section, load);
+        if (s.Pivot == Coupling.Drawbar) return TrailerMeshBuilder.Build(spec, section, load, plain: plain);
         float cg = Cg(s, load);
         float Z(float at) => cg - at;
         var m = new MeshScratch();

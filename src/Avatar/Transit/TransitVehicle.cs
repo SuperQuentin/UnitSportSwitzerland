@@ -51,6 +51,9 @@ public partial class TransitVehicle : Node3D
     /// <summary>The detailed model within this (m), the far box past it; the interior within <see cref="InteriorRange"/>.</summary>
     public const float NearRange = 150f, InteriorRange = 40f;
 
+    /// <summary>Where this vehicle's detailed model ends: <see cref="NearRange"/>, or sooner for a finer one (#2967). Set before the models are added.</summary>
+    public float NearEnd { get; set; } = NearRange;
+
     /// <summary>A door opens or shuts in this long (s).</summary>
     public const float DoorTime = 1.2f;
 
@@ -92,8 +95,8 @@ public partial class TransitVehicle : Node3D
     /// <summary>A section's near model: shown within <see cref="NearRange"/>.</summary>
     public void AddNear(int section, Node3D node)
     {
-        if (node is GeometryInstance3D g) g.VisibilityRangeEnd = NearRange;
-        foreach (var child in node.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)child).VisibilityRangeEnd = NearRange;
+        if (node is GeometryInstance3D g) g.VisibilityRangeEnd = NearEnd;
+        foreach (var child in node.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)child).VisibilityRangeEnd = NearEnd;
         Sections[section].AddChild(node);
         Styles.ZoomRanges.TrackTree(node);
         _nears.Add((node, node.Transform));
@@ -102,7 +105,7 @@ public partial class TransitVehicle : Node3D
     /// <summary>A section's far model: shown past <see cref="NearRange"/>.</summary>
     public void AddFar(int section, GeometryInstance3D node)
     {
-        node.VisibilityRangeBegin = NearRange;
+        node.VisibilityRangeBegin = NearEnd;
         Sections[section].AddChild(Styles.ZoomRanges.Track(node));
     }
 

@@ -33,6 +33,8 @@ public sealed record HeavyParts(ArrayMesh Body, ArrayMesh Head, ArrayMesh Tail, 
     /// (<see cref="IHingedDoors"/>); a bus's leaves open together from its buttons.
     /// </summary>
     public bool CarDoors { get; init; }
+    /// <summary>A realistic body (#2967): its lamps and panes are drawn by the realistic cars' shaders.</summary>
+    public bool Real { get; init; }
     /// <summary>Meshes carried on the body, each at its place, node space: a boat on its trailer (#463).</summary>
     public (ArrayMesh Mesh, Vector3 At)[] Cargo { get; init; } = System.Array.Empty<(ArrayMesh, Vector3)>();
 
@@ -242,6 +244,8 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
     private float _kneel;
     private StandardMaterial3D _head = null!, _tail = null!, _reverse = null!, _glow = null!, _glass = null!;
     private Label3D? _display;
+    /// <summary>A realistic body's lamps and panes; null in the other styles.</summary>
+    private CarRig.RealLook? _real;
 
     private HeavyCockpit? _cockpit;
     private Node3D _wheel = null!, _tach = null!, _speedo = null!, _air = null!;
@@ -260,29 +264,36 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
     private const float GlassFromSeat = 0.35f;
 
     /// <param name="driver">The figure at the wheel, in its colours; null for an empty vehicle (parked, previewed).</param>
-    public static HeavyRig Create(HeavySpec spec, int section, float load, HumanPalette? driver = null) =>
+    /// <param name="plain">
+    /// The Cartoon body whatever the style: what a collision or hit box is measured from, the same on every client (#2967). The builders
+    /// take it as an argument, never as a state of theirs, which another thread could see.
+    /// </param>
+    public static HeavyRig Create(HeavySpec spec, int section, float load, HumanPalette? driver = null, bool plain = false) =>
         Assemble(spec.Class switch
         {
-            HeavyClass.Tractor or HeavyClass.Rigid => TruckMeshBuilder.Build(spec, section, load),
-            HeavyClass.Pickup => PickupMeshBuilder.Build(spec, section, load),
-            HeavyClass.Offroader => ArmyMeshBuilder.GClass(spec, section, load),
+            HeavyClass.Tractor or HeavyClass.Rigid => TruckMeshBuilder.Build(spec, section, load, plain),
+            HeavyClass.Pickup => PickupMeshBuilder.Build(spec, section, load, plain),
+            HeavyClass.Offroader => ArmyMeshBuilder.GClass(spec, section, load, plain),
             HeavyClass.Transporter => ArmyMeshBuilder.Duro(spec, section, load),
             HeavyClass.FarmTractor => FarmMeshBuilder.Tractor(spec, section, load),
             HeavyClass.Combine => FarmMeshBuilder.Combine(spec, section, load),
-            _ => BusMeshBuilder.Build(spec, section, load),
+            _ => BusMeshBuilder.Build(spec, section, load, plain),
         }, driver);
 
     /// <summary>A rig from parts another builder made (the airstairs truck, #417).</summary>
     public static HeavyRig Create(HeavyParts parts, HumanPalette? driver) => Assemble(parts, driver);
 
-    public static HeavyRig CreateTrailer(TrailerSpec spec, int section, float load, bool boatShown = false) =>
-        Assemble(FarmMeshBuilder.Draws(spec) ? FarmMeshBuilder.Implement(spec, section, load) : TrailerMeshBuilder.Build(spec, section, load, boatShown), null);
+    /// <param name="plain">As for <see cref="Create(HeavySpec, int, float, HumanPalette?, bool)"/>.</param>
+    public static HeavyRig CreateTrailer(TrailerSpec spec, int section, float load, bool boatShown = false, bool plain = false) =>
+        Assemble(FarmMeshBuilder.Draws(spec) ? FarmMeshBuilder.Implement(spec, section, load, plain) : TrailerMeshBuilder.Build(spec, section, load, boatShown, plain), null);
 
     private static HeavyRig Assemble(HeavyParts p, HumanPalette? driver)
     {
         var rig = new HeavyRig { Name = "Heavy", _driverPalette = driver, Seats = p.Seats, Deck = p.Deck };
         var body = HumanMeshBuilder.VehicleMaterial();
-        var glass = rig._glass = CarRig.GlassMaterial();
+        rig._glass = CarRig.GlassMaterial();
+        if (p.Real) rig._real = new CarRig.RealLook();
+        Material glass = rig._real?.Glass ?? (Material)rig._glass;
         rig._head = TrafficMeshBuilder.LampMaterial();
         rig._tail = TrafficMeshBuilder.LampMaterial();
         rig._reverse = TrafficMeshBuilder.LampMaterial();
@@ -295,9 +306,9 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
         rig._body.AddChild(shell);
         if (p.Glow is { } glow && glow.GetSurfaceCount() > 0)
             rig._body.AddChild(new MeshInstance3D { Name = "SaloonLights", Mesh = glow, MaterialOverride = rig._glow });
-        rig._body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = rig._head });
-        rig._body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = rig._tail });
-        rig._body.AddChild(new MeshInstance3D { Name = "Reversing", Mesh = p.Reverse, MaterialOverride = rig._reverse });
+        rig._body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = rig._real?.Head ?? (Material)rig._head });
+        rig._body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = rig._real?.Tail ?? (Material)rig._tail });
+        rig._body.AddChild(new MeshInstance3D { Name = "Reversing", Mesh = p.Reverse, MaterialOverride = rig._real?.Reverse ?? (Material)rig._reverse });
         for (int i = 0; i < p.Cargo.Length; i++)
         {
             var cargo = new MeshInstance3D { Name = $"Cargo{i}", Mesh = p.Cargo[i].Mesh, Position = p.Cargo[i].At };
@@ -517,6 +528,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
 
     private void ApplyLamps()
     {
+        _real?.Lit(BrakeLights, Headlights, ReverseLights);
         _tail.AlbedoColor = BrakeLights ? Colors.White : new Color(0.42f, 0.42f, 0.42f);
         _head.AlbedoColor = Headlights ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
         _reverse.AlbedoColor = ReverseLights ? Colors.White : new Color(0.5f, 0.5f, 0.5f);
@@ -560,7 +572,8 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
         if (_pedals.Length > HeavyCockpit.PedalClutch)
             _pedals[HeavyCockpit.PedalClutch].Basis = new Basis(Vector3.Right, DriverSeat.PedalTravel * Mathf.Clamp(Clutch, 0f, 1f));
 
-        _glass.AlbedoColor = Colors.White with { A = View == CockpitView.Outside ? 1f : GlassFromSeat };
+        if (_real != null) _real.Seen(View != CockpitView.Outside);
+        else _glass.AlbedoColor = Colors.White with { A = View == CockpitView.Outside ? 1f : GlassFromSeat };
         _mirrors?.Update(View != CockpitView.Outside, MirrorsOn);
 
         if (_driver == null) return;

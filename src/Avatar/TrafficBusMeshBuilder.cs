@@ -37,14 +37,46 @@ public static class TrafficBusMeshBuilder
         ("Green", new(0.2f, 0.55f, 0.32f), new(0.93f, 0.93f, 0.92f), new(0.93f, 0.93f, 0.92f)),
     };
 
-    private static readonly Dictionary<int, (ArrayMesh, ArrayMesh)> Built = new();
+    private static readonly Dictionary<(int, CarDetail?), (ArrayMesh, ArrayMesh)> Built = new();
 
     /// <summary>The bus in livery <paramref name="livery"/>: its body and its lamps (unshaded, the cars' lamp material). Shared.</summary>
     public static (ArrayMesh Body, ArrayMesh Lamps) Bus(int livery)
     {
         livery = (int)((uint)livery % (uint)Liveries.Length);
-        if (!Built.TryGetValue(livery, out var built)) Built[livery] = built = BuildBus(livery);
+        CarDetail? real = CarMeshBuilder.RealBodies ? RealFineness.Far.Detail : null;
+        if (!Built.TryGetValue((livery, real), out var built)) Built[(livery, real)] = built = real != null ? RealBuild(livery) : BuildBus(livery);
         return built;
+    }
+
+    /// <summary>What one hits: the Cartoon bus's bounds in every style, the same on every client; with or without its lamps and signs.</summary>
+    public static Aabb Solid(bool lamps = true)
+    {
+        if (_solid is not { } s)
+        {
+            var (body, lit) = BuildBus(0);
+            _solid = s = (body.GetAabb(), body.GetAabb().Merge(lit.GetAabb()));
+        }
+        return lamps ? s.All : s.Body;
+    }
+    private static (Aabb Body, Aabb All)? _solid;
+
+    /// <summary>The realistic styles' (#2967): the city bus's skin, shut, at this bus's length, doors and axles.</summary>
+    private static (ArrayMesh, ArrayMesh) RealBuild(int livery)
+    {
+        var (_, body, band, _) = Liveries[livery];
+        const float half = Length * 0.5f;
+        var (m, lamps) = RealBus.Closed(new BusShape
+        {
+            Length = Length, Width = Width, Height = 3.02f, Cg = half, Paint = body, Accent = body, Lower = band,
+            Doors = new[] { (0, 1.1f, 1.25f), (1, half + 0.4f, 1.25f) }, PodFrom = 2.2f, PodHeight = 0.18f,
+            Pane = new Color(0.12f, 0.15f, 0.18f),   // the traffic's plain paint reflects nothing: the running buses' own went black
+            Axles = new[] { new Player.AxleSpec(2.7f, 0, Steer: 1f, Tyre: "275/70R22.5"), new Player.AxleSpec(8.7f, 1, Driven: true, Twin: true, Tyre: "275/70R22.5") },
+        }, RealFineness.Far);
+        // the signs' panels, where the Cartoon bus has them
+        lamps.Box(new Vector3(0f, FrontBoardY, half + 0.005f), new Vector3(FrontBoardW, BoardH, 0.05f), Board);
+        lamps.Box(new Vector3(-(Width * 0.5f + 0.02f), SideBoardY, -SideBoardZ), new Vector3(0.06f, BoardH, SideBoardW), Board);
+        lamps.Box(new Vector3(0f, RearBoardY, -half - 0.005f), new Vector3(RearBoardW, BoardH, 0.05f), Board);
+        return (m.Build(), lamps.Build());
     }
 
     private static (ArrayMesh, ArrayMesh) BuildBus(int livery)
@@ -174,6 +206,7 @@ public static class TrafficBusMeshBuilder
             yield return ($"Bus, {Liveries[i].Name}", () =>
             {
                 var (b, lamps) = Bus(livery);
+                GD.Print($"[trafficcars] bus {livery}: {CarLevels.TrianglesOf(b) + CarLevels.TrianglesOf(lamps)} triangles");
                 var node = ModelViewer.Shaded(b);
                 node.AddChild(new MeshInstance3D { Mesh = lamps, MaterialOverride = TrafficMeshBuilder.LampMaterial() });
                 return node;

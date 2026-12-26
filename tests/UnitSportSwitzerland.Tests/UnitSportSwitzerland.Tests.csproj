@@ -219,6 +219,10 @@
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\Motion\MotionTrack.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\Motion\CdMotion.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\TrackedBlocking.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\FootHold.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\VocalAnalyzer.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Fft.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\ClockSave.cs" Link="Game\%(Filename)%(Extension)" />
@@ -663,6 +667,8 @@
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- a player as a passenger (#2935): the rules; the engine's part is in Passenger/World -->
     <Compile Include="..\..\src\Airports\Passenger\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Rental\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Guards\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- jet bridges (#424): the rule, the motion and what the controller asks; the nodes are in Bridges\World -->
     <Compile Include="..\..\src\Airports\Bridges\*.cs" Link="Game\Bridges\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
@@ -735,6 +741,8 @@
     <!-- the buildings round a leaf in its frame, for the canopy trees (#2696): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\LeafNeighbourBuildings.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\OntarioHouses.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\LeafCollision\LeafRoadBlend.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\LargeBuildings.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- update check (#532): version compare, asset pick, GitHub's JSON, delta updates -->
     <Compile Include="..\..\src\Core\UpdateInfo.cs;..\..\src\Core\BinaryDelta.cs;..\..\src\Core\UpdatePackage.cs;..\..\src\Core\ReleaseNotes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\Landmarks.cs" Link="Game\%(Filename)%(Extension)" />

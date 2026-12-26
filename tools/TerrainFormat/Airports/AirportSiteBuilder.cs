@@ -155,6 +155,7 @@ public static class AirportSiteBuilder
             var others = site.Stands.Where(o => o.Apron == s.Apron && o.Apron != null && sized.GetValueOrDefault(o)).Select(o => o.Size).Order().ToList();
             s.Size = others.Count > 0 ? others[others.Count / 2] : Min(largest, AircraftCode.B);
         }
+        StandRules.WidenMiddles(site.Stands, largest);
         ApronUses(site);
         SiteIds.Assign(site.Stands, "stand");
         StandRules.FindOverlaps(site.Stands);

@@ -388,6 +388,10 @@ public sealed partial class Car : Rideable, IEngined
     public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) =>
         CarRig.Create(Dressed(riderIndex), Spec.Wheelbase, Spec.Gauges, HumanPalette.ForRider(riderIndex) with { Outfit = outfit });
 
+    /// <summary>The Cartoon car, its garage parts on it, in every style (unlike <see cref="ParkedBox"/>, which has always been the PS1 one's).</summary>
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked) => ((Kind, Spec.SetupId, Tuning, parked), () =>
+        CarRig.Create(Dressed(0), Spec.Wheelbase, Spec.Gauges, parked ? null : HumanPalette.Default, plain: true));
+
     /// <summary>
     /// The body as <paramref name="riderIndex"/> sees it: a rental kart wears the colour and number its
     /// rider's seed picks (<see cref="KartMeshBuilder.Dress"/>), unless the garage has painted it; every
