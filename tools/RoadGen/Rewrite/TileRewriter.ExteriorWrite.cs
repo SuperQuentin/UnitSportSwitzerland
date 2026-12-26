@@ -832,7 +832,7 @@ public static partial class TileRewriter
                 {
                     case BarKind.Crosswalk:
                         EmitCrossing(paint, source, axis.PointAt(m0), axis.DirAt(m0), axis.RightAt(m0), b.To + ZebraClear, b.Left, b.Right, rightSide, leftSide,
-                            areas, signalStats, gap: b.Gap is { } g ? (g.Left, g.Right) : null, riderStop: ex.RiderStop ?? ex.CarStop, pavedGrass: false);
+                            signalStats, gap: b.Gap is { } g ? (g.Left, g.Right) : null, riderStop: ex.RiderStop ?? ex.CarStop);
                         break;
                     case BarKind.RidersLine:
                         into.Add(Across(b.Middle, b.Left + 0.05, b.Right - 0.05, PaintType.StopLine, PaintEmitter.Yellow, (float)(b.To - b.From)));

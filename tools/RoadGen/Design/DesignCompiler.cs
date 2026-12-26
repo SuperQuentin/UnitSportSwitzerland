@@ -203,11 +203,10 @@ public sealed class CompiledDesign
     }
 
     /// <summary>The stage's options for the file build of <see cref="WriteChunks"/> and <see cref="WriteSources"/>.</summary>
-    public TileRewriter.Options FileOptions(string tempDir, bool newJunctions = true, bool writeJunctions = true, int blockSize = 6) => new(
+    public TileRewriter.Options FileOptions(string tempDir, int blockSize = 6) => new(
         BlockSize: blockSize,
         RawDir: RawRoads.DirFor(tempDir), OsmOverlay: Path.Combine(tempDir, "osm_overlay.tsv"), TramStops: Path.Combine(tempDir, "tram_stops.tsv"),
         TransitLines: Region.TransitLines.Length > 0 ? Path.Combine(tempDir, "transit_lines.json") : null,
-        NewJunctions: newJunctions, WriteJunctions: writeJunctions,
         Cantons: Cantons, Decorate: Zones.MarkBorders, GantryFacts: Path.Combine(tempDir, "gantry_facts.tsv"),
         Rules: Rules);
 

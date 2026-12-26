@@ -29,7 +29,7 @@ The signal test region's Ontario zone (#2482, N 1326-1331) holds a 400-series fr
 - **Advance guide sign** `Guide400`: about 1 km before the gore (Book 8 Fig 2.1 p. 13), nearer where the freeway is
   shorter, on the right. It shows route 401, `EXIT n` and `Regional Rd n % 100`, with n = the LV95 km mod 1000. These
   are placeholders, chosen without the user; real names come with OSM regions.
-- **Arrows**: the wished-lane arrows (`OwnArrows` in `TileRewriter.Wish.cs`) ask `MarkingRules.PaintsArrow` too, so
+- **Arrows**: the wished-lane arrows (`EmitUnplannedLanes` in `TileRewriter.Wish.cs`) ask `MarkingRules.PaintsArrow` too, so
   Ontario paints no plain through arrows there.
 - Signals at the terminals: the zone's far-side heads and protected-left rule (`ontario-street-sources`,
   `junction-control`), unchanged.

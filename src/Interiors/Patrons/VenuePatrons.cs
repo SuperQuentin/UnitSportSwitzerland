@@ -501,6 +501,8 @@ public partial class VenuePatrons : Node3D
                 if (spot.Activity == PatronActivity.Settee && GroupOf(p.Spot) is { } g)
                     cheer = (float)Math.Clamp(1 - Math.Abs(now - g.CheerAt + 1.2) / 1.2, 0, 1);
                 PatronPoser.Pose(f, spot, _pieces[p.Spot], p.Look, now, cheer);
+                // the street's people look up at the northern lights now and then (#2945)
+                if (_street) World.Aurora.Stargazers.LookUp(f, World.Aurora.Stargazers.Watching(p.Look * 31 + p.Spot, now, often: true) ? 1f : 0f, (float)(1 / hz));
                 SoundOf(p, now);
                 continue;
             }

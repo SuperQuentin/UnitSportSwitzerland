@@ -21,7 +21,7 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
 - **`CarLook`** holds what makes a model itself (nose and tail plan, lamp kind and place, grille, mouth, tail lamps, rims, vents),
   keyed by `CarBody.Model`, the catalogue's label. A car with no row looks like its `BodyShape`. **A new car: check its row in
   the viewer beside photos.** No maker's badge or name.
-- **Levels** (`CarDetail`): `Full` in Realistic+, `Medium` in Realistic−. AI traffic cuts its own levels from these meshes
+- **Levels** (`CarDetail`): `Full` in Realistic+, `Medium` in Realistic−. `Distant` and `DistantLight` are the traffic's mid level (#2952); its other levels are cut from these meshes
   (`avatar/traffic-cars`): none is drawn by hand here. The whole cars are cached by body and detail (48), so a parked twin costs no build.
 - **Materials by exact colour.** `real_vehicle` tells chrome, rubber, glass and cloth from lacquer by the builder's constants
   (`styles/realistic`): use those constants, a near miss is lacquer.
@@ -31,7 +31,7 @@ PS1 and Cartoon never enter it (`CarMeshBuilder.RealBodies` reads `StyleKit.Appl
 
 - A shut line is a strip of its own (`MeshScratch.Seam`, surface `seams`), 5 mm wide, drawn by `shaders/real_car_seam.gdshader`:
   widened to 1.3 pixels at least and faded into the paint by as much, opaque. As plain 5 mm quads they broke into dashes from a
-  few metres off. The vertex colour is the paint times `SeamShade`, the tangent points across the line. Low and Far have none.
+  few metres off. The vertex colour is the paint times `SeamShade`, the tangent points across the line. `Distant` and `DistantLight` have none.
   `MeshScratch.Paint` hands the material out; a mesh drawn with a `MaterialOverride` shows them as plain strips.
 - `shaders/common/real_lacquer.gdshaderinc`: the paint every realistic vehicle and the shut lines share. What mirrors the ground is
   darker than what mirrors the sky, which gives a white side its tone.

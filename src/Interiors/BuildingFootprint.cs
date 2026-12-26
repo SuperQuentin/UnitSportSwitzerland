@@ -488,6 +488,7 @@ public static class BuildingFootprint
     private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid, int skipGarage)
     {
         var b = tile.Buildings[index];
+        if (b.Shaft) return null;   // a control tower's (#2965): the lift's door is its only one
         var key = new BuildingKey(tile.Id.E, tile.Id.N, index);
 
         // ---- plan box, shared with type detection ------------------------------------------

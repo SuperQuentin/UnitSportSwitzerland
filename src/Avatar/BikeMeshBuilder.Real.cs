@@ -23,9 +23,10 @@ public static partial class BikeMeshBuilder
 
     private static CycleParts Parted() => new(Styles.StyleKit.Applied == Styles.VisualStyle.RealisticHigh);
 
-    private static ArrayMesh RealBuild(BikePalette p, bool cranks, BikeFrame f, Parts parts)
+    private static ArrayMesh RealBuild(BikePalette p, bool cranks, BikeFrame f, Parts parts) => RealBuild(Parted(), p, cranks, f, parts);
+
+    private static ArrayMesh RealBuild(CycleParts b, BikePalette p, bool cranks, BikeFrame f, Parts parts)
     {
-        var b = Parted();
         if (parts != Parts.Rear) RealFront(b, f, p);
         if (parts == Parts.Front) return b.M.Build();
         RealWheel(b, f, f.RearAxle, p, front: false);
@@ -37,6 +38,31 @@ public static partial class BikeMeshBuilder
             Crankset(b, f, p, 0f);
             foreach (int side in new[] { 1, -1 }) Pedal(b, f, p, f.Pedal(0f, side), side);
         }
+        return b.M.Build();
+    }
+
+    /// <summary>
+    /// A bike to be thinned for the distance (#2952), cranks, wheels and mudguards left out: welded to a grid those come out jagged, with
+    /// specks of rim, spoke and reflector in the tyre. <see cref="DistantWheels"/> goes beside it.
+    /// </summary>
+    internal static ArrayMesh DistantBike(BikePalette p, BikeFrame f) => RealBuild(new CycleParts(false) { Bare = true }, p, false, f, Parts.All);
+
+    /// <summary>Both wheels and their mudguards as they show from 40 m on: a round dark tyre, its rim, the hub; spokes are far under a pixel.</summary>
+    internal static ArrayMesh DistantWheels(BikePalette p, BikeFrame f, int sides)
+    {
+        // (a full-detail lathe turns three quarters of the sides it is asked for)
+        var b = new CycleParts(true);
+        float r = f.WheelRadius, w = f.Spec.TyreWidth, half = w * 0.5f, bead = r - w * 0.86f, deep = w > 0.040f ? 0.020f : 0.034f;
+        foreach (var axle in new[] { f.RearAxle, f.FrontAxle })
+        {
+            b.Lathe(axle, Vector3.Right, sides * 4 / 3, CycleParts.Rubber, (half * 0.7f, bead), (half, Mathf.Lerp(bead, r, 0.45f)), (0f, r),
+                (-half, Mathf.Lerp(bead, r, 0.45f)), (-half * 0.7f, bead));
+            b.Lathe(axle, Vector3.Right, sides * 4 / 3, Paint(p.Rim), (half * 0.7f, bead), (0f, bead - deep), (-half * 0.7f, bead));
+            b.Lathe(axle, Vector3.Right, 8, CycleParts.Plastic, (-0.05f, 0.001f), (-0.03f, 0.022f), (0.03f, 0.022f), (0.05f, 0.001f));
+        }
+        if (f.Spec.Kit is not { Fenders: true }) return b.M.Build();
+        b.Mudguard(f.RearAxle, r + 0.024f, half + 0.009f, 0.018f, 46f, -112f, CycleParts.Plastic, along: sides / 2, over: 3);
+        b.Mudguard(f.FrontAxle, r + 0.024f, half + 0.009f, 0.018f, 48f, -118f, CycleParts.Plastic, along: sides / 2, over: 3);
         return b.M.Build();
     }
 
@@ -68,6 +94,7 @@ public static partial class BikeMeshBuilder
 
     private static void RealWheel(CycleParts b, BikeFrame f, Vector3 axle, BikePalette p, bool front)
     {
+        if (b.Bare) return;
         float r = f.WheelRadius, w = f.Spec.TyreWidth;
         bool balloon = w > 0.040f, disc = f.Spec.Brakes == BikeBrakes.Disc;
         float height = w * 0.86f, bead = r - height;
@@ -457,6 +484,7 @@ public static partial class BikeMeshBuilder
     /// <summary>A mudguard's wire stays, a pair at each angle, meeting at the axle.</summary>
     private static void Stays(CycleParts b, Vector3 axle, float radius, float x, float tyre, params float[] degrees)
     {
+        if (b.Bare) return;
         foreach (float deg in degrees)
             foreach (float side in new[] { -1f, 1f })
             {

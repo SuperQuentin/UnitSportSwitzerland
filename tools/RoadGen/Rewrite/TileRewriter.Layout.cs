@@ -10,8 +10,8 @@ using UnitSport.Tools.RoadGen.Network;
 /// <summary>
 /// The junction planner (#818, <c>docs/plans/junction-layout.md</c>), step 1: each arm's mouth section from the data
 /// (<see cref="NeedsOf"/>) on its street's normal section, the facing through lanes lined up across the junction, the
-/// room measured beside each arm and the section shrunk to it. Runs beside the pocket layout behind <c>--junctions new</c>
-/// until it replaces it; its plans are reported, nothing is written from them yet.
+/// room measured beside each arm and the section shrunk to it. What it plans is written by <c>TileRewriter.LayoutWrite</c>
+/// and <c>TileRewriter.ExteriorWrite</c>; it is the only junction layout (#2934: the pocket layout is gone).
 /// </summary>
 public static partial class TileRewriter
 {
@@ -38,7 +38,7 @@ public static partial class TileRewriter
         HashSet<TileId> block, HashSet<TileId> wanted, HashSet<int> near, IGround? grids, Footprints buildings,
         Func<int, LinkEnd, bool, RoadSide> streetSide, OsmOverlayReader? overlay, Restrictions? restrictions, Action<string>? log,
         CrossingNodes? crossings = null, IReadOnlyDictionary<int, JunctionPlan>? alone = null,
-        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null)
+        Func<int, LinkEnd, bool, double, RoadSide>? streetSideAlong = null, IReadOnlySet<int>? capped = null)
     {
         var net = result.Network;
         // a merged junction's members are all lit where it is (#818 phase 5c)
@@ -122,8 +122,12 @@ public static partial class TileRewriter
                     wants = new ArmWants(lights, can, banned, leftPocket ? [SignalMoves.Left] : [], need?.Inferred,
                         need?.WantRight == true ? [SignalMoves.Right] : [], need?.BikeBetween ?? false, LeftTurnBikeLane: false);
                 }
+                // (#2934) a bridge's or a tunnel's deck is as wide as it is: its street's own lanes at the mouth, no transition on it
+                bool deck = (so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0;
+                if (deck) wants = wants.OwnLanesOnly();
                 var wantedSection = MouthPlanner.Wanted(normal, wants);
-                var streetOn = StreetOn(net, arm.LinkId, atEnd).Links;
+                if (deck) wantedSection = MouthPlanner.OnStreet(normal, wantedSection);
+                var streetOn = StreetOn(net, arm.LinkId, atEnd).Links.TakeWhile(x => segmentOf.ContainsKey(x.Link)).ToList();
                 // (#2930) the street beyond a merged median's own link, as its section arrives here
                 Section? beyondSection = null;
                 if (streetOn.Count > 0 && normal.Strips.Any(x => x.Kind == StripKind.Island && x.InCarriageway)
@@ -132,6 +136,7 @@ public static partial class TileRewriter
                         next.Segment.Width, streetOn[0].AtEnd);
                 jp.Arms.Add(new ArmPlan
                 {
+                    KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
                     Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
@@ -199,7 +204,8 @@ public static partial class TileRewriter
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
                     ArrowsAlong = lights && !bikesByRule,
                 };
-                a.Wanted = a.Mouth = MouthPlanner.Wanted(a.Normal, a.Wants);
+                if (a.KeepsStreet) a.Wants = a.Wants.OwnLanesOnly();
+                a.Wanted = a.Mouth = a.WantedSection();
             }
             if (jp.Arms.Count >= 3) plans.Add(jp);
         }
@@ -338,6 +344,13 @@ public static partial class TileRewriter
             a.TransitionRoom = Math.Max(0, a.Length + on - (a.StreetOn.Count > 0 ? a.FarArm?.MouthShift ?? 0 : 0));
         }
         TransitionPlanner.PlanAll(plans);
+        if (capped is not null)
+            foreach (var jp in plans.Where(p => capped.Contains(p.Node)))
+            {
+                CapWithoutTransitions(jp, capOf[jp.Node], () => GuardedCore(jp, null, buildings.Contains).Connectors);
+                CorePlanner.Lift(jp.Core!, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
+                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            }
         var planOf = plans.SelectMany(p => p.Arms.Select(a => (a, p))).ToDictionary(x => x.a, x => x.p);
         // 8. each arm's exterior (phase 4): its stack of bars from the mouth out
         var signalJunctions = priority.Plans.Where(p => p.Plan.Kind == PriorityPlanner.Kind.Signal).ToDictionary(p => p.Junction.NodeId, p => p.Junction);
@@ -390,6 +403,28 @@ public static partial class TileRewriter
         return plans;
     }
 
+    /// <summary>
+    /// A junction whose transition cannot be written (#2934): today's cap written by the planner, every arm on its street's own
+    /// section with no transition, the moves between those lanes. A junction it shared one with has its own, planned alone.
+    /// </summary>
+    /// <param name="moves">The junction's connectors, asked for once its arms are back on their streets.</param>
+    public static void CapWithoutTransitions(JunctionPlan jp, Junction today, Func<IReadOnlyList<Connector>> moves)
+    {
+        var shared = new List<(ArmPlan Here, ArmPlan There)>();
+        foreach (var a in jp.Arms)
+        {
+            if (a.Transition is not { } t) continue;
+            if ((t.Arm == a ? t.Far : t.Arm) is { } there && !jp.Arms.Contains(there)) shared.Add((a, there));
+            a.GiveUpTransition();
+        }
+        double Mouth(ArmPlan a) => jp.Core?.Mouths.FirstOrDefault(m => m.Arm == a.Arm)?.Station ?? a.OldTrim;
+        var before = shared.Select(s => Mouth(s.Here)).ToList();
+        jp.Core = CorePlanner.CapOf(jp, today, moves());
+        // (the street between is as much shorter as the cap reaches further out along it than the core did)
+        for (int k = 0; k < shared.Count; k++)
+            TransitionPlanner.PlanAlone(shared[k].There, Math.Max(0, shared[k].There.TransitionRoom - Math.Max(0, Mouth(shared[k].Here) - before[k])));
+    }
+
     /// <summary>Junction plans that threw on degenerate geometry and fell back (#1427); logged in the stage's summary.</summary>
     private static int _plannerFailures;
 
@@ -402,7 +437,7 @@ public static partial class TileRewriter
 
     /// <summary>
     /// One junction's core, never throwing (#1427: two degenerate lines aborted a nationwide pass of hours): where its planner
-    /// throws it is laid whole, and where that throws too it is refused, which leaves today's cap and trims to the old layout.
+    /// throws it is laid whole, and where that throws too it is refused: today's cap then (<see cref="CorePlanner.CapOf"/>).
     /// A pure function of the junction, so a fallback is as deterministic as the plan.
     /// </summary>
     private static JunctionCore GuardedCore(JunctionPlan jp, IReadOnlyDictionary<int, JunctionPlan>? alone, Func<Vec2, bool> blocked)
@@ -441,7 +476,7 @@ public static partial class TileRewriter
             }
             catch (Exception again) when (again is not OutOfMemoryException)
             {
-                WarnJunction(jp, e, "no planned layout (the old caps)");
+                WarnJunction(jp, e, "today's cap");
                 return new JunctionCore { Refused = "the planner threw: " + e.GetType().Name };
             }
         }
@@ -789,6 +824,14 @@ public static partial class TileRewriter
         foreach (var a in jp.Arms)
         {
             var aligned = a.Mouth;
+            // (#2934) a bridge or a tunnel keeps its street's section: it holds no hatch, so the pocket feeding it goes
+            if (a.KeepsStreet)
+            {
+                if (search) a.FitSteps.Clear();
+                if (aligned.Strips.Any(x => x.Kind == StripKind.Hatch && x.Way == StripWay.None) && !a.FitSteps.Contains(MouthPlanner.FeederStep)) a.FitSteps.Add(MouthPlanner.FeederStep);
+                a.Mouth = a.Base;
+                continue;
+            }
             var tries = a.Sizes.Count > 0 ? a.Sizes : [new List<Opening>()];
             int from = search ? 0 : Math.Min(a.SizeTried, tries.Count - 1);
             for (int t = from; t < tries.Count; t++)
@@ -899,7 +942,7 @@ public static partial class TileRewriter
                 if (set.Count > 0) a.Sizes.Add(set);
             }
             if (outerLanes > 0 && !anyOuter) { a.Steps.Add(outer.DropStep + ": street too short"); NoPocket(a, outer); }
-            a.Base = MouthPlanner.Wanted(a.Normal, a.Wants);
+            a.Base = a.WantedSection();
             a.Openings.Clear();
             if (a.Sizes.Count > 0) a.Openings.AddRange(a.Sizes[0]);
         }
@@ -912,7 +955,7 @@ public static partial class TileRewriter
     private static void NoPocket(ArmPlan a, PocketRule rule)
     {
         a.Wants = a.Wants.Without(rule);
-        a.Base = MouthPlanner.Wanted(a.Normal, a.Wants);
+        a.Base = a.WantedSection();
         for (int k = 0; k < a.Sizes.Count; k++) a.Sizes[k] = a.Sizes[k].Where(o => !rule.Owns(o.Id)).ToList();
         a.Sizes.RemoveAll(z => z.Count == 0);
         // sizes that differed only by the dropped pocket are now the same: keep one of each

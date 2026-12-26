@@ -187,8 +187,8 @@ public static class CubeNetworkStage
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
-            + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth "
-            + $"left to the old layout, {TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
+            + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
+            + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
             + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));

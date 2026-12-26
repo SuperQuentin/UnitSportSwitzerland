@@ -3,6 +3,10 @@
 
 # Corner arcs, crossings and path stops at traffic lights (#682)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `intersection-parts` (diagram).
 
 - **Kerb allowance** (`JunctionOptions.Kerb`, `JunctionBuilder`): 2.2 x half width, +4.5 m (`SlipExtra`) on roads of

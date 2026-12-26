@@ -93,7 +93,7 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
     v6 (`bus_left bus_right` and an empty `trolley_wire`) only where a stretch has one, so every other design keeps its v4 bytes.
   - J23 (Vaud tile, 2914760,1323240): a 2+2 artery arriving with a kerb bus lane (lanes=5, lanes:forward=3,
     `left|through;right|through;right`) going on past the lights, across a 10 m road: W `L | TR | bus:TR | bTR`, a bus group per
-    move (3 s ahead of the cars turning right across it), heads on the main pole. Its W design is in `PlannerDesign` (the pocket layout, `--junctions new` without writing, knows no bus lane: `LTR | LTR | LTR`). J24 (2914240,1323760): a one-way out
+    move (3 s ahead of the cars turning right across it), heads on the main pole. Its W design is in `PlannerDesign`. J24 (2914240,1323760): a one-way out
     (`6m Strasse`, lanes=2 with the contraflow lane, lanes:backward=1) with `busLeft: -`: its bus groups on a pole of their own.
   - Found with them: `WishedLanes` dropped the bus lane's turn:lanes entry from the line's attributes, which carry no OSM row: it
     never fired on real data (J23 W got a phantom left pocket, `L | TR | TR`); now from the row's attributes as the piece is

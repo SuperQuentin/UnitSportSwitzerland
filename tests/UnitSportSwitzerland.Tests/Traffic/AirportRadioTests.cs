@@ -222,7 +222,7 @@ public class AirportRadioTests(ITestOutputHelper output)
                     var c = new RadioCall(RadioChannel.Tower, kind, 0, 1, 7, "Speedbird 743", brief, "04/22", "14", "C A3", kind == RadioKind.Clearance ? "Porto" : "Easy 12B", "A1", 218, 8);
                     var lines = RadioWords.Lines(c, station);
                     Assert.Contains(lines, l => !l.Pilot);
-                    if (kind != RadioKind.RunwayChange) Assert.Contains(lines, l => l.Pilot);
+                    if (kind is not (RadioKind.RunwayChange or RadioKind.WayClosed or RadioKind.WayOpen)) Assert.Contains(lines, l => l.Pilot);
                     foreach (var l in lines)
                     {
                         Assert.EndsWith(".", l.Text);
@@ -247,6 +247,91 @@ public class AirportRadioTests(ITestOutputHelper output)
         Assert.Equal("Hotel Bravo Kilo Lima Alfa, taxi via Charlie, Alfa three.", RadioWords.Spoken("HB-KLA, taxi via C, A3."));
         Assert.Equal("Speedbird 743", RadioWords.Callsign("BAW743", "British Airways"));
         Assert.Equal("Air Montenegro 12", RadioWords.Callsign("MNE12", "Air Montenegro"));
+    }
+
+    [Fact]
+    public void A_closed_taxiway_is_named_when_it_has_a_name()
+    {
+        string[] Said(RadioKind kind, string via, string stand = "", string runway = "") =>
+            [.. RadioWords.Lines(new RadioCall(RadioChannel.Ground, kind, 0, 1, 7, "Swiss 23K", Runway: runway, Stand: stand, Via: via), Big).Select(l => l.Text)];
+        Assert.Equal(["All stations, Geneva Ground, taxiway B is closed, obstruction."], Said(RadioKind.WayClosed, "B"));
+        Assert.Equal(["All stations, Geneva Ground, a taxiway is closed, obstruction."], Said(RadioKind.WayClosed, ""));
+        Assert.Equal(["All stations, Geneva Ground, taxiway B is open again."], Said(RadioKind.WayOpen, "B"));
+        Assert.Equal("Swiss 23K, new routing to stand 14, via C, A3.", Said(RadioKind.NewWay, "C A3", stand: "14")[0]);
+        Assert.Equal("Swiss 23K, new routing to runway 22.", Said(RadioKind.NewWay, "", runway: "22")[0]);
+
+        var map = Open("LSXX", At(10)).Traffic.Map;
+        var e = map.Site.Taxi.Edges.First(x => x.Kind == TaxiEdgeKind.Taxiway && x.Ref == "A");
+        SitePoint p = map.Site.Taxi.Nodes[e.A].At, q = e.Via.Count > 0 ? e.Via[0] : map.Site.Taxi.Nodes[e.B].At;
+        Assert.Equal("A", map.TaxiwayAt((p.X + q.X) / 2 + 1, (p.Y + q.Y) / 2 + 1));
+        Assert.Equal("", map.TaxiwayAt(20000, 20000));
+    }
+
+    /// <summary>Somebody stands on a taxiway of the test airport for ten minutes, then goes (#2916): one hears what is done about it.</summary>
+    [Fact]
+    public void A_held_taxiway_is_heard_on_the_radio()
+    {
+        var (t, _, _) = Open("LSXX", At(7));
+        t.Watched = (_, _) => true;
+        var desk = new RadioDesk(Small);
+        var calls = new List<RadioCall>();
+        var events = new List<TrafficEvent>();
+        List<Obstacle> there = [];
+        var from = DateTime.MaxValue;
+        for (var now = At(7); now < At(10) && (from == DateTime.MaxValue || now < from.AddMinutes(15)); now = now.AddSeconds(0.5))
+        {
+            if (from == DateTime.MaxValue && t.Aircraft.FirstOrDefault(a => a.Phase == TrafficPhase.TaxiOut && a.V > 3 && a.Rail is { } r && a.S + 150 < r.Length) is { } one)
+            {
+                var p = one.Rail!.At(one.S + 90);
+                (from, there) = (now, [new Obstacle(p.X, p.Y, 0.5, false)]);
+            }
+            t.Step(now, now < from || now < from.AddMinutes(10) ? there : Nothing);
+            foreach (var e in t.Drain())
+            {
+                var said = e.Kind is TrafficEventKind.WayClosed or TrafficEventKind.WayFree ? e with { Via = t.Map.TaxiwayAt(e.X, e.Y) } : e;
+                events.Add(said);
+                desk.Hear(said, (220, 4), c => c);
+            }
+            while (desk.Next(now, 1) is { } c) calls.Add(c);
+        }
+        foreach (var c in calls.Where(c => c.Kind >= RadioKind.WayClosed || c.Kind == RadioKind.Blocked)) output.WriteLine($"{DateTime.UnixEpoch.AddSeconds(c.Start):HH:mm:ss} {RadioWords.Lines(c, Small)[0].Text}");
+        var closed = Assert.Single(calls, c => c.Kind == RadioKind.WayClosed);
+        Assert.NotEmpty(closed.Via);
+        Assert.Equal(closed.Via, Assert.Single(calls, c => c.Kind == RadioKind.WayOpen).Via);
+        Assert.Contains(events, e => e.Kind is TrafficEventKind.Rerouted or TrafficEventKind.GoesPast or TrafficEventKind.StandsAside);
+        Assert.Contains(calls, c => c.Kind is RadioKind.NewWay or RadioKind.PassBy or RadioKind.StandAside);
+    }
+
+    [Fact]
+    public void What_is_said_of_a_closed_taxiway_is_the_first_to_go()
+    {
+        var desk = new RadioDesk(Small);
+        void Hear(TrafficEventKind kind, int number, string via = "") => desk.Hear(new TrafficEvent(At(10), kind, number, Callsign: "SWR" + number, Runway: "27", Stand: "5", Via: via), (220, 4), c => c);
+        // the taxiway first, and yet every other is said before it
+        Hear(TrafficEventKind.WayClosed, 0, "A");
+        Hear(TrafficEventKind.Rerouted, 3, "B");
+        Hear(TrafficEventKind.TaxiIn, 1, "A");
+        Hear(TrafficEventKind.Pushback, 2);
+        var said = new List<RadioKind>();
+        for (var now = At(10); now < At(10, 2); now = now.AddSeconds(0.5)) if (desk.Next(now, 1) is { } c) said.Add(c.Kind);
+        Assert.Equal([RadioKind.TaxiIn, RadioKind.StartPush], said);
+        Assert.Equal(2, desk.Dropped);
+        // open again: the call that it is closed has no use any more, that of another taxiway has
+        Hear(TrafficEventKind.WayClosed, 0, "A");
+        Hear(TrafficEventKind.WayClosed, 0, "B");
+        Hear(TrafficEventKind.WayFree, 0, "A");
+        Assert.Equal(2, desk.Waiting);
+        // the plan has it again: nobody is told
+        Hear(TrafficEventKind.TakenOver, 9);
+        Assert.Equal(2, desk.Waiting);
+    }
+
+    [Fact]
+    public void A_hyphen_is_no_place_to_break_a_line()
+    {
+        string s = RadioWords.Unbroken("HB-KLA, cleared for take-off.");
+        Assert.Equal("HB-\u2060KLA, cleared for take-\u2060off.", s);
+        Assert.Equal("Runway 27, cleared to land.", RadioWords.Unbroken("Runway 27, cleared to land."));
     }
 
     [Fact]
@@ -519,7 +604,7 @@ public class AirportRadioTests(ITestOutputHelper output)
     public void The_jet_bridges_and_what_the_desk_does_not_know_stay_silent()
     {
         var desk = new RadioDesk(Small);
-        foreach (var kind in new[] { TrafficEventKind.BridgeTo, TrafficEventKind.BridgeBack, (TrafficEventKind)255 })
+        foreach (var kind in new[] { TrafficEventKind.BridgeTo, TrafficEventKind.BridgeBack, TrafficEventKind.TakenOver, (TrafficEventKind)255 })
             desk.Hear(new TrafficEvent(At(10), kind, 7, Callsign: "SWR2323", Stand: "5"), (220, 4), c => c);
         Assert.Equal(0, desk.Waiting);
         Assert.Null(desk.Next(At(10, 1), 1));

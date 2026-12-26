@@ -34,6 +34,27 @@
 - **Far out the lanes even out** (`lanes_far`, from 1 to 5 km): at full contrast they were white and dark streaks under the Lavaux horizon.
 - **Near by there are no lanes** (they come in from 100 to 700 m): a calm lane at one's feet mirrors the blue sky and hides the green of the Cully photo.
 - **Not water:** the flat blue patches by the shore are mapped bathing grounds (`CoverClass.Pool`), painted by the terrain.
+- **The picture's sides** (#2945): a shore's reflection is not faded out toward them, and a ray that leaves sideways reads the edge column, less and
+  less of it up to a quarter of the picture out (a mast on the very edge would be pulled into a smear). Calm water mirrors nearly straight up and down, so what it needs is on the screen; faded, the sky and the
+  northern lights shone through the hills down both sides. Only the top and bottom still fade.
+- **The shore that is not in the picture** (#2957, Realistic+ with Reflections on; lakes and rivers, not channels). Where the screen-space ray leaves the picture, two things answer
+  together (`shaders/common/shore_map.gdshaderinc`), and the share that is land comes off the sky and the northern lights:
+  - *How far is it?* `World/Globe/ShoreMap`: heights (trees and houses in them) and ground colours round the camera in three rings (8, 40, 320 m a cell), read from
+    the globe's pyramid on a worker, marched in 24 steps. Every point of the lake has its own skyline, at its own level.
+  - *What does it look like?* `World/Globe/ShorePanorama`: the scene's four sides from the camera without its sky (alpha), 320 x 256 each, one side at a time six frames
+    apart, again after 15 m or 20 s, fading over the last one in a second. It is looked up toward the place the map gives, not along the ray: that is the parallax
+    correction. On the bench a panorama taken 43 m away was within 1.7 of 255 of a fresh one.
+  - **The sky's own meshes** (stars, the sun's glow, the moon) are squares that count as covered in a picture with a clear background, by day too: the lake
+    mirrored a dark dot for each. `shore_panorama_sky.gdshader`, drawn last and seen by this camera alone, clears what has no depth.
+  - The map's lake may stand a little above the drawn one: the march forgives 2.5 m (`SHORE_SILL`), or a ray meets the water at its own feet.
+  - A place just come to is still loading: the panorama is retaken after 3, 6, 12, then every 20 s.
+  - Cost at Bettmersee, 1600 x 900, on a busy machine (main view 16.5 ms, 7.8 when quiet): the lake +0.4 to +0.6 ms; one side 4.0 to 4.8 ms GPU and 1.3 to 2.5 ms CPU, in its own
+    frame, about 0.02 ms a frame on average standing still. `measure`'s "other viewports" counts only those drawn every frame, not this one.
+  - Rejected, measured at Bettmersee: a planar mirror at half size 2.9 ms GPU and 1.4 ms CPU every frame; a `ReflectionProbe` a 322 ms frame on a refresh.
+  - The map's own colours only fill in before the first panorama and above its 54 degrees. The map alone has no houses or trees to show; the panorama
+    alone has no distance, and slides along with the camera.
+  - The two sides' constants are kept equal by `ShoreShaderTests`.
+- **By night a lake greys and dims** (`night_dim`, from sunset to 7 degrees under): in the bluish night light the glacier colour of a lake over 1750 m was the strongest in the picture.
 - **Shore:** the shader's screen-space reflections, `ssr_steps` > 0 only on
   Realistic+; Realistic− keeps the sky alone.
 - **Sun:** `light()`, Beckmann, with `lit_glint` breaking the far path into flashes.

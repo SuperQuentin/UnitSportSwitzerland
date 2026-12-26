@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Godot;
 using UnitSport.Airports.Bridges;
+using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Traffic;
@@ -23,6 +26,37 @@ public sealed partial class AirportTraffic
     public Func<string, AirFrame, float?>? BridgeTime { get; init; }
     /// <summary>The stands whose bridge has somebody in the doorway to the aircraft now.</summary>
     public IReadOnlySet<string> InDoorway { get; set; } = new HashSet<string>();
+    /// <summary>Where the bridges stand (<see cref="SiteBridges.Posts"/>): who goes past something on a taxiway keeps clear of them.</summary>
+    public IReadOnlyList<Obstacle> Posts { private get; init; } = [];
+
+    /// <summary>
+    /// Who of the players there is in a jet bridge, in nobody's way and maybe in its doorway, and who is on the ground: those join
+    /// <paramref name="obstacles"/>.
+    /// </summary>
+    /// <param name="seen">When they were where they are given, on the clock: a bridge that moves is taken as it was then, not as it is at
+    /// the controller's moment, a second or two later. A precaution: nobody was seen to fall out of one the other way either.</param>
+    public void Walk(SiteBridges bridges, IReadOnlyList<(EcefPos At, Obstacle Self)> people, List<Obstacle> obstacles, double seen)
+    {
+        var doorway = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (at, self) in people)
+        {
+            bool within = false;
+            foreach (var (stand, b) in bridges.ByStand)
+            {
+                var q = b.In(at);
+                if (new Vector2(q.X, q.Z).DistanceTo(b.Bridge.Rotunda) > b.Bridge.Longest + 25) continue;
+                var served = _all.FirstOrDefault(a => a.Bridge != null && a.Stand.Id == stand);
+                var pose = served != null && b.Dock(served.Frame) is { } dock ? BridgeMotion.At(b.Bridge, dock, served.Bridge, seen) : b.Bridge.Parked;
+                var part = BridgeParts.Where(b.Bridge, pose, q);
+                if (part == BridgePart.None) continue;
+                within = true;
+                if (part == BridgePart.Doorway) doorway.Add(stand);
+                break;
+            }
+            if (!within) obstacles.Add(self);
+        }
+        InDoorway = doorway;
+    }
 
     private void Bridges()
     {

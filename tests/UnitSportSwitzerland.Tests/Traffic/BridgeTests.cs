@@ -217,16 +217,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
         var planner = new RailPlanner(fac.Map);
         var posts = new List<(string Stand, SitePoint At)>();
         foreach (var b in all.ByStand.Values)
-        {
-            // back from the building's frame, by two points of it
-            SitePoint Site(Vector2 q)
-            {
-                var (x, z) = (b.Plan.Frame.Out(q).X, b.Plan.Frame.Out(q).Y);
-                var g = UnitSport.Terrain.Format.Ellipsoid.Wgs84.ToGeodetic(b.Place.Frame.ToEcef(x, 0, z));
-                return site.FromGeo(g.LatDeg, g.LonDeg);
-            }
-            for (float s = 0; s <= b.Bridge.Parked.Length; s += 1.5f) posts.Add((b.Stand.Id, Site(b.Bridge.Rotunda + b.Bridge.Parked.Along * s)));
-        }
+            for (float s = 0; s <= b.Bridge.Parked.Length; s += 1.5f) posts.Add((b.Stand.Id, b.OnSite(b.Bridge.Rotunda + b.Bridge.Parked.Along * s)));
         foreach (var stand in site.Stands.Where(s => fac.Usable.Contains(s.Id)))
             for (int r = 0; r < fac.Map.Runways.Count; r++)
                 foreach (var end in new[] { fac.Map.Runways[r].A, fac.Map.Runways[r].B })

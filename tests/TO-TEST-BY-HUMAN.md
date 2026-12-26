@@ -7,6 +7,21 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Northern lights ([#2945](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2945), PR [#2947](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2947))
+
+`/time set 23:45`, `/weather clear`, `/weather aurora strong` (or `weak`), then `/weather auto`:
+- [ ] Stand by a lake for a few minutes, strong then weak → the curtains move slowly and never jump; strong is green and overhead, weak a red glow to the north
+- [ ] In a town with walkers → now and then somebody stops off the road, looks up for a while and walks on; ask one of them about the sky
+- [ ] In the headset → they stand far away behind the mountains, the same in both eyes, and the frame rate holds
+- [ ] From the shuttle on a winter night → a glowing ring round each pole, no seam while climbing through 20 km
+
+## Realistic lakes mirror the shore out of the picture (PR [#2959](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2959))
+
+Realistic+ with Reflections on:
+- [ ] Drive a boat fast along a shore with houses, looking down at the water, then turn on the spot → the mirrored shore glides along with the real one, no jump or pop, no stutter every 15 m
+- [ ] Travel to a lake under a steep slope (Bettmersee) and look down at the water at once → its reflection is right within a few seconds of the land being there
+- [ ] Switch Reflections off and on in the settings → only the sky is mirrored, then the shore again
+
 ## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
 
 With the style on Realistic+, then Realistic−:
@@ -2533,6 +2548,16 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
 
+## From the ticket to the seat (PR [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 13.25`), then Geneva or London:
+- [ ] Buy a ticket, check in, take another seat and drop a bag at a desk with the mouse, then a pad, then the laser in VR → every button is reached, the focus never gets lost, Escape / B closes
+- [ ] The same on the phone (Activities › Flights) → the same flight and seat as at the desk
+- [ ] Hold the boarding pass, on foot in third person and in VR → it lies between the fingers, readable, and sinks into nothing
+- [ ] Go through security with a rifle and a sword, then out by the arrivals door → a beep that is not painful, both back in the street
+- [ ] Follow only the words and the signs from the desk to the seat, without knowing the airport → no moment where you do not know where to go
+- [ ] Two players on one flight → two seats, side by side if both take "Another seat" often enough
+
 ## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
 
 In Geneva's or Zurich's terminal, in the morning by the sun; checked in still pictures and headless only.
@@ -2580,7 +2605,8 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
 - [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
-- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; step out right before its nose → you are tumbled aside ("WATCH OUT!"), your health stays
+- [ ] Stay on a taxiway for five minutes at Geneva, then again with a car across it (#2916) → the aircraft brakes, stands, after two and a half minutes swings round you on the pavement or stays put; the ones behind take other taxiways; it goes on when you leave. The swing looks like steering, not sliding
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
 - [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 

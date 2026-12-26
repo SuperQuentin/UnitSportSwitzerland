@@ -652,6 +652,10 @@ public partial class ItemController : Node
                 else _ui.Toast(why ?? "Not now.");
                 break;
 
+            case ItemUse.Read:
+                _ui.Toast(Airports.Passenger.AirPassengers.PassText(_inventory[slot].Data));
+                break;
+
             case ItemUse.Open:
                 OpenGift(player, slot);
                 break;
