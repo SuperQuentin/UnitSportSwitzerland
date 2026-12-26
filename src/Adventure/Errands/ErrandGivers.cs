@@ -167,6 +167,16 @@ public partial class ErrandGivers : Node3D
         }
     }
 
+    /// <summary>For the checks: what is shown against the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(_shown.Values.Select(e => e.Holder.GlobalPosition), _ground);
+
+    /// <summary>For the checks: everything placed anew.</summary>
+    internal void Again()
+    {
+        ClearAll();
+        _next = 0;
+    }
+
     private void ClearAll()
     {
         foreach (var e in _shown.Values) e.Holder.QueueFree();
@@ -204,8 +214,8 @@ public partial class ErrandGivers : Node3D
         }
         foreach (var e in _shown.Values)
         {
-            // the ground under a giver arrives with its tile: set it down then
-            if (!e.Grounded || e.Holder.Position == Vector3.Zero) Place(e, origin);
+            // the ground under a giver arrives with its tile, and sharpens after: set it down each time
+            Place(e, origin);
             if (_dirty || e.Mark < 0) Mark(e);
         }
         _dirty = false;
@@ -232,13 +242,14 @@ public partial class ErrandGivers : Node3D
 
     private void Place(Entry e, WorldOrigin origin)
     {
-        var w = origin.ToWorld(e.Giver.E, e.Giver.N, e.Giver.Elevation);
-        if (_ground(w) is { } y) { w.Y = y; e.Grounded = true; }
-        e.Holder.Position = w - GlobalPosition;
+        var p = GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(e.Giver.E, e.Giver.N, e.Giver.Elevation), _ground, out bool grounded);
+        if (e.Grounded && !grounded) return;   // its tile is being swapped: where it stood
+        e.Grounded = grounded;
+        if (p.DistanceSquaredTo(e.Holder.Position) > 0.02f * 0.02f) e.Holder.Position = p;
         if (!e.Faced)
         {
             e.Faced = true;
-            e.Yaw = TrueNorth.WorldYaw(origin.Frame, w, -e.Giver.TrueHeading);
+            e.Yaw = TrueNorth.WorldYaw(origin.Frame, ToGlobal(p), -e.Giver.TrueHeading);
             e.Figure.Rotation = new Vector3(0, e.Yaw, 0);
         }
     }
