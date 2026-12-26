@@ -70,7 +70,7 @@ public partial class RewardWorld : Node3D
     {
         _me = me;
         _origin = origin;
-        _ground = ground;
+        _ground = w => ground(w) is { } y ? y + (Sharpened?.Invoke(w) ?? 0) : null;
         Name = "Rewards";
     }
 
@@ -200,14 +200,27 @@ public partial class RewardWorld : Node3D
                 sb.Append(gone ? '-' : '+').Append(Unsealed(s) ? 'u' : 's');
             }
             else sb.Append(taken?.Contains(s.Id) == true ? '-' : '+');
-            sb.Append(_ground(origin.ToWorld(s.E, s.N, s.Alt)) != null ? 'g' : '.');
         }
-        foreach (var p in _nearPois) sb.Append(p.Hash % 1000);
+        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/');
         sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
         string shape = sb.ToString();
-        if (shape == _shape) return;
+        if (shape == _shape && GroundKey(origin) == _groundKey) return;
         _shape = shape;
+        _stands.Clear();
         Place(origin, opened, taken, edition, cat);
+        _groundKey = GroundKey(origin);
+    }
+
+    /// <summary>Where every thing placed stands: a ring or a burrow is up to 130 m from its chest, on ground of its own.</summary>
+    private readonly List<GlobalPos> _stands = new();
+    private int _groundKey;
+
+    /// <summary>The ground's height under everything placed: another key when it sharpens, or appears, under one of them.</summary>
+    private int GroundKey(WorldOrigin origin)
+    {
+        var key = new HashCode();
+        foreach (var at in _stands) key.Add(GroundSpot.Key(_ground(origin.ToWorld(at))));
+        return key.ToHashCode();
     }
 
 
@@ -219,9 +232,29 @@ public partial class RewardWorld : Node3D
 
     private Vector3 Snap(WorldOrigin origin, double e, double n, float alt)
     {
-        var w = origin.ToWorld(e, n, alt);
-        if (_ground(w) is { } g) w.Y = g;
-        return w - GlobalPosition;
+        var at = GlobalPos.FromLv95(e, n, alt);
+        _stands.Add(at);
+        return GroundSpot.In(this, origin.Frame, at, _ground, out _);
+    }
+
+    /// <summary>For the checks: what is shown against the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(
+        _chests.Values.Where(c => !c.Opening).Select(c => c.Position)
+            .Concat(_props.Values.SelectMany(p => p.At.Select(a => p.Layout.Kind == SealKind.Rings ? a - new Vector3(0, 1.8f, 0) : a)))
+            .Concat(_flowers.Select(f => f.At)).Concat(_cairns.Select(c => c.At)).Concat(_posts.Select(p => p.At)).Concat(_boxes.Select(b => b.At))
+            .Select(ToGlobal), _ground);
+
+    /// <summary>For the checks: how much higher finer ground is at a spot.</summary>
+    internal Func<Vector3, float>? Sharpened { get; set; }
+
+    /// <summary>For the checks: where a chest's seal props stand, in the world.</summary>
+    internal IReadOnlyList<Vector3> PropsOf(string chest) => _props.TryGetValue(chest, out var p) ? p.At.Select(ToGlobal).ToList() : [];
+
+    /// <summary>For the checks: everything placed anew.</summary>
+    internal void Again()
+    {
+        Clear();
+        _next = 0;
     }
 
     private void Clear()
@@ -437,7 +470,7 @@ public partial class RewardWorld : Node3D
     {
         var me = _me();
         if (me == null || !IsInstanceValid(me) || Svc is not { } svc || _props.Count == 0) return;
-        var feet = me.GlobalPosition - GlobalPosition;
+        var feet = ToLocal(me.GlobalPosition);
         var body = feet + new Vector3(0, 1f, 0);
         foreach (var (id, p) in _props)
         {
@@ -498,7 +531,7 @@ public partial class RewardWorld : Node3D
     {
         var best = (Thing.None, "", 0, Vector3.Zero);
         if (p.Indoors) return best;
-        var at = p.GlobalPosition - GlobalPosition;
+        var at = ToLocal(p.GlobalPosition);
         float bd = RewardRules.AskReachM * RewardRules.AskReachM;
         void Try(Thing kind, string id, int index, Vector3 where, float reach = RewardRules.AskReachM)
         {
@@ -615,8 +648,8 @@ public partial class RewardWorld : Node3D
     /// <summary>The edelweiss or cairn the gather hold reaches from the feet or just ahead, or null.</summary>
     public RewardSpot? CollectibleNear(Vector3 feet, Vector3 ahead)
     {
-        var f = feet - GlobalPosition;
-        var a = ahead - GlobalPosition;
+        var f = ToLocal(feet);
+        var a = ToLocal(ahead);
         RewardSpot? best = null;
         float bd = 1.6f * 1.6f;
         var taken = AdventureService.Instance?.Mine.Get(CollectProgress.Section).Taken;

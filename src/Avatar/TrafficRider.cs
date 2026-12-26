@@ -10,7 +10,8 @@ namespace UnitSport.Avatar;
 /// A cyclist of the traffic (#2746): one of the player's bicycles (<see cref="BicycleCatalog"/>) with one of the street's people on it.
 /// Near the view the bike's own meshes, cranks that turn and a skinned rider posed by its bones; further off a few baked pedalling
 /// frames of that same rider and bike, thinned by welding (a flipbook, as the walkers past 40 m). Its node's origin is on the ground
-/// between the wheels, −Z forward. Nothing is built per frame: at most one frame is baked a tick, once per look.
+/// between the wheels, −Z forward. In the realistic styles (#309) the rider is the light figure, and further off its own coarsest mesh in the
+/// figures' material beside the thinned bike: welded, its hair cards would be a lump and its skin and cloth flat colours. Nothing is built per frame: at most one frame is baked a tick, once per look.
 /// </summary>
 public partial class TrafficRider : Node3D
 {
@@ -29,6 +30,8 @@ public partial class TrafficRider : Node3D
     {
         public ArrayMesh? Bike;
         public readonly ArrayMesh?[] Cranks = new ArrayMesh?[CrankSteps];
+        /// <summary>For the far frames in the realistic styles (#2952): the bike without its wheels, to be welded, and those as they are, mid and far.</summary>
+        public ArrayMesh? Bare, MidWheels, FarWheels;
         public (VisualStyle, bool) For;
     }
 
@@ -82,7 +85,7 @@ public partial class TrafficRider : Node3D
         var person = StreetPeople.Adult(index * 3 + 1).Look;
         return Made[index] = new Look
         {
-            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true), Frame = BikeFrame.For(spec), Bike = spec.Look, Meshes = meshes, For = now,
+            Person = new FigureLook(person.Palette, Helmet: true, Pedalling: true) { Finest = HumanMeshBuilder.RealLight, Age = person.Age }.InStyle(), Frame = BikeFrame.For(spec), Bike = spec.Look, Meshes = meshes, For = now,
         };
     }
 
@@ -119,6 +122,8 @@ public partial class TrafficRider : Node3D
         _posedAgo = 1f;
         bool near = level == 0;
         _far.Visible = !near;
+        // a realistic rider's far mesh carries its two materials itself
+        _far.MaterialOverride = _look.Person.Real != HumanMeshBuilder.RealNone ? null : HumanMeshBuilder.Material();
         if (near)
         {
             var figure = HumanMeshBuilder.FigureMaterial();
@@ -128,7 +133,9 @@ public partial class TrafficRider : Node3D
                 AddChild(_cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = figure });
                 AddChild(_rider = new SkinnedFigure { Name = "Figure", MaterialOverride = figure });
             }
-            _bike!.Mesh = BikeOf(_look);
+            // the realistic bikes have rubber, metal and paint of their own (#2864); the nodes outlive a change of style
+            _bike!.MaterialOverride = _cranks!.MaterialOverride = BikeMeshBuilder.Real ? HumanMeshBuilder.VehicleMaterial(plain: true) : figure;
+            _bike.Mesh = BikeOf(_look);
             _rider.Show(_look.Person);
             _posed = false;
         }
@@ -179,21 +186,44 @@ public partial class TrafficRider : Node3D
         Bake(look, look.Baked++, wait: false);
     }
 
+    /// <summary>A weld that joins only what is in one place already.</summary>
+    private static readonly Vector3 AsIs = new(0.0005f, 0.0005f, 0.0005f);
+
     private static void Bake(Look look, int frame, bool wait)
     {
         float crank = (frame + 0.5f) / Frames * Mathf.Tau;
         var figure = new SkinnedFigure();
-        figure.Show(look.Person);
+        bool real = look.Person.Real != HumanMeshBuilder.RealNone;
+        figure.Show(real ? look.Person with { Real = HumanMeshBuilder.RealFar } : look.Person);
         HumanMeshBuilder.PoseCyclist(figure, look.Frame, RidingPosition.Hoods, RidingPosition.Hoods, 1f, crank, 0f, Vector3.Zero);
-        var person = MeshThinner.Read(figure.Baked());
+        var posed = figure.Baked();
+        var person = real ? new() : MeshThinner.Read(posed);
+        var thin = figure.Skin!.Thin;
         figure.Free();
-        var bike = MeshThinner.Read(BikeOf(look));
+        Material? cloth = real ? HumanMeshBuilder.FigureMaterial() : null, paint = real ? HumanMeshBuilder.Material() : null;
+        List<MeshThinner.Corner> midWheels = new(), farWheels = new();
+        if (BikeMeshBuilder.Real)
+        {
+            midWheels = MeshThinner.Read(look.Meshes.MidWheels ??= BikeMeshBuilder.DistantWheels(look.Bike, look.Frame, 24));
+            farWheels = MeshThinner.Read(look.Meshes.FarWheels ??= BikeMeshBuilder.DistantWheels(look.Bike, look.Frame, 14));
+        }
+        var bike = MeshThinner.Read(BikeMeshBuilder.Real ? look.Meshes.Bare ??= BikeMeshBuilder.DistantBike(look.Bike, look.Frame) : BikeOf(look));
         bike.AddRange(MeshThinner.Read(CranksOf(look, (int)(crank / Mathf.Tau * CrankSteps))));
         void Thin()
         {
             // a bike is thin tubes: welded across it hard, in its own plane finely, so its wheels and frame keep their lines
-            look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)));
-            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)));
+            look.Mid[frame] = MeshThinner.Build((person, new Vector3(0.035f, 0.035f, 0.035f)), (bike, new Vector3(0.05f, 0.022f, 0.022f)), (midWheels, AsIs));
+            look.Far[frame] = MeshThinner.Build((person, new Vector3(0.12f, 0.12f, 0.12f)), (bike, new Vector3(0.3f, 0.06f, 0.06f)), (farWheels, AsIs));
+            if (real)
+                using (TrafficWorker.Hold())
+                {
+                    var worn = MeshThinner.Surfaces(posed, thin);
+                    foreach (var mesh in new[] { look.Mid[frame]!, look.Far[frame]! })
+                    {
+                        mesh.SurfaceSetMaterial(0, paint);
+                        MeshThinner.Add(mesh, worn, cloth!);
+                    }
+                }
             lock (look)
                 if (Array.TrueForAll(look.Far, m => m != null)) look.Ready = true;
         }
@@ -256,6 +286,70 @@ public static class MeshThinner
             }
         }
         return to;
+    }
+
+    /// <summary>
+    /// A posed realistic figure's surfaces as they are, the first with only the triangles of <paramref name="thin"/>
+    /// (<see cref="Real.RealThin"/>) and the vertices these use. Inside <see cref="TrafficWorker.Hold"/>.
+    /// </summary>
+    public static List<(Godot.Collections.Array Arrays, Mesh.ArrayFormat Format)> Surfaces(ArrayMesh posed, int[]? thin)
+    {
+        var to = new List<(Godot.Collections.Array, Mesh.ArrayFormat)>();
+        for (int s = 0; s < posed.GetSurfaceCount(); s++)
+        {
+            var arrays = posed.SurfaceGetArrays(s);
+            if (s == 0 && thin != null) Keep(arrays, thin);
+            to.Add((arrays, posed.SurfaceGetFormat(s)));
+        }
+        return to;
+    }
+
+    /// <summary>Those surfaces added to <paramref name="mesh"/>, in <paramref name="material"/>.</summary>
+    public static void Add(ArrayMesh mesh, List<(Godot.Collections.Array Arrays, Mesh.ArrayFormat Format)> surfaces, Material material)
+    {
+        foreach (var (arrays, format) in surfaces)
+        {
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, format);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+        }
+    }
+
+    /// <summary>A surface's arrays cut down to <paramref name="triangles"/>: the vertices no triangle uses go, from every channel.</summary>
+    private static void Keep(Godot.Collections.Array arrays, int[] triangles)
+    {
+        int count = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length;
+        var now = new int[count];
+        Array.Fill(now, -1);
+        var kept = new List<int>();
+        var index = new int[triangles.Length];
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            ref int at = ref now[triangles[i]];
+            if (at < 0) { at = kept.Count; kept.Add(triangles[i]); }
+            index[i] = at;
+        }
+        for (int a = 0; a < (int)Mesh.ArrayType.Index; a++)
+        {
+            var v = arrays[a];
+            switch (v.VariantType)
+            {
+                case Variant.Type.PackedVector3Array: arrays[a] = Pick(v.AsVector3Array()); break;
+                case Variant.Type.PackedVector2Array: arrays[a] = Pick(v.AsVector2Array()); break;
+                case Variant.Type.PackedColorArray: arrays[a] = Pick(v.AsColorArray()); break;
+                case Variant.Type.PackedFloat32Array: arrays[a] = Pick(v.AsFloat32Array()); break;
+                case Variant.Type.PackedByteArray: arrays[a] = Pick(v.AsByteArray()); break;
+            }
+        }
+        arrays[(int)Mesh.ArrayType.Index] = index;
+
+        // (a tangent is four numbers in a row, a mark as many as its format has)
+        T[] Pick<T>(T[] from)
+        {
+            int each = from.Length / count;
+            var to = new T[kept.Count * each];
+            for (int i = 0; i < kept.Count; i++) Array.Copy(from, kept[i] * each, to, i * each, each);
+            return to;
+        }
     }
 
     /// <summary>Each part welded to its own grid (m), all in one mesh. Any thread.</summary>

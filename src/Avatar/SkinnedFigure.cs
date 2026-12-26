@@ -86,7 +86,7 @@ public partial class SkinnedFigure : MeshInstance3D
         {
             // author space (+Z forward) to the mesh's (−Z): a half turn either side
             var frame = frames[i];
-            if (_gaze != 0f && i is HumanMeshBuilder.BoneHead or HumanMeshBuilder.BoneNeck or HumanMeshBuilder.BoneCollar) frame = Gazed(i, frame);
+            if (Turned && i is HumanMeshBuilder.BoneHead or HumanMeshBuilder.BoneNeck or HumanMeshBuilder.BoneCollar) frame = Gazed(i, frame);
             if (i == HumanMeshBuilder.BoneHead && _headSquash != 1f) frame *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
             var m = Flip * (frame * skin.BindInverse[i]) * Flip;
             if (_posed && m.IsEqualApprox(_bones[i])) continue;
@@ -95,7 +95,7 @@ public partial class SkinnedFigure : MeshInstance3D
         }
         if (skin.BoneCount > HumanMeshBuilder.BoneHead)
         {
-            HeadPose = Flip * (_gaze != 0f ? Gazed(HumanMeshBuilder.BoneHead, frames[HumanMeshBuilder.BoneHead]) : frames[HumanMeshBuilder.BoneHead]) * Flip;
+            HeadPose = Flip * (Turned ? Gazed(HumanMeshBuilder.BoneHead, frames[HumanMeshBuilder.BoneHead]) : frames[HumanMeshBuilder.BoneHead]) * Flip;
             HasHead = true;
         }
         _posed = true;
@@ -133,10 +133,15 @@ public partial class SkinnedFigure : MeshInstance3D
     // ---- where the head looks (#2501): the neck and head turned on top of whatever pose is set
 
     private Transform3D _headRaw, _neckRaw, _collarRaw;
-    private float _gaze;
+    private float _gaze, _lift;
+
+    private bool Turned => _gaze != 0f || _lift != 0f;
 
     /// <summary>How far the head is turned from where the pose has it, rad about the figure's up axis, positive to its left (see <see cref="SetGaze"/>).</summary>
     public float Gaze => _gaze;
+
+    /// <summary>How far the face is tipped up over the pose, rad (<see cref="SetGaze"/>).</summary>
+    public float Lift => _lift;
 
     /// <summary>The head (all of <paramref name="yaw"/>), the neck and what is worn round it (0.45 of it) turned about their own axes, over the pose's own head movement.</summary>
     private Transform3D Gazed(int bone, in Transform3D frame)
@@ -144,7 +149,14 @@ public partial class SkinnedFigure : MeshInstance3D
         float yaw = bone == HumanMeshBuilder.BoneHead ? _gaze : _gaze * 0.45f;
         var up = frame.Basis.Y;
         if (up.LengthSquared() < 1e-8f) return frame;
-        return new Transform3D(new Basis(up.Normalized(), yaw) * frame.Basis, frame.Origin);
+        var turned = new Basis(up.Normalized(), yaw) * frame.Basis;
+        if (_lift != 0f)
+        {
+            // the face up (#2945): back about the ears' axis
+            var ears = turned.X;
+            if (ears.LengthSquared() > 1e-8f) turned = new Basis(ears.Normalized(), -(bone == HumanMeshBuilder.BoneHead ? _lift : _lift * 0.45f)) * turned;
+        }
+        return new Transform3D(turned, frame.Origin);
     }
 
     /// <summary>How far the pose itself has the head turned from the figure's front, rad, positive to its left, without the gaze.</summary>
@@ -161,18 +173,20 @@ public partial class SkinnedFigure : MeshInstance3D
     /// Turns the head <paramref name="yaw"/> radians to the figure's left (negative: right) on top of its pose: the head's bone about its up
     /// axis, the neck's and collar's by 0.45 of it. Bones only, from the frames the last pose set (a new pose carries the turn on): no mesh,
     /// nothing allocated. A concert's lead turning to a guest on the stage. 0 puts the head back where the pose has it.
+    /// <paramref name="lift"/> tips the face up the same way, rad: a passer-by looking at the northern lights (#2945).
     /// </summary>
-    public void SetGaze(float yaw)
+    public void SetGaze(float yaw, float lift = 0f)
     {
-        if (MathF.Abs(yaw - _gaze) < 0.002f) return;
+        if (MathF.Abs(yaw - _gaze) < 0.002f && MathF.Abs(lift - _lift) < 0.002f) return;
         _gaze = yaw;
+        _lift = lift;
         if (_follow != null || Skin is not { } skin || !_skeleton.IsValid || !_posed || skin.BoneCount <= HumanMeshBuilder.BoneCollar) return;
-        var head = yaw != 0f ? Gazed(HumanMeshBuilder.BoneHead, _headRaw) : _headRaw;
+        var head = Turned ? Gazed(HumanMeshBuilder.BoneHead, _headRaw) : _headRaw;
         HeadPose = Flip * head * Flip;
         if (_headSquash != 1f) head *= new Transform3D(Basis.FromScale(new Vector3(1f, _headSquash, 1f)), Vector3.Zero);
         SetBone(skin, HumanMeshBuilder.BoneHead, head);
-        SetBone(skin, HumanMeshBuilder.BoneNeck, yaw != 0f ? Gazed(HumanMeshBuilder.BoneNeck, _neckRaw) : _neckRaw);
-        SetBone(skin, HumanMeshBuilder.BoneCollar, yaw != 0f ? Gazed(HumanMeshBuilder.BoneCollar, _collarRaw) : _collarRaw);
+        SetBone(skin, HumanMeshBuilder.BoneNeck, Turned ? Gazed(HumanMeshBuilder.BoneNeck, _neckRaw) : _neckRaw);
+        SetBone(skin, HumanMeshBuilder.BoneCollar, Turned ? Gazed(HumanMeshBuilder.BoneCollar, _collarRaw) : _collarRaw);
     }
 
     private float _lastYaw, _turn;
@@ -356,10 +370,14 @@ public partial class SkinnedFigure : MeshInstance3D
                 var weights = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
                 bool normals = arrays[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil;
                 var n = normals ? arrays[(int)Mesh.ArrayType.Normal].AsVector3Array() : null;
+                // a realistic figure's (#309): its shader turns the face's moves by them
+                var tangents = n != null && arrays[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil ? arrays[(int)Mesh.ArrayType.Tangent].AsFloat32Array() : null;
                 for (int v = 0; v < vertices.Length; v++)
                 {
                     var p = Vector3.Zero;
                     var q = Vector3.Zero;
+                    var g = Vector3.Zero;
+                    var tangent = tangents != null ? new Vector3(tangents[v * 4], tangents[v * 4 + 1], tangents[v * 4 + 2]) : g;
                     for (int k = 0; k < 4; k++)
                     {
                         float w = weights[v * 4 + k];
@@ -367,16 +385,22 @@ public partial class SkinnedFigure : MeshInstance3D
                         var m = leader._bones[bones[v * 4 + k]];
                         p += m * vertices[v] * w;
                         if (n != null) q += m.Basis * n[v] * w;
+                        if (tangents != null) g += m.Basis * tangent * w;
                     }
                     vertices[v] = p;
                     if (n != null) n[v] = q.Normalized();
+                    if (tangents == null) continue;
+                    g = g.Normalized();
+                    (tangents[v * 4], tangents[v * 4 + 1], tangents[v * 4 + 2]) = (g.X, g.Y, g.Z);
                 }
                 arrays[(int)Mesh.ArrayType.Vertex] = vertices;
                 if (n != null) arrays[(int)Mesh.ArrayType.Normal] = n;
+                if (tangents != null) arrays[(int)Mesh.ArrayType.Tangent] = tangents;
                 arrays[(int)Mesh.ArrayType.Bones] = default;
                 arrays[(int)Mesh.ArrayType.Weights] = default;
             }
-            baked.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null,
+            baked.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null,
+                s == 0 && Skin.Thin is { } thin ? new Godot.Collections.Dictionary { [Real.RealThin.Edge] = thin } : null,
                 format & ~(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights));
             baked.SurfaceSetName(s, mesh.SurfaceGetName(s));
         }
@@ -427,6 +451,33 @@ public partial class SkinnedFigure : MeshInstance3D
         _posed = false;
     }
 
+    private static readonly HashSet<SkinnedFigure> Shown = new();
+
+    /// <summary>
+    /// The style in use draws figures otherwise now (<see cref="HumanMeshBuilder.FigureDetail"/>): every figure in the tree gets its look's mesh
+    /// of this style, in the pose it has. One style's shader cannot draw another's (a realistic figure's vertices say what they are, #309).
+    /// Called by <see cref="Styles.StyleKit.Restyle"/>; main thread.
+    /// </summary>
+    internal static void Restyled()
+    {
+        foreach (var f in Shown.ToArray())
+            if (IsInstanceValid(f)) f.InStyle();
+    }
+
+    private void InStyle()
+    {
+        if (Skin is not { } old || old.Look.Detail == HumanMeshBuilder.DetailOf(HumanMeshBuilder.SmoothFigures, HumanMeshBuilder.RealOf(old.Look))) return;
+        var skin = HumanMeshBuilder.Skin(old.Look.InStyle());
+        Show(skin);
+        if (_follow != null || !_posed) return;
+        for (int i = 0; i < Math.Min(old.BoneCount, skin.BoneCount); i++)
+        {
+            // the frame the last pose gave this bone, from the new mesh's rest
+            _bones[i] = _bones[i] * (Flip * old.BindInverse[i].AffineInverse() * skin.BindInverse[i] * Flip);
+            RenderingServer.SkeletonBoneSetTransform(_skeleton, i, _bones[i]);
+        }
+    }
+
     private void Attach(MeshInstance3D to)
     {
         if (to.IsInsideTree()) RenderingServer.InstanceAttachSkeleton(to.GetInstance(), _skeleton);
@@ -436,8 +487,11 @@ public partial class SkinnedFigure : MeshInstance3D
     {
         // a MeshInstance3D attaches its skeleton path's (none) when it enters the tree; a script's
         // notification comes after the engine's, so the bones are put back here
+        if (what == NotificationExitTree) Shown.Remove(this);
         if (what == NotificationEnterTree)
         {
+            Shown.Add(this);
+            InStyle();
             if (_follow is { } leader && IsInstanceValid(leader)) leader.Attach(this);
             else if (Skin != null && _skeleton.IsValid) Attach(this);
         }

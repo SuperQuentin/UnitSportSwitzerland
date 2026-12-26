@@ -279,14 +279,15 @@ public static partial class StyleKit
             else if (day > 0f)
                 light = SkyModel.Through(_skyFor.Altitude, _skySun.Y, FairHaze + CoverHaze * _skyFor.Cover) * SkyModel.White
                     * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * grade;
-            else light = Linear(World.DayNight.Midnight.Tint) * grade * (5f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
+            else light = (Linear(World.DayNight.Midnight.Tint) + AuroraGlow * 0.08f) * grade * (5f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));   // under the northern lights (#2945) the land takes their colour
             sun.Basis = Basis.LookingAt(-toward, Mathf.Abs(toward.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             (sun.LightColor, sun.LightEnergy) = Split(light);
         }
         if (!moved) return;
         // the palette's midnight sky, faint under the scattered light (which is all but gone then). Never the hour's own
         // sky: at sunset that is a bright pink, which drowned the real one
-        var dark = Linear(World.DayNight.Midnight.Sky) * night;
+        // and a trace of the northern lights (#2945): the sky between them stays dark
+        var dark = Linear(World.DayNight.Midnight.Sky) * night + AuroraGlow * 0.0006f;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PNightTop, dark * 9f);

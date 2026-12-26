@@ -998,6 +998,11 @@ public static partial class TileRewriter
                 // the junctions the planner writes (#818 phase 3): the old passes lay out the others only
                 var writtenNodes = layouts is not null && options.WriteJunctions ? WritableLayouts(layouts, result, layoutSegmentOf, netStats.LayoutWrite) : [];
                 var oldPriority = WithoutWritten(priority, writtenNodes);
+                // (WHYDBG=1: what the old passes still lay: nodes the planner never plans, under three car roads)
+                if (Environment.GetEnvironmentVariable("WHYDBG") is not null)
+                    Console.WriteLine("[old passes] " + string.Join(", ", oldPriority.Plans.Where(p => block.Contains(Home(p.Junction)) && wanted.Contains(Home(p.Junction)))
+                        .GroupBy(p => $"{p.Plan.Kind} of {p.Plan.Arms.Count(a => InfoOf(result.Network.Links[a.LinkId]) is { } i && PriorityPlanner.IsCarRoad(i.Class))} car arms")
+                        .OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}")));
                 // the written cores' car paths: no old-layout sign stands on one (#1929)
                 var carPaths = layouts is null ? null : new CarPaths(layouts.Where(p => writtenNodes.Contains(p.Node)));
                 EmitPriority(oldPriority, result, block, wanted, grids, buildings, paint, signs, netStats.Priority, carPaths);

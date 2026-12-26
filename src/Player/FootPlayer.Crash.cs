@@ -126,6 +126,7 @@ public partial class FootPlayer
         var hits = Space.IntersectShape(_knockQuery, 6);
         ulong frame = Engine.GetPhysicsFrames();
         Vector3 worst = Vector3.Zero;
+        bool harmless = false;
         foreach (var hit in hits)
         {
             var what = hit["collider"].AsGodotObject();
@@ -146,14 +147,15 @@ public partial class FootPlayer
             else continue;
             v = v with { Y = 0 };
             var toMe = (GlobalPosition - ((Node3D)what).GlobalPosition) with { Y = 0 };
-            if (v.Length() > worst.Length() && v.Length() > KnockSpeed && v.Dot(toMe) > 0f) worst = v;
+            // an airport's aircraft brakes for people and hurts nobody it does touch: tumbled out of its way (#2916)
+            if (v.Length() > worst.Length() && v.Length() > KnockSpeed && v.Dot(toMe) > 0f) (worst, harmless) = (v, what is UnitSport.Vehicles.VehicleBody { OnRails: true });
         }
         if (_knockSeen.Count > 16) _knockSeen.Clear();
         if (worst == Vector3.Zero) return false;
 
         float speed = worst.Length();
         var fwd = worst / speed;
-        Announced?.Invoke("RUN OVER!", false);
+        Announced?.Invoke(harmless ? "WATCH OUT!" : "RUN OVER!", false);
         GD.Print($"[crash] knocked over by a vehicle at {speed:0.0} m/s");
         // on ahead of it, faster than it goes, so the body clears the front instead of going under
         var launch = worst * 1.15f + Vector3.Up * (1.5f + speed * 0.12f);
@@ -162,7 +164,7 @@ public partial class FootPlayer
         BeginCrashCamera(fwd);
         PlayAt(GlobalPosition + Vector3.Up, Audio.SfxSynth.ImpactBank, 0f);
         PlayerInput.Rumble(1f, 1f, 0.3f);
-        TakeDamage(Mathf.Max(0f, (speed - 2f) * 4f), 0, DamageCause.Crash);
+        if (!harmless) TakeDamage(Mathf.Max(0f, (speed - 2f) * 4f), 0, DamageCause.Crash);
         _knockCooldown = 1f;
         return true;
     }
@@ -354,7 +356,7 @@ public partial class FootPlayer
         // relative to the hips, and pre-flipped: the mesh builder turns everything a half turn on the way out
         for (int i = 0; i < local.Length; i++) local[i] = Flip(points[i] - pelvis);
         // its look built once (#1202), the joints its bones every frame
-        if (_ragdollMesh.Skin == null || _ragdollMesh.Skin.Look.Hat != Hat || _ragdollMesh.Skin.Look.Smooth != HumanMeshBuilder.SmoothFigures)
+        if (_ragdollMesh.Skin == null || _ragdollMesh.Skin.Look.Hat != Hat || _ragdollMesh.Skin.Look.Detail != HumanMeshBuilder.DetailFor(_ragdollMesh.Skin.Look.Palette))
             _ragdollMesh.Show(new FigureLook(FigurePalette(RiderIndex()), Hat: Hat));
         HumanMeshBuilder.PoseJoints(_ragdollMesh, local);
         _ragdollMesh.GlobalTransform = new Transform3D(Basis.Identity, pelvis);

@@ -106,6 +106,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | bird_journal: the Journal (#1223: Quests, Birds, Fish and the Adventure plans' tabs; was the bird journal, #493) | J / quick menu › Journal, LB / RB tabs | ok: wrist menu › Journal, phone › Journal; tabs and buttons by pointer | keep |
 | quest: track / start / abandon (#1223) | buttons in the Journal / A on the button | ok: laser + trigger on the button | keep |
 | story mission (#2445): start, talk, choose, "Count this mission for you too?" | none new: a mission starts by walking into its next point; talks, choices and cutscenes are the dialogue and cutscene players' (steps 3-4 of #2393); the opt-in is an invite (F2 / Shift+F2, the pad's quick menu) | ok: walking; the invite in the wrist menu › Invites (laser) | keep |
+| story: "Go on with ... ?" (#2949) | none new: the invite card, F2 / Shift+F2, or the pad's Start menu | ok: the wrist menu › Invites | keep |
 | story dialogue: go on, answer, skip (#2564) | E / Space / Enter or a click, 1-3 or arrows + Enter, Esc twice / Y or A, D-pad + A, B twice | ok: closing either hand or the right trigger goes on, laser + trigger on an answer or on Skip | keep |
 | story cutscene: skip (#2622) | hold E 0.8 s, or Esc twice / hold Y, or B twice / touch: the Skip button twice | ok: hold the left Y, or B twice (both through `XrPad`); the picture is a framed screen on the UI panel, the head is never moved | keep |
 | "Start the story anyway" (#2662) | button on the Journal's Quests tab / A on it | ok: laser + trigger on the button | keep |
@@ -243,6 +244,8 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | pigeon flap / dive | Space Ctrl / A B | ok: A B, flap the arms (#438) | keep |
 | shuttle cruise drive on / off, above 60 km (#1492) | Z / D-pad ↑ (`engine_toggle`; below 60 km the engines' switch) | ok: R stick ↑, or grip the guarded switch on the centre console and throw it forward (`XrCabControls` "shuttle") | keep |
 | shuttle's target in Space: next body (tap), its hold turns the nose onto the arrival orbit (#1851) | ] / D-pad → (the lights' D-pad → up there) | ok: the right stick → (`XrPad`'s D-pad → when mounted) | new: a target knob on the centre console to grip and turn |
+| an airport's radio in a cockpit or the control tower: next frequency, ask the controller (#2642) | U, O, Shift+U for the panel / quick menu: Radio | ok: quick menu: Radio opens the panel for the pointer; an airliner's cockpit has a poke for the next frequency too | keep |
+| up and down a control tower (#2642) | E / Y at its door, at the cab's lift | ok: Y | keep |
 | shuttle's belly jets below the Space exit of an airless body: lift, slide, gear (#1851) | the levers (the rockets' keys) lift it, the stick slides it, G the gear | ok: the levers by hand, the stick, as the airliner's | keep |
 | floating aboard the shuttle: push off toward the look, up / down, hold on (#1493) | the move stick (view yaw and pitch), Jump / Crouch (Space / Ctrl; pad A / B), let go near something to hold on | ok: the left stick (head's direction), A / B through `XrPad` | new: grip any surface and pull (zero-g hand locomotion) |
 | out of the shuttle by its hatch, inside (#1493) | E (`interact_mount`) by the hatch on the mid deck | ok: Y through `XrPad` | new: grip the hatch's handle |

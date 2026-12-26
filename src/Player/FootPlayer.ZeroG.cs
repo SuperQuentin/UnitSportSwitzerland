@@ -81,12 +81,12 @@ public partial class FootPlayer
     {
         var felt = FeltOnDeck();
         FeltAboard = felt ?? new Vector3(float.NaN, 0, 0);
-        if (felt is not { } f || !_deckCarried)
+        if (felt is not { } f || Decks.CarriedFrom is not { } deck)
         {
             if (Floating) StopFloating();
             return false;
         }
-        var up = _carriedFrom.Basis.Y.Normalized();
+        var up = deck.Basis.Y.Normalized();
         if (!ShuttleFlight.Floats(f, up, Floating))
         {
             if (Floating) StopFloating();
@@ -142,11 +142,11 @@ public partial class FootPlayer
     {
         Floating = true;
         MotionMode = MotionModeEnum.Floating;
-        _stumble = Vector3.Zero;
+        Decks.Steady();
         GD.Print($"[zerog] {Name} floats aboard");
     }
 
-    private void StopFloating()
+    internal void StopFloating()
     {
         Floating = false;
         FloatInReach = false;
@@ -208,7 +208,7 @@ public partial class FootPlayer
     private bool TryShuttleHatch()
     {
         if (HatchHere() is not { } at) return false;
-        var velocity = VelocityOfHost(at.Host);
+        var velocity = Decks.VelocityOfHost(at.Host);
         bool grounded = IsOnFloor() && velocity.LengthSquared() < 4f;
         // out to the left, the hatch's side: the walker's own right is no guide inside
         var left = at.Frame.Basis * Vector3.Left;
@@ -216,8 +216,8 @@ public partial class FootPlayer
         // measured from the middle, as getting out of a seat is: the hull's half width and a step clear of it
         var door = at.Frame * Avatar.AircraftMeshBuilder.Flip(new Vector3(0f, 0f, Avatar.ShuttleLayout.HatchZ));
         float side = Mathf.Max(at.Ride.BodyRadius, at.Ride.ParkedBox.Size.X * 0.5f) + BodyRadius + 0.5f;
-        LeaveDeck(keepVelocity: true);
-        _handoverSpot = null;
+        Decks.Leave(keepVelocity: true);
+        Decks.ForgetHandover();
         GlobalPosition = FindExit(door, left, side, at.Frame, at.Ride, grounded);
         GD.Print($"[zerog] {Name} climbs out by the shuttle's hatch");
         return true;

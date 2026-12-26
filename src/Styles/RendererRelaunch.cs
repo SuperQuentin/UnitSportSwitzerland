@@ -24,18 +24,30 @@ public static class RendererRelaunch
         StyleKit.NeedsForwardPlus(StyleKit.Style) && !StyleKit.OnForwardPlus && !IsRelaunch
         && DisplayServer.GetName() != "headless" && Platform.CanSpawnProcesses;
 
-    /// <summary>Starts the game again on Forward+, with this run's own arguments. True if it started.</summary>
-    public static bool Relaunch()
+    /// <summary>
+    /// Starts the game again with this run's own arguments: on Forward+, or on the project's own renderer to go back from it
+    /// (<see cref="TrialRun"/>). True if it started.
+    /// </summary>
+    public static bool Relaunch(bool forwardPlus = true)
     {
-        var args = new List<string> { "--rendering-method", "forward_plus" };
+        var args = new List<string>();
+        if (forwardPlus)
+        {
+            args.AddRange(new[] { "--rendering-method", "forward_plus" });
+            TrialRun.Restarting();   // before the new game reads it
+        }
         // run from the editor binary (`godot --path .`): it has to be told the project again
         if (OS.HasFeature("editor")) args.AddRange(new[] { "--path", ProjectSettings.GlobalizePath("res://") });
         args.Add("--");
         args.AddRange(CmdArgs.All.Where(a => a != Flag));
-        args.Add(Flag);
+        if (forwardPlus) args.Add(Flag);
         int pid = OS.CreateProcess(OS.GetExecutablePath(), args.ToArray());
-        GD.Print($"[style] relaunching on Forward+ for {StyleKit.Style}: pid {pid}");
-        if (pid <= 0) GD.PushError("[style] could not start the game again");
+        GD.Print($"[style] relaunching{(forwardPlus ? " on Forward+" : "")} for {StyleKit.Style}: pid {pid}");
+        if (pid <= 0)
+        {
+            GD.PushError("[style] could not start the game again");
+            if (forwardPlus) TrialRun.NotRestarted();
+        }
         return pid > 0;
     }
 }
