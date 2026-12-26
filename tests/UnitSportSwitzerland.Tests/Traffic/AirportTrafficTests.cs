@@ -394,7 +394,14 @@ public class AirportTrafficTests
     {
         var f = Open("LSXX", At(6));
         var all = Bridged("LSXX");
-        var riding = all.ByStand.Values.Select(b => (Built: b, Was: b.Bridge.Parked, On: BridgeWay.Points(b.Bridge, b.Bridge.Parked).Skip(3).SkipLast(1).ToArray())).ToArray();
+        // along the middle, and to the sides of it
+        static Godot.Vector3[] On(BridgePlan p)
+        {
+            var at = BridgeWay.Points(p, p.Parked).Skip(3).SkipLast(1).ToList();
+            return [.. at.Zip(at.Skip(1)).SelectMany(s => new[] { 0f, 0.25f, 0.5f, 0.75f }.Select(u => s.First.Lerp(s.Second, u)))
+                .SelectMany(q => new[] { new Godot.Vector3(-0.35f, 0, 0), default, new Godot.Vector3(0.3f, 0, 0.2f) }.Select(o => q + o))];
+        }
+        var riding = all.ByStand.Values.Select(b => (Built: b, Was: b.Bridge.Parked, On: On(b.Bridge))).ToArray();
         var self = new Obstacle(0, 0, 0.6, false);
         int moved = 0;
         for (int step = 0; step < 2 * 7200; step++)

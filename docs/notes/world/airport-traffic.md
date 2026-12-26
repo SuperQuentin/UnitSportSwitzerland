@@ -79,7 +79,8 @@ The airport goes on, nobody is run over, and all of it is decided by the control
   (`Standing`, `Open`), and against the scenery's aircraft where they were settled (`ParkedAircraft.Places`, stand ""). Going past also
   keeps clear of the jet bridges, waiting and at a door (`SiteBridges.Posts`).
 - **A player or bot in a jet bridge is not on the ground** (`AirportTraffic.Walk`), on foot or on something. The bridge is taken as it was when
-  they were seen, not at the controller's moment 1.6 s later: a moving one would have gone from under them.
+  they were seen, not at the controller's moment 1.6 s later. A precaution:
+  at the test airport the floors' margins cover that second and a half too.
 - A runway is closed by who is on it, not by who stands beside it. An aircraft already lined up when somebody walks onto the runway stays there.
 - Measured at Geneva, 90 minutes from 10:43 on a summer morning, a person or a car on the taxi lines for up to 73 minutes at 54 random
   places: nobody touched, no two aircraft overlap; 0 of 33 flights lost at 51 of them (19 before, at the one place first seen), up to
