@@ -105,10 +105,21 @@ public partial class PassengerProbe : ChatProbe
     /// <summary>Through a lane's arch on one's own feet.</summary>
     private async Task<bool> ThroughSecurity()
     {
-        var lane = Plan.Of(AnchorKind.Lane).First();
+        var lane = _lane ??= Staffed();
         float x = TerminalFootprint.ArchX(lane);
         await Put(lane.Level, lane.Frame.Out(new Vector2(x, -1.4f)));
         return await Walk(lane.Frame.Out(new Vector2(x, 1.5f)), 15);
+    }
+
+    private TerminalAnchor? _lane;
+
+    /// <summary>The lane with the most people at it now.</summary>
+    private TerminalAnchor Staffed()
+    {
+        var at = new List<Vector3>();
+        if (People.AirportPeople.Instance?.Standing.TryGetValue(Plan.Key, out var people) == true)
+            foreach (var n in people.GetChildren()) if (n is Node3D { Visible: true } f) at.Add(_building.ToLocal(f.GlobalPosition));
+        return Plan.Of(AnchorKind.Lane).MaxBy(l => at.Count(p => p.DistanceTo(AirportTerminals.At3(Plan, l.Level, l.At)) < 4))!;
     }
 
     private TerminalDoor Street => Plan.Doors.First(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside);
@@ -194,7 +205,9 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => Count(ItemId.Pistol) == 0 && Count(ItemId.Ammo9mm) == 0, 10), "the pistol and its rounds are held");
         Expect(await Until(() => Desk.LastHeard?.Sound == 0, 5), "the arch was heard");
         Expect(Count(ItemId.Bread) == 2 && Count(ItemId.BoardingPass) == 1, "nothing else is");
-        await Picture("4_security");
+        var arch = _lane!.Frame;
+        await Picture("4_security", from: (_building.ToGlobal(AirportTerminals.At3(Plan, _lane.Level, arch.Out(new Vector2(TerminalFootprint.ArchX(_lane) + 0.5f, -5.5f))) + Vector3.Up * 2.3f),
+            _building.ToGlobal(AirportTerminals.At3(Plan, _lane.Level, arch.Out(new Vector2(TerminalFootprint.ArchX(_lane) - 0.5f, 1))) + Vector3.Up * 1.1f)));
         await Seconds(12);
         Expect(Count(ItemId.Pistol) == 0 && Desk.At.Place == PassengerPlace.Airside, $"and stays so airside ({Desk.At.Place})");
         // out by no door at all
@@ -233,6 +246,7 @@ public partial class PassengerProbe : ChatProbe
         GD.Print($"{Log} boarding {flight.Number}, {AirportFlights.Now:HH:mm:ss} for {flight.Blocks:HH:mm:ss}: {Desk.NextText}");
         Me!.TryInteract();
         Expect(await Until(() => Desk.Record.Step == PassengerStep.Boarded, 10) && await Until(() => Desk.LastHeard?.Sound == 1, 5), "the pass is read, and it is heard");
+        await Seconds(3);   // (a board is looked at about once a second)
         await Picture("5_gate");
 
         // the seat
@@ -353,20 +367,24 @@ public partial class PassengerProbe : ChatProbe
     }
 
     /// <param name="hand">Of what is held, from so far ahead, to the right and above; as played without it.</param>
-    private async Task Picture(string name, (float Ahead, float Right, float Up)? hand = null)
+    /// <param name="from">Or from a place of the world.</param>
+    private async Task Picture(string name, (float Ahead, float Right, float Up)? hand = null, (Vector3 Eye, Vector3 At)? from = null)
     {
         if (_dir == null) return;
         Directory.CreateDirectory(_dir);
         Camera3D? camera = null;
         var before = GetViewport().GetCamera3D();
         await Seconds(0.6);
-        if (hand is { } from)
+        if (hand != null || from != null)
         {
             camera = new Camera3D { Fov = 50, Near = 0.02f, Far = 4000 };
             AddChild(camera);
-            var ahead = -Me!.GlobalBasis.Z;
-            var at = InHand();
-            camera.LookAtFromPosition(at + ahead * from.Ahead + ahead.Cross(Vector3.Up) * from.Right + Vector3.Up * from.Up, at);
+            if (from is { } wide) camera.LookAtFromPosition(wide.Eye, wide.At);
+            else
+            {
+                var (ahead, at, off) = (-Me!.GlobalBasis.Z, InHand(), hand!.Value);
+                camera.LookAtFromPosition(at + ahead * off.Ahead + ahead.Cross(Vector3.Up) * off.Right + Vector3.Up * off.Up, at);
+            }
             camera.MakeCurrent();
             await Seconds(0.1);
         }

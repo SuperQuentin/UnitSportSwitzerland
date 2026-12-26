@@ -124,7 +124,10 @@ public static class InfoBoards
         foreach (var f in Open(book, FlightEventKind.CheckInOpens, FlightEventKind.CheckInCloses, now))
             if (site.Takes(f, first, last) && sheet.Rows.Count < sheet.Lines)
                 sheet.Rows.Add([new(f.Airline.Name), new(f.Number), new(f.Other.City), Time(f)]);
-        if (sheet.Rows.Count == 1) sheet.Rows.Add([new(InfoWords.Of(InfoWord.Closed, lang), InfoTone.Dim)]);
+        // any desk serves a player for any flight until its gate closes (#2935): closed is said only when there is none
+        if (sheet.Rows.Count == 1)
+            sheet.Rows.Add([Open(book, FlightEventKind.CheckInOpens, FlightEventKind.GateClosed, now).Any(f => !f.Cancelled)
+                ? new(InfoWords.Of(InfoWord.AllFlights, lang)) : new(InfoWords.Of(InfoWord.Closed, lang), InfoTone.Dim)]);
         return sheet;
     }
 
