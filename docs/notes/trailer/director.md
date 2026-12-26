@@ -136,7 +136,10 @@
   cut never picks it. `LightsAt` + `RedAt` pin the traffic lights: the head near that spot facing the
   first eye turns red `RedAt` s into the clip, every junction on that clock (the server's otherwise, so
   a light's phase in a film was chance). `--trailer-settle-rings N` (3) and `--trailer-settle-hold S`
-  (3 s) make a heavy shot wait for more of the ground before it rolls.
+  (3 s) make a heavy shot wait for more of the ground before it rolls. A film from the air takes `ARGS="--lift off"`:
+  offline it stills the thermals and with them their white cloud puffs, flat plates from above
+  (`world/air-lift`); a cast car's driver gets its looks from `Seed` (`Appearance.ForSeed`), and a
+  mohawk goes through a low roof (#2917), so pick another seed.
 - **Versions**: every render is a new folder, never written over: `test_output/trailer/<film>/v1`,
   `v2`, ... in the **main checkout** (`TRAILERS=` elsewhere), so a film outlives the worktree it
   was made in. Each holds `trailer.mp4`, `trailer_share.mp4` (CRF 23, to send), `<film>.<lang>.srt`,

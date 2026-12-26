@@ -278,7 +278,7 @@ public static class LondonScript
             // it from the north has gone first; the one at the west line waits its turn
             Cast =
             [
-                StopAndGo(OldNorth, GridN, -27, 1.75f, Prius, 0.25f, 3.5, 5.0, 93),
+                StopAndGo(OldNorth, GridN, -27, 1.75f, Prius, 0.25f, 3.5, 5.0, 166), // 166: a bob; 93 drew a mohawk through the roof
                 Waiting(OldNorth, GridE, -14, 1.75f, Yaris, 5.4, 0.3f, 0f, 92),
                 Waiting(OldNorth, GridS, -13, 1.75f, Pickup, 2.4, 0.3f, 0f, 94),
             ],
