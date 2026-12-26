@@ -59,7 +59,10 @@ public static class BuildingCellBench
         long trisOld = 0, trisNew = 0, proxyTrisOld = 0, proxyTrisNew = 0;
         int buildings = 0, splitOld = 0, splitNew = 0, fullOld = 0, fullNew = 0, proxyOld = 0, proxyNew = 0;
         double buildMs = 0, cutOldMs = 0, cutNewMs = 0;
-        float reach = 0f;
+        float reach = 0f, farthest = 0f;
+        long compared = 0, differ = 0, roofRuns = 0, oneBoxNoRoof = 0;
+        int farBuildings = 0, farCellCount = 0;
+        string farthestWhat = "none";
         const float size = (float)(ChunkFormat.TileSizeM / BuildingOcclusion.Cells);
         foreach (var (name, tile) in tiles)
         {
@@ -96,6 +99,40 @@ public static class BuildingCellBench
                         reach = Math.Max(reach, Math.Max(Math.Max(x0 - v.X, v.X - x0 - size), Math.Max(z0 - v.Z, v.Z - z0 - size)));
                 }
             var lookup = BuildingOcclusion.OwnersOf(tile);
+            // the roof test on ties only against the roof test always, triangle by triangle, full mesh and stand-ins
+            foreach (var mesh in new[] { full, proxies })
+            {
+                if (mesh == null) continue;
+                var mv = mesh.Vertices;
+                for (int t = 0; t + 2 < mv.Length; t += 3)
+                {
+                    var mid = (mv[t] + mv[t + 1] + mv[t + 2]) / 3f;
+                    compared++;
+                    if (lookup.CellFor(mid.X, mid.Z) != lookup.CellForRoofAlways(mid.X, mid.Z)) differ++;
+                    int holders = lookup.HoldersAt(mid.X, mid.Z);
+                    if (holders > 1) roofRuns++;
+                    else if (holders == 1 && lookup.OwnerAt(mid.X, mid.Z) is int o1 and >= 0 && !lookup.RoofCovers(o1, mid.X, mid.Z)) oneBoxNoRoof++;
+                }
+            }
+            // buildings whose plan box reaches far past the square of the cell that draws them
+            var farCells = new HashSet<int>();
+            for (int i = 0; i < tile.Buildings.Count; i++)
+            {
+                int c = lookup.CellOfBuilding(i);
+                if (c < 0) continue;
+                var (bx0, bx1, bz0, bz1) = lookup.BoxOf(i);
+                float cx0 = (c % BuildingOcclusion.Cells) * size, cz0 = (c / BuildingOcclusion.Cells) * size;
+                float past = Math.Max(Math.Max(cx0 - bx0, bx1 - cx0 - size), Math.Max(cz0 - bz0, bz1 - cz0 - size));
+                if (past > 60f) { farBuildings++; farCells.Add(c); }
+                if (past > farthest)
+                {
+                    var b = tile.Buildings[i];
+                    farthest = past;
+                    farthestWhat = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"{name} building {i} ({b.Kind}, egid {b.Egid}, box {bx1 - bx0:F0} x {bz1 - bz0:F0} m at {bx0:F0},{bz0:F0}, {b.MaxY - b.MinY:F0} m high), {past:F1} m past cell {c}");
+                }
+            }
+            farCellCount += farCells.Count;
             for (int i = 0; i < tile.Buildings.Count; i++)
             {
                 var t = tile.Buildings[i].Triangles;
@@ -125,8 +162,12 @@ public static class BuildingCellBench
         double before2 = buildMs + cutOldMs, after2 = buildMs + cutNewMs;
         GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"[buildingcellbench] time per tile: build {buildMs / n:F1} ms, cut {cutOldMs / n:F2} -> {cutNewMs / n:F2} ms; build and cut {before2 / n:F1} -> {after2 / n:F1} ms ({(before2 > 0 ? (after2 / before2 - 1) * 100 : 0):+0.0;-0.0}%)"));
-        bool ok = trisOld == trisNew && proxyTrisOld == proxyTrisNew;
-        GD.Print(ok ? "RESULT buildingcellbench PASS" : "RESULT buildingcellbench FAIL: triangle totals differ");
+        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"[buildingcellbench] roof test on ties only: {differ} of {compared} triangles in another cell than with it always; it ran for {roofRuns} ({100.0 * roofRuns / Math.Max(1, compared):F1}%); one box and no roof over it {oneBoxNoRoof}"));
+        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"[buildingcellbench] buildings more than 60 m past their cell's square {farBuildings}, in {farCellCount} cells; the farthest: {farthestWhat}"));
+        bool ok = trisOld == trisNew && proxyTrisOld == proxyTrisNew && differ == 0;
+        GD.Print(ok ? "RESULT buildingcellbench PASS" : differ != 0 ? $"RESULT buildingcellbench FAIL: {differ} triangles change cell with the roof test on ties only" : "RESULT buildingcellbench FAIL: triangle totals differ");
         return ok ? 0 : 1;
     }
 

@@ -90,4 +90,41 @@ public class BuildingCellOwnersTests
         Assert.Equal(Cells * Cells - 1, owners.CellOfBuilding(0));
         Assert.Equal(Cells * Cells - 1, owners.CellFor(1005, 1005));
     }
+
+    /// <summary>A building that is only its flat roof, made of these plan rectangles (an L from two): its plan box
+    /// is all of them, its roof only where they are.</summary>
+    private static Building Roof(params (float X0, float Z0, float X1, float Z1)[] parts)
+    {
+        var t = new List<float>();
+        foreach (var (x0, z0, x1, z1) in parts)
+            t.AddRange(new[] { x0, 10f, z0, x1, 10f, z0, x1, 10f, z1, x0, 10f, z0, x1, 10f, z1, x0, 10f, z1 });
+        return new Building { Triangles = t.ToArray(), MaxY = 10f };
+    }
+
+    [Fact]
+    public void APointInTwoOverlappingBoxesGoesToTheRoofOverItWhateverTheBuildingsOrder()
+    {
+        // a large L (box 60..180 x 0..120, centre in cell 0) whose arm's roof is over (150, 15), and a small L
+        // (box 140..170 x 10..40, centre in cell 1) whose box holds the point but whose roof does not
+        var large = Roof((60, 0, 180, 20), (60, 20, 80, 120));
+        var small = Roof((140, 30, 170, 40), (160, 10, 170, 30));
+        foreach (var owners in new[] { Owners(large, small), Owners(small, large) })
+        {
+            Assert.Equal(2, owners.HoldersAt(150, 15));
+            Assert.Equal(0, owners.CellFor(150, 15));
+            Assert.Equal(owners.CellForRoofAlways(150, 15), owners.CellFor(150, 15));
+        }
+    }
+
+    [Fact]
+    public void APointInOneBoxUnderNoRoofOfItStillGoesToThatBuilding()
+    {
+        // (100, 60) is inside the L's plan box but under neither arm: the roof test would fail, and with one
+        // box holding it the answer is that building either way
+        var owners = Owners(Roof((60, 0, 180, 20), (60, 20, 80, 120)));
+        Assert.Equal(1, owners.HoldersAt(100, 60));
+        Assert.False(owners.RoofCovers(0, 100, 60));
+        Assert.Equal(0, owners.OwnerAt(100, 60));
+        Assert.Equal(owners.OwnerAtRoofAlways(100, 60), owners.OwnerAt(100, 60));
+    }
 }

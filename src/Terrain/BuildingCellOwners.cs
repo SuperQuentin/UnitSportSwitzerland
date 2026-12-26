@@ -74,10 +74,33 @@ public sealed class BuildingCellOwners
     /// <summary>Building <paramref name="i"/>'s cell: the one under its plan box's centre (-1 for a building with no triangles).</summary>
     public int CellOfBuilding(int i) => _cellOf[i];
 
-    /// <summary>The building a point of a built mesh belongs to, or -1 when none is within <see cref="Reach"/>.</summary>
-    public int OwnerAt(float x, float z)
+    /// <summary>The building a point of a built mesh belongs to, or -1 when none is within <see cref="Reach"/>.
+    /// The roof test runs only where two or more boxes hold the point: with one, that box is the nearest
+    /// whatever its roof says, so the answer is <see cref="OwnerAtRoofAlways"/>'s, at a fraction of the cost
+    /// (the test walks the building's every triangle; on Lausanne's tiles it doubled the tile's build).</summary>
+    public int OwnerAt(float x, float z) => Owner(x, z, roofOnTiesOnly: true);
+
+    /// <summary>The same answer with the roof test on every box holding the point, as first written: the bench's
+    /// and the tests' reference for <see cref="OwnerAt"/>.</summary>
+    public int OwnerAtRoofAlways(float x, float z) => Owner(x, z, roofOnTiesOnly: false);
+
+    /// <summary>How many plan boxes hold the point.</summary>
+    public int HoldersAt(float x, float z)
+    {
+        if (!_grid.TryGetValue(Key(G(x), G(z)), out var list)) return 0;
+        int n = 0;
+        foreach (int i in list)
+            if (x >= _minX[i] && x <= _maxX[i] && z >= _minZ[i] && z <= _maxZ[i]) n++;
+        return n;
+    }
+
+    /// <summary>Whether building <paramref name="i"/>'s roof covers the plan point.</summary>
+    public bool RoofCovers(int i, float x, float z) => _buildings[i].Covers(x, z);
+
+    private int Owner(float x, float z, bool roofOnTiesOnly)
     {
         if (!_grid.TryGetValue(Key(G(x), G(z)), out var list)) return -1;
+        bool roof = !roofOnTiesOnly || HoldersAt(x, z) > 1;
         // the nearest box; among boxes holding the point, the one whose roof covers it, then the smallest
         int best = -1;
         float bestD = float.MaxValue, bestArea = float.MaxValue;
@@ -88,7 +111,7 @@ public sealed class BuildingCellOwners
             float dz = MathF.Max(0f, MathF.Max(_minZ[i] - z, z - _maxZ[i]));
             float d = MathF.Sqrt(dx * dx + dz * dz);
             if (d > Reach || d > bestD) continue;
-            int rank = d == 0f && _buildings[i].Covers(x, z) ? 0 : 1;
+            int rank = d == 0f && roof && _buildings[i].Covers(x, z) ? 0 : 1;
             float area = (_maxX[i] - _minX[i]) * (_maxZ[i] - _minZ[i]);
             if (d == bestD && (rank > bestRank || (rank == bestRank && area >= bestArea))) continue;
             best = i;
@@ -101,6 +124,12 @@ public sealed class BuildingCellOwners
 
     /// <summary>The cell that draws a triangle with this centroid: its building's, else its own.</summary>
     public int CellFor(float x, float z) => OwnerAt(x, z) is int b and >= 0 && _cellOf[b] >= 0 ? _cellOf[b] : CellAt(x, z);
+
+    /// <summary><see cref="CellFor"/> by <see cref="OwnerAtRoofAlways"/>: the bench's reference.</summary>
+    public int CellForRoofAlways(float x, float z) => OwnerAtRoofAlways(x, z) is int b and >= 0 && _cellOf[b] >= 0 ? _cellOf[b] : CellAt(x, z);
+
+    /// <summary>Building <paramref name="i"/>'s plan box, tile-local.</summary>
+    public (float MinX, float MaxX, float MinZ, float MaxZ) BoxOf(int i) => (_minX[i], _maxX[i], _minZ[i], _maxZ[i]);
 
     private static int G(float m) => (int)MathF.Floor(m / Bucket);
 
