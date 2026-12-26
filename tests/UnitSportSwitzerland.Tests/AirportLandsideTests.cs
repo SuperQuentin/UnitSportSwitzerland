@@ -50,6 +50,34 @@ public class AirportLandsideTests
         }
     }
 
+    /// <summary>A fence between the car park and the doors is walked round; a kerb is stepped over, a bridge's rail walked under (#2937).</summary>
+    [Fact]
+    public void A_walk_goes_round_whatever_collides_at_the_height_of_a_body()
+    {
+        static Godot.Vector3[] Wall(float x, float low, float high) => [new(x, low, 0), new(x, high, 0), new(x, high, 10), new(x, low, 0), new(x, high, 10), new(x, low, 10)];
+        // (two triangles make one line, its own two ends or its diagonal's: the same from above)
+        Assert.Single(SolidGround.Lines([.. Wall(0, 100, 101.2f), .. Wall(5, 100, 100.15f), .. Wall(9, 104, 105)], _ => 100));
+        Assert.Single(SolidGround.Lines([.. Wall(0, 99.7f, 100.3f)], _ => 100));   // a sidewalk's side over lower ground
+        // a sheet a body bumps into the edges of, all but the one where the next goes on; none low enough to step up, none over its head
+        static Godot.Vector3[] Sheet(float x, float up) => [new(x, up, 0), new(x + 1, up, 0), new(x + 1, up, 1), new(x, up, 0), new(x + 1, up, 1), new(x, up, 1)];
+        Assert.Equal(4, SolidGround.Lines(Sheet(0, 100.3f), _ => 100).Count);
+        Assert.Equal(6, SolidGround.Lines([.. Sheet(0, 100.3f), .. Sheet(1.05f, 100.35f)], _ => 100).Count);
+        Assert.Empty(SolidGround.Lines([.. Sheet(0, 100.15f), .. Sheet(3, 104)], _ => 100));
+
+        var (site, doors, data) = Fixture();
+        var park = SiteGeometry.Centroid(site.Landside.CarParks[0].Area.Outer);
+        var mid = (park + doors[0]) * 0.5;
+        var (a, b) = (mid + new SitePoint(-30, 0), mid + new SitePoint(30, 0));
+        // half of it a fence, half of it a steep bank with a gap past its end
+        data.Solids.Add((a, mid));
+        for (int x = 0; x <= 30; x++) data.Steep.Add(mid + new SitePoint(x, 0));
+        var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
+        Assert.Empty(plan.Walks.Notes);
+        foreach (var w in plan.Walks.Walks)
+            foreach (var p in LandsideRules.Every(plan.Walks.Whole(w), 0.5))
+                Assert.True(SiteGeometry.NearestOnLine(new List<SitePoint> { a, b }, p).Distance > 0.1);
+    }
+
     [Fact]
     public void A_station_is_walked_to_by_its_entrance()
     {
@@ -178,6 +206,21 @@ public class AirportLandsideTests
         site.Landside.CarParks.AddRange([Park("staff", "P9", 500, true), Park("tiny", "P8", 10, false), Park("rental", "P51, rental cars", 900, false), Park("plain", "Long stay", 300, false)]);
         var parks = LandsidePlan.PlacesOf(site, site.Terminals[0]).Where(p => p.Kind == AccessPlaceKind.CarPark).ToList();
         Assert.Equal(["P1", "P2", "P51"], parks.Select(p => p.Label).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Where_car_parks_have_numbers_only_those_meant_for_passengers_are_signed()
+    {
+        var site = FixtureAirport.Site(Place);
+        var ring = site.Landside.CarParks[0].Area.Outer;
+        SiteCarPark Park(string id, string name) => new() { Id = id, Name = name, Capacity = 300, Area = new SiteArea { Outer = [.. ring] } };
+        site.Landside.CarParks.Clear();
+        site.Landside.CarParks.AddRange([Park("a", "P1"), Park("b", "P20"), Park("c", "P45 (privé)"), Park("d", "P51"), Park("e", ""), Park("f", "Long stay")]);
+        var parks = LandsidePlan.PlacesOf(site, site.Terminals[0]).Where(p => p.Kind == AccessPlaceKind.CarPark).ToList();
+        Assert.Equal(["a", "b", "d", "f"], parks.Select(p => p.Id).Order(StringComparer.Ordinal));
+        // an unnumbered one takes no number another has
+        Assert.Equal(4, parks.Select(p => p.Label).Distinct().Count());
+        Assert.DoesNotContain("P45", parks.Select(p => p.Label));
     }
 
     [Fact]

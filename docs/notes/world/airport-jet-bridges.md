@@ -35,6 +35,10 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 
 ## In the world (`Building/JetBridge`, child of `TerminalBuilding`)
 
+- **At rest it costs a look (#2937)**: once it is where it was told to go, a step only asks whether it was told something else (its order, its
+  dock) and ten times a second whether somebody is at the gate's door. After 3 s its outside is put together on a worker as one mesh
+  (`Join`), instead of 14 parts and two curtains, each drawn again for every shadow; told to move, it shows its parts again. The insides
+  stay apart (their patterns lie in each part's own space).
 - Each part is a node with one shared mesh; nothing is rebuilt. The round rooms' walls are 48 upright strips, a strip under an
   opening goes away (a `MultiMesh` instance and its shape), as the lamella curtains of real ones do.
 - Stepped in `_PhysicsProcess` at priority -5: after the aircraft (-10), before the players (0). It moves its solids and then, with

@@ -14,6 +14,7 @@ namespace UnitSport.Airports.Landside;
 /// <list type="bullet">
 /// <item>A (and SOLO) walks the marked way from the furthest car park to the door and into the hall, on its own feet, through every collision;</item>
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
+/// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
 /// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb.</item>
 /// </list>
 /// </summary>
@@ -37,7 +38,7 @@ public partial class LandsideNetProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Any(p => p.Input.Role == TerminalRole.Main), 60);
         Expect(known, "the airport's network has a terminal with a street");
         if (!known) { await Finish(0); return; }
-        var place = AirportTerminals.Known.First(p => p.Input.Role == TerminalRole.Main);
+        var place = AirportTerminals.Known.Where(p => p.Input.Role == TerminalRole.Main).OrderBy(p => p.Terminal.Id == CmdArgs.Value("--landsideterminal") ? 0 : 1).First();
         var kerb = place.Input.Kerb ?? new Vector2(0, place.Outline.Min.Y - 12);
         Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(kerb.X, 3, kerb.Y))), Vector3.Zero);
         TerminalBuilding? building = null;
@@ -48,13 +49,20 @@ public partial class LandsideNetProbe : ChatProbe
         if (!planned) { await Finish(0); return; }
         var walks = ready!.Plan.Walks;
         GD.Print($"{Log} ways {ready.Plan.Fingerprint():x16}");
-        Expect(walks.Walks.Count > 0 && walks.Notes.Count == 0, $"every car park and stop has its way ({walks.Walks.Count} of {walks.Places.Count})");
+        Expect(walks.Walks.Count > 0 && walks.Notes.Count == 0, $"every car park and stop has its way ({walks.Walks.Count} of {walks.Places.Count}) {string.Join("; ", walks.Notes)}");
         var walk = walks.Walks.FirstOrDefault(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark);
         Expect(walk != null, "one of them comes from a car park");
         if (walk != null)
         {
             var line = ready.Way(walk);
-            if (_role == "LOOK") await Look(place, ready, walk);
+            if (_role == "SOLO" && CmdArgs.Value("--landsidefrom") is { } from)
+                foreach (string name in from.Split(','))
+                {
+                    var named = walks.Walks.FirstOrDefault(w => walks.Places[w.Place] is var p && (p.Label.Length > 0 ? p.Label : p.Kind.ToString()) == name || $"{walks.Places[w.Place].Kind} {walks.Places[w.Place].Label}" == name);
+                    Expect(named != null, $"a way from {name}");
+                    if (named != null) await Walk(place, building!, name, ready.Way(named));
+                }
+            else if (_role == "LOOK") await Look(place, ready, walk);
             else if (_role == "B") await Watch(place, line); else await Walk(place, building!, walks.Places[walk.Place].Label, line);
         }
         await Finish(3);
@@ -95,7 +103,7 @@ public partial class LandsideNetProbe : ChatProbe
             var to = World(place, line[leg]) - Me.GlobalPosition;
             to.Y = 0;
             if (to.Length() < nearest - 0.2f) (nearest, moved) = (to.Length(), GameClock.Now);
-            if (to.Length() < 0.8f) { leg++; nearest = float.MaxValue; }
+            if (to.Length() < 0.4f) { leg++; nearest = float.MaxValue; }
             return (to.Normalized(), true);
         };
         await Until(() => leg >= line.Count || GameClock.Now - moved > 8, 400);
@@ -103,7 +111,23 @@ public partial class LandsideNetProbe : ChatProbe
         float length = 0;
         for (int i = 1; i < line.Count; i++) length += line[i].DistanceTo(line[i - 1]);
         Expect(leg >= line.Count, string.Create(CultureInfo.InvariantCulture, $"walked the marked way from {from} to the door: {length:F0} m in {GameClock.Now - began:F0} s (point {leg} of {line.Count})"));
-        if (leg < line.Count) { Say("back"); return; }
+        if (leg < line.Count)
+        {
+            var on = Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Where(c => MathF.Abs(c.GetNormal().Y) < 0.7f).Select(c => c.GetCollider() is Node n ? $"{n.GetParent()?.Name}/{n.Name} at {c.GetPosition() - Me.GlobalPosition} from the feet, normal {c.GetNormal()}" : "?").Distinct();
+            var here = AirportTerminals.Instance!.Transform(place).AffineInverse() * Me.GlobalPosition;
+            GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} stuck at {here} of the terminal, {Me.Global.Geodetic}, on the way to {line[leg]}, against {string.Join(", ", on)}"));
+            // how high it is: what a planner that knows only heights would have to go by
+            var fore = (World(place, line[leg]) - Me.GlobalPosition) with { Y = 0 };
+            var space = Me.GetWorld3D().DirectSpaceState;
+            foreach (float up in new[] { 0.15f, 0.3f, 0.5f, 0.8f, 1.2f, 1.7f })
+            {
+                var eye = Me.GlobalPosition + Vector3.Up * up;
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(eye, eye + fore.Normalized() * 1.5f, Me.CollisionMask, [Me.GetRid()]));
+                GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log}   {up:F2} m over the feet, ahead: {(hit.Count == 0 ? "free" : $"{(hit["collider"].AsGodotObject() as Node)?.Name} after {hit["position"].AsVector3().DistanceTo(eye):F2} m")}"));
+            }
+            Say("back");
+            return;
+        }
         var plan = building.Shape.Plan;
         var trip = await Task.Run(() => AirportTerminals.TripToGate(plan, plan.Frame.In(line[^1]), 0));
         if (trip != null)

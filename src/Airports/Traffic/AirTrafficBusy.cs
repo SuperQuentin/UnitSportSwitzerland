@@ -19,6 +19,7 @@ namespace UnitSport.Airports.Traffic;
 /// At each place also with and without in short turns of one game, where whatever else the machine does falls on both. The places are
 /// chosen by the airport's network, never by who stands there, so that every launch looks at the same. Then a runway's stop bar, lit
 /// and out. Pictures into <c>test_output/airtrafficbusy</c>. <c>--wakingup</c>: the airport's waking up only, a minute or two.
+/// <c>--arrive air|road</c>: come from 42 km away instead (AirTrafficBusy.Arrive).
 /// </summary>
 public partial class AirTrafficBusy : Node
 {
@@ -33,7 +34,8 @@ public partial class AirTrafficBusy : Node
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private string _dir = "";
     private Rid _view;
-    private int _over;
+    private int _over, _overLoading;
+    private bool _landed;
     private double _apron = double.NaN;
 
     public AirTrafficBusy(Func<FootPlayer?> local, Func<IWorldGround?> ground) => (Name, _local, _ground) = ("AirTrafficBusy", local, ground);
@@ -50,7 +52,7 @@ public partial class AirTrafficBusy : Node
         bool ok = false;
         try { ok = await Run(); }
         catch (Exception e) { GD.PushError($"[airtrafficbusy] {e}"); }
-        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({_over} frames over {MostOnce:0} ms of its own{(double.IsNaN(_apron) ? "" : FormattableString.Invariant($", {_apron:0.00} ms a frame from the apron"))})");
+        Log($"RESULT: {(ok ? "ok" : "FAILED")} ({_over} frames over {MostOnce:0} ms of its own, {_overLoading} more before the player was in the world{(double.IsNaN(_apron) ? "" : FormattableString.Invariant($", {_apron:0.00} ms a frame from the apron"))})");
         GetTree().Quit(ok ? 0 : 1);
     }
 
@@ -78,6 +80,7 @@ public partial class AirTrafficBusy : Node
         _plane = new EnuFrame(new Geodetic(_site.Origin.Lat, _site.Origin.Lon, double.IsFinite(_site.Origin.H) ? _site.Origin.H : 0));
         var made = await Task.Run(() => SiteFacilities.Of(_site, null));
         if (made == null) { Log($"{_site.Code}: no stands"); return false; }
+        if (CmdArgs.Value("--arrive") is { } by) return await Arrive(me, by);
         // the contact stand with the most others round it
         var stands = _site.Stands.Where(s => made.Usable.Contains(s.Id)).ToList();
         var heart = stands.Where(s => s.Kind == StandKind.Contact).DefaultIfEmpty(stands[0]).MaxBy(s => stands.Count(o => o.At.DistanceTo(s.At) < 250))!;
@@ -172,6 +175,7 @@ public partial class AirTrafficBusy : Node
 
     private double _spent, _worked, _paused, _ownWorst;
     private string _ownWhat = "";
+    private int _ticks;
     private (int Craft, int Bodies, int Whole) _had;
 
     /// <summary>This feature's own time on the main thread since the last frame; what it had to do in a long one.</summary>
@@ -186,12 +190,15 @@ public partial class AirTrafficBusy : Node
         if (_field != null) foreach (var c in _field.Craft.Values) { has.Craft++; if (c.Body != null) has.Bodies++; if (c.Drawn?.Rig != null) has.Whole++; }
         if (own > _ownWorst || wall > MostOnce / 2)
         {
-            string what = FormattableString.Invariant($"aircraft {_had.Craft} -> {has.Craft}, bodies {_had.Bodies} -> {has.Bodies}, whole models {_had.Whole} -> {has.Whole}, {air.Longest}by the wall {wall:0.0} ms, collecting {paused - _paused:0.0} ms");
+            string what = FormattableString.Invariant($"aircraft {_had.Craft} -> {has.Craft}, bodies {_had.Bodies} -> {has.Bodies}, whole models {_had.Whole} -> {has.Whole}, {air.Longest}{air.Ticks - _ticks} ticks; by the wall {wall:0.0} ms, collecting {paused - _paused:0.0} ms");
             if (own > _ownWorst) (_ownWorst, _ownWhat) = (own, what);
             if (wall > MostOnce / 2) Log($"  a frame of {own:0.0} ms of its own at {_clock.Elapsed.TotalSeconds:0.0} s: {what}");
         }
-        if (own > MostOnce) _over++;
+        // behind the loading screen a long frame is nobody's: said, not counted
+        _landed |= _local() is { Placed: true };
+        if (own > MostOnce) { if (_landed) _over++; else _overLoading++; }
         air.Longest = "";
+        _ticks = air.Ticks;
         _paused = paused;
         _had = has;
         return own;
@@ -207,6 +214,7 @@ public partial class AirTrafficBusy : Node
     private sealed class Frames
     {
         public readonly List<double> Ms = [], Own = [], Gpu = [], Cpu = [];
+        public bool Any => Ms.Count > 0;
         private readonly int _gc = GC.CollectionCount(2);
         public string Line()
         {
@@ -242,7 +250,9 @@ public partial class AirTrafficBusy : Node
         }
         Log($"{name}: {frames.Line()}");
         _camera.Basis = straight;
-        return Air == null ? double.NaN : await Turns(name);
+        // (what the jet bridges cost, apart: they are the terminal's, not the aircraft's)
+        if (AirportTerminals.Instance?.Standing.Values.Sum(b => b.Bridges.All.Count) is > 0 and var bridges) await Turns($"{name}, {bridges} jet bridges", ShowBridges);
+        return Air == null ? double.NaN : await Turns(name, Show);
     }
 
     /// <summary>
@@ -269,8 +279,13 @@ public partial class AirTrafficBusy : Node
         return new Vector3((float)Of(0), (float)Of(1), (float)Of(2));
     }
 
-    /// <summary>With the aircraft and without, 24 frames each, in turns.</summary>
-    private async Task<double> Turns(string name)
+    private static void ShowBridges(bool on)
+    {
+        foreach (var b in AirportTerminals.Instance!.Standing.Values) (b.Bridges.Visible, b.Bridges.ProcessMode) = (on, on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled);
+    }
+
+    /// <summary>With the aircraft (or what else is shown and taken away) and without, 24 frames each, in turns.</summary>
+    private async Task<double> Turns(string name, Action<bool> show)
     {
         const int turns = 24, frames = 24;
         var by = new List<double>();
@@ -284,7 +299,7 @@ public partial class AirTrafficBusy : Node
         for (int turn = 0; turn < turns * 2; turn++)
         {
             int without = turn % 2;
-            Show(without == 0);
+            show(without == 0);
             for (int i = 0; i < 6; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             ms.Clear(); g.Clear();
             Array.Clear(_partMs);
@@ -306,7 +321,7 @@ public partial class AirTrafficBusy : Node
             if (without == 1) { by.Add(lastMs - ms[frames / 2]); gpu.Add(lastGpu - g[frames / 2]); }
             (lastMs, lastGpu) = (ms[frames / 2], g[frames / 2]);
         }
-        Show(true);
+        show(true);
         by.Sort(); gpu.Sort();
         double Mid(Func<Vector3, float> of, double p) => work.Select(of).Order().ElementAt((int)(turns * p));
         static float All(Vector3 w) => w.X + w.Y + w.Z;

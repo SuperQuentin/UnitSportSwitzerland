@@ -13,10 +13,16 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   outside) and what the leaves hold there (`LandsideReader`: roads with sidewalks, junctions, car park pads, crossings already
   painted, buildings, trees).
 - **Places** (`LandsidePlan.PlacesOf`): public car parks of 40 places and more within 700 m, at most six, with the number mapped
-  ("P3") or the next free one; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
+  ("P3") or the next free one, never a number another there has. Where at least three have numbers, one with neither number nor name is
+  somebody else's; so is one whose name says private ("P45 (privé)"). A stop over 400 m from every door counts only where none of its kind is nearer; bus and tram stops, the station (by its entrance where one is mapped), a taxi rank. A place belongs to the nearest terminal with a street.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
+- **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face from a step (0.2 m) to 1.8 m over the ground, from the same
+  builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
+  Kerbs lie under that band, bridges over it; a sidewalk's side where the ground beside it lies 0.3 m lower does not, a body stops there.
+  So does it at the edge of a slab hanging that high, side or no side (a sidewalk's collision is a sheet), unless another slab goes on there.
+  Open ground steeper than 40 degrees (a bridge's bank) is dear, not closed. With `--landside` the log says how many ways the solid things close. A new kind of solid thing on a leaf joins `LeafCollision.Prepare` **and** `Solid`.
 - **Walks** (`AccessWalks`): one tree towards the doors; the longest first, the others run into it. Pulled straight as far as
   that costs no more. A post stands where a way starts, turns more than 30 degrees, meets another, and every 60 m at most;
   its fingers point to the terminal and to up to four places back, with minutes at 1.2 m/s.
@@ -52,6 +58,14 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - `AccessRoutes` (pure): a graph of the leaves' roads (ends joined in the junctions' paving, or within 1.6 m; a road ending on another
   cuts it), searched backwards from the kerb by driving time, one-way streets kept. Ways in start where a large road (motorway,
   expressway, `Major`) is left for a smaller one: the nearest four motorway exits and six main road turns, within 150 s of the best.
+- **A road belongs to the junction whose paving it ends at** (`AccessJunction.Misfit`), not to whichever round it lies in: at Geneva the rounds of
+  neighbours overlap, roads hung on the wrong one, and not one large road reached the kerb (#2937).
+- **A one-way street is driven as the leaves have it**, whichever way the kerb over it was drawn; the kerb's bays face the same way.
+- **Junctions with under 15 m of road between them are one** (`RouteSign.Through`): one sign before the first, its arrow the way out of the last.
+- An arrow is read as the way that lies most as it points (`Read`); where that is another than meant, the next best arrow is taken.
+  A turn sharper than 155 degrees is signed left or right where that is read right: an arrow down over a road means its lane.
+- A sign stands behind the place where other ways in join, else those would not pass it; before it only where there is no room.
+- Signs go to the longest ground kerb of the airport; another is tried only when no road leads there. Not signed: single car parks.
 - A sign stands where the way in is not the straightest way on, at the first turn, at a motorway exit (400 m and 60 m before), at every
   crossing of a large road, and after 900 m without one. Right of the road, clear of other signs, posts, roads, bridges and tunnels.
 - **The proof**: `DriveBySigns` drives each way as somebody who follows only the signs, straight on where there is none. The log says how
@@ -72,6 +86,8 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the
   car park into the hall.
 - `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.
+- At a real airport: `--landside solo --landsideterminal way/14363362 --landsidefrom "P2,Bus E,Station"` walks from each of those into the hall.
+- `--airtrafficbusy DIR --arrive road` drives every signed way in: steps in the road, what stands on it, a picture at each sign (`airport-traffic-cost`).
 - Pictures: `--landside look --landsideshots DIR` in a window: each post as one comes up to it, the crossing, the kerb, from above.
 
 ## Reading the roads, parked vehicles, what the driver sees

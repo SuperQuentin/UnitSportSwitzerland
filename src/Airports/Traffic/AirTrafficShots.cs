@@ -59,6 +59,8 @@ public partial class AirTrafficShots : Node
     public override void _Ready()
     {
         _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airtrafficshots", notFlag: true) ?? "res://test_output/airtraffic");
+        // only some of them: "--airtrafficviews stand,gate"
+        if (CmdArgs.Value("--airtrafficviews")?.Split(',') is { } some) _views.RemoveAll(v => !some.Contains(v.Name));
         System.IO.Directory.CreateDirectory(_dir);
         AddChild(_camera);
     }

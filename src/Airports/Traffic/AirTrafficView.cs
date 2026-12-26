@@ -191,20 +191,27 @@ public partial class AirTraffic
         var gear = Mesh("Gear", FleetMeshBuilder.FarGear(dress.Type));
         root.AddChild(hull);
         root.AddChild(gear);
-        _lamp ??= new BoxMesh { Size = Vector3.One };
-        _lampPaint ??= [Paint(new Color(1f, 0.1f, 0.08f)), Paint(new Color(0.1f, 1f, 0.2f)), Paint(new Color(1f, 1f, 0.95f))];
+        Paints();
         var lamps = new MeshInstance3D[LampKinds.Length];
         var at = LampsOf(FleetShape.Of(dress.Type));
         for (int i = 0; i < lamps.Length; i++)
         {
             lamps[i] = new MeshInstance3D
             {
-                Name = $"Lamp{i}", Mesh = _lamp, MaterialOverride = _lampPaint[LampKinds[i].Colour], Position = at[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Name = $"Lamp{i}", Mesh = _lamp, MaterialOverride = _lampPaint![LampKinds[i].Colour], Position = at[i], Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             root.AddChild(lamps[i]);
         }
         AddChild(root);
         return new Drawn { Root = root, Hull = hull, Gear = gear, Lamps = lamps };
+    }
+
+    /// <summary>What every plain one shares.</summary>
+    private static void Paints()
+    {
+        HumanMeshBuilder.VehicleMaterial();
+        _lamp ??= new BoxMesh { Size = Vector3.One };
+        _lampPaint ??= [Paint(new Color(1f, 0.1f, 0.08f)), Paint(new Color(0.1f, 1f, 0.2f)), Paint(new Color(1f, 1f, 0.95f))];
 
         static StandardMaterial3D Paint(Color c) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c, DisableFog = true };
     }
@@ -285,6 +292,7 @@ public partial class AirTraffic
     /// <summary>Every peer: one with no body is solid where a player is near it, whoever's player that is.</summary>
     private void Solids(Field f, WorldOrigin origin, double now, float dt)
     {
+        _madeSolid = false;
         foreach (var c in f.Craft.Values)
         {
             if (!c.Track.Any) continue;
@@ -306,13 +314,22 @@ public partial class AirTraffic
             }
             // (drawn and moved from the same samples; on a server nothing else works out where it is)
             var (at, attitude) = Place(f, c, c.Track.At(now), origin, dt);
-            c.Solid ??= Boxes(c.Card.Number, c.Dress.Type);
+            if (c.Solid == null)
+            {
+                // one new one a step: walking up to a row of them, or landing by it, brought several at once (#2937)
+                if (_madeSolid) continue;
+                _madeSolid = true;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                c.Solid = Boxes(c.Card.Number, c.Dress.Type);
+                Took("a solid one", t0);
+            }
             var there = new Transform3D(attitude, at);
             if (c.SolidAt != there) (c.Solid.GlobalTransform, c.SolidAt) = (there, there);
         }
     }
 
     private readonly List<(float X, float Y)> _here = [];
+    private bool _madeSolid;
 
     private AnimatableBody3D Boxes(ushort number, AircraftType t)
     {

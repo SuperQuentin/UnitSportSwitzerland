@@ -48,6 +48,13 @@ public partial class AirTraffic
         public double Until = double.NegativeInfinity;
         public readonly Dictionary<ushort, AircraftSample> Last = [];
         public readonly DueEvents Said = new();
+        /// <summary>
+        /// The names of the airlines spoken of so far, by their ICAO code (#2937). Looked up in the step, which has the timetable: asked
+        /// for on the main thread, the first one had the whole timetable made there, a frame of 13 ms.
+        /// </summary>
+        public readonly Dictionary<string, string> Airlines = new(StringComparer.Ordinal);
+        /// <summary>The callsigns' codes looked up already: the step's own.</summary>
+        public readonly HashSet<string> Named = new(StringComparer.Ordinal);
         /// <summary>Gone from the controller, and when its last sample is over.</summary>
         public readonly List<(ushort Number, double At)> Leaving = [];
         /// <summary>Flown out of the airport's hands with somebody aboard.</summary>
@@ -79,6 +86,7 @@ public partial class AirTraffic
         public List<ushort> Gone = [];
         public List<(ushort Number, AircraftSample S)> Samples = [];
         public List<TrafficEvent> Said = [];
+        public List<AirlineInfo> Airlines = [];
     }
 
     private readonly CancellationTokenSource _stop = new();
@@ -155,6 +163,7 @@ public partial class AirTraffic
 
     private readonly List<GlobalPos> _eyes = [];
     private double _lookIn;
+    private bool _landing;
 
     /// <summary>Worked out further ahead than any speed of the clock asks for: the clock went back, and it starts anew. Going slower again is no reason to.</summary>
     private const double Farthest = Ahead * 20 + 5;
@@ -170,13 +179,19 @@ public partial class AirTraffic
             foreach (var p in _players())
                 if (IsInstanceValid(p) && !p.Npc && p.Global.Body == BodyId.Earth) _eyes.Add(p.Global);
             if (Eye?.Invoke() is { } eye && eye.Body == BodyId.Earth) _eyes.Add(eye);
+            // whoever plays here is not in the world yet: nobody to walk into an aircraft, and one made while the world
+            // loads took 16 to 28 ms, afterwards 2 (#2937)
+            _landing = false;
+            if (!_server) foreach (var p in _players()) if (IsInstanceValid(p) && !p.Npc && !p.Bot && !p.Placed && p.IsMultiplayerAuthority()) _landing = true;
             _aboard.Clear();
             foreach (var p in _players()) if (IsInstanceValid(p) && p.Aboard) _aboard.Add(p.DeckOn);
         }
         foreach (var f in _fields)
         {
             if (f.Host is not { } h) continue;
+            long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (look) Watch(f, h);
+            Took("whom to tell", t2);
             // on game time (a check under --fixed-fps) the frames outrun the worker: they wait for it
             if (GameClock.Fixed && h.Running is { IsCompleted: false } late && now > h.Until - 0.5) Task.WaitAny(late);
             if (h.Running is { IsCompleted: true } done)
@@ -200,7 +215,10 @@ public partial class AirTraffic
                 Launch(f, h, now + ahead);
                 Took("what is in the way", t1);
             }
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             h.Said.Tell(f.Code, At(now), Said);
+            Took("what is said", t2);
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             for (int i = h.Leaving.Count - 1; i >= 0; i--)
             {
                 var (n, at) = h.Leaving[i];
@@ -210,7 +228,10 @@ public partial class AirTraffic
                 Drop(f, n);
                 foreach (long peer in h.Peers) RpcId(peer, MethodName.Gone, (int)f.Index, (int)f.Epoch, new[] { (int)n });
             }
+            Took("those that left", t2);
+            t2 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (look) Bodies(f, h, now);
+            Took("the bodies", t2);
         }
     }
 
@@ -350,6 +371,8 @@ public partial class AirTraffic
         foreach (ushort n in h.Last.Keys.ToList())
             if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Forget(n); work.Gone.Add(n); }
         foreach (var e in traffic.Drain()) if (told < 0 || e.At >= At(told)) work.Said.Add(e);
+        foreach (var e in work.Said)
+            if (e.Flight.Length > 0 && e.Callsign.Length >= 3 && h.Named.Add(e.Callsign[..3]) && traffic.Flights.Find(e.Flight, e.At) is { } flight) work.Airlines.Add(flight.Airline);
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return work;
@@ -357,6 +380,7 @@ public partial class AirTraffic
 
     private void Take(Field f, Host h, Work w)
     {
+        foreach (var a in w.Airlines) h.Airlines[a.Icao] = a.Name;
         if (!h.Awake) return;
         h.StepMs = w.Fresh ? 0 : h.StepMs + (w.Ms - h.StepMs) * 0.05;
         if (!w.Fresh) h.WorstMs = Math.Max(h.WorstMs, w.Ms);
@@ -511,7 +535,7 @@ public partial class AirTraffic
             busy |= Stairs(vehicles, body, c.Bridge != null ? (byte)(doors & ~1) : doors, !busy);
             Took("stairs", t1);
         }
-        if (busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
+        if (_warming || _landing || busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
         if (!Headless && !Avatar.Fleet.FleetModels.Ready(next.Dress.Type, next.Dress.Scheme)) return;
         _bodies++;
         var there0 = next.Track.At(now);

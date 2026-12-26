@@ -68,6 +68,9 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
     /// <summary>The road signs of an airport, null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? RoadSigns(AirportSite site) => _signs?.Of(site);
 
+    /// <summary>The ways in from the large roads that they lead along, null while they are planned.</summary>
+    public List<List<GlobalPos>>? RoadWays(AirportSite site) => _signs?.Ways(site);
+
     /// <summary>Whether everything near a point of this world is drawn: for pictures.</summary>
     public bool Settled(Vector3 at) => _streets.Count > 0 && _streets.Values.All(s => s.Cells.All(c => c.Value.Node != null || Far(s, c.Key, at) > Near - 20));
 
@@ -172,7 +175,7 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
                 }
                 var (na, nb) = (Side(i - 1), Side(i));
                 var on = plan.Ground.At((line[i - 1] + line[i]) * 0.5);
-                if (on == AccessSurface.Open) Quad(a + na, b + nb, b - nb, a - na, Asphalt, PathLift);
+                if (on is AccessSurface.Open or AccessSurface.Bank) Quad(a + na, b + nb, b - nb, a - na, Asphalt, PathLift);
                 else if (on == AccessSurface.Parking)
                 {
                     foreach (int k in (ReadOnlySpan<int>)[1, -1])

@@ -25,10 +25,13 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         public float Y;
     }
 
+    /// <summary>An airport's signs, and the ways in they are for, each from a large road to the kerb.</summary>
+    private sealed record Planned(List<Standing> Signs, List<List<GlobalPos>> Ways);
+
     private readonly IWorldGround _ground;
     private readonly WorldOrigin _origin;
     private readonly Func<CubeKey, RoadTile?> _roadsOf;
-    private readonly Dictionary<AirportSite, Task<List<Standing>>> _sites = [];
+    private readonly Dictionary<AirportSite, Task<Planned>> _sites = [];
     private double _wait;
 
     public AirportRoadSigns(IWorldGround ground, WorldOrigin origin, Func<CubeKey, RoadTile?> roadsOf)
@@ -41,7 +44,10 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
 
     /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? Of(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
-        ? job.Result.ConvertAll(s => (s.Sign, _origin.ToWorld(s.At), (_origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At)).Normalized())) : null;
+        ? job.Result.Signs.ConvertAll(s => (s.Sign, _origin.ToWorld(s.At), (_origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At)).Normalized())) : null;
+
+    /// <summary>The ways in that the signs of an airport lead along, null while they are planned: for checks.</summary>
+    public List<List<GlobalPos>>? Ways(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully ? job.Result.Ways : null;
 
     public override void _Process(double delta)
     {
@@ -57,12 +63,12 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             foreach (var p in AirportTerminals.Known) known |= p.Site == site;
             if (!known && job.IsCompleted)
             {
-                foreach (var s in job.Result) s.Node?.QueueFree();
+                foreach (var s in job.Result.Signs) s.Node?.QueueFree();
                 _sites.Remove(site);
                 continue;
             }
             if (!job.IsCompletedSuccessfully) continue;
-            foreach (var s in job.Result)
+            foreach (var s in job.Result.Signs)
             {
                 var at = _origin.ToWorld(s.At);
                 float far = new Vector2(at.X - eye.X, at.Z - eye.Z).Length();
@@ -94,18 +100,26 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     }
 
     /// <summary>As <see cref="LandsideStore"/>: read on the shared pool, planned on a thread of the terminals' own.</summary>
-    private static async Task<List<Standing>> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf)
+    private static async Task<Planned> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf)
     {
         try
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            // the longest kerb, one on the ground before one above it
-            if (site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is not { } kerb) return [];
+            // the longest kerb, one on the ground before one above it; another only where no road leads to that
+            var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).Take(4).ToList();
+            if (kerbs.Count == 0) return new([], []);
+            var kerb = kerbs[0];
             var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
             var read = new HashSet<CubeKey>();
             var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
             long came = clock.ElapsedMilliseconds;
             var routes = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
+            foreach (var other in kerbs.Skip(1))
+            {
+                if (routes.Routes.Count > 0) break;
+                var next = await TerminalBuilding.Aside(() => new AccessRoutes(roads, junctions, other, posts)).ConfigureAwait(false);
+                if (next.Routes.Count > 0) (kerb, routes) = (other, next);
+            }
             if (!routes.Signs.Any(s => s.Motorway))
             {
                 var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
@@ -118,8 +132,8 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             foreach (string note in routes.Notes) GD.Print($"[roadsigns] {site.Code}: {note}");
             foreach (int i in lost) GD.Print($"[roadsigns] {site.Code}: lost from {routes.Routes[i][0]}, {SiteGeometry.Length(routes.Routes[i]):F0} m");
             GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }
-            return routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10)));
+            return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10))), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
         }
-        catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return []; }
+        catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return new([], []); }
     }
 }
