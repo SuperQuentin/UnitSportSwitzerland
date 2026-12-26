@@ -54,7 +54,7 @@ public class TrafficWireTests
     {
         var spawns = new[]
         {
-            new TrafficWire.Spawn(5, TrafficWire.Kind.Van, 7, 0xDEADBEEF, 0, 0, 4.62f),
+            new TrafficWire.Spawn(5, TrafficWire.Kind.Car, 0x0712, 0xDEADBEEF, 0, 0, 4.62f),
             new TrafficWire.Spawn(6, TrafficWire.Kind.Tram, 2, 1, 42, 2, 9f),
         };
         var buf = new byte[TrafficWire.Size(TrafficWire.Block.Spawns, spawns.Length)];

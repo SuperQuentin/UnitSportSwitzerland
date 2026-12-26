@@ -21,7 +21,54 @@ public partial class AirstairsCheck
         var start = me.GlobalPosition;
         foreach (var t in AircraftTypes.All)
             if (Airliner.KindOf(t) is { } kind) await Board(me, vehicles, t, kind, start);
+        await PastTheGalley(me, vehicles, start);
         Finish(null);
+    }
+
+    /// <summary>
+    /// A wall slanted to the world's axes is slid along like any other (#2871): in an A320 parked at 40° and at 138°, pressed at a slant against
+    /// the galleys beside the front door, from either side, one gets round them into the aisle. And at any heading one that walks nearly
+    /// straight at the galley's edge, from a hand beside the aisle to a row far down it, is not stopped there.
+    /// </summary>
+    private async Task PastTheGalley(FootPlayer me, VehicleManager vehicles, Vector3 start)
+    {
+        var t = AircraftTypes.All.First(a => a.Code == "A320");
+        var cabin = FleetCabin.Of(t);
+        float z0 = cabin.K.Door(0).Z;
+        foreach (float yaw in new[] { 0f, 0.7f, 2.4f })
+        {
+            string name = $"fleet_galley_{yaw * 10f:F0}";
+            vehicles.Place(new VehicleState(Airliner.KindOf(t)!.Value, vehicles.Origin.ToGlobal(start + new Vector3(0, 0, -45f)), yaw, Vector3.Zero, 400f, true, false, 0f, VehicleState.Now,
+                Flags: Airliner.For(Airliner.KindOf(t)!.Value)!.PackFlags()), name);
+            if (!await Until(() => Body(name) is { Posed: true }, 10) || Body(name) is not { } plane) { Expect(false, $"A320 at {yaw:F1} rad: parked"); continue; }
+            await Seconds(1.5);
+            Vector3 Cabin(float x, float z) => (plane.Visual ?? (Node3D)plane).GlobalTransform.Orthonormalized() * AircraftMeshBuilder.Flip(new Vector3(x, cabin.Floor + 0.05f, z));
+            foreach (float x in new[] { -0.89f, 0.89f, -0.6f })
+            {
+                me.WalkControls = () => (Vector3.Zero, false);
+                me.StepAboardAt(Cabin(x, z0 - 0.2f));
+                await Seconds(0.5);
+                Vector3 Left() => (Cabin(0f, z0 - 1.6f) - me.GlobalPosition) with { Y = 0 };
+                me.WalkControls = () => (Left().Normalized(), true);
+                bool round = await Until(() => Left().Length() < 0.3f, 4);
+                Expect(round && me.Aboard, $"A320 at {yaw:F1} rad: from {x:F1} m beside the aisle round the galley into it ({Left().Length():F2} m left)");
+            }
+            foreach (float x in new[] { 0.4f, -0.4f })
+            {
+                me.WalkControls = () => (Vector3.Zero, false);
+                me.StepAboardAt(Cabin(x, z0));
+                await Seconds(0.5);
+                Vector3 Row() => (Cabin(0f, cabin.RowZ(cabin.Rows / 2)) - me.GlobalPosition) with { Y = 0 };
+                me.WalkControls = () => (Row().Normalized(), false);
+                bool there = await Until(() => Row().Length() < 0.4f, 15);
+                Expect(there && me.Aboard, $"A320 at {yaw:F1} rad: from {x:F1} m beside the aisle straight to the middle row ({Row().Length():F2} m left)");
+            }
+            me.WalkControls = null;
+            me.DebugLaunch(start, Vector3.Zero);
+            await Seconds(1);
+            plane.QueueFree();
+            await Seconds(1);
+        }
     }
 
     private async Task Board(FootPlayer me, VehicleManager vehicles, AircraftType t, RideKind kind, Vector3 start)

@@ -40,6 +40,9 @@ public enum WindowMode
     Fullscreen = 2,
 }
 
+/// <summary>How much of a costly effect is drawn (#2731).</summary>
+public enum EffectLevel { Off, Low, High }
+
 /// <summary>How the main view smooths its 3D edges (#768): none, FXAA, or MSAA with 2, 4 or 8 samples.</summary>
 public enum AntiAliasing
 {
@@ -119,6 +122,24 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>The realistic styles' grass, flowers and stones near the eye (#2732, <see cref="Terrain.GroundScatter"/>): how thick, 0 (none) to 1.</summary>
+    public double GrassDensity { get; set; } = 1;
+
+    /// <summary>How far that grass is drawn, metres.</summary>
+    public int GrassReachM { get; set; } = 50;
+    public const int MinGrassReachM = 20, MaxGrassReachM = 100;
+
+    /// <summary>Realistic+'s costly light (#2731), each on its own; the other styles have none of them (<c>Styles/StyleKit.Realistic</c>).</summary>
+    public EffectLevel RealShadows { get; set; } = EffectLevel.High;
+    /// <summary>Contact shadows (SSAO), and on High light bounced between near surfaces (SSIL).</summary>
+    public EffectLevel RealAmbient { get; set; } = EffectLevel.High;
+    /// <summary>Clouds: off, thin steps, full steps.</summary>
+    public EffectLevel RealClouds { get; set; } = EffectLevel.High;
+    /// <summary>Reflections of what is on screen, in water and glass (SSR).</summary>
+    public bool RealReflections { get; set; } = true;
+    /// <summary>Light caught in the near air (volumetric fog).</summary>
+    public bool RealAirLight { get; set; } = true;
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -1038,6 +1059,8 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
+        GrassDensity = Math.Clamp(GrassDensity, 0, 1);
+        GrassReachM = Math.Clamp(GrassReachM, MinGrassReachM, MaxGrassReachM);
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
@@ -1111,6 +1134,7 @@ public sealed class GameSettings
             {
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
+                case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;

@@ -74,6 +74,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private DirectionalLight3D? _sun;
     private ShaderMaterial? _treeMaterial;
     private NearTrees? _nearTrees;
+    private GroundScatter? _grass;
+    private (float Density, float Reach) _grassAsBuilt;
     private PhotoLayer? _photos;
     private World.Snow.PisteLayer? _pistes;
 
@@ -210,6 +212,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        RockRegions.Follow(origin);
         if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
@@ -991,7 +994,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin, () => LocalPlayer?.IsFlying == true));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1319,6 +1322,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // before the terrain takes the settings: its rings and mesh detail are the style's
         if (StyleKit.Restyle()) ApplyStyle();
+        else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        ApplyGrass();
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -1390,6 +1395,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     private void ApplyNearTrees()
     {
+        ApplyGrass(restyled: true);
         // every restyle: each style has its own trees and range
         _nearTrees?.QueueFree();
         _nearTrees = null;
@@ -1402,6 +1408,22 @@ public partial class ClientWorld : Node3D, IOriginContainer
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
         // the debug menu may have hidden the trees before this style made its own
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
+    }
+
+    /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>
+    private void ApplyGrass(bool restyled = false)
+    {
+        var s = GameSettings.Current;
+        // Realistic− is the light one: half as thick and no further than 35 m
+        float density = !StyleKit.Realistic || GameSettings.Lean ? 0 : (float)s.GrassDensity * (StyleKit.EffectsOn ? 1f : 0.5f) * (GameSettings.Cheap ? 0.5f : 1f);
+        float reach = StyleKit.EffectsOn ? s.GrassReachM : Math.Min(s.GrassReachM, 35);
+        if (!restyled && _grassAsBuilt == (density, reach)) return;
+        _grassAsBuilt = (density, reach);
+        _grass?.QueueFree();
+        _grass = null;
+        if (density <= 0 || Ground is not { } ground || _worldOrigin == null || _chunks == null) return;
+        _grass = new GroundScatter(ground, _worldOrigin, density, reach);
+        ((Node?)_earth ?? _chunks).AddChild(_grass);
     }
 
     /// <summary>
@@ -2342,6 +2364,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // a stand's seat (#885), before the dance: E sits there first
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
+                // on a concert's stage beside the artist (#2888), before the music's own dance
+                else if (p.DuetInteraction() is { } duet) yield return (PlayerInput.InteractMount, duet.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
                     && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");

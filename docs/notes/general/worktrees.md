@@ -14,7 +14,8 @@
   `.import` settings (`tools/lib/import_seed.py`, #2819), ~10 s, no queue; Godot starts, in the small-job slot, only for
   assets no worktree has. `tools/test.sh`, the launchers and any `guard_run ... --import` do the same by themselves.
   An import by Godot takes 1.5-4 min, over 10 on a busy PC: it scans every file, and starting from a copied cache saves
-  only ~15 s of that (#2722). With a whole cache, `guard_run ... --import` runs Godot: that writes new scripts' `.uid`.
+  only ~15 s of that (#2722). Godot also runs, after the copy, when a script has no `.uid` or an
+  asset no `.import` yet (#2907: it was skipped, so new scripts got none), and with a cache that was whole already.
 - Never `git checkout` / `git switch` in the main checkout. If you find it off `main`, say so
   instead of leaving it there.
 - When the branch is merged: `git worktree remove ../UnitSportSwitzerland-<issue#>`.

@@ -10,7 +10,9 @@ namespace UnitSport.Airports.Ramp;
 // Plain C# (linked into the unit tests).
 
 /// <summary>What is done to an aircraft on its stand, by a vehicle that comes for it.</summary>
-public enum RampTask : byte { Power, HoldForward, HoldAft, TrainForward, TrainAft, CaterFront, CaterRear, Fuel, Waste, Water, Clean, Push }
+public enum RampTask : byte { Power, HoldForward, HoldAft, TrainForward, TrainAft, CaterFront, CaterRear, Fuel, Waste, Water, Clean, Push,
+    // de-icing (#2818, part 2): behind either wing, for wide ones before it too
+    IceLeft, IceRight, IceFrontLeft, IceFrontRight }
 
 /// <summary>A hold's door: its middle, + ahead of the main wheels; its side, + right; its sill over the ground.</summary>
 /// <param name="Containers">Loaded by a container loader; else over a belt.</param>
@@ -55,7 +57,10 @@ public sealed class RampLayout
     /// <summary>Tasks with no place, and what was in the way of the likeliest.</summary>
     public readonly List<string> Without = [];
 
-    public RampStop? For(RampTask t) => Stops.FirstOrDefault(s => s.Task == t);
+    /// <summary>Where the de-icers stand. They come when all others but the tug have gone, so these places are not kept from anybody.</summary>
+    public readonly List<RampStop> Ice = [];
+
+    public RampStop? For(RampTask t) => (t >= RampTask.IceLeft ? Ice : Stops).FirstOrDefault(s => s.Task == t);
 
     // The places of the holds' doors, as shares of the stretch they lie in: the A320's.
     private const float FrontShare = 0.47f, AftShare = 0.32f;
@@ -87,6 +92,7 @@ public sealed class RampLayout
         Waste();
         Water();
         Van();
+        Deicers();
     }
 
     private float Side(float y) => Body.Shape.Section(y).A;
@@ -354,6 +360,48 @@ public sealed class RampLayout
         float y = Panel;
         var point = new Vector3(-0.3f * Side(y), Body.Shape.Section(y).Cy - Body.Shape.Section(y).B * 0.9f, y);
         Put(FromSide(size, y).Select(p => new RampStop(RampTask.Water, size.Kind, p, -1, point)));
+    }
+
+    /// <summary>How far a de-icer's nozzle reaches from the lorry, m (published: 21).</summary>
+    public const float IceReach = 20;
+
+    private void Deicers()
+    {
+        var s = Body.Shape;
+        var size = RampKit.Of(RampVehicle.Deicer);
+        bool Free(RampStop stop)
+        {
+            foreach (var box in stop.Boxes().Concat(Runs(stop)))
+            {
+                if (Body.Hit(box, stop.Size.Height, 0.6f) != null || _ground?.Clear(box, 0.3f) == false) return false;
+                // the bridge stays, or the stairs' place
+                foreach (var p in People) if (p.Touches(box, Gap)) return false;
+                if (For(RampTask.Push) is { } tug) foreach (var b in tug.Boxes()) if (b.Touches(box, 1)) return false;
+                foreach (var o in Ice) foreach (var b in o.Boxes()) if (b.Touches(box, 1)) return false;
+            }
+            return true;
+        }
+        void At(RampTask task, int side, bool front)
+        {
+            float x = s.RootX + (s.TipX - s.RootX) * 0.42f;
+            foreach (float off in new[] { 2.5f, 4f, 6f, 8.5f, 11f })
+                foreach (float out_ in new[] { 0f, 3f, -2f, 6f, 9f })
+                    foreach (float turn in new[] { 0f, 0.5f, 1f, MathF.PI / 2 })
+                    {
+                        float at = x + out_, y = front ? s.Le(at) + off : s.Te(at) - off;
+                        // nose to the wing, turned outwards when it must
+                        var p = new RampPose(new Vector2(side * at, y), RampPose.Wrap(front ? side * (MathF.PI + turn) : -side * turn)).Move(-size.Front);
+                        var stop = new RampStop(task, size.Kind, p, 1, new Vector3(side * x, s.WingUnderAt(x, (s.Le(x) + s.Te(x)) / 2) + 1, (s.Le(x) + s.Te(x)) / 2));
+                        if (!Free(stop)) continue;
+                        Ice.Add(stop);
+                        return;
+                    }
+        }
+        At(RampTask.IceLeft, -1, false);
+        At(RampTask.IceRight, 1, false);
+        if (Type.Size <= StandSize.C) return;
+        At(RampTask.IceFrontLeft, -1, true);
+        At(RampTask.IceFrontRight, 1, true);
     }
 
     private void Van()

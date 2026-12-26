@@ -4,17 +4,6 @@ using UnitSport.Core;
 
 namespace UnitSport.Styles;
 
-/// <summary>How the world looks (docs/plans/visual-styles.md). Client-only: never on the wire.</summary>
-public enum VisualStyle
-{
-    Ps1,
-    Cartoon,
-    /// <summary>Textures and lit materials on the Mobile renderer.</summary>
-    RealisticLow,
-    /// <summary>Realistic− plus Forward+ effects; needs the Forward+ renderer.</summary>
-    RealisticHigh,
-}
-
 /// <summary>
 /// How finely the mesh builders work for a style: rounder tubes, more segments, overhangs. Tile
 /// builds carry it to their builders, which only implement <see cref="Low"/> so far.
@@ -433,13 +422,16 @@ public static partial class StyleKit
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
             case MaterialRole.Water when HasUniform(shader, "ssr_steps"):
                 m.SetShaderParameter("ssr_steps", Pick(style, l => l.Effects).Value && OnForwardPlus ? 24 : 0);
+                m.SetShaderParameter("sky_drawn", WaterSky);
                 break;
         }
         // the realistic shaders' textures, wherever they are drawn (Realistic+ borrows them)
         if (from == VisualStyle.RealisticLow)
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
-                    m.SetShaderParameter(name, GD.Load<Texture2D>(file));
+                    m.SetShaderParameter(name, GD.Load<Texture>(file));
+        // the ground's materials, in two arrays; the light version at half size
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
 #if DEBUG
         LookLab.Apply(m, role);
 #endif
@@ -455,6 +447,7 @@ public static partial class StyleKit
             foreach (var (weak, role) in Live)
                 if (weak.TryGetTarget(out var m))
                     Configure(m, role, Applied);
+        ReconfigureOwned();
     }
 
     /// <summary><c>/style reload [folder]</c>: the live materials' shaders, read again from disk (<see cref="LookLab"/>).</summary>
@@ -462,8 +455,11 @@ public static partial class StyleKit
     {
         var paths = new List<string>();
         foreach (var role in System.Enum.GetValues<MaterialRole>()) paths.Add(Resolve(Applied, role).Path);
+        lock (Owned) foreach (var (_, path) in Owned) paths.Add(path);
+        if (StyleFinish == Finish.Realistic) paths.AddRange(["res://shaders/real_sky.gdshader", "res://shaders/real_sky_low.gdshader"]);
         string said = LookLab.Reload(paths, root, only);
         Reconfigure();
+        if (_realSky != null) _realSky.Shader = SkyShader();
         return said;
     }
 #endif
@@ -510,7 +506,7 @@ public static partial class StyleKit
 
     /// <summary>A style's look beyond its shaders; null borrows the parent's.</summary>
     private sealed record Look(MeshDetail? Detail = null, int? FinestStride = null, bool? Sun = null, Finish? Finish = null,
-        float? TreeNear = null, bool? Effects = null, bool? Photos = null);
+        float? TreeNear = null, bool? Effects = null, bool? Photos = null, float? GroundErrorPx = null);
 
     /// <summary>
     /// A style's finish outside its shaders: how its sky, ambient light and haze are made and
@@ -522,7 +518,7 @@ public static partial class StyleKit
         Flat,
         /// <summary>A gradient sky, filmic tonemap, cool blue shade, strong aerial haze; toon figures.</summary>
         Cartoon,
-        /// <summary>A procedural sky lighting the scene, ACES tonemap, light haze, glow; PBR figures.</summary>
+        /// <summary>A sky that scatters the sun's light and lights the scene (#2731), haze, glow; PBR figures.</summary>
         Realistic,
     }
 
@@ -530,13 +526,13 @@ public static partial class StyleKit
     {
         [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false),
+            Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
         // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f),
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true),
+        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -557,6 +553,12 @@ public static partial class StyleKit
     /// </summary>
     public static int FinestStride => Pick(Applied, l => l.FinestStride).Value;
 
+    /// <summary>
+    /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// </summary>
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
+
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;
 
@@ -570,7 +572,7 @@ public static partial class StyleKit
     /// </summary>
     public static bool EffectsOn => Pick(Applied, l => l.Effects).Value && OnForwardPlus && !XR.XrSession.Active;
 
-    /// <summary>"--sdfgi": global illumination in Realistic+, off until measured on a gaming laptop.</summary>
+    /// <summary>"--sdfgi": global illumination in Realistic+, to look into it only: it turns shade black (docs/notes/styles/realistic-plus.md).</summary>
     private static readonly bool Sdfgi = CmdArgs.Has("--sdfgi");
 
     private static Finish StyleFinish => Pick(Applied, l => l.Finish).Value;
@@ -650,7 +652,7 @@ public static partial class StyleKit
     {
         int failures = 0;
         if (Looks[Base] is not { Detail: not null, FinestStride: not null, Sun: not null, Finish: not null, TreeNear: not null,
-            Effects: not null, Photos: not null })
+            Effects: not null, Photos: not null, GroundErrorPx: not null })
         {
             GD.PrintErr($"[style-report] FAIL: the base style {Base} has an incomplete look");
             failures++;

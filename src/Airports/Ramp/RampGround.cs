@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace UnitSport.Airports.Ramp;
@@ -37,9 +38,12 @@ public sealed class RampGround
     {
         var g = new RampGround(open: false);
         int dx = (int)MathF.Round(by.X / Cell), dy = (int)MathF.Round(by.Y / Cell);
-        for (int y = Math.Max(0, dy); y < Math.Min(Side, Side + dy); y++)
-            for (int x = Math.Max(0, dx); x < Math.Min(Side, Side + dx); x++)
-                (g._shut[y * Side + x], g._lane[y * Side + x]) = (_shut[(y - dy) * Side + x - dx], _lane[(y - dy) * Side + x - dx]);
+        int x0 = Math.Max(0, dx), wide = Math.Min(Side, Side + dx) - x0;
+        for (int y = Math.Max(0, dy); y < Math.Min(Side, Side + dy) && wide > 0; y++)
+        {
+            Array.Copy(_shut, (y - dy) * Side + x0 - dx, g._shut, y * Side + x0, wide);
+            Array.Copy(_lane, (y - dy) * Side + x0 - dx, g._lane, y * Side + x0, wide);
+        }
         return g;
     }
 
@@ -134,17 +138,23 @@ public sealed class RampGround
     // ---- how far it is to drive ------------------------------------------------------------------------
 
     public const int Coarse = Side / 2;
+    [ThreadStatic] private static List<int>[]? _ring;
 
     /// <summary>
     /// How far each square metre is from a place by where a vehicle of a half width can drive, in tenths of a metre (a lane counts
     /// double); <see cref="int.MaxValue"/> where it cannot come from.
     /// </summary>
-    public int[] From(Vector2 to, float half)
+    /// <param name="into">Filled and given back, for who asks often; null: a new one.</param>
+    public int[] From(Vector2 to, float half, int[]? into = null)
     {
-        var d = new int[Coarse * Coarse];
+        var d = into ?? new int[Coarse * Coarse];
         Array.Fill(d, int.MaxValue);
-        var ring = new List<int>[32];   // a bucket queue: no step is longer than 30
-        for (int i = 0; i < ring.Length; i++) ring[i] = [];
+        // a bucket queue: no step is longer than 28
+        var ring = _ring ??= [.. Enumerable.Range(0, 32).Select(_ => new List<int>())];
+        var far = Far();
+        // as Room says it, in its own steps
+        int least = 0;
+        while (least < 60000 && least * (Cell / 5) < half) least++;
         int start = IndexOf(to);
         if (start < 0) return d;
         d[start] = 0;
@@ -164,10 +174,11 @@ public sealed class RampGround
                     {
                         int nx = x + dx, ny = y + dy;
                         if ((dx | dy) == 0 || nx < 0 || ny < 0 || nx >= Coarse || ny >= Coarse) continue;
-                        var p = new Vector2(nx + 0.5f - Reach, ny + 0.5f - Reach);
-                        if (Room(p) < half && p.DistanceSquaredTo(to) > 100) continue;
-                        int step = (dx == 0 || dy == 0 ? 10 : 14) * (IsLane(p) ? 2 : 1), n = at + step, j = ny * Coarse + nx;
-                        if (n >= d[j]) continue;
+                        int j = ny * Coarse + nx, step = dx == 0 || dy == 0 ? 10 : 14;
+                        if (at + step >= d[j]) continue;
+                        // the fine square round the middle of this one
+                        int fine = (2 * ny + 1) * Side + 2 * nx + 1, n = at + (_lane[fine] ? 2 * step : step);
+                        if (n >= d[j] || far[fine] < least && new Vector2(nx + 0.5f - Reach, ny + 0.5f - Reach).DistanceSquaredTo(to) > 100) continue;
                         d[j] = n;
                         ring[n % ring.Length].Add(j);
                         waiting++;
