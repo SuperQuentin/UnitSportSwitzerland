@@ -157,6 +157,8 @@ public sealed class Steamer : Boat
         SteamerRig.Create(HumanPalette.ForRider(riderIndex) with { Outfit = outfit });
 
     public override Node3D BuildParkedVisual(int riderIndex) => SteamerRig.Create(null);
+    /// <summary>Drawn alike in every style, and nobody rides it like a jet ski.</summary>
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked) => null;
 
     /// <summary>
     /// The steam engine, heard through <see cref="EngineSynth"/>: two double-acting cylinders, four
