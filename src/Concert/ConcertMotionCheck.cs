@@ -156,8 +156,34 @@ public static class ConcertMotionCheck
         Expect(swLeap < 3.5f && swHand < 14f && swJaw < 0.6f, $"switched off and on in mid-song nothing jumps (place {swLeap:F1} m/s, hand {swHand:F1} m/s, jaw {swJaw:F2} a frame)");
         on.Strobe = 10f;
         on.Use = ConcertMotion.All;
-        on.At(72.1);
-        Expect(on.Artists.PoseNow == null, $"under a strobe each flash keeps its own pose");
+        var frozen = new float[MotionTrack.Joints * 3];
+        int flash = -1, flashes = 0, missing = 0;
+        float drift = 0f, stride = 0f;
+        for (int i = 0; i < 60; i++)
+        {
+            double t = 72.5 + i * Dt;
+            on.At(t);
+            int now = (int)MathF.Floor((float)t * on.Strobe);
+            var was = new Vector3(frozen[(int)MotionJoint.WristR * 3], frozen[(int)MotionJoint.WristR * 3 + 1], frozen[(int)MotionJoint.WristR * 3 + 2]);
+            if (now != flash)
+            {
+                track.SampleBody(t, frozen);
+                var next = new Vector3(frozen[(int)MotionJoint.WristR * 3], frozen[(int)MotionJoint.WristR * 3 + 1], frozen[(int)MotionJoint.WristR * 3 + 2]);
+                if (flash >= 0) stride = MathF.Max(stride, (next - was).Length());
+                (flash, was) = (now, next);
+                flashes++;
+            }
+            if (on.Artists.PoseNow is not { Weight: >= 1f } pose) missing++;
+            else drift = MathF.Max(drift, (pose[MotionJoint.WristR] - was).Length());
+        }
+        Expect(flashes >= 10 && missing == 0 && drift < 0.001f && stride > 0.03f, $"under a strobe each flash freezes the tracked pose of its instant ({flashes} flashes, {missing} frames without, {drift * 1000:F1} mm off, up to {stride * 100:F0} cm between two)");
+        on.At(71.1);
+        Expect(on.Artists.PoseNow == null, $"and in a gap the game's own pose");
+        on.Strobe = 0f;
+        on.At(72.6);
+        var after = on.At(72.6 + Dt);
+        for (int i = 2; i < 40; i++) after = on.At(72.6 + i * Dt);
+        Expect(after.Weight >= 1f, $"and when it stops the dance goes on");
         on.Strobe = 0f;
         on.Free();
         without.Free();

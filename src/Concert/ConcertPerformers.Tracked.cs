@@ -12,8 +12,8 @@ namespace UnitSport.Concert;
 /// <summary>
 /// The lead playing the tracked performance of the song's CD (docs/notes/concert/tracked-performance.md), each part of <see cref="Use"/> as much
 /// as the video showed it, at the time this listener hears the song: the joints over the dance (<see cref="TrackedPose"/>), the mouth over the face
-/// (<see cref="DanceFace.Tracked"/>), the place on the stage as a blocking (<see cref="TrackedBlocking"/>). A duet's partner and a strobe's
-/// poses come first. The jazz quartet and the other artists have none of it.
+/// (<see cref="DanceFace.Tracked"/>), the place on the stage as a blocking (<see cref="TrackedBlocking"/>). A duet's partner
+/// comes first; under a strobe each flash freezes the tracked pose of its instant. The jazz quartet and the other artists have none of it.
 /// </summary>
 public partial class ConcertPerformers
 {
@@ -80,18 +80,29 @@ public partial class ConcertPerformers
 
     // ---- the body --------------------------------------------------------------------------------------
 
-    /// <summary>The joints for this frame. A part that is over keeps the last ones while it goes.</summary>
-    private void StepPose(CdInfo? cd, double heardT, bool strobe, float dt)
+    /// <summary>The flash whose pose is held, null without a strobe.</summary>
+    private int? _flash;
+
+    /// <summary>
+    /// The joints for this frame. A part that is over keeps the last ones while it goes. Under a strobe (<paramref name="flash"/>, its number) they
+    /// are those of the moment it flashed, held to the next, all of them or none: where nothing was tracked the flash has the game's own pose.
+    /// </summary>
+    private void StepPose(CdInfo? cd, double heardT, int? flash, float dt)
     {
+        if (flash != null && flash == _flash)
+        {
+            if (_pose != null) Array.Copy(_sampled, _joints.Joints, _sampled.Length);   // the feet are planted anew each frame
+            return;
+        }
+        _flash = flash;
         float want = 0f;
         if ((Use & MotionUse.Dance) != 0 && Partner == 0 && cd != null && ConcertMotion.For(cd) is { } track
             && (want = track.SampleBody(heardT, _sampled, (Use & MotionUse.Extend) != 0)) > 0f)
             Array.Copy(_sampled, _joints.Joints, _sampled.Length);
-        _joints.Weight = Mathf.MoveToward(_joints.Weight, want, dt / Ease);
+        _joints.Weight = flash != null ? want >= 0.5f ? 1f : 0f : Mathf.MoveToward(_joints.Weight, want, dt / Ease);
         _joints.Legs = 1f;
         if (_joints.Weight <= 0f) { _footL.Clear(); _footR.Clear(); }
-        // each flash of a strobe shows a pose of its own
-        _pose = strobe || _joints.Weight <= 0f ? null : _joints;
+        _pose = _joints.Weight <= 0f ? null : _joints;
     }
 
     /// <summary>

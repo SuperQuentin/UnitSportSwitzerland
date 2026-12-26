@@ -408,7 +408,7 @@ public partial class ConcertPerformers : Node3D
         if (_floor != null) StepLead(cd, gridBeats, dancing, dt);
         Turn(dt);
         Sing(song, heardT, dt);
-        StepPose(cd, heardT, dancing && strobeHz > 0f, dt);
+        StepPose(cd, heardT, dancing && strobeHz > 0f ? (int)MathF.Floor(strobeT * strobeHz) : null, dt);
         int bar = (int)Math.Floor(gridBeats / 4.0);
         int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
         var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;

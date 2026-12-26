@@ -27,7 +27,7 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 - **Dance**: `HumanMeshBuilder.Tracked.cs` builds a rig (hands and feet where seen, the figure's own bones between, soles on the deck) and
   mixes it over the default one. While the blocking carries the lead the legs are its steps (`TrackedPose.Legs`); standing feet are held (`FootHold`).
   The microphone hand is at the mouth while the CD's vocal is sung, the tracked hand otherwise. A duet partner takes the lead back to
-  the game's moves; a strobe's poses stay. A DJ dances it at the decks; the jazz quartet and the other artists never.
+  the game's moves. Under a strobe each flash freezes the tracked pose of its instant (`StepPose`), all of it or, in a gap, the game's own strobe pose. A DJ dances it at the decks; the jazz quartet and the other artists never.
 - **Lips**: `DanceFace.Tracked` over jaw, width, smile and brows; the eyes stay the music's.
 - **Place**: `TrackedBlocking`, a blocking like the others, so feet, cameras (`PlanFor`) and lights need nothing special. Laid on the free band
   before the band, scaled down if too wide, held to walking speed. In a gap the lead walks to the plan and back to be there in time; a gap
@@ -47,6 +47,6 @@ desk, in `test_output/concert/motion/`, with the lead's state in the log. `--con
 ## Seen on a real song (one TV performance, Dec 2026)
 
 - Arms and turn match the video where the body was seen.
-- Strobe bursts replace the tracked moves by the game's frozen poses: 0 to 22 % of the frames of 4 s windows of the last chorus, nothing else did.
+- Strobe bursts (25 Hz, 0 to 22 % of the frames of 4 s windows of the last chorus) keep the tracked dance; they took the game's poses before.
 - The lead paced at up to 1 m/s under a singer who stood: noise of the depth, taken out by the tracker (`steady`, `video-track`). A file made before that: `--extend`.
 - Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on: not for one who `StaysPut` (this song), still so for one who roams.
