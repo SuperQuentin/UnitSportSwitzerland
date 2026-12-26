@@ -31,7 +31,7 @@
   m/s, scaled by the stick; Jump = climb-jump (1.9 m in 0.4 s, 18 points), Back + Jump = kick off (4 out,
   3 up, free; the base-jump rule then opens the wingsuit on Jump with 12 m of air), Crouch = let go.
 - **Top-out**: no face at the chest (or the face lies back past 0.6) = a lip: the mantle
-  (`TryBeginMantle`) is tried reaching 0.45, 0.8 and 1.2 m beyond the body (`TopOut`): the 1 m height grid
+  (`PlayerWalk.TryMantle`) is tried reaching 0.45, 0.8 and 1.2 m beyond the body (`TopOut`): the 1 m height grid
   rounds a ledge's edge off into a slope, and the mantle's 0.45 m landed on it and refused. Until it
   succeeds the hips' ray holds the body and it climbs on.
 - **Empty**: the hands slide 0.3 s (`ClimbSlipped`, a grunt), then a fall. Down onto standable floor ends

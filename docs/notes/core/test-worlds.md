@@ -6,7 +6,7 @@
 - **What**: `Core/WorldChoice` lists the worlds a session can play: the UnitSport open world (default), the fun world
   (#1396, `world/fun-world`: a fixture course made for playing, above the "Test worlds" heading, adventure on) and the test
   worlds the checks run on, the traffic lights region (`tools/signal-test-region`) and the fixture courses
-  (`Terrain/Fixture`: junction, straight, hairpin, narrow, verge, airport, lake, parking, garage, site, flat). Ids are
+  (`Terrain/Fixture`: junction, straight, hairpin, narrow, verge, forest, airport, lake, parking, garage, site, flat). Ids are
   short (`open`, `signals`, `junction`...): they go in the settings, on the server's command line and on the wire.
 - **Where**: Play solo's Explore card and the Host dialog (`Ui/WorldPicker`, an `OptionButton` with a "Test worlds"
   heading and a line about the pick; items carry their index in `WorldChoice.All` as id). Remembered as

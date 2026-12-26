@@ -264,7 +264,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (Core.CmdArgs.Has("--showpaths")) ShowPaths = true;   // (#2451) the debug menu's Vehicle paths from the start, for shots
         // --rules in the flat frame too (#2228: a course's LV95 tiles under Ontario's rules); the earth world sets it as well
         if (!World.Rules.PlaceRules.Apply(Core.CmdArgs.Value("--rules"), out var rulesError)) GD.PushError($"[traffic] {rulesError}");
-        _bodyMaterial = HumanMeshBuilder.Material();
+        _bodyMaterial = HumanMeshBuilder.VehicleMaterial(plain: true);
         _lampMaterial = TrafficMeshBuilder.LampMaterial();
     }
 

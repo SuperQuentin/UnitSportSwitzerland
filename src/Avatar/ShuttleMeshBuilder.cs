@@ -59,7 +59,7 @@ public static class ShuttleMeshBuilder
     /// <summary>The whole orbiter, node space, ready to add to a scene.</summary>
     public static Node3D Build()
     {
-        var bodyMat = HumanMeshBuilder.FigureMaterial();
+        var bodyMat = HumanMeshBuilder.VehicleMaterial();
         var glassMat = CarRig.GlassMaterial();
         var root = new Node3D { Name = "Shuttle" };
 

@@ -48,8 +48,8 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320.
 - **Held up for more than 1.6 s** (the server or a client on a full PC), aircraft wait at the last sample they have, then stand where
   they should be again: a jump, not smoothed on purpose. `airtrafficcheck.py` leaves those seconds out and counts them.
-- **Cost** (Dec 2026, 1-3 aircraft): main thread 0.12-0.21 ms a physics frame, the worker about 0.1 ms for 4 s of an airport, a restart
-  (25 min replayed) 45-350 ms on the worker; drawing 0.1-0.4 ms a frame; 0.1 KiB/s to each client.
+- **Cost**: 0.65 ms of the main thread a frame from Geneva's apron with 30 aircraft (`world/airport-traffic-cost`); waking up replays
+  25 min on the worker, 1-8 s of a full PC; 0.1 KiB/s to each client (3 aircraft).
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
 
 ## Checks
