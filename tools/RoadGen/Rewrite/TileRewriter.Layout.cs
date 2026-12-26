@@ -122,13 +122,20 @@ public static partial class TileRewriter
                         need?.WantRight == true ? [SignalMoves.Right] : [], need?.BikeBetween ?? false, LeftTurnBikeLane: false);
                 }
                 var wantedSection = MouthPlanner.Wanted(normal, wants);
+                var streetOn = StreetOn(net, arm.LinkId, atEnd).Links;
+                // (#2930) the street beyond a merged median's own link, as its section arrives here
+                Section? beyondSection = null;
+                if (streetOn.Count > 0 && normal.Strips.Any(x => x.Kind == StripKind.Island && x.InCarriageway)
+                    && segmentOf.TryGetValue(streetOn[0].Link, out var next))
+                    beyondSection = Section.Normal(ArmAttributes(next, streetOn[0].Link, streetOn[0].AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide),
+                        next.Segment.Width, streetOn[0].AtEnd);
                 jp.Arms.Add(new ArmPlan
                 {
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
                     Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
-                    Internal = inner, StreetOn = StreetOn(net, arm.LinkId, atEnd).Links,
+                    Internal = inner, StreetOn = streetOn, Beyond = beyondSection,
                     InsideLights = Internal(net.Links[arm.LinkId], junction, signalNodes),
                     // round a merged core the arms lie in the order of where they leave it, not of their headings (#818 phase 5c)
                     Ring = junction.Members is null ? null : RingOf(junction, junction.Arms[i]),

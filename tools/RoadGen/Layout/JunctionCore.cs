@@ -101,7 +101,8 @@ public sealed class CoreCorner
 public sealed record CoreMouth(int Arm, double Station, Vec2 Left, Vec2 Right);
 
 /// <summary>A line painted through the core, along a connector's edge (<see cref="CorePlanner"/>'s rules choose which).</summary>
-public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None);
+/// <param name="SingleLeft">(#2930) A left-turn guide for a single left lane (counted for the region report).</param>
+public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None, bool SingleLeft = false);
 
 /// <summary>
 /// A junction's core (#818, step 2 of <c>docs/plans/junction-layout.md</c>): the mouths, the connectors for every allowed

@@ -157,6 +157,93 @@ public sealed class MedianPocketTests
             Assert.True(t.Strips.Count(s => s.Kind == StripKind.Island) <= 1, Show(t));
     }
 
+    /// <summary>
+    /// (#2930 seams) The arterial's west arm in two streets end to end at x 350: the outer one with <paramref name="outerIsland"/>
+    /// metres of median (none: 0) and <paramref name="outerForward"/> lanes toward the lights, the inner one with a median of
+    /// <paramref name="island"/> metres arriving <c>left|||right</c> on its two through lanes (the merge's turn:lanes way).
+    /// </summary>
+    private static RoadDesign SeamDesign(double outerIsland, int outerForward, double island)
+    {
+        var design = Design(island);
+        var outer = new List<DesignStrip> { S("sidewalk", 2), S("lane", 3.3, "backward"), S("lane", 3.3, "backward") };
+        if (outerIsland > 0) outer.Add(S("island", outerIsland));
+        for (int k = 0; k < outerForward; k++) outer.Add(S("lane", 3.3, "forward"));
+        outer.Add(S("sidewalk", 2));
+        design.Roads[0].Points = [new(350, 500), new(500, 500)];
+        design.Roads[0].Stretches![0].To = 150;
+        design.Roads.Add(new DesignRoad
+        {
+            Id = "W0", Points = [new(50, 500), new(350, 500)], Class = "10m Strasse", Importance = "Durchgangsstrasse", Owner = "Kanton",
+            Highway = "primary", Profile = outer,
+            Stretches = [new DesignStretch { From = 0, To = 300, LanesForward = outerForward, LanesBackward = 2 }],
+        });
+        return design;
+    }
+
+    /// <summary>The pieces (transitions, explicit pieces) with an end at the seam, each with its end's station there.</summary>
+    private static List<(RoadTransition T, double S)> AtSeam(RoadTile tile)
+    {
+        // the seam: the one point where a piece without the inner street's median and one with it meet, west of the lights
+        var ends = tile.Transitions.SelectMany(t => new[] { (t, S: 0.0, P: 0), (t, S: (double)t.Stations[^1], P: t.Segment.PointCount - 1) })
+            .Select(e => (e.t, e.S, X: e.t.Segment.Points[e.P * 3], Z: e.t.Segment.Points[e.P * 3 + 2])).ToList();
+        var west = ends.Min(e => e.X);
+        var east = ends.Max(e => e.X);
+        // x 350 of the design's 50..950: a third of the arterial's span from its west end
+        double seamX = west + (east - west) * (300.0 / 900.0);
+        return ends.Where(e => Math.Abs(e.X - seamX) < 1.0).Select(e => (e.t, e.S)).ToList();
+    }
+
+    private static float IslandAt(RoadTransition t, double s) =>
+        Enumerable.Range(0, t.Strips.Count).Where(k => t.Strips[k].Kind == StripKind.Island).Sum(k => t.WidthAt(k, s));
+
+    /// <summary>The car lanes' edges at a piece's end, metres right of the drawing, left to right.</summary>
+    private static List<float> LaneEdges(RoadTransition t, double s) => Enumerable.Range(0, t.Strips.Count)
+        .Where(k => t.Strips[k].Kind == StripKind.CarLane && t.WidthAt(k, s) > 0.05f)
+        .SelectMany(k => new[] { t.SpanAt(k, s).From, t.SpanAt(k, s).To }).Distinct().OrderBy(v => v).ToList();
+
+    private static void SeamMeets(RoadTile tile, double outerIsland)
+    {
+        var seam = AtSeam(tile);
+        Assert.True(seam.Count == 2, $"{seam.Count} pieces end at the seam: " + string.Join(" || ", tile.Transitions.Select(Show)));
+        // the inner street's median comes down to the outer one's there: no blunt end across a lane
+        foreach (var (t, s) in seam)
+            Assert.True(Math.Abs(IslandAt(t, s) - outerIsland) < 0.05f, $"median {IslandAt(t, s):0.00} m at the seam, wanted {outerIsland:0.00}: " + Show(t));
+        // every lane that continues has its lines on across the seam
+        var a = LaneEdges(seam[0].T, seam[0].S);
+        var b = LaneEdges(seam[1].T, seam[1].S);
+        Assert.True(a.Count == b.Count && a.Zip(b).All(p => Math.Abs(p.First - p.Second) < 0.05f),
+            $"lane edges [{string.Join(" ", a.Select(v => v.ToString("0.00")))}] against [{string.Join(" ", b.Select(v => v.ToString("0.00")))}]");
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(1.2)]
+    public void The_median_narrows_to_the_neighbours_at_a_seam(double outerIsland)
+    {
+        // (London: Oxford Street W, a raised median meeting the street beyond's centre line blunt; Wonderland Road N, 1.2 m against 4.7)
+        var tile = Assert.Single(DesignBuild.Run(SeamDesign(outerIsland, 2, 4.7)).RoadTiles);
+        SeamMeets(tile, outerIsland);
+        // over a taper of the left pocket's tiers (the shortest: 20 m), not at once
+        var inner = AtSeam(tile).Select(x => x.T).First(t => t.Strips.Any(s => s.Kind == StripKind.Island && s.Widths.Max() > 4.6f));
+        for (int k = 1; k < inner.Stations.Length; k++)
+        {
+            double ds = inner.Stations[k] - inner.Stations[k - 1];
+            float dw = Math.Abs(IslandAt(inner, inner.Stations[k]) - IslandAt(inner, inner.Stations[k - 1]));
+            Assert.True(dw <= (4.7 - outerIsland) * ds / 20 + 0.02, $"the median changes {dw:0.00} m over {ds:0.0} m: " + Show(inner));
+        }
+    }
+
+    [Fact]
+    public void A_left_lane_the_street_beyond_carries_runs_on_into_the_pocket()
+    {
+        // (London: Oxford Street E, the westbound left|none|none lane of a five-lane road running into the merged way's pocket)
+        var tile = Assert.Single(DesignBuild.Run(SeamDesign(0, 3, 4.7)).RoadTiles);
+        SeamMeets(tile, 0);
+        var (t, s) = AtSeam(tile).First(x => x.T.Strips.Any(z => z.Id == MouthPlanner.LeftPocketId));
+        var pocket = t.Strips.FindIndex(z => z.Id == MouthPlanner.LeftPocketId);
+        Assert.True(t.WidthAt(pocket, s) > 3.2f, $"the pocket is {t.WidthAt(pocket, s):0.00} m at the seam: " + Show(t));
+    }
+
     private static float RightPocketWidth(RoadTransition t) =>
         t.Strips.Where(s => PocketRules.Right.Owns(s.Id)).Sum(s => s.Widths.Max());
 }

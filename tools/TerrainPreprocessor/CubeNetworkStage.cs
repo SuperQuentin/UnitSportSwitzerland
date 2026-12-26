@@ -117,10 +117,10 @@ public static class CubeNetworkStage
         var totals = new FrameTileLoop.Counts();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
-        var cycles = new int[9];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
+        var cycles = new int[10];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
-        var bikes = new double[11];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
+        var bikes = new double[13];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
         // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
@@ -145,10 +145,10 @@ public static class CubeNetworkStage
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
                     bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += x.Pieces;
                     bikes[4] += x.Km; bikes[5] += x.Medians; bikes[6] += x.MedianKm;
-                    bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
+                    bikes[11] += x.SeamTapers; bikes[12] += x.SeamTapersShort; bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
                     cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
                     cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
-                    cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
+                    cycles[9] += lw.SingleLeftGuides; cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
                 },
                 made =>
                 {
@@ -187,7 +187,7 @@ public static class CubeNetworkStage
         if (look.Streets > 0) Console.WriteLine("    " + look);
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
-            + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km)"));
+            + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));
         if (bikes[7] > 0)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));

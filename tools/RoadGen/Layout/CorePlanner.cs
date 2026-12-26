@@ -1146,7 +1146,7 @@ public static class CorePlanner
                 // as the guide between two left lanes (the user, Oct 17)
                 if (lefts.Count > 0 && HasRaisedIsland(arms[index[lefts[0].ToArm]]))
                 {
-                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true));
+                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true, SingleLeft: lefts.Count == 1));
                     leftInto.Add(lefts[0].ToArm);
                 }
                 // (only into an exit carrying the riders' way on, as a bike lane marked through the core: the user, Oct 17)
@@ -1167,9 +1167,22 @@ public static class CorePlanner
                     && HasIsland(arms[index[t.ToArm]]) && !leftInto.Contains(t.ToArm))
                     core.Lines.Add(new CoreLine("through", t.Left, Dashed: true));
 
-        static bool HasIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island || s.Kind == StripKind.Hatch && s.Way == StripWay.None);
+        static bool HasIsland(ArmPlan exit) => MedianAtMouth(exit) || exit.Mouth.Strips.Any(s => s.Kind == StripKind.Hatch && s.Way == StripWay.None);
         // a kerbed island, not a painted hatch (the user, Oct 17)
-        static bool HasRaisedIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island);
+        static bool HasRaisedIsland(ArmPlan exit) => MedianAtMouth(exit);
+    }
+
+    /// <summary>
+    /// An exit's median at its mouth, as a reason for a guide past it: (#2930) a merged dual carriageway's median now runs on to every
+    /// mouth (its left lanes' width in it), where it reached only those whose median was wider than the left pocket built in it: only
+    /// those still count (the user's rule from the playtest, guides through a junction only for turns of two lanes or more, is the
+    /// coordinator's to decide for them: <see cref="CoreLine.SingleLeft"/> marks the single lefts' guides it leaves).
+    /// </summary>
+    private static bool MedianAtMouth(ArmPlan exit)
+    {
+        double island = exit.Mouth.Strips.Where(s => s.Kind == StripKind.Island).Sum(s => s.Width);
+        double pocket = exit.Mouth.Strips.Where(s => PocketRules.Left.Owns(s.Id)).Sum(s => s.Width);
+        return pocket > 0 ? island > pocket + 0.05 : island > 0.05 && !exit.Normal.Strips.Any(s => s.Kind == StripKind.Island && s.InCarriageway);
     }
 
     /// <summary>

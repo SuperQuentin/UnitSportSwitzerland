@@ -108,6 +108,12 @@ public sealed class ArmPlan
     /// street wherever an attribute changes), with whether the junction side is each one's last point: a transition runs on there.
     /// </summary>
     public List<(int Link, bool AtEnd)> StreetOn { get; init; } = new();
+    /// <summary>
+    /// (#2930) The normal section of the street it runs on to past its own link (<see cref="StreetOn"/>'s first), driving in toward
+    /// this junction: where a merged dual carriageway's turn lanes are that street's own lanes, the pockets run on to the seam and
+    /// meet them; null where the street does not run on.
+    /// </summary>
+    public Section? Beyond { get; set; }
     /// <summary>The street from the mouth to the junction at its far end's mouth (or as far as it runs on): what a transition has (m).</summary>
     public double TransitionRoom { get; set; }
     /// <summary>The planned arm at the street's far end (past <see cref="StreetOn"/>), whose transition may be one with this arm's.</summary>
