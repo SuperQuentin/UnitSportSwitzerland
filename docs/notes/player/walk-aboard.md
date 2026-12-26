@@ -76,6 +76,10 @@
   1.5 m/s², 1 m/s; full all of it, 2 m/s², 3 m/s; beside a pole (0.35 m) a quarter. A hard brake from
   35 km/h (5.3 m/s² measured): sway 0.1 m, full 0.5 m forward. Knocked down (`_stunTimer`) past 7
   (sway) or 4.5 m/s² (full) held 0.35 / 0.25 s, twice that holding a pole.
+- **Falls and getting up aboard** (#2935, `FootPlayer.Deck.cs`): a landing on the deck one left the floor of is as hard as the drop
+  in the vehicle (`CapDeckFall`), since a pitching cabin lets go of the feet without a fall and the gathered speed knocked people out;
+  who is knocked out aboard gets up at the last safe spot *of that deck* (`ReviveAboard`), not where the vehicle was then.
+  Air traffic's aircraft give their own velocity, and a banked turn pushes into the floor, not over.
 - **Door buttons** (`DeckButton`, `VehicleDeck.Buttons`): one inside and one outside each bus door,
   at hand height ahead of the opening; anyone presses one with E or G (`TryDoorButton`, before
   seats and getting in; hint "Open the door" / "Shut the door"). A parked bus: `VehicleManager.

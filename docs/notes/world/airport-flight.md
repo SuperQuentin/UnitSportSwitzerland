@@ -23,4 +23,9 @@ of it. With a player in it the same body (its name, deck, seats, everybody in th
 A body on rails is moved by one of the two only: `Flown(body, now)` says by which. Numbers of an airport's aircraft go on across its sleeps
 (`Numbered`), or a new one could get the name of one that is still up there.
 
-Check: `tools/passengerflightcheck.sh`.
+**On one's feet in it**: the deck takes air traffic's own velocity (`PlayerDecks.VelocityOfHost`, `Sway`). Measured from frame to frame, as for
+other vehicles, 230 m/s read as 0 to 460 and knocked a standing passenger down again and again. See `player/walk-aboard`.
+
+Check: `tools/passengerflightcheck.sh` (online: A flies, B watches; `SOLO=1`; `TO=<ICAO>` stays aboard to there; `WHERE="<flags>"` for a world with
+two airports; `SHOTS=<dir>`). One game takes ~3.4 GB: not a small job for the guard. What the watcher sees is measured after everything has moved
+in that frame (`_drawn`); before that the aircraft is a frame ahead of who sits in it, metres at `/speed 8`.
