@@ -21,7 +21,7 @@ public static class PassengerPlaces
         public string Airport => Terminal?.Site.Code ?? "";
     }
 
-    private const string DeckPrefix = "v:" + AircraftPrefix, AircraftPrefix = "veh_air_";
+    private const string DeckPrefix = "v:" + Vehicles.VehicleBody.RailPrefix;
 
     public static bool AboardAircraft(string deck) => deck.StartsWith(DeckPrefix, StringComparison.Ordinal);
 
@@ -87,17 +87,56 @@ public static class PassengerPlaces
     public static (string Airport, Flight Flight, SeatPlan Seats)? FlightOf(string deck)
     {
         if (!AboardAircraft(deck) || AirTraffic.Instance is not { } traffic) return null;
-        foreach (var field in traffic.Fields)
+        // (by its body, not by the name's code: one that came with somebody aboard has the name another airport gave it)
+        if (traffic.CraftOf(deck[2..]) is not var (field, c) || !c.Dress.Type.Walkable || LeavesAs(field.Code, c.Card.Callsign) is not { } f) return null;
+        return (field.Code, f, Cabin(c.Dress.Type));
+    }
+
+    // ---- where one arrives -----------------------------------------------------------------------------------------------------
+
+    /// <summary>So far inside a gate's door one stands: out of the way of who goes through it, m.</summary>
+    private const float InsideM = 2.5f;
+
+    /// <summary>
+    /// Inside, at the airside end of a stand's bridge or at its bus door; at another gate of the airport while the stand is not known.
+    /// <paramref name="never"/>: there is none, and none will come.
+    /// </summary>
+    public static (TerminalPlace Terminal, string Gate, GlobalPos At, GlobalPos Toward)? ArrivalAt(string airport, string stand, out bool never)
+    {
+        never = AirportTerminals.Loaded;
+        (TerminalPlace Terminal, string Gate, GlobalPos At, GlobalPos Toward)? other = null;
+        foreach (var t in AirportTerminals.Known)
         {
-            if (string.CompareOrdinal(deck, DeckPrefix.Length, field.Code, 0, field.Code.Length) != 0) continue;
-            foreach (var c in field.Craft.Values)
+            if (t.Site.Code != airport) continue;
+            if (AirportTerminals.PlanOf(t, out bool none) is not { } plan) { never &= none; continue; }
+            s_facts.GetValue(plan, InfoPlace.Of).GateOfStand.TryGetValue(stand, out string? its);
+            foreach (var g in plan.Gates)
             {
-                if (c.Body is not { } b || !GodotObject.IsInstanceValid(b) || !deck.AsSpan(2).SequenceEqual(b.Name.ToString())) continue;
-                if (!c.Dress.Type.Walkable || LeavesAs(field.Code, c.Card.Callsign) is not { } f) return null;
-                return (field.Code, f, Cabin(c.Dress.Type));
+                if (g.Door < 0 || (its == null ? other != null : g.Ref != its)) continue;
+                var d = plan.Doors[g.Door];
+                var there = (t, g.Ref, Out(t, plan, d.Level, d.At - d.Out * InsideM), Out(t, plan, d.Level, d.At - d.Out * (InsideM + 3)));
+                if (its != null) return there;
+                other = there;
             }
         }
+        // (a terminal not planned yet may be the one)
+        never &= other == null;
+        return other;
+    }
+
+    /// <summary>In the street before an airport's entrance; null while no plan of it is known.</summary>
+    public static GlobalPos? Street(string airport)
+    {
+        foreach (var t in AirportTerminals.Known)
+            if (t.Site.Code == airport && AirportTerminals.PlanOf(t, out _) is { } plan && plan.Doors.Find(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside) is { } d)
+                return Out(t, plan, d.Level, d.At + d.Out * 6);
         return null;
+    }
+
+    private static GlobalPos Out(TerminalPlace t, TerminalPlan plan, int level, Vector2 at)
+    {
+        var q = TerminalPlace.Stand(plan) * AirportTerminals.At3(plan, level, at);
+        return GlobalPos.FromEcef(t.Frame.ToEcef(q.X, q.Y, q.Z));
     }
 
     /// <summary>The departure of an aircraft: its card may still say the flight it came as.</summary>

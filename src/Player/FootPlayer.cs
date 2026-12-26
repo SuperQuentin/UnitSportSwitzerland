@@ -2965,7 +2965,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Sitting)
         {
             // aboard a timetabled bus or tram (#2105 B2): a VR hand on the button by the seat asks for the stop (the stick stands up)
-            if (byHand && Aboard && TryRequestStop()) return true;
+            // (in an airport's aircraft under way it asks for the destination, #2935)
+            if (byHand && Aboard && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this))) return true;
             // a birthday cake on the table (#1423): a slice, before the fondue
             if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
             if (Interiors.PotTables.Near(GlobalPosition) != null)
@@ -4008,7 +4009,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // aboard a timetabled bus or tram (#2105 B2): the stop button, seated by the seat or standing at a pole, before any door
-        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && TryRequestStop())
+        // (an airport's aircraft under way, #2935: to its destination now)
+        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this)))
         {
             GetViewport().SetInputAsHandled();
             return;

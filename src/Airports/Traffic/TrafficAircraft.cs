@@ -58,6 +58,8 @@ public sealed class TrafficAircraft
     /// stand, and is at the beginning of its approach then. Not on anybody's list before.
     /// </summary>
     internal DateTime Enters { get; init; }
+    /// <summary>The body it came in, "" for one of this airport's own.</summary>
+    internal string Body { get; init; } = "";
     internal bool Coming(DateTime now) => now < Enters;
 
     /// <summary>Stands for a player who has the runway (<c>AirportTraffic.Ask</c>): on no rail, never drawn.</summary>

@@ -30,7 +30,7 @@ public partial class AirPassengers
     private readonly Dictionary<string, (HeldKind Kind, List<HeldStack> Stacks)> _handed = [];
     private List<string> _got = [];
     private double _look;
-    private bool _down, _told, _print;
+    private bool _down, _told, _print, _flies;
     // the last step in a terminal, to see it go through an arch
     private TerminalPlan? _stepIn;
     private (int Level, Vector2 At) _step;
@@ -40,6 +40,7 @@ public partial class AirPassengers
     {
         if (!Bank.Scratch) JsonStore.Read(GotFile, json => _got = System.Text.Json.JsonSerializer.Deserialize<List<string>>(json) ?? []);
         AddChild(_ui = new PassengerUi(this) { Name = "PassengerUi" });
+        AddChild(_travel = new PassengerTravelUi(this) { Name = "PassengerTravelUi" });
     }
 
     private void StepClient(double delta)
@@ -64,21 +65,23 @@ public partial class AirPassengers
     /// <summary>What comes next, said once when it changes; and a word to who goes out to the aircraft without a pass read.</summary>
     private void Look(FootPlayer p)
     {
-        if (At.Place is PassengerPlace.Apron or PassengerPlace.Aboard && _was == PassengerPlace.Airside && Record.Step != PassengerStep.Boarded)
+        if (At.Place is PassengerPlace.Apron or PassengerPlace.Aboard && _was == PassengerPlace.Airside && Record.Step < PassengerStep.Boarded)
             ItemController.Instance?.Toast(Record.HasPass ? "The gate has not read your boarding pass." : "You have no boarding pass. Nobody stops you.");
         if (At.Place != PassengerPlace.Unknown) _was = At.Place;
         var f = Flight;
         var next = Record.Travels && AirportFlights.Book(Record.Airport) == null ? Next
             : PassengerRules.Next(Record, f, At.Place, AtGate(f), p.Sitting && At.Place == PassengerPlace.Aboard, AirportFlights.Now);
-        bool changed = next != Next || !_told;
+        bool off = Record.Step == PassengerStep.Flying && !_flies;
+        _flies = Record.Step == PassengerStep.Flying;
+        bool changed = next != Next || !_told || off;
         (Next, _told) = (next, true);
         if (changed) { _guide = true; Changed?.Invoke(); }
         // one line for both: an answer (what security keeps) is read before the way on is said
         if (!_guide || GameClock.Now < _wordUntil) return;
         _guide = false;
-        if (!Record.Travels || next is PassengerNext.Missed or PassengerNext.Fly) return;
+        if (!Record.Travels || next is PassengerNext.Missed || next == PassengerNext.Fly && !_flies) return;
         _guidedAt = GameClock.Now;
-        ItemController.Instance?.Toast(NextText);
+        ItemController.Instance?.Toast(_flies ? $"The doors are shut. {NextText}" : NextText);
     }
 
     public Flight? Flight => FlightOf(Record);
@@ -112,6 +115,7 @@ public partial class AirPassengers
                 PassengerNext.ShowPass => $"Boarding: show your pass at the reader of gate {gate}.",
                 PassengerNext.GoAboard => $"Go through the gate to the aircraft. Your seat is {Record.SeatName}.",
                 PassengerNext.Sit => $"Find your seat, {Record.SeatName}: {(Record.SeatName.Length > 0 ? $"row {Record.SeatName[..^1]} from the front" : "any free one")}.",
+                PassengerNext.Fly when Record.Step == PassengerStep.Flying => $"To {Record.City}{LandsText}.",
                 PassengerNext.Fly => "Seated. Have a good flight.",
                 PassengerNext.GoOut => $"Welcome to {Record.City}. Follow the signs to the exit.",
                 _ => "The gate has closed. Another ticket is free.",

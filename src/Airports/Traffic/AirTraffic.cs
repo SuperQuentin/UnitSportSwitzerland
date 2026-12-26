@@ -231,6 +231,10 @@ public partial class AirTraffic : Node
     private void Find(VehicleBody v)
     {
         string name = v.Name;
+        foreach (var e in _enRoute.Values) if (e.Body == name) e.Plane = v;
+        foreach (var f in _fields)
+            foreach (var c in f.Craft.Values)
+                if (c.BodyName == name) { c.Body = v; return; }
         if (name[VehicleBody.RailPrefix.Length..].Split('_') is not { Length: 3 } p || !ushort.TryParse(p[1], out ushort number)) return;
         foreach (var f in _fields)
             if (f.Code == p[0] && f.Craft.TryGetValue(number, out var c)) c.Body = v;
@@ -280,6 +284,7 @@ public partial class AirTraffic : Node
                 {
                     if (c.Body == null) continue;
                     if (!IsInstanceValid(c.Body) || c.Body.IsQueuedForDeletion()) { c.Body = null; continue; }
+                    if (_enRoute.Count > 0 && Flown(c.Body, now)) continue;
                     if (!c.Track.Any || !c.Body.IsNodeReady()) continue;
                     var s = c.Track.At(now);
                     var (at, attitude) = Place(f, c, s, origin, (float)delta);
@@ -287,6 +292,7 @@ public partial class AirTraffic : Node
                     c.Body.RailMove(at, attitude, origin.WorldOfEnu(at, new Vector3(s.Vx, s.Vz, -s.Vy)), Parts(s));
                 }
             }
+        if (_enRoute.Count > 0 && _ground.Origin is { } here) MoveEnRoute(here, now);
         Took("moving them", t1);
         t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         Hear(now, delta);
@@ -383,6 +389,7 @@ public partial class AirTraffic : Node
     {
         _told.Add(peer);
         if (_ready) RpcId(peer, MethodName.AirportsAre, Airports());
+        foreach (var e in _enRoute.Values) Tell(e, peer);
     }
 
     private byte[] Airports() => FlightPack.Zip(JsonSerializer.SerializeToUtf8Bytes(_fields.Select(f => f.Wire).ToArray()));
@@ -446,7 +453,7 @@ public partial class AirTraffic : Node
             if (_fields[airport].Craft.TryGetValue(n, out var c)) c.Track.Add(s);
     }
 
-    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge };
+    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge, BodyName = card.Body.Length > 0 ? card.Body : null };
 
     private void Drop(Field f, ushort number)
     {
@@ -457,6 +464,7 @@ public partial class AirTraffic : Node
         if (c.Solid != null && IsInstanceValid(c.Solid)) c.Solid.QueueFree();
         c.Solid = null;
         if (Headless) return;
+        foreach (var e in _enRoute.Values) if (e.Dress == c.Dress) return;
         foreach (var other in _fields)
             foreach (var o in other.Craft.Values)
                 if (o.Dress.Type.Code == c.Dress.Type.Code && o.Dress.Scheme.Code == c.Dress.Scheme.Code) return;

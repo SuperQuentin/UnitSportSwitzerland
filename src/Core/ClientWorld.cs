@@ -2252,6 +2252,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
+                if (Airports.Passenger.AirPassengers.DestinationHint(p) is { } destination) yield return (PlayerInput.RequestStop, destination);
                 // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
                 if (p.Sitting)
                 {

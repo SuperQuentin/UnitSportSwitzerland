@@ -23,7 +23,9 @@ public partial class TravelCurtain : CanvasLayer
     private Label _head = null!, _line = null!;
     private AudioStreamPlayer _chime = null!;
     private Action? _jump;
-    private double _t;
+    private Func<bool>? _there;
+    private const double MostWait = 90;
+    private double _t, _waited;
     private bool _running;
 
     /// <summary>Trips the curtain played (checks).</summary>
@@ -72,6 +74,14 @@ public partial class TravelCurtain : CanvasLayer
         c.Start(to, jump);
     }
 
+    /// <summary>For an arrival that is no place of the atlas: dark until <paramref name="there"/>, and no chime.</summary>
+    public static void Play(string head, string line, Action jump, Func<bool> there)
+    {
+        if (Instance is not { } c || XR.XrSession.Active) { jump(); return; }
+        c.Start(head, line, jump);
+        c._there = there;
+    }
+
     private void Chime(Poi to)
     {
         _chime.Stream = NavSounds.ChimeOf(TravelNetwork.KindOf(to.Kind));
@@ -80,14 +90,19 @@ public partial class TravelCurtain : CanvasLayer
 
     private void Start(Poi to, Action jump)
     {
+        Start(TravelNetwork.LineName(TravelNetwork.KindOf(to.Kind)) is { Length: > 0 } line ? line.ToUpperInvariant() : "",
+            to.Elevation > 0 && to.Kind != PoiKind.BusStop ? $"Arriving at {to.Name} · {AtlasFacts.Num(to.Elevation)} m" : $"Arriving at {to.Name}", jump);
+        Chime(to);
+    }
+
+    private void Start(string head, string line, Action jump)
+    {
         // a trip asked during another one: the earlier jump goes now
         _jump?.Invoke();
-        _jump = jump;
-        _head.Text = TravelNetwork.LineName(TravelNetwork.KindOf(to.Kind)) is { Length: > 0 } line ? line.ToUpperInvariant() : "";
-        _line.Text = to.Elevation > 0 && to.Kind != PoiKind.BusStop
-            ? $"Arriving at {to.Name} · {AtlasFacts.Num(to.Elevation)} m" : $"Arriving at {to.Name}";
+        (_jump, _there) = (jump, null);
+        _waited = 0;
+        (_head.Text, _line.Text) = (head, line);
         _head.Modulate = _line.Modulate = new Color(1, 1, 1, 0);
-        Chime(to);
         _t = 0;
         _running = true;
         Visible = true;
@@ -99,6 +114,8 @@ public partial class TravelCurtain : CanvasLayer
     {
         if (!_running) return;
         _t += delta;
+        // still on the way: it stays dark
+        if (_jump == null && _t > FadeOut + Hold && _there is { } there && !there() && (_waited += delta) < MostWait) _t = FadeOut + Hold - 1e-3;
         float a;
         if (_t < FadeOut) a = (float)(_t / FadeOut);
         else if (_t < FadeOut + Hold)

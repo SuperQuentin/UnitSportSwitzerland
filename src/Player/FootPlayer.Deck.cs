@@ -388,6 +388,14 @@ public partial class FootPlayer
         return true;
     }
 
+    /// <summary>Out of the vehicle one walks or sits in, as if it had never been there: before being put somewhere else.</summary>
+    public void LeaveDeck()
+    {
+        StandUpFromSeat();
+        Decks.LeaveNow();
+        Velocity = Vector3.Zero;
+    }
+
     /// <summary>What E does walking about aboard, for the on-screen hints: sit down, take the wheel, or nothing in reach (null).</summary>
     public string? DeckHint
     {

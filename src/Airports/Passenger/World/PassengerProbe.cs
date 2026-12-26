@@ -17,6 +17,7 @@ namespace UnitSport.Airports.Passenger;
 /// then logs off with things held.</item>
 /// <item><b>B</b>, without a ticket, hears the arch and the reader, is told so at the gate and let by, is refused A's seat and sees A in it.</item>
 /// <item><b>C</b> is A come back in another run: what was held is given to it.</item>
+/// <item><b>FLY</b>, <b>SEE</b> and <b>FLYSOLO</b>: the flight (<c>PassengerProbe.Flight.cs</c>, <c>tools/passengerflightcheck.sh</c>).</item>
 /// <item><c>--passengershots DIR</c> (windowed): a picture of each new thing.</item>
 /// </list>
 /// </summary>
@@ -27,7 +28,7 @@ public partial class PassengerProbe : ChatProbe
     public PassengerProbe(ItemController items) : base(items, "passenger", "PX") { }
     public PassengerProbe() : this(null!) { }
 
-    private bool Solo => _role == "SOLO";
+    private bool Solo => _role is "SOLO" or "FLYSOLO";
     private readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private TerminalBuilding _building = null!;
@@ -56,6 +57,7 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => AirportTerminals.Known.Count > 0 && AirPassengers.Instance != null, 120), "there is an airport with a terminal");
         if (_failures > 0) { await Finish(0); return; }
         if (_role == "C") { await ComeBack(); await Finish(5); return; }
+        if (_role is "FLY" or "FLYSOLO" or "SEE") { if (_role == "SEE") await See(); else await FlyAway(); await Finish(5); return; }
         // the nearest terminal with security and a door to the street
         foreach (var place in AirportTerminals.Known.OrderBy(p => Me!.Origin!.ToWorld(GlobalPos.FromEcef(p.Frame.Origin)).DistanceTo(Me.GlobalPosition)).ToList())
         {

@@ -281,10 +281,12 @@ public sealed class FlightPath
     /// </summary>
     /// <param name="cruise">Its usual speed high up, m/s.</param>
     /// <param name="ground">The ground's ellipsoidal height, null where it is not known; null: not looked at.</param>
-    public static FlightPath Find(FlightEnd from, FlightEnd to, double start, double due, double cruise, double ceiling, Func<double, double, double?>? ground = null)
+    /// <param name="straight">At least so far straight on first, m.</param>
+    /// <param name="onTime">A way that is there in time comes before one that is farther from the ground.</param>
+    public static FlightPath Find(FlightEnd from, FlightEnd to, double start, double due, double cruise, double ceiling, Func<double, double, double?>? ground = null, double straight = 0, bool onTime = false)
     {
         var ways = new List<(FlightLeg Leg, double Length, double Last)>();
-        foreach (double outward in Straights)
+        foreach (double outward in straight > 0 ? [straight] : Straights)
             foreach (double inward in Straights)
                 for (int turns = 0; turns < 4; turns++)
                 {
@@ -297,6 +299,8 @@ public sealed class FlightPath
         foreach (var (leg, length, loop) in ways.Take(ground == null ? 1 : MostTried))
         {
             var path = Of(Timed(leg, length, loop, due, cruise))!;
+            // (they come the shortest first)
+            if (onTime && best != null && path.Leg.End > due + 0.01) break;
             double over = ground == null ? 0 : path.Clears(ground);
             if (over > clear) (best, clear) = (path, over);
             if (over >= 0) break;

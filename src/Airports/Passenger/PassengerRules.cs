@@ -132,6 +132,12 @@ public static class PassengerRules
 
     // ---- under way ---------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The doors shut at most so long before it leaves, minutes: before that they are shut for another reason (it has just come).</summary>
+    private const double ShutBefore = 4;
+
+    /// <summary>The doors of an aircraft are shut to leave as this flight: whoever is aboard flies.</summary>
+    public static bool DoorsShut(Flight f, DateTime now, bool open) => !open && now >= f.Blocks.AddMinutes(-ShutBefore);
+
     /// <summary>
     /// The doors have shut with somebody aboard: they fly, with a pass, with another flight's or without any. Only who has this
     /// flight's pass keeps its seat.

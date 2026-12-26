@@ -13,7 +13,11 @@ namespace UnitSport.Airports.Traffic;
 /// the soonest, given that place, the speed there and its rate of climb. <paramref name="From"/>: before this it is too early to decide.
 /// <paramref name="NotBefore"/>: at the beginning of its approach no sooner, whatever it was given.
 /// </summary>
-public sealed record Expected(int Id, AircraftKind Kind, Flight Flight, Func<RailPose, double, double, DateTime> Reach, DateTime From, DateTime NotBefore = default);
+public sealed record Expected(int Id, AircraftKind Kind, Flight Flight, Func<RailPose, double, double, DateTime> Reach, DateTime From, DateTime NotBefore = default)
+{
+    /// <summary>The aircraft's body in the world: it keeps it.</summary>
+    public string Body { get; init; } = "";
+}
 
 /// <summary>What one that is expected was given: its number here, and where it is to be, when and how fast, for the airport to have it from there on.</summary>
 public readonly record struct Slot(int Id, int Number, DateTime At, RailPose Pose, double Speed, double Climb, string Stand, string Runway);
@@ -118,7 +122,7 @@ public sealed partial class AirportTraffic
                 var a = new TrafficAircraft
                 {
                     Number = Next(), Kind = kind, Frame = frame, Arrival = f, Stand = stand, Phase = TrafficPhase.Approach, Rail = rail, Enters = enters,
-                    Runway = use.Runway, End = use.End, ThresholdAt = at, V = v,
+                    Runway = use.Runway, End = use.End, ThresholdAt = at, V = v, Body = e.Its.Body,
                 };
                 _all.Add(a);
                 _seen.Add(f.Id);

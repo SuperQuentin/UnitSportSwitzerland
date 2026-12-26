@@ -156,7 +156,10 @@ public partial class Sleepers : Node
     public void PeerLeft(long peer, Player.FootPlayer? body, string name)
     {
         _nonces.Remove(peer);
-        if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc) return;
+        // in an aircraft under way (#2935): it is put at the destination, or back at the airport, when it returns
+        bool flying = body is { Npc: false } && Airports.Passenger.AirPassengers.Instance?.UnderWay(body) == true;
+        if (flying) GD.Print($"[sleepers] {name}: left in flight, no sleeper");
+        if (!_keyOf.Remove(peer, out var key) || body is null || body.Npc || flying) return;
 
         // a body that never sent a state has no place: its default is no ground anywhere (#1547)
         if (body.NetTime <= 0 || SleeperBook.Placeholder(body.NetGlobal))
