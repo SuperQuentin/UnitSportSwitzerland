@@ -18,17 +18,19 @@ After it, no frame was over 8 ms (26,000 looked at). Compiling ahead showed no c
 
 ## With the city, and arriving (#2937, 26 Dec 2026)
 
-Geneva with the whole region round it, 27 aircraft, 10:32 local time, other work on the PC. Main thread, ms a frame, with and without in turns:
+Geneva with the whole region round it, 28 aircraft, 10:31 local time, `--gcquiet play`. Main thread, ms a frame, with and without in turns (one quiet run):
 
 | | aircraft | the 8 jet bridges | whole frame, median |
 |---|---|---|---|
-| from the apron (limit 1) | 0.93 (quarters -0.64 to 1.70) | 0.48 (-0.24 to 1.08), gpu 0, 100 draw calls | 19.5 |
-| from a gate in the terminal (limit 3) | 1.25 (0.41 to 1.89) | 0.82 (-0.25 to 2.27), gpu 0.2, 81 draw calls | 24.4 |
+| from the apron (limit 1) | 0.43 (quarters 0.06 to 0.84) | 0.00 (-0.23 to 0.38), 45 draw calls | 15.7 |
+| from a gate in the terminal (limit 3) | 0.89 (0.33 to 1.33) | 0.25 (-0.07 to 0.58), 44 draw calls | 16.5 |
 
-Aircraft and bridges together are 1.4 ms from the apron. The quarters are wide: the city's own frame moves more than what is measured.
+A bridge at rest does nothing a frame and is one mesh; before that the eight were 0.48 and 0.82 ms. A second run with other work on the PC
+(frames of nothing up to 112 ms long) said 1.17 ms for the aircraft from the apron: **only a quiet PC measures this.**
 
-Flown in from 42 km (`--arrive air`): air traffic's own work was 0.02 to 0.38 ms a frame. The aircraft wake 25 km out; one frame was over the 8 ms,
-their first drawing with 9.4 ms of its own work (102 ms by the wall). On the ground, the first body made one of 10.9 ms. **Still not within the limit.**
+Flown in from 42 km (`--arrive air`): air traffic's own work 0.02 to 0.34 ms a frame, no frame over the 8 ms, the longest 6.0.
+Woken up right at the airport, the first aircraft to walk into was a frame of 17 to 25 ms: it is made ahead now, before any real one may be
+(`AirTraffic.WarmBody`, 71 ms while the world loads), and the first real one costs 1.7 ms.
 Most stops of 1 to 3 s in these runs (14 of the 21 in flight and on the road; one of 3.2 s in flight is not explained) are the test run's own, not the game's: it collects its garbage whenever loading goes quiet (`Core/HeapKeeper`), which
 free play never does, and gives the memory back, so what runs next waits for its pages. By road two frames after such a collection were 9 and
 29 ms of air traffic's own. **Measure with `--gcquiet play`** (it takes more RAM).
@@ -50,7 +52,7 @@ free play never does, and gives the memory back, so what runs next waits for its
 - **What waking up runs for the first time is compiled ahead** on a worker (`JitWarmup.Compile`, in `AirTraffic._Ready`); `--nojitwarmup`
   leaves it out, to compare.
 - **Stairs come in two looks**: where they stand, then the stairs themselves.
-- What the first aircraft to walk into and its stairs need once is measured while the world loads (`AirTraffic.Warm`).
+- What the first aircraft to walk into and its stairs need once is made while the world loads (`AirTraffic.Warm`, `WarmBody`); until that one is done no real one is.
 - What is in the aircraft's way (`Obstacles`) has a budget of 1 ms and goes on where it stopped.
 
 ## Measuring it
