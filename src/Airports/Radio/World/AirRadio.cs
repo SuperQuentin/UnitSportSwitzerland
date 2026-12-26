@@ -95,6 +95,8 @@ public partial class AirRadio : Node
         if (!_desks.TryGetValue(code, out var desk)) _desks[code] = desk = new Desk { Radio = new RadioDesk(Station(f)), Epoch = f.Epoch };
         if (desk.Epoch != f.Epoch) { desk.Epoch = f.Epoch; desk.Radio.Clear(); }
         if (e.Flight.Length > 0 && !_airlines.ContainsKey(Icao(e.Callsign)) && AirportFlights.Book(code)?.Find(e.Flight, e.At) is { } flight) _airlines[flight.Airline.Icao] = flight.Airline.Name;
+        // a place has no name of its own: the taxiway it is on
+        if (e.Kind is TrafficEventKind.WayClosed or TrafficEventKind.WayFree) e = e with { Via = h.Site.Map.TaxiwayAt(e.X, e.Y) };
         desk.Radio.Hear(e, h.Wind, Called);
     }
 
