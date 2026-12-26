@@ -103,6 +103,9 @@ public class AuroraRulesTests
         Assert.Equal(1f, ov!.Aurora);
         ov = WeatherCommand.Apply(ov, 5, "aurora 40", out error);
         Assert.Equal(0.4f, ov!.Aurora!.Value, 3);
+        // as the server sends it, and as an older one does, without the field
+        Assert.Equal(ov, System.Text.Json.JsonSerializer.Deserialize<WeatherOverride>(System.Text.Json.JsonSerializer.Serialize(ov)));
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<WeatherOverride>("{\"Day\":5}")!.Aurora);
         ov = WeatherCommand.Apply(ov, 5, "aurora off", out error);
         Assert.Equal(0f, ov!.Aurora);
         ov = WeatherCommand.Apply(ov, 5, "aurora auto", out error);

@@ -251,7 +251,7 @@ public partial class Traffic
                 Ease(g.People[1].Root, g.Want1, dt);
             }
             for (int i = 0; i < g.Count; i++)
-                if (DrawPerson(g.People[i], m.Speed, d, dt, m.Holding && Aurora.Stargazers.Watching(m.Habit, _now))) skinned++;
+                if (DrawPerson(g.People[i], m.Speed, d, dt, m.Gazing)) skinned++;
         }
         _skinnedCount = skinned;
         if (WalkerLog && _now - _walkerLogAt > 5.0) LogWalkers(eye, camera);
