@@ -466,6 +466,7 @@ public partial class AirRamp : Node3D
     // ---- which aircraft ---------------------------------------------------------------------------------
 
     private int _planning;
+    private static int _begun;
 
     private int _idle;
     /// <summary>For the measuring: nothing has been left to plan for two seconds.</summary>
@@ -541,7 +542,10 @@ public partial class AirRamp : Node3D
         next.Plan = Aside(() =>
         {
             var turn = RampTurn.Of(yard, yard.Layout(type, gives), due.Stay);
-            return new RampLive(turn, RampCrew.Of(turn));
+            var live = new RampLive(turn, RampCrew.Of(turn));
+            // the first view costs 9 ms more than the next: that one is begun here, and nobody sees it
+            if (!Headless && Interlocked.Exchange(ref _begun, 1) == 0) RampView.Begin(live, new RampRigs(), AtOnce).Leave();
+            return live;
         });
     }
 

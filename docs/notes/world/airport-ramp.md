@@ -20,8 +20,11 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   and aircraft that taxi are looked for ten times a second within 350 m. Each peer does this by itself, so a held-up vehicle can be some metres off
   another peer's for a moment.
 - **Bridges** (`SiteBridges`): a stand's bridge takes the front door and brings power (`RampStand`); its column and its cab's way are shut in the yard's ground.
-- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. Beyond 135 m a vehicle is one instance of its
-  kind's plain mesh (`RampFleet`), moved less often the farther; nearer, a `RampView` made one piece a frame, its vehicles used again (`RampRigs`).
+- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. A Geneva that wakes up has its yards after
+  20 to 60 s, its buses 15 to 40 s later. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
+- **By distance**: a turnaround is whole (`RampView`) within 130 m, made one piece a frame, its vehicles used again (`RampRigs`); of it a vehicle within 60 m or
+  raised is itself, farther one instance of its kind's plain mesh (`RampFleet`, all kinds in one draw each, stiff: a train does not bend). People to 150 m,
+  shadows to 170 m, vehicles to 900 m, moved less often the farther. All stands together pose four or five people a frame.
 - **Solid** (`AnimatableBody3D`) within 30 m of whom this peer moves. **Slope**: every pose is laid on `IWorldGround`, and anew when that changes.
 - **On the server** it only runs near bots. Nobody rides the buses: that needs a vehicle body with a deck.
 
@@ -58,7 +61,7 @@ from the nose wheel's stop. Use `PlanMath`, never `MathF.Sin`: the search must c
 - **`RampModels`** builds each mesh once, **`RampRig`** moves its parts as nodes: wheels turned, scissor arms stretched, belt tilted. A hose is
   built once a stand. A face lies at least 11 mm proud of the next: nearer than 8 mm they flicker.
 - **`RampView`**: what stands is not touched, vehicle or person; poses are renewed by distance (every frame under 15 m, once a second for who
-  only stands past 80 m), four a frame and stand at most; people to 150 m, vehicles to 900 m. The stand lasts until the aircraft is gone (`RampTurn.Ends`).
+  only stands past 80 m), four a frame at most; people to 150 m, vehicles to 900 m. The stand lasts until the aircraft is gone (`RampTurn.Ends`).
 - **`RampPoser`**: wands are a declared grip (`HandGrip.Wand`, `--gripcheck`), a galley trolley has the luggage trolley's uprights
   (`HandGrip.Cart`); a seat's wheel is built from the same `DriverSeat` as its driver.
 - Look: the model viewer's `Ramp: …` and `Ramp crew: …`. Cost and "no mesh once shown": `--rampcheck`.
