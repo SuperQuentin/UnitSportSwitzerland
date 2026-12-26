@@ -2978,7 +2978,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && !Indoors && Items.ItemController.Instance?.GadgetTool.TryInteract(this) == true) return true;
 
         // an airport's control tower (#2642): up at its door, down at the cab's lift
-        if (_ride == null && !_mantling && _deadTimer <= 0 && !Indoors && Airports.Airfield.TowerCabs.TryUse(this)) return true;
+        if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && !Indoors && Airports.Airfield.TowerCabs.TryUse(this)) return true;
 
         // what the view points at and the border outlines (#206): a dropped item is picked up
         if (_ride == null && !Walk.Mantling && _deadTimer <= 0 && Items.Highlight.Pointed is Items.DroppedItem dropped
