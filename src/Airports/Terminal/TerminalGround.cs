@@ -88,24 +88,30 @@ public static class TerminalGround
         {
             List<Building>? left = null;
             for (int i = 0; i < tile.Buildings.Count; i++)
-                if (Without(tile.Buildings[i], p.Outline, At) is { } b) (left ??= [.. tile.Buildings])[i] = b;
+                if (Without(tile.Buildings[i], p.Whole, p.Towers, At) is { } b) (left ??= [.. tile.Buildings])[i] = b;
             if (left != null) leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = left };
         }
         bool Gone(Vector2 at) => p.Outline.Contains(at) || p.Strip?.Paved(at) == true;
         if (leaf.Trees is { } trees && trees.Any(t => Gone(At(t.X, t.Z)))) leaf.Trees = trees.Where(t => !Gone(At(t.X, t.Z))).ToList();
     }
 
-    /// <summary>A building without what is inside the outline, null when nothing is. Its place in the list stays, with no triangles.</summary>
-    private static Building? Without(Building b, Region outline, Func<float, float, Vector2> at)
+    /// <summary>
+    /// A building without what is inside the outline, null when nothing is. Its place in the list stays, with no triangles. A control
+    /// tower's own walls stay, down to the ground: they are those that lie in its outline whole (#2965).
+    /// </summary>
+    public static Building? Without(Building b, Region outline, IReadOnlyList<Region> towers, Func<float, float, Vector2> at)
     {
         var t = b.Triangles;
         float all = 0, inside = 0;
-        var drop = new bool[t.Length / 9];
+        int n = t.Length / 9;
+        var (drop, tower) = (new bool[n], new bool[n]);
         for (int k = 0; k + 8 < t.Length; k += 9)
         {
             var (p, q, r) = (new Vector3(t[k], t[k + 1], t[k + 2]), new Vector3(t[k + 3], t[k + 4], t[k + 5]), new Vector3(t[k + 6], t[k + 7], t[k + 8]));
             var mid = at((p.X + q.X + r.X) / 3, (p.Z + q.Z + r.Z) / 3);
             float area = (q - p).Cross(r - p).Length() / 2;
+            foreach (var o in towers) tower[k / 9] |= Round(o, at(p.X, p.Z)) && Round(o, at(q.X, q.Z)) && Round(o, at(r.X, r.Z));
+            if (tower[k / 9]) continue;
             all += area;
             // (its walls stand on the outline)
             if (mid.X < outline.Min.X - 2 || mid.Y < outline.Min.Y - 2 || mid.X > outline.Max.X + 2 || mid.Y > outline.Max.Y + 2) continue;
@@ -114,13 +120,71 @@ public static class TerminalGround
             if (isIn || outline.EdgeDistance(mid) < 1.5f) inside += area;
         }
         if (inside <= 0) return null;
-        float[] kept = [];
-        if (inside < Same * all)
+        if (tower.Contains(true)) Roofs(t, tower);
+        bool whole = inside >= Same * all;
+        if (!whole && !drop.Contains(true)) return null;
+        if (whole) for (int i = 0; i < n; i++) drop[i] = !tower[i];
+        var kept = new List<float>();
+        for (int i = 0; i < n; i++) if (!drop[i]) kept.AddRange(t.AsSpan(i * 9, 9));
+        if (tower.Contains(true)) Down(t, tower, kept);
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept] };
+
+        static bool Round(Region o, Vector2 p) => o.Contains(p) || o.EdgeDistance(p) < TowerSkin;
+    }
+
+    /// <summary>A tower's data stands this far outside its mapped outline, m.</summary>
+    private const float TowerSkin = 0.8f;
+
+    // (to the centimetre: two faces' own copies of one corner)
+    private static (int, int, int) Key(Vector3 p) => ((int)MathF.Round(p.X * 100), (int)MathF.Round(p.Y * 100), (int)MathF.Round(p.Z * 100));
+    private static ((int, int, int), (int, int, int)) Key(Vector3 a, Vector3 b) => Key(a) is var p && Key(b) is var q && p.CompareTo(q) < 0 ? (p, q) : (q, p);
+    private static Vector3 Corner(float[] t, int face, int c) => new(t[face * 9 + c % 3 * 3], t[face * 9 + c % 3 * 3 + 1], t[face * 9 + c % 3 * 3 + 2]);
+    private static Vector3 Normal(float[] t, int face) => (Corner(t, face, 1) - Corner(t, face, 0)).Cross(Corner(t, face, 2) - Corner(t, face, 0));
+    private static bool Level(float[] t, int face) => Normal(t, face) is var n && Math.Abs(n.Y) > 0.8f * n.Length();
+
+    /// <summary>The bits of the building's own roof that lie in a tower's outline are not the tower's: a roof that goes on outside it.</summary>
+    private static void Roofs(float[] t, bool[] tower)
+    {
+        var roof = new HashSet<((int, int, int), (int, int, int))>();
+        void Add(int i) { for (int c = 0; c < 3; c++) roof.Add(Key(Corner(t, i, c), Corner(t, i, c + 1))); }
+        for (int i = 0; i < tower.Length; i++) if (!tower[i] && Level(t, i)) Add(i);
+        for (bool again = true; again;)
         {
-            if (!drop.Contains(true)) return null;
-            kept = drop.SelectMany((d, i) => d ? [] : t.Skip(i * 9).Take(9)).ToArray();
+            again = false;
+            for (int i = 0; i < tower.Length; i++)
+            {
+                if (!tower[i] || !Level(t, i)) continue;
+                for (int c = 0; c < 3 && tower[i]; c++) tower[i] = !roof.Contains(Key(Corner(t, i, c), Corner(t, i, c + 1)));
+                if (tower[i]) continue;
+                Add(i);
+                again = true;
+            }
         }
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = kept };
+    }
+
+    /// <summary>A tower's walls end at the roof they stood on: from every lower edge of theirs that nothing goes on from, a wall down to the building's foot.</summary>
+    private static void Down(float[] t, bool[] tower, List<float> into)
+    {
+        float foot = float.MaxValue;
+        for (int i = 1; i < t.Length; i += 3) foot = Math.Min(foot, t[i]);
+        var edges = new Dictionary<((int, int, int), (int, int, int)), int>();
+        for (int i = 0; i < tower.Length; i++)
+            for (int c = 0; c < 3 && tower[i]; c++)
+            {
+                var key = Key(Corner(t, i, c), Corner(t, i, c + 1));
+                edges[key] = edges.GetValueOrDefault(key) + 1;
+            }
+        for (int i = 0; i < tower.Length; i++)
+        {
+            if (!tower[i] || Normal(t, i) is var n && Math.Abs(n.Y) > 0.3f * n.Length()) continue;
+            for (int c = 0; c < 3; c++)
+            {
+                var (a, b, o) = (Corner(t, i, c), Corner(t, i, c + 1), Corner(t, i, c + 2));
+                if (o.Y < Math.Max(a.Y, b.Y) + 0.05f || Math.Abs(a.Y - b.Y) > 0.5f || Math.Min(a.Y, b.Y) < foot + 0.05f || edges[Key(a, b)] > 1) continue;
+                Vector3 la = a with { Y = foot }, lb = b with { Y = foot };
+                foreach (var v in (Vector3[])[a, la, lb, a, lb, b]) into.AddRange([v.X, v.Y, v.Z]);
+            }
+        }
     }
 
     /// <summary>A spot of open ground up to this many of the ground's points across, closed in by paving, is a gap between two mapped shapes and no green (#2901).</summary>

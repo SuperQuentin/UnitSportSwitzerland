@@ -135,6 +135,14 @@ public sealed class TerminalPlan
     /// <summary>The ground round the outline (<see cref="TerminalApron"/>).</summary>
     public IReadOnlyList<TerminalRim> Rim { get; init; } = [];
     public IReadOnlyList<Region> Beside { get; init; } = [];
+    /// <summary>What the outline leaves out for a control tower (<see cref="TerminalInput.Towers"/>).</summary>
+    public IReadOnlyList<Region> Towers { get; init; } = [];
+    /// <summary>Whether a wall at a point has a control tower behind it, not the open.</summary>
+    public bool AtTower(Vector2 wall, Vector2 outward)
+    {
+        foreach (var t in Towers) if (t.Contains(wall + outward * 0.25f)) return true;
+        return false;
+    }
     public List<TerminalLevel> Levels { get; init; } = [];
     public List<TerminalZone> Zones { get; init; } = [];
     public List<TerminalDoor> Doors { get; init; } = [];

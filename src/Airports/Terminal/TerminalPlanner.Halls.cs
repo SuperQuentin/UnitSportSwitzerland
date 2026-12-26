@@ -242,6 +242,19 @@ public static partial class TerminalPlanner
             g.Joined.Add(g.Frame.In(at + into * 2));
         }
 
+        /// <summary>The way to a control tower's lift stays free.</summary>
+        private void Lifts()
+        {
+            foreach (var l in _in.Lifts)
+            {
+                var (at, to) = (_frame.In(l.At), _frame.In(l.At + l.Out));
+                if (_mirror) (at, to) = (Flip(at), Flip(to));
+                var o = (to - at).Normalized();
+                if (_zones.Find(z => z.IsHall && z.Level == 0 && z.Holds(at + o)) is { } hall) KeepFree(hall.Id, at, o, 1.6f);
+                else _notes.Add("no floor before the tower's lift");
+            }
+        }
+
         /// <summary>Halls of one side that touch are one floor: no wall between them.</summary>
         private void OpenBetween(int a, int b)
         {
@@ -352,7 +365,7 @@ public static partial class TerminalPlanner
                     float len = a.DistanceTo(b);
                     if (len < 0.3f) continue;
                     var o = Outward(a, b);
-                    if (_outline.Contains((a + b) / 2 + o * 0.05f)) continue;
+                    if (_outline.Contains((a + b) / 2 + o * 0.05f) || _towers.Exists(t => t.Contains((a + b) / 2 + o * 0.25f))) continue;
                     yield return (a, b, o);
                 }
         }
@@ -662,6 +675,7 @@ public static partial class TerminalPlanner
                 KeepFree(_lounge, at.Out(new Vector2(0, 3)), o, 4);
             }
             else _notes.Add("no room for the way up from the link");
+            Lifts();
             Gates();
             Travelators();
             Rooms();

@@ -16,6 +16,9 @@ public sealed class TerminalPlace
     public required EnuFrame Frame { get; init; }
     /// <summary>The outline in <see cref="Frame"/>, and its furthest corner from the middle, metres.</summary>
     public required Region Outline { get; init; }
+    /// <summary>The same with the control towers that stand in it (#2965), and those of them whose mapped walls carry their cab.</summary>
+    public required Region Whole { get; init; }
+    public IReadOnlyList<Region> Towers { get; init; } = [];
     public required float Radius { get; init; }
     /// <summary>The ground floor, ellipsoidal metres.</summary>
     public required double Floor { get; init; }
@@ -85,6 +88,23 @@ public sealed class TerminalPlace
             Vector2 P(SitePoint p) => In(frame, site, p);
             var outline = t.Outline.Outer.Select(P).ToList();
             var holes = t.Outline.Holes.Where(h => h.Count >= 3).Select(h => (IReadOnlyList<Vector2>)h.Select(P).ToList()).ToList();
+            // a control tower in it stands on the ground by itself, and the floor goes round it
+            var whole = new Region(outline, holes);
+            var region = whole;
+            var (towers, cuts, lifts) = (new List<Region>(), new List<Region>(), new List<TerminalLift>());
+            foreach (var b in site.Buildings.Where(b => TerminalTowers.In(t, b)))
+            {
+                var foot = TerminalTowers.Of(b);
+                var walls = TerminalTowers.Walls(b, foot);
+                var cut = new Region(TerminalTowers.Cut(t, walls).Select(P).ToList());
+                region = Round(region, cut);
+                cuts.Add(cut);
+                if (foot.Shaft <= 0) towers.Add(new Region(walls.Select(P).ToList()));
+                if (TerminalTowers.Door(site, b) is { Into: { } into } d && into == t)
+                    lifts.Add(new TerminalLift(P(d.At), (P(d.At + SitePoint.Dir(d.Outward) * 10) - P(d.At)).Normalized()));
+            }
+            // too little of it left: the building stays, and the tower on it
+            if (region.Area < TerminalTowers.Least * whole.Area) continue;
             bool main = mains.Contains(t);
             var served = new List<TerminalStand>();
             foreach (var s in stands)
@@ -103,7 +123,8 @@ public sealed class TerminalPlace
                 .OrderBy(s => s.At.DistanceTo(middle)).FirstOrDefault(s => s.At.DistanceTo(middle) < 400);
             var input = new TerminalInput
             {
-                Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = outline, Holes = holes,
+                Key = $"{site.Code}-{t.Id}", Role = main ? TerminalRole.Main : TerminalRole.Satellite, Outline = region.Outer, Holes = region.Holes,
+                Towers = cuts, Lifts = lifts,
                 BaseY = 0, RoofY = levels.Roof, Uphill = levels.Uphill, Storey = levels.Storey,
                 Rim = t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => new TerminalRim(P(r.Second.Wall), (float)Math.Round(r.First - levels.Floor, 2))).ToList(),
                 Beside = known.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
@@ -111,8 +132,7 @@ public sealed class TerminalPlace
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
                 Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
-            var region = new Region(outline, holes);
-            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Strip = ApronStrip.Of(site, t, region, P), Radius = outline.Max(p => p.Length()), Floor = geo.H });
+            all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Radius = outline.Max(p => p.Length()), Floor = geo.H });
         }
         return all;
     }
@@ -149,6 +169,17 @@ public sealed class TerminalPlace
     {
         const double by = TerminalApron.Flat + TerminalApron.Flange;
         return a.Min(p => p.X) < b.Max(p => p.X) + by && b.Min(p => p.X) < a.Max(p => p.X) + by && a.Min(p => p.Y) < b.Max(p => p.Y) + by && b.Min(p => p.Y) < a.Max(p => p.Y) + by;
+    }
+
+    /// <summary>The largest part of a region round a cut; the cut moved by a hair where the two only touch.</summary>
+    private static Region Round(Region of, Region cut)
+    {
+        for (int k = 0; k < 12; k++)
+        {
+            var by = new Vector2(0.0037f * k, 0.0023f * k * (k % 2 == 0 ? 1 : -1));
+            if (of.Minus(cut.Map(p => p + by)) is { } parts) return parts.Count == 0 ? of : parts.MaxBy(p => p.Area)!;
+        }
+        return of;
     }
 
     /// <summary>The middle of a ring's box: the plan's origin only has to be near.</summary>

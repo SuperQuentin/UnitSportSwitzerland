@@ -48,6 +48,7 @@ public static partial class TerminalPlanner
         private Turn _frame;
         private bool _mirror;
         private Region _outline = null!;
+        private List<Region> _towers = [];
         private readonly List<TerminalStand> _stands = [];
         private readonly List<string> _notes = [];
         private readonly List<TerminalLevel> _levels = [];
@@ -86,6 +87,7 @@ public static partial class TerminalPlanner
             Size();
             Halls();
             Connect();
+            Lifts();
             LevelLinks();
             StaffDoors();
             Controls();
@@ -129,6 +131,7 @@ public static partial class TerminalPlanner
             }
             _frame = new Turn(mid, Turn.Facing(-dir));
             _outline = region.Map(_frame.In);
+            _towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList();
             foreach (var s in _in.Stands) _stands.Add(s with { Door = _frame.In(s.Door) });
             _pax = Math.Max(60, _stands.Sum(s => s.Seats * N.LoadFactor * N.TurnsPerHour(s.Seats)));
             // the border side is always to the right in here; a plan whose far stands are on the left is mirrored
@@ -136,6 +139,7 @@ public static partial class TerminalPlanner
             if (_mirror)
             {
                 _outline = _outline.Map(Flip);
+                _towers = _towers.Select(r => r.Map(Flip)).ToList();
                 for (int i = 0; i < _stands.Count; i++) _stands[i] = _stands[i] with { Door = Flip(_stands[i].Door) };
             }
             return null;

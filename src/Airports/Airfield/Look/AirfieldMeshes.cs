@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format.Airports;
 
@@ -292,18 +293,8 @@ public sealed class AirfieldMeshes
         (SitePoint At, double Outward) TowerDoor(TowerPlan t)
         {
             if (t.Building < 0) return (t.At - SitePoint.Dir(t.Heading) * t.Shaft, SiteGeometry.Normalize(t.Heading + 180));
-            var ring = Site.Buildings[t.Building].Outline.Outer;
-            var best = (At: ring[0], Outward: 0.0);
-            double most = double.NegativeInfinity;
-            for (int i = 0; i < ring.Count; i++)
-            {
-                var (p, q) = (ring[i], ring[(i + 1) % ring.Count]);
-                double outward = SiteGeometry.OutwardHeading(ring, i), length = p.DistanceTo(q);
-                var before = (p + q) * 0.5 + SitePoint.Dir(outward) * 2;
-                if (Site.Buildings.Any(b => b.Outline.Outer.Count >= 3 && SiteGeometry.Contains(b.Outline, before))) length -= 1000;
-                if (length > most) (most, best) = (length, ((p + q) * 0.5, outward));
-            }
-            return best;
+            var (at, outward, _) = TerminalTowers.Door(Site, Site.Buildings[t.Building]);
+            return (at, outward);
         }
 
         // a mapped building stands on the lowest ground round it, as its solid does

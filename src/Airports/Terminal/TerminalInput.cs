@@ -38,6 +38,9 @@ public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Con
 /// <summary>A point of interest mapped indoors, used where it falls in a zone it can stand in.</summary>
 public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null, float? Level = null);
 
+/// <summary>The foot of a control tower's lift in the wall round it (#2965), and the way out of it.</summary>
+public readonly record struct TerminalLift(Vector2 At, Vector2 Out);
+
 /// <summary>
 /// Everything the planner reads: plain numbers, x to the right and z (as <c>Y</c>) down the map, metres, any origin.
 /// The adapter from the airport's network fills it.
@@ -49,6 +52,9 @@ public sealed record TerminalInput
     public TerminalRole Role { get; init; }
     public required IReadOnlyList<Vector2> Outline { get; init; }
     public IReadOnlyList<IReadOnlyList<Vector2>> Holes { get; init; } = [];
+    /// <summary>What <see cref="Outline"/> and <see cref="Holes"/> leave out for a control tower: no window and no door looks at it, but its lift's.</summary>
+    public IReadOnlyList<Region> Towers { get; init; } = [];
+    public IReadOnlyList<TerminalLift> Lifts { get; init; } = [];
     /// <summary>The ground floor and the roof, metres above sea.</summary>
     public float BaseY { get; init; }
     public float RoofY { get; init; } = 9;

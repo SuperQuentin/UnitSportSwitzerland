@@ -160,6 +160,62 @@ public sealed class Region
 
     public List<Region> ClipRect(Rect r) => ClipRect(r, Turn.None);
 
+    /// <summary>The parts outside another region without holes, each component its own; null when the two only touch somewhere (move one a little).</summary>
+    public List<Region>? Minus(Region cut)
+    {
+        // every edge broken where the other region's cross it: this one's outside the cut stay, the cut's in here turn round
+        var (mine, its) = (Edges().ToList(), cut.Edges().ToList());
+        var on = mine.Select(_ => new List<(float T, Vector2 At)>()).ToList();
+        var by = its.Select(_ => new List<(float T, Vector2 At)>()).ToList();
+        for (int i = 0; i < mine.Count; i++)
+            for (int j = 0; j < its.Count; j++)
+            {
+                var (a, d, c, e) = (mine[i].A, mine[i].B - mine[i].A, its[j].A, its[j].B - its[j].A);
+                float cross = d.Cross(e);
+                if (Math.Abs(cross) < 1e-9f) continue;
+                float t = (c - a).Cross(e) / cross, u = (c - a).Cross(d) / cross;
+                if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
+                var at = a + d * t;
+                on[i].Add((t, at));
+                by[j].Add((u, at));
+            }
+        var parts = new List<(Vector2 A, Vector2 B)>();
+        Broken(mine, on, (a, b) => { if (!cut.Contains((a + b) / 2)) parts.Add((a, b)); });
+        Broken(its, by, (a, b) => { if (Contains((a + b) / 2)) parts.Add((b, a)); });
+        var from = new Dictionary<Vector2, int>();
+        for (int i = 0; i < parts.Count; i++) if (!from.TryAdd(parts[i].A, i)) return null;
+        var (outers, holes) = (new List<Vector2[]>(), new List<Vector2[]>());
+        var used = new bool[parts.Count];
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (used[i]) continue;
+            var ring = new List<Vector2>();
+            int k = i;
+            while (!used[k])
+            {
+                used[k] = true;
+                ring.Add(parts[k].A);
+                if (!from.TryGetValue(parts[k].B, out k)) return null;
+            }
+            if (k != i) return null;
+            var tidy = RoomShapes.Tidy(ring, 0.002f);
+            if (tidy.Count < 3 || Math.Abs(RoomShapes.Area(tidy)) < 0.01f) continue;
+            (RoomShapes.Area(tidy) > 0 ? outers : holes).Add(tidy.ToArray());
+        }
+        return outers.Select(o => new Region(o, outers.Count == 1 ? holes : holes.Where(h => RoomShapes.Contains(o, h[0])))).ToList();
+
+        static void Broken(List<(Vector2 A, Vector2 B)> edges, List<List<(float T, Vector2 At)>> at, Action<Vector2, Vector2> add)
+        {
+            for (int i = 0; i < edges.Count; i++)
+            {
+                at[i].Sort((x, y) => x.T.CompareTo(y.T));
+                var p = edges[i].A;
+                foreach (var (_, q) in at[i]) { if (p != q) add(p, q); p = q; }
+                if (p != edges[i].B) add(p, edges[i].B);
+            }
+        }
+    }
+
     /// <summary>Length of edge shared by two regions cut from one, metres, and the middle of its longest run.</summary>
     public static float Shared(Region a, Region b, out Vector2 middle, out Vector2 along, float tol = 0.02f)
     {

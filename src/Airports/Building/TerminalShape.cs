@@ -29,8 +29,8 @@ public readonly record struct TerminalTile(int Level, int I, int J)
 /// </summary>
 public sealed class TerminalShape
 {
-    /// <summary>How far a wall's face stands in from its line: a room's own walls (<see cref="InteriorGenerator.WallInset"/>).</summary>
-    public const float Inset = InteriorGenerator.WallInset;
+    /// <summary>How far a wall's face stands in from its line: a room's own walls (<see cref="RoomShapes.WallInset"/>).</summary>
+    public const float Inset = RoomShapes.WallInset;
 
     public TerminalPlan Plan { get; }
     /// <summary>Its jet bridges (#424), each with the door that slides aside to it; none where the plan stands by itself.</summary>
@@ -129,7 +129,7 @@ public sealed class TerminalShape
             var part = w with { A = w.A + d * u0, B = w.A + d * u1 };
             var mine = cuts.Where(c => c.U0 >= u0 - 0.01f && c.U1 <= u1 + 0.01f).Select(c => c with { U0 = c.U0 - u0, U1 = c.U1 - u0 }).ToList();
             float l = u1 - u0;
-            if (w.Other == TerminalWall.Outside && Glazed(zone))
+            if (w.Other == TerminalWall.Outside && Glazed(zone) && !Plan.AtTower((part.A + part.B) / 2, w.Out))
             {
                 // glass in what the doors leave, sill to a beam under the ceiling
                 float top = Math.Min(zone.Clear - 0.45f, 9), from = 0;
