@@ -439,19 +439,22 @@ void fragment() {
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
                 if (soft > 0.0) {
                     vec4 stands = vec4(0.0);
+                    float above = 0.0;
                     for (int k = 0; k < 4; k++) {
                         // the waves in the pixel, from the calmest to the steepest
                         vec3 high = normalize(vec3(rs.x, mix(rs.y, middle, 0.25 + 0.5 * float(k)), rs.z));
                         vec4 hc = PROJECTION_MATRIX * vec4(drawn + (VIEW_MATRIX * vec4(high, 0.0)).xyz * hi, 1.0);
                         vec2 huv = hc.xy / max(hc.w, 0.01) * 0.5 + 0.5;
                         huv.x = clamp(huv.x, 0.001, 0.999);
-                        // above the picture nobody knows: as much land as there is at its edge would be a guess, so the sky
+                        // above the picture: as much land as there is at its edge would be a guess, so the map's (#2957), else the sky
                         if (huv.y > 0.0 && huv.y < 1.0 && scene_z(huv, INV_PROJECTION_MATRIX) > -30000.0) {
                             stands += vec4(textureLod(water_screen_texture, huv, blur).rgb, 1.0);
                         }
+                        above += huv.y > 0.0 && huv.y < 1.0 ? 0.0 : 0.25;
                     }
                     stands *= 0.25;
                     shore = mix(shore, stands, soft);
+                    unseen = 1.0 - shown * (1.0 - above * soft);
                 }
                 reflected = shore.rgb * hit;
                 mirror = 1.0 - hit * shore.a;
@@ -472,7 +475,7 @@ void fragment() {
                 land = shore_land(world_pos, normalize(rs.xz + vec2(1e-5, 0.0)), mid - wide, mid + wide, land_n, land_drawn);
                 land.a *= unseen;
                 reflected += land_drawn * unseen;
-                mirror *= 1.0 - land.a;
+                mirror = max(mirror - land.a, 0.0);            // shares of the same waves: they add up
             }
         }
     }
@@ -517,6 +520,7 @@ void fragment() {
         vec3 grey = vec3(0.25, 0.6, 0.15);
         colour = mix(colour, vec3(dot(colour, grey)), 0.75 * night) * (1.0 - night_dim * night);
         rises = mix(rises, vec3(dot(rises, grey)), 0.75 * night) * (1.0 - night_dim * night);
+        lit_bed *= 1.0 - 0.9 * night;                         // the moon draws no bright net on a bed
     }
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
     // the land from the map is lit where it stands, by the same sun and sky (light())

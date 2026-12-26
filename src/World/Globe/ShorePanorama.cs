@@ -25,6 +25,9 @@ public partial class ShorePanorama : Node
 
     private const uint Seen = 0xFFFFFu & ~Items.HeldItemVisual.ViewmodelLayer & ~Interiors.DoorPortals.AllQuadLayers & ~Avatar.OwnBody.Layer;
 
+    /// <summary>For this camera alone: past the 20 layers a camera sees by itself (24 and 25 are the phone's eyes).</summary>
+    private const uint OnlyHere = 1u << 26;
+
     private static readonly StringName GPano = "world_shore_pano", GA = "world_shore_pano_a", GB = "world_shore_pano_b", GShown = "world_shore_pano_shown";
 
     private readonly WorldOrigin _origin;
@@ -157,8 +160,13 @@ public partial class ShorePanorama : Node
             Name = "Side", Size = new Vector2I(W, H), UseHdr2D = true, TransparentBg = true, HandleInputLocally = false, GuiDisableInput = true, World3D = GetViewport().FindWorld3D(),
             PositionalShadowAtlasSize = 0, MeshLodThreshold = 4f, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
         };
-        _camera = new Camera3D { Name = "Camera", CullMask = Seen };
+        _camera = new Camera3D { Name = "Camera", CullMask = Seen | OnlyHere };
         _camera.SetFrustum((High - Low) * Near, new Vector2(0f, (High + Low) * 0.5f * Near), Near, Far);
+        _camera.AddChild(new MeshInstance3D
+        {
+            Name = "NoSky", Mesh = new QuadMesh(), Layers = OnlyHere, Position = Vector3.Forward * Near * 2f, ExtraCullMargin = 100f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/shore_panorama_sky.gdshader"), RenderPriority = (int)Material.RenderPriorityMax },
+        });
         _port.AddChild(_camera);
         _atlas.AddChild(_port);
         _cell = new TextureRect

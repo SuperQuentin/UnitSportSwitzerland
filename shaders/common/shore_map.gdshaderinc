@@ -16,6 +16,8 @@ const float PANO_LOW = -0.2, PANO_HIGH = 1.4;   // the sides' slopes, bottom and
 const vec2 PANO_CELL = vec2(320.0, 256.0);
 const float SHORE_HALF = 512.0;              // the inner ring's reach; the others' are 5 and 40 times it
 const int SHORE_STEPS = 24;
+// The map's own lake may stand a little above the drawn one: a ray would meet it at its feet
+const float SHORE_SILL = 2.5;
 
 vec4 shore_ring(vec2 at, float ring) {
     float reach = SHORE_HALF * (ring < 0.5 ? 1.0 : ring < 1.5 ? 5.0 : 40.0);
@@ -70,7 +72,7 @@ vec4 shore_land(vec3 world, vec2 way, float low, float high, out vec3 facing, ou
         if (max(abs(p.x), abs(p.z)) > SHORE_HALF * 40.0) {
             break;
         }
-        float up = (shore_at(p.xz).a - p.y) / t;
+        float up = (shore_at(p.xz).a - p.y - SHORE_SILL) / t;
         if (up > top) {
             top = up;
             top_t = t;
@@ -83,7 +85,7 @@ vec4 shore_land(vec3 world, vec2 way, float low, float high, out vec3 facing, ou
         t *= 1.42;
     }
     float share = smoothstep(low, high, top);
-    float at = met > 0.0 ? met : top_t;
+    float at = met > 0.0 ? met : max(top_t, 40.0);
     float pano = (world_shore_pano_shown.x + world_shore_pano_shown.y) * (1.0 - smoothstep(PANO_HIGH - 0.25, PANO_HIGH - 0.05, middle));
     // a house or a tree may stand above the map's skyline, not much more
     if (share <= 0.0 && (pano <= 0.0 || top <= 0.0 || low > top + 0.1 + 15.0 / at)) {
