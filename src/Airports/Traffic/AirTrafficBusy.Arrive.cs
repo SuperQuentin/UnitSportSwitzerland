@@ -61,7 +61,7 @@ public partial class AirTrafficBusy
             double dt = Math.Min(_clock.Elapsed.TotalSeconds - began, 0.1);
             d -= dt * (air ? d > 15_000 ? 130 : 75 : d > 8000 ? 100 : 40);
             _field ??= Air?.Fields.FirstOrDefault(x => x.Code == _site.Code);
-            if (shots.TryPeek(out double shot) && d < shot) { shots.Dequeue(); await Picture($"{by}-{shot:0}m"); }
+            if (shots.TryPeek(out double shot) && d < shot) { shots.Dequeue(); await Seconds(10); await Picture($"{by}-{shot:0}m"); }
             if (d >= Bands[band] && d > stop) continue;
             if (frames.Any) Log($"{by}, {last / 1000:0.0} to {d / 1000:0.0} km: {frames.Line()}; aircraft {_field?.Craft.Count ?? 0}");
             (frames, last) = (new Frames(), d);

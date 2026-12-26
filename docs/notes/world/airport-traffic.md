@@ -65,5 +65,6 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one
   to leave in the book, boards it and is carried off.
+- `--airtrafficviews stand,gate` with it: only those.
 - `--airtrafficshots <dir> --airlinesatgates`: three airlines side by side at their gates, at an airport large enough.
 - `AirportTrafficTests` (also Geneva and Zurich for 80 busy minutes: nobody touches, nobody stuck), `AircraftTrackTests`.
