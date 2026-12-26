@@ -355,6 +355,7 @@ public static partial class TileRewriter
             // without transitions or lays apart, as a core that throws does; never in the whole run stopped)
             try
             {
+            if (ExteriorFaultForTests.Value?.Invoke(jp) == true) throw new InvalidOperationException("a fault a test asked for (#2991)");
             foreach (var a in jp.Arms)
                 if (a.Transition?.FirstInvalid() is { } bad)
                     throw new InvalidOperationException(FormattableString.Invariant($"arm {a.Arm}'s transition: {bad.Why} at {bad.S:F2} m"));
@@ -436,6 +437,35 @@ public static partial class TileRewriter
 
     /// <summary>Of them, junctions whose transition, exterior or transition paint threw (#2991): not written, so capped or laid apart.</summary>
     private static int _notBuilt;
+
+    /// <summary>
+    /// Tests only (#2991): true for a junction whose exterior is to throw, as one that cannot be built does. Flows with the run
+    /// that sets it (an async local), so tests side by side never see each other's.
+    /// </summary>
+    public static readonly AsyncLocal<Func<JunctionPlan, bool>?> ExteriorFaultForTests = new();
+
+    /// <summary>
+    /// Junctions still not written once <see cref="PlanAndMerge"/> has tried all it can (a capped one whose exterior throws again,
+    /// #2991): this run's count, and since the process started the count and the first places (LV95 or the region's metres).
+    /// Their place keeps the roads stage's cap with the streets up to it, plainly painted, as a junction the planner plans none for.
+    /// </summary>
+    public static (int Count, IReadOnlyList<Vec2> At) StillNotWrittenAll
+    {
+        get { lock (_stillLock) return (_stillNotWrittenAll, _stillAt.ToList()); }
+    }
+    private static int _stillNotWritten, _stillNotWrittenAll;
+    private static readonly List<Vec2> _stillAt = new();
+    private static readonly object _stillLock = new();
+
+    private static void StillNotWritten(Vec2 at)
+    {
+        Interlocked.Increment(ref _stillNotWritten);
+        lock (_stillLock)
+        {
+            _stillNotWrittenAll++;
+            if (_stillAt.Count < 10) _stillAt.Add(at);
+        }
+    }
 
     /// <summary>Plans that threw and fell back since the process started, and of them those not built (#2991); for stages that run many blocks.</summary>
     public static (int Threw, int NotBuilt) PlannerFailuresAll => (_plannerFailuresAll, _notBuiltAll);

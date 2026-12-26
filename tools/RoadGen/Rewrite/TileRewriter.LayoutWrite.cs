@@ -138,6 +138,7 @@ public static partial class TileRewriter
             if (jp.Beyond) continue;
             stats.Why[no] = stats.Why.GetValueOrDefault(no) + 1;
             stats.Skipped++;
+            StillNotWritten(jp.Centre);
             Console.Error.WriteLine(FormattableString.Invariant(
                 $"  [WARN] junction planner: a junction not written ({no}) at LV95 {jp.Centre.X:F1},{jp.Centre.Y:F1} (tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y)}, node {jp.Node}, {jp.Arms.Count} arms{(jp.Merged is { Ring: null } ? ", merged" : "")}): today's cap without paint"));
         }
