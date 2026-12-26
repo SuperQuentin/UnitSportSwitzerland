@@ -311,6 +311,7 @@ public static partial class StyleKit
             foreach (var weak in Panes)
                 if (weak.TryGetTarget(out var m))
                     Mirror(m);
+        Avatar.SkinnedFigure.Restyled();
         return true;
     }
 
@@ -472,6 +473,7 @@ public static partial class StyleKit
             foreach (var (name, file) in RealTextures(role))
                 if (ResourceLoader.Exists(file))
                     m.SetShaderParameter(name, GD.Load<Texture>(file));
+        if (from == VisualStyle.RealisticLow && role == MaterialRole.Figure) Avatar.Real.RealPeople.Apply(m, half: !EffectsOn);
         // the ground's materials, in two arrays; the light version at half size
         if (from == VisualStyle.RealisticLow && role == MaterialRole.Terrain) RealGround.Apply(m, half: !EffectsOn);
         // the streets' and buildings' materials, in two arrays; the light version at half size

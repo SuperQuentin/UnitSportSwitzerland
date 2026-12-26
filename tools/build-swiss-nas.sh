@@ -24,7 +24,7 @@
 #                           2499800,1117300,2501000,1118500, 9 leaves) into terrain_chunks_cube_test/<name>
 #     the region: TILES=<file> (LV95 km tiles, E-N a line; default tools/regions/d2-server.tiles, the game
 #     server's: B4's 825 tiles, Geneva to Riddes) or BOX=E0,N0,E1,N1 (LV95 metres); CUBE_OUT=<dir on the NAS>
-#     (default NAS_ROOT/terrain_chunks_cube); FRAMES= network frames side by side (default by the heap, ~5 GB
+#     (default NAS_ROOT/terrain_chunks_cube); BLOCKS= network blocks side by side (default by the heap, ~3 GB
 #     each); ALTI2M=1 / RGEALTI=1 add the 2 m swissALTI3D / IGN RGE ALTI heights; NO_OSM=1 builds without OSM;
 #     HEAP_GB defaults to 20 for cube
 # Env (all optional; NAS, NAS_ROOT, HEAP_GB, JOBS also as NAS, NAS_ROOT, NAS_HEAP_GB, NAS_JOBS in tools/deploy.env):
@@ -184,11 +184,11 @@ cube_send() {
 
 # the environment the cube chain reads, as `export` lines
 cube_env() { # out
-  local frames=${FRAMES:-$(( (HEAP_GB - 6) / 5 ))}
-  [ "$frames" -lt 1 ] && frames=1
-  [ "$frames" -gt 4 ] && frames=4
+  local blocks=${BLOCKS:-$(( (HEAP_GB - 6) / 3 ))}
+  [ "$blocks" -lt 1 ] && blocks=1
+  [ "$blocks" -gt 4 ] && blocks=4
   cat <<ENV
-export OUT='$1' TEMP='${1}_temp' DATA='$NAS_ROOT/data' BIN='$BIN_DIR' NICE=$NICE BOX='$CUBE_BOX' FRAMES=$frames
+export OUT='$1' TEMP='${1}_temp' DATA='$NAS_ROOT/data' BIN='$BIN_DIR' NICE=$NICE BOX='$CUBE_BOX' BLOCKS=$blocks
 export TILES_FILE='${1}_temp/region.tiles' IN_DIR='${1}_temp/alti_in' FROM='${FROM:-}' MISSING_TILES_OK='${MISSING_TILES_OK:-}'
 export ALTI2M='${ALTI2M:-}' RGEALTI='${RGEALTI:-}' NO_OSM='${NO_OSM:-}' CHECK_ONLY='${CHECK_ONLY:-}'
 export JOBS=${JOBS:-\$(nproc)}

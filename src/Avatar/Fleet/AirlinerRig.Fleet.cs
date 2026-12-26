@@ -41,9 +41,9 @@ public partial class AirlinerRig
         rig._bellyLift = FleetMeshBuilder.BellyLift(type);
         if (type.Walkable)
         {
+            var shape = FleetShape.Of(type);
             for (int i = 0; i < type.Doors.Length; i++)
-                if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door)
-                    rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+                if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig.SlideDoor(i, door, type.DoorWidth, shape.DoorOpen(i));
         }
         else if (type.OwnStairs && model.GetNodeOrNull<Node3D>("Door0") is { } stairs)
         {

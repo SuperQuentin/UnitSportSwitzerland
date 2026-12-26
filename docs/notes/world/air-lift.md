@@ -27,7 +27,8 @@
   target velocity, `Wingsuit` flies relative to it, `PigeonFlight.Controls.Air` carries a gliding pigeon.
   Planes, helicopters and remote flyers: zero.
 - **Off** in a Battle Royale match and with the server's `--lift off` (`Permissions.LiftOn`, from
-  `Arrival.Rules`); independent of `--stamina`.
+  `Arrival.Rules`); offline, this command line's own `--lift off` (#2294, `CmdArgs.IsOff`), clouds of
+  `ThermalCues` included; online only the server's counts. Independent of `--stamina`.
 - **The hour**: `AirClock.HourAt(now)` when the world clock runs, else the sky's, else noon;
   `AirLiftField.HourOverride` for checks. The clock is `ClockSync.SimNow` (`core/three-clocks`), and `AirClock` takes it as it is:
   it used to apply `/speed` once more (#2643).

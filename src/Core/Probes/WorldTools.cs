@@ -215,7 +215,15 @@ internal static class WorldTools
         new(() => Trailer.TrailerDirector.Requested, ToolAnchor.Own, w =>
         {
             w.FreeSpectator();
-            return new Trailer.TrailerDirector(w.Spectator, w.Chunks, w.Origin) { RunCommand = line => w.Chat()?.Send(line) };
+            return new Trailer.TrailerDirector(w.Spectator, w.Chunks, w.Origin)
+            {
+                RunCommand = line => w.Chat()?.Send(line),
+                // under --frame earth the real ground is the leaf store's (#2294: a film abroad has no LV95 tiles)
+                Leaves = w.Earth?.Store,
+                WorldGround = w.Earth?.Ground,
+                GroundIdle = w.Earth != null ? w.EarthIdle : null,
+                GroundStatus = w.Earth != null ? w.EarthStatus : null,
+            };
         }),
 #endif
         new(() => ShotRunner.ParseArgs() != null, ToolAnchor.Own, w =>
