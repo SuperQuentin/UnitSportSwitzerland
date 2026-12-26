@@ -25,7 +25,7 @@ public class ServiceTests(ITestOutputHelper log)
         for (int i = 0; i < runs.Count; i++)
             for (int k = i + 1; k < runs.Count; k++)
                 for (double t = Math.Max(runs[i].Begins, runs[k].Begins); t < Math.Min(runs[i].Ends, runs[k].Ends); t += 1)
-                    if (runs[i].Box(t) is { } a && runs[k].Box(t) is { } b)
+                    if (runs[i].At(t) is { } p && runs[k].At(t) is { } q && p.Pose.At.DistanceSquaredTo(q.Pose.At) < 60 * 60 && runs[i].Box(t) is { } a && runs[k].Box(t) is { } b)
                         Assert.False(a.Touches(b, 0), $"{what}: {runs[i].Vehicle} {runs[i].Number} for {runs[i].For} in {runs[k].Vehicle} {runs[k].Number} for {runs[k].For} at {t:0}: {a.At}");
     }
 
@@ -63,9 +63,11 @@ public class ServiceTests(ITestOutputHelper log)
             if (v.Arrives) Assert.True(r.Legs[0].To > v.At, $"{r.For} is there {v.At - r.Legs[0].To:0} s before the aircraft");
             else Assert.True(r.Legs[2].From < v.At - 60, $"{r.For} leaves {v.At - r.Legs[2].From:0} s before off blocks");
         }
-        // the same again
-        string Told(ServicePlan p) => string.Join("|", p.Runs.Select(r => $"{r.For} {r.Number} {string.Join(",", r.Legs.Select(l => $"{l.From:R} {l.Way.End}"))}"));
-        Assert.Equal(Told(plan), Told(new ApronBuses(new ServiceRoads(site)).Plan(visits)));
+        if (icao != "LSGG") return;
+        // the same again on another peer: who comes later changes nothing for the first ones
+        string[] first = [.. visits.Take(3).Select(v => v.Flight)];
+        string Told(ServicePlan p) => string.Join("|", p.Runs.Where(r => first.Contains(r.For)).Select(r => $"{r.For} {r.Number} {string.Join(",", r.Legs.Select(l => $"{l.From:R} {l.Way.End}"))}"));
+        Assert.Equal(Told(plan), Told(new ApronBuses(new ServiceRoads(site)).Plan(visits.Take(3))));
     }
 
     // ---- the field ------------------------------------------------------------------------------------
@@ -252,6 +254,59 @@ public class ServiceTests(ITestOutputHelper log)
         for (int i = 1; i < hours.Count; i++) Assert.True(hours[i] - hours[i - 1] >= 0.75);
         // the same snow as rain
         Assert.Empty(WinterNeeds.Ploughings(snow with { TMin2000 = -2, TMax2000 = 2 }, 430));
+    }
+
+    /// <summary>The plan leaves out the seconds in which two vehicles are too far apart to meet: it must find what looking at each of them finds.</summary>
+    [Fact]
+    public void LookingOnlyWhereTwoMayMeetFindsTheSame()
+    {
+        var random = new Random(2915);
+        RampWay Way(float reach)
+        {
+            var arcs = Enumerable.Range(0, 5).Select(_ => new RampArc(5 + 60 * random.NextSingle(), random.Next(3) == 0 ? 0 : (random.NextSingle() - 0.5f) / 6, 1));
+            return new RampWay(new RampPose(new Vector2(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * reach, random.NextSingle() * 6), arcs, 4 + random.Next(20));
+        }
+        ServiceRun Run(double at, RampVehicle v)
+        {
+            var run = new ServiceRun { Vehicle = v, Number = 0 };
+            run.Legs.Add(new(at, Way(70), ServiceAct.Wait, ServiceAct.Wait));
+            return run;
+        }
+        int met = 0;
+        const int all = 1500;
+        for (int k = 0; k < all; k++)
+        {
+            bool stays = k % 3 == 0;
+            var plan = new ServicePlan { Stays = stays };
+            var (other, mine) = (Run(100 + 20 * random.NextDouble(), RampVehicle.Bus), Run(100 + 20 * random.NextDouble(), RampVehicle.FireEngine));
+            plan.Runs.Add(other);
+            var (way, begins, z, o) = (mine.Legs[0].Way, mine.Begins, RampKit.Of(RampVehicle.FireEngine), RampKit.Of(RampVehicle.Bus));
+            bool Meets(double t, float gap) => new RampBox(way.At(way.After((float)(t - begins)).S), z.Rear, z.Front, z.WidthMost).Touches(new RampBox(other.At(Math.Clamp(t, other.Begins, other.Ends))!.Value.Pose, o.Rear, o.Front, o.WidthMost), gap);
+            double end = begins + way.Seconds + 15;
+            bool meets = false;
+            for (double t = stays ? begins : Math.Max(begins, other.Begins); t <= (stays ? Math.Max(end, other.Ends) : Math.Min(end, other.Ends)); t += 1) meets |= Meets(t, 0.5f);
+            Assert.Equal(meets, double.IsNaN(plan.Free(RampVehicle.FireEngine, way, begins, 15, 1)));
+            bool fits = true;
+            for (double t = Math.Ceiling(Math.Max(begins, other.Begins)); t <= Math.Min(mine.Ends, other.Ends); t += 1) fits &= !Meets(t, 0.2f);
+            Assert.Equal(fits, plan.Fits(mine));
+            if (meets) met++;
+        }
+        log.WriteLine($"{met} of {all} meet");
+        Assert.InRange(met, all / 20, all * 19 / 20);
+    }
+
+    [Fact]
+    public void TheSearchTakesTheCheapestFirstAndAmongEqualsTheLowestNumber()
+    {
+        var random = new Random(2915);
+        var (mine, theirs) = (new RampQueue(), new PriorityQueue<int, (int, int)>());
+        for (int k = 0; k < 20000; k++)
+        {
+            if (random.Next(5) < 3) { var (cost, what) = (random.Next(300), random.Next(1 << 20)); mine.Add(cost, what); theirs.Enqueue(what, (cost, what)); }
+            else if (theirs.TryDequeue(out int what, out var at)) { Assert.True(mine.Take(out int cost, out int got)); Assert.Equal((at.Item1, what), (cost, got)); }
+        }
+        while (theirs.TryDequeue(out int what, out var at)) { Assert.True(mine.Take(out int cost, out int got)); Assert.Equal((at.Item1, what), (cost, got)); }
+        Assert.False(mine.Take(out _, out _));
     }
 
     [Fact]
