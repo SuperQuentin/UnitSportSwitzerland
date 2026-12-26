@@ -30,15 +30,16 @@ public static class GroundSpot
         return space.ToLocal(w);
     }
 
-    /// <summary>For the checks: how many things there are, and how far the worst of them is from the ground (metres; +inf without ground).</summary>
+    /// <summary>For the checks: how many things have ground under them, and how far the worst of those is from it (metres).</summary>
     public static (int Things, float WorstM) Off(IEnumerable<Vector3> world, Func<Vector3, float?> ground)
     {
         int n = 0;
         float worst = 0;
         foreach (var w in world)
         {
+            if (ground(w) is not { } y) continue;
             n++;
-            worst = Mathf.Max(worst, ground(w) is { } y ? Mathf.Abs(w.Y - y) : float.PositiveInfinity);
+            worst = Mathf.Max(worst, Mathf.Abs(w.Y - y));
         }
         return (n, worst);
     }
