@@ -179,6 +179,15 @@ public partial class PassengerProbe : ChatProbe
         await Picture("3c_pass_from_the_side", (0.1f, 0.55f, 0.1f));
         await Picture("3d_pass_as_its_holder_sees_it", (-0.42f, 0.05f, 0.35f));
 
+        if (_dir != null && Phone.PhoneController.Instance is { } phone)
+        {
+            phone.Open(Phone.PhoneScreens.Page.Flights);
+            await Seconds(1.5);
+            await Picture("3e_phone");
+            phone.PutAway();
+            await Seconds(0.5);
+        }
+
         // security
         Say("to security");
         Expect(await ThroughSecurity(), "through security on foot");

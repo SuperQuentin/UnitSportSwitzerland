@@ -21,6 +21,12 @@ public partial class AirTraffic
     private const double Ahead = 1.6;
     /// <summary>One that stands is said again this often, s: a lost packet is made good.</summary>
     private const double Again = 3;
+    /// <summary>A clock this far ahead of the controller has the traffic laid out anew, s: one that jumped, or a machine that stood still.</summary>
+    private const double Jump = 60;
+    /// <summary>With a player aboard one of the aircraft it works through that much instead, s, so that the aircraft is not taken from under them.</summary>
+    private const double JumpAboard = 900;
+    /// <summary>Of a time worked through only the end is told, s: what is over is neither drawn nor heard.</summary>
+    private const double Told = 10;
     /// <summary>A body is put where a player is within this of a slow aircraft, and taken away past this, m; only below this speed, m/s.</summary>
     private const float BodyIn = 150f, BodyOut = 260f, BodySpeed = 15f;
     private const int MostBodies = 10;
@@ -47,6 +53,8 @@ public partial class AirTraffic
         /// <summary>Flown out of the airport's hands with somebody aboard.</summary>
         public readonly Dictionary<ushort, AircraftSample> Beyond = [];
         public readonly HashSet<long> Peers = [];
+        /// <summary>What players who fly have asked since the last task (#2642).</summary>
+        public readonly List<(Visitor Who, VisitorAsk What)> Asks = [];
         /// <summary>The vehicles standing about, in the site's plane, and the one to look at first next time.</summary>
         public readonly Dictionary<ulong, (Vector3 At, int Origin, int Ground, Obstacle? O)> Ways = [];
         public int WayFrom;
@@ -62,6 +70,8 @@ public partial class AirTraffic
     {
         public bool Fresh;
         public double Until, Ms;
+        /// <summary>The time worked through at once because a player was aboard, s.</summary>
+        public double Caught;
         public List<AircraftCard> New = [];
         /// <summary>The new ones, made here with their first samples: an airport that wakes up has dozens (#2645).</summary>
         public Dictionary<ushort, Craft> Made = [];
@@ -262,12 +272,38 @@ public partial class AirTraffic
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
         var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
-        bool fresh = h.Traffic == null || to < h.Until - 5 || to > h.Until + 60;
-        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, walkers, eyes));
+        bool aboard = false;
+        foreach (var c in f.Craft.Values) aboard |= Carries(c);
+        bool fresh = StartsAnew(h.Traffic != null, h.Until, to, aboard);
+        var pilots = Pilots?.Invoke(f) ?? [];
+        var asks = h.Asks.Count == 0 ? [] : h.Asks.ToArray();
+        h.Asks.Clear();
+        h.Running = Task.Run(() => Run(h, book, to, fresh, obstacles, walkers, eyes, pilots, asks));
+    }
+
+    /// <summary>Whether the traffic is laid out anew for a step to <paramref name="to"/>, rather than carried on from <paramref name="until"/>.</summary>
+    internal static bool StartsAnew(bool any, double until, double to, bool aboard) => !any || to < until - 5 || to > until + (aboard ? JumpAboard : Jump);
+
+    /// <summary>The players near an airport who fly and have talked to it (<c>AirRadio</c>).</summary>
+    public Func<Field, IReadOnlyList<Visitor>>? Pilots { get; set; }
+
+    /// <summary>The deciding peer: a player who flies asks the controller; the answer comes among what is <see cref="Said"/>.</summary>
+    public void Ask(Field f, in Visitor who, VisitorAsk what) => f.Host?.Asks.Add((who, what));
+
+    /// <summary>A player's aircraft as the controller sees it.</summary>
+    public Visitor? See(Field f, FootPlayer p, int number, string callsign)
+    {
+        if (p.Global.Body != BodyId.Earth || _ground.Origin is not { } origin) return null;
+        var at = p.Global;
+        var (x, _, z) = f.Frame.ToLocal(at.Ecef);
+        var world = origin.ToWorld(at);
+        double over = _ground.TryGetHeight(world, out float g) ? world.Y - g : Ellipsoid.Wgs84.ToGeodetic(at.Ecef).H - Level(f.Wire, x, -z);
+        return new Visitor(number, callsign, x, -z, Math.Max(0, over), p.GlobalVelocity.Length());
     }
 
     /// <summary>On a worker, one at a time for an airport: the controller up to <paramref name="to"/>, and what changed.</summary>
-    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, List<(EcefPos At, Obstacle Self)> walkers, (double X, double Y)[] eyes)
+    private static Work Run(Host h, Func<FlightPlanBook>? book, double to, bool fresh, List<Obstacle> obstacles, List<(EcefPos At, Obstacle Self)> walkers,
+        (double X, double Y)[] eyes, IReadOnlyList<Visitor> pilots, (Visitor Who, VisitorAsk What)[] asks)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var work = new Work { Fresh = fresh };
@@ -278,18 +314,23 @@ public partial class AirTraffic
         traffic.Watched = (x, y) => Array.Exists(eyes, e => (e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y) < 1500 * 1500);
         // on whole samples of the clock, so that every aircraft's come at the same moments
         double end = Math.Floor(to / Every) * Every, t = fresh ? end - 3 * Every : h.Until;
+        double told = !fresh && end - h.Until > Jump ? end - Told : double.NegativeInfinity;
+        if (told > 0) work.Caught = end - h.Until;
         if (fresh)
         {
             h.Last.Clear();
             h.Told.Clear();
             traffic.Reset(At(t));
         }
+        traffic.Visitors(pilots);
+        foreach (var (who, what) in asks) traffic.Ask(who, what);
         Walkers(traffic, bridges, walkers, obstacles, t);
         for (; ; t += Every)
         {
             if (t > h.Until || fresh)
             {
                 traffic.Step(At(t), obstacles);
+                if (t < told) continue;
                 foreach (var a in traffic.Aircraft)
                 {
                     ushort n = (ushort)a.Number;
@@ -306,7 +347,7 @@ public partial class AirTraffic
         }
         foreach (ushort n in h.Last.Keys.ToList())
             if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Forget(n); work.Gone.Add(n); }
-        work.Said.AddRange(traffic.Drain());
+        foreach (var e in traffic.Drain()) if (told < 0 || e.At >= At(told)) work.Said.Add(e);
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return work;
@@ -318,6 +359,7 @@ public partial class AirTraffic
         h.StepMs = w.Fresh ? 0 : h.StepMs + (w.Ms - h.StepMs) * 0.05;
         if (!w.Fresh) h.WorstMs = Math.Max(h.WorstMs, w.Ms);
         else GD.Print(FormattableString.Invariant($"[airtraffic] {f.Code}: {w.New.Count} aircraft at {At(w.Until):HH:mm:ss} UTC, {w.Ms:0} ms"));
+        if (w.Caught > 0) GD.Print(FormattableString.Invariant($"[airtraffic] {f.Code}: {w.Caught:0} s worked through with a player aboard, {w.Ms:0} ms"));
         if (w.Fresh)
         {
             foreach (var c in f.Craft.Values) Unbody(c);

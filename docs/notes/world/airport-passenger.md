@@ -31,7 +31,7 @@ by the same code.
   nothing: it is decided when they are back. In a match they wait until it is over: the pack there is a borrowed one.
 - A player whose id is not proven yet is not held anything of: it could not be given back. The scanner beeps all the same.
 
-## Over the wire (`World/AirPassengers`, protocol 123)
+## Over the wire (`World/AirPassengers`, protocol 124)
 
 | from | RPC | what |
 |---|---|---|

@@ -48,6 +48,7 @@ public partial class InteriorManager
         // chest, a seal's stack, a burrow (#1227); a summit cross, a board (#1224): all before a vehicle
         outranks = Outranking.Vehicle;
         if (p.CraneInteraction() is { } crane) return crane;
+        if (Airports.Airfield.TowerCabs.InteractionFor(p) is { } tower) return tower;   // an airport's control tower (#2642)
         if (World.Moon.ColonyAirlocks.InteractionFor(p) is { } airlock) return airlock;
         if (World.Moon.ColonyTerminals.InteractionFor(p) is { } terminal) return terminal;
         if (Airports.Passenger.AirPassengers.InteractionFor(p) is { } counter) return counter;
