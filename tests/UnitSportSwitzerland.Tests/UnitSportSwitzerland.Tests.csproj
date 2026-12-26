@@ -28,7 +28,15 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\TerrainFormat\TerrainFormat.csproj" />
     <ProjectReference Include="..\..\tools\RoadGen\RoadGen.csproj" />
+    <Compile Include="..\..\src\Styles\RockRegions.Kinds.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- built only, not linked: it takes its sources from src/Airports, and nothing else would notice that it no longer compiles -->
+    <ProjectReference Include="..\..\tools\TerminalPlans\TerminalPlans.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\StyleTrial.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\BuildingCellOwners.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Globe\GlobeSynthesis.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\SkyModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsFact.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\FactChecker.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Npc\News\NewsWriter.cs" Link="Game\%(Filename)%(Extension)" />
@@ -63,13 +71,18 @@
     <Compile Include="..\..\src\Terrain\Village\VillagePlan.Ways.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Village\VillagePieces.Edges.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\VillagePieces.Real.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Village\RealGeo.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Vineyard\VineyardPlan.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Vineyard\VineyardPieces.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Vineyard\VineyardPieces.Real.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetClutter.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BikeCorrals.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetLife.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\StreetDwellerPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TimeCommand.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Net\HostedClock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\LocalHours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\WalkerPairs.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- whose rules hold at a place (#2216): the leaf lookup LocalHours reads the zone through -->
@@ -95,6 +108,7 @@
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\WeatherCommand.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Aurora\AuroraRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\SnowCeiling.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SkiDynamics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\MoveSpeedCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -117,6 +131,7 @@
     <Compile Include="..\..\src\Avatar\SnowPose.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\PisteCourse.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\Ropeway.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\KnownLifts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Coasters\CoasterTrack.cs;..\..\src\World\Coasters\CoasterRun.cs;..\..\src\World\Coasters\BlueFire.cs;..\..\src\World\Coasters\CoasterSupports.cs;..\..\src\World\Coasters\CoasterStation.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Coasters\blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <Compile Include="..\..\src\Concert\Protocols\ShowProtocols.cs" Link="Game\%(Filename)%(Extension)" />
@@ -147,6 +162,9 @@
     <Compile Include="..\..\src\Net\BodySight.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2062: the server traffic's packets, interest and client tracks (Godot maths only) -->
     <Compile Include="..\..\src\Net\TrafficWire.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\TrafficCars.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\CarOutline.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\CarTriangles.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficInterest.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Net\TrafficMotion.cs" Link="Game\%(Filename)%(Extension)" />
@@ -155,6 +173,9 @@
     <Compile Include="..\..\src\World\TransitRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FillDomain.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\ZoomRule.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\VisualStyle.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\ThermalCueRule.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Styles\CanopyModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SimClock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\Curvature.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1443: the linked rules' LV95 distances go through GlobalPos (Godot maths and SwissGeodesy only), and the tile key's frame (OriginFrame) is pinned to the arithmetic it replaces -->
@@ -251,6 +272,13 @@
     <Compile Include="..\..\src\Terrain\CoverPalette.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #1632 G2 C6: a leaf's lake cut at its edges (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\Earth\LeafWaterClip.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\LeafSimplify.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\PathBeside.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\IceDebris.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\WoodEdge.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\IceRelief.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\CoverDistance.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\Earth\BathingGround.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\ItemId.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Fass90.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Items\Weapons.cs" Link="Game\%(Filename)%(Extension)" />
@@ -495,6 +523,7 @@
     <Compile Include="..\..\src\Adventure\Story\StorySteps.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryRules.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryCatalog.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Adventure\Story\StoryPrologue*.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <!-- phasing and the story cast (#2483): who sees which story actors, the cast table; the drawing and looks are Godot's -->
     <Compile Include="..\..\src\Adventure\Story\StoryCast.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Story\StoryPhasing.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
@@ -519,6 +548,7 @@
     <Compile Include="..\..\src\World\WaveSpectrum.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\SeaStateCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\WaterLayer.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\WaterCurrents.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\BoatModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\BoatCatalog.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\AirReserve.cs" Link="Game\%(Filename)%(Extension)" />
@@ -630,9 +660,15 @@
     <Compile Include="..\..\src\Interiors\RoomShapes.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- airport information (#2608): the engine's part is in Info/World -->
     <Compile Include="..\..\src\Airports\Info\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Radio\*.cs" Link="Game\Radio\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Building\TerminalShape.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- a player as a passenger (#2935): the rules; the engine's part is in Passenger/World -->
+    <Compile Include="..\..\src\Airports\Passenger\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- jet bridges (#424): the rule, the motion and what the controller asks; the nodes are in Bridges\World -->
+    <Compile Include="..\..\src\Airports\Bridges\*.cs" Link="Game\Bridges\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
     <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\BuildingTypes.cs" Link="Game\%(Filename)%(Extension)" />
@@ -676,6 +712,8 @@
          itself is linked only for the GeometryGrid the decoder takes. -->
     <Compile Include="..\..\tools\TerrainPreprocessor\FileGdbGeometry.cs" Link="Gdb\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\FileGdb.cs" Link="Gdb\%(Filename)%(Extension)" />
+    <!-- the far faces of a building solid (#2938): pure -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\SolidStrays.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- which source features a set of tiles needs (#678): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TileRegion.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the cube-native build's frames, leaf regions and leaf writer with its seam pass (#1507): pure, over TerrainFormat -->

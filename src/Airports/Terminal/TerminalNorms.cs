@@ -39,5 +39,8 @@ public static class TerminalNorms
     /// <summary>Turnarounds an hour of a stand by its aircraft's seats: a narrowbody an hour, a long-haul one two and a half.</summary>
     public static float TurnsPerHour(int seats) => seats switch { < 60 => 1.4f, < 240 => 1f, < 330 => 0.6f, _ => 0.4f };
 
+    /// <summary>Passengers an hour from a stand for aircraft of so many seats.</summary>
+    public static float Passengers(int seats) => seats * LoadFactor * TurnsPerHour(seats);
+
     public static float EscalatorRun(float rise) => rise * EscalatorSlope + 2 * EscalatorFlat;
 }

@@ -89,9 +89,45 @@ world_night={
 "type": "float",
 "value": 0.0
 }
+world_aurora={
+"type": "float",
+"value": 0.0
+}
+world_aurora_dome={
+"type": "sampler2D",
+"value": ""
+}
 world_building_box_from={
 "type": "float",
 "value": 1000.0
+}
+world_shore_map={
+"type": "sampler2DArray",
+"value": ""
+}
+world_shore_frame={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_shown={
+"type": "float",
+"value": 0.0
+}
+world_shore_pano={
+"type": "sampler2D",
+"value": ""
+}
+world_shore_pano_a={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_pano_b={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_pano_shown={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 world_snow={
 "type": "float",
@@ -120,6 +156,14 @@ world_lamps={
 world_shops_open={
 "type": "float",
 "value": 1.0
+}
+real_rock_x={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
+}
+real_rock_y={
+"type": "vec3",
+"value": Vector3(0, 0, -9)
 }
 world_origin_offset={
 "type": "vec2",
@@ -276,6 +320,10 @@ world_real_extent={
 world_real_axes={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 1)
+}
+world_sky_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
 }
 world_true_sun={
 "type": "vec3",

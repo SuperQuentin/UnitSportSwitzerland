@@ -118,6 +118,9 @@ public partial class Traffic
         public float Stuck;
         /// <summary>Waiting on purpose (a red, a gap, a crossing): not stuck.</summary>
         public bool Holding;
+
+        /// <summary>A walker stopped to look at the northern lights (#2945).</summary>
+        public bool Gazing;
         /// <summary>In a car lane (a rider on a road with no bike lane): the cars behind it follow it (<see cref="FollowCrossers"/>).</summary>
         public bool InLane;
         /// <summary>A walker on a village lane's tarmac (#2620), and whether it stands aside at the lane's edge for a car.</summary>
@@ -134,7 +137,7 @@ public partial class Traffic
         /// <summary>A rider's rear wheel (#1134, as a car's rear axle): it trails the front at the wheelbase, the box laid between.</summary>
         public Vector3 Rear;
         public bool RearSet;
-        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>); null undrawn or for a rider.</summary>
+        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>), a rider on its bike (#2746, <see cref="Avatar.TrafficRider"/>); null undrawn.</summary>
         public object? Visual;
 
         public SlowMover(MoverKind kind, AnimatableBody3D body, CollisionShape3D shape, Func<SlowMover, (LaneEdge, bool), (LaneEdge, bool)?> next)
@@ -179,7 +182,7 @@ public partial class Traffic
             return node;
         }
         // (a walker's people are drawn by their own nodes, #2253: no body mesh)
-        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
+        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = kind == MoverKind.Rider ? Avatar.HumanMeshBuilder.Material() : _bodyMaterial, VisibilityRangeEnd = drawn }));
         if (lamps is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
         shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) };
         node.AddChild(shape);
@@ -198,15 +201,20 @@ public partial class Traffic
         else
         {
             var look = LookOf(kind);
-            // a walker is people (#2253: skinned figures, their own nodes), a rider its blocky bike (#1147); undrawn, neither
-            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker || !Drawn ? null
-                : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
+            // a walker is people (#2253: skinned figures, their own nodes), a rider a bike and its rider (#2746); undrawn, neither
+            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, null);
             AddChild(body);
             m = new SlowMover(kind, body, shape, NextMover);
             if (kind == MoverKind.Walker && Drawn) m.Visual = NewWalkerGroup(body);
+            else if (Drawn)
+            {
+                var rider = Avatar.TrafficRider.Create(_rng.Next(), look.Drawn);
+                body.AddChild(rider);
+                m.Visual = rider;
+            }
         }
         m.Speed = m.Stuck = m.Wait = 0f;
-        m.Holding = m.InLane = false;
+        m.Holding = m.InLane = m.Gazing = false;
         m.Group = -1;
         m.State = null;
         m.Vel = Vector3.Zero;
@@ -333,6 +341,7 @@ public partial class Traffic
             m.Route.Trim(look.Size.Z + 10f);
             PlaceMover(m);
             m.Vel = dt > 0f ? MathX.Flat(m.Head - before) / dt : Vector3.Zero;
+            if (m.Visual is Avatar.TrafficRider rider) rider.Ride(m.Head, dt, m.Speed);
             // at the end of its way (no leg on): gone in a few ticks; standing without waiting on purpose: stuck
             m.Stuck = ended ? m.Stuck + 5f : m.Speed < 0.1f && !m.Holding ? m.Stuck + dt : 0f;
         }

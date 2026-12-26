@@ -311,6 +311,51 @@ void fragment() {
     /// <summary>The longest cycle of the lamps' plans (s).</summary>
     public float LongestCycle => _plans.Length == 0 ? 0f : _plans.Max(p => p.Cycle);
 
+    /// <summary>
+    /// For a film shot that pins the lights (#2294): the vehicle lens nearest <paramref name="near"/> across the ground that faces
+    /// <paramref name="viewer"/>, how far it is from it (<paramref name="off"/>, m) and the plan time its group goes from amber
+    /// to red (<paramref name="planT"/>); false when no such lens is within <paramref name="reach"/> m or its group never turns red.
+    /// </summary>
+    public bool RedTurnNear(Vector3 near, Vector3 viewer, float reach, out double planT, out float off)
+    {
+        planT = 0;
+        off = float.MaxValue;
+        int best = -1;
+        var xf = GlobalTransform;
+        for (int i = 0; i < _lenses.Length; i++)
+        {
+            var lens = _lenses[i];
+            if (lens.Role is not (SignalBuilder.Role.Red or SignalBuilder.Role.Amber or SignalBuilder.Role.Green)) continue;
+            var at = xf * lens.Transform.Origin;
+            var face = xf.Basis * lens.Transform.Basis.Z;   // +Z toward the viewer
+            var to = viewer - at;
+            face.Y = 0;
+            to.Y = 0;
+            if (face.LengthSquared() < 1e-6f || to.LengthSquared() < 1e-6f || face.Normalized().Dot(to.Normalized()) < 0.5f) continue;
+            float d = new Vector2(at.X - near.X, at.Z - near.Z).Length();
+            if (d < off)
+            {
+                off = d;
+                best = i;
+            }
+        }
+        if (best < 0 || off > reach) return false;
+        var plan = _plans[_lenses[best].Junction];
+        int group = _lenses[best].Group;
+        if (plan.Cycle <= 0) return false;
+        const double Step = 0.05;
+        for (double t = Step; t <= plan.Cycle + Step; t += Step)
+            if (plan.State(group, t - Step) == SignalAspect.Amber && plan.State(group, t) == SignalAspect.Red)
+            {
+                planT = t;
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>Recolours every lens on the next frame: the clock was moved (#2294, a film shot pinning the lights).</summary>
+    public void Resync() => Array.Fill(_next, double.NegativeInfinity);
+
     public static SignalLamps Create(SignalBuilder.Lamps lamps)
     {
         var node = new SignalLamps { Name = "SignalLamps" };

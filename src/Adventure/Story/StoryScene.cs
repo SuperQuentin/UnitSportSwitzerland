@@ -236,8 +236,8 @@ public sealed class SceneRun
 /// </summary>
 public static class StoryScenes
 {
-    /// <summary>The main story's scenes: ids <c>p1-beiz</c>, <c>p3-fundbuero</c>, ... (mission first). None written yet.</summary>
-    public static readonly StoryScene[] Main = [];
+    /// <summary>The main story's scenes: ids <c>p1-beiz</c>, <c>p3-fundbuero</c>, ... (mission first). See <see cref="StoryPrologue"/>.</summary>
+    public static readonly StoryScene[] Main = StoryPrologue.Scenes;
 
     private static readonly Dictionary<string, StoryScene> ById = Index();
 

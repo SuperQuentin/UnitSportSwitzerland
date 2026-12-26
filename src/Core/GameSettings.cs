@@ -89,7 +89,7 @@ public enum RideProfile
     Sim,
 }
 
-public sealed class GameSettings
+public sealed class GameSettings : RealSettings
 {
     private const string File = "user://settings.json";
 
@@ -119,6 +119,24 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>The preset for this machine's graphics card; High, the defaults, where there is none (headless).</summary>
+    public static GraphicsPreset SuggestedPreset()
+    {
+        if (DisplayServer.GetName() == "headless") return GraphicsPreset.High;
+        if (Platform.IsMobile) return GraphicsPreset.Low;
+        return GraphicsPresets.For(RenderingServer.GetVideoAdapterName(),
+            RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu);
+    }
+
+    /// <summary>The suggested preset's options, unless one was chosen already. The style is never touched.</summary>
+    private void GiveSuggestedPreset()
+    {
+        if (Real != GraphicsPresets.Defaults) return;
+        var preset = SuggestedPreset();
+        Real = GraphicsPresets.Options(preset)!;
+        GD.Print($"[settings] realistic styles: {preset} for {RenderingServer.GetVideoAdapterName()}");
+    }
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -416,6 +434,9 @@ public sealed class GameSettings
     /// <summary>How the world looks (<see cref="Styles.StyleKit"/>). Client-only, never replicated.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public Styles.VisualStyle VisualStyle { get; set; } = Styles.StyleKit.Default;
+
+    /// <summary>Realistic+ picked but not yet kept, and the style to go back to (#2940, <see cref="Styles.TrialRun"/>); null: nothing on trial.</summary>
+    public Styles.StyleTrial? StyleTrial { get; set; }
 
     /// <summary>
     /// The file has been through the move to Cartoon as the default (#849). Before it, every file
@@ -753,6 +774,8 @@ public sealed class GameSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                loaded.CarryShadows(text);
+                if (loaded.WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
             });
@@ -993,6 +1016,7 @@ public sealed class GameSettings
     {
         var s = new GameSettings();
         if (Platform.IsMobile) s.UsePhoneDefaults();
+        s.GiveSuggestedPreset();
         return s;
     }
 
@@ -1001,7 +1025,7 @@ public sealed class GameSettings
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
     /// volume slider, saved as it is dragged; the tutorial's done flag.
     /// </summary>
-    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode value)
+    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode? value)
     {
         try
         {
@@ -1038,6 +1062,7 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
+        ClampReal();
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
@@ -1111,6 +1136,9 @@ public sealed class GameSettings
             {
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
+                case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
+                // the realistic styles' options of a preset for this run (#2791), whatever the card
+                case "--graphics" when Enum.TryParse<GraphicsPreset>(v, true, out var gp) && GraphicsPresets.Options(gp) is { } real: Real = real; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;
@@ -1169,6 +1197,9 @@ public sealed class GameSettings
                 // a fixed time of day, for screenshots: --time 21.5 is half past nine at night
                 case "--time" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float hour):
                     StartHour = hour; DayLengthMinutes = 0; break;
+                // after --time, the clock goes on from that hour (#2962, a hosted game: Net/HostedClock)
+                case "--daylength" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float day):
+                    DayLengthMinutes = day; break;
                 case "--flightclock":
                     FlightClock = v.Equals("game", StringComparison.OrdinalIgnoreCase) ? Airports.Flights.FlightClockMode.Game : Airports.Flights.FlightClockMode.Real; break;
                 // --traffic 0 is no traffic: the riders (#1056, 30 by default) too, unless --bikes asks for some;

@@ -143,6 +143,30 @@ public sealed class PlaytestContext
         return me;
     }
 
+    /// <summary>
+    /// The player on foot at a place on the map (LV95), by <c>/tp</c>, unless they already stand within 50 m of it: a scenario
+    /// whose flags the running game already has starts without a relaunch, wherever the last one left them.
+    /// </summary>
+    public async Task GoTo(double e, double n)
+    {
+        await OnFoot();
+        if (Near()) return;
+        Command(FormattableString.Invariant($"/tp {e} {n}"));
+        for (int i = 0; i < 600; i++)
+        {
+            await Wait(0.1);
+            if (Near() && Player!.IsOnFloor()) return;
+        }
+        throw new InvalidOperationException(FormattableString.Invariant($"the player never arrived at {e:F0} {n:F0}"));
+
+        bool Near()
+        {
+            if (Player is not { Origin: { } origin } me) return false;
+            var to = origin.ToWorld(e, n, 0) - me.GlobalPosition;
+            return new Vector2(to.X, to.Z).Length() < 50f;
+        }
+    }
+
     /// <summary>The player at the wheel (or on the saddle) of a fresh <paramref name="kind"/> at <paramref name="at"/>, engine running.</summary>
     public async Task<FootPlayer> Drive(RideKind kind, Vector3 at, float yaw)
     {

@@ -5,7 +5,7 @@
 
 Plan: `docs/plans/airports.md`, phase 2. `src/Airports/Terminal/` turns a terminal's outline into a whole terminal,
 the same on every machine, engine-free and tested in tier 0 (`TerminalPlanTests`). `src/Airports/Building/` builds it in
-place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8),
+place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8, `airport-jet-bridges`),
 tickets and who may pass (9).
 
 ## The plan
@@ -27,11 +27,19 @@ tickets and who may pass (9).
   joined to every other. A cell counts as floor only when its corners do, or rooms overhang slanted walls.
 - **Gates on walkways** (Zurich's Dock E, London's fingers): the lounge goes to the first wide floor on the way in
   (`WideBy`), and that way stays free. A gate wall in a slit nobody can walk out of is dropped.
+  The duty free is placed before the lounges and leaves the floor before every gate's door (`HallGrid.Hold`).
+- **An airport's terminals share the work** (`TerminalPlace.Homes`, #2965): a remote stand's passengers wait where the bus gates
+  are mapped, each terminal as many stands as its part of them; with none mapped, in the nearest terminal with a street. Those
+  with a street are sized for the passengers of the docks without one too (`TerminalInput.Through`). The crowd does not know
+  that yet: it checks in only who also flies from there, so a terminal with a street and no gate at all counts as six gates.
+- **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
+  the tower goes down to the ground by itself: the mapped faces above are drawn on downward, a low one gets a shaft. No window
+  looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
-- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | random:N | random:=SEED>...`
+- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`
   draws one PNG per terminal and prints its problems; non-zero exit when there are any. Real outlines (OSM, ODbL):
-  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich).
+  `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich). The unit tests build it (#2911): a new dependency of the planner breaks there.
 - **Cost**: 0.5 to 3.5 s of CPU per terminal, mostly the rooms. Plan once per airport, on a worker thread.
 
 ## In the world
@@ -87,6 +95,13 @@ tickets and who may pass (9).
   the data has there. Its faces must run clockwise from above: they once faced down, were culled, and the wall seen
   through the gap passed for a pale slab in the pictures. Walks do not see that (collision has both sides);
   `TheSlabIsSeenFromAboveInGroundOfItsOwnColour` does.
+- **An apron mapped a few metres short of a wall reaches it** (#2901, `ApronStrip`): straight out from the wall there is an apron
+  within 8 m and nothing before it. Same place and paving as the slab's (`TerminalGround.Pave`, as a leaf is read: no region is
+  rebuilt); trees in it go, water stays. A wider green, the street's side, car parks and a field without a paved runway keep
+  their ground. Filled: YXU 807 m², Zurich 648 m², Geneva none (its other gaps are 10 m and more, and paved in swisstopo's cover).
+- **A spot of grass closed in by paving is paved** (#2901, `TerminalGround.Whole`): up to 4 ground points across (about 5 m), inside
+  the airport's boundary, on the leaves its terminals stand on. YXU: the 4 single points at Apron V. Not on the field's other
+  leaves (YXU has about ten such spots there), nor at a leaf's edge: those are for the region build.
 - Two terminals wall to wall (`Beside`): neither lays ground or slab in the other, and what is under a floor stays under it.
 - **No door opens into a neighbour** (`Shut`): bus, staff and street doors skip walls with a `Beside` building right in front.
   Three of Zurich's bus doors did, one with a 1.4 m step. `NobodyStepsDownAtADoor` measures the sill and every step 6 m out of
@@ -99,6 +114,10 @@ tickets and who may pass (9).
 - **Halls are meshed per 40 m tile and level** on workers: drawn within 170 m of the eye, solid within 45 m, moving steps
   within 90 m. Workers are two threads below normal priority (`TerminalBuilding.Aside`), never the shared pool, which takes
   the main thread's time on a busy machine. Godot objects are made on the main thread only. Before a body goes somewhere, ask `TerminalBuilding.Ready`.
+- **From outside** (`TerminalShape`, `InteriorMeshBuilder.TerminalShell`, #2965): glass on every storey as mapped (`TerminalPlan.Storey`), one
+  roof. A high hall is as many whole storeys as go into 12.6 m; the wall over it goes on in bands of glass with nothing behind.
+  What sticks out narrow (8.4 m at most) from a hall over 5.3 m high, a walkway to a gate or a stair's bay, is a `TerminalArm`:
+  one storey, a ceiling and a roof of its own. **Ask `ClearAt(p)`, not `Clear`, for the headroom at a point.**
 - **One table says what is solid**: `TerminalFootprint`, read by the plan's walk and by the game's collision.
 - **Lifts, escalators, travelators and carousels run on the shared clock** (`ClockSync.SimNow`), so peers agree with nothing
   sent. Steps are a set slid or turned by less than one gap, never a mesh rebuilt; what carries a body is the constant
@@ -106,7 +125,7 @@ tickets and who may pass (9).
 - **Lighting**: the interior shader's light list with three kinds only terminals use (`TerminalLights`): ceiling rows, a
   window with a reach, a room's rectangle. An ordinary interior never has them and renders as before.
 - **Glass** (`terminal_glass.gdshader`) writes no depth, so what is transparent behind it stays, and darkens at night. A room
-  built against the facade has a panel there, not its back in a window.
+  built against the facade has a panel there, not its back in a window: from outside it is dark glass (`WallCutKind.Blind`).
 - **Sections come in pieces** (30 000 corners drawn, 6 000 solid) within half of `CommitBudgetMs` a frame. Only the shell casts
   a shadow. An eye faster than 30 m/s, an aircraft landing past, opens only what is within 60 m.
 - **Furniture** (`InteriorMeshBuilder.TerminalFurniture`, model viewer "Airport") is meshed into the sections: no nodes.

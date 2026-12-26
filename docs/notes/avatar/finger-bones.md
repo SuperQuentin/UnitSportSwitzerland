@@ -6,5 +6,6 @@
 
 - Bones only, no mesh is rebuilt. The mesh is built at `RelaxedHand`, so a figure with finger bones looks like one without until its hands move.
 - **Bare hands and gloves only** (`CanBendFingers`): a grip, a paw, a fursuit, a pointing hand or a carried bag keep their own hand, and the flag does nothing.
+- **Not in the realistic styles** (`realistic-people`): that hand is one skin on the hand bone, so it hangs as it was built. Cartoon and PS1 only.
 - Off by default: 18 bones more for one figure is nothing, for a crowd it is not. Today only a concert's lead has it (`concert/tracked-performance`).
 - Pictures: viewer, "Hands that open and close". Checks: `--concertmotioncheck` (fingertips to the wrist in a fist and open), `--skincheck`.

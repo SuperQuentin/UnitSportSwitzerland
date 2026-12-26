@@ -1477,11 +1477,66 @@
 37.5	Traffic / Bus, Yellow
 37.5	Traffic / Bus, signs: 8 Grand-Saconnex, Palexpo
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
+146.7	Traffic / Cyclist - 0
+1143.1	Traffic / Cyclist - 0 far
+74.4	Traffic / Cyclist - 0 mid
+474.1	Traffic / Cyclist - 1
+396.5	Traffic / Cyclist - 1 far
+291.8	Traffic / Cyclist - 1 mid
+374.7	Traffic / Cyclist - 10
+295.2	Traffic / Cyclist - 11
+2645.1	Traffic / Cyclist - 2
+647.5	Traffic / Cyclist - 2 far
+2047.9	Traffic / Cyclist - 2 mid
+196.2	Traffic / Cyclist - 3
+413.2	Traffic / Cyclist - 4
+339.6	Traffic / Cyclist - 5
+501.4	Traffic / Cyclist - 6
+177.3	Traffic / Cyclist - 7
+2620.8	Traffic / Cyclist - 8
+22	Traffic / Cyclist - 9
 4306.4	Traffic / Street bags, builds
 3445.1	Traffic / Street bags, worn
 1694.5	Traffic / Street children
 5992.5	Traffic / Street people
 4321	Traffic / Street people, more
+337.8	Traffic / Traffic car - 350Z near
+17.7	Traffic / Traffic car - Civic EG mid
+421.6	Traffic / Traffic car - Civic EG near
+70.5	Traffic / Traffic car - Civic EK mid
+85	Traffic / Traffic car - Civic EK near
+67.2	Traffic / Traffic car - Corolla coupe mid
+315.9	Traffic / Traffic car - Corolla coupe near
+34.3	Traffic / Traffic car - F-150 mid
+128.5	Traffic / Traffic car - F-150 near
+28.4	Traffic / Traffic car - G-Class mid
+236.6	Traffic / Traffic car - G-Class near
+74.4	Traffic / Traffic car - GT86 mid
+112.5	Traffic / Traffic car - GT86 near
+780.1	Traffic / Traffic car - Impreza mid
+1208.4	Traffic / Traffic car - Impreza near
+244.4	Traffic / Traffic car - Integra near
+773.3	Traffic / Traffic car - Lancer CE mid
+1076.3	Traffic / Traffic car - Lancer CE near
+864.5	Traffic / Traffic car - Lancer CT mid
+1076.3	Traffic / Traffic car - Lancer CT near
+319.6	Traffic / Traffic car - MR2 near
+652.6	Traffic / Traffic car - Prius II mid
+961.2	Traffic / Traffic car - Prius II near
+644.3	Traffic / Traffic car - Prius III mid
+759.5	Traffic / Traffic car - Prius III near
+85.9	Traffic / Traffic car - RX-7 mid
+334.3	Traffic / Traffic car - RX-7 near
+12.2	Traffic / Traffic car - Roadster mid
+254.4	Traffic / Traffic car - Roadster near
+70.2	Traffic / Traffic car - Silvia mid
+108.3	Traffic / Traffic car - Silvia near
+71.7	Traffic / Traffic car - Skyline mid
+431.8	Traffic / Traffic car - Skyline near
+19.1	Traffic / Traffic car - Supra mid
+297.8	Traffic / Traffic car - Supra near
+599.9	Traffic / Traffic car - Yaris mid
+835.3	Traffic / Traffic car - Yaris near
 42281.1	Trailer / Drognens dormitory
 376587	Trains / EW IV Bt control car
 335598	Trains / EW IV coach

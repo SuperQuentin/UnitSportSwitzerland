@@ -37,6 +37,30 @@ public sealed class ArmPlan
     /// <summary>The fit gave up more than it would have without the room the street's sidewalk keeps along the transition (#1879).</summary>
     public bool SidewalkHeld { get; set; }
 
+    /// <summary>
+    /// The arm's street is a bridge or a tunnel (#2934): its deck is as wide as it is, so the mouth keeps the street's own section,
+    /// lanes and all, and no transition runs on it.
+    /// </summary>
+    public bool KeepsStreet { get; init; }
+
+    /// <summary>The mouth section its <see cref="Wants"/> ask for, unmoved, no hatch: the street's own where it <see cref="KeepsStreet"/>.</summary>
+    public Section WantedSection() =>
+        MouthPlanner.Wanted(Normal, Wants) is var wanted && KeepsStreet ? MouthPlanner.OnStreet(Normal, wanted) : wanted;
+
+    /// <summary>
+    /// The arm on its street's own section and no transition, as where it <see cref="KeepsStreet"/> (#2934): for a junction whose
+    /// transition cannot be written.
+    /// </summary>
+    public void GiveUpTransition()
+    {
+        Wants = Wants.OwnLanesOnly();
+        Wanted = Base = Mouth = MouthPlanner.OnStreet(Normal, MouthPlanner.Wanted(Normal, Wants));
+        Openings.Clear();
+        Split = 0;
+        MergedWith = null;
+        Transition = null;
+    }
+
     private ArmWants? _keptWants;
 
     /// <summary>Remembers what the data wants, before any planning, for <see cref="Reset"/>.</summary>
@@ -46,7 +70,7 @@ public sealed class ArmPlan
     public void Reset()
     {
         Wants = _keptWants ?? Wants;
-        Wanted = Mouth = MouthPlanner.Wanted(Normal, Wants);
+        Wanted = Mouth = WantedSection();
         Base = null!;
         Room = ArmRoom.Unbounded;
         Openings.Clear();
@@ -82,9 +106,6 @@ public sealed class ArmPlan
     public int Exit { get; init; } = -1;
     /// <summary>The street is too short for this pocket and the exit at its other end apart: one transition holds both (#325).</summary>
     public ArmPlan? MergedWith { get; set; }
-    /// <summary>What the pocket layout (#123, #348) built on this approach, for the comparison while both run.</summary>
-    public bool BuiltLeft { get; set; }
-    public bool BuiltRight { get; set; }
     /// <summary>The arm's axis from the node outward, LV95 (#818 step 2: the core is laid on it).</summary>
     public ArmAxis? Axis { get; set; }
     /// <summary>Where today's cap cut the street back (<c>JunctionBuilder</c>'s trim, m from the node), for the comparison.</summary>
@@ -150,6 +171,12 @@ public sealed class JunctionPlan
     public bool HighSpeed { get; init; }
     /// <summary>The core laid between the mouths (step 2).</summary>
     public JunctionCore? Core { get; set; }
+    /// <summary>
+    /// Its core is the one written (#2934, <c>TileRewriter.Settle</c>): the planned one, or what stands for it where that failed; and
+    /// why none can be, null where it can.
+    /// </summary>
+    public bool Settled { get; set; }
+    public string? NotWritten { get; set; }
     /// <summary>The junction merged from several nodes this plan lays one core for (#818 phase 5c), null for one node.</summary>
     public UnitSport.Tools.RoadGen.Junctions.Junction? Merged { get; init; }
     /// <summary>Its node, or a merged core's member nodes.</summary>
@@ -254,13 +281,9 @@ public sealed class JunctionPlan
                 .Select(x => string.Create(inv, $"{x.p.Centre.X:F0},{x.p.Centre.Y:F0} {Compass(x.a.Heading)}"));
             return string.Join("; ", at);
         }
-        int both = arms.Count(a => a.HasLeft && a.BuiltLeft), newOnly = arms.Count(a => a.HasLeft && !a.BuiltLeft), oldOnly = arms.Count(a => !a.HasLeft && a.BuiltLeft);
-        int rBoth = arms.Count(a => a.HasRight && a.BuiltRight), rNew = arms.Count(a => a.HasRight && !a.BuiltRight), rOld = arms.Count(a => !a.HasRight && a.BuiltRight);
         return string.Create(inv, $"    junction planner (#818): {plans.Count:N0} junctions ({plans.Count(p => p.Lights):N0} with lights), {arms.Count:N0} car arms, ")
             + string.Create(inv, $"{lefts:N0} left pockets ({doubles:N0} of two lanes or more), {rights:N0} right pockets, {splits:N0} split lead-ins, {hatches:N0} exit hatches; ")
-            + "steps taken: " + string.Join(", ", steps) + "\n"
-            + string.Create(inv, $"      against the pocket layout: left pockets in both {both:N0}, planner only {newOnly:N0} (at {Where(a => a.HasLeft && !a.BuiltLeft)}), ")
-            + string.Create(inv, $"pocket layout only {oldOnly:N0} (at {Where(a => !a.HasLeft && a.BuiltLeft)}); right pockets in both {rBoth:N0}, planner only {rNew:N0}, pocket layout only {rOld:N0}")
+            + "steps taken: " + string.Join(", ", steps)
             + string.Create(inv, $"\n      fitted along their length beside the street's sidewalk (#1879): {arms.Count(a => a.SidewalkHeld):N0} transitions narrowed or shortened for it (at {Where(a => a.SidewalkHeld)})")
             + (arms.Any(a => a.FitSteps.Contains("does not fit")) ? "\n      does not fit at " + Where(a => a.FitSteps.Contains("does not fit")) : "");
     }

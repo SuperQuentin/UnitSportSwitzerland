@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Godot;
 using UnitSport.Airports.Fleet;
 
@@ -52,19 +53,52 @@ public sealed partial class FleetMeshBuilder
     /// <summary>One node of the model: where it hangs, its mesh, its lamp's colour when it is one.</summary>
     private readonly record struct Piece(string Name, Transform3D At, ArrayMesh Mesh, bool Glazed);
 
-    private static readonly Dictionary<(string, string), Piece[]> Models = new();
+    private static readonly ConcurrentDictionary<(string, string), Piece[]> Models = new();
     private static StandardMaterial3D? _glass;
+
+    /// <summary>What every model shares, before several threads want the first (<see cref="FleetModels"/>).</summary>
+    public static void Prepare()
+    {
+        if (_glass != null) return;
+        HumanMeshBuilder.FigureMaterial();
+        TitleFont();
+        LampPaint();
+        _glass = CarRig.GlassMaterial();
+    }
+
+    /// <summary>Lets go of a type's meshes in an airline's colours: made again if it comes back.</summary>
+    public static void Forget(AircraftType type, AirlineScheme scheme)
+    {
+        Models.TryRemove((type.Code, scheme.Code), out _);
+        FarModels.TryRemove((type.Code, scheme.Code), out _);
+    }
+
+    /// <summary>What these models' meshes take in the renderer, bytes.</summary>
+    public static long Bytes(IEnumerable<(string Type, string Scheme)> models)
+    {
+        long bytes = 0;
+        foreach (var (type, scheme) in models)
+            if (Models.TryGetValue((type, scheme), out var pieces))
+                foreach (var p in pieces)
+                    for (int i = 0; i < p.Mesh.GetSurfaceCount(); i++)
+                    {
+                        int points = p.Mesh.SurfaceGetArrayLen(i);
+                        var format = (RenderingServer.ArrayFormat)(long)p.Mesh.SurfaceGetFormat(i);
+                        bytes += points * (long)(RenderingServer.MeshSurfaceGetFormatVertexStride(format, points) + RenderingServer.MeshSurfaceGetFormatNormalTangentStride(format, points)
+                            + RenderingServer.MeshSurfaceGetFormatAttributeStride(format, points)) + p.Mesh.SurfaceGetArrayIndexLen(i) * (points > 65535 ? 4L : 2L);
+                    }
+        return bytes;
+    }
 
     /// <summary>The whole aircraft, node space (−Z forward, +X right, the ground between its main wheels), ready to add to a scene.</summary>
     public static Node3D Build(AircraftType type, AirlineScheme scheme)
     {
-        if (!Models.TryGetValue((type.Code, scheme.Code), out var pieces))
-            Models[(type.Code, scheme.Code)] = pieces = [.. new FleetMeshBuilder(type, scheme).Pieces()];
+        var pieces = Models.GetOrAdd((type.Code, scheme.Code), static (_, of) => [.. new FleetMeshBuilder(of.type, of.scheme).Pieces()], (type, scheme));
         var root = new Node3D { Name = type.Code };
         foreach (var p in pieces)
         {
             var mesh = new MeshInstance3D { Name = p.Name + "Mesh", Mesh = p.Mesh };
-            MeshScratch.Paint(mesh, HumanMeshBuilder.FigureMaterial(), _glass ??= CarRig.GlassMaterial());
+            MeshScratch.Paint(mesh, HumanMeshBuilder.VehicleMaterial(), _glass ??= CarRig.GlassMaterial());
             var node = new Node3D { Name = p.Name, Transform = p.At };
             node.AddChild(mesh);
             root.AddChild(node);
@@ -279,7 +313,7 @@ public sealed partial class FleetMeshBuilder
         }
         var edges = new Color[n * 2];
         for (int j = 0; j < edges.Length; j++) edges[j] = j < n ? RowColour(Mathf.Min(from + j, _k.DoorTo)) : Grey;
-        part.Loft([Ring(z0), Ring(z1)], edges, _body);
+        part.Loft([Ring(z0), Ring(z1)], edges, _body, band: true);
         DoorWindow(part.P, part.S, z, sg);
         // along the leaf, and into the cabin from it, as it stands shut
         Vector3 top = _k.In(z, _k.H[from + n - 1], sg), foot = _k.In(z, _k.H[from], sg), up = (top - foot).Normalized(), into = new(-sg * up.Y, sg * up.X, 0f);
@@ -646,16 +680,21 @@ public sealed partial class FleetMeshBuilder
     // ---- lamps --------------------------------------------------------------------------------------------
 
     private static StandardMaterial3D[]? _lamps;
-    private static readonly Dictionary<Vector3, BoxMesh> LampBoxes = new();
+    private static readonly ConcurrentDictionary<Vector3, BoxMesh> LampBoxes = new();
+
+    private static StandardMaterial3D[] LampPaint()
+    {
+        return _lamps ??= [Lamp(new Color(1f, 0.1f, 0.08f)), Lamp(new Color(0.1f, 1f, 0.2f)), Lamp(new Color(1f, 1f, 0.95f))];
+        static StandardMaterial3D Lamp(Color c) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c };
+    }
 
     private static void AddLights(Node3D root, FleetShape k)
     {
-        _lamps ??= [Lamp(new Color(1f, 0.1f, 0.08f)), Lamp(new Color(0.1f, 1f, 0.2f)), Lamp(new Color(1f, 1f, 0.95f))];
-        static StandardMaterial3D Lamp(Color c) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c };
+        var paint = LampPaint();
         void Add(string name, Vector3 at, Vector3 size, int colour)
         {
-            if (!LampBoxes.TryGetValue(size, out var box)) LampBoxes[size] = box = new BoxMesh { Size = size };
-            root.AddChild(new MeshInstance3D { Name = name, Mesh = box, MaterialOverride = _lamps[colour], Position = Flip(at) });
+            var box = LampBoxes.GetOrAdd(size, static s => new BoxMesh { Size = s });
+            root.AddChild(new MeshInstance3D { Name = name, Mesh = box, MaterialOverride = paint[colour], Position = Flip(at) });
         }
         var t = k.T;
         float x = k.TipX, y = k.WingY(x), rear = k.TipTe - 0.05f;

@@ -157,7 +157,7 @@ public static class StoryCastLooks
     private const float BenchSeatY = 0.46f;
     private static readonly SeatAnchor Seat = new(0, new Vector3(0, BenchSeatY + 0.06f, 0), 0.12f, 0f);
 
-    private static ArrayMesh? _bench, _cap, _tin;
+    private static ArrayMesh? _bench, _cap, _tin, _stake;
 
     private static MeshInstance3D Bench()
     {
@@ -207,6 +207,12 @@ public static class StoryCastLooks
     {
         "ruppen-heli" => Helicopter(),
         "tin" => Tin(),
+        "train" => Train(),
+        "stake" => Stake(),
+        "bench" => EmptyBench(),
+        "board" => Board(),
+        "cabin" => Cabin(),
+        "pigeon" => new StoryPigeon { Name = "Pigeon" },
         _ => new Node3D { Name = "Prop" },
     };
 
@@ -230,16 +236,102 @@ public static class StoryCastLooks
         return root;
     }
 
+    /// <summary>The metre-gauge train at Betten Talstation: the game's own, its two end cars, standing along −Z with its middle here.</summary>
+    private static Node3D Train()
+    {
+        var whole = Player.RollingStock.Consists[2];
+        var root = TrainMeshBuilder.Straight(whole with { Name = "Regional", Slots = [whole.Slots[0], whole.Slots[^1]] });
+        root.Name = "Train";
+        return root;
+    }
+
+    /// <summary>A cable car's cabin as the lifts draw it (<c>RopewayLayer</c>), its grip at the origin.</summary>
+    private static Node3D Cabin()
+    {
+        var material = Styles.StyleKit.Material(Styles.MaterialRole.Prop);
+        material.SetShaderParameter("flicker", 0f);
+        var root = new Node3D { Name = "Cabin" };
+        root.AddChild(new MeshInstance3D { Mesh = World.Ropeways.RopewayMeshBuilder.Mesh(World.Ropeways.RopewayMeshBuilder.Part.Cabin), MaterialOverride = material, Scale = World.Ropeways.RopewayLayer.CableCarScale });
+        return root;
+    }
+
+    /// <summary>The empty bench of the walk-away ending: Anna's, with her choughs and without her.</summary>
+    private static Node3D EmptyBench()
+    {
+        var root = new Node3D { Name = "EmptyBench" };
+        root.AddChild(Bench());
+        root.AddChild(new StoryChoughs { Name = "Choughs" });
+        return root;
+    }
+
+    /// <summary>Edith's folding chalkboard, 1.1 m high, written on both sides.</summary>
+    private static Node3D Board()
+    {
+        _board ??= BuildBoard();
+        var root = new Node3D { Name = "Board" };
+        root.AddChild(new MeshInstance3D { Mesh = _board, MaterialOverride = HumanMeshBuilder.Material() });
+        foreach (float side in new[] { -1f, 1f })
+            root.AddChild(new Label3D
+            {
+                Name = side < 0 ? "Front" : "Back", Text = "Beiz\nAletschblick\n\nBarley soup", FontSize = 48, PixelSize = 0.0017f, Modulate = new Color("f2efe4"),
+                OutlineSize = 0, Position = new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.017f)),
+                Rotation = side < 0 ? new Vector3(-BoardTilt, Mathf.Pi, 0) : new Vector3(-BoardTilt, 0, 0), DoubleSided = false, Shaded = true,
+            });
+        return root;
+    }
+
+    private static ArrayMesh? _board;
+    private const float BoardTilt = 0.2f;
+    /// <summary>How far each leaf stands from the middle at a height, m.</summary>
+    private static float BoardLean(float height) => (1.1f - height) * Mathf.Tan(BoardTilt) + 0.012f;
+
+    private static ArrayMesh BuildBoard()
+    {
+        ShowcaseTrace.Mark();
+        var s = new MeshScratch();
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var turn = Basis.FromEuler(new Vector3(-side * BoardTilt, 0, 0));
+            s.Box(new Vector3(0, 0.55f, side * (BoardLean(0.55f) - 0.004f)), new Vector3(0.66f, 1.1f, 0.018f), new Color("8a5a34"), turn);
+            s.Box(new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.004f)), new Vector3(0.56f, 0.86f, 0.018f), new Color("23282a"), turn);
+        }
+        return s.Build();
+    }
+
+    /// <summary>A glaciologists' stake, 2.2 m out of the ice: the red ring where the ice stood when it was read last.</summary>
+    private static Node3D Stake()
+    {
+        _stake ??= BuildStake();
+        var root = new Node3D { Name = "Stake" };
+        root.AddChild(new MeshInstance3D { Mesh = _stake, MaterialOverride = HumanMeshBuilder.Material(), Rotation = new Vector3(0.05f, 0, 0.04f) });
+        return root;
+    }
+
+    private static ArrayMesh BuildStake()
+    {
+        ShowcaseTrace.Mark();
+        var s = new MeshScratch();
+        s.Tube(new Vector3(0, -0.4f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
+        s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
+        var stone = new Color("77787a");
+        s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
+        s.Box(new Vector3(-0.1f, 0.03f, 0.08f), new Vector3(0.18f, 0.12f, 0.2f), stone.Darkened(0.12f), Basis.FromEuler(new Vector3(0, 1.1f, 0.15f)));
+        s.Box(new Vector3(0.01f, 0.04f, -0.13f), new Vector3(0.24f, 0.13f, 0.16f), stone.Lightened(0.08f), Basis.FromEuler(new Vector3(0.12f, -0.3f, 0)));
+        return s.Build();
+    }
+
     /// <summary>The 1957 tin: dented aluminium, a hand long, "A.I. · 1957" scratched into the lid.</summary>
     private static Node3D Tin()
     {
         _tin ??= BuildTin();
         var root = new Node3D { Name = "Tin" };
-        root.AddChild(new MeshInstance3D { Mesh = _tin, MaterialOverride = HumanMeshBuilder.Material(), Rotation = new Vector3(0.12f, 0.5f, 0.05f) });
-        root.AddChild(new Label3D
+        var lying = new Node3D { Rotation = new Vector3(0.12f, 0.5f, 0.05f) };
+        root.AddChild(lying);
+        lying.AddChild(new MeshInstance3D { Mesh = _tin, MaterialOverride = HumanMeshBuilder.Material() });
+        lying.AddChild(new Label3D
         {
-            Name = "Lid", Text = "A.I. · 1957", FontSize = 32, PixelSize = 0.0012f, Modulate = new Color("4a4c50"), OutlineSize = 0,
-            Position = new Vector3(0, 0.062f, 0), Rotation = new Vector3(-Mathf.Pi / 2 + 0.12f, 0.5f, 0), Shaded = true,
+            Name = "Lid", Text = "A.I. · 1957", FontSize = 64, PixelSize = 0.00042f, Modulate = new Color("2e3034"), OutlineSize = 0,
+            Position = new Vector3(0, 0.0615f, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0), Shaded = true,
         });
         return root;
     }
@@ -248,8 +340,14 @@ public static class StoryCastLooks
     {
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
-        var alu = new Color("8c9094");
-        var lid = new Color("7c8084");
+        // the meltwater it lies in: without a dark ground it is grey on white. It reaches down for ice that slopes
+        var wet = new Color("9cc3dd");
+        var water = new Color("2f5f86");
+        s.Tube(new Vector3(0.02f, -0.12f, 0.01f), new Vector3(0.02f, 0.006f, 0.01f), 0.3f, 0.27f, wet, 9);
+        s.Tube(new Vector3(0, -0.12f, 0), new Vector3(0, 0.012f, 0), 0.24f, 0.21f, water, 8);
+        s.Tube(new Vector3(0.13f, -0.12f, 0.1f), new Vector3(0.13f, 0.011f, 0.1f), 0.14f, 0.12f, water, 7);
+        var alu = new Color("a4a9ad");
+        var lid = new Color("b4b9bd");
         s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
         s.Box(new Vector3(0, 0.054f, 0), new Vector3(0.196f, 0.012f, 0.126f), lid);
         // the dent: a corner pushed in

@@ -145,7 +145,10 @@ public class AirportInfoTests
                 foreach (var r in InfoBoards.Table(book, Site, way, t, FlightClockMode.Real, lang).Rows.Skip(2)) said.Add(r[^1].Text.Split(" · ")[0]);
             gate |= InfoBoards.Gate(book, Site, g, t, FlightClockMode.Real, lang).Rows.Count == 4;
             for (int k = 1; k <= Site.Belts; k++) belt |= InfoBoards.Belt(book, Site, k, t, lang).Rows.Count > 1;
-            desk |= InfoBoards.Desks(book, Site, 1, 5, t, lang).Rows[1][0].Tone != InfoTone.Dim;
+            desk |= InfoBoards.Desks(book, Site, 1, 5, t, lang).Rows[1].Length > 1;
+            // closed only when no flight can be had at any desk
+            bool open = book.Between(t.AddHours(-3), t.AddHours(5)).Any(f => !f.Arrives && !f.Cancelled && f.At(FlightEventKind.CheckInOpens) <= t && t < f.At(FlightEventKind.GateClosed));
+            Assert.Equal(!open, InfoBoards.Desks(book, Site, 1, 5, t, lang).Rows[1][0].Tone == InfoTone.Dim);
         }
         foreach (string s in new[] { "Embarquement", "Dernier appel", "Porte fermée", "Retardé", "Atterri", "Parti", "Allez en porte" }) Assert.Contains(s, said);
         Assert.True(gate && belt && desk, $"gate {gate}, belt {belt}, desk {desk}");

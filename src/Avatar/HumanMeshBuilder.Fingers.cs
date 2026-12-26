@@ -7,7 +7,7 @@ namespace UnitSport.Avatar;
 /// <summary>
 /// Fingers that open and close (docs/notes/avatar/finger-bones.md): a look asked for with <see cref="FigureLook.Fingers"/> has two bones in
 /// each finger and one in the thumb, after its other bones. The mesh is built once, the hand as every figure's; a pose turns the bones.
-/// Bare hands and gloves only: a closed grip, a paw and a pointing hand keep their own.
+/// Bare hands and gloves only: a closed grip, a paw and a pointing hand keep their own, and so does a realistic body (one skin, no finger bones).
 /// </summary>
 public static partial class HumanMeshBuilder
 {
@@ -23,7 +23,7 @@ public static partial class HumanMeshBuilder
     [ThreadStatic] private static bool _jointed;
 
     private static bool CanBendFingers(in FigureLook look) =>
-        look.Fingers && !look.Point && look.Grip == GripId.None && !CarriedBag(look.Bag.Kind) && look.Palette.Fursuit == null
+        look.Fingers && look.Real == RealNone && !look.Point && look.Grip == GripId.None && !CarriedBag(look.Bag.Kind) && look.Palette.Fursuit == null
         && look.Palette.Outfit[WearSlot.Hands] is not { Shape: GarmentShape.Paws };
 
     /// <summary>

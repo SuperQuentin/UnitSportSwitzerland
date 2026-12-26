@@ -277,7 +277,7 @@ public static class VenueFront
     private static ShaderMaterial? _glass;
 
     /// <summary>The panes' material, one for every front: the room behind is in the vertices.</summary>
-    public static ShaderMaterial GlassMaterial() => _glass ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/shop_glass.gdshader") };
+    public static ShaderMaterial GlassMaterial() => _glass ??= Styles.StyleKit.Material(Styles.MaterialRole.ShopGlass);
 }
 
 /// <summary>

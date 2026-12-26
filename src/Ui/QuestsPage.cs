@@ -172,9 +172,9 @@ public partial class QuestsPage : VBoxContainer
     private (string Line, string Call, bool Resumes)? StoryLine(QuestsProgress q, out Adventure.Story.StoryChain? chain)
     {
         chain = null;
-        if (_service == null || Adventure.Story.StoryService.Instance is not { On: true }) return null;
+        if (_service == null || Adventure.Story.StoryService.Instance is not { On: true } story) return null;
         foreach (var c in _service.Quests.Chains)
-            if (c.Journal(q) is { } line)
+            if (story.Journal(c, q) is { } line)
             {
                 chain = c;
                 return line;
@@ -248,6 +248,7 @@ public partial class QuestsPage : VBoxContainer
             var step = def.Steps[i];
             bool past = finished || running && i < state!.Step;
             bool current = running && i == state!.Step;
+            if ((past || current) ? !Adventure.Story.StoryRules.Listed(step, q, state) : step is Adventure.Story.CutsceneStep) continue;
             if (!past && !current && !step.Reveal && i > 0)
             {
                 _detail.AddChild(UiKit.Text("…", UiTheme.FontBody, UiTheme.TextFaint));

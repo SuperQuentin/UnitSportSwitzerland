@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 
 namespace UnitSport.Player;
 
@@ -42,6 +43,20 @@ public partial class FootPlayer
 
     /// <summary>The owner watches a story cutscene (#2622): nothing hurts it or its vehicle meanwhile.</summary>
     public bool Spared { get; set; }
+
+    /// <summary>
+    /// Taken along by what this body stands in as that moved (a jet bridge, #424), before its own step: place, heading and view. Only on
+    /// the peer that moves the body.
+    /// </summary>
+    public void CarriedBy(Transform3D by)
+    {
+        GlobalPosition = by * GlobalPosition;
+        float turn = MathX.WrapAngle(YawOf(by));
+        if (turn == 0f) return;
+        Rotation = new Vector3(0, Rotation.Y + turn, 0);
+        _viewYaw += turn;
+        Velocity = new Basis(Vector3.Up, turn) * Velocity;
+    }
 
     /// <summary>Called first in <c>_PhysicsProcess</c>: true while carried (and nothing else moves the body).</summary>
     private bool Carried()

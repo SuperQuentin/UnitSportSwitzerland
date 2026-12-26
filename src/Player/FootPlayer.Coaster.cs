@@ -18,7 +18,7 @@ public partial class FootPlayer
     [Export] public int CoasterSeat { get; set; }
 
     private SkinnedFigure? _coasterFigure;
-    private (int Seat, long Outfit, int Looks, string? Suit, bool Head, bool Smooth) _coasterFigureFor;
+    private (int Seat, long Outfit, int Looks, string? Suit, bool Head, int Detail) _coasterFigureFor;
     private bool _coasterHidWalker;
     private float _coasterBuzz;
 
@@ -153,7 +153,7 @@ public partial class FootPlayer
         }
         // first person: no head of your own in front of the lens
         bool head = !(IsMultiplayerAuthority() && !_thirdPerson && !Npc);
-        var want = (CoasterSeat, OutfitBits, AppearanceBits, (string?)FursuitCode, head, HumanMeshBuilder.SmoothFigures);
+        var want = (CoasterSeat, OutfitBits, AppearanceBits, (string?)FursuitCode, head, HumanMeshBuilder.FigureDetail);
         if (!CoasterSeated || _coasterFigureFor != want)
         {
             if (CoasterSeated) _coasterFigure!.QueueFree();

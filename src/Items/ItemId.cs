@@ -245,9 +245,8 @@ public enum ItemId
     /// <summary>Cantonal specialties (<c>Adventure.Errands.Specialties</c>): food, eaten or sold; the cards' trade goods (Gruyère is <see cref="Cheese"/>).</summary>
     RacletteCheese = 434, BaslerLaeckerli = 435, EngadinerNusstorte = 436, Marroni = 437, ZugerKirschtorte = 438, Appenzeller = 439,
     TeteDeMoine = 440, StGallerBratwurst = 441, SaucissonVaudois = 442, ZuercherTirggel = 443, Sbrinz = 444,
-
-    /// <summary>The main story's (#2662): the glacier people's measuring stakes, lent for the way.</summary>
-    StakeBundle = 445,
+    /// <summary>The main story's (#2659): the glacier people's measuring stakes, lent for the way, and the boots Edith gives (Avatar.Garments).</summary>
+    StakeBundle = 445, MountainBoots = 446,
 
     // ---- Versteckis (#1268, docs/notes/adventure/versteckis.md); 460-479 are this plan's (adventure-phase3) ----
     /// <summary>The round kit (<see cref="ItemUse.Round"/>), lent for a game only: the seeker's tag ("Gfunde!") and sniff ("Schnüffle").</summary>
@@ -346,6 +345,9 @@ public enum ItemId
     /// <summary>A birthday rocket: Use lights a minute of fireworks of your own, on your birthday (<see cref="ItemUse.Firework"/>).</summary>
     BirthdayRocket = 553,
 
+    /// <summary>A printed boarding pass (#2935): Use reads it. Its data is what is printed on it; the server's record is what counts, paper can be lost.</summary>
+    BoardingPass = 610,
+
     // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
     /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
     Fass90Black = 554,
@@ -435,6 +437,8 @@ public enum ItemUse
     Confetti,
     /// <summary>Held, the combat controls are on: Use swings (a combo; held after a swing, a charged blow), the dodge and the lock-on have their own keys (<see cref="ItemId.Sword"/>, #1371).</summary>
     Sword,
+    /// <summary>Use reads what is printed on it (<see cref="ItemId.BoardingPass"/>, #2935).</summary>
+    Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
 }

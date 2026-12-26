@@ -58,6 +58,38 @@ public static class JitWarmup
         _thread.Start();
     }
 
+    /// <summary>
+    /// Compiles a feature's own code ahead of its first use, on the calling thread: call it on a worker (#2645). What wakes up at
+    /// once (an airport's traffic) runs dozens of methods for the first time in one frame, and compiling them was most of that
+    /// frame. With their nested types (lambdas, async methods); generic ones and Godot's bridge members are left out. Compiles
+    /// only: no static constructor runs here. Returns how many. <c>--nojitwarmup</c>: none, to measure what it saves.
+    /// </summary>
+    public static int Compile(params Type[] types)
+    {
+        int count = 0;
+        if (CmdArgs.Has("--nojitwarmup")) return count;
+        foreach (var type in types)
+        {
+            if (type.ContainsGenericParameters) continue;
+            var methods = new List<MethodBase>(type.GetMethods(Any));
+            methods.AddRange(type.GetConstructors(Any));
+            foreach (var m in methods)
+            {
+                if (m.IsAbstract || m.ContainsGenericParameters || m is ConstructorInfo { IsStatic: true } || Array.IndexOf(BridgeMembers, m.Name) >= 0) continue;
+                try
+                {
+                    // each does nothing on the other's runtime
+                    if (OperatingSystem.IsAndroid()) m.MethodHandle.GetFunctionPointer();
+                    else System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle);
+                    count++;
+                }
+                catch (Exception) { }   // compiled when it is called, as ever
+            }
+            count += Compile(type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic));
+        }
+        return count;
+    }
+
     private static void Run()
     {
         var clock = Stopwatch.StartNew();

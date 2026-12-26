@@ -104,7 +104,7 @@ public partial class FootPlayer
         if (DeckSection != s.Section)
         {
             DeckSection = s.Section;
-            _deckCarried = false;
+            Decks.Uncarry();
         }
         _sitStandLocal = frame.AffineInverse() * stand;
         _sitBodyLocal = frame.AffineInverse() * GlobalPosition;

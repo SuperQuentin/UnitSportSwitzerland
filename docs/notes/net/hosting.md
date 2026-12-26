@@ -21,6 +21,7 @@
   map…" opens `MapScreen.CreateServerSpawn`, closing the dialog and reopening it with its fields kept)
   and has "Players can teleport anywhere"; both are remembered (`GameSettings.HostSpawnE/N`,
   `HostTeleport`) and become `--spawn E,N` / `--no-teleport` (`net/arrival`).
+  The Settings' Start time and Day length become `--time H --daylength M` (#2962, `Net/HostedClock`): one clock for all who join.
 - **Orphans**: the server checks `--parent-pid` once a second and quits when the client is gone
   (crash, task manager).
 - **Shared `user://`**: the hosted server and offline play use the same folder, so placed objects,

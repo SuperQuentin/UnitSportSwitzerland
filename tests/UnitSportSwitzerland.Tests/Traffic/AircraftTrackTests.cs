@@ -1,3 +1,4 @@
+using UnitSport.Airports.Bridges;
 using UnitSport.Airports.Traffic;
 using Xunit;
 
@@ -49,6 +50,40 @@ public class AircraftTrackTests
     }
 
     [Fact]
+    public void One_at_rest_is_so_until_something_new_is_said()
+    {
+        var t = new AircraftTrack();
+        Assert.False(t.Rests(0));
+        t.Add(S(0, 0, 10));
+        Assert.False(t.Rests(1));
+        t = new AircraftTrack();
+        t.Add(S(10, 5, 0));
+        Assert.False(t.Rests(9));
+        Assert.True(t.Rests(10));
+        int said = t.Changes;
+        // the same again is nothing new, its lamps or its moving off are
+        t.Add(S(13, 5, 0));
+        Assert.True(t.Rests(14));
+        Assert.Equal(said, t.Changes);
+        t.Add(S(16, 5, 0, TrafficLook.Beacon));
+        Assert.False(t.Rests(14));
+        Assert.NotEqual(said, t.Changes);
+        Assert.True(t.At(17) is { X: 5, Look: TrafficLook.Beacon } && t.Rests(17));
+        said = t.Changes;
+        t.Add(S(30, 6, 1, TrafficLook.Beacon));
+        Assert.False(t.Rests(18));
+        Assert.NotEqual(said, t.Changes);
+        // one that comes to its stand rests once it is there, though it is never told of again
+        t = new AircraftTrack();
+        t.Add(S(10, 5, 2));
+        t.Add(S(11, 6, 0));
+        t.At(10.5);
+        Assert.False(t.Rests(10.5));
+        t.At(12);
+        Assert.True(t.Rests(12));
+    }
+
+    [Fact]
     public void Samples_that_come_late_or_twice_are_put_in_order()
     {
         var t = new AircraftTrack();
@@ -81,9 +116,10 @@ public class AircraftTrackTests
     [Fact]
     public void Cards_are_read_back()
     {
-        AircraftCard[] cards = [new(1, "A20N", "SWR", "SWR12A"), new(2, "CRJ2", "", "XYZ\t7")];
+        AircraftCard[] cards = [new(1, "A20N", "SWR", "SWR12A"), new(2, "CRJ2", "", "XYZ\t7", new BridgeOrder(1815991234.25, true)), new(3, "A320", "", "", new BridgeOrder(12.5, false))];
         var got = AircraftWire.ReadCards(AircraftWire.WriteCards(cards));
         Assert.Equal(cards[0], got[0]);
         Assert.Equal(cards[1] with { Callsign = "XYZ 7" }, got[1]);
+        Assert.Equal(cards.Select(c => c.Bridge), got.Select(c => c.Bridge));
     }
 }

@@ -61,7 +61,10 @@ public partial class ErrandCheck : ChatProbe
         Expect(post.Canton == "VS", "the fixture's givers are in the Valais");
 
         // the figures, the prompt, E
+        GroundSpot.AsAfterShift(ErrandGivers.Instance!);
+        ErrandGivers.Instance!.Again();
         await WalkTo(post.E, post.N - 2);
+        await Stands(ErrandGivers.Instance!.OffGround, "the givers stand");
         Expect(await Until(() => ErrandGivers.Instance is { ShownCount: > 0 } g && g.Shown.Any(s => s.Id == post.Id), 5), "the post office's figure is shown");
         Expect(await Until(() => ErrandGivers.Instance?.InReach(Me!)?.Id == post.Id, 3), "the postmaster is within reach");
         var prompt = ErrandGivers.InteractionFor(Me!);

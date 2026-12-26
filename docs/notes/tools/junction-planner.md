@@ -4,8 +4,8 @@
 # Junction planner (#818)
 
 Plan and the user's decisions: `docs/plans/junction-layout.md`. Junctions become streets, transitions and cores; this note
-records what is built, phase by phase. The default since Oct 18 2026 (the switch, below): `--junctions old` turns it
-off, `--junctions new` plans and reports without writing.
+records what is built, phase by phase. The only junction layout since Dec 26 2026 (#2934: the pocket layout of #123/#348/#711 is
+deleted, with `--junctions`; "the old layout" below is that one, and its counts are history).
 
 ## Phase 1: mouth sections from the data, within the room
 
@@ -13,7 +13,7 @@ off, `--junctions new` plans and reports without writing.
   `CarriagewayLeft` from the arm's axis; `Strip(Kind, Width, Way, Moves, Id)`, ids stable along the arm (planner-added:
   left pocket 100+, left-turn bike lane 110, right pocket 120, hatch 130). `Section.Normal` reads a street's ATR2 attributes
   (sides as the street planner cut them at that end, the paint copy's bike lanes).
-- **Data** (`TileRewriter.NeedsOf`, shared with the pocket layout, byte-identical): own lanes, OSM `turn:lanes` or inferred
+- **Data** (`TileRewriter.NeedsOf`): own lanes, OSM `turn:lanes` or inferred
   lanes, wanted pockets, speed, bike layout, bike box. `MouthPlanner.Wanted`: no lane or pocket for a banned turn; lanes
   3.0-3.5 m where lanes are added, the street's own widths where not; a one-way street out gets no arriving lane.
 - **Planner** (`TileRewriter.Layout`, per block): (1) wanted sections; (2) exits lined up as if room were everywhere;
@@ -83,13 +83,12 @@ off, `--junctions new` plans and reports without writing.
   pockets, taken from each end (left-turning at the centre, right-only at the kerb, up to 3 each: double rights too), at
   any speed and on multi-lane approaches (they used to be folded); the room order never drops them (`keepPockets`, and
   `keepHatch` on the exit one feeds; "does not fit" is reported instead), a too short street keeps their shortest size.
-  The old layout keeps `Assign` (byte-identical). Sion: right pockets 14 -> 17.
+  Sion: right pockets 14 -> 17.
 - **Lanes and sidewalks narrow per side** (steps 3 and 5): only on the side that lacks room (J3 N's departing lane keeps
   its 4 m).
 - **The exit hatch is not dropped by the ladder**: it lines the through lane up (a jog of a lane without it). A split
   lead-in share stays at most half (all on the far side would jog the oncoming traffic as much).
-- **Checks**: `--junctions new` prints a region line (pockets, splits, hatches, steps taken) and a comparison with the
-  pocket layout (pockets in both / planner only / pocket layout only, with places); `--debug-junction E,N` prints every
+- **Checks**: a rewrite prints a region line (pockets, splits, hatches, steps taken); `--debug-junction E,N` prints every
   arm's normal, wanted and mouth section, room, openings, split and steps. The test region reports the planned lanes
   against its design (`ReportPlans`; `PlannerDesign` holds where the planner is meant to differ: none now). Tier 0
   `JunctionPlannerTests`.
@@ -164,7 +163,7 @@ off, `--junctions new` plans and reports without writing.
   laid again as a fallback (`Fallback`), which keeps the failed core's lines: where those are none, `Diverge` runs on it again.
 - **Multi-node cores** (phase 5): a junction whose street to another car-road junction is under 30 m is left out of the
   checks (Sion: 565 of 1,017 junctions; TLM splits many crossings into nodes metres apart).
-- **Checks** (`--junctions new` prints `junction cores`): kerbs starting outside their mouth, connectors leaving the outline
+- **Checks** (a rewrite prints `junction cores`): kerbs starting outside their mouth, connectors leaving the outline
   (15 cm tolerance: the mitred edges of a lane whose width eases along a tight curve), tight corners against #700's, paved area against today's cap **plus its ribbons out to the new mouths**
   (the cap alone is a fraction of it). `--debug-junction` lists mouths, corners (radius, floor, the connector that rounds it)
   and connectors (radii least/widest/fill, S holds, OUTSIDE); `--junction-svg` draws the real geometry over today's cap.
@@ -213,8 +212,7 @@ off, `--junctions new` plans and reports without writing.
   (the lane line starts where both are whole), and its Randlinien start on the road's own (`StreetPaint.OwnInsets`, a ramp's
   inside its shoulders) and ease over the nearest flare onto the transition's inset (`TransitionLine.OffsetTo`, written as a free
   polyline).
-- **Written** behind `--junctions write` (`new` plans and reports only, keeping the comparison with the pocket layout):
-  `TileRewriter.LayoutWrite`. Writable: a core whose checks pass, every arm a car road of the block, no internal street, every
+- **Written** by `TileRewriter.LayoutWrite`. Writable: a core whose checks pass, every arm a car road of the block, no internal street, every
   street a transition runs on in the block and at grade, the junction beyond a shared transition written too. The core is the
   cap; each arm is trimmed (or run on along its axis, heights from the line) to its mouth; every transition is cut at its end
   first, then the pieces it covers are flagged `InTransition`, each with its own `TRNS` record (its stations along the piece's
@@ -234,8 +232,8 @@ off, `--junctions new` plans and reports without writing.
   point inside it; cap vertices +32 % (two Geneva tiles 10,994 -> 14,516). An old layout's cap (`JunctionBuilder`, a merged
   fallback's) still fans from its node where the ring is star-shaped about it; where it is not, its ring is split every 2 m
   (`EarClip.Densified`) and triangulated the same way. Corner bands keep their own sliver fans (#1877).
-  The old passes get the priority plans without those junctions (`WithoutWritten`): no pocket strips, stop lines, crosswalks,
-  poles, signals, corners or signs there until phase 4. Bike-lane, track paint, `CutBack` and `Lower` skip transition pieces.
+  The plain writers (below, #2934) get the priority plans without those junctions (`WithoutWritten`). Bike-lane, track paint and
+  `Lower` skip transition pieces.
 - **Game** (the user's generalization): every street is built from `SegmentSections`, a cross-section per point: ribbon edges,
   where each side starts and its profile; an ordinary segment's is constant (`ShiftAt` a case of it), a `TRNS` piece's varies.
   `RoadMeshBuilder.AppendSegment` (edges per point, no type join on a transition), `RoadStreetBuilder` (a profile per point, one
@@ -431,8 +429,8 @@ off, `--junctions new` plans and reports without writing.
   junction and why its group did not merge.
 - **Merges grown again; streets not run onto bridges** (#854): after the merged pass, a merged core whose mouths now reach another
   junction short of a mouth takes it in, and the block is planned again (up to twice; `MergeStats.Regrown`). A transition's
-  street (`StreetOn`) stops before a bridge or tunnel. 168 real tiles: old layout 295 -> 285. `WHYDBG=1` prints every junction
-  left to the old layout, where and why.
+  street (`StreetOn`) stops before a bridge or tunnel. 168 real tiles: old layout 295 -> 285. (#2934: a junction not written
+  is always printed, `[WARN] junction planner: a junction not written`, and counted.)
 - **Bridges at a mouth; merged outlines keep their mouths** (#854): a transition over a bridge or tunnel is not written yet, but
   an arm keeping its normal section has none: only a link a transition covers refuses the junction (bridges and tunnels at
   junctions 17 -> 0). A merged core's outline keeps its mouths' ends through every clean-up (a member's kerb ending on one made
@@ -470,8 +468,8 @@ off, `--junctions new` plans and reports without writing.
   lane side by side for 70 m with a track crossing both) lost 9 of its 20 mouth ends and paved the verge between them: 1,846
   m2 in 70 m ear-clip slivers, half under the ground, that read as a deep pit from above (flat and earth alike: the heights
   were right). `CorePlanner.Fallback` sets `MouthEndsCut`; on a group of two members or more any is a refusal ("a merged
-  fallback cut a mouth away", `WHYDBG`), and the members keep their own caps. One node's cut mouth stays a small residue.
-  Neither the core's area against today's caps (1.6x) nor the paving no move crosses (3 %: the fallback's moves themselves
+  fallback cut a mouth away"), and the members are laid apart (#2934; before it they kept the old layout's caps). One node's cut
+  mouth stays a small residue. Neither the core's area against today's caps (1.6x) nor the paving no move crosses (3 %: the fallback's moves themselves
   run 70 m across the verge) told it apart. `RoadGen --cap-check --chunks DIR [--at E,N] [--list]` (`CapCheck`): a ground cap
   with an at-grade car road's or track's point over 8 m inside it swallows a street (the planner's own residues, a stub's end
   under the paving or one node's cut mouth, reach 7.1 m). The D: region as built: 51 of 43,531 ground caps. Geneva's block
@@ -501,6 +499,31 @@ off, `--junctions new` plans and reports without writing.
   dead ends (degree-1 nodes 5.6 and 8.7 m out) where the big block sees through streets, so the residue steps (a fallback held
   short of a join, today's caps, cores written as laid) decide differently and the junction at 2588004,1117604 is written two
   ways. The proper fix serves neighbours uncut (raw roads) to the rewrite, as the big block sees them.
+- **Every junction ends in a core of the planner** (#2934, Dec 26): the region still left 238 of ~20,080 to the old layout. One
+  rule: a choice that cannot be written is taken back (`Settle`, `Written`, each once per plan). A merge or a tight ring whose core
+  is refused (a mouth cut away #1821, a ring not all paved #2759) is undone and the block planned again with its nodes apart
+  (`PlanAndMerge`, `Refused`; `[apart]` with `WHYDBG=1`), merges only once every group has grown (`Grown`): undone while they grow,
+  62 groups went instead of 40, one of them written before. A shared transition that would move a lane off a mouth starts at each end's
+  own mouth (`TransitionPlanner.Joined`, `held`). An arm on a bridge or in a tunnel keeps its street's section (`KeepsStreet`,
+  `MouthPlanner.OnStreet`), so none runs over it. One node with any other fault is today's cap (`CorePlanner.CapOf`, never refused);
+  a cap with an arm whose street has no piece left keeps none of today's sidewalk corners (they ran across a ring's carriageway).
+  Most missed mouths were `TransitionPlanner.AnchorOf` counting a bus lane that `Section.CentreLine` skips (#1107): the transition
+  began a lane's width beside its mouth, written junctions' too.
+  Geneva 2499-2503 / 1116-1119 (20 tiles): 79 left -> 0 (40 merges and 2 rings taken back, plain cores 162 -> 172, today's caps
+  24 -> 57); Lausanne 2534-2538 / 1151-1154: 35 -> 0 (17 merges, 3 rings). Cap check 1 -> 1 and 0 -> 0 swallowed streets, zebras on
+  a vertical kerb 46 -> 36 and 25 -> 23, main heads missing 8 -> 2 and 0 -> 0; bad junction paths 314 -> 352 (1.9 -> 2.0 %) and
+  198 -> 205, all new ones within 100 m of a junction that had none before, most under 1 m off their lane. Cost: a refused merge
+  plans its block again, 20 tiles 399 -> 498 s and 282 -> 422 s (one run each on a loaded PC). Open: a plain core has no
+  sidewalk corners, so a street loses its path and sidewalk along it (Geneva's quay, ~25 m).
+- **The nodes no plan writes** (#2934): bends and joints, road ends, a way joining one road, `Kind`s with under three car arms.
+  Plain writers over `unplanned` in `TileRewriter.cs`: `EmitUnplannedPriority` (Wartelinien, signs, the main road's centre line and
+  edges through a joint), `EmitUnplannedLanes` (own lanes' arrows, solid lines, pair guides), `EmitUnplannedCrossings` (OSM's
+  zebras), `EmitUnplannedBikesThrough` (a lane or path carried on). A node of three car roads or with lights among them is warned of
+  in the report (`CountUnplanned`): a roundabout's circle keeps such nodes, 5 on each of the two places above.
+- **A single junction that cannot be written** (a transition off its mouth, over a bridge or tunnel; none on real tiles since the rule
+  above): the block is planned again with it as today's cap, its arms on their streets without a transition, the far end of a shared
+  one planned alone (`PlanAndMerge`'s `Writable`, `CapWithoutTransitions`). A merged junction or ring refused with nothing left to
+  take back keeps today's cap without paint, counted and warned of.
 - **Tried and reverted** (#854, Oct 20): a slip lane's node (two car roads and a Verbindung) planned only to merge into a junction
   whose mouth reaches it, the slip lane an arm of the merged core: "a road joins short of a mouth" 52 -> 25 and the old layout
   229 -> 219, but 18 more path ends 0.6-1 m off their lane (most of those slip lanes are TLM stubs of 0 m between carriageways,
@@ -538,7 +561,7 @@ off, `--junctions new` plans and reports without writing.
   piece's section at its points only, so a width change between two far points ran straight past it (a pocket's kerb
   missed its taper by metres, the lines drawn at the stations did not). The writer now adds a point at every station
   (`WithPointsAt`).
-- **Debug**: `--debug-junction E,N` also prints why a junction there is left to the old layout, its links (`?` = not in the
+- **Debug**: `--debug-junction E,N` also prints why a junction there is not written, its links (`?` = not in the
   block).
 - **5d, lanes along transitions in the game**: cars follow a transition's own lanes (`world/traffic-trains`, transition
   lanes).
@@ -547,9 +570,7 @@ off, `--junctions new` plans and reports without writing.
 
 ## The switch (Oct 18 2026)
 
-- **Default**: `TileRewriter.Options` writes the planner's junctions (`NewJunctions`, `WriteJunctions` true): map builds
-  (`RoadStage`), the game's generated tiles and the test region. The old layout still builds what the planner cannot
-  (the reasons in `left to the old layout`); #854 brings those to zero and deletes it.
+- **Everywhere**: map builds (`RoadStage`), the game's generated tiles and the test region. The old layout went with #2934.
 - **Every block lays out the junctions that reach it** (`TileRewriter.Band`): a junction's streets often leave the block (the
   game builds a generated tile as its own block), and the writer had left those to the old layout ("a street beyond the
   block"; 4 of 25 generated junctions written, tiles differing by block size). Each block now builds the halo's streets the
@@ -562,7 +583,7 @@ off, `--junctions new` plans and reports without writing.
   1,111 s against 731 s without the band, Sion 2505-2507/1136-1138 (one block) 83 s against 78 s, the generated roads
   ~78-93 ms a road tile against 52. Planning every junction within 400 m instead tripled a one-tile block's planning.
 - **A transition missing a mouth** (`MissesMouth`): a mouth car lane whose middle lies on no car lane where the arm's
-  transition starts leaves the junction to the old layout. Seen at two pockets merged back to back across 70 m (#325, the
+  transition starts left the junction to the old layout then (both mouths are held since #2934). Seen at two pockets merged back to back across 70 m (#325, the
   test region's J5 pair): `TransitionPlanner.Joined` ends on a hatch where the core's lanes leave.
 - **Rules ported from the old layout** while flipping its tests: exit hatches lean as #406 wants (`TransitionPaint.Stripes`
   by the edge that moves and the traffic beside it: going with it, a stripe runs out toward its lane; a hatch strip's
