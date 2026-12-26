@@ -18,6 +18,9 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **Ground** (`AccessGround`): a raster of square metres saying what each is to somebody on foot. Costs are whole numbers, so
   the ways are the same on every machine. A carriageway is dear: it is crossed square, not walked along. Beside something solid
   costs three times as much.
+- **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face between 0.5 and 1.8 m over the ground, from the same
+  builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
+  Kerbs lie under that band, bridges over it. A new kind of solid thing on a leaf joins `LeafCollision.Prepare` **and** `Solid`.
 - **Walks** (`AccessWalks`): one tree towards the doors; the longest first, the others run into it. Pulled straight as far as
   that costs no more. A post stands where a way starts, turns more than 30 degrees, meets another, and every 60 m at most;
   its fingers point to the terminal and to up to four places back, with minutes at 1.2 m/s.
