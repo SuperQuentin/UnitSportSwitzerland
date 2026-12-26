@@ -197,3 +197,6 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
   the walk (S19, #2418).
 - Jussy's "blank kiosk sign" was a garage's wordless works board over its roll-up door, not a shop: #2422.
 - `VenueSigns`/`VenueTerraces` subscribe to the earth ground and may not dress LV95 tiles.
+- `--doorcheck`'s saved list (`tests/door-baseline.txt`) was written again for #2715: no door came, went or moved by more than 0.3 mm;
+  the plans differ where a side street's unit shows no shop front (`UnnamedShare`: half in a centre) and its room keeps the planner's windows.
+  With `--plain-units` the old list still matches byte for byte.
