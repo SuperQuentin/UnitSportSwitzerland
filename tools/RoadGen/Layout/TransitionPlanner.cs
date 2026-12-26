@@ -107,12 +107,21 @@ public static class TransitionPlanner
         }
     }
 
-    /// <summary>Which strips of a section lie right of its centre line: from the first arriving one (none arriving: past the last carriageway strip).</summary>
+    /// <summary>
+    /// Which strips of a section lie right of its centre line, by <see cref="Section.CentreLine"/>'s own rule: from the first arriving
+    /// lane, none arriving past the last leaving one, a bus lane not counting (#2934: counted here and not there, a one-way with its
+    /// bus lane beside the cars' had its whole transition a bus lane's width off its mouth).
+    /// </summary>
     private static int AnchorOf(Section s)
     {
+        int lastOut = -1;
         for (int k = 0; k < s.Strips.Count; k++)
-            if (s.Strips[k].Way == StripWay.In && s.Strips[k].InCarriageway) return k;
-        return s.LastCarriageway >= 0 ? s.LastCarriageway + 1 : s.Strips.Count;
+        {
+            if (!s.Strips[k].InCarriageway || s.Strips[k].IsBusLane) continue;
+            if (s.Strips[k].Way == StripWay.In) return k;
+            if (s.Strips[k].Way == StripWay.Out) lastOut = k;
+        }
+        return lastOut >= 0 ? lastOut + 1 : s.LastCarriageway >= 0 ? s.LastCarriageway + 1 : s.Strips.Count;
     }
 
     private static End EndOf(ArmPlan a, bool merged)

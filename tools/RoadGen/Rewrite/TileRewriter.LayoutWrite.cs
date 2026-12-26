@@ -183,6 +183,10 @@ public static partial class TileRewriter
         return jp.NotWritten = Written(jp, result, segmentOf, junctions);
     }
 
+    /// <summary>A roundabout whose core leaves part of its ring's carriageway unpaved (#2759).</summary>
+    private static bool RingUnpaved(JunctionPlan jp) => jp.Merged?.Ring is { } circle && jp.Core is { Refused: null } laid
+        && RoundaboutCore.Unpaved(laid.Outline, laid.Triangles, circle) > RoundaboutCore.MostUnpaved;
+
     private static string? Written(JunctionPlan jp, RoadGenResult result, Dictionary<int, (RoadSegment Segment, TileId Tile, RoadSegment Painted)> segmentOf,
         IReadOnlyDictionary<int, Junctions.Junction> junctions)
     {
@@ -206,7 +210,7 @@ public static partial class TileRewriter
         }
         // (a ring's core must pave its ring: kerbs drawn straight between the arms of one its builder refused cut unpaved wedges into
         // the carriageway, #2759: its nodes are laid apart then, #2934)
-        if (jp.Merged?.Ring is { } circle && jp.Core is { Refused: null } laid && RoundaboutCore.Unpaved(laid.Outline, laid.Triangles, circle) > RoundaboutCore.MostUnpaved)
+        if (RingUnpaved(jp) && jp.Core is { } laid)
             laid.Refused = "its ring's carriageway is not all paved";
         if (jp.Core is not { } core) no = "no core";
         else if (core.Refused is { } refused) no = refused;

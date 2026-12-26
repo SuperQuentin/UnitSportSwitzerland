@@ -58,6 +58,9 @@ public static partial class TileRewriter
             foreach (var (j, _) in priority.Plans) if (j.Ring is not null && j.Members!.Any(near.Contains)) near.Add(j.NodeId);
         }
         var plans = PlanLayouts(priority, result, segmentOf, output, block, wanted, near, grids, buildings, streetSide, overlay, restrictions, null, crossings, streetSideAlong: streetSideAlong);
+        // (a ring no core paves is seen here already: planned again without it at once, not after every merge)
+        foreach (var p in plans.Where(p => p.Merged?.Ring is not null && RingUnpaved(p))) RingApart(p, "its ring's carriageway is not all paved");
+        if (plans.Any(p => p.Merged?.Ring is not null && ringsApart.Contains(p.Node))) return plans;
         // overlapping cores are first laid apart, each mouth held at half the street between (turns tighter than their vehicle):
         // only a group where that fails a check merges (the user, Oct 17: two junctions across a grass strip at Sion
         // 2505653,1137735 are two, not one paved triangle)
@@ -90,7 +93,7 @@ public static partial class TileRewriter
         var groups = JunctionPlan.OverlapGroups(plans, joins).Where(g => g.Any(p => p.CoresOverlap && p.CoreFails || joined.Contains(p))).ToList();
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
-        if (groups.Count == 0) return Kept(plans, [], out _);
+        if (groups.Count == 0) { Refused(plans); return plans; }
         var sets = new List<HashSet<int>>();
         foreach (var group in groups)
         {
@@ -109,25 +112,40 @@ public static partial class TileRewriter
                         Console.WriteLine(FormattableString.Invariant($"[overlap-group] {p.Centre.X:F0},{p.Centre.Y:F0} {group.Count} members: {no}"));
             }
         }
-        if (sets.Count == 0) return Kept(plans, [], out _);
+        if (sets.Count == 0) { Refused(plans); return plans; }
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
-        // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
-        // too, and the block is planned again (#854)
-        for (int round = 0; round < 2; round++)
+        // planned again until nothing changes: a junction a merged core's mouth now reaches short of joins it too (two rounds, #854:
+        // the merged cores reach further than their members did), and a merge whose core cannot be written is taken back (#2934)
+        for (int round = 0; ; round++)
+        {
+            var grown = round < 2 ? Grown(again, sets) : null;
+            if (grown is not null) stats.Regrown++;
+            // (settled last: it changes the cores the growth reads)
+            var refused = Refused(again);
+            // (a group that grew is a new one, to be tried)
+            int taken = (grown ?? sets).RemoveAll(x => refused.Any(p => x.SetEquals(p.Nodes)));
+            if (grown is null && taken == 0) break;
+            sets = grown ?? sets;
+            again = Replan(sets);
+        }
+        stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
+        return again;
+
+        // the groups with every junction one of their cores' mouths reaches short of in them too; null where none is
+        List<HashSet<int>>? Grown(List<JunctionPlan> tried, List<HashSet<int>> merges)
         {
             var byAnyNode = new Dictionary<int, JunctionPlan>();
-            foreach (var p in again) foreach (int n in p.Nodes) byAnyNode[n] = p;
+            foreach (var p in tried) foreach (int n in p.Nodes) byAnyNode[n] = p;
             var pairs = new List<(JunctionPlan, JunctionPlan)>();
-            foreach (var p in again)
+            foreach (var p in tried)
                 if (p.Core is { } core)
                     foreach (var a in p.Arms)
                         if (a.Axis is not null && core.Mouths.FirstOrDefault(m => m.Arm == a.Arm) is { } mouth
                             && NodeShortOfMouth(result, a, mouth.Station) is int node && byAnyNode.TryGetValue(node, out var q) && q != p
                             && p.Merged?.Ring is null && q.Merged?.Ring is null)
                             pairs.Add((p, q));
-            if (pairs.Count == 0) break;
-            var grown = new List<HashSet<int>>(sets.Select(x => new HashSet<int>(x)));
+            var grown = new List<HashSet<int>>(merges.Select(x => new HashSet<int>(x)));
             bool changed = false;
             foreach (var (p, q) in pairs)
             {
@@ -137,38 +155,36 @@ public static partial class TileRewriter
                 if (Merge(priority, both, result.Network, planned, out _) is not null) { grown.Add(both); changed = true; }
                 else grown.AddRange(touching);
             }
-            if (!changed) break;
-            sets = grown;
-            stats.Regrown++;
-            again = Replan(sets);
+            return changed ? grown : null;
         }
-        // the merges whose core cannot be written taken back, until every one kept can be
-        while (true)
-        {
-            again = Kept(again, sets, out bool all);
-            if (all) break;
-            again = Replan(sets);
-        }
-        stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
-        return again;
 
-        // every merged core settled: a group refused is taken out of the sets to merge, a ring refused noted as laid apart (all: none was)
-        List<JunctionPlan> Kept(List<JunctionPlan> tried, List<HashSet<int>> merges, out bool all)
+        void RingApart(JunctionPlan p, string no)
         {
-            all = true;
+            Note(p, no);
+            ringsApart.UnionWith(p.Nodes);
+        }
+
+        void Note(JunctionPlan p, string no)
+        {
+            if (Environment.GetEnvironmentVariable("WHYDBG") is not null && !p.Beyond)
+                Console.WriteLine(FormattableString.Invariant($"[apart] {p.Centre.X:F0},{p.Centre.Y:F0} {p.Nodes.Count()} nodes, {p.Arms.Count} arms{(p.Merged!.Ring is null ? "" : ", a roundabout")}: {no}"));
+        }
+
+        // every merged core settled: the groups refused; a ring refused is noted as laid apart
+        List<JunctionPlan> Refused(List<JunctionPlan> tried)
+        {
+            var refused = new List<JunctionPlan>();
             foreach (var p in tried.Where(p => p.Merged is not null))
             {
                 if (Settle(p, result, segmentOf, junctions) is not { } no) continue;
-                if (Environment.GetEnvironmentVariable("WHYDBG") is not null && !p.Beyond)
-                    Console.WriteLine(FormattableString.Invariant($"[apart] {p.Centre.X:F0},{p.Centre.Y:F0} {p.Nodes.Count()} nodes, {p.Arms.Count} arms{(p.Merged!.Ring is null ? "" : ", a roundabout")}: {no}"));
-                if (p.Merged!.Ring is not null) { ringsApart.UnionWith(p.Nodes); continue; }
-                all = false;
-                merges.RemoveAll(x => x.Overlaps(p.Nodes));
+                if (p.Merged!.Ring is not null) { RingApart(p, no); continue; }
+                Note(p, no);
+                refused.Add(p);
                 if (p.Beyond) continue;
                 stats.Apart++;
                 stats.ApartWhy[no] = stats.ApartWhy.GetValueOrDefault(no) + 1;
             }
-            return tried;
+            return refused;
         }
 
         // the block planned again with each set of nodes one merged junction
