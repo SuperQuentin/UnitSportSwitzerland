@@ -15,6 +15,13 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] In the headset → they stand far away behind the mountains, the same in both eyes, and the frame rate holds
 - [ ] From the shuttle on a winter night → a glowing ring round each pole, no seam while climbing through 20 km
 
+## Realistic lakes mirror the shore out of the picture (PR [#2959](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2959))
+
+Realistic+ with Reflections on:
+- [ ] Drive a boat fast along a shore with houses, looking down at the water, then turn on the spot → the mirrored shore glides along with the real one, no jump or pop, no stutter every 15 m
+- [ ] Travel to a lake under a steep slope (Bettmersee) and look down at the water at once → its reflection is right within a few seconds of the land being there
+- [ ] Switch Reflections off and on in the settings → only the sky is mirrored, then the shore again
+
 ## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
 
 With the style on Realistic+, then Realistic−:

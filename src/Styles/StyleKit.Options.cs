@@ -22,6 +22,9 @@ public static partial class StyleKit
     /// <summary>Whether the 3D trees near the camera cast shadows in the applied style.</summary>
     public static bool TreeShadows => StyleFinish != Finish.Realistic || GameSettings.Current.RealTreeShadows != EffectLevel.Off;
 
+    /// <summary>Whether real water mirrors its shore (Realistic+ with Reflections on), the picture's and <c>World/Globe/ShoreMap</c>'s.</summary>
+    public static bool WaterMirrors => StyleFinish == Finish.Realistic && EffectsOn && GameSettings.Current.RealReflections;
+
     private static (float Near, int Water) _realOptions;
 
     /// <summary>The live tree and water materials as the settings have them; nothing when they are already.</summary>
