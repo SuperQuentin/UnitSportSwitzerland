@@ -1197,6 +1197,9 @@ public sealed class GameSettings : RealSettings
                 // a fixed time of day, for screenshots: --time 21.5 is half past nine at night
                 case "--time" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float hour):
                     StartHour = hour; DayLengthMinutes = 0; break;
+                // after --time, the clock goes on from that hour (#2962, a hosted game: Net/HostedClock)
+                case "--daylength" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float day):
+                    DayLengthMinutes = day; break;
                 case "--flightclock":
                     FlightClock = v.Equals("game", StringComparison.OrdinalIgnoreCase) ? Airports.Flights.FlightClockMode.Game : Airports.Flights.FlightClockMode.Real; break;
                 // --traffic 0 is no traffic: the riders (#1056, 30 by default) too, unless --bikes asks for some;

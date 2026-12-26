@@ -301,7 +301,7 @@ public sealed class GeneratedLeafRoads(ProceduralWorld world, LeafFrames? frames
                     reaches |= t[k] >= -50 && t[k] <= FrameUnits.Box + 50 && t[k + 2] >= -50 && t[k + 2] <= FrameUnits.Box + 50;
                 }
                 if (reaches)
-                    list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t });
+                    list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft });
             }
         }
         return new BuildingTile { Id = id, Buildings = list };

@@ -389,6 +389,30 @@ public abstract class Rideable
         return _measured[key] = result;
     }
 
+    /// <summary>For a check that measures again, in another style.</summary>
+    internal static void ForgetMeasured() => _measured.Clear();
+
+    /// <summary>
+    /// The two boxes this mount is driven into things and shot at with, body and cabin (<see cref="Avatar.MeshBounds.Split"/>), measured
+    /// from <paramref name="drawn"/>: what <see cref="BuildVisual"/> built or, <paramref name="parked"/>, <see cref="BuildParkedVisual"/>.
+    /// </summary>
+    public (Aabb Lower, Aabb Upper) HitBoxes(Node3D drawn, bool parked) => SplitPlain(drawn, PlainVisual(parked));
+
+    /// <summary>
+    /// A throwaway build of the same visual with its Cartoon body, for a mount whose realistic one is another shape (#2967): what one hits is
+    /// the same on every client. Null when what is drawn has that shape already, or the difference is let be: a car, a bicycle, a ridden motorbike,
+    /// shot at as they are drawn (the realistic figures sit up to 7 cm lower than the Cartoon ones).
+    /// </summary>
+    protected virtual Node3D? PlainVisual(bool parked) => null;
+
+    /// <summary>The two boxes of <paramref name="plain"/>, which is freed, or without one of <paramref name="drawn"/>.</summary>
+    protected static (Aabb Lower, Aabb Upper) SplitPlain(Node3D drawn, Node3D? plain)
+    {
+        var boxes = Avatar.MeshBounds.Split(plain ?? drawn, Hurtbox.Cut);
+        plain?.Free();
+        return boxes;
+    }
+
     /// <summary>Advances speed, heading and lean by one physics step.</summary>
     public abstract void Step(in RideInput input, in RideGround ground, float dt, ref RideMotion motion);
 

@@ -15,6 +15,13 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] In the headset → they stand far away behind the mountains, the same in both eyes, and the frame rate holds
 - [ ] From the shuttle on a winter night → a glowing ring round each pole, no seam while climbing through 20 km
 
+## Realistic lakes mirror the shore out of the picture (PR [#2959](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2959))
+
+Realistic+ with Reflections on:
+- [ ] Drive a boat fast along a shore with houses, looking down at the water, then turn on the spot → the mirrored shore glides along with the real one, no jump or pop, no stutter every 15 m
+- [ ] Travel to a lake under a steep slope (Bettmersee) and look down at the water at once → its reflection is right within a few seconds of the land being there
+- [ ] Switch Reflections off and on in the settings → only the sky is mirrored, then the shore again
+
 ## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
 
 With the style on Realistic+, then Realistic−:
@@ -2540,6 +2547,16 @@ In a window, Cartoon, `--date 2027-07-15 --time 13`, the test region's Ontario z
 - [ ] Walk or drive along the stroad → a flat centre lane with a solid yellow line on the through lanes' side and a broken yellow one on its own side, each edge; pairs of left arrows pointing opposite ways
 - [ ] Drive toward the lights in it → it becomes the left-turn pocket with no hatched lead-in and no jog in the kerbs; a left arrow in the pocket
 - [ ] Watch traffic at ON-J34 with `--traffic 150` → cars turning left wait in the pocket and turn; nobody drives through along the centre lane mid-block
+
+## From the ticket to the seat (PR [#2936](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2936), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --time 13.25`), then Geneva or London:
+- [ ] Buy a ticket, check in, take another seat and drop a bag at a desk with the mouse, then a pad, then the laser in VR → every button is reached, the focus never gets lost, Escape / B closes
+- [ ] The same on the phone (Activities › Flights) → the same flight and seat as at the desk
+- [ ] Hold the boarding pass, on foot in third person and in VR → it lies between the fingers, readable, and sinks into nothing
+- [ ] Go through security with a rifle and a sword, then out by the arrivals door → a beep that is not painful, both back in the street
+- [ ] Follow only the words and the signs from the desk to the seat, without knowing the airport → no moment where you do not know where to go
+- [ ] Two players on one flight → two seats, side by side if both take "Another seat" often enough
 
 ## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
 

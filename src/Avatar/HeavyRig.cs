@@ -264,22 +264,27 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
     private const float GlassFromSeat = 0.35f;
 
     /// <param name="driver">The figure at the wheel, in its colours; null for an empty vehicle (parked, previewed).</param>
-    public static HeavyRig Create(HeavySpec spec, int section, float load, HumanPalette? driver = null) =>
+    /// <param name="plain">
+    /// The Cartoon body whatever the style: what a collision or hit box is measured from, the same on every client (#2967). The builders
+    /// take it as an argument, never as a state of theirs, which another thread could see.
+    /// </param>
+    public static HeavyRig Create(HeavySpec spec, int section, float load, HumanPalette? driver = null, bool plain = false) =>
         Assemble(spec.Class switch
         {
             HeavyClass.Tractor or HeavyClass.Rigid => TruckMeshBuilder.Build(spec, section, load),
-            HeavyClass.Pickup => PickupMeshBuilder.Build(spec, section, load),
-            HeavyClass.Offroader => ArmyMeshBuilder.GClass(spec, section, load),
+            HeavyClass.Pickup => PickupMeshBuilder.Build(spec, section, load, plain),
+            HeavyClass.Offroader => ArmyMeshBuilder.GClass(spec, section, load, plain),
             HeavyClass.Transporter => ArmyMeshBuilder.Duro(spec, section, load),
             HeavyClass.FarmTractor => FarmMeshBuilder.Tractor(spec, section, load),
             HeavyClass.Combine => FarmMeshBuilder.Combine(spec, section, load),
-            _ => BusMeshBuilder.Build(spec, section, load),
+            _ => BusMeshBuilder.Build(spec, section, load, plain),
         }, driver);
 
     /// <summary>A rig from parts another builder made (the airstairs truck, #417).</summary>
     public static HeavyRig Create(HeavyParts parts, HumanPalette? driver) => Assemble(parts, driver);
 
-    public static HeavyRig CreateTrailer(TrailerSpec spec, int section, float load, bool boatShown = false) =>
+    /// <param name="plain">As for <see cref="Create(HeavySpec, int, float, HumanPalette?, bool)"/>.</param>
+    public static HeavyRig CreateTrailer(TrailerSpec spec, int section, float load, bool boatShown = false, bool plain = false) =>
         Assemble(FarmMeshBuilder.Draws(spec) ? FarmMeshBuilder.Implement(spec, section, load) : TrailerMeshBuilder.Build(spec, section, load, boatShown), null);
 
     private static HeavyRig Assemble(HeavyParts p, HumanPalette? driver)

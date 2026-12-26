@@ -242,6 +242,45 @@ public static partial class TerminalPlanner
             g.Joined.Add(g.Frame.In(at + into * 2));
         }
 
+        /// <summary>
+        /// Walkways to the gates and bays that stick out of a high hall under the roof are one storey high (<see cref="TerminalArm"/>):
+        /// a building is not as high as its body where it is three metres wide.
+        /// </summary>
+        private void Arms()
+        {
+            foreach (var z in _zones)
+            {
+                if (!z.IsHall || z.Level != _top || z.Clear < TerminalArm.Clear + TerminalArm.Step) continue;
+                var body = new List<Region>();
+                foreach (var p in z.Pieces)
+                {
+                    var (rest, arms) = TerminalArm.Of(p, (a, b) => a.DistanceTo(b) < 0.02f || !_outline.Contains((a + b) / 2 + Outward(a, b) * 0.05f));
+                    body.Add(rest);
+                    z.Arms.AddRange(arms);
+                }
+                z.Body = body;
+            }
+        }
+
+        private float HeadroomAt(int zone, Vector2 p)
+        {
+            while (_zones[zone].Patch && _zones[zone].Parent >= 0) zone = _zones[zone].Parent;
+            return _zones[zone].ClearAt(p);
+        }
+
+        /// <summary>The way to a control tower's lift stays free.</summary>
+        private void Lifts()
+        {
+            foreach (var l in _in.Lifts)
+            {
+                var (at, to) = (_frame.In(l.At), _frame.In(l.At + l.Out));
+                if (_mirror) (at, to) = (Flip(at), Flip(to));
+                var o = (to - at).Normalized();
+                if (_zones.Find(z => z.IsHall && z.Level == 0 && z.Holds(at + o)) is { } hall) KeepFree(hall.Id, at, o, 1.6f);
+                else _notes.Add("no floor before the tower's lift");
+            }
+        }
+
         /// <summary>Halls of one side that touch are one floor: no wall between them.</summary>
         private void OpenBetween(int a, int b)
         {
@@ -352,9 +391,34 @@ public static partial class TerminalPlanner
                     float len = a.DistanceTo(b);
                     if (len < 0.3f) continue;
                     var o = Outward(a, b);
-                    if (_outline.Contains((a + b) / 2 + o * 0.05f)) continue;
-                    yield return (a, b, o);
+                    // a wing may meet a part of the edge only: the outline has a corner where it ends
+                    var d = (b - a) / len;
+                    float from = -1, last = 0;
+                    foreach (float stop in Corners(a, d, len))
+                    {
+                        var mid = a + d * ((last + stop) / 2);
+                        bool open = !_outline.Contains(mid + o * 0.05f) && !_towers.Exists(t => t.Contains(mid + o * 0.25f));
+                        if (open && from < 0) from = last;
+                        if (!open && from >= 0) { yield return (a + d * from, a + d * last, o); from = -1; }
+                        last = stop;
+                    }
+                    if (from >= 0) yield return (from == 0 ? a : a + d * from, b, o);
                 }
+        }
+
+        /// <summary>How far along an edge the outline's corners on it are, and its end.</summary>
+        private List<float> Corners(Vector2 a, Vector2 d, float len)
+        {
+            var stops = new List<float>();
+            foreach (var ring in _outline.Holes.Prepend(_outline.Outer))
+                foreach (var p in ring)
+                {
+                    float u = (p - a).Dot(d);
+                    if (u > 0.3f && u < len - 0.3f && Math.Abs((p - a).Cross(d)) < 0.1f) stops.Add(u);
+                }
+            stops.Sort();
+            stops.Add(len);
+            return stops;
         }
 
         /// <summary>How far the ground outside a place on the wall is from a height: more than a metre and a half is no place for a door one walks out of. 0 where nobody knows it.</summary>
@@ -648,9 +712,10 @@ public static partial class TerminalPlanner
         {
             _core = new Rect(_outline.Min.X, _outline.Min.Y, _outline.Max.X, _outline.Max.Y);
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
-            _levels.Add(new TerminalLevel(0, 0, Math.Min(12, height - N.Slab)));
+            _levels.Add(new TerminalLevel(0, 0, Hall(height)));
             bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && _stands.Count(s => s.International == true) * 2 > _stands.Count;
             _lounge = Add(0, ZoneKind.Pier, abroad ? Access.International : Access.Airside, [_outline], MainYaw(_outline));
+            Arms();
             // where the way under the apron comes up: nearest the middle
             var g = Grid(_lounge);
             var mid = g.Frame.In((_outline.Min + _outline.Max) / 2);
@@ -662,6 +727,7 @@ public static partial class TerminalPlanner
                 KeepFree(_lounge, at.Out(new Vector2(0, 3)), o, 4);
             }
             else _notes.Add("no room for the way up from the link");
+            Lifts();
             Gates();
             Travelators();
             Rooms();

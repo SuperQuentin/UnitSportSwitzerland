@@ -76,6 +76,11 @@ public sealed class Motorbike : Rideable, IEngined
     public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => Motorcyclist.Create(Spec.Look, riderIndex, outfit: outfit);
     public override Node3D BuildParkedVisual(int riderIndex) => Motorcyclist.Create(Spec.Look, riderIndex, rider: false);
 
+    /// <summary>Measured from the Cartoon bike in every style: the same on every client.</summary>
+    public override (Vector3 Centre, Vector3 Size) ParkedBox => Measured(Kind, _ => Motorcyclist.Create(Spec.Look, 1, rider: false, plain: true));
+    protected override Node3D? PlainVisual(bool parked) =>
+        parked && CarMeshBuilder.RealBodies ? Motorcyclist.Create(Spec.Look, 1, rider: false, plain: true) : null;
+
     /// <summary>The rider's place and a pillion's (#158).</summary>
     public override SeatAnchor[] Seats => SeatsOf(Kind, () => Motorcyclist.SeatsFor(Spec.Look));
 

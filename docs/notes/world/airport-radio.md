@@ -16,7 +16,8 @@ readback: babble through a radio, and subtitles. `src/Airports/Radio`.
     only from 30 stands up; below, Ground gives the clearances.
   - `RadioDesk`: one exchange at a time on each frequency, never cut off; one aircraft never in two at once, its own in order. The highest
     rank first (go-around, clearances, movements, courtesies). What waited past its patience is dropped (a runway clearance never: it is said until the wheels leave or touch the ground), and what a newer instruction
-    makes out of date. While others wait an exchange is `Short`: no opening call, no courtesies.
+    makes out of date. What is said about something on a taxiway (closed, open again, another way, past it, standing aside; #2916) has the lowest
+    rank and 8 to 12 s of patience: the first to go in a busy hour. `AirfieldMap.TaxiwayAt` gives the closed place its name. While others wait an exchange is `Short`: no opening call, no courtesies.
 - **The game** (`Radio/World/`): `World/AirRadio` on the server and every client.
 
 ## Same call, same time
@@ -31,7 +32,8 @@ At `/speed 8` a call takes the same real time, so eight times as much of the fli
   cockpit's wall; an airport's own aircraft has a shut flight deck: before its door, ahead of the first row), and the cab of the control tower.
 - **Tuning**: by itself, or by hand (U, `AirRadioPanel`). The tower's set listens to all, and joins a call only at its beginning. An
   aircraft's goes where its controller sends it (`RadioCall.Next`).
-- The subtitle keeps clear of the key hints (`PromptBar.Left`): centred while it fits, else narrower and to the left.
+- The subtitle keeps clear of the key hints (`PromptBar.Left`): centred while it fits, else narrower and to the left. "take-off" and "HB-KLA"
+  never break at the hyphen (`RadioWords.Unbroken`).
 - Sound on the `Player` bus: a headset is not behind the cabin's glass.
 
 ## The tower

@@ -74,7 +74,8 @@ public static partial class InteriorMeshBuilder
         foreach (var z in plan.Zones)
         {
             if (z.Level != tile.Level || !z.IsHall) continue;
-            var mine = z.Pieces.Where(p => p.Max.X > tile.Square.X0 && p.Min.X < tile.Square.X1 && p.Max.Y > tile.Square.Z0 && p.Min.Y < tile.Square.Z1).SelectMany(p => p.ClipRect(tile.Square)).ToList();
+            List<Region> Here(IEnumerable<Region> floor) => floor.Where(p => p.Max.X > tile.Square.X0 && p.Min.X < tile.Square.X1 && p.Max.Y > tile.Square.Z0 && p.Min.Y < tile.Square.Z1).SelectMany(p => p.ClipRect(tile.Square)).ToList();
+            var mine = Here(z.Pieces);
             if (mine.Count == 0) continue;
             var cut = rooms.Where(r => r.Parent == z.Id).Select(r => (r.Frame, r.Room!.Value)).ToList();
             var patches = plan.Zones.Where(p => p.Patch && p.Parent == z.Id).ToList();
@@ -82,15 +83,21 @@ public static partial class InteriorMeshBuilder
             foreach (var p in patches)
                 foreach (var part in TerminalShape.Without(mine.SelectMany(m => m.ClipRect(p.Room!.Value, p.Frame)).ToList(), cut.Concat(below))) Flat(part, y0, TermFloor(p), true);
             // no ceiling is seen over a room as high as its hall; over a lower one the hall's goes on
-            foreach (var part in TerminalShape.Without(mine, above)) Flat(part, y0 + z.Clear, z.Access == Access.Staff ? TermWallStaff : TermCeiling, false);
+            var (body, ceiling) = (z.Arms.Count == 0 ? mine : Here(z.Body), z.Access == Access.Staff ? TermWallStaff : TermCeiling);
+            foreach (var part in TerminalShape.Without(body, above)) Flat(part, y0 + z.Clear, ceiling, false);
+            // an arm is one storey high: its own ceiling, and the hall's wall over its mouth
+            foreach (var part in Here(z.Arms.Select(a => a.Floor))) Flat(part, y0 + TerminalArm.Clear, ceiling, false);
+            foreach (var a in z.Arms)
+                if (tile.Square.Holds((a.A + a.B) / 2))
+                    s.Quad(V3(a.A, y0 + TerminalArm.Clear), V3(a.B, y0 + TerminalArm.Clear), V3(a.B, y0 + z.Clear), V3(a.A, y0 + z.Clear), z.Access == Access.Staff ? TermWallStaff : TermWall, true);
             Lamps(z, mine);
-            if (z.Access != Access.Staff) Scale(z, mine, cut.Concat(below).Concat(patches.Select(p => (p.Frame, p.Room!.Value))).ToList());
+            if (z.Access != Access.Staff) Scale(z, mine, body, cut.Concat(below).Concat(patches.Select(p => (p.Frame, p.Room!.Value))).ToList());
         }
         foreach (var w in shape.WallsOf(tile)) HallWall(s, glass, shape, w);
         foreach (var z in shape.RoomsOf(tile)) TerminalRoom(s, plan, z, y0);
         // (the signs hang from Airports.Info, #2608, as wide as their words)
         foreach (var a in plan.Anchors)
-            if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.Zones[a.Zone].Clear);
+            if ((a.Kind != AnchorKind.Sign || a.Ref == "barrier") && a.Level == tile.Level && TerminalTile.Of(tile.Level, a.At) == tile) TerminalFitting(s, glass, steps, a, y0, plan.ClearAt(a.Zone, a.At));
         foreach (var l in plan.Links)
         {
             if (l.LowerLevel == tile.Level && TerminalTile.Of(tile.Level, l.Frame.Out(new Vector2(0, l.Run / 2))) == tile) Link(s, glass, moving, steps, y0, plan.Levels[l.UpperLevel].Clear, l);
@@ -99,7 +106,7 @@ public static partial class InteriorMeshBuilder
         return new TerminalMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()), new MeshData(glass.V.ToArray(), glass.C.ToArray(), []), moving, steps);
 
         // what gives a big hall its scale: joints in the floor every 4 m, and under a high ceiling a beam every 10
-        void Scale(TerminalZone z, List<Region> mine, List<(Turn, Rect)> off)
+        void Scale(TerminalZone z, List<Region> mine, List<Region> body, List<(Turn, Rect)> off)
         {
             var q = tile.Square;
             foreach (bool along in new[] { false, true })
@@ -118,7 +125,7 @@ public static partial class InteriorMeshBuilder
             {
                 var line = new Rect(x - w / 2 + 2.5f, q.Z0, x + w / 2 + 2.5f, q.Z1);
                 if (line.X1 > q.X1) continue;
-                foreach (var part in TerminalShape.Without(mine.SelectMany(m => m.ClipRect(line)).ToList(), above.Where(o => TerminalPlanner.Meet(o.Frame, o.Item2, Turn.None, line))))
+                foreach (var part in TerminalShape.Without(body.SelectMany(m => m.ClipRect(line)).ToList(), above.Where(o => TerminalPlanner.Meet(o.Frame, o.Item2, Turn.None, line))))
                 {
                     float hi = y0 + z.Clear, lo = hi - deep;
                     Flat(part, lo, TermCeiling * 0.93f, false);
@@ -137,7 +144,8 @@ public static partial class InteriorMeshBuilder
                 {
                     Vector2[] c = [new(x - w / 2, p - d / 2), new(x + w / 2, p - d / 2), new(x + w / 2, p + d / 2), new(x - w / 2, p + d / 2)];
                     if (c.Any(k => !z.Holds(k) || above.Any(h => h.Item2.Grow(0.1f).Holds(h.Frame.In(k))))) continue;
-                    float y = y0 + z.Clear - 0.03f;
+                    float over = z.ClearAt(c[0]), y = y0 + over - 0.03f;
+                    if (z.Arms.Count > 0 && c.Any(k => z.ClearAt(k) != over)) continue;
                     s.Quad(V3(c[0], y), V3(c[1], y), V3(c[2], y), V3(c[3], y), LampGlow, false);
                 }
         }
@@ -211,10 +219,10 @@ public static partial class InteriorMeshBuilder
         {
             // the hall's own face, up to its ceiling, or to a mezzanine that begins over the wall
             var across = w.Middle + w.Wall.Out * (0.4f * face);
-            float top = y0 + z.Clear;
+            float top = y0 + (z.Arms.Count == 0 ? z.Clear : z.ClearAt(w.Middle - w.Wall.Out * (0.3f * face)));
             if (w.Wall.Other >= 0 && shape.Above(z.Level, across) is var over && over < top) top = over;
             Vector3 Map(float u, float y, float d) => V3(w.At(u, (d - t) * face), y);
-            var cuts = w.Cuts.Select(c => (c.U0, c.U1, c.Bottom, c.Top, true)).ToList();
+            var cuts = w.Cuts.Where(c => c.Kind != WallCutKind.Blind).Select(c => (c.U0, c.U1, c.Bottom, c.Top, true)).ToList();
             foreach (var (a, b, clear) in shape.Backs(w, z.Id, w.Wall.Out * face))
                 if (!cuts.Any(c => c.U0 < b && a < c.U1)) cuts.Add((a, b, 0, clear, false));
             Face(s, Map, len, y0, top, cuts, z.Access == Access.Staff ? TermWallStaff : TermWall, TermFrame, t + Seam);
@@ -222,6 +230,7 @@ public static partial class InteriorMeshBuilder
             foreach (var c in w.Cuts)
             {
                 float lo = y0 + c.Bottom, hi = Math.Min(top, y0 + c.Top);
+                if (c.Kind == WallCutKind.Blind) continue;
                 bool shut = c.Kind == WallCutKind.Door && plan.Doors[c.Door].Kind is DoorKind.Gate or DoorKind.Apron && !shape.Bridged(c.Door);
                 if (c.Kind == WallCutKind.Door && !shut) continue;
                 Pane(s, glass, Map, c.U0, c.U1, lo, hi, t, shut);
@@ -300,7 +309,7 @@ public static partial class InteriorMeshBuilder
             if (Ours(d.Collision[i], d.Collision[i + 1], d.Collision[i + 2]))
                 for (int k = 0; k < 3; k++) s.Col.Add(To(d.Collision[i + k]));
 
-        float hall = plan.Zones[z.Parent].Clear, lid = Math.Min(hall, z.Clear + 0.45f);
+        float hall = plan.ClearAt(z.Parent, z.Middle), lid = Math.Min(hall, z.Clear + 0.45f);
         var skin = z.Kind switch
         {
             ZoneKind.Food => C(0.52f, 0.30f, 0.22f), ZoneKind.Shop => C(0.32f, 0.38f, 0.46f), ZoneKind.DutyFree => C(0.62f, 0.50f, 0.24f),
@@ -523,22 +532,26 @@ public static partial class InteriorMeshBuilder
         var plan = shape.Plan;
         var s = new Scratch();
         var blinds = new Dictionary<TerminalTile, Scratch>();
-        const float parapet = 0.9f;
+        const float parapet = 0.9f, low = 0.35f;
         foreach (var tile in shape.Tiles)
             foreach (var w in shape.WallsOf(tile))
             {
                 if (w.Wall.Other != TerminalWall.Outside) continue;
-                bool roof = w.TopY >= plan.Height - 0.01f;
-                float len = w.Wall.Length, top = w.TopY + (roof ? parapet : 0);
+                float len = w.Wall.Length;
                 Vector3 Map(float u, float y, float d) => V3(w.At(u, -d), y);
-                Face(s, Map, len, w.FromY, top, w.Cuts.Select(c => (c.U0, c.U1, c.Bottom, c.Top, true)), ShellPanel, ShellBand, TerminalShape.Inset * 0.5f, shade: false);
+                // the hall's own storey, then what the building has over it
+                float under = Math.Min(w.TopY, w.FromY + w.Clear + TerminalNorms.Slab);
+                bool tower = plan.AtTower(w.Middle, w.Wall.Out);
+                var storeys = w.TopY < plan.Height - 0.01f || tower ? [] : shape.Storeys(under, w.TopY);
+                Face(s, Map, len, w.FromY, storeys.Count > 0 ? under : w.TopY, w.Cuts.Select(c => (c.U0, c.U1, c.Bottom, c.Top, true)), ShellPanel, ShellBand, TerminalShape.Inset * 0.5f, shade: false);
+                foreach (var (from, to) in storeys) Storey(Map, len, from, to, from + 0.7f);
+                foreach (var c in w.Cuts) if (c.Kind == WallCutKind.Blind) Dark(Map, c.U0, c.U1, w.FromY + c.Bottom, w.FromY + c.Top);
                 // a band at the floor line and along the roof
-                foreach (float y in roof ? new[] { w.FromY, top - 0.35f } : [w.FromY])
-                    if (y > 0.1f) s.Quad(Map(0, y - 0.05f, -0.03f), Map(len, y - 0.05f, -0.03f), Map(len, y + 0.35f, -0.03f), Map(0, y + 0.35f, -0.03f), ShellBand, false);
-                if (roof) s.Quad(Map(0, plan.Height, 0.2f), Map(len, plan.Height, 0.2f), Map(len, top, 0.2f), Map(0, top, 0.2f), ShellPanel * 0.8f, false);
-                if (roof) s.Quad(Map(0, top, 0), Map(len, top, 0), Map(len, top, 0.2f), Map(0, top, 0.2f), ShellBand, false);
+                if (w.FromY > 0.1f) Band(Map, len, w.FromY - 0.05f, w.FromY + 0.35f);
+                if (w.Roofed) Edge(Map, len, w.TopY, w.TopY < plan.Height - 0.01f ? low : parapet);
                 foreach (var c in w.Cuts)
                 {
+                    if (c.Kind == WallCutKind.Blind) continue;
                     if (!blinds.TryGetValue(tile, out var b)) blinds[tile] = b = new Scratch();
                     float lo = w.FromY + c.Bottom, hi = Math.Min(w.TopY, w.FromY + c.Top), d = TerminalShape.Inset * 0.5f;
                     b.Quad(Map(c.U0, lo, d), Map(c.U1, lo, d), Map(c.U1, hi, d), Map(c.U0, hi, d), BlindTint, false);
@@ -547,11 +560,67 @@ public static partial class InteriorMeshBuilder
             }
         var slab = new Scratch();
         Apron(s, slab, new TermApron(plan));
-        var t = plan.Outline.Triangles();
-        for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], plan.Height), V3(t[i + 1], plan.Height), V3(t[i + 2], plan.Height), ShellRoof, true);
+        var (body, arms) = shape.Roofs();
+        Roof(body, plan.Height);
+        foreach (var (floor, y) in arms) Roof(floor, y);
+        // over an arm's roof the body's wall goes on: the rest of the hall's own glass, and the storeys over it
+        foreach (var (hall, arm) in shape.Mouths)
+        {
+            float y0 = shape.Y(hall.Level), from = y0 + TerminalArm.Roof, len = arm.A.DistanceTo(arm.B);
+            // (along it with the outside to the same hand as along the walls, or its faces are seen from the hall only)
+            var d = (arm.A - arm.B) / len;
+            var o = new Vector2(d.Y, -d.X);
+            Vector3 Map(float u, float y, float back) => V3(arm.B + d * u - o * back, y);
+            float under = Math.Min(plan.Height, y0 + hall.Clear + TerminalNorms.Slab), glass = y0 + Math.Min(hall.Clear - 0.45f, 9);
+            var storeys = shape.Storeys(under, plan.Height);
+            if (storeys.Count == 0) under = plan.Height;
+            Storey(Map, len, from, under, from + 0.5f, glass);
+            foreach (var (a, b) in storeys) Storey(Map, len, a, b, a + 0.7f);
+            Edge(Map, len, plan.Height, parapet);
+        }
         return new TerminalShellMesh(new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray()),
             blinds.ToDictionary(b => b.Key, b => new MeshData(b.Value.V.ToArray(), b.Value.C.ToArray(), [])),
             new MeshData(slab.V.ToArray(), slab.C.ToArray(), slab.Col.ToArray()));
+
+        void Roof(Region r, float y)
+        {
+            var t = r.Triangles();
+            for (int i = 0; i + 2 < t.Count; i += 3) s.Tri(V3(t[i], y), V3(t[i + 1], y), V3(t[i + 2], y), ShellRoof, true);
+        }
+
+        void Band(Func<float, float, float, Vector3> map, float len, float lo, float hi) =>
+            s.Quad(map(0, lo, -0.03f), map(len, lo, -0.03f), map(len, hi, -0.03f), map(0, hi, -0.03f), ShellBand, false);
+
+        // the parapet: its two faces, its top and the band under it
+        void Edge(Func<float, float, float, Vector3> map, float len, float y, float high)
+        {
+            float top = y + high;
+            s.Quad(map(0, y, 0), map(len, y, 0), map(len, top, 0), map(0, top, 0), ShellPanel, true);
+            s.Quad(map(len, y, 0.2f), map(0, y, 0.2f), map(0, top, 0.2f), map(len, top, 0.2f), ShellPanel * 0.8f, false);
+            s.Quad(map(0, top, 0), map(len, top, 0), map(len, top, 0.2f), map(0, top, 0.2f), ShellBand, false);
+            Band(map, len, top - 0.35f, top);
+        }
+
+        // a stretch of wall nobody gets to the inside of, with a band of glass as long as it is and posts every 3 m
+        void Storey(Func<float, float, float, Vector3> map, float len, float from, float to, float sill, float? head = null)
+        {
+            float top = Math.Min(head ?? to - 0.5f, to - 0.3f);
+            bool glass = len > 1.4f && top - sill > 0.9f;
+            Face(s, map, len, from, to, glass ? [(0.15f, len - 0.15f, sill - from, top - from, true)] : [], ShellPanel, ShellBand, TerminalShape.Inset * 0.5f, shade: false);
+            if (glass) Dark(map, 0.15f, len - 0.15f, sill, top);
+        }
+
+        void Dark(Func<float, float, float, Vector3> map, float u0, float u1, float lo, float hi)
+        {
+            const float back = TerminalShape.Inset * 0.5f, post = 0.05f;
+            s.Quad(map(u0, lo, back), map(u1, lo, back), map(u1, hi, back), map(u0, hi, back), BlindTint, true);
+            int n = Math.Max(1, (int)MathF.Round((u1 - u0) / 3));
+            for (int i = 1; i < n; i++)
+            {
+                float u = Mathf.Lerp(u0, u1, (float)i / n);
+                s.Quad(map(u - post, lo, 0.005f), map(u + post, lo, 0.005f), map(u + post, hi, 0.005f), map(u - post, hi, 0.005f), ShellBand, false);
+            }
+        }
 
         void Canopy(WallPiece w, WallCut c, float y)
         {

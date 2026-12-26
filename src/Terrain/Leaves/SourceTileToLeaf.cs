@@ -54,7 +54,7 @@ public sealed class SourceTileToLeaf(SourceOnLeaf on, Func<double, double, (doub
             min = MathF.Min(min, t[k + 1]);
             max = MathF.Max(max, t[k + 1]);
         }
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = min, MaxY = max, Triangles = t };
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = min, MaxY = max, Triangles = t, Shaft = b.Shaft };
     }
 
     /// <summary>A building's middle in the tile (its triangles' box), which leaf files it.</summary>

@@ -28,7 +28,7 @@ public static class BusMeshBuilder
     /// <summary>The end walls' depth: the face, the rear, each side of a joint.</summary>
     private const float EndDepth = 0.06f;
 
-    public static HeavyParts Build(HeavySpec spec, int section, float load)
+    public static HeavyParts Build(HeavySpec spec, int section, float load, bool plain = false)
     {
         var s = spec.Sections[section];
         var look = spec.Look;
@@ -38,7 +38,7 @@ public static class BusMeshBuilder
         bool first = section == 0, last = section == spec.Sections.Length - 1;
         float offset = SectionFront(spec.Sections, section);
         // the realistic styles' skin and doors (#2967); what is inside, and the deck, are the same
-        var real = CarMeshBuilder.RealBodies ? new RealBus(RealShape(spec, section, load), RealFineness.Near) : null;
+        var real = CarMeshBuilder.RealBodies && !plain ? new RealBus(RealShape(spec, section, load), RealFineness.Near) : null;
         MeshScratch Scratch() => new() { Smooth = real != null };
         MeshScratch m = Scratch(), head = Scratch(), tail = Scratch(), rev = Scratch();
         var glow = new MeshScratch();
@@ -210,7 +210,7 @@ public static class BusMeshBuilder
         float seatsFrom = first ? deckFrom + (coach ? 0.2f : -0.2f) : saloonFrom + 0.3f;
         if (first)
         {
-            cockpit = DriverPlace(m, dk, spec, s, cg, hw, inner, floor, roof, coach);
+            cockpit = DriverPlace(real != null, m, dk, spec, s, cg, hw, inner, floor, roof, coach);
             seats.Add(new SeatAnchor(0, CarMeshBuilder.Turned(cockpit.Seat.Hip), cockpit.Seat.Recline, cockpit.Frame.Floor));
             seatsFrom = Mathf.Max(seatsFrom, cg - cockpit.Seat.Hip.Z + 0.6f);
         }
@@ -373,7 +373,7 @@ public static class BusMeshBuilder
     /// on it (<see cref="HeavyCabin"/>), a city bus's partition behind the seat, the mirrors out on
     /// their long stalks.
     /// </summary>
-    private static HeavyCockpit DriverPlace(MeshScratch m, DeckBuilder dk, HeavySpec spec, SectionSpec s, float cg, float hw, float inner,
+    private static HeavyCockpit DriverPlace(bool real, MeshScratch m, DeckBuilder dk, HeavySpec spec, SectionSpec s, float cg, float hw, float inner,
         float floor, float roof, bool coach)
     {
         float front = cg;
@@ -393,7 +393,7 @@ public static class BusMeshBuilder
             Front = front, Floor = platform, Ceiling = roof - 0.02f,
             WsBase = coach ? 0.95f : 0.85f, WsTop = s.Height - 0.42f, DashTop = platform + 0.72f, InnerHalf = inner,
             Nose = coach ? 0.4f : 0.35f, DriverX = driverX, HipRise = 0.48f, Recline = 0.2f, ColumnTilt = 1.05f,
-            RoundedNose = CarMeshBuilder.RealBodies,
+            RoundedNose = real,
             WheelRadius = 0.24f, DashToX = driverX - 0.6f, Clutch = spec.Box == Transmission.Amt,
         };
         var cockpit = HeavyCabin.Build(m, cab, HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
@@ -403,7 +403,7 @@ public static class BusMeshBuilder
         float behind = cg - cockpit.Seat.Hip.Z + 0.45f;
         float x1 = driverX - 0.55f;
         // behind the face wall, not into it: its underside lay in the face's (#788)
-        float ahead = CarMeshBuilder.RealBodies ? 0.22f : EndDepth;   // behind a realistic nose's rounding (#2967)
+        float ahead = real ? 0.22f : EndDepth;   // behind a realistic nose's rounding (#2967)
         m.Box(new Vector3((inner + x1) * 0.5f, (floor + platform) * 0.5f, cg - (ahead + behind) * 0.5f),
             new Vector3(inner - x1, platform - floor, behind - ahead), HeavyCabin.Dash);
         if (!coach)

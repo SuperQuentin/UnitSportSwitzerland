@@ -118,7 +118,7 @@ public partial class AirRadioCheck : Node
         if (radio.On is not { } c || radio.Caption.Length == 0) return;
         // (the first frames of new words are not laid out yet)
         if (!radio.CaptionCovered) _covered = 0;
-        else if (++_covered > 20) { Finish(false, $"the words run under the key hints: \"{radio.Caption}\""); return; }
+        else if (++_covered > 20) { Finish(false, $"the words run under the key hints or off the screen: \"{radio.Caption}\""); return; }
         if (c == _heard)
         {
             if (_sounded || !radio.Sounding) return;
@@ -294,7 +294,13 @@ public partial class AirRadioCheck : Node
         }
         if (_mine.Contains(RadioKind.OwnTaxi) && Shots && !_panelSeen)
         {
-            if (!_taken.Contains("own-panel")) { radio.OpenPanel(); Take("own-panel", after: 1); return; }
+            if (!_taken.Contains("own-panel"))
+            {
+                radio.OpenPanel();
+                if (_taking == "own-panel" && _wait >= _takeAt && radio.PanelCut) { Finish(false, $"the radio's panel reaches past the screen"); return; }
+                Take("own-panel", after: 1);
+                return;
+            }
             _panelSeen = true;
             Key(PlayerInput.Menu);
             _nextTry = _wait + 1;
