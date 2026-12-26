@@ -53,6 +53,13 @@ public sealed class TrafficAircraft
     /// <summary>Held so long that it is out of the order: it waits where it is, the others go round it (#2916).</summary>
     public bool Aside { get; internal set; }
 
+    /// <summary>
+    /// One that is still on its way from elsewhere with somebody aboard (<c>AirportTraffic.Expect</c>, #2935): it has the runway and a
+    /// stand, and is at the beginning of its approach then. Not on anybody's list before.
+    /// </summary>
+    internal DateTime Enters { get; init; }
+    internal bool Coming(DateTime now) => now < Enters;
+
     /// <summary>Stands for a player who has the runway (<c>AirportTraffic.Ask</c>): on no rail, never drawn.</summary>
     internal bool Visits { get; init; }
 
