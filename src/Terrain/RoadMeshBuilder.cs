@@ -8,10 +8,19 @@ namespace UnitSport.Terrain;
 /// produces arrays. Colour is baked per vertex so every road in a tile shares one
 /// material and one draw call.
 /// </summary>
-public static class RoadMeshBuilder
+public static partial class RoadMeshBuilder
 {
-    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, int[] Indices);
+    public sealed record MeshData(Vector3[] Vertices, Color[] Colors, Vector2[] Uvs, Vector2[] Uv2s, int[] Indices)
+    {
+        /// <summary>
+        /// Per vertex, the ground's own normal for what lies on it (#2674, <see cref="GroundNormals"/>), or
+        /// <see cref="FacetLit"/> for what the shader lights by its facet. Null: every vertex is facet lit.
+        /// </summary>
+        public Vector3[]? Normals { get; init; }
 
+        /// <summary>The vertex ranges of what lies on the ground, the only ones given ground normals (#2674; the road perf probe's).</summary>
+        public List<(int Start, int End)>? Lying { get; init; }
+    }
 
     /// <param name="detail">The visual style's mesh detail: Cartoon's rounds the signal plates' corners (#759).</param>
     /// <param name="ground">Stands bridge piers and abutments on this ground instead of <paramref name="grid"/>'s (the model viewer's samples).</param>
@@ -91,6 +100,9 @@ public static class RoadMeshBuilder
             if ((seg.Flags & RoadFlags.Bridge) != 0 && BridgeBuilder.KindOf(seg) == BridgeBuilder.Kind.Plain)
                 AppendBridgeStructure(seg, tile.Id, grid, vertices, colors, uvs, uv2s, indices);
         }
+        // what lies on the ground, for its ground normals (#2674): the caps and carriageways above, the islands, widenings,
+        // sidewalks and fittings below; signs, poles, wires, railings, shelters and bridges are lit by their facets
+        var lying = new List<(int Start, int End)>(5) { (0, vertices.Count) };
         var id = tile.Id;
         ground ??= grid is null ? null : (x, z) =>
         {
@@ -100,8 +112,10 @@ public static class RoadMeshBuilder
         BridgeBuilder.Append(tile, BridgeLift, ground, vertices, colors, uvs, uv2s, indices);   // road bridges (#2194)
         RoadWallBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // retaining walls (#125)
         RailingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // guardrails and fences (#126)
+        int lyingAt = vertices.Count;
         IslandBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);     // roundabout islands (#122)
         PavementBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // turn lane widenings (#123)
+        lying.Add((lyingAt, vertices.Count));
         RoadSignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // junction signs (#121)
         CatenaryBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // overhead lines (#1052)
         Rail.RailSwitchBuilder.Append(tile, vertices, colors, uvs, uv2s, indices); // switches, crossings, buffer stops (#2087, RNOD #2063)
@@ -109,13 +123,29 @@ public static class RoadMeshBuilder
         ParkingBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);    // car park barrier, kiosk, shelter, P (#499)
         StopBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);       // stop shelters, benches, bins (#2071)
         SignalBuilder.Append(tile, vertices, colors, uvs, uv2s, indices, rounded: detail == Styles.MeshDetail.High);   // traffic-light poles and heads (#350)
+        lyingAt = vertices.Count;
         RoadStreetBuilder.Append(tile, oldTown, vertices, colors, uvs, uv2s, indices); // sidewalks (#119), paved in an old town (#2276)
         StreetFittings.Append(tile, vertices, colors, uvs, uv2s, indices);    // manhole covers and drain grates (#2276)
+        lying.Add((lyingAt, vertices.Count));
 
-        return vertices.Count == 0
-            ? null
-            : new MeshData(vertices.ToArray(), colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), indices.ToArray());
+        if (vertices.Count == 0) return null;
+        var verts = vertices.ToArray();
+        var idx = indices.ToArray();
+        long normalsAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var normals = grid is null || FacetOnly ? null
+            : GroundNormals(verts, idx, (x, z) => { var (e, n) = id.Global(x, z); return grid.SampleHeight(e, n); }, lying);
+        System.Threading.Interlocked.Add(ref _normalsTicks, System.Diagnostics.Stopwatch.GetTimestamp() - normalsAt);
+        return new MeshData(verts, colors.ToArray(), uvs.ToArray(), uv2s.ToArray(), idx) { Normals = normals, Lying = lying };
     }
+
+    /// <summary><c>--road-facet-lit</c> (#2674): no ground normals, every road lit by its facets as before (a rollback, and the
+    /// "without" of the leaf build time).</summary>
+    public static readonly bool FacetOnly = Core.CmdArgs.Has("--road-facet-lit");
+
+    private static long _normalsTicks;
+
+    /// <summary>The time spent in <see cref="GroundNormals"/> since start, all threads (ms).</summary>
+    public static double NormalsMs => _normalsTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
     /// <summary>
     /// Flat triangle soup for the walkable TOP of every bridge deck in the tile — the one piece
@@ -234,14 +264,20 @@ public static class RoadMeshBuilder
     /// farm tracks stays dirt-coloured instead of turning into a slab of asphalt (sRGB). The
     /// flush pavement beside it (turn-lane widenings, corner fill) takes the same (#682).
     /// </summary>
-    public static Color CapColour(RoadJunction junction) => ColorFor(new RoadSegment
+    public static Color CapColour(RoadJunction junction) =>
+        junction.Class is RoadClass.Track or RoadClass.Path ? ColorFor(new RoadSegment
     {
         Class = junction.Class,
         Surface = junction.Class is RoadClass.Track or RoadClass.Path ? RoadSurface.Natural : RoadSurface.Paved,
         Flags = RoadFlags.None,
         Width = 0,
         Points = Array.Empty<float>(),
-    });
+    }) : junction.Class is RoadClass.Motorway or RoadClass.Expressway ? ColorFor(new RoadSegment
+    {
+        Class = junction.Class,
+        Surface = RoadSurface.Paved,
+        Points = Array.Empty<float>(),
+    }) : Asphalt;   // where paved roads meet, one asphalt (#2674)
 
     private static void AppendJunction(RoadJunction junction, StreetGround.Ground ground, List<Vector3> vertices,
         List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices)
@@ -490,7 +526,12 @@ public static class RoadMeshBuilder
     /// </summary>
     private readonly record struct RoadJoin(
         float StartWidth, Color StartColour, float StartBlend,
-        float EndWidth, Color EndColour, float EndBlend);
+        float EndWidth, Color EndColour, float EndBlend)
+    {
+        /// <summary>The end meets a junction, a dead end or a tile's edge, not one road going on: its tint fades to <see cref="Asphalt"/> (#2674).</summary>
+        public bool StartMeets { get; init; }
+        public bool EndMeets { get; init; }
+    }
 
     /// <summary>Shortest taper, so even a small change gets a few metres to happen over.</summary>
     private const float MinTypeBlend = 5f;
@@ -543,6 +584,13 @@ public static class RoadMeshBuilder
                 || RoadFormat.IsWall(seg.Class)) continue;
 
             var mine = ColorFor(seg).SrgbToLinear();
+
+            if (Fades(seg))
+                joins[i] = joins[i] with
+                {
+                    StartMeets = ends[Key(seg, 0)].Count != 2,
+                    EndMeets = ends[Key(seg, seg.PointCount - 1)].Count != 2,
+                };
 
             foreach (bool atStart in stackalloc[] { true, false })
             {
@@ -620,6 +668,7 @@ public static class RoadMeshBuilder
         // Shader uniforms marked ": source_color" get this conversion automatically, but
         // raw vertex colours do not — without it dark asphalt renders washed-out grey.
         var color = ColorFor(seg).SrgbToLinear();
+        var asphalt = Asphalt.SrgbToLinear();
 
         var along = new float[n];
         for (int i = 1; i < n; i++) along[i] = along[i - 1] + pts[i].DistanceTo(pts[i - 1]);
@@ -665,6 +714,13 @@ public static class RoadMeshBuilder
                 vertexHalf = Mathf.Lerp(join.EndWidth * 0.5f, half, t);
                 vertexColor = join.EndColour.Lerp(color, t);
             }
+
+            // where it meets other roads, the one asphalt (#2674); a short piece (a link, a stub) is that all along
+            float fade = Math.Min(JunctionFade, total * 0.5f);
+            if (join.StartMeets && along[i] < fade)
+                vertexColor = asphalt.Lerp(vertexColor, Mathf.SmoothStep(0f, 1f, along[i] / fade));
+            else if (join.EndMeets && total - along[i] < fade)
+                vertexColor = asphalt.Lerp(vertexColor, Mathf.SmoothStep(0f, 1f, (total - along[i]) / fade));
 
             // the edges: a transition's own per point (#818; the tucks take their end's), else the half width either way
             var across = new Vector3(-forward.Z, 0, forward.X);
@@ -1197,14 +1253,30 @@ public static class RoadMeshBuilder
                 _ => new Color(0.46f, 0.40f, 0.31f),                // graded dirt road
             };
 
-        // neutral-to-warm greys; a blue bias here reads as purple once dithered
+        // neutral-to-warm greys; a blue bias here reads as purple once dithered. A main road, a street and a lane
+        // keep a slight tint of their own along their length, but meet in the one Asphalt (#2674): a junction's cap
+        // is Asphalt, and every end that is not a plain continuation fades to it (JunctionFade). A grey per class
+        // laid to the junction drew a town junction (a main road, side streets, a bus lane, links, two caps) as a
+        // patchwork of overlapping lobes.
         return seg.Class switch
         {
             RoadClass.Motorway or RoadClass.Expressway => new Color(0.26f, 0.26f, 0.25f),
-            RoadClass.Ramp or RoadClass.Major => new Color(0.30f, 0.30f, 0.29f),
-            RoadClass.Road or RoadClass.Minor => new Color(0.34f, 0.34f, 0.33f),
+            RoadClass.Ramp or RoadClass.Major => new Color(0.31f, 0.31f, 0.30f),
+            RoadClass.Road or RoadClass.Minor => Asphalt,
             RoadClass.Path => new Color(0.46f, 0.45f, 0.43f),
-            _ => new Color(0.37f, 0.37f, 0.36f),
+            _ => new Color(0.35f, 0.35f, 0.34f),
         };
     }
+
+    /// <summary>The asphalt where paved roads meet (sRGB, #2674): every junction cap's, and a street's own.</summary>
+    public static readonly Color Asphalt = new(0.33f, 0.33f, 0.32f);
+
+    /// <summary>Whether a segment's own tint is a carriageway asphalt that fades to <see cref="Asphalt"/> where it meets others.</summary>
+    private static bool Fades(RoadSegment seg) =>
+        seg.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Path or RoadClass.Railway)
+        && seg.Surface != RoadSurface.Natural && (seg.Flags & (RoadFlags.Stairs | RoadFlags.Hiking | RoadFlags.MountainHiking)) == 0
+        && !RoadFormat.IsWatercourse(seg.Class) && !RoadFormat.IsAerial(seg.Class) && !RoadFormat.IsWall(seg.Class);
+
+    /// <summary>Over how many metres a carriageway's tint fades to <see cref="Asphalt"/> at an end that meets a junction (#2674).</summary>
+    private const float JunctionFade = 10f;
 }
