@@ -29,11 +29,40 @@ public sealed class SiteBridges
             var at = Plan.Frame.In(new Vector2((float)x, (float)z));
             return new Vector3(at.X, (float)y, at.Y);
         }
+
+        /// <summary>And back.</summary>
+        public EcefPos Out(Vector3 q)
+        {
+            var at = Plan.Frame.Out(new Vector2(q.X, q.Z));
+            return Place.Frame.ToEcef(at.X, q.Y, at.Y);
+        }
+
+        /// <summary>A place on its plan in the site's plane.</summary>
+        public SitePoint OnSite(Vector2 q)
+        {
+            var g = Ellipsoid.Wgs84.ToGeodetic(Out(new Vector3(q.X, 0, q.Y)));
+            return Place.Site.FromGeo(g.LatDeg, g.LonDeg);
+        }
     }
 
     public IReadOnlyDictionary<string, Built> ByStand { get; }
 
-    private SiteBridges(Dictionary<string, Built> all) => ByStand = all;
+    /// <summary>Where they stand, waiting and at an aircraft's door, as a row of posts in the site's plane: what an aircraft off its usual way keeps clear of.</summary>
+    public IReadOnlyList<Obstacle> Posts { get; }
+
+    private SiteBridges(Dictionary<string, Built> all)
+    {
+        ByStand = all;
+        var posts = new List<Obstacle>();
+        foreach (var b in all.Values)
+            foreach (var pose in new[] { b.Bridge.Parked, b.Bridge.Usual.At })
+                for (float s = 0; s <= pose.Length; s += 1.5f)
+                {
+                    var p = b.OnSite(b.Bridge.Rotunda + pose.Along * s);
+                    posts.Add(new Obstacle(p.X, p.Y, BridgeSize.Drum, true));
+                }
+        Posts = posts;
+    }
 
     /// <summary>Plans every terminal of the airport that has a stand with a bridge: seconds for a large one, for a worker.</summary>
     public static SiteBridges Of(AirportSite site)

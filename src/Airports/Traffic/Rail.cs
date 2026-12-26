@@ -48,6 +48,8 @@ public sealed class Rail
     public double Vacated { get; init; } = double.NaN;
     /// <summary>Taxiways used, in order, as pilots are told them.</summary>
     public IReadOnlyList<string> Via { get; init; } = [];
+    /// <summary>The lanes it follows on the ground, in order.</summary>
+    internal IReadOnlyList<Lane> Lanes { get; init; } = [];
     /// <summary>The outlines every <see cref="Step"/> from <see cref="GroundFrom"/>, with room round them.</summary>
     public Footprint[] Outlines { get; private set; } = [];
 
@@ -88,7 +90,7 @@ public sealed class Rail
         foreach (var s in Stops) stops.Add(s with { S = s.S + shift, Clear = s.Clear + shift });
         return new Rail(Frame, all, stops, true)
         {
-            GroundFrom = GroundFrom + shift, GroundTo = GroundTo + shift, Runway = Runway + shift, Threshold = Threshold + shift, Vacated = Vacated + shift, Via = Via,
+            GroundFrom = GroundFrom + shift, GroundTo = GroundTo + shift, Runway = Runway + shift, Threshold = Threshold + shift, Vacated = Vacated + shift, Via = Via, Lanes = Lanes,
         }.Seal();
     }
 
@@ -159,6 +161,11 @@ public sealed class Rail
         return t;
     }
 
+    internal ReadOnlySpan<Point> Points => _p;
+
+    /// <summary>Where the nose wheel comes nearest a point, looked for from a place on.</summary>
+    internal double NearestNose(SitePoint at, double from) => RailBuilder.Nearest(_p, Frame.Wheelbase, at, from);
+
     /// <summary>The nose wheel's place there.</summary>
     public SitePoint NoseWheel(double s)
     {
@@ -187,6 +194,21 @@ internal sealed class RailBuilder(AirFrame frame)
     public Rail.Point this[int i] => _p[i];
     public AirFrame Frame => frame;
     public void Stop(double s, StopKind kind, int runway = -1, double clear = double.NaN) => _stops.Add(new RailStop(s, kind, runway, clear));
+
+    /// <summary>One that goes on from a place on a rail: the same places up to there, and the first <paramref name="stops"/> of its stops.</summary>
+    public static RailBuilder From(Rail rail, double at, int stops)
+    {
+        var b = new RailBuilder(rail.Frame);
+        foreach (ref readonly var p in rail.Points)
+        {
+            if (p.S >= at - 1e-3) break;
+            b._p.Add(p);
+        }
+        var (q, (v, acc, dec)) = (rail.At(at), rail.SpeedAt(at));
+        b._p.Add(new Rail.Point { S = at, X = q.X, Y = q.Y, H = q.H, Heading = q.Heading, Pitch = q.Pitch, Bank = q.Bank, V = v, Acc = acc, Dec = dec, Part = rail.PartAt(at) });
+        for (int i = 0; i < stops; i++) b._stops.Add(rail.Stops[i]);
+        return b;
+    }
 
     public static double Rad(double deg) => deg * Math.PI / 180;
     /// <summary>An angle's difference, -π..π.</summary>
@@ -325,18 +347,33 @@ internal sealed class RailBuilder(AirFrame frame)
     }
 
     /// <summary>Where along the rail the nose wheel comes nearest a point, looked for from a place on.</summary>
-    public double NearestNose(SitePoint at, double from)
+    public double NearestNose(SitePoint at, double from) => Nearest(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_p), frame.Wheelbase, at, from);
+
+    internal static double Nearest(ReadOnlySpan<Rail.Point> p, double wheelbase, SitePoint at, double from)
     {
         double best = double.PositiveInfinity, s = from;
-        for (int i = 0; i < _p.Count; i++)
+        for (int i = 0; i < p.Length; i++)
         {
-            if (_p[i].S < from) continue;
-            double x = _p[i].X + Math.Sin(_p[i].Heading) * frame.Wheelbase, y = _p[i].Y + Math.Cos(_p[i].Heading) * frame.Wheelbase;
+            if (p[i].S < from) continue;
+            double x = p[i].X + Math.Sin(p[i].Heading) * wheelbase, y = p[i].Y + Math.Cos(p[i].Heading) * wheelbase;
             double d = Math.Sqrt((x - at.X) * (x - at.X) + (y - at.Y) * (y - at.Y));
-            if (d < best) (best, s) = (d, _p[i].S);
+            if (d < best) (best, s) = (d, p[i].S);
             else if (best < 12 && d > best + 60) break;   // passed: it may come by again later
         }
         return s;
+    }
+
+    /// <summary>The last place between two where the nose is still this far from a line; NaN when it never is.</summary>
+    public double LastOff(SitePoint a, SitePoint b, double distance, double from, double to)
+    {
+        double len = a.DistanceTo(b), ux = (b.X - a.X) / len, uy = (b.Y - a.Y) / len;
+        for (int i = _p.Count - 1; i >= 0 && _p[i].S >= from; i--)
+        {
+            if (_p[i].S > to) continue;
+            double x = _p[i].X + Math.Sin(_p[i].Heading) * frame.Nose - a.X, y = _p[i].Y + Math.Cos(_p[i].Heading) * frame.Nose - a.Y;
+            if (Math.Abs(x * uy - y * ux) >= distance) return _p[i].S;
+        }
+        return double.NaN;
     }
 
     /// <summary>The first place from <paramref name="from"/> on where the whole aircraft is this far from a line.</summary>

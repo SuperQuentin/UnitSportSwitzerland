@@ -37,17 +37,26 @@ public enum TrafficEventKind : byte
     /// it: to the holding point first; asked to land while flying elsewhere: come towards the airport first.
     /// </summary>
     OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark, OwnFirst, OwnJoin,
+    /// <summary>
+    /// Something has stood on a taxiway for a minute and that place is closed (<see cref="TrafficEvent.X"/>, <see cref="TrafficEvent.Y"/>):
+    /// when to send somebody who asks them to leave. It is free again.
+    /// </summary>
+    WayClosed, WayFree,
+    /// <summary>What one does about it: another way (<see cref="TrafficEvent.Via"/>); past it; out of the others' way until it is free; nobody saw it, and the plan has its flight again.</summary>
+    Rerouted, GoesPast, StandsAside, TakenOver,
 }
 
 /// <param name="Aircraft">Its number at this airport (<see cref="TrafficAircraft.Number"/>); 0 for the airport's own.</param>
 /// <param name="Flight">The id of the flight it is making.</param>
+/// <param name="X">Where, in site metres, when it is about a place.</param>
 /// <param name="Runway">A designator ("33"), empty when none is meant.</param>
 /// <param name="Other">The callsign of another aircraft; on the way to a runway and lining up, the name of the holding point.</param>
 public readonly record struct TrafficEvent(DateTime At, TrafficEventKind Kind, int Aircraft, string Flight = "", string Callsign = "", string Runway = "",
-    string Stand = "", string Via = "", string Other = "")
+    string Stand = "", string Via = "", string Other = "", double X = 0, double Y = 0)
 {
     public override string ToString() => FormattableString.Invariant($"{At:HH:mm:ss} {Callsign,-8} {Kind}")
-        + (Runway.Length > 0 ? $" rwy {Runway}" : "") + (Stand.Length > 0 ? $" stand {Stand}" : "") + (Via.Length > 0 ? $" via {Via}" : "") + (Other.Length > 0 ? $" for {Other}" : "");
+        + (Runway.Length > 0 ? $" rwy {Runway}" : "") + (Stand.Length > 0 ? $" stand {Stand}" : "") + (Via.Length > 0 ? $" via {Via}" : "") + (Other.Length > 0 ? $" for {Other}" : "")
+        + (Kind is TrafficEventKind.WayClosed or TrafficEventKind.WayFree ? FormattableString.Invariant($" at {X:F0},{Y:F0}") : "");
 }
 
 /// <summary>Someone or something that is not air traffic's, in site metres. <see cref="Tall"/>: a wing does not pass over it.</summary>
