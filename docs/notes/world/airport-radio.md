@@ -31,7 +31,8 @@ At `/speed 8` a call takes the same real time, so eight times as much of the fli
   cockpit's wall; an airport's own aircraft has a shut flight deck: before its door, ahead of the first row), and the cab of the control tower.
 - **Tuning**: by itself, or by hand (U, `AirRadioPanel`). The tower's set listens to all, and joins a call only at its beginning. An
   aircraft's goes where its controller sends it (`RadioCall.Next`).
-- The subtitle keeps clear of the key hints (`PromptBar.Left`): centred while it fits, else narrower and to the left.
+- The subtitle keeps clear of the key hints (`PromptBar.Left`): centred while it fits, else narrower and to the left. "take-off" and "HB-KLA"
+  never break at the hyphen (`RadioWords.Unbroken`).
 - Sound on the `Player` bus: a headset is not behind the cabin's glass.
 
 ## The tower

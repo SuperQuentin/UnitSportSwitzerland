@@ -194,6 +194,9 @@ public static class RadioWords
         return [.. l];
     }
 
+    /// <summary>For the screen: "take-off" and "HB-KLA" stay on one line. An invisible word joiner after the hyphen, which the fonts keep (they lack the unbreaking one).</summary>
+    public static string Unbroken(string text) => text.Replace("-", "-\u2060");
+
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 
     /// <summary>

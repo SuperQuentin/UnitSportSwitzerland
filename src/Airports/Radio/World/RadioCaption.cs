@@ -56,7 +56,7 @@ public partial class RadioCaption : CanvasLayer
         Said = $"{who}: {words}";
         _until = double.PositiveInfinity;
         _where.Text = where;
-        _words.Text = Said;
+        _words.Text = RadioWords.Unbroken(Said);
         // who speaks is in the words; the colour helps the eye
         _words.AddThemeColorOverride("font_color", pilot ? PilotColour : UiTheme.Text);
         Show(true);
@@ -66,7 +66,7 @@ public partial class RadioCaption : CanvasLayer
     public void Tuned(string text)
     {
         if (Said.Length > 0) return;
-        _where.Text = text;
+        _where.Text = RadioWords.Unbroken(text);
         _until = RealClock.Now + TunedSeconds;
         Show(false);
     }

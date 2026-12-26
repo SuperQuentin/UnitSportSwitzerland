@@ -250,6 +250,14 @@ public class AirportRadioTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_hyphen_is_no_place_to_break_a_line()
+    {
+        string s = RadioWords.Unbroken("HB-KLA, cleared for take-off.");
+        Assert.Equal("HB-\u2060KLA, cleared for take-\u2060off.", s);
+        Assert.Equal("Runway 27, cleared to land.", RadioWords.Unbroken("Runway 27, cleared to land."));
+    }
+
+    [Fact]
     public void Frequencies_and_registrations_are_an_airports_own()
     {
         foreach (string code in new[] { "LSXX", "CYXU", "LSGG", "LSZH", "EGLL", "KJFK" })
