@@ -969,6 +969,12 @@ public static partial class HumanMeshBuilder
             return;
         }
 
+        if (_jointed && !point)
+        {
+            BendingFingers(s, elbow, wrist, side, k, fingers);
+            return;
+        }
+
         // fingers from the knuckle line, the index on the thumb side
         var knuckles = h.Palm + dir * 0.036f * k;
         ReadOnlySpan<float> lengths = [0.066f, 0.072f, 0.068f, 0.054f];
