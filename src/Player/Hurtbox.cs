@@ -30,11 +30,27 @@ public partial class Hurtbox : Area3D
     /// Fits a hurtbox to everything drawn under <paramref name="visual"/> and adds it there.
     /// Null when nothing is drawn yet (a headless peer builds no meshes).
     /// </summary>
-    public static Hurtbox? Fit(Node3D visual)
+    /// <param name="alike">Names what is drawn the same each time: measured once, as reading a mesh back takes tens of ms (#2645).</param>
+    public static Hurtbox? Fit(Node3D visual, string? alike = null)
     {
         // the same two boxes the hull uses: body and cabin, frame and rider, wings and fuselage
         // below and above the cut — a round passing over a car's bonnet beside the cabin misses
-        var (lower, upper) = Avatar.MeshBounds.Split(visual, 0.55f);
+        if (alike == null || !Known.TryGetValue(alike, out var boxes))
+        {
+            boxes = Avatar.MeshBounds.Split(visual, Cut);
+            if (alike != null) Known[alike] = boxes;
+        }
+        return Of(visual, boxes);
+    }
+
+    /// <summary>The share of the height where the lower box ends and the upper one begins.</summary>
+    public const float Cut = 0.55f;
+    private static readonly System.Collections.Generic.Dictionary<string, (Aabb Lower, Aabb Upper)> Known = new();
+
+    /// <summary>One of these boxes, for a visual measured before.</summary>
+    public static Hurtbox? Of(Node3D visual, (Aabb Lower, Aabb Upper) boxes)
+    {
+        var (lower, upper) = boxes;
         if (lower.Size.LengthSquared() < 1e-4f && upper.Size.LengthSquared() < 1e-4f) return null;
         var h = new Hurtbox
         {
