@@ -46,6 +46,8 @@ public partial class PassengerProbe
     private async Task FlyAway()
     {
         (AirTraffic.Field Field, AirTraffic.Craft Craft, Flight Flight)? next = null;
+        // (a real airport's stands and ways take a while to be worked out)
+        if (!await Until(() => Me?.Origin != null && AirTraffic.Instance is { } air && air.Fields.Any(f => Me.Global.HorizontalDistanceTo(f.At) < 20_000), 240)) { Expect(false, "an airport with traffic"); return; }
         Me!.DebugLaunch(Me.Origin!.ToWorld(Air.Fields.MinBy(f => Me.Global.HorizontalDistanceTo(f.At))!.At) + Vector3.Up * 3, Vector3.Zero);
         if (!await Until(() => (next = Leaving()) != null, 60))
         {
@@ -271,6 +273,8 @@ public partial class PassengerProbe
         VehicleBody? plane = null;
         FootPlayer? a = null;
         FootPlayer? A() => FootPlayer.InTree.FirstOrDefault(p => p != Me && FootPlayer.NetId(p.Name) is > 0 && !p.Npc);
+        // (a real airport's stands and ways take a while to be worked out)
+        if (!await Until(() => Me?.Origin != null && AirTraffic.Instance is { } air && air.Fields.Any(f => Me.Global.HorizontalDistanceTo(f.At) < 20_000), 240)) { Expect(false, "an airport with traffic"); return; }
         Me!.DebugLaunch(Me.Origin!.ToWorld(Air.Fields.MinBy(f => Me.Global.HorizontalDistanceTo(f.At))!.At) + Vector3.Up * 3, Vector3.Zero);
         Expect(await Until(() => (plane = VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(name)) != null && plane.IsNodeReady(), 40), "B sees the aircraft");
         if (plane == null) return;
