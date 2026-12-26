@@ -91,13 +91,54 @@ public partial class Cyclist : Node3D
         }
     }
 
+    private MeshInstance3D _bike = null!;
+    private Styles.VisualStyle _bikeStyle;
+    /// <summary>The realistic bike's two pedals, the +X one first; null on the others, whose cranks are one mesh a step.</summary>
+    private MeshInstance3D[]? _pedals;
+
+    /// <summary>Author space (+Z forward) to the node's (−Z forward), as <see cref="MeshScratch.Build()"/> turns every point.</summary>
+    private static Vector3 Turned(Vector3 v) => new(-v.X, v.Y, -v.Z);
+
+    /// <summary>The bike's meshes and material again, after a change of style: the realistic ones have bikes of their own (#2864).</summary>
+    private void DressBike()
+    {
+        _bikeStyle = Styles.StyleKit.Applied;
+        Material machine = BikeMeshBuilder.Real ? HumanMeshBuilder.VehicleMaterial(plain: true) : HumanMeshBuilder.FigureMaterial();
+        // the steps built in another style are not this one's
+        CrankSteps.Clear();
+        _bike.Mesh = BikeMeshBuilder.Build(_bikePalette, includeCranks: false, frame: Frame, parts: BikeMeshBuilder.Parts.Rear);
+        _front!.Mesh = BikeMeshBuilder.Build(_bikePalette, includeCranks: false, frame: Frame, parts: BikeMeshBuilder.Parts.Front);
+        _bike.MaterialOverride = _front.MaterialOverride = _cranks.MaterialOverride = machine;
+        ApplySteer();
+        DressCranks(machine);
+        _shownStep = -1;
+        UpdateLegs();
+    }
+
+    private void DressCranks(Material machine)
+    {
+        if (_pedals != null) foreach (var pedal in _pedals) pedal.QueueFree();
+        _pedals = null;
+        _cranks.Transform = Transform3D.Identity;
+        if (!BikeMeshBuilder.Real) return;
+        _cranks.Mesh = BikeMeshBuilder.BuildCrankset(_bikePalette, Frame);
+        _cranks.Position = Turned(Frame.BottomBracket);
+        _pedals = new MeshInstance3D[2];
+        for (int i = 0; i < 2; i++)
+        {
+            _pedals[i] = new MeshInstance3D { Name = i == 0 ? "PedalL" : "PedalR", Mesh = BikeMeshBuilder.BuildPedal(_bikePalette, Frame, i == 0 ? 1 : -1), MaterialOverride = machine };
+            _sway.AddChild(_pedals[i]);
+        }
+    }
+
     private void ApplySteer()
     {
         if (_front == null) return;
         // facing +Z the rider's right is −X, and a positive turn about the steerer (up) swings the
         // front toward +X: steering right is a negative angle
-        var pivot = Frame.HeadTop;
-        var turn = new Basis(Frame.SteererUp, -_steer);
+        // the realistic bike's axis is where its mesh is, turned as every mesh is; the others keep theirs (#2864)
+        var pivot = BikeMeshBuilder.Real ? Turned(Frame.HeadTop) : Frame.HeadTop;
+        var turn = new Basis(BikeMeshBuilder.Real ? Turned(Frame.SteererUp) : Frame.SteererUp, -_steer);
         _front.Transform = new Transform3D(turn, pivot - turn * pivot);
     }
 
@@ -112,7 +153,7 @@ public partial class Cyclist : Node3D
     private static readonly Dictionary<(Player.BikeFrame, BikePalette, int), ArrayMesh> CrankSteps = new();
     private int _shownStep = -1;
     /// <summary>Whether the rider shown was built smooth (<see cref="HumanMeshBuilder.SmoothFigures"/>).</summary>
-    private bool _riderSmooth;
+    private int _riderDetail;
 
     /// <summary>Live cadence. Drives the crank; set it from the router and the legs follow.</summary>
     public float CadenceRpm
@@ -184,30 +225,35 @@ public partial class Cyclist : Node3D
 
         _sway = new Node3D { Name = "Sway" };
         AddChild(_sway);
-        _sway.AddChild(new MeshInstance3D
+        // a realistic bike (#2864) is told apart by material, as the realistic vehicles are
+        _bikeStyle = Styles.StyleKit.Applied;
+        Material machine = BikeMeshBuilder.Real ? HumanMeshBuilder.VehicleMaterial(plain: true) : material;
+        _bike = new MeshInstance3D
         {
             Name = "Bike",
             Mesh = BikeMeshBuilder.Build(bikePalette, includeCranks: false, frame: Frame, parts: BikeMeshBuilder.Parts.Rear),
-            MaterialOverride = material,
-        });
+            MaterialOverride = machine,
+        };
+        _sway.AddChild(_bike);
         // the fork, front wheel and bars turn about the steering axis (#1124)
         _front = new MeshInstance3D
         {
             Name = "Front",
             Mesh = BikeMeshBuilder.Build(bikePalette, includeCranks: false, frame: Frame, parts: BikeMeshBuilder.Parts.Front),
-            MaterialOverride = material,
+            MaterialOverride = machine,
         };
         _sway.AddChild(_front);
         ApplySteer();
 
         // the rider and its legs, built once and posed by its bones: the legs from the cranks
         _rider = new SkinnedFigure { Name = "Rider", MaterialOverride = material };
-        _riderSmooth = HumanMeshBuilder.SmoothFigures;
+        _riderDetail = HumanMeshBuilder.FigureDetail;
         _rider.Show(Look);
         _sway.AddChild(_rider);
 
-        _cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = material };
+        _cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = machine };
         _sway.AddChild(_cranks);
+        DressCranks(machine);
 
         UpdateLegs();
         PoseRider();
@@ -216,11 +262,17 @@ public partial class Cyclist : Node3D
     public override void _Process(double delta)
     {
         // a restyle to or from a lit style (#311): the rider is a new look, parked or not
-        if (HumanMeshBuilder.SmoothFigures != _riderSmooth)
+        if (HumanMeshBuilder.FigureDetail != _riderDetail)
         {
-            _riderSmooth = HumanMeshBuilder.SmoothFigures;
+            _riderDetail = HumanMeshBuilder.FigureDetail;
             _rider.Show(Look);
             PoseRider();
+        }
+        if (_bikeStyle != Styles.StyleKit.Applied)
+        {
+            // the other styles share one bike (#1202's material follows by itself)
+            if (BikeMeshBuilder.Real || _pedals != null) DressBike();
+            _bikeStyle = Styles.StyleKit.Applied;
         }
         UpdatePosition((float)delta);
         // a skirt streams back in the wind of the ride (#251): measured from the bike's own motion
@@ -310,6 +362,14 @@ public partial class Cyclist : Node3D
         if (step == _shownStep || _cranks == null) return;
         _shownStep = step;
         float stepAngle = step * Mathf.Tau / Steps;
+        if (_pedals is { } pedals)
+        {
+            // a realistic crankset turns as a node, its pedals level on it
+            _cranks.Rotation = new Vector3(-stepAngle, 0, 0);
+            for (int i = 0; i < 2; i++) pedals[i].Position = Turned(Frame.Pedal(stepAngle, i == 0 ? 1 : -1));
+            PoseRider();
+            return;
+        }
         if (!CrankSteps.TryGetValue((Frame, _bikePalette, step), out var cranks))
             CrankSteps[(Frame, _bikePalette, step)] = cranks = BikeMeshBuilder.BuildCranks(_bikePalette, stepAngle, Frame);
         _cranks.Mesh = cranks;

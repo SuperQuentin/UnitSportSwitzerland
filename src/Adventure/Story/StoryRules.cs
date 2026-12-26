@@ -99,6 +99,15 @@ public static class StoryRules
     public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
         inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
 
+    /// <summary>
+    /// Whether somebody on a mission's start leaves it be, because they join a party member's attempt at the next look instead: two
+    /// who arrive together play one mission, not one each (#2659). The test is <see cref="Joins"/> itself, so nobody waits for a join that
+    /// never comes. <paramref name="leftBehind"/>: they helped on this very mission and the host got too far (up in the cable car without them):
+    /// on its start still, one of their own would keep them from ever helping again, so it stays the friend's until they catch up.
+    /// </summary>
+    public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM, bool leftBehind = false) =>
+        memberHosts && Joins(true, adventuring, false, helpsAnother, leftBehind ? 0 : distanceM);
+
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
         inParty && adventuring && (insideArea ?? distanceToHostM <= StayM);
@@ -127,6 +136,28 @@ public static class StoryRules
         if (mission.Story is not { } s) yield break;
         foreach (var a in s.Actors)
             if (a.On(step)) yield return a;
+    }
+
+    /// <summary>A mission starts for a player at most this far over or under the ground, m: a platform or a terrace, not a flight.</summary>
+    public const float StartOverM = 6;
+
+    /// <summary>
+    /// The steps the Journal lists of a quest the player runs or has done: not the ones of a branch they did not take, nor a film,
+    /// which nobody does.
+    /// </summary>
+    public static bool Listed(Step step, QuestsProgress p, QuestState? state) =>
+        step is not CutsceneStep && (step.When is not { } when || when.Holds(QuestEngine.Flag(p, state, when.Flag)));
+
+    /// <summary>What a rider is told on a mission's start: it begins on foot.</summary>
+    public static string GetOffLine(string title) => $"Get off to start {title}.";
+
+    /// <summary>The run is a check or probe of something else than the story (<c>--navcheck</c>, <c>--driveprobe</c>).</summary>
+    public static bool ChecksElse(string[] args)
+    {
+        foreach (string a in args)
+            if (a.StartsWith("--", StringComparison.Ordinal) && a is not ("--storycheck" or "--prologuecheck" or "--rephotocheck")
+                && (a.EndsWith("check", StringComparison.Ordinal) || a.EndsWith("probe", StringComparison.Ordinal))) return true;
+        return false;
     }
 
     // ---- the server's switch ---------------------------------------------------------------------------
@@ -186,7 +217,7 @@ public static class StoryRules
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
         ["anna"] = "Anna", ["edith"] = "Edith", ["sepp"] = "Sepp", ["corinne"] = "Corinne", ["mirjam"] = "Mirjam",
-        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
+        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina", ["filmlab"] = "Bruno",
     };
 
     /// <summary>

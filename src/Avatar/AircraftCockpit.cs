@@ -102,7 +102,7 @@ public partial class AircraftCockpit : Node3D
     /// <summary>The pilot's body and head: two skinned meshes on one set of bones (#1202), posed from what the hands and feet hold.</summary>
     private SkinnedFigure? _pilotBody, _pilotHead;
     private HumanPalette? _builtFor;
-    private bool _builtSmooth;
+    private int _builtDetail;
     private (float, float, float, bool) _pose = (float.NaN, 0f, 0f, false);
 
     // ---- the instruments ---------------------------------------------------------------------------
@@ -532,10 +532,10 @@ public partial class AircraftCockpit : Node3D
             AddChild(_pilotBody);
         }
         // a new pilot or a restyle (#311) is a new look; the pose only moves the bones
-        if (!Equals(_builtFor, Palette) || _builtSmooth != HumanMeshBuilder.SmoothFigures || _pilotBody.Skin == null)
+        if (!Equals(_builtFor, Palette) || _builtDetail != HumanMeshBuilder.FigureDetail || _pilotBody.Skin == null)
         {
             _builtFor = Palette;
-            _builtSmooth = HumanMeshBuilder.SmoothFigures;
+            _builtDetail = HumanMeshBuilder.FigureDetail;
             _pilotBody.Show(new FigureLook(Palette, Head: false));
             _pilotHead.Show(new FigureLook(Palette, Body: false));
             _pilotBody.Share(_pilotHead);

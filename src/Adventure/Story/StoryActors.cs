@@ -36,11 +36,12 @@ public partial class StoryActors : Node3D
         public double MovedAt;
         public float Speed, Phase;
         public bool Posed;
+        /// <summary>The story has moved on without it here, but the player still looks at it (<see cref="Lingers"/>).</summary>
+        public bool Gone;
     }
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<WorldOrigin?> _origin;
-    private readonly Func<Vector3, float?> _ground;
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly List<string> _drop = new();
     private readonly HashSet<string> _pinned = new(StringComparer.Ordinal);
@@ -53,7 +54,7 @@ public partial class StoryActors : Node3D
     {
         _me = me;
         _origin = origin;
-        _ground = ground;
+        Ground = ground;
         Name = "StoryActors";
     }
 
@@ -67,10 +68,20 @@ public partial class StoryActors : Node3D
         if (_story != null && IsInstanceValid(_story)) _story.ActorsChanged -= OnChanged;
     }
 
+    /// <summary>The ground's height under a world point, null while its tile is not there. Checks put a coarse one in its place.</summary>
+    internal Func<Vector3, float?> Ground { get; set; }
+
+    /// <summary>Checks: every figure built and placed again, as when the player arrives.</summary>
+    internal void Again()
+    {
+        Clear();
+        _dirty = true;
+    }
+
     private void OnChanged() => _dirty = true;
 
     /// <summary>The figures and props drawn now (checks): the shown actors' keys.</summary>
-    public IEnumerable<string> Drawn => _entries.Keys;
+    public IEnumerable<string> Drawn => _entries.Where(e => !e.Value.Gone).Select(e => e.Key);
 
     /// <summary>
     /// The node of a cast member or prop this player sees (its root: turn it, hide it, put a camera on it), made now if it was
@@ -81,7 +92,7 @@ public partial class StoryActors : Node3D
     public Node3D? NodeOf(string cast)
     {
         _pinned.Add(cast);
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Holder;
         if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
         return Add(a, origin).Holder;
     }
@@ -98,7 +109,7 @@ public partial class StoryActors : Node3D
     public Node3D? Take(string cast)
     {
         _taken.Add(cast);
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Holder;
         if (_story?.ShownCast(cast) is not { } a || _origin() is not { } origin) return null;
         return Add(a, origin).Holder;
     }
@@ -106,8 +117,14 @@ public partial class StoryActors : Node3D
     /// <summary>The node of a cast member as it is drawn now, neither made nor kept: a camera follows it while it is there.</summary>
     public Node3D? Undirected(string cast)
     {
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast && e.Grounded) return e.Holder;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast && e.Grounded) return e.Holder;
         return null;
+    }
+
+    /// <summary>The story check's: this one was walking until now, as after a follower's move.</summary>
+    public void Walking(string cast)
+    {
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) e.Speed = (float)StoryPhasing.WalkMps;
     }
 
     /// <summary>The cutscene is over for a cast member: back at its place in the story, posed as it was, drawn by distance again.</summary>
@@ -116,7 +133,7 @@ public partial class StoryActors : Node3D
         if (!_taken.Remove(cast)) return;
         foreach (var e in _entries.Values)
         {
-            if (e.Actor.Cast != cast) continue;
+            if (e.Gone || e.Actor.Cast != cast) continue;
             if (e.Figure != null)
             {
                 if (e.Idle == CastIdle.Sit) StoryCastLooks.PoseSeated(e.Figure, cast);
@@ -133,7 +150,7 @@ public partial class StoryActors : Node3D
     /// <summary>Whether a cast member's node stands on the ground (its tile is loaded); until then a far pinned one is hidden.</summary>
     public bool Grounded(string cast)
     {
-        foreach (var e in _entries.Values) if (e.Actor.Cast == cast) return e.Grounded;
+        foreach (var e in _entries.Values) if (!e.Gone && e.Actor.Cast == cast) return e.Grounded;
         return false;
     }
 
@@ -175,7 +192,8 @@ public partial class StoryActors : Node3D
         // gone from the set, too far (unless a cutscene or talk pinned it), or another idle (built again below)
         _drop.Clear();
         foreach (var (key, e) in _entries)
-            if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
+            if (e.Gone = !_story.Shown.ContainsKey(key) && Lingers(e, me)) continue;
+            else if (!_story.Shown.TryGetValue(key, out var a) || a != e.Actor || e.Looks != a.Looks
                 || (!Kept(a.Cast) && a.At.HorizontalDistanceSquaredTo(at) > FreeM * FreeM)) _drop.Add(key);
         foreach (var key in _drop)
         {
@@ -190,9 +208,23 @@ public partial class StoryActors : Node3D
         foreach (var e in _entries.Values)
         {
             // waiting for its ground, or the same key at a new place (a home place by the hour); a follower eases instead
-            if (_taken.Contains(e.Actor.Cast)) continue;
+            if (e.Gone || _taken.Contains(e.Actor.Cast)) continue;
             if (!e.Grounded || (e.Moves != e.Actor.Moves && !Follows(e))) Place(e, origin);
+            else if (e.Moves == e.Actor.Moves) Settle(e, origin);
         }
+    }
+
+    /// <summary>
+    /// Nobody vanishes under the player's eyes: a person at rest whose steps are over stays while the player is near and has them in
+    /// view, unless the story has them somewhere else near by, or a cutscene plays. Seen only: no talk, no rule reads them.
+    /// </summary>
+    private bool Lingers(Entry e, FootPlayer me)
+    {
+        const float NearM = 40;
+        if (e.Figure == null || !e.Grounded || Follows(e) || Kept(e.Actor.Cast) || StoryCutscenePlayer.Instance is { Active: true }) return false;
+        if (me.Global.HorizontalDistanceSquaredTo(e.Actor.At) > NearM * NearM) return false;
+        if (_story!.ShownCast(e.Actor.Cast) is { } now && now.At.HorizontalDistanceSquaredTo(me.Global) < ShowM * ShowM) return false;
+        return GetViewport().GetCamera3D() is { } eye && eye.IsPositionInFrustum(e.Holder.GlobalPosition + Vector3.Up);
     }
 
     private void Clear()
@@ -221,10 +253,19 @@ public partial class StoryActors : Node3D
     /// <summary>The actor's place in this node's space, on the ground when the ground is there (it arrives with its tile).</summary>
     private Vector3 Spot(StoryService.ShownActor a, WorldOrigin origin, out bool grounded)
     {
-        var w = origin.Frame.ToWorld(a.At);
+        var frame = origin.Frame;
+        var w = frame.ToWorld(a.At);
         grounded = false;
-        if (_ground(w) is { } y) { w.Y = y; grounded = true; }
-        return w - GlobalPosition;
+        if (Ground(w) is { } y)
+        {
+            // up along the plumb line there, not the world's Y: the server sends altitude 0, and 2 km up the two are metres apart
+            w = frame.ToWorld(a.At.WithAlt(frame.AltitudeOf(w with { Y = y })));
+            if (Ground(w) is { } z) w.Y = z;
+            grounded = true;
+        }
+        // an origin shift turns this node by a hundredth of a degree: at 2.4 km from it, taking the difference put everyone 0.93 m
+        // too high (#2659)
+        return ToLocal(w);
     }
 
     private void Place(Entry e, WorldOrigin origin)
@@ -232,13 +273,26 @@ public partial class StoryActors : Node3D
         var a = e.Actor;
         var p = Spot(a, origin, out e.Grounded);
         // no ground yet (a far pinned one): hidden rather than drawn at the ellipsoid
-        e.Holder.Visible = e.Grounded;
+        e.Holder.Visible = e.Grounded && StoryCast.Get(a.Cast) is not { FilmOnly: true };
         e.From = e.To = p;
         e.Moves = a.Moves;
         e.MovedAt = GameClock.Now;
         e.Holder.Position = p;
-        e.Yaw = TrueNorth.WorldYaw(origin.Frame, p + GlobalPosition, -Mathf.DegToRad(a.Heading));
+        e.Yaw = TrueNorth.WorldYaw(origin.Frame, ToGlobal(p), -Mathf.DegToRad(a.Heading));
         e.Holder.Rotation = new Vector3(0, e.Yaw, 0);
+    }
+
+    /// <summary>
+    /// The ground under somebody at rest sharpens as finer tiles arrive: up to metres on a steep slope, and they stood in the air
+    /// or in the rock. Their height follows it.
+    /// </summary>
+    private void Settle(Entry e, WorldOrigin origin)
+    {
+        if (GameClock.Now - e.MovedAt < EaseSeconds) return;
+        var p = Spot(e.Actor, origin, out bool grounded);
+        if (!grounded || p.DistanceSquaredTo(e.To) < 0.02f * 0.02f) return;
+        e.From = e.To = p;
+        if (e.Idle != CastIdle.Circle) e.Holder.Position = p;   // a circling one flies round To
     }
 
     private void Animate(double now, float delta)
@@ -262,8 +316,11 @@ public partial class StoryActors : Node3D
         }
     }
 
-    /// <summary>A follower (the escort's cast, walked by the server) eases to each move; everyone else is put at its place.</summary>
-    private static bool Follows(Entry e) => e.Idle == CastIdle.Stand && (e.Actor.Follows || e.Actor.Speed > 0 || e.Speed > 0);
+    /// <summary>
+    /// A follower (the escort's cast, walked by the server) eases to each move; everyone else is put at its place. It is one until
+    /// its last ease is over: the stop that came with the end of the escort left it where it was, part way and off the ground (#2659).
+    /// </summary>
+    private static bool Follows(Entry e) => e.Idle == CastIdle.Stand && (e.Actor.Follows || e.Actor.Speed > 0 || e.Speed > 0 || e.From != e.To);
 
     /// <summary>The escorted cast member: eases from where it was to where the server walked it, mid-stride while it moves.</summary>
     private void Follow(Entry e, double now, float delta, bool pose, WorldOrigin? origin)
@@ -285,6 +342,7 @@ public partial class StoryActors : Node3D
         }
         float t = Mathf.Clamp((float)((now - e.MovedAt) / EaseSeconds), 0f, 1f);
         e.Holder.Position = e.From.Lerp(e.To, t);
+        if (t >= 1f) e.From = e.To;
         if (e.Figure == null) return;
         bool moving = e.Speed > 0.05f && t < 1f;
         if (moving)

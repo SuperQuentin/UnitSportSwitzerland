@@ -15,7 +15,7 @@ namespace UnitSport.Adventure.Story;
 /// </summary>
 public static class StoryCatalog
 {
-    public static readonly StoryChain Main = new(StoryChain.MainId, "What the Ice Gives Back");
+    public static readonly StoryChain Main = StoryPrologue.Make();
 }
 
 /// <summary>

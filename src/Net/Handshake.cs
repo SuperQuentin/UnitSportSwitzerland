@@ -172,6 +172,7 @@ public partial class Handshake : Node
     /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
     /// the motions' flags Left and Right are its indicators.
     /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
+    /// 122 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 121 build would misread.
     /// 123 (#2935): World/AirPassengers (Ask, Hand, Got; Mine, Said, Kept, Back, Heard): tickets, passes, seats and what security holds.
     public const int Protocol = 123;
 

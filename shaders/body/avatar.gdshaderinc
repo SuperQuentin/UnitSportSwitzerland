@@ -28,6 +28,7 @@ varying flat int v_fx;
 varying flat int v_fur;
 #ifdef STYLE_REAL
 #include "res://shaders/common/real_figure.gdshaderinc"
+#include "res://shaders/common/real_person.gdshaderinc"
 varying flat int v_kind;   // 0 cloth, 1 skin, 2 hair, 3 leather and rubber (soles, straps, black shoes)
 varying flat int v_flat;
 
@@ -75,6 +76,10 @@ void vertex() {
 #ifdef STYLE_REAL
     v_kind = figure_kind(COLOR.rgb);
     v_flat = real_flat(NORMAL) ? 1 : 0;
+    // a realistic person's (#309): what this vertex is, and the face's moves
+    v_real = CUSTOM1.w < -9.5 ? int(0.5 - CUSTOM1.w) : 0;
+    v_mark = CUSTOM1.xyz;
+    if (v_real == RP_FACE || v_real == RP_BROW) VERTEX = rp_moved(VERTEX, NORMAL, TANGENT, CUSTOM1, UV2);
 #endif
     v_fur = CUSTOM0.w > 1.5 ? int(round(CUSTOM0.w)) - 2 : -1;
     if (CUSTOM1.w > 0.5 && skirt_flutter.x > 0.0) {
@@ -85,7 +90,11 @@ void vertex() {
         float lift = cos(ph * 1.3 + k * 1.9);
         VERTEX += CUSTOM1.xyz * (skirt_flutter.x * wave) - vec3(0.0, length(CUSTOM1.xyz) * skirt_flutter.x * 0.6 * lift, 0.0);
     }
+#ifdef STYLE_REAL
+    if (CUSTOM1.w != 0.0 && v_real == 0) VERTEX.y = max(VERTEX.y, skirt_floor);
+#else
     if (CUSTOM1.w != 0.0) VERTEX.y = max(VERTEX.y, skirt_floor);
+#endif
     // on the curved Earth like the ground under it (#187): an airliner 30 km off is 60 m lower
     POSITION = PROJECTION_MATRIX * CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
@@ -379,6 +388,18 @@ void fragment() {
     RIM = 0.35;
     RIM_TINT = 0.6;
 #elif defined(STYLE_REAL)
+    if (v_real > 0) {
+        RpSurface person = rp_surface(v_real, v_mark, base, VERTEX, NORMAL, UV, v_face, v_pos);
+        if (person.gone) discard;
+        base = person.albedo;
+        ALBEDO = base;
+        NORMAL = person.normal;
+        ROUGHNESS = person.rough;
+        SPECULAR = person.spec;
+        BACKLIGHT = person.light;
+        RIM = person.rim;
+        RIM_TINT = 0.8;
+    } else {
     // Realistic's (#2733): cloth, skin, hair and leather by their colours, each facet lit by its own normal
     vec3 real_n = real_facet(VERTEX, NORMAL, v_flat == 1);
     NORMAL = real_n;
@@ -402,6 +423,7 @@ void fragment() {
         SPECULAR = 0.2;
         RIM = 0.18;
         RIM_TINT = 0.8;
+    }
     }
 #else
     ROUGHNESS = 1.0;
