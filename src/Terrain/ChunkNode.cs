@@ -227,6 +227,9 @@ public partial class ChunkNode : Node3D
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs;
+        // the current and the kind of water, for the realistic styles (#2792); the others read neither
+        if (data.Flows != null) arrays[(int)Mesh.ArrayType.TexUV2] = data.Flows;
+        if (data.Bodies != null) arrays[(int)Mesh.ArrayType.Color] = data.Bodies;
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         var mesh = Finish(arrays, material, pattern?.Into(arrays) ?? 0);
         // the shader lifts crests above the still surface (#299): grow the bounds by the most a wave moves

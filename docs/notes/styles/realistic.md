@@ -20,7 +20,7 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 - **Roads:** asphalt, ballast on rail beds; the network stage's paint (style 6) and the shader's
   markings keep their own colour. **Buildings:** plaster in facade space (metres along, storeys
   times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
-  dark and glossy, the ripple normal.
+  its own body, `styles/realistic-water`.
 - **Trees** (#2734): eight species, two shapes each (`ModelCatalog.TreeId`, `tree:spruce_1`), grown by `tools/trees/trees.py`
   at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
   in a drawn outline, so that the sky shows between them.

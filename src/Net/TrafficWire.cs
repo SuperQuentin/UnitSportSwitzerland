@@ -50,6 +50,9 @@ public static class TrafficWire
         Jumped = 8,
         /// <summary>A bus's or tram's doors are open (standing at its stop, #2062 P6).</summary>
         Doors = 16,
+        /// <summary>Indicating left, or right (#2746).</summary>
+        Left = 32,
+        Right = 64,
     }
 
     /// <summary>A vehicle's state, in the anchor's frame.</summary>

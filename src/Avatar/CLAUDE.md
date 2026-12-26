@@ -13,6 +13,7 @@ touches its topic; search with `grep -ril <word> docs/notes/avatar`.
 - `model-viewer` — `--models`: every procedural model by category, found by reflection from `[Showcase]` builders (prefer a set over the area's registry); `--models,<dir>` screenshots all, names builders with no entry; `--style` (#760); `--modelsclear` cut-outs (#998)
 - `judge-model-proportions-long-lens` — Judge model proportions with a long lens: The avatar preview's focus camera sits 9 m back at 13° FOV,...
 
+- `traffic-cars` — #2746: the AI traffic's cars and cyclists are the player's models; their levels are generated from each model (`CarLevels`), lamps in one shader, looks and mix (`TrafficCars`)
 - `car-cabin` — Car cabin (#69): hollow body, glass as panes in a second surface, dash/dials/wheel/pedals/mirrors, the driver's seat derived from the body and the figure posed from it; left-hand drive, automatics, the Prius's centre display and HUD, the `TallHatch`/`Liftback` shapes, rounded Cartoon bodies and cabins (`CarMeshBuilder.Rounded.cs`, hull always from PS1) (#760); `--cockpitcheck`
 - (`VehicleDeck`/`DeckBuilder`, a vehicle's walkable deck built with its model: see the player note `walk-aboard`)
 - `heavy-cabin` — Truck cabs and bus driver's place and saloon (#157): hollow cabs with panes, derived seat and flat wheel (hands' reach at `MaxGrip`), air gauge and gear display, binnacle square to the dials, 2+2 bus seats, seat anchors for passengers
