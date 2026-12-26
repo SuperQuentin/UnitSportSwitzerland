@@ -251,22 +251,8 @@ public partial class StoryActors : Node3D
     }
 
     /// <summary>The actor's place in this node's space, on the ground when the ground is there (it arrives with its tile).</summary>
-    private Vector3 Spot(StoryService.ShownActor a, WorldOrigin origin, out bool grounded)
-    {
-        var frame = origin.Frame;
-        var w = frame.ToWorld(a.At);
-        grounded = false;
-        if (Ground(w) is { } y)
-        {
-            // up along the plumb line there, not the world's Y: the server sends altitude 0, and 2 km up the two are metres apart
-            w = frame.ToWorld(a.At.WithAlt(frame.AltitudeOf(w with { Y = y })));
-            if (Ground(w) is { } z) w.Y = z;
-            grounded = true;
-        }
-        // an origin shift turns this node by a hundredth of a degree: at 2.4 km from it, taking the difference put everyone 0.93 m
-        // too high (#2659)
-        return ToLocal(w);
-    }
+    private Vector3 Spot(StoryService.ShownActor a, WorldOrigin origin, out bool grounded) =>
+        GroundSpot.In(this, origin.Frame, a.At, Ground, out grounded);
 
     private void Place(Entry e, WorldOrigin origin)
     {
