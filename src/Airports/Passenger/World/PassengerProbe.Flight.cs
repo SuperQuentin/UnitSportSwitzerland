@@ -91,12 +91,12 @@ public partial class PassengerProbe
         Watched();
         Expect(await Until(() => { Watched(); return Moving() > 0.5; }, 900), "it is pushed back");
         await Seconds(8);
-        await Picture("f2_pushback");
+        await Views("f2_pushback");
         await Pace(Fast);
         Expect(await Until(() => { Watched(); return Desk.Record.Trip?.Airborne == true || !Me.Aboard; }, 5400) && Me.Aboard, "it takes off with me in it");
         await Pace(1);
         Expect(Me.Sitting, "seated still");
-        await Picture("f3_airborne");
+        await Views("f3_airborne");
         Expect(await Until(() => { Watched(); return Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard; }, 900) && Me.Aboard, "beyond the airport it flies on");
         var way = Air.EnRouteOf(Plane!.Name)!;
         double h0 = way.At(AirTraffic.Clock).H;
@@ -106,7 +106,7 @@ public partial class PassengerProbe
         GD.Print(F($"{Log} {way.At(AirTraffic.Clock).H - h0:0} m higher after 10 s, {(way.Due - AirTraffic.Clock) / 60:0} min to go, off its way by {OffWay(way):0.00} m at most, in the seat by {_worst:0.000} m ({_worstAt})"));
         Expect(OffWay(way) < 1.5, "where its way says it is");
         Expect(_worst < 0.35, "never out of the seat");
-        await Picture("f4_climb");
+        await Views("f4_climb");
 
         // up and about
         Me.StandUpFromSeat();
@@ -129,7 +129,7 @@ public partial class PassengerProbe
         }
         Me.WalkControls = null;
         Expect(Me.Aboard && Me.DeckPos.DistanceTo(from) > 1.5f && Me.DeckPos.DistanceTo(from) < 25, F($"walks the aisle at {way.At(AirTraffic.Clock).H:0} m, {way.At(AirTraffic.Clock).Speed:0} m/s ({Me.DeckPos.DistanceTo(from):0.0} m)"));
-        await Picture("f5_cruise");
+        await Views("f5_cruise");
         if (s_to != null) { await AllTheWay(way, flight); return; }
 
         // the button
@@ -218,14 +218,43 @@ public partial class PassengerProbe
         }
         Expect(craft != null && Me.Aboard, F($"{way.To} has it, the same aircraft ({body}), me in it"));
         Expect(jolt < 6, F($"and it goes over smoothly ({jolt:0.0} m/s at most between two looks)"));
-        await Picture("f8_approach");
+        await Views("f8_approach");
         await Pace(Fast);
         Expect(await Until(() => Desk.Record.Step == PassengerStep.Arrived || !Me.Aboard, 7200) && Me.Aboard, "it lands, taxis in and opens its doors: arrived");
         await Pace(1);
         await Seconds(3);
         GD.Print($"{Log} arrived: {Desk.Record.Trip}, {Desk.NextText}");
-        await Picture("f9_arrived");
+        await Views("f9_arrived");
         Expect(Air.CraftOf(body) is var (field, _) && field.Code == s_to, "at the airport it was to go to");
+    }
+
+    /// <summary>What one sees aboard: out of the window or down the aisle, and the aircraft from beside it. The camera goes with it.</summary>
+    private async Task Views(string name)
+    {
+        if (_dir == null || Plane?.Visual is not { } cabin) return;
+        var before = GetViewport().GetCamera3D();
+        var eye = cabin.GlobalTransform.AffineInverse() * (Me!.GlobalPosition + Vector3.Up * (Me.Sitting ? 1.05f : 1.6f));
+        float side = eye.X < 0 ? -1 : 1;
+        eye.Z -= 0.3f;
+        var camera = new Camera3D { Near = 0.02f, Far = 60_000 };
+        cabin.AddChild(camera);
+        camera.MakeCurrent();
+        foreach (var (what, from, at, fov) in new[]
+        {
+            ("inside", eye, eye + (Me.Sitting ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0, -0.12f, -1)), 70f),
+            ("outside", new Vector3(-34, 9, -30), new Vector3(0, 2, 0), 45f),
+        })
+        {
+            camera.Fov = fov;
+            camera.Position = from;
+            camera.Basis = Basis.LookingAt(at - from, Vector3.Up);
+            await Seconds(0.2);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_dir, $"{name}_{what}.png"));
+        }
+        GD.Print($"{Log} pictures {name}");
+        before?.MakeCurrent();
+        camera.QueueFree();
     }
 
     // ---- who watches -----------------------------------------------------------------------------------------------------------
