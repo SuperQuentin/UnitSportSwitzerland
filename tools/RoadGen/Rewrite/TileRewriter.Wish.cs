@@ -204,7 +204,6 @@ public static partial class TileRewriter
         return new LaneWish(wish[..left], lanes, right, folded);
     }
 
-
     /// <summary>
     /// The lanes of the nodes no plan writes (#2934): a bend or joint of a main road with two car arms, where OSM's lane data (or the
     /// lanes each way on, #711) give an approach's own lanes different moves (#700). They get their arrows in place and solid lines
