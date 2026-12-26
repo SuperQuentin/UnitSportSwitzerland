@@ -1,11 +1,14 @@
 using Godot;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Core;
+using UnitSport.Items;
 using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Terrain.Format;
 using UnitSport.Vehicles;
+using UnitSport.World;
 
 namespace UnitSport.Airports.Passenger;
 
@@ -69,6 +72,15 @@ public partial class PassengerProbe
         GD.Print(F($"{Log} {flight.Number} to {flight.Other.City} ({flight.Other.Icao}), {craft.Card.Type}, off blocks {flight.Blocks:HH:mm:ss}, now {AirportFlights.Now:HH:mm:ss}"));
         Desk.Request(PassengerAsk.Buy, field.Code, flight.Id);
         if (await Until(() => Desk.Record.Step == PassengerStep.Ticket, 8)) { Desk.Request(PassengerAsk.CheckIn); await Until(() => Desk.Record.HasPass, 8); }
+        if (s_to != null && Desk.Record.HasPass)
+        {
+            Pack.Clear();
+            Pack.Add(ItemId.HikingPack, 1);
+            Pack.WearBag(Enumerable.Range(0, Pack.Capacity).First(i => Pack[i].Id == ItemId.HikingPack));
+            Pack.Put(Inventory.HotbarSize + Inventory.BasePack, new ItemStack(ItemId.Camera, 1));
+            Desk.DropBag();
+            Expect(await Until(() => Desk.Record.BagDropped && Pack.Bag.IsEmpty, 10), "a bag with a camera in it dropped, to have there");
+        }
         GD.Print($"{Log} {(Desk.Record.HasPass ? $"with a pass, seat {Desk.Record.SeatName}" : "without a pass")}");
         var seats = PassengerPlaces.FlightOf("v:" + craft.Body!.Name)!.Value.Seats;
         int seat = Desk.Record.HasPass ? Desk.Record.Seat : SeatPlan.First + 8 * seats.Across;
@@ -239,6 +251,33 @@ public partial class PassengerProbe
         GD.Print($"{Log} arrived: {Desk.Record.Trip}, {Desk.NextText}");
         await Views("f9_arrived");
         Expect(Air.CraftOf(body) is var (field, _) && field.Code == s_to, "at the airport it was to go to");
+        await FromTheBelt();
+    }
+
+    /// <summary>Off the aircraft: the bag dropped where one left, off the belt here, and out to the street.</summary>
+    private async Task FromTheBelt()
+    {
+        if (!Desk.Record.BagDropped) { GD.Print($"{Log} no bag, no belt"); return; }
+        double Far(TerminalBuilding b) => b.ToGlobal(AirportTerminals.At3(b.Shape.Plan, 0, b.Shape.Plan.Anchors.Find(a => a.Kind == AnchorKind.Belt)!.Frame.Out(Vector2.Zero))).DistanceTo(Me!.GlobalPosition);
+        TerminalBuilding? there = null;
+        Expect(await Until(() => (there = AirportTerminals.Instance?.Standing.Values.Where(b => b.Shape.Plan.Anchors.Exists(a => a.Kind == AnchorKind.Belt)).MinBy(Far)) != null, 120) && Far(there!) < 5000, "a terminal with a belt stands there");
+        if (there == null) return;
+        _building = there;
+        var belt = Plan.Anchors.Find(a => a.Kind == AnchorKind.Belt)!;
+        await Put(belt.Level, belt.Frame.Out(new Vector2(belt.W / 2 + 1, 0)));
+        Expect(await Until(() => Desk.Stop is ArrivalStop.BagWaits or ArrivalStop.BagIsHere, 15), $"in the reclaim hall: {Desk.NextText}");
+        Expect(await Until(() => Desk.Stop == ArrivalStop.BagIsHere && Desk.BagsSeen == 1, 90), Desk.NextText);
+        // (the belt the board names, not the first one)
+        if (Plan.Anchors.Where(a => a.Kind == AnchorKind.Belt).FirstOrDefault(a => Desk.NextText.Contains($"belt {a.Ref}.", StringComparison.Ordinal)) is { } its && its != belt)
+            await Put(its.Level, its.Frame.Out(new Vector2(its.W / 2 + 1, 0)));
+        await Picture("f10_belt");
+        Expect(await Until(() => AirPassengers.InteractionFor(Me!)?.Text.Contains("Take your bag", StringComparison.Ordinal) == true, 10), "E takes it");
+        Me!.TryInteract();
+        Expect(await Until(() => !Pack.Bag.IsEmpty && Count(ItemId.Camera) == 1 && Desk.Record.Held.Count == 0, 15), "on the back again, with the camera");
+        if (PassengerPlaces.Street(s_to!) is not { } street) { Expect(false, "a street there"); return; }
+        Me.DebugLaunch(Me.Origin!.ToWorld(street) + Vector3.Up, Vector3.Zero);
+        Expect(await Until(() => Desk.Record.Step == PassengerStep.None, 20), $"out in the street: the journey is over ({Desk.At.Place})");
+        Expect(Count(ItemId.Camera) == 1, "and the bag came once");
     }
 
     /// <summary>What one sees aboard: out of the window or down the aisle, and the aircraft from beside it. The camera goes with it.</summary>
