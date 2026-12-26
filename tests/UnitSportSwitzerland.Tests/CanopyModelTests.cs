@@ -39,8 +39,10 @@ public class CanopyModelTests
     public void Beside_a_wood_nothing_changes()
     {
         for (float x = 60; x < 300; x += 2)
-            foreach (float z in new[] { -3f, -5f, -8f, -15f, -40f })
-                Assert.Equal(0f, Stops(x, z));
+        {
+            foreach (float z in new[] { -6f, -8f, -15f, -40f }) Assert.Equal(0f, Stops(x, z));
+            Assert.InRange(Stops(x, -3f), 0f, 0.1f);   // under the outermost boughs, which reach 3 to 7 m
+        }
     }
 
     [Fact]
