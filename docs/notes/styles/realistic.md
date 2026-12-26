@@ -7,7 +7,7 @@ Phase 3 of `docs/plans/visual-styles.md` (#250). Textures and models on the **Mo
 no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 
 - **Shaders:** `real_*` wrappers (`STYLE_LIT` + `STYLE_REAL`) over the role bodies, lit by
-  Godot's own PBR light (no custom `light()`): terrain, road, building, water, tree, tree-far.
+  Godot's own PBR light (no custom `light()` but the trees'): terrain, road, building, water, tree, tree-far.
   Path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
   and procedural floorboards (`terrain/interior-light`).
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
@@ -61,14 +61,60 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Streets** (`body/road_real`): the kind is the ribbon's style id and baked colour. Width in metres comes from derivatives
     (`real_per_metre`), 0 on a junction's cap: no lanes, patches or gutters there. Paint wears grain by grain (`real_paint`).
 - **Water:** its own body, `styles/realistic-water`.
-- **Trees:** `ModelCatalog` ("tree:conifer", "tree:broadleaf") gives the EZ-Tree meshes,
-  unit size, two surfaces (bark with a normal map, alpha-cut leaf cards with backlight), each a
-  Tree-role material from `StyleKit.TreeSurface`. Drawn by `NearTrees` to 80 m (the style's own
-  `TreeNear`; ~3k triangles a tree). Far: billboards sampling **impostors** baked offline
-  (`--bake-impostors`): a side view on the vertical plane through the trunk facing the camera,
-  a top view on the horizontal plane at mid crown, picked by the camera's elevation.
-  The instance colours vary each tree around its kind's mean green (`tint_ref`,
-  `tint_ref_conifer`): one reference for both darkened every conifer by a quarter.
+- **Trees** (#2734): eight species, two shapes each (`ModelCatalog.TreeId`, `tree:spruce_1`), grown by `tools/trees/trees.py`
+  at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
+  in a drawn outline, so that the sky shows between them.
+  Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
+  Drawn by `NearTrees` (`NearTrees.Cells.cs`) to 95 m in Realistic+ and 45 m in Realistic−, the light style (`Look.TreeNear`; also Realistic+
+  drawn without its effects: Mobile, VR), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
+  - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
+    network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
+    maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
+    A new species goes in the same order in `TreeKinds`, `trees.py` (`SPECIES`, `LOOK`) and `bake.gd`.
+  - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far, and makes each
+    tree a little taller, wider or more oval than the next (`tree_size`, `SPECIES_SHAPE`): only a look, the collision stays the tile's.
+  - **Colour:** photographed foliage is nearly as red as it is green; the cards alone were blue-green (`SPECIES_LEAF`). One conifer in 128
+    in a forest above 900 m is dying (`TreeKinds.DyingTurn`).
+  - **Near the camera** a spray is cut clean from 1.8 m, each at its own distance, and trunks stand: PS1's dots from 8 m on took a third
+    of a street's view (`near_fade_*`, `near_keep`).
+  - **Light:** `light()` of its own: normals bent to the crown and toward its open sky, light wrapped round and passing through
+    the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x);
+    UV2.y is a number per spray, for its tone. Part of the sun passes the shadow map (`leaf_glow`) or wanders to the shaded side
+    (`leaf_scatter`): a crown seen against the light glows, and with neither it was black. `SPECULAR` stays near 0: with bent
+    normals the sky's reflection painted every shaded bough slate blue.
+  - **Alpha:** a fixed cut makes needles solid paddles near and bald crowns far; it is drawn per spot of the tree instead
+    (hashed alpha testing), from the mipmap's own share. The cards' colour is spread under their edges by `cards.py`.
+  - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
+    pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
+    a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
+    Their inner shade (`far_shade`) stands in for the shadow map: after a change of the casters or of the light through the leaves, a 3D tree
+    must be as bright as its picture, with the sun before and behind. Measured in the game on rows of trees (`--tree-near 200` against
+    `--tree-near 20`, same camera), not on a tree alone: neighbours shade each other, and what fits a lone tree is up to 1.7 times too bright in a row.
+  - **Mobile on D3D12** (Windows' driver) makes no pipeline for an integer `%` in the impostors' fragment shader ("PipelineState failed with
+    error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
+  - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in
+    Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
+    `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (26 m, never times the zoom): plain triangles,
+    no picture, nothing discarded. Both are cut from the pictures: a spray's needles fall into clumps
+    (k-means), each a slim blunt patch along its twig with the clump's own area. Long triangles a spray drew stars on a path.
+    `airy` then leaves inner halves of boughs and whole boughs out until light from anywhere meets about `DEPTH` layers: with every spray
+    casting, a crown was solid black and a wood's floor one dark sheet; now the sun comes through in spots of 0.2 to 1 m, for fewer triangles.
+    Full and middle change spray by spray (UV2.y against the distance): a dither between two meshes this alike showed as dots.
+    Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
+  - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
+    crown read texel by texel in up to four maps, and 3 ms in the picture itself. With the plain casters that wood is 4.3 ms in all. Real needle cards casting
+    near the camera only were tried: 10.7 ms in all with 20 m of them, and the spikes beyond stayed. Triangles are cheap there, texture reads are not.
+    Not free, though: at 19 k triangles a caster and a reach times the zoom, the Aletschwald (389 trees a hectare, 2.44 times) drew 92 M primitives.
+    A change of these meshes is counted on the real trees of a place, never on a made-up wood: far too few stood in that range (now 9.4 M trees there in the bench, was 65.7). `TREES_OUT=<folder>` grows them elsewhere, to compare.
+  - **Cells:** one MultiMesh a species had no bounds, so the camera's passes and each of the four cascades drew every tree
+    round the camera, those behind it too: 84 M primitives through a long lens at the Aletschwald. The trees now stand in 40 m cells (times the zoom)
+    with bounds of their own, only what changed is sent again, and reach is measured through the air as the shader does: from 140 m above a
+    forest no 3D tree is gathered.
+  - **A conifer alone** (a surveyed tree, told by Pack's broadleaf girth) has longer boughs than one in a forest, and on the alps it is
+    mostly a spruce: drawn as forest larches they were poles in a meadow.
+  - **Bark** is told from leaves in the pictures by its colour (redder than green); a trunk inside its crown is dimmed and greyed (`bark_calm`),
+    near and far alike: in the sun that finds the gaps it was a red line up every spruce.
+  - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.
 - **Figures and vehicles** (#2733): the meshes carry a colour a vertex and mostly no normals (`MeshScratch.NoNormal`), so the
   shaders light each facet by its own normal and know the material by its colour (`common/real_figure`): `real_avatar` tells skin, hair
   and leather from cloth by `Appearance`'s tables; `real_vehicle` tells chrome, metal, rubber, panes and seat cloth from lacquer (clear
@@ -111,4 +157,4 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
     exactly 1; full from about 10 m inside. It follows over 3 s, so an edge does not pump (`CanopyModelTests` walks and drives along one). None at night.
     Look at it with `--chunks fixture:forest`: a path through conifers on a slope, with a clearing.
 - **Not yet:** higher-detail car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
-  is its own issue), a species set beyond one conifer and one broadleaf.
+  is its own issue).

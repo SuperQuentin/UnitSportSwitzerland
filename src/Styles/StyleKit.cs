@@ -449,9 +449,12 @@ public static partial class StyleKit
             case MaterialRole.Tree:
                 m.SetShaderParameter("tree_lod", TreeLod);
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
+                if (HasUniform(shader, "mid_near")) TreeLevels(m);
                 break;
             case MaterialRole.TreeFar:
                 m.SetShaderParameter("tree_near", TreeNear);
+                m.SetShaderParameter("tree_fade", TreeFade);
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
@@ -570,10 +573,11 @@ public static partial class StyleKit
             Effects: false, Photos: false, GroundErrorPx: 0f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
-        // ...and 3D trees to 80 m only: an EZ-Tree is ~3k triangles against Cartoon's 50-120
-        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 80f, GroundErrorPx: 1f),
+        // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
+        // and the far ones are pictures of the same trees
+        [VisualStyle.RealisticLow] = new(FinestStride: 2, Finish: Finish.Realistic, TreeNear: 45f, GroundErrorPx: 1f),
         // Realistic- plus Forward+'s effects and the SWISSIMAGE drape
-        [VisualStyle.RealisticHigh] = new(Effects: true, Photos: true, GroundErrorPx: 0.5f),
+        [VisualStyle.RealisticHigh] = new(TreeNear: 95f, Effects: true, Photos: true, GroundErrorPx: 0.5f),
     };
 
     /// <summary>An item of <paramref name="style"/>'s look, and the style it comes from.</summary>
@@ -655,9 +659,12 @@ public static partial class StyleKit
 
     /// <summary>
     /// Where the 3D trees hand over to billboards in the applied style, in metres (PS1 and Cartoon
-    /// 220, the realistic styles 80). "--tree-near m" overrides it in every style.
+    /// 220, Realistic− 45, Realistic+ 95). "--tree-near m" overrides it in every style.
     /// </summary>
-    public static float TreeNear => TreeNearArg ?? Pick(Applied, l => l.TreeNear).Value;
+    public static float TreeNear => TreeNearArg ?? Pick(LightTrees ? VisualStyle.RealisticLow : Applied, l => l.TreeNear).Value;
+
+    /// <summary>Whether the trees are Realistic−'s cheap ones: also for a Realistic+ choice drawn without its effects (<see cref="EffectsOn"/>).</summary>
+    private static bool LightTrees => StyleFinish == Finish.Realistic && !EffectsOn;
 
     private static readonly float? TreeNearArg = CmdArgs.Float("--tree-near");
 
@@ -669,8 +676,8 @@ public static partial class StyleKit
     /// </summary>
     public static float TreeNearRange(Aabb bounds) => TreeNear + TreeFade + bounds.Size.Length() * 0.5f;
 
-    /// <summary>The crossfade's width, as in the tree shaders' <c>tree_fade</c>.</summary>
-    private const float TreeFade = 40f;
+    /// <summary>The crossfade's width, the tree shaders' <c>tree_fade</c>: short where the far trees are pictures of the near ones (#2734).</summary>
+    private static float TreeFade => StyleFinish == Finish.Realistic ? TreeNear * 0.17f : 40f;
 
     /// <summary>How far any 3D tree can show: the handover plus its crossfade (<c>Terrain/NearTrees</c>).</summary>
     public static float TreeReach => TreeNear + TreeFade;
