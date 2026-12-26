@@ -127,7 +127,7 @@ How the lanes are made:
   cars meeting pass. Eased over 40 m onto the lane of the path it joins (`PathLeadIn`).
 - **transition** (#818): each car strip of the travel direction, `LaneEdge.LaneAt`'s line (an opening lane rides from its parent over
   to its place as it widens), sampled at the piece's points, the stations and every 2 m.
-- **plain piece ending at an approach with several car lanes** (the old layout): `LaneApproach.Lateral` before the stop line; a root
+- **plain piece ending at an approach with several car lanes** (tiles built before #2934): `LaneApproach.Lateral` before the stop line; a root
   lane starts on the piece's own lane nearest it (the game's `HasLane`, #1172), of two roots on one lane the nearer keeps it.
 - **joins**: a path's first lane is the arriving lane nearest its `from.offset` (open at its end first), its exit the leaving lane
   nearest `-to.offset`; a car path left with no lane in or out joins a road lane with nothing after (before) it that ends (starts)

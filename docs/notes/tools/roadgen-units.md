@@ -192,7 +192,7 @@ signal plan and the poles changed with it, and the smoothing held the cut (#1546
   it (150 m moved dashes: a street's paint is laid again past a transition); and on along streets shorter than `MergeReach`
   (80 m), so a merge group is planned whole. A merged core's members drop their own caps in every block.
 - **Room beside an arm** (`PlanLayouts`): one index over the block's and the band's whole lines; a pole keeps clear of every
-  strip of the block. The old layout's pockets (`EmitTurnLanes`, almost no junction since #854) still see the written lines only.
+  strip of the block.
 - **Cost**: Geneva's 25 tiles under the same load, main 4,723 s, this 3,521 s (the blocks' junction planning dominates: 92 %).
 - **LV95 bytes change** wherever a km line crossed a line (`RoadGen --diff-builds`, 4b's 41 tiles against main): most changes
   lie within 100 m of a km line; past 300 m, junction centres move 5-70 cm (one smoothing per whole line, #1546) and a few

@@ -101,6 +101,34 @@ world_building_box_from={
 "type": "float",
 "value": 1000.0
 }
+world_shore_map={
+"type": "sampler2DArray",
+"value": ""
+}
+world_shore_frame={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_shown={
+"type": "float",
+"value": 0.0
+}
+world_shore_pano={
+"type": "sampler2D",
+"value": ""
+}
+world_shore_pano_a={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_pano_b={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+world_shore_pano_shown={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 world_snow={
 "type": "float",
 "value": 0.0

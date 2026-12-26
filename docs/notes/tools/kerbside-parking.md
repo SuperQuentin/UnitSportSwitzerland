@@ -133,7 +133,7 @@ gap missing in one block moves every bay of the stretch, across the seam too. Un
 - **The clear list read the block's own paint and signs.** A junction is painted only by its home block, a stop's sign only by
   the stop's: a stretch across the seam was cut clear of them in one block and not the next. `KerbClearSites` now takes the
   planned crosswalks (`JunctionPlan.Exterior` bars) of every junction the block plans (its own and the `Band`'s near ones,
-  written or not), the crosswalks the old layout lays for every junction of the block's network (`JunctionCrossingSites`: an
+  written or not), the crosswalks the data alone would lay for every junction of the block's network (`JunctionCrossingSites`: an
   OSM crossing on an arm, every car arm at lights), every bus stop's kerb point (`Kerb`, not the slid sign) and every tram
   stop's sign (`EmitTramStops` reports every foot). The report's "zebras drawn off the planned crosswalks" counts painted zebras
   none of them covers (0 on the patch).

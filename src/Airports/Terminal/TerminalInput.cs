@@ -38,6 +38,9 @@ public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Con
 /// <summary>A point of interest mapped indoors, used where it falls in a zone it can stand in.</summary>
 public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null, float? Level = null);
 
+/// <summary>The foot of a control tower's lift in the wall round it (#2965), and the way out of it.</summary>
+public readonly record struct TowerLift(Vector2 At, Vector2 Out);
+
 /// <summary>
 /// Everything the planner reads: plain numbers, x to the right and z (as <c>Y</c>) down the map, metres, any origin.
 /// The adapter from the airport's network fills it.
@@ -49,11 +52,16 @@ public sealed record TerminalInput
     public TerminalRole Role { get; init; }
     public required IReadOnlyList<Vector2> Outline { get; init; }
     public IReadOnlyList<IReadOnlyList<Vector2>> Holes { get; init; } = [];
+    /// <summary>What <see cref="Outline"/> and <see cref="Holes"/> leave out for a control tower: no window and no door looks at it, but its lift's.</summary>
+    public IReadOnlyList<Region> Towers { get; init; } = [];
+    public IReadOnlyList<TowerLift> Lifts { get; init; } = [];
     /// <summary>The ground floor and the roof, metres above sea.</summary>
     public float BaseY { get; init; }
     public float RoofY { get; init; } = 9;
     /// <summary>Floors over the ground floor's, when mapped: how many levels passengers use. Null: decided from the size.</summary>
     public int? Levels { get; init; }
+    /// <summary>The building's storeys as mapped, for its walls; null: from its height.</summary>
+    public int? Storeys { get; init; }
     /// <summary>The side whose ground the upper floor is on, and that floor's height; None: both sides are the ground floor's.</summary>
     public UphillSide Uphill { get; init; }
     public float Storey { get; init; }
@@ -62,6 +70,8 @@ public sealed record TerminalInput
     /// <summary>The airport's other terminals right beside this one: no ground between them.</summary>
     public IReadOnlyList<Region> Beside { get; init; } = [];
     public IReadOnlyList<TerminalStand> Stands { get; init; } = [];
+    /// <summary>Passengers an hour who check in and claim their bags here but fly from another building: a dock without a street.</summary>
+    public float Through { get; init; }
     /// <summary>The way from the building to its street, a direction; null: away from the stands.</summary>
     public Vector2? Landside { get; init; }
     /// <summary>The middle of the drop-off kerb, and the station's way in, when known.</summary>

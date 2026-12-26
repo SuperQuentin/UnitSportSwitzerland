@@ -3,6 +3,10 @@
 
 # Bike lanes and separated paths (#120)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 - **Where**: `tools/RoadGen/Network/BikePlanner.cs` (rules, layouts, strokes), `StreetPlanner`
   (paths per station), `Meshing/PaintEmitter.cs` (lanes, symbols), `Rewrite/TileRewriter.Bikes.cs`
   (path paint, crossings, Wartelinie and sign moves). Shared with the game:
