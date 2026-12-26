@@ -25,6 +25,9 @@ public sealed class ParkedAircraft(AirportSite site, IReadOnlyList<AirportStand>
     /// <summary>The ones with no place.</summary>
     public IReadOnlyList<AirportStand> Away => _away;
 
+    /// <summary>Where all that have one stand, once settled.</summary>
+    internal IReadOnlyList<Footprint> Places { get; private set; } = [];
+
     private readonly Dictionary<string, AirportStand> _moved = new(StringComparer.Ordinal);
     private readonly List<AirportStand> _away = [];
 
@@ -66,6 +69,7 @@ public sealed class ParkedAircraft(AirportSite site, IReadOnlyList<AirportStand>
             gone.UnionWith(to.Gone);
             _moved[s.Id] = Placed(s, to.Stand, new SitePoint(to.X, to.Y));
         }
+        Places = standing;
         return gone;
     }
 

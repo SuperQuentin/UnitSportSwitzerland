@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Northern lights ([#2945](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2945), PR [#2947](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2947))
+
+`/time set 23:45`, `/weather clear`, `/weather aurora strong` (or `weak`), then `/weather auto`:
+- [ ] Stand by a lake for a few minutes, strong then weak → the curtains move slowly and never jump; strong is green and overhead, weak a red glow to the north
+- [ ] In a town with walkers → now and then somebody stops off the road, looks up for a while and walks on; ask one of them about the sky
+- [ ] In the headset → they stand far away behind the mountains, the same in both eyes, and the frame rate holds
+- [ ] From the shuttle on a winter night → a glowing ring round each pole, no seam while climbing through 20 km
+
 ## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
 
 With the style on Realistic+, then Realistic−:
@@ -2590,7 +2598,8 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] Stand by the runway for a landing and a take-off, sound on → the engines come from the aircraft, swell as it passes and fade; no click when it changes from the far model to the near one, no jump in the picture
 - [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
-- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; step out right before its nose → you are tumbled aside ("WATCH OUT!"), your health stays
+- [ ] Stay on a taxiway for five minutes at Geneva, then again with a car across it (#2916) → the aircraft brakes, stands, after two and a half minutes swings round you on the pavement or stays put; the ones behind take other taxiways; it goes on when you leave. The swing looks like steering, not sliding
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
 - [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 
