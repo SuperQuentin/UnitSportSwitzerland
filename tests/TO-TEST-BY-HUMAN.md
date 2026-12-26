@@ -2529,6 +2529,7 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] Walk up the stairs into an aircraft on its stand and stay for the pushback and the take-off → you ride along without shaking or sliding, the doors shut, the stairs leave; it flies on until you get out (the parachute works)
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
 - [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
+- [ ] Stay on a taxiway for five minutes at Geneva, then again with a car across it (#2916) → the aircraft brakes, stands, after two and a half minutes swings round you on the pavement or stays put; the ones behind take other taxiways; it goes on when you leave. The swing looks like steering, not sliding
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
 - [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 

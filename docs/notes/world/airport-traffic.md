@@ -39,7 +39,7 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   slow aircraft of a walkable type (A320, E175, 737-800): one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
   Each peer moves it along the track itself (`RailMove`), so `NetPlace.HeldUntil` keeps the replicated place off it. It cannot be
   taken, damaged or put to sleep.
-- Without a body it is still solid (`Solids`) near a player. Players and vehicles near its way stop it (`Obstacles`).
+- Without a body it is still solid (`Solids`) near a player. Players, bots and vehicles near its way stop it (`Obstacles`): below.
 - **What it looks like** is on its card (`AircraftCard`: flown ICAO type, airline scheme code, callsign) and `AircraftDress` makes of it
   the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand; the other closed types
   keep their doors shut and get no stairs. Turboprops have their own engine sound.
@@ -52,10 +52,29 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   25 min on the worker, 1-8 s of a full PC; 0.1 KiB/s to each client (3 aircraft).
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
 
+## Somebody stays on a taxiway (#2916, `AirportTraffic.Held.cs`, `RailPlanner.Ways.cs`)
+
+The airport goes on, nobody is run over, and all of it is decided by the controller, so every peer sees the same.
+
+- At once: the aircraft holds, `Blocked` said once. It is free again only when nothing is within 110 m of its way.
+- After 60 s (`Closes`) the place is closed, `WayClosed` with its X and Y: those under way take open taxiways (`Rerouted`), an arrival
+  with no way left takes the nearest stand it can reach, landings and pushbacks are given open ways only. `WayFree` when nobody has
+  been there for 10 s. **A guard or a follow-me car starts from these two events** (the ramp's second step).
+- After 150 s (`GoesOn`) the one held goes past, out and back on the pavement with a metre to spare (`GoesPast`). Where there is no
+  room it `StandsAside`: out of the order, its outline closed to the others' ways, on its way again once it is free. With no player
+  within 1500 m (`Watched`) the plan has its flight again instead (`TakenOver`): on its stand, or gone.
+- **The order holds**: a new way is taken only at a place in the order where nobody before it has to roll over it (`Takes`).
+- Ways other than the usual one may pass closer to the stands than `SiteFacilities` looked at: they are tested against what may be parked
+  (`Standing`, `Open`).
+- A runway is closed by who is on it, not by who stands beside it. An aircraft already lined up when somebody walks onto the runway stays there.
+- Measured at Geneva, 90 minutes from 10:43 on a summer morning, a person or a car on the taxi lines for up to 73 minutes at 54 random
+  places: nobody touched, no two aircraft overlap; 0 of 33 flights lost at 51 of them (19 before, at the one place first seen), up to
+  4 at the 3 places on the runway itself.
+
 ## Checks
 
 - `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `WHERE`
-  (stand clear of its taxi lines: aircraft stop for you). It fails on an open door without its stairs.
+  (stand clear of its taxi lines: aircraft stop for you; or on one, to see them go round). It fails on an open door without its stairs.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - `tools/airtrafficcheck.sh`: a server and two clients, where each has every aircraft, A finds the next one

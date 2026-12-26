@@ -19,7 +19,7 @@ public sealed class SiteFacilities
     /// Kept between a rolling aircraft and a parked one, m. The rules ask for more; but stands are mapped with the aircraft that really
     /// use them, often smaller than the largest of their letter, which is what is drawn.
     /// </summary>
-    private const double Clearance = 0.5;
+    internal const double Clearance = 0.5;
 
     public required AirportInfo Airport { get; init; }
     /// <summary>The IANA zone its timetable is in.</summary>
@@ -28,6 +28,8 @@ public sealed class SiteFacilities
     /// <summary>The stands flights are given.</summary>
     public required IReadOnlySet<string> Usable { get; init; }
     public required AirfieldMap Map { get; init; }
+    /// <summary>What may be parked on each of them: the largest aircraft it is used for.</summary>
+    public required IReadOnlyList<(string Stand, AircraftCode Size, Footprint At)> Standing { get; init; }
 
     /// <param name="known">The airport as the schedules name it; null when they do not have it.</param>
     /// <param name="kept">Stands kept for something else (a parked aircraft of the scenery): no flight gets them.</param>
@@ -54,6 +56,7 @@ public sealed class SiteFacilities
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,
+            Standing = [.. stands.Select(s => (s.Stand.Id, s.Size, Parked(s.Stand, s.Size)))],
         };
     }
 

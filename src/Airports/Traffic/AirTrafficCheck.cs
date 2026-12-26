@@ -94,6 +94,7 @@ public partial class AirTrafficCheck : Node
     private readonly HashSet<string> _bodies = [], _stairs = [], _bare = [];
     /// <summary>Since when a rear door is open with no stairs docked at it.</summary>
     private readonly Dictionary<string, double> _open = [];
+    private readonly HashSet<int> _held = [];
     private int _jumps, _off, _checks, _bodyOff, _shown;
     private double _windSince = double.PositiveInfinity;
     private int _windOff;
@@ -109,8 +110,12 @@ public partial class AirTrafficCheck : Node
         {
             if (code != field.Code) return;
             _said[e.Kind] = _said.GetValueOrDefault(e.Kind) + 1;
-            if (e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback or TrafficEventKind.Airborne or TrafficEventKind.Touchdown or TrafficEventKind.Diverts or TrafficEventKind.Blocked)
+            if (e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback or TrafficEventKind.Airborne or TrafficEventKind.Touchdown or TrafficEventKind.Diverts or TrafficEventKind.Blocked
+                or TrafficEventKind.Unblocked or TrafficEventKind.WayClosed or TrafficEventKind.WayFree or TrafficEventKind.Rerouted or TrafficEventKind.GoesPast or TrafficEventKind.StandsAside or TrafficEventKind.TakenOver)
                 Log($"{e} #{e.Aircraft}");
+            // held by whoever stands in its way, the player of this check for one: as long as they do (#2916)
+            if (e.Kind == TrafficEventKind.Blocked) _held.Add(e.Aircraft);
+            if (e.Kind is TrafficEventKind.Unblocked or TrafficEventKind.TakenOver) _held.Remove(e.Aircraft);
             if (e.Flight.Length == 0 || AirportFlights.Book(code)?.Find(e.Flight, e.At) is not { } flight) return;
             if (e.Kind == TrafficEventKind.OnBlocks) { _in.Add(e.Flight); _lateIn.Add((e.At - flight.Blocks).TotalMinutes); }
             if (e.Kind == TrafficEventKind.Pushback) { _out.Add(e.Flight); _lateOut.Add((e.At - flight.Blocks).TotalMinutes); }
@@ -137,7 +142,7 @@ public partial class AirTrafficCheck : Node
                 if (gone > Math.Max(s.Speed, w.Speed) * (s.T - w.T) * 1.3 + 1.5 && _jumps++ < 5) Log($"JUMP #{n} {c.Card.Callsign} {gone:0.0} m in {s.T - w.T:0.00} s at {s.Speed:0.0} m/s");
                 bool moving = (s.Look & TrafficLook.Engines) != 0 && gone < 0.05;
                 _still[n] = moving ? _still.GetValueOrDefault(n) + (s.T - w.T) : 0;
-                _longest = Math.Max(_longest, _still[n]);
+                if (!_held.Contains(n)) _longest = Math.Max(_longest, _still[n]);
             }
             _was[n] = s;
             if (s.H < 15) on.Add((n, c, new Footprint(c.Frame, s.X, s.Y, s.Heading)));

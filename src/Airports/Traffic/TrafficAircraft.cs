@@ -49,13 +49,18 @@ public sealed class TrafficAircraft
     /// <summary>The aircraft it stands still for, or null; whether something else is in its way.</summary>
     public TrafficAircraft? WaitsFor { get; internal set; }
     public bool Obstructed { get; internal set; }
+    /// <summary>Held so long that it is out of the order: it waits where it is, the others go round it (#2916).</summary>
+    public bool Aside { get; internal set; }
 
     internal int NextStop, Rounds;
     /// <summary>Why it was not cleared to land the last time it asked: what a go-around is told.</summary>
     internal string Refused = "";
     internal bool Cleared, ToldToWait, TaxiGiven;
+    /// <summary>On its stand, and its way out is closed: nobody waits for it.</summary>
+    internal bool ShutIn;
     internal double Stopped, Blocked, Pace = 1;
-    internal DateTime ReadyAt, Since;
+    /// <summary>Since when something is in its way; when it next tries to find another.</summary>
+    internal DateTime ReadyAt, Since, HeldSince, Retry;
     internal readonly HashSet<int> LetPast = [];
 
     internal bool Moving => Rail != null;

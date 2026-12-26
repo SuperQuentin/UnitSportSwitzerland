@@ -39,7 +39,7 @@ public class AirportTrafficTests
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code))!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(start), []))!;
-        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Wind = wind };
+        var t = new AirportTraffic(fac.Map, new BookSource(book)) { Usable = fac.Usable, Standing = fac.Standing, Wind = wind };
         if (reset) t.Reset(start);
         return new Field { Facilities = fac, Book = book, Traffic = t };
     }
@@ -67,7 +67,7 @@ public class AirportTrafficTests
                     Assert.True(Math.Abs(Math.IEEERemainder(p.Heading - q.Heading, 2 * Math.PI)) < 0.3, $"{now:HH:mm:ss} #{a.Number} {a.Phase} spins round");
                 }
                 had[a.Number] = p;
-                Assert.True(a.Stopped < longestStop || a.Obstructed, $"{now:HH:mm:ss} #{a.Number} {a.Phase} at {a.S:F0} m has stood {a.Stopped:F0} s, for #{a.WaitsFor?.Number}");
+                Assert.True(a.Stopped < longestStop || a.Obstructed, $"{now:HH:mm:ss} #{a.Number} {a.Phase} at {a.S:F0} m has stood {a.Stopped:F0} s, for #{a.WaitsFor?.Number}{(a.Aside ? ", aside" : "")}");
                 if (p.H < 12) low.Add((a, a.Outline()));
             }
             for (int i = 0; i < low.Count; i++)
@@ -333,15 +333,104 @@ public class AirportTrafficTests
         Assert.NotNull(one);
         var ahead = one.Rail!.At(one.S + 80);
         var person = new Obstacle(ahead.X, ahead.Y, 0.4, false);
-        var said = Run(f, 3, _ => [person]);
+        var said = Run(f, 2, _ => [person]);
         Assert.True(one.Obstructed && one.V < 0.05, $"does not stop: {one.V:F1} m/s");
         // once, not at every metre it creeps nearer
         Assert.Single(said, e => e.Kind is TrafficEventKind.Blocked or TrafficEventKind.Unblocked && e.Aircraft == one.Number);
         Assert.False(one.Outline().Touches(person.X, person.Y, person.Radius, false), "ran over");
         double at = one.S;
-        said = Run(f, 1);
+        said = Run(f, 1.5);
         Assert.Contains(said, e => e.Kind == TrafficEventKind.Unblocked && e.Aircraft == one.Number);
         Assert.True(one.S > at + 50, "stays where it is");
+    }
+
+    /// <summary>The first aircraft that taxis along with nothing before it for a while, and the place this far ahead of it.</summary>
+    private static (TrafficAircraft Who, RailPose Ahead) Taxiing(Field f, double ahead, Func<TrafficAircraft, bool> which)
+    {
+        for (int i = 0; i < 2000; i++)
+        {
+            Run(f, 0.1, longestStop: 1200);
+            foreach (var a in f.Traffic.Aircraft)
+                if (a.Phase is TrafficPhase.TaxiOut or TrafficPhase.TaxiIn && a.V > 5 && a.WaitsFor == null && which(a)
+                    && (a.Phase == TrafficPhase.TaxiOut ? a.Rail!.Stops[^2].S - a.S : a.Rail!.Length - a.S) > ahead + 150) return (a, a.Rail!.At(a.S + ahead));
+        }
+        throw new InvalidOperationException("nobody taxis");
+    }
+
+    /// <summary>
+    /// Somebody stays on a taxiway of a large airport for an hour (#2916), a person or a car, seen by a player or not: nobody is run
+    /// over, the place is closed after a minute, and the airport goes on.
+    /// </summary>
+    [Theory]
+    [InlineData(0.5, false, true)]
+    [InlineData(2.3, true, true)]
+    [InlineData(2.3, true, false)]
+    public void Who_stays_on_a_taxiway_does_not_stop_the_airport(double radius, bool tall, bool seen)
+    {
+        var f = Open("LSGG", At(8, 40));
+        f.Traffic.Watched = (_, _) => seen;
+        // where most of them pass: the middle of the long taxiway
+        var (one, at) = Taxiing(f, 90, a => a.Rail!.At(a.S + 90) is var p && Math.Abs(p.X - 290) + Math.Abs(p.Y - 33) < 260);
+        var there = new Obstacle(at.X, at.Y, radius, tall);
+        var from = f.Traffic.Now;
+        var said = Run(f, 60, _ =>
+        {
+            foreach (var a in f.Traffic.Aircraft) Assert.False(a.Pose.H < 3 && a.Outline().Touches(there.X, there.Y, there.Radius, there.Tall), $"#{a.Number} ran over them");
+            return [there];
+        }, longestStop: 1500);
+        Assert.Single(said, e => e.Kind == TrafficEventKind.Blocked && e.Aircraft == one.Number);
+        var closed = Assert.Single(said, e => e.Kind == TrafficEventKind.WayClosed);
+        Assert.InRange((closed.At - from).TotalSeconds, 55, 110);
+        Assert.True(Math.Abs(closed.X - there.X) + Math.Abs(closed.Y - there.Y) < 0.1);
+        Assert.Contains(said, e => e.Kind == (seen ? TrafficEventKind.StandsAside : TrafficEventKind.TakenOver) || e.Kind == TrafficEventKind.GoesPast);
+        // the others come and go
+        var due = f.Book.Between(from.AddMinutes(1), from.AddMinutes(45)).Where(x => !x.Cancelled && x.Stand != null && x.Blocks > from.AddMinutes(1) && x.Blocks < from.AddMinutes(45)).ToList();
+        var did = said.Where(e => e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback).Select(e => e.Flight).ToHashSet();
+        Assert.True(due.Count >= 12, $"only {due.Count} flights");
+        var missing = due.Where(x => !did.Contains(x.Id)).ToList();
+        Assert.True(missing.Count <= 2, $"{missing.Count} of {due.Count} never came or left: {string.Join(' ', missing.Select(x => x.Id))}");
+        // they leave: whoever waited goes on, and nothing is closed any more
+        said = Run(f, 15, longestStop: 1500);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.WayFree);
+        Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Aside || a.Obstructed);
+        Assert.False(f.Traffic.Planner.Shut);
+    }
+
+    /// <summary>The same on the small test airport, for as long and at every place an aircraft comes by.</summary>
+    [Theory]
+    [InlineData(6, 60, 0)]
+    [InlineData(7, 90, 3)]
+    [InlineData(9, 140, -6)]
+    [InlineData(11, 200, 5)]
+    public void One_aircraft_after_the_other_goes_on(int hour, double ahead, double beside)
+    {
+        var f = Open("LSXX", At(hour));
+        f.Traffic.Watched = (_, _) => true;
+        var (one, at) = Taxiing(f, ahead, _ => true);
+        var there = new Obstacle(at.X + Math.Cos(at.Heading) * beside, at.Y - Math.Sin(at.Heading) * beside, 0.5, false);
+        var said = Run(f, 40, _ =>
+        {
+            foreach (var a in f.Traffic.Aircraft) Assert.False(a.Pose.H < 3 && a.Outline().Touches(there.X, there.Y, there.Radius, there.Tall), $"#{a.Number} ran over them");
+            return [there];
+        }, longestStop: 2400);
+        Assert.Contains(said, e => e.Aircraft == one.Number && e.Kind is TrafficEventKind.GoesPast or TrafficEventKind.StandsAside or TrafficEventKind.Rerouted);
+        Run(f, 40, longestStop: 2400);
+        Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Aside || a.Obstructed);
+        Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == one.Number && a.Phase is TrafficPhase.TaxiIn or TrafficPhase.TaxiOut);
+    }
+
+    [Fact]
+    public void Who_stands_beside_the_runway_closes_nothing()
+    {
+        var f = Open("LSXX", At(6));
+        var r = f.Facilities.Map.Runways[0];
+        var (mx, my) = ((r.A.At.X + r.B.At.X) / 2, (r.A.At.Y + r.B.At.Y) / 2);
+        double h = r.A.Heading * Math.PI / 180, off = r.Width / 2 + 5;
+        var beside = new Obstacle(mx + Math.Cos(h) * off, my - Math.Sin(h) * off, 0.5, false);
+        var said = Run(f, 90, _ => [beside]);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Touchdown);
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.Airborne);
+        Assert.DoesNotContain(said, e => e.Kind is TrafficEventKind.GoAround or TrafficEventKind.Diverts);
     }
 
     [Fact]
