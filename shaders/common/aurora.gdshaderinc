@@ -104,30 +104,50 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int count) {
 			float k = max(round(mid / 190.0 - 0.3), 0.0);
 			float line = (k + 0.3) * 190.0;
 			float width = mix(7.0, 3.6, fine);
-			float g0 = (w0 - line) / width, g1 = (w1 - line) / width;
-			float dg = g1 - g0;
-			float through = abs(dg) > 0.02 ? (au_bell(g1) - au_bell(g0)) / dg : 0.6 / pow(cosh(1.2 * mid / width - 1.2 * line / width), 2.0);
-			through *= ds / width;
-			float at = clamp(abs(dg) > 1e-4 ? -g0 / dg : 0.5, 0.0, 1.0);
-			// the line winds between the two steps: once more from where it was thought to be, or the hems are drawn as saw teeth
-			if (g0 * g1 < 0.0) {
-				vec2 am = au_place(mix(p0, p1, at));
-				float gm = (am.y + au_wind(am, fine) - line) / width;
-				at = g0 * gm < 0.0 ? at * g0 / (g0 - gm) : at + (1.0 - at) * gm / (gm - g1);
-			}
-			vec3 hit = mix(p0, p1, at);
-			float h = length(hit) - AU_EARTH;
-			float x = au_place(hit).x;
 			float t = aurora_time;
+			float x0 = au_place(0.5 * (p0 + p1)).x;
 			// a curtain is bright here and gone there, and drifts
 			float ring = 1.0 - smoothstep(500.0, 1000.0, mid);
-			float body = au_noise(vec2(x * 90.0 + k * 13.0, t / 32.0 + k * 31.0), 90.0);
+			float body = au_noise(vec2(x0 * 90.0 + k * 13.0, t / 32.0 + k * 31.0), 90.0);
 			body = smoothstep(0.22, 0.8, body) * mix(0.18 + 0.82 * exp(-max(mid, 0.0) / 420.0), ring * exp(-max(mid, 0.0) / 420.0), space) * (k == 0.0 ? 1.0 : 0.7);
-			// its rays: fine upright streaks, each to its own height
-			float rays = au_noise(vec2(x * 4096.0 + t * 0.25, t / 8.0 + k * 17.0), 4096.0) * 0.6 + au_noise(vec2(x * 8192.0 - t * 0.5, t / 4.0), 8192.0) * 0.4;
-			rays = mix(0.5, rays, 1.0 - smoothstep(25.0, 80.0, ds));
-			vec3 c = au_colour(h + (rays - 0.5) * 10.0, rays) * (0.35 + 1.5 * rays * rays);
-			sum += c * min(through, 6.0) * body * 0.9;
+			// a ray along a sheet, down a fold, stays in it for many steps: four parts to a step there, or it shows them as notches
+			float g0 = (w0 - line) / width, g1 = (w1 - line) / width;
+			int parts = min(abs(g0), abs(g1)) < 6.0 && abs(g1 - g0) < 12.0 ? 4 : 1;
+			float part = ds / float(parts);
+			vec3 q0 = p0;
+			for (int j = 1; j <= parts; j++) {
+				vec3 q1 = mix(p0, p1, float(j) / float(parts));
+				if (j < parts) {
+					vec2 aq = au_place(q1);
+					g1 = (aq.y + au_wind(aq, fine) - line) / width;
+				} else {
+					g1 = (w1 - line) / width;
+				}
+				float dg = g1 - g0;
+				float gm = 0.5 * (g0 + g1);
+				float through = abs(dg) > 0.02 ? (au_bell(g1) - au_bell(g0)) / dg : 0.6 / pow(cosh(clamp(1.2 * gm, -20.0, 20.0)), 2.0);
+				through *= part / width;
+				if (through > 0.0005) {
+					float at = clamp(abs(dg) > 1e-4 ? -g0 / dg : 0.5, 0.0, 1.0);
+					// the line winds between the two steps: once more from where it was thought to be, or the hems are drawn as saw teeth
+					if (g0 * g1 < 0.0) {
+						vec2 am = au_place(mix(q0, q1, at));
+						float gh = (am.y + au_wind(am, fine) - line) / width;
+						at = g0 * gh < 0.0 ? at * g0 / (g0 - gh) : at + (1.0 - at) * gh / (gh - g1);
+					}
+					// a ray along the sheet is in it all the way: its middle, not the one place it crosses
+					at = mix(0.5, at, smoothstep(0.3, 2.0, abs(dg)));
+					vec3 hit = mix(q0, q1, at);
+					float h = length(hit) - AU_EARTH;
+					float x = au_place(hit).x;
+					// its rays: fine upright streaks, each to its own height
+					float rays = au_noise(vec2(x * 4096.0 + t * 0.25, t / 8.0 + k * 17.0), 4096.0) * 0.6 + au_noise(vec2(x * 8192.0 - t * 0.5, t / 4.0), 8192.0) * 0.4;
+					rays = mix(0.5, rays, 1.0 - smoothstep(25.0, 80.0, ds));
+					vec3 c = au_colour(h + (rays - 0.5) * 10.0, rays) * (0.35 + 1.5 * rays * rays);
+					sum += c * min(through, 6.0) * body * 0.9;
+				}
+				q0 = q1; g0 = g1;
+			}
 			// the soft light round and between them, and the high red of the whole oval
 			float wash = smoothstep(-170.0, 90.0, mid) * exp(-max(mid, 0.0) / 700.0) * mix(1.0, 6.0 * ring, space);
 			float hm = 0.5 * (h0 + h1);

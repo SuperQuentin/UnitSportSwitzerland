@@ -19,6 +19,7 @@
 #include "res://shaders/portal_clip.gdshaderinc"
 #include "res://shaders/world_origin.gdshaderinc"
 #include "res://shaders/common/waves.gdshaderinc"
+#include "res://shaders/common/aurora_dome.gdshaderinc"
 
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
@@ -192,7 +193,6 @@ float wave_height_here() {
 #ifdef STYLE_REAL
 #include "res://shaders/body/water_real.gdshaderinc"
 #else
-#include "res://shaders/common/aurora_dome.gdshaderinc"
 
 // the northern lights in a lake with no sky reflection of its own: by the water's own Fresnel, a little more than real
 vec3 aurora_on_water(vec3 at, vec3 eye, vec3 n) {
