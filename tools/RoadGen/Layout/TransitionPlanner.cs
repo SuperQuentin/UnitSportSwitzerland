@@ -533,7 +533,16 @@ public static class TransitionPlanner
         // a median the mouths narrow away, is given up for it)
         double steep = Steepness(held).Slope;
         if (steep <= 1 / EasePerMetre + 1e-6) return held;
-        return Straight(held) is { } straight && Steepness(straight).Slope < steep - 1e-6 ? straight : held;
+        // the least steep of: held, held with each end's offset eased off over the whole street, every line straight
+        var best = held;
+        foreach (var other in (Transition?[])[Buildable(Joined(a, b, d, held: true, spread: true)), Straight(held)])
+            if (other is not null && OnMouths(other) && Steepness(other).Slope < steep - 1e-6)
+                (best, steep) = (other, Steepness(other).Slope);
+        return best;
+
+        bool OnMouths(Transition x) => OffMouth(x.At(0), a.Arm.Mouth) is null && OffMouth(ExteriorPlanner.Mirrored(x.At(x.Length)), b.Arm.Mouth) is null;
+        static Transition? Buildable(Transition? x) =>
+            x is null ? null : x.FirstInvalid() is null ? x : x.WithKerbSideVerges() is { } k && k.FirstInvalid() is null ? k : null;
     }
 
     /// <summary>
@@ -611,7 +620,7 @@ public static class TransitionPlanner
 
     /// <param name="held">The section at each end is that arm's mouth, strip for strip: what the other end's changes still do there is
     /// taken off it, easing in at <see cref="EasePerMetre"/> (over the whole street at most).</param>
-    private static Transition? Joined(End a, End b, double d, bool held)
+    private static Transition? Joined(End a, End b, double d, bool held, bool spread = false)
     {
         var na = a.Arm.Normal.Strips;
         var nb = b.Arm.Normal.Strips;
@@ -689,7 +698,8 @@ public static class TransitionPlanner
         // (#2998) held, the far end's straddling strip still easing at the near mouth is taken off there with the rest: left on, it
         // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
         var offCentre = held ? (Near: CentreAt(0) + Across(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
-        double Ease(double most) => Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
+        // (#2998) spread: each end's offset eased off over the whole street, the least it can swing on top of the street's own changes
+        double Ease(double most) => spread ? d : Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
         double far = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Far)).Append(Math.Abs(offCentre.Far)).Max());
         double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / near) + off.Far * Math.Max(0, 1 - (d - s) / far);

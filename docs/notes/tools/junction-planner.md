@@ -523,6 +523,15 @@ deleted, with `--junctions`; "the old layout" below is that one, and its counts 
   WARNING lines. `NOTBUILTDBG=1` prints a not-built junction's transitions and plan; `TileRewriter.ExteriorFaultForTests` makes
   one throw in a test (`JunctionNotBuiltTests`). London's 44 joins on 9 mouths: a held join's kerb-side verge outside the far
   pocket (#2997).
+- **A joined transition begins and ends on its mouths, to the centimetre** (#2998): the core lays its paths on the mouth, so a
+  street a little off it had every path step sideways (London: 855 ends over 1 m). `Joined` holds both mouths whenever an end is
+  over `MouthTolerance` (1 cm) off (`OffMouth`: lanes, ways, lane middles, centre line), not only where `MissesLane` fires; the far
+  end's straddling median easing at the near mouth is held off too, and a striped median left of both centre lines is one strip,
+  as an island is. Held lines steeper than 1:6 take the least steep of: held, held over the whole street (`spread`), every line
+  straight from mouth to mouth (`Straight`); a street too short for its mouths (1-19 m) keeps the steepness the two mouths need
+  (`Steepness`), the paths meeting their lanes. The cube network stage ends with `Transitions joined across a short street: N,
+  planned apart N; ends off their mouth: ...; joined steeper than 1:6 N` and a `[WARN] transition planner (#2998)` per end off.
+  Gores from `RampPlanner`/`LaneDrops` are not checked yet.
 - **The nodes no plan writes** (#2934): bends and joints, road ends, a way joining one road, `Kind`s with under three car arms.
   Plain writers over `unplanned` in `TileRewriter.cs`: `EmitUnplannedPriority` (Wartelinien, signs, the main road's centre line and
   edges through a joint), `EmitUnplannedLanes` (own lanes' arrows, solid lines, pair guides), `EmitUnplannedCrossings` (OSM's
