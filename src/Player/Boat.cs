@@ -100,6 +100,10 @@ public class Boat : Rideable, IEngined
 
     public override Node3D BuildParkedVisual(int riderIndex) => BoatRig.Create(Spec, (int)Kind, null, riderIndex);
 
+    /// <summary>With riders like no player in particular, in every style.</summary>
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked) =>
+        ((Kind, parked), () => BoatRig.Create(Spec, (int)Kind, parked ? null : HumanPalette.Default, 0));
+
     /// <summary>A boat's motion is its own (<see cref="BoatDynamics"/>), not a speed along a heading.</summary>
     public override void Step(in RideInput input, in RideGround ground, float dt, ref RideMotion motion) { }
 

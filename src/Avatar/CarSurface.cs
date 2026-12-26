@@ -115,7 +115,8 @@ internal sealed class CarSheet
 
     /// <param name="at">The point of a row and column.</param>
     /// <param name="outward">A point behind the sheet: its normals point away from it, on the whole.</param>
-    public CarSheet(int rows, int columns, Func<int, int, Vector3> at, Vector3 behind)
+    /// <param name="whole">Not half of a mirrored panel but a piece of its own, anywhere across the car.</param>
+    public CarSheet(int rows, int columns, Func<int, int, Vector3> at, Vector3 behind, bool whole = false)
     {
         (Rows, Columns) = (rows, columns);
         P = new Vector3[rows * columns];
@@ -134,7 +135,7 @@ internal sealed class CarSheet
         for (int i = 0; i < P.Length; i++)
         {
             var n = facing < 0f ? -Normals[i] : Normals[i];
-            if (P[i].X < 1e-4f) n.X = 0f;   // it goes on, mirrored, across the middle
+            if (!whole && P[i].X < 1e-4f) n.X = 0f;   // it goes on, mirrored, across the middle
             Normals[i] = n.LengthSquared() > 1e-16f ? n.Normalized() : (P[i] - behind).Normalized();
         }
     }

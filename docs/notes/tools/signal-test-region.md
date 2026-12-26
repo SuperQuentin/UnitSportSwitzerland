@@ -26,11 +26,10 @@
   before `ArmAxis.StationPast`).
 - **The divided-road T** (#818, `DividedTeeE` 2915300 on N 1321400): the real junction 2619795,1264700 moved here as it is
   (points shifted by 295505.6, 56695.2): 6 m west of the T the main road divides into two 2.2 m carriageways
-  (`Line.Divided`: TLM `richtungsgetrennt`) joined by a 1.5 m `Verbindung`. Both #818 cases stay on the old layout (a road
+  (`Line.Divided`: TLM `richtungsgetrennt`) joined by a 1.5 m `Verbindung`. Both were #818 cases (a road
   joins short of a mouth).
 - **Staggered T's** (#818 phase 5, `StaggerE` 2916500 on N 1321400, all in tile 2916 so no street runs on into another
-  block): a 10 m main road with side roads alternately north and south: 24 m apart (two cores), 8 m apart (the cores overlap:
-  old layout until they merge), and 300 m east 24 m apart with lights at both (J9: the street between is inside the lights).
+  block): a 10 m main road with side roads alternately north and south: 24 m apart (two cores), 8 m apart (the cores overlap), and 300 m east 24 m apart with lights at both (J9: the street between is inside the lights).
 - **Two-stage crossing** (#1030, `traffic-signals`): J7's east arm, the only one whose island (3.4 m, over its exit hatch)
   spans its zebra and is 2 m wide: its walkers cross in two halves, heads on the island. Top view:
   `--shot 4514,522,-1.8,-90,0,6,out.png` with `--chunks test_output/signal-region --generated off`.
