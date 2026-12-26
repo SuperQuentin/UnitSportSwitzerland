@@ -170,7 +170,7 @@ public class RampLiveTests(ITestOutputHelper log)
         for (double end = t + RampLive.Unhook + home.Seconds + 30; t < end; t += 0.1) live.Step(t, t - left);
         Assert.True(live.Over);
         Assert.Null(live.Escort(aircraft, 0, 0));
-        Assert.True(turn.Cars[live.Tug].At(live.At(live.Tug)).Pose.At.DistanceTo(turn.Cars[live.Tug].Slot.At) < 0.5f);
+        Assert.True(turn.Cars[live.Tug].Away(live.At(live.Tug)));
     }
 
     [Fact]

@@ -271,6 +271,8 @@ public partial class RampView : Node3D
 
     /// <summary>Vehicles within the first of the eye are whole, beyond the second a plain one stands for them (<see cref="RampFleet"/>), unless they are raised, m; 0: all are.</summary>
     public (float In, float Out) WholeM { get; set; }
+    /// <summary>Whether a vehicle is out for this turnaround; else it is parked, or out for another one. Null: all are.</summary>
+    public Func<int, bool>? Mine { get; set; }
     /// <summary>Whether a vehicle is drawn here.</summary>
     public bool Draws(int car) => Made && _draws[car];
     private bool[] _draws = [];
@@ -308,7 +310,7 @@ public partial class RampView : Node3D
     private void Near(Car c, Vector3 eye)
     {
         float off = new Vector2(c.At.At.X - eye.X, -c.At.At.Y - eye.Z).Length();
-        bool whole = c.Up > 0 || off < (c.Whole ? WholeM.Out : WholeM.In);
+        bool whole = (c.Up > 0 || off < (c.Whole ? WholeM.Out : WholeM.In)) && Mine?.Invoke(c.No) != false;
         if (whole != c.Whole) (c.Whole, c.Still) = (whole, false);
         _draws[c.No] = whole;
     }

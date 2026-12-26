@@ -37,9 +37,18 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   the bridge's side and the doors people use; on a real apron clear of its ground too. First place that fits, in a fixed order.
 - **`RampTimes`**: when each job begins and ends. Less time than all needs: everything goes as much quicker (to 0.35), then jobs are left out;
   more: what the arrival needs is done after it, what the departure needs before that.
-- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft) and where its vehicles come from. Tug, power unit and loaders
-  wait beside the stand when there is a slot joined to its road; all else comes from a **gate**: a building's wall one can drive to, or, where none
-  serves, a place about 100 m off on the apron. Gates are scored by which vehicles can get from there to their place and back.
+- **`RampPool`**: the vehicles all stands share. As many of each kind as the day's flights need at one time (`Need`: jobs of 25 minutes apart are two
+  errands, five minutes for each drive), for each part of the aprons (`Areas`, one for about seven turnarounds at once), and one spare where that is four
+  or more. `Give`: each flight has its vehicles by the flights alone, so every peer has the same. The day begins at three. One that is late for its next
+  stand has another go in its stead (`AirRamp.Borrow`); what has no place or no way comes from the stand's gate.
+- **`RampRows`**: where they are parked. Side by side by kind, fronts in line, 0.8 m apart, driven into from behind and out of ahead (11 m free at both
+  ends). Only on a mapped apron; never on a taxi lane's strip (`HalfStrip`), a lead-in line, a stand's `Room`, before a gate or under a bridge; never
+  where a row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
+  parks 228 of 349, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
+- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the rows) and how its vehicles get there: from the rows by
+  `ServiceRoads` to the stand's **door** (26 m of open ground two can pass on), from there searched; or out of a **gate**: a building's wall one can
+  drive to, or, where none serves, a place about 100 m off on the apron. Both are looked for when first asked for, and scored by which vehicles get to
+  their place and back.
 - **`RampRouter`**: arcs as a vehicle drives them, backwards near the aircraft, carts following the tractor's axle; keeps off everything standing.
 - **`RampTurn`**: events in order; who finds no way waits, tries again, and is left out with the reason in `Left`.
 - **`RampCrew`**: two at the wheels and wing tips, one of them the marshaller where there is no bridge, then on the headset; loaders ride on the

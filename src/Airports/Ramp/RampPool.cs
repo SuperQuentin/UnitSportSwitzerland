@@ -179,15 +179,15 @@ public sealed class RampPool
     /// <summary>The middles of the parts: stands near each other, those with more flights counting more.</summary>
     private static List<Vector2> Areas(List<Call> calls)
     {
-        var used = calls.GroupBy(c => c.Stand.Id, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (At: At(g.First().Stand), N: g.Count())).ToList();
+        var used = calls.GroupBy(c => c.Stand.Id, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (At: At(g.First().Stand), Flights: g.Count())).ToList();
         int n = Math.Clamp((int)Math.Round(AtOnce(calls) / PerArea), 1, Math.Min(AreasMost, used.Count));
-        var middles = new List<Vector2> { used.OrderByDescending(u => u.N).First().At };
+        var middles = new List<Vector2> { used.OrderByDescending(u => u.Flights).First().At };
         while (middles.Count < n) middles.Add(used.MaxBy(u => MathF.Round(middles.Min(m => m.DistanceTo(u.At)))).At);
         for (int round = 0; round < 12; round++)
             for (int i = 0; i < n; i++)
             {
                 var (sum, count) = (Vector2.Zero, 0);
-                foreach (var u in used) if (Nearest(middles, u.At) == i) { sum += u.At * u.N; count += u.N; }
+                foreach (var u in used) if (Nearest(middles, u.At) == i) { sum += u.At * u.Flights; count += u.Flights; }
                 if (count > 0) middles[i] = sum / count;
             }
         return middles;
@@ -345,7 +345,8 @@ public sealed class RampRows
     private readonly List<RampPose> _hubs = [];
 
     /// <summary>Half of what an aircraft of a letter needs free beside the middle of a taxi lane: half its span and a margin (ICAO's taxilane to object), m.</summary>
-    public static float HalfStrip(AircraftCode c) => c switch { AircraftCode.A => 12, AircraftCode.B => 16.5f, AircraftCode.C => 22.5f, AircraftCode.D => 33.5f, AircraftCode.E => 40, _ => 47.5f };
+    public static float HalfStrip(AircraftCode c) => Strips[Math.Clamp((int)c, 0, Strips.Length - 1)];
+    private static readonly float[] Strips = [12, 16.5f, 22.5f, 33.5f, 40, 47.5f];
 
     /// <summary>What keeps its ground: the strips of taxi lanes and lead-in lines, stands' areas, the ground before gates.</summary>
     public static List<RampBox> Kept(AirportSite site)
