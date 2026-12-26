@@ -322,7 +322,7 @@ public sealed class RampCrew
         Props.Add(new(RampThing.Cone, new Vector3(tip.X, 0, tip.Y), default, coneOn, coneOff));
     }
 
-    /// <summary>Beside the waiting vehicle from which a straight way leads to a place; the place itself when there is none.</summary>
+    /// <summary>Beside the waiting vehicle, or at the wall, from which a straight way leads to a place; the place itself when there is none.</summary>
     private Vector2 Home(Vector2 to)
     {
         var slots = _turn.Cars.Where(c => c.Gate == null).Select(c => RampSlot.BoxAt(c.Vehicle, c.Slot)).ToList();
@@ -338,6 +338,15 @@ public sealed class RampCrew
                 var line = new RampBox((from + to) / 2, d / far, far / 2, 0.3f);
                 if (slots.All(s => !s.Touches(line, 0))) return from;
             }
+        }
+        // out of the nearest building one walks from without going through the aircraft or another building's corner
+        foreach (var wall in _turn.Walls.OrderBy(w => MathF.Round(w.DistanceTo(to), 2)))
+        {
+            float far = wall.DistanceTo(to);
+            if (far > 70) break;
+            if (far < 2) continue;
+            var line = new RampBox((wall + to) / 2, (to - wall) / far, far / 2, 0.3f);
+            if (_turn.Layout.Body.Hit(line, 1.9f, 0, 0) == null) return wall;
         }
         return to;
     }

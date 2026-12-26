@@ -17,7 +17,7 @@ public readonly record struct RampGate(RampPose Wall)
     public bool Hides(Vector2 at, float half) => (at - Wall.At).Dot(Wall.Ahead) < -half;
 }
 
-/// <summary>Where a vehicle of a stand waits between two aircraft: beside the stand, or behind a <see cref="Gate"/>.</summary>
+/// <summary>Where a vehicle that serves a stand waits between two aircraft: in a row of the airport's (<see cref="RampPool"/>), or behind a <see cref="Gate"/>.</summary>
 /// <param name="Out">Its way from there to <paramref name="Exit"/>, whence it finds its own; and its way in from <paramref name="Entry"/>.</param>
 public readonly record struct RampSlot(RampVehicle Vehicle, RampPose Pose, List<RampArc> Out, List<RampArc> In, RampPose Exit, RampPose Entry, RampGate? Gate = null)
 {
@@ -42,8 +42,11 @@ public readonly record struct RampSlot(RampVehicle Vehicle, RampPose Pose, List<
     }
 }
 
+/// <summary>Where the airport's ways and a stand's meet, on open ground (#2818): who comes stands at the first, who goes at the second.</summary>
+public readonly record struct RampDoor(RampPose Exit, RampPose Entry);
+
 /// <summary>
-/// A stand's own ground (#2818): what its vehicles may drive on and where they wait. A pure function of the airport's network, the same
+/// A stand's own ground (#2818): what its vehicles may drive on and where they come from. A pure function of the airport's network, the same
 /// on every peer; in the frame of an aircraft whose nose wheel is on the stand's stop, so that it changes with the wheelbase
 /// (<see cref="Shift"/>).
 /// </summary>
@@ -52,9 +55,34 @@ public sealed class RampYard
     public required SiteStand Stand { get; init; }
     /// <summary>The apron with the buildings and the aircraft on the stands beside, from the nose wheel's stop.</summary>
     public required RampGround Ground { get; init; }
-    public required List<RampSlot> Slots { get; init; }
-    /// <summary>Where what does not wait beside the stand comes from; null: no building is near, and it comes from the apron's far end.</summary>
-    public RampGate? Gate { get; init; }
+    private readonly object _lock = new();
+    private Func<RampGate?>? _findGate;
+    private RampGate? _gate;
+    /// <summary>
+    /// Where what is not of the airport's rows comes from; null: no building is near, and nothing serves on the apron's far end. Looked for when it is
+    /// first asked for: hundredths of a second to a second.
+    /// </summary>
+    public RampGate? Gate
+    {
+        get { lock (_lock) { if (_findGate is { } find) (_gate, _findGate) = (find(), null); return _gate; } }
+        init => _gate = value;
+    }
+    private bool _looked;
+    private RampDoor? _door;
+    /// <summary>Where vehicles from the rows come to and leave from; the first who asks says which places they get to.</summary>
+    /// <param name="joined">Whether one gets to a door's exit and away from its entry, in this frame.</param>
+    public RampDoor? DoorBy(Func<RampPose, RampPose, bool> joined)
+    {
+        lock (_lock) { if (!_looked) (_door, _looked) = (DoorOf(Stand.Size, Ground, joined), true); return _door; }
+    }
+
+    /// <summary>Of the buildings near by, places before their walls: where people come out and go in who have no vehicle near.</summary>
+    public IReadOnlyList<Vector2> Walls { get; init; } = [];
+
+    private List<RampSlot>? _slots;
+    /// <summary>All that a stand of its size needs, behind its <see cref="Gate"/>: for tests and the model viewer, where there are no rows.</summary>
+    public List<RampSlot> Slots => _slots ??= Gate is { } g ? [.. Fleet(Stand.Size, _gives).Select(v => RampSlot.Behind(v, g))] : [];
+    private RampStand _gives;
 
     private readonly Dictionary<(string, RampStand), RampLayout> _layouts = new();
     /// <summary>Where all stands round a type on this ground. Any thread.</summary>
@@ -100,60 +128,49 @@ public sealed class RampYard
         return RampBox.Between(-span / 2 - 1, span / 2 + 1, t.NoseGear - t.Length - 5, t.NoseGear + 10);
     }
 
-    /// <summary>Every stand's yard that passengers' or cargo aircraft use, one after the other so that no two wait in one place.</summary>
-    /// <param name="solid">What else stands on the apron: the jet bridges (<see cref="Bridges.SiteBridges.Standing"/>).</param>
-    public static List<RampYard> Of(AirportSite site, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null)
+    /// <summary>The same in the airport's plane.</summary>
+    public static RampBox RoomOf(SiteStand s)
     {
-        var stands = site.Stands.Where(s => s.Use is ApronUse.Passenger or ApronUse.Cargo).OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
-        // each stand's ground and door first, none of which needs another's
-        var grounds = new RampGround[stands.Count];
-        var gates = new RampGate?[stands.Count];
-        System.Threading.Tasks.Parallel.For(0, stands.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, i =>
-        {
-            grounds[i] = GroundOf(site, stands[i], solid ?? []);
-            gates[i] = GateOf(site, stands[i], grounds[i]);
-        });
-        var yards = new List<RampYard>();
-        var taken = new List<(SitePoint At, double Heading, RampVehicle V)>();
-        var ways = new List<(SitePoint At, double Heading, float Rear, float Front, float Width)>();
-        // nobody waits before a door
-        for (int i = 0; i < stands.Count; i++)
-            if (gates[i] is { } g) { var (at, heading) = new Frame(stands[i]).Out(g.Wall); ways.Add((at, heading, 0, 20, 5)); }
-        for (int n = 0; n < stands.Count; n++)
-        {
-            var (stand, ground, gate) = (stands[n], grounds[n], gates[n]);
-            var frame = new Frame(stand);
-            // one set for places that lie over each other
-            var parked = taken.Where(t => t.At.DistanceTo(stand.At) < RampGround.Reach).Select(t => (Box: RampSlot.BoxAt(t.V, frame.In(t.At, t.Heading)), t.V)).ToList();
-            var driven = ways.Where(w => w.At.DistanceTo(stand.At) < RampGround.Reach + 10).Select(w => new RampBox(frame.In(w.At, w.Heading), w.Rear, w.Front, w.Width)).ToList();
-            var slots = Slot(ground, stand.Size, Fleet(stand.Size, gives(stand)), Others(site, stand, frame), parked.Select(p => p.Box), driven, gate);
-            foreach (var s in slots.Where(s => s.Gate == null)) { var (at, heading) = frame.Out(s.Pose); taken.Add((at, heading, s.Vehicle)); }
-            foreach (var s in slots.Where(s => s.Gate == null))
-                foreach (var (pose, size) in Along(s))
-                {
-                    var (at, heading) = frame.Out(pose);
-                    ways.Add((at, heading, size.Rear, size.Front, size.WidthMost));
-                }
-            yards.Add(new RampYard { Stand = stand, Ground = ground, Slots = slots, Gate = gate });
-        }
-        // what waits for the others stands in the way
-        foreach (var y in yards)
-        {
-            var frame = new Frame(y.Stand);
-            var own = y.Slots.Select(s => frame.Out(s.Pose).At).ToHashSet();
-            foreach (var t in taken)
-                if (!own.Contains(t.At) && t.At.DistanceTo(y.Stand.At) < RampGround.Reach + 20) y.Ground.Shut(RampSlot.BoxAt(t.V, frame.In(t.At, t.Heading)), 0.1f);
-        }
-        return yards;
+        var r = Room(s.Size);
+        var p = ServiceRoads.Pose(s.At, s.Heading);
+        return new RampBox(p.Move(r.At.Y, r.At.X).At, p.Ahead, r.Half, r.Across);
     }
 
-    private static List<RampBox> Others(AirportSite site, SiteStand stand, Frame frame) =>
-        [.. site.Stands.Where(o => o != stand && o.At.DistanceTo(stand.At) < RampGround.Reach + 60).Select(o =>
+    /// <summary>Every stand's yard that passengers' or cargo aircraft use.</summary>
+    /// <param name="solid">What else stands on the apron: the jet bridges (<see cref="Bridges.SiteBridges.Standing"/>).</param>
+    /// <param name="rows">What is parked on the aprons, in the airport's plane.</param>
+    public static List<RampYard> Of(AirportSite site, Func<SiteStand, RampStand> gives, IReadOnlyList<(SitePoint At, double Heading, float Half, float Across)>? solid = null, IReadOnlyList<RampBox>? rows = null)
+    {
+        var stands = site.Stands.Where(s => s.Use is ApronUse.Passenger or ApronUse.Cargo).OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
+        var yards = new RampYard[stands.Count];
+        System.Threading.Tasks.Parallel.For(0, stands.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4) }, i =>
         {
-            var p = frame.In(o.At, o.Heading);
-            var r = Room(o.Size);
-            return new RampBox(p.Move(r.At.Y, r.At.X).At, p.Ahead, r.Half, r.Across);
-        })];
+            var (stand, stop) = (stands[i], ServiceRoads.Pose(stands[i].At, stands[i].Heading));
+            var ground = GroundOf(site, stand, solid ?? []);
+            foreach (var b in rows ?? [])
+                if (b.At.DistanceTo(stop.At) < RampGround.Reach * 1.5f)
+                {
+                    var p = RampPool.Into(stop, new RampPose(b.At, Terminal.PlanMath.Atan2(b.Along.X, b.Along.Y)));
+                    ground.Shut(new RampBox(p.At, p.Ahead, b.Half, b.Across), 0.2f);
+                }
+            yards[i] = new RampYard { Stand = stand, Ground = ground, Walls = WallsOf(site, stand), _gives = gives(stand), _findGate = () => GateOf(site, stand, ground) };
+        });
+        return [.. yards];
+    }
+
+    private static List<Vector2> WallsOf(AirportSite site, SiteStand stand)
+    {
+        var walls = new List<Vector2>();
+        var frame = new Frame(stand);
+        foreach (var ring in site.Terminals.Select(t => t.Outline.Outer).Concat(site.Buildings.Select(b => b.Outline.Outer)))
+            for (int i = 0; i < ring.Count; i++)
+            {
+                var (a, b) = (frame.In(ring[i]), frame.In(ring[(i + 1) % ring.Count]));
+                float length = a.DistanceTo(b);
+                for (float d = 2; d < length - 1; d += 6) if (a.Lerp(b, d / length) is var p && p.Length() < 90) walls.Add(p);
+            }
+        return walls;
+    }
 
     /// <summary>A yard on an open apron: for tests, and where nothing is known of the ground.</summary>
     public static RampYard Empty(AircraftCode size, RampStand gives)
@@ -161,135 +178,47 @@ public sealed class RampYard
         var ground = new RampGround(open: true);
         // a wall across the apron, right of the nose
         var gate = new RampGate(new RampPose(new Vector2(95, 20), -MathF.PI / 2));
-        return new RampYard { Stand = new SiteStand { Size = size }, Ground = ground, Slots = Slot(ground, size, Fleet(size, gives), [], [], [], gate), Gate = gate };
+        return new RampYard { Stand = new SiteStand { Size = size }, Ground = ground, _gives = gives, Gate = gate };
     }
 
-    /// <summary>A slot's vehicle all along its ways to and from the street.</summary>
-    private static IEnumerable<(RampPose Pose, RampSize Size)> Along(RampSlot s)
+    /// <summary>
+    /// The door of a stand: 26 m of open ground two can pass each other on, from which most of what serves an aircraft finds its place and the way back.
+    /// </summary>
+    private static RampDoor? DoorOf(AircraftCode size, RampGround ground, Func<RampPose, RampPose, bool> joined)
     {
-        var size = RampKit.Of(s.Vehicle);
-        var p = s.Pose;
-        foreach (var a in s.Out)
-        {
-            for (float d = 0; d < a.Length; d += 1.5f) yield return (p.Drive(d * a.Gear, a.Bend), size);
-            p = p.Drive(a.Length * a.Gear, a.Bend);
-        }
-        yield return (p, size);
-        // the way in from its end, for that is known
-        p = s.Pose;
-        for (int i = s.In.Count - 1; i >= 0; i--)
-        {
-            var a = s.In[i];
-            for (float d = 0; d < a.Length; d += 1.5f) yield return (p.Drive(-d * a.Gear, a.Bend), size);
-            p = p.Drive(-a.Length * a.Gear, a.Bend);
-        }
-        yield return (p, size);
-    }
-
-    /// <summary>Looking at the aircraft first.</summary>
-    private static readonly float[] Turns = [MathF.PI, MathF.PI / 2, -MathF.PI / 2, 0];
-
-    private static List<RampSlot> Slot(RampGround ground, AircraftCode size, List<RampVehicle> fleet, List<RampBox> others, IEnumerable<RampBox> parked, List<RampBox> driven, RampGate? gate)
-    {
-        var wait = new RampGround(ground);
         var room = Room(size);
-        wait.Shut(room);
-        foreach (var o in others) wait.Shut(o);
-        foreach (var p in parked) wait.Shut(p, 0.6f);
-        foreach (var d in driven) wait.Shut(d, 0.4f);
-        // nearest to the nose's right first
-        var from = new Vector2(room.Across * 0.6f, room.At.Y + room.Half);
-        const int step = 2, n = (int)(RampGround.Reach / step) - 5;
-        var places = new List<(int Far, Vector2 At)>();
+        var type = Largest(size);
+        var shift = new Vector2(0, type.Wheelbase);
+        var free = ground.Moved(shift);
+        var layout = RampLayout.On(type, new RampStand(false, true), free);
+        var near = new RampGround(free);
+        near.Shut(new RampBox(room.At + shift, room.Along, room.Half - 4, 5));
+        var far = near.From(new Vector2(room.Across * 0.5f + 4, room.At.Y + shift.Y - room.Half - 6), 1.7f);
+        var likely = new List<(int Far, RampPose Mid)>();
+        const int step = 5, n = (int)(RampGround.Reach / step) - 3;
         for (int y = -n; y <= n; y++)
             for (int x = -n; x <= n; x++)
             {
                 var at = new Vector2(x * step, y * step);
-                if (wait.Room(at) < 1.4f || wait.IsLane(at)) continue;
-                places.Add(((int)MathF.Round(at.DistanceSquaredTo(from)), at));
+                if (RampGround.IndexOf(at) is var i && (i < 0 || far[i] == int.MaxValue) || free.Room(at) < 4.5f) continue;
+                for (int turn = 0; turn < 4; turn++) likely.Add((far[i] + (free.IsLane(at) ? 300 : 0) + (turn % 2 == 0 ? 0 : 20), new RampPose(at, RampPose.Wrap(turn * MathF.PI / 2))));
             }
-        places.Sort((a, b) => a.Far != b.Far ? a.Far.CompareTo(b.Far) : a.At.Y != b.At.Y ? a.At.Y.CompareTo(b.At.Y) : a.At.X.CompareTo(b.At.X));
-        // the ways in and out with an aircraft and its people there
-        var near = new RampGround(ground);
-        near.Shut(room);
-        // before the nose the tug comes and goes
-        var front = RampBox.Between(-9, 9, room.At.Y + room.Half, room.At.Y + room.Half + 12);
-        wait.Shut(front);
-        var reach = near.From(places.Count > 0 ? new Vector2(0, room.At.Y - room.Half - 6) : Vector2.Zero, 1.6f);
-        // the street: 26 m of open ground beside the room, along the aircraft, who goes out on the side of the aircraft
-        var free = new RampGround(near);
-        foreach (var o in others) free.Shut(o);
-        foreach (var p in parked) free.Shut(p);
-        RampPose outward = default, homeward = default;
-        bool street = false;
-        foreach (float along in new[] { 0f, MathF.PI / 2 })
+        RampDoor? best = null;
+        int most = 0, tried = 0;
+        var seen = new List<Vector2>();
+        foreach (var (_, mid) in likely.OrderBy(l => l.Far).ThenBy(l => l.Mid.At.X).ThenBy(l => l.Mid.At.Y).ThenBy(l => l.Mid.Heading))
         {
-            foreach (var (_, at) in places)
-            {
-                var mid = new RampPose(at, along);
-                int i = RampGround.IndexOf(at);
-                if (i < 0 || reach[i] == int.MaxValue || !free.Clear(new RampBox(mid, 13, 13, 9), 0.3f)) continue;
-                street = true;
-                (outward, homeward) = (mid.Move(0, -2.4f).Flipped(), mid.Move(0, 2.4f));
-                wait.Shut(new RampBox(mid, 13, 13, 9));
-                break;
-            }
-            if (street) break;
+            if (seen.Any(s => s.DistanceTo(mid.At) < 12) || !free.Clear(new RampBox(mid, 13, 13, 9), 0.3f)) continue;
+            // who comes keeps right of who goes
+            var door = new RampDoor(mid.Move(0, 2.4f), mid.Move(0, -2.4f).Flipped());
+            RampDoor there = new(door.Exit with { At = door.Exit.At - shift }, door.Entry with { At = door.Entry.At - shift });
+            int serves = RampTurn.Serves(door, layout, free, 1500);
+            if (serves == 0 || !joined(there.Exit, there.Entry)) continue;
+            seen.Add(mid.At);
+            if (serves > most) (best, most) = (there, serves);
+            if (serves >= RampTurn.Best || ++tried >= 7) break;
         }
-        var slots = new List<RampSlot>();
-        var boxes = new List<RampBox>();
-        foreach (var v in fleet)
-        {
-            var s = RampKit.Of(v);
-            bool Drives(RampPose p, List<RampArc> arcs)
-            {
-                foreach (var a in arcs)
-                {
-                    int k = Math.Max(1, (int)MathF.Ceiling(a.Length));
-                    for (int i = 1; i <= k; i++)
-                    {
-                        var b = new RampBox(p.Drive(a.Length * i / k, a.Bend), s.Rear, s.Front, s.WidthMost);
-                        if (!free.Clear(b, 0.4f)) return false;
-                        foreach (var o in boxes) if (o.Touches(b, 0.4f)) return false;
-                    }
-                    p = p.Drive(a.Length, a.Bend);
-                }
-                return true;
-            }
-            // a plain way out to the street and in from it, that nobody will wait on
-            RampSlot? Joined()
-            {
-                if (!street) return null;
-                float straight = s.Carts > 0 ? s.Tail : 1.5f;
-                foreach (var (_, at) in places)
-                    for (int turn = 0; turn < 4; turn++)
-                    {
-                        var pose = new RampPose(at, RampPose.Wrap(Turns[turn]));
-                        var slot = RampSlot.BoxAt(v, pose);
-                        if (!wait.Clear(slot, 0.5f)) continue;
-                        bool stands = true;
-                        foreach (var b in boxes) stands &= !b.Touches(slot, 0.5f);
-                        if (!stands) continue;
-                        if (RampRouter.Onto(pose.Move(1.5f), outward, s.Turn) is not { } go || RampRouter.Onto(homeward, pose.Move(-straight), s.Turn) is not { } come) continue;
-                        go.Insert(0, new RampArc(1.5f, 0, 1));
-                        come.Add(new RampArc(straight, 0, 1));
-                        if (go.Sum(a => a.Length) + come.Sum(a => a.Length) > 220 || !Drives(pose, go) || !Drives(homeward, come)) continue;
-                        return new RampSlot(v, pose, go, come, outward, homeward);
-                    }
-                return null;
-            }
-            // what lifts, pushes and gives power waits at the stand, when there is room; all else comes from the gate
-            bool own = v is RampVehicle.Tug or RampVehicle.Gpu or RampVehicle.BeltLoader or RampVehicle.ContainerLoader;
-            if ((own ? Joined() : null) is not { } found)
-            {
-                if (gate is { } g) slots.Add(RampSlot.Behind(v, g));
-                continue;
-            }
-            slots.Add(found);
-            boxes.Add(found.Box);
-            foreach (var (pose, z) in Along(found)) wait.Shut(new RampBox(pose, z.Rear, z.Front, z.WidthMost), 0.4f);
-        }
-        return slots;
+        return best;
     }
 
     // ---- the airport's network -------------------------------------------------------------------------

@@ -134,6 +134,31 @@ public sealed class ApronBuses
     private static readonly float Middle = (Bus.Front - Bus.Rear) / 2;
     private static RampBox At(in RampPose p) => new(p, Bus.Rear, Bus.Front, Bus.Width);
 
+    /// <summary>
+    /// The buses in their park, and what else has to stay free for them: before and behind those, where they stop at the terminal, and at each stand
+    /// the shortest way from the lane behind it to its first stop and back.
+    /// </summary>
+    public (List<RampBox> Parked, List<RampBox> Kept) Ground()
+    {
+        var kept = Park.Select(p => new RampBox(p, Bus.Rear + 18, Bus.Front + 14, Bus.Width + 1)).ToList();
+        kept.AddRange(Kerbs.Select(k => new RampBox(k.Pose, Bus.Rear + 16, Bus.Front + 16, Bus.Width + 5)));
+        if (Kerbs.Count > 0)
+            foreach (var s in _site.Stands.Where(NeedsBus))
+                if (Stops(s, RampYard.Largest(s.Size)).FirstOrDefault() is { } stop)
+                    foreach (var ways in new[] { stop.In, stop.Out })
+                        if (ways.MinBy(w => w.Length) is { } way)
+                            for (float d = 0; d <= way.Length; d += 5) kept.Add(new RampBox(way.At(d), Bus.Rear + 1, Bus.Front + 1, Bus.Width + 1.5f));
+        return ([.. Park.Select(p => At(p))], kept);
+    }
+
+    /// <summary>What is parked on the aprons since: they drive round it.</summary>
+    public void Around(IReadOnlyList<RampBox> rows)
+    {
+        _roads.Block(rows);
+        _ways.Clear();
+        _stops.Clear();
+    }
+
     /// <summary>A row on a quiet piece of apron near the kerbs.</summary>
     private void FindPark()
     {
