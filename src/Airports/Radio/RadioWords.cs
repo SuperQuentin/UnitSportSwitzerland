@@ -115,6 +115,15 @@ public static class RadioWords
                 break;
             case RadioKind.GoOn: C($"{a}, continue taxi."); P($"Continue taxi, {a}."); break;
             case RadioKind.Blocked: C($"{a}, hold position, obstruction ahead."); P($"Holding position, {a}."); break;
+            case RadioKind.WayClosed: C($"All stations, {me}, {(c.Via.Length > 0 ? $"taxiway {c.Via}" : "a taxiway")} is closed, obstruction."); break;
+            case RadioKind.WayOpen: C($"All stations, {me}, {(c.Via.Length > 0 ? $"taxiway {c.Via}" : "the taxiway")} is open again."); break;
+            case RadioKind.NewWay:
+                string goal = c.Stand.Length > 0 ? $"stand {c.Stand}" : rwy;
+                C($"{a}, new routing to {goal}{By(c.Via)}.");
+                P($"New routing to {goal}{By(c.Via)}, {a}.");
+                break;
+            case RadioKind.PassBy: C($"{a}, pass the obstruction with caution."); P($"Passing with caution, {a}."); break;
+            case RadioKind.StandAside: C($"{a}, hold where you are, expect delay."); P($"Holding, {a}."); break;
             case RadioKind.HoldShort: C($"{a}, hold short of {rwy}."); P($"Holding short of {rwy}, {a}."); break;
             case RadioKind.Cross: C($"{a}, cross {rwy}."); P($"Crossing {rwy}, {a}."); break;
             case RadioKind.LineUp:

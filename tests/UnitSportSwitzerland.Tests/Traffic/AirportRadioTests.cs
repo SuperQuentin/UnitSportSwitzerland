@@ -222,7 +222,7 @@ public class AirportRadioTests(ITestOutputHelper output)
                     var c = new RadioCall(RadioChannel.Tower, kind, 0, 1, 7, "Speedbird 743", brief, "04/22", "14", "C A3", kind == RadioKind.Clearance ? "Porto" : "Easy 12B", "A1", 218, 8);
                     var lines = RadioWords.Lines(c, station);
                     Assert.Contains(lines, l => !l.Pilot);
-                    if (kind != RadioKind.RunwayChange) Assert.Contains(lines, l => l.Pilot);
+                    if (kind is not (RadioKind.RunwayChange or RadioKind.WayClosed or RadioKind.WayOpen)) Assert.Contains(lines, l => l.Pilot);
                     foreach (var l in lines)
                     {
                         Assert.EndsWith(".", l.Text);
@@ -247,6 +247,24 @@ public class AirportRadioTests(ITestOutputHelper output)
         Assert.Equal("Hotel Bravo Kilo Lima Alfa, taxi via Charlie, Alfa three.", RadioWords.Spoken("HB-KLA, taxi via C, A3."));
         Assert.Equal("Speedbird 743", RadioWords.Callsign("BAW743", "British Airways"));
         Assert.Equal("Air Montenegro 12", RadioWords.Callsign("MNE12", "Air Montenegro"));
+    }
+
+    [Fact]
+    public void A_closed_taxiway_is_named_when_it_has_a_name()
+    {
+        string[] Said(RadioKind kind, string via, string stand = "", string runway = "") =>
+            [.. RadioWords.Lines(new RadioCall(RadioChannel.Ground, kind, 0, 1, 7, "Swiss 23K", Runway: runway, Stand: stand, Via: via), Big).Select(l => l.Text)];
+        Assert.Equal(["All stations, Geneva Ground, taxiway B is closed, obstruction."], Said(RadioKind.WayClosed, "B"));
+        Assert.Equal(["All stations, Geneva Ground, a taxiway is closed, obstruction."], Said(RadioKind.WayClosed, ""));
+        Assert.Equal(["All stations, Geneva Ground, taxiway B is open again."], Said(RadioKind.WayOpen, "B"));
+        Assert.Equal("Swiss 23K, new routing to stand 14, via C, A3.", Said(RadioKind.NewWay, "C A3", stand: "14")[0]);
+        Assert.Equal("Swiss 23K, new routing to runway 22.", Said(RadioKind.NewWay, "", runway: "22")[0]);
+
+        var map = Open("LSXX", At(10)).Traffic.Map;
+        var e = map.Site.Taxi.Edges.First(x => x.Kind == TaxiEdgeKind.Taxiway && x.Ref == "A");
+        SitePoint p = map.Site.Taxi.Nodes[e.A].At, q = e.Via.Count > 0 ? e.Via[0] : map.Site.Taxi.Nodes[e.B].At;
+        Assert.Equal("A", map.TaxiwayAt((p.X + q.X) / 2 + 1, (p.Y + q.Y) / 2 + 1));
+        Assert.Equal("", map.TaxiwayAt(20000, 20000));
     }
 
     [Fact]
