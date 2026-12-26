@@ -367,7 +367,7 @@ public partial class AirRadioCheck : Node
                 break;
             case 1:
                 if (since < 2) return;
-                if (!me.Aboard || me.DeckFrame is not { } deck) { if (since > 15) Finish(false, $"not aboard"); return; }
+                if (!me.Aboard || me.Decks.Frame is not { } deck) { if (since > 15) Finish(false, $"not aboard"); return; }
                 // before the flight deck's door
                 me.RideLiftTo(deck * new Vector3(0, me.DeckPos.Y + 0.05f, -FleetCabin.Of(_ride!.Dress.Type).Front + 0.6f), me.GlobalRotation.Y);
                 To(2, $"to the cockpit");
@@ -385,7 +385,7 @@ public partial class AirRadioCheck : Node
                     Speed(radio.On == null && !Soon(air, f) ? 3 : 1);
                     if (radio.On is { } c && c.Number == _ride!.Card.Number)
                     {
-                        if (me.DeckFrame is { } frame) { me.TurnView(Mathf.Wrap(Mathf.Atan2(frame.Basis.Z.X, frame.Basis.Z.Z) - me.GlobalRotation.Y, -Mathf.Pi, Mathf.Pi)); me.LookPitch = -0.12f; }
+                        if (me.Decks.Frame is { } frame) { me.TurnView(Mathf.Wrap(Mathf.Atan2(frame.Basis.Z.X, frame.Basis.Z.Z) - me.GlobalRotation.Y, -Mathf.Pi, Mathf.Pi)); me.LookPitch = -0.12f; }
                         if (_kinds.Contains(c.Kind)) Take($"cockpit-{c.Kind}".ToLowerInvariant(), after: 1.6);
                     }
                 }
