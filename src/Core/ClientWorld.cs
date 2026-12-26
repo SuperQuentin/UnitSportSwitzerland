@@ -835,7 +835,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Airports))
             Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
         if (Systems.On(Systems.Airports))
+        {
             Airports.Rental.RentalDesks.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+            Airports.Guards.AirportGuards.Create(this, server: false, alone: !Launch.Networked, () => LocalPlayer is { } me ? [me] : []);
+        }
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,

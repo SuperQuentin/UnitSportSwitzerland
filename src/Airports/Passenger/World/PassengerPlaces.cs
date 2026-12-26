@@ -53,6 +53,13 @@ public static class PassengerPlaces
         return new Spot(waiting ? PassengerPlace.Unknown : PassengerPlace.Away, null, null, 0, default);
     }
 
+    /// <summary>A place in the frame of a terminal's building.</summary>
+    public static Vector3 Local(TerminalPlace t, TerminalPlan plan, GlobalPos at)
+    {
+        var (x, y, z) = t.Frame.ToLocal(at.Ecef);
+        return TerminalPlace.Stand(plan).AffineInverse() * new Vector3((float)x, (float)y, (float)z);
+    }
+
     // ---- flights ---------------------------------------------------------------------------------------------------------------
 
     private static readonly ConditionalWeakTable<TerminalPlan, InfoPlace> s_facts = new();

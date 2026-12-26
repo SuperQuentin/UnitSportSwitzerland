@@ -663,6 +663,7 @@
     <!-- a player as a passenger (#2935): the rules; the engine's part is in Passenger/World -->
     <Compile Include="..\..\src\Airports\Passenger\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Rental\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Guards\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- jet bridges (#424): the rule, the motion and what the controller asks; the nodes are in Bridges\World -->
     <Compile Include="..\..\src\Airports\Bridges\*.cs" Link="Game\Bridges\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
