@@ -75,8 +75,7 @@ internal static class StyleBoxCheck
         }
         for (int i = 1; i < 256; i++)   // every other mount there is, the catalogues' too
             if ((RideKind)i != RideKind.Trailer && HeavyCatalog.For((RideKind)i) is null && Rideable.Create((RideKind)i) is { IsVehicle: true } and not Train and { } ride)
-                // (a car, a bicycle, a craft and whoever rides a motorbike are shot at as they are drawn)
-                all[$"{ride.Label} ({i})"] = ride is Motorbike ? Boxes(ride) : new() { ["parked"] = Of(ride.ParkedBox) };
+                all[$"{ride.Label} ({i})"] = Boxes(ride);
         all["street traffic bus"] = new() { ["box"] = TrafficBusMeshBuilder.Solid() };
         return all;
     }
@@ -94,8 +93,9 @@ internal static class StyleBoxCheck
             drawn.Free();
         }
         Hit("shot at, parked", ride.BuildParkedVisual(1), v => ride.HitBoxes(v, parked: true));
+        if (ride is ParkedTrailer) return boxes;
+        Hit("driven", ride.BuildVisual(1), v => ride.HitBoxes((v as Cyclist)?.Assemble() ?? v, parked: false));
         if (ride is not Truck truck) return boxes;
-        Hit("driven", ride.BuildVisual(1), v => ride.HitBoxes(v, parked: false));
         for (int s = 1; s < truck.SectionCount; s++) Hit($"driven section {s}", truck.SectionRig(s), v => truck.SectionBoxes(v, s));
         return boxes;
     }

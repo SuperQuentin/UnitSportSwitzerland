@@ -217,8 +217,12 @@ public partial class Cyclist : Node3D
         _bikePalette = BikePalette.Default with { Accent = tint },
     };
 
-    public override void _Ready()
+    public override void _Ready() => Assemble();
+
+    /// <summary>Builds the bike and the rider, once: in the tree by itself, or before, to be measured.</summary>
+    internal Cyclist Assemble()
     {
+        if (_sway != null) return this;
         var bikePalette = _bikePalette;
         // clothes may carry a finish, and the face is drawn, only by the figure shader (#251, #394)
         Material material = HumanMeshBuilder.FigureMaterial();
@@ -257,6 +261,7 @@ public partial class Cyclist : Node3D
 
         UpdateLegs();
         PoseRider();
+        return this;
     }
 
     public override void _Process(double delta)
