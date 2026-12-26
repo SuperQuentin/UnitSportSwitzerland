@@ -271,7 +271,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
     public static HeavyRig Create(HeavySpec spec, int section, float load, HumanPalette? driver = null, bool plain = false) =>
         Assemble(spec.Class switch
         {
-            HeavyClass.Tractor or HeavyClass.Rigid => TruckMeshBuilder.Build(spec, section, load),
+            HeavyClass.Tractor or HeavyClass.Rigid => TruckMeshBuilder.Build(spec, section, load, plain),
             HeavyClass.Pickup => PickupMeshBuilder.Build(spec, section, load, plain),
             HeavyClass.Offroader => ArmyMeshBuilder.GClass(spec, section, load, plain),
             HeavyClass.Transporter => ArmyMeshBuilder.Duro(spec, section, load),
@@ -285,7 +285,7 @@ public partial class HeavyRig : Node3D, IHingedDoors, Items.IBeatReactive
 
     /// <param name="plain">As for <see cref="Create(HeavySpec, int, float, HumanPalette?, bool)"/>.</param>
     public static HeavyRig CreateTrailer(TrailerSpec spec, int section, float load, bool boatShown = false, bool plain = false) =>
-        Assemble(FarmMeshBuilder.Draws(spec) ? FarmMeshBuilder.Implement(spec, section, load) : TrailerMeshBuilder.Build(spec, section, load, boatShown), null);
+        Assemble(FarmMeshBuilder.Draws(spec) ? FarmMeshBuilder.Implement(spec, section, load, plain) : TrailerMeshBuilder.Build(spec, section, load, boatShown, plain), null);
 
     private static HeavyRig Assemble(HeavyParts p, HumanPalette? driver)
     {

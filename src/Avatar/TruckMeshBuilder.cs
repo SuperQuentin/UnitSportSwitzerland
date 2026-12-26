@@ -16,17 +16,17 @@ public static class TruckMeshBuilder
 {
     private static readonly Color Bunk = new(0.22f, 0.24f, 0.3f);
 
-    public static HeavyParts Build(HeavySpec spec, int section, float load)
+    public static HeavyParts Build(HeavySpec spec, int section, float load, bool plain = false)
     {
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);
         float hw = s.Width * 0.5f;
         bool tractor = spec.Class == HeavyClass.Tractor;
-        var m = new MeshScratch();
-        var head = new MeshScratch();
-        var tail = new MeshScratch();
-        var rev = new MeshScratch();
+        bool real = CarMeshBuilder.RealBodies && !plain;   // the realistic styles' cab and bodies (#2967) at the same places
+        var q = real ? RealFineness.Near : default;
+        MeshScratch Scratch() => new() { Smooth = real };
+        MeshScratch m = Scratch(), head = Scratch(), tail = Scratch(), rev = Scratch();
         ((ArrayMesh, Vector3, float) Tip, (ArrayMesh, Vector3) Tailgate)? tipper = null;
         ((ArrayMesh, Vector3, float) Drum, (ArrayMesh, Vector3) Chute)? mixer = null;
         float front = cg;                 // authored z of the bumper
@@ -40,29 +40,40 @@ public static class TruckMeshBuilder
         const float wsLow = 2.2f, wsHigh = 3.1f, winLow = 2.15f, winHigh = 3.05f, wall = 0.07f;
         float ceil = cabTop - 0.08f;
         float shell = s.Width - 0.05f, inner = shell * 0.5f - wall;
-        // bumper, steps and the lower cab, cut round the front wheels; solid up to the cab floor
-        Skirt(m, s, cg, 0f, cabLen, 0.45f, 1.1f, s.Width - 0.02f, look.Lower);
-        Along(m, cg, 0f, cabLen, 1.1f, floorY, shell, look.Paint);
-        Along(m, cg, wall, cabLen - wall, floorY, floorY + 0.01f, inner * 2f, HeavyCabin.FloorColour);
-        // the face round the windscreen, the roof and the back wall
-        Along(m, cg, 0f, wall, floorY, wsLow, shell, look.Paint);
-        Along(m, cg, 0f, wall, wsHigh, cabTop, shell, look.Paint);
-        foreach (float sx in new[] { -1f, 1f })
-            Along(m, cg, 0f, wall, wsLow, wsHigh, 0.13f, look.Paint, sx * (shell * 0.5f - 0.065f));
-        FrontPane(m, front - 0.03f, shell * 0.5f - 0.13f, wsLow, wsHigh);
-        Along(m, cg, 0f, cabLen, ceil, cabTop, shell, look.Paint);
-        Along(m, cg, wall, cabLen - wall, ceil - 0.01f, ceil, inner * 2f, HeavyCabin.Lining);
-        Along(m, cg, cabLen - wall, cabLen, floorY, ceil, shell, look.Paint);
-        // the side walls with the door's window in each, from the pillar to the door's back edge
-        const float doorGlass0 = 0.25f, doorGlass1 = 1.25f;
-        foreach (float sx in new[] { -1f, 1f })
+        bool army = spec.Body == TruckBody.Canvas;
+        if (real)
         {
-            float x = sx * (shell * 0.5f - wall * 0.5f);
-            Along(m, cg, wall, cabLen - wall, floorY, winLow, wall, look.Paint, x);
-            Along(m, cg, wall, cabLen - wall, winHigh, ceil, wall, look.Paint, x);
-            Along(m, cg, wall, doorGlass0, winLow, winHigh, wall, look.Paint, x);
-            Along(m, cg, doorGlass1, cabLen - wall, winLow, winHigh, wall, look.Paint, x);
-            SidePane(m, sx * shell * 0.5f, cg - doorGlass0, cg - doorGlass1, winLow, winHigh);
+            new RealTruck(spec, s, cg, cabLen, cabTop, q).Cab(m, head);
+            Along(m, cg, wall + 0.22f, cabLen - wall, 1.1f, floorY, inner * 2f, look.Lower);
+            Along(m, cg, wall + 0.2f, cabLen - wall, floorY, floorY + 0.01f, inner * 2f, HeavyCabin.FloorColour);
+            Along(m, cg, 0.55f, cabLen - wall, ceil - 0.01f, ceil, inner * 2f - 0.05f, HeavyCabin.Lining);
+        }
+        else
+        {
+            // bumper, steps and the lower cab, cut round the front wheels; solid up to the cab floor
+            Skirt(m, s, cg, 0f, cabLen, 0.45f, 1.1f, s.Width - 0.02f, look.Lower);
+            Along(m, cg, 0f, cabLen, 1.1f, floorY, shell, look.Paint);
+            Along(m, cg, wall, cabLen - wall, floorY, floorY + 0.01f, inner * 2f, HeavyCabin.FloorColour);
+            // the face round the windscreen, the roof and the back wall
+            Along(m, cg, 0f, wall, floorY, wsLow, shell, look.Paint);
+            Along(m, cg, 0f, wall, wsHigh, cabTop, shell, look.Paint);
+            foreach (float sx in new[] { -1f, 1f })
+                Along(m, cg, 0f, wall, wsLow, wsHigh, 0.13f, look.Paint, sx * (shell * 0.5f - 0.065f));
+            FrontPane(m, front - 0.03f, shell * 0.5f - 0.13f, wsLow, wsHigh);
+            Along(m, cg, 0f, cabLen, ceil, cabTop, shell, look.Paint);
+            Along(m, cg, wall, cabLen - wall, ceil - 0.01f, ceil, inner * 2f, HeavyCabin.Lining);
+            Along(m, cg, cabLen - wall, cabLen, floorY, ceil, shell, look.Paint);
+            // the side walls with the door's window in each, from the pillar to the door's back edge
+            const float doorGlass0 = 0.25f, doorGlass1 = 1.25f;
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                float x = sx * (shell * 0.5f - wall * 0.5f);
+                Along(m, cg, wall, cabLen - wall, floorY, winLow, wall, look.Paint, x);
+                Along(m, cg, wall, cabLen - wall, winHigh, ceil, wall, look.Paint, x);
+                Along(m, cg, wall, doorGlass0, winLow, winHigh, wall, look.Paint, x);
+                Along(m, cg, doorGlass1, cabLen - wall, winLow, winHigh, wall, look.Paint, x);
+                SidePane(m, sx * shell * 0.5f, cg - doorGlass0, cg - doorGlass1, winLow, winHigh);
+            }
         }
         // inside: the engine tunnel down the middle, and a tractor's bunk across the back
         float bunk = tractor ? 0.7f : 0f;
@@ -72,15 +83,17 @@ public static class TruckMeshBuilder
             Along(m, cg, cabLen - wall - bunk, cabLen - wall, floorY, floorY + 0.5f, inner * 2f, HeavyCabin.Dash);
             Along(m, cg, cabLen - wall - bunk, cabLen - wall, floorY + 0.5f, floorY + 0.62f, inner * 2f, Bunk);
         }
-        // roof: a tall deflector on the long-haul tractor, a low spoiler on the distribution truck, a bare roof on the army's
-        bool army = spec.Body == TruckBody.Canvas;
-        if (tractor) Along(m, cg, 0.45f, cabLen, cabTop, 3.95f, s.Width - 0.15f, look.Paint);
-        else if (!army) Along(m, cg, 0.9f, cabLen, cabTop, 3.55f, s.Width - 0.3f, look.Paint);
-        // grille and sun visor on the face
-        m.Box(new Vector3(0, 1.62f, front + 0.02f), new Vector3(s.Width - 0.45f, 0.62f, 0.04f), look.Accent);
-        m.Box(new Vector3(0, 3.18f, front + 0.08f), new Vector3(s.Width - 0.2f, 0.07f, 0.2f), look.Accent);
-        // the belt stripe (the army's is plain)
-        if (!army) Sides(m, cg, 0.05f, cabLen - 0.05f, 1.5f, 1.66f, s.Width - 0.05f, look.Accent);
+        if (!real)
+        {
+            // roof: a tall deflector on the long-haul tractor, a low spoiler on the distribution truck, a bare roof on the army's
+            if (tractor) Along(m, cg, 0.45f, cabLen, cabTop, 3.95f, s.Width - 0.15f, look.Paint);
+            else if (!army) Along(m, cg, 0.9f, cabLen, cabTop, 3.55f, s.Width - 0.3f, look.Paint);
+            // grille and sun visor on the face
+            m.Box(new Vector3(0, 1.62f, front + 0.02f), new Vector3(s.Width - 0.45f, 0.62f, 0.04f), look.Accent);
+            m.Box(new Vector3(0, 3.18f, front + 0.08f), new Vector3(s.Width - 0.2f, 0.07f, 0.2f), look.Accent);
+            // the belt stripe (the army's is plain)
+            if (!army) Sides(m, cg, 0.05f, cabLen - 0.05f, 1.5f, 1.66f, s.Width - 0.05f, look.Accent);
+        }
         // mirrors out on their arms: a main and a wide-angle each side, no wider than #70's boxes
         // (the hull is measured from the mesh)
         var mirrors = new List<(string, Vector3, Vector2)>();
@@ -91,11 +104,13 @@ public static class TruckMeshBuilder
             string name = sx > 0 ? "MirrorLeft" : "MirrorRight";
             mirrors.Add((name, new Vector3(sx * (hw + 0.17f), 2.62f, front - 0.42f), new Vector2(0.18f, 0.36f)));
             mirrors.Add((name + "Wide", new Vector3(sx * (hw + 0.17f), 2.27f, front - 0.42f), new Vector2(0.18f, 0.2f)));
+            // their rounded backs
+            if (real) m.RoundedBox(new Vector3(sx * (hw + 0.17f), 2.47f, front - 0.35f), new Vector3(0.2f, 0.68f, 0.12f), Trim, null, q.Full ? 8 : 6, q.Full ? 16 : 10);
         }
         var cab = new CabFrame
         {
             Front = front, Floor = floorY, Ceiling = ceil, WsBase = wsLow, WsTop = wsHigh, DashTop = wsLow, InnerHalf = inner,
-            Nose = 0.25f, DriverX = hw - 0.65f, HipRise = 0.48f, ColumnTilt = 0.85f, DashToX = -inner,
+            Nose = 0.25f, RoundedNose = real, DriverX = hw - 0.65f, HipRise = 0.48f, ColumnTilt = 0.85f, DashToX = -inner,
             Clutch = spec.Box == Transmission.Amt, PassengerSeat = true,
         };
         var cockpit = HeavyCabin.Build(m, cab, HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
@@ -106,7 +121,7 @@ public static class TruckMeshBuilder
             new(0, CarMeshBuilder.Turned(cockpit.Seat.Hip with { X = -cockpit.Seat.Hip.X }), cockpit.Seat.Recline, floorY),
         };
         // head lamps low in the bumper corners, amber indicators beside them
-        foreach (float sx in new[] { -1f, 1f })
+        if (!real) foreach (float sx in new[] { -1f, 1f })
         {
             Lamp(head, sx * (hw - 0.35f), 0.88f, front + 0.03f, 0.42f, 0.17f, 0.04f, HeadLamp);
             Lamp(m, sx * (hw - 0.08f), 0.88f, front + 0.03f, 0.1f, 0.14f, 0.04f, Amber);
@@ -116,7 +131,8 @@ public static class TruckMeshBuilder
         foreach (float sx in new[] { -1f, 1f })
             Along(m, cg, cabLen - 0.1f, s.Length - 0.05f, 0.72f, 1.02f, 0.12f, Trim, sx * 0.45f);   // (#755) starts well inside the cab skirt: its front face lay 6 mm from the wheel arch's cut face
         // mudguards over the axles behind the cab
-        foreach (var a in s.Axles)
+        if (real) RealCargo.Guards(m, s, cg, s.Axles.Where(a => a.At >= cabLen), q);
+        else foreach (var a in s.Axles)
         {
             if (a.At < cabLen) continue;
             float r = Tyre.Radius(a.Tyre);
@@ -124,20 +140,54 @@ public static class TruckMeshBuilder
         }
         // the fuel tank on the left, between the axles
         float firstRear = s.Axles.Where(a => a.Group == 1).Min(a => a.At);
-        Along(m, cg, cabLen + 0.1f, firstRear - Tyre.Radius(s.Axles[^1].Tyre) - 0.2f, 0.5f, 1.05f, 0.55f, Steel, hw - 0.35f);
+        float tank0 = cabLen + 0.1f, tank1 = firstRear - Tyre.Radius(s.Axles[^1].Tyre) - 0.2f;
+        if (real)
+        {
+            // clear of a second steered axle behind the cab
+            foreach (var a in s.Axles.Where(a => a.At > cabLen && a.At < firstRear)) tank0 = Mathf.Max(tank0, a.At + Tyre.Radius(a.Tyre) + 0.2f);
+            if (tank1 - tank0 > 0.4f)
+            {
+                RealCargo.FuelTank(m, hw - 0.37f, 0.79f, 0.6f, 0.56f, cg - tank0, cg - Mathf.Min(tank1, tank0 + 1.5f), army ? look.Lower : Steel);
+                // the batteries' box and the air tanks on the right
+                if (!army)
+                {
+                    RealCargo.Bar(m, -(hw - 0.34f), 0.82f, 0.5f, 0.46f, 0.04f, cg - tank0, cg - Mathf.Min(tank1, tank0 + 0.62f), Trim);
+                    if (tank1 - tank0 > 1.5f) foreach (float y in new[] { 0.68f, 0.96f }) RealCargo.Barrel(m, new Vector3(-(hw - 0.3f), y, cg - tank0 - 1.1f), 0.125f, 0.8f, 0.05f, Steel, q.Full ? 18 : 10);
+                }
+            }
+        }
+        else Along(m, cg, tank0, tank1, 0.5f, 1.05f, 0.55f, Steel, hw - 0.35f);
 
         if (tractor)
         {
             // the fifth wheel: a plate on its mounting, the jaws toward the back
-            Along(m, cg, s.HitchAt - 0.7f, s.HitchAt + 0.7f, s.HitchHeight - 0.12f, s.HitchHeight - 0.02f, 1.9f, Steel);
-            Along(m, cg, s.HitchAt - 0.4f, s.HitchAt + 0.4f, 1.02f, s.HitchHeight - 0.12f, 1.2f, Trim);
-            // the air and electric lines coiled behind the cab
-            Along(m, cg, cabLen + 0.05f, cabLen + 0.2f, 1.1f, 2.4f, 0.9f, Trim);
+            if (real)
+            {
+                RealCargo.FifthWheel(m, cg, s.HitchAt, s.HitchHeight, q);
+                // the lines hang in loops from a rail behind the cab, a tread plate under them
+                Along(m, cg, cabLen + 0.05f, cabLen + 0.09f, 1.1f, 2.45f, 0.9f, Trim);
+                Along(m, cg, cabLen + 0.05f, s.HitchAt - 0.75f, 1.02f, 1.05f, 1.1f, Steel);
+                var lines = new[] { new Color(0.75f, 0.1f, 0.08f), new Color(0.85f, 0.7f, 0.1f), Trim };
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    float x = (i - 1) * 0.2f;
+                    Vector3 Along2(float f) => new(x, 2.2f - 1.0f * f - 0.35f * Mathf.Sin(f * Mathf.Pi), cg - cabLen - 0.12f - 0.3f * Mathf.Sin(f * Mathf.Pi));
+                    for (int k = 0; k < 8; k++) m.Tube(Along2(k / 8f), Along2((k + 1) / 8f), 0.018f, lines[i], 6);
+                }
+            }
+            else
+            {
+                Along(m, cg, s.HitchAt - 0.7f, s.HitchAt + 0.7f, s.HitchHeight - 0.12f, s.HitchHeight - 0.02f, 1.9f, Steel);
+                Along(m, cg, s.HitchAt - 0.4f, s.HitchAt + 0.4f, 1.02f, s.HitchHeight - 0.12f, 1.2f, Trim);
+                // the air and electric lines coiled behind the cab
+                Along(m, cg, cabLen + 0.05f, cabLen + 0.2f, 1.1f, 2.4f, 0.9f, Trim);
+            }
         }
         else if (spec.Body == TruckBody.Tipper)
         {
-            tipper = Tipper(s, cg, cabLen, load, look);
-            Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
+            tipper = Tipper(real, s, cg, cabLen, load, look);
+            if (real) RealCargo.SideGuards(m, cg, Mathf.Max(tank0, cabLen + 0.3f), firstRear - 0.7f, 0.55f, 0.85f, s.Width - 0.14f);
+            else Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
             // the subframe the body lies on, and the front ram's foot behind the cab
             foreach (float sx in new[] { -1f, 1f })
                 Along(m, cg, cabLen + 0.2f, s.Length - 0.15f, 1.02f, 1.22f, 0.14f, Trim, sx * 0.5f);
@@ -158,8 +208,9 @@ public static class TruckMeshBuilder
         }
         else if (spec.Body == TruckBody.Mixer)
         {
-            mixer = Mixer(s, cg, cabLen, look);
-            Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
+            mixer = Mixer(real, s, cg, cabLen, look);
+            if (real) RealCargo.SideGuards(m, cg, Mathf.Max(tank0, cabLen + 0.3f), firstRear - 0.7f, 0.55f, 0.85f, s.Width - 0.14f);
+            else Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
             // the drum's two stands, the water tank behind the cab, the hopper over the drum's mouth,
             // and the ladder up to it at the back
             Along(m, cg, cabLen + 0.35f, cabLen + 0.65f, 1.02f, 2.3f, 1.2f, Trim);
@@ -175,25 +226,33 @@ public static class TruckMeshBuilder
         {
             // the swap body on its frame
             float from = cabLen + 0.2f;
-            Along(m, cg, from, s.Length, 1.25f, 4.0f, s.Width, look.Cargo);
-            Sides(m, cg, from, s.Length, 1.3f, 1.62f, s.Width, look.Accent);
-            Sides(m, cg, from, s.Length, 3.8f, 3.9f, s.Width, look.Accent);
-            // the rear doors' seam and hinges
-            m.Box(new Vector3(0, 2.6f, rear - 0.01f), new Vector3(0.04f, 2.6f, 0.02f), Trim);
+            if (real) RealCargo.BoxBody(m, cg, from, s.Length, 1.25f, 4.0f, s.Width, look.Cargo, look.Accent, look.Lower, false, q);
+            else
+            {
+                Along(m, cg, from, s.Length, 1.25f, 4.0f, s.Width, look.Cargo);
+                Sides(m, cg, from, s.Length, 1.3f, 1.62f, s.Width, look.Accent);
+                Sides(m, cg, from, s.Length, 3.8f, 3.9f, s.Width, look.Accent);
+                // the rear doors' seam and hinges
+                m.Box(new Vector3(0, 2.6f, rear - 0.01f), new Vector3(0.04f, 2.6f, 0.02f), Trim);
+            }
             // side underrun guards between the axles, and the hitch jaw under the back
-            Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
+            if (real) RealCargo.SideGuards(m, cg, Mathf.Max(tank0, cabLen + 0.3f), firstRear - 0.7f, 0.55f, 0.85f, s.Width - 0.14f);
+            else Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
             Along(m, cg, s.HitchAt - 0.2f, s.HitchAt + 0.12f, s.HitchHeight - 0.12f, s.HitchHeight + 0.08f, 0.35f, Trim);
         }
         // the rear bumper bar and the lamps in it
         Along(m, cg, s.Length - 0.12f, s.Length, 0.45f, 0.62f, s.Width - 0.2f, army ? look.Lower : Steel);
-        foreach (float sx in new[] { -1f, 1f })
+        if (real) RealCargo.RearLamps(m, tail, rev, hw, rear, 0.82f, army ? "" : spec.Label, q);
+        else foreach (float sx in new[] { -1f, 1f })
         {
             Lamp(tail, sx * (hw - 0.3f), 0.82f, rear - 0.02f, 0.4f, 0.16f, 0.04f, TailLamp);
             Lamp(rev, sx * (hw - 0.62f), 0.82f, rear - 0.02f, 0.14f, 0.12f, 0.04f, White);
         }
 
-        return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(), Wheels(s, cg), System.Array.Empty<HeavyDoorLeaf>())
+        return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(),
+            real ? RealWheels.Of(s, cg, RealWheelKind.Lorry, q) : Wheels(s, cg), System.Array.Empty<HeavyDoorLeaf>())
         {
+            Real = real,
             Cockpit = cockpit,
             Seats = seats.ToArray(),
             Tip = tipper?.Tip,
@@ -239,9 +298,9 @@ public static class TruckMeshBuilder
     /// back: a floor, two sides, a headboard with a short canopy over the cab, and the load as a heap
     /// as high as the truck is loaded. Its tailgate is separate, built about its top hinge.
     /// </summary>
-    private static ((ArrayMesh, Vector3, float) Tip, (ArrayMesh, Vector3) Tailgate) Tipper(SectionSpec s, float cg, float cabLen, float load, HeavyLook look)
+    private static ((ArrayMesh, Vector3, float) Tip, (ArrayMesh, Vector3) Tailgate) Tipper(bool real, SectionSpec s, float cg, float cabLen, float load, HeavyLook look)
     {
-        var bin = new MeshScratch();
+        var bin = new MeshScratch { Smooth = real };
         float from = cabLen + 0.25f, to = s.Length - 0.05f, w = s.Width - 0.06f;
         const float floor0 = 1.24f, floor1 = TipFloor, top = TipTop;
         Along(bin, cg, from, to, floor0, floor1, w, look.Cargo);
@@ -251,8 +310,18 @@ public static class TruckMeshBuilder
             Along(bin, cg, from + 0.08f, to - 0.06f, floor1, top - 0.1f, 0.06f, look.Paint, sx * (w * 0.5f - 0.03f));
             // the side's top rail and its stiffeners
             Along(bin, cg, from + 0.08f, to - 0.06f, top - 0.1f, top, 0.1f, look.Accent, sx * (w * 0.5f - 0.03f));
-            for (float at = from + 0.9f; at < to - 0.3f; at += 1.2f)
-                Along(bin, cg, at, at + 0.08f, floor1, top, 0.1f, look.Accent, sx * (w * 0.5f));
+            if (real)
+            {
+                // a pressed steel bin: ribs with soft edges, a rolled rail, the tape along its foot
+                for (float at = from + 0.55f; at < to - 0.2f; at += 0.85f) RealRib(at);
+                RealCargo.Bar(bin, sx * (w * 0.5f + 0.0f), top - 0.05f, 0.11f, 0.12f, 0.035f, cg - from - 0.02f, cg - to + 0.08f, look.Accent);
+                RealCargo.Bar(bin, sx * (w * 0.5f - 0.01f), floor1 + 0.02f, 0.08f, 0.16f, 0.025f, cg - from - 0.02f, cg - to + 0.08f, look.Paint);
+                for (float at = from + 0.3f; at + 0.4f < to; at += 0.7f) Along(bin, cg, at, at + 0.45f, floor1 + 0.0f, floor1 + 0.05f, 0.012f, White, sx * (w * 0.5f + 0.036f));
+                void RealRib(float at) => bin.Box(new Vector3(sx * (w * 0.5f + 0.002f), (floor1 + top) * 0.5f, cg - at), new Vector3(0.055f, top - floor1 - 0.1f, 0.11f), look.Paint);
+            }
+            else
+                for (float at = from + 0.9f; at < to - 0.3f; at += 1.2f)
+                    Along(bin, cg, at, at + 0.08f, floor1, top, 0.1f, look.Accent, sx * (w * 0.5f));
         }
         Along(bin, cg, from, from + 0.08f, floor1, top + 0.25f, w, look.Paint);
         Along(bin, cg, from - 0.45f, from + 0.08f, top + 0.15f, top + 0.25f, w - 0.2f, look.Paint);
@@ -265,7 +334,7 @@ public static class TruckMeshBuilder
         }
         // the hinge low at the back, a little in from the rear bumper
         var hinge = TipHinge(s, cg);
-        var gate = new MeshScratch();
+        var gate = new MeshScratch { Smooth = real };
         Along(gate, cg, to - 0.06f, to, floor1, top, w, look.Paint);
         Along(gate, cg, to - 0.1f, to + 0.01f, floor1 - 0.01f, floor1 + 0.12f, w + 0.02f, look.Accent);   // (#755) 1 cm proud of the gate's back, sides and underside
         var gatePivot = new Vector3(0, top, cg - to + 0.03f);
@@ -278,19 +347,20 @@ public static class TruckMeshBuilder
     /// as rings of tubes with the spiral's welds striped round it so its turning shows; and its chute,
     /// built about its top pivot under the mouth.
     /// </summary>
-    private static ((ArrayMesh, Vector3, float) Drum, (ArrayMesh, Vector3) Chute) Mixer(SectionSpec s, float cg, float cabLen, HeavyLook look)
+    private static ((ArrayMesh, Vector3, float) Drum, (ArrayMesh, Vector3) Chute) Mixer(bool real, SectionSpec s, float cg, float cabLen, HeavyLook look)
     {
-        var drum = new MeshScratch();
+        var drum = new MeshScratch { Smooth = real };
         // the profile from the closed front (+Z, by the cab) to the mouth at the back (−Z)
         (float Z, float R)[] profile = { (2.75f, 0.55f), (2.2f, 0.95f), (1.2f, 1.15f), (-0.4f, 1.15f), (-1.6f, 0.95f), (-2.5f, 0.55f), (-2.85f, 0.38f) };
-        for (int i = 0; i + 1 < profile.Length; i++)
+        if (real) RealCargo.Drum(drum, profile, DrumSteel, look.Accent, RealFineness.Near);
+        for (int i = 0; i + 1 < profile.Length && !real; i++)
         {
             var (z0, r0) = profile[i];
             var (z1, r1) = profile[i + 1];
             drum.Tube(new Vector3(0, 0, z0), new Vector3(0, 0, z1), r0, r1, DrumSteel, 12);
         }
         // stripes round it, a little proud of the shell, turned a step apart along its length
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < 6 && !real; k++)
         {
             float a = k * Mathf.Tau / 6f;
             for (int j = 0; j < 3; j++)
@@ -303,7 +373,7 @@ public static class TruckMeshBuilder
         }
         float mid = cabLen + 0.75f + 2.85f;
         var pivot = new Vector3(0, 2.45f, cg - mid);
-        var chute = new MeshScratch();
+        var chute = new MeshScratch { Smooth = real };
         // a trough sloping down and back from under the mouth
         chute.Box(new Vector3(0, -0.25f, -0.75f), new Vector3(0.5f, 0.08f, 1.5f), Steel, new Basis(Vector3.Right, -0.32f));
         foreach (float sx in new[] { -1f, 1f })
