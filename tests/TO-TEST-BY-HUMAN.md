@@ -19,6 +19,7 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
 - [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
+- [ ] Realistic+, clear noon: walk into a forest, along its edge and out again, then drive a road through it → inside the shade opens up slowly and unnoticed, at the edge and outside nothing brightens or pumps (PR [#2918](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2918))
 
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
@@ -2540,6 +2541,7 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
 - [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
+- [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 

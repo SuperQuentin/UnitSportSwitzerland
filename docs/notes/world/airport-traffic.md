@@ -52,8 +52,8 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
 - A stand with a bridge has its terminal's gate in the timetable also where the network has none (Geneva's stand 3): without a gate no flight came.
 - **Held up for more than 1.6 s** (the server or a client on a full PC), aircraft wait at the last sample they have, then stand where
   they should be again: a jump, not smoothed on purpose. `airtrafficcheck.py` leaves those seconds out and counts them.
-- **Cost** (Dec 2026, 1-3 aircraft): main thread 0.12-0.21 ms a physics frame, the worker about 0.1 ms for 4 s of an airport, a restart
-  (25 min replayed) 45-350 ms on the worker; drawing 0.1-0.4 ms a frame; 0.1 KiB/s to each client.
+- **Cost**: 0.65 ms of the main thread a frame from Geneva's apron with 30 aircraft (`world/airport-traffic-cost`); waking up replays
+  25 min on the worker, 1-8 s of a full PC; 0.1 KiB/s to each client (3 aircraft).
 - `--airtraffic 0|1`; off with `--traffic 0` unless asked for.
 - **A stand with a jet bridge** (`airport-jet-bridges`): the controller orders it, no stairs come to the front door, and the way out waits until it is away.
 

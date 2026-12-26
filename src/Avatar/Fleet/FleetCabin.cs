@@ -51,7 +51,7 @@ public sealed class FleetCabin
     /// <summary>Front of a row's cushions.</summary>
     public float RowZ(int row) => FirstRow - row * Pitch;
 
-    private static readonly Dictionary<string, FleetCabin> Made = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FleetCabin> Made = new();
     /// <summary>Main thread only.</summary>
     public static FleetCabin Of(AircraftType t) => Made.TryGetValue(t.Code, out var c) ? c : Made[t.Code] = new FleetCabin(FleetShape.Of(t));
 

@@ -6,8 +6,8 @@ namespace UnitSport.Terrain;
 
 /// <summary>
 /// The 3D trees around the camera, culled per tree on the CPU, for styles whose trees are too
-/// heavy to leave per tile (<see cref="Styles.MeshDetail.High"/>: Cartoon's ~50-120 triangles,
-/// later the realistic ones' thousands).
+/// heavy to leave per tile (<see cref="Styles.MeshDetail.High"/>: Cartoon's ~50-120 triangles;
+/// the realistic ones' thousands in cells of their own, <c>NearTrees.Cells.cs</c>).
 ///
 /// <para>
 /// A tile's trees are one MultiMesh: the shader can collapse the far ones, but the GPU still runs
@@ -54,10 +54,49 @@ public partial class NearTrees : Node3D, IOriginShiftAware
     private static bool _tilesChanged;
 
     private readonly float _range;
-    private readonly MultiMesh _conifers, _broadleaves;
-    private int _capacity = StartCapacity;
-    private float[] _coniferBuf = new float[StartCapacity * FloatsPerInstance];
-    private float[] _broadleafBuf = new float[StartCapacity * FloatsPerInstance];
+
+    /// <summary>One mesh and the trees gathered for it.</summary>
+    private sealed class Slot
+    {
+        public readonly MultiMesh Multi;
+        public float[] Buffer;
+        public int Count, Capacity;
+
+        public Slot(Mesh mesh, int capacity)
+        {
+            Capacity = capacity;
+            Buffer = new float[capacity * FloatsPerInstance];
+            Multi = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                Mesh = mesh,
+                InstanceCount = capacity,
+                VisibleInstanceCount = 0,
+                // instances anywhere around the camera: never cull the whole set
+                CustomAabb = new Aabb(new Vector3(-1e6f, -1e4f, -1e6f), new Vector3(2e6f, 2e4f, 2e6f)),
+            };
+        }
+
+        public bool Full => Count >= Capacity;
+
+        /// <summary>Twice the trees; the caller gathers again.</summary>
+        public void Grow()
+        {
+            Capacity = Mathf.Min(MaxCapacity, Capacity * 2);
+            Buffer = new float[Capacity * FloatsPerInstance];
+            Multi.InstanceCount = Capacity;
+        }
+
+        public void Upload()
+        {
+            Multi.Buffer = Buffer;
+            Multi.VisibleInstanceCount = Count;
+        }
+    }
+
+    // conifers and broadleaves
+    private readonly Slot[] _slots;
     private Vector3 _lastAt = new(float.MaxValue, 0, 0);
     private Vector3 _lastDir;
     private int _lastZoom;
@@ -68,22 +107,10 @@ public partial class NearTrees : Node3D, IOriginShiftAware
     {
         Name = "NearTrees";
         _range = range;
-        _conifers = Make(conifer);
-        _broadleaves = Make(broadleaf);
-        AddChild(new MultiMeshInstance3D { Name = "Conifers", Multimesh = _conifers });
-        AddChild(new MultiMeshInstance3D { Name = "Broadleaves", Multimesh = _broadleaves });
+        _slots = [new Slot(conifer, StartCapacity), new Slot(broadleaf, StartCapacity)];
+        AddChild(new MultiMeshInstance3D { Name = "Conifers", Multimesh = _slots[0].Multi });
+        AddChild(new MultiMeshInstance3D { Name = "Broadleaves", Multimesh = _slots[1].Multi });
     }
-
-    private static MultiMesh Make(Mesh mesh) => new()
-    {
-        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-        UseColors = true,
-        Mesh = mesh,
-        InstanceCount = StartCapacity,
-        VisibleInstanceCount = 0,
-        // instances anywhere around the camera: never cull the whole set
-        CustomAabb = new Aabb(new Vector3(-1e6f, -1e4f, -1e6f), new Vector3(2e6f, 2e4f, 2e6f)),
-    };
 
     public void OnOriginShifted(OriginShift shift) => _lastAt = new Vector3(float.MaxValue, 0, 0);
 
@@ -112,17 +139,31 @@ public partial class NearTrees : Node3D, IOriginShiftAware
     public void DrawnBases(List<Vector3> into)
     {
         var g = GlobalTransform;
-        foreach (var (mm, buf) in new[] { (_conifers, _coniferBuf), (_broadleaves, _broadleafBuf) })
-            for (int i = 0, n = mm.VisibleInstanceCount; i < n; i++)
+        foreach (var slot in _slots)
+            for (int i = 0, n = slot.Multi.VisibleInstanceCount; i < n; i++)
             {
+                var buf = slot.Buffer;
                 int s = i * FloatsPerInstance;
                 into.Add(g * new Vector3(buf[s + 3], buf[s + 7], buf[s + 11]));
+            }
+        var both = new HashSet<Vector3>();   // a tree is in several: its shadow's, and round the change of mesh both others
+        foreach (var b in _batches.Values)
+            for (int i = 0; i < b.SentCount; i++)
+            {
+                int s = i * FloatsPerInstance;
+                var p = new Vector3(b.Sent[s + 3], b.Sent[s + 7], b.Sent[s + 11]);
+                if (both.Add(p)) into.Add(g * p);
             }
     }
 
     public override void _Process(double delta)
     {
         _sinceUpdate += delta;
+        if (_meshes != null)
+        {
+            Refill(force: false);
+            return;
+        }
         if (GetViewport()?.GetCamera3D() is not { } cam) return;
         var at = cam.GlobalPosition;
         int zoom = Styles.LodScale.StepIndex;
@@ -138,7 +179,7 @@ public partial class NearTrees : Node3D, IOriginShiftAware
         _tilesChanged = false;
 
         var cone = new Cone(_range, zoom > 0 ? Styles.LodScale.Step * Styles.LodScale.StepRatio : 1f, at, dir, Styles.LodScale.ConeHalfDeg);
-        int nc = 0, nb = 0;
+        foreach (var slot in _slots) slot.Count = 0;
         // the instances are refilled in world space, so the node goes back to the identity: a shift moved it with the
         // tiles, and the earth world's turning re-anchor turned it too (#1776). Placed relative to its position alone,
         // every tree was drawn turned about it by the turns since it was made: metres up or down once the camera was
@@ -157,24 +198,23 @@ public partial class NearTrees : Node3D, IOriginShiftAware
             // an earth world's leaf (#1510) is turned a little in the world: its trees through its whole transform
             var basis = tile.GlobalBasis;
             Basis? turn = basis.IsEqualApprox(Basis.Identity) ? null : basis;
-            nc = Gather(b.Conifers, b.ConiferCount, o, turn, self, cone, _coniferBuf, nc, _capacity);
-            nb = Gather(b.Broadleaves, b.BroadleafCount, o, turn, self, cone, _broadleafBuf, nb, _capacity);
+            Gather(b.Conifers, b.ConiferCount, o, turn, self, cone, 0);
+            Gather(b.Broadleaves, b.BroadleafCount, o, turn, self, cone, 1);
         }
         // a zoomed cone over a forest holds more than the buffers: grow them, and refill next frame
-        if ((nc >= _capacity || nb >= _capacity) && _capacity < MaxCapacity)
+        bool grew = false;
+        foreach (var slot in _slots)
+            if (slot.Full && slot.Capacity < MaxCapacity)
+            {
+                slot.Grow();
+                grew = true;
+            }
+        if (grew)
         {
-            _capacity = Mathf.Min(MaxCapacity, _capacity * 2);
-            _coniferBuf = new float[_capacity * FloatsPerInstance];
-            _broadleafBuf = new float[_capacity * FloatsPerInstance];
-            _conifers.InstanceCount = _capacity;
-            _broadleaves.InstanceCount = _capacity;
             _lastAt = new Vector3(float.MaxValue, 0, 0);
             return;
         }
-        _conifers.Buffer = _coniferBuf;
-        _conifers.VisibleInstanceCount = nc;
-        _broadleaves.Buffer = _broadleafBuf;
-        _broadleaves.VisibleInstanceCount = nb;
+        foreach (var slot in _slots) slot.Upload();
     }
 
     private static readonly Vector3 TileCentre = new(500f, 0f, 500f);
@@ -218,11 +258,11 @@ public partial class NearTrees : Node3D, IOriginShiftAware
         }
     }
 
-    /// <summary>Copies a tile's trees within reach, placed relative to this node. Returns the new count.</summary>
-    private static int Gather(float[] src, int count, Vector3 tile, Basis? turn, Vector3 self, in Cone cone, float[] dst, int n, int capacity)
+    /// <summary>Copies a tile's trees within reach, placed relative to this node, to <paramref name="into"/>.</summary>
+    private void Gather(float[] src, int count, Vector3 tile, Basis? turn, Vector3 self, in Cone cone, int into)
     {
         var at = cone.At;
-        for (int i = 0; i < count && n < capacity; i++)
+        for (int i = 0; i < count; i++)
         {
             int s = i * FloatsPerInstance;
             float x, y, z;
@@ -233,13 +273,14 @@ public partial class NearTrees : Node3D, IOriginShiftAware
             }
             else (x, y, z) = (src[s + 3] + tile.X, src[s + 7] + tile.Y, src[s + 11] + tile.Z);
             if (!cone.Takes(x - at.X, z - at.Z)) continue;
-            int d = n * FloatsPerInstance;
+            var slot = _slots[into];
+            if (slot.Full) continue;
+            var dst = slot.Buffer;
+            int d = slot.Count++ * FloatsPerInstance;
             System.Array.Copy(src, s, dst, d, FloatsPerInstance);
             dst[d + 3] = x - self.X;
             dst[d + 7] = y - self.Y;
             dst[d + 11] = z - self.Z;
-            n++;
         }
-        return n;
     }
 }

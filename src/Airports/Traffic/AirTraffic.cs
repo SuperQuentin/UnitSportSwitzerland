@@ -67,6 +67,8 @@ public partial class AirTraffic : Node
     {
         if (Instance == this) Instance = null;
         _stop.Cancel();
+        _docked = null;
+        Avatar.Fleet.FleetModels.Clear();
         if (VehicleManager.Instance is { } v) v.ChildEnteredTree -= OnVehicle;
     }
 
@@ -84,6 +86,8 @@ public partial class AirTraffic : Node
         public byte Epoch { get; internal set; }
         public Dictionary<ushort, Craft> Craft { get; } = [];
         internal Host? Host;
+        /// <summary>The frame it woke up in: it is drawn from the next one on, and moved from the one after that (#2645).</summary>
+        internal ulong Woke;
     }
 
     /// <summary>An aircraft on this peer.</summary>
@@ -105,6 +109,7 @@ public partial class AirTraffic : Node
         internal float Slope;
         internal bool Sloped;
         internal AnimatableBody3D? Solid;
+        internal Transform3D? SolidAt;
         /// <summary>Taken off this peer's list.</summary>
         internal bool Gone;
         internal string? BodyName;
@@ -112,6 +117,11 @@ public partial class AirTraffic : Node
         internal AircraftSample Stood;
         internal (int Ground, int Origin) StoodAt = (-1, -1);
         internal (Vector3 Position, Basis Attitude) Standing;
+        // drawn at rest: nothing of it changes while its track says nothing new and the world stays put
+        internal int RestsOn = -1;
+        internal (int Ground, int Origin) RestsAt;
+        internal TrafficLook RestLook;
+        internal Avatar.AirlinerLook RestRig;
         /// <summary>Where it was drawn last on this peer, for the checks.</summary>
         public Vector3 Position { get; internal set; }
     }
@@ -247,14 +257,15 @@ public partial class AirTraffic : Node
             manager.ChildEnteredTree += OnVehicle;
             foreach (var n in manager.GetChildren()) OnVehicle(n);
         }
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = Begin();
         double now = Clock;
         if (Decides) Decide(now, delta);
+        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         // the aircraft one can walk into, before whoever walks in them
         if (_ground.Origin is { } origin)
             foreach (var f in _fields)
             {
-                if (f.Craft.Count == 0) continue;
+                if (f.Craft.Count == 0 || Engine.GetProcessFrames() <= f.Woke + 1) continue;
                 _here.Clear();
                 foreach (var p in _players())
                     if (IsInstanceValid(p) && p.Global.Body == BodyId.Earth)
@@ -274,7 +285,10 @@ public partial class AirTraffic : Node
                     c.Body.RailMove(at, attitude, origin.WorldOfEnu(at, new Vector3(s.Vx, s.Vz, -s.Vy)), Parts(s));
                 }
             }
+        Took("moving them", t1);
+        t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         Hear(now, delta);
+        Took("their sound", t1);
         if (_server) ServerStats.Ran("air traffic", t0);
         Cost(ref _physicsMs, t0);
     }
@@ -283,6 +297,8 @@ public partial class AirTraffic : Node
     {
         // before the players: whoever walks aboard moves on where the deck is now
         ProcessPhysicsPriority = -10;
+        // an airport wakes up in one frame: what that runs for the first time is compiled by then
+        _ = Terminal.TerminalBuilding.Aside(() => JitWarmup.Compile(typeof(AirTraffic), typeof(AircraftTrack), typeof(AircraftSample), typeof(AircraftWire), typeof(AircraftDress), typeof(Avatar.Fleet.FleetModels)));
         if (Decides) Load();
     }
 
@@ -291,7 +307,70 @@ public partial class AirTraffic : Node
     private double _physicsMs, _drawMs;
     /// <summary>Main thread, ms a frame, averaged over the last second or so: the moving and the drawing.</summary>
     public (double Physics, double Draw) Ms => (_physicsMs, _drawMs);
-    private static void Cost(ref double ms, long t0) => ms += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - ms) * 0.02;
+    /// <summary>All of it so far, ms, and what took longer than a millisecond at once since somebody last emptied it: for the measuring.</summary>
+    internal double SpentMs { get; private set; }
+    /// <summary>The main thread's own work in it, ms, where a check gives its clock (<see cref="CpuNow"/>): without what the machine gave to others.</summary>
+    internal double WorkedMs { get; private set; }
+    internal static Func<double>? CpuNow { get; set; }
+    /// <summary>
+    /// The same for the pieces a collection of the whole game's garbage fell into: some of that is done by whoever is at work, and is no
+    /// measure of this feature. Kept apart, not left out: the work and the longest piece, ms. And what it allocated itself, bytes.
+    /// </summary>
+    internal (double Ms, int Times, double Longest) Collected { get; set; }
+    internal long Allocated { get; private set; }
+    private double _cpu0;
+    private long _bytes0;
+    private (int, TimeSpan) _gc0;
+    private static (int, TimeSpan) Collections => (GC.CollectionCount(0), GC.GetTotalPauseDuration());
+    private long Begin()
+    {
+        if (CpuNow != null) (_gc0, _bytes0) = (Collections, GC.GetAllocatedBytesForCurrentThread());
+        _cpu0 = CpuNow?.Invoke() ?? 0;
+        return System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+    internal string Longest { get; set; } = "";
+    private void Cost(ref double ms, long t0)
+    {
+        double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        SpentMs += took;
+        if (CpuNow is { } cpu)
+        {
+            double worked = cpu() - _cpu0;
+            Allocated += GC.GetAllocatedBytesForCurrentThread() - _bytes0;
+            if (_gc0 == Collections) WorkedMs += worked;
+            else Collected = (Collected.Ms + worked, Collected.Times + 1, Math.Max(Collected.Longest, worked));
+        }
+        ms += (took - ms) * 0.02;
+    }
+    private void Took(string what, long t0)
+    {
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds is > 1 and var took && Longest.Length < 200) Longest += FormattableString.Invariant($"{what} {took:0.0} ms; ");
+    }
+
+    /// <summary>
+    /// What the first aircraft to walk into, and its stairs, need measured and meshed once: done while the world loads, not in the
+    /// frame somebody walks up to them (#2645).
+    /// </summary>
+    private void Warm()
+    {
+        if (Headless || _fields.Count == 0 || _ground.Origin is not { } origin) return;
+        foreach (var kind in new[] { RideKind.AirlineA320, RideKind.B737, RideKind.E175 })
+        {
+            if (Airliner.For(kind) is not { } jet) continue;
+            _ = jet.ParkedBox;
+            var plane = new VehicleState(kind, _fields[0].At, 0f, Vector3.Zero, jet.MaxHealth, EngineOn: false, Wrecked: false, Throttle: 0f, SpawnedAt: 0);
+            foreach (int door in AirstairsDock.A320Doors)
+            {
+                if (AirstairsDock.DockedTo(plane, door) is not { } docked) continue;
+                var stairs = VehicleBody.Create(docked, null, origin);
+                _ = stairs.Ride.ParkedBox;
+                var visual = stairs.Ride.BuildParkedVisual(1);
+                Hurtbox.Fit(visual, VehicleBody.AlikeOf(stairs.Ride));
+                visual.Free();
+                stairs.Free();
+            }
+        }
+    }
 
     // ---- the wire ---------------------------------------------------------------------------------------
 
@@ -317,6 +396,7 @@ public partial class AirTraffic : Node
         _fields.Clear();
         foreach (var w in all) Add(w);
         _ready = true;
+        Warm();
         GD.Print($"[airtraffic] the server's airports: {string.Join(' ', _fields.Select(f => $"{f.Code} {f.Wire.Facilities.Stands.Length}"))}");
     }
 
@@ -326,7 +406,11 @@ public partial class AirTraffic : Node
     {
         if (airport < 0 || airport >= _fields.Count) return;
         var f = _fields[airport];
-        if (fresh) Clear(f);
+        if (fresh)
+        {
+            Clear(f);
+            f.Woke = Engine.GetProcessFrames();
+        }
         else if (f.Epoch != (byte)epoch) return;
         f.Epoch = (byte)epoch;
         foreach (var card in AircraftWire.ReadCards(cards)) Meet(f, card);
@@ -363,10 +447,12 @@ public partial class AirTraffic : Node
     private static Craft Meet(Field f, AircraftCard card)
     {
         // one that is known is said again when its bridge is told something
-        if (!f.Craft.TryGetValue(card.Number, out var c)) f.Craft[card.Number] = c = new Craft { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline) };
+        if (!f.Craft.TryGetValue(card.Number, out var c)) f.Craft[card.Number] = c = Of(card);
         c.Bridge = card.Bridge;
         return c;
     }
+
+    private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge };
 
     private void Drop(Field f, ushort number)
     {
@@ -376,6 +462,11 @@ public partial class AirTraffic : Node
         c.Drawn = null;
         if (c.Solid != null && IsInstanceValid(c.Solid)) c.Solid.QueueFree();
         c.Solid = null;
+        if (Headless) return;
+        foreach (var other in _fields)
+            foreach (var o in other.Craft.Values)
+                if (o.Dress.Type.Code == c.Dress.Type.Code && o.Dress.Scheme.Code == c.Dress.Scheme.Code) return;
+        Avatar.Fleet.FleetModels.Forget(c.Dress.Type, c.Dress.Scheme);
     }
 
     private void Clear(Field f)

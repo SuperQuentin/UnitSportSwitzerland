@@ -5,7 +5,9 @@ import pathlib, sys
 
 WANT = {
     "compress/mode": "2",             # VRAM compressed
-    "compress/high_quality": "true",  # BC7: BC1 breaks a normal and a height into blocks
+    # the standard compression: beside the uncompressed pictures rock and asphalt show no blocks from 0.8 m, and the 78 import
+    # in 24 s where BC7 takes many minutes and gigabytes. One value for all: a texture array wants every layer in one format
+    "compress/high_quality": "false",
     "compress/normal_map": "2",       # never: _nr carries roughness in blue, _ah a colour
     "mipmaps/generate": "true",
     "process/fix_alpha_border": "false",  # alpha is a height, not a cut-out

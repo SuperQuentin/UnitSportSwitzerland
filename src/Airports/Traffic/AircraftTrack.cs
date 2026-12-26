@@ -51,8 +51,25 @@ public sealed class AircraftTrack
     /// <summary>What it has for later than <paramref name="t"/>.</summary>
     public IEnumerable<AircraftSample> After(double t) => _s.Where(s => s.T > t);
 
+    /// <summary>Counts what was new in the samples: the same said again is not.</summary>
+    public int Changes { get; private set; }
+
+    /// <summary>It stands at <paramref name="t"/>, and will until <see cref="Changes"/> says otherwise.</summary>
+    public bool Rests(double t)
+    {
+        if (_s.Count == 0 || t < _s[0].T) return false;
+        // the last one said by then: those before it, from when it still moved, may be here yet
+        int at = 0;
+        while (at + 1 < _s.Count && _s[at + 1].T <= t) at++;
+        if (_s[at] is not { Vx: 0, Vy: 0, Vz: 0 }) return false;
+        for (int i = at + 1; i < _s.Count; i++)
+            if (!_s[i].SameAs(_s[at])) return false;
+        return true;
+    }
+
     public void Add(in AircraftSample s)
     {
+        if (_s.Count == 0 || !s.SameAs(_s[^1])) Changes++;
         int i = _s.Count;
         while (i > 0 && _s[i - 1].T > s.T) i--;
         if (i > 0 && _s[i - 1].T == s.T) { _s[i - 1] = s; return; }
