@@ -351,6 +351,13 @@ public static partial class TileRewriter
             var (junction, plan) = pp;
             bool mapped = jp.Lights && CrossingsMapped(junction, net, signalNodes, signalJunctions, crossings);
             jp.Exterior.Clear();
+            // (#2991: a transition or an exterior that cannot be built ends in this junction not written, which the next round caps
+            // without transitions or lays apart, as a core that throws does; never in the whole run stopped)
+            try
+            {
+            foreach (var a in jp.Arms)
+                if (a.Transition?.FirstInvalid() is { } bad)
+                    throw new InvalidOperationException(FormattableString.Invariant($"arm {a.Arm}'s transition: {bad.Why} at {bad.S:F2} m"));
             foreach (var a in jp.Arms)
             {
                 double mouth = jp.Core.Mouths.FirstOrDefault(m => m.Arm == a.Arm)?.Station ?? a.OldTrim;
@@ -366,15 +373,29 @@ public static partial class TileRewriter
             }
             // the guides past the islands it laid (#1000)
             CorePlanner.IslandGuides(jp);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                NotBuilt(jp, e, "its exterior");
+            }
         }
         // 9. each transition's paint, its solid stretches and arrows counted from where its arms' traffic stops (the exterior)
         double StopOf(ArmPlan? a) => a is null ? 0 : planOf[a].Exterior.FirstOrDefault(x => x.Arm == a)?.Bars
             .Where(b => b.Kind is BarKind.StopLine or BarKind.PocketBar or BarKind.GiveWay).Select(b => b.To).DefaultIfEmpty(0).Max() ?? 0;
         foreach (var t in plans.SelectMany(p => p.Arms).Select(a => a.Transition).OfType<Transition>().Distinct())
-            t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
-                    .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
-                planOf[t.Arm].Lights,
-                t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
+            try
+            {
+                t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
+                        .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
+                    planOf[t.Arm].Lights,
+                    t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // (#2991: both its ends' junctions, which share it)
+                NotBuilt(planOf[t.Arm], e, "its transition's paint");
+                if (t.Far is { } far && planOf.TryGetValue(far, out var there) && there != planOf[t.Arm]) NotBuilt(there, e, "its transition's paint");
+            }
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap
                 && (c.KerbsNotTangent > 0 || c.ConnectorsOutside > 0 || !c.Simple)).Select(jp => jp.Describe() + "\n")));
@@ -413,9 +434,35 @@ public static partial class TileRewriter
     /// <summary>Junction plans that threw on degenerate geometry and fell back (#1427); logged in the stage's summary.</summary>
     private static int _plannerFailures;
 
+    /// <summary>Of them, junctions whose transition, exterior or transition paint threw (#2991): not written, so capped or laid apart.</summary>
+    private static int _notBuilt;
+
+    /// <summary>Plans that threw and fell back since the process started, and of them those not built (#2991); for stages that run many blocks.</summary>
+    public static (int Threw, int NotBuilt) PlannerFailuresAll => (_plannerFailuresAll, _notBuiltAll);
+    private static int _plannerFailuresAll, _notBuiltAll;
+
+    /// <summary>
+    /// A junction whose transition, exterior or transition paint threw (#2991): warned of with its place and the message, its
+    /// exterior dropped, and settled as not written, so that <see cref="PlanAndMerge"/> plans it again as today's cap without
+    /// transitions (one node) or lays it apart (merged); the run goes on.
+    /// </summary>
+    private static void NotBuilt(JunctionPlan jp, Exception e, string what)
+    {
+        if (jp.Settled && jp.NotWritten is { } already && already.StartsWith("the planner threw building", StringComparison.Ordinal)) return;
+        Interlocked.Increment(ref _notBuilt);
+        Interlocked.Increment(ref _notBuiltAll);
+        WarnJunction(jp, e, $"not writing it ({what} threw, #2991): capped without transitions or laid apart next");
+        if (Environment.GetEnvironmentVariable("NOTBUILTDBG") is not null)
+            Console.Error.WriteLine(string.Join("\n", jp.Arms.Select(a => a.Transition?.Describe()).OfType<string>().Distinct()) + "\n" + jp.Describe());
+        jp.Exterior.Clear();
+        jp.Settled = true;
+        jp.NotWritten = "the planner threw building " + what;
+    }
+
     private static void WarnJunction(JunctionPlan jp, Exception e, string fellBackTo)
     {
         Interlocked.Increment(ref _plannerFailures);
+        Interlocked.Increment(ref _plannerFailuresAll);
         Console.Error.WriteLine(FormattableString.Invariant(
             $"  [WARN] junction planner: {e.GetType().Name}: {e.Message} at LV95 {jp.Centre.X:F1},{jp.Centre.Y:F1} (tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y)}, node {jp.Node}); fell back to {fellBackTo}"));
     }
