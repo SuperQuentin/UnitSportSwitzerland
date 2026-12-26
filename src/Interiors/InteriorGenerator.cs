@@ -222,26 +222,30 @@ public static partial class InteriorGenerator
         if (fp.Extra.Count > 0 && !flatsPlanned && !onCore && !winged) Entrances(layout, fp);
 
         DiningUnits(layout, fp, dining);
-
-        // every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms
-        // (a carved room keeps a rectangle), before the furniture stands in them
-        if (outline != null)
-        {
-            // a shop's or a venue's own door is never locked by the fit (#1292)
-            UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
-            try
-            {
-                FitOutline(layout, outline);
-                // a way in behind each street door no room is behind (#1304)
-                Vestibules(layout, fp, outline);
-            }
-            finally { UnitDoors = null; }
-        }
+        FitRooms(layout, fp, outline);
         _onCore = onCore;
         FrontWindows(layout, fp);
 
         Furnish(layout, rng);
         return layout;
+    }
+
+    /// <summary>
+    /// Every room out to the facade, or cut by it (#1290): after the dining venues carve their rooms (a carved room keeps a
+    /// rectangle), before the furniture stands in them.
+    /// </summary>
+    private static void FitRooms(InteriorLayout layout, Footprint fp, bool[,]? outline)
+    {
+        if (outline == null) return;
+        // a shop's or a venue's own door is never locked by the fit (#1292)
+        UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
+        try
+        {
+            FitOutline(layout, outline);
+            // a way in behind each street door no room is behind (#1304)
+            Vestibules(layout, fp, outline);
+        }
+        finally { UnitDoors = null; }
     }
 
     /// <summary>
@@ -255,6 +259,8 @@ public static partial class InteriorGenerator
         foreach (var d in fp.Doors)
         {
             if (!VenueFront.Has(d) || l.EntranceOf(new DoorKey(fp.Key, d.Slot).ToString()) is not { Level: 0 } e) continue;
+            // a unit's front with no shop behind it loses its glass outside (DoorWarden, #2715), so its room keeps its own windows
+            if (d.Unit && d.Venue == 0 && !ShopBehind(l, e)) continue;
             if (EntryRoom(rooms, e) is not int ri) continue;
             var r = rooms[ri];
             var entry = r.Openings.FirstOrDefault(o => o.Kind == OpeningKind.Entry && o.Edge == null
@@ -332,6 +338,22 @@ public static partial class InteriorGenerator
         finally { DiningShops = GroundOnly = false; }
         return layout.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList();
     }
+
+    /// <summary>The least room behind a shop window, m in from its door and m² (#2715): less is a cupboard, and the front gets no glass.</summary>
+    internal const float ShopDepthMin = 2.5f, ShopAreaMin = 10f;
+
+    /// <summary>How far a room goes straight in from its street door, m, and its size, m².</summary>
+    internal static (float Depth, float Area) Behind(RoomPlan r, EntrancePlan e) =>
+        (Math.Abs(e.InX) >= Math.Abs(e.InZ) ? (e.InX > 0 ? r.X1 - e.X : e.X - r.X0) : e.InZ > 0 ? r.Z1 - e.Z : e.Z - r.Z0,
+            r.FloorArea);
+
+    /// <summary>
+    /// Whether a unit's shop front stands before a shop (#2715): its doorway opens on the ground floor into a sales floor of some
+    /// size. The plan decides, long after the doors: <see cref="DoorWarden"/> takes the glass off a front that has none.
+    /// </summary>
+    internal static bool ShopBehind(InteriorLayout l, EntrancePlan e) =>
+        l.EntranceFloor(e) == l.Below && EntryRoom(l.GroundFloor.Rooms, e) is int room && l.GroundFloor.Rooms[room].Type == RoomType.Shop
+        && Behind(l.GroundFloor.Rooms[room], e) is { Depth: >= ShopDepthMin, Area: >= ShopAreaMin };
 
     // ---- several ways in (#498) -------------------------------------------------------------
 

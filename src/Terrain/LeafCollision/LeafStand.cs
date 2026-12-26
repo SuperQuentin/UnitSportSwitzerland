@@ -106,6 +106,8 @@ public sealed class LeafStand
         // the sites, the doors and the facades read the kinds, on every peer alike. A leaf carries no addresses, so its blocks
         // of houses come read from the leaf build; a record it read is a building, which this pass keeps
         if (buildings != null) TownBlocks.Apply(buildings);
+        // its rows of houses (#2711), before the doors: a shop front stops at the house next door (#2715)
+        if (buildings != null && leaf.Addresses is { } addresses) buildings.Houses = HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses));
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();
         // the roads blended first, then the sites graded over it: a site's area keeps off the carriageway, and a road's blend
         // reaching into it (a raised road beside a yard) left a step a machine could not climb
@@ -182,7 +184,7 @@ public sealed class LeafStand
         {
             Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
-            Rows = buildings != null && leaf.Addresses is { } addresses ? HouseRows.For(buildings, AddressesOnLeaf.OfSection(leaf.Key, addresses)) : null,
+            Rows = buildings?.Houses,
             StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
             Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,

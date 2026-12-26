@@ -45,7 +45,7 @@ public partial class DoorWarden : Node
     private double _look, _traced;
     /// <summary><c>--doorwarden-trace</c>: each building judged, and the warden's state every ten seconds.</summary>
     private static readonly bool Trace = CmdArgs.Has("--doorwarden-trace");
-    private int _planned, _lockedFound;
+    private int _planned, _lockedFound, _bareFound;
 
     private DoorWarden(IChunkSource source, string storeDir)
     {
@@ -66,6 +66,9 @@ public partial class DoorWarden : Node
 
     /// <summary>Buildings planned, and doors found with no doorway, this session.</summary>
     public (int Planned, int Locked) Counts => (_planned, _lockedFound);
+
+    /// <summary>Shop fronts found with no shop behind them, this session (#2715).</summary>
+    public int Bare => _bareFound;
 
     /// <summary>
     /// The shared record (<see cref="DoorLocks.Shared"/>), read by every tile build from now on, and its warden under
@@ -90,19 +93,29 @@ public partial class DoorWarden : Node
 
     /// <summary>
     /// A tile's doors without those known to have no doorway inside (the same array when there are none): what is drawn,
-    /// collided with and offered to E. Any thread.
+    /// collided with and offered to E. A shop front with no shop behind it is a plain door (#2715). Any thread.
     /// </summary>
     public static DoorSpot[] Openable(BuildingTile tile, DoorSpot[] doors)
     {
         var locks = DoorLocks.Shared;
         if (locks == null || doors.Length == 0 || !locks.AnyLocked(tile.Id)) return doors;
         var kept = new System.Collections.Generic.List<DoorSpot>(doors.Length);
+        bool plain = false;
         foreach (var d in doors)
-            if (d.Slot == 0 || d.Index < 0 || d.Index >= tile.Buildings.Count
-                || !locks.IsLocked(new DoorKey(tile.Id.E, tile.Id.N, d.Index, d.Slot), PrintOf(tile, d.Index)))
-                kept.Add(d);
-        return kept.Count == doors.Length ? doors : kept.ToArray();
+        {
+            if (d.Slot == 0 || d.Index < 0 || d.Index >= tile.Buildings.Count) { kept.Add(d); continue; }
+            var key = new DoorKey(tile.Id.E, tile.Id.N, d.Index, d.Slot);
+            uint print = PrintOf(tile, d.Index);
+            if (locks.IsLocked(key, print)) continue;
+            bool bare = ShopFrontOf(d) && locks.IsPlain(key, print);
+            kept.Add(bare ? d with { Span = 0f, FrontTop = 0f, Front = ShopFrontKind.None } : d);
+            plain |= bare;
+        }
+        return !plain && kept.Count == doors.Length ? doors : kept.ToArray();
     }
+
+    /// <summary>A shop unit's glazed front: its glass promises a shop. A venue's front is the venue's, a main door's the building's own.</summary>
+    internal static bool ShopFrontOf(DoorSpot d) => d.Unit && d.Venue == 0 && d.Span > 0;
 
     /// <summary>What a building's plan is made from (<see cref="InteriorLayout.Matches"/>'s terms), as one number.</summary>
     public static uint PrintOf(BuildingTile tile, int index)
@@ -214,12 +227,17 @@ public partial class DoorWarden : Node
         {
             var fp = BuildingFootprint.Compute(tile, member, roads, grid);
             var locked = new System.Collections.Generic.List<int>();
+            var plain = new System.Collections.Generic.List<int>();
             if (fp != null)
                 foreach (var d in fp.Doors)
-                    if (d.Slot > 0 && d.Width > 0 && layout?.EntranceOf(new DoorKey(key.TileE, key.TileN, member, d.Slot).ToString()) == null)
-                        locked.Add(d.Slot);
+                {
+                    if (d.Slot <= 0 || d.Width <= 0) continue;
+                    if (layout?.EntranceOf(new DoorKey(key.TileE, key.TileN, member, d.Slot).ToString()) is not { } e) locked.Add(d.Slot);
+                    else if (ShopFrontOf(d) && !InteriorGenerator.ShopBehind(layout, e)) plain.Add(d.Slot);
+                }
             _lockedFound += locked.Count;
-            locks.Record(new BuildingKey(key.TileE, key.TileN, member), PrintOf(tile, member), locked);
+            _bareFound += plain.Count;
+            locks.Record(new BuildingKey(key.TileE, key.TileN, member), PrintOf(tile, member), locked, plain);
         }
         if (_planned % 25 == 0) GD.Print($"[doors] warden: {_planned} buildings planned, {_lockedFound} doors with no doorway left out");
     }

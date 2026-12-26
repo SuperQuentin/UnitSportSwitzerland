@@ -100,7 +100,12 @@ public static class VenueFront
     /// </summary>
     public static Color Tint(DoorSpot d)
     {
-        if (d.Venue <= 0) return d.Front == ShopFrontKind.Vacant ? new Color(0.55f, 0.55f, 0.58f, 0f) : new Color(1.0f, 0.98f, 0.92f, 0f);
+        if (d.Venue <= 0) return d.Front switch
+        {
+            ShopFrontKind.Vacant => new Color(0.55f, 0.55f, 0.58f, 0f),
+            ShopFrontKind.Office => new Color(0.80f, 0.85f, 0.90f, 0f),   // frosted, cool (#2715)
+            _ => new Color(1.0f, 0.98f, 0.92f, 0f),
+        };
         return InteriorGenerator.DiningRoomOf(Venues.At(d.Venue - 1)) switch
         {
             RoomType.Gaststube => new Color(1.0f, 0.78f, 0.52f),
