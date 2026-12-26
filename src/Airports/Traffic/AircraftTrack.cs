@@ -119,8 +119,9 @@ public sealed class AircraftTrack
 /// middle of it.
 /// </summary>
 /// <param name="Type">ICAO designator; <c>AircraftTypes.For</c> says what it is drawn as.</param>
+/// <param name="Body">The body it came in from another airport (#2935), empty for one that has none yet.</param>
 /// <param name="Airline"><c>AirlineSchemes.CodeOf</c>: empty for one with no colours of its own here.</param>
-public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign, BridgeOrder? Bridge = null);
+public readonly record struct AircraftCard(ushort Number, string Type, string Airline, string Callsign, BridgeOrder? Bridge = null, string Body = "");
 
 /// <summary>The bytes of <c>World/AirTraffic</c> (#2606). Little endian; positions in the site's plane, times on the flights' clock.</summary>
 public static class AircraftWire
@@ -197,7 +198,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\t{Plain(c.Body)}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
@@ -207,9 +208,9 @@ public static class AircraftWire
         var l = new List<AircraftCard>();
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (line.Split('\t') is { Length: 5 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
+            if (line.Split('\t') is { Length: 6 } c && ushort.TryParse(c[0], System.Globalization.NumberStyles.None, inv, out var n))
                 l.Add(new AircraftCard(n, c[1], c[2], c[3],
-                    c[4].Length > 1 && double.TryParse(c[4].AsSpan(1), System.Globalization.NumberStyles.Float, inv, out double at) && double.IsFinite(at) ? new BridgeOrder(at, c[4][0] == '+') : null));
+                    c[4].Length > 1 && double.TryParse(c[4].AsSpan(1), System.Globalization.NumberStyles.Float, inv, out double at) && double.IsFinite(at) ? new BridgeOrder(at, c[4][0] == '+') : null, c[5]));
         return l;
     }
 }

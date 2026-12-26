@@ -175,13 +175,15 @@ public partial class Handshake : Node
     /// 122 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 121 build would misread.
     /// 123 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
     /// 124 (#2935): World/AirPassengers (Ask, Hand, Got; Mine, Said, Kept, Back, Heard): tickets, passes, seats and what security holds.
-    public const int Protocol = 124;
+    /// 125 (#2935): a passenger's record says a flight under way and its arrival (Trip), and AirPassengers.Ask takes ToDestination; World/AirTraffic flies on to
+    /// the destination with whoever is aboard.
+    public const int Protocol = 125;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "124:05e57d3acaa19baf";
+    public const string RpcFingerprint = "125:77e6dcad660cb6e5";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

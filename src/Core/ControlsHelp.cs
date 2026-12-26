@@ -404,6 +404,11 @@ public partial class ControlsHelp : CanvasLayer
             new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
             new("A door's button reopens it during the stop", PlayerInput.CarDoor),
         }),
+        ("Aboard an airline flight (#2935)", new Row[]
+        {
+            new("Walk about; E at a row sits, E again stands", PlayerInput.InteractMount),
+            new("To the destination now, once the doors are shut (asked once more)", PlayerInput.RequestStop),
+        }),
         ("Paddle steamer", new Row[]
         {
             new("Telegraph: one step ahead / astern (FULL ASTERN .. STOP .. FULL AHEAD)", Keys: "{move_forward} / {move_back}", Pad: "{move_forward} up / down"),

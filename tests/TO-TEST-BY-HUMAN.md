@@ -7,6 +7,12 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
+
+- [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
+- [ ] Gamepad: X aboard once the doors are shut, then the stick and A → the question opens on "Stay aboard" and both answers work; the prompt names the pad's buttons
+- [ ] VR: reach out and grip while seated aboard, or the phone's Flights page → the same question on the panel; the jump is no discomfort
+
 ## Northern lights ([#2945](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2945), PR [#2947](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2947))
 
 `/time set 23:45`, `/weather clear`, `/weather aurora strong` (or `weak`), then `/weather auto`:

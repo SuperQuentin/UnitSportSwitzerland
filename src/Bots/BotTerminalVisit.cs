@@ -27,7 +27,7 @@ public sealed class BotTerminalVisit(Random rng)
     /// <summary>How far off a marked way one is followed from.</summary>
     private const float WayRadius = 25f;
 
-    private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Done }
+    private enum Phase { Plan, Walk, ToDoor, In, Linger, Aboard, Seat, Ashore, Back, Fly, Done }
 
     private Phase _phase;
     private double _since = double.NaN;
@@ -47,7 +47,9 @@ public sealed class BotTerminalVisit(Random rng)
     {
         var body = bot.Body;
         bot.Intent = BotIntent.Stand;
-        if (double.IsNaN(_since)) _since = now;
+        if (double.IsNaN(_since)) (_since, _home) = (now, body.Global);
+        // (the terminal is soon far behind)
+        if (_phase == Phase.Fly) return Fly(body, now);
         if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (place, building)) return true;
         var plan = building.Shape.Plan;
         switch (_phase)
@@ -150,11 +152,11 @@ public sealed class BotTerminalVisit(Random rng)
                 Go(Phase.Back, now);
                 return false;
             case Phase.Seat:
-                // its own seat, or a look round; and out again while the bridge is there
-                if (_boarded && IsInstanceValid(_bridge) && _bridge!.StaysOpen(75)) { Sit(bot, now); return false; }
-                if (body.Sitting) { body.StandUpFromSeat(); _boarded = false; return false; }
+                // its own seat, and there it stays; or a look round, and out again while the bridge is there
+                if (_boarded && !body.Sitting) { Sit(bot, now); if (now - _since < 120) return false; }
+                if (body.Sitting) { Go(Phase.Fly, now); return false; }
                 if (now - _since < 6) return false;
-                if (!IsInstanceValid(_bridge) || !_bridge!.StaysOpen(20)) return GiveUp(bot, "it stays aboard: the bridge leaves");
+                if (!IsInstanceValid(_bridge) || !_bridge!.StaysOpen(20)) { GD.Print($"[bots] {body.Name} stays aboard: the bridge leaves"); Go(Phase.Fly, now); return false; }
                 var ashore = BridgeWay.Aboard(_bridge.Plan, _bridge.Pose);
                 ashore.Reverse();
                 _route = new TerminalRoute(ashore);
@@ -220,6 +222,32 @@ public sealed class BotTerminalVisit(Random rng)
             bool sits = granted == seat && GodotObject.IsInstanceValid(plane) && body.TrySitAboard(plane, granted);
             GD.Print($"[bots] {body.Name} {(sits ? "sits in" : "did not get")} its seat {AirPassengers.Instance?.RecordOf(body).SeatName}");
         }, body);
+    }
+
+    /// <summary>Where its visit began: where it is brought back to after a flight.</summary>
+    private Core.GlobalPos _home;
+    private bool _landed;
+
+    /// <summary>
+    /// In the aircraft, from the gate until it is over: at the destination, or as soon as no player is in it any more. It does not walk
+    /// about there (its players are elsewhere): it is brought back to where it set out.
+    /// </summary>
+    private bool Fly(Player.FootPlayer body, double now)
+    {
+        if (AirPassengers.Instance is not { } desk) return true;
+        desk.FlyBot(body, () => _landed = true);
+        var step = desk.RecordOf(body).Step;
+        if (!_landed && step != PassengerStep.Arrived)
+        {
+            if (body.Aboard || step == PassengerStep.Flying) _since = now;
+            if (now - _since < 10) return false;
+        }
+        desk.FlyBot(body, null);
+        if (step == PassengerStep.Arrived) desk.Serve(body, PassengerAsk.GiveUp);
+        body.LeaveDeck();
+        if (body.Origin is { } origin) body.PlaceAt(origin.ToWorld(_home) + Vector3.Up * 0.5f, body.Rotation.Y);
+        GD.Print($"[bots] {body.Name} is brought back from its flight");
+        return true;
     }
 
     /// <summary>How long a bridge must stay for a bot to go through it and back, seconds.</summary>

@@ -108,6 +108,7 @@ public partial class AirPassengers
     private PassengerAnswer Decide(long peer, PassengerRecord r, PassengerAsk what, string airport, string flight)
     {
         var now = AirportFlights.Now;
+        if (r.Step == PassengerStep.Flying && what is not (PassengerAsk.Down or PassengerAsk.ToDestination)) return PassengerAnswer.InFlight;
         switch (what)
         {
             case PassengerAsk.Buy:
@@ -136,6 +137,8 @@ public partial class AirPassengers
                 Sound(answer == PassengerAnswer.Ok ? 1 : 2, at.Terminal!.Key, at.Plan.Anchors.IndexOf(gate));
                 return answer;
             }
+            case PassengerAsk.ToDestination:
+                return DecideToDestination(peer, r);
             case PassengerAsk.GiveUp:
                 r.EndJourney();
                 return PassengerAnswer.Ok;
@@ -226,8 +229,9 @@ public partial class AirPassengers
             Seats(p);
             long peer = PeerOf(p);
             string id = KeyOf(peer);
-            if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
             var at = PassengerPlaces.Of(p);
+            Fly(p, peer, id, at, real);
+            if (!_records.TryGetValue(id, out var r) || r.Empty) continue;
             if (r.Travels && AirportFlights.Book(r.Airport) is { } book)
             {
                 var f = book.Find(r.Flight, AirportFlights.Now);
@@ -241,7 +245,7 @@ public partial class AirPassengers
                     ToOwner(peer, MethodName.Said, () => TakeAnswer(PassengerAsk.GiveUp, why), (byte)PassengerAsk.GiveUp, (byte)why);
                 }
             }
-            if (r.Held.Count > 0) Return(peer, id, r, at, real);
+            if (r.Held.Count > 0 && r.Step != PassengerStep.Flying && !Going(id, r, at, real)) Return(peer, id, r, at, real);
         }
     }
 

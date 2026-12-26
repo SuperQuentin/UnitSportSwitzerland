@@ -25,12 +25,16 @@ public enum PassengerPlace : byte
 }
 
 /// <summary>What a passenger does next: the screens, the pass and the phone say it, a bot does it.</summary>
-public enum PassengerNext : byte { Ticket, CheckIn, Security, WaitForGate, GoToGate, WaitAtGate, ShowPass, GoAboard, Sit, Fly, Missed }
+public enum PassengerNext : byte { Ticket, CheckIn, Security, WaitForGate, GoToGate, WaitAtGate, ShowPass, GoAboard, Sit, Fly, Missed, GoOut }
 
 /// <summary>Answers of the server. Added at the end only: on the wire.</summary>
 public enum PassengerAnswer : byte
 {
     Ok, NoFlight, SoldOut, GateClosed, NoTicket, NoPass, NotBoarding, OtherGate, NotHere, NoBag, Full, Unproven, Cancelled,
+    /// <summary>Not while the flight one is on is under way.</summary>
+    InFlight,
+    /// <summary>Not aboard a flight that is under way.</summary>
+    NotFlying,
 }
 
 /// <summary>What a desk, a kiosk or a gate does for a passenger.</summary>
@@ -124,14 +128,40 @@ public static class PassengerRules
 
     /// <summary>The flight has gone, or never will, without its passenger: the journey is over.</summary>
     public static bool Missed(PassengerRecord r, Flight? flight, DateTime now, bool aboard) =>
-        r.Travels && !aboard && (flight == null || flight.Cancelled || now >= flight.At(r.Step == PassengerStep.Boarded ? FlightEventKind.OffBlocks : FlightEventKind.GateClosed));
+        r.Travels && r.Step < PassengerStep.Flying && !aboard && (flight == null || flight.Cancelled || now >= flight.At(r.Step == PassengerStep.Boarded ? FlightEventKind.OffBlocks : FlightEventKind.GateClosed));
+
+    // ---- under way ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The doors shut at most so long before it leaves, minutes: before that they are shut for another reason (it has just come).</summary>
+    private const double ShutBefore = 4;
+
+    /// <summary>The doors of an aircraft are shut to leave as this flight: whoever is aboard flies.</summary>
+    public static bool DoorsShut(Flight f, DateTime now, bool open) => !open && now >= f.Blocks.AddMinutes(-ShutBefore);
+
+    /// <summary>
+    /// The doors have shut with somebody aboard: they fly, with a pass, with another flight's or without any. Only who has this
+    /// flight's pass keeps its seat.
+    /// </summary>
+    public static void Depart(PassengerRecord r, string airport, Flight f, PassengerTrip trip)
+    {
+        if (r.Airport != airport || r.Flight != f.Id) Buy(r, airport, f);
+        (r.Step, r.Trip) = (PassengerStep.Flying, trip);
+    }
+
+    /// <summary>Off the aircraft at the destination.</summary>
+    public static void Arrive(PassengerRecord r)
+    {
+        if (r.Step == PassengerStep.Flying) r.Step = PassengerStep.Arrived;
+    }
 
     // ---- what comes next -------------------------------------------------------------------------------------------------------
 
     public static PassengerNext Next(PassengerRecord r, Flight? f, PassengerPlace place, bool atGate, bool seated, DateTime now)
     {
         if (!r.Travels) return PassengerNext.Ticket;
+        if (r.Step == PassengerStep.Arrived) return PassengerNext.GoOut;
         if (Missed(r, f, now, place == PassengerPlace.Aboard)) return PassengerNext.Missed;
+        if (r.Step == PassengerStep.Flying) return PassengerNext.Fly;
         if (place == PassengerPlace.Aboard) return seated ? PassengerNext.Fly : PassengerNext.Sit;
         if (!r.HasPass) return PassengerNext.CheckIn;
         if (r.Step == PassengerStep.Boarded) return PassengerNext.GoAboard;

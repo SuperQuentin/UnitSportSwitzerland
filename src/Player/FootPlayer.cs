@@ -2967,7 +2967,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Sitting)
         {
             // aboard a timetabled bus or tram (#2105 B2): a VR hand on the button by the seat asks for the stop (the stick stands up)
-            if (byHand && Aboard && TryRequestStop()) return true;
+            // (in an airport's aircraft under way it asks for the destination, #2935)
+            if (byHand && Aboard && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this))) return true;
             // a birthday cake on the table (#1423): a slice, before the fondue
             if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
             if (Interiors.PotTables.Near(GlobalPosition) != null)
@@ -3687,6 +3688,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // knocked out while still tumbling from a crash (#214): up at the safe spot, not lying there
         if (Ragdolled) { EndRagdoll(); _stunTimer = 0.3f; }
         Health = MaxHealth;
+        // in a vehicle one walks about in: up in it, not where it was then (#2935)
+        if (ReviveAboard()) return;
         if (HasSafeHere) GlobalPosition = _lastSafe + Vector3.Up * 0.5f;
         Velocity = Vector3.Zero;
         RequestReplacement();
@@ -3744,6 +3747,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _lastSafe = at;
         _hasSafe = true;
         _safeSpace = InteriorKey;
+        RememberSafeAboard();
     }
 
     /// <summary>
@@ -4010,7 +4014,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // aboard a timetabled bus or tram (#2105 B2): the stop button, seated by the seat or standing at a pole, before any door
-        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && TryRequestStop())
+        // (an airport's aircraft under way, #2935: to its destination now)
+        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this)))
         {
             GetViewport().SetInputAsHandled();
             return;
@@ -5375,8 +5380,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // landing: convert the arrested fall into a downward dip that springs back
+        if (!onFloor && _wasOnFloor) LeftDeckFloor();
         if (onFloor && !_wasOnFloor)
         {
+            CapDeckFall();
             _landingVelocity -= Mathf.Clamp(_fallSpeed * 0.055f, 0.02f, 0.42f);
             // a hop is barely felt, a drop off a wall is a thump
             if (_fallSpeed > 3f)
