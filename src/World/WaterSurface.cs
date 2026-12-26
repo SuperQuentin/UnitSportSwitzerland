@@ -25,9 +25,21 @@ public partial class WaterSurface : Node
         Styles.VisualStyle.Ps1 => (new Color(0.14f, 0.32f, 0.36f), 22f),
         // Cartoon: bright, clear turquoise, as its shallows
         Styles.VisualStyle.Cartoon => (new Color(0.14f, 0.46f, 0.52f), 20f),
-        // Realistic: a dark blue-green, as its absorption
+        // Realistic: shaders of its own (RealFog)
         _ => (new Color(0.05f, 0.24f, 0.27f), 14f),
     };
+
+    /// <summary>
+    /// The realistic styles' underwater (#2792): two passes, what the water takes of the view colour by colour, then the
+    /// light it throws back. Made the first time such a style's camera goes under.
+    /// </summary>
+    private static (ShaderMaterial Take, ShaderMaterial Light) RealFog()
+    {
+        var light = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_underwater_light.gdshader"), RenderPriority = (int)Material.RenderPriorityMax };
+        return (new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/real_underwater.gdshader"), RenderPriority = (int)Material.RenderPriorityMax - 1, NextPass = light }, light);
+    }
+
+    private (ShaderMaterial Take, ShaderMaterial Light)? _real;
 
     private Styles.VisualStyle? _styled;
 
@@ -98,14 +110,22 @@ public partial class WaterSurface : Node
 
         if (under)
         {
-            _fogMaterial!.SetShaderParameter(SurfaceY, level);
+            bool real = Styles.StyleKit.Applied is Styles.VisualStyle.RealisticLow or Styles.VisualStyle.RealisticHigh;
+            if (real)
+            {
+                var (take, light) = _real ??= RealFog();
+                take.SetShaderParameter(SurfaceY, level);
+                light.SetShaderParameter(SurfaceY, level);
+            }
+            else _fogMaterial!.SetShaderParameter(SurfaceY, level);
             // the style's look, again only when the style changed
             var style = Styles.StyleKit.Applied;
             if (_styled != style)
             {
                 _styled = style;
+                _fog!.MaterialOverride = real ? _real!.Value.Take : _fogMaterial;
                 var (colour, visibility) = Look(style);
-                _fogMaterial.SetShaderParameter(Retro, style == Styles.VisualStyle.Ps1);
+                _fogMaterial!.SetShaderParameter(Retro, style == Styles.VisualStyle.Ps1);
                 _fogMaterial.SetShaderParameter(Colour, colour);
                 _fogMaterial.SetShaderParameter(Visibility, visibility);
             }

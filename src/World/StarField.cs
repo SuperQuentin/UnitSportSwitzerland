@@ -151,7 +151,7 @@ public partial class StarField : MeshInstance3D, IOriginShiftAware
 
     private void Place()
     {
-        if (CheckHide)
+        if (CheckHide || Styles.StyleKit.SkyClosed)
         {
             Visible = false;
             return;
