@@ -741,7 +741,7 @@ public partial class Motorcyclist : Node3D
         // while a skirt blows; the plain one stays baked into the bike's single body mesh
         bool dressed = rider is { Outfit.IsEmpty: false };
         // any rider has a face only the figure shader draws (#394)
-        Material material = rider != null ? HumanMeshBuilder.FigureMaterial() : HumanMeshBuilder.Material();
+        Material material = HumanMeshBuilder.FigureMaterial(), machine = HumanMeshBuilder.VehicleMaterial(plain: rider == null);
         // the rear contact, node space (rear is +Z); the frame under it sits back where it was
         var contact = Flip(new Vector3(0, 0, k.RearAxle.Z));
         _pivot = new Node3D { Name = "Pivot", Position = contact };
@@ -749,7 +749,7 @@ public partial class Motorcyclist : Node3D
         var frame = new Node3D { Name = "Frame", Position = -contact };
         _pivot.AddChild(frame);
         _frame = frame;
-        _frame.AddChild(new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider), MaterialOverride = material });
+        _frame.AddChild(new MeshInstance3D { Name = "Body", Mesh = MotorbikeMeshBuilder.BuildBody(k, dressed ? null : rider), MaterialOverride = rider != null && !dressed ? material : machine });
         if (dressed)
         {
             _rider = rider;
@@ -762,12 +762,12 @@ public partial class Motorcyclist : Node3D
         _steerAxis = Flip(k.SteerAxis).Normalized();
         _steer = new Node3D { Name = "Front", Position = Flip(k.TopClamp) };
         _frame.AddChild(_steer);
-        _steer.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildFront(k), MaterialOverride = material });
+        _steer.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildFront(k), MaterialOverride = machine });
         _frontSpin = new Node3D { Name = "FrontWheel", Position = Flip(k.FrontAxle) - Flip(k.TopClamp) };
-        _frontSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: true), MaterialOverride = material });
+        _frontSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: true), MaterialOverride = machine });
         _steer.AddChild(_frontSpin);
         _rearSpin = new Node3D { Name = "RearWheel", Position = Flip(k.RearAxle) };
-        _rearSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: false), MaterialOverride = material });
+        _rearSpin.AddChild(new MeshInstance3D { Mesh = MotorbikeMeshBuilder.BuildWheel(k, front: false), MaterialOverride = machine });
         _frame.AddChild(_rearSpin);
     }
 
