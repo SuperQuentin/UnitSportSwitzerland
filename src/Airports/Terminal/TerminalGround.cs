@@ -54,6 +54,7 @@ public static class TerminalGround
     {
         var leaves = new HashSet<CubeKey>();
         var (lo, hi) = (p.Outline.Min - new Vector2(Blend, Blend), p.Outline.Max + new Vector2(Blend, Blend));
+        if (p.Street is { } street) (lo, hi) = (lo.Min(street.Min), hi.Max(street.Max));
         int nx = (int)MathF.Ceiling((hi.X - lo.X) / 60), nz = (int)MathF.Ceiling((hi.Y - lo.Y) / 60);
         for (int j = 0; j <= nz; j++)
             for (int i = 0; i <= nx; i++)
@@ -64,23 +65,49 @@ public static class TerminalGround
     public static void Dress(CubeLeafContent leaf)
     {
         var places = _places;
+        // the streets first: a terminal's walls are planned for the ground its neighbour's street leaves (TerminalPlace.Of)
+        foreach (var p in places) if (p.Street is { } street) Lower(leaf, p, street);
         foreach (var p in places) Dress(leaf, p, cap: false);
         // two side by side: what one lays outside it stays under the other's floor
         foreach (var p in places) Dress(leaf, p, cap: true);
     }
 
+    /// <summary>The ground of a terminal's street side, no higher than <see cref="KerbGround"/> has it.</summary>
+    private static void Lower(CubeLeafContent leaf, TerminalPlace p, KerbGround street)
+    {
+        if (leaf.Heights is not { } ground || Far(leaf.Key.Anchor, p, street.Max.DistanceTo(street.Min))) return;
+        var into = Into(leaf.Key.Anchor, p.Frame);
+        var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
+        float[]? heights = null;
+        for (int k = 0; k < ground.Side * ground.Side; k++)
+        {
+            float h = ground.Heights[k];
+            if (float.IsNaN(h)) continue;
+            var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
+            float most = street.Most(new Vector2(q.X, q.Z));
+            if (q.Y > most) (heights ??= [.. ground.Heights])[k] = h - q.Y + most;
+        }
+        if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
+    }
+
+    /// <summary>Whether a leaf is out of reach of what a terminal does this far round its walls.</summary>
+    private static bool Far(EnuFrame anchor, TerminalPlace p, float round)
+    {
+        var (dx, dy, dz) = (anchor.Origin.X - p.Frame.Origin.X, anchor.Origin.Y - p.Frame.Origin.Y, anchor.Origin.Z - p.Frame.Origin.Z);
+        double reach = LeafReach + p.Radius + round;
+        return dx * dx + dy * dy + dz * dz > reach * reach;
+    }
+
     private static void Dress(CubeLeafContent leaf, TerminalPlace p, bool cap)
     {
         var anchor = leaf.Key.Anchor;
-        var (dx, dy, dz) = (anchor.Origin.X - p.Frame.Origin.X, anchor.Origin.Y - p.Frame.Origin.Y, anchor.Origin.Z - p.Frame.Origin.Z);
-        double reach = LeafReach + p.Radius + Blend;
-        if (dx * dx + dy * dy + dz * dz > reach * reach) return;
+        if (Far(anchor, p, Blend)) return;
         var into = Into(anchor, p.Frame);
         if (leaf.Heights is { } ground)
         {
             if (!cap && leaf.Cover is { } cover && Pave(ground, cover, p, into) is { } paved) leaf.Cover = paved;
             if (!cap && leaf.Cover is { } spotted && Leaves(p, leaf.Key.Level).Contains(leaf.Key) && Whole(ground, spotted, p, into) is { } whole) leaf.Cover = whole;
-            if (Level(ground, p, into, cap) is { } level) leaf.Heights = level;
+            if (Level(leaf, ground, p, into, cap) is { } level) leaf.Heights = level;
         }
         if (cap) return;
         Vector2 At(float x, float z) { var q = into * new Vector3(x, 0, z); return new Vector2(q.X, q.Z); }
@@ -198,7 +225,7 @@ public static class TerminalGround
     }
 
     /// <summary>The leaf's ground laid under the terminal, null when it does not reach it.</summary>
-    private static CubeTile? Level(CubeTile ground, TerminalPlace p, Transform3D into, bool cap)
+    private static CubeTile? Level(CubeLeafContent leaf, CubeTile ground, TerminalPlace p, Transform3D into, bool cap)
     {
         if (p.Laid is not { } laid) return null;
         var (apron, frame) = laid;
@@ -214,6 +241,7 @@ public static class TerminalGround
             if (q.X < lo.X || q.Z < lo.Y || q.X > hi.X || q.Z > hi.Y) continue;
             var at = new Vector2(q.X, q.Z);
             // the plan's floor is a plane, the heights are over the ellipsoid: q.Y is how far over the plane the vertex is
+            if (cap && apron.Covers(frame.In(at))) (leaf.Floored ??= new bool[n * n])[k] = true;
             float? wanted = cap ? apron.Covers(frame.In(at)) && q.Y > -Under + 0.001f ? -Under : null : apron.Ground(frame.In(at), q.Y);
             if (wanted is not { } to) continue;
             (heights ??= [.. ground.Heights])[k] = h - q.Y + to;

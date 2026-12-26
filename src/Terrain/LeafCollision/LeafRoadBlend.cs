@@ -74,8 +74,12 @@ public static class LeafRoadBlend
         return lo is null ? null : new Bands(lo, hi!, clear!);
     }
 
-    /// <summary>Clamps the leaf's lattice vertices (anchor frame, x y z a vertex) into the bands, in place.</summary>
-    public static void Apply(float[] vertices, Bands bands, double clearance)
+    /// <summary>
+    /// Clamps the leaf's lattice vertices (anchor frame, x y z a vertex) into the bands, in place. Those of <paramref name="floored"/>
+    /// lie under a floor (<see cref="CubeLeafContent.Floored"/>) and are never lifted: a footbridge's landing in Zurich's Terminal 1
+    /// raised the ground to the hall's ceiling.
+    /// </summary>
+    public static void Apply(float[] vertices, Bands bands, double clearance, bool[]? floored = null)
     {
         for (int v = 0; v + 2 < vertices.Length; v += 3)
         {
@@ -84,6 +88,7 @@ public static class LeafRoadBlend
             double gx = vertices[v] + Offset, gz = vertices[v + 2] + Offset;
             if (gx < 0 || gz < 0 || gx > N - 1 || gz > N - 1) continue;
             if (Band(bands, gx, gz, clearance) is not var (lo, hi)) continue;
+            if (y < lo && floored?[v / 3] == true) continue;
             vertices[v + 1] = y < lo ? lo : y > hi ? hi : y;
         }
     }
