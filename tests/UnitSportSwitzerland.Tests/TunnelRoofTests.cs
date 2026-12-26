@@ -33,4 +33,25 @@ public class TunnelRoofTests
 
     [Fact]
     public void AStreetUnderItKeepsItsOwnGround() => Assert.Equal(0.5f, Raised(8, 0, 0, street: true), 2);
+
+    /// <summary>A street along the tube's edge: between its slope's cells and the roof's no point stands up as a spike.</summary>
+    [Fact]
+    public void NoSpikesAlongItsEdge()
+    {
+        var leaf = CubeKey.FromLatLon(47.4527, 8.5635, 14);
+        var tile = new RoadTile
+        {
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Major, Flags = RoadFlags.Tunnel, Width = 5, Points = [-60, 8, 0, 60, 8, 7] },
+                new RoadSegment { Class = RoadClass.Minor, Width = 5, Points = [-60, 0.5f, 7, 60, 0.5f, 7] },
+            ],
+        };
+        var v = new List<float>();
+        for (float z = -10; z <= 20; z += 1.19f)
+            for (float x = -50; x <= 50; x += 1.19f) v.AddRange([x, 0, z]);
+        float[] ground = [.. v];
+        LeafRoadBlend.Apply(ground, LeafRoadBlend.For(leaf, tile, null)!, 0);
+        Assert.InRange(ground.Where((_, i) => i % 3 == 1).Max(), 0, 0.6f);
+    }
 }

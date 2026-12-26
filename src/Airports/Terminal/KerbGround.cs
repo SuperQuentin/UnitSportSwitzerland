@@ -11,7 +11,8 @@ namespace UnitSport.Airports.Terminal;
 /// a building and draws a slope to whatever stands round it: before Zurich's Terminal 1, under the departures road, it rises 5 m
 /// against the glass. So between a street wall and its kerb the ground is at most on a line from the entrances' floor to the kerb's
 /// height, level with the kerb for a lane past it, and then goes up to its own height as steeply as a road may, and further out as an
-/// embankment. Ground that is lower stays as it is.
+/// embankment. A shallow dip in it is as false, and is filled by the same measure downwards; what lies deeper than <see cref="Fill"/> is a
+/// way down under the airport and stays. Before the doors, as far as the lane past the kerb, it is paved.
 /// </summary>
 public sealed class KerbGround
 {
@@ -21,6 +22,8 @@ public sealed class KerbGround
     private const float Lane = 6;
     /// <summary>Then this grade for this far, and <see cref="Bank"/> until <see cref="Reach"/>.</summary>
     private const float Grade = 0.08f, Gentle = 10, Bank = 2f / 3;
+    /// <summary>A dip this deep is filled, metres; one twice as deep is left whole, and between them less and less.</summary>
+    public const float Fill = 2.5f;
     /// <summary>The room over a kerb that a deck leaves, metres.</summary>
     private const float Clear = 2.8f;
     /// <summary>Ground farther than this from every line is not this street's, metres.</summary>
@@ -89,17 +92,34 @@ public sealed class KerbGround
     public bool Governs(Vector2 p) => !float.IsPositiveInfinity(Most(p));
 
     /// <summary>The highest the ground may stand at a point; infinite where the street has no say.</summary>
-    public float Most(Vector2 p)
+    public float Most(Vector2 p) => Line(p) is var (y, _, off) ? y + off : float.PositiveInfinity;
+
+    /// <summary>The lowest the ground lies at a point but for a way down; minus infinity where the street has no say.</summary>
+    public float Least(Vector2 p) => Line(p) is var (y, _, off) ? y - off : float.NegativeInfinity;
+
+    /// <summary>The height ground of this height gets at a point.</summary>
+    public float Settled(Vector2 p, float own)
     {
-        if (p.X < Min.X || p.Y < Min.Y || p.X > Max.X || p.Y > Max.Y) return float.PositiveInfinity;
+        if (Line(p) is not var (y, _, off)) return own;
+        float dip = y - off - own;
+        return own > y + off ? y + off : dip <= 0 || dip >= 2 * Fill ? own : y - off - 2 * Math.Max(0, dip - Fill);
+    }
+
+    /// <summary>Whether a point is on the paving before the doors.</summary>
+    public bool Paved(Vector2 p) => Line(p) is var (_, d, _) && d <= Lane;
+
+    /// <summary>The height on the nearest line from wall to kerb, how far that is, and how much the ground may be off it there.</summary>
+    private (float Y, float Away, float Off)? Line(Vector2 p)
+    {
+        if (p.X < Min.X || p.Y < Min.Y || p.X > Max.X || p.Y > Max.Y) return null;
         float best = Reach * Reach, y = float.PositiveInfinity;
         foreach (var (wall, kerb) in _lines)
         {
             float u = Along(wall, kerb, p), d = wall.Lerp(kerb, u).DistanceSquaredTo(p);
             if (d < best) (best, y) = (d, Mathf.Lerp(_floor, _kerb, u));
         }
-        if (float.IsPositiveInfinity(y)) return y;
-        float past = Math.Max(0, MathF.Sqrt(best) - Lane);
-        return y + Math.Min(past, Gentle) * Grade + Math.Max(0, past - Gentle) * Bank;
+        if (float.IsPositiveInfinity(y)) return null;
+        float away = MathF.Sqrt(best), past = Math.Max(0, away - Lane);
+        return (y, away, Math.Min(past, Gentle) * Grade + Math.Max(0, past - Gentle) * Bank);
     }
 }

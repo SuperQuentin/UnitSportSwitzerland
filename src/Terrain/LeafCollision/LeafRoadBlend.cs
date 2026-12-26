@@ -115,7 +115,7 @@ public static class LeafRoadBlend
             double gx = vertices[v] + Offset, gz = vertices[v + 2] + Offset;
             if (gx < 0 || gz < 0 || gx > N - 1 || gz > N - 1) continue;
             if (Band(bands, gx, gz, clearance) is not var (lo, hi)) continue;
-            if (bands.Open is { } open && lo - y > MostRoof)
+            if (bands.Open is { } open && Top(bands, gx, gz) - y > MostRoof)
             {
                 // that far up for a tunnel's roof: as if there were none (a road's own embankment stays)
                 if (Band(open, gx, gz, clearance) is not var (low, high)) continue;
@@ -124,6 +124,19 @@ public static class LeafRoadBlend
             if (y < lo && floored?[v / 3] == true) continue;
             vertices[v + 1] = y < lo ? lo : y > hi ? hi : y;
         }
+    }
+
+    /// <summary>
+    /// The highest the four cells round a point raise it. Between a roof's cell and one beside it the band is a mean of both, and
+    /// one point in a few stood up under <see cref="MostRoof"/> as a spike along the tube's edge.
+    /// </summary>
+    private static float Top(Bands b, double gx, double gz)
+    {
+        int k = Math.Min((int)gz, N - 2) * N + Math.Min((int)gx, N - 2);
+        float top = float.NegativeInfinity;
+        foreach (int c in (ReadOnlySpan<int>)[k, k + 1, k + N, k + N + 1])
+            if (b.Lo[c] > top) top = b.Lo[c];
+        return top;
     }
 
     private static (float Lo, float Hi)? Band(Bands b, double gx, double gz, double clearance)

@@ -63,6 +63,31 @@ public class KerbGroundTests
         Assert.Equal(street.Most(at), y, 1);
     }
 
+    /// <summary>A shallow dip before the doors is filled and paved with its road; a road that goes on down stays, and so does the ground there.</summary>
+    [Theory]
+    [InlineData(1.5f, true)]
+    [InlineData(6f, false)]
+    public void AShallowDipIsFilledAndAWayDownStays(float dip, bool filled)
+    {
+        var (p, _, street) = First("LSZH");
+        var mid = (street.Min + street.Max) / 2;
+        var at = Enumerable.Range(-60, 121).SelectMany(i => Enumerable.Range(-60, 121).Select(j => mid + new Vector2(i, j))).First(q => street.Paved(q) && street.Paved(q + new Vector2(4, 0)));
+        float line = street.Least(at);
+        Assert.Equal(line, street.Most(at), 3);
+        Assert.Equal(filled ? line : line - dip, street.Settled(at, line - dip), 3);
+        Assert.Equal(line, street.Settled(at, line + dip), 3);
+        // no step where filling ends
+        for (float d = 0; d < 6; d += 0.1f) Assert.InRange(Math.Abs(street.Settled(at, line - d) - street.Settled(at, line - d - 0.1f)), 0, 0.31f);
+        var leaf = CubeKey.FromEcef(p.Frame.ToEcef(at.X, 0, at.Y), 14);
+        float[] Line(params Vector3[] points) => points.SelectMany(q => { var (x, y, z) = leaf.Anchor.ToLocal(p.Frame.ToEcef(q.X, q.Y, q.Z)); return new[] { (float)x, (float)y, (float)z }; }).ToArray();
+        var a = new Vector3(at.X, line - dip, at.Y);
+        var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, a + new Vector3(4, 0, 0)) }] };
+        var laid = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        if (!filled) { Assert.Same(tile, laid); return; }
+        var s = laid.Segments[0].Points;
+        Assert.Equal(line, p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2])).Y, 1);
+    }
+
     /// <summary>No road lifts the ground under a floor; it may still cut it.</summary>
     [Fact]
     public void ARoadNeverLiftsTheGroundUnderAFloor()

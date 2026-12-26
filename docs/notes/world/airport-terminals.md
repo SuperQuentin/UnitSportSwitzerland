@@ -181,7 +181,8 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
 
 - **A survey has no ground under a deck or a building** and draws a slope between what stands round it: 5 m against the glass of
   Zurich's Terminal 1. `KerbGround` holds the ground between a street wall and its kerb to the line from floor to kerb, level for a
-  lane beside it, then 8 % for 10 m, then 2:3. Lower ground stays. As the leaf is read: no region is rebuilt.
+  lane beside it, then up to 8 % off it for 10 m, then 2:3, up as well as down: a dip of `Fill` (2.5 m) is filled with its roads,
+  a deeper one is a way down and stays. To the lane past the kerb it is paved. As the leaf is read: no region is rebuilt.
 - **A road at grade there stands on the same false slope** and lifted the ground again. `KerbRoads` brings it down, unless it meets a
   bridge deck at its own height. Above the kerb, or between two decks, it is a deck whatever the survey calls it (Geneva's forecourt).
   Every read of a leaf's roads goes through it (`LeafStore.DressRoads`): the traffic's graphs, often built before a

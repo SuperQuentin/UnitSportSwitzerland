@@ -97,21 +97,27 @@ public static class TerminalGround
         return roads;
     }
 
-    /// <summary>The ground of a terminal's street side, no higher than <see cref="KerbGround"/> has it.</summary>
+    /// <summary>The ground of a terminal's street side as <see cref="KerbGround"/> has it, paved before the doors.</summary>
     private static void Lower(CubeLeafContent leaf, TerminalPlace p, KerbGround street)
     {
         if (leaf.Heights is not { } ground || Far(leaf.Key.Anchor, p, street.Max.DistanceTo(street.Min))) return;
         var into = Into(leaf.Key.Anchor, p.Frame);
         var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
         float[]? heights = null;
+        byte[]? paved = null;
+        var cover = leaf.Cover is { } c && c.Length >= ground.Side * ground.Side ? c : null;
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             float h = ground.Heights[k];
             if (float.IsNaN(h)) continue;
             var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
-            float most = street.Most(new Vector2(q.X, q.Z));
-            if (q.Y > most) (heights ??= [.. ground.Heights])[k] = h - q.Y + most;
+            var at = new Vector2(q.X, q.Z);
+            float to = street.Settled(at, q.Y);
+            if (to != q.Y) (heights ??= [.. ground.Heights])[k] = h - q.Y + to;
+            if (cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway) && street.Paved(at))
+                (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
         }
+        if (paved != null) leaf.Cover = paved;
         if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
     }
 
