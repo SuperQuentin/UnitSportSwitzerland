@@ -159,6 +159,44 @@ public partial class Modal : Control
     }
 
     /// <summary>
+    /// A yes/no question that answers itself: no after <paramref name="seconds"/>, for a change that may leave the player with
+    /// nothing to see (#2940). The focus is on no, so a key pressed blindly goes back too. <paramref name="no"/> gets whether the time ran out.
+    /// </summary>
+    public static Modal Countdown(Control host, string title, Func<int, string> message, int seconds,
+        string yesText, Action yes, string noText, Action<bool> no)
+    {
+        var m = Confirm(host, title, message(seconds), yesText, yes, () => no(false), cancelText: noText);
+        var buttons = m.FindChildren("*", nameof(Button), true, false).OfType<Button>().ToArray();
+        // the arrows stay on the two answers, whatever page is behind
+        foreach (var b in buttons)
+        {
+            b.FocusNeighborTop = b.FocusNeighborBottom = b.GetPathTo(b);
+            b.FocusNeighborLeft = b.FocusPrevious = b.GetPathTo(buttons[0]);
+            b.FocusNeighborRight = b.FocusNext = b.GetPathTo(buttons[1]);
+        }
+        var text = m.FindChildren("*", nameof(Label), true, false).OfType<Label>().ElementAt(1);
+        m.ProcessMode = ProcessModeEnum.Always;
+        double left = seconds;
+        int shown = seconds;
+        m._tick = delta =>
+        {
+            left -= Math.Min(delta, 0.5);   // a long hitch (shaders compiling) is not time the player had
+            int now = (int)Math.Ceiling(left);
+            if (now == shown) return;
+            shown = now;
+            if (left > 0) { text.Text = message(now); return; }
+            m._tick = null;
+            m.CloseModal();
+            no(true);
+        };
+        return m;
+    }
+
+    private Action<double>? _tick;
+
+    public override void _Process(double delta) => _tick?.Invoke(delta);
+
+    /// <summary>
     /// A small form: <paramref name="content"/> holds the fields, <paramref name="validate"/>
     /// returns the error to show (OK disabled) or null, re-checked by calling the returned
     /// <c>Recheck</c> action whenever a field changes.

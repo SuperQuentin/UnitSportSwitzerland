@@ -55,6 +55,8 @@ public enum DoorStyle { Conventional, Suicide, Scissor, Butterfly, GullWing }
 public sealed record CarBody
 {
     public BodyShape Shape { get; init; } = BodyShape.Coupe;
+    /// <summary>The catalogue's label, set by the catalogue: which <c>CarLook</c> a realistic body wears (#310). Empty: its shape's.</summary>
+    public string Model { get; init; } = "";
     public float Length { get; init; } = 4.3f;
     public float Width { get; init; } = 1.7f;
     public float Height { get; init; } = 1.3f;
@@ -231,6 +233,8 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     private StandardMaterial3D _tailMaterial = null!, _headMaterial = null!;
     private Node3D? _top, _windows, _flaps, _flapLamps;
     private float _roof, _pods;   // 0 closed .. 1 open
+    private float _flapTurn;      // realistic pods tip up instead of rising (#310)
+    private bool _real;
     private bool _settled;
     private bool _hydraulics;
     private float _bodyY;
@@ -303,12 +307,24 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     {
         var body = HumanMeshBuilder.VehicleMaterial();
         var glass = _glass = GlassMaterial();
-        _headMaterial = TrafficMeshBuilder.LampMaterial();
-        _tailMaterial = TrafficMeshBuilder.LampMaterial();
+        _real = p.Real;
+        _flapTurn = p.FlapTurn;
+        Material paneMaterial = glass, head, tail;
+        if (_real)
+        {
+            paneMaterial = _realGlass = new ShaderMaterial { Shader = RealGlass.Value };
+            head = _realHead = RealLampOf(new Color(1f, 0.95f, 0.85f));
+            tail = _realTail = RealLampOf(new Color(1f, 0.05f, 0.03f));
+        }
+        else
+        {
+            head = _headMaterial = TrafficMeshBuilder.LampMaterial();
+            tail = _tailMaterial = TrafficMeshBuilder.LampMaterial();
+        }
         MeshInstance3D Part(string name, ArrayMesh mesh, Vector3 at)
         {
             var part = new MeshInstance3D { Name = name, Mesh = mesh, Position = at };
-            MeshScratch.Paint(part, body, glass);
+            MeshScratch.Paint(part, body, paneMaterial);
             return part;
         }
 
@@ -318,8 +334,10 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         AddChild(_body);
         var offset = ShellOffset;
         _body.AddChild(Part("Shell", p.Body, offset));
-        _body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = _headMaterial, Position = offset });
-        _body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = _tailMaterial, Position = offset });
+        _body.AddChild(new MeshInstance3D { Name = "Headlamps", Mesh = p.Head, MaterialOverride = head, Position = offset });
+        _body.AddChild(new MeshInstance3D { Name = "Taillamps", Mesh = p.Tail, MaterialOverride = tail, Position = offset });
+        if (p.NeonStrip is { } strip)
+            _body.AddChild(new MeshInstance3D { Name = "Neon", Mesh = strip, MaterialOverride = TrafficMeshBuilder.LampMaterial(), Position = offset });
         if (p.Glow is { } glow)
             // the neon strip is in the lamp mesh; this is the pool of its colour on the road
             _body.AddChild(new OmniLight3D
@@ -349,7 +367,7 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         if (p.Flaps is { } flaps)
         {
             _flaps = new Node3D { Name = "PopUps", Position = flaps.Pivot + offset };
-            _flapLamps = new MeshInstance3D { Mesh = flaps.Lamp, MaterialOverride = _headMaterial };
+            _flapLamps = new MeshInstance3D { Mesh = flaps.Lamp, MaterialOverride = head };
             _flaps.AddChild(new MeshInstance3D { Mesh = flaps.Mesh, MaterialOverride = body });
             _flaps.AddChild(_flapLamps);
             _body.AddChild(_flaps);
@@ -483,8 +501,41 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         return best;
     }
 
+    // the realistic bodies' own lamps and glass (#310), null in the other styles
+    private static readonly StringName Energy = "energy", Glow = "glow", FromSeat = "from_seat";
+    private static readonly Lazy<Shader> RealLamp = new(() => GD.Load<Shader>("res://shaders/real_car_lamp.gdshader"));
+    internal static readonly Lazy<Shader> RealGlass = new(() => GD.Load<Shader>("res://shaders/real_car_glass.gdshader"));
+    private ShaderMaterial? _realHead, _realTail, _realGlass;
+    private float _headEnergy, _tailEnergy;
+    private CockpitView _glassFrom = CockpitView.Outside;
+
+    private static ShaderMaterial RealLampOf(Color glow)
+    {
+        var m = new ShaderMaterial { Shader = RealLamp.Value };
+        m.SetShaderParameter(Glow, glow);
+        return m;
+    }
+
+    /// <summary>A realistic lamp of a simpler level (#310): a coloured lens the sun lights like the rest, that glows when it is on.</summary>
+    internal static StandardMaterial3D LitLamp(Color glow) => new()
+    {
+        VertexColorUseAsAlbedo = true,
+        Roughness = 0.12f,
+        EmissionEnabled = true,
+        Emission = glow,
+        EmissionEnergyMultiplier = 0f,
+    };
+
     private void ApplyLamps()
     {
+        if (_real)
+        {
+            // running lights with the headlamps, the brakes over them
+            float tail = BrakeLights ? 2.2f : Headlights ? 0.6f : 0f, head = Headlights ? 3f : 0f;
+            if (tail != _tailEnergy) _realTail!.SetShaderParameter(Energy, _tailEnergy = tail);
+            if (head != _headEnergy) _realHead!.SetShaderParameter(Energy, _headEnergy = head);
+            return;
+        }
         _tailMaterial.AlbedoColor = BrakeLights ? Colors.White : new Color(0.42f, 0.42f, 0.42f);
         _headMaterial.AlbedoColor = Headlights ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
     }
@@ -508,7 +559,9 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         }
         if (_flaps != null && _flapLamps != null)
         {
-            _flaps.Scale = new Vector3(1f, Mathf.Lerp(FoldedPod, 1f, Mathf.SmoothStep(0f, 1f, _pods)), 1f);
+            float up = Mathf.SmoothStep(0f, 1f, _pods);
+            if (_flapTurn != 0f) _flaps.Rotation = new Vector3(_flapTurn * up, 0f, 0f);
+            else _flaps.Scale = new Vector3(1f, Mathf.Lerp(FoldedPod, 1f, up), 1f);
             _flapLamps.Visible = _pods > 0.15f;
         }
     }
@@ -552,7 +605,8 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         if (_pedals.Length > CarCabin.PedalClutch)
             _pedals[CarCabin.PedalClutch].Basis = new Basis(Vector3.Right, DriverSeat.PedalTravel * Mathf.Clamp(Clutch, 0f, 1f));
 
-        _glass.AlbedoColor = Colors.White with { A = View == CockpitView.Outside ? 1f : GlassFromSeat };
+        if (_realGlass == null) _glass.AlbedoColor = Colors.White with { A = View == CockpitView.Outside ? 1f : GlassFromSeat };
+        else if (_glassFrom != View) { _glassFrom = View; _realGlass.SetShaderParameter(FromSeat, View == CockpitView.Outside ? 0f : 1f); }
 
         if (_driver == null) return;
         // in the seat's eye the head, and a bare cockpit's body, are still drawn for the mirrors and

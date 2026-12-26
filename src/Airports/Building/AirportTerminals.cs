@@ -216,10 +216,11 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
             building.Eyes = _eyes;
+            building.Bridges.Frame = _origin;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
-            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
+            GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, {made.Shape.Bridges.Count} jet bridges, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
         // what a newer network no longer has, and the ground it had laid
         foreach (var key in _stood.Keys) if (!IsKnown(key)) Leave(key);
@@ -245,7 +246,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     {
         try
         {
-            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, p);
+            if (TerminalPlanner.Plan(p.Input, out string why) is { } plan) return TerminalBuilding.Prepare(plan, p, UnitSport.Airports.Bridges.SiteBridges.Of(p, plan));
             GD.Print($"[terminals] {p.Key} keeps its own building: {why}");
         }
         catch (Exception e) { GD.PushError($"[terminals] {p.Key}: {e}"); }
@@ -292,7 +293,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         Walks.GetValue(plan, p => new Lazy<TerminalWalk>(() => new TerminalWalk(p, lifts: false))).Value.From(fromLevel, from).Path(toLevel, to);
 
     /// <summary>A way from the street to a gate and one from there to the street, points of the building's frame.</summary>
-    public sealed record GateTrip(string Gate, List<Vector3> In, List<Vector3> Out);
+    public sealed record GateTrip(string Gate, int Door, List<Vector3> In, List<Vector3> Out);
 
     /// <summary>
     /// In by the entrance nearest to a point of the plan, to one of the gates (<paramref name="pick"/> of them, round and round),
@@ -314,7 +315,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             {
                 var back = Way(plan, door.Level, Inside(door), x.Level, Inside(x));
                 if (back.Count < 2) continue;
-                return new GateTrip(gate.Ref, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
+                return new GateTrip(gate.Ref, gate.Door, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
             }
         }
         return null;

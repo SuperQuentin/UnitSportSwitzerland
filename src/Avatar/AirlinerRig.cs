@@ -135,7 +135,7 @@ public partial class AirlinerRig : Node3D
         rig.SetEye(A320Layout.CaptainHip);
         rig.AddCockpit(model, CockpitLayout.A320);
         for (int i = 0; i < A320Layout.DoorCount; i++)
-            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig._doorParts.Add((i, door, Vector3.Up, A320MeshBuilder.DoorOpenAngle(i), A320MeshBuilder.DoorOpenAngle(i)));
+            if (model.GetNodeOrNull<Node3D>($"Door{i}") is { } door) rig.SlideDoor(i, door, A320Layout.DoorWidth, A320MeshBuilder.DoorOpen(i));
         return rig;
     }
 
@@ -443,6 +443,25 @@ public partial class AirlinerRig : Node3D
     {
         _fresh = true;
         Show(look, 0f);
+    }
+
+    /// <summary>
+    /// An airliner's door, a leaf with its origin in its front edge: hung on an arm half a door ahead, it moves out and forward without
+    /// turning and ends along the skin ahead of the doorway, as the real one does, clear of stairs and of a jet bridge's cab (#424). The arm
+    /// points aft (+Z): a positive turn swings it to +X, so right doors (odd) turn the positive way. <paramref name="turn"/>: <see cref="Fleet.FleetShape.DoorTurn"/>.
+    /// </summary>
+    private void SlideDoor(int i, Node3D leaf, float width, float turn)
+    {
+        var half = new Vector3(0, 0, width / 2);
+        var arm = new Node3D { Name = $"{leaf.Name}Arm", Position = leaf.Position - half };
+        var model = leaf.GetParent();
+        model.RemoveChild(leaf);
+        model.AddChild(arm);
+        arm.AddChild(leaf);
+        leaf.Position = half;
+        float open = i % 2 == 0 ? -turn : turn;
+        _doorParts.Add((i, arm, Vector3.Up, open, open));
+        _doorParts.Add((i, leaf, Vector3.Up, -open, -open));
     }
 
     /// <summary>Door leaves open now, 0..1, for the deck (#416): a leaf half open is not a way in yet.</summary>

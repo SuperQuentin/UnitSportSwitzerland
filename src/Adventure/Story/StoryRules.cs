@@ -38,12 +38,16 @@ public static class StoryRules
     public const float SlackM = 5f;
     /// <summary>How long a "Count this mission for you too?" stays open (it lapses to no).</summary>
     public const double CountAskSeconds = 120;
+    /// <summary>How long "Go on with ... ?" stays open (it lapses to no).</summary>
+    public const double TogetherAskSeconds = 60;
     /// <summary>A helper's pay when it is past the mission or not there yet.</summary>
     public const int HelpedChf = 60, HelpedRep = 5;
 
-    /// <summary>The co-op credit table (plan 3.4) for a helper whose progress is <paramref name="helper"/>.</summary>
-    public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain)
+    /// <summary>The co-op credit table (plan 3.4) for a helper whose progress is <paramref name="helper"/>, <paramref name="set"/> the choices it would take over.</summary>
+    public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain, IReadOnlyDictionary<string, string>? set = null)
     {
+        // the host walked away: never a helper's ending, nor a question to count it; the mission stays their next
+        if (WalksAway(chain, set)) return CoopCredit.Helped;
         if (helper.Done.ContainsKey(mission.Id)) return CoopCredit.Helped;
         var next = chain.Next(helper);
         if (next?.Id == mission.Id) return CoopCredit.Full;
@@ -99,6 +103,43 @@ public static class StoryRules
     public static bool Joins(bool inParty, bool adventuring, bool runsOwnStory, bool helpsAnother, double distanceM) =>
         inParty && adventuring && !runsOwnStory && !helpsAnother && distanceM <= JoinM;
 
+    /// <summary>
+    /// Whether somebody on a mission's start leaves it be, because they join a party member's attempt at the next look instead: two
+    /// who arrive together play one mission, not one each (#2659). The test is <see cref="Joins"/> itself, so nobody waits for a join that
+    /// never comes. <paramref name="leftBehind"/>: they helped on this very mission and the host got too far (up in the cable car without them):
+    /// on its start still, one of their own would keep them from ever helping again, so it stays the friend's until they catch up.
+    /// </summary>
+    public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM, bool leftBehind = false) =>
+        memberHosts && Joins(true, adventuring, false, helpsAnother, leftBehind ? 0 : distanceM);
+
+    /// <summary>Whether two of a party who each run an attempt are offered to go on together (#2949): the same mission, both in the adventure, near each other.</summary>
+    public static bool OffersTogether(bool sameMission, bool adventuring, double distanceM) => sameMission && adventuring && distanceM <= JoinM;
+
+    /// <summary>
+    /// Who of the two gives theirs up: the one who is no further, by step, then by what is counted on it; as far as each other, the one
+    /// who began later (then the higher peer id), so exactly one of them is asked.
+    /// </summary>
+    public static bool GivesUp(QuestState own, QuestState theirs, long me, long other)
+    {
+        if (own.Step != theirs.Step) return own.Step < theirs.Step;
+        if (own.Count != theirs.Count) return own.Count < theirs.Count;
+        if (own.Started != theirs.Started) return own.Started > theirs.Started;
+        return me > other;
+    }
+
+    /// <summary>
+    /// Whether what an attempt has chosen (<see cref="HandedOn"/>) stops the story at an ending (the walk-away): nobody is led there by a
+    /// choice they did not make (#2949), so the attempt is offered to nobody, and counts as helped for every helper (<see cref="Credit"/>).
+    /// </summary>
+    public static bool WalksAway(StoryChain chain, IReadOnlyDictionary<string, string>? set) =>
+        set != null && chain.Endings.Any(e => set.TryGetValue(e.When.Flag, out var said) && e.When.Holds(said));
+
+    /// <summary>
+    /// Whether an attempt put aside waits still: its player is only left behind by the friend, or stands outside the mission's area, where
+    /// it would end again after the grace.
+    /// </summary>
+    public static bool AsideWaits(bool leftBehind, bool? insideArea) => leftBehind || insideArea == false;
+
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>
         inParty && adventuring && (insideArea ?? distanceToHostM <= StayM);
@@ -127,6 +168,28 @@ public static class StoryRules
         if (mission.Story is not { } s) yield break;
         foreach (var a in s.Actors)
             if (a.On(step)) yield return a;
+    }
+
+    /// <summary>A mission starts for a player at most this far over or under the ground, m: a platform or a terrace, not a flight.</summary>
+    public const float StartOverM = 6;
+
+    /// <summary>
+    /// The steps the Journal lists of a quest the player runs or has done: not the ones of a branch they did not take, nor a film,
+    /// which nobody does.
+    /// </summary>
+    public static bool Listed(Step step, QuestsProgress p, QuestState? state) =>
+        step is not CutsceneStep && (step.When is not { } when || when.Holds(QuestEngine.Flag(p, state, when.Flag)));
+
+    /// <summary>What a rider is told on a mission's start: it begins on foot.</summary>
+    public static string GetOffLine(string title) => $"Get off to start {title}.";
+
+    /// <summary>The run is a check or probe of something else than the story (<c>--navcheck</c>, <c>--driveprobe</c>).</summary>
+    public static bool ChecksElse(string[] args)
+    {
+        foreach (string a in args)
+            if (a.StartsWith("--", StringComparison.Ordinal) && a is not ("--storycheck" or "--prologuecheck" or "--rephotocheck")
+                && (a.EndsWith("check", StringComparison.Ordinal) || a.EndsWith("probe", StringComparison.Ordinal))) return true;
+        return false;
     }
 
     // ---- the server's switch ---------------------------------------------------------------------------
@@ -186,7 +249,7 @@ public static class StoryRules
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
         ["anna"] = "Anna", ["edith"] = "Edith", ["sepp"] = "Sepp", ["corinne"] = "Corinne", ["mirjam"] = "Mirjam",
-        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina",
+        ["gisler"] = "Gisler", ["remo"] = "Remo", ["lina"] = "Lina", ["filmlab"] = "Bruno",
     };
 
     /// <summary>

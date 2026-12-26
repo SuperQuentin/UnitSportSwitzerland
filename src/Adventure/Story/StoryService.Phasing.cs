@@ -119,7 +119,7 @@ public partial class StoryService
             {
                 StoryPhasing.Fill(now, def, att.State, Array.Empty<QuestDef>(), hp.Get(QuestsProgress.Section), hour, _castUsed);
                 for (int i = 0; i < now.Count; i++)
-                    if (!now[i].Home) Walk(att, now[i]);
+                    if (!now[i].Home) Walk(att, def, now[i]);
             }
             else
             {
@@ -147,15 +147,15 @@ public partial class StoryService
     /// <summary>
     /// A mission actor of an attempt, once per pass whoever's set reaches it first: one that follows (the escort's cast) gets a
     /// walker that steps toward the host, and keeps walking with the host for the rest of its step range (the talk after the
-    /// escort happens beside the host). A mission that wants it left at the destination gives it a new actor there.
+    /// escort happens beside the host). An attempt opened again on one of those steps has lost its walker: it gets one from where
+    /// the escort led (<see cref="StoryPhasing.WalksFrom"/>). A mission that wants it left at the destination gives it a new actor there.
     /// </summary>
-    private void Walk(Attempt a, in PhasedActor actor)
+    private void Walk(Attempt a, QuestDef def, in PhasedActor actor)
     {
         var key = (a.Host, actor.Key);
         if (!_walkers.TryGetValue(key, out var w))
         {
-            if (!actor.Follows) return;
-            if (PlaceOf(actor.At) is not { } start) return;   // a place the map cannot find: Phase left it out
+            if (StoryPhasing.WalksFrom(def, a.State.Step, actor.Cast) is not { } from || PlaceOf(from) is not { } start) return;
             _walkers[key] = w = new Walker { At = start, Heading = actor.Heading };
         }
         if (w.Used) return;

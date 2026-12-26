@@ -89,6 +89,14 @@ world_night={
 "type": "float",
 "value": 0.0
 }
+world_aurora={
+"type": "float",
+"value": 0.0
+}
+world_aurora_dome={
+"type": "sampler2D",
+"value": ""
+}
 world_building_box_from={
 "type": "float",
 "value": 1000.0

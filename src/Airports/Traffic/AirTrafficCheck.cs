@@ -94,6 +94,7 @@ public partial class AirTrafficCheck : Node
     private readonly HashSet<string> _bodies = [], _stairs = [], _bare = [];
     /// <summary>Since when a rear door is open with no stairs docked at it.</summary>
     private readonly Dictionary<string, double> _open = [];
+    private readonly HashSet<int> _held = [];
     private int _jumps, _off, _checks, _bodyOff, _shown;
     private double _windSince = double.PositiveInfinity;
     private int _windOff;
@@ -109,8 +110,12 @@ public partial class AirTrafficCheck : Node
         {
             if (code != field.Code) return;
             _said[e.Kind] = _said.GetValueOrDefault(e.Kind) + 1;
-            if (e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback or TrafficEventKind.Airborne or TrafficEventKind.Touchdown or TrafficEventKind.Diverts or TrafficEventKind.Blocked)
+            if (e.Kind is TrafficEventKind.OnBlocks or TrafficEventKind.Pushback or TrafficEventKind.Airborne or TrafficEventKind.Touchdown or TrafficEventKind.Diverts or TrafficEventKind.Blocked
+                or TrafficEventKind.Unblocked or TrafficEventKind.WayClosed or TrafficEventKind.WayFree or TrafficEventKind.Rerouted or TrafficEventKind.GoesPast or TrafficEventKind.StandsAside or TrafficEventKind.TakenOver)
                 Log($"{e} #{e.Aircraft}");
+            // held by whoever stands in its way, the player of this check for one: as long as they do (#2916)
+            if (e.Kind == TrafficEventKind.Blocked) _held.Add(e.Aircraft);
+            if (e.Kind is TrafficEventKind.Unblocked or TrafficEventKind.TakenOver) _held.Remove(e.Aircraft);
             if (e.Flight.Length == 0 || AirportFlights.Book(code)?.Find(e.Flight, e.At) is not { } flight) return;
             if (e.Kind == TrafficEventKind.OnBlocks) { _in.Add(e.Flight); _lateIn.Add((e.At - flight.Blocks).TotalMinutes); }
             if (e.Kind == TrafficEventKind.Pushback) { _out.Add(e.Flight); _lateOut.Add((e.At - flight.Blocks).TotalMinutes); }
@@ -137,7 +142,7 @@ public partial class AirTrafficCheck : Node
                 if (gone > Math.Max(s.Speed, w.Speed) * (s.T - w.T) * 1.3 + 1.5 && _jumps++ < 5) Log($"JUMP #{n} {c.Card.Callsign} {gone:0.0} m in {s.T - w.T:0.00} s at {s.Speed:0.0} m/s");
                 bool moving = (s.Look & TrafficLook.Engines) != 0 && gone < 0.05;
                 _still[n] = moving ? _still.GetValueOrDefault(n) + (s.T - w.T) : 0;
-                _longest = Math.Max(_longest, _still[n]);
+                if (!_held.Contains(n)) _longest = Math.Max(_longest, _still[n]);
             }
             _was[n] = s;
             if (s.H < 15) on.Add((n, c, new Footprint(c.Frame, s.X, s.Y, s.Heading)));
@@ -285,6 +290,7 @@ public partial class AirTrafficCheck : Node
     private int _seenAboard, _seenOff;
     private double _seenFrom = double.NaN;
     private bool _seenIn;
+    private double _heldTo;
 
     /// <summary>B: A's copy stands in the cabin of B's own copy of the aircraft, wherever that is.</summary>
     private void Watch(AirTraffic.Field f, double now)
@@ -293,6 +299,11 @@ public partial class AirTrafficCheck : Node
         {
             if (node is not FootPlayer { Npc: false, Aboard: true } p || p == _local() || !p.DeckOn.StartsWith("v:" + VehicleBody.RailPrefix, StringComparison.Ordinal)) continue;
             if (VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(p.DeckOn[2..]) is not { Posed: true } b) continue;
+            // held up on a full PC, a moving aircraft waits at its last sample, then jumps to where it should be, and who is aboard is drawn
+            // there a moment later: those seconds are left out, as airtrafficcheck.py leaves them out
+            foreach (var c in f.Craft.Values)
+                if (c.Body == b && c.Track.Any && c.Track.Last is { Speed: > 0 } last && last.T < now) _heldTo = now + 3;
+            if (now < _heldTo) continue;
             var inside = b.GlobalTransform.AffineInverse() * p.GlobalPosition;
             _seenAboard++;
             // the cabin: 27 rows, 1.9 m either side, its floor 3.4 m up; the body's pitch is not in its own transform

@@ -387,9 +387,13 @@ void fragment() {
                 break;
             }
             vec2 uv = c.xy / c.w * 0.5 + 0.5;
-            if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            // Off the picture's side: water mirrors nearly straight up and down, so what is missing there is close to what stands at the
+            // edge. Given up, or faded out toward it, the sky and the northern lights shone through the hills down both sides
+            if (uv.x < -0.25 || uv.x > 1.25 || uv.y < 0.0 || uv.y > 1.0) {
                 break;
             }
+            float aside = max(max(-uv.x, uv.x - 1.0), 0.0) * 4.0;   // 1 a quarter of the picture out: the guess is given up by then
+            uv.x = clamp(uv.x, 0.001, 0.999);
             float sz = scene_z(uv, INV_PROJECTION_MATRIX);
             if (p.z < sz && p.z > sz - max(2.0, (t - before) * 2.0)) {
                 // between the last step and this one
@@ -399,7 +403,9 @@ void fragment() {
                     vec3 q = drawn + rv * mid;
                     vec4 qc = PROJECTION_MATRIX * vec4(q, 1.0);
                     vec2 quv = qc.xy / qc.w * 0.5 + 0.5;
-                    if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; } else { lo = mid; }
+                    float out_x = max(max(-quv.x, quv.x - 1.0), 0.0) * 4.0;
+                    quv.x = clamp(quv.x, 0.001, 0.999);
+                    if (q.z < scene_z(quv, INV_PROJECTION_MATRIX)) { hi = mid; uv = quv; aside = out_x; } else { lo = mid; }
                 }
                 // what lies under the water is no reflection: a bed, and far out the level ground a lake is drawn over (past its bulge too)
                 vec3 hit_at = UNCURVED_FRAGMENT((INV_VIEW_MATRIX * vec4(scene_at(uv, INV_PROJECTION_MATRIX), 1.0)).xyz);
@@ -409,9 +415,9 @@ void fragment() {
                     t *= stride;
                     continue;
                 }
-                float rim = min(min(uv.x, 1.0 - uv.x) * 2.0, min(uv.y, 1.0 - uv.y));
+                float rim = min(uv.y, 1.0 - uv.y);
                 // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
-                float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
+                float hit = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(0.0, 1.0, aside)) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
                 float blur = max(clamp(sigma * 28.0, 0.0, 4.0), 3.0 * soft * smoothstep(40.0, 300.0, off_m));
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
@@ -424,6 +430,7 @@ void fragment() {
                         vec3 high = normalize(vec3(rs.x, mix(rs.y, middle, 0.25 + 0.5 * float(k)), rs.z));
                         vec4 hc = PROJECTION_MATRIX * vec4(drawn + (VIEW_MATRIX * vec4(high, 0.0)).xyz * hi, 1.0);
                         vec2 huv = hc.xy / max(hc.w, 0.01) * 0.5 + 0.5;
+                        huv.x = clamp(huv.x, 0.001, 0.999);
                         // above the picture nobody knows: as much land as there is at its edge would be a guess, so the sky
                         if (huv.y > 0.0 && huv.y < 1.0 && scene_z(huv, INV_PROJECTION_MATRIX) > -30000.0) {
                             stands += vec4(textureLod(water_screen_texture, huv, blur).rgb, 1.0);
@@ -492,6 +499,8 @@ void fragment() {
     float rough = clamp(sqrt(sqrt(2.0 * var)), 0.02, 0.6);
     float own = sky.a * sky_seen;
     EMISSION += channel ? vec3(0.0) : sky.rgb * own * fresnel * f * (1.0 - foam);
+    // the northern lights (#2945): neither the table nor the light map has them; drawn out by the waves too small to see
+    if (world_aurora > 0.0 && !channel) EMISSION += aurora_mirrored(r, 0.02 + 2.0 * sigma) * fresnel * f * (1.0 - foam);
     vec4 fit = vec4(1.0, 0.0425, 1.04, -0.04) + rough * vec4(-1.0, -0.0275, -0.572, 0.022);   // Karis: the share Godot gives it
     float at = min(fit.x * fit.x, exp2(-9.28 * cos_v)) * fit.x + fit.y;
     float godots = 0.02 * f * (fit.z - 1.04 * at) + 1.04 * at + fit.w;
