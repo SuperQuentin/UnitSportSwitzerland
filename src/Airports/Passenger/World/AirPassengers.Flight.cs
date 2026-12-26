@@ -61,6 +61,13 @@ public partial class AirPassengers
             {
                 trip = trip with { Airborne = true, Airport = e.To, Due = Math.Abs(trip.Due - e.Due) > 90 ? e.Due : trip.Due };
                 if (e.Stand.Length > 0) trip = trip with { Stand = e.Stand };
+                // no airport to land at, and its way is at its end: put down there
+                if (e.To.Length == 0 && AirTraffic.Clock >= e.Due)
+                {
+                    r.Trip = trip;
+                    ToTheEnd(peer, id, r);
+                    return;
+                }
             }
             else if (air.CraftOf(body) is var (field, craft) && craft.Track.Any)
             {

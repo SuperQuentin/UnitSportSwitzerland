@@ -140,7 +140,7 @@ public static class PassengerPlaces
     }
 
     /// <summary>The departure of an aircraft: its card may still say the flight it came as.</summary>
-    private static Flight? LeavesAs(string airport, string callsign)
+    internal static Flight? LeavesAs(string airport, string callsign)
     {
         if (AirportFlights.Book(airport) is not { } book) return null;
         var now = AirportFlights.Now;
