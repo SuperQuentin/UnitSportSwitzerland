@@ -49,7 +49,7 @@ public partial class ChatBubbles : CanvasLayer
         public string? Npc;
         public Node3D? Anchor;
         public float Lift;
-        public bool Alive => Body != null ? IsInstanceValid(Body) : Anchor != null && IsInstanceValid(Anchor);
+        public bool Alive => Body != null ? IsInstanceValid(Body) && Body.IsInsideTree() : Anchor != null && IsInstanceValid(Anchor);
         public Vector3 Head => Body != null ? Body.HeadTop : Anchor!.GlobalPosition + Vector3.Up * Lift;
         public BubbleShape Shape;
         public double Born, Seconds;

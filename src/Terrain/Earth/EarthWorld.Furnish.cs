@@ -191,11 +191,12 @@ public sealed partial class EarthWorld
         // the still water and the streams riding in the roads, on the stand-in's 2 m layer
         if (m.Water is { } waterMaterial && content.Water is { } water)
         {
-            var layer = LeafStandIn.Water(water, LeafFrames.Swiss.TransformOf(content.Key), side, stand.Nearest, grid);
+            var transform = LeafFrames.Swiss.TransformOf(content.Key);
+            var layer = LeafStandIn.Water(water, transform, side, stand.Nearest, grid);
             // the still water cut at the leaf's edges, where the neighbour's takes over (#1632); the streams in the roads as they are
             var lake = WaterMeshBuilder.Build(layer, null, 1, detail) is { } still
                 && LeafWaterClip.Clip(still.Vertices, still.Uvs, still.Indices, LeafWaterClip.EdgePlanes(content.Key)) is { } cut
-                ? new WaterMeshBuilder.MeshData(cut.Vertices, cut.Uvs, cut.Indices) : null;
+                ? Told(cut, stand.Roads, transform) : null;
             var streams = stand.Roads != null ? WaterMeshBuilder.Build(layer, stand.Roads, 1, detail, channelsOnly: true) : null;
             if (Merge(lake, streams) is { } waterData && !_gone)
                 f.Water = ChunkNode.ToArrayMesh(waterData, waterMaterial, pattern);
@@ -211,7 +212,17 @@ public sealed partial class EarthWorld
         if (a == null || b == null) return a ?? b;
         int n = a.Vertices.Length;
         return new WaterMeshBuilder.MeshData([.. a.Vertices, .. b.Vertices], [.. a.Uvs, .. b.Uvs],
-            [.. a.Indices, .. b.Indices.Select(i => i + n)]);
+            [.. a.Indices, .. b.Indices.Select(i => i + n)],
+            a.Flows != null && b.Flows != null ? [.. a.Flows, .. b.Flows] : null,
+            a.Bodies != null && b.Bodies != null ? [.. a.Bodies, .. b.Bodies] : null);
+    }
+
+    /// <summary>The cut still water with its currents, read again at its new vertices (<see cref="WaterCurrents"/>).</summary>
+    private static WaterMeshBuilder.MeshData Told((Vector3[] Vertices, Vector2[] Uvs, int[] Indices) cut, RoadTile? roads, LeafTransform at)
+    {
+        var (e, n) = at.LatticeToPlane(at.Cells / 2.0, at.Cells / 2.0);
+        var (flows, bodies) = WaterCurrents.Tell(cut.Vertices, roads, (float)at.UndulationAt(0, 0), WaterCurrents.RiverBody(e, n));
+        return new WaterMeshBuilder.MeshData(cut.Vertices, cut.Uvs, cut.Indices, flows, bodies);
     }
 
     /// <summary>A leaf's furniture into its node, on the main thread, as the flat world commits a tile's tail.</summary>
