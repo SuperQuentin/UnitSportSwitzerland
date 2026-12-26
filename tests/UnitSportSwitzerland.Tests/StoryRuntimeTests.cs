@@ -368,6 +368,22 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void A_host_who_walks_away_ends_no_helpers_story()
+    {
+        var (engine, chain) = TestChain();
+        var lost = engine.Resolve(StoryTestChain.Lost)!;
+        var forget = new Dictionary<string, string> { [StoryTestChain.Flag] = "forget" };
+        var keep = new Dictionary<string, string> { [StoryTestChain.Flag] = "keep" };
+        var there = new QuestsProgress { Done = { [StoryTestChain.Arrival] = 1 } };   // Lost and found is their next
+        Assert.Equal(CoopCredit.Full, StoryRules.Credit(there, lost, chain, keep));
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(there, lost, chain, forget));
+        Assert.Equal(StoryTestChain.Lost, chain.Next(there)?.Id);
+        var before = new QuestsProgress();                                            // not there yet: not asked to count it either
+        Assert.Equal(CoopCredit.NotYet, StoryRules.Credit(before, lost, chain, keep));
+        Assert.Equal(CoopCredit.Helped, StoryRules.Credit(before, lost, chain, forget));
+    }
+
+    [Fact]
     public void Who_joins_and_who_stays()
     {
         Assert.True(StoryRules.Joins(true, true, false, false, 59));

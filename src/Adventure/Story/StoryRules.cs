@@ -43,9 +43,11 @@ public static class StoryRules
     /// <summary>A helper's pay when it is past the mission or not there yet.</summary>
     public const int HelpedChf = 60, HelpedRep = 5;
 
-    /// <summary>The co-op credit table (plan 3.4) for a helper whose progress is <paramref name="helper"/>.</summary>
-    public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain)
+    /// <summary>The co-op credit table (plan 3.4) for a helper whose progress is <paramref name="helper"/>, <paramref name="set"/> the choices it would take over.</summary>
+    public static CoopCredit Credit(QuestsProgress helper, QuestDef mission, StoryChain chain, IReadOnlyDictionary<string, string>? set = null)
     {
+        // the host walked away: never a helper's ending, nor a question to count it; the mission stays their next
+        if (WalksAway(chain, set)) return CoopCredit.Helped;
         if (helper.Done.ContainsKey(mission.Id)) return CoopCredit.Helped;
         var next = chain.Next(helper);
         if (next?.Id == mission.Id) return CoopCredit.Full;
@@ -127,7 +129,7 @@ public static class StoryRules
 
     /// <summary>
     /// Whether what an attempt has chosen (<see cref="HandedOn"/>) stops the story at an ending (the walk-away): nobody is led there by a
-    /// choice they did not make (#2949), so the attempt is not offered, and does not count for who put their own aside.
+    /// choice they did not make (#2949), so the attempt is offered to nobody, and counts as helped for every helper (<see cref="Credit"/>).
     /// </summary>
     public static bool WalksAway(StoryChain chain, IReadOnlyDictionary<string, string>? set) =>
         set != null && chain.Endings.Any(e => set.TryGetValue(e.When.Flag, out var said) && e.When.Holds(said));

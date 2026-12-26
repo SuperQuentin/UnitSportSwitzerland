@@ -712,9 +712,7 @@ public partial class StoryService : Node
         {
             if (_adventure.Progress(m) is not { } mp || _adventure.Quests.ChainOf(def) is not { } chain) continue;
             var mq = mp.Get(QuestsProgress.Section);
-            var credit = StoryRules.Credit(mq, def, chain);
-            // they put their own aside for this one, and its host walked away: not their ending; their own comes back
-            if (mq.Aside?.Mission == def.Id && StoryRules.WalksAway(chain, set)) credit = CoopCredit.Helped;
+            var credit = StoryRules.Credit(mq, def, chain, set);
             GD.Print($"[story] {Short(mp.Key)} helped on {def.Id}: {credit}");
             switch (credit)
             {
