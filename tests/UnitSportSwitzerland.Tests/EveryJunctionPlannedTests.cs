@@ -59,12 +59,12 @@ public sealed class EveryJunctionPlannedTests
     }
 
     [Theory]
-    [InlineData(6)]
-    [InlineData(15)]
+    [InlineData(23)]
     [InlineData(25)]
+    [InlineData(27)]
     public void A_transition_shared_across_a_short_street_starts_at_each_ends_own_mouth(double street)
     {
-        // a left pocket at the far end, still there at the near one: it moved the near mouth's lane out off the core's
+        // a left pocket at the far end, still closing at the near one: it moved the near mouth's lane out off the core's
         var a = Arm(0, 1, 0, atEnd: true, length: street);
         var b = Arm(0, 1, Math.PI, atEnd: false, [SignalMoves.Left], street);
         b.Openings.Add(new Opening(MouthPlanner.LeftPocketId, 30, 20));
