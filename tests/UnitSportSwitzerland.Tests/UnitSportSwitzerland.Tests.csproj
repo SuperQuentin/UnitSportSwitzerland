@@ -707,6 +707,8 @@
          itself is linked only for the GeometryGrid the decoder takes. -->
     <Compile Include="..\..\tools\TerrainPreprocessor\FileGdbGeometry.cs" Link="Gdb\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\FileGdb.cs" Link="Gdb\%(Filename)%(Extension)" />
+    <!-- the far faces of a building solid (#2938): pure -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\SolidStrays.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- which source features a set of tiles needs (#678): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TileRegion.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the cube-native build's frames, leaf regions and leaf writer with its seam pass (#1507): pure, over TerrainFormat -->
