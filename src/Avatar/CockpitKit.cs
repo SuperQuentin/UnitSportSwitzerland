@@ -78,12 +78,14 @@ public static class CockpitKit
     public static Vector3 Facing(Vector3 eye, Vector3 at) => ((eye - at).Normalized() + new Vector3(0, 0, -1f)).Normalized();
 
     /// <summary>A mirror's housing (<paramref name="depth"/> deep) and glass into <paramref name="into"/>, its face aimed by <see cref="Facing"/>.</summary>
-    public static CarMirror Mirror(MeshScratch into, Vector3 eye, CockpitSpec k, string name, Vector3 at, Vector2 size, Color housing, float depth)
+    public static CarMirror Mirror(MeshScratch into, Vector3 eye, CockpitSpec k, string name, Vector3 at, Vector2 size, Color housing, float depth, bool rounded = false)
     {
         var normal = Facing(eye, at);
         var side = Vector3.Up.Cross(normal).Normalized();
         var basis = new Basis(side, normal.Cross(side), normal);
-        into.Box(at - normal * depth * 0.5f, new Vector3(size.X + k.MirrorRim, size.Y + k.MirrorRim, depth), housing, basis);
+        // a realistic body's (#310): a shell deeper than its glass, round behind
+        if (rounded) into.RoundedBox(at - normal * depth * 0.5f, new Vector3(size.X + k.MirrorRim * 1.6f, size.Y + k.MirrorRim * 1.6f, depth * 1.15f), housing, basis);
+        else into.Box(at - normal * depth * 0.5f, new Vector3(size.X + k.MirrorRim, size.Y + k.MirrorRim, depth), housing, basis);
         // the glass 1 cm proud of the housing: 2 mm z-fought it at range (#788)
         into.Box(at + normal * 0.005f, new Vector3(size.X, size.Y, 0.01f), MirrorFace, basis);
         return new CarMirror(name, CarMeshBuilder.Turned(at + normal * 0.012f), CarMeshBuilder.Turned(normal), size);
