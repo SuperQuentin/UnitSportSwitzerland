@@ -193,6 +193,7 @@ public static class TrafficBusMeshBuilder
             yield return ($"Bus, {Liveries[i].Name}", () =>
             {
                 var (b, lamps) = Bus(livery);
+                GD.Print($"[trafficcars] bus {livery}: {CarLevels.TrianglesOf(b) + CarLevels.TrianglesOf(lamps)} triangles");
                 var node = ModelViewer.Shaded(b);
                 node.AddChild(new MeshInstance3D { Mesh = lamps, MaterialOverride = TrafficMeshBuilder.LampMaterial() });
                 return node;

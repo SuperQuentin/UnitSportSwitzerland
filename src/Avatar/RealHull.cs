@@ -410,7 +410,9 @@ internal static class RealWheels
     {
         float r = Tyre.Radius(tyre) * 0.97f, w = Tyre.Width(tyre), rim = Tyre.RimRadius(tyre);
         int n = q.Tyre;
-        foreach (float cx in twin ? new[] { -(w * 0.5f + 0.015f), w * 0.5f + 0.015f } : new[] { 0f })
+        // from afar a pair of tyres is one wide one
+        if (q.Closed && twin) Tread(m, at, r, w + 0.015f, rim, n, kind, q);
+        else foreach (float cx in twin ? new[] { -(w * 0.5f + 0.015f), w * 0.5f + 0.015f } : new[] { 0f })
         {
             var here = at * new Transform3D(Basis.Identity, new Vector3(cx, 0, 0));
             Tread(m, here, r, w * 0.5f, rim, n, kind, q);
@@ -487,6 +489,12 @@ internal static class RealWheels
         // how deep the disc lies: a twin's outer wheel is a bowl, a front wheel's middle stands out nearly to the tyre
         float seat = kind != RealWheelKind.Lorry ? face * 0.55f : twin ? face - 0.155f : face - 0.075f, hub = kind != RealWheelKind.Lorry ? face * 0.72f : twin ? face - 0.06f : face - 0.015f;
         float bolt = rim * (kind == RealWheelKind.Lorry ? 0.58f : 0.42f);
+        if (q.Closed && kind == RealWheelKind.Lorry)
+        {
+            RealParts.Lathe(m, at, n, metal, true, (lip, rim + 0.008f), (seat - 0.02f, rim - 0.036f), (seat, bolt));
+            RealParts.Lathe(m, at, 8, HeavyMesh.Steel, true, (seat, bolt), (hub, bolt * 0.4f), (hub, 0f));
+            return;
+        }
         RealParts.Lathe(m, at, n, metal, true, (lip - 0.01f, rim + 0.008f), (lip, rim), (lip - 0.012f, rim - 0.012f), (lip - 0.05f, rim - 0.03f), (seat - 0.03f, rim - 0.036f));
         RealParts.Lathe(m, at, n, metal, true, (seat - 0.03f, rim - 0.036f), (seat - 0.01f, rim * 0.84f), (seat + 0.012f, rim * 0.72f), (seat, bolt), (seat, bolt * 0.55f));
         // the hub's cap

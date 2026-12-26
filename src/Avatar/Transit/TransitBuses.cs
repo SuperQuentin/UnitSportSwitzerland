@@ -225,7 +225,7 @@ public static class TransitBuses
                     foreach (var section in v.Sections)
                         foreach (var child in section.GetChildren())
                         {
-                            if (child is GeometryInstance3D { Name: var name } far && name == "Far") { far.VisibilityRangeBegin = 0f; Styles.ZoomRanges.Track(far); }
+                            if (child is GeometryInstance3D { Name: var name } far && name == "Far") { if (far is MeshInstance3D { Mesh: ArrayMesh shape }) GD.Print($"[trafficcars] {k} far section: {CarLevels.TrianglesOf(shape)} triangles"); far.VisibilityRangeBegin = 0f; Styles.ZoomRanges.Track(far); }
                             else if (child is Node3D n && !n.Name.ToString().StartsWith("PoleMount")) n.Visible = false;
                         }
                     if (v.Display != null) v.Display.Visible = false;

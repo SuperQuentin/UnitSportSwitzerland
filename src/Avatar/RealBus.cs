@@ -61,7 +61,7 @@ internal sealed class RealBus
         _roof = b.Height - 0.04f;
         _wsLow = coach ? 0.95f : 0.85f;
         _wsHigh = b.Height - 0.42f;
-        _doorTop = coach ? 2.35f : _winHigh + 0.05f;
+        _doorTop = coach ? 2.35f : q.Closed ? _winHigh : _winHigh + 0.05f;
         _glassTo = b.Last ? b.Length - (coach ? 0.35f : 1.2f) : b.Length - 0.2f;
         _sideGlass = b.First ? 0.42f : b.From + 0.2f;
         bool ends = q.Closed;
@@ -75,27 +75,31 @@ internal sealed class RealBus
         var us = new List<float> { U(_sideGlass), U(_glassTo) };
         var vs = new List<float> { _floor, _belt, _winLow, _winHigh, _doorTop, _b.Height - Roll, _b.Height - Roll * 0.4f };
         if (!ends) vs.AddRange(new[] { 0.62f, _b.Height - Roll * 0.7f, _b.Height - Roll * 0.15f });
+        // a far model's patches share their rows with the bands wherever they nearly do: every row goes round the whole bus
+        var bands = new[] { _floor, 0.52f, 0.78f, _belt, _winLow, _winHigh, _b.Height - Roll };
+        float Row(float v) => ends && bands.MinBy(b => Mathf.Abs(b - v)) is var near && Mathf.Abs(near - v) < 0.12f ? near : v;
+        Patch At(float u0, float u1, float v0, float v1) => new(u0, u1, Row(v0), Row(v1));
         void Must(Patch p) { us.Add(p.U0); us.Add(p.U1); vs.Add(p.V0); vs.Add(p.V1); }
         if (b.First)
         {
-            Must(_mask = new(0f, _line.NoseX(_hw - 0.05f), _wsLow, b.Height - Roll));
-            Must(_screen = new(0f, _line.NoseX(_hw - 0.13f), _wsLow + 0.06f, _wsHigh));
-            Must(_lamp = new(_line.NoseX(_hw - 0.56f), U(0.2f), 0.5f, 0.76f));
+            Must(_mask = At(0f, _line.NoseX(_hw - 0.05f), _wsLow, b.Height - Roll));
+            Must(_screen = At(0f, _line.NoseX(_hw - 0.13f), _wsLow + 0.06f, _wsHigh));
+            Must(_lamp = At(_line.NoseX(_hw - 0.56f), U(0.2f), 0.5f, 0.76f));
         }
-        else Must(_passAhead = new(0f, _line.NoseX(0.65f), _floor, _floor + 2.1f));
+        else Must(_passAhead = At(0f, _line.NoseX(0.65f), _floor, _floor + 2.1f));
         if (b.Last)
         {
-            Must(_tailLamp = new(_line.TailX(_hw - 0.06f), _line.TailX(_hw - 0.24f), coach ? 1.0f : 0.95f, coach ? 1.7f : 1.65f));
-            Must(_reverse = _tailLamp with { V0 = _tailLamp.V0 - 0.17f, V1 = _tailLamp.V0 - 0.02f });
-            Must(_grille = new(_line.TailX(0.85f), _line.Length, 0.55f, coach ? 0.95f : 1.2f));
-            Must(_rearWindow = new(_line.TailX(coach ? _hw - 0.14f : 0.92f), _line.Length, coach ? 2.0f : 1.6f, coach ? 3.1f : 2.45f));
+            Must(_tailLamp = At(_line.TailX(_hw - 0.06f), _line.TailX(_hw - 0.24f), coach ? 1.0f : 0.95f, coach ? 1.7f : 1.65f));
+            Must(_reverse = At(_tailLamp.U0, _tailLamp.U1, _tailLamp.V0 - 0.17f, _tailLamp.V0 - 0.02f));
+            Must(_grille = At(_line.TailX(0.85f), _line.Length, 0.55f, coach ? 0.95f : 1.2f));
+            Must(_rearWindow = At(_line.TailX(coach ? _hw - 0.14f : 0.92f), _line.Length, coach ? 2.0f : 1.6f, coach ? 3.1f : 2.45f));
             vs.Add(_tailLamp.V1 - Amberband);
         }
-        else Must(_passBehind = new(_line.TailX(0.65f), _line.Length, _floor, _floor + 2.1f));
+        else Must(_passBehind = At(_line.TailX(0.65f), _line.Length, _floor, _floor + 2.1f));
         foreach (var d in _doors)
         {
             Must(d.P);
-            int n = coach ? 1 : 2;
+            int n = Leafs;
             for (int i = 0; i < n; i++)
             {
                 var leaf = Leaf(d.P, i, n);
@@ -116,8 +120,9 @@ internal sealed class RealBus
         _skin = _hull.Skin;
     }
 
-    private float DoorGlass0 => _floor + (_b.Coach ? 0.55f : 0.09f);
-    private float DoorGlass1 => _doorTop - 0.08f;
+    private int Leafs => _b.Coach || _q.Closed ? 1 : 2;
+    private float DoorGlass0 => _q.Closed ? _floor : _floor + (_b.Coach ? 0.55f : 0.09f);
+    private float DoorGlass1 => _q.Closed ? _winHigh : _doorTop - 0.08f;
 
     private static Patch Leaf(Patch door, int i, int of) => door with { U0 = Mathf.Lerp(door.U0, door.U1, i / (float)of), U1 = Mathf.Lerp(door.U0, door.U1, (i + 1) / (float)of) };
 
@@ -159,7 +164,7 @@ internal sealed class RealBus
     private bool DoorGlass(float u, float v)
     {
         if (v < DoorGlass0 || v > DoorGlass1) return false;
-        int n = _b.Coach ? 1 : 2;
+        int n = Leafs;
         foreach (var d in _doors)
             for (int i = 0; i < n; i++)
             {
@@ -212,7 +217,7 @@ internal sealed class RealBus
         }
         Roof(m);
         _hull.DrawArches(m, Trim, closed ? 0f : 0.03f, 0.008f, Trim);
-        _hull.Belly(m, Bottom + 0.02f, Trim);
+        _hull.Belly(m, Bottom + 0.004f, Trim);   // clear of the saloon floor's underside
         if (!closed)
         {
             foreach (var d in _doors) _skin.Walls(m, d.P, 0.08f, Trim, -1);
@@ -253,7 +258,7 @@ internal sealed class RealBus
             if (!_q.Closed)
                 foreach (float at in new[] { a + l * 0.3f, a + l * 0.7f })
                     foreach (float side in new[] { 1f, -1f })
-                        RealParts.Dish(m, new Vector3(side * 0.42f, y + h + 0.026f, Z(at)), Vector3.Up, 0.26f, 0.006f, Matt, _q.Lamp, 1, 1);
+                        RealParts.Dish(m, new Vector3(side * 0.42f, y + h + 0.036f, Z(at)), Vector3.Up, 0.26f, 0.006f, Matt, _q.Lamp, 1, 1);
         }
         if (_q.Closed) return;
         // a hatch
@@ -361,7 +366,7 @@ internal sealed class RealBus
     public List<HeavyDoorLeaf> Leaves()
     {
         var leaves = new List<HeavyDoorLeaf>();
-        int n = _b.Coach ? 1 : 2;
+        int n = Leafs;
         foreach (var (index, at, width, door) in _doors)
             for (int i = 0; i < n; i++)
             {

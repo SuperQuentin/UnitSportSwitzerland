@@ -19,3 +19,15 @@ In the two realistic styles the pickup (101) and the G-Class (107) wear bodies b
 - **Traffic**: the mid level comes from the closed body (`CarLevels`): F-150 5,614 triangles in Realistic+, 4,104 in Realistic−, before the far and speck levels every car has.
 - **See it:** `--models,<dir> --modelsonly Raptor --style real+` (or `CDI`), its traffic levels with `--modelsonly F-150`; `--zfight` paints
   what flickers. No maker's badge.
+
+## Buses (`RealBus`)
+
+- **One skin for all of them.** `BusShape` describes a section (length, doors, axles, colours, first / last, roof pod): the city bus and coach one
+  drives (`BusMeshBuilder.RealShape`), the timetable's buses and trolleybuses (`TransitBuses`, `TransitBusMeshes.RealFar`) and the street
+  traffic's (`TrafficBusMeshBuilder.RealBuild`). Doors, seats, floor, deck and cockpit stay the Cartoon bus's code.
+- **What is inside starts behind the rounded ends** (`roundAhead` / `roundBehind`, `CabFrame.RoundedNose`): a ceiling, floor or dash that reaches
+  the square front of the Cartoon bus stands out of the round one's corners.
+- **The shut model** (`RealBus.Closed`): one leaf a door, a pair of tyres as one, patches sharing the bands' rows (`Row`): each row goes round the
+  whole bus. The street bus is one mesh at every distance: 5,920 triangles in Realistic+, 4,356 in Realistic−.
+- **The timetable's buses change to it at 60 m** (`TransitVehicle.NearEnd`; 150 m in Cartoon). `--zfightcheck` counts near and far as fighting
+  there, in every style: they are never drawn together.
