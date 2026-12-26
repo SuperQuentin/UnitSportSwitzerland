@@ -198,12 +198,23 @@ public sealed class LocalChunkSource : IChunkSource
             return null;
         }
     }, ct);
+    /// <summary>
+    /// <c>--addresses DIR</c>: the address files from another folder than the tiles' (a newer build's v2 files beside today's
+    /// tiles, #2711's shots); a tile without one there reads its own.
+    /// </summary>
+#if GODOT
+    private static readonly string? AddressDir = Core.CmdArgs.Value(Core.CmdArgs.All, "--addresses");
+#else
+    private static readonly string? AddressDir = null;
+#endif
+
     /// <summary>The preprocessor's <c>addr_E_N.adr</c> (#2462); null where the tile has no addressed entrance.</summary>
     public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default)
     {
         return Task.Run(() =>
         {
             string path = Path.Combine(_dir, AddressFormat.FileName(id));
+            if (AddressDir != null && Path.Combine(AddressDir, AddressFormat.FileName(id)) is var other && File.Exists(other)) path = other;
             return File.Exists(path) ? AddressFormat.Read(path) : null;
         }, ct);
     }

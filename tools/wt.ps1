@@ -96,8 +96,11 @@ if (-not $NoBuild) {
     dotnet build @build
     if ($LASTEXITCODE -ne 0) { Write-Host "Build failed"; exit $LASTEXITCODE }
 }
-# A fresh worktree has no .godot/ yet: import once, headless, before the first run
-if (-not (Test-Path (Join-Path $path ".godot"))) { & $godot --headless --path $path --import | Out-Null }
+# A fresh worktree has no imported assets yet: copied from the others, or imported once, headless (#2819)
+if (-not (Test-Path (Join-Path $path ".godot/imported"))) {
+    python (Join-Path $PSScriptRoot "lib/import_seed.py") $path
+    if ($LASTEXITCODE -ne 0) { & $godot --headless --path $path --import | Out-Null }
+}
 
 $ch = @()
 if (-not (Test-Path (Join-Path $path "terrain_chunks/manifest.json"))) { $ch = @("--chunks", "$main/terrain_chunks") }

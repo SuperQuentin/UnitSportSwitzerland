@@ -74,6 +74,27 @@ public sealed partial class CachingChunkSource : IChunkSource
         GetAsync(AssetSlot.Holes, id, () => _inner.LoadHolesAsync(id, ct),
             h => 64 + h.Count * 8L);
 
+    /// <summary>Waits between asks for a tile's addresses after a failed fetch (#2712), the last one repeated.</summary>
+    internal static readonly TimeSpan[] AddressRetry =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
+
+    /// <summary>
+    /// A tile's addresses once its source can say (#2712): asked again after each failed fetch, waiting
+    /// <paramref name="retry"/> (default <see cref="AddressRetry"/>) between, until present, missing or cancelled. The tile's
+    /// buildings wait for it only where #2672's rule needs the entrances, so server and client read the same kinds and doors.
+    /// </summary>
+    internal static async Task<AddressTile?> DefiniteAddressesAsync(IChunkSource source, TileId id, CancellationToken ct,
+        TimeSpan[]? retry = null)
+    {
+        retry ??= AddressRetry;
+        for (int attempt = 0; ; attempt++)
+        {
+            var answer = await source.LoadAddressesDefiniteAsync(id, ct).ConfigureAwait(false);
+            if (answer.Known) return answer.Tile;
+            await Task.Delay(retry[Math.Min(attempt, retry.Length - 1)], ct).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>
     /// The tile's buildings, each floor lifted to the street in front of it (#2271, <see cref="FloorLift"/>). Done here, at
     /// the top of every peer's chain like the trees below, so the facades, doors, interiors and collision all agree.
@@ -88,7 +109,7 @@ public sealed partial class CachingChunkSource : IChunkSource
                 {
                     bool entrances = false;
                     WantsEntrances(tile, ref entrances);
-                    var addresses = entrances ? await _inner.LoadAddressesAsync(id, ct).ConfigureAwait(false) : null;
+                    var addresses = entrances ? await DefiniteAddressesAsync(_inner, id, ct).ConfigureAwait(false) : null;
                     ReadTownBlocks(id, tile, addresses);
                 }
                 bool lift = false;
@@ -172,6 +193,8 @@ public sealed partial class CachingChunkSource : IChunkSource
 
     /// <summary>The tile's addresses (#2462): a few kilobytes, read when its buildings are furnished, not cached.</summary>
     public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) => _inner.LoadAddressesAsync(id, ct);
+    public Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        _inner.LoadAddressesDefiniteAsync(id, ct);
 
     /// <summary>The tile's farm fields (#494), cached like the trees (rings: 4 bytes a coordinate).</summary>
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>

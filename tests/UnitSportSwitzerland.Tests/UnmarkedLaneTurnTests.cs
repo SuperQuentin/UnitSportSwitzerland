@@ -75,6 +75,9 @@ public sealed class UnmarkedLaneTurnTests
         var lanes = Approach(Junction("ontario", Lanes(3, 2, "left", "", ""), south: null, north: true), Math.PI);
         Assert.True(lanes.Count(l => (l.Moves & SignalMoves.Left) != 0) == 1, Show(lanes));
         Assert.True((lanes[^1].Moves & SignalMoves.Right) != 0, Show(lanes));
+        // and only the kerb lane (#2821): the unmarked lane between goes straight on
+        Assert.True(lanes.Count(l => (l.Moves & SignalMoves.Right) != 0) == 1, Show(lanes));
+        Assert.True(lanes.Count(l => l.Moves == SignalMoves.Through) >= 1, Show(lanes));
     }
 
     [Fact]

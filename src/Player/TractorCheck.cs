@@ -261,22 +261,22 @@ public partial class TractorCheck : Node
         var lift = me.GetNodeOrNull<Node3D>("Section1/Visual/Body/Lift");
         float raisedY = lift?.Position.Y ?? -1f;
         await Shot("1-tractor-plough-up");
-        me.ToggleLowered(tractor);
+        me.Farm.ToggleLowered(tractor);
         await Wait(2.0);
         float loweredY = lift?.Position.Y ?? -1f;
         Expect(lift != null && raisedY > 0.3f && loweredY < 0.05f, $"{{kneel}} lowers it on the rig: {F(raisedY, "F2")} -> {F(loweredY, "F2")} m");
         Expect((tractor.PackFlags() & 8) != 0, "lowered travels in the kneel bit");
-        int strokes = me.FarmStrokes;
+        int strokes = me.Farm.Strokes;
         me.RideControls = () => new RideInput(0.6f, 0f, 0f, false);
         await Wait(6.0);
-        Expect(me.FarmStrokes - strokes > 30 && me.FarmCells > 0, $"ploughing: {me.FarmStrokes - strokes} strokes, {me.FarmCells} cells, at {F(me.GroundSpeed * 3.6f)} km/h");
+        Expect(me.Farm.Strokes - strokes > 30 && me.Farm.Cells > 0, $"ploughing: {me.Farm.Strokes - strokes} strokes, {me.Farm.Cells} cells, at {F(me.GroundSpeed * 3.6f)} km/h");
         await Shot("2-ploughing");
         await Stop(me);
-        me.ToggleLowered(tractor);
-        strokes = me.FarmStrokes;
+        me.Farm.ToggleLowered(tractor);
+        strokes = me.Farm.Strokes;
         me.RideControls = () => new RideInput(0.5f, 0f, 0f, false);
         await Wait(2.0);
-        Expect(me.FarmStrokes == strokes, "raised, it works nothing");
+        Expect(me.Farm.Strokes == strokes, "raised, it works nothing");
         await Stop(me);
         await Cruise(me, tractor);
 
@@ -287,30 +287,30 @@ public partial class TractorCheck : Node
         await Wait(1.0);
         Expect(me.SpawnTrailer(Index(TrailerBody.SeedDrill), 0f) && tractor.Implement?.Body == TrailerBody.SeedDrill, "the drill on the linkage");
         items.Inventory.TakePlain(ItemId.WheatSeed, 999);
-        me.ToggleLowered(tractor);
-        strokes = me.FarmStrokes;
+        me.Farm.ToggleLowered(tractor);
+        strokes = me.Farm.Strokes;
         me.RideControls = () => new RideInput(0.5f, 0f, 0f, false);
         await Wait(3.0);
-        Expect(me.FarmStrokes == strokes, "no seed in the pack: the drill sows nothing");
+        Expect(me.Farm.Strokes == strokes, "no seed in the pack: the drill sows nothing");
         // the farming core defines the seed and harvest items; until it does, nothing of them can be in a pack
         bool defs = ItemDefs.Get(ItemId.WheatSeed) != null && ItemDefs.Get(ItemId.HayBale) != null && ItemDefs.Get(ItemId.Wheat) != null;
         if (!defs) Log("note: no seed, hay or grain items defined yet: the pack checks count what the machines handed over");
         items.Give(new ItemStack(ItemId.WheatSeed, 20));
         await Wait(6.0);
         int seedLeft = Count(ItemId.WheatSeed);
-        if (defs) Expect(me.FarmStrokes > strokes && seedLeft < 20 && me.FarmSeedUsed == 20 - seedLeft, $"with seed: sowing, {20 - seedLeft} of 20 bags used");
+        if (defs) Expect(me.Farm.Strokes > strokes && seedLeft < 20 && me.Farm.SeedUsed == 20 - seedLeft, $"with seed: sowing, {20 - seedLeft} of 20 bags used");
         await Stop(me);
-        me.ToggleLowered(tractor);
+        me.Farm.ToggleLowered(tractor);
         DropTrailer(me);
         await Wait(1.0);
 
         // ---- the mower: hay into the pack ----
         Expect(me.SpawnTrailer(Index(TrailerBody.Mower), 0f), "the mower on the linkage");
         int hay = Count(ItemId.HayBale);
-        me.ToggleLowered(tractor);
+        me.Farm.ToggleLowered(tractor);
         me.RideControls = () => new RideInput(0.5f, 0f, 0f, false);
         await Wait(6.0);
-        Expect(defs ? me.FarmHayCut > 0 && Count(ItemId.HayBale) > hay : me.FarmHayLeft > 0 && me.FarmHayCut == 0, $"mowing: {me.FarmHayCut} bales into the pack ({Count(ItemId.HayBale) - hay} in it), {me.FarmHayLeft} left on the field for want of room");
+        Expect(defs ? me.Farm.HayCut > 0 && Count(ItemId.HayBale) > hay : me.Farm.HayLeft > 0 && me.Farm.HayCut == 0, $"mowing: {me.Farm.HayCut} bales into the pack ({Count(ItemId.HayBale) - hay} in it), {me.Farm.HayLeft} left on the field for want of room");
         Expect(!GetTree().Root.FindChildren("*", nameof(DroppedItem), true, false).Any(), "and none dropped at the driver's feet, inside the tractor");
         await Stop(me);
         await Shot("3-mowing");
@@ -343,13 +343,13 @@ public partial class TractorCheck : Node
         Expect(me.SetRide(Combine.Kind), "in the combine");
         if (me.Vehicle is not Truck combine) { Finish("not in the combine"); return; }
         await Wait(1.0);
-        me.ToggleLowered(combine);
+        me.Farm.ToggleLowered(combine);
         me.RideControls = () => new RideInput(0.6f, 0f, 0f, false);
         await Until(() => combine.Tank.Items >= 40, 30);
         Expect(combine.Tank.Items >= 40 && combine.Tank.Crop == CropKind.Wheat, $"harvesting: {combine.Tank.Items} sacks of {combine.Tank.Crop} in the tank at {F(me.GroundSpeed * 3.6f)} km/h");
         await Stop(me);
         await Shot("4-combine-full");
-        me.ToggleLowered(combine);
+        me.Farm.ToggleLowered(combine);
         int inTank = combine.Tank.Items;
         // a tipping trailer parked beside, under the spout
         var spout = me.ToGlobal(Avatar.FarmMeshBuilder.AugerSpout(combine.Train.Bodies[0].CgAt));
@@ -361,7 +361,7 @@ public partial class TractorCheck : Node
         vehicles.Park(new VehicleState(RideKind.Trailer, me.Origin!.ToGlobal(dollyAt with { Y = me.GlobalPosition.Y }), me.Rotation.Y, Vector3.Zero, 400f,
             false, false, 0f, VehicleState.Now, Train: TrailerCatalog.Code(Index(TrailerBody.Tipper), 0f)));
         await Wait(1.0);
-        me.FarmAction(combine);
+        me.Farm.Act(combine);
         Expect(combine.AugerOut, "{destination} swings the auger out");
         // the one parked under the spout (the tipping trailer dropped earlier stands elsewhere)
         VehicleBody? Tipper() => vehicles.GetChildren().OfType<VehicleBody>().Where(v => v.Trailer is { Spec.TankItems: > 0 } && !v.IsQueuedForDeletion())
@@ -371,8 +371,8 @@ public partial class TractorCheck : Node
         int inTrailer = tipped != null ? TrailerCatalog.TankOf(tipped.Trailer!.Code).Items : 0;
         Expect(inTrailer >= 16 && combine.Tank.Items <= inTank - 16, $"unloading: {inTrailer} sacks in the trailer, {combine.Tank.Items} left in the tank");
         await Shot("5-unloading");
-        me.FarmAction(combine);
-        Expect(!combine.AugerOut && !me.CanDeliver(combine), "auger in; no co-op here to deliver to");
+        me.Farm.Act(combine);
+        Expect(!combine.AugerOut && !me.Farm.CanDeliver(combine), "auger in; no co-op here to deliver to");
 
         // ---- on foot: a sack from the trailer ----
         me.ExitVehicle();
@@ -386,15 +386,15 @@ public partial class TractorCheck : Node
             int k = pt.Spec.Sections.Length - 1;
             var side = tp.GlobalTransform * pt.NodeLocal(k) * new Vector3(pt.Spec.Sections[k].Width * 0.5f + 0.8f, 0f, 0f);
             me.PlaceAt(side with { Y = me.GlobalPosition.Y + 0.3f }, me.Rotation.Y);
-            await Until(() => me.SackSource != null, 3);
+            await Until(() => me.Farm.SackSource != null, 3);
             int before = Count(ItemId.Wheat);
             int trailerBefore = TrailerCatalog.TankOf(pt.Code).Items;
-            int taken = me.FarmSacksTaken;
-            Expect(me.SackSource != null && me.TryInteract(), "E at the trailer");
-            await Until(() => me.FarmSacksTaken > taken, 5);
+            int taken = me.Farm.SacksTaken;
+            Expect(me.Farm.SackSource != null && me.TryInteract(), "E at the trailer");
+            await Until(() => me.Farm.SacksTaken > taken, 5);
             await Wait(0.5);
             int trailerAfter = Tipper() is { } t2 ? TrailerCatalog.TankOf(t2.Trailer!.Code).Items : -1;
-            Expect(me.FarmSacksTaken == taken + 1 && trailerAfter == trailerBefore - 1 && (!defs || Count(ItemId.Wheat) == before + 1),
+            Expect(me.Farm.SacksTaken == taken + 1 && trailerAfter == trailerBefore - 1 && (!defs || Count(ItemId.Wheat) == before + 1),
                 $"a sack of wheat into the pack ({Count(ItemId.Wheat) - before} in it), the trailer {trailerBefore} -> {trailerAfter}");
         }
         else Expect(false, "the tipping trailer is gone");
@@ -455,8 +455,8 @@ public partial class TractorCheck : Node
         await Wait(1.0);
         var bin = me.GetNodeOrNull<Node3D>($"Section{tractor.SectionCount - 1}/Visual/Body/Tip");
         int cash = items.Inventory.Cash;
-        Expect(!me.CanDeliver(tractor), "on the field: no co-op to deliver to");
-        me.FarmAction(tractor);
+        Expect(!me.Farm.CanDeliver(tractor), "on the field: no co-op to deliver to");
+        me.Farm.Act(tractor);
         await Wait(3.5);
         float fieldTilt = bin?.Rotation.X ?? 0f;
         Expect(tractor.Tipping && (tractor.PackFlags() & (Truck.AugerBit << 4)) != 0 && fieldTilt > 0.6f,
@@ -472,24 +472,24 @@ public partial class TractorCheck : Node
         await Until(() => me.GlobalPosition.DistanceTo(door) < 18f, 30);
         await Stop(me);
         me.RideControls = null;
-        Expect(me.CanDeliver(tractor), $"stopped {F(me.GlobalPosition.DistanceTo(door))} m from the co-op's door: it can deliver");
+        Expect(me.Farm.CanDeliver(tractor), $"stopped {F(me.GlobalPosition.DistanceTo(door))} m from the co-op's door: it can deliver");
         // the market's price (#494, Farming.FarmPrices): the season and the stand-in co-op's wishes of the week
         string coopKey = new Interiors.BuildingKey(Farming.FarmMarket.StandInTile.E, Farming.FarmMarket.StandInTile.N, 0).ToString();
         int Market(int n) => (int)Farming.FarmPrices.Delivery(wheat, ItemId.Wheat, n, Farming.FarmSales.Month, coopKey, Farming.FarmSales.Week);
         long due = ShopTables.DeliveryPrice(ItemCategory.Produce, ItemId.Wheat, wheat, 60, Farming.FarmSales.Month, coopKey, Farming.FarmSales.Week);
-        me.FarmAction(tractor);
+        me.Farm.Act(tractor);
         await Until(() => tractor.TrailerTank.Items == 0, 8);
         await Wait(1.0);
-        Expect(tractor.TrailerTank.Items == 0 && me.FarmFrancsPaid == Market(60) && due == Market(60) && items.Inventory.Cash - cash == me.FarmFrancsPaid,
-            $"tipped at the co-op: paid {me.FarmFrancsPaid} CHF for 60 sacks × {F(wheat, "F0")} (pocket +{items.Inventory.Cash - cash}), the trailer {tractor.TrailerTank.Items}");
+        Expect(tractor.TrailerTank.Items == 0 && me.Farm.FrancsPaid == Market(60) && due == Market(60) && items.Inventory.Cash - cash == me.Farm.FrancsPaid,
+            $"tipped at the co-op: paid {me.Farm.FrancsPaid} CHF for 60 sacks × {F(wheat, "F0")} (pocket +{items.Inventory.Cash - cash}), the trailer {tractor.TrailerTank.Items}");
         // the rig was rebuilt for the new load: look the bin up again
         bin = me.GetNodeOrNull<Node3D>($"Section{tractor.SectionCount - 1}/Visual/Body/Tip");
         var heap = bin?.GetNodeOrNull<Node3D>("Heap");
         Expect(tractor.Tipping && bin != null && bin.Rotation.X > 0.6f && heap != null && !heap.Visible,
             $"the bin still up ({F(Mathf.RadToDeg(bin?.Rotation.X ?? 0f), "F0")}°), the heap gone from it");
         await Shot("8-tipped-at-coop");
-        me.FarmAction(tractor);
-        Expect(me.FarmDeliveries == 1, "a second press while it is up sells nothing more");
+        me.Farm.Act(tractor);
+        Expect(me.Farm.Deliveries == 1, "a second press while it is up sells nothing more");
 
         // the combine, its tank delivered by the auger
         me.ExitVehicle();
@@ -501,12 +501,12 @@ public partial class TractorCheck : Node
         await Wait(1.0);
         combine.SetTank(new Tank(CropKind.Wheat, 40));
         cash = items.Inventory.Cash;
-        int paidBefore = me.FarmDeliveries;
-        Expect(me.CanDeliver(combine), $"{F(me.GlobalPosition.DistanceTo(door))} m from the door, 40 sacks: it can deliver");
-        me.FarmAction(combine);
+        int paidBefore = me.Farm.Deliveries;
+        Expect(me.Farm.CanDeliver(combine), $"{F(me.GlobalPosition.DistanceTo(door))} m from the door, 40 sacks: it can deliver");
+        me.Farm.Act(combine);
         await Until(() => combine.Tank.Items == 0, 8);
-        Expect(combine.Tank.Items == 0 && !combine.AugerOut && me.FarmDeliveries == paidBefore + 1 && me.FarmFrancsPaid == Market(40) && items.Inventory.Cash - cash == Market(40),
-            $"the combine delivers: paid {me.FarmFrancsPaid} CHF for 40 sacks, the tank {combine.Tank.Items}");
+        Expect(combine.Tank.Items == 0 && !combine.AugerOut && me.Farm.Deliveries == paidBefore + 1 && me.Farm.FrancsPaid == Market(40) && items.Inventory.Cash - cash == Market(40),
+            $"the combine delivers: paid {me.Farm.FrancsPaid} CHF for 40 sacks, the tank {combine.Tank.Items}");
         me.ExitVehicle();
         await Wait(1.0);
         Interiors.DoorIndex.ClearTile(FarmMarket.StandInTile);
@@ -565,7 +565,7 @@ public partial class TractorCheck : Node
         MachineWork.FakeSweep = Field;
         const double from = Terrain.Fixture.FixtureCourse.PavedFrom, to = from + Terrain.Fixture.FixtureCourse.PavedWidth;
         if (await FreshTractor(me, from - 25, 0, East, TrailerBody.Plough, true) is not { } t) return;
-        int toasts = _roadToasts, before = me.FarmStrokes, onStrip = -1, after = -1;
+        int toasts = _roadToasts, before = me.Farm.Strokes, onStrip = -1, after = -1;
         float worstDraft = 0f, stripKmh = 0f, fieldKmh = 0f;
         bool sawRoad = false, workedOnStrip = false;
         me.RideControls = () => new RideInput(0.6f, 0f, 0f, false);
@@ -573,7 +573,7 @@ public partial class TractorCheck : Node
         {
             await Wait(0.05);
             float bx = me.ToGlobal(t.WorkBarNode).X;
-            int strokes = me.FarmStrokes;
+            int strokes = me.Farm.Strokes;
             // a metre inside the strip: last tick's bar may still have been on the grass
             if (bx > from + 1 && bx < to - 1)
             {
@@ -586,12 +586,12 @@ public partial class TractorCheck : Node
             else if (bx < from - 1) fieldKmh = me.GroundSpeed * 3.6f;
             if (bx > to + 4) { after = strokes; break; }
         }
-        int afterStrip = me.FarmStrokes;
+        int afterStrip = me.Farm.Strokes;
         await Wait(1.5);
         Expect(onStrip > before && sawRoad && !workedOnStrip && worstDraft == 0f,
             $"the plough lowered over paving: off the soil {sawRoad}, worked there {workedOnStrip} ({onStrip - before} strokes on the grass before), draft {F(worstDraft / 1000f)} kN, {F(stripKmh)} km/h against {F(fieldKmh)} on the grass");
         Expect(_roadToasts - toasts == 1, $"one toast to raise it on the road ({_roadToasts - toasts})");
-        Expect(after >= 0 && t.OnSoil && me.FarmStrokes > afterStrip, $"past the paving it works again ({me.FarmStrokes - afterStrip} strokes)");
+        Expect(after >= 0 && t.OnSoil && me.Farm.Strokes > afterStrip, $"past the paving it works again ({me.Farm.Strokes - afterStrip} strokes)");
         await Stop(me);
         me.RideControls = null;
     }
@@ -761,10 +761,10 @@ public partial class TractorCheck : Node
         me.RideControls = () => new RideInput(0f, 0f, 0f, false);
         var (lo, hi) = await SpeedSpan(me, 4.0, 3.0);
         Expect(me.Cruise.On && lo > set - 1f && hi < set + 1f, $"the pedals let go, it holds {F(lo)}-{F(hi)} km/h");
-        me.ToggleLowered(tractor);
+        me.Farm.ToggleLowered(tractor);
         (lo, hi) = await SpeedSpan(me, 5.0, 3.0);
         Expect(me.Cruise.On && lo > set - 1.5f && hi < set + 1f, $"the plough lowered under it, it holds {F(lo)}-{F(hi)} km/h");
-        me.ToggleLowered(tractor);
+        me.Farm.ToggleLowered(tractor);
         me.RideControls = () => new RideInput(0f, 0.5f, 0f, false);
         await Wait(0.3);
         Expect(!me.Cruise.On, "the brake switches it off");

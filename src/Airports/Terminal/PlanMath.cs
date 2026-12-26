@@ -13,22 +13,33 @@ public static class PlanMath
     public static float Sin(float x) => (float)Wave(x, 0);
     public static float Cos(float x) => (float)Wave(x, 1);
 
+    [ThreadStatic] private static (float Angle, float Sin, float Cos) _last;
+
+    /// <summary>Both at once; a floor's cells ask for the same angle one after the other.</summary>
+    internal static (float Sin, float Cos) SinCos(float x)
+    {
+        // (no angle has both 0: that is a thread's first)
+        if (_last is var l && l.Angle.Equals(x) && (l.Sin != 0 || l.Cos != 0) && float.IsNegative(l.Angle) == float.IsNegative(x)) return (l.Sin, l.Cos);
+        _last = (x, Sin(x), Cos(x));
+        return (_last.Sin, _last.Cos);
+    }
+
     private static double Wave(double x, int quarter)
     {
         double turns = Math.Round(x / HalfPi);
         double r = x - turns * HalfPi, r2 = r * r;
         long q = ((long)turns + quarter) & 3;
-        // Taylor's series on an eighth of a turn either way
+        // Taylor's series on an eighth of a turn either way; each term is under a third of the one before: one that changes nothing is the last that could
         double sum, term;
         if ((q & 1) == 0)
         {
             sum = term = r;
-            for (int n = 2; n <= 18; n += 2) { term *= -r2 / (n * (n + 1)); sum += term; }
+            for (int n = 2; n <= 18; n += 2) { term *= -r2 / (n * (n + 1)); double was = sum; sum += term; if (sum == was) break; }
         }
         else
         {
             sum = term = 1;
-            for (int n = 1; n <= 19; n += 2) { term *= -r2 / (n * (n + 1)); sum += term; }
+            for (int n = 1; n <= 19; n += 2) { term *= -r2 / (n * (n + 1)); double was = sum; sum += term; if (sum == was) break; }
         }
         return q >= 2 ? -sum : sum;
     }
@@ -44,7 +55,7 @@ public static class PlanMath
         bool half = t > 0.41421356237309503;
         if (half) t = (t - 1) / (t + 1);
         double t2 = t * t, power = t, a = t;
-        for (int n = 3; n <= 45; n += 2) { power *= -t2; a += power / n; }
+        for (int n = 3; n <= 45; n += 2) { power *= -t2; double was = a; a += power / n; if (a == was) break; }
         if (half) a += Math.PI / 4;
         if (steep) a = HalfPi - a;
         if (x < 0) a = Math.PI - a;

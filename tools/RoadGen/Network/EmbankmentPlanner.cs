@@ -1,6 +1,7 @@
 namespace UnitSport.Tools.RoadGen.Network;
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using UnitSport.Terrain.Format;
 using UnitSport.Tools.RoadGen.Geometry;
 
@@ -373,7 +374,20 @@ public static class EmbankmentPlanner
     {
         private const double Cell = 16;
         private readonly Dictionary<(int, int), List<int>> _buckets = new();
-        private readonly List<(double Ax, double Az, double Ay, double Bx, double Bz, double By, double Half, int Seg, bool Wall)> _pieces = new();
+        private readonly List<Piece> _pieces = new();
+
+        /// <summary>One straight piece of a line, and the box its width reaches (a hair more, for the rounding of a distance).</summary>
+        private readonly struct Piece(double ax, double az, double ay, double bx, double bz, double by, double half, int seg, bool wall)
+        {
+            public readonly double Ax = ax, Az = az, Ay = ay, Bx = bx, Bz = bz, By = by, Half = half;
+            private readonly double _x0 = Math.Min(ax, bx) - half - 1e-3, _x1 = Math.Max(ax, bx) + half + 1e-3;
+            private readonly double _z0 = Math.Min(az, bz) - half - 1e-3, _z1 = Math.Max(az, bz) + half + 1e-3;
+            public readonly int Seg = seg;
+            public readonly bool Wall = wall;
+
+            /// <summary>False only where the point is further off than <see cref="Half"/>.</summary>
+            public bool Near(double x, double z) => x >= _x0 && x <= _x1 && z >= _z0 && z <= _z1;
+        }
 
         public LineIndex(IReadOnlyList<RoadSegment> segments)
         {
@@ -390,12 +404,12 @@ public static class EmbankmentPlanner
                 var p = seg.Points;
                 for (int i = 0; i < seg.PointCount - 1; i++)
                 {
-                    var piece = (p[i * 3], p[i * 3 + 2], (double)p[i * 3 + 1], p[i * 3 + 3], p[i * 3 + 5], (double)p[i * 3 + 4], half, s, wall);
+                    var piece = new Piece(p[i * 3], p[i * 3 + 2], p[i * 3 + 1], p[i * 3 + 3], p[i * 3 + 5], p[i * 3 + 4], half, s, wall);
                     int k = _pieces.Count;
                     _pieces.Add(piece);
                     double pad = half + 3;
-                    int c0 = (int)Math.Floor((Math.Min(piece.Item1, piece.Item4) - pad) / Cell), c1 = (int)Math.Floor((Math.Max(piece.Item1, piece.Item4) + pad) / Cell);
-                    int r0 = (int)Math.Floor((Math.Min(piece.Item2, piece.Item5) - pad) / Cell), r1 = (int)Math.Floor((Math.Max(piece.Item2, piece.Item5) + pad) / Cell);
+                    int c0 = (int)Math.Floor((Math.Min(piece.Ax, piece.Bx) - pad) / Cell), c1 = (int)Math.Floor((Math.Max(piece.Ax, piece.Bx) + pad) / Cell);
+                    int r0 = (int)Math.Floor((Math.Min(piece.Az, piece.Bz) - pad) / Cell), r1 = (int)Math.Floor((Math.Max(piece.Az, piece.Bz) + pad) / Cell);
                     for (int r = r0; r <= r1; r++)
                         for (int c = c0; c <= c1; c++)
                         {
@@ -423,13 +437,14 @@ public static class EmbankmentPlanner
             if (!_buckets.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return null;
             double best = double.MaxValue;
             (int, double, double, double)? found = null;
+            var pieces = CollectionsMarshal.AsSpan(_pieces);
             foreach (int k in list)
             {
-                var pc = _pieces[k];
-                if (pc.Wall) continue;
-                if (pc.Seg == self && Distance(pc.Ax, pc.Az, pc.Bx, pc.Bz, sx, sz, out _) < near) continue;
+                ref readonly var pc = ref pieces[k];
+                if (pc.Wall || !pc.Near(x, z)) continue;
                 double d = Distance(pc.Ax, pc.Az, pc.Bx, pc.Bz, x, z, out double t);
                 if (d > pc.Half || d >= best) continue;
+                if (pc.Seg == self && Distance(pc.Ax, pc.Az, pc.Bx, pc.Bz, sx, sz, out _) < near) continue;
                 best = d;
                 double len = Math.Max(1e-9, Math.Sqrt((pc.Bx - pc.Ax) * (pc.Bx - pc.Ax) + (pc.Bz - pc.Az) * (pc.Bz - pc.Az)));
                 found = (pc.Seg, pc.Ay + (pc.By - pc.Ay) * t, (pc.Bx - pc.Ax) / len, (pc.Bz - pc.Az) / len);

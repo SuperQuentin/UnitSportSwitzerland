@@ -26,23 +26,29 @@ public static partial class A320MeshBuilder
             for (int k = 0; k < rows; k++) (r[k], r[rows + k]) = (Po(stations[i], H[k], 1), Po(stations[i], H[rows - k], -1));
         }
         m.Loft(rings, colours, White);
-        // the windscreen: a dark patch over the nose
+        // the windscreen: a dark patch over the nose, bent where the hull's stations and rows bend, so that it stays off the skin
         foreach (int sg in new[] { 1, -1 })
-            m.Loft(new[]
+        {
+            Vector3 Off(float z, float h, float off)
             {
-                new[] { Po(15.3f, 0.42f, sg) * 1.004f, Po(15.3f, 0.72f, sg) * 1.004f, Po(15.3f, 0.6f, sg) * 0.99f },
-                new[] { Po(17.1f, 0.35f, sg) * 1.006f, Po(17.1f, 0.8f, sg) * 1.006f, Po(17.1f, 0.6f, sg) * 0.99f },
-            }, Rep(Dark, 3), Dark);
+                var (a, _, b) = Section(z);
+                var n = new Vector3(sg * Mathf.Sqrt(Mathf.Max(0f, 1f - h * h)) / a, h / b, 0f);
+                return Po(z, h, sg) + n.Normalized() * off;
+            }
+            Vector3[] Glass(float z, float low, float high) => new[] { Off(z, low, 0.03f), Off(z, H[8], 0.03f), Off(z, high, 0.03f), Off(z, 0.55f, -0.1f) };
+            m.Loft(new[] { Glass(15.3f, 0.42f, 0.72f), Glass(16.2f, 0.385f, 0.74f), Glass(17.1f, 0.35f, H[9]) }, Rep(Dark, 4), Dark);
+        }
 
         var edges = new[] { WingTop, WingTop, WingTop, WingTop, Edge, WingUnder, WingUnder, WingUnder, WingUnder };
         var stab = new[] { WingTop, WingTop, Edge, WingUnder, WingUnder };
         foreach (int sg in new[] { 1, -1 })
         {
             m.Loft(new[] { WingRing(sg, 0.6f, 1f), WingRing(sg, WingRootX, 1f), WingRing(sg, WingKinkX, 1f), WingRing(sg, WingTipX, 1f) }, edges, Edge);
-            float y = Ymid(WingTipX), up = SharkletHeight, xt = WingTipX + 0.12f * up;
+            // the sharklet's foot: just clear of the wing's end face in front, and of its underside behind
+            float y = Ymid(WingTipX) + 0.006f, up = SharkletHeight, xt = WingTipX + 0.12f * up;
             m.Loft(new[]
             {
-                new[] { new Vector3(sg * WingTipX, y, WingTipLeadingZ), new Vector3(sg * (WingTipX + 0.1f), y, WingTipTrailingZ), new Vector3(sg * (WingTipX - 0.1f), y, WingTipTrailingZ) },
+                new[] { new Vector3(sg * (WingTipX + 0.015f), y, WingTipLeadingZ), new Vector3(sg * (WingTipX + 0.1f), y, WingTipTrailingZ), new Vector3(sg * (WingTipX - 0.1f), y, WingTipTrailingZ) },
                 new[] { new Vector3(sg * xt, y + up, WingTipLeadingZ - 0.55f * up), new Vector3(sg * (xt + 0.05f), y + up, WingTipTrailingZ - 0.15f * up), new Vector3(sg * (xt - 0.05f), y + up, WingTipTrailingZ - 0.15f * up) },
             }, Rep(tail, 3), tail);
             Vector3[] Ring(float x) => new[] { StabPt(sg, x, 0f, 0), StabPt(sg, x, 0.3f, 1), StabPt(sg, x, 1f, 1), StabPt(sg, x, 1f, -1), StabPt(sg, x, 0.3f, -1) };

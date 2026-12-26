@@ -22,7 +22,7 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
   - `GeoInput.On(ground)` for OSM's latitudes and longitudes;
   - the network's roads near a point, in an LV95 km tile's frame (landings' surveyed piers);
   - the buildings stage's buildings per LV95 km tile (`RegionBuildings`: airports' stands, the cover's urban field).
-- `--cube-sources` (before the network): the OSM overlay and nodes (`--osm-pbf`), the tram stops, the SITG signs (`--sitg`,
+- `--cube-sources` (before the network): the OSM overlay and nodes (`--osm-pbf`), the tram stops, the official street names (`street_names.tsv`, #2771), the SITG signs (`--sitg`,
   fetched from the canton's service) into the region's temp, where `--cube-network` reads them.
 - `--cube-places` (before the network, whose gantries read the towns): `PlaceStage` (GWR towns, TLM summits and passes).
 - `--cube-region-files` (after the network and the water): `PoiStage`, `LandingStage`, `AirportStage` (with `--osm-pbf`), the
@@ -62,7 +62,7 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
      corridor and France by hand.
   2. `--cube-roads`
   2b. `--cube-buildings` (buildings layer; the LV95 pass's sources: the GeoPackage or the selection's newest sheet zips, the GWR)
-  2c. `--cube-sources` (the overlay with the OSM layer, the tram stops)
+  2c. `--cube-sources` (the overlay with the OSM layer, the tram stops, the street names)
   2c2. `--transit --cube-out` (OSM layer; not in the game, which lacks the list of lines)
   2d. `--cube-places` (places layer)
   3. `--cube-network`
@@ -71,6 +71,7 @@ TerrainPreprocessor --cube-region-files --cube-out REGION [--tlm GPKG] [--osm-pb
   6. `--cube-cover-network`
   7. `--cube-trees`
   8. `--cube-fields` (fields layer)
+  8b. `--cube-addresses` (#2707, with the GWR: street names and house numbers, `docs/notes/terrain/street-signs.md`)
   9. `--cube-pistes` (pistes layer)
   10. `--cube-region-files`
   11. **the pyramid levels 5-13 from the leaves**, `--cube-swiss`. It is skipped without a global region beside the

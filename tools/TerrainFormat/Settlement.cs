@@ -204,6 +204,8 @@ public sealed class SettlementMap
     /// </summary>
     public static SettlementMap Of(BuildingTile? tile, TileId id = default)
     {
+        // a leaf's classes sampled from the flat world (#2697): its town's edge and its altitude as there
+        if (tile?.Settlement is { Length: Side * Side } given) return FromCells(tile.Id, given);
         if (tile == null || tile.Buildings.Count == 0) return Uniform(tile?.Id ?? id, SettlementClass.OpenCountry);
         var sums = new Sums(tile);
         var cells = new SettlementClass[Side * Side];

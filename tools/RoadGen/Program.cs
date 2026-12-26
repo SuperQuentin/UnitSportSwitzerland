@@ -252,8 +252,13 @@ else if (ArgValue("--design-dump") is { } dumpPath)
 {
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Dump(dumpPath, Console.WriteLine);
 }
+else if (ArgValue("--design-progress") is { } progressFile)
+{
+    return UnitSport.Tools.RoadGen.Design.DesignCommands.Progress(progressFile, Console.WriteLine);
+}
 else if (ArgValue("--design") is { } designFile)
 {
+    DebugJunctionArg();
     return UnitSport.Tools.RoadGen.Design.DesignCommands.Build(designFile,
         ArgValue("--out") ?? throw new ArgumentException("--design needs --out DIR"), ArgValue("--temp"),
         int.Parse(ArgValue("--block-size") ?? "6", CultureInfo.InvariantCulture),

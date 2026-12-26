@@ -55,15 +55,5 @@ public static class FtpWatch
         Said?.Invoke(RiderProfile.Message(e, was));
     }
 
-    private static RiderProfile Load()
-    {
-        try
-        {
-            string path = ProjectSettings.GlobalizePath(File);
-            if (System.IO.File.Exists(path))
-                return System.Text.Json.JsonSerializer.Deserialize<RiderProfile>(System.IO.File.ReadAllText(path)) ?? new();
-        }
-        catch (Exception ex) { GD.PushWarning($"[ftp] could not read {File}: {ex.Message}"); }
-        return new();
-    }
+    private static RiderProfile Load() => JsonStore.Load<RiderProfile>(File);
 }

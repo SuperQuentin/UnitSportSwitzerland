@@ -7,9 +7,12 @@ namespace UnitSport.Terrain.Format;
 ///
 /// Layout (little-endian):
 ///   header 24 B: magic u32, version u16, flags u16, tileE i32, tileN i32,
-///                buildingCount u32, reserved u32
+///                buildingCount u32, body flags u32 (<see cref="BuildingFormat.RegisterYearsFlag"/>,
+///                <see cref="BuildingFormat.PeriodsFlag"/>; 0 before #2775)
 ///   per building: kind u8, floors u8, year u16, egid u32, minY f32, maxY f32,
 ///                 triangleCount u32, then triangleCount * 9 f32
+///   with PeriodsFlag, after the records: periodCount u32, then per period egid u32, GBAUP u16 (ascending EGID);
+///                 a reader from before stops at the last record and never sees it
 /// </summary>
 public static class BuildingCodec
 {
@@ -37,7 +40,8 @@ public static class BuildingCodec
     {
         Span<byte> count = stackalloc byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(count, (uint)tile.Buildings.Count);
-        BinaryPrimitives.WriteUInt32LittleEndian(count[4..], 0);
+        uint flags = (tile.RegisterYears ? BuildingFormat.RegisterYearsFlag : 0u) | (tile.Periods != null ? BuildingFormat.PeriodsFlag : 0u);
+        BinaryPrimitives.WriteUInt32LittleEndian(count[4..], flags);
         output.Write(count);
 
         Span<byte> rec = stackalloc byte[20];
@@ -58,6 +62,17 @@ public static class BuildingCodec
                 BinaryPrimitives.WriteSingleLittleEndian(f, v);
                 output.Write(f);
             }
+        }
+
+        if (tile.Periods is not { } periods) return;
+        BinaryPrimitives.WriteUInt32LittleEndian(f, (uint)periods.Count);
+        output.Write(f);
+        Span<byte> p = stackalloc byte[6];
+        foreach (var (egid, period) in periods.OrderBy(kv => kv.Key))
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(p, egid);
+            BinaryPrimitives.WriteUInt16LittleEndian(p[4..], period);
+            output.Write(p);
         }
     }
 
@@ -85,6 +100,8 @@ public static class BuildingCodec
         Span<byte> head = stackalloc byte[8];
         input.ReadExactly(head);
         uint count = BinaryPrimitives.ReadUInt32LittleEndian(head);
+        uint flags = BinaryPrimitives.ReadUInt32LittleEndian(head[4..]);
+        bool registerYears = (flags & BuildingFormat.RegisterYearsFlag) != 0;
 
         var buildings = new List<Building>((int)count);
         Span<byte> rec = stackalloc byte[20];
@@ -112,6 +129,20 @@ public static class BuildingCodec
             });
         }
 
-        return new BuildingTile { Id = id, Buildings = buildings };
+        Dictionary<uint, ushort>? periods = null;
+        if ((flags & BuildingFormat.PeriodsFlag) != 0)
+        {
+            input.ReadExactly(head[..4]);
+            int n = (int)BinaryPrimitives.ReadUInt32LittleEndian(head);
+            periods = new Dictionary<uint, ushort>(n);
+            Span<byte> p = stackalloc byte[6];
+            for (int i = 0; i < n; i++)
+            {
+                input.ReadExactly(p);
+                periods[BinaryPrimitives.ReadUInt32LittleEndian(p)] = BinaryPrimitives.ReadUInt16LittleEndian(p[4..]);
+            }
+        }
+
+        return new BuildingTile { Id = id, Buildings = buildings, RegisterYears = registerYears, Periods = periods };
     }
 }

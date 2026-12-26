@@ -65,7 +65,7 @@ public sealed class LeafCollision
     /// neighbours' roads (for the blend at its edges; null: its own only).
     /// </summary>
     public static LeafCollision Prepare(CubeLeafContent leaf, Func<CubeKey, RoadTile?>? neighbourRoads, LeafFrames? frames = null,
-        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null)
+        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true)
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
         int n = (1 << heights.Bits) + 1;
@@ -73,7 +73,7 @@ public sealed class LeafCollision
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
-        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0); });
+        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0); }, drawn);
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];
@@ -258,6 +258,9 @@ public sealed class LeafCollisionSource(Func<CubeKey, CubeLeafContent?> leaves, 
     /// <summary>The piers and jetty decks on the leaves (#1736), built into each leaf's collision; null: none.</summary>
     public LeafPiers? Piers { get; init; }
 
+    /// <summary>Whether the leaves are drawn as well as collided (<see cref="LeafStand.Make"/>); a dedicated server's are not.</summary>
+    public bool Drawn { get; set; } = true;
+
     public const int KeptLeaves = 32;
 
     private readonly ConcurrentDictionary<CubeKey, Lazy<LeafCollision?>> _prepared = new();
@@ -284,7 +287,7 @@ public sealed class LeafCollisionSource(Func<CubeKey, CubeLeafContent?> leaves, 
         // the unpinned ones past the kept: dropped together (a pinned leaf is held by its own entry)
         if (_prepared.Count - _pinned.Count > KeptLeaves) Trim();
         var lazy = _prepared.GetOrAdd(leaf, k => new Lazy<LeafCollision?>(() =>
-            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers) : null));
+            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn) : null));
         var value = lazy.Value;
         if (value == null) _prepared.TryRemove(new KeyValuePair<CubeKey, Lazy<LeafCollision?>>(leaf, lazy));
         return value;

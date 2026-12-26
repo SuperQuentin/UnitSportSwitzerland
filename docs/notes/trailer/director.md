@@ -1,7 +1,7 @@
 # The trailer director (`src/Trailer/`, #706)
 
 - **What it is**: `--trailer all|N|A-B|N,M` stages and films the shots of a film one after the
-  other in the real world, with the game's own machines. A `ToolRun` row in `ClientWorld` (it places
+  other in the real world, with the game's own machines. A `ToolRun` row in `Core/Probes/WorldTools` (it places
   the camera itself: the spectator, freed like `ShotRunner`'s).
 - **The films** (`--trailer-film`, `FILM=` in `tools/trailer.sh`): `drognens` (`DrognensScript`,
   `docs/trailer/drognens.md`, #717: the 30 s music clip at the barracks) and

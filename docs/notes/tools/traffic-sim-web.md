@@ -151,7 +151,15 @@ below 1.2 px/m), riders (bike line, jersey, head; never under 16 px), walkers (s
 with a window band, the front end, a lit dot while the doors are open), Play/Pause and Speed for movers and lights, the Traffic
 toggle and Cars/Riders/Walkers/Trams/Buses (a mode off is no longer made or drawn), Seed and Restart, counts per mode. The editor's
 live rebuild keeps movers through `Simulation.adopt` (`carry.ts`). `?seed=N`, `?cars=0`.
-`window.traffic` for scripts (`advance(s)`, `simulation`). At 2,800 cars a step costs about 5 ms: 10x is about half a core.
+`window.traffic` for scripts (`advance(s)`, `simulation`). At 3,300 movers a step costs about 14 ms (Dec 24
+2026, a busy PC; 50 ms before #2757). A frame spends at most 25 ms on steps (one at least): a machine that cannot keep up runs the
+traffic slower than the clock, the page stays usable.
+
+**Figures in typed arrays** (#2757): what is read every step is in arrays by mover slot (`Movers`) and lane (`Lanes`) in `sim.ts`; a
+`Car` is a view on its slot. A `Car` kept after it left the roads shows the slot's next mover: keep none across steps by index, and
+only the simulation adds or removes movers. The change was held to the old code bit for bit (every mover's figures hashed every 10
+steps, seven scenarios); do the same for the next speed-up. **Between steps** `traffic-view.ts` draws each mover on the way from its
+last pose to this one.
 
 ## What the checks found (each was a real bug)
 

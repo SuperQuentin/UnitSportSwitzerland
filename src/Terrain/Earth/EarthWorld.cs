@@ -54,7 +54,13 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Whether leaves are meshed and drawn: off on the dedicated server (#1513), which asks the leaves' heights and stands
     /// its bots on the collision patches, but draws nothing.
     /// </summary>
-    public bool BuildMeshes { get; init; } = true;
+    public bool BuildMeshes
+    {
+        get => _buildMeshes;
+        init => _collisionSource.Drawn = _buildMeshes = value;
+    }
+
+    private readonly bool _buildMeshes = true;
 
     /// <summary>Every leaf this world stands on: the region's, the fill's, a fixture course's.</summary>
     public EarthLeaves Leaves { get; }
@@ -172,7 +178,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         _patches.Rebuild(_ => true);
         _nextPlan = 0;
         GD.Print($"[earth] {why}: {_near.Count} loaded leaves read again");
+        _terrainReplaced?.Invoke(null);
     }
+
+    /// <summary>
+    /// Raised by <see cref="Reread"/> (<see cref="IWorldGround.TerrainReplaced"/>, #2670): what was read from a leaf (its trees,
+    /// its streams) is asked again. The leaves themselves stay solid while they are read again: nobody is put down anew.
+    /// </summary>
+    private Action<Func<GroundTile, bool>?>? _terrainReplaced;
 
     /// <summary>
     /// What stands on some leaves changed, not their ground (#1736: the server's landings arrived, their piers): those
@@ -226,6 +239,9 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public required Godot.Collections.Array? Arrays;
         /// <summary>Coarser index buffers of the drawn ground (<see cref="LeafLods"/>, #2176): Godot picks one by pixel error.</summary>
         public Godot.Collections.Dictionary? Lods;
+
+        /// <summary>The ground as it casts, a lighter mesh of its own (<see cref="LeafLods.Caster"/>); null when the drawn one casts.</summary>
+        public Godot.Collections.Array? Caster;
         public List<(float[] Points, int Count, float Half, float Height)>? Bores;
         /// <summary>The building sites' pits in its anchor frame (#1653), null without any.</summary>
         public List<Construction.PitCut>? Pits;
@@ -265,13 +281,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// </summary>
     public ShaderMaterial GroundMaterial => _material ??= NewGroundMaterial();
 
-    private static readonly StringName GivesWay = "gives_way";
+    private static readonly StringName GivesWay = "gives_way", IceBaked = "ice_baked";
 
-    private static ShaderMaterial NewGroundMaterial()
+    internal static ShaderMaterial NewGroundMaterial()
     {
         var m = Styles.StyleKit.Material(Styles.MaterialRole.Terrain);
         // the leaves are the globe's last level: they never dissolve into it as the flat tiles do
         m.SetShaderParameter(GivesWay, false);
+        m.SetShaderParameter(IceBaked, true);   // their UVs are a glacier's relief (IceRelief); only the realistic styles read it
         return m;
     }
 
@@ -336,8 +353,16 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     public string Status => $"{_loading.Count} leaves loading ({_cancelled.Count} skipped), {_ready.Count} to add, {_near.Count} loaded, "
         + $"{_anchors.Count} anchors, collision {(_patches.Busy ? "busy" : "idle")}, {_raising.Count} patches standing up";
 
+    private float _errorPx = LeafLods.ErrorPx;
+
     public override void _Process(double delta)
     {
+        // another style, another error allowed: the leaves built for the last one are built again, each drawn until its new one lands
+        if (LeafLods.ErrorPx is var errorPx && errorPx != _errorPx)
+        {
+            _errorPx = errorPx;
+            if (_near.Count > 0) RebuildVisuals();
+        }
         var clock = Stopwatch.StartNew();
         while (clock.Elapsed.TotalMilliseconds < CommitBudgetMs && _ready.TryDequeue(out var leaf)) Add(leaf);
         while (_abandoned.TryDequeue(out var gone))
@@ -543,7 +568,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;
-        var arrays = BuildMeshes ? Mesh(drawn, side, content, pits, out lods) : null;
+        Godot.Collections.Array? caster = null;
+        var arrays = BuildMeshes ? Mesh(drawn, side, content, prepared.Stand.Cover, pits, out lods, out caster) : null;
         return new Near
         {
             Key = key,
@@ -554,7 +580,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             Side = side,
             Arrays = arrays,
             Lods = lods,
-            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side) : null,
+            Caster = caster,
+            Furniture = BuildMeshes ? Furnish(prepared.Stand, content, side, drawn) : null,
             Bores = content.Roads is { } roads ? RoadTunnels.Bores(roads) : null,
             Lattice = LeafFrames.Swiss.TransformOf(key),
             World = this,
@@ -600,6 +627,15 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             leaf.Mesh = new MeshInstance3D { Name = leaf.Key.FileStem, Mesh = mesh, MaterialOverride = GroundMaterial,
                 CastShadow = LeafLods.GroundCastsShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
             leaf.Arrays = null;
+            if (leaf.Caster is { } casts)
+            {
+                leaf.Mesh.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                var shade = new ArrayMesh();
+                shade.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, casts);
+                // a child: it is hidden, moved and freed with the ground
+                leaf.Mesh.AddChild(new MeshInstance3D { Name = "Casts", Mesh = shade, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+                leaf.Caster = null;
+            }
             AddChild(leaf.Mesh);
             leaf.Mesh.Transform = LeafToWorld(leaf.Anchor);
         }
@@ -895,16 +931,23 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// Triangles split as the collision's: along (i, j)–(i+1, j+1), front faces up. The building sites' pits are cut
     /// out and lined (<see cref="Construction.PitTerrain.CutMesh"/>, #1653), as the collision's patches are.
     /// </summary>
-    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, List<Construction.PitCut>? pits, out Godot.Collections.Dictionary? lods)
+    private static Godot.Collections.Array? Mesh(float[] v, int n, CubeLeafContent content, byte[]? ground, List<Construction.PitCut>? pits,
+        out Godot.Collections.Dictionary? lods, out Godot.Collections.Array? caster)
     {
         lods = null;
+        caster = null;
         var pos = new Vector3[n * n];
         for (int k = 0; k < pos.Length; k++) pos[k] = new Vector3(v[3 * k], v[3 * k + 1], v[3 * k + 2]);
         var normals = new Vector3[n * n];
         var colours = new Color[n * n];
-        var cover = content.Cover is { } cells && cells.Length >= n * n ? cells : null;
+        var cover = ground is { } cells && cells.Length >= n * n ? cells : null;
         // the anchor is on the ellipsoid: a height in its frame less the geoid is an altitude (the palette bands by it)
         float geoid = (float)-SwissGeodesy.FromEcef(content.Key.Anchor.Origin).H;
+        // the palette's jitter is by the vertex: a far level keeps every eighth, and grain became blotches (#2732). The styles
+        // with such levels have their variety from their materials
+        bool even = Styles.StyleKit.GroundErrorPx > 0;
+        if (even) cover = BathingGround.Dress(cover, n, content.Profile);
+        var ice = even ? IceDebris.Distances(cover, n) : null;
         // no cover past Switzerland (#2195): the globe's photo there, as the ground round the leaf is painted
         var photo = cover == null && n == (1 << content.Bits) + 1 ? PhotoOf(content.Key, content.Bits) : null;
         for (int j = 0; j < n; j++)
@@ -916,13 +959,16 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
                 normal = normal.IsFinite() && normal.LengthSquared() > 0 ? normal.Normalized() : Vector3.Up;
                 normals[k] = normal.Y < 0 ? -normal : normal;
                 float alt = float.IsNaN(pos[k].Y) ? 0f : pos[k].Y - geoid;
-                colours[k] = ColourAt(cover, n, i, j, alt).SrgbToLinear();
+                var painted = ColourAt(cover, n, i, j, alt, even);
+                if (ice != null && alt < CoverPalette.SnowLine && IceDebris.Of((CoverClass)cover![k], ice[k]) is > 0f and var bare)
+                    painted = painted.Lerp(IceDebris.Mark with { A = painted.A }, bare);
+                colours[k] = painted.SrgbToLinear();
                 if (photo != null && photo.Value.Own[k] < 1f)
                 {
                     var (grid, rect, own) = photo.Value;
                     float u = rect.X + i / (float)(n - 1) * rect.Z, w = rect.Y + j / (float)(n - 1) * rect.W;
                     var away = World.GlobeGround.Colour(World.GlobeGround.Dry(World.GlobeGround.Sample(grid, u, w)), alt,
-                        CoverPalette.Hash(i, j), World.GlobeGround.SampleColour(grid, u, w), 0f);
+                        even ? 0.5f : CoverPalette.Hash(i, j), World.GlobeGround.SampleColour(grid, u, w), 0f);
                     var c = colours[k];
                     colours[k] = new Color(Mathf.Lerp(away.R, c.R, own[k]), Mathf.Lerp(away.G, c.G, own[k]), Mathf.Lerp(away.B, c.B, own[k]), c.A);
                 }
@@ -946,7 +992,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             if (float.IsNaN(pos[k].Y)) pos[k] = Vector3.Zero;
         int[] index = indices.ToArray();
         // coarser index buffers on the same vertices, for a phone (#2176); a leaf with pits is re-meshed by the cut: it keeps its own
-        if (LeafLods.Scale > 0 && pits is not { Count: > 0 }) lods = LeafLods.Build(pos, n, holes, bits);
+        float errorPx = LeafLods.ErrorPx;
+        if (errorPx > 0 && pits is not { Count: > 0 })
+        {
+            var open = LeafSimplify.Open(index, n);
+            lods = LeafLods.Build(pos, open, n, new LeafSimplify.Look(normals, colours, cover), errorPx, index.Length);
+            if (LeafLods.GroundCastsShadow) caster = LeafLods.Caster(pos, open, n);
+        }
+        else if (LeafLods.Scale > 0 && pits is not { Count: > 0 }) lods = LeafLods.Build(pos, n, holes, bits);
         if (pits is { Count: > 0 })
             (pos, colours, normals, index) = Construction.PitTerrain.CutMesh(pos, colours, normals, index, pits);
 
@@ -965,6 +1018,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         arrays[(int)Godot.Mesh.ArrayType.Custom1] = custom1;
         arrays[(int)Godot.Mesh.ArrayType.Custom2] = custom2;
         arrays[(int)Godot.Mesh.ArrayType.Index] = index;
+        if (even && pos.Length == n * n && IceRelief.Of(pos, cover, n) is { } relief) arrays[(int)Godot.Mesh.ArrayType.TexUV] = relief;
         return arrays;
     }
 
@@ -1015,12 +1069,14 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     /// <summary>
     /// A lattice vertex's ground colour (sRGB), as <see cref="TerrainMeshBuilder"/>'s boundary blend at stride 1: its
     /// cover's, averaged with each 4-neighbour's of another class, so a class edge is a soft step, not a hard line.
+    /// <paramref name="even"/>: without the palette's jitter.
     /// </summary>
-    internal static Color ColourAt(byte[]? cover, int n, int i, int j, float alt)
+    internal static Color ColourAt(byte[]? cover, int n, int i, int j, float alt, bool even = false)
     {
-        if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, CoverPalette.Hash(i, j));
+        float Jitter(int x, int y) => even ? 0.5f : CoverPalette.Hash(x, y);
+        if (cover == null) return CoverPalette.ColorFor(CoverClass.Open, alt, Jitter(i, j));
         byte centre = cover[j * n + i];
-        var sum = CoverPalette.ColorFor((CoverClass)centre, alt, CoverPalette.Hash(i, j));
+        var sum = CoverPalette.ColorFor((CoverClass)centre, alt, Jitter(i, j));
         int count = 1;
         for (int q = 0; q < 4; q++)
         {
@@ -1028,7 +1084,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             if ((uint)ni >= n || (uint)nj >= n) continue;
             byte other = cover[nj * n + ni];
             if (other == centre) continue;
-            sum += CoverPalette.ColorFor((CoverClass)other, alt, CoverPalette.Hash(ni, nj));
+            sum += CoverPalette.ColorFor((CoverClass)other, alt, Jitter(ni, nj));
             count++;
         }
         return count == 1 ? sum : sum / count;
@@ -1275,7 +1331,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
     {
         cover = default;
         if (!LeafAt(worldPos, out var leaf, out double x, out double y, out double z)) return false;
-        if (leaf.Content.Cover is not { } cells || leaf.Lattice is not { } t) return false;
+        if (leaf.Prepared.Stand.Cover is not { } cells || leaf.Lattice is not { } t) return false;
         var (i, j, _) = t.LocalToLattice(x, y, z);
         int n = leaf.Side, ci = (int)Math.Round(i), cj = (int)Math.Round(j);
         if ((uint)ci >= n || (uint)cj >= n) return false;
@@ -1325,6 +1381,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         public void RemoveAnchor(Node3D anchor) => w.RemoveAnchor(anchor);
         public bool HasAnchor(Node3D anchor) => w.HasAnchor(anchor);
         public IReadOnlyList<Node3D> Anchors => w._anchors;
+        public IReadOnlyCollection<Node3D> CollisionAnchors => w._collisionAnchors;
         public int Version => w.GroundVersion;
 
         public event Action<GroundTile>? TileEntered
@@ -1351,7 +1408,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             remove => w.TileUnfurnished -= value;
         }
 
-        // replacement comes with PR 3 (generated leaves): never raised yet
-        public event Action<Func<GroundTile, bool>?>? TerrainReplaced { add { } remove { } }
+        public event Action<Func<GroundTile, bool>?>? TerrainReplaced
+        {
+            add => w._terrainReplaced += value;
+            remove => w._terrainReplaced -= value;
+        }
     }
 }

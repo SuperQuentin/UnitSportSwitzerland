@@ -351,6 +351,10 @@ public sealed partial class FallbackChunkSource : IChunkSource
     public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
         Covers(id) ? Task.FromResult<AddressTile?>(null) : _inner.LoadAddressesAsync(id, ct);
 
+    /// <summary>The same as a definite answer (#2712): a generated tile has none, the real tile's as its source says.</summary>
+    public Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        Covers(id) ? Task.FromResult(new AddressAnswer(null, true)) : _inner.LoadAddressesDefiniteAsync(id, ct);
+
     /// <summary>Farm fields (#494): the real tile's; a generated tile has none.</summary>
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>
         Covers(id) ? Task.FromResult<List<FieldPolygon>?>(null) : _inner.LoadFieldsAsync(id, ct);

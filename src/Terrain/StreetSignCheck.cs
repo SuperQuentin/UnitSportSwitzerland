@@ -52,15 +52,16 @@ public partial class StreetSignCheck : Node
             double doorsMs = clock.Elapsed.TotalMilliseconds;
             clock.Restart();
             var grids = StreetSignBuilder.GridsOf(b.Buildings);
-            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr, doors, grids) : new();
+            var beyond = roads != null ? StreetSigns.BeyondAsync(source, id, roads, null).GetAwaiter().GetResult() : null;
+            var names = roads != null ? StreetSignPlan.Names(roads, b.Buildings, addr, doors, grids, beyond) : new();
             var numbers = StreetSignPlan.Numbers(b.Buildings, addr, doors, grids);
-            var posts = roads != null ? StreetSignPlan.OneWays(roads) : new();
-            var zones = roads != null ? StreetSignPlan.Zones(roads) : new();   // #2523
+            var posts = roads != null ? StreetSignPlan.OneWays(roads, beyond) : new();
+            var zones = roads != null ? StreetSignPlan.Zones(roads, beyond) : new();   // #2523
             posts.AddRange(zones);
             double planMs = clock.Elapsed.TotalMilliseconds;
             var addressed = addr?.Entrances.Select(x => x.Egid).ToHashSet() ?? new();
             int buildingsAddressed = b.Buildings.Count(x => addressed.Contains(x.Egid));
-            int junctions = roads != null ? StreetSignPlan.Junctions(roads).Count : 0;
+            int junctions = roads != null ? StreetSignPlan.Junctions(roads, beyond).Count : 0;
             var body = new SignMesh();
             var ink = new SignMesh();
             var style = PlateStyle.Of(BuildingMeshBuilder.CantonOf(b));

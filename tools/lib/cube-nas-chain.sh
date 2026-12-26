@@ -167,6 +167,8 @@ f=(); [ -d "$lwb" ] && f=(--fields "$lwb")
 [ -n "$pbf" ] && [ -f "$gwr" ] && f+=(--osm-pbf "$pbf" --gwr "$gwr")
 if [ ${#f[@]} -gt 0 ]; then stage fields --cube-fields "${R[@]}" "${f[@]}" --cube-box "$BOX" "${J[@]}"
 else say "stage fields: no LWB and no OpenStreetMap, skipped"; fi
+if [ -f "$gwr" ]; then stage addresses --cube-addresses "${R[@]}" --gwr "$gwr" --cube-box "$BOX"
+else say "stage addresses: no GWR, skipped"; fi
 if [ -n "$pbf" ]; then stage pistes --cube-pistes "${R[@]}" --osm-pbf "$pbf" --cube-box "$BOX" "${J[@]}"
 else say "stage pistes: no OpenStreetMap (NO_OSM=1), skipped"; fi
 a=(--tlm "$tlm" "${o[@]}" "${g[@]}"); [ -n "$boundaries" ] && a+=(--boundaries "$boundaries")

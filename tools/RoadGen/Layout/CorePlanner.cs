@@ -92,6 +92,8 @@ public static class CorePlanner
 
     /// <summary>A core failing its checks is laid again with its mouths within this, then <see cref="LocalMostMouth"/> (m).</summary>
     public const double RetryMostMouth = 20;
+    /// <summary>A starred fallback is laid again nearer where that paves less than this share of it (<see cref="Fallback"/>, #2759).</summary>
+    public const double RetryLessThan = 0.75;
 
     private static JunctionCore PlanWithin(JunctionPlan jp, Func<Vec2, bool>? blocked, bool trucks, Func<List<Connector>>? given, double most)
     {
@@ -286,6 +288,31 @@ public static class CorePlanner
     /// <param name="limit">How far out each arm's mouth may stand (short of the next node where anything joins its street).</param>
     public static JunctionCore Fallback(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit = null)
     {
+        var core = FallbackAt(jp, failed, limit, out bool starred);
+        // the mouths joined round their centre with one far out (two arms side by side, their gore's nose tens of metres off): the straight
+        // kerbs pave the whole field between them (#2759: 1,170 m2 at Sion 2910773,1320621, 35 m out along two living streets). Held nearer,
+        // or along the arms' kerbs: the smallest that keeps every mouth and leaves no more points of its paths unpaved
+        static bool Whole(JunctionCore c) => c is { Simple: true, Refused: null, MouthEndsCut: 0 };
+        // (counted as each is laid: the connectors are shared, the next laying moves them)
+        static int Off(JunctionCore c) => c.Connectors.Sum(x => x.Centre.Count(p => Outside(c.Outline, p) > 0.05));
+        if (!starred || !Whole(core) || !failed.Mouths.Any(m => m.Station > LocalMostMouth)) return core;
+        int off = Off(core);
+        (double Most, bool Follow) best = (double.MaxValue, false);
+        // (worth it from a quarter less: a tenth less asphalt is no better a junction)
+        double area = core.Area * RetryLessThan;
+        foreach (double most in (ReadOnlySpan<double>)[double.MaxValue, RetryMostMouth, LocalMostMouth])
+            foreach (bool follow in (ReadOnlySpan<bool>)[false, true])
+                if (At(most, follow) is var held && Whole(held) && Off(held) <= off && held.ConnectorsOutside <= core.ConnectorsOutside && held.Area < area)
+                    (best, area) = ((most, follow), held.Area);
+        return At(best.Most, best.Follow);
+        JunctionCore At(double most, bool follow) => FallbackAt(jp, failed,
+            // (an arm with a transition keeps its mouth: the transition's lanes start there)
+            a => Math.Min(a.Transition is null ? most : double.MaxValue, limit?.Invoke(a) ?? double.MaxValue), out _, follow);
+    }
+
+    /// <param name="follow">Where the mouths are joined round their centre: along both arms' kerbs in to where they meet, not straight across.</param>
+    private static JunctionCore FallbackAt(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit, out bool starred, bool follow = false)
+    {
         var core = new JunctionCore { IsFallback = true };
         foreach (var m in failed.Mouths)
         {
@@ -349,6 +376,13 @@ public static class CorePlanner
                 outline.Add(a.Left);
                 outline.Add(a.Right);
                 if (!star) outline.AddRange(InLineKerb(a.Right, -U(a), b.Left, U(b), core.Connectors));
+                else if (follow)
+                {
+                    Vec2 da = -U(a), db = -U(b), ab = b.Left - a.Right;
+                    double cross = da.Cross(db), ta = ab.Cross(db) / cross, tb = ab.Cross(da) / cross;
+                    // (on the inner side of the straight kerb, no further in than the mouths are apart)
+                    if (Math.Abs(cross) > 0.1 && ta > 0 && tb > 0 && Math.Max(ta, tb) < 2 * ab.Length && ab.Cross(da) > 0) outline.Add(a.Right + da * ta);
+                }
             }
             MergedCore.Clean(outline, ends);
             if (SignedArea(outline) < 0) outline.Reverse();
@@ -369,7 +403,7 @@ public static class CorePlanner
         }
         int Out(List<Vec2> ring) => paved.Count(p => Outside(ring, p) > OutsideTolerance);
         var outline = Build(star: false);
-        bool starred = false;
+        starred = false;
         // (the mouths joined round their centre where the kerbs cross)
         if (!Simple(outline) || !ends.All(outline.Contains))
         {
@@ -900,18 +934,22 @@ public static class CorePlanner
             double t = (double)k / steps, mt = 1 - t;
             s.Add(from * (mt * mt * mt) + c1 * (3 * mt * mt * t) + c2 * (3 * mt * t * t) + to * (t * t * t));
         }
-        var edges = connectors.SelectMany(c => c.Left.Concat(c.Right)).ToList();
         var kerb = new List<Vec2>(steps - 1);
         for (int k = 1; k < steps; k++)
         {
             var along = (s[k + 1] - s[k - 1]).Normalized();
             var outward = -along.Perp;
             double half = s[k + 1].DistanceTo(s[k - 1]) * 0.5, push = 0;
-            foreach (var p in edges)
+            var here = s[k];
+            void Push(List<Vec2> edge)
             {
-                var d = p - s[k];
-                if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                foreach (var p in edge)
+                {
+                    var d = p - here;
+                    if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                }
             }
+            foreach (var c in connectors) { Push(c.Left); Push(c.Right); }
             // (a few centimetres, a lane edge's mitred points along the kerb, within the outline's tolerance: no push, else the
             // kerb and the bands carried along it wave, J9)
             kerb.Add(s[k] + outward * (push > OutsideTolerance ? push + 0.02 : 0));

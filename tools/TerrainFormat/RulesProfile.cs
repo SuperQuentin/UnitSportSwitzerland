@@ -120,6 +120,18 @@ public readonly record struct DefaultSpeeds(string OsmPrefix, int Urban, int Rur
 }
 
 /// <summary>
+/// The share of large flat roofs that carry a solar field (#2778): <see cref="Out"/> buildings in every <see cref="Of"/>, picked by
+/// the building's index in its tile and the tile's count (the mesh builder's own pick: the same building every launch).
+/// </summary>
+public readonly record struct SolarRoofs(int Out, int Of)
+{
+    /// <summary>Whether the <paramref name="index"/>-th of a tile's <paramref name="tileCount"/> buildings carries panels on a large flat roof.</summary>
+    public bool Carries(int index, int tileCount) => (uint)(index * 2654435761u + tileCount) % (uint)Of < (uint)Out;
+
+    public double Share => (double)Out / Of;
+}
+
+/// <summary>
 /// A car lane's width where the source gives no carriageway width (#2217), by the road's limit: <see cref="SlowM"/> below
 /// <see cref="FastFromKmh"/>, <see cref="FastM"/> from it. Motorways and ramps keep the network stage's own lanes.
 /// </summary>
@@ -168,10 +180,22 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// bike box or advanced stop line (#2505: the junction layout's "at the lights" rule).
 /// </param>
 /// <param name="AirportSigns">The look of an airport's way signs (#2608); their words follow <paramref name="Speech"/>.</param>
+/// <param name="SolarRoofs">How many large flat roofs (<c>BuildingMeshBuilder.SolarRoofArea</c> and up) carry a solar field (#2778).</param>
 /// <param name="UnmarkedLanesLeaveTurns">
 /// Where OSM's <c>turn:lanes</c> mark a lane for a turn, an unmarked lane (empty or <c>none</c>) does not also make that turn,
 /// unless no marked lane serves it (#2183, London trailer shot 8: Adelaide St N's <c>left|||right</c> turned right from three
 /// lanes, Kipps Ln's <c>left|none</c> at a T left from both). False: an unmarked lane makes every allowed move, as before.
+/// </param>
+/// <param name="GuessesRightPockets">
+/// Whether a one-lane approach with no <c>turn:lanes</c> gets a right-turn pocket by rule (#711; at the lights whatever the speed,
+/// #971). False (#2772, Ontario): a right pocket only where OSM tags one; none of 21 London approaches checked against aerials had
+/// one, though 123 had it guessed. The guessed left pocket is not affected.
+/// </param>
+/// <param name="GuessedLeftPocketsFrom">
+/// The smallest OSM <c>highway</c> class whose approach still gets a left-turn pocket by rule where OSM tags its lanes and no
+/// <c>turn:lanes</c> (#2772, Ontario <c>secondary</c>: real on 7-9 of 10 sampled secondary and primary approaches, on 3 of 11
+/// tertiary and residential ones); below it, OSM's lane count is the whole approach. Null: every class, as before. An approach
+/// with no lanes tag, or an odd two-way count with no split, keeps the guess in every class.
 /// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
@@ -193,7 +217,10 @@ public sealed record RulesProfile(
     SpeechRule Speech,
     bool BikesByRule,
     AirportSignLook AirportSigns,
-    bool UnmarkedLanesLeaveTurns = false)
+    SolarRoofs SolarRoofs,
+    bool UnmarkedLanesLeaveTurns = false,
+    bool GuessesRightPockets = true,
+    string? GuessedLeftPocketsFrom = null)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -220,7 +247,9 @@ public sealed record RulesProfile(
         Street: StreetLook.Swiss,
         Speech: SpeechRule.SwissRegions,
         BikesByRule: true,
-        AirportSigns: AirportSignLook.DarkPanel);
+        AirportSigns: AirportSignLook.DarkPanel,
+        // the mesh builder's 7 in 10 from the start: Swiss towns' flat roofs are mostly panelled (#2778 keeps it)
+        SolarRoofs: new SolarRoofs(Out: 7, Of: 10));
 
     /// <summary>
     /// Ontario (#2183): the Highway Traffic Act's rules, MUTCDC and the Ontario Traffic Manual's devices,
@@ -261,8 +290,33 @@ public sealed record RulesProfile(
         // the user's London playtest (2026-12-16): no bike lane or path unless OSM tags one
         BikesByRule: false,
         AirportSigns: AirportSignLook.YellowPanel,
+        // rare (#2778): no source gives an observed share of Ontario's commercial roofs with panels; the IESO's 3,081
+        // solar FIT contracts of 10-500 kW, 2010-2019 (Queen's Economics WP 1514), mostly rooftop, on some 350 k roofs of
+        // 250 m2 and up (London's box has 10,832, about 3 % of the province) put it under 1 %, net metering since 2019 adds
+        // some; OSM maps panels on 0.09 % of London's. 1 in 20 keeps them rare but seen
+        SolarRoofs: new SolarRoofs(Out: 1, Of: 20),
         // OSM's unmarked lanes go straight on beside the marked turn lanes (#2183; a lane marked for a turn is the turn's)
-        UnmarkedLanesLeaveTurns: true);
+        UnmarkedLanesLeaveTurns: true,
+        // a right-turn pocket needs OSM's turn:lanes (#2772: none of 21 London approaches had the one the rule guessed)
+        GuessesRightPockets: false,
+        // and a left one only on secondary roads and larger (#2772: on smaller ones the guess was wrong about 3 times in 4)
+        GuessedLeftPocketsFrom: "secondary");
+
+    /// <summary>
+    /// The rank of an OSM <c>highway</c> class, largest first (motorway 0 ... residential 6; a <c>_link</c> as its road; anything
+    /// else 7), for <see cref="GuessedLeftPocketsFrom"/>.
+    /// </summary>
+    public static int HighwayRank(string? highway) => (highway?.EndsWith("_link", StringComparison.Ordinal) == true ? highway[..^5] : highway) switch
+    {
+        "motorway" => 0, "trunk" => 1, "primary" => 2, "secondary" => 3, "tertiary" => 4, "unclassified" => 5, "residential" => 6, _ => 7,
+    };
+
+    /// <summary>
+    /// Whether an approach of OSM class <paramref name="highway"/> gets a left-turn pocket by rule (#2772): always where OSM gives
+    /// no usable lane count toward the junction (<paramref name="lanesTagged"/> false), else from <see cref="GuessedLeftPocketsFrom"/> up.
+    /// </summary>
+    public bool GuessesLeftPocket(string? highway, bool lanesTagged) =>
+        GuessedLeftPocketsFrom is not { } from || !lanesTagged || HighwayRank(highway) <= HighwayRank(from);
 
     /// <summary>Every profile, indexed by its <see cref="Id"/>.</summary>
     public static IReadOnlyList<RulesProfile> All { get; } = [Switzerland, Ontario];

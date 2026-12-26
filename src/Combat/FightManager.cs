@@ -17,7 +17,7 @@ namespace UnitSport.Combat;
 /// client reports a strike when its move's active frames reach its view of the opponent; the server
 /// takes it only inside the match's rules (round live, move rate), within reach of its own copies of
 /// the two bodies, and decides block / whiff from the victim's replicated <c>FightPose</c>.</item>
-/// <item>Each fighter's client moves its own body (<c>FootPlayer.Fight.cs</c>) on the arena the
+/// <item>Each fighter's client moves its own body (<c>PlayerFight</c>) on the arena the
 /// server picked: the line through the two players' midpoint.</item>
 /// </list>
 /// Fight HP is the match's own: real health, armour and items are untouched, and nobody dies.

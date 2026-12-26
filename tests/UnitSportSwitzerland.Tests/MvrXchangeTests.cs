@@ -11,6 +11,7 @@ using static UnitSport.Concert.Mvr.MvrXchange;
 namespace UnitSport.Tests;
 
 /// <summary>MVR-xchange (#960): the framing, the messages, mDNS records, and two stations trading a file on loopback.</summary>
+[Collection(TimingTests.Collection)]
 public class MvrXchangeTests
 {
     // ---- framing -------------------------------------------------------------------------------------

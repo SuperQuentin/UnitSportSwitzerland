@@ -27,7 +27,7 @@ public partial class SwordHud : CanvasLayer
     public override void _Process(double delta)
     {
         var me = SwordService.Instance != null ? Mine() : null;
-        bool show = me is { SwordDrawn: true, Downed: false } && !XR.XrSession.Active;
+        bool show = me is { Sword.Drawn: true, Downed: false } && !XR.XrSession.Active;
         _view.Visible = show;
         if (!show) return;
         _view.Step((float)delta, me!);
@@ -48,16 +48,16 @@ public partial class SwordHud : CanvasLayer
         public void Step(float dt, FootPlayer me)
         {
             _me = me;
-            var m = me.SwordState;
+            var m = me.Sword.Machine;
             double now = GameClock.Now;
             float share = m.Stamina.Share;
             _share = share;
             _trail = _trail < share ? share : Mathf.MoveToward(_trail, share, dt * 0.5f);
             _charge = m.ChargeShare(now);
-            _blink = Mathf.Max(0f, 0.4f - (float)(now - me.SwordRefusedAt));
+            _blink = Mathf.Max(0f, 0.4f - (float)(now - me.Sword.RefusedAt));
             var cam = me.CameraOrNull;
             _locked = false;
-            if (cam != null && me.SwordLockPoint() is { } p && !cam.IsPositionBehind(p))
+            if (cam != null && me.Sword.LockPoint() is { } p && !cam.IsPositionBehind(p))
             {
                 _lock = cam.UnprojectPosition(p);
                 _locked = true;

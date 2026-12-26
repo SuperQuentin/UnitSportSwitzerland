@@ -18,9 +18,6 @@ uniform float light_levels = 5.0;
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
 uniform vec3 fog_color : source_color = vec3(0.72, 0.78, 0.86);
-uniform vec3 bay_color : source_color = vec3(0.82, 0.81, 0.76);
-uniform float bay_width = 2.5;    // Swiss standard bay is 2.5 m x 5.0 m
-uniform float bay_depth = 5.0;
 uniform float vine_row_spacing = 2.0;  // typical Valais row spacing
 uniform vec3 vine_color : source_color = vec3(0.22, 0.32, 0.15);
 uniform float mow_stripe = 6.0;
@@ -124,6 +121,9 @@ instance uniform float facet_m = 1.0;
 // eye stood still and shimmering as it moved. Where a triangle is smaller than a pixel these are what the pixel shows.
 varying flat vec4 flat_colour;
 varying flat vec3 flat_smooth_n;
+#ifdef STYLE_REAL
+varying flat vec3 flat_pos;   // the corner those two are from (#2732)
+#endif
 #if defined(STANDALONE) && defined(STYLE_CARTOON)
 #define VERTEX_FINISH
 // a standalone headset (#1112): the ground's colour finished per vertex (rock, grade, paint), not per
@@ -162,6 +162,10 @@ void vertex() {
     flat_colour = COLOR;
     flat_smooth_n = smooth_n;
 #ifdef STYLE_REAL
+    flat_pos = world_pos;
+    ice_relief = UV;
+#endif
+#ifdef STYLE_REAL
     // a tile's mesh runs from its NW corner, x east and z south, 1000 m each: the photo's frame
     tile_uv = clamp(VERTEX.xz / 1000.0, vec2(0.0), vec2(1.0));
 #endif
@@ -199,6 +203,11 @@ void fragment() {
     float cells = max(length(dFdx(world_pos)), length(dFdy(world_pos))) / max(facet_m, 0.5);
     // past a quarter of a facet a pixel, the varyings that MSAA would extrapolate are read flat
     float sub_pixel = smoothstep(0.25, 0.5, cells);
+#ifdef STYLE_REAL
+    // the far levels' triangles are larger than facet_m says (Terrain/Earth/LeafLods): read flat they stood there as a
+    // checkerboard. Only a triangle smaller than a pixel has every point within a pixel or two of the corner
+    sub_pixel *= 1.0 - smoothstep(1.5, 3.0, length(world_pos - flat_pos) / max(max(length(dFdx(world_pos)), length(dFdy(world_pos))), 1e-4));
+#endif
     vec4 colour = mix(COLOR, flat_colour, sub_pixel);
     vec3 smooth_normal = mix(smooth_n, flat_smooth_n, sub_pixel);
     vec3 n = facet_normal(VERTEX, INV_VIEW_MATRIX);
@@ -248,24 +257,18 @@ void fragment() {
         float detail = max(fwidth(world_pos.x), fwidth(world_pos.z));
         vec2 ground = pattern_xz(world_pos);
 
-        if (pattern == 1) {                       // parking bays
-            float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0);
-            if (legible > 0.0) {
-                vec2 cell = vec2(ground.x / bay_width, ground.y / bay_depth);
-                vec2 f = abs(fract(cell) - 0.5);
-                // paint the bay divider lines, leaving the aisle ends open
-                float line = max(step(0.46, f.x), step(0.47, f.y) * step(0.25, f.x));
-                col = mix(col, bay_color, line * legible * 0.85);
-            }
-#ifndef STYLE_REAL
-        } else if (pattern == 2) {                // vine rows (the realistic ground lays its own, real_ground)
+#ifndef STYLE_REAL   // the realistic ground lays its own rows, real_ground
+        // 1 was the parking bays, which no cover asks for any more (#499). The code is interpolated, so from nothing (0) to a
+        // vineyard (2) or a pitch (3) it passes through 1: drawn, it left white dashes along their edges
+        if (pattern == 2) {                       // vine rows
             float legible = clamp(1.0 - detail / 0.5, 0.0, 1.0);
             if (legible > 0.0) {
                 float f = abs(fract(ground.x / vine_row_spacing) - 0.5);
                 col = mix(col, vine_color, smoothstep(0.20, 0.42, f) * legible * 0.75);
             }
+        } else
 #endif
-        } else if (pattern == 3) {                // mown stripes on turf
+        if (pattern == 3) {                // mown stripes on turf
             float legible = clamp(1.0 - detail / 1.5, 0.0, 1.0);
             float band = step(0.5, fract(ground.y / mow_stripe));
             col *= mix(1.0, mix(0.92, 1.08, band), legible);
@@ -282,7 +285,7 @@ void fragment() {
 #ifdef STYLE_REAL
     float rough = 0.92, real_spec = 0.3, real_cavity = 1.0;
     {
-        real_ground(col, n, world_pos, pattern_xz(world_pos), length(VERTEX), pattern, rough, real_spec, real_cavity);
+        real_ground(col, n, world_pos, pattern_xz(world_pos), length(VERTEX), dot(n, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), pattern, rough, real_spec, real_cavity);
         if (use_photos && photo_slot >= 0) {
             // the photo carries its own sun and shade: kept out of cliffs, where the rock is
             // better, and lit on top like any albedo

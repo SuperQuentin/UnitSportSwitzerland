@@ -194,20 +194,26 @@ internal sealed class HallGrid
     /// </summary>
     public Turn? Place(float w, float d, Vector2? near, float pull, float glass, IReadOnlyList<Vector2>? apart = null, float lean = 1)
     {
-        var best = new List<(float Score, Rect R, int Quarter)>();
+        // the best sixteen in order: hundreds of thousands of places come by, most of them a hair better than the one beside
+        var best = new (float Score, Rect R, int Quarter, Vector2 Mid)[16];
+        int count = 0;
         Scan(w, d, near, pull, glass, apart, lean, (score, r, q) =>
         {
-            if (best.Count == 16 && score <= best[^1].Score) return;
+            if (count == 16 && score <= best[15].Score) return;
             // near copies of one place teach nothing: keep the better
-            int same = best.FindIndex(b => b.Quarter == q && b.R.Center.DistanceTo(r.Center) < 3);
-            if (same >= 0) { if (best[same].Score >= score) return; best.RemoveAt(same); }
-            int at = best.FindIndex(b => score > b.Score);
-            best.Insert(at < 0 ? best.Count : at, (score, r, q));
-            if (best.Count > 16) best.RemoveAt(16);
+            var mid = r.Center;
+            int same = 0;
+            while (same < count && !(best[same].Quarter == q && best[same].Mid.DistanceTo(mid) < 3)) same++;
+            if (same < count && best[same].Score >= score) return;
+            // it takes the copy's place, or a new one (the last one's when all are taken), and moves up past the lesser ones
+            int at = same < count ? same : count < 16 ? count++ : 15;
+            for (; at > 0 && score > best[at - 1].Score; at--) best[at] = best[at - 1];
+            best[at] = (score, r, q, mid);
         });
         bool[]? main = null;
-        foreach (var (_, r, q) in best)
+        for (int n = 0; n < count; n++)
         {
+            var (_, r, q, _) = best[n];
             if (!Joins(r)) continue;
             // and its own front is on the floor everything else is on
             main ??= Main();

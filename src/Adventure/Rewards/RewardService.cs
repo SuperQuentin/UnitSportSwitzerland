@@ -652,17 +652,9 @@ public partial class RewardService : Node
 
     private TrialBoard LoadBoard()
     {
-        try
-        {
-            if (!File.Exists(BoardPath)) return new TrialBoard();
-            var data = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<TrialEntry>>>(File.ReadAllText(BoardPath), AdventureJson.Options);
-            return TrialBoard.FromData(data);
-        }
-        catch (Exception e)
-        {
-            GD.PushWarning($"[rewards] {BoardPath}: {e.Message}");
-            return new TrialBoard();
-        }
+        TrialBoard? board = null;
+        JsonStore.Read(BoardPath, json => board = TrialBoard.FromData(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, List<TrialEntry>>>(json, AdventureJson.Options)));
+        return board ?? new TrialBoard();
     }
 
     private void SaveBoard() => JsonStore.SaveAsync(BoardPath, _board.ToData(), AdventureJson.Options, e => GD.PushWarning($"[rewards] saving the trial board: {e.Message}"));

@@ -86,6 +86,7 @@ public static partial class TileRewriter
             }
         }
         if (sets.Count == 0) return plans;
+        BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
         // too, and the block is planned again (#854)

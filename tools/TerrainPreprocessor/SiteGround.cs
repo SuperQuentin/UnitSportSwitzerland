@@ -96,11 +96,7 @@ public abstract class SiteGround
             var (face, u, v) = CubeSphere.FromLatLon(latDeg, lonDeg);
             var key = CubeKey.FromFace(face, u, v, _level);
             if (!_has.Contains(key) || _tiles.GetOrAdd(key, k => new(() => region.Read(k))).Value is not { } tile) return double.NaN;
-            int n = tile.Side - 1;
-            double x = Math.Clamp((u - key.U0) / key.Size, 0, 1) * n, y = Math.Clamp((v - key.V0) / key.Size, 0, 1) * n;
-            int i = Math.Min((int)x, n - 1), j = Math.Min((int)y, n - 1);
-            (x, y) = (x - i, y - j);
-            return (tile.HeightAt(i, j) * (1 - x) + tile.HeightAt(i + 1, j) * x) * (1 - y) + (tile.HeightAt(i, j + 1) * (1 - x) + tile.HeightAt(i + 1, j + 1) * x) * y;
+            return SiteLevels.HeightOn(tile, u, v);
         }
 
         protected override IEnumerable<EcefPos> Buildings(double south, double west, double north, double east)

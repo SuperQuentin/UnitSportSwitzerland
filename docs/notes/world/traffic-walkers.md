@@ -1,8 +1,7 @@
 # Traffic walkers (#1033)
 
 Pedestrians on the shared base (`traffic-modes`): local and cosmetic per client, not replicated. A walker is a 0.5 x 1.7 x 0.4 m
-collision box (`WalkerLook`, 1.35 m/s +-25 %, times its people's pace) drawn as people since #2253 (below); the blocky
-`TrafficModeMeshBuilder.Walker` (#1147) stays in the model viewer only. **On by default** since #2253: `GameSettings.TrafficWalkers`
+collision box (`WalkerLook`, 1.35 m/s +-25 %, times its people's pace) drawn as people since #2253 (below). **On by default** since #2253: `GameSettings.TrafficWalkers`
 120 (phone 20, standalone headset 12, the test profile 0), the count of a city centre at its busiest hour; a settings file saved
 while they were off by default is given the default once (`WalkersPeople` marker). 0..300 in Settings, `--walkers N`.
 In the test world walkers come only from its sidewalk generators, whatever the setting (#1134, `traffic-generators`).

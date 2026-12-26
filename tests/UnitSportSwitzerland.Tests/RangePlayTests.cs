@@ -240,6 +240,7 @@ public class RangePlayTests(ITestOutputHelper output)
         Assert.Empty(b.Of(1)!.Series.Marks);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_lent_gun_never_touches_an_inventory()
     {
@@ -434,6 +435,7 @@ public class RangePlayTests(ITestOutputHelper output)
 
     private static string Here([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetDirectoryName(here)!;
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Combat_keeps_its_spread()
     {
@@ -445,9 +447,8 @@ public class RangePlayTests(ITestOutputHelper output)
         // the shot anywhere but at a held lane still takes the weapon's own spread and bloom
         Assert.Contains("PlayerHits.Shoot(player, eye, aim, weapon, Bloom(weapon));", Source("Items/ItemController.cs"));
         // and the range's tight aim is used in one place, behind the held lane
-        string src = Path.GetFullPath(Path.Combine(Here(), "..", "..", "src"));
-        var tight = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
-            .Where(f => File.ReadAllText(f) is var s && (s.Contains("spreadDeg: 0f") || s.Contains("new RangeAim("))).Select(Path.GetFileName);
+        var tight = GameSources.Files
+            .Where(f => f.Text.Contains("spreadDeg: 0f") || f.Text.Contains("new RangeAim(")).Select(f => f.Name);
         Assert.Equal(["RangeSession.cs"], tight);
         Assert.Contains("if (State is not { Phase: not RangePhase.Done } state || _body is not { AtRange: true } p", Source("ShootingRange/RangeSession.cs"));
     }

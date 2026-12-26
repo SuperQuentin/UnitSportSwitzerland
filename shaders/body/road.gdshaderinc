@@ -67,6 +67,9 @@ varying vec3 local_vertex;
 void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef REAL_BESIDE
+    real_beside = vec2(COLOR.a, world_pos.y);   // the ground beside an unpaved path (body/path_real)
+#endif
     local_vertex = VERTEX;
     surf = UV;
     style = UV2.x;

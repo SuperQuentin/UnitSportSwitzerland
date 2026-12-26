@@ -401,6 +401,7 @@ public class AtlasFactsTests
     }
 
     /// <summary>The shipped cards: every alias unique and well formed, every id canonical and of the alias's kind.</summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_shipped_cards_are_well_formed()
     {

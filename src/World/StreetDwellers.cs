@@ -101,6 +101,20 @@ public partial class StreetDwellers : Node
         return (near, seen);
     }
 
+    /// <summary>
+    /// (#2665) The street people's looks within <paramref name="radius"/> m of <paramref name="at"/>, each look's nearest into
+    /// <paramref name="nearest"/> (indices of <c>StreetPeople.Adult</c>): a new walker wears none of them. Once a walker's spawn.
+    /// </summary>
+    public static void LooksWithin(Vector3 at, float radius, float[] nearest)
+    {
+        for (int i = Placed.Count - 1; i >= 0; i--)
+        {
+            var p = Placed[i];
+            if (!IsInstanceValid(p)) { Placed.RemoveAt(i); continue; }
+            p.LooksWithin(at, radius, nearest);
+        }
+    }
+
     private readonly List<VenuePatrons> _logged = new();
     private double _logAt;
 
@@ -116,7 +130,14 @@ public partial class StreetDwellers : Node
             var c = n.Counts();
             nodes++; shown += c.Shown; skinned += c.Skinned; stills += c.Stills;
         }
-        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies");
+        // (#2709) how far from the eye they stand: within 40 m (the audit's measure), 100 m and 250 m
+        string away = "";
+        if (GetViewport()?.GetCamera3D() is { } cam)
+        {
+            var eye = cam.GlobalPosition;
+            away = $"; {Within(eye, 40f, null).Near} within 40 m, {Within(eye, 100f, null).Near} within 100 m, {Within(eye, 250f, null).Near} within 250 m";
+        }
+        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies{away}");
     }
 
     public static PatronActivity ActivityOf(DwellerKind k) => k switch

@@ -11,7 +11,7 @@ Character menu's **Fursuit** tab, no items. Plan and decisions: `docs/plans/furs
 - `Fursuit.MaxCodeLength` = 256: `Decode` refuses a longer string (a peer's code is never trusted to be short or well formed).
 - Saved designs: `user://fursuits.json`, `{"version":1,"designs":[{"name","code"}]}`. `FursuitDesigns` (plain C#, tested) parses
   defensively (bad rows dropped, names cleaned and unique case-insensitively, at most 64); `FursuitDesignStore` reads/writes it
-  (atomic write) and keeps `fursuits.json.bak` once when the file does not parse, then starts empty.
+  (atomic write) and keeps a file that does not parse aside (`fursuits.json.unreadable`, `core/unreadable-stores`), then starts empty.
 
 ## Replication
 - `FootPlayer.FursuitCode` (string, `[Export]`, `OnChangeProperties` + `replication.AddProperty`), relayed unchanged like

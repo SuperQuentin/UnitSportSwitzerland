@@ -8,8 +8,9 @@ chunk build from the tile's own buildings, doors and roads.
 - `src/Terrain/Village/`: `VillageSense` (settlement from S1's class, region), `VillagePlan` (the pure plan), `VillagePieces` (meshes and
   collision boxes), `VillageBuilder` (the chunk build's call, the canton lookup, the farms' tractors), `VillageShowcase` (model
   viewer, category "Village"), `VillageSurvey` (`--villagesurvey`).
-- `ChunkManager.StartBuild` calls `VillageBuilder.Build` after the doors are known (`doors`, or the collision build's
-  `linkDoors`). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
+- `TileDressing` (`src/Terrain/TileDressing.cs`, #2676) plans, collides and draws it, with the vineyards, for both ground
+  pipelines: `ChunkManager.StartBuild` after the doors are known (`doors`, or the collision build's `linkDoors`), and an earth
+  leaf's stand-in (see "On the earth world"). The mesh is cut into 4 x 4 cells of 250 m (by where each piece stands), each its own `ChunkNode.SetVillage`
   instance with the prop material, drawn to `VillageBuilder.DrawToM` (300 m) plus the cell's half diagonal from its middle;
   near field only (stride <= `MaxHoleStride`). One tile-wide instance does not work: Godot measures a visibility range to the
   instance's middle, up to 700 m from a piece at the tile's edge, so the first cut drew nothing near a tile's corner. The solid pieces' faces join `siteFaces`, so a
@@ -18,7 +19,30 @@ chunk build from the tile's own buildings, doors and roads.
   the canton): every peer lays the same pieces, no new format and no region rebuild. It is not baked into tiles because it
   follows the doors, which are themselves computed at runtime.
 - `--novillage` turns it off (before/after shots, frame-time comparisons).
-- Not on earth leaves yet (`EarthWorld.Furnish` and the collision patches): a follow-up.
+
+## On the earth world (#2676)
+
+- `LeafStand.Make` plans it on the leaf's stand-in tile with the leaf's collision, on every peer alike; `EarthWorld.Furnish`
+  draws that same plan (`LeafStand.Dressing`). Its faces go with the ground (`SiteFaces`), both ways round: a patch collides
+  front faces only, a flat tile's road cells both.
+- **The leaf's own ground only** (`Leaves/TileArea`): a leaf is a ~610 m quad inside its 1 km stand-in square, and past it the
+  grid is a filled-in copy of the edge's heights where the next leaf lays its own pieces. Every "inside the tile" test of the
+  plan asks `VillageInput.Area`; an LV95 tile's is the whole square, as before.
+- **Paths lie on the leaf's drawn mesh** (`Leaves/LeafSurface`, #2570's rule): `EarthWorld.Furnish` hands `TileDressing.Draw` the
+  drawn vertices' own triangles. Not the stand-in grid with a road blend, as on a flat tile: that grid is the walked ground,
+  resampled and quantised, its roads blended in already.
+- `tools/earthdresscheck.sh` (stops `village`, `vineyard`): the server and a client meet the planned solid faces with rays from
+  their fronts, and must print the same hash of the plan. Dec 25 2026: Chéserex 592 of 592 faces on the server and 598 of 598
+  on the client, the Corniche 115 of 115 and 125 of 125. `DRESSTIME=1000` on a machine under load.
+- **Frame time** (Dec 24 2026, Chéserex from 14 m up, 1600x900, High, before/after launches): GPU 4.1 ms both, 607 draws
+  before and 595 after, 15.60 M primitives before and 15.64 M after, median frame 12.5 and 12.1 ms on a busy machine (noise).
+- **Where it lies**: the canton is the leaf's one canton (`BuildingPlace.TileCanton`, #2697: most of its buildings'; with no
+  building, by its anchor), region and the communes' flags go by the LV95 tile the leaf's anchor lies in
+  (`TileArea.PlaceOf`), never by the stand-in's name, and the region's ground height is taken above sea level (a leaf's heights
+  stand on the ellipsoid, ~50 m more).
+- **Swiss places only**: a tile whose rules profile has another street look (Ontario, which exists on leaves alone) is left bare.
+- The village ground (`street-ground`, `VillageGround.OnLeaf`) is remapped on the leaf's own lattice (`LeafStand.Cover`), what
+  the ground is drawn and asked with. The globe's far leaves keep the raw cover.
 
 ## The settlement (S1's class, #2285)
 

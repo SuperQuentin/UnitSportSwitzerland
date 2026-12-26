@@ -65,6 +65,9 @@ public interface IContainerDisk
 public sealed class ContainerFileDisk : IContainerDisk
 {
     private const string CheckpointName = "checkpoint.json";
+
+    public static string CheckpointOf(string dir) => Path.Combine(dir, CheckpointName);
+
     private readonly string _dir;
     private readonly bool _earth;
 
@@ -93,18 +96,21 @@ public sealed class ContainerFileDisk : IContainerDisk
 
     private List<ContainerRecord> Read(string path)
     {
-        if (!File.Exists(path)) return new List<ContainerRecord>();
-        try
-        {
-            string text = File.ReadAllText(path);
-            return _earth ? EarthRecord.Parse(text) : JsonSerializer.Deserialize<List<ContainerRecord>>(text) ?? new List<ContainerRecord>();
-        }
-        catch (JsonException) { return new List<ContainerRecord>(); }
+        // one that does not read is kept aside: the next write of its container would replace or delete it (#2679)
+        List<ContainerRecord>? records = null;
+        StoreFile.Read(path, text => records = _earth ? EarthRecord.Parse(text)
+            : JsonSerializer.Deserialize<List<ContainerRecord>>(text) ?? throw new JsonException("the file says null"));
+        return records ?? new List<ContainerRecord>();
     }
 
     private void Write(string path, List<ContainerRecord> records)
     {
-        if (records.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+        if (records.Count == 0)
+        {
+            StoreFile.BeforeReplace(path);
+            if (File.Exists(path)) File.Delete(path);
+            return;
+        }
         SaveQueue.WriteAtomic(path, _earth ? EarthRecord.Text(records) : JsonSerializer.Serialize(records));
     }
 }
@@ -181,8 +187,8 @@ public static class ContainerMigration
         string flatAwake = Path.Combine(flatDir, AwakeSlots.FileName), earthAwake = Path.Combine(earthDir, AwakeSlots.FileName);
         if (File.Exists(flatAwake) && !File.Exists(earthAwake))
         {
-            try { SaveQueue.WriteAtomic(earthAwake, AwakeSlots.ToEarth(File.ReadAllText(flatAwake))); }
-            catch (JsonException) { }
+            string? awake = null;
+            if (StoreFile.Read(flatAwake, json => awake = AwakeSlots.ToEarth(json))) SaveQueue.WriteAtomic(earthAwake, awake!);
         }
         SaveQueue.WriteAtomic(marker, JsonSerializer.Serialize(new Dictionary<string, object> { ["version"] = EarthRecord.Version, ["from"] = "flat", ["records"] = best.Count }));
         return best.Count;
@@ -497,9 +503,8 @@ public static class AwakeSlots
     /// <summary>The slots a file holds; <paramref name="old"/> when it is the form before A2b (write it back).</summary>
     public static Dictionary<string, AwakeSlot> FromJson(string json, out bool old)
     {
-        var root = JsonNode.Parse(json) as JsonObject;
-        old = root != null && root["slots"] == null && root["version"] == null;
-        if (root == null) return new();
+        var root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("not an object");
+        old = root["slots"] == null && root["version"] == null;
         if (old) return root.Deserialize<Dictionary<string, AwakeSlot>>() ?? new();
         var file = root.Deserialize<SavedFile>() ?? new SavedFile();
         var slots = new Dictionary<string, AwakeSlot>();

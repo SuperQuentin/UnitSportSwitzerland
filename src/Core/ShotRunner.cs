@@ -87,7 +87,9 @@ public partial class ShotRunner : Node
     public System.Func<Vector3, bool>? TilesComplete { get; set; }
 
     /// <summary>How long the ground must have stayed complete, s; how long to wait for it at most, wall s.</summary>
-    public const double CompleteHold = 1.0, CompleteTimeout = 150;
+    public const double CompleteHold = 1.0;
+    /// <summary>150 s, or <c>--shot-wait</c>: a loaded machine needs longer for a real town.</summary>
+    public static readonly double CompleteTimeout = CmdArgs.Int("--shot-wait") ?? 150;
     private double _completeFor, _settleWall = -1;
     private string? _waitedOn;
 
@@ -153,6 +155,8 @@ public partial class ShotRunner : Node
 
     // frame time over the last second of a shot's settle
     private double _frameMs;
+    // since the last picture (glides included): the worst frame, and when the globe first went idle (#2878)
+    private double _worstMs, _sinceShot, _globeIdleAt = -1;
     private int _frames;
 
     // "shift" lines: CPU and GPU frame times, a ring of the frames before and a log of those after
@@ -361,6 +365,10 @@ public partial class ShotRunner : Node
             var s = _shot!.Value;
             if (!PlaceInside(s.Position, s.PitchDeg, s.YawDeg)) { _shot = null; return; }
         }
+        _sinceShot += delta;
+        _worstMs = Math.Max(_worstMs, delta * 1000.0);
+        if (_globeIdleAt < 0 && World.Globe.Current is { Idle: true }) _globeIdleAt = _sinceShot;
+        else if (World.Globe.Current is { Idle: false }) _globeIdleAt = -1;
         if (IsGlide(_shot!.Value))
         {
             Glide(delta);
@@ -769,10 +777,15 @@ public partial class ShotRunner : Node
                  $"prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} " +
                  $"draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} " +
                  $"mem={Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576.0:F0}MB" +
+                 $" vram={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:F0}MB worst={_worstMs:F1}ms" +
+                 (World.Globe.Current is { } globe ? $" globe={globe.PatchCount} tiles idle={(_globeIdleAt >= 0 ? $"{_globeIdleAt:F1}s" : "no")}" : "") +
                  (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") +
                  (Styles.LodScale.StepIndex > 0 ? $" zoomlod=x{Styles.LodScale.Step:F2} ranges={Styles.ZoomRanges.Count} pass={Styles.ZoomRanges.LastPassMs:F2}ms/{Styles.ZoomRanges.LastPassSet}" : ""));
         _frameMs = 0;
         _frames = 0;
+        _worstMs = 0;
+        _sinceShot = 0;
+        _globeIdleAt = -1;
         return err == Error.Ok;
     }
 }

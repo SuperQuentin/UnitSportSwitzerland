@@ -37,9 +37,11 @@ public class NpcSheetTests
         yield return NpcPlace.At(GlobalPos.FromLv95(PoiCatalogue.FixtureE, PoiCatalogue.FixtureN, 300), "TI", "it", Pois);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheShippedTablesHaveNoProblems() => Assert.Empty(Tables.Problems());
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void ProblemsNamesWhatIsWrong()
     {
@@ -53,6 +55,7 @@ public class NpcSheetTests
         Assert.Contains(problems, p => p.Contains("weather:rain"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheSameSeedAndPlaceGiveTheSameSheet()
     {
@@ -70,10 +73,12 @@ public class NpcSheetTests
         Assert.NotEqual(NpcTables.Roll(42, "age"), NpcTables.Roll(43, "age"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void SeedsGiveDifferentPeople() =>
         Assert.True(Enumerable.Range(1, 500).Select(i => Person(NpcSheet.Draw((ulong)i, Village, Morning, Tables))).Distinct().Count() > 495);
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheClockMovesTheDayNeverThePerson()
     {
@@ -92,10 +97,12 @@ public class NpcSheetTests
         Assert.DoesNotContain(Enumerable.Range(1, 200), i => NpcSheet.Draw((ulong)i, Village, Morning, Tables).Topics.Contains("the Christmas market"));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void WithinAPartOfTheDayNothingChanges() =>
         Assert.Equal(Text(NpcSheet.Draw(7, Village, Morning, Tables)), Text(NpcSheet.Draw(7, Village, Morning with { Hour = 10.9 }, Tables)));
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EverySheetIsFilledAndFitsItself()
     {
@@ -117,6 +124,7 @@ public class NpcSheetTests
             }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void APromptKeepsTheNpcInEnglish()
     {
@@ -197,6 +205,7 @@ public class NpcSheetTests
 
     // ---- givers ---------------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AGiverIsThePersonItsDialogueNames()
     {
@@ -212,6 +221,7 @@ public class NpcSheetTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryPeerDrawsTheSameGiver()
     {
@@ -223,6 +233,7 @@ public class NpcSheetTests
                 Text(NpcSheet.ForGiver(there.Resolve(giver.Id)!, PoiCatalogue.Fixture(), Morning, NpcTables.Parse(File.ReadAllText(Path.Combine(Root(), "assets", "npc", "people.json"))))));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryGiverKindWorksAtItsTrade()
     {
@@ -233,6 +244,7 @@ public class NpcSheetTests
 
     // ---- groups ---------------------------------------------------------------------------------------
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AGroupSharesWhatItMust()
     {
@@ -261,6 +273,7 @@ public class NpcSheetTests
         Assert.Equal(Tables.Groups.Select(g => g.Text).Order(), kinds.Order());
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void AFamilysAgesFit()
     {
@@ -274,6 +287,7 @@ public class NpcSheetTests
         }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheSameSeedGivesTheSameGroup()
     {

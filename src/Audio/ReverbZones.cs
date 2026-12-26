@@ -44,7 +44,7 @@ public partial class ReverbZones : Node
 
     private readonly Func<Node3D?> _listener;
     private readonly Func<bool> _indoors;
-    private readonly ChunkManager? _chunks;
+    private readonly IWorldGround? _ground;
 
     private float _room = 0.08f, _damp = 0.9f, _wet, _pre = 6f, _fb;
     private float _tRoom = 0.08f, _tDamp = 0.9f, _tWet, _tPre = 6f, _tFb;
@@ -53,11 +53,11 @@ public partial class ReverbZones : Node
     /// <summary>What the last poll decided, for probes and the perf overlay.</summary>
     public string Environment { get; private set; } = "open";
 
-    public ReverbZones(Func<Node3D?> listener, Func<bool> indoors, ChunkManager? chunks = null)
+    public ReverbZones(Func<Node3D?> listener, Func<bool> indoors, IWorldGround? ground = null)
     {
         _listener = listener;
         _indoors = indoors;
-        _chunks = chunks;
+        _ground = ground;
     }
 
     public ReverbZones() : this(() => null, () => false) { }
@@ -139,7 +139,7 @@ public partial class ReverbZones : Node
             return;
         }
 
-        bool wooded = _chunks != null && _chunks.Ground.TryGetCover(head, out var c) && CoverFormat.IsWooded(c);
+        bool wooded = _ground != null && _ground.TryGetCover(head, out var c) && CoverFormat.IsWooded(c);
         if (wooded)
         {
             // trunks and leaves scatter: a soft, damped, diffuse tail with no echo in it

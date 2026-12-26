@@ -260,6 +260,9 @@ public static partial class TerminalPlanner
                     {
                         var p = f.A + d * u;
                         if (!_zones[f.Zone].Holds(p - f.Out * 2.5f)) continue;
+                        if (Shut(p, f.Out)) continue;
+                        // (an upper floor's own bus doors have stairs down, but where that floor is the apron's one walks straight out)
+                        if (OffGround(p, _in.Uphill == UphillSide.Apron ? _levels[_zones[f.Zone].Level].Y : 0) > (spots.Count == 0 ? 2.2f : DoorStep)) continue;
                         float room = 30;
                         foreach (var o in wants) room = Math.Min(room, o.At.DistanceTo(p));
                         foreach (var o in spots) room = Math.Min(room, o.At.DistanceTo(p) * 1.6f);
@@ -671,6 +674,7 @@ public static partial class TerminalPlanner
                 Key = _in.Key, Role = _in.Role, Frame = _frame, Outline = _outline, BaseY = _in.BaseY, Height = _in.RoofY - _in.BaseY,
                 Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Levels = _levels, Notes = _notes,
                 Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
+                Uphill = _in.Uphill, Rim = _in.Rim.Select(r => r with { At = _frame.In(r.At) }).ToList(), Beside = _in.Beside.Select(r => r.Map(_frame.In)).ToList(),
             };
             if (!_mirror) { Unblock(plan); return plan; }
             // back from the mirror: places flip, and what looks right looks left
@@ -679,7 +683,7 @@ public static partial class TerminalPlanner
             var seen = new TerminalPlan
             {
                 Key = plan.Key, Role = plan.Role, Frame = plan.Frame, Outline = _outline.Map(Flip), BaseY = plan.BaseY, Height = plan.Height, Border = plan.Border,
-                PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes,
+                PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes, Uphill = plan.Uphill, Rim = plan.Rim, Beside = plan.Beside,
                 Zones = _zones.Select(z => new TerminalZone
                 {
                     Id = z.Id, Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = z.Parent, Patch = z.Patch, Clear = z.Clear, Name = z.Name, Mapped = z.Mapped,

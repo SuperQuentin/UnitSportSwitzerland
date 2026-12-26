@@ -11,10 +11,18 @@
   - override `Shot` to log the path, `EchoSay => false` to keep `Say` out of the log, `Dash => "-"`
     only to keep an existing failure line byte-identical.
 - A self-check that builds no world and quits with an exit code (`--xcheck` → `int Run()`) is one
-  entry in `ClientWorld.QuickChecks`. Not an `if` block in `ClientWorld._Ready`, not in `Main`.
-- A tool that places the camera itself (a `--shot`/`--probe`-style run) is one `ToolRun` entry in the
-  `tools` array of `ClientWorld._Ready`: `new(() => X.Requested(), ToolAnchor.AtTarget|Dropped|Own, k => new X(...))`.
-  `placedByTool` is derived from that array. Never add to a hand-kept OR list again.
+  row in `Core/Probes/QuickChecks`. Not an `if` block in `ClientWorld._Ready`, not in `Main`.
+- A probe that is a scene of its own (no terrain, no server) is one row in `Core/Probes/StandaloneProbes`:
+  `new(() => X.Requested ? new X { Name = "X" } : null)`.
+- A tool that places the camera itself (a `--shot`/`--probe`-style run) is one row in `Core/Probes/WorldTools`:
+  `new(() => X.Requested(), ToolAnchor.AtTarget|Dropped|Own, w => new X(w.Ground!, w.Origin))`.
+  `placedByTool` is derived from that table. Never add to a hand-kept OR list again.
+- A probe that plays the local player (`Requested` or a net check's `Role`) is one line in `Core/Probes/PlayerProbes`,
+  in the method of what it needs: the player, the transit services or the items. It gets a scratch inventory by its
+  name in `WantScratchInventory`. The ones of a feature with a service of its own start beside that
+  service, in its area's start file (`area-starts`).
+- All of them take what they need from `ProbeContext` (`w`), never from `ClientWorld`'s private fields: a value that is
+  made late or replaced is a function there. `ClientWorld` only says when each table runs (#2801, it lost 750 lines).
 
 ## Why
 
@@ -28,7 +36,7 @@ Second PR: `BankProbe`, `BrProbe`, `PvpProbe`, `BirdNetProbe` −296 / +70 lines
 
 - Log lines, chat prefixes, PNG names and RESULT lines are byte-identical: the `tools/*check.sh`
   scripts grep them (`placedcheck.sh` waits for `A] say planted`, i.e. the `Say` echo).
-- Tool order in the array is the old `if` order: the first requested tool wins.
+- Tool order in the table is the old `if` order: the first requested tool wins.
 - `ToolAnchor.AtTarget` = the old "spectator at `--at` E,N, 1200 m"; `Dropped` = `RemoveAnchor(spectator)`;
   `Own` = the tool positions things itself (Cinema, Hitbox, Tunnel, Flight, ShotRunner).
 - An entry with `Start: null` still counts for `placedByTool` but starts elsewhere (TrafficProbe:
@@ -38,12 +46,15 @@ Second PR: `BankProbe`, `BrProbe`, `PvpProbe`, `BirdNetProbe` −296 / +70 lines
 
 ## Migrating old code / open branches
 
+- **A branch from before #2801** that added a probe to `ClientWorld`: take `main`'s `ClientWorld` at the conflict and add the
+  same line to its table in `Core/Probes/` (`_spectator`, `chunks`, `origin`, `() => LocalPlayer`, `items` become
+  `w.Spectator`, `w.Chunks`, `w.Origin`, `w.Player`, `w.Items`).
 - Conflict in `ClientWorld._Ready` near the top (`if (Array.IndexOf(scArgs, "--xcheck") >= 0) { GetTree().Quit(X.Run()); return; }`
   or `if (X.Requested) GetTree().Quit(X.Run());`): drop the block, add
   `(() => X.Requested, X.Run)` (or `(() => Has("--xcheck"), X.Run)`) to `QuickChecks`.
   (`WheelProbe`, `BrCheck`, `OutfitCheck` and `RoadPerfProbe`, merged meanwhile, were moved into the tables.)
 - Conflict on `bool placedByTool = ...` or on the `if (XProbe.ParseArgs() is ...) { _spectator.Position = ...; AddChild(...); return; }`
-  chain: add one `ToolRun` to `tools` instead, in the same place in the order.
+  chain: add one `ToolRun` to `WorldTools` instead, in the same place in the order.
 - A probe of your own with `private async Task<bool> Until(` + `_heard` + `Chat?.Send($"XX {_role} ...")`:
   derive from `ChatProbe` and delete those members (grep `private async Task<bool> Until(` in `src/`).
   `BankProbe`, `BrProbe`, `PvpProbe` and `BirdNetProbe` were migrated in a second #221 PR; none is left on main.
@@ -51,9 +62,8 @@ Second PR: `BankProbe`, `BrProbe`, `PvpProbe`, `BirdNetProbe` −296 / +70 lines
   failures count and carry on instead of quitting (`BirdNetProbe`) overrides `Fail` with `Expect(false, why)`;
   one whose `Fail` must also count (so a later `_failures == 0` check sees it, `BrProbe`) overrides `Fail` with
   `_failures++; base.Fail(why);`.
-- The `if (XProbe.Role != null) AddChild(new XProbe(items))` lines further down are unchanged: keep adding there
-  (#169 does). A tool in `tools` gets the scratch inventory through `placedByTool` (#932); a probe started
-  further down that moves items still goes in the scratch-inventory OR list.
+- A tool in `WorldTools` gets the scratch inventory by itself (#932); a player probe that moves items goes in
+  `PlayerProbes.WantScratchInventory`.
 
 ## How to check
 
