@@ -652,7 +652,7 @@ public partial class AirRamp : Node3D
     private void Go(Place p, Stand s, double now)
     {
         // far off a step may be longer
-        if ((s.No + _frame) % (s.View != null ? s.Off < 60 ? 1 : s.Off < 100 ? 2 : 3 : s.Off < LooksM ? 3 : 6) != 0) return;
+        if ((s.No + _frame) % (s.View != null ? s.Off < 45 ? 1 : s.Off < 80 ? 2 : s.Off < 120 ? 3 : 4 : s.Off < LooksM ? 4 : 8) != 0) return;
         var (live, c) = (s.Live!, s.Who!);
         double dt = double.IsNaN(s.Last) ? 0 : now - s.Last;
         s.Last = now;
