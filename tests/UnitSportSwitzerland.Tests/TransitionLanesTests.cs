@@ -90,4 +90,30 @@ public sealed class TransitionLanesTests
         Assert.Equal(2, TransitionLanes.StripAt(Far(), false, Far().Stations[^1], 7.25f));
         Assert.Equal(3, TransitionLanes.StripAt(Far(), false, Far().Stations[^1], -7.25f));
     }
+
+    private readonly struct Pieces((RoadTransition? Transition, bool Forward)[] all) : TransitionLanes.IPieces
+    {
+        public (RoadTransition? Transition, bool Forward) this[int k] => all[k];
+    }
+
+    [Fact]
+    public void Carried_back_over_every_piece_to_the_cars_own()
+    {
+        // west-bound: the car on the far piece, the near piece's mouth lane 6 is the far piece's 2 (and back again onto a third
+        // piece numbered as the near one); the mouth is the last piece counted, the car on the first
+        var pieces = new Pieces([(Near(), false), (Far(), false), (Near(), false)]);
+        Assert.Equal(6, TransitionLanes.CarryBackAll(pieces, 3, 6));
+        Assert.Equal(6, TransitionLanes.CarryBackAll(pieces, 2, 2));
+        Assert.Equal(5, TransitionLanes.CarryBackAll(pieces, 1, 5));
+    }
+
+    [Fact]
+    public void No_strip_across_a_plain_piece()
+    {
+        // the coordinator's case: the car's own piece has a transition, a plain street lies between it and the mouth. The mouth's
+        // id is the mouth piece's numbering: kept, it would name another lane (here 6, the east-bound outer lane of the far piece)
+        var pieces = new Pieces([(Far(), false), (null, false), (Near(), false)]);
+        Assert.Equal(-1, TransitionLanes.CarryBackAll(pieces, 3, 6));
+        Assert.Equal(-1, TransitionLanes.CarryBackAll(new Pieces([(null, false), (Near(), false)]), 2, 6));
+    }
 }

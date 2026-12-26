@@ -45,12 +45,15 @@ public static class TransitionLanes
     /// </summary>
     public static float? LaneAt(RoadTransition tr, bool forward, double s, int id)
     {
-        int at = tr.Strips.FindIndex(x => x.Id == id);
+        // (plain loops, no closure or LINQ: every car asks this every frame, #221)
+        int at = -1;
+        for (int k = 0; k < tr.Strips.Count && at < 0; k++) if (tr.Strips[k].Id == id) at = k;
         if (at < 0) return null;
-        float Centre(int k) { var (from, to) = tr.SpanAt(k, s); return (from + to) * 0.5f; }
         // (a lane only narrower than at its widest, as a 5 m lane easing to 3.5, is its own all along)
-        float w = tr.WidthAt(at, s), full = MathF.Min(tr.Strips[at].Widths.Max(), OwnLane);
-        float centre = Centre(at);
+        float widest = 0f;
+        foreach (float v in tr.Strips[at].Widths) widest = MathF.Max(widest, v);
+        float w = tr.WidthAt(at, s), full = MathF.Min(widest, OwnLane);
+        float centre = Centre(tr, at, s);
         if (full > 1e-3f && w < full - 0.01f)
         {
             int parent = -1;
@@ -60,11 +63,13 @@ public static class TransitionLanes
                 if (k == at || x.Kind != StripKind.CarLane || x.Travel != tr.Strips[at].Travel || tr.WidthAt(k, s) < OpenLane) continue;
                 if (parent < 0 || Math.Abs(k - at) < Math.Abs(parent - at)) parent = k;
             }
-            if (parent >= 0) { float p = Centre(parent); centre = p + (centre - p) * (w / full); }
+            if (parent >= 0) { float p = Centre(tr, parent, s); centre = p + (centre - p) * (w / full); }
             else if (w < 1e-3f) return null;
         }
         return forward ? centre : -centre;
     }
+
+    private static float Centre(RoadTransition tr, int k, double s) { var (from, to) = tr.SpanAt(k, s); return (from + to) * 0.5f; }
 
     /// <summary>
     /// The lane of the <paramref name="earlier"/> piece that leads into lane <paramref name="strip"/> of the <paramref name="later"/>
@@ -76,4 +81,27 @@ public static class TransitionLanes
         LaneAt(later, laterForward, StationAtEnd(later, laterForward, atTravelEnd: false), strip) is { } at
             ? StripAt(earlier, earlierForward, StationAtEnd(earlier, earlierForward, atTravelEnd: true), at, bus)
             : -1;
+
+    /// <summary>A car's pieces in travel order, each with its transition (null for a plain street) and the way it is travelled.</summary>
+    public interface IPieces
+    {
+        (RoadTransition? Transition, bool Forward) this[int k] { get; }
+    }
+
+    /// <summary>
+    /// Lane <paramref name="strip"/> of the last of a car's <paramref name="count"/> pieces, carried back piece by piece onto the
+    /// first (#3004); -1 where a lane or a piece's transition is missing on the way: an id is never kept across a piece that has
+    /// none (it would be another piece's numbering). Generic over a struct: no boxing, no allocation per call.
+    /// </summary>
+    public static int CarryBackAll<T>(in T pieces, int count, int strip, bool bus = false) where T : struct, IPieces
+    {
+        for (int k = count - 1; k > 0 && strip >= 0; k--)
+        {
+            var (later, laterForward) = pieces[k];
+            var (earlier, earlierForward) = pieces[k - 1];
+            if (later is null || earlier is null) return -1;
+            strip = CarryBack(later, laterForward, earlier, earlierForward, strip, bus);
+        }
+        return strip;
+    }
 }
