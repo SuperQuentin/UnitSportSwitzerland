@@ -631,6 +631,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _signalNow = Terrain.SignalLamps.Clock();
         SteppedAt = ClockSteps ? _clockAt : Net.ClockSync.SimNow;
         RefreshFoci(focus);
+        PrintCarCount(focus);
         long whole = Core.CpuClock.Now();
 
         var s = GameSettings.Current;
