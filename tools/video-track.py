@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video_track import clip as work, detect, draw, extend, fmt, sound, synth
+from video_track import clip as work, detect, draw, extend, fmt, sound, steady, synth
 from video_track.common import FPS, ROOT, Fail, clock, probe, progress, seconds, spans
 
 
@@ -161,7 +161,7 @@ def main():
     ap.add_argument("--person", action="append", default=[], metavar="[N@]TIME,X,Y", help="who the lead is, in clip N (default 1)")
     ap.add_argument("--full-body", action="store_true", help="keep the body only with its legs in the picture (else a torso and arms alone go on plain standing legs)")
     ap.add_argument("--no-extend", action="store_true", help="leave the gaps in the dance empty (else the performer's own moves from where the song sounds the same, marked as made up)")
-    ap.add_argument("--extend", metavar="MOTION", help="only do that to a finished file, with --song and -o")
+    ap.add_argument("--extend", metavar="MOTION", help="only do that, and steady the place, to a finished file, with --song and -o")
     ap.add_argument("--sheet", action="store_true", help="also a contact sheet .jpg")
     ap.add_argument("--preview", action="store_true", help="also an .mp4 of the skeleton, the mouth and the stage")
     ap.add_argument("--get-models", action="store_true", help="download the missing models first")
@@ -175,7 +175,7 @@ def main():
         if t is None or not args.song or not args.out:
             raise Fail("--extend wants a .motion file, --song and -o")
         t["has"] = t["has"] & ~np.uint8(fmt.GUESS)
-        print("\n".join(extend.extend(t, args.song)))
+        print("\n".join(steady.steady(t) + extend.extend(t, args.song)))
         fmt.write(args.out, t)
         if args.sheet:
             draw.sheet(fmt.read(args.out), Path(args.out).with_suffix(".jpg"))
@@ -210,6 +210,7 @@ def main():
         clips, frames, notes = set_in_song(clips, args)
         t = track(clips, frames, args.person, begin=seconds(args.begin), end=seconds(args.end) if args.end else None, half=not args.full_body)
         audio = args.song or (clips[0].path if clips[0].sound and clips[0].offset == 0 else None)
+        notes = notes + steady.steady(t)
         if audio and not args.no_extend:
             notes = notes + extend.extend(t, audio)
         lines = report(t, clips, notes)
@@ -229,6 +230,20 @@ def main():
 
 
 # ---------------------------------------------------------------- the check
+
+def steady_check():
+    """Stands 40 s swaying, goes 3 m aside, stands 15 s, goes 4 m back, stands 15 s; the depth trembles as on real video (half a metre, never still)."""
+    rng, n = np.random.default_rng(6), 76 * FPS
+    at = np.arange(n) / FPS
+    x, z = np.interp(at, [40, 43], [0, 3]), np.interp(at, [58, 62], [0, -4])
+    slow = np.convolve(rng.normal(0, 1, n + 24), np.ones(25) / 5, "valid")
+    seen = np.stack([x + .15 * np.sin(at * 1.6) + rng.normal(0, .03, n), z + .35 * slow + rng.normal(0, .4, n), 0 * at], 1)
+    t = {"has": np.full(n, 4, np.uint8), "stage": seen}
+    steady.steady(t)
+    s = t["stage"]
+    stand, aside, back = at < 38, (at > 45) & (at < 56), at > 64
+    return (np.linalg.norm(np.diff(s[stand, :2], axis=0), axis=1).sum(), np.abs(s[aside, 0] - 3).max(), np.abs(s[back, 1] + 4).max())
+
 
 def extend_check():
     """A song of verse, chorus, verse, chorus with the same dance to each; the second chorus was not seen."""
@@ -268,6 +283,7 @@ def selfcheck():
     check("confidence of a clip of something else", sound.place(sound.features(other), sound.features(sound.load(song)))[1], .5)
     t = track([c], frames, make=synth.Fake)
     print("\n".join(report(t, [c], [])))
+    print("\n".join(steady.steady(t)))
     fmt.write(out / "selfcheck.motion", t)
     r = fmt.read(out / "selfcheck.motion")
     if r is None or len(r["has"]) != round(synth.SONG * FPS):
@@ -305,6 +321,10 @@ def selfcheck():
     check("lips kept behind the microphone", lips[inside_of(synth.HIDDEN)].mean(), 0)
     towards = np.abs(spot[:, 2] - synth.camera(18)[1]) < .75
     check("lips missed in the close-up", 100 * (~lips[(name == "close") & towards & ~((at > synth.HIDDEN[0] - .1) & (at < synth.HIDDEN[1] + .1))]).mean(), 30, "%")
+    paced, late, gone = steady_check()
+    check("a singer who stands, depth unsure: walked in 40 s", paced, .3, " m")
+    check("then walks 3 m aside: off by, from 2 s after", late * 100, 30, " cm")
+    check("and 4 m to the back: off by, from 2 s after", gone * 100, 80, " cm")
     again = extend_check()
     check("a dance that comes back with its chorus, hands", again[0], 6, " cm")
     check("steps where a made up part joins, worst", again[1], 12, " cm a frame")

@@ -46,5 +46,5 @@ desk, in `test_output/concert/motion/`, with the lead's state in the log. `--con
 
 - Arms and turn match the video where the body was seen.
 - Strobe bursts replace the tracked moves by the game's frozen poses: 0 to 22 % of the frames of 4 s windows of the last chorus, nothing else did.
-- The singer stood nearly still, the lead paces at up to 1 m/s: the track's depth on the stage is noisy (`video-track`), and stepping legs hide the tracked ones.
+- The lead paced at up to 1 m/s under a singer who stood: noise of the depth, taken out by the tracker (`steady`, `video-track`). A file made before that: `--extend`.
 - Where the dance was seen but the place was not, the tracked arms go with the game's own walk, which may turn the lead side-on.

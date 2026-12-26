@@ -26,7 +26,11 @@ Parts in `tools/video_track/`. `detect` is the only one that sees pictures; its 
    give the cameras, the most frontal one is the reference. Pans and zooms are taken out first.
 7. **Clips** are merged by quality with a price on changing, so sources do not flicker.
 
-8. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
+8. **Standing** (`steady`): depth is read from how big the lead looks, so a few per cent of size is a metre to and fro. The place is the fewest
+   spots that keep all that was seen within 3 times the track's own jitter (across and in depth apart, 0.2 to 1.6 m), with walks between.
+   A clean track keeps its walks; where depth is noisy, a real move in depth smaller than that is lost. TV performance: 29 m of
+   walking (after smoothing) in 46 s became 1 m; its jitter was 4 cm across and 52 cm in depth. `--extend` does it to a finished file too.
+9. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
 
 ## Gaps filled with the performer's own moves
 
@@ -60,7 +64,7 @@ Share of the video kept (Dec 2026), judged by eye on drawn-over frames, not agai
   dressed alike; `--person` (more than once if need be) helps. Costumes that change inside a clip: give it as two clips.
 - Black on black: arms of a silhouette are missed. Brightening the picture first made it worse (more phantom people).
 - Depth on the stage is the weakest number: a camera that travels while it zooms reads as the lead walking to or fro (7 % was refused
-  for it, a TV studio still came out 14 m deep). Hardly any camera was recognised again in the concert: each shot hangs on its two cuts.
+  for it, a TV studio still came out 14 m deep before `steady`). Hardly any camera was recognised again in the concert: each shot hangs on its two cuts.
 - About 1 s of work per second of 1080p on 4 processes, up to twice that on a busy machine.
 - **MediaPipe sends usage statistics to Google** (seen: a connection to a Google address each run, no switch in the Python API).
   `video_track/quiet.py` gives the process a dead proxy before it loads, checked on Windows with `netstat`; on Linux and macOS untested.
