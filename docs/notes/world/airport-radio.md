@@ -55,4 +55,6 @@ Their call sign is a registration by hash with the country's prefix.
 - Unit: `AirportRadioTests` (order, no queue in a busy hour, words, the wire, a player between two flights).
 - `tools/airradiocheck.sh`: a server, A in the tower, B late in a cockpit; `airradiocheck.py` compares starts and what was heard.
   `SHOTS=<dir>` makes the pictures.
+  `STRESS=on|made|off [FOR=420]`: one headless game, one exchange after the other for FOR s, to see whether the radio
+  crashes the game or makes it grow (a memory line every 30 s; `off` is the same scene without it). It says how it ended: clean, failed, hung (124), stopped by the guard, crashed.
 - Sounds: `--sounds,check`, category Airport radio. Models: `--models --modelsonly airfield` (tower, its cab, its door).

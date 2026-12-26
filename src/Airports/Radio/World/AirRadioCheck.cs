@@ -86,11 +86,11 @@ public partial class AirRadioCheck : Node
             _dir = ProjectSettings.GlobalizePath(CmdArgs.Value("--airradiodir", notFlag: true) ?? "res://test_output/airradio");
         }
         if (_role == "server") { Pace(air); return; }
-        if (_role == "shots") AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
+        if (Shots || Stress) AirTrafficCheck.OnFoot(_local(), _wait, ref _pressed);
         var field = air.Fields.FirstOrDefault(f => f.Epoch > 0);
         if (_local() is not { Placed: true } me || field == null)
         {
-            if (_stage == 0 && _wait > 500) Finish(false, $"no airport with aircraft after {_wait:0} s: {air.Fields.Count} known, player {_local() != null}");
+            if (_stage == 0 && _wait > (Stress ? 150 : 500)) Finish(false, $"never began: no airport with aircraft after {_wait:0} s: {air.Fields.Count} known, player {_local() != null}");
             if (_stage == 0) return;
             if (_local() == null || field == null) return;
             me = _local()!;
@@ -255,7 +255,7 @@ public partial class AirRadioCheck : Node
     private void Hammer(AirRadio radio, AirTraffic.Field f, double since)
     {
         Speed(4);
-        if (since > _tellAt) { _tellAt += 30; Log($"{since:F0} s, {_put} exchanges, {radio.Played} played, collections {GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)}"); }
+        if (since > _tellAt) { _tellAt += 30; Log($"{since:F0} s, {_put} exchanges, {radio.Played} played, collections {GC.CollectionCount(0)} {GC.CollectionCount(1)} {GC.CollectionCount(2)}, memory {System.Environment.WorkingSet >> 20} MB, of it managed {GC.GetTotalMemory(false) >> 20} MB"); }
         if (since > CmdArgs.Double("--airradiofor", 420)) { Finish(StressHow != "on" || radio.Played > 50, $"radio {StressHow}: {_put} exchanges, {radio.Played} played in {since:F0} s"); return; }
         if (StressHow == "on" && radio.Played != _hammered) { (_hammered, _nextTry) = (radio.Played, _wait + 0.1); return; }
         if (StressHow == "off" || _wait < _nextTry) return;

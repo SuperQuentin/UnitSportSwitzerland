@@ -29,10 +29,13 @@ if [ -n "${SHOTS:-}" ]; then
   exit 0
 fi
 if [ -n "${STRESS:-}" ]; then
-  tc_godot $(( ${FOR:-420} + 170 )) "$OUT/airradio_stress.log" --headless --path . -- "${WORLD[@]}" --view first --airradiocheck stress --airradiostress "$STRESS" --airradiofor "${FOR:-420}"
-  echo "[airradiocheck] the game ended with $?"
+  # it ends itself after FOR s, or 150 s in when it never began: at this limit (124) it hangs
+  tc_godot $(( ${FOR:-420} + 230 )) "$OUT/airradio_stress.log" --headless --path . -- "${WORLD[@]}" --view first --airradiocheck stress --airradiostress "$STRESS" --airradiofor "${FOR:-420}"
+  r=$?
+  case $r in 0) how="by itself, clean";; 1) how="by itself, failed";; 124) how="stopped: it hung";; 137|143) how="stopped by the guard or killed";; *) how="crashed";; esac
+  echo "[airradiocheck] the game ended with $r ($how)"
   grep -ah "\[airradiocheck\|Fatal error" "$OUT/airradio_stress.log" | grep -v "\] call " | tail -4
-  tc_ok 1 "$OUT/airradio_stress.log" || failed "see $OUT/airradio_stress.log"
+  [ $r = 0 ] && tc_ok 1 "$OUT/airradio_stress.log" || failed "see $OUT/airradio_stress.log"
   exit 0
 fi
 L=2400
