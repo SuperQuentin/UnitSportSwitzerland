@@ -134,7 +134,7 @@ public class TerminalTowerTests
     /// The mark that gives a shaft no front door is not in the tile: a copy of a building that leaves it out gives the door back,
     /// as the drawn tile's did at Zurich.
     /// </summary>
-    [Fact]
+    [Fact, Trait("Reads", "Repo")]
     public void Every_copy_of_a_building_keeps_its_shaft()
     {
         string root = AppContext.BaseDirectory;
