@@ -75,6 +75,8 @@ public sealed class CrowdCabin
     public CrowdSpot[] Waits = [], Inside = [];
     public CrowdVisit[] Visits = [];
     public bool Reached, Leaves;
+    /// <summary>As a gate's: beyond the border for who leaves, and for who comes.</summary>
+    public bool Abroad, ArrivesAbroad;
 }
 
 /// <summary>A shop, a counter or a room somebody goes to, with the places taken in it.</summary>
@@ -221,7 +223,7 @@ public sealed class CrowdPlaces
         var beyond = BoothsOut.Length > 0 ? BoothsOut[BoothsOut.Length / 2].Out : null;
         var made = new Dictionary<int, CrowdGate>();
         Gates = [.. plan.Gates.Select((g, i) => Gate(g, seats, rooms, home, beyond))];
-        Cabins = [.. plan.Stations.Select(s => Cabin(s, rooms, after))];
+        Cabins = [.. plan.Stations.Select(s => Cabin(s, rooms, after, beyond))];
         MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
         MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
             .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
@@ -520,7 +522,7 @@ public sealed class CrowdPlaces
 
     private readonly List<CrowdGate> _gates = [];
 
-    private CrowdCabin Cabin(TerminalStation s, List<CrowdVisit> rooms, CrowdSpot? home)
+    private CrowdCabin Cabin(TerminalStation s, List<CrowdVisit> rooms, CrowdSpot? home, CrowdSpot? beyond)
     {
         var d = Plan.Doors[s.Door];
         var f = new Turn(d.At, Turn.Facing(-d.Out));
@@ -538,9 +540,12 @@ public sealed class CrowdPlaces
             }
         c.Waits = [.. waits];
         c.Inside = [.. Enumerable.Range(0, 20).Select(i => At((i % 5 - 2) * 0.85f + (i / 5 & 1) * 0.2f, -5 + i / 5 * 0.95f, into + MathF.PI + (i % 3 - 1) * 0.5f))];
-        c.Reached = home == null || Reaches(c.FlowId, home);
-        c.Leaves = Exits.Any(e => Reaches(e.Flow, front));
-        if (c.Reached && home != null) c.Visits = [.. rooms.Where(v => Ways(c.FlowId, home, v.Spots[0]))];
+        c.Abroad = home != null && !Reaches(c.FlowId, home);
+        var start = c.Abroad ? beyond : home;
+        c.Reached = home == null || start != null && Reaches(c.FlowId, start);
+        c.ArrivesAbroad = home != null && Exits.Length > 0 && !Exits.Any(e => Reaches(e.Flow, front));
+        c.Leaves = c.ArrivesAbroad ? ToBorderIn >= 0 && Reaches(ToBorderIn, front) && Reaches(Exits[0].Flow, BoothsIn[0].Out) : Exits.Any(e => Reaches(e.Flow, front));
+        if (c.Reached && start != null) c.Visits = [.. rooms.Where(v => Ways(c.FlowId, start, v.Spots[0]))];
         return c;
     }
 

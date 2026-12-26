@@ -37,6 +37,9 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
     private readonly List<(double From, double To)>[] _stands = Lists(site.Stands.Length), _gates = Lists(site.Gates.Length), _belts = Lists(site.Belts);
     private readonly Dictionary<string, int> _gateAt = Index(site.Gates.Select(g => g.Ref)), _standAt = Index(site.Stands.Select(s => s.Ref));
 
+    /// <summary>Some of the airport's gates are for one side of the border alone.</summary>
+    private readonly bool _sides = site.Gates.Any(g => g.Side == BorderSide.Controlled);
+
     private static List<(double, double)>[] Lists(int n) => Enumerable.Range(0, n).Select(_ => new List<(double, double)>()).ToArray();
 
     private static Dictionary<string, int> Index(IEnumerable<string> refs)
@@ -87,7 +90,13 @@ public sealed class StandPlanner(AirportFacilities site, double? period = null)
             {
                 if (s.Cargo) cost += 4000;
                 if (!s.Contact) cost += 600;
-                else if ((job.Out ?? job.In) is { } side && GateFor(s, side) < 0) cost += 1500;
+                else if ((job.Out ?? job.In) is { } side)
+                {
+                    int gate = GateFor(s, side);
+                    if (gate < 0) cost += 1500;
+                    // gates for its side alone before those for anybody, but no larger stand than it needs for that
+                    else if (_sides && side == BorderSide.Controlled && site.Gates[gate].Side == null) cost += 35;
+                }
             }
             // an airline's flights keep to one part of the field: from its own place in the list, onwards
             cost += (i - home % site.Stands.Length + site.Stands.Length) % site.Stands.Length * 100 / site.Stands.Length;

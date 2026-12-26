@@ -44,7 +44,8 @@ public sealed record TerminalStand(string Ref, Vector2 Door, int Seats, bool Con
 /// <param name="Gates">The gates there as a sign says them ("E", "A50–A59"), "" for a building without.</param>
 /// <param name="Stands">The stands flown from there.</param>
 /// <param name="Offset">Seconds its cabin leaves after the others': the same at both ends.</param>
-public sealed record TerminalPassage(string To, string Name, float Metres, string Gates, IReadOnlyList<string> Stands, int Offset = 0);
+/// <param name="Abroad">It runs beyond the border: the dock is that of the flights abroad, and the passports are checked in the terminal.</param>
+public sealed record TerminalPassage(string To, string Name, float Metres, string Gates, IReadOnlyList<string> Stands, int Offset = 0, bool Abroad = false);
 
 /// <summary>A point of interest mapped indoors, used where it falls in a zone it can stand in.</summary>
 public sealed record TerminalPoi(ZoneKind Kind, Vector2 At, string? Name = null, float? Level = null);

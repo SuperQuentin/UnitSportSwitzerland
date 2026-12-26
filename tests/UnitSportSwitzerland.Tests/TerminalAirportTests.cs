@@ -71,6 +71,26 @@ public class TerminalAirportTests
         Assert.True(cabins > 1);
     }
 
+    /// <summary>Nothing mapped says which gates are for flights abroad: the dock that stands alone is, and its cabin starts behind the passports.</summary>
+    [Fact]
+    public void The_dock_that_stands_alone_is_beyond_the_border()
+    {
+        var (site, made) = PlannedTerminals.Airport("LSZH");
+        Assert.Equal("M1", TerminalPlace.Abroad(site));
+        var dock = made.Single(t => t.Place.Terminal.Id == "M1");
+        var way = Assert.Single(dock.Plan!.Stations).Way;
+        Assert.True(way.Abroad);
+        var home = made.Single(t => t.Place.Terminal.Id == way.To).Plan!;
+        Assert.NotEqual(BorderRule.None, home.Border);
+        foreach (var s in home.Stations)
+            Assert.Equal(s.Way.To == "M1", home.Zones.Any(z => z.IsHall && z.Access == Access.International && z.Level == home.Doors[s.Door].Level && z.Id == home.Doors[s.Door].From));
+        // its gates are the schedule's for flights abroad, and most of those get one
+        var fac = SiteFacilities.Of(site, null)!.Facilities;
+        Assert.All(fac.Gates, g => Assert.Equal(g.Terminal == "M1" ? UnitSport.Airports.Flights.BorderSide.Controlled : null, g.Side));
+        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site));
+        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+    }
+
     [Theory]
     [InlineData("LSZH")]
     [InlineData("LSGG")]

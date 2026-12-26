@@ -39,6 +39,9 @@ tickets and who may pass (9).
   30 s, every minute for a far one. Nothing goes through the ground: half way along, `AirportTerminals.Shuttles.cs` puts who stands in one into the
   same place of the other, each copy of the game the bodies it has authority over. The hall at the other end is built during the ride; if it is
   not there in time the doors open again at this end. `TerminalShuttle` moves the door leaves and the lamps behind the windows.
+- **The dock beyond the border** (`TerminalPlace.Abroad`, #2977): no data says which gates are for flights abroad. Where a dock stands alone (over
+  `FarDock` from its terminal, `BorderDock` stands at its walls), the farthest one is (Zurich's Dock E): its terminal gets the border strip though it
+  has no gate of its own, the cabin starts behind it (`TerminalPassage.Abroad`), and the schedule has its gates for flights abroad alone.
 - **One name for a gate** (`TerminalPlace.BusGates`): the door a bus leaves from has the mapped bus gate's name, else its first stands' names,
   and `SiteFacilities` gives the schedule the same, so board, pass, sign and door agree in every building.
 - **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and

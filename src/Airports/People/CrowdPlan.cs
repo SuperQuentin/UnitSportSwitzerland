@@ -294,10 +294,9 @@ public sealed class CrowdPlan
             void Count(int[] into, int at) { int k = (at - from) / Slot; if (k >= 0 && k < into.Length) into[k]++; }
             foreach (var p in _people)
             {
-                var g = p.Flight.Cabin >= 0 ? null : _p.Gates[p.Flight.Gate];
-                if (p.Flight.Arrives) { if (g is { ArrivesAbroad: true }) Count(inward, p.Start + 3 * Minute); continue; }
+                if (p.Flight.Arrives) { if (InBy(p.Flight)) Count(inward, p.Start + 3 * Minute); continue; }
                 Count(lanes, p.Start + (p.Drops ? 9 : 4) * Minute);
-                if (g is { Abroad: true }) Count(outward, p.Start + 15 * Minute);
+                if (OutBy(p.Flight)) Count(outward, p.Start + 15 * Minute);
             }
             Man(_p.Lanes, lanes, 23);
             Man(_p.BoothsOut, outward, 30);
@@ -584,6 +583,10 @@ public sealed class CrowdPlan
             p.Keys.Add(new CrowdKey { T = Math.Max(p.Start, _now), X = at.At.X, Y = _p.Plan.Levels[at.Level].Y, Z = at.At.Y, Yaw = float.NaN, Act = act, Carry = p.Carry });
         }
 
+        /// <summary>Whether one goes out, or comes in, through the passports for a flight.</summary>
+        private bool OutBy(CrowdFlight f) => f.Cabin >= 0 ? _p.Cabins[f.Cabin].Abroad : _p.Gates[f.Gate].Abroad;
+        private bool InBy(CrowdFlight f) => f.Cabin >= 0 ? _p.Cabins[f.Cabin].ArrivesAbroad : _p.Gates[f.Gate].ArrivesAbroad;
+
         private IEnumerable<int> Departs(Person p)
         {
             var f = p.Flight;
@@ -636,7 +639,7 @@ public sealed class CrowdPlan
                 foreach (int t in Queue(p, land, _p.Lanes)) yield return t;
                 foreach (int t in Lane(p)) yield return t;
                 int calm = 0;
-                if (g is { Abroad: true })
+                if (OutBy(f))
                 {
                     for (int k = 0; k < 2 && call - _now > 42 * Minute && p.Shared.Chance(65); k++)
                         if (Choose(p, _p.MidVisits, _p.ToBorderOut, calm++) is { } v) foreach (int t in Visit(p, _p.ToBorderOut, v)) yield return t;
@@ -911,7 +914,7 @@ public sealed class CrowdPlan
                     yield break;
                 }
             }
-            if (g is { ArrivesAbroad: true })
+            if (InBy(f))
             {
                 foreach (int t in Queue(p, _p.ToBorderIn, _p.BoothsIn)) yield return t;
                 foreach (int t in Border(p)) yield return t;

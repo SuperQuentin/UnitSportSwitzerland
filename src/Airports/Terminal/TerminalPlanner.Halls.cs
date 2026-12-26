@@ -736,7 +736,12 @@ public static partial class TerminalPlanner
         {
             if (_lounge < 0) return;
             var near = new Vector2((_bag + _sec) / 2, Math.Min(_z2 + 14, (_z2 + _core.Z1) / 2));
-            foreach (var way in _in.Ways) if (!Station(_lounge, near, way, $"link {way.To}")) return;
+            foreach (var way in _in.Ways)
+            {
+                // behind the passports, as soon as one is through them
+                if (way.Abroad && _cut is { } cut && _abroad >= 0) Station(_abroad, new Vector2(cut + Strip + 12, (_z2 + _core.Z1) / 2), way, $"link {way.To}");
+                else Station(_lounge, near, way, $"link {way.To}");
+            }
         }
 
         private void Satellite()
@@ -744,7 +749,7 @@ public static partial class TerminalPlanner
             _core = new Rect(_outline.Min.X, _outline.Min.Y, _outline.Max.X, _outline.Max.Y);
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
             _levels.Add(new TerminalLevel(0, 0, Hall(height)));
-            bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && _stands.Count(s => s.International == true) * 2 > _stands.Count;
+            bool abroad = _in.Country.Border != BorderRule.None && _stands.Count > 0 && (_stands.Count(s => s.International == true) * 2 > _stands.Count || _in.Ways.Any(w => w.Abroad));
             _lounge = Add(0, ZoneKind.Pier, abroad ? Access.International : Access.Airside, [_outline], MainYaw(_outline));
             Arms();
             // where the way under the apron comes up: nearest the middle

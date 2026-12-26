@@ -242,12 +242,13 @@ public sealed class TerminalPlace
             load[main.Id] += Load(d.Id);
             docks.Add((d, main));
         }
+        string? abroad = BeyondBorder(site, docks, its);
         foreach (var m in large)
         {
             var mine = docks.Where(d => d.Main == m).OrderByDescending(d => its[d.Dock.Id].Sum(s => Seats(s.Size))).ThenBy(d => d.Dock.Id, StringComparer.Ordinal).Take(MostWays).Select(d => d.Dock).ToList();
             var said = TerminalNames.Groups([Gates(m.Id), .. mine.Select(d => Gates(d.Id))]);
-            ways[m.Id] = [.. mine.Select((d, i) => new TerminalPassage(d.Id, d.Name, Metres(m, d), said[i + 1], [.. its[d.Id].Select(s => s.Id)], Offset(d)))];
-            foreach (var d in mine) ways[d.Id] = [new TerminalPassage(m.Id, m.Name, Metres(m, d), said[0], [.. its[m.Id].Select(s => s.Id)], Offset(d))];
+            ways[m.Id] = [.. mine.Select((d, i) => new TerminalPassage(d.Id, d.Name, Metres(m, d), said[i + 1], [.. its[d.Id].Select(s => s.Id)], Offset(d), d.Id == abroad))];
+            foreach (var d in mine) ways[d.Id] = [new TerminalPassage(m.Id, m.Name, Metres(m, d), said[0], [.. its[m.Id].Select(s => s.Id)], Offset(d), d.Id == abroad)];
         }
         return ways;
         static float Metres(SiteTerminal a, SiteTerminal b) => (float)Math.Round(Apart(a, b));
@@ -257,6 +258,29 @@ public sealed class TerminalPlace
             foreach (char c in dock.Id) h = (h ^ c) * 16777619;
             return (int)(h % 60);
         }
+    }
+
+    /// <summary>
+    /// Which gates are for flights abroad is mapped nowhere. Where an airport has docks that stand alone, far from every terminal, the
+    /// farthest one with enough stands at its walls is: all its passengers come by the one way, where a border costs nobody else a step.
+    /// </summary>
+    private static string? BeyondBorder(AirportSite site, List<(SiteTerminal Dock, SiteTerminal Main)> docks, ILookup<string, SiteStand> stands)
+    {
+        if (Country(site.Code).Border == BorderRule.None) return null;
+        return docks.Where(d => Apart(d.Dock, d.Main) > TerminalNorms.FarDock && stands[d.Dock.Id].Count(Contact) >= TerminalNorms.BorderDock)
+            .OrderByDescending(d => Apart(d.Dock, d.Main)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal).Select(d => d.Dock.Id).FirstOrDefault();
+    }
+
+    /// <summary>The dock beyond the border, by its id, without making a plan; null where the airport has none.</summary>
+    public static string? Abroad(AirportSite site)
+    {
+        var (known, mains) = Buildings(site);
+        if (known.Count == 0) return null;
+        var stands = Stands(site);
+        var homes = Homes(site, known, mains, stands);
+        foreach (var (id, ways) in Ways(site, known, mains, stands, homes, BusGates(site, known, stands, homes)))
+            if (ways.FirstOrDefault(w => w.Abroad) is { } way) return mains.Exists(m => m.Id == id) ? way.To : id;
+        return null;
     }
 
     /// <summary>Metres from a building's wall to another's.</summary>
