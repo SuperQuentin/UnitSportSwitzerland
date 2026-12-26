@@ -16,3 +16,15 @@ TP=<TerrainPreprocessor> tools/build-swiss-region.sh build BOX SRC OUT [FROM=sta
   downloads stay in `SRC`, and the country-wide sources (`DATA`: swissTLM3D, GWR, OSM, route keys) are only read.
 - **Why not `build-swiss-nas.sh cube`**: that one runs on the NAS (links, `/proc`, detached). Same stages: change both.
 - `TP` is built outside the project: `tools/build.sh tools/TerrainPreprocessor -c Release -o <dir>`. The network stage goes in a heavy-run slot (`TO=`/`FROM=`).
+
+## Zurich airport, as built (Dec 26 2026)
+
+- Box 2680000,1253000,2688000,1263000: 2.3 GB of sources, about 10 min of work (the network stage 3.5 min, up to 5 GB), 248 leaves,
+  76 MB. It is in `E:/UnitSportSwitzerland/scratch/zurich/region`, not published.
+- **Long roofs** came out cut the first time: `SolidStrays` (`tools/buildings`). Look at large airport buildings from above first.
+- **A comparison of a leaf with swissALTI3D by eye needs the meridian convergence**: a leaf's x is true east, LV95's is grid east, 0.8°
+  apart at Zurich: 23 m off at 1.6 km, which looks like ground the tools moved.
+- **swissALTI3D has no ground under a building or a deck**: it draws a slope between what stands round it (11 m at the street wall of
+  Terminal 1, 5 m at its kerb). The game's rules take that up where it matters (#2970), not the build.
+- Pictures: `--airtrafficshots DIR` and `--airtrafficshots DIR --terminaltour` with `--leaves <region>`; the test profile draws at half
+  scale, so add `--render-scale 1 --aa Msaa4x --detail High` and `--resolution 1920x1080`.
