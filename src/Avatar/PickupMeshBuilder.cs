@@ -32,6 +32,7 @@ public static class PickupMeshBuilder
 
     public static HeavyParts Build(HeavySpec spec, int section, float load)
     {
+        if (CarMeshBuilder.RealBodies) return RealUte.Pickup(spec, section, load, RealFineness.Near);
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);
@@ -122,31 +123,7 @@ public static class PickupMeshBuilder
         // the transmission tunnel down the middle
         Along(m, cg, WsFoot + 0.4f, CabBack - 0.3f, Floor, Floor + 0.16f, 0.32f, HeavyCabin.Dash);
 
-        // mirrors out on their arms, on the doors
-        var mirrors = new List<(string, Vector3, Vector2)>();
-        foreach (float sx in new[] { -1f, 1f })
-        {
-            m.Tube(new Vector3(sx * (bodyW * 0.5f), Belt + 0.1f, Z(WsFoot + 0.3f)), new Vector3(sx * (hw + 0.1f), Belt + 0.18f, Z(WsFoot + 0.36f)), 0.025f, Trim, 4);
-            mirrors.Add((sx > 0 ? "MirrorLeft" : "MirrorRight", new Vector3(sx * (hw + 0.12f), Belt + 0.24f, Z(WsFoot + 0.4f)), new Vector2(0.24f, 0.2f)));
-        }
-        var cab = new CabFrame
-        {
-            Front = Z(WsFoot), Floor = Floor, Ceiling = Roof - 0.1f, WsBase = Belt, WsTop = wsTop, DashTop = Belt, InnerHalf = inner,
-            Nose = 0.45f, DriverX = 0.45f, HipRise = 0.36f, Recline = 0.3f, ColumnTilt = 0.42f, WheelRadius = 0.19f, DashToX = -inner,
-            Clutch = false, PassengerSeat = true,
-        };
-        var cockpit = HeavyCabin.Build(m, cab, HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
-            HeavyDriveline.AirLow, HeavyDriveline.AirMax, mirrors);
-        var hip = cockpit.Seat.Hip;
-        // the rear bench of the SuperCrew: three across, behind the front seats
-        var bench = new[] { hip with { Z = hip.Z - 0.86f }, new Vector3(0, hip.Y, hip.Z - 0.86f), hip with { X = -hip.X, Z = hip.Z - 0.86f } };
-        foreach (var b in bench) CarMeshBuilder.Bucket(m, b, cockpit.Seat.Recline, Floor, HeavyCabin.DriverSeatColour);
-        var seats = new List<SeatAnchor>
-        {
-            new(0, CarMeshBuilder.Turned(hip), cockpit.Seat.Recline, Floor),
-            new(0, CarMeshBuilder.Turned(hip with { X = -hip.X }), cockpit.Seat.Recline, Floor),
-        };
-        seats.AddRange(bench.Select(b => new SeatAnchor(0, CarMeshBuilder.Turned(b), cockpit.Seat.Recline, Floor)));
+        var (cockpit, seats) = Cabin(m, spec, s, cg);
 
         // head lamps either side of the grille, the three amber marker lamps across its top
         foreach (float sx in new[] { -1f, 1f })
@@ -184,8 +161,42 @@ public static class PickupMeshBuilder
         return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(), Wheels(s, cg), leaves.ToArray())
         {
             Cockpit = cockpit,
-            Seats = seats.ToArray(),
+            Seats = seats,
             CarDoors = true,
         };
+    }
+
+    /// <summary>The cockpit and the seats, drawn into the cab's mesh: the same in every style.</summary>
+    internal static (HeavyCockpit Cockpit, SeatAnchor[] Seats) Cabin(MeshScratch m, HeavySpec spec, SectionSpec s, float cg)
+    {
+        float hw = s.Width * 0.5f, bodyW = s.Width - 0.15f, inner = bodyW * 0.5f - 0.07f;
+        const float wsTop = 1.9f;
+        float Z(float at) => cg - at;
+        // mirrors out on their arms, on the doors
+        var mirrors = new List<(string, Vector3, Vector2)>();
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            m.Tube(new Vector3(sx * (bodyW * 0.5f), Belt + 0.1f, Z(WsFoot + 0.3f)), new Vector3(sx * (hw + 0.1f), Belt + 0.18f, Z(WsFoot + 0.36f)), 0.025f, Trim, 4);
+            mirrors.Add((sx > 0 ? "MirrorLeft" : "MirrorRight", new Vector3(sx * (hw + 0.12f), Belt + 0.24f, Z(WsFoot + 0.4f)), new Vector2(0.24f, 0.2f)));
+        }
+        var cab = new CabFrame
+        {
+            Front = Z(WsFoot), Floor = Floor, Ceiling = Roof - 0.1f, WsBase = Belt, WsTop = wsTop, DashTop = Belt, InnerHalf = inner,
+            Nose = 0.45f, DriverX = 0.45f, HipRise = 0.36f, Recline = 0.3f, ColumnTilt = 0.42f, WheelRadius = 0.19f, DashToX = -inner,
+            Clutch = false, PassengerSeat = true,
+        };
+        var cockpit = HeavyCabin.Build(m, cab, HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
+            HeavyDriveline.AirLow, HeavyDriveline.AirMax, mirrors);
+        var hip = cockpit.Seat.Hip;
+        // the rear bench of the SuperCrew: three across, behind the front seats
+        var bench = new[] { hip with { Z = hip.Z - 0.86f }, new Vector3(0, hip.Y, hip.Z - 0.86f), hip with { X = -hip.X, Z = hip.Z - 0.86f } };
+        foreach (var b in bench) CarMeshBuilder.Bucket(m, b, cockpit.Seat.Recline, Floor, HeavyCabin.DriverSeatColour);
+        var seats = new List<SeatAnchor>
+        {
+            new(0, CarMeshBuilder.Turned(hip), cockpit.Seat.Recline, Floor),
+            new(0, CarMeshBuilder.Turned(hip with { X = -hip.X }), cockpit.Seat.Recline, Floor),
+        };
+        seats.AddRange(bench.Select(b => new SeatAnchor(0, CarMeshBuilder.Turned(b), cockpit.Seat.Recline, Floor)));
+        return (cockpit, seats.ToArray());
     }
 }

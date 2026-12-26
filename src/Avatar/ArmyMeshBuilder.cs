@@ -380,8 +380,36 @@ public static class ArmyMeshBuilder
         DashToX = -((s.Width - 0.06f) * 0.5f - 0.07f), Clutch = false, PassengerSeat = true,
     };
 
+    /// <summary>The cockpit and the seats, drawn into the cab's mesh: the same in every style.</summary>
+    internal static (HeavyCockpit Cockpit, SeatAnchor[] Seats) GCabin(MeshScratch m, HeavySpec spec, SectionSpec s, float cg)
+    {
+        float hw = s.Width * 0.5f, bodyW = s.Width - 0.06f;
+        float Z(float at) => cg - at;
+        // mirrors on arms off the doors
+        var mirrors = new List<(string, Vector3, Vector2)>();
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            m.Tube(new Vector3(sx * (bodyW * 0.5f), GBelt + 0.2f, Z(GWs + 0.3f)), new Vector3(sx * (hw + 0.1f), GBelt + 0.3f, Z(GWs + 0.36f)), 0.025f, Trim, 4);
+            mirrors.Add((sx > 0 ? "MirrorLeft" : "MirrorRight", new Vector3(sx * (hw + 0.12f), GBelt + 0.36f, Z(GWs + 0.4f)), new Vector2(0.2f, 0.26f)));
+        }
+        var cockpit = HeavyCabin.Build(m, GCab(s, cg), HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
+            HeavyDriveline.AirLow, HeavyDriveline.AirMax, mirrors);
+        var hip = cockpit.Seat.Hip;
+        // the rear seats: two buckets behind the front ones
+        var back = new[] { hip with { Z = hip.Z - 0.86f }, hip with { X = -hip.X, Z = hip.Z - 0.86f } };
+        foreach (var b in back) CarMeshBuilder.Bucket(m, b, cockpit.Seat.Recline, GFloor, HeavyCabin.DriverSeatColour);
+        var seats = new List<SeatAnchor>
+        {
+            new(0, CarMeshBuilder.Turned(hip), cockpit.Seat.Recline, GFloor),
+            new(0, CarMeshBuilder.Turned(hip with { X = -hip.X }), cockpit.Seat.Recline, GFloor),
+        };
+        seats.AddRange(back.Select(b => new SeatAnchor(0, CarMeshBuilder.Turned(b), cockpit.Seat.Recline, GFloor)));
+        return (cockpit, seats.ToArray());
+    }
+
     public static HeavyParts GClass(HeavySpec spec, int section, float load)
     {
+        if (CarMeshBuilder.RealBodies) return RealUte.GClass(spec, section, load, RealFineness.Near);
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);
@@ -458,25 +486,7 @@ public static class ArmyMeshBuilder
         Along(m, cg, GBack - 0.02f, GBack + 0.14f, GSill - 0.04f, 0.56f, bodyW - 0.3f, look.Lower);
         Along(m, cg, GWs + 0.4f, GBack - 0.3f, GFloor, GFloor + 0.16f, 0.3f, HeavyCabin.Dash);
 
-        // mirrors on arms off the doors
-        var mirrors = new List<(string, Vector3, Vector2)>();
-        foreach (float sx in new[] { -1f, 1f })
-        {
-            m.Tube(new Vector3(sx * (bodyW * 0.5f), GBelt + 0.2f, Z(GWs + 0.3f)), new Vector3(sx * (hw + 0.1f), GBelt + 0.3f, Z(GWs + 0.36f)), 0.025f, Trim, 4);
-            mirrors.Add((sx > 0 ? "MirrorLeft" : "MirrorRight", new Vector3(sx * (hw + 0.12f), GBelt + 0.36f, Z(GWs + 0.4f)), new Vector2(0.2f, 0.26f)));
-        }
-        var cockpit = HeavyCabin.Build(m, GCab(s, cg), HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
-            HeavyDriveline.AirLow, HeavyDriveline.AirMax, mirrors);
-        var hip = cockpit.Seat.Hip;
-        // the rear seats: two buckets behind the front ones
-        var back = new[] { hip with { Z = hip.Z - 0.86f }, hip with { X = -hip.X, Z = hip.Z - 0.86f } };
-        foreach (var b in back) CarMeshBuilder.Bucket(m, b, cockpit.Seat.Recline, GFloor, HeavyCabin.DriverSeatColour);
-        var seats = new List<SeatAnchor>
-        {
-            new(0, CarMeshBuilder.Turned(hip), cockpit.Seat.Recline, GFloor),
-            new(0, CarMeshBuilder.Turned(hip with { X = -hip.X }), cockpit.Seat.Recline, GFloor),
-        };
-        seats.AddRange(back.Select(b => new SeatAnchor(0, CarMeshBuilder.Turned(b), cockpit.Seat.Recline, GFloor)));
+        var (cockpit, seats) = GCabin(m, spec, s, cg);
 
         // tail lamps up the corners either side of the spare, reversing lamps under them
         foreach (float sx in new[] { -1f, 1f })
@@ -490,7 +500,7 @@ public static class ArmyMeshBuilder
         return new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(), Wheels(s, cg), leaves.ToArray())
         {
             Cockpit = cockpit,
-            Seats = seats.ToArray(),
+            Seats = seats,
             CarDoors = true,
         };
     }
