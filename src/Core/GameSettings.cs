@@ -435,6 +435,9 @@ public sealed class GameSettings : RealSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public Styles.VisualStyle VisualStyle { get; set; } = Styles.StyleKit.Default;
 
+    /// <summary>Realistic+ picked but not yet kept, and the style to go back to (#2940, <see cref="Styles.TrialRun"/>); null: nothing on trial.</summary>
+    public Styles.StyleTrial? StyleTrial { get; set; }
+
     /// <summary>
     /// The file has been through the move to Cartoon as the default (#849). Before it, every file
     /// saved PS1 whether the player chose it or not, so a file without this flag that says PS1
@@ -1022,7 +1025,7 @@ public sealed class GameSettings : RealSettings
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
     /// volume slider, saved as it is dragged; the tutorial's done flag.
     /// </summary>
-    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode value)
+    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode? value)
     {
         try
         {

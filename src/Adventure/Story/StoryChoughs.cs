@@ -17,6 +17,11 @@ public partial class StoryChoughs : Node3D
     private readonly Vector3[] _home = new Vector3[Count];
     private readonly float[] _phase = new float[Count];
     private readonly float[] _sign = new float[Count * 2];
+    private double _upSince = -1;
+    private const float UpSeconds = 9;
+
+    /// <summary>They all go up at once and away (a cutscene's <see cref="CutAct.Startle"/>); back at the feet some seconds later.</summary>
+    public void Startle() => _upSince = GameClock.Now;
 
     private static BirdSpecies? _species;
 
@@ -48,9 +53,39 @@ public partial class StoryChoughs : Node3D
 
     public override void _Process(double delta)
     {
+        float up = _upSince < 0 ? -1 : (float)(GameClock.Now - _upSince);
+        if (up >= UpSeconds) _upSince = up = -1;
+        if (up >= 0)
+        {
+            Rise(up);
+            return;
+        }
         // only near a camera: past 60 m they stand still
         if (GetViewport()?.GetCamera3D() is { } cam && cam.GlobalPosition.DistanceSquaredTo(GlobalPosition) > 60 * 60) return;
         Animate((float)GameClock.Now);
+    }
+
+    /// <summary>Up over the roofs: each its own way, wings beating, then a glide.</summary>
+    private void Rise(float s)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            float t = Mathf.Max(0, s - i * 0.09f);
+            float way = 0.5f * (i - 2) + 0.25f * Mathf.Sin(t * 0.9f + i);
+            var side = new Vector3(Mathf.Sin(way), 0, -Mathf.Cos(way));
+            float far = 1.2f * t + 0.55f * t * t, high = 2.6f * t + 0.35f * t * t;
+            var b = _birds[i];
+            b.Position = _home[i] + side * far + Vector3.Up * high;
+            b.Rotation = new Vector3(0.35f, -way, 0.25f * Mathf.Sin(t * 1.7f + i));
+            // eleven beats a second at first, slower as they find the wind
+            float beat = t <= 0 ? 0 : Mathf.Sin(t * (t < 3 ? 34f : 18f) + i) * 0.8f;
+            for (int w = 0; w < 2; w++)
+            {
+                var wing = _wings[2 * i + w];
+                if (!wing.Visible) wing.Visible = true;
+                wing.Rotation = new Vector3(0, 0, _sign[2 * i + w] * beat);
+            }
+        }
     }
 
     private void Animate(float t)
