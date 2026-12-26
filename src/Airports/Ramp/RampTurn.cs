@@ -105,20 +105,25 @@ public sealed class RampTurn
         public bool There;
     }
 
-    public static RampTurn Of(RampYard yard, RampLayout layout, RampStay stay)
+    /// <param name="slots">What serves it, and whence (<see cref="RampPool.SlotsFor"/>); null: all through the stand's gate.</param>
+    public static RampTurn Of(RampYard yard, RampLayout layout, RampStay stay, IReadOnlyList<RampSlot>? slots = null)
     {
         var turn = new RampTurn { Layout = layout, Stay = stay };
-        turn.Make(yard);
+        turn.Make(yard, slots ?? yard.Slots);
         return turn;
     }
 
-    private void Make(RampYard yard)
+    /// <summary>Places at the walls near by, from the main wheels.</summary>
+    public IReadOnlyList<Vector2> Walls { get; private set; } = [];
+
+    private void Make(RampYard yard, IReadOnlyList<RampSlot> slots)
     {
         // the yard is measured from the nose wheel, the aircraft from its main wheels
         var shift = new Vector2(0, Layout.Type.Wheelbase);
         _shift = shift;
         (_ground, _under) = Grounds(yard.Ground.Moved(shift), Layout);
-        _yardSlots = [.. yard.Slots];
+        _yardSlots = [.. slots];
+        Walls = [.. yard.Walls.Select(w => w + shift)];
         // the de-icers of a winter's day are the airport's: they come through the door
         if (Stay.Ice > 0 && yard.Gate is { } door) foreach (var _ in Layout.Ice) _yardSlots.Add(RampSlot.Behind(RampVehicle.Deicer, door));
         foreach (var s in _yardSlots)
@@ -277,14 +282,18 @@ public sealed class RampTurn
     public static readonly int Best = Tried.Length * 2;
 
     /// <summary>How well a door serves a stand: how many ways the lorries, the trains and the tug have, there and back; 0 where whoever comes out has no room beside those at work.</summary>
-    public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most)
+    public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most) => Serves(v => RampSlot.Behind(v, gate), layout, free, most);
+    /// <summary>The same of a door out on the apron, from the main wheels.</summary>
+    public static int Serves(RampDoor door, RampLayout layout, RampGround free, int most) => Serves(v => new RampSlot(v, door.Exit, [], [], door.Exit, door.Entry), layout, free, most);
+
+    private static int Serves(Func<RampVehicle, RampSlot> from, RampLayout layout, RampGround free, int most)
     {
         var turn = new RampTurn { Layout = layout, Stay = default };
         (turn._ground, turn._under) = Grounds(new RampGround(free), layout);
         turn._most = most;
         foreach (var stop in layout.Stops)
         {
-            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            var slot = from(stop.Vehicle);
             var z = stop.Size;
             foreach (var pose in new[] { slot.Exit, slot.Entry })
             {
@@ -298,7 +307,7 @@ public sealed class RampTurn
         foreach (var task in Tried)
         {
             if (layout.For(task) is not { } stop) { n += 2; continue; }
-            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            var slot = from(stop.Vehicle);
             if (turn.To(stop, slot, []) == null) continue;
             n++;
             if (turn.Return(stop.Size, stop.Pose, slot, stop.Gear == 0 ? 0 : -stop.Gear, stop.Gear == 0 ? 0 : Lead(stop), [], turn.Beside(stop)) != null) n++;
