@@ -21,7 +21,8 @@ namespace UnitSport.Adventure.Story;
 /// <item>Tom hosts Arrival, Lea joins: she is past it, so "helped" (CHF 60), her story unchanged; the cutscene (#2622) starts at the same moment for both,
 /// Lea skips it, and the mission waits for Tom to see it.</item>
 /// <item>Both stand on Night walk's start at noon; Lea sets the clock to 21:30 (admin) and it opens for the two in one pass of the server:
-/// one hosts, the other joins (#2659). Then Tom hosts and Lea joins, both on the same mission:
+/// one hosts, the other joins (#2659). Out of the party each runs one, and in it again Tom, who is no further, is asked to go on together (#2949):
+/// no changes nothing, yes puts him on Lea's. Then Tom hosts and Lea joins, both on the same mission:
 /// the old photo (#2639) refused to Tom from the wrong place, framing and lens, taken from Lea, the helper, who leaves the party at once: it counts; back in it, full credit for
 /// Lea (done, CHF 30); her next is Drive.</item>
 /// </list>
@@ -161,14 +162,13 @@ public partial class StoryNetProbe : ChatProbe
         Expect(!Q.Active.ContainsKey(StoryTestChain.Night), "at noon it does not start");
         Chat.Send("/time set 21:30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is next");
-        bool hosts = await OneNight("FOLLOW");
+        await OneNight("FOLLOW");
+        await LeadsTogether();
         await GoTo(StoryTestChain.T3(_e0, _n0), 0, 15);
-        if (hosts)   // from here on it is Tom's
-        {
-            Svc.AskAbandon(StoryTestChain.Night);
-            Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "she gives hers up");
-            _said.Clear();
-        }
+        // from here on it is Tom's
+        Svc.AskAbandon(StoryTestChain.Night);
+        Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "she gives hers up");
+        _said.Clear();
         Say("near-t3");
         Expect(await Until(() => Q.Joined?.Mission == StoryTestChain.Night, 20), "Lea joins Tom's Night walk");
         Expect(await Until(() => Has("story-test-3/sepp"), 10), $"Tom's Sepp, in his phase, for Lea too ({Keys})");
@@ -203,6 +203,64 @@ public partial class StoryNetProbe : ChatProbe
         Expect(await Until(() => Bank.Instance?.Balance >= balance + 30, 10), "with its CHF 30");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Drive || Q.Active.ContainsKey(StoryTestChain.Drive), 10),
             "her next is Drive (standing at its start, it may have started)");
+    }
+
+    /// <summary>
+    /// Go on together (#2949): out of the party each runs Night walk alone, Lea a step further; in it again Tom, who is no further, is
+    /// asked. His no changes nothing; on Lea's next attempt he says yes, and is on hers.
+    /// </summary>
+    private async Task LeadsTogether()
+    {
+        foreach (string answer in new[] { "no", "yes" })
+        {
+            Chat!.Send("/party leave");
+            Expect(await Heard("FOLLOW", "alone-" + answer, 30), "Tom runs one of his own");
+            if (answer == "yes")
+            {
+                Svc.AskAbandon(StoryTestChain.Night);
+                Expect(await Until(() => !Q.Active.ContainsKey(StoryTestChain.Night), 10), "Lea begins again");
+            }
+            await GoTo(StoryTestChain.T3(_e0, _n0), -2);
+            Expect(await Until(() => Q.Active.ContainsKey(StoryTestChain.Night), 15), "Lea runs one of her own");
+            await GoTo(StoryTestChain.D(_e0, _n0), 0, 5);
+            Expect(await Until(() => Q.Active.TryGetValue(StoryTestChain.Night, out var s) && s.Step >= 1, 40), "she brings Sepp to D: a step further than Tom");
+            Chat.Send("/party invite Tom");
+            Expect(await Heard("FOLLOW", "together-" + answer, 40), $"Tom says {answer}");
+            Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "hers is hers either way");
+            Expect(Net.InviteService.Client?.Incoming.Any(v => v.Kind == StoryService.TogetherKind) != true, "she, the further one, is not asked");
+        }
+    }
+
+    private async Task IsAskedTogether()
+    {
+        foreach (string answer in new[] { "no", "yes" })
+        {
+            var invites = Net.InviteService.Client!;
+            Expect(await Until(() => Q.Joined == null && Q.Active.ContainsKey(StoryTestChain.Night), 20), "out of the party, Tom runs Night walk himself");
+            Say("alone-" + answer);
+            Expect(await Until(() => invites.Incoming.Any(v => v.Kind == "party"), 90), "Lea asks him into a party again");
+            invites.Accept(invites.Incoming.First(v => v.Kind == "party").Id);
+            Expect(await Until(() => invites.Incoming.Any(v => v.Kind == StoryService.TogetherKind), 20), "no further than Lea, he is asked to go on together");
+            if (invites.Incoming.FirstOrDefault(v => v.Kind == StoryService.TogetherKind) is not { } ask) return;
+            Expect(ask.Title.Contains("Lea") && ask.Title.Contains("Night walk"), $"with whom, on what ({ask.Title})");
+            await Until(() => false, 1.5);
+            Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "nothing changes before his answer");
+            if (answer == "no")
+            {
+                invites.Decline(ask.Id);
+                await Until(() => false, 3);
+                Expect(Q.Active.ContainsKey(StoryTestChain.Night) && Q.Joined == null, "no: he plays his own on");
+                Expect(!invites.Incoming.Any(v => v.Kind == StoryService.TogetherKind), "and is not asked again");
+            }
+            else
+            {
+                invites.Accept(ask.Id);
+                Expect(await Until(() => Q.Joined is { Mission: StoryTestChain.Night, Step: >= 1 } && !Q.Active.ContainsKey(StoryTestChain.Night), 10),
+                    $"yes: his own is given up, he is on Lea's step ({Q.Joined?.Step})");
+                _said.Clear();
+            }
+            Say("together-" + answer);
+        }
     }
 
     private static bool Plays() => Q.Active.ContainsKey(StoryTestChain.Night) || Q.Joined?.Mission == StoryTestChain.Night;
@@ -339,6 +397,7 @@ public partial class StoryNetProbe : ChatProbe
         await GoTo(StoryTestChain.T3(_e0, _n0), 3);
         Say("waits-t3");
         await OneNight("LEAD");
+        await IsAskedTogether();
         Expect(await Heard("LEAD", "near-t3", 40), "Lea set the clock and waits by the third start");
         Expect(await Until(() => Story.Next?.Mission.Id == StoryTestChain.Night || Plays(), 10), "Night walk is Tom's next too");
         await GoTo(StoryTestChain.T3(_e0, _n0), 3);
