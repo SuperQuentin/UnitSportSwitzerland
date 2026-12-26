@@ -253,6 +253,17 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         return null;
     }
 
+    /// <summary>
+    /// A terminal's plan whether it stands or not (a server stands them only round its bots), planned aside when first asked:
+    /// null until then. <paramref name="none"/>: no terminal fits its outline, there will never be one.
+    /// </summary>
+    public static TerminalPlan? PlanOf(TerminalPlace p, out bool none)
+    {
+        var plan = Plans.GetOrAdd(p, _ => TerminalBuilding.Aside(() => Planned(p)));
+        none = plan.IsCompleted && plan.Result == null;
+        return plan.IsCompleted ? plan.Result?.Shape.Plan : null;
+    }
+
     // ---- weather and sound -----------------------------------------------------------------------------------------------------
 
     private readonly Dictionary<string, TerminalRoof> _roofs = [];

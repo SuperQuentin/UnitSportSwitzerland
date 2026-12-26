@@ -654,10 +654,10 @@ public partial class InventoryUi : CanvasLayer
         // a gun is its own object: its number is shown with its worth, and nothing else of it is hidden (#2498)
         string number = !stack.IsEmpty && Guns.IsGun(stack.Id) && stack.Data != null ? $"No. {stack.Data}" : "";
         _infoValue.Text = (def is { Value: > 0 } ? $"Worth about {def.Value * stack.Count:0.#} CHF" : "") + (number.Length > 0 && def is { Value: > 0 } ? "  ·  " : "") + number;
-        _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open);
+        _useButton.Disabled = def?.Use is not (ItemUse.Consume or ItemUse.Wear or ItemUse.Print or ItemUse.Bag or ItemUse.Open or ItemUse.Read);
         _useButton.Text = def?.Use is ItemUse.Bag or ItemUse.Wear
             ? slot == Inventory.BagSlot || worn ? "Take off" : "Wear"
-            : def?.Use == ItemUse.Open ? "Open" : "Use";
+            : def?.Use == ItemUse.Open ? "Open" : def?.Use == ItemUse.Read ? "Read" : "Use";
         _handButton.Disabled = def == null || slot == Inv.Selected || slot == Inventory.BagSlot || worn;
         _dropButton.Disabled = def == null || !ItemsActive;
     }
@@ -1207,6 +1207,7 @@ public partial class InventoryUi : CanvasLayer
         _toastTimer -= dt;
         _toast.Visible = PlayerPresent;
         float bottom = Mathf.Min(ToastBottom, -Adventure.Story.StoryDialogue.Covers - 8);   // over an open story dialogue, never across it
+        if (Interiors.InteriorManager.Instance?.Floating != null) bottom -= 30;   // over the prompt of what is in reach (#2935)
         if (_toast.OffsetBottom != bottom) { _toast.OffsetTop = bottom - 24; _toast.OffsetBottom = bottom; }
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
         if (_flash.Color.A > 0)

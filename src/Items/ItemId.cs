@@ -345,6 +345,9 @@ public enum ItemId
     /// <summary>A birthday rocket: Use lights a minute of fireworks of your own, on your birthday (<see cref="ItemUse.Firework"/>).</summary>
     BirthdayRocket = 553,
 
+    /// <summary>A printed boarding pass (#2935): Use reads it. Its data is what is printed on it; the server's record is what counts, paper can be lost.</summary>
+    BoardingPass = 610,
+
     // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
     /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
     Fass90Black = 554,
@@ -434,6 +437,8 @@ public enum ItemUse
     Confetti,
     /// <summary>Held, the combat controls are on: Use swings (a combo; held after a swing, a charged blow), the dodge and the lock-on have their own keys (<see cref="ItemId.Sword"/>, #1371).</summary>
     Sword,
+    /// <summary>Use reads what is printed on it (<see cref="ItemId.BoardingPass"/>, #2935).</summary>
+    Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
 }
