@@ -1155,6 +1155,7 @@ public partial class ChatManager : Node
             RemoteLine?.Invoke(peerId, line);
             return;
         }
+        if (PlayerReplication.IsBotId(peerId)) return;   // a bot reads no chat, and has no peer to send to
 
         RpcId(peerId, MethodName.Deliver, line, (int)kind);
     }

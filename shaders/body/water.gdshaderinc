@@ -10,9 +10,7 @@
 //            a bright banded underside from below
 //   Cartoon  cel-lit flat colour bands by depth, crisp white foam on the shore and the crests,
 //            see-through in the shallows
-//   Real     Fresnel, sky and sun reflection (Godot's PBR), refraction of the bed through the
-//            water with depth absorption, detail ripples; screen-space reflections when the
-//            material's `ssr_steps` > 0 (Realistic+ on Forward+, set by Styles/StyleKit)
+//   Real     its own fragment() and light(): body/water_real.gdshaderinc
 
 #include "res://shaders/common/world.gdshaderinc"
 #include "res://shaders/common/retro.gdshaderinc"
@@ -64,17 +62,6 @@ uniform float foam_shore_m = 0.035;
 uniform vec2 far_lake_m = vec2(1000.0, 2500.0);
 uniform vec2 far_lake_above_m = vec2(300.0, 900.0);
 #endif
-#ifdef STYLE_REAL
-uniform sampler2D water_screen_texture : hint_screen_texture, filter_linear_mipmap;
-// what a metre of water takes out of red, green and blue: clear at the shore, blue-green deep
-uniform vec3 absorption = vec3(0.45, 0.16, 0.12);
-// the colour the water scatters back (lit by the sun and the sky)
-uniform vec3 scatter_color : source_color = vec3(0.015, 0.075, 0.085);
-uniform float refraction = 0.035;
-uniform float ripple_strength = 0.4;
-// screen-space reflection steps: 0 on Realistic−, Realistic+ on Forward+ sets it (StyleKit)
-uniform int ssr_steps = 0;
-#endif
 
 varying vec3 world_pos;
 // the physical waves at this point: the surface normal, the lift above the still level and the
@@ -82,6 +69,13 @@ varying vec3 world_pos;
 varying vec3 wave_normal;
 varying float wave_lift;
 varying float wave_scale;
+#ifdef STYLE_REAL
+// the mesh's word on the water here (body/water_real.gdshaderinc), and how high the shore's wet film stands
+varying vec4 water_data;
+varying vec2 water_flow;
+varying float water_size;
+varying float water_film;
+#endif
 
 void vertex() {
     PATTERN_VERTEX
@@ -113,8 +107,21 @@ void vertex() {
         }
     }
     wave_normal = n;
+#ifdef STYLE_REAL
+    water_data = COLOR;
+    water_flow = UV2;
+    water_size = UV.y;
+    // near the eye the surface is drawn a few centimetres high, and fragment() takes them off the depth again: the strip
+    // it covers beyond the waterline is the wet shore. Not a channel's: it lies on the ground already
+    water_film = UV.y < 0.01 ? 0.0 : 0.05 * (1.0 - smoothstep(60.0, 160.0, distance(rest, CAMERA_POSITION_WORLD)));
+    d.y += water_film;
+#endif
     VERTEX += d;
+#ifdef STYLE_REAL
+    wave_lift = d.y - water_film;
+#else
     wave_lift = d.y;
+#endif
     wave_scale = UV.x;
     world_pos = rest + d;
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
@@ -182,6 +189,9 @@ float wave_height_here() {
     return (water_amp_a.x + water_amp_a.y + water_amp_a.z + water_amp_a.w + water_amp_b.x + water_amp_b.y) * wave_scale;
 }
 
+#ifdef STYLE_REAL
+#include "res://shaders/body/water_real.gdshaderinc"
+#else
 void fragment() {
 #ifndef NO_DISCARD
     if (portal_clipped(world_pos, CAMERA_POSITION_WORLD)) {
@@ -264,11 +274,7 @@ void fragment() {
     // calm day (the sea state's summed amplitude, before the local scale: 0.04 calm .. 1.2 gamey)
     float near = 1.0 - smoothstep(30.0, 220.0, dist);
     float sea = clamp((water_amp_a.x + water_amp_a.y + water_amp_a.z + water_amp_a.w) / 1.1, 0.0, 1.0);
-#ifdef STYLE_REAL
-    float ripple = ripple_strength;
-#else
     float ripple = 0.25;
-#endif
     vec2 det_xz = pattern_turn(det.yz);
     vec3 n_world = normalize(wave_n - vec3(det_xz.x, 0.0, det_xz.y) * ripple * near * (0.45 + 0.8 * sea));
     // from below, the surface faces down
@@ -302,73 +308,6 @@ void fragment() {
     ALPHA = mix(FRONT_FACING ? max(mix(0.35, 0.97, smoothstep(0.0, 4.0, depth)), foam) : 0.88, 1.0, far_off);
 #endif
 #endif
-
-#ifdef STYLE_REAL
-    float cos_v = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-    // Schlick, water's F0 0.02: what the surface reflects; Godot's PBR adds the sky and the sun
-    // from SPECULAR and ROUGHNESS, so only the transmitted part is ours
-    float fresnel = 0.02 + 0.98 * pow(1.0 - cos_v, 5.0);
-
-    // refraction: the scene behind, displaced by the slope, less where the water is thin; a sample
-    // that lands on something in front of the water is not refracted
-    vec2 offset = n_world.xz * refraction * clamp(through, 0.0, 2.0) / max(1.0, dist * 0.05);
-    vec2 ruv = clamp(SCREEN_UV + offset, vec2(0.001), vec2(0.999));
-    float rdepth = texture(water_depth_texture, ruv).r;
-    vec4 rbehind = INV_PROJECTION_MATRIX * vec4(ruv * 2.0 - 1.0, rdepth, 1.0);
-    float rthrough = -rbehind.z / rbehind.w + drawn.z;
-    if (rthrough < 0.0) {
-        ruv = SCREEN_UV;
-        rthrough = through;
-    }
-    vec3 seen = textureLod(water_screen_texture, ruv, 0.0).rgb;
-    // the light through the water column, coloured by what it absorbed (a far sky behind the
-    // water seen from above is the bed of a very deep lake: absorbed to nothing)
-    vec3 trans = exp(-absorption * min(rthrough, 200.0));
-    float specular = 0.5;
-    vec3 reflected = vec3(0.0);
-    if (ssr_steps > 0 && FRONT_FACING) {
-        // screen-space reflection (Realistic+): march the reflected ray against the opaque depth
-        vec3 r = reflect(normalize(drawn), NORMAL);
-        float t = 1.0;
-        for (int i = 0; i < ssr_steps; i++) {
-            vec3 p = drawn + r * t;
-            vec4 c = PROJECTION_MATRIX * vec4(p, 1.0);
-            if (c.w <= 0.0) {
-                break;
-            }
-            vec2 uv = c.xy / c.w * 0.5 + 0.5;
-            if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-                break;
-            }
-            float sd = texture(water_depth_texture, uv).r;
-            vec4 sv = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, sd, 1.0);
-            float scene_z = sv.z / sv.w;
-            if (sd > 0.0 && p.z < scene_z && p.z > scene_z - max(1.0, t * 0.25)) {
-                float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-                float hit = smoothstep(0.0, 0.08, edge);
-                reflected = textureLod(water_screen_texture, uv, 0.0).rgb * hit;
-                specular = 0.5 * (1.0 - hit);
-                break;
-            }
-            t *= 1.35;
-        }
-    }
-    if (FRONT_FACING) {
-        EMISSION = seen * trans * (1.0 - fresnel) + reflected * fresnel;
-        // a thin broken wet line where the water meets the dry land
-        float edge = (1.0 - smoothstep(0.02, 0.06, depth)) * step(0.4, wd_noise(ground, 2400.0));
-        ALBEDO = occasion_mist(mix(scatter_color * (1.0 - trans.g), vec3(0.75, 0.8, 0.8), edge * 0.6), mist_at, dist);
-        ROUGHNESS = 0.02 + 0.1 * (1.0 - near);
-        SPECULAR = specular;
-    } else {
-        // from below: the sky through Snell's window, the water mirrored outside it
-        float window = smoothstep(0.55, 0.75, cos_v);
-        EMISSION = mix(vec3(0.07, 0.34, 0.38), seen * vec3(0.7, 0.88, 0.92), window);
-        ALBEDO = vec3(0.0);
-        ROUGHNESS = 0.2;
-        SPECULAR = 0.2;
-    }
-    ALPHA = 1.0;
-#endif
 #endif
 }
+#endif

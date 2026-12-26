@@ -95,19 +95,23 @@ public sealed class OsmOverlayReader
     /// <summary>
     /// The row overlapping [from, to] of the line the most, if it covers at least half of it.
     /// A segment gets one row: splitting segments where OSM changes is for the issues that need it.
+    /// The rows of one road written span by span with its own cross section (a merged dual carriageway's, one row per span of its
+    /// other side, or a design's) count together (#2876: London's Commissioners Rd E, 514 m in five spans, the longest 255 m, had no
+    /// row at all, so its junction with Frontenac Rd lost its OSM lights); OSM ways along a swissTLM3D line, which carry none, do not.
     /// </summary>
     public Row? Best(string uuid, int part, double from, double to)
     {
         if (!_rows.TryGetValue((uuid, part), out var list)) return null;
         double length = Math.Max(to - from, 0.1);
         Row? best = null;
-        double bestOverlap = 0;
+        double bestOverlap = 0, spans = 0;
         foreach (var row in list)
         {
             double overlap = Math.Min(to, row.To) - Math.Max(from, row.From);
             if (overlap > bestOverlap) { bestOverlap = overlap; best = row; }
+            if (row.Explicit is not null && overlap > 0) spans += overlap;
         }
-        return bestOverlap >= 0.5 * length ? best : null;
+        return bestOverlap >= 0.5 * length || best?.Explicit is not null && spans >= 0.5 * length ? best : null;
     }
 
     /// <summary>

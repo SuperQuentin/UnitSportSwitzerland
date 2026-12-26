@@ -20,6 +20,7 @@ public static partial class StyleKit
         ],
         MaterialRole.Road => [("tex_asphalt", RealTex + "Asphalt031_1K-JPG_Color.jpg"), ("tex_gravel", RealTex + "Gravel023_1K-JPG_Color.jpg")],
         MaterialRole.Building => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg"), ("tex_roof", RealTex + "RoofingTiles006_1K-JPG_Color.jpg")],
+        MaterialRole.Water => [("waves_tex", "res://assets/realistic/water/waves.png"), ("tex_bed", RealTex + "Gravel023_1K-JPG_Color.jpg")],
         MaterialRole.Interior => [("tex_plaster", RealTex + "Plaster001_1K-JPG_Color.jpg")],
         MaterialRole.TreeFar =>
         [

@@ -15,7 +15,7 @@ public readonly record struct RampWheel(float Z, float Out, float Radius, float 
 /// The ramp's vehicles (#2818), to <see cref="RampKit"/>'s sizes, a part a mesh and each mesh once: what moves is a node of its own
 /// (<see cref="RampRig"/>). Authored facing +Z, +X the left side, from the rear axle's middle on the ground.
 /// </summary>
-public static class RampModels
+public static partial class RampModels
 {
     internal static readonly Color Yellow = new(0.96f, 0.76f, 0.14f), White = new(0.93f, 0.94f, 0.95f), Dark = new(0.17f, 0.18f, 0.2f), Rubber = new(0.08f, 0.08f, 0.09f),
         Glass = new(0.16f, 0.22f, 0.28f), Steel = new(0.7f, 0.72f, 0.74f), Deck = new(0.4f, 0.42f, 0.44f), Blue = new(0.12f, 0.33f, 0.62f), Green = new(0.16f, 0.48f, 0.36f),
@@ -128,7 +128,7 @@ public static class RampModels
 
     // ---- wheels ---------------------------------------------------------------------------------------
 
-    public static RampWheel[] Wheels(RampVehicle v) => v switch
+    public static RampWheel[] Wheels(RampVehicle v) => ServiceWheels(v) ?? v switch
     {
         RampVehicle.Tug => [new(0, 0.98f, 0.52f, 0.36f), new(3.9f, 0.98f, 0.52f, 0.36f, true)],
         RampVehicle.Gpu => [new(0, 0.86f, 0.38f, 0.28f), new(3.2f, 0.86f, 0.38f, 0.24f, true)],
@@ -221,7 +221,7 @@ public static class RampModels
             case RampVehicle.Refueller: Refueller(s, k); break;
             case RampVehicle.Water: Service(s, k, Blue, false); break;
             case RampVehicle.Lavatory: Service(s, k, Violet, true); break;
-            default: Van(s, k); break;
+            default: if (!ServiceBody(s, v, k)) Van(s, k); break;
         }
     });
 
