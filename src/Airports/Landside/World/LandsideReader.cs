@@ -143,7 +143,7 @@ public static class LandsideReader
     }
 
     /// <summary>
-    /// All that collides on a leaf but its ground, its buildings' shells and what is walked on, as <see cref="LeafCollision.Prepare"/>
+    /// All that collides on a leaf but its ground, its buildings' shells, bridge decks and kerbed islands, as <see cref="LeafCollision.Prepare"/>
     /// puts it together, in the stand-in tile's frame.
     /// </summary>
     private static List<Vector3> Solid(LeafStand stand)
@@ -219,8 +219,19 @@ public static class LandsideReader
                 }
             }
             if (source is StandInChunkSource stands && await stands.StandAsync(id) is { } stand)
-                foreach (var (a, b) in SolidGround.Lines(Solid(stand), p => { var (e, n) = stand.Id.Global(p.X, p.Z); return (float)stand.Grid.SampleMeshHeight(e, n); }))
+            {
+                float Ground(float x, float z) { var (e, n) = stand.Id.Global(x, z); return (float)stand.Grid.SampleMeshHeight(e, n); }
+                foreach (var (a, b) in SolidGround.Lines(Solid(stand), p => Ground(p.X, p.Z)))
                     if (P(E(a.X, a.Y, a.Z)) is var from && Near(from)) data.Solids.Add((from, P(E(b.X, b.Y, b.Z))));
+                // (the tile is larger than its leaf: past the leaf's edge its grid is level)
+                for (int z = 0; z < ChunkFormat.GridSize - 1; z++)
+                    for (int x = 0; x < ChunkFormat.GridSize - 1; x++)
+                    {
+                        double h = stand.Grid.HeightMetersAt(x, z), dx = stand.Grid.HeightMetersAt(x + 1, z) - h, dz = stand.Grid.HeightMetersAt(x, z + 1) - h;
+                        if (dx * dx + dz * dz <= SolidGround.Steep * SolidGround.Steep) continue;
+                        if (P(E(x + 0.5, h, z + 0.5)) is var bank && Near(bank)) data.Steep.Add(bank);
+                    }
+            }
             foreach (var t in trees ?? [])
                 if (P(E(t.X, t.Y, t.Z)) is var at && Near(at)) data.Trees.Add(at);
 

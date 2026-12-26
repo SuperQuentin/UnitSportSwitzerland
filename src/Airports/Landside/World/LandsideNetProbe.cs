@@ -103,7 +103,7 @@ public partial class LandsideNetProbe : ChatProbe
             var to = World(place, line[leg]) - Me.GlobalPosition;
             to.Y = 0;
             if (to.Length() < nearest - 0.2f) (nearest, moved) = (to.Length(), GameClock.Now);
-            if (to.Length() < 0.8f) { leg++; nearest = float.MaxValue; }
+            if (to.Length() < 0.4f) { leg++; nearest = float.MaxValue; }
             return (to.Normalized(), true);
         };
         await Until(() => leg >= line.Count || GameClock.Now - moved > 8, 400);
@@ -116,6 +116,15 @@ public partial class LandsideNetProbe : ChatProbe
             var on = Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Where(c => MathF.Abs(c.GetNormal().Y) < 0.7f).Select(c => c.GetCollider() is Node n ? $"{n.GetParent()?.Name}/{n.Name} at {c.GetPosition() - Me.GlobalPosition} from the feet, normal {c.GetNormal()}" : "?").Distinct();
             var here = AirportTerminals.Instance!.Transform(place).AffineInverse() * Me.GlobalPosition;
             GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} stuck at {here} of the terminal, {Me.Global.Geodetic}, on the way to {line[leg]}, against {string.Join(", ", on)}"));
+            // how high it is: what a planner that knows only heights would have to go by
+            var fore = (World(place, line[leg]) - Me.GlobalPosition) with { Y = 0 };
+            var space = Me.GetWorld3D().DirectSpaceState;
+            foreach (float up in new[] { 0.15f, 0.3f, 0.5f, 0.8f, 1.2f, 1.7f })
+            {
+                var eye = Me.GlobalPosition + Vector3.Up * up;
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(eye, eye + fore.Normalized() * 1.5f, Me.CollisionMask, [Me.GetRid()]));
+                GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log}   {up:F2} m over the feet, ahead: {(hit.Count == 0 ? "free" : $"{(hit["collider"].AsGodotObject() as Node)?.Name} after {hit["position"].AsVector3().DistanceTo(eye):F2} m")}"));
+            }
             Say("back");
             return;
         }

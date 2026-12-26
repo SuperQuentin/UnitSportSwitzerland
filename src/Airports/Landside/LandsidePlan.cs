@@ -11,6 +11,8 @@ public sealed class LandsideData
     public List<SitePoint> Trees { get; } = [];
     /// <summary>Walls, fences, rails, poles, shelters, street clutter: what else stops somebody on foot (<see cref="SolidGround"/>), as lines.</summary>
     public List<(SitePoint A, SitePoint B)> Solids { get; } = [];
+    /// <summary>Where the ground is too steep to walk (<see cref="SolidGround.Steep"/>), a point a metre.</summary>
+    public List<SitePoint> Steep { get; } = [];
     /// <summary>Car park surfaces, sidewalk patches and painted crossings of the road tiles, as triangles.</summary>
     public List<(SitePoint[] Ring, AccessSurface Surface)> Patches { get; } = [];
 }
@@ -26,6 +28,9 @@ public sealed class LandsidePlan
     private const double Furthest = 700;
     /// <summary>A stop this far from every street door is no way to the terminal where a nearer one of its kind is, metres.</summary>
     private const double StopFurthest = 400;
+
+    /// <summary>A cell whose middle is this near something solid is not walked: half a body, and the way may pass through the cell's edge, metres.</summary>
+    private const double Clear = 0.9;
 
     public required AccessGround Ground { get; init; }
     public required AccessWalks Walks { get; init; }
@@ -115,7 +120,8 @@ public sealed class LandsidePlan
         foreach (var b in data.Buildings) ground.Fill(b, AccessSurface.Blocked);
         foreach (var t in data.Trees) ground.Dot(t, 0.6, AccessSurface.Blocked);
         foreach (var (a, b) in data.Solids)
-            if (a.DistanceTo(b) < 0.5) ground.Dot((a + b) * 0.5, 0.6, AccessSurface.Blocked); else ground.Band([a, b], -0.6, 0.6, AccessSurface.Blocked);
+            if (a.DistanceTo(b) < 0.5) ground.Dot((a + b) * 0.5, Clear, AccessSurface.Blocked); else ground.Band([a, b], -Clear, Clear, AccessSurface.Blocked);
+        foreach (var p in data.Steep) ground.Dot(p, 0.6, AccessSurface.Blocked);
         foreach (var t in site.Terminals) ground.Fill(t.Outline.Outer, AccessSurface.Blocked, t.Outline.Holes);
         // (a door's own step is always free: the raster may have closed it)
         foreach (var d in doors) if (ground.At(d) == AccessSurface.Blocked) ground.Dot(d, 1, AccessSurface.Open);

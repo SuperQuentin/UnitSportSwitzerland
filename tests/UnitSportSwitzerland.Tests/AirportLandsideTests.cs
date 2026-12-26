@@ -63,7 +63,9 @@ public class AirportLandsideTests
         var park = SiteGeometry.Centroid(site.Landside.CarParks[0].Area.Outer);
         var mid = (park + doors[0]) * 0.5;
         var (a, b) = (mid + new SitePoint(-30, 0), mid + new SitePoint(30, 0));
-        data.Solids.Add((a, b));
+        // half of it a fence, half of it a steep bank
+        data.Solids.Add((a, mid));
+        for (int x = 0; x <= 30; x++) data.Steep.Add(mid + new SitePoint(x, 0));
         var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
         Assert.Empty(plan.Walks.Notes);
         foreach (var w in plan.Walks.Walks)

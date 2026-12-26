@@ -12,6 +12,8 @@ public static class SolidGround
     public const float Knee = 0.5f, Head = 1.8f;
     /// <summary>A face flatter than this is a slab or a ramp, not a wall (the upward part of its normal).</summary>
     private const float Upright = 0.7f;
+    /// <summary>Ground that rises more than this a metre is a bank to go round (40 degrees).</summary>
+    public const float Steep = 0.84f;
 
     /// <summary>The lines, each once, in the faces' own frame (y up).</summary>
     /// <param name="faces">Triangles, three points each, either way round.</param>
