@@ -21,13 +21,14 @@ public class WideStandTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("CCECC", -43, 0, 29, 43, 87)]       // two, the one between them, and the next: 58 m beyond is a size E beside a C
-    [InlineData("CCECCEC", -43, 0, 14, 43, 87, 101, 130)]
-    [InlineData("CCDCC", -40, 0, 14, 40, 80)]       // less room beyond: a smaller one
-    [InlineData("CCCC", 0, 43, 86, 129)]            // a plain row
-    [InlineData("CCC", 0, 31, 66)]                  // three that overlap in a chain, no pair of narrow-bodies
-    [InlineData("CCC", 0, 4, 43)]                   // the same stand for another type
-    public void The_middle_of_three_takes_what_its_room_allows(string sizes, params double[] at) => Assert.Equal(sizes, Sizes(Row(at)));
+    [InlineData("CCECC", "-43 0 29 43 87")]       // two, the one between them, and the next: 58 m beyond is a size E beside a C
+    [InlineData("CCECCEC", "-43 0 14 43 87 101 130")]
+    [InlineData("CCDCC", "-40 0 14 40 80")]       // less room beyond: a smaller one
+    [InlineData("CCCC", "0 43 86 129")]            // a plain row
+    [InlineData("CCC", "0 31 66")]                  // three that overlap in a chain, no pair of narrow-bodies
+    [InlineData("CCC", "0 4 43")]                   // the same stand for another type
+    public void The_middle_of_three_takes_what_its_room_allows(string sizes, string at) =>
+        Assert.Equal(sizes, Sizes(Row([.. at.Split(' ').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture))])));
 
     [Fact]
     public void Never_larger_than_the_runway_takes_nor_against_a_tag()
