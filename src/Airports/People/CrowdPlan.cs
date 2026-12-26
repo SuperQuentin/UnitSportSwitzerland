@@ -719,7 +719,8 @@ public sealed class CrowdPlan
             Step(p, c.Front);
             Step(p, c.Sill);
             Step(p, place ?? c.Inside[p.Dice.Next(c.Inside.Length)]);
-            Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Max(400, shut + 1000 - p.T));
+            // away with it until those of the other end stand here
+            Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Max(400, shut + (int)(TerminalMotion.ShuttleDoors * 1000) + TerminalMotion.HalfRide(c.Way) - p.T));
             yield return p.T;
             if (place != null) _taken[place.Id] = false;
             p.Done = true;
@@ -729,10 +730,14 @@ public sealed class CrowdPlan
         /// <summary>Out of a cabin that comes in.</summary>
         private IEnumerable<int> Alight(Person p, CrowdCabin c)
         {
-            int open = TerminalMotion.NextShuttle(_now, c.Way, 9000).Open;
-            if (open > _now) yield return open;
-            Begin(p, c.Inside[c.Inside.Length - 1 - p.Dice.Next(c.Inside.Length)]);
-            Stay(p, CrowdAct.Stand, p.Here.Yaw, p.Dice.Between(300, 4200));
+            int open = TerminalMotion.NextShuttle(_now, c.Way, 9000).Open, half = open - (int)(TerminalMotion.ShuttleDoors * 1000) - TerminalMotion.HalfRide(c.Way);
+            if (half > _now) yield return half;
+            var place = Free(c.Inside, p.Dice.Next(c.Inside.Length), p);
+            if (place != null) Take(place, p);
+            Begin(p, place ?? c.Inside[p.Dice.Next(c.Inside.Length)]);
+            Stay(p, CrowdAct.Stand, p.Here.Yaw, Math.Max(0, open - Math.Max(p.Start, _now)) + p.Dice.Between(300, 4200));
+            yield return p.T;
+            if (place != null) _taken[place.Id] = false;
             Step(p, c.Sill);
             Step(p, c.Front);
             yield return p.T;

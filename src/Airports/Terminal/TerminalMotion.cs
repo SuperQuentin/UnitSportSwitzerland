@@ -55,6 +55,12 @@ public static class TerminalMotion
         return (0, (float)u, (float)(ride * ShuttleSpeed * 0.6 * u * u * (3 - 2 * u)));
     }
 
+    /// <summary>The number of the ride a cabin is on, or waits for, at a second of the clock.</summary>
+    public static long ShuttleRide(double seconds, TerminalPassage way) => (long)Math.Floor((seconds + way.Offset) / Shuttle(way).Period);
+
+    /// <summary>Milliseconds from its doors being shut to the middle of the ride, where people change places.</summary>
+    public static int HalfRide(TerminalPassage way) => Shuttle(way) is var (period, stands) ? (period - stands) * 500 : 0;
+
     /// <summary>The next time a cabin stands with its doors open and there is this long left to get in, milliseconds counted from any full minute.</summary>
     public static (int Open, int Shut) NextShuttle(int from, TerminalPassage way, int left)
     {

@@ -16,14 +16,30 @@ public partial class TerminalShuttle : Node3D
 
     /// <summary>Where it goes, and its number among the plan's stations.</summary>
     public TerminalPassage Way { get; private set; } = null!;
+    /// <summary>The plan's door it stands behind.</summary>
+    public int Door { get; private set; }
     /// <summary>How far its doors are open, 0..1, and how much of the ride is over: 0 while it stands.</summary>
     public float Open { get; private set; }
     public float Ride { get; private set; }
+    /// <summary>Which ride it is on or waits for, counted by the clock: the same at both ends.</summary>
+    public long RideNumber { get; private set; }
+
+    /// <summary>Whether a body whose feet are at a point of this world is inside, past its doors.</summary>
+    public bool Holds(Vector3 feet)
+    {
+        var p = ToLocal(feet);
+        const float half = TerminalNorms.Station / 2;
+        return Math.Abs(p.X) < half - 0.3f && p.Z > -half + 0.3f && p.Z < half - 0.35f && p.Y is > -0.5f and < 2.2f;
+    }
+
+    /// <summary>Whether its doors stand open and will for some seconds yet.</summary>
+    public bool OpenFor(double seconds) => Open >= 1 && TerminalMotion.Shuttle(AirportFlights.Now.TimeOfDay.TotalSeconds + seconds, Way).Open >= 1
+        && TerminalMotion.ShuttleRide(AirportFlights.Now.TimeOfDay.TotalSeconds + seconds, Way) == RideNumber;
 
     public static TerminalShuttle Create(TerminalShape shape, TerminalStation station, bool solidOnly, Material? look)
     {
         var door = shape.Plan.Doors[station.Door];
-        var node = new TerminalShuttle { Name = $"Shuttle{door.Zone}_{station.Door}", Way = station.Way };
+        var node = new TerminalShuttle { Name = $"Shuttle{station.Door}", Way = station.Way, Door = station.Door };
         // the frame of its anchor: the doorway toward +z, half a station from its middle
         var middle = door.At + door.Out * (TerminalNorms.Station / 2);
         node.Transform = new Transform3D(new Basis(Vector3.Up, Turn.Facing(-door.Out)), new Vector3(middle.X, shape.Y(door.Level), middle.Y));
@@ -51,7 +67,9 @@ public partial class TerminalShuttle : Node3D
     public override void _PhysicsProcess(double delta)
     {
         // (the flights' clock: the people in the terminals go by it)
-        (Open, Ride, float gone) = TerminalMotion.Shuttle(AirportFlights.Now.TimeOfDay.TotalSeconds, Way);
+        double now = AirportFlights.Now.TimeOfDay.TotalSeconds;
+        (Open, Ride, float gone) = TerminalMotion.Shuttle(now, Way);
+        RideNumber = TerminalMotion.ShuttleRide(now, Way);
         if (Open != _drawn)
         {
             _drawn = Open;

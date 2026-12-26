@@ -948,6 +948,11 @@ src/Player/PlayerDecks   net    tools/stairsnetcheck.sh
 src/Airports/             net    tools/terminalnetcheck.sh
 src/Bots/BotTerminalVisit net    tools/terminalnetcheck.sh
 tools/terminalnetcheck    net    tools/terminalnetcheck.sh
+src/Airports/Building/    net    tools/shuttleridecheck.sh
+src/Bots/BotTerminalVisit net    tools/shuttleridecheck.sh
+tools/shuttleridecheck    net    tools/shuttleridecheck.sh
+src/Airports/Building/    quick  --shuttleride solo --world fixture --chunks fixture:airport --airportdock --systems airports,physics,interiors --traffic 0
+src/Airports/Terminal/    quick  --shuttleride solo --world fixture --chunks fixture:airport --airportdock --systems airports,physics,interiors --traffic 0
 src/Airports/Building/    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/World/AirportSites    quick  --terminalnet solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 # jet bridges (#424): walked from the cabin to the lounge and back to a seat, and carried as they leave; online with a second player watching

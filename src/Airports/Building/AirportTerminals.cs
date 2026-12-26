@@ -215,7 +215,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
-            building.Eyes = _eyes;
+            building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
@@ -282,18 +282,21 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
 
     // ---- ways, for who walks by itself -----------------------------------------------------------------------------------------
 
-    /// <summary>The terminal a point (this world's) is in or within some metres of; null when none stands there.</summary>
+    /// <summary>The terminal a point (this world's) is in, else the nearest within some metres of it; null when none stands there.</summary>
     public (TerminalPlace Place, TerminalBuilding Building)? At(Vector3 world, float within = 0)
     {
+        string? best = null;
+        float near = float.MaxValue;
         foreach (var (key, b) in _standing)
         {
             var q = b.ToLocal(world);
             if (q.Y < -3 || q.Y > b.Shape.Plan.Height + 3) continue;
             var at = new Vector2(q.X, q.Z);
             var outline = b.Shape.Plan.Outline;
-            if (outline.Contains(at) || within > 0 && outline.EdgeDistance(at) <= within) return (_stood[key], b);
+            if (outline.Contains(at)) return (_stood[key], b);
+            if (within > 0 && outline.EdgeDistance(at) is var d && d <= within && d < near) (best, near) = (key, d);
         }
-        return null;
+        return best == null ? null : (_stood[best], _standing[best]);
     }
 
     /// <summary>
@@ -312,10 +315,15 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// </summary>
     public static GateTrip? TripToGate(TerminalPlan plan, Vector2 from, int pick)
     {
-        var street = plan.Doors.Where(d => d.Kind == DoorKind.Entrance).OrderBy(d => d.At.DistanceTo(from)).ToList();
-        if (street.Count == 0 || plan.Gates.Count == 0) return null;
+        if (plan.Gates.Count == 0) return null;
         var gate = plan.Gates[pick % plan.Gates.Count];
-        var door = plan.Doors[gate.Door];
+        return Trip(plan, plan.Doors.Where(d => d.Kind == DoorKind.Entrance), from, gate.Ref, gate.Door);
+    }
+
+    private static GateTrip? Trip(TerminalPlan plan, IEnumerable<TerminalDoor> entrances, Vector2 from, string name, int to)
+    {
+        var street = entrances.OrderBy(d => d.At.DistanceTo(from)).ToList();
+        var door = plan.Doors[to];
         static Vector2 Inside(TerminalDoor d) => d.At - d.Out * 1.1f;
         List<Vector3> Points(List<(int Level, Vector2 At)> way) => way.Select(p => At3(plan, p.Level, p.At)).ToList();
         foreach (var e in street)
@@ -326,7 +334,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             {
                 var back = Way(plan, door.Level, Inside(door), x.Level, Inside(x));
                 if (back.Count < 2) continue;
-                return new GateTrip(gate.Ref, gate.Door, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
+                return new GateTrip(name, to, [At3(plan, e.Level, e.At + e.Out * 2), .. Points(there)], [.. Points(back), At3(plan, x.Level, x.At + x.Out * 2)]);
             }
         }
         return null;
