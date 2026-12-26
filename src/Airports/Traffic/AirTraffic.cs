@@ -91,7 +91,7 @@ public partial class AirTraffic : Node
     }
 
     /// <summary>An aircraft on this peer.</summary>
-    public sealed class Craft
+    public sealed class Craft : ICarded
     {
         public required AircraftCard Card { get; init; }
         /// <summary>What it is drawn as, and in whose colours.</summary>
@@ -101,7 +101,7 @@ public partial class AirTraffic : Node
         private AirFrame? _frame;
         public AircraftTrack Track { get; } = new();
         /// <summary>What the bridge at its door was told last (#424); null while it has none.</summary>
-        public BridgeOrder? Bridge { get; internal set; }
+        public BridgeOrder? Bridge { get; set; }
         /// <summary>The one to walk into, while there is one here.</summary>
         public VehicleBody? Body { get; internal set; }
         internal Drawn? Drawn;
@@ -413,7 +413,7 @@ public partial class AirTraffic : Node
         }
         else if (f.Epoch != (byte)epoch) return;
         f.Epoch = (byte)epoch;
-        foreach (var card in AircraftWire.ReadCards(cards)) Meet(f, card);
+        CraftCards.Take(f.Craft, AircraftWire.ReadCards(cards), Of);
         if (VehicleManager.Instance is { } v)
             foreach (var n in v.GetChildren()) OnVehicle(n);
     }
@@ -442,14 +442,6 @@ public partial class AirTraffic : Node
         if (!AircraftWire.Read(packet, out byte airport, out byte epoch, _got) || airport >= _fields.Count || _fields[airport].Epoch != epoch) return;
         foreach (var (n, s) in _got)
             if (_fields[airport].Craft.TryGetValue(n, out var c)) c.Track.Add(s);
-    }
-
-    private static Craft Meet(Field f, AircraftCard card)
-    {
-        // one that is known is said again when its bridge is told something
-        if (!f.Craft.TryGetValue(card.Number, out var c)) f.Craft[card.Number] = c = Of(card);
-        c.Bridge = card.Bridge;
-        return c;
     }
 
     private static Craft Of(AircraftCard card) => new() { Card = card, Dress = AircraftDress.Of(card.Type, card.Airline), Bridge = card.Bridge };

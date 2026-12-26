@@ -14,14 +14,21 @@ public class DueEventsTests
         return q;
     }
 
-    /// <summary>It never came back: the game froze at the first event whenever nobody listened. On a worker, so that it fails instead of hanging.</summary>
+    /// <summary>It never came back: the game froze at the first event whenever nobody listened. On a thread of its own, so that it fails instead of
+    /// hanging; not one of the pool's, which the tests beside it can keep busy for longer than the limit.</summary>
     [Fact]
-    public async Task With_nobody_listening_what_is_due_leaves_the_queue()
+    public void With_nobody_listening_what_is_due_leaves_the_queue()
     {
         var q = Three();
-        await Task.Run(() => q.Tell("LSXX", T.AddSeconds(1), null)).WaitAsync(TimeSpan.FromSeconds(10));
+        void Tell(DateTime now)
+        {
+            var t = new Thread(() => q.Tell("LSXX", now, null)) { IsBackground = true };
+            t.Start();
+            Assert.True(t.Join(TimeSpan.FromSeconds(30)), "it never came back");
+        }
+        Tell(T.AddSeconds(1));
         Assert.Equal(1, q.Count);
-        await Task.Run(() => q.Tell("LSXX", T.AddSeconds(2), null)).WaitAsync(TimeSpan.FromSeconds(10));
+        Tell(T.AddSeconds(2));
         Assert.Equal(0, q.Count);
     }
 

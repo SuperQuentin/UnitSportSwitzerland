@@ -332,6 +332,53 @@ public class AirportTrafficTests
 
     // ---- what is in the way -------------------------------------------------------------------------
 
+    private sealed class Had(AircraftCard card) : ICarded
+    {
+        public BridgeOrder? Bridge { get; set; } = card.Bridge;
+    }
+
+    /// <summary>
+    /// An aircraft everybody has already gets a bridge while it stands there, and it is called back before the pushback: the peer that
+    /// decides must have both as a client does (its bridges, its bots and an offline game go by its own copy; lost once in a merge, #424).
+    /// </summary>
+    [Fact]
+    public void What_a_bridge_is_told_reaches_an_aircraft_that_stands_there_already()
+    {
+        var f = Open("LSXX", At(6));
+        var told = new CraftCards();
+        Dictionary<ushort, Had> host = [], client = [];
+        HashSet<ushort> sent = [], back = [];
+        for (int step = 0; step < 8 * 3600; step++)
+        {
+            // one step of the host's: two of the controller's, its new aircraft made beforehand
+            var cards = new List<AircraftCard>();
+            var made = new Dictionary<ushort, Had>();
+            for (int k = 0; k < 2; k++)
+            {
+                f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing);
+                foreach (var a in f.Traffic.Aircraft)
+                    if (told.Say(a, cards) is { } card && !host.ContainsKey(card.Number)) made.TryAdd(card.Number, new Had(card));
+            }
+            Assert.Equal(cards.Count, cards.Select(c => c.Number).Distinct().Count());
+            var before = host.ToDictionary(h => h.Key, h => (Craft: h.Value, h.Value.Bridge));
+            CraftCards.Take(host, cards, c => new Had(c), made);
+            CraftCards.Take(client, AircraftWire.ReadCards(AircraftWire.WriteCards(cards)), c => new Had(c));
+            foreach (var a in f.Traffic.Aircraft)
+            {
+                ushort n = (ushort)a.Number;
+                string who = $"{f.Traffic.Now:HH:mm:ss} #{n} {a.Phase}";
+                Assert.True(host[n].Bridge == a.Bridge, $"{who}: its bridge was told {a.Bridge}, the host has {host[n].Bridge}");
+                Assert.True(client[n].Bridge?.Out == a.Bridge?.Out && Math.Abs((client[n].Bridge?.At ?? 0) - (a.Bridge?.At ?? 0)) < 0.01, $"{who}: its bridge was told {a.Bridge}, a client has {client[n].Bridge}");
+                if (!before.TryGetValue(n, out var was)) continue;
+                Assert.Same(was.Craft, host[n]);
+                if (was.Bridge == null && a.Bridge is { Out: true }) sent.Add(n);
+                if (was.Bridge is { Out: true } && a.Bridge is { Out: false }) back.Add(n);
+            }
+            foreach (ushort n in host.Keys.Where(n => !f.Traffic.Aircraft.Any(a => a.Number == n)).ToList()) { host.Remove(n); client.Remove(n); told.Forget(n); }
+        }
+        Assert.True(sent.Count > 0 && back.Count > 0, $"{sent.Count} bridges sent to an aircraft that stood there, {back.Count} called back");
+    }
+
     [Fact]
     public void An_aircraft_stops_for_a_person_and_goes_on()
     {

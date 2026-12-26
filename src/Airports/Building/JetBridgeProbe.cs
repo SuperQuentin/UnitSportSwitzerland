@@ -17,7 +17,7 @@ namespace UnitSport.Airports.Terminal;
 /// <item><b>A</b> (and SOLO) comes in aboard an aircraft, waits for the bridge, walks out through it to the lounge, back in and to a seat,
 /// then stands in a bridge while it goes away from its aircraft, and in the doorway of another as that is due: carried, never dropped.</item>
 /// <item><b>B</b> stands on the apron and must see A in the bridge, on its floor, and in the cabin.</item>
-/// <item>Both write every bridge's place at the same whole seconds of the flights' clock (<c>pose</c> lines), which the script compares.</item>
+/// <item>Both, and the server, write every bridge's place and every order an aircraft's bridge gets (<see cref="JetBridgeLog"/>), which the script compares.</item>
 /// <item><c>--jetbridgeshots DIR</c> (windowed): a picture of each thing as it happens.</item>
 /// </list>
 /// </summary>
@@ -31,7 +31,8 @@ public partial class JetBridgeProbe : ChatProbe
     private bool Solo => _role == "SOLO";
     private readonly string? _dir = CmdArgs.Value("--jetbridgeshots", notFlag: true);
     private TerminalBuilding _building = null!;
-    private double _written = double.NaN, _pressed, _wait;
+    private double _pressed, _wait;
+    private JetBridgeLog? _lines;
 
     /// <summary>The whole simulation faster between the parts that matter (offline by itself, online by A's <c>/speed</c>): an arrival is minutes away.</summary>
     private async Task Pace(double speed)
@@ -83,17 +84,7 @@ public partial class JetBridgeProbe : ChatProbe
     {
         _wait += delta;
         if (_building == null || AirTraffic.Instance == null) return;
-        double now = Math.Floor(AirTraffic.Clock);
-        if (!(now > _written) && !double.IsNaN(_written)) return;
-        _written = now;
-        foreach (var b in _building.Bridges.All)
-        {
-            var c = _building.ToGlobal(BridgeParts.At(BridgeParts.CabAt(b.Plan, b.At(now)), b.At(now).Y));
-            if (Me?.Origin is not { } origin) return;
-            var e = origin.ToGlobal(c).Ecef;
-            var at = b.At(now);
-            GD.Print(F($"{Log} pose {now:F0} {b.Plan.Stand} {e.X:F3} {e.Y:F3} {e.Z:F3} {at.CabYaw:F4} {at.Door:F3} {(b.Order is { } o ? o.Out ? 1 : -1 : 0)}"));
-        }
+        if (Me?.Origin is { } origin) (_lines ??= new JetBridgeLog(Log)).Step([_building], origin);
     }
 
     // ---- A ---------------------------------------------------------------------------------------------------------------------

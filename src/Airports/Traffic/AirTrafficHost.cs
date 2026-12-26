@@ -30,9 +30,9 @@ public partial class AirTraffic
     {
         public required SiteFacilities Site { get; init; }
         public AirportTraffic? Traffic;
-        /// <summary>Its jet bridges, planned on the worker as the airport first wakes; what each aircraft's was told last.</summary>
+        /// <summary>Its jet bridges, planned on the worker as the airport first wakes; what was said of each aircraft and its bridge.</summary>
         public SiteBridges? Bridges;
-        public readonly Dictionary<ushort, BridgeOrder?> Told = [];
+        public readonly CraftCards Told = new();
         /// <summary>The game's wind today, the one gliders and windsocks have.</summary>
         public (double From, double Speed) Wind;
         public int BookVersion = -1;
@@ -295,14 +295,7 @@ public partial class AirTraffic
                     ushort n = (ushort)a.Number;
                     var s = AircraftWire.Rounded(AircraftSample.Of(a, At(t), t));
                     bool known = h.Last.TryGetValue(n, out var last);
-                    if (!known || h.Told.GetValueOrDefault(n) != a.Bridge)
-                    {
-                        var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "", a.Bridge);
-                        work.New.RemoveAll(c => c.Number == n);
-                        work.New.Add(card);
-                        h.Told[n] = a.Bridge;
-                        if (!known) work.Made[n] = Of(card);
-                    }
+                    if (h.Told.Say(a, work.New) is { } card && !known) work.Made[n] = Of(card);
                     if (known && s.SameAs(last) && t - last.T < Again) continue;
                     h.Last[n] = s;
                     work.Samples.Add((n, s));
@@ -312,7 +305,7 @@ public partial class AirTraffic
             if (t + Every > end + 1e-6) break;
         }
         foreach (ushort n in h.Last.Keys.ToList())
-            if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Remove(n); work.Gone.Add(n); }
+            if (!traffic.Aircraft.Any(a => a.Number == n)) { h.Last.Remove(n); h.Told.Forget(n); work.Gone.Add(n); }
         work.Said.AddRange(traffic.Drain());
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -336,13 +329,8 @@ public partial class AirTraffic
             f.Woke = Engine.GetProcessFrames();
         }
         h.Until = w.Until;
-        foreach (var (n, c) in w.Made)
-        {
-            Drop(f, n);
-            f.Craft[n] = c;
-        }
-        // one that is known and whose bridge was told something
-        foreach (var card in w.New) Meet(f, card);
+        foreach (ushort n in w.Made.Keys) Drop(f, n);
+        CraftCards.Take(f.Craft, w.New, Of, w.Made);
         foreach (var (n, s) in w.Samples) if (!w.Made.ContainsKey(n) && f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
         foreach (var e in w.Said) h.Said.Add(e);
