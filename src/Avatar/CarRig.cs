@@ -504,7 +504,7 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     // the realistic bodies' own lamps and glass (#310), null in the other styles
     private static readonly StringName Energy = "energy", Glow = "glow", FromSeat = "from_seat";
     private static readonly Lazy<Shader> RealLamp = new(() => GD.Load<Shader>("res://shaders/real_car_lamp.gdshader"));
-    private static readonly Lazy<Shader> RealGlass = new(() => GD.Load<Shader>("res://shaders/real_car_glass.gdshader"));
+    internal static readonly Lazy<Shader> RealGlass = new(() => GD.Load<Shader>("res://shaders/real_car_glass.gdshader"));
     private ShaderMaterial? _realHead, _realTail, _realGlass;
     private float _headEnergy, _tailEnergy;
     private CockpitView _glassFrom = CockpitView.Outside;
