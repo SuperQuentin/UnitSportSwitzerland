@@ -113,15 +113,19 @@ public partial class PassengerProbe
         await Seconds(1);
         Expect(Me is { Aboard: true, Sitting: false, KnockedOut: false }, "on my feet in the climb");
         await Pace(Fast);
-        Expect(await Until(() => way.At(AirTraffic.Clock) is var p && Math.Abs(p.Climb) < 0.5 || !Me.Aboard, 3000) && Me.Aboard, "to the cruise");
+        float least = Me.Health;
+        Expect(await Until(() => { least = Math.Min(least, Me.Health); return way.At(AirTraffic.Clock) is var p && Math.Abs(p.Climb) < 0.5 || !Me.Aboard; }, 3000) && Me.Aboard, "to the cruise");
+        Expect(least >= FootPlayer.MaxHealth - 0.5f, F($"on my feet all the way up without a scratch (least health {least:0})"));
+        Expect(Plane is { } here && here.GlobalPosition.DistanceTo(Me.GlobalPosition) < 40, F($"and in the aircraft still ({Plane?.GlobalPosition.DistanceTo(Me.GlobalPosition):0} m from its middle)"));
         await Pace(1);
         await Seconds(2);
         var from = Me.DeckPos;
-        Me.WalkControls = () => (Plane is { } b ? b.GlobalBasis.Z.Normalized() : Vector3.Zero, true);
+        // along the middle, towards the nose
+        Me.WalkControls = () => (Plane is { } b ? (b.GlobalTransform * new Vector3(0, from.Y, from.Z - 12) - Me.GlobalPosition).Normalized() : Vector3.Zero, true);
         for (int i = 0; i < 6; i++)
         {
             await Seconds(0.5);
-            GD.Print(F($"{Log} walks: deck {Me.DeckPos.Snapped(0.01f)}, own speed {Me.Velocity.Length():0.00}, floor {Me.IsOnFloor()}, wall {Me.IsOnWall()}, {Me.WalkState}"));
+            GD.Print(F($"{Log} walks: deck {Me.DeckPos.Snapped(0.01f)}, own speed {Me.Velocity.Length():0.00}, felt {Me.Decks.MaxAccel:0.0} m/s² at most, floor {Me.IsOnFloor()}, wall {Me.IsOnWall()}, {Me.WalkState}"));
         }
         Me.WalkControls = null;
         Expect(Me.Aboard && Me.DeckPos.DistanceTo(from) > 1.5f && Me.DeckPos.DistanceTo(from) < 25, F($"walks the aisle at {way.At(AirTraffic.Clock).H:0} m, {way.At(AirTraffic.Clock).Speed:0} m/s ({Me.DeckPos.DistanceTo(from):0.0} m)"));
@@ -226,6 +230,9 @@ public partial class PassengerProbe
 
     // ---- who watches -----------------------------------------------------------------------------------------------------------
 
+    private Action? _drawn;
+    public override void _Process(double delta) => _drawn?.Invoke();
+
     private async Task See()
     {
         string? word = await HeardStarting("FLY", "seated", 14400);
@@ -245,19 +252,22 @@ public partial class PassengerProbe
         double off = 0, far = 0;
         bool moved = false;
         int looks = 0;
-        // as long as it is there to be seen
-        await Until(() =>
+        await Seconds(2);
+        // as both are drawn: once everything has moved this frame (before that the aircraft is a frame ahead of who is in it)
+        ProcessPriority = 1000;
+        _drawn = () =>
         {
-            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || !IsInstanceValid(a) || a.PoseKind != FootPlayer.PoseSit || plane.Visual == null) return !IsInstanceValid(plane) || plane.IsQueuedForDeletion() || !IsInstanceValid(a);
+            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || !plane.IsInsideTree() || !IsInstanceValid(a) || a.PoseKind != FootPlayer.PoseSit) return;
+            if (FootPlayer.SeatBodySpot(plane, seat) is not { } spot) return;
             moved |= plane.Velocity.Length() > 1;
-            var at = plane.Visual.GlobalTransform.AffineInverse() * a.GlobalPosition;
-            var hip = plane.Ride.Seats[seat].Hip;
-            double d = new Vector2(at.X - hip.X, at.Z - hip.Z).Length();
+            double d = spot.DistanceTo(a.GlobalPosition);
             if (d > off) { off = d; GD.Print(F($"{Log} A is {d:0.00} m off its seat at {plane.Velocity.Length():0} m/s, {plane.GlobalPosition.DistanceTo(Me.GlobalPosition):0} m away, x{SimClock.Scale:0}")); }
             far = Math.Max(far, plane.GlobalPosition.DistanceTo(Me.GlobalPosition));
             looks++;
-            return Air.EnRouteOf(name) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 5;
-        }, 7200);
+        };
+        // as long as it is there to be seen
+        await Until(() => !IsInstanceValid(plane) || plane.IsQueuedForDeletion() || !IsInstanceValid(a) || Air.EnRouteOf(name) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 5, 7200);
+        _drawn = null;
         Expect(moved && looks > 100, F($"B sees it go, A in it ({looks} looks, {far / 1000:0.0} km)"));
         Expect(off < 0.7, F($"A never leaves its seat for B ({off:0.00} m at most)"));
         Expect(await Heard("FLY", "goes", 7200), "A takes the button");

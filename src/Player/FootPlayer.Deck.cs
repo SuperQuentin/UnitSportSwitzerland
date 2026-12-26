@@ -59,6 +59,37 @@ public partial class FootPlayer
             .OrderBy(x => x.Item2).Take(3).Select(x => $"{x.i}:{x.Item2:F2}"));
     }
 
+    // ---- falling and getting up in a vehicle that moves (#2935) ---------------------------------
+
+    /// <summary>The deck and the height on it the feet left the floor at; "" off a deck.</summary>
+    private (string Deck, float Y) _leftDeck = ("", 0f);
+    /// <summary>The last safe spot in the frame of the deck it was on; "" where it was on the ground.</summary>
+    private (string Deck, int Section, Vector3 Pos) _safeDeck = ("", 0, Vector3.Zero);
+
+    private void LeftDeckFloor() => _leftDeck = (Aboard ? DeckOn : "", DeckPos.Y);
+
+    /// <summary>
+    /// A landing on the deck one left the floor of is no harder than the drop in the vehicle itself. A cabin that pitches lets go of the
+    /// feet again and again without a fall, and the speed that gathers meanwhile knocked a standing passenger out in the climb.
+    /// </summary>
+    private void CapDeckFall()
+    {
+        if (Aboard && DeckOn == _leftDeck.Deck) _fallSpeed = Mathf.Min(_fallSpeed, Mathf.Sqrt(2f * Gravity * Mathf.Max(0f, _leftDeck.Y - DeckPos.Y)));
+    }
+
+    private void RememberSafeAboard() => _safeDeck = Aboard ? (DeckOn, DeckSection, DeckPos) : ("", 0, Vector3.Zero);
+
+    /// <summary>Back on one's feet aboard: at the last safe spot on this deck, else where one lies. False off a deck.</summary>
+    private bool ReviveAboard()
+    {
+        if (!Aboard) return false;
+        if (_safeDeck.Deck == DeckOn && _safeDeck.Section == DeckSection && HostNamed(DeckOn) is { } host && SectionFrame(host, DeckSection) is { } frame)
+            GlobalPosition = frame.GlobalTransform.Orthonormalized() * _safeDeck.Pos + Vector3.Up * 0.1f;
+        Velocity = Vector3.Zero;
+        _fallSpeed = 0f;
+        return true;
+    }
+
     /// <summary>For checks: whether the body has been put on the ground it stands on (never below it).</summary>
     public bool Placed => _placed;
 

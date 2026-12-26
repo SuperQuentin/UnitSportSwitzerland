@@ -3686,6 +3686,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // knocked out while still tumbling from a crash (#214): up at the safe spot, not lying there
         if (Ragdolled) { EndRagdoll(); _stunTimer = 0.3f; }
         Health = MaxHealth;
+        // in a vehicle one walks about in: up in it, not where it was then (#2935)
+        if (ReviveAboard()) return;
         if (HasSafeHere) GlobalPosition = _lastSafe + Vector3.Up * 0.5f;
         Velocity = Vector3.Zero;
         RequestReplacement();
@@ -3743,6 +3745,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _lastSafe = at;
         _hasSafe = true;
         _safeSpace = InteriorKey;
+        RememberSafeAboard();
     }
 
     /// <summary>
@@ -5375,8 +5378,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // landing: convert the arrested fall into a downward dip that springs back
+        if (!onFloor && _wasOnFloor) LeftDeckFloor();
         if (onFloor && !_wasOnFloor)
         {
+            CapDeckFall();
             _landingVelocity -= Mathf.Clamp(_fallSpeed * 0.055f, 0.02f, 0.42f);
             // a hop is barely felt, a drop off a wall is a thump
             if (_fallSpeed > 3f)

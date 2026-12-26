@@ -130,6 +130,7 @@ public sealed class PlayerDecks(FootPlayer player)
     /// motion), and a passenger boarding it shot up through its roof.
     /// </summary>
     internal Vector3 VelocityOfHost(Node3D host) =>
+        host is Vehicles.VehicleBody { OnRails: true } railed ? railed.Velocity with { Y = 0 } :
         _decks.TryGetValue(FootPlayer.KeyOf(host), out var set) && set.Measured ? set.Velocity : Vector3.Zero;
 
     // ---- this player's own peer: the decks as collision, carried with them ----------------------
@@ -614,7 +615,10 @@ public sealed class PlayerDecks(FootPlayer player)
         // a ship's deck (#303): the spot the walker stands on, which its roll and pitch swing about too
         // and an airliner's cabin pitches and banks with it (#416)
         bool tilting = set.Ride is Boat or Airliner;
-        if (tilting && _deckSpotValid) velocity = _deckSpotVel;
+        // air traffic's (#2935) says itself how fast it goes: measured from a frame to the next, 230 m/s read as anything from 0 to 460,
+        // and a passenger on their feet in the cruise was knocked down again and again
+        bool railed = set.Host is Vehicles.VehicleBody { OnRails: true };
+        if (tilting && !railed && _deckSpotValid) velocity = _deckSpotVel;
         if (!_deckFrameValid) { _deckFrameVel = velocity; _deckAccel = Vector3.Zero; _hardFor = 0f; }
         var smooth = _deckFrameVel.Lerp(velocity, MathX.Damp(8f, dt));
         var accel = (smooth - _deckFrameVel) / dt;
@@ -632,28 +636,32 @@ public sealed class PlayerDecks(FootPlayer player)
         // stick asks at 12 m/s², more than any bus brakes, and ate every push whole. The feet's grip
         // takes the stumble back, the vehicle's acceleration feeds it; holding a pole takes most of it.
         float share = (full ? 1f : 0.45f) * (holding ? 0.25f : 1f);
-        float grip = full ? 2f : 1.5f;
+        // (a floor pitched for the climb is stood on; only more than that makes one stagger)
+        float grip = railed ? 4f : full ? 2f : 1.5f;
         float cap = full ? 3f : 1f;
         _stumble -= _deckAccel * share * dt;
+        var felt = _deckAccel;
         if (tilting)
         {
             // a deck heeled or trimmed is a slope: gravity along it pushes downhill, the feet take it back
             var up = frame.Basis.Y.Normalized();
             var downhill = new Vector3(up.X, 0f, up.Z) * Rideable.Gravity;
             _stumble += downhill * share * dt;
+            // banked into its turn, an aircraft pushes its passengers into the floor, not over
+            if (railed) felt -= downhill;
             MaxTilt = Mathf.Max(MaxTilt, Mathf.Acos(Mathf.Clamp(up.Y, -1f, 1f)));
         }
         _stumble = _stumble.MoveToward(Vector3.Zero, grip * dt).LimitLength(cap);
         if (_body.IsOnFloor() && _stumble.LengthSquared() > 1e-4f) _body.MoveAndCollide(_stumble * dt);
         // knocked down by a hard brake, a sharp swerve, a crash: one that lasts, not a jolt
-        float a = _deckAccel.Length();
+        float a = felt.Length();
         float knock = (full ? 4.5f : 7f) * (holding ? 2f : 1f);
         _hardFor = a > knock ? _hardFor + dt : 0f;
         if (_hardFor > (full ? 0.25f : 0.35f) && _body.StunTimer <= 0f && _body.IsOnFloor())
         {
             _body.StunTimer = 1.2f;
             _hardFor = 0f;
-            _stumble -= _deckAccel.Normalized() * Mathf.Min(a * 0.2f, cap);
+            _stumble -= felt.Normalized() * Mathf.Min(a * 0.2f, cap);
         }
     }
 
