@@ -202,7 +202,7 @@ public partial class RewardWorld : Node3D
             else sb.Append(taken?.Contains(s.Id) == true ? '-' : '+');
             sb.Append(GroundSpot.Key(_ground(origin.ToWorld(s.E, s.N, s.Alt))));
         }
-        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/').Append(GroundSpot.Key(_ground(origin.ToWorld(p.E, p.N, p.Elevation))));
+        foreach (var p in _nearPois) sb.Append(p.Hash % 1000).Append('/').Append(GroundSpot.Key(_ground(origin.ToWorld(p.Pos))));
         sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
         string shape = sb.ToString();
         if (shape == _shape) return;
