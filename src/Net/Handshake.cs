@@ -171,6 +171,7 @@ public partial class Handshake : Node
     /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
     /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
     /// the motions' flags Left and Right are its indicators.
+    /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
     /// 122 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
     public const int Protocol = 122;
 

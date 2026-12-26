@@ -1,59 +1,15 @@
-// Check 1 of docs/plans/street-life-rebuild.md: today's folders against the staging ones, per kind.
-//   compare <today flat> <staged flat> <today cube> <staged cube>
-// Exit 1 when a total drops by more than 1 %, or a tile's or leaf's EGID set differs.
+// Check 1 of docs/plans/street-life-rebuild.md: today's leaves against the staging ones, per kind (the flat map is not rebuilt, #2905).
+//   compare <today cube> <staged cube>
+// Every section of every leaf is decoded. Exit 1 when one cannot be, a total drops by more than 1 %, or a leaf's EGID set differs.
 using System.Collections.Concurrent;
 using UnitSport.Terrain.Format;
 
-string tf = args[0], sf = args[1], tc = args[2], sc = args[3];
+string tc = args[0], sc = args[1];
 var bad = new ConcurrentBag<string>();
-var tiles = TerrainManifest.FromJson(File.ReadAllText(Path.Combine(sf, "manifest.json"))).Tiles.Select(t => t.Id).ToList();
-var todayTiles = TerrainManifest.FromJson(File.ReadAllText(Path.Combine(tf, "manifest.json"))).Tiles.Select(t => t.Id).ToHashSet();
-Console.WriteLine($"flat: {tiles.Count} staged tiles, {todayTiles.Count} today; same set: {todayTiles.SetEquals(tiles)}");
 
 // totals by name: [0] today, [1] staged
 var totals = new ConcurrentDictionary<string, long[]>();
 void Add(string name, int side, long n) => Interlocked.Add(ref totals.GetOrAdd(name, _ => new long[2])[side], n);
-
-Parallel.ForEach(tiles, id =>
-{
-    var egids = new HashSet<uint>[2];
-    for (int side = 0; side < 2; side++)
-    {
-        string dir = side == 0 ? tf : sf;
-        string bp = Path.Combine(dir, BuildingFormat.FileName(id));
-        egids[side] = new();
-        if (File.Exists(bp))
-        {
-            BuildingTile b; using (var s = File.OpenRead(bp)) b = BuildingCodec.Decode(s);
-            Add("flat buildings", side, b.Buildings.Count);
-            Add("flat buildings with an exact year (Swiss)", side, b.Buildings.Count(x => x.Egid != 0 && x.YearBuilt != 0));
-            Add("flat buildings with a period", side, b.Periods?.Count ?? 0);
-            Add("flat tiles marked with the register's ages", side, b.RegisterYears && b.Periods != null ? 1 : 0);
-            foreach (var x in b.Buildings) if (x.Egid != 0) egids[side].Add(x.Egid);
-        }
-        string ap = Path.Combine(dir, AddressFormat.FileName(id));
-        if (File.Exists(ap))
-        {
-            using (var s = File.OpenRead(ap)) { var r = new BinaryReader(s); r.ReadUInt32(); Add("flat .adr files v2", side, r.ReadUInt16() >= 2 ? 1 : 0); }
-            Add("flat .adr files", side, 1);
-            Add("flat entrances", side, AddressFormat.Read(ap).Entrances.Length);
-        }
-        string rp = Path.Combine(dir, RoadFormat.FileName(id));
-        if (File.Exists(rp))
-        {
-            RoadTile t; using (var s = File.OpenRead(rp)) t = RoadCodec.Decode(s);
-            Add("flat road segments", side, t.Segments.Count);
-            Add("flat segments in a signed zone", side, t.Segments.Count(g => g.Attributes.Zone != RoadZone.None));
-            Add("flat segments with a posted limit", side, t.Segments.Count(g => g.Attributes.SpeedForward != 0 || g.Attributes.SpeedBackward != 0));
-            Add("flat segments with OSM paving", side, t.Segments.Count(g => g.Attributes.Paving != RoadPaving.Unknown));
-            Add("flat segments with an official name", side, t.Segments.Count(g => g.Attributes.Name != null));
-            Add("flat parking bays", side, t.Parking.Count);
-            Add("flat road tiles with names looked up", side, (t.Flags & RoadTileFlags.StreetNames) != 0 ? 1 : 0);
-        }
-    }
-    if (!egids[0].SetEquals(egids[1])) bad.Add($"flat {id}: EGIDs differ ({egids[0].Except(egids[1]).Count()} gone, {egids[1].Except(egids[0]).Count()} new)");
-    // the road segments per tile within 1 %
-});
 
 // leaves: the section kinds, the buildings and their EGIDs, per leaf
 var leafEgids = new ConcurrentDictionary<CubeKey, HashSet<uint>[]>();
@@ -66,6 +22,10 @@ for (int side = 0; side < 2; side++)
         foreach (var (key, bytes) in CubeBundle.ReadAllEntries(path))
         {
             Add("leaves", sd, 1);
+            // every kind through the game's own reader
+            if (sd == 1)
+                try { CubeLeafContent.Decode(bytes); }
+                catch (Exception e) { bad.Add($"leaf {key}: not readable, {e.GetType().Name}: {e.Message}"); continue; }
             var (_, table) = CubeLeafCodec.ReadTable(bytes);
             foreach (var e in table) Add($"leaves with {e.Kind}", sd, 1);
             var set = leafEgids.GetOrAdd(key, _ => new[] { new HashSet<uint>(), new HashSet<uint>() })[sd];
@@ -77,6 +37,20 @@ for (int side = 0; side < 2; side++)
                 Add("leaf buildings with a period", sd, b.Periods?.Count ?? 0);
                 lock (set) foreach (var x in b.Buildings) if (x.Egid != 0) set.Add(x.Egid);
             }
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } rs)
+            {
+                var t = LeafRoads.Decode(rs);
+                Add("road segments", sd, t.Segments.Count);
+                Add("road segments in a signed zone", sd, t.Segments.Count(g => g.Attributes.Zone != RoadZone.None));
+                Add("road segments with a posted limit", sd, t.Segments.Count(g => g.Attributes.SpeedForward != 0 || g.Attributes.SpeedBackward != 0));
+                Add("road segments with OSM paving", sd, t.Segments.Count(g => g.Attributes.Paving != RoadPaving.Unknown));
+                Add("road segments with an official name", sd, t.Segments.Count(g => g.Attributes.Name != null));
+                Add("junctions", sd, t.Junctions.Count);
+                Add("signals", sd, t.Signals.Count);
+                Add("parking bays", sd, t.Parking.Count);
+                Add("leaves with names looked up", sd, (t.Flags & RoadTileFlags.StreetNames) != 0 ? 1 : 0);
+            }
+            if (CubeLeafCodec.ReadSection(bytes, LeafKind.Addresses) is { } ads) Add("entrances", sd, LeafAddresses.Decode(ads).Entrances.Length);
         }
     });
 }

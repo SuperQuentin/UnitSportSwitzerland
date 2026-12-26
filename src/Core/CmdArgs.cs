@@ -48,7 +48,13 @@ public static class CmdArgs
 
     /// <inheritdoc cref="FlagWithShot(string[], string)"/>
     public static (bool Requested, string? Shot) FlagWithShot(string prefix) => FlagWithShot(All, prefix);
+
+    /// <inheritdoc cref="IsOff(string[], string)"/>
+    public static bool IsOff(string flag) => IsOff(All, flag);
 #endif
+
+    /// <summary>Whether <paramref name="flag"/> is followed by <c>off</c> (any case), as <c>--lift off</c>.</summary>
+    public static bool IsOff(string[] args, string flag) => string.Equals(Value(args, flag), "off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether <paramref name="flag"/> is one of the args (exact match).</summary>
     public static bool Has(string[] args, string flag) => Array.IndexOf(args, flag) >= 0;
