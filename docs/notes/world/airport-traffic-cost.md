@@ -10,6 +10,11 @@ street trees, the PC 96 % busy with other work.
 | from a gate in the terminal | 0.82 (0.01 to 1.51) | 16.40 and 15.81 |
 | at a run along 14 stands | 0.29, 99 % 0.62, worst 6.7: air traffic's own code, without the drawing | |
 
+**With the ramp's vehicles** (#2818, 26 Dec 2026, 28 to 31 aircraft, 968 vehicles, 97 buses; the PC busy with other work): from the terminal 1.43 and 2.43 ms,
+from the apron 1.45 and 1.09 ms, so **the apron's 1 ms is not shown to hold**. The ramp alone: 0.06 to 0.47 ms from the apron, 0.58 and 0.64 from the terminal,
+63 draw calls. Single readings spread by half a millisecond on a busy PC: compare draw calls, which do not, and measure again on a quiet one. A reading taken
+before the crews are there (27 draw calls) was 0.36 ms and flattered.
+
 The worker takes 1 ms for each half second (worst 1.6 s, on the full PC). 21 models made ahead: 10.4 MB.
 
 **Not within the limit: waking up.** 1 to 3 frames of 8 to 32 ms, once, in the first three seconds of an airport's aircraft: the first news, the first drawing, the
