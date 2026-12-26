@@ -173,7 +173,12 @@ public static class RadioWords
                 C($"{a}, continue approach {rwy}, {c.Via}.");
                 P($"Continue approach {rwy}, {a}.");
                 break;
-            case RadioKind.OwnCancel: C($"{a}, clearance cancelled, {c.Via}."); P($"Clearance cancelled, {a}."); break;
+            case RadioKind.OwnCancel:
+                // a landing asked for and never given is no clearance
+                string what = c.Other == "request" ? "landing request" : "clearance";
+                C($"{a}, {what} cancelled, {c.Via}.");
+                P($"{Capital(what)} cancelled, {a}.");
+                break;
             case RadioKind.OwnPark: C($"{a}, taxi to the apron."); P($"Taxi to the apron, {a}."); break;
             case RadioKind.OwnFirst:
                 Ask($"{me}, {a}, request take-off.");

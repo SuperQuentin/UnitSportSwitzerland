@@ -23,8 +23,12 @@ public sealed partial class AirportTraffic
     public const int FirstVisitor = 60001;
     /// <summary>A take-off not begun by then, a landing not made by then: the runway is needed, s.</summary>
     private const double UseIt = 150, LandIt = 420;
-    /// <summary>Waiting longer than this, new arrivals leave them room, s.</summary>
-    private const double Patient = 90;
+    /// <summary>Waiting longer than this, new arrivals leave them room, s; and for how long they do.</summary>
+    private const double Patient = 90, Courtesy = 240;
+    /// <summary>A landing asked for and not come to by then is no longer waited for, s: enough from 28 km at 40 m/s.</summary>
+    private const double Expected = 720;
+    /// <summary>So much farther off than they had come, and than the circuit, one is flying away, m.</summary>
+    private const double Leaves = 3000;
     /// <summary>Within this of the threshold one is in the circuit, m.</summary>
     private const double Circuit = 4000;
     /// <summary>Metres flown that show which way one flies.</summary>
@@ -38,6 +42,8 @@ public sealed partial class AirportTraffic
         public DateTime Since, Seen;
         /// <summary>Where they were when they asked: whether they come towards the airport shows from there.</summary>
         public SitePoint From;
+        /// <summary>The nearest to the runway they have been since they asked, m.</summary>
+        public double Nearest;
         public bool Told, Lifted, Down;
         public int Runway = -1;
         public RunwayEnd? End;
@@ -70,7 +76,7 @@ public sealed partial class AirportTraffic
             case VisitorAsk.Taxi: Tell(a, TrafficEventKind.OwnTaxi, Leaving.End, other: HoldNear(Leaving.Runway, Leaving.End)); break;
             default:
                 if (a.Holds != null || a.Wants == what) break;
-                (a.Wants, a.Since, a.Told, a.From) = (what, Now, false, new(who.X, who.Y));
+                (a.Wants, a.Since, a.Told, a.From, a.Nearest) = (what, Now, false, new(who.X, who.Y), double.PositiveInfinity);
                 break;
         }
     }
@@ -150,9 +156,26 @@ public sealed partial class AirportTraffic
         Tell(a, TrafficEventKind.OwnHold, end, why);
     }
 
+    /// <summary>Why one who is expected to land will not any more: down already, or flying away; null while they may still come.</summary>
+    private string? Over(Asked a, int runway)
+    {
+        // from the runway's middle: the end in use may change meanwhile
+        var r = Map.Runways[runway];
+        double far = new SitePoint(a.Now.X, a.Now.Y).DistanceTo(new((r.A.Threshold.X + r.B.Threshold.X) / 2, (r.A.Threshold.Y + r.B.Threshold.Y) / 2));
+        a.Nearest = Math.Min(a.Nearest, far);
+        return a.Now.H < 3 ? "you have landed" : far > Math.Max(a.Nearest, Circuit) + Leaves ? "you are flying away" : null;
+    }
+
     private void MayLand(Asked a)
     {
         var (runway, end) = Landing;
+        string? over = Over(a, runway);
+        if (a.Told && (over ?? ((Now - a.Since).TotalSeconds > Expected ? "time expired" : null)) is { } gone)
+        {
+            (a.Wants, a.Since) = (null, Now);
+            Tell(a, TrafficEventKind.OwnCancel, end, gone, "request");
+            return;
+        }
         if (!a.Told)
         {
             // in the circuit any way will do; from farther off it has to be towards the airport, which the first metres flown show
@@ -211,16 +234,18 @@ public sealed partial class AirportTraffic
             Tell(a, TrafficEventKind.OwnPark, end);
         }
         else if (a.Down && a.Now.H > 60) { Release(a); Tell(a, TrafficEventKind.Airborne, end); }
+        // (a helicopter on the apron, one who landed in a field: standing still, or it is only low over the ground)
+        else if (!a.Down && Over(a, a.Runway) is { } over && (a.Now.H >= 3 || a.Now.Speed < 5)) { Release(a); Tell(a, TrafficEventKind.OwnCancel, end, over); }
         else if (held > LandIt) { Release(a); Tell(a, TrafficEventKind.OwnCancel, end, "time expired"); }
     }
 
-    /// <summary>Whether an arrival over the threshold at a moment leaves a player their landing, or a long wait its end.</summary>
+    /// <summary>Whether an arrival over the threshold at a moment leaves a player their landing, or a long wait its end (not for ever: others wait too).</summary>
     private bool RoomForVisitors(DateTime at)
     {
         foreach (var a in _visitors)
         {
             if (a.Holds != null && a.Use == Use.Land && a.End is { } end && !a.Down && Math.Abs((at - Now).TotalSeconds - Eta(a, end)) < GapWithDeparture) return false;
-            if (a.Wants != null && (Now - a.Since).TotalSeconds > Patient) return false;
+            if (a.Wants != null && (Now - a.Since).TotalSeconds is > Patient and < Patient + Courtesy) return false;
         }
         return true;
     }

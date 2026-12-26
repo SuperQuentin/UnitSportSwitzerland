@@ -46,8 +46,9 @@ O asks for what comes next (start-up, taxi, take-off, landing); the panel has al
 within 30 km, `AirportTraffic.Ask` (`AirportTraffic.Visitors.cs`) answers. With a clearance they hold the runway like a flight: nobody
 lands, lines up or crosses until they have left it. **The answer follows where they are**: the runway is given on it or within 45 m of one of its
 holding points, elsewhere the tower sends them to the holding point first (`OwnFirst`) and they ask again there; a landing is given in the
-circuit (4 km) or flying towards the airport, else they are told to come first (`OwnJoin`). A wait over 90 s makes new arrivals leave room; a take-off not begun in 150 s or
-a landing not made in 420 s is cancelled. **Asking is never required**: who does not ask flies as before, an obstacle to the others.
+circuit (4 km) or flying towards the airport, else they are told to come first (`OwnJoin`). A wait over 90 s makes new arrivals leave room, for 240 s and no longer; a take-off not begun in 150 s or
+a landing not made in 420 s is cancelled. A landing asked for ends, with a call (`OwnCancel`), when they are on the ground anywhere, 3 km farther off
+than they had come (and than the circuit), or after 720 s: else one who flew off would keep the arrivals out for as long as they sit in their aircraft. **Asking is never required**: who does not ask flies as before, an obstacle to the others.
 Their call sign is a registration by hash with the country's prefix.
 
 ## Checks

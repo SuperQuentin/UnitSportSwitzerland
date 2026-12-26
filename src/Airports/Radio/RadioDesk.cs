@@ -102,7 +102,7 @@ public sealed class RadioDesk(RadioStation station)
             case TrafficEventKind.OwnTaxi: Put(RadioChannel.Ground, RadioKind.OwnTaxi, 3, 60, blank with { Hold = e.Other }); break;
             case TrafficEventKind.OwnHold: Put(RadioChannel.Tower, RadioKind.OwnHold, 3, 60); break;
             case TrafficEventKind.OwnContinue: Put(RadioChannel.Tower, RadioKind.OwnContinue, 3, 60); break;
-            case TrafficEventKind.OwnCancel: Instead(RadioKind.TakeOff, RadioKind.Land); Put(RadioChannel.Tower, RadioKind.OwnCancel, 3, 60); break;
+            case TrafficEventKind.OwnCancel: Instead(RadioKind.TakeOff, RadioKind.Land, RadioKind.OwnContinue); Put(RadioChannel.Tower, RadioKind.OwnCancel, 3, 60, blank with { Other = e.Other }); break;
             case TrafficEventKind.OwnPark: Put(RadioChannel.Ground, RadioKind.OwnPark, 2, 60); break;
             case TrafficEventKind.OwnFirst: Put(RadioChannel.Tower, RadioKind.OwnFirst, 3, 60, blank with { Hold = e.Other }); break;
             case TrafficEventKind.OwnJoin: Put(RadioChannel.Tower, RadioKind.OwnJoin, 3, 60); break;

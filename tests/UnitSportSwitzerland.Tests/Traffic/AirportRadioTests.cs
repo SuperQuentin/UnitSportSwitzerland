@@ -404,6 +404,116 @@ public class AirportRadioTests(ITestOutputHelper output)
         Assert.Contains(said, e => e.Kind == TrafficEventKind.OwnCancel);
     }
 
+    /// <summary>
+    /// Asks to land and is told to go on, then does something else for an hour, always in their aircraft. Returns what they were told, the landings
+    /// of the others in that hour, and how many there are without them.
+    /// </summary>
+    private (List<TrafficEvent> Said, int Landings, int Without) Unreliable(Func<double, RunwayEnd, bool, (double Out, double Beside, double H, double Speed)> fly)
+    {
+        int[] landings = new int[2];
+        var said = new List<TrafficEvent>();
+        for (int with = 0; with < 2; with++)
+        {
+            var t = BeforeALanding(150, out var at);
+            var end = t.Landing.End;
+            var dir = SitePoint.Dir(end.Heading);
+            bool told = false;
+            for (var now = at; now < at.AddMinutes(60); now = now.AddSeconds(0.5))
+            {
+                double s = (now - at).TotalSeconds;
+                if (with == 1)
+                {
+                    var (away, beside, h, speed) = fly(s, end, told);
+                    var me = new Visitor(AirportTraffic.FirstVisitor, "HB-KLA", end.Threshold.X - dir.X * away + dir.Y * beside, end.Threshold.Y - dir.Y * away - dir.X * beside, h, speed);
+                    if (s == 0) t.Ask(me, VisitorAsk.Land);
+                    t.Visitors([me]);
+                }
+                t.Step(now, Nothing);
+                foreach (var e in t.Drain())
+                    if (e.Aircraft == AirportTraffic.FirstVisitor) { said.Add(e); told |= e.Kind == TrafficEventKind.OwnContinue; output.WriteLine($"{s:0} s {e}"); }
+                    else if (e.Kind == TrafficEventKind.Touchdown) { landings[with]++; output.WriteLine($"{(with == 0 ? "without" : "with")} {s:0} s {e.Callsign} down"); }
+            }
+        }
+        Assert.Equal(TrafficEventKind.OwnContinue, said[0].Kind);
+        Assert.True(landings[0] >= 3, $"only {landings[0]} landings: shows nothing");
+        return (said, landings[1], landings[0]);
+    }
+
+    [Fact]
+    public void One_who_asks_to_land_and_flies_away_is_not_waited_for()
+    {
+        // towards the airport until told, then off and away, 60 m/s
+        double from = double.NaN;
+        var (said, landings, without) = Unreliable((s, _, told) =>
+        {
+            if (told && double.IsNaN(from)) from = s;
+            double away = double.IsNaN(from) ? 14000 - 60 * s : 14000 - 60 * from + 60 * (s - from);
+            return (away, 0, 500, 60);
+        });
+        Assert.Equal(2, said.Count);
+        Assert.Equal((TrafficEventKind.OwnCancel, "you are flying away", "request"), (said[1].Kind, said[1].Via, said[1].Other));
+        Assert.InRange((said[1].At - said[0].At).TotalSeconds, 30, 120);
+        Assert.Equal(without, landings);
+    }
+
+    [Fact]
+    public void One_who_lands_without_a_clearance_does_not_get_the_runway_afterwards()
+    {
+        // straight in close behind another, so never cleared; off by the runway's side and there it stands, engine running, for the rest of the hour
+        double out_ = 10800;
+        var (said, landings, without) = Unreliable((s, _, _) =>
+        {
+            if (out_ > -600) out_ -= 30;
+            return (out_, out_ <= -600 ? 70 : 0, Math.Max(0, out_ * 0.05), out_ > -600 ? 60 : 0);
+        });
+        Assert.Equal(2, said.Count);
+        Assert.Equal((TrafficEventKind.OwnCancel, "you have landed", "request"), (said[1].Kind, said[1].Via, said[1].Other));
+        Assert.Equal(without, landings);
+    }
+
+    [Fact]
+    public void One_who_asks_and_circles_far_out_holds_the_arrivals_up_only_for_a_while()
+    {
+        // rounds of 1.5 km, 14 km out: never near enough to be given the runway
+        var (said, landings, without) = Unreliable((s, _, _) => (14000 - 1500 * Math.Sin(s / 25), 1500 * Math.Cos(s / 25), 500, 60));
+        Assert.Equal(2, said.Count);
+        Assert.Equal((TrafficEventKind.OwnCancel, "time expired"), (said[1].Kind, said[1].Via));
+        Assert.InRange((said[1].At - said[0].At).TotalSeconds, 600, 730);
+        Assert.Equal(without, landings);
+    }
+
+    [Fact]
+    public void A_cleared_player_who_comes_down_elsewhere_gives_the_runway_back()
+    {
+        var (t, _, _) = Open("LSXX", At(10));
+        double out_ = 4000;
+        var said = new List<TrafficEvent>();
+        for (var now = At(10); now < At(10, 6); now = now.AddSeconds(0.5))
+        {
+            // a helicopter: in towards the runway, then down on the apron
+            out_ = Math.Max(0, out_ - 20);
+            var end = t.Landing.End;
+            var dir = SitePoint.Dir(end.Heading);
+            double beside = 300;
+            var me = new Visitor(AirportTraffic.FirstVisitor, "HB-KLA", end.Threshold.X - dir.X * out_ + dir.Y * beside, end.Threshold.Y - dir.Y * out_ - dir.X * beside, out_ * 0.05, out_ > 0 ? 40 : 0);
+            if (now == At(10)) t.Ask(me, VisitorAsk.Land);
+            t.Visitors([me]);
+            t.Step(now, Nothing);
+            said.AddRange(t.Drain().Where(e => e.Aircraft == me.Number));
+        }
+        foreach (var e in said) output.WriteLine(e.ToString());
+        Assert.Contains(said, e => e.Kind == TrafficEventKind.ClearedToLand);
+        Assert.Equal((TrafficEventKind.OwnCancel, "you have landed", ""), (said[^1].Kind, said[^1].Via, said[^1].Other));
+    }
+
+    [Fact]
+    public void A_request_is_not_called_a_clearance()
+    {
+        string Said(string other) => RadioWords.Lines(new RadioCall(RadioChannel.Tower, RadioKind.OwnCancel, 0, 1, 7, "HB-KLA", Runway: "22", Via: "you are flying away", Other: other), Small).First(l => !l.Pilot).Text;
+        Assert.Equal("HB-KLA, landing request cancelled, you are flying away.", Said("request"));
+        Assert.Equal("HB-KLA, clearance cancelled, you are flying away.", Said(""));
+    }
+
     /// <summary>A bridge is the ramp's to move, not the controller's; a decision the desk does not know is no reason to fail.</summary>
     [Fact]
     public void The_jet_bridges_and_what_the_desk_does_not_know_stay_silent()
