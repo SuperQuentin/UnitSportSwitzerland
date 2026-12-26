@@ -15,15 +15,21 @@ public readonly record struct RampPose(Vector2 At, float Heading)
     // PlanMath's: the ways are searched on every peer by itself and must come out the same
     public Vector2 Ahead => new(PlanMath.Sin(Heading), PlanMath.Cos(Heading));
     public Vector2 Right => new(PlanMath.Cos(Heading), -PlanMath.Sin(Heading));
-    public RampPose Move(float ahead, float right = 0) => new(At + Ahead * ahead + Right * right, Heading);
+    public RampPose Move(float ahead, float right = 0) => new(right == 0 ? At + Ahead * ahead : At + Ahead * ahead + Right * right, Heading);
     public RampPose Flipped() => new(At, Wrap(Heading + MathF.PI));
 
     /// <summary>Along an arc: <paramref name="length"/> forward (negative: backward), <paramref name="bend"/> to the right, 1/m.</summary>
-    public RampPose Drive(float length, float bend)
+    public RampPose Drive(float length, float bend) => Drive(length, bend, Ahead, out _);
+
+    /// <summary>The same for a search, which knows <see cref="Ahead"/> here and wants it there.</summary>
+    internal RampPose Drive(float length, float bend, Vector2 ahead, out Vector2 then)
     {
-        if (MathF.Abs(bend) < 1e-5f) return Move(length);
-        float h = Heading + length * bend;
-        return new RampPose(At + new Vector2(PlanMath.Cos(Heading) - PlanMath.Cos(h), PlanMath.Sin(h) - PlanMath.Sin(Heading)) / bend, Wrap(h));
+        then = ahead;
+        if (MathF.Abs(bend) < 1e-5f) return new RampPose(At + ahead * length, Heading);
+        float h = Heading + length * bend, heading = Wrap(h);
+        var b = new Vector2(PlanMath.Sin(h), PlanMath.Cos(h));
+        then = heading == h ? b : new Vector2(PlanMath.Sin(heading), PlanMath.Cos(heading));
+        return new RampPose(At + new Vector2(ahead.Y - b.Y, b.X - ahead.X) / bend, heading);
     }
 
     public static float Wrap(float a) => a - MathF.Round(a / MathF.Tau) * MathF.Tau;
@@ -38,7 +44,9 @@ public readonly struct RampBox
     public RampBox(Vector2 at, Vector2 along, float half, float across) => (At, Along, Half, Across) = (at, along, half, across);
 
     /// <summary>What a thing takes up that stands at a pose, from <paramref name="rear"/> behind it to <paramref name="front"/> ahead.</summary>
-    public RampBox(in RampPose p, float rear, float front, float width) : this(p.Move((front - rear) / 2).At, p.Ahead, (front + rear) / 2, width / 2) { }
+    public RampBox(in RampPose p, float rear, float front, float width) : this(p.At, p.Ahead, rear, front, width) { }
+    /// <param name="ahead">The pose's own <see cref="RampPose.Ahead"/>.</param>
+    internal RampBox(Vector2 at, Vector2 ahead, float rear, float front, float width) : this(at + ahead * ((front - rear) / 2), ahead, (front + rear) / 2, width / 2) { }
 
     public static RampBox Between(float x0, float x1, float y0, float y1) =>
         new(new Vector2((x0 + x1) / 2, (y0 + y1) / 2), new Vector2(0, 1), MathF.Abs(y1 - y0) / 2, MathF.Abs(x1 - x0) / 2);
