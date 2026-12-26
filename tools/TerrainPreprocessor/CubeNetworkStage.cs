@@ -45,6 +45,7 @@ public static class CubeNetworkStage
         int block = DefaultBlock, halo = DefaultHalo;
         bool lv95Ground = false, planOnly = false, smooth = true;
         int framesParallel = 1;
+        (double Lat, double Lon)? debugAt = null;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -64,11 +65,11 @@ public static class CubeNetworkStage
                 case "--no-smooth": smooth = false; break;
                 // frames side by side (#1508): RoadGen runs one thread a frame; each frame wants 3-5 GB
                 case "--frames-parallel": framesParallel = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)); break;   // junctions only, centrelines left alone (as RoadGen --rewrite --no-smooth)
-                // a diagnostic (#2930, as RoadGen's): the plan of every junction within 30 m of lat,lon written to the log (the rewrite
-                // works on LV95 metres, whatever the region's plane), and with --junction-svg as a picture
+                // a diagnostic (#2930, as RoadGen's): the plan of every junction within 30 m of lat,lon written to the log (on each
+                // frame's plane), and with --junction-svg as a picture
                 case "--debug-junction":
                     var at = args[++i].Split(',');
-                    TileRewriter.DebugJunction = SwissGeodesy.ToLv95(double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
+                    debugAt = (double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
                     break;
                 case "--junction-svg": TileRewriter.JunctionSvg = args[++i]; break;
                 case "--cube-box":
@@ -123,6 +124,7 @@ public static class CubeNetworkStage
         Parallel.ForEach(driver.Frames, new ParallelOptions { MaxDegreeOfParallelism = framesParallel }, plan =>
         {
             var fs = Stopwatch.StartNew();
+            if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
             var loop = new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground);
             // the rewrite's own log is left out, but for its line on OSM crossings' lines (#2725)
             var stats = TileRewriter.Run(loop, options, line => { if (line.Contains("(#2725)") || line.Contains("(#2835)")) Console.WriteLine($"  frame {plan.Cell.Describe()}:{line}"); });

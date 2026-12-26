@@ -365,6 +365,9 @@ public static partial class TileRewriter
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap
                 && (c.KerbsNotTangent > 0 || c.ConnectorsOutside > 0 || !c.Simple)).Select(jp => jp.Describe() + "\n")));
+        if (DebugJunction is { } at0 && plans.Where(jp => !jp.Beyond && jp.Lights).MinBy(jp => Math.Abs(at0.E - jp.Centre.X) + Math.Abs(at0.N - jp.Centre.Y)) is { } nearest
+            && Math.Abs(at0.E - nearest.Centre.X) + Math.Abs(at0.N - nearest.Centre.Y) > 40)
+            Console.WriteLine(FormattableString.Invariant($"debug junction {at0.E:F1},{at0.N:F1}: none within 30 m, the nearest lit one at {nearest.Centre.X:F1},{nearest.Centre.Y:F1}"));
         if (DebugJunction is { } dbg)
             foreach (var jp in plans.Where(jp => !jp.Beyond && Math.Abs(dbg.E - jp.Centre.X) < 30 && Math.Abs(dbg.N - jp.Centre.Y) < 30))
             {
