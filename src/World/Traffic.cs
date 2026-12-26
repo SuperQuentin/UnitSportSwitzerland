@@ -2914,6 +2914,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             {
                 var (mouth, mouthForward) = legs[i - 1];
                 int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
+                // (#3004) back over the pieces before the mouth by where the lane is, not by its id: a piece numbered from its own
+                // end has another lane by that id, even one of the other direction, and a car followed it across the median
+                for (int k = i - 1; k > car.Route.Leg && strip >= 0; k--)
+                {
+                    var (later, laterForward) = legs[k];
+                    var (earlier, earlierForward) = legs[k - 1];
+                    if (later.Transition is not { } lt || earlier.Transition is not { } et) break;
+                    strip = TransitionLanes.CarryBack(lt, laterForward, et, earlierForward, strip, OnBusLanes(car));
+                }
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
                 // (#2451) on a motorway or ramp a car already in a lane moves to the path's only near it, into a gap, one lane at a time
                 if (strip >= 0 && car.Strip >= 0 && strip != car.Strip && RoadCrossSection.IsHighSpeed(edge.Class) && edge.OpenAhead(forward, car.Route.Arc, car.Strip) > 0f)
