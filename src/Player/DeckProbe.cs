@@ -537,7 +537,8 @@ public partial class DeckProbe : Node
         _snap = 0;
         if (_role != "a" || Walker is not { DeckOn: not "" } b || Driver is not { Visual: { } rig } bus) return;
         // just boarded, and only that is known here yet: b is drawn where it was on purpose (#2606), nothing to hold it to
-        if (b.DeckPos == _spotOff) return;
+        // (a spot that never comes still fails once the bus drives)
+        if (b.DeckPos == _spotOff && bus.WorldVelocity.Length() <= 5f) return;
         // b's copy here, drawn on the bus: its spot in the bus's frame is what b published
         var local = rig.GlobalTransform.AffineInverse() * b.GlobalPosition;
         float off = local.DistanceTo(b.DeckPos);
