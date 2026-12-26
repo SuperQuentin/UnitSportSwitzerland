@@ -272,6 +272,10 @@ public class StoryRuntimeTests
         Assert.False(StoryRules.JoinsInstead(true, true, false, 61));     // too far to be taken in: starts its own
         Assert.False(StoryRules.JoinsInstead(true, false, false, 2));     // not adventuring
         Assert.False(StoryRules.JoinsInstead(true, true, true, 2));       // helps another already
+        // helped on it and was left behind on its start (the host is up the mountain): still the friend's mission
+        Assert.True(StoryRules.JoinsInstead(true, true, false, 1900, leftBehind: true));
+        Assert.False(StoryRules.JoinsInstead(false, true, false, 1900, leftBehind: true));   // the friend's attempt is over: starts its own
+        Assert.False(StoryRules.JoinsInstead(true, false, false, 1900, leftBehind: true));
     }
 
     [Fact]
