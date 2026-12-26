@@ -220,6 +220,15 @@ public static class CarLevels
             {
                 src.Wheels.Add((Wheel(w.Mesh), w.Hub + to));
             }
+            if (p.Real)
+            {
+                var far = m.Heavy.Class == HeavyClass.Pickup ? RealUte.Pickup(spec, 0, 0f, RealFineness.Far) : RealUte.GClass(spec, 0, 0f, RealFineness.Far);
+                var coarse = src.Coarse = new CarTriangles();
+                Take(coarse, coarse.Solid, coarse.Glass, far.Body, to);
+                Take(coarse, coarse.Head, coarse.Head, far.Head, to);
+                Take(coarse, coarse.Tail, coarse.Tail, far.Tail, to);
+                foreach (var w in far.Wheels) coarse.Wheels.Add((Wheel(w.Mesh), w.Hub + to));
+            }
         }
         return src;
 

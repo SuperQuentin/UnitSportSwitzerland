@@ -69,6 +69,7 @@ public static class TransitBusMeshes
     /// </summary>
     public static ArrayMesh Far(TransitVehicleKind kind, TransitVehicleSpec spec, HeavyLook look, int section, SectionSpec s)
     {
+        if (CarMeshBuilder.RealBodies) return RealFar(kind, look, section, s);
         var m = new MeshScratch();
         float length = spec.SectionLengths[section], w = spec.Width, h = spec.Height, front = -length * 0.5f;
         bool bellows = section > 0;
@@ -105,5 +106,14 @@ public static class TransitBusMeshes
         if (kind == TransitVehicleKind.Trolleybus18 && section == 0) Along(KitFrom, KitTo, h, KitTop, 2.1f, look.Paint);
         else Along(length * 0.3f, length * 0.3f + 2.6f, h, h + 0.14f, 1.9f, look.Paint);
         return m.Build();
+    }
+
+    /// <summary>The realistic styles' far model (#2967): the same skin shut, its panes dark, its lamps white and red, the wheels in it.</summary>
+    private static ArrayMesh RealFar(TransitVehicleKind kind, HeavyLook look, int section, SectionSpec s)
+    {
+        var src = TransitBuses.Walked(kind);
+        var shape = BusMeshBuilder.RealShape(src with { Look = look }, section, 0f) with { Cg = s.Length * 0.5f };
+        if (kind == TransitVehicleKind.Trolleybus18 && section == 0) shape = shape with { PodFrom = KitFrom, PodLength = KitTo - KitFrom, PodHeight = KitTop - s.Height };
+        return RealBus.ClosedMesh(shape, RealFineness.Far);
     }
 }

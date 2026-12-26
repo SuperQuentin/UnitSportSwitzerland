@@ -98,8 +98,9 @@ public static partial class TileRewriter
         var groups = JunctionPlan.OverlapGroups(plans, joins).Where(g => g.Any(p => p.CoresOverlap && p.CoreFails || joined.Contains(p))).ToList();
         stats.HeldApart += plans.Count(p => !p.Beyond && p.CoresOverlap && !p.CoreFails);
         var planned = plans.Select(p => p.Node).ToHashSet();
-        if (groups.Count == 0) { Refused(plans); return plans; }
         var sets = new List<HashSet<int>>();
+        var capped = new HashSet<int>();
+        if (groups.Count == 0) return Writable(plans);
         foreach (var group in groups)
         {
             var nodes = group.Select(p => p.Node).ToHashSet();
@@ -117,7 +118,7 @@ public static partial class TileRewriter
                         Console.WriteLine(FormattableString.Invariant($"[overlap-group] {p.Centre.X:F0},{p.Centre.Y:F0} {group.Count} members: {no}"));
             }
         }
-        if (sets.Count == 0) { Refused(plans); return plans; }
+        if (sets.Count == 0) return Writable(plans);
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
@@ -128,16 +129,33 @@ public static partial class TileRewriter
             stats.Regrown++;
             again = Replan(sets);
         }
-        // the merges whose core cannot be written taken back, until every one kept can be (#2934). Only once they have grown: a group
-        // refused may be written with the junction it reaches in it too (62 taken back on Geneva's quay block instead of 45)
-        while (Refused(again) is { Count: > 0 } refused)
-        {
-            // (nothing to take back: planning again would refuse the same for ever)
-            if (sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes))) == 0) break;
-            again = Replan(sets);
-        }
+        // (only once they have grown: a group refused may be written with the junction it reaches in it too, #2934: 62 taken back on
+        // Geneva's quay block instead of 45)
+        again = Writable(again);
         stats.ByMembers += again.Count(p => !p.Beyond && p.Core?.ByMembers == true);
         return again;
+
+        // what cannot be written planned again, until all can be (#2934): the merges whose core cannot taken back, then a node alone
+        // whose transition cannot laid as today's cap without one (CapWithoutTransitions)
+        List<JunctionPlan> Writable(List<JunctionPlan> tried)
+        {
+            while (true)
+            {
+                int rings = ringsApart.Count;
+                var refused = Refused(tried);
+                int taken = sets.RemoveAll(x => refused.Any(p => x.Overlaps(p.Nodes)));
+                if (taken == 0)
+                {
+                    // (a ring to lay apart: the block is planned again without it first)
+                    if (ringsApart.Count > rings) return tried;
+                    int before = capped.Count;
+                    capped.UnionWith(tried.Where(p => p.Merged is null && Settle(p, result, segmentOf, junctions) is not null && junctions.ContainsKey(p.Node)).Select(p => p.Node));
+                    // (nothing new to change: planning again would refuse the same for ever)
+                    if (capped.Count == before) return tried;
+                }
+                tried = Replan(sets);
+            }
+        }
 
         // the groups with every junction one of their cores' mouths reaches short of in them too; null where none is
         List<HashSet<int>>? Grown(List<JunctionPlan> tried, List<HashSet<int>> merges)
@@ -208,11 +226,10 @@ public static partial class TileRewriter
                 }
             merged.Plans.InsertRange(0, priority.Plans.Where(p => !gone.Contains(p.Junction.NodeId)));
             foreach (var (k, v) in priority.Yield) merged.Yield[k] = v;
-            merged.SignalsFromData.UnionWith(priority.SignalsFromData);
             // (a merged junction homed beyond the block, near it, is planned as its members were)
             var nearMerged = new HashSet<int>(near);
             foreach (var (j, _) in merged.Plans.Where(p => p.Junction.Members is { } ms && ms.Any(near.Contains))) nearMerged.Add(j.NodeId);
-            return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong);
+            return PlanLayouts(merged, result, segmentOf, output, block, wanted, nearMerged, grids, buildings, streetSide, overlay, restrictions, null, crossings, byNode, streetSideAlong, capped);
         }
     }
 
@@ -327,7 +344,6 @@ public static partial class TileRewriter
         result.Plans.AddRange(made);
         result.Plans.AddRange(priority.Plans.Where(p => !gone.Contains(p.Junction.NodeId)));
         foreach (var (k, v) in priority.Yield) result.Yield[k] = v;
-        result.SignalsFromData.UnionWith(priority.SignalsFromData);
         return result;
     }
 

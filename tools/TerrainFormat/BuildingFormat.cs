@@ -41,6 +41,9 @@ public sealed class Building
     /// </summary>
     public float FloorLift { get; set; }
 
+    /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
+    public bool Shaft { get; init; }
+
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
 

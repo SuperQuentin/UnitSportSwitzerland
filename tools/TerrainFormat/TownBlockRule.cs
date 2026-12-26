@@ -122,7 +122,7 @@ public static class TownBlockRule
             tile.Buildings[i] = new Building
             {
                 Kind = kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
+                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft,
             };
             count++;
         }
@@ -148,7 +148,7 @@ public static class TownBlockRule
             leafBuildings[i] = new Building
             {
                 Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
+                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft,
             };
             count++;
         }

@@ -78,14 +78,19 @@ public sealed class ParkedTrailer : Rideable
     private static (Vector3 Centre, Vector3 Size) Box(float cg, float fromAt, float toAt, float y0, float y1, float width) =>
         (new Vector3(0f, (y0 + y1) * 0.5f, -(cg - (fromAt + toAt) * 0.5f)), new Vector3(width, y1 - y0, toAt - fromAt));
 
-    public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default)
+    // (measured at its own angles each time: a millisecond)
+    protected override (object?, System.Func<Node3D>)? PlainBody(bool parked) => Avatar.CarMeshBuilder.RealBodies ? (null, () => Built(plain: true)) : null;
+
+    public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => Built(plain: false);
+
+    private Node3D Built(bool plain)
     {
-        var root = HeavyRig.CreateTrailer(Spec, 0, Load);
+        var root = HeavyRig.CreateTrailer(Spec, 0, Load, plain: plain);
         // a dropped implement stands on the ground (#494): its lift is the tractor's, and it has none
         root.Lowered = Spec.Mounted;
         for (int k = 1; k < Spec.Sections.Length; k++)
         {
-            var rig = HeavyRig.CreateTrailer(Spec, k, Load);
+            var rig = HeavyRig.CreateTrailer(Spec, k, Load, plain: plain);
             rig.Name = $"Section{k}";
             rig.Transform = NodeLocal(k);
             root.AddChild(rig);
@@ -110,7 +115,7 @@ public sealed class ParkedTrailer : Rideable
         {
             int section = k;
             var (centre, size) = Measured(("trailer", TrailerCatalog.Index(Code), section, Mathf.RoundToInt(Load * 10f)),
-                _ => HeavyRig.CreateTrailer(Spec, section, Load));
+                _ => HeavyRig.CreateTrailer(Spec, section, Load, plain: true));
             yield return (NodeLocal(section), centre, size);
         }
     }

@@ -205,14 +205,14 @@ public static partial class CarMeshBuilder
     /// (CarMeshBuilder.Rounded.cs, #760) where the shape has one; null = as the style says. The hull
     /// is measured with it off, so collision never depends on a client's style.
     /// </summary>
-    public static CarParts Build(CarBody body, float wheelbase, CarGauges? gauges = null, bool? smooth = null)
+    public static CarParts Build(CarBody body, float wheelbase, CarGauges? gauges = null, bool? smooth = null, bool plain = false)
     {
         // a kart is a tube frame with plastic round it, not a shell with a cabin: its own builder (#715)
         if (body.Shape == BodyShape.Kart) return KartMeshBuilder.Build(body, wheelbase);
         // a Moon rover (#1943): a chassis and wire wheels, or a cabin on one
         if (body.Shape.IsRover()) return MoonRoverMeshBuilder.Build(body, wheelbase);
         // the realistic styles have bodies of their own (CarMeshBuilder.Real.cs, #310)
-        if (smooth != false && RealBodies) return Real(body, wheelbase, gauges ?? CarGauges.Default);
+        if (smooth != false && !plain && RealBodies) return Real(body, wheelbase, gauges ?? CarGauges.Default);
         bool round = (smooth ?? HumanMeshBuilder.SmoothFigures) && RoundedShape(body.Shape);
         var d = For(body, wheelbase);
         var paint = body.Paint;

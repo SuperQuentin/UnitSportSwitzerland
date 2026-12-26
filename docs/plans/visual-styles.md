@@ -345,6 +345,10 @@ Android client exists by then.
 
 ### Phase 4: Realistic+
 
+**Status (#2728, Dec 2026):** both realistic styles reworked against photos of the real places (`tools/realistic/views.txt`): light, ground, forests, vines, walls,
+water, people and vehicles. Realistic+ can be picked in the settings, Cartoon stays the default. Left: larches in autumn, the shade under trees, paving where grass
+grows, tractors, farm machines and the Duro; SDFGI is off.
+
 **Status (#255):** built. The Forward+ relaunch (settings, boot, guarded), SSAO, SSR, volumetric
 fog and glow on Forward+, SDFGI behind `--sdfgi`, and the SWISSIMAGE drape (`TerrainPreprocessor
 --photos` from swisstopo's WMS, `PhotoLayer`). Not yet: the gaming-laptop measurement that decides

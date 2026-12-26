@@ -22,6 +22,24 @@ public static partial class HumanMeshBuilder
     /// <summary>The realistic figure of the style in use: none, the full one (Realistic+) or the light one (Realistic−).</summary>
     public static int RealFigures => _realOverride ?? RealPeople.Tier;
 
+    /// <summary>
+    /// Until it is disposed, this thread builds figures as Cartoon does, whatever the style: for a throwaway body whose boxes must be the same
+    /// on every client (<see cref="Player.Rideable.HitBoxes"/>, #2983). Other threads build on as before.
+    /// </summary>
+    internal static CartoonScope Cartoon() => new();
+
+    internal readonly struct CartoonScope : IDisposable
+    {
+        private readonly bool? _smooth;
+        private readonly int? _tier;
+        public CartoonScope()
+        {
+            (_smooth, _tier) = (_smoothOverride, _realOverride);
+            (_smoothOverride, _realOverride) = (true, RealNone);
+        }
+        public void Dispose() => (_smoothOverride, _realOverride) = (_smooth, _tier);
+    }
+
     /// <summary>One number for how a figure is built in the style in use (smooth, realistic): a figure kept by its look is a new one when it changes.</summary>
     public static int FigureDetail => DetailOf(SmoothFigures, RealFigures);
 

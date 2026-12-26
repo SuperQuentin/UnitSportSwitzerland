@@ -280,7 +280,7 @@ public static class CorePlanner
     }
 
     /// <summary>
-    /// A plain core where the planned one fails its checks (#854, the user, Oct 20: so the old layout can go): its mouths and
+    /// A plain core where the planned one fails its checks (#854, the user, Oct 20): its mouths and
     /// connectors, and between each mouth and the next a straight kerb, eased where the arms do not line up and pushed out wherever
     /// a connector passes beyond it (<see cref="InLineKerb"/>); where the kerbs cross, the loops cut away, the mouths kept. No check
     /// holds it back; <see cref="JunctionCore.IsFallback"/> counts it.
