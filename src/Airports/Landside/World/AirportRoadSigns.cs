@@ -89,9 +89,13 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     {
         var look = LandsideLook.Of(PlaceRules.At(s.At), PlaceRules.LanguageAt(s.At));
         var node = LandsideMesh.RoadSign(s.Sign, look.Word(s.Site, s.Sign), look);
-        var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
-        body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.08f, Height = 3 }, Position = Vector3.Up * 1.5f });
-        node.AddChild(body);
+        // (a board over others: their post is the solid one)
+        if (s.Sign.Over == 0)
+        {
+            var body = new StaticBody3D { Name = "Solid", CollisionLayer = UnitSport.World.TreeColliders.Layer, CollisionMask = 0 };
+            body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.08f, Height = 3 }, Position = Vector3.Up * 1.5f });
+            node.AddChild(body);
+        }
         AddChild(node);
         // its face to who comes
         var ahead = _origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At);
@@ -127,18 +131,18 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         var read = new HashSet<CubeKey>();
         var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
         long came = clock.ElapsedMilliseconds;
-        var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts)).ConfigureAwait(false);
+        var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
         foreach (var other in kerbs.Skip(1))
         {
             if (routes.Routes.Count > 0) break;
-            var next = await aside(() => new AccessRoutes(roads, junctions, other, posts)).ConfigureAwait(false);
+            var next = await aside(() => new AccessRoutes(roads, junctions, other, posts, RouteGoal.Of(site, other))).ConfigureAwait(false);
             if (next.Routes.Count > 0) (kerb, routes) = (other, next);
         }
         if (!routes.Signs.Any(s => s.Motorway))
         {
             var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
             if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
-                routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p])).ConfigureAwait(false);
+                routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p], RouteGoal.Of(site, kerb))).ConfigureAwait(false);
         }
         var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
         say($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "

@@ -6,7 +6,11 @@ namespace UnitSport.Airports.Landside;
 public enum AccessPlaceKind { CarPark, Bus, Tram, Station, TaxiRank }
 
 /// <summary>A place people come from on foot. <paramref name="Label"/> is its number or name ("P3"), empty when it has none.</summary>
-public sealed record AccessPlace(string Id, AccessPlaceKind Kind, string Label, SitePoint At, Provenance Provenance);
+public sealed record AccessPlace(string Id, AccessPlaceKind Kind, string Label, SitePoint At, Provenance Provenance)
+{
+    /// <summary>A car park's outline: a parking house is left at its wall, however far that is from its middle.</summary>
+    public IReadOnlyList<SitePoint>? Edge { get; init; }
+}
 
 /// <summary>One walk: from a place to the terminal's street door, or to where it meets another walk, which goes on from there.</summary>
 public sealed class AccessWalk
@@ -14,6 +18,19 @@ public sealed class AccessWalk
     public required int Place { get; init; }
     /// <summary>The way, from the place on. Every point is a turn, the start or the end.</summary>
     public required List<SitePoint> Line { get; init; }
+    /// <summary>For each point the bridge the way comes to it over (<see cref="LandsideData.Decks"/>), -1 on the ground: it lies at that one's height.</summary>
+    public required List<int> Over { get; init; }
+    /// <summary>The stretches of it that lie on the ground, as lines: without its bridges.</summary>
+    public IEnumerable<IReadOnlyList<SitePoint>> OnGround()
+    {
+        for (int i = 1, from = 0; i <= Line.Count; i++)
+        {
+            if (i < Line.Count && Over[i] < 0) continue;
+            if (i - from > 1) yield return Line.GetRange(from, i - from);
+            from = i;
+        }
+    }
+
     /// <summary>The walk this one runs into, and at which of its points; -1 for the door itself.</summary>
     public int Into { get; init; } = -1;
     public int IntoPoint { get; internal set; } = -1;
@@ -63,6 +80,8 @@ public sealed class AccessWalks
         for (int i = 0; i < places.Count; i++)
         {
             int c = ground.Nearest(places[i].At, 40, ways.Reaches);
+            if (c < 0 && places[i].Edge is { Count: > 2 } edge)
+                c = LandsideRules.Every([.. edge, edge[0]], 1).Select(p => ground.Nearest(p, 4, ways.Reaches)).Where(n => n >= 0).OrderBy(ways.CostFrom).ThenBy(n => n).FirstOrDefault(-1);
             if (c < 0) Notes.Add($"no way on foot from {places[i].Id}");
             else starts.Add((i, c, ways.CostFrom(c)));
         }
@@ -78,11 +97,12 @@ public sealed class AccessWalks
                 if (raw.Count > Meet && (into = Near(c)) != null) break;
             }
             int id = Walks.Count;
-            var line = raw.ConvertAll(ground.Middle);
-            if (into is { } j) line.Add(ground.Middle(raws[j.Walk][j.Raw]));
+            var steps = new List<int>(raw);
+            if (into is { } j) steps.Add(raws[j.Walk][j.Raw]);
+            var (line, over) = Pulled(steps);
             for (int k = 0; k < raw.Count; k++) on.TryAdd(raw[k], (id, k));
             raws.Add(raw);
-            Walks.Add(new AccessWalk { Place = place, Line = Pulled(line), Into = into?.Walk ?? -1 });
+            Walks.Add(new AccessWalk { Place = place, Line = line, Over = over, Into = into?.Walk ?? -1 });
         }
         // where a walk runs into another: a point of that one's line
         foreach (var w in Walks)
@@ -93,11 +113,39 @@ public sealed class AccessWalks
 
         (int, int)? Near(int c)
         {
+            // (on a bridge only what is on it too)
+            if (ground.IsDeck(c)) return on.TryGetValue(c, out var same) ? same : null;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                     if (on.TryGetValue(c + dy * ground.W + dx, out var hit)) return hit;
             return null;
         }
+    }
+
+    /// <summary>A way from place to place as a line: its stretches on the ground pulled straight, those over a bridge as the bridge runs.</summary>
+    private (List<SitePoint> Line, List<int> Over) Pulled(List<int> places)
+    {
+        var (line, over) = (new List<SitePoint>(), new List<int>());
+        for (int i = 0; i < places.Count;)
+        {
+            bool deck = _ground.IsDeck(places[i]);
+            int j = i;
+            while (j + 1 < places.Count && _ground.IsDeck(places[j + 1]) == deck) j++;
+            var run = places.GetRange(i, j - i + 1);
+            var points = run.ConvertAll(_ground.At);
+            if (points.Count > 1) points = deck ? StandRules.Simplify(points, 0.1) : Pulled(points);
+            int on = deck ? _ground.DeckOf(run[0]) : -1;
+            for (int k = 0; k < points.Count; k++)
+            {
+                // (the step onto a bridge or off it is the bridge's)
+                over.Add(k > 0 || deck ? deck ? Deck(points[k]) : -1 : line.Count > 0 ? over[^1] : -1);
+                line.Add(points[k]);
+            }
+            i = j + 1;
+
+            int Deck(SitePoint p) => _ground.DeckOf(run.MinBy(c => _ground.At(c).DistanceTo(p))) is >= 0 and var d ? d : on;
+        }
+        return (line, over);
     }
 
     /// <summary>The line with its needless points gone: pulled straight as far as that costs no more than the raster's way.</summary>
@@ -138,22 +186,27 @@ public sealed class AccessWalks
         for (int i = leg - 1; i <= leg; i++)
             if (w.Line[i].DistanceTo(at) < 4) return (w.Line[i], i);
         w.Line.Insert(leg, at);
+        w.Over.Insert(leg, w.Over[leg]);
         int id = Walks.IndexOf(w);
         foreach (var o in Walks) if (o.Into == id && o.IntoPoint >= leg) o.IntoPoint++;
         return (at, leg);
     }
 
     /// <summary>The whole way from a walk's start to the door, through every walk it runs into.</summary>
-    public List<SitePoint> Whole(AccessWalk w)
+    public List<SitePoint> Whole(AccessWalk w) => WholeOver(w).Line;
+
+    /// <summary>The same with the bridge each point is come to over, -1 on the ground.</summary>
+    public (List<SitePoint> Line, List<int> Over) WholeOver(AccessWalk w)
     {
-        var line = new List<SitePoint>(w.Line);
+        var (line, over) = (new List<SitePoint>(w.Line), new List<int>(w.Over));
         while (w.Into >= 0)
         {
             int from = w.IntoPoint;
             w = Walks[w.Into];
             line.AddRange(w.Line.Skip(from + 1));
+            over.AddRange(w.Over.Skip(from + 1));
         }
-        return line;
+        return (line, over);
     }
 
     public AccessWalk? Of(int place) => Walks.FirstOrDefault(w => w.Place == place);
@@ -163,6 +216,7 @@ public sealed class AccessWalks
         foreach (var w in Walks)
             for (int i = 1; i < w.Line.Count; i++)
             {
+                if (w.Over[i] >= 0) continue;
                 var (a, b) = (w.Line[i - 1], w.Line[i]);
                 int n = Math.Max(1, (int)Math.Ceiling(a.DistanceTo(b) * 4));
                 SitePoint? from = null, last = null;
@@ -188,12 +242,22 @@ public sealed class AccessWalks
         var ends = new List<(int Walk, double Along)>();
         for (int k = 0; k < Walks.Count; k++)
         {
-            var line = Walks[k].Line;
+            var (line, over) = (Walks[k].Line, Walks[k].Over);
             double along = 0, last = 0;
             ends.Add((k, 0));
             for (int i = 1; i < line.Count; i++)
             {
                 double leg = line[i].DistanceTo(line[i - 1]);
+                // a bridge has one way only and no ground beside it: a post where it begins and where it ends
+                bool on = over[i] >= 0, off = i < line.Count - 1 && over[i + 1] >= 0;
+                if (on || off)
+                {
+                    along += leg;
+                    if (on && off) continue;
+                    last = along;
+                    ends.Add((k, along));
+                    continue;
+                }
                 // straight on, but too long to see the next post
                 for (; along + leg - last > Reach; ends.Add((k, last)))
                     last += Reach * 0.8;
@@ -244,11 +308,12 @@ public sealed class AccessWalks
         var links = new List<(int Place, List<SitePoint> Way, List<SitePoint> Walk, double Back)>();
         foreach (var w in Walks)
         {
-            var whole = Whole(w);
+            var (whole, over) = WholeOver(w);
             double length = SiteGeometry.Length(whole);
             var entries = new List<(double Cost, double Back, int Cell)>();
             for (double back = 0; back <= length; back += 2)
             {
+                if (over[LegAt(whole, back)] >= 0) continue;
                 int c = _ground.Cell(Along(whole, back).At);
                 if (ways.Reaches(c) && _ground[c] is not (AccessSurface.Carriageway or AccessSurface.Zebra)) entries.Add((ways.CostFrom(c) + back * PerMetre, back, c));
             }
@@ -257,7 +322,8 @@ public sealed class AccessWalks
             {
                 var raw = new List<SitePoint>();
                 bool road = false;
-                for (int c = e.Cell; c >= 0 && !road; c = ways.Next(c)) { raw.Add(_ground.Middle(c)); road = _ground[c] == AccessSurface.Carriageway; }
+                // (nor over a bridge: that is a marked walk's)
+                for (int c = e.Cell; c >= 0 && !road; c = ways.Next(c)) { raw.Add(_ground.At(c)); road = _ground.IsDeck(c) || _ground[c] == AccessSurface.Carriageway; }
                 if (road) continue;
                 raw.Reverse();
                 links.Add((w.Place, raw.Count > 1 ? Pulled(raw) : raw, whole, e.Back));
@@ -335,6 +401,18 @@ public sealed class AccessWalks
             s -= d;
         }
         return (line[0], 0);
+    }
+
+    /// <summary>The point of a line that somebody that far along it goes to.</summary>
+    private static int LegAt(IReadOnlyList<SitePoint> line, double s)
+    {
+        for (int i = 1; i < line.Count; i++)
+        {
+            double d = line[i].DistanceTo(line[i - 1]);
+            if (s <= d) return i;
+            s -= d;
+        }
+        return line.Count - 1;
     }
 
     /// <summary>Beside the way, off every carriageway and every walk, where a post does not stand in anybody's way.</summary>

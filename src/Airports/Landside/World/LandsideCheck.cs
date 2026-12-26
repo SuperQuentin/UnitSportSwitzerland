@@ -63,6 +63,13 @@ public static class LandsideCheck
             }
             var signs = AirportRoadSigns.Plan(site, leaves.RoadsOf, s => say($"[landsideplans] {s}"));
             ok &= signs == null || Enumerable.Range(0, signs.Routes.Count).All(i => signs.DriveBySigns(i) == 0);
+            for (int g = 1; g < (signs?.Goals.Count ?? 0); g++)
+            {
+                var ways = signs!.Partings.Where(p => p.Goal == g).ToList();
+                int led = ways.Count(p => signs.DriveBySigns(p.Route, g) == 0);
+                ok &= led > 0 && led == ways.Count;
+                say($"[landsideplans] {(led > 0 && led == ways.Count ? "ok  " : "FAIL")} {site.Code} by road to {signs.Goals[g]} \"{signs.Goals[g].Words}\": {led} of {signs.Routes.Count} ways in lead there, {signs.Signs.Count(s => s.For.Contains(signs.Goals[g]))} signs");
+            }
         }
         finally { TerminalGround.Clear(); }
         return ok;

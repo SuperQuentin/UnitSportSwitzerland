@@ -36,7 +36,7 @@ public static class LandsideStore
         var list = new List<(TerminalPlace, ClearGround)>();
         foreach (var p in AirportTerminals.Known)
         {
-            var ways = Plans.TryGetValue(p, out var job) && job.IsCompletedSuccessfully && job.Result is { } ready ? ready.Plan.Walks.Walks.Select(w => (IReadOnlyList<SitePoint>)w.Line).ToList() : [];
+            var ways = Plans.TryGetValue(p, out var job) && job.IsCompletedSuccessfully && job.Result is { } ready ? ready.Plan.Walks.Walks.SelectMany(w => w.OnGround()).ToList() : [];
             list.Add((p, new ClearGround(p.Terminal.Outline.Outer, ways)));
         }
         return list;
@@ -69,6 +69,12 @@ public static class LandsideStore
             {
                 var on = Geometry2D.GetClosestPointToSegment(at, line[i - 1], line[i]);
                 float far = on.DistanceTo(at);
+                // somebody under a bridge is not on the way over it
+                if (far <= within && w.Over[i] >= 0)
+                {
+                    var foot = w.Line[i - 1] + (w.Line[i] - w.Line[i - 1]) * (on.DistanceTo(line[i - 1]) / Math.Max(0.01f, line[i].DistanceTo(line[i - 1])));
+                    if (Math.Abs(ready.Plan.Decks[w.Over[i]].HeightAt(foot) - local.Y) > 2) continue;
+                }
                 if (far <= within && (best == null || far < best.Value.Far - 0.01f)) best = (far, w, i, on);
             }
         }

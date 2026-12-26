@@ -208,4 +208,75 @@ public class AirportRoutesTests
         // (that street is driven to the west there)
         Assert.All(bays, b => Assert.True(SiteGeometry.AngleBetween(b.Drives, P(1700, 1300).HeadingTo(P(1500, 1300))) < 5));
     }
+
+    private static RouteGoal Park(string label, params SitePoint[] ring) => new(RouteGoalKind.CarPark, label, "") { Area = ring };
+    private static SitePoint[] Box(double x0, double y0, double x1, double y1) => [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
+
+    /// <summary>A car park on the side street, one off the kerb's loop, both signed only from where their way leaves the airport's (#2999).</summary>
+    [Fact]
+    public void Signs_lead_to_a_car_park_from_where_its_way_leaves_the_kerbs()
+    {
+        var (roads, junctions, kerb) = Town();
+        RouteGoal straight = Park("P1", Box(1800, 880, 1880, 960)), inside = Park("P2", Box(1560, 1215, 1660, 1285));
+        var plain = new AccessRoutes(roads, junctions, kerb, []);
+        var routes = new AccessRoutes(roads, junctions, kerb, [], [straight, inside]);
+        Assert.Equal(plain.Routes.Count, routes.Partings.Count(p => p.Goal == 1));
+        Assert.Equal(plain.Routes.Count, routes.Partings.Count(p => p.Goal == 2));
+        for (int g = 0; g <= 2; g++)
+            for (int i = 0; i < routes.Routes.Count; i++) Assert.True(routes.DriveBySigns(i, g) == 0, $"{routes.Goals[g]} from {routes.Routes[i][0]}: lost at {routes.LostAt}");
+        // the airport's own are as they were, none of the car park's is on a large road or before the parting
+        Assert.Equal(plain.Signs.Select(s => s.At), routes.Signs.Where(s => s.For.Contains(routes.Goals[0])).Select(s => s.At));
+        var parks = routes.Signs.Where(s => s.For.Contains(straight)).ToList();
+        Assert.NotEmpty(parks);
+        Assert.All(parks, s => Assert.True(s.OnRoad.X > 1100, $"{s.OnRoad}"));
+        // without them the driver goes on to the airport
+        foreach (var s in parks) routes.Signs.Remove(s);
+        Assert.NotEqual(0, routes.DriveBySigns(0, 1));
+    }
+
+    [Fact]
+    public void A_car_park_behind_its_own_closed_lane_is_signed_to_that_lanes_mouth()
+    {
+        var (roads, junctions, kerb) = Town();
+        // off the side street to the south; the car park's box touches no public road
+        roads.Add(new([P(1700, 896.5), P(1700, 700)], RoadClass.Lane, 4, 0, 0, Restricted: true));
+        var park = Park("P1", Box(1660, 600, 1740, 705));
+        var routes = new AccessRoutes(roads, junctions, kerb, [], [park]);
+        Assert.Equal(routes.Routes.Count, routes.Partings.Count);
+        var last = routes.Signs.Where(s => s.For.Contains(park)).MinBy(s => s.OnRoad.DistanceTo(P(1700, 900)))!;
+        Assert.True(last.OnRoad.DistanceTo(P(1700, 900)) < 60);
+        Assert.Equal(RouteTurn.Right, last.Turn);
+    }
+
+    [Fact]
+    public void Car_parks_the_same_way_share_a_board_and_boards_a_post()
+    {
+        var (roads, junctions, kerb) = Town();
+        RouteGoal a = Park("P1", Box(1800, 880, 1880, 960)), b = Park("P2", Box(1700, 905, 1780, 960));
+        var routes = new AccessRoutes(roads, junctions, kerb, [], [a, b]);
+        Assert.Contains(routes.Signs, s => s.For.Contains(a) && s.For.Contains(b));
+        foreach (var post in routes.Signs.GroupBy(s => s.At))
+            Assert.Equal(Enumerable.Range(0, post.Count()), post.Select(s => s.Over).Order());
+        // a car park no road leads to gets none
+        var far = Park("P9", Box(5000, 5000, 5100, 5100));
+        routes = new AccessRoutes(roads, junctions, kerb, [], [far]);
+        Assert.Empty(routes.Partings);
+        Assert.DoesNotContain(routes.Signs, s => s.For.Contains(far));
+        Assert.NotEmpty(routes.Notes);
+    }
+
+    [Fact]
+    public void Another_terminal_with_a_kerb_of_its_own_is_signed_by_its_name()
+    {
+        var (roads, junctions, kerb) = Town();
+        var site = new AirportSite { Origin = new GeoPoint(46, 6, 400) };
+        SiteTerminal Hall(string id, string name) => new() { Id = id, Name = name, Outline = new SiteArea { Outer = [.. Box(0, 0, 10, 10)] } };
+        site.Terminals.AddRange([Hall("t", "Main"), Hall("east", "East Wing"), Hall("dock", "Dock")]);
+        site.Landside.Kerbs.AddRange([kerb, new SiteKerb { Line = [P(1800, 900), P(1890, 900)], Terminal = "east" }]);
+        var east = Assert.Single(RouteGoal.Of(site, kerb));
+        Assert.Equal("East Wing", east.Words);
+        var routes = new AccessRoutes(roads, junctions, kerb, [], [east]);
+        Assert.Equal(routes.Routes.Count, routes.Partings.Count);
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i, 1));
+    }
 }
