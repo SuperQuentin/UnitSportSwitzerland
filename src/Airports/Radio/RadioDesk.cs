@@ -79,6 +79,16 @@ public sealed class RadioDesk(RadioStation station)
             case TrafficEventKind.Resume: Instead(RadioKind.GiveWay); Put(RadioChannel.Ground, RadioKind.GoOn, 0, 8); break;
             case TrafficEventKind.Blocked: Put(On(n), RadioKind.Blocked, 1, 6); break;
             case TrafficEventKind.Unblocked: Instead(RadioKind.Blocked); Put(On(n), RadioKind.GoOn, 0, 6); break;
+            // something stands on a taxiway (#2916): worth hearing, but the first to go in a busy hour. TakenOver is said to nobody.
+            case TrafficEventKind.WayClosed: Put(RadioChannel.Ground, RadioKind.WayClosed, 0, 12); break;
+            case TrafficEventKind.WayFree:
+                string way = e.Via;
+                Dropped += _waiting.RemoveAll(w => w.Call.Kind == RadioKind.WayClosed && w.Call.Via == way);
+                Put(RadioChannel.Ground, RadioKind.WayOpen, 0, 12);
+                break;
+            case TrafficEventKind.Rerouted: Instead(RadioKind.Blocked, RadioKind.NewWay); Put(On(n), RadioKind.NewWay, 0, 12); break;
+            case TrafficEventKind.GoesPast: Instead(RadioKind.Blocked); Put(On(n), RadioKind.PassBy, 0, 8); break;
+            case TrafficEventKind.StandsAside: Instead(RadioKind.Blocked); Put(On(n), RadioKind.StandAside, 0, 12); break;
             case TrafficEventKind.HoldShort: Put(RadioChannel.Ground, RadioKind.HoldShort, 2, 15); break;
             case TrafficEventKind.Cross: Instead(RadioKind.HoldShort); Put(RadioChannel.Ground, RadioKind.Cross, 3, 40); break;
             case TrafficEventKind.LineUp: Put(RadioChannel.Tower, RadioKind.LineUp, 2, 20, blank with { Hold = e.Other }); break;

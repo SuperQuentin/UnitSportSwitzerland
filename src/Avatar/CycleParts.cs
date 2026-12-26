@@ -22,6 +22,9 @@ internal sealed class CycleParts(bool fine)
     /// <summary>The full detail of Realistic+, or the lighter one of Realistic−.</summary>
     public readonly bool Fine = fine;
 
+    /// <summary>Leaves out wheels, mudguards and their stays: a distant bike gets plain ones (<see cref="BikeMeshBuilder.DistantWheels"/>, #2952).</summary>
+    public bool Bare { get; init; }
+
     private int N(int sides) => Fine ? sides <= 6 ? sides : (sides * 3 + 2) / 4 : Mathf.Max(3, (sides * 9 + 10) / 20);
 
     // ---- a grid of points ----
@@ -506,9 +509,10 @@ internal sealed class CycleParts(bool fine)
     /// <summary>
     /// A mudguard over a wheel about the X axis, from one angle to the other (degrees, 0 up, forward positive), curved over the tyre.
     /// </summary>
-    public void Mudguard(Vector3 axle, float radius, float half, float drop, float fromDeg, float toDeg, Color colour, float thick = 0.003f)
+    public void Mudguard(Vector3 axle, float radius, float half, float drop, float fromDeg, float toDeg, Color colour, float thick = 0.003f, int along = 0, int over = 0)
     {
-        Panel(Fine ? 18 : 16, Fine ? 7 : 5, (t, s) =>
+        if (Bare) return;
+        Panel(along > 0 ? along : Fine ? 18 : 16, over > 0 ? over : Fine ? 7 : 5, (t, s) =>
         {
             float across = s * 2f - 1f, ends = Mathf.Min(1f, 6f * Mathf.Min(t, 1f - t) + 0.55f);
             return axle + new Vector3(across * half * ends, 0, 0) + Way(Mathf.Lerp(fromDeg, toDeg, t) / 360f) * (radius - drop * Mathf.Pow(Mathf.Abs(across), 2.2f));

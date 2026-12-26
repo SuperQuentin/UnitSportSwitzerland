@@ -470,8 +470,8 @@ off, `--junctions new` plans and reports without writing.
   lane side by side for 70 m with a track crossing both) lost 9 of its 20 mouth ends and paved the verge between them: 1,846
   m2 in 70 m ear-clip slivers, half under the ground, that read as a deep pit from above (flat and earth alike: the heights
   were right). `CorePlanner.Fallback` sets `MouthEndsCut`; on a group of two members or more any is a refusal ("a merged
-  fallback cut a mouth away", `WHYDBG`), and the members keep their own caps. One node's cut mouth stays a small residue.
-  Neither the core's area against today's caps (1.6x) nor the paving no move crosses (3 %: the fallback's moves themselves
+  fallback cut a mouth away"), and the members are laid apart (#2934; before it they kept the old layout's caps). One node's cut
+  mouth stays a small residue. Neither the core's area against today's caps (1.6x) nor the paving no move crosses (3 %: the fallback's moves themselves
   run 70 m across the verge) told it apart. `RoadGen --cap-check --chunks DIR [--at E,N] [--list]` (`CapCheck`): a ground cap
   with an at-grade car road's or track's point over 8 m inside it swallows a street (the planner's own residues, a stub's end
   under the paving or one node's cut mouth, reach 7.1 m). The D: region as built: 51 of 43,531 ground caps. Geneva's block
@@ -501,6 +501,23 @@ off, `--junctions new` plans and reports without writing.
   dead ends (degree-1 nodes 5.6 and 8.7 m out) where the big block sees through streets, so the residue steps (a fallback held
   short of a join, today's caps, cores written as laid) decide differently and the junction at 2588004,1117604 is written two
   ways. The proper fix serves neighbours uncut (raw roads) to the rewrite, as the big block sees them.
+- **Every junction ends in a core of the planner** (#2934, Dec 26): the region still left 238 of ~20,080 to the old layout. One
+  rule: a choice that cannot be written is taken back (`Settle`, `Written`, each once per plan). A merge or a tight ring whose core
+  is refused (a mouth cut away #1821, a ring not all paved #2759) is undone and the block planned again with its nodes apart
+  (`PlanAndMerge`, `Refused`; `[apart]` with `WHYDBG=1`), merges only once every group has grown (`Grown`): undone while they grow,
+  62 groups went instead of 40, one of them written before. A shared transition that would move a lane off a mouth starts at each end's
+  own mouth (`TransitionPlanner.Joined`, `held`). An arm on a bridge or in a tunnel keeps its street's section (`KeepsStreet`,
+  `MouthPlanner.OnStreet`), so none runs over it. One node with any other fault is today's cap (`CorePlanner.CapOf`, never refused);
+  a cap with an arm whose street has no piece left keeps none of today's sidewalk corners (they ran across a ring's carriageway).
+  Most missed mouths were `TransitionPlanner.AnchorOf` counting a bus lane that `Section.CentreLine` skips (#1107): the transition
+  began a lane's width beside its mouth, written junctions' too.
+  Geneva 2499-2503 / 1116-1119 (20 tiles): 79 left -> 0 (40 merges and 2 rings taken back, plain cores 162 -> 172, today's caps
+  24 -> 57); Lausanne 2534-2538 / 1151-1154: 35 -> 0 (17 merges, 3 rings). Cap check 1 -> 1 and 0 -> 0 swallowed streets, zebras on
+  a vertical kerb 46 -> 36 and 25 -> 23, main heads missing 8 -> 2 and 0 -> 0; bad junction paths 314 -> 352 (1.9 -> 2.0 %) and
+  198 -> 205, all new ones within 100 m of a junction that had none before, most under 1 m off their lane. Cost: a refused merge
+  plans its block again, 20 tiles 399 -> 498 s and 282 -> 422 s (one run each on a loaded PC). Open: a plain core has no
+  sidewalk corners, so a street loses its path and sidewalk along it (Geneva's quay, ~25 m). What the old passes still lay, printed as
+  `[old passes]` with `WHYDBG=1`, is the nodes the planner never plans: bends, path ends, 5 ring nodes with 3 car arms a place.
 - **Tried and reverted** (#854, Oct 20): a slip lane's node (two car roads and a Verbindung) planned only to merge into a junction
   whose mouth reaches it, the slip lane an arm of the merged core: "a road joins short of a mouth" 52 -> 25 and the old layout
   229 -> 219, but 18 more path ends 0.6-1 m off their lane (most of those slip lanes are TLM stubs of 0 m between carriageways,
@@ -549,7 +566,7 @@ off, `--junctions new` plans and reports without writing.
 
 - **Default**: `TileRewriter.Options` writes the planner's junctions (`NewJunctions`, `WriteJunctions` true): map builds
   (`RoadStage`), the game's generated tiles and the test region. The old layout still builds what the planner cannot
-  (the reasons in `left to the old layout`); #854 brings those to zero and deletes it.
+  (the reasons in `left to the old layout`: none since #2934, whose step 2 deletes it).
 - **Every block lays out the junctions that reach it** (`TileRewriter.Band`): a junction's streets often leave the block (the
   game builds a generated tile as its own block), and the writer had left those to the old layout ("a street beyond the
   block"; 4 of 25 generated junctions written, tiles differing by block size). Each block now builds the halo's streets the
@@ -562,7 +579,7 @@ off, `--junctions new` plans and reports without writing.
   1,111 s against 731 s without the band, Sion 2505-2507/1136-1138 (one block) 83 s against 78 s, the generated roads
   ~78-93 ms a road tile against 52. Planning every junction within 400 m instead tripled a one-tile block's planning.
 - **A transition missing a mouth** (`MissesMouth`): a mouth car lane whose middle lies on no car lane where the arm's
-  transition starts leaves the junction to the old layout. Seen at two pockets merged back to back across 70 m (#325, the
+  transition starts left the junction to the old layout (both mouths are held since #2934). Seen at two pockets merged back to back across 70 m (#325, the
   test region's J5 pair): `TransitionPlanner.Joined` ends on a hatch where the core's lanes leave.
 - **Rules ported from the old layout** while flipping its tests: exit hatches lean as #406 wants (`TransitionPaint.Stripes`
   by the edge that moves and the traffic beside it: going with it, a stripe runs out toward its lane; a hatch strip's

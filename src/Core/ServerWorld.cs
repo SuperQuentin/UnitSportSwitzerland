@@ -524,6 +524,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // money moves only at a bank's teller desk (#213)
         bank.InBank = peer => Loot.LootService.Instance?.InBank(peer) ?? Task.FromResult(false);
 
+        // players as airline passengers (#2935): what they hold, and what security holds of theirs
+        if (Systems.On(Systems.Airports))
+        {
+            var flying = _players!;
+            Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+        }
+
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);

@@ -34,6 +34,22 @@ public sealed record ArmWants(bool Lights, SignalMoves Can, SignalMoves Banned, 
 
     /// <summary>These wants without that pocket.</summary>
     public ArmWants Without(PocketRule rule) => rule == PocketRules.Left ? this with { LeftPocket = [] } : this with { RightPocket = [] };
+
+    /// <summary>
+    /// These wants on the street's own lanes alone (a bridge or a tunnel, #2934): no pocket and no bike lane added; the moves OSM gave
+    /// a pocket go to the own lane beside it.
+    /// </summary>
+    public ArmWants OwnLanesOnly()
+    {
+        var own = OwnMoves?.ToArray();
+        if (own is { Length: > 0 })
+        {
+            foreach (var m in LeftPocket) own[0] |= m;
+            foreach (var m in RightPocket) own[^1] |= m;
+        }
+        return this with { LeftPocket = [], RightPocket = [], OwnMoves = own, FromData = false, BikeBetween = false, LeftTurnBikeLane = false, ThroughBike = false,
+            RightTurnBike = false, ArrowsAlong = false };
+    }
 }
 
 /// <summary>
@@ -458,6 +474,13 @@ public static class MouthPlanner
             if (sr > 1e-9) roomR = Math.Min(roomR, nr + Math.Max(0, room.FreeRight(k) - nr) / sr);
         }
         return (roomL, roomR);
+    }
+
+    /// <summary>The street's own section with the moves <paramref name="wanted"/> gives its lanes (#2934).</summary>
+    public static Section OnStreet(Section normal, Section wanted)
+    {
+        var strips = normal.Strips.Select(x => wanted.Strips.FirstOrDefault(w => w.Id == x.Id) is { Width: > 0 } w ? x with { Moves = w.Moves } : x).ToList();
+        return new Section(strips, normal.CarriagewayLeft) { KerbLeftCm = normal.KerbLeftCm, KerbRightCm = normal.KerbRightCm };
     }
 
     public static bool Same(Section a, Section b) =>

@@ -416,7 +416,7 @@ public static class CorePlanner
         core.MouthEndsCut = ends.Count(e => !outline.Contains(e));
         // a merged group's star outline that cut a mouth away swallows the streets between its members: Geneva 2501060,1117896
         // paved the verge between a road and a lane running side by side, 1,846 m2 in 70 m slivers that read as a pit from
-        // above. Its members keep their own caps instead (the old layout); one node's cut mouth is a small residue, kept.
+        // above. It is no one junction: its members are laid apart (#2934); one node's cut mouth is a small residue, kept.
         if (core.MouthEndsCut > 0 && jp.Merged?.Members is { Count: > 1 })
             core.Refused = "a merged fallback cut a mouth away";
         if (Environment.GetEnvironmentVariable("FALLBACKDBG") is not null)
@@ -440,6 +440,31 @@ public static class CorePlanner
             if (c.Outside > OutsideTolerance) core.ConnectorsOutside++;
         }
         return core;
+    }
+
+    /// <summary>
+    /// Today's cap as a core, whatever the junction is (#2934): <see cref="Cap"/> where its outline holds, else the cap's own boundary
+    /// as it stands, its mouths at today's trims, without a path through it. Never refused, never throwing.
+    /// </summary>
+    public static JunctionCore CapOf(JunctionPlan jp, Junction cap, IReadOnlyList<Connector> moves)
+    {
+        try
+        {
+            if (Cap(jp, cap, moves) is { Simple: true } core) return core;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }   // degenerate geometry (#1427): the boundary alone
+        var bare = new JunctionCore { IsFallback = true, IsCap = true, AsLaid = true };
+        bare.Outline.AddRange(cap.Boundary);
+        if (SignedArea(bare.Outline) < 0) bare.Outline.Reverse();
+        foreach (var a in jp.Arms)
+        {
+            double s = a.OldTrim;
+            bare.Mouths.Add(new CoreMouth(a.Arm, s, a.Axis!.At(s, a.Mouth.CarriagewayLeft), a.Axis.At(s, a.Mouth.CarriagewayRight)));
+        }
+        bare.Triangles.AddRange(EarClip.Triangulate(bare.Outline));
+        bare.Simple = Simple(bare.Outline);
+        bare.Area = Math.Abs(SignedArea(bare.Outline));
+        return bare;
     }
 
     /// <summary>

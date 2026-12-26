@@ -611,6 +611,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.SunDisc());
             // the stars (#1444), the real sky's too
             AddChild(new World.StarField());
+            // the northern lights (#2945)
+            AddChild(new World.Aurora.AuroraSky(origin));
             if (World.StarWatch.Requested) AddChild(new World.StarWatch());
             AddChild(new World.SkyBodies());
             // the other bodies' globes, and the Earth's from them (#1848): the earth world only
@@ -834,6 +836,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the account claimed cash goes to: the server's online, this machine's offline. Made
         // before the items, whose panel shows the balance from its first frame.
         Items.Bank.Create(this, inventory);
+        // players as airline passengers (#2935): before the items too, whose pack security looks into
+        if (Systems.On(Systems.Airports))
+            Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,

@@ -118,6 +118,9 @@ public partial class Traffic
         public float Stuck;
         /// <summary>Waiting on purpose (a red, a gap, a crossing): not stuck.</summary>
         public bool Holding;
+
+        /// <summary>A walker stopped to look at the northern lights (#2945).</summary>
+        public bool Gazing;
         /// <summary>In a car lane (a rider on a road with no bike lane): the cars behind it follow it (<see cref="FollowCrossers"/>).</summary>
         public bool InLane;
         /// <summary>A walker on a village lane's tarmac (#2620), and whether it stands aside at the lane's edge for a car.</summary>
@@ -211,7 +214,7 @@ public partial class Traffic
             }
         }
         m.Speed = m.Stuck = m.Wait = 0f;
-        m.Holding = m.InLane = false;
+        m.Holding = m.InLane = m.Gazing = false;
         m.Group = -1;
         m.State = null;
         m.Vel = Vector3.Zero;

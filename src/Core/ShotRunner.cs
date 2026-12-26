@@ -411,6 +411,9 @@ public partial class ShotRunner : Node
     private string? _measure;
     private double _measureFor;
     private readonly (double Gpu, double Frame, int Count)[] _parts = new (double, double, int)[5];
+    // the other viewports drawn meanwhile (maps, mirrors): the main one's time leaves them out
+    private readonly System.Collections.Generic.List<SubViewport> _others = new();
+    private double _othersGpu;
 
     /// <summary>One frame of a "measure" line; true once it has been logged.</summary>
     private bool Measured(double delta)
@@ -423,6 +426,9 @@ public partial class ShotRunner : Node
         {
             ref var part = ref _parts[System.Math.Min(4, (int)(_elapsed / _measureFor * 5))];
             part = (part.Gpu + RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()), part.Frame + delta * 1000, part.Count + 1);
+            foreach (var other in _others)
+                if (IsInstanceValid(other) && other.RenderTargetUpdateMode == SubViewport.UpdateMode.Always)
+                    _othersGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(other.GetViewportRid());
             return false;
         }
         double gpu = 0, frame = 0, low = double.MaxValue, high = 0;
@@ -435,7 +441,7 @@ public partial class ShotRunner : Node
         }
         count = System.Math.Max(count, 1);
         GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), frame {frame / count:F2} ms, {count} frames"));
+            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), other viewports {_othersGpu / count:F2} ms, frame {frame / count:F2} ms, {count} frames"));
         _measure = null;
         return true;
     }
@@ -539,6 +545,14 @@ public partial class ShotRunner : Node
             RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
             (_measure, _measureFor, _elapsed) = (label, timed.SettleSeconds, -1);
             System.Array.Clear(_parts);
+            _others.Clear();
+            _othersGpu = 0;
+            foreach (var node in GetTree().Root.FindChildren("*", nameof(SubViewport), true, false))
+                if (node is SubViewport other)
+                {
+                    RenderingServer.ViewportSetMeasureRenderTime(other.GetViewportRid(), true);
+                    _others.Add(other);
+                }
             return false;
         }
         if (next is { Fov: { } fov })

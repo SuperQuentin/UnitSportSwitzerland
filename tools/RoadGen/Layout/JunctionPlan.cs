@@ -37,6 +37,16 @@ public sealed class ArmPlan
     /// <summary>The fit gave up more than it would have without the room the street's sidewalk keeps along the transition (#1879).</summary>
     public bool SidewalkHeld { get; set; }
 
+    /// <summary>
+    /// The arm's street is a bridge or a tunnel (#2934): its deck is as wide as it is, so the mouth keeps the street's own section,
+    /// lanes and all, and no transition runs on it.
+    /// </summary>
+    public bool KeepsStreet { get; init; }
+
+    /// <summary>The mouth section its <see cref="Wants"/> ask for, unmoved, no hatch: the street's own where it <see cref="KeepsStreet"/>.</summary>
+    public Section WantedSection() =>
+        MouthPlanner.Wanted(Normal, Wants) is var wanted && KeepsStreet ? MouthPlanner.OnStreet(Normal, wanted) : wanted;
+
     private ArmWants? _keptWants;
 
     /// <summary>Remembers what the data wants, before any planning, for <see cref="Reset"/>.</summary>
@@ -46,7 +56,7 @@ public sealed class ArmPlan
     public void Reset()
     {
         Wants = _keptWants ?? Wants;
-        Wanted = Mouth = MouthPlanner.Wanted(Normal, Wants);
+        Wanted = Mouth = WantedSection();
         Base = null!;
         Room = ArmRoom.Unbounded;
         Openings.Clear();
@@ -150,6 +160,12 @@ public sealed class JunctionPlan
     public bool HighSpeed { get; init; }
     /// <summary>The core laid between the mouths (step 2).</summary>
     public JunctionCore? Core { get; set; }
+    /// <summary>
+    /// Its core is the one written (#2934, <c>TileRewriter.Settle</c>): the planned one, or what stands for it where that failed; and
+    /// why none can be, null where it can.
+    /// </summary>
+    public bool Settled { get; set; }
+    public string? NotWritten { get; set; }
     /// <summary>The junction merged from several nodes this plan lays one core for (#818 phase 5c), null for one node.</summary>
     public UnitSport.Tools.RoadGen.Junctions.Junction? Merged { get; init; }
     /// <summary>Its node, or a merged core's member nodes.</summary>

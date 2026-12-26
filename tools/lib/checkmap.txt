@@ -232,14 +232,18 @@ src/Items/PlacedObjects  quick  --campfirecheck --systems ui,physics
 src/Items/FlagGhost      quick  --campfirecheck --systems ui,physics
 src/Items/Placeables     quick  --campfirecheck --systems ui,physics
 src/Items/Telescope      quick  --telescopecheck --systems ui,physics,sky --sun real --date 2026-12-23 --time 23
-src/World/StarField      quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/SkyBodies      quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/SunDisc        quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-shaders/sun              quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-shaders/sky_point        quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/World/Satellites     quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/Core/Ephemeris       quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
-src/Core/Sgp4            quick  --skycheck --systems ui,physics,sky --sun real --date 2026-12-11 --occasion none
+src/World/StarField      quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Aurora/        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/aurora           quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/common/aurora    quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Aurora/Stargazers quick  --trafficcheck --chunks fixture:junction
+src/World/SkyBodies      quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/SunDisc        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/sun              quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+shaders/sky_point        quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/World/Satellites     quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/Core/Ephemeris       quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
+src/Core/Sgp4            quick  --skycheck --systems ui,physics,sky,snow --sun real --date 2026-12-11 --occasion none
 src/World/MoonDisc       quick  --telescopecheck --systems ui,physics,sky --sun real --date 2026-12-23 --time 23
 src/World/MoonDisc       full   --moonlookcheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets --time 22
 src/World/SkyBodies      full   --moonlookcheck --frame earth --chunks fixture:straight --bodies E:/UnitSportSwitzerland/planets --time 22
@@ -646,6 +650,7 @@ src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
 # #2679: a hosted server saves before it ends
 src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Net/HostedClock      net    tools/hostsavecheck.sh
 src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
@@ -951,6 +956,12 @@ src/Airports/Building/JetBridge net tools/jetbridgecheck.sh
 src/Airports/Traffic/AirTraffic.Bridges net tools/jetbridgecheck.sh
 src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
 tools/jetbridgecheck      net    tools/jetbridgecheck.sh
+# a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
+src/Airports/Passenger/   net    tools/passengercheck.sh
+src/Bots/BotTerminalVisit net    tools/passengercheck.sh
+src/World/TransitService  net    tools/passengercheck.sh
+src/Player/FootPlayer.Deck net   tools/passengercheck.sh
+tools/passengercheck      net    tools/passengercheck.sh
 # from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
 src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/Airports/Landside/    net    tools/landsidenetcheck.sh
