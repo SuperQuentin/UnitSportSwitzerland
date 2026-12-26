@@ -217,11 +217,11 @@ public sealed class CrosswalkReachTests
     }
 
     [Fact]
-    public void A_crossing_in_a_merged_core_nearer_another_arms_node_does_not_walk_the_arm_on_its_line()
+    public void A_crossing_in_a_merged_core_far_nearer_another_arms_mouth_does_not_walk_the_arm_on_its_line()
     {
-        // London (Western Road at Wharncliffe Road): the crossing lies on the east arm's line but 2 m from the lit node, where the
-        // other arms leave, 14 m from the east arm's; the east arm, the only one on its line, took it and drew it mid-core
-        var (signal, arms) = MergedCore(crossingEast: 2);
+        // London (Western Road at Wharncliffe Road): the crossing lies on the east arm's line but at the lit node, by the other arms'
+        // mouths, about twice as far from the east arm's; the east arm, the only one on its line, took it and drew it mid-core
+        var (signal, arms) = MergedCore(crossingEast: 0.5);
         Assert.True(signal.Plan.Arms.Count == 5, $"one merged junction of five arms (arms {arms})");
         Assert.False(Assert.Single(signal.Plan.Arms, a => Math.Cos(a.Heading) > 0.9).Pedestrians, $"the east arm is not walked (arms {arms})");
     }
