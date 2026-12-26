@@ -174,6 +174,8 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   bridge deck at its own height. Above the kerb, or between two decks, it is a deck whatever the survey calls it (Geneva's forecourt).
   Every read of a leaf's roads goes through it (`LeafStore.DressRoads`): the traffic's graphs, often built before a
   terminal stands, read those leaves again (`TerminalGround.RoadsMoved`).
+- **A "tunnel" over the ground is a road through a building** (Zurich's car parks): `LeafRoadBlend` raises the ground over a
+  bore by `MostRoof` (10 m) at most; where it would take more, the ground stays as it is without the tunnel.
 - **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
 - **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
   London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.
