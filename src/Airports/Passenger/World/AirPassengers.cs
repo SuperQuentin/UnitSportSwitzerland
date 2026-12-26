@@ -94,7 +94,7 @@ public partial class AirPassengers : Node
 
     private void ToOwner(long peer, StringName method, Action here, params Variant[] args)
     {
-        if (!_server) here();
+        if (!_server) { if (peer == Self) here(); }
         else if (peer > 1 && Multiplayer.GetPeers().Contains((int)peer)) RpcId(peer, method, args);
     }
 

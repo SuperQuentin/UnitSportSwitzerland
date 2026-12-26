@@ -425,6 +425,7 @@ public partial class AirPassengers
         var at = plan.Anchors[anchor];
         PassengerSounds.Play(building, AirportTerminals.At3(plan, at.Level, at.At) + Vector3.Up * 1.4f,
             sound switch { 0 => PassengerSounds.Alarm, 1 => PassengerSounds.Read, _ => PassengerSounds.Refused });
+        if (sound == 0 && at.Kind == AnchorKind.Lane) ArchLamp.Light(building, at, AirportTerminals.At3(plan, at.Level, at.At));
         LastHeard = (sound, terminal, anchor);
     }
 

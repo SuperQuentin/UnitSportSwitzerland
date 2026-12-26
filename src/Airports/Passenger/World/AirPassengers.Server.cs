@@ -53,12 +53,13 @@ public partial class AirPassengers
     private PassengerRecord RecordOf(string id) => _records.TryGetValue(id, out var r) ? r : _records[id] = new PassengerRecord();
 
     /// <summary>What a player's record is kept under: a player not proven yet can fly, but nothing of theirs is held.</summary>
-    private string KeyOf(long peer) => !_server ? LocalId : _ids?.IdOf(peer) ?? UnprovenPrefix + peer;
+    private string KeyOf(long peer) => !_server && peer == Self ? LocalId : _ids?.IdOf(peer) ?? UnprovenPrefix + peer;
 
     /// <summary>What a passenger holds, for bots and checks. The server's own: not to be changed.</summary>
     public PassengerRecord RecordOf(FootPlayer p) => RecordOf(KeyOf(PeerOf(p)));
 
-    private long PeerOf(FootPlayer p) => _server ? FootPlayer.NetId(p.Name) ?? 0 : Self;
+    /// <summary>Whose a body is. Played alone, only the player's own is theirs: a bot beside them has its own record, or none.</summary>
+    private long PeerOf(FootPlayer p) => _server ? FootPlayer.NetId(p.Name) ?? 0 : p == _me() ? Self : FootPlayer.NetId(p.Name) is { } id && id != Self ? id : 0;
 
     private FootPlayer? BodyOf(long peer)
     {

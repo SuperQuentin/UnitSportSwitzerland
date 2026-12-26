@@ -25,6 +25,9 @@ public static class PassengerPlaces
 
     public static bool AboardAircraft(string deck) => deck.StartsWith(DeckPrefix, StringComparison.Ordinal);
 
+    /// <summary>A pilot's place in an airport's aircraft: nobody else's, so nothing offers it.</summary>
+    public static bool CrewSeat(string deck, int seat) => seat < SeatPlan.First && AboardAircraft(deck);
+
     public static Spot Of(FootPlayer p) => AboardAircraft(p.DeckOn) ? new Spot(PassengerPlace.Aboard, null, null, 0, default) : Of(p.Global);
 
     public static Spot Of(GlobalPos at)
