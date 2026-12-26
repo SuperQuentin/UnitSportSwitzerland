@@ -38,6 +38,8 @@ public static class StoryRules
     public const float SlackM = 5f;
     /// <summary>How long a "Count this mission for you too?" stays open (it lapses to no).</summary>
     public const double CountAskSeconds = 120;
+    /// <summary>How long "Go on with ... ?" stays open (it lapses to no).</summary>
+    public const double TogetherAskSeconds = 60;
     /// <summary>A helper's pay when it is past the mission or not there yet.</summary>
     public const int HelpedChf = 60, HelpedRep = 5;
 
@@ -107,6 +109,21 @@ public static class StoryRules
     /// </summary>
     public static bool JoinsInstead(bool memberHosts, bool adventuring, bool helpsAnother, double distanceM, bool leftBehind = false) =>
         memberHosts && Joins(true, adventuring, false, helpsAnother, leftBehind ? 0 : distanceM);
+
+    /// <summary>Whether two of a party who each run an attempt are offered to go on together (#2949): the same mission, both in the adventure, near each other.</summary>
+    public static bool OffersTogether(bool sameMission, bool adventuring, double distanceM) => sameMission && adventuring && distanceM <= JoinM;
+
+    /// <summary>
+    /// Who of the two gives theirs up: the one who is no further, by step, then by what is counted on it; as far as each other, the one
+    /// who began later (then the higher peer id), so exactly one of them is asked.
+    /// </summary>
+    public static bool GivesUp(QuestState own, QuestState theirs, long me, long other)
+    {
+        if (own.Step != theirs.Step) return own.Step < theirs.Step;
+        if (own.Count != theirs.Count) return own.Count < theirs.Count;
+        if (own.Started != theirs.Started) return own.Started > theirs.Started;
+        return me > other;
+    }
 
     /// <summary>Whether a helper stays in the attempt: still in the party and adventuring, and in the area (or near the host when it has none).</summary>
     public static bool Stays(bool inParty, bool adventuring, bool? insideArea, double distanceToHostM) =>

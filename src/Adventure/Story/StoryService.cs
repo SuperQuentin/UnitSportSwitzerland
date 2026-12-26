@@ -165,6 +165,8 @@ public partial class StoryService : Node
                 Multiplayer.PeerDisconnected += OnPeerDisconnected;
             }
             if (Net.InviteService.Server is { } invites)
+            {
+                RegisterTogether(invites);
                 invites.Register(new Net.InviteKind
                 {
                     Id = InviteKind, Label = "Story", Seconds = StoryRules.CountAskSeconds, TellAccepted = false,
@@ -172,6 +174,7 @@ public partial class StoryService : Node
                     Declined = (_, invite) => _asked.Remove(invite.Key),
                     Lapsed = invite => _asked.Remove(invite.Key),
                 });
+            }
             // offline the local player loaded before this node: its attempt resumes at its checkpoint now
             if (!_server) OnLoaded(AdventureService.LocalPeer);
         }
@@ -357,19 +360,23 @@ public partial class StoryService : Node
         Tell(peer, $"Mission ended: {reason}. Its start is marked again.");
         foreach (long m in a.Members) Tell(m, $"The mission ended: {reason}.");
         GD.Print($"[story] {(_adventure.KeyOf(peer) is { } k ? Short(k) : peer.ToString())} ends {a.Mission}: {reason}");
+        if (GiveUp(a)) _adventure.Note(peer, new QuestChange(a.Mission, QuestChangeKind.Abandoned, 0, 0));
+        return true;
+    }
+
+    /// <summary>
+    /// Closes an attempt and takes its mission off its host's running ones, nothing of it kept. Directly, not through
+    /// <c>AdventureService.Abandon</c>: a player who left the adventure (a Battle Royale round) is refused there.
+    /// </summary>
+    private bool GiveUp(Attempt a)
+    {
         Close(a);
-        // directly, not through AdventureService.Abandon: a player who left the adventure (a Battle Royale round) is refused there
-        if (_adventure.Progress(peer) is { } p)
-        {
-            var q = p.Get(QuestsProgress.Section);
-            var state = q.Active.GetValueOrDefault(a.Mission);
-            if (_adventure.Quests.Abandon(q, a.Mission))
-            {
-                p.Touch(QuestsProgress.Section);
-                _adventure.Note(peer, new QuestChange(a.Mission, QuestChangeKind.Abandoned, 0, 0));
-                _adventure.Events.Raise(new QuestAbandoned(peer, p.Key, a.Mission, state?.Step ?? 0, state?.Count ?? 0));
-            }
-        }
+        if (_adventure.Progress(a.Host) is not { } p) return false;
+        var q = p.Get(QuestsProgress.Section);
+        var state = q.Active.GetValueOrDefault(a.Mission);
+        if (!_adventure.Quests.Abandon(q, a.Mission)) return false;
+        p.Touch(QuestsProgress.Section);
+        _adventure.Events.Raise(new QuestAbandoned(a.Host, p.Key, a.Mission, state?.Step ?? 0, state?.Count ?? 0));
         return true;
     }
 
@@ -509,6 +516,7 @@ public partial class StoryService : Node
             return;
         }
         WatchMembers(a, def, story, hostAt);
+        OfferTogether(a, def, hostAt);
         // the steps the story itself sees: a ride, an escort, for every player of the attempt; a helper's reach for its host.
         // What a player does may complete the mission and close the attempt: the players are a snapshot, and the pass stops then.
         FillPlayers(a);
@@ -573,17 +581,22 @@ public partial class StoryService : Node
             var mq = mp.Get(QuestsProgress.Section);
             double d = _adventure.PositionOf?.Invoke(m) is { } at ? at.HorizontalDistanceTo(hpos) : double.PositiveInfinity;
             if (!StoryRules.Joins(true, _adventure.Active(m), _adventure.Quests.RunningStory(mq) != null, _hostOf.ContainsKey(m), d)) continue;
-            a.Members.Add(m);
-            a.Behind.Remove(m);
-            _hostOf[m] = a.Host;
-            _toldWaiting.Remove(m);
-            _toldRide.Remove(m);
-            mq.Joined = Mirror(a);
-            mp.Touch(QuestsProgress.Section);
-            CatchUp(m, a);
-            Tell(m, $"You help {NameOf?.Invoke(a.Host) ?? "your friend"}: {def.Title}.");
-            GD.Print($"[story] {Short(mp.Key)} joins {a.Mission} of {(_adventure.KeyOf(a.Host) is { } k ? Short(k) : "?")}");
+            TakeIn(a, m, mp, def);
         }
+    }
+
+    private void TakeIn(Attempt a, long m, PlayerProgress mp, QuestDef def)
+    {
+        a.Members.Add(m);
+        a.Behind.Remove(m);
+        _hostOf[m] = a.Host;
+        _toldWaiting.Remove(m);
+        _toldRide.Remove(m);
+        mp.Get(QuestsProgress.Section).Joined = Mirror(a);
+        mp.Touch(QuestsProgress.Section);
+        CatchUp(m, a);
+        Tell(m, $"You help {NameOf?.Invoke(a.Host) ?? "your friend"}: {def.Title}.");
+        GD.Print($"[story] {Short(mp.Key)} joins {a.Mission} of {(_adventure.KeyOf(a.Host) is { } k ? Short(k) : "?")}");
     }
 
     /// <summary>The helpers' tracker mirrors follow the host's step.</summary>
@@ -640,6 +653,7 @@ public partial class StoryService : Node
     private void Close(Attempt a)
     {
         ShutScene(a);
+        DropTogether(a);
         _closing.Clear();
         _closing.AddRange(a.Members);
         foreach (long m in _closing) Leave(a, m);

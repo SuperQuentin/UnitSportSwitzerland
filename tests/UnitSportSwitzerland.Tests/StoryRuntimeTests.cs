@@ -279,6 +279,32 @@ public class StoryRuntimeTests
     }
 
     [Fact]
+    public void Two_on_the_same_mission_near_each_other_are_offered_to_go_on_together()
+    {
+        Assert.True(StoryRules.OffersTogether(true, true, 2));
+        Assert.True(StoryRules.OffersTogether(true, true, StoryRules.JoinM));
+        Assert.False(StoryRules.OffersTogether(true, true, 61));
+        Assert.False(StoryRules.OffersTogether(false, true, 2));   // another mission
+        Assert.False(StoryRules.OffersTogether(true, false, 2));   // one of them is in a Battle Royale
+    }
+
+    [Fact]
+    public void The_one_who_is_no_further_gives_up_and_never_both()
+    {
+        QuestState At(int step, int count = 0, long started = 100) => new() { Step = step, Count = count, Started = started };
+        void One(QuestState less, QuestState more, long lessId = 2, long moreId = 3)
+        {
+            Assert.True(StoryRules.GivesUp(less, more, lessId, moreId));
+            Assert.False(StoryRules.GivesUp(more, less, moreId, lessId));
+        }
+        One(At(1), At(3));
+        One(At(1, started: 50), At(3, started: 90));   // the step counts, not who began first
+        One(At(2, 1), At(2, 4));
+        One(At(2, started: 200), At(2, started: 100)); // as far: the later one
+        One(At(2), At(2), lessId: 9, moreId: 4);       // began in the same second
+    }
+
+    [Fact]
     public void Who_joins_and_who_stays()
     {
         Assert.True(StoryRules.Joins(true, true, false, false, 59));
