@@ -109,7 +109,7 @@ public partial class PassengerUi(AirPassengers me) : CanvasLayer
     }
 
     /// <summary>One flight as a line of the board: columns, so the eye runs down them.</summary>
-    private static Button Row(PassengerSheet.Row f)
+    internal static Button Row(PassengerSheet.Row f)
     {
         var row = UiKit.Button("");
         row.Disabled = f.Do == null;

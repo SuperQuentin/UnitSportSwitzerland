@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Concerts: the lead as in a video (branch feat/motion-play)
+
+At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
+- [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
+- [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
+- [ ] The same with a video whose hands are seen, tracked after `--get-models` → the lead closes fists and opens hands with the singer, the hand microphone still sits in a closed fist in a song without a track; in the desk a hand is a disc (fist) or a ring (open)
+- [ ] `/concert cue extend on` with the dance tracked → the gaps play more of the singer's own moves: believable, on the beat, no snap where they join, no stretch that is seen to repeat; compare with `extend off`
+- [ ] Stage tracked with backing dancers beside the lead → they step aside and nobody walks through anybody; the cameras keep the lead in the picture
+
 ## Northern lights ([#2945](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2945), PR [#2947](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2947))
 
 `/time set 23:45`, `/weather clear`, `/weather aurora strong` (or `weak`), then `/weather auto`:
@@ -2557,6 +2566,14 @@ At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1 --
 - [ ] Go through security with a rifle and a sword, then out by the arrivals door → a beep that is not painful, both back in the street
 - [ ] Follow only the words and the signs from the desk to the seat, without knowing the airport → no moment where you do not know where to go
 - [ ] Two players on one flight → two seats, side by side if both take "Another seat" often enough
+
+## A car, a guard, a bag on the belt (PR [#2972](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2972), [#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935))
+
+At the test airport, then Geneva or London:
+- [ ] Rent a car with the mouse, a pad and the laser in VR, find it with the key alone, drive away, give it back at another airport → every button is reached, the car is where the key says
+- [ ] Stand at security with a pistol in the hand, then put it away → the guard is polite, walks naturally, and does not get in the way
+- [ ] Walk past security without a ticket and follow the guard, then again and do not → you are led to the street; nobody blocks or pushes you
+- [ ] Hold the key, in third person and in VR → between thumb and finger, the tag hanging free
 
 ## Airport passengers and staff (PR [#2627](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2627), [#2609](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2609))
 

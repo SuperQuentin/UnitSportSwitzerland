@@ -16,7 +16,7 @@ internal static class PlayerProbes
 {
     /// <summary>A probe gets a scratch inventory, never saved: every world tool does, the ones below are listed.</summary>
     public static bool WantScratchInventory =>
-        WorldTools.Requested || Airports.Passenger.PassengerProbe.Role != null || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
+        WorldTools.Requested || Airports.Passenger.PassengerProbe.Role != null || Airports.Passenger.AirportStayProbe.Role != null || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
             || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
             || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
             || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
@@ -72,6 +72,7 @@ internal static class PlayerProbes
         if (Concert.ConcertHardProbe.Requested) w.Add(new Concert.ConcertHardProbe(w.Player));
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
+        if (Concert.MotionShots.Requested) w.Add(new Concert.MotionShots(w.Player));
         if (Concert.ConcertStageProbe.Requested) w.Add(new Concert.ConcertStageProbe(w.Player));
         if (Concert.StageDuetProbe.Requested) w.Add(new Concert.StageDuetProbe(w.Player));
         if (Concert.ScreenFxShots.Requested) w.Add(new Concert.ScreenFxShots());
@@ -209,6 +210,7 @@ internal static class PlayerProbes
         if (Player.TrainNetProbe.Role != null) w.Add(new Player.TrainNetProbe(w.Items));
         if (Occasions.SightingNetProbe.Role != null) w.Add(new Occasions.SightingNetProbe(w.Items));
         if (Concert.ConcertNetProbe.Role != null) w.Add(new Concert.ConcertNetProbe(w.Items));
+        if (Concert.ConcertMotionNetProbe.Role != null) w.Add(new Concert.ConcertMotionNetProbe(w.Items));
         if (Concert.SingNetProbe.Role != null) w.Add(new Concert.SingNetProbe(w.Items));
         if (Concert.ConcertSongProbe.Role != null || Concert.ConcertSongProbe.Requested) w.Add(new Concert.ConcertSongProbe(w.Items, w.Player));   // #2126
         if (Audio.Cd.Lyrics.LyricNetProbe.Role != null) w.Add(new Audio.Cd.Lyrics.LyricNetProbe(w.Items));   // #2552
@@ -232,6 +234,7 @@ internal static class PlayerProbes
         if (Airports.Terminal.JetBridgeProbe.Role is not (null or "SERVER")) w.Add(new Airports.Terminal.JetBridgeProbe(w.Items));
         if (Airports.Passenger.PassengerProbe.Role != null) w.Add(new Airports.Passenger.PassengerProbe(w.Items));   // #2935
         if (Airports.Terminal.ShuttleProbe.Role != null) w.Add(new Airports.Terminal.ShuttleProbe(w.Items));
+        if (Airports.Passenger.AirportStayProbe.Role != null) w.Add(new Airports.Passenger.AirportStayProbe(w.Items));
         if (Airports.Terminal.TerminalNetProbe.Role != null) w.Add(new Airports.Terminal.TerminalNetProbe(w.Items));
         if (Airports.Landside.LandsideNetProbe.Role != null) w.Add(new Airports.Landside.LandsideNetProbe(w.Items));
         if (SpeedNetProbe.Role != null) w.Add(new SpeedNetProbe(w.Items));

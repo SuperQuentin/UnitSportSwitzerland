@@ -397,7 +397,7 @@ public partial class FootPlayer
             if (HatchHint is { } hatch) return hatch;
             if (!Sitting && StopButtonLive) return "Request the stop";
             int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
-            if (seat < 0) return null;
+            if (seat < 0 || Airports.Passenger.PassengerPlaces.CrewSeat(DeckOn, seat)) return null;
             if (seat > 0) return Airports.Passenger.AirPassengers.SeatHint(this, seat) ?? "Sit down";
             if (World.TransitService.Instance?.IsTransit(DeckOn) == true) return null;   // the crew's (#2105)
             return host is FootPlayer { SeatIndex: 0 } ? null : "Take the wheel";

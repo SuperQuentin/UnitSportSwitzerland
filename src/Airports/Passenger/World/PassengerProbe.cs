@@ -26,17 +26,22 @@ public partial class PassengerProbe : ChatProbe
 
     public PassengerProbe(ItemController items) : base(items, "passenger", "PX") { }
     public PassengerProbe() : this(null!) { }
+    private protected PassengerProbe(ItemController items, string tag, string prefix) : base(items, tag, prefix) { }
 
-    private bool Solo => _role == "SOLO";
+    private protected virtual string? RoleNow => Role;
+    /// <summary>What is done once a terminal stands.</summary>
+    private protected virtual Task Play() => _role == "B" ? Watch() : Go();
+
+    private protected bool Solo => _role == "SOLO";
     private readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
-    private TerminalBuilding _building = null!;
+    private protected TerminalBuilding _building = null!;
     private double _pressed, _wait;
 
-    private AirPassengers Desk => AirPassengers.Instance!;
-    private Inventory Pack => _items.Inventory;
-    private TerminalPlan Plan => _building.Shape.Plan;
-    private static string F(FormattableString s) => FormattableString.Invariant(s);
+    private protected AirPassengers Desk => AirPassengers.Instance!;
+    private protected Inventory Pack => _items.Inventory;
+    private protected TerminalPlan Plan => _building.Shape.Plan;
+    private protected static string F(FormattableString s) => FormattableString.Invariant(s);
 
     public override void _PhysicsProcess(double delta) => _wait += delta;
 
@@ -50,7 +55,7 @@ public partial class PassengerProbe : ChatProbe
 
     public override async void _Ready()
     {
-        _role = Role ?? "SOLO";
+        _role = RoleNow ?? "SOLO";
         bool up = Solo ? await Until(() => { Traffic.AirTrafficCheck.OnFoot(Me, _wait, ref _pressed); return Me is { Placed: true } me && me.IsOnFloor(); }, 200) : await Joined(600);
         if (!up) { if (Solo) Expect(false, "a player on the ground"); await Finish(0); return; }
         Expect(await Until(() => AirportTerminals.Known.Count > 0 && AirPassengers.Instance != null, 120), "there is an airport with a terminal");
@@ -69,13 +74,13 @@ public partial class PassengerProbe : ChatProbe
         Expect(_building != null, "a terminal with security stands");
         if (_building == null) { await Finish(0); return; }
         Expect(await Until(() => AirportFlights.Book(Desk.At.Airport) != null, 60), "and its flights are known");
-        if (_role == "B") await Watch(); else await Go();
+        await Play();
         await Finish(5);
     }
 
     // ---- getting about ----------------------------------------------------------------------------------------------------------
 
-    private async Task<bool> Put(int level, Vector2 at)
+    private protected async Task<bool> Put(int level, Vector2 at)
     {
         var to = AirportTerminals.At3(Plan, level, at);
         await Until(() => _building.Ready(to, 12), 5);
@@ -89,7 +94,7 @@ public partial class PassengerProbe : ChatProbe
         return Desk.At.Plan == Plan;
     }
 
-    private async Task<bool> Walk(Vector2 to, double seconds)
+    private protected async Task<bool> Walk(Vector2 to, double seconds)
     {
         var goal = _building.ToGlobal(AirportTerminals.At3(Plan, Desk.At.Level, to));
         bool There() => new Vector2(goal.X - Me!.GlobalPosition.X, goal.Z - Me.GlobalPosition.Z).Length() < 0.35f;
@@ -99,11 +104,11 @@ public partial class PassengerProbe : ChatProbe
         return ok;
     }
 
-    private TerminalAnchor Counter(CounterService does) => Plan.Anchors.First(a => (PassengerRules.ServiceOf(Plan, a) & does) == does
+    private protected TerminalAnchor Counter(CounterService does) => Plan.Anchors.First(a => (PassengerRules.ServiceOf(Plan, a) & does) == does
         && PassengerRules.PlaceIn(Plan, a.Level, a.Frame.Out(new Vector2(0, a.D / 2 + 0.6f))) == PassengerPlace.Landside);
 
     /// <summary>Through a lane's arch on one's own feet.</summary>
-    private async Task<bool> ThroughSecurity()
+    private protected async Task<bool> ThroughSecurity()
     {
         var lane = _lane ??= Staffed();
         float x = TerminalFootprint.ArchX(lane);
@@ -133,16 +138,16 @@ public partial class PassengerProbe : ChatProbe
         return lane;
     }
 
-    private TerminalDoor Street => Plan.Doors.First(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside);
+    private protected TerminalDoor Street => Plan.Doors.First(d => d.Kind == DoorKind.Entrance && d.To == TerminalDoor.Outside);
 
-    private async Task Outside()
+    private protected async Task Outside()
     {
         var out3 = AirportTerminals.At3(Plan, Street.Level, Street.At + Street.Out * 6);
         Me!.DebugLaunch(_building.ToGlobal(out3 + Vector3.Up), Vector3.Zero);
         await Until(() => Desk.At.Place == PassengerPlace.Landside, 5);
     }
 
-    private int Count(ItemId id)
+    private protected int Count(ItemId id)
     {
         int n = 0;
         for (int i = 0; i < Pack.Capacity; i++) if (Pack[i].Id == id) n += Pack[i].Count;
@@ -304,7 +309,7 @@ public partial class PassengerProbe : ChatProbe
         GD.Print($"{Log} held at the end: pistol {number}");
     }
 
-    private void Hold(ItemId id)
+    private protected void Hold(ItemId id)
     {
         for (int i = 0; i < Pack.Capacity; i++)
             if (Pack[i].Id == id) { if (i != 0) Pack.Move(i, 0); Pack.Select(0); return; }
@@ -389,7 +394,7 @@ public partial class PassengerProbe : ChatProbe
 
     /// <param name="hand">Of what is held, from so far ahead, to the right and above; as played without it.</param>
     /// <param name="from">Or from a place of the world.</param>
-    private async Task Picture(string name, (float Ahead, float Right, float Up)? hand = null, (Vector3 Eye, Vector3 At)? from = null)
+    private protected async Task Picture(string name, (float Ahead, float Right, float Up)? hand = null, (Vector3 Eye, Vector3 At)? from = null)
     {
         if (_dir == null) return;
         Directory.CreateDirectory(_dir);

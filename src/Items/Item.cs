@@ -341,6 +341,8 @@ public static class ItemDefs
             ItemUse.Firework, 3, new Color("#3f8ceb"), "BR", 0, ItemCategory.Gear, 0f),
         new(ItemId.BoardingPass, "Boarding pass", "{use_item} reads it: the flight, the gate and your seat. Lost it? Any check-in desk or kiosk prints another.",
             ItemUse.Read, 1, new Color("#e8ecf0"), "BP", 0, ItemCategory.Gear, 0f),
+        new(ItemId.CarKey, "Rental car key", "{use_item} says where your rental car stands, and the compass leads there. Lost it? Any airport's rental desk has another.",
+            ItemUse.Read, 1, new Color("#3a3d44"), "RK", 0, ItemCategory.Gear, 0f),
         // Montreux Jazz (#1394): the festival wristband, given on the first song heard
         new(ItemId.JazzPass, "Jazz pass", "The Montreux Jazz wristband, given for the first song you heard at the lake stage. Worth nothing but the look in the hand.",
             ItemUse.Material, 1, new Color("#e0a030"), "JP", 0, ItemCategory.Cosmetic, 2f),
@@ -556,7 +558,12 @@ public static class ItemDefs
         id == ItemId.Photo ? PhotoVisuals.Material(data) : null;
 
     /// <summary>Where an item with a grip of its own sits in the item hand's bone frame (<c>FootPlayer.ItemBoneLocal</c>); null for those held at the wrist's socket.</summary>
-    public static Transform3D? InHand(ItemId id) => id == ItemId.BoardingPass ? Airports.Passenger.PassMesh.InHand : null;
+    public static Transform3D? InHand(ItemId id) => id switch
+    {
+        ItemId.BoardingPass => Airports.Passenger.PassMesh.InHand,
+        ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
+        _ => null,
+    };
 
     /// <summary>
     /// The item as held: origin at the grip, pointing forward (−Z once built, like every
@@ -853,6 +860,9 @@ public static class ItemDefs
                 break;
             case ItemId.BoardingPass:
                 Airports.Passenger.PassMesh.Append(s);
+                break;
+            case ItemId.CarKey:
+                Airports.Rental.CarKeyMesh.Append(s);
                 break;
             case ItemId.JazzPass:
                 // a wristband: an amber loop with a dark clasp and a stripe of the festival's blue

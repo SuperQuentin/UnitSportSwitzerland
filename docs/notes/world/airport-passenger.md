@@ -18,6 +18,18 @@ engine's part. No airport by name: whatever a terminal's plan has is used.
 Missed (gate closed, or left without them) or cancelled: the journey ends with a word and a new ticket is free. **Nothing here
 stops a body**: without a pass the gate says so and lets one by.
 
+## The arrival (`ArrivalRules`, part 2b)
+
+From `Arrived` on the words follow the zone one is in: the border (only if the flight crosses one and the terminal has it), the bag's
+belt, customs, the exit. In the street the journey ends.
+
+- **One's own bag goes round on a reclaim belt**, for everybody to see: `BeltBag` (token, terminal, belt, item, a phase), sent by
+  `OnBelts` when the list changes; where it is follows from the flights' clock, so nothing is sent as it moves. The belt is the
+  board's (`Trip.Belt`; the first when the terminal has fewer). It comes with the flight's first bags, or 20 s after its owner is in
+  the hall.
+- E anywhere along that belt takes it (`PassengerAsk.TakeBag`; the server checks the place), and it comes back by `Back` like
+  everything held. **Left behind, or no belt: it is given back in the street.**
+
 ## What the server keeps
 
 `user://passengers/passengers.json`, by the player's id (`PlayerIds`, never the name): the flight, step and seat, and **what is
@@ -31,12 +43,14 @@ by the same code.
   nothing: it is decided when they are back. In a match they wait until it is over: the pack there is a borrowed one.
 - A player whose id is not proven yet is not held anything of: it could not be given back. The scanner beeps all the same.
 
-## Over the wire (`World/AirPassengers`, protocol 124)
+## Over the wire (`World/AirPassengers`, protocol 124, the arrival 126)
 
 | from | RPC | what |
 |---|---|---|
 | player | `Ask(what, airport, id)` | buy, check in, another seat, read the pass, give up |
 | player | `Hand(token, kind, airport, stacks)` | what security or the bag drop takes |
+| player | `Ask(TakeBag)` | one's own bag off the belt |
+| server | `OnBelts(bags)` | every passenger's bag on a belt, to everybody |
 | player | `Got(token, missing)` | it has them back, but for what its pack had no room for: that stays held |
 | server | `Mine(record)` | the owner's record, at every change |
 | server | `Said(what, answer)` | the answer to an `Ask` |
@@ -50,7 +64,7 @@ to say, as everywhere (`items/inventory`). Others see the pass by `HeldItemId`, 
 
 - Any counter before security sells and checks in, so a small terminal with one desk has everything there; bags need a staffed one.
 - Check-in stays open until the gate closes, not only for the timetable's two hours: soft, and nobody waits for a desk.
-- Only aircraft one can walk into are sold (A320, E175, 737-800 and what is drawn as them); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977).
+- Only aircraft one can walk into are sold (A320, E175, 737-800 and what is drawn as them); the others stand on the list as sold out. A gate in a dock counts as walked to when the dock has a cabin (#2977). Who lands at a dock is sent to the cabin first (`ArrivalStop.Cabin`): border, belt and street are in the terminal.
 - The dropped bag is the bag worn, with what is in its rows. Weapons in it go with it, unseen by security.
 - Weapons are guns, blades, their ammunition, the flare gun, smoke and fireworks.
 - Knocked out airside, weapons come back at once: better armed in the lounge than disarmed for good.
@@ -72,4 +86,5 @@ to say, as everywhere (`items/inventory`). Others see the pass by `HeldItemId`, 
 ## Checks
 
 `PassengerTests` (rules), `tools/passengercheck.sh` (server, two clients, a bot, and a return after a server restart;
-`SOLO=1 SHOTS=<dir>` for one game with pictures).
+`SOLO=1 SHOTS=<dir>` for one game with pictures). The arrival: `tools/airportstaycheck.sh`, whose `--passengerlands` lets who has
+dropped a bag and is airside land there and then.

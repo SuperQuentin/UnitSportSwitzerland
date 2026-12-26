@@ -15,6 +15,10 @@ public enum PassengerAsk : byte
     Buy, CheckIn, AnotherSeat, ReadPass, GiveUp,
     /// <summary>The asker was knocked out: what is held comes back.</summary>
     Down,
+    /// <summary>Aboard a flight that is under way: to its destination now.</summary>
+    ToDestination,
+    /// <summary>One's own bag, off the belt.</summary>
+    TakeBag,
 }
 
 /// <summary>
@@ -94,7 +98,7 @@ public partial class AirPassengers : Node
 
     private void ToOwner(long peer, StringName method, Action here, params Variant[] args)
     {
-        if (!_server) here();
+        if (!_server) { if (peer == Self) here(); }
         else if (peer > 1 && Multiplayer.GetPeers().Contains((int)peer)) RpcId(peer, method, args);
     }
 
@@ -133,6 +137,10 @@ public partial class AirPassengers : Node
     {
         if (Unpack(stacks) is { } l) TakeBack(token, (HeldKind)kind, l);
     }
+
+    /// <summary>Everybody: the passengers' bags on the reclaim belts, all of them, when they change.</summary>
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void OnBelts(string bags) => TakeBelts(JsonSerializer.Deserialize<List<BeltBag>>(bags) ?? []);
 
     /// <summary>Everybody: an arch or a gate's reader was heard. Lost ones are no loss.</summary>
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]

@@ -25,6 +25,9 @@ public static class PassengerPlaces
 
     public static bool AboardAircraft(string deck) => deck.StartsWith(DeckPrefix, StringComparison.Ordinal);
 
+    /// <summary>A pilot's place in an airport's aircraft: nobody else's, so nothing offers it.</summary>
+    public static bool CrewSeat(string deck, int seat) => seat < SeatPlan.First && AboardAircraft(deck);
+
     public static Spot Of(FootPlayer p) => AboardAircraft(p.DeckOn) ? new Spot(PassengerPlace.Aboard, null, null, 0, default) : Of(p.Global);
 
     public static Spot Of(GlobalPos at)
@@ -48,6 +51,13 @@ public static class PassengerPlaces
         }
         if (best.Terminal != null && (near < 0 || !waiting)) return best;
         return new Spot(waiting ? PassengerPlace.Unknown : PassengerPlace.Away, null, null, 0, default);
+    }
+
+    /// <summary>A place in the frame of a terminal's building.</summary>
+    public static Vector3 Local(TerminalPlace t, TerminalPlan plan, GlobalPos at)
+    {
+        var (x, y, z) = t.Frame.ToLocal(at.Ecef);
+        return TerminalPlace.Stand(plan).AffineInverse() * new Vector3((float)x, (float)y, (float)z);
     }
 
     // ---- flights ---------------------------------------------------------------------------------------------------------------
