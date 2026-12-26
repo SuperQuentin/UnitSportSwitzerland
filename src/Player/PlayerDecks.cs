@@ -188,6 +188,10 @@ public sealed class PlayerDecks(FootPlayer player)
         // whose float rounding stayed in the place it publishes and walked it off the seat on every other peer
         if (_body.Sitting && _body.SeatOnDeck is { } seatSpot)
         {
+            // what the feet feel begins anew as one stands up (#2935): the speed from before one sat down, at the gate, against the one
+            // in the air was a crash, and knocked over whoever got up
+            _deckFrameValid = _deckSpotValid = false;
+            _stumble = Vector3.Zero;
             if (_deckCarried)
             {
                 float seatTurn = MathX.WrapAngle(FootPlayer.YawOf(now) - FootPlayer.YawOf(_carriedFrom));

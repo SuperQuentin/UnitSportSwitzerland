@@ -111,14 +111,21 @@ public partial class PassengerProbe
         await Views("f4_climb");
 
         // up and about
+        Me.Decks.MaxAccel = 0;
         Me.StandUpFromSeat();
         await Seconds(1);
-        Expect(Me is { Aboard: true, Sitting: false, KnockedOut: false }, "on my feet in the climb");
+        Expect(Me is { Aboard: true, Sitting: false, KnockedOut: false, Stunned: false }, "on my feet in the climb");
+        Expect(Me.Decks.MaxAccel < 6, F($"and steady on them ({Me.Decks.MaxAccel:0.0} m/s² felt)"));
         await Pace(Fast);
         float least = Me.Health;
         Expect(await Until(() => { least = Math.Min(least, Me.Health); return way.At(AirTraffic.Clock) is var p && Math.Abs(p.Climb) < 0.5 || !Me.Aboard; }, 3000) && Me.Aboard, "to the cruise");
         Expect(least >= FootPlayer.MaxHealth - 0.5f, F($"on my feet all the way up without a scratch (least health {least:0})"));
-        Expect(Plane is { } here && here.GlobalPosition.DistanceTo(Me.GlobalPosition) < 40, F($"and in the aircraft still ({Plane?.GlobalPosition.DistanceTo(Me.GlobalPosition):0} m from its middle)"));
+        float from0 = -1;
+        ProcessPriority = 1000;
+        _drawn = () => from0 = Plane is { } here ? here.GlobalPosition.DistanceTo(Me.GlobalPosition) : -1;
+        await Seconds(1);
+        _drawn = null;
+        Expect(from0 is >= 0 and < 40, F($"and in the aircraft still ({from0:0} m from its middle)"));
         await Pace(1);
         await Seconds(2);
         var from = Me.DeckPos;
@@ -235,7 +242,9 @@ public partial class PassengerProbe
     {
         if (_dir == null || Plane?.Visual is not { } cabin) return;
         var before = GetViewport().GetCamera3D();
-        var eye = cabin.GlobalTransform.AffineInverse() * (Me!.GlobalPosition + Vector3.Up * (Me.Sitting ? 1.05f : 1.6f));
+        // (Me is who the camera is on: nobody, from here on)
+        bool sits = Me!.Sitting;
+        var eye = cabin.GlobalTransform.AffineInverse() * (Me.GlobalPosition + Vector3.Up * (sits ? 1.05f : 1.6f));
         float side = eye.X < 0 ? -1 : 1;
         eye.Z -= 0.3f;
         var camera = new Camera3D { Near = 0.02f, Far = 60_000 };
@@ -243,7 +252,7 @@ public partial class PassengerProbe
         camera.MakeCurrent();
         foreach (var (what, from, at, fov) in new[]
         {
-            ("inside", eye, eye + (Me.Sitting ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0, -0.12f, -1)), 70f),
+            ("inside", eye, eye + (sits ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0, -0.12f, -1)), 70f),
             ("outside", new Vector3(-34, 9, -30), new Vector3(0, 2, 0), 45f),
         })
         {
@@ -290,7 +299,7 @@ public partial class PassengerProbe
         ProcessPriority = 1000;
         _drawn = () =>
         {
-            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || !plane.IsInsideTree() || !IsInstanceValid(a) || a.PoseKind != FootPlayer.PoseSit) return;
+            if (!IsInstanceValid(plane) || plane.IsQueuedForDeletion() || plane.Visual is not { } drawn || !drawn.IsInsideTree() || !IsInstanceValid(a) || a.PoseKind != FootPlayer.PoseSit) return;
             if (FootPlayer.SeatBodySpot(plane, seat) is not { } spot) return;
             moved |= plane.Velocity.Length() > 1;
             double d = spot.DistanceTo(a.GlobalPosition);
