@@ -16,14 +16,14 @@ public static class TruckMeshBuilder
 {
     private static readonly Color Bunk = new(0.22f, 0.24f, 0.3f);
 
-    public static HeavyParts Build(HeavySpec spec, int section, float load)
+    public static HeavyParts Build(HeavySpec spec, int section, float load, bool plain = false)
     {
         var s = spec.Sections[section];
         var look = spec.Look;
         float cg = Cg(s, load);
         float hw = s.Width * 0.5f;
         bool tractor = spec.Class == HeavyClass.Tractor;
-        bool real = CarMeshBuilder.RealBodies;   // the realistic styles' cab and bodies (#2967) at the same places
+        bool real = CarMeshBuilder.RealBodies && !plain;   // the realistic styles' cab and bodies (#2967) at the same places
         var q = real ? RealFineness.Near : default;
         MeshScratch Scratch() => new() { Smooth = real };
         MeshScratch m = Scratch(), head = Scratch(), tail = Scratch(), rev = Scratch();
@@ -185,7 +185,7 @@ public static class TruckMeshBuilder
         }
         else if (spec.Body == TruckBody.Tipper)
         {
-            tipper = Tipper(s, cg, cabLen, load, look);
+            tipper = Tipper(real, s, cg, cabLen, load, look);
             if (real) RealCargo.SideGuards(m, cg, Mathf.Max(tank0, cabLen + 0.3f), firstRear - 0.7f, 0.55f, 0.85f, s.Width - 0.14f);
             else Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
             // the subframe the body lies on, and the front ram's foot behind the cab
@@ -208,7 +208,7 @@ public static class TruckMeshBuilder
         }
         else if (spec.Body == TruckBody.Mixer)
         {
-            mixer = Mixer(s, cg, cabLen, look);
+            mixer = Mixer(real, s, cg, cabLen, look);
             if (real) RealCargo.SideGuards(m, cg, Mathf.Max(tank0, cabLen + 0.3f), firstRear - 0.7f, 0.55f, 0.85f, s.Width - 0.14f);
             else Sides(m, cg, cabLen + 0.3f, firstRear - 0.7f, 0.5f, 0.7f, s.Width - 0.2f, Steel);
             // the drum's two stands, the water tank behind the cab, the hopper over the drum's mouth,
@@ -298,9 +298,8 @@ public static class TruckMeshBuilder
     /// back: a floor, two sides, a headboard with a short canopy over the cab, and the load as a heap
     /// as high as the truck is loaded. Its tailgate is separate, built about its top hinge.
     /// </summary>
-    private static ((ArrayMesh, Vector3, float) Tip, (ArrayMesh, Vector3) Tailgate) Tipper(SectionSpec s, float cg, float cabLen, float load, HeavyLook look)
+    private static ((ArrayMesh, Vector3, float) Tip, (ArrayMesh, Vector3) Tailgate) Tipper(bool real, SectionSpec s, float cg, float cabLen, float load, HeavyLook look)
     {
-        bool real = CarMeshBuilder.RealBodies;
         var bin = new MeshScratch { Smooth = real };
         float from = cabLen + 0.25f, to = s.Length - 0.05f, w = s.Width - 0.06f;
         const float floor0 = 1.24f, floor1 = TipFloor, top = TipTop;
@@ -348,9 +347,8 @@ public static class TruckMeshBuilder
     /// as rings of tubes with the spiral's welds striped round it so its turning shows; and its chute,
     /// built about its top pivot under the mouth.
     /// </summary>
-    private static ((ArrayMesh, Vector3, float) Drum, (ArrayMesh, Vector3) Chute) Mixer(SectionSpec s, float cg, float cabLen, HeavyLook look)
+    private static ((ArrayMesh, Vector3, float) Drum, (ArrayMesh, Vector3) Chute) Mixer(bool real, SectionSpec s, float cg, float cabLen, HeavyLook look)
     {
-        bool real = CarMeshBuilder.RealBodies;
         var drum = new MeshScratch { Smooth = real };
         // the profile from the closed front (+Z, by the cab) to the mouth at the back (−Z)
         (float Z, float R)[] profile = { (2.75f, 0.55f), (2.2f, 0.95f), (1.2f, 1.15f), (-0.4f, 1.15f), (-1.6f, 0.95f), (-2.5f, 0.55f), (-2.85f, 0.38f) };

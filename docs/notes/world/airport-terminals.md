@@ -27,9 +27,17 @@ tickets and who may pass (9).
   joined to every other. A cell counts as floor only when its corners do, or rooms overhang slanted walls.
 - **Gates on walkways** (Zurich's Dock E, London's fingers): the lounge goes to the first wide floor on the way in
   (`WideBy`), and that way stays free. A gate wall in a slit nobody can walk out of is dropped.
+  The duty free is placed before the lounges and leaves the floor before every gate's door (`HallGrid.Hold`).
+- **An airport's terminals share the work** (`TerminalPlace.Homes`, #2965): a remote stand's passengers wait where the bus gates
+  are mapped, each terminal as many stands as its part of them; with none mapped, in the nearest terminal with a street. Those
+  with a street are sized for the passengers of the docks without one too (`TerminalInput.Through`). The crowd does not know
+  that yet: it checks in only who also flies from there, so a terminal with a street and no gate at all counts as six gates.
+- **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
+  the tower goes down to the ground by itself: the mapped faces above are drawn on downward, a low one gets a shaft. No window
+  looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
-- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | random:N | random:=SEED>...`
+- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`
   draws one PNG per terminal and prints its problems; non-zero exit when there are any. Real outlines (OSM, ODbL):
   `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich). The unit tests build it (#2911): a new dependency of the planner breaks there.
 - **Cost**: 0.5 to 3.5 s of CPU per terminal, mostly the rooms. Plan once per airport, on a worker thread.
@@ -106,6 +114,10 @@ tickets and who may pass (9).
 - **Halls are meshed per 40 m tile and level** on workers: drawn within 170 m of the eye, solid within 45 m, moving steps
   within 90 m. Workers are two threads below normal priority (`TerminalBuilding.Aside`), never the shared pool, which takes
   the main thread's time on a busy machine. Godot objects are made on the main thread only. Before a body goes somewhere, ask `TerminalBuilding.Ready`.
+- **From outside** (`TerminalShape`, `InteriorMeshBuilder.TerminalShell`, #2965): glass on every storey as mapped (`TerminalPlan.Storey`), one
+  roof. A high hall is as many whole storeys as go into 12.6 m; the wall over it goes on in bands of glass with nothing behind.
+  What sticks out narrow (8.4 m at most) from a hall over 5.3 m high, a walkway to a gate or a stair's bay, is a `TerminalArm`:
+  one storey, a ceiling and a roof of its own. **Ask `ClearAt(p)`, not `Clear`, for the headroom at a point.**
 - **One table says what is solid**: `TerminalFootprint`, read by the plan's walk and by the game's collision.
 - **Lifts, escalators, travelators and carousels run on the shared clock** (`ClockSync.SimNow`), so peers agree with nothing
   sent. Steps are a set slid or turned by less than one gap, never a mesh rebuilt; what carries a body is the constant
@@ -113,7 +125,7 @@ tickets and who may pass (9).
 - **Lighting**: the interior shader's light list with three kinds only terminals use (`TerminalLights`): ceiling rows, a
   window with a reach, a room's rectangle. An ordinary interior never has them and renders as before.
 - **Glass** (`terminal_glass.gdshader`) writes no depth, so what is transparent behind it stays, and darkens at night. A room
-  built against the facade has a panel there, not its back in a window.
+  built against the facade has a panel there, not its back in a window: from outside it is dark glass (`WallCutKind.Blind`).
 - **Sections come in pieces** (30 000 corners drawn, 6 000 solid) within half of `CommitBudgetMs` a frame. Only the shell casts
   a shadow. An eye faster than 30 m/s, an aircraft landing past, opens only what is within 60 m.
 - **Furniture** (`InteriorMeshBuilder.TerminalFurniture`, model viewer "Airport") is meshed into the sections: no nodes.

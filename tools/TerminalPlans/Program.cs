@@ -1,19 +1,28 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using UnitSport.Airports.Info;
 using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Format.Airports;
 using UnitSport.Tools.TerminalPlans;
 
-// TerminalPlans <out folder> <plan input .txt | random:<count>> ...
+// TerminalPlans <out folder> <plan input .txt | random:<count> | an airport's network .json or .json.gz> ...
 // Draws each terminal's levels as one PNG and prints what its check finds.
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length < 2) { Console.WriteLine("TerminalPlans <out folder> <input.txt | random:<count>> ..."); return 1; }
+if (args.Length < 2) { Console.WriteLine("TerminalPlans <out folder> <input.txt | random:<count> | airport_site.json[.gz]> ..."); return 1; }
 Directory.CreateDirectory(args[0]);
 var inputs = new List<TerminalInput>();
 foreach (string a in args.Skip(1))
 {
     if (a.StartsWith("random:", StringComparison.Ordinal)) for (int i = a.Contains('=') ? int.Parse(a[8..]) : 0; i < (a.Contains('=') ? int.Parse(a[8..]) + 1 : int.Parse(a[7..])); i++) inputs.Add(TerminalSamples.Random(i));
+    else if (a.EndsWith(".json", StringComparison.Ordinal) || a.EndsWith(".json.gz", StringComparison.Ordinal))
+    {
+        // all of an airport's terminals, as the game plans them
+        using Stream file = File.OpenRead(a);
+        using var text = new StreamReader(a.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(file, CompressionMode.Decompress) : file);
+        inputs.AddRange(TerminalPlace.Of(AirportSite.FromJson(text.ReadToEnd())).Select(p => p.Input));
+    }
     else inputs.Add(TerminalSamples.Read(a));
 }
 int bad = 0;
@@ -29,7 +38,7 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
     if (plan == null) { said[i] = $"{input.Key}: no plan ({why})\n"; return; }
     var problems = TerminalCheck.Problems(plan);
     if (problems.Count > 0) Interlocked.Increment(ref bad);
-    PlanPicture.Write(plan, Path.Combine(args[0], input.Key + ".png"));
+    PlanPicture.Write(plan, Path.Combine(args[0], input.Key.Replace('/', '-') + ".png"));
     o.Append($"{input.Key}: {plan.Outline.Area:F0} m2, {plan.Levels.Count} level(s), {plan.PeakPassengers:F0} pax/h, {plan.Zones.Count} zones, {plan.Gates.Count} gates, {plan.Anchors.Count} anchors, used {TerminalCheck.Used(plan):P0}, {ms:F0} ms, {problems.Count} problem(s), {plan.Fingerprint():x16}\n");
     foreach (string s in problems.Take(12)) o.Append("   ! " + s + "\n");
     foreach (string s in plan.Notes) o.Append("   - " + s + "\n");

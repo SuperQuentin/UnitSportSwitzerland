@@ -11,7 +11,7 @@
 # and every later one. Before any stage runs, every source the stages still to run read is checked: a missing one
 # stops the run with what to fetch, never an empty stage.
 set -uo pipefail
-STAGES=(heights roads buildings sources places network cover water covernet trees fields pistes files)
+STAGES=(heights roads buildings sources places network cover water covernet trees fields addresses pistes files)
 : "${BLOCKS:=1}" "${NICE:=10}"
 export DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
 now() { date '+%F %T'; }

@@ -20,6 +20,8 @@ internal sealed record BusShape
     public string Plate = "";
     /// <summary>The roof's box: from, how long (0 none), how high.</summary>
     public float PodFrom, PodLength = 2.6f, PodHeight = 0.14f;
+    /// <summary>A shut one's panes: dark, for the vehicle paint, whose reflections light them.</summary>
+    public Color Pane = new(0.05f, 0.06f, 0.07f);
 }
 
 /// <summary>
@@ -197,7 +199,7 @@ internal sealed class RealBus
     {
         bool closed = _q.Closed;
         // a far model's panes are the body's own material: dark and glossy
-        var pane = closed ? new Color(0.05f, 0.06f, 0.07f) : PaneTint;
+        var pane = closed ? _b.Pane : PaneTint;
         foreach (int side in new[] { 1, -1 })
         {
             _skin.Draw(m, (u, v) =>

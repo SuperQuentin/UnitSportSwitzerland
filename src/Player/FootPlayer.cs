@@ -674,6 +674,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public Transform3D? HandLocal { get; private set; }
 
+    /// <summary>The item hand's skinned bone, with <see cref="HandLocal"/>: what an item with a grip of its own is placed from (<c>ItemDefs.InHand</c>).</summary>
+    public Transform3D? ItemBoneLocal { get; private set; }
+
     /// <summary>The closed fist's grip frame (ring centre, handle axis along Z) while a sword is drawn, in this body's space; else null (<see cref="Avatar.HandGrip"/>).</summary>
     public Transform3D? GripLocal { get; private set; }
 
@@ -1752,7 +1755,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _visual.Name = "Body";
             AddChild(_visual);
             // a machine is far bigger than the capsule it moves with; shots hit what is drawn
-            if (kind != RideKind.OnFoot) Hurtbox.Fit(_visual);
+            if (kind != RideKind.OnFoot && (_ride ?? Rideable.Create(kind)) is { } shot) Hurtbox.Of(_visual, shot.HitBoxes(_visual, parked: false));
+            else if (kind != RideKind.OnFoot) Hurtbox.Fit(_visual);
             FitHull(kind == RideKind.OnFoot ? null : _ride ?? Rideable.Create(kind));
             // a craft's mesh is not authored level (the wingsuit is an upright figure); pose it
             // level for a remote copy, which only receives position and yaw
@@ -1809,7 +1813,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // measured at rest: the pose is applied per frame, so the visual's own transform is undone
         var pose = _visual!.Transform;
         _visual.Transform = Transform3D.Identity;
-        var (lower, upper) = ride!.HullBoxes ?? Avatar.MeshBounds.Split(_visual, HullCut);
+        var (lower, upper) = ride!.HullBoxes ?? ride.HitBoxes(_visual, parked: false);
         _visual.Transform = pose;
         _hullLeans = ride is not (Car or Truck);   // lean-steered: yaw and pitch only (see AlignHull)
         var parts = new[] { ride.Solid(lower, 0), ride.Solid(upper, 0) };
@@ -2156,6 +2160,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // mounts are already turned to face -Z, where the figure's right is +X
         var hand = Sword.Drawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
+        ItemBoneLocal = _walker.Transform * new Transform3D(mounts.BoneBasisItem, mounts.HandL);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
         GripLocal = Sword.Drawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
         if (Sword.Drawn)
@@ -3041,6 +3046,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (World.Moon.ColonyAirlocks.TryUse(this)) return true;
         // an empty colony's terminal: its log's next page (#1944)
         if (World.Moon.ColonyTerminals.TryUse(this)) return true;
+        // an airport's check-in desk, kiosk or gate at hand (#2935)
+        if (Airports.Passenger.AirPassengers.TryInteract(this)) return true;
 
         // a slice of a birthday cake at hand (#1423)
         if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;

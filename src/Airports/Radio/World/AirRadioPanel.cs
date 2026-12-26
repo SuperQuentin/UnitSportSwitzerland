@@ -16,6 +16,7 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
     private PanelContainer _box = null!;
     private Label _title = null!;
     private VBoxContainer _list = null!;
+    private ScrollContainer _scroll = null!;
 
     public AirRadioPanel() : this(null!) { }
 
@@ -38,13 +39,26 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
         var body = UiKit.VBox(8);
         _box.AddChild(body);
         body.AddChild(_title = UiKit.Text("Radio", UiTheme.FontHeading, UiTheme.Text, bold: true));
-        body.AddChild(_list = UiKit.VBox(6));
+        body.AddChild(_scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true });
+        _scroll.AddChild(_list = UiKit.VBox(6));
+        _list.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _root.Resized += Fit;
     }
+
+    /// <summary>As tall as its rows, and no taller than the screen: then they scroll (large writing, a small window).</summary>
+    private void Fit()
+    {
+        float rows = _list.GetCombinedMinimumSize().Y, others = _box.GetCombinedMinimumSize().Y - _scroll.GetCombinedMinimumSize().Y;
+        _scroll.CustomMinimumSize = new Vector2(0, Math.Max(80, Math.Min(rows, _root.Size.Y - others - 24)));
+    }
+
+    /// <summary>Whether it reaches past the screen (a check's).</summary>
+    public bool Cut => _open && !GetViewport().GetVisibleRect().Encloses(_box.GetGlobalRect());
 
     public void Open()
     {
         if (IsOpen || radio.Tunable is not { } at) return;
-        foreach (var c in _list.GetChildren()) c.QueueFree();
+        foreach (var c in _list.GetChildren()) { _list.RemoveChild(c); c.QueueFree(); }
         _title.Text = $"Radio: {at.City}";
         Button? first = null;
         void Row(string text, bool on, Action pick, string? refusal = null)
@@ -78,6 +92,7 @@ public partial class AirRadioPanel(AirRadio radio) : CanvasLayer
         close.Pressed += Close;
         _list.AddChild(close);
         _open = _root.Visible = true;
+        Fit();
         UiMotion.Open(_box);
         UiFocus.Set(this, true);
         MouseCapture.Mode = Input.MouseModeEnum.Visible;

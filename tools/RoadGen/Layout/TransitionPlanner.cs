@@ -107,12 +107,21 @@ public static class TransitionPlanner
         }
     }
 
-    /// <summary>Which strips of a section lie right of its centre line: from the first arriving one (none arriving: past the last carriageway strip).</summary>
+    /// <summary>
+    /// Which strips of a section lie right of its centre line, by <see cref="Section.CentreLine"/>'s own rule: from the first arriving
+    /// lane, none arriving past the last leaving one, a bus lane not counting (#2934: counted here and not there, a one-way with its
+    /// bus lane beside the cars' had its whole transition a bus lane's width off its mouth).
+    /// </summary>
     private static int AnchorOf(Section s)
     {
+        int lastOut = -1;
         for (int k = 0; k < s.Strips.Count; k++)
-            if (s.Strips[k].Way == StripWay.In && s.Strips[k].InCarriageway) return k;
-        return s.LastCarriageway >= 0 ? s.LastCarriageway + 1 : s.Strips.Count;
+        {
+            if (!s.Strips[k].InCarriageway || s.Strips[k].IsBusLane) continue;
+            if (s.Strips[k].Way == StripWay.In) return k;
+            if (s.Strips[k].Way == StripWay.Out) lastOut = k;
+        }
+        return lastOut >= 0 ? lastOut + 1 : s.LastCarriageway >= 0 ? s.LastCarriageway + 1 : s.Strips.Count;
     }
 
     private static End EndOf(ArmPlan a, bool merged)
@@ -320,9 +329,32 @@ public static class TransitionPlanner
     /// <summary>
     /// Both ends' transitions as one over the street of <paramref name="d"/> metres between their mouths, in the near end's frame:
     /// every strip its normal width (easing from one end's normal to the other's) plus both ends' changes; the median (exit and
-    /// lead-in hatches) the wider of the two ends'. Null where the two ends' normal sections do not match strip for strip.
+    /// lead-in hatches) the wider of the two ends'. Where one end's changes reach the other's mouth and move a car lane off the
+    /// core's there (#2934), both mouths are held (<see cref="Joined(End, End, double, bool)"/>). Null where the two ends' normal
+    /// sections do not match strip for strip.
     /// </summary>
     private static Transition? Joined(End a, End b, double d)
+    {
+        var t = Joined(a, b, d, held: false);
+        return t is not null && (MissesLane(t.At(0), a.Arm.Mouth) || MissesLane(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth))
+            ? Joined(a, b, d, held: true) : t;
+    }
+
+    /// <summary>
+    /// A car lane of <paramref name="mouth"/> whose middle lies on no car lane of <paramref name="start"/>, the section its street's
+    /// transition starts with there: the core's paths would leave off a lane.
+    /// </summary>
+    public static bool MissesLane(Section start, Section mouth)
+    {
+        static List<(double From, double To)> Lanes(Section s) =>
+            Enumerable.Range(0, s.Strips.Count).Where(k => s.Strips[k].IsCarLane && s.Strips[k].Width > 0.1).Select(s.Span).ToList();
+        var got = Lanes(start);
+        return Lanes(mouth).Any(l => !got.Any(g => (l.From + l.To) * 0.5 > g.From + 0.05 && (l.From + l.To) * 0.5 < g.To - 0.05));
+    }
+
+    /// <param name="held">The section at each end is that arm's mouth, strip for strip: what the other end's changes still do there is
+    /// taken off it, easing in at <see cref="EasePerMetre"/> (over the whole street at most).</param>
+    private static Transition? Joined(End a, End b, double d, bool held)
     {
         var na = a.Arm.Normal.Strips;
         var nb = b.Arm.Normal.Strips;
@@ -375,24 +407,34 @@ public static class TransitionPlanner
         var stations = a.Widths.Values.SelectMany(p => p.Knots.Select(k => k.S)).Concat(a.Centre.Knots.Select(k => k.S))
             .Concat(b.Widths.Values.SelectMany(p => p.Knots.Select(k => d - k.S))).Concat(b.Centre.Knots.Select(k => d - k.S))
             .Concat(easeEnds).Append(0).Append(d).Where(s => s >= 0 && s <= d).Distinct().OrderBy(s => s).ToList();
+        double WidthAt(int id, double s)
+        {
+            double wa = a.Widths.TryGetValue(id, out var pa) ? pa.At(s) : NormalA(id);
+            double wb = bWidths.TryGetValue(id, out var pb) ? pb.At(d - s) : NormalB(id);
+            double nA = NormalA(id), nB = NormalB(id);
+            return Median(id) ? Eased(id, s) : nA + (nB - nA) * (s / d) + (wa - nA) + (wb - nB);
+        }
+        double cA = a.Arm.Normal.CentreLine ?? 0, cB = -(b.Arm.Normal.CentreLine ?? 0);
+        double CentreAt(double s) => cA + (cB - cA) * (s / d) + (a.Centre.At(s) - cA) + (-b.Centre.At(d - s) - cB);
+        // held: how far each strip and the centre line are off their own mouth at each end, and over what that eases in
+        (double Near, double Far) OffWidth(int id) => held
+            ? (Math.Max(0, WidthAt(id, 0)) - (a.Widths.TryGetValue(id, out var pa) ? pa.At(0) : NormalA(id)), Math.Max(0, WidthAt(id, d)) - (bWidths.TryGetValue(id, out var pb) ? pb.At(0) : NormalB(id)))
+            : (0, 0);
+        var offCentre = held ? (Near: CentreAt(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        double Ease(double most) => Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
+        double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
+        double far = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Far)).Append(Math.Abs(offCentre.Far)).Max());
+        double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / near) + off.Far * Math.Max(0, 1 - (d - s) / far);
+        if (held) stations = stations.Append(near).Append(d - far).Distinct().OrderBy(s => s).ToList();
         Dedupe(stations);
         var at0 = stations.ToArray();
         var strips = new List<TransitionStrip>();
         foreach (var x in order)
         {
-            var w = new double[at0.Length];
-            for (int k = 0; k < at0.Length; k++)
-            {
-                double s = at0[k], f = s / d;
-                double wa = a.Widths.TryGetValue(x.Id, out var pa) ? pa.At(s) : NormalA(x.Id);
-                double wb = bWidths.TryGetValue(x.Id, out var pb) ? pb.At(d - s) : NormalB(x.Id);
-                double nA = NormalA(x.Id), nB = NormalB(x.Id);
-                w[k] = Math.Max(0, Median(x.Id) ? Eased(x.Id, s) : nA + (nB - nA) * f + (wa - nA) + (wb - nB));
-            }
-            strips.Add(new TransitionStrip(x, w));
+            var off = OffWidth(x.Id);
+            strips.Add(new TransitionStrip(x, at0.Select(s => Math.Max(0, held ? Math.Max(0, WidthAt(x.Id, s)) - Off(off, s) : WidthAt(x.Id, s))).ToArray()));
         }
-        double cA = a.Arm.Normal.CentreLine ?? 0, cB = -(b.Arm.Normal.CentreLine ?? 0);
-        var centre = at0.Select(s => cA + (cB - cA) * (s / d) + (a.Centre.At(s) - cA) + (-b.Centre.At(d - s) - cB)).ToArray();
+        var centre = at0.Select(s => held ? CentreAt(s) - Off(offCentre, s) : CentreAt(s)).ToArray();
         var t = new Transition
         {
             Arm = a.Arm, Far = b.Arm, Stations = at0, Strips = strips, Centre = centre, Anchor = order.Count(x => !right.Contains(x.Id)),
@@ -400,6 +442,7 @@ public static class TransitionPlanner
         };
         t.Events.AddRange(a.Events);
         t.Events.AddRange(b.Events.Select(e => "far end: " + e));
+        if (held) t.Events.Add(string.Create(CultureInfo.InvariantCulture, $"both mouths held (#2934), the other end's changes eased in over {near:F0} m and {far:F0} m"));
         return t;
     }
 }

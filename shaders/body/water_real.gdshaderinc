@@ -14,6 +14,7 @@
 //   a lake's or river's lattice:  UV2 the current in the mesh's x and z, m/s
 //   a channel (UV.y = 0):         UV2 metres along and across, COLOR.g half its width / 8 m, COLOR.b its fall (rise over run)
 
+#include "res://shaders/common/shore_map.gdshaderinc"
 uniform sampler2D water_screen_texture : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2DArray waves_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D tex_bed : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -37,6 +38,7 @@ uniform float sky_span = 0.05;
 // the seen sky's colour and its share, by the direction from the sun and the height (StyleKit.FillWaterSky)
 uniform sampler2D sky_drawn : hint_default_transparent, repeat_disable, filter_linear;
 uniform float foam_amount = 1.0;
+uniform float night_dim = 0.6;            // how much of its own light a lake loses by night
 // one metre of water: what it takes (red, green, blue), by body
 uniform vec3 take_stream = vec3(0.42, 0.12, 0.10);
 uniform vec3 take_lake = vec3(0.50, 0.19, 0.21);
@@ -54,6 +56,8 @@ varying vec3 lit_up;      // the still surface's normal, view space: what the wa
 varying float lit_var;    // the slope variance left for the sun's reflection
 varying float lit_glint;
 varying float lit_foam;
+varying vec3 lit_land;      // the land mirrored from the map (shore_map), and which way it faces, view space
+varying vec3 lit_land_n;
 varying vec3 lit_bed;       // the sun's light the waves gather on the bed, as it comes up to the eye
 
 const float WAVE_FRAMES = 32.0;
@@ -367,6 +371,8 @@ void fragment() {
     // --- what it reflects ---
     float mirror = 1.0;           // the share of the sky's reflection left to Godot
     vec3 reflected = vec3(0.0);
+    vec4 land = vec4(0.0);        // what the map of the land says where the picture has no answer (#2957)
+    vec3 land_n = vec3(0.0, 1.0, 0.0), land_drawn = vec3(0.0);
     float shine = 1.0 - max(wet * 0.75, foam * 0.85);
     if (ssr_steps > 0 && dist < 6000.0) {
         // The ray leaves a calmer surface than the drawn one and finds the shore; what stands at the heights the wave itself mirrors is
@@ -376,22 +382,29 @@ void fragment() {
         vec3 rs = reflect(eye, normalize(mix(n, normalize(mix(up, n, 0.2)), soft)));
         rs.y = max(abs(rs.y), 0.01);
         rs = normalize(rs);
+        // half its own height, half the middle one of a breeze: by its own alone a low shore was thin bright streaks
+        float middle = mix(r.y, rs.y + 0.09, 0.5);
+        float unseen = 0.0;       // how far the picture has no answer: 1 where the ray left it
+        vec2 last = vec2(0.5);
         vec3 rv = (VIEW_MATRIX * vec4(rs, 0.0)).xyz;
         float t = max(0.4, dist * 0.02), before = 0.0;
         for (int i = 0; i < ssr_steps; i++) {
             // short steps for a jetty or a post close by, then longer ones: 24 reach a lake's other shore some 4 km off, not 470 m
-            float stride = i < 10 ? 1.32 : mix(1.32, 1.55, soft);
+            float stride = i < 10 ? 1.32 : 1.55;
             vec3 p = drawn + rv * t;
             vec4 c = PROJECTION_MATRIX * vec4(p, 1.0);
             if (c.w <= 0.0) {
+                unseen = 1.0;
                 break;
             }
             vec2 uv = c.xy / c.w * 0.5 + 0.5;
             // Off the picture's side: water mirrors nearly straight up and down, so what is missing there is close to what stands at the
             // edge. Given up, or faded out toward it, the sky and the northern lights shone through the hills down both sides
             if (uv.x < -0.25 || uv.x > 1.25 || uv.y < 0.0 || uv.y > 1.0) {
+                unseen = 1.0;
                 break;
             }
+            last = uv;
             float aside = max(max(-uv.x, uv.x - 1.0), 0.0) * 4.0;   // 1 a quarter of the picture out: the guess is given up by then
             uv.x = clamp(uv.x, 0.001, 0.999);
             float sz = scene_z(uv, INV_PROJECTION_MATRIX);
@@ -417,27 +430,31 @@ void fragment() {
                 }
                 float rim = min(uv.y, 1.0 - uv.y);
                 // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
-                float hit = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(0.0, 1.0, aside)) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
+                float shown = smoothstep(0.0, 0.08, rim) * (1.0 - smoothstep(0.0, 1.0, aside));
+                unseen = 1.0 - shown;
+                last = vec2(0.5);
+                float hit = shown * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
                 float blur = max(clamp(sigma * 28.0, 0.0, 4.0), 3.0 * soft * smoothstep(40.0, 300.0, off_m));
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
                 if (soft > 0.0) {
                     vec4 stands = vec4(0.0);
-                    // half its own height, half the middle one of a breeze: by its own alone a low shore was thin bright streaks
-                    float middle = mix(r.y, rs.y + 0.09, 0.5);
+                    float above = 0.0;
                     for (int k = 0; k < 4; k++) {
                         // the waves in the pixel, from the calmest to the steepest
                         vec3 high = normalize(vec3(rs.x, mix(rs.y, middle, 0.25 + 0.5 * float(k)), rs.z));
                         vec4 hc = PROJECTION_MATRIX * vec4(drawn + (VIEW_MATRIX * vec4(high, 0.0)).xyz * hi, 1.0);
                         vec2 huv = hc.xy / max(hc.w, 0.01) * 0.5 + 0.5;
                         huv.x = clamp(huv.x, 0.001, 0.999);
-                        // above the picture nobody knows: as much land as there is at its edge would be a guess, so the sky
+                        // above the picture: as much land as there is at its edge would be a guess, so the map's (#2957), else the sky
                         if (huv.y > 0.0 && huv.y < 1.0 && scene_z(huv, INV_PROJECTION_MATRIX) > -30000.0) {
                             stands += vec4(textureLod(water_screen_texture, huv, blur).rgb, 1.0);
                         }
+                        above += huv.y > 0.0 && huv.y < 1.0 ? 0.0 : 0.25;
                     }
                     stands *= 0.25;
                     shore = mix(shore, stands, soft);
+                    unseen = 1.0 - shown * (1.0 - above * soft);
                 }
                 reflected = shore.rgb * hit;
                 mirror = 1.0 - hit * shore.a;
@@ -445,6 +462,21 @@ void fragment() {
             }
             before = t;
             t *= stride;
+        }
+        if (world_shore_shown > 0.0 && !channel) {
+            // a ray that ended on the sky near the picture's edge: the map takes over before the edge, not at it
+            vec2 rim_xy = min(last, 1.0 - last);
+            unseen = max(unseen, 1.0 - smoothstep(-0.25, 0.0, rim_xy.x) * smoothstep(0.0, 0.08, rim_xy.y)) * world_shore_shown
+                * (1.0 - smoothstep(3000.0, 6000.0, dist));
+            if (unseen > 0.004) {
+                float flat_r = max(length(rs.xz), 0.02);
+                float low = mix(rs.y, mix(rs.y, middle, 0.25), soft) / flat_r, high = mix(rs.y, mix(rs.y, middle, 1.75), soft) / flat_r;
+                float wide = 0.05 + sigma + abs(high - low) * 0.5, mid = 0.5 * (low + high);
+                land = shore_land(world_pos, normalize(rs.xz + vec2(1e-5, 0.0)), mid - wide, mid + wide, land_n, land_drawn);
+                land.a *= unseen;
+                reflected += land_drawn * unseen;
+                mirror = max(mirror - land.a, 0.0);            // shares of the same waves: they add up
+            }
         }
     }
     if (channel) {
@@ -481,8 +513,20 @@ void fragment() {
         lit_glint *= 1.0 - wet;
         colour *= 1.0 - wet;
     }
+    // By night nobody sees a lake's colour: under a bluish light the green-blue of an alpine one was the strongest colour in the
+    // picture, its bed lit up under a black sky (#2957). It greys and dims as the last light goes, like the land round it.
+    float night = smoothstep(0.02, -0.12, world_sky_sun.y);
+    if (night > 0.0) {
+        vec3 grey = vec3(0.25, 0.6, 0.15);
+        colour = mix(colour, vec3(dot(colour, grey)), 0.75 * night) * (1.0 - night_dim * night);
+        rises = mix(rises, vec3(dot(rises, grey)), 0.75 * night) * (1.0 - night_dim * night);
+        lit_bed *= 1.0 - 0.9 * night;                         // the moon draws no bright net on a bed
+    }
     EMISSION = (rises * (1.0 - fresnel) + reflected * fresnel * shine) * (1.0 - foam);
-    ALBEDO = occasion_mist(mix(colour * (1.0 - fresnel), vec3(0.78, 0.80, 0.80), foam), mist_at, dist);
+    // the land from the map is lit where it stands, by the same sun and sky (light())
+    lit_land = land.rgb * land.a * fresnel * shine * (1.0 - foam);
+    lit_land_n = style_view_normal(VIEW_MATRIX, land_n);
+    ALBEDO = occasion_mist(mix(colour * (1.0 - fresnel) + lit_land, vec3(0.78, 0.80, 0.80), foam), mist_at, dist);
     // A rough surface mirrors a span of heights, not one: the low part is where a clear day's pale horizon comes in, and what makes
     // calm lanes pale. The last 4 degrees only far out by a high sun: they are yellow under a low one, and near by a shore hides them.
     float foot = mix(0.07, 0.006, smoothstep(0.25, 0.6, world_sky_sun.y) * smoothstep(200.0, 1500.0, dist));
@@ -517,7 +561,9 @@ void light() {
     vec3 sun = LIGHT_COLOR * ATTENUATION;
     float level = max(dot(lit_up, LIGHT), 0.0);
     // the light bends to the vertical on its way in
-    DIFFUSE_LIGHT += sun * level * (1.0 - 0.6 * pow(1.0 - level, 5.0)) / PI;
+    float into = level * (1.0 - 0.6 * pow(1.0 - level, 5.0));
+    DIFFUSE_LIGHT += sun * into / PI;
+    SPECULAR_LIGHT += sun * (max(dot(lit_land_n, LIGHT), 0.0) - into) * lit_land / PI;
     SPECULAR_LIGHT += sun * level * lit_bed / PI;
     float ndl = dot(NORMAL, LIGHT);
     if (ndl > 0.0 && lit_glint > 0.0) {

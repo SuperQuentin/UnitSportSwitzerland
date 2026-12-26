@@ -443,7 +443,7 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     }
     public override bool ExitLeft => !IsBus;
 
-    public override (Vector3 Centre, Vector3 Size) ParkedBox => Solid(Measured((Kind, "s0"), _ => HeavyRig.Create(Spec, 0, 0.5f)), 0);
+    public override (Vector3 Centre, Vector3 Size) ParkedBox => Solid(Measured((Kind, "s0"), _ => HeavyRig.Create(Spec, 0, 0.5f, plain: true)), 0);
 
     /// <summary>What the body may stand out past its spec width (rubbing strips, wheel nuts), m.</summary>
     private const float BodyFlare = 0.05f;
@@ -473,14 +473,23 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     }
 
     /// <summary>The rig of section <paramref name="k"/> of this train.</summary>
-    public HeavyRig SectionRig(int k) => k < OwnSections
-        ? HeavyRig.Create(Spec, k, Load)
-        : HeavyRig.CreateTrailer(Trailer!, k - OwnSections, TrailerCatalog.Load(TrailerCode));
+    public HeavyRig SectionRig(int k) => SectionRig(k, plain: false);
+
+    private HeavyRig SectionRig(int k, bool plain) => k < OwnSections
+        ? HeavyRig.Create(Spec, k, Load, plain: plain)
+        : HeavyRig.CreateTrailer(Trailer!, k - OwnSections, TrailerCatalog.Load(TrailerCode), plain: plain);
+
+    /// <summary>Section <paramref name="k"/>'s two hull boxes, as <see cref="HitBoxes"/>; <paramref name="drawn"/> is its <see cref="SectionRig"/>.</summary>
+    public (Aabb Lower, Aabb Upper) SectionBoxes(Node3D drawn, int k) =>
+        SplitPlain(drawn, Avatar.CarMeshBuilder.RealBodies ? SectionRig(k, plain: true) : null);
+
+    protected override Node3D? PlainVisual(bool parked) => !Avatar.CarMeshBuilder.RealBodies ? null
+        : parked ? Parked(plain: true) : HeavyRig.Create(Spec, 0, Load, HumanPalette.ForRider(1), plain: true);
 
     /// <summary>The bounds of section <paramref name="k"/>'s rig in its own node space, measured once.</summary>
     public (Vector3 Centre, Vector3 Size) SectionBox(int k) => k < OwnSections
-        ? Solid(Measured((Kind, k), _ => HeavyRig.Create(Spec, k, 0.5f)), k)
-        : Measured(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections), _ => HeavyRig.CreateTrailer(Trailer!, k - OwnSections, 1f));
+        ? Solid(Measured((Kind, k), _ => HeavyRig.Create(Spec, k, 0.5f, plain: true)), k)
+        : Measured(("trailer", TrailerCatalog.Index(TrailerCode), k - OwnSections), _ => HeavyRig.CreateTrailer(Trailer!, k - OwnSections, 1f, plain: true));
 
     public override Node3D BuildVisual(int riderIndex, Avatar.Outfit outfit = default) => HeavyRig.Create(Spec, 0, Load, HumanPalette.ForRider(riderIndex) with { Outfit = outfit });
 
@@ -551,13 +560,15 @@ public sealed partial class Truck : Rideable, IEngined, IBed
     public override Vector3 SeatPosition(int i) => Seats[i].Section == 0 ? Seats[i].Hip : NodeLocal(Seats[i].Section) * Seats[i].Hip;
 
     /// <summary>Parked: every section, posed at the angles it was left at.</summary>
-    public override Node3D BuildParkedVisual(int riderIndex)
+    public override Node3D BuildParkedVisual(int riderIndex) => Parked(plain: false);
+
+    private Node3D Parked(bool plain)
     {
-        var root = HeavyRig.Create(Spec, 0, Load);
+        var root = HeavyRig.Create(Spec, 0, Load, plain: plain);
         DressFarm(root, 0);
         for (int k = 1; k < Train.Count; k++)
         {
-            var rig = SectionRig(k);
+            var rig = SectionRig(k, plain);
             rig.Name = $"Section{k}";
             rig.Transform = NodeLocal(k);
             DressFarm(rig, k);

@@ -42,3 +42,11 @@ In the two realistic styles the pickup (101) and the G-Class (107) wear bodies b
 - **A rounded roof edge rolls in by less than its corner turns**, or the skin folds there; the lining inside stops under the rounding.
 - **Still the Cartoon models in the realistic styles**: the Duro, the Fendt tractor, the Claas combine, the plough, seed drill, mower and tipping
   trailer, the boat trailers but for their wheels and lamps, and the drawbar dolly's frame.
+
+## What one hits never depends on the style
+
+- **Every box comes from the Cartoon body**: `HeavyRig.Create(..., plain: true)` for `Truck.ParkedBox`, `SectionBox` and `ParkedTrailer`;
+  `Rideable.HitBoxes` / `PlainVisual` for the driven hull, the sections' hulls and the hurtbox. `plain` is an argument down to the builders, never a
+  state. A new realistic body whose builder ignores it gives a client other walls than the server.
+- `StyleBoxCheck`, in `--truckcheck`, compares every heavy, trailer and other mount under all four styles (parked boxes; hull and hurtbox of the heavies).
+- Shot at as drawn, so different by style: cars, bicycles, ridden motorbikes.
