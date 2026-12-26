@@ -21,6 +21,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **Whatever collides blocks a walk** (`SolidGround`, #2937): every upright face from a step (0.2 m) to 1.8 m over the ground, from the same
   builders a leaf's collision is made of (`LandsideReader.Solid`: walls, fences, rails, signs, shelters, lamp posts, street trees, clutter).
   Kerbs lie under that band, bridges over it; a sidewalk's side where the ground beside it lies 0.3 m lower does not, a body stops there.
+  So does it at the edge of a slab hanging that high, side or no side (a sidewalk's collision is a sheet), unless another slab goes on there.
   Open ground steeper than 40 degrees (a bridge's bank) is dear, not closed. With `--landside` the log says how many ways the solid things close. A new kind of solid thing on a leaf joins `LeafCollision.Prepare` **and** `Solid`.
 - **Walks** (`AccessWalks`): one tree towards the doors; the longest first, the others run into it. Pulled straight as far as
   that costs no more. A post stands where a way starts, turns more than 30 degrees, meets another, and every 60 m at most;

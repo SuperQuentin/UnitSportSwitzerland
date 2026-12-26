@@ -58,7 +58,11 @@ public class AirportLandsideTests
         // (two triangles make one line, its own two ends or its diagonal's: the same from above)
         Assert.Single(SolidGround.Lines([.. Wall(0, 100, 101.2f), .. Wall(5, 100, 100.15f), .. Wall(9, 104, 105)], _ => 100));
         Assert.Single(SolidGround.Lines([.. Wall(0, 99.7f, 100.3f)], _ => 100));   // a sidewalk's side over lower ground
-        Assert.Empty(SolidGround.Lines([new(0, 101, 0), new(0, 101, 5), new(5, 101, 0)], _ => 100));
+        // a sheet a body bumps into the edges of, all but the one where the next goes on; none low enough to step up, none over its head
+        static Godot.Vector3[] Sheet(float x, float up) => [new(x, up, 0), new(x + 1, up, 0), new(x + 1, up, 1), new(x, up, 0), new(x + 1, up, 1), new(x, up, 1)];
+        Assert.Equal(4, SolidGround.Lines(Sheet(0, 100.3f), _ => 100).Count);
+        Assert.Equal(6, SolidGround.Lines([.. Sheet(0, 100.3f), .. Sheet(1.05f, 100.35f)], _ => 100).Count);
+        Assert.Empty(SolidGround.Lines([.. Sheet(0, 100.15f), .. Sheet(3, 104)], _ => 100));
 
         var (site, doors, data) = Fixture();
         var park = SiteGeometry.Centroid(site.Landside.CarParks[0].Area.Outer);
