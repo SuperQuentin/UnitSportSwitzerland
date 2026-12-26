@@ -516,11 +516,47 @@ public static class TransitionPlanner
             return t;
         if (t.FirstInvalid() is { } bad) Unbuildable(a.Arm, "joined", bad);
         var held = Joined(a, b, d, held: true);
-        if (held?.FirstInvalid() is not { } badHeld) return held;
-        // the near mouth's kerb-side verge easing shut where the far end's kerb-side pocket opens outside it: the verge to the kerb
-        if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) return kerb;
-        Unbuildable(a.Arm, "joined with both mouths held", badHeld);
-        return null;
+        if (held is null) return null;
+        if (held.FirstInvalid() is { } badHeld)
+        {
+            // the near mouth's kerb-side verge easing shut where the far end's kerb-side pocket opens outside it: the verge to the kerb
+            if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) held = kerb;
+            else
+            {
+                Unbuildable(a.Arm, "joined with both mouths held", badHeld);
+                return null;
+            }
+        }
+        // (#2998) held, the other end's changes are eased in over the street, each over its own length: on a street shorter than
+        // they are its lines can swing more steeply than the planner's 1:6 and than the two mouths need. Every line then runs
+        // straight from mouth to mouth, the least steep a street can be that begins and ends on both (what the street had between,
+        // a median the mouths narrow away, is given up for it)
+        double steep = Steepness(held).Slope;
+        if (steep <= 1 / EasePerMetre + 1e-6) return held;
+        return Straight(held) is { } straight && Steepness(straight).Slope < steep - 1e-6 ? straight : held;
+    }
+
+    /// <summary>
+    /// (#2998) A transition with its two ends only, every width and the centre line straight between them: null where that section
+    /// cannot be made (a strip that is no carriageway opening between two lanes).
+    /// </summary>
+    internal static Transition? Straight(Transition t)
+    {
+        if (t.Stations.Length <= 2) return null;
+        var straight = new Transition
+        {
+            Arm = t.Arm, Far = t.Far, Stations = [0, t.Length], Centre = [t.Centre[0], t.Centre[^1]], Anchor = t.Anchor,
+            Strips = t.Strips.Select(x => new TransitionStrip(x.Strip, [x.Widths[0], x.Widths[^1]])).ToList(),
+            KerbLeftCm = t.KerbLeftCm, KerbRightCm = t.KerbRightCm, HeldToSeam = t.HeldToSeam,
+        };
+        if (straight.FirstInvalid() is not null)
+        {
+            if (straight.WithKerbSideVerges() is not { } kerb || kerb.FirstInvalid() is not null) return null;
+            straight = kerb;
+        }
+        straight.Events.AddRange(t.Events);
+        straight.Events.Add(string.Create(CultureInfo.InvariantCulture, $"every line straight from mouth to mouth over {t.Length:F1} m (#2998), steepest {Steepness(straight).Slope:F2} m/m"));
+        return straight;
     }
 
     /// <summary>How far a transition's end may lie off its mouth (m): the centimetre the file keeps (#2998).</summary>
@@ -647,7 +683,12 @@ public static class TransitionPlanner
         (double Near, double Far) OffWidth(int id) => held
             ? (Math.Max(0, WidthAt(id, 0)) - (a.Widths.TryGetValue(id, out var pa) ? pa.At(0) : NormalA(id)), Math.Max(0, WidthAt(id, d)) - (bWidths.TryGetValue(id, out var pb) ? pb.At(0) : NormalB(id)))
             : (0, 0);
-        var offCentre = held ? (Near: CentreAt(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
+        // and its width at the far end's stations on top, #2930)
+        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
+        // (#2998) held, the far end's straddling strip still easing at the near mouth is taken off there with the rest: left on, it
+        // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
+        var offCentre = held ? (Near: CentreAt(0) + Across(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
         double Ease(double most) => Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
         double far = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Far)).Append(Math.Abs(offCentre.Far)).Max());
@@ -661,9 +702,6 @@ public static class TransitionPlanner
             var off = OffWidth(x.Id);
             strips.Add(new TransitionStrip(x, at0.Select(s => Math.Max(0, held ? Math.Max(0, WidthAt(x.Id, s)) - Off(off, s) : WidthAt(x.Id, s))).ToArray()));
         }
-        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
-        // and its width at the far end's stations on top, #2930)
-        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
         var centre = at0.Select(s => (held ? CentreAt(s) - Off(offCentre, s) : CentreAt(s)) + Across(s)).ToArray();
         var t = new Transition
         {

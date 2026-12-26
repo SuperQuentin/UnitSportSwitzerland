@@ -70,6 +70,9 @@ public sealed class JoinedMouthsTests
         Assert.Same(a.Transition, b.Transition);
         OnItsMouth(a);
         OnItsMouth(b);
+        // no line steeper than 1:6, or, on a street too short for the mouths, every line straight from one to the other
+        var t = a.Transition!;
+        Assert.True(TransitionPlanner.Steepness(t).Slope <= 1 / TransitionPlanner.EasePerMetre + 1e-6 || t.Stations.Length == 2, t.Describe());
     }
 
     [Fact]
@@ -96,29 +99,34 @@ public sealed class JoinedMouthsTests
     }
 
     [Theory]
-    [InlineData(StripKind.Island, 120)]
-    [InlineData(StripKind.Hatch, 147)]
-    public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm)
+    [InlineData(StripKind.Island, 120, false)]
+    [InlineData(StripKind.Hatch, 147, false)]
+    // London (43.0191,-81.2150, link 1600): the far end's left pocket is its island at its mouth, still opening at the near one
+    [InlineData(StripKind.Island, 299, true)]
+    public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm, bool farPocket)
     {
         // London (43.004455,-81.303083 and the held joins of #2934): an explicit street, two lanes each way about a median, both mouths
         // with a line-up hatch closing beyond the street. The median, the same strip seen from either end, was taken in on both sides
         // of the centre line: drawn twice as wide along the street, and the centre line moved across it at the mouth
         var x = new ExplicitSection([new(StripKind.Sidewalk, 200), new(StripKind.CarLane, 350, -1), new(StripKind.CarLane, 350, -1), new(kind, medianCm),
             new(StripKind.CarLane, 350, 1), new(StripKind.CarLane, 350, 1), new(StripKind.Sidewalk, 200)]);
-        ArmPlan End(double heading, bool atEnd)
+        double street = farPocket ? 11.8 : 25;
+        ArmPlan End(double heading, bool atEnd, bool pocket)
         {
             var at = new RoadAttributes(LanesForward: 2, LanesBackward: 2, WidthCm: (ushort)(1400 + medianCm), Left: Town, Right: Town) { Explicit = x };
             var normal = Section.Normal(at, 14f + medianCm / 100f, junctionAtEnd: atEnd);
-            var wants = new ArmWants(false, All, SignalMoves.None, [], null, [], false, false);
+            var wants = new ArmWants(false, All, SignalMoves.None, pocket ? [SignalMoves.Left] : [], null, [], false, false);
             var mouth = MouthPlanner.WithLineUpHatch(MouthPlanner.Wanted(normal, wants), 0.74);
-            return new ArmPlan
+            var arm = new ArmPlan
             {
                 Arm = 0, LinkId = 1, AtEnd = atEnd, Heading = heading, Normal = normal, Wants = wants, Wanted = mouth, Mouth = mouth,
-                Length = 25, TransitionRoom = 25, Axis = ArmAxis.Straight(new Vec2(0, 0), heading), OldTrim = 6,
+                Length = street, TransitionRoom = street, Axis = ArmAxis.Straight(new Vec2(0, 0), heading), OldTrim = 6,
             };
+            if (pocket) arm.Openings.Add(new Opening(MouthPlanner.LeftPocketId, 20, 20));
+            return arm;
         }
-        var a = End(0, atEnd: true);
-        var b = End(Math.PI, atEnd: false);
+        var a = End(0, atEnd: true, pocket: false);
+        var b = End(Math.PI, atEnd: false, farPocket);
         (a.FarArm, b.FarArm) = (b, a);
         TransitionPlanner.PlanAll([new JunctionPlan { Node = 1, Centre = default, Lights = false, Arms = { a } },
             new JunctionPlan { Node = 2, Centre = default, Lights = false, Arms = { b } }]);
@@ -126,7 +134,7 @@ public sealed class JoinedMouthsTests
         Assert.Same(t, b.Transition);
         Assert.True(t.Strips.Count(s => s.Strip.Kind == kind && s.Strip.Way == StripWay.None) == 1, t.Describe());
         // mid-street the median is the street's, once
-        Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
+        if (!farPocket) Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
         OnItsMouth(a);
         OnItsMouth(b);
     }
