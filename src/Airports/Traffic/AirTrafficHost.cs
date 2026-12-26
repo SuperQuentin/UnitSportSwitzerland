@@ -491,7 +491,7 @@ public partial class AirTraffic
             busy |= Stairs(vehicles, body, c.Bridge != null ? (byte)(doors & ~1) : doors, !busy);
             Took("stairs", t1);
         }
-        if (busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
+        if (_warming || busy || next == null || _bodies >= MostBodies || Airliner.KindOf(next.Dress.Type) is not { } its || Airliner.For(its) is not { } ride) return;
         if (!Headless && !Avatar.Fleet.FleetModels.Ready(next.Dress.Type, next.Dress.Scheme)) return;
         _bodies++;
         var there0 = next.Track.At(now);
