@@ -204,7 +204,7 @@ public static class FactChecker
                 foreach (var (_, c) in toks) { allowed.UnionWith(c); allowed.UnionWith(Components(c)); }
                 if (toks.Count > 0 && !toks.Any(t => t.Cands.Overlaps(lineC)) || Negatives(n).Any(v => !lineNeg.Contains(v))) missing.Add(n);
             }
-            var ctx = string.Join(" ", fact.What, fact.Where, fact.When, string.Join(" ", fact.Names.Select(a => string.Join(" ", a))), fact.Source);
+            var ctx = Context(fact);
             foreach (var (_, c) in Extract(ctx, words: false)) { allowed.UnionWith(c); allowed.UnionWith(Components(c)); }
 
             var factNeg = Negatives(ctx);
@@ -227,5 +227,134 @@ public static class FactChecker
             invented.Add("<unreadable line>");
         }
         return new Result(missing, invented);
+    }
+
+    static string Context(NewsFact fact) =>
+        string.Join(" ", fact.What, fact.Where, fact.When, string.Join(" ", fact.Names.Select(a => string.Join(" ", a))), fact.Source);
+
+    // ---- remarks (#2412): what an NPC says in passing. It may leave details out; it may not add or change one.
+
+    // Padded, folded words: a word or a phrase is found whole, never inside another word.
+    static string Pad(string s) => " " + Spaces.Replace(NonAlnum.Replace(Fold(s), " "), " ").Trim() + " ";
+
+    static readonly Regex ClockTime = new(@"[0-9]\s?[:h]\s?[0-9]{2}|[0-9]\s?[ap]\.?m\b|o'clock|\b[0-9]{1,2}\s?(?:uhr|h)\b", Opts, Timeout);
+    static readonly Regex LevelRe = new(@"\blevel\s+([0-9])\b", Opts, Timeout);
+    static readonly Regex Capital = new(@"\p{Lu}\p{L}*", Opts, Timeout);
+
+    /// <summary>
+    /// Words that make a fact smaller, bigger, over, earlier or later than it is, or point it another way. A remark may use one
+    /// only if the fact already does: "the avalanche danger is considerable" never becomes "low" or "nothing to worry about".
+    /// </summary>
+    static readonly string[] Shifts =
+    [
+        // smaller, calmer, over
+        "minor", "slight", "slightly", "mild", "harmless", "safe", "safely", "calm", "quiet", "small", "tiny", "little", "light", "gentle", "low", "moderate",
+        "limited", "manageable", "fine", "okay", "ok", "normal", "worry", "worries", "worried", "panic", "ended", "finished", "lifted", "cancelled", "canceled",
+        "resolved", "cleared", "stopped", "no longer", "all clear", "called off", "under control", "no danger", "no risk", "not dangerous", "not serious", "is over", "are over", "was over",
+        // bigger
+        "severe", "extreme", "extremely", "huge", "massive", "major", "serious", "deadly", "terrible", "awful", "dramatic", "catastrophic", "record", "worst", "biggest",
+        "big", "bigger", "very", "really", "incredibly", "high", "higher", "heavy", "torrential",
+        // a feeling the figures do not give ("5 to 8 degrees" is not "warm"), and a hedge that changes a forecast
+        "warm", "hot", "chilly", "cold", "freezing", "cool", "balmy", "sunny", "mostly", "plenty",
+        // "just moderate" shrinks it, "still" and "again" say it has been so before
+        "just", "only", "merely", "simply", "still", "again", "already", "anymore", "yet", "usual", "usually", "normally", "typical", "typically",
+        // it stays so, it remains so; and the speaker is not there ("we'll have 3 degrees")
+        "stays", "remains", "remain", "keeps", "we", "our", "us",
+        // direction and trend
+        "north", "south", "east", "west", "northern", "southern", "eastern", "western", "rising", "falling", "dropping", "climbing", "increasing", "decreasing",
+        "warmer", "colder", "cooler", "hotter", "stronger", "weaker", "worse", "better", "earlier", "later",
+        // when: the pack is read hours after the fact
+        "today", "tonight", "tomorrow", "yesterday", "morning", "afternoon", "evening", "noon", "midnight", "weekend", "now", "currently", "moment", "recently",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    ];
+
+    // A remark about a kind of news has to be about it.
+    static readonly Dictionary<NewsKind, Regex> Subjects = new()
+    {
+        [NewsKind.Weather] = new(@"rain|snow|wind|gust|storm|frost|freez|cold|warm|hot|heat|sun|cloud|fog|weather|forecast|degree|temperature|chill|mild|thunder|\bice|icy|dry|wet|shower|drizzle|hail|breez|blow", Opts, Timeout),
+        [NewsKind.Avalanche] = new(@"avalanche", Opts, Timeout),
+        [NewsKind.Quake] = new(@"quake|tremor|shak|magnitude|rumbl", Opts, Timeout),
+        [NewsKind.Rail] = new(@"train|rail|track|line|station|delay|service|connection|cancel", Opts, Timeout),
+        [NewsKind.Road] = new(@"bus|tram|road|traffic|delay|service|line|cancel|transport", Opts, Timeout),
+        [NewsKind.Fire] = new(@"fire|blaze|smoke|burn|flame", Opts, Timeout),
+        [NewsKind.Accident] = new(@"accident|crash|collision|hurt|injur|dead|died|killed|victim|death", Opts, Timeout),
+    };
+    static readonly Regex Canton = new(@"\s*\([^)]*\)", Opts, Timeout); // "Wil (SG)": the code tells apart two towns, nobody says it
+    static readonly Regex Caution = new(@"danger|risk|warning|careful|care\b|caution|alert|beware|watch out|unstable|treacherous", Opts, Timeout);
+    // parts of a name that say what it is, not where
+    static readonly HashSet<string> Generic = ["area", "region", "valley", "upper", "lower", "lake", "mountain", "canton", "station", "centre", "center"];
+
+    // Rough place: a whole word of the name that is not generic and has five letters or more ("Bagnes" for "Haut Val de Bagnes"), else the whole name.
+    static bool SaysPlace(string paddedLine, string name)
+    {
+        var parts = NameNorm(Canton.Replace(name, "")).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var sig = parts.Where(p => p.Length >= 5 && !Generic.Contains(p)).ToList();
+        return sig.Count > 0 ? sig.Any(p => paddedLine.Contains(" " + p + " ", StringComparison.Ordinal)) : paddedLine.Contains(NameNorm(Canton.Replace(name, "")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The lighter check for a remark (#2412): nothing is required but the subject and a rough place; nothing may be invented or changed.
+    /// Rejects a number the fact does not hold (or one that lost its minus sign), a wrong "level", a clock time, a capitalised name the fact
+    /// does not hold, and a <see cref="Shifts">word that shifts</see> the fact. Not caught: a place at the start of a sentence, a swapped low and high.
+    /// </summary>
+    public static Result CheckRemark(string line, NewsFact fact)
+    {
+        var missing = new List<string>();
+        var invented = new List<string>();
+        try
+        {
+            var ctx = Context(fact);
+            var nctx = NameNorm(ctx);
+            var nline = NameNorm(line);
+
+            // numbers: any number in the line must be one the fact has, with its sign
+            var allowed = new HashSet<string>();
+            foreach (var n in fact.Numbers)
+                foreach (var (_, c) in Extract(n, words: false)) { allowed.UnionWith(c); allowed.UnionWith(Components(c)); }
+            foreach (var (_, c) in Extract(ctx, words: false)) { allowed.UnionWith(c); allowed.UnionWith(Components(c)); }
+            var toks = Extract(BelowZero.Replace(line, "below freezing"), words: true);
+            var lineC = new HashSet<string>(toks.SelectMany(t => t.Cands));
+            foreach (var (raw, c) in toks)
+                if (!c.Overlaps(allowed) && raw != "one") invented.Add(raw);
+            var lineNeg = Negatives(line);
+            var factNeg = Negatives(ctx);
+            foreach (var n in fact.Numbers) factNeg.UnionWith(Negatives(n));
+            foreach (var v in lineNeg) if (!factNeg.Contains(v)) invented.Add("-" + v);
+            foreach (var v in factNeg) if (lineC.Contains("n:" + v) && !lineNeg.Contains(v)) invented.Add(v + " without its minus");
+
+            var factLevels = LevelRe.Matches(Fold(ctx)).Select(m => m.Groups[1].Value).ToHashSet();
+            foreach (Match m in LevelRe.Matches(Fold(line)))
+                if (!factLevels.Contains(m.Groups[1].Value)) invented.Add("level " + m.Groups[1].Value);
+
+            var clock = ClockTime.Match(Fold(line));
+            if (clock.Success) invented.Add(clock.Value.Trim() + " (no clock time in a remark)");
+
+            // names: a capitalised word inside a sentence that the fact does not hold is a place or a name made up
+            foreach (Match m in Capital.Matches(line))
+            {
+                string w = m.Value;
+                int i = m.Index - 1;
+                while (i >= 0 && line[i] == ' ') i--;
+                if (i < 0 || ".!?\"“”«»—–:".Contains(line[i])) continue; // opens a sentence
+                if (w == "I" || w is "Swiss" or "Switzerland") continue;
+                if (!nctx.Contains(NameNorm(w), StringComparison.Ordinal)) invented.Add(w);
+            }
+
+            // words that shift the fact
+            string pl = Pad(line), pc = Pad(ctx);
+            foreach (var q in Shifts)
+                if (pl.Contains(" " + q + " ", StringComparison.Ordinal) && !pc.Contains(" " + q + " ", StringComparison.Ordinal)) invented.Add(q);
+
+            // subject and rough place
+            if (Subjects.TryGetValue(fact.Kind, out var subject) && (!subject.IsMatch(Fold(line)) || fact.Kind == NewsKind.Avalanche && !Caution.IsMatch(Fold(line))))
+                missing.Add(fact.Kind.ToString().ToLowerInvariant());
+            if (fact.Names.Length > 0 && !fact.Names.Any(alts => alts.Any(a => SaysPlace(nline, a))))
+                missing.Add(fact.Names[0].FirstOrDefault() ?? "place");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            invented.Add("<unreadable line>");
+        }
+        return new Result(missing, invented.Distinct().ToList());
     }
 }

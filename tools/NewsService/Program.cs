@@ -9,6 +9,7 @@ using UnitSport.NewsService;
 //   NEWS_ALLOW          comma list of the sources that are off by default: sed, police-vd, police-vs
 //   NEWS_MODEL_URL      an OpenAI-compatible base ("http://localhost:8080/v1"); without it the written lines are published as they are
 //   NEWS_MODEL          the model's name for that server
+//   NEWS_REMARK_TEMP    the temperature for the casual remarks (default 0.8; the report is asked at 0.1)
 //   NEWS_MODEL_SECONDS  how long a round may spend asking the model (default 600)
 // --once: one round of every source, then exit; non-zero when every source failed.
 string Env(string name, string fallback = "") => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : fallback;
@@ -38,6 +39,8 @@ var lines = new LineStore(Path.Combine(dataDir, "lines.json"));
 lines.Load();
 using var fetcher = new Fetcher(Path.Combine(dataDir, "http"), Log);
 using var model = Env("NEWS_MODEL_URL") is { Length: > 0 } url ? new ModelClient(url, Env("NEWS_MODEL", "default")) : null;
+using var remarkModel = Env("NEWS_MODEL_URL") is { Length: > 0 } url2
+    ? new ModelClient(url2, Env("NEWS_MODEL", "default"), double.TryParse(Env("NEWS_REMARK_TEMP"), NumberStyles.Float, CultureInfo.InvariantCulture, out var temp) ? temp : 0.8) : null;
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 var ct = cts.Token;
@@ -56,7 +59,7 @@ while (!ct.IsCancellationRequested)
     foreach (var (s, facts) in due.Zip(results))
         if (facts != null) { state.Apply(s, facts, DateTime.UtcNow); anyOk = true; }
     if (due.Count > 0) { state.Save(); Publish(); }
-    if (model != null && await lines.Ask(state.All.ToList(), model, budget, () => sources.Any(s => next[s.Name] <= DateTime.UtcNow), Log, ct) > 0) Publish();
+    if (model != null && remarkModel != null && await lines.Ask(state.All.ToList(), model, remarkModel, budget, () => sources.Any(s => next[s.Name] <= DateTime.UtcNow), Log, ct) > 0) Publish();
     if (once) break;
     var wait = next.Values.Min() - DateTime.UtcNow;
     try { await Task.Delay(wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(30) : wait, ct); }
@@ -100,7 +103,7 @@ async Task<IReadOnlyList<NewsFact>?> FetchOne(ISource s, Intake ctx)
 void Publish()
 {
     var now = DateTime.UtcNow;
-    var entries = state.All.Select(f => lines.Get(f) is { } l ? new NewsEntry(f, l.Text, l.By) : new NewsEntry(f, NewsWriter.Written(f), NewsWriter.By.Written)).ToList();
+    var entries = state.All.Select(f => lines.Get(f) is { } l ? new NewsEntry(f, l.Text, l.By) { Remarks = l.Remarks ?? [] } : new NewsEntry(f, NewsWriter.Written(f), NewsWriter.By.Written)).ToList();
     int written = Packs.Write(outDir, entries, now);
     lines.Save(state.All);
     Log($"packs: {entries.Count.ToString(CultureInfo.InvariantCulture)} lines, {written.ToString(CultureInfo.InvariantCulture)} files changed in {outDir}");
