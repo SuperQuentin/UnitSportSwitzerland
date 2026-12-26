@@ -71,6 +71,9 @@ public sealed partial class EarthWorld
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
             if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
             {
+                // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
+                if (content.Cover is { } cells && cells.Length >= side * side)
+                    PathBeside.Bake(roadData.Vertices, roadData.Colors, cells, side, LeafFrames.Swiss.TransformOf(content.Key), LeafStand.TileInAnchor.Origin);
                 var paint = RoadPaintBuilder.Build(roads);
                 if (_gone) return null;
                 if (roadCells)
@@ -131,14 +134,15 @@ public sealed partial class EarthWorld
                 && BuildingMeshBuilder.Build(buildings, f.Doors, detail, grid, 1, stand.Rows) is { } buildingData)
             {
                 if (_gone) return null;
-                var parts = BuildingOcclusion.SplitByCell(buildingData);
+                var owners = BuildingOcclusion.OwnersOf(buildings);
+                var parts = BuildingOcclusion.SplitByCell(buildingData, owners);
                 f.BuildingCells = new ArrayMesh?[parts.Length];
                 for (int c = 0; c < parts.Length; c++)
                     if (parts[c] is { } part) f.BuildingCells[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
                 if (BuildingOcclusion.Occluders(buildings) is var (ov, oi)) (f.OccluderVertices, f.OccluderIndices) = (ov, oi);
                 if (BuildingMeshBuilder.BuildProxies(buildings) is { } proxyData)
                 {
-                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData);
+                    var proxyParts = BuildingOcclusion.SplitByCell(proxyData, owners);
                     f.Proxies = new ArrayMesh?[proxyParts.Length];
                     for (int c = 0; c < proxyParts.Length; c++)
                         if (proxyParts[c] is { } part) f.Proxies[c] = ChunkNode.ToArrayMesh(part, buildingMaterial, pattern);
@@ -164,9 +168,10 @@ public sealed partial class EarthWorld
             else ChunkNode.WithPiers(f.Sites, decks, pierProp);
         }
 
-        if (content.Trees is { Count: > 0 } leafTrees && m.Tree is { } treeMaterial)
+        if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = LeafStandIn.Trees(leafTrees);
+            var trees = content.Trees is { } leafTrees ? LeafStandIn.Trees(leafTrees) : [];
+            if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
                 foreach (var t in streetTrees)

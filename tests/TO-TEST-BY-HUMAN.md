@@ -7,6 +7,13 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Realistic people ([#309](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/309))
+
+With the style on Realistic+, then Realistic−:
+- [ ] Third person: walk, run, crouch, sit in a car, ride a bike, dance, hold a few items → no skin through the clothes, hands closed round what they hold, no jump between the distance levels
+- [ ] Change the style in the settings while people are around, both ways → everybody changes figure at once, nobody is left grey or broken
+- [ ] Talk, smile, blink (emotes, voice) → the lids, the mouth and the brows move; look at faces from 1 m in evening light
+
 ## On foot: starting, stopping and sharp turns (PR [#2873](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2873))
 
 Speeding up is the same in every compass direction now; at a slant to the world's axes, and in a 90° turn from one axis to the other, it was up to 41 % quicker:
@@ -15,10 +22,14 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 
 ## Realistic light, sky and effects (PR [#2735](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2735), [#2731](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2731))
 
-- [ ] Settings › Video › "Realistic+ effects" in Realistic+, each row from Off to High with the mouse, then a pad → the picture changes at once, no flicker or black frame; in another style the rows are greyed out
+- [ ] Settings › Video › Realistic graphics in Realistic+, each row from its lowest to its highest with the mouse, then a pad → the picture changes at once, no flicker or black frame, and the preset says Custom; a preset moves every row; restarted, all is as it was; in Cartoon the page's button is greyed out ([#2800](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2800))
+- [ ] The same page in VR with the laser → rows readable and easy to hit
+- [ ] Realistic+ with Upscaling on Quality, FSR 1 then FSR 2, walk and drive through grass and trees → which one smears or shimmers less; that one should be the default
+- [ ] A game with no settings.json on another graphics card → the page names the card, and its suggested preset holds a good frame rate in Realistic+
 - [ ] Realistic−, walk and look around for ten minutes in fast time → the sky, clouds and shade change smoothly, no jump in brightness at sunrise, sunset or moonrise
 - [ ] Realistic− in a headset → the sky and clouds sit still and agree in both eyes, with the frame rate held
 - [ ] Realistic+, a sunny day near noon: look at the sky on foot, then take off with a paraglider near a south slope and circle → no pale dots or white balls from the ground; within 5 seconds of flying the rising specks show where the air lifts, and they go again after landing
+- [ ] Realistic+, clear noon: walk into a forest, along its edge and out again, then drive a road through it → inside the shade opens up slowly and unnoticed, at the edge and outside nothing brightens or pumps (PR [#2918](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2918))
 
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
@@ -39,6 +50,12 @@ On the default Earth world, real leaves, Cartoon:
 - [ ] Walk, then drive, into hedges, garden walls and fences in Chéserex (`--at 2502840,1140197`) → you stop where the piece is drawn, nothing invisible in the way, gates let you through
 - [ ] Walk along and jump off the terrace walls on the Corniche (`--at 2546522,1149226`), then walk a vine row from end to end → walls hold you, vines appear without a visible pop and stand on the ground
 - [ ] The same walls online with bots about → a bot goes round or stops at them, never through
+
+## Realistic vines, hedges and terrace walls ([#2885](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2885))
+
+On the default Earth world, Realistic+ (`--style real+`, July):
+- [ ] Walk a row at Lavaux (`--at 2546522,1149226`), then fly low over the slope → no pop and no edge where the rows change detail (about 22, 62 and 120-220 m), the posts and leaves do not shimmer
+- [ ] The same in the headset (Realistic−'s lighter rows) → leaves do not double between the eyes, the frame rate holds
 
 ## Realistic water (PR [#2797](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2797), [#2792](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2792))
 
@@ -2520,10 +2537,21 @@ A two-storey terminal (Geneva), by day; checked headless with a walked capsule a
 - [ ] In VR: the same three → comfortable, the floor under the feet stays under them
 - [ ] Look out at the apron and in from the apron through the glass, at noon and at night → aircraft clear from inside, the halls lit from outside, no flicker
 
+## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
+
+At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
+- [ ] Walk from the lounge through a docked bridge into the cabin and to a seat, then back out after a landing → no snag, no hop, the light and the colours do not jump at the joints
+- [ ] Stand in the tunnel, then in the cab, while it swings to an aircraft and while it leaves → you go with it, the view turns with it, the picture does not shake; walking meanwhile feels normal
+- [ ] The same in a headset → comfortable; the floor stays under the feet
+- [ ] Stand in the doorway as it is due to leave → it waits a while, then leads you back in and closes; you never fall
+- [ ] Watch one dock and leave from the apron, and stand in its wheels' way → it reads as a real one, and the wheels never push you
+- [ ] At Geneva with a second player (`--at 46.2352,6.1075 --date 2027-07-15 --time 10.95`, Terminal 1, gate A2, an arrival at 11:11 local): one walks through the bridge and rides it as it leaves, the other watches from the apron → both see the bridge at the same place, and the walker inside it, never beside or under it
+
 ## Every door reaches its street (#2570, PR #2575)
 
 - [ ] Saillon or Chamoson on foot: walk up and down a door's stone steps → smooth, no snag on a tread, no floating above the path; then drive a car over a forecourt and a path → no bump
 - [ ] In multiplayer, a second player walks up the same door steps → same height on both screens (the steps collide on the server too)
+
 
 ## Getting to an airport (PR [#2634](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2634), [#2633](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2633))
 
@@ -2541,6 +2569,7 @@ In the test world (`--world fixture --chunks fixture:airport --date 2027-07-15 -
 - [ ] The same in a headset → no sickness from the taxi turns, hands stay on the seat
 - [ ] Stand in front of a taxiing aircraft → it brakes, waits, and goes on when you leave; touching it hurts nobody
 - [ ] At dusk → beacon, strobes, landing and taxi lights come on and go off as the aircraft starts, takes off and parks
+- [ ] At real size (PR [#2667](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2667)): fly or drive to Geneva from more than 40 km away, by day, on a PC with nothing else to do → no hitch as its aircraft appear (about 30 km off) nor at the first ones close by; behind the loading screen 1 to 3 frames took 8 to 32 ms, on the way in it was never measured
 
 ## Airport boards, signs and announcements (PR [#2616](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2616), [#2608](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2608))
 

@@ -16,15 +16,20 @@
   roughness and leans the normal to the eye. A flat normal there gives a mirror, which no lake is.
 - **Sky:** the sky one sees, not the engine's light map: that map is kept neutral and stronger for the scene's light (`realistic.md`), by a high
   sun 4 times too bright in green and 8 in red low over the horizon, and made every lake pale grey. `StyleKit.FillWaterSky` writes the seen sky's
-  colours by direction into an 8x8 texture (`sky_drawn`) when the sky changes; the shader puts it in `RADIANCE` by `sky_seen` (0: the map alone).
+  colours by direction into an 8x8 texture (`sky_drawn`) when the sky changes; `sky_seen` is its share (0: the map alone). It is added in `EMISSION`
+  by the shader's own Fresnel, the slope-averaged one (some 0.6 to 0.7 of the light at the flattest angles): Godot's own for a rough surface gives about 0.42, and far
+  lakes were much darker than the sky over them. What is left of the light map goes through `RADIANCE`, weighed up to the same share.
+  Colours differ from a photo as its sky does: Lavaux with the photo's hazy white sky mirrored came within 9 of its lake per channel, 46 too low in red under ours.
   Its share leaves the map's clouds and low sun in, and fades out under a closing deck and above 8 km. **A retuned sky** (`deep`, `lights`...)
   needs the same numbers in `SkyModel.Sky`: `SkyModelTests` compares them. The lakes' `back_lake` is fitted with it on, on Cully and Lavaux.
 - **Calm and ruffled lanes** (`lanes`, some 300 m wide, noise that comes round every 9.6 km) scale the wind on lakes, not on rivers or a rough lake.
   A calm lane is only pale because it mirrors the clear day's pale horizon: the sky from 8° up is as dark as the lake. So the sky is read at two
-  heights (`sky_span` the lower one), and below 4° only by a high sun and past 200 m to 1.5 km.
-- **Reflections far out:** the throw of the dice per patch (`lean`) is for near water only (gone by 180 m). Far out it made single pixels meet
-  a shore or hazy land some 19 km behind (the march reaches 12 times its start, so from 1.6 km on, with a hard edge) and drew a band of white glints
-  under the Lavaux horizon. Now: the middle slope, a weaker picture, and a hit fades out 3 to 8 km behind the water. What lies under the lake is no hit.
+  heights (`sky_span` the lower one), and below 4° only by a high sun and past 200 m to 1.5 km. Waves large enough to be drawn mirror one height
+  (`span`): two heights averaged took the ripples' contrast away.
+- **Reflections** (`ssr_steps`): one ray by each wave's own slope hits a shore or misses it, which drew bright dashes. So past 3 to 14 m a calmer ray
+  only *finds* the shore, and four samples of the picture beside the hit, at the heights the wave mirrors, say how much is land and how much sky.
+  Ten short steps for a jetty, a boat or a swan close by, then longer ones: 24 reach some 4 km. What is far is read blurred. A hit fades out 3 to 8 km
+  behind the water, and what lies under the lake is no hit. Streams keep the ray by the wave's own slope: the other way drew dark patches in them.
 - **Small ripples near by** (`ripples`, a 0.6 m tile, lakes only, gone by 120 m): the crisp ones of the diving-board photo. At 0.9 they show their rows and turn Cully green.
 - **Far out the lanes even out** (`lanes_far`, from 1 to 5 km): at full contrast they were white and dark streaks under the Lavaux horizon.
 - **Near by there are no lanes** (they come in from 100 to 700 m): a calm lane at one's feet mirrors the blue sky and hides the green of the Cully photo.

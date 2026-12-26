@@ -286,7 +286,7 @@ public partial class ExcavatorArm : Node3D
 
     public static ExcavatorArm Create(ExcavatorSpec spec, ArmParts meshes)
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         MeshInstance3D Mesh(string name, ArrayMesh mesh) => new() { Name = name, Mesh = mesh, MaterialOverride = material };
         var node = new ExcavatorArm { Name = "Arm", _pitch = meshes.ShoePitch };
         node._under = new Node3D { Name = "Under" };

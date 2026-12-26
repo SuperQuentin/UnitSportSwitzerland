@@ -4,6 +4,7 @@ using UnitSport.Player;
 using UnitSport.Gpx;
 using UnitSport.Styles;
 using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Core;
 
@@ -16,6 +17,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private ChunkManager? _chunks;
     // the earth world (--frame earth, #1510): the leaves' ground instead of the flat tiles'
     private Terrain.Earth.EarthWorld? _earth;
+
+    /// <summary>Whether the tiles were last built with the realistic styles' dressing (<see cref="RealPlants"/>).</summary>
+    private bool _realPlants;
     // the earth world's globe: its far leaves (#1646) are part of what a shot waits for (#1679)
     private World.Globe? _earthGlobe;
 
@@ -74,6 +78,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private DirectionalLight3D? _sun;
     private ShaderMaterial? _treeMaterial;
     private NearTrees? _nearTrees;
+    private GroundScatter? _grass;
+    private (float Density, float Reach) _grassAsBuilt;
     private PhotoLayer? _photos;
     private World.Snow.PisteLayer? _pistes;
 
@@ -123,11 +129,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.WaterParity.Requested)
         {
             AddChild(new World.WaterParity { Name = "WaterParity" });
-            return;
-        }
-        if (ImpostorBake.Requested)
-        {
-            AddChild(new ImpostorBake());
             return;
         }
         // idempotent: the shell, which owns the window settings, has usually installed it already
@@ -210,6 +211,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        RockRegions.Follow(origin);
         if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
@@ -237,6 +239,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the style chosen since the last world, if it changed at the title screen
         StyleKit.Restyle();
         GD.Print($"[style] {StyleKit.Applied}");
+        RealPlants.Prepare();
+        _realPlants = RealPlants.On;
         var material = StyleKit.Material(MaterialRole.Terrain);
         var roadMaterial = StyleKit.Material(MaterialRole.Road);
         var buildingMaterial = StyleKit.Material(MaterialRole.Building);
@@ -1320,6 +1324,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // before the terrain takes the settings: its rings and mesh detail are the style's
         if (StyleKit.Restyle()) ApplyStyle();
         else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        ApplyGrass();
+        if (_nearTrees != null) ApplyTreeOptions();
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -1361,6 +1367,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
             World.Fun.FunBackdrop.Instance?.Restyle(environment);
         }
         ApplySun();
+        // also on the way out of a realistic style: its shadow map and texture filtering end with it
+        StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        RealPlants.Prepare();
+        if (_realPlants != RealPlants.On)
+        {
+            // the tiles' hedges, walls and garden trees are other meshes (#2885); each tile keeps its old ones until its new ones land
+            _realPlants = RealPlants.On;
+            _earth?.RebuildVisuals();
+            _chunks?.RebuildVisuals();
+        }
         ApplyNearTrees();
         ApplyPhotos();
         _pistes?.Apply();
@@ -1391,13 +1407,25 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     private void ApplyNearTrees()
     {
-        // every restyle: each style has its own trees and range
+        ApplyGrass(restyled: true);
+        MakeNearTrees();
+    }
+
+    /// <summary>Every restyle, each style having its own trees and range, and a changed option of the realistic trees (<see cref="ApplyTreeOptions"/>).</summary>
+    private void MakeNearTrees()
+    {
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
-        var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
-        _nearTrees = new NearTrees(CatalogueTree(ModelCatalog.TreeConifer) ?? cone,
-            CatalogueTree(ModelCatalog.TreeBroadleaf) ?? crown, StyleKit.TreeReach);
+        if (CatalogueTrees(1) is { } full && CatalogueTrees(2) is { } mid && CatalogueTrees(3) is { } shade && CatalogueTrees(4) is { } dapple)
+            _nearTrees = new NearTrees(full, mid, shade, dapple, StyleKit.TreeReach, StyleKit.TreeMid, StyleKit.TreeMid + StyleKit.TreeMidFade, StyleKit.TreeShadeNear);
+        else
+        {
+            var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
+            _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
+        }
+        _nearTrees.CastShadows(StyleKit.TreeShadows);
+        (_treeReach, _treeShade) = (StyleKit.TreeReach, StyleKit.TreeShadeNear);
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
@@ -1405,17 +1433,42 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
     }
 
-    /// <summary>
-    /// The applied style's model for a tree (<see cref="ModelCatalog"/>), with its bark and leaf
-    /// materials; null where the style has none and the builders' trees serve.
-    /// </summary>
-    private static Mesh? CatalogueTree(string id)
+    private float _treeReach, _treeShade;
+
+    /// <summary>The realistic styles' tree distance and tree shadows (#2791), live; the materials have theirs from <see cref="StyleKit.ApplyEffects"/>.</summary>
+    private void ApplyTreeOptions()
     {
-        if (ModelCatalog.Mesh(id) is not { } model) return null;
-        var mesh = (ArrayMesh)model.Duplicate();
-        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            mesh.SurfaceSetMaterial(s, StyleKit.TreeSurface(id, ImpostorBake.IsLeaves(mesh, s)));
-        return mesh;
+        // the shadow meshes' materials hold both distances and are not restyled: trees made anew
+        if (StyleKit.Realistic && !(Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach) && Mathf.IsEqualApprox(_treeShade, StyleKit.TreeShadeNear))) MakeNearTrees();
+        _nearTrees?.CastShadows(StyleKit.TreeShadows);
+    }
+
+    /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>
+    private void ApplyGrass(bool restyled = false)
+    {
+        var s = GameSettings.Current;
+        // Realistic− is the light one: half as thick and no further than 35 m
+        float density = !StyleKit.Realistic || GameSettings.Lean ? 0 : (float)s.GrassDensity * (StyleKit.EffectsOn ? 1f : 0.5f) * (GameSettings.Cheap ? 0.5f : 1f);
+        float reach = StyleKit.EffectsOn ? s.GrassReachM : Math.Min(s.GrassReachM, 35);
+        if (!restyled && _grassAsBuilt == (density, reach)) return;
+        _grassAsBuilt = (density, reach);
+        _grass?.QueueFree();
+        _grass = null;
+        if (density <= 0 || Ground is not { } ground || _worldOrigin == null || _chunks == null) return;
+        _grass = new GroundScatter(ground, _worldOrigin, density, reach);
+        ((Node?)_earth ?? _chunks).AddChild(_grass);
+    }
+
+    /// <summary>The applied style's model of every tree of <see cref="TreeKinds"/>; null where the style has none and the builders' two serve.</summary>
+    private static Mesh[]? CatalogueTrees(int level)
+    {
+        var trees = new Mesh[TreeKinds.Count];
+        for (int i = 0; i < trees.Length; i++)
+        {
+            if (ModelCatalog.Tree(i, level) is not { } mesh) return null;
+            trees[i] = mesh;
+        }
+        return trees;
     }
 
     /// <summary>The style's sun, or none: made here, pointed by <see cref="World.DayNight"/>.</summary>

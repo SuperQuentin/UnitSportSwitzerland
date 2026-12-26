@@ -52,6 +52,11 @@ public sealed class MeshScratch
     private readonly List<float> _weights = new();
     // filled only once a drape's hem flutters (#1202): its ripple, for the figure's shader, in CUSTOM1
     private readonly List<Vector4> _flutter = new();
+    // filled only once a realistic figure is in it (#309, Take): a tangent a vertex, its own triangles' place in the
+    // index list, and its lighter levels, each with the edge length it may be drawn from
+    private readonly List<float> _tangents = new();
+    private readonly List<(float Edge, List<int> Tri)> _levels = new();
+    private int _ownFrom, _ownCount;
     // panes go in a second surface, so they can take a translucent material of their own
     private readonly List<Vector3> _glassVertices = new();
     private readonly List<Color> _glassColors = new();
@@ -60,6 +65,7 @@ public sealed class MeshScratch
     /// <summary>The name <see cref="Build(Vector3)"/> gives the surface <see cref="Pane"/> fills.</summary>
     public const string GlassSurface = "glass";
 
+    internal int VertexCount => _vertices.Count;
     public int TriangleCount => (_indices.Count + _glassIndices.Count) / 3;
 
     /// <summary>How many triangles the body surface has so far (the order of its index array: <c>--gripcheck</c> labels a hand's parts by range).</summary>
@@ -616,8 +622,10 @@ public sealed class MeshScratch
     /// round trunk), or with <paramref name="averaged"/> each ring point the mean of the faces round
     /// it (a car body's flat-ish panels and rounded shoulders, #760); a point repeated in a ring, or
     /// a ring repeated, puts a hard crease there, the faces between being empty.
+    /// <paramref name="band"/>: each ring is a bent strip, its one side in its first half and the other, backwards, in its second (a
+    /// door cut from a round hull). Its caps follow the strip; from the ring's middle they would fill the hollow (#424).
     /// </summary>
-    public void Loft(IReadOnlyList<Vector3[]> sections, IReadOnlyList<Color> edgeColours, Color capColour, bool averaged = false)
+    public void Loft(IReadOnlyList<Vector3[]> sections, IReadOnlyList<Color> edgeColours, Color capColour, bool averaged = false, bool band = false)
     {
         if (sections.Count < 2) return;
         int m = sections[0].Length;
@@ -640,6 +648,17 @@ public sealed class MeshScratch
         var cap = capColour.SrgbToLinear();
         void Cap(Vector3[] ring, bool end)
         {
+            if (band)
+            {
+                for (int i = 0; i + 1 < m / 2; i++)
+                {
+                    int s = _vertices.Count;
+                    Add(ring[i], cap); Add(ring[i + 1], cap); Add(ring[m - 2 - i], cap); Add(ring[m - 1 - i], cap);
+                    if (end) Quad(s, s + 1, s + 2, s + 3);
+                    else Quad(s + 3, s + 2, s + 1, s);
+                }
+                return;
+            }
             var centre = Vector3.Zero;
             foreach (var p in ring) centre += p;
             centre /= ring.Length;
@@ -866,7 +885,7 @@ public sealed class MeshScratch
     {
         Core.ShowcaseTrace.Mark();
         var mesh = new ArrayMesh();
-        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter, _fur);
+        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, pivot, "body", _bones, _weights, _flutter, _fur, _tangents, Levels());
         AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, pivot, GlassSurface);
         return mesh;
     }
@@ -879,6 +898,7 @@ public sealed class MeshScratch
     {
         _vertices.Clear(); _colors.Clear(); _indices.Clear(); _normals.Clear(); _uvs.Clear(); _uv2s.Clear(); _rest.Clear();
         _bones.Clear(); _weights.Clear(); _flutter.Clear(); _fur.Clear();
+        _tangents.Clear(); _levels.Clear(); _ownFrom = _ownCount = 0; Thin = null;
         _glassVertices.Clear(); _glassColors.Clear(); _glassIndices.Clear();
     }
 
@@ -891,14 +911,15 @@ public sealed class MeshScratch
     {
         Core.ShowcaseTrace.Mark();
         mesh.ClearSurfaces();
-        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter, _fur);
+        AddSurface(mesh, _vertices, _colors, _normals, _uvs, _uv2s, _rest, _indices, Vector3.Zero, "body", _bones, _weights, _flutter, _fur, _tangents, Levels());
         AddSurface(mesh, _glassVertices, _glassColors, null, null, null, null, _glassIndices, Vector3.Zero, GlassSurface);
         return mesh;
     }
 
     private static void AddSurface(ArrayMesh mesh, List<Vector3> vertices, List<Color> colors, List<Vector3>? normals,
         List<Vector2>? uvs, List<Vector2>? uv2s, List<Vector3>? rest, List<int> indices, Vector3 pivot, string name,
-        List<int>? bones = null, List<float>? weights = null, List<Vector4>? flutter = null, List<byte>? fur = null)
+        List<int>? bones = null, List<float>? weights = null, List<Vector4>? flutter = null, List<byte>? fur = null,
+        List<float>? tangents = null, Godot.Collections.Dictionary? levels = null)
     {
         if (indices.Count == 0) return;
         var facing = new Vector3[vertices.Count];
@@ -907,6 +928,7 @@ public sealed class MeshScratch
             var v = vertices[i] - pivot;
             facing[i] = new Vector3(-v.X, v.Y, -v.Z);
         }
+        MeshBounds.Meshed(mesh, facing);
 
         using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
@@ -919,6 +941,13 @@ public sealed class MeshScratch
             var turned = new Vector3[normals.Count];
             for (int i = 0; i < normals.Count; i++) turned[i] = new Vector3(-normals[i].X, normals[i].Y, -normals[i].Z);
             arrays[(int)Mesh.ArrayType.Normal] = turned;
+        }
+        else if (RealFiguresOn())
+        {
+            // the realistic shaders read tangents, which come with normals: what has none gets the engine's own default, spelled out
+            var none = new Vector3[vertices.Count];
+            Array.Fill(none, new Vector3(0f, 0f, 1f));
+            arrays[(int)Mesh.ArrayType.Normal] = none;
         }
         if (uvs is { Count: > 0 })
         {
@@ -967,9 +996,26 @@ public sealed class MeshScratch
             flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
         }
 
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
+        if (tangents is { Count: > 0 })
+        {
+            while (tangents.Count < vertices.Count * 4) tangents.Add(tangents.Count % 4 is 0 or 3 ? 1f : 0f);
+            var turned = tangents.ToArray();
+            for (int i = 0; i < turned.Length; i += 4) { turned[i] = -turned[i]; turned[i + 2] = -turned[i + 2]; }
+            arrays[(int)Mesh.ArrayType.Tangent] = turned;
+        }
+        else if (RealFiguresOn())
+        {
+            // the realistic figure shader turns a face's moves by the tangents, and warns of every mesh in its material that has none (a bike)
+            var flat = new float[vertices.Count * 4];
+            for (int i = 0; i < flat.Length; i += 4) flat[i] = flat[i + 3] = 1f;
+            arrays[(int)Mesh.ArrayType.Tangent] = flat;
+        }
+        if (levels != null) mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, levels, flags);
+        else mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
         mesh.SurfaceSetName(mesh.GetSurfaceCount() - 1, name);
     }
+
+    private static bool RealFiguresOn() => HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone;
 
     /// <summary>
     /// Gives <paramref name="instance"/> <paramref name="body"/> on its solid surface and
@@ -1093,6 +1139,124 @@ public sealed class MeshScratch
     /// <summary>Area of a regular polygon of <paramref name="sides"/> with corners at <paramref name="radius"/>.</summary>
     private static float Polygon(int sides, float radius) => sides / 2f * radius * radius * Mathf.Sin(Mathf.Tau / sides);
 
+    // ---- a realistic figure (#309) -----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Bones worked out by who draws, in place of <see cref="Weigher"/>'s: a cuff or a stripe on a realistic figure bends
+    /// at the elbow as softly as the sleeve under it.
+    /// </summary>
+    public Func<Vector3, Real.Bones4>? Soft { get; set; }
+
+    /// <summary>
+    /// Adds a realistic figure (built at rest, on its own bones). Its lighter levels go into the mesh as levels of detail; what is
+    /// drawn over it afterwards (a belt, a hat) is in every one of them. One a scratch has levels; a second has its finest only.
+    /// </summary>
+    public void Take(Real.RealMesh m)
+    {
+        int start = _vertices.Count, first = m.First;
+        while (_normals.Count < start) _normals.Add(NoNormal);
+        while (_uvs.Count < start) _uvs.Add(Vector2.Zero);
+        while (_uv2s.Count < start) _uv2s.Add(Vector2.Zero);
+        while (_rest.Count < start) _rest.Add(_vertices[_rest.Count]);
+        while (_flutter.Count < start) _flutter.Add(Vector4.Zero);
+        while (_tangents.Count < start * 4) _tangents.Add(_tangents.Count % 4 is 0 or 3 ? 1f : 0f);
+        while (_bones.Count < start * 4) { _bones.Add(0); _weights.Add(_bones.Count % 4 == 1 ? 1f : 0f); }
+        for (int i = 0; i < m.P.Count; i++)
+        {
+            _vertices.Add(m.P[i]);
+            _normals.Add(m.Nor[i]);
+            _colors.Add(m.Col[i]);
+            _uvs.Add(m.UV[i]);
+            _uv2s.Add(m.UV2[i]);
+            _rest.Add(m.P[i]);
+            if (_fur.Count > 0) _fur.Add(0);
+            var k = m.Mark[i];
+            // the surface turns every mark round with the figure: only an eye's is a direction, the others are turned back here
+            _flutter.Add(k.W == -(int)Real.RealKind.Eye ? k : new Vector4(-k.X, k.Y, -k.Z, k.W));
+            var up = Real.RealMesh.Tangent(m.Nor[i]);
+            _tangents.Add(up.X); _tangents.Add(up.Y); _tangents.Add(up.Z); _tangents.Add(1f);
+            var b = m.Bones[i];
+            _bones.Add(b.A); _bones.Add(b.B); _bones.Add(b.C); _bones.Add(b.D);
+            _weights.Add(b.Wa); _weights.Add(b.Wb); _weights.Add(b.Wc); _weights.Add(b.Wd);
+        }
+        bool only = _ownCount == 0;
+        int from = _indices.Count;
+        foreach (int i in m.Tri[first]) _indices.Add(start + i);
+        if (!only) return;
+        (_ownFrom, _ownCount) = (from, _indices.Count - from);
+        for (int level = first + 1; level < m.Tri.Length; level++)
+            if (m.Tri[level].Count > 0) _levels.Add((Real.RealMesh.Edge[level], m.Tri[level].ConvertAll(i => start + i)));
+    }
+
+    /// <summary>The lighter levels' index lists by the edge length each may be drawn from, with what lies over the figure; null without a realistic figure.</summary>
+    private Godot.Collections.Dictionary? Levels()
+    {
+        if (_ownCount == 0 || _bones.Count == 0) return null;
+        var o = new Godot.Collections.Dictionary();
+        var last = _indices;
+        foreach (var (edge, tri) in _levels)
+        {
+            var all = new List<int>(tri.Count + _indices.Count - _ownCount);
+            all.AddRange(_indices.GetRange(0, _ownFrom));
+            all.AddRange(tri);
+            all.AddRange(_indices.GetRange(_ownFrom + _ownCount, _indices.Count - _ownFrom - _ownCount));
+            o[edge] = all.ToArray();
+            last = all;
+        }
+        o[Real.RealThin.Edge] = Thin = Real.RealThin.Of(last, _vertices, _colors, _flutter, _bones, _weights);
+        return o;
+    }
+
+    /// <summary>After a build, a skinned realistic figure's triangles for far off, all it wears included (<see cref="Real.RealThin"/>); null for any other mesh.</summary>
+    internal int[]? Thin { get; private set; }
+
+    /// <summary>
+    /// Adds <paramref name="figure"/> (a skinned one at rest) as <paramref name="bones"/> pose it (author space, from its rest): a figure
+    /// baked into another mesh (a bus's passengers, a still), its finest triangles only, nothing lower than <paramref name="floor"/> on a skirt.
+    /// </summary>
+    public void Bake(MeshScratch figure, ReadOnlySpan<Transform3D> bones, float floor)
+    {
+        int start = _vertices.Count, n = figure._vertices.Count;
+        bool weighed = _bones.Count > 0;
+        while (_normals.Count < start) _normals.Add(NoNormal);
+        while (_uvs.Count < start) _uvs.Add(Vector2.Zero);
+        while (_uv2s.Count < start) _uv2s.Add(Vector2.Zero);
+        while (_rest.Count < start) _rest.Add(_vertices[_rest.Count]);
+        while (_flutter.Count < start) _flutter.Add(Vector4.Zero);
+        while (_tangents.Count < start * 4) _tangents.Add(_tangents.Count % 4 is 0 or 3 ? 1f : 0f);
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 p = Vector3.Zero, nn = Vector3.Zero, tt = Vector3.Zero;
+            bool flat = i >= figure._normals.Count || figure._normals[i] == NoNormal;
+            var normal = flat ? Vector3.Zero : figure._normals[i];
+            var tangent = figure._tangents.Count > i * 4 + 3
+                ? new Vector3(figure._tangents[i * 4], figure._tangents[i * 4 + 1], figure._tangents[i * 4 + 2]) : Vector3.Right;
+            for (int k = 0; k < 4; k++)
+            {
+                float w = figure._weights[i * 4 + k];
+                if (w <= 0f) continue;
+                ref readonly var b = ref bones[figure._bones[i * 4 + k]];
+                p += b * figure._vertices[i] * w;
+                nn += b.Basis * normal * w;
+                tt += b.Basis * tangent * w;
+            }
+            var mark = i < figure._flutter.Count ? figure._flutter[i] : Vector4.Zero;
+            if (mark.W != 0f && mark.W > -1.5f) p.Y = Mathf.Max(p.Y, floor);
+            _vertices.Add(p);
+            _normals.Add(flat ? NoNormal : nn.Normalized());
+            tt = tt.LengthSquared() > 1e-8f ? tt.Normalized() : Vector3.Right;
+            _tangents.Add(tt.X); _tangents.Add(tt.Y); _tangents.Add(tt.Z); _tangents.Add(1f);
+            _colors.Add(figure._colors[i]);
+            _uvs.Add(i < figure._uvs.Count ? figure._uvs[i] : Vector2.Zero);
+            _uv2s.Add(i < figure._uv2s.Count ? figure._uv2s[i] : Vector2.Zero);
+            _rest.Add(i < figure._rest.Count ? figure._rest[i] : figure._vertices[i]);
+            _flutter.Add(mark);
+            if (_fur.Count > 0) _fur.Add(0);
+            if (weighed) for (int k = 0; k < 4; k++) { _bones.Add(0); _weights.Add(k == 0 ? 1f : 0f); }
+        }
+        foreach (int i in figure._indices) _indices.Add(start + i);
+    }
+
     private void Add(Vector3 position, Color linear)
     {
         byte fur = FurTag(linear);
@@ -1123,7 +1287,14 @@ public sealed class MeshScratch
     // vertex before it its own position (a vehicle drawn first, a figure's rider after)
     private void AddRest(Vector3 position, byte fur = 0)
     {
-        if (Weigher is { } weigher)
+        if (Soft is { } soft)
+        {
+            while (_bones.Count < _vertices.Count * 4) { _bones.Add(0); _weights.Add(_bones.Count % 4 == 1 ? 1f : 0f); }
+            var b = soft(position);
+            _bones.Add(b.A); _bones.Add(b.B); _bones.Add(b.C); _bones.Add(b.D);
+            _weights.Add(b.Wa); _weights.Add(b.Wb); _weights.Add(b.Wc); _weights.Add(b.Wd);
+        }
+        else if (Weigher is { } weigher)
         {
             // a vehicle drawn before the figure rides on its origin, bone 0 at full weight
             while (_bones.Count < _vertices.Count * 4) { _bones.Add(0); _weights.Add(_bones.Count % 4 == 1 ? 1f : 0f); }

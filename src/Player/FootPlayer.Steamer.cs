@@ -68,7 +68,7 @@ public partial class FootPlayer
     {
         if (!IsSwimming || _ride != null || RidingWith != 0) return false;
         if (NearestLadder(ClimbReach) is not { } at) return false;
-        LeaveWater();
+        Swim.Leave();
         _ladderHost = at.Host;
         _ladderSide = at.Side;
         _ladderHeight = 0.5f;   // the feet just under the water, the hands on the rungs above it
@@ -137,7 +137,7 @@ public partial class FootPlayer
         if (intoWater is { } w)
         {
             Release(w, Vector3.Zero);
-            StartSwimmingAtSurface(w);
+            Swim.StartAtSurface(w);
         }
         else if (Carrier == HoldOnLadder) Release(GlobalPosition, Vector3.Zero);
     }
