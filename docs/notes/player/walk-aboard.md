@@ -79,6 +79,7 @@
 - **Falls and getting up aboard** (#2935, `FootPlayer.Deck.cs`): a landing on the deck one left the floor of is as hard as the drop
   in the vehicle (`CapDeckFall`), since a pitching cabin lets go of the feet without a fall and the gathered speed knocked people out;
   who is knocked out aboard gets up at the last safe spot *of that deck* (`ReviveAboard`), not where the vehicle was then.
+  Standing up begins the feeling of the vehicle's motion anew: against the speed from before one sat down it was a crash (295 m/s²).
   Air traffic's aircraft give their own velocity, and a banked turn pushes into the floor, not over.
 - **Door buttons** (`DeckButton`, `VehicleDeck.Buttons`): one inside and one outside each bus door,
   at hand height ahead of the opening; anyone presses one with E or G (`TryDoorButton`, before

@@ -23,7 +23,8 @@ stops a body**: without a pass the gate says so and lets one by.
 ## The arrival (`ArrivalRules`, part 2b)
 
 From `Arrived` on the words follow the zone one is in: the border (only if the flight crosses one and the terminal has it), the bag's
-belt, customs, the exit. In the street the journey ends.
+belt, customs, the exit. In the street the journey ends. Whom the button sent to a gate has arrived at once but is there only seconds
+later: until then (90 s at most, `SentAway`) where they are ends nothing and gives nothing back.
 
 - **One's own bag goes round on a reclaim belt**, for everybody to see: `BeltBag` (token, terminal, belt, item, a phase), sent by
   `OnBelts` when the list changes; where it is follows from the flights' clock, so nothing is sent as it moves. The belt is the
