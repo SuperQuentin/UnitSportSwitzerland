@@ -34,7 +34,7 @@ tickets and who may pass (9).
   that yet: it checks in only who also flies from there, so a terminal with a street and no gate at all counts as six gates.
 - **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
   the tower goes down to the ground by itself: the mapped faces above are drawn on downward, a low one gets a shaft. No window
-  looks at it; its lift's door is on the apron or in the hall round it. Under 70 % of the floor left: the building stays.
+  looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
 - **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`
