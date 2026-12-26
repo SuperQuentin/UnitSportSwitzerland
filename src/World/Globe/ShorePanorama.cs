@@ -84,14 +84,14 @@ public partial class ShorePanorama : Node
 
     private void Begin(Vector3 eye)
     {
+        var env = GetViewport().GetCamera3D()?.Environment ?? GetViewport().FindWorld3D()?.Environment;
+        if (env?.Duplicate() is not Godot.Environment flat) return;
         // over the row no longer shown
         _row = 1 - _row;
         _held[_row] = false;
         _mix = 0f;
         _at[_row] = eye;
         _frames[_row] = _origin.Frame;
-        var env = GetViewport().GetCamera3D()?.Environment ?? GetViewport().FindWorld3D()?.Environment;
-        if (env?.Duplicate() is not Godot.Environment flat) return;
         // the sky lights it and is not in it; linear, and none of the costly effects
         flat.BackgroundMode = Godot.Environment.BGMode.ClearColor;
         flat.TonemapMode = Godot.Environment.ToneMapper.Linear;
