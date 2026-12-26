@@ -1,3 +1,4 @@
+using UnitSport.Airports.Terminal;
 using Godot;
 using UnitSport.Airports.Landside;
 using UnitSport.Core;
@@ -53,7 +54,9 @@ public partial class AirTrafficBusy
         var shots = new Queue<double>(air ? [6000, 3500, 1800, 600] : [5000]);
         int band = 0;
         var frames = new Frames();
-        for (double d = Away; d > stop;)
+        // (ways: only the signed ways in, from beside the airport)
+        if (by == "ways") Be(last = stop);
+        for (double d = last; d > stop;)
         {
             Be(d);
             double began = _clock.Elapsed.TotalSeconds;
@@ -76,9 +79,11 @@ public partial class AirTrafficBusy
     /// <summary>Every signed way in, driven at 25 m/s from where its signs begin: the road under it, what is on it, its signs.</summary>
     private async Task<bool> Ways(FootPlayer me)
     {
-        if (!await Until(() => AirportLandside.Instance?.RoadWays(_site) != null, 180)) { Log($"no ways in planned"); return false; }
-        var ways = AirportLandside.Instance!.RoadWays(_site)!.OrderByDescending(w => w.Count).ToList();
-        var signs = AirportLandside.Instance.RoadSigns(_site)!;
+        // (the landside's own site of this airport: another object than the one read here)
+        AirportSite? site = null;
+        if (!await Until(() => (site = AirportTerminals.Known.FirstOrDefault(p => p.Site.Code == _site.Code)?.Site) != null && AirportLandside.Instance?.RoadWays(site) != null, 300)) { Log($"no ways in planned"); return false; }
+        var ways = AirportLandside.Instance!.RoadWays(site!)!.OrderByDescending(w => w.Count).ToList();
+        var signs = AirportLandside.Instance.RoadSigns(site!)!;
         Log($"{ways.Count} ways in, {signs.Count} signs");
         var origin = Vehicles.VehicleManager.Instance!.Origin!;
         var been = new List<GlobalPos>();
@@ -125,7 +130,7 @@ public partial class AirTrafficBusy
                     me.GlobalPosition = eye + Vector3.Up * 0.5f;
                     me.Velocity = Vector3.Zero;
                     if (steps == 1) { await Seconds(12); road = float.NaN; }
-                    signs = AirportLandside.Instance.RoadSigns(_site)!;
+                    signs = AirportLandside.Instance.RoadSigns(site!)!;
                     for (int s = 0; s < signs.Count; s++)
                     {
                         var to = signs[s].At - eye;

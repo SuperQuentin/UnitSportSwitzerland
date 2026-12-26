@@ -273,7 +273,10 @@ public partial class AirTraffic : Node
                         var (x, _, z) = f.Frame.ToLocal(p.Global.Ecef);
                         if (Math.Abs(x) < 8000 && Math.Abs(z) < 8000) _here.Add(((float)x, (float)-z));
                     }
+                Took("who is near", t1);
+                long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Solids(f, origin, now, (float)delta);
+                Took("what is solid", t2);
                 foreach (var c in f.Craft.Values)
                 {
                     if (c.Body == null) continue;

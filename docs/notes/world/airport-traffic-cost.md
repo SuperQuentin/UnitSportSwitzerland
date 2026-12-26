@@ -29,8 +29,9 @@ Aircraft and bridges together are 1.4 ms from the apron. The quarters are wide: 
 
 Flown in from 42 km (`--arrive air`): air traffic's own work was 0.02 to 0.38 ms a frame. The aircraft wake 25 km out; one frame was over the 8 ms,
 their first drawing with 9.4 ms of its own work (102 ms by the wall). On the ground, the first body made one of 10.9 ms. **Still not within the limit.**
-The long frames of an arrival are the game's, not the airport's: whole collections of 3.1 s stopped it twice (about one full collection
-every 10 s of flight), median frames went from 9 ms out there to 20 ms at 5 km.
+Most stops of 1 to 3 s in these runs (12 of the 17 in flight and on the road) are the test run's own, not the game's: it collects its garbage whenever loading goes quiet (`Core/HeapKeeper`), which
+free play never does, and gives the memory back, so what runs next waits for its pages. By road two frames after such a collection were 9 and
+29 ms of air traffic's own. **Measure with `--gcquiet play`** (it takes more RAM).
 
 ## Rules that keep it there
 
@@ -57,8 +58,8 @@ every 10 s of flight), median frames went from 9 ms out there to 20 ms at 5 km.
 - **Where the player stands counts**: aircraft wait for whoever is on their taxiway, for as long as it takes, and the others queue behind them. A check
   that measures flights puts its player clear of the lines (`--at`).
 - `--airtrafficbusy <dir>`: at a gate in the terminal, on the apron, then at a run along 14 stands; a picture of each, and RESULT against the limits.
-- `--arrive air|road` with it, started 42 km out (`--at 46.502,6.495 --arrivefrom 45` for Geneva): each stretch's frames, pictures of the approach; by
-  road also every signed way in.
+- `--arrive air|road|ways` with it, started 42 km out (`--at 46.502,6.495 --arrivefrom 45` for Geneva): each stretch's frames, pictures of the approach; by
+  road also every signed way in (`ways`: only those).
 - The jet bridges are measured in turns of their own at the gate and on the apron.
 - `--wakingup` with it: only the airport's first two minutes, every frame that was the longest so far with what it was busy with.
 - **By the main thread's own cycles** (`Core.CpuClock`), never by the wall: on a PC with other work the wall counted 39 idle frames over 8 ms, the
