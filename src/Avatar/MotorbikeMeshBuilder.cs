@@ -809,7 +809,7 @@ public partial class Motorcyclist : Node3D
             if (_real || MotorbikeMeshBuilder.Real)
             {
                 _pivot.QueueFree();
-                _riderSmooth = HumanMeshBuilder.SmoothFigures;
+                _riderDetail = HumanMeshBuilder.FigureDetail;
                 _windKey = new Vector3(float.NaN, 0, 0);
                 Assemble(_palette);
             }
