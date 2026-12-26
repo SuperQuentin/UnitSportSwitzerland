@@ -425,10 +425,10 @@ public static partial class BikeMeshBuilder
     }
 
     /// <summary>Just the cranks and pedals, so they can be spun as their own node.</summary>
-    public static ArrayMesh BuildCranks(BikePalette? palette = null, float crankAngle = 0f, BikeFrame? frame = null)
+    public static ArrayMesh BuildCranks(BikePalette? palette = null, float crankAngle = 0f, BikeFrame? frame = null, bool plain = false)
     {
         var f = frame ?? BikeFrame.Default;
-        if (Real) return RealCranks(palette ?? f.Spec.Look, crankAngle, f);
+        if (Real && !plain) return RealCranks(palette ?? f.Spec.Look, crankAngle, f);
         var s = new MeshScratch();
         Cranks(s, palette ?? f.Spec.Look, crankAngle, f);
         return s.Build();

@@ -80,7 +80,7 @@ public partial class FootPlayer
             rig.Name = "Visual";
             body.AddChild(rig);
             // the same two hull boxes as the cab's: measured from this section's own body
-            var (lower, upper) = truck.SectionBoxes(rig, k);
+            var (lower, upper) = truck.SectionBoxes(k);
             foreach (var box in new[] { truck.Solid(lower, k), truck.Solid(upper, k) })
             {
                 float bottom = Mathf.Max(box.Position.Y, truck.HullLift);
