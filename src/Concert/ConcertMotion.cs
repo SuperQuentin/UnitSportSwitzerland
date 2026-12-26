@@ -7,14 +7,14 @@ using UnitSport.Net;
 
 namespace UnitSport.Concert;
 
-/// <summary>Which parts of a CD's tracked performance a show uses; a part that is off, or was not seen, is the game's own. Sent as a byte: append only.</summary>
+/// <summary>Which parts of a CD's tracked performance a show uses; a part that is off, or was not seen, is the game's own. Extend: with Dance, the gaps take the moves made up from the performer's own. Sent as a byte: append only.</summary>
 [System.Flags]
-public enum MotionUse : byte { None = 0, Dance = 1, Lips = 2, Stage = 4 }
+public enum MotionUse : byte { None = 0, Dance = 1, Lips = 2, Stage = 4, Extend = 8 }
 
 /// <summary>What the concert's performers and the desk both ask about tracked performances (<see cref="MotionTrack"/>).</summary>
 public static class ConcertMotion
 {
-    public const MotionUse All = MotionUse.Dance | MotionUse.Lips | MotionUse.Stage;
+    public const MotionUse All = MotionUse.Dance | MotionUse.Lips | MotionUse.Stage | MotionUse.Extend;
 
     /// <summary>Tracks kept unpacked: the song's, the next one's and what the desk looks at (5 MB for a long one).</summary>
     private const int Kept = 4;

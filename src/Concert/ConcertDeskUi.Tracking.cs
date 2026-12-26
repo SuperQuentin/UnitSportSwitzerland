@@ -29,6 +29,7 @@ public partial class ConcertDeskUi
         (MotionUse.Dance, "dance", "Dance", "The lead's body: the moves of the video where they were seen, or the game's own dance."),
         (MotionUse.Lips, "lips", "Lips", "The lead's mouth: the lips of the video where they were seen, or the game's own lip sync."),
         (MotionUse.Stage, "stage", "Stage place", "Where the lead stands and faces: as in the video where it was seen, or the game's own stage plan."),
+        (MotionUse.Extend, "extend", "Extend to gaps", "With Dance tracked, the gaps are filled with more of the performer's own moves, from where the song sounds the same. They are made up, not seen. Off: the game's own dance."),
     };
 
     private const string HowTo = "To get one from a video of the real show, type /concert track <link> in the chat.";
@@ -38,9 +39,9 @@ public partial class ConcertDeskUi
     private Label _trackSong = null!, _trackNote = null!, _trackMoment = null!;
     private MotionView _motion = null!;
     private MotionStrip _strip = null!;
-    private readonly CheckButton[] _switches = new CheckButton[3];
-    private readonly Label[] _partInfo = new Label[3];
-    private readonly double[] _askedAt = { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
+    private readonly CheckButton[] _switches = new CheckButton[4];
+    private readonly Label[] _partInfo = new Label[4];
+    private readonly double[] _askedAt = { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
 
     /// <summary>The tab's parts, for the probe.</summary>
     internal MotionView Motion => _motion;
@@ -125,7 +126,7 @@ public partial class ConcertDeskUi
 
         Put(_trackSong, any ? $"♪ {title}" : music.GapTime >= 0 ? "Between songs" : "No song is playing");
         // a track that is not here is either not made or on its way: ConcertMotion does not say which
-        Put(_trackNote, track != null ? "Each part plays where the video showed it. The gaps are filled with the game's own moves."
+        Put(_trackNote, track != null ? "Each part plays where the video showed it. The gaps play the game's own, or more of their moves with Extend."
             : any ? $"No tracked performance on this machine for this song, so the game's own moves play. If the CD has one, it is being fetched and shows here by itself. {HowTo}"
             : $"The tracked performance of the song playing shows here. {HowTo}");
 
@@ -133,14 +134,15 @@ public partial class ConcertDeskUi
         float share = track == null ? 0f : length > track.Duration ? track.Duration / length : 1f;
         for (int i = 0; i < Parts.Length; i++)
         {
-            float seen = track == null ? 0f : share * (i switch { 0 => track.DanceShare, 1 => track.LipShare, _ => track.StageShare });
+            float seen = track == null ? 0f : share * (i switch { 0 => track.DanceShare, 1 => track.LipShare, 2 => track.StageShare, _ => track.GuessShare });
             var b = _switches[i];
             bool off = seen <= 0f, on = (use & Parts[i].Part) != 0;
             if (b.Disabled != off) b.Disabled = off;
             if (RealClock.Now - _askedAt[i] > AskHold || b.Disabled) b.SetPressedNoSignal(on && !off);
-            string word = b.ButtonPressed ? "Tracked" : "Default";
+            string word = i == 3 ? b.ButtonPressed ? "On" : "Off" : b.ButtonPressed ? "Tracked" : "Default";
             if (b.Text != word) b.Text = word;
-            Put(_partInfo[i], track == null ? "Default only: no track for this song."
+            Put(_partInfo[i], i == 3 && track != null ? off ? "This track has none." : FormattableString.Invariant($"Made up for {seen * 100:F0}% more of the song")
+                : track == null ? "Default only: no track for this song."
                 : off ? "Default only: not seen in the video."
                 : seen < 0.01f ? "Seen in under 1% of the song"
                 : FormattableString.Invariant($"Seen in {seen * 100:F0}% of the song"));

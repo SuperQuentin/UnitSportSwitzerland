@@ -236,6 +236,13 @@ public partial class ConcertService : Node
                     // the emoji over the crowd and on the screens for what the words lean to (#2552)
                     case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Lyric emoji {EmojiRules.Level(arg):F2}.";
                     // the CD's tracked performance (docs/notes/concert/tracked-performance.md), a part at a time
+                    case "extend":
+                    {
+                        string how = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
+                        if (how is not ("on" or "off")) return $"/concert cue extend on|off (now {((hc.Motion & MotionUse.Extend) != 0 ? "on" : "off")}).";
+                        ServeCue(stadium, (int)CueKind.Motion, MotionCue(MotionUse.Extend, how == "on"), when);
+                        return how == "on" ? "Gaps in the tracked dance: more of the performer's own moves." : "Gaps in the tracked dance: the game's own moves.";
+                    }
                     case "dance" or "lips" or "stage":
                     {
                         var part = what == "dance" ? MotionUse.Dance : what == "lips" ? MotionUse.Lips : MotionUse.Stage;

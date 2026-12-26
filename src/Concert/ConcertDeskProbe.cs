@@ -278,6 +278,16 @@ public partial class ConcertDeskProbe : Node
             ui.Switch(1).ButtonPressed = false;
             await Wait(0.4);
             Check(show.Use == (MotionUse.Dance | MotionUse.Stage) && ui.Switch(1).Text == "Default", $"a switch turns its part back to the game's own ({show.Use})");
+            Check(ui.Switch(3).Disabled && ui.PartInfo(3) == "This track has none.", $"a track with nothing made up says so ({ui.PartInfo(3)})");
+            show.Track = Audio.Cd.Motion.MotionTrack.Read(Audio.Cd.Motion.MotionTrack.Synth(40, guess: true));
+            await At(11);
+            Check(!ui.Switch(3).Disabled && ui.PartInfo(3) == "Made up for 7% more of the song" && ui.PartInfo(0) == "Seen in 60% of the song", $"what is made up is told apart from what was seen ({ui.PartInfo(3)}, {ui.PartInfo(0)})");
+            if (windowed) Check(ui.Motion.StateText(0) == "Made up, switched off", $"made up moves say they are, switched off ({ui.Motion.StateText(0)})");
+            ui.Switch(3).ButtonPressed = true;
+            await Wait(0.4);
+            Check((show.Use & MotionUse.Extend) != 0 && ui.Switch(3).Text == "On", $"the switch extends the moves to the gaps ({show.Use})");
+            if (windowed) Check(ui.Motion.StateText(0) == "Extended (made up)", $"and switched on ({ui.Motion.StateText(0)})");
+            Shot("desk_tracking_extended.png");
             if (!windowed) return;
             foreach (var size in new[] { new Vector2I(1280, 720), new Vector2I(800, 600), new Vector2I(1920, 1080) })
             {

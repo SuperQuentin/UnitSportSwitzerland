@@ -85,7 +85,7 @@ public partial class ConcertPerformers
     {
         float want = 0f;
         if ((Use & MotionUse.Dance) != 0 && Partner == 0 && cd != null && ConcertMotion.For(cd) is { } track
-            && (want = track.SampleBody(heardT, _sampled)) > 0f)
+            && (want = track.SampleBody(heardT, _sampled, (Use & MotionUse.Extend) != 0)) > 0f)
             Array.Copy(_sampled, _joints.Joints, _sampled.Length);
         _joints.Weight = Mathf.MoveToward(_joints.Weight, want, dt / Ease);
         _joints.Legs = 1f;

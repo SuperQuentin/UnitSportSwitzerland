@@ -8,7 +8,7 @@ import numpy as np
 
 JOINTS = ["Head", "Neck", "Pelvis", "ShoulderL", "ShoulderR", "ElbowL", "ElbowR", "WristL", "WristR",
           "HipL", "HipR", "KneeL", "KneeR", "AnkleL", "AnkleR", "ToeL", "ToeR"]
-BODY, LIPS, STAGE = 1, 2, 4
+BODY, LIPS, STAGE, GUESS = 1, 2, 4, 8    # GUESS: joints made up (extend.py), never with BODY
 FRAME = np.dtype([("has", "u1"), ("conf", "u1"), ("joints", "<i2", (17, 3)), ("x", "<i2"), ("z", "<i2"), ("yaw", "<i2"),
                   ("shot", "<u2"), ("lips", "u1", 4), ("mood", "i1", 2)])
 assert FRAME.itemsize == 2 + 17 * 6 + 8 + 6
@@ -23,7 +23,7 @@ def pack(track):
     i16 = lambda v, scale: np.clip(np.round(np.nan_to_num(v) * scale), -32767, 32767)
     f["conf"] = np.clip(np.round(track["conf"] * 255), 0, 255)
     f["shot"] = track["shot"]
-    body, lips, stage = (has & BODY) > 0, (has & LIPS) > 0, (has & STAGE) > 0
+    body, lips, stage = (has & (BODY | GUESS)) > 0, (has & LIPS) > 0, (has & STAGE) > 0
     f["joints"][body] = i16(track["joints"][body], 1000)
     f["x"][stage], f["z"][stage] = i16(track["stage"][stage, 0], 100), i16(track["stage"][stage, 1], 100)
     f["yaw"][stage] = i16((track["stage"][stage, 2] + np.pi) % (2 * np.pi) - np.pi, 1000)

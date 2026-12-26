@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video_track import clip as work, detect, draw, fmt, sound, synth
+from video_track import clip as work, detect, draw, extend, fmt, sound, synth
 from video_track.common import FPS, ROOT, Fail, clock, probe, progress, seconds, spans
 
 
@@ -160,6 +160,8 @@ def main():
     ap.add_argument("--to", dest="end", help="and up to this one")
     ap.add_argument("--person", action="append", default=[], metavar="[N@]TIME,X,Y", help="who the lead is, in clip N (default 1)")
     ap.add_argument("--full-body", action="store_true", help="keep the body only with its legs in the picture (else a torso and arms alone go on plain standing legs)")
+    ap.add_argument("--no-extend", action="store_true", help="leave the gaps in the dance empty (else the performer's own moves from where the song sounds the same, marked as made up)")
+    ap.add_argument("--extend", metavar="MOTION", help="only do that to a finished file, with --song and -o")
     ap.add_argument("--sheet", action="store_true", help="also a contact sheet .jpg")
     ap.add_argument("--preview", action="store_true", help="also an .mp4 of the skeleton, the mouth and the stage")
     ap.add_argument("--get-models", action="store_true", help="download the missing models first")
@@ -168,6 +170,16 @@ def main():
     args.offset = [o.strip() for o in args.offset]
     if args.selfcheck:
         return selfcheck()
+    if args.extend:
+        t = fmt.read(args.extend)
+        if t is None or not args.song or not args.out:
+            raise Fail("--extend wants a .motion file, --song and -o")
+        t["has"] = t["has"] & ~np.uint8(fmt.GUESS)
+        print("\n".join(extend.extend(t, args.song)))
+        fmt.write(args.out, t)
+        if args.sheet:
+            draw.sheet(fmt.read(args.out), Path(args.out).with_suffix(".jpg"))
+        return 0
     if args.get_models:
         detect.get_models()
         if not args.video:
@@ -197,6 +209,9 @@ def main():
         out.parent.mkdir(parents=True, exist_ok=True)
         clips, frames, notes = set_in_song(clips, args)
         t = track(clips, frames, args.person, begin=seconds(args.begin), end=seconds(args.end) if args.end else None, half=not args.full_body)
+        audio = args.song or (clips[0].path if clips[0].sound and clips[0].offset == 0 else None)
+        if audio and not args.no_extend:
+            notes = notes + extend.extend(t, audio)
         lines = report(t, clips, notes)
         out.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
@@ -208,12 +223,29 @@ def main():
             draw.sheet(back, out.with_suffix(".jpg"))
         if args.preview:
             progress(.97, "drawing the preview")
-            draw.preview(back, out.with_suffix(".mp4"), args.song or (clips[0].path if clips[0].sound and clips[0].offset == 0 else None))
+            draw.preview(back, out.with_suffix(".mp4"), audio)
     progress(1, f"done in {time.monotonic() - began:.0f} s: {out}")
     return 0
 
 
 # ---------------------------------------------------------------- the check
+
+def extend_check():
+    """A song of verse, chorus, verse, chorus with the same dance to each; the second chorus was not seen."""
+    rng, sec = np.random.default_rng(4), 12
+    part = [rng.normal(0, 1, (sec * 100, sound.BANDS)) * (rng.random((sec * 100, 1)) < .08) for _ in range(2)]
+    feat = np.concatenate([part[0], part[1], part[0], part[1]]) + rng.normal(0, .1, (sec * 400, sound.BANDS))
+    wave = [np.cumsum(rng.normal(0, 1, (sec * FPS, 17, 3)), 0) for _ in range(2)]
+    wave = [np.apply_along_axis(lambda v: np.convolve(v, np.ones(15) / 15, "same"), 0, w) * .02 for w in wave]
+    joints = np.concatenate([wave[0], wave[1], wave[0], wave[1]])
+    good = np.ones(len(joints), bool)
+    a, b = 3 * sec * FPS + FPS, 4 * sec * FPS - FPS
+    good[a:b] = False
+    guess, _ = extend.fill_gaps(np.where(good[:, None, None], joints, 0), good, feat, np.ones(len(good), bool))
+    hands = np.linalg.norm(guess[a:b, 5:9] - joints[a:b, 5:9], axis=2)
+    step = np.linalg.norm(np.diff(guess[a - 2:b + 2], axis=0), axis=2) - np.linalg.norm(np.diff(joints[a - 2:b + 2], axis=0), axis=2)
+    return hands.mean() * 100, step.max() * 100
+
 
 def selfcheck():
     began, bad = time.monotonic(), []
@@ -273,6 +305,9 @@ def selfcheck():
     check("lips kept behind the microphone", lips[inside_of(synth.HIDDEN)].mean(), 0)
     towards = np.abs(spot[:, 2] - synth.camera(18)[1]) < .75
     check("lips missed in the close-up", 100 * (~lips[(name == "close") & towards & ~((at > synth.HIDDEN[0] - .1) & (at < synth.HIDDEN[1] + .1))]).mean(), 30, "%")
+    again = extend_check()
+    check("a dance that comes back with its chorus, hands", again[0], 6, " cm")
+    check("steps where a made up part joins, worst", again[1], 12, " cm a frame")
     check("cameras, off by", abs(len(set(c.cam)) - 5), 0)
     q = np.random.default_rng(1).uniform(.5, .9, (2, 500))   # two clips about as good, then the first one gone
     q[0, 300:] = 0

@@ -5,7 +5,7 @@ using UnitSport.Ui;
 namespace UnitSport.Concert;
 
 /// <summary>What a tracked part gives at one moment of the song.</summary>
-public enum MotionState { Unseen, Fading, Tracked }
+public enum MotionState { Unseen, Fading, Tracked, Guessed }
 
 /// <summary>
 /// The desk's live picture of a <see cref="MotionTrack"/>: the skeleton from the front, the mouth and brows, and the place
@@ -155,23 +155,25 @@ public partial class MotionView : Control
         double t = double.IsNaN(_t) ? -1 : _t;
         LipShape lips = default;
         StageSpot spot = default;
-        float body = _track?.SampleBody(t, _xyz) ?? 0f;
+        // made up moves are drawn fainter, and also while they are switched off, as the other parts are
+        bool guessed = _track?.GuessedAt(t) == true;
+        float body = _track?.SampleBody(t, _xyz, guessed || (_use & MotionUse.Extend) != 0) ?? 0f;
         float mouth = _track?.SampleLips(t, out lips) ?? 0f;
         float stage = _track?.SampleStage(t, out spot) ?? 0f;
-        Say(0, body, MotionUse.Dance);
+        Say(0, body, guessed ? MotionUse.Dance | MotionUse.Extend : MotionUse.Dance, guessed);
         Say(1, mouth, MotionUse.Lips);
         Say(2, stage, MotionUse.Stage);
         DrawFloor();
-        if (body > 0f) DrawBody(body);
+        if (body > 0f) DrawBody(guessed ? body * 0.55f : body);
         if (mouth > 0f) DrawFace(lips, mouth);
         DrawPlan(t, spot, stage);
     }
 
     /// <summary>A part's state in words, set only when it changed.</summary>
-    private void Say(int i, float weight, MotionUse part)
+    private void Say(int i, float weight, MotionUse part, bool guessed = false)
     {
-        var s = _now[i] = weight >= FullWeight ? MotionState.Tracked : weight > 0f ? MotionState.Fading : MotionState.Unseen;
-        bool on = (_use & part) != 0;
+        var s = _now[i] = guessed && weight > 0f ? MotionState.Guessed : weight >= FullWeight ? MotionState.Tracked : weight > 0f ? MotionState.Fading : MotionState.Unseen;
+        bool on = (_use & part) == part;
         int key = _track == null ? 100 : (int)s * 2 + (on ? 1 : 0);
         if (key == _shown[i]) return;
         _shown[i] = key;
@@ -180,11 +182,13 @@ public partial class MotionView : Control
             (null, _, _) => "Default (no track)",
             (_, MotionState.Tracked, true) => "Tracked",
             (_, MotionState.Tracked, false) => "Tracked, switched off",
+            (_, MotionState.Guessed, true) => "Extended (made up)",
+            (_, MotionState.Guessed, false) => "Made up, switched off",
             (_, MotionState.Fading, true) => "Fading",
             (_, MotionState.Fading, false) => "Fading, switched off",
             _ => "Default (not seen here)",
         };
-        _states[i].AddThemeColorOverride("font_color", s switch { MotionState.Tracked when on => UiTheme.Good, MotionState.Fading => UiTheme.Warn, _ => UiTheme.TextDim });
+        _states[i].AddThemeColorOverride("font_color", s switch { MotionState.Tracked when on => UiTheme.Good, MotionState.Guessed when on => UiTheme.Story, MotionState.Fading => UiTheme.Warn, _ => UiTheme.TextDim });
         _empty[i].Visible = s == MotionState.Unseen;
     }
 
@@ -317,7 +321,7 @@ public partial class MotionStrip : Control
     private MotionTrack? _track;
     private float _length;
     private readonly Label[] _names = new Label[Rows.Length];
-    private readonly List<(float From, float To)>[] _runs = { new(), new(), new() };
+    private readonly List<(float From, float To)>[] _runs = { new(), new(), new(), new() };   // the last: moves made up, in the dance row
     private readonly List<float> _cuts = new();
     private readonly ColorRect _head = new() { Color = UiTheme.Amber, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
 
@@ -368,14 +372,14 @@ public partial class MotionStrip : Control
     private void Build(MotionTrack track)
     {
         Span<float> xyz = stackalloc float[MotionTrack.Joints * 3];
-        Span<int> from = stackalloc int[] { -1, -1, -1 };
+        Span<int> from = stackalloc int[] { -1, -1, -1, -1 };
         int shot = -1;
         for (int i = 0; i <= track.Frames; i++)
         {
             double t = (i + 0.5) / track.Rate;   // the middle of a frame: never the one beside it by rounding
-            for (int p = 0; p < 3; p++)
+            for (int p = 0; p < 4; p++)
             {
-                bool seen = i < track.Frames && (p switch { 0 => track.SampleBody(t, xyz), 1 => track.SampleLips(t, out _), _ => track.SampleStage(t, out _) }) > 0f;
+                bool seen = i < track.Frames && (p switch { 0 => track.SampleBody(t, xyz), 1 => track.SampleLips(t, out _), 2 => track.SampleStage(t, out _), _ => track.GuessedAt(t) ? 1f : 0f }) > 0f;
                 if (seen && from[p] < 0) from[p] = i;
                 if (seen || from[p] < 0) continue;
                 _runs[p].Add((from[p] / (float)track.Rate, i / (float)track.Rate));
@@ -406,8 +410,8 @@ public partial class MotionStrip : Control
         for (int i = 0; i < Rows.Length; i++) DrawRect(new Rect2(Names, i * (RowH + RowGap), w, RowH), new Color(1, 1, 1, 0.05f));
         if (_length <= 0f) return;
         float k = w / _length;
-        for (int p = 0; p < 3; p++)
-            foreach (var (a, b) in _runs[p]) DrawRect(new Rect2(Names + a * k, p * (RowH + RowGap), MathF.Max(1f, (b - a) * k), RowH), new Color(UiTheme.Story, 0.75f));
+        for (int p = 0; p < 4; p++)
+            foreach (var (a, b) in _runs[p]) DrawRect(new Rect2(Names + a * k, p % 3 * (RowH + RowGap), MathF.Max(1f, (b - a) * k), RowH), new Color(UiTheme.Story, p == 3 ? 0.3f : 0.75f));
         foreach (float c in _cuts) DrawRect(new Rect2(Names + c * k, 3 * (RowH + RowGap), 2f, RowH), UiTheme.TextDim);
     }
 }

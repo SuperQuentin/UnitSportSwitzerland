@@ -67,7 +67,7 @@ def preview(t, path, sound=None):
         img = Image.new("RGB", (W, H))
         d = ImageDraw.Draw(img)
         has = t["has"][i]
-        if has & 1:
+        if has & 9:
             skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (20, 40, 560, 530))
         if has & 2:
             mouth(d, t["lips"][i], (650, 40, 850, 240))
@@ -79,7 +79,7 @@ def preview(t, path, sound=None):
 
 
 def parts(has):
-    return " ".join(n for b, n in ((1, "body"), (2, "lips"), (4, "stage")) if has & b) or "nothing kept"
+    return " ".join(n for b, n in ((1, "body"), (8, "body made up"), (2, "lips"), (4, "stage")) if has & b) or "nothing kept"
 
 
 def sheet(t, path):
@@ -88,7 +88,7 @@ def sheet(t, path):
     img = Image.new("RGB", (W, H), (8, 8, 10))
     d, f = ImageDraw.Draw(img), look.font(15)
     X = lambda i: 60 + i / n * (W - 70)
-    for r, (bit, name, colour) in enumerate(((1, "body", OWN_LEFT), (2, "lips", (230, 110, 120)), (4, "stage", (255, 220, 80)))):
+    for r, (bit, name, colour) in zip((0, 0, 1, 2), ((1, "body", OWN_LEFT), (8, "body", (50, 80, 110)), (2, "lips", (230, 110, 120)), (4, "stage", (255, 220, 80)))):
         d.text((6, 6 + r * 20), name, (200, 200, 200), f)
         for a, b in look.spans((t["has"] & bit) > 0, 1):
             d.rectangle((X(a), 8 + r * 20, max(X(a) + 1, X(b) - 1), 22 + r * 20), colour)
@@ -103,13 +103,13 @@ def sheet(t, path):
     for k, i in enumerate(some):
         x, y, has = k % 8 * cw, 76 + k // 8 * ch, t["has"][i]
         d.rectangle((x, y, x + cw - 1, y + ch - 1), outline=(45, 45, 50))
-        if has & 1:
+        if has & 9:
             skeleton(d, t["joints"][i], t["stage"][i, 2] if has & 4 else 0, (x + 4, y + 20, x + cw - 4, y + ch - 4))
         if has & 2:
-            mouth(d, t["lips"][i], (x + cw - 62, y + 22, x + cw - 6, y + 78) if has & 1 else (x + 40, y + 60, x + cw - 40, y + 60 + cw - 80))
+            mouth(d, t["lips"][i], (x + cw - 62, y + 22, x + cw - 6, y + 78) if has & 9 else (x + 40, y + 60, x + cw - 40, y + 60 + cw - 80))
         if has & 4:
             plan(d, t["stage"], i, t["has"], (x + 3, y + 22, x + 48, y + 67), reach)
-        d.text((x + 4, y + 2), clock(i / rate), (255, 230, 0), f)
+        d.text((x + 4, y + 2), clock(i / rate) + (" made up" if has & 8 else ""), (255, 230, 0), f)
     x, y = 7 * cw, 76 + 2 * ch
     for i in range(1, n):
         if t["has"][i] & t["has"][i - 1] & 4:

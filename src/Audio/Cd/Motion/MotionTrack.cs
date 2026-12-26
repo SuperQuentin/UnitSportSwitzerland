@@ -7,9 +7,9 @@ namespace UnitSport.Audio.Cd.Motion;
 /// <summary>The joints a <see cref="MotionTrack"/> keeps. L and R are the rig's (docs/notes/avatar/dance-moves.md): L is x &lt; 0, the person's own RIGHT.</summary>
 public enum MotionJoint { Head, Neck, Pelvis, ShoulderL, ShoulderR, ElbowL, ElbowR, WristL, WristR, HipL, HipR, KneeL, KneeR, AnkleL, AnkleR, ToeL, ToeR }
 
-/// <summary>What a stored frame really holds; a part without its flag is zeros and must not be shown.</summary>
+/// <summary>What a stored frame really holds; a part without its flag is zeros and must not be shown. Guess: joints made up from the performer's other moves, never with Body.</summary>
 [Flags]
-public enum MotionHas : byte { None = 0, Body = 1, Lips = 2, Stage = 4 }
+public enum MotionHas : byte { None = 0, Body = 1, Lips = 2, Stage = 4, Guess = 8 }
 
 /// <summary>The mouth and brows, 0..1 each except <see cref="Smile"/> and <see cref="Brow"/> (-1..1).</summary>
 public readonly record struct LipShape(float Open, float Wide, float Round, float Press, float Smile, float Brow);
@@ -48,14 +48,18 @@ public sealed class MotionTrack
     public float DanceShare { get; }
     public float LipShare { get; }
     public float StageShare { get; }
+    /// <summary>Share of the track whose moves were made up, on top of <see cref="DanceShare"/>.</summary>
+    public float GuessShare { get; }
 
     private readonly byte[] _data;
-    private readonly float[] _body, _lips, _stage;   // fade weight per frame
+    private readonly float[] _body, _all, _lips, _stage;   // fade weight per frame; _all: seen or made up
 
     private MotionTrack(int rate, int frames, int cameras, byte[] data)
     {
         (Rate, Frames, Cameras, _data) = (rate, frames, cameras, data);
         (_body, DanceShare) = Weights(MotionHas.Body);
+        (_all, float all) = Weights(MotionHas.Body | MotionHas.Guess);
+        GuessShare = MathF.Max(0f, all - DanceShare);
         (_lips, LipShare) = Weights(MotionHas.Lips);
         (_stage, StageShare) = Weights(MotionHas.Stage);
     }
@@ -126,13 +130,17 @@ public sealed class MotionTrack
     /// <summary>The camera shot at a time: a new number after each cut; -1 outside the track.</summary>
     public int ShotAt(double t) => t >= 0 && t * Rate < Frames ? Shot((int)(t * Rate)) : -1;
 
-    /// <summary>Fills x, y, z of each <see cref="MotionJoint"/> (51 floats, m). Returns how much to show, 0 (nothing seen, the span is untouched) to 1.</summary>
-    public float SampleBody(double t, Span<float> xyz)
+    /// <summary>Fills x, y, z of each <see cref="MotionJoint"/> (51 floats, m). Returns how much to show, 0 (nothing seen, the span is untouched) to 1.
+    /// <paramref name="guess"/> also gives the moves made up for what the video did not show.</summary>
+    public float SampleBody(double t, Span<float> xyz, bool guess = false)
     {
-        if (!At(t, _body, out int i, out int j, out float f, out float w)) return 0f;
+        if (!At(t, guess ? _all : _body, out int i, out int j, out float f, out float w)) return 0f;
         for (int k = 0; k < Joints * 3; k++) xyz[k] = I16(i, 2 + k * 2, j, f, 0.001f);
         return w;
     }
+
+    /// <summary>Whether the moves at a time are made up, not seen.</summary>
+    public bool GuessedAt(double t) => t >= 0 && t * Rate < Frames && ((MotionHas)_data[(int)(t * Rate) * FrameBytes] & MotionHas.Guess) != 0;
 
     /// <summary>The mouth at a time, and how much to show of it, 0..1.</summary>
     public float SampleLips(double t, out LipShape lips)
@@ -159,9 +167,9 @@ public sealed class MotionTrack
 
     /// <summary>
     /// A made-up track for checks and previews: a figure stepping side to side, arms swinging, mouth opening twice a second,
-    /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20.
+    /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20 (with <paramref name="guess"/> its moves there are marked as made up).
     /// </summary>
-    public static byte[] Synth(float seconds, int rate = 25)
+    public static byte[] Synth(float seconds, int rate = 25, bool guess = false)
     {
         int n = Math.Clamp((int)(seconds * rate), 1, MaxFrames);
         using var to = new MemoryStream();
@@ -177,12 +185,12 @@ public sealed class MotionTrack
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)rate, s = MathF.Sin(t * MathF.PI * 2f), up = 0.5f + 0.5f * s;
-                bool seen = t % 20f is < 10f or >= 12f;
-                w.Write((byte)(seen ? MotionHas.Body | MotionHas.Lips | MotionHas.Stage : MotionHas.None));
+                bool seen = t % 20f is < 10f or >= 12f, body = seen || guess;
+                w.Write((byte)(seen ? MotionHas.Body | MotionHas.Lips | MotionHas.Stage : guess ? MotionHas.Guess : MotionHas.None));
                 w.Write((byte)(seen ? 230 : 0));
                 void Put(Span<float> q, MotionJoint j, float x, float y, float z) => (q[(int)j * 3], q[(int)j * 3 + 1], q[(int)j * 3 + 2]) = (x, y, z);
                 p.Clear();
-                if (seen)
+                if (body)
                 {
                     float hip = 0.915f + 0.02f * MathF.Abs(s);
                     Put(p, MotionJoint.Pelvis, 0, hip, 0);

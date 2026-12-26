@@ -35,6 +35,20 @@ public class MotionTrackTests
     }
 
     [Fact]
+    public void Made_up_moves_are_given_only_when_asked_for()
+    {
+        var t = MotionTrack.Read(MotionTrack.Synth(20f, guess: true))!;
+        var p = new float[MotionTrack.Joints * 3];
+        Assert.Equal(0.9f, t.DanceShare, 2);
+        Assert.Equal(0.1f, t.GuessShare, 2);
+        Assert.Equal(0f, t.SampleBody(11.0, p));
+        Assert.Equal(1f, t.SampleBody(11.0, p, guess: true));
+        Assert.Equal(1f, t.SampleBody(9.9, p, guess: true));   // no fade where the made up part joins
+        Assert.True(t.GuessedAt(11.0) && !t.GuessedAt(5.0) && !t.GuessedAt(-1) && !t.GuessedAt(99));
+        Assert.Equal(0f, t.SampleLips(11.0, out _));
+    }
+
+    [Fact]
     public void Damaged_files_are_refused()
     {
         Assert.Null(MotionTrack.Read(new byte[40]));
