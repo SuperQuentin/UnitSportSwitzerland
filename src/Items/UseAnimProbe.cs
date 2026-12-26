@@ -207,6 +207,7 @@ public partial class UseAnimProbe : ChatProbe
 
     protected override string Shot(string name)
     {
+        if (DisplayServer.GetName() == "headless") return "";   // nothing is drawn: reading the picture back would throw and end the script
         string path = base.Shot(name);
         GD.Print($"{Log} screenshot {name}");
         return path;
