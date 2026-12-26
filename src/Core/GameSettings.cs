@@ -89,7 +89,7 @@ public enum RideProfile
     Sim,
 }
 
-public sealed class GameSettings
+public sealed class GameSettings : RealSettings
 {
     private const string File = "user://settings.json";
 
@@ -119,6 +119,24 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>The preset for this machine's graphics card; High, the defaults, where there is none (headless).</summary>
+    public static GraphicsPreset SuggestedPreset()
+    {
+        if (DisplayServer.GetName() == "headless") return GraphicsPreset.High;
+        if (Platform.IsMobile) return GraphicsPreset.Low;
+        return GraphicsPresets.For(RenderingServer.GetVideoAdapterName(),
+            RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu);
+    }
+
+    /// <summary>The suggested preset's options, unless one was chosen already. The style is never touched.</summary>
+    private void GiveSuggestedPreset()
+    {
+        if (Real != GraphicsPresets.Defaults) return;
+        var preset = SuggestedPreset();
+        Real = GraphicsPresets.Options(preset)!;
+        GD.Print($"[settings] realistic styles: {preset} for {RenderingServer.GetVideoAdapterName()}");
+    }
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -753,6 +771,8 @@ public sealed class GameSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                loaded.CarryShadows(text);
+                if (loaded.WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
                 else if (Platform.IsMobile) loaded.MigratePhone();
             });
@@ -993,6 +1013,7 @@ public sealed class GameSettings
     {
         var s = new GameSettings();
         if (Platform.IsMobile) s.UsePhoneDefaults();
+        s.GiveSuggestedPreset();
         return s;
     }
 
@@ -1038,6 +1059,7 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
+        ClampReal();
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
@@ -1111,6 +1133,9 @@ public sealed class GameSettings
             {
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
+                case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
+                // the realistic styles' options of a preset for this run (#2791), whatever the card
+                case "--graphics" when Enum.TryParse<GraphicsPreset>(v, true, out var gp) && GraphicsPresets.Options(gp) is { } real: Real = real; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;

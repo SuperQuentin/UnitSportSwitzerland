@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://baj721ugplw6y"
-path.bptc="res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.bptc.ctex"
-path.astc="res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.astc.ctex"
+path.s3tc="res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.s3tc.ctex"
+path.etc2="res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/pasture_ah.webp"
-dest_files=["res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.bptc.ctex", "res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.astc.ctex"]
+dest_files=["res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.s3tc.ctex", "res://.godot/imported/pasture_ah.webp-5738575806efdbe642767b7579ad1a13.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

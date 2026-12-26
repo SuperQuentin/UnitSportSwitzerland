@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cmg43vgnlq11v"
-path.bptc="res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.bptc.ctex"
-path.astc="res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.astc.ctex"
+path.s3tc="res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.s3tc.ctex"
+path.etc2="res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/realistic/materials/rockfar_nr.jpg"
-dest_files=["res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.bptc.ctex", "res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.astc.ctex"]
+dest_files=["res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.s3tc.ctex", "res://.godot/imported/rockfar_nr.jpg-ddc9132ffc9a707c0afb5b97e6595eae.etc2.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

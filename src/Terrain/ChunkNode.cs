@@ -227,6 +227,9 @@ public partial class ChunkNode : Node3D
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices;
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs;
+        // the current and the kind of water, for the realistic styles (#2792); the others read neither
+        if (data.Flows != null) arrays[(int)Mesh.ArrayType.TexUV2] = data.Flows;
+        if (data.Bodies != null) arrays[(int)Mesh.ArrayType.Color] = data.Bodies;
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         var mesh = Finish(arrays, material, pattern?.Into(arrays) ?? 0);
         // the shader lifts crests above the still surface (#299): grow the bounds by the most a wave moves
@@ -718,6 +721,7 @@ public partial class ChunkNode : Node3D
             whole.Dispose();
         }
         var list = new List<MeshInstance3D>();
+        if (proxies != null) ShareRangeBoxes(cells, proxies);
         for (int c = 0; c < cells.Length; c++)
         {
             if (cells[c] is not { } mesh) continue;
@@ -746,6 +750,22 @@ public partial class ChunkNode : Node3D
             occluder.SetArrays(occluderVertices, occluderIndices);
             _occluder = new OccluderInstance3D { Name = "Occluder", Occluder = occluder };
             AddChild(_occluder);
+        }
+    }
+
+    /// <summary>
+    /// One box for a cell's full mesh and its stand-in (#2839): Godot measures a visibility range to the
+    /// instance's box centre, so two boxes of their own switched the pair at two distances, and for a
+    /// few metres of approach neither or both drew. The shared box is the two meshes' union.
+    /// </summary>
+    public static void ShareRangeBoxes(ArrayMesh?[] cells, ArrayMesh?[] proxies)
+    {
+        for (int c = 0; c < cells.Length && c < proxies.Length; c++)
+        {
+            if (cells[c] is not { } full || proxies[c] is not { } proxy) continue;
+            var box = full.GetAabb().Merge(proxy.GetAabb());
+            full.CustomAabb = box;
+            proxy.CustomAabb = box;
         }
     }
 
@@ -879,11 +899,14 @@ public partial class ChunkNode : Node3D
 
     public static TreeBuffers BuildTreeBuffers(IReadOnlyList<TreeInstance> trees)
     {
-        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-9 street trees (#2289, StreetTreeLayout.Kind*)
-        var (cone, coneCount) = Pack(trees, t => t.Kind is 0 or 1);
-        var (crown, crownCount) = Pack(trees, t => t.Kind >= 2);
+        // Kind: 0 conifer, 1 shrub, 2 fruit tree, 3 surveyed solitary broadleaf, 4-10 street trees (#2289, StreetTreeLayout.Kind*)
+        var (cone, coneCount) = Pack(trees, t => IsSpire(t.Kind));
+        var (crown, crownCount) = Pack(trees, t => !IsSpire(t.Kind));
         return new TreeBuffers(cone, coneCount, crown, crownCount);
     }
+
+    /// <summary>A kind drawn with the conifers' mesh: conifers, shrubs, a street's conifer.</summary>
+    private static bool IsSpire(byte kind) => kind is 0 or 1 or StreetTreeLayout.KindStreetConifer;
 
     private const int FloatsPerInstance = 16;
 
@@ -944,7 +967,9 @@ public partial class ChunkNode : Node3D
             buffer[o + 0] = radius; buffer[o + 1] = 0; buffer[o + 2] = 0; buffer[o + 3] = t.X;
             buffer[o + 4] = 0; buffer[o + 5] = t.Height; buffer[o + 6] = 0; buffer[o + 7] = t.Y;
             buffer[o + 8] = 0; buffer[o + 9] = 0; buffer[o + 10] = radius; buffer[o + 11] = t.Z;
-            buffer[o + 12] = tint.R; buffer[o + 13] = tint.G; buffer[o + 14] = tint.B; buffer[o + 15] = tint.A;
+            buffer[o + 12] = tint.R; buffer[o + 13] = tint.G; buffer[o + 14] = tint.B;
+            // no style reads an alpha here but the realistic ones, for which it is the tree's species, shape and turn (#2734)
+            buffer[o + 15] = TreeKinds.Code(t);
             i++;
         }
         return (buffer, count);

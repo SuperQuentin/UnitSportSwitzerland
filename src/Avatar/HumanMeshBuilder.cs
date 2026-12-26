@@ -223,7 +223,7 @@ public enum Headwear
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f, bool TwoHands = false);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -1706,6 +1706,17 @@ public static partial class HumanMeshBuilder
     public static ShaderMaterial FigureMaterial() =>
         _figureMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Figure);
 
+    /// <summary>
+    /// The bodies of vehicles, their parts and machines (never who sits in them: that is <see cref="FigureMaterial"/>). The
+    /// figures' shader in PS1 and Cartoon; lacquer, metal, rubber and panes told apart in the realistic styles (#2733).
+    /// <paramref name="plain"/>: what wore <see cref="Material"/> before, and looks the same there in PS1 and Cartoon.
+    /// </summary>
+    public static ShaderMaterial VehicleMaterial(bool plain = false) => plain
+        ? _vehiclePlain ??= Styles.StyleKit.Material(Styles.MaterialRole.VehiclePlain)
+        : _vehicleMaterial ??= Styles.StyleKit.Material(Styles.MaterialRole.Vehicle);
+
+    private static ShaderMaterial? _vehicleMaterial, _vehiclePlain;
+
     // =====================================================================================
     // Dance layer. The spec (conventions, every move's joint formulas, moving variants) is
     // docs/notes/avatar/dance-moves.md; this is its implementation, written so a frame costs
@@ -1934,6 +1945,7 @@ public static partial class HumanMeshBuilder
     {
         var ch = Channels(move, t, mv, d.Bpm);
         if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
+        if (d.TwoHands) BothHands(ref ch, move, t);
         Feel(ref ch, d);
         ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);

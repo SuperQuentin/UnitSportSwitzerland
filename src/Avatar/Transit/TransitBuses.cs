@@ -80,7 +80,7 @@ public static class TransitBuses
         livery = Mathf.PosMod(livery, Liveries);
         var spec = Spec(kind);
         var v = new TransitVehicle(spec);
-        var body = HumanMeshBuilder.FigureMaterial();
+        var body = HumanMeshBuilder.VehicleMaterial();
         var glass = GlassMaterial;
         for (int i = 0; i < v.Sections.Length; i++)
         {

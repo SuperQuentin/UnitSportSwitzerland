@@ -224,7 +224,7 @@ public sealed class Bicycle : Rideable
     {
         Name = "Bike",
         Mesh = BikeMeshBuilder.Build(Spec.Look, frame: Frame),
-        MaterialOverride = HumanMeshBuilder.Material(),
+        MaterialOverride = HumanMeshBuilder.VehicleMaterial(plain: true),
     };
 
 

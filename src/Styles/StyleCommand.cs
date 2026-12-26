@@ -26,6 +26,7 @@ public static class StyleCommand
         if (!text.StartsWith('/')) return null;
 #if DEBUG
         if (LookLab.Run(text) is { } look) return look;
+        if (GraphicsCommand.Run(text) is { } graphics) return graphics;
 #endif
         string[] parts = text[1..].Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || !parts[0].Equals("style", System.StringComparison.OrdinalIgnoreCase)) return null;

@@ -3,7 +3,7 @@
 
 # Schwingen, Swiss wrestling at the Älplerfest (#1269 part 6)
 
-`src/Combat/Schwing*.cs`, `src/Player/FootPlayer.Schwing.cs`, `src/Avatar/HumanMeshBuilder.Schwing.cs`; the plan is `docs/plans/adventure-festivals.md`
+`src/Combat/Schwing*.cs`, `src/Player/PlayerSchwing.cs`, `src/Avatar/HumanMeshBuilder.Schwing.cs`; the plan is `docs/plans/adventure-festivals.md`
 section 6. It copies the fist fight's shell (`fist-fight`: an invite, marks on a line, forfeits, a pose field the dance layer draws, a side-on camera) and
 not its strike rules. Built on the festival framework (`festival-framework`): the game's server method pays through `FestivalService.Award`.
 

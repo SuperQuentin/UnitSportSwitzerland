@@ -73,6 +73,7 @@ internal static class PlayerProbes
         if (Concert.ConcertEmojiProbe.Requested) w.Add(new Concert.ConcertEmojiProbe(w.Player));
         if (Concert.ConcertDanceProbe.Requested) w.Add(new Concert.ConcertDanceProbe(w.Player));
         if (Concert.ConcertStageProbe.Requested) w.Add(new Concert.ConcertStageProbe(w.Player));
+        if (Concert.StageDuetProbe.Requested) w.Add(new Concert.StageDuetProbe(w.Player));
         if (Concert.ScreenFxShots.Requested) w.Add(new Concert.ScreenFxShots());
         if (Concert.ConcertCamProbe.Requested) w.Add(new Concert.ConcertCamProbe(w.Player, () => w.World.GetNodeOrNull<ChatManager>(ChatManager.NodeName)));
         if (Phone.PhoneProbe.Requested) w.Add(new Phone.PhoneProbe(w.Player));
@@ -118,6 +119,7 @@ internal static class PlayerProbes
         if (Player.AirstairsCheck.Requested) w.Add(new Player.AirstairsCheck(w.Player));
         if (World.AirportCheck.Requested) w.Add(new World.AirportCheck(w.Player));
         if (Airports.Traffic.AirTrafficShots.Requested) w.Add(new Airports.Traffic.AirTrafficShots(w.Player));
+        if (Airports.Traffic.AirTrafficBusy.Requested) w.Add(new Airports.Traffic.AirTrafficBusy(w.Player, () => w.Ground));
         if (Airports.Traffic.AirTrafficCheck.Role is { } airRole and not "server") w.Add(new Airports.Traffic.AirTrafficCheck(airRole, w.Player));
         if (Airports.Airfield.AirfieldCheck.Requested) w.Add(new Airports.Airfield.AirfieldCheck(w.Player, () => w.Ground));
         if (World.AirportSitesCheck.Requested) w.Add(new World.AirportSitesCheck());   // #2580
