@@ -28,7 +28,6 @@ uniform float ripples = 0.5;
 uniform float glitter = 1.0;
 // the lanes of calm and ruffled water on a lake: the wind's share left in a calm one, and in a ruffled one
 uniform vec2 lanes = vec2(0.20, 0.48);
-uniform float near_wind = 1.0;           // the wind's share near by, where there are no lanes
 uniform float lanes_far = 0.65;          // how much of their contrast is gone some kilometres out, where they were white streaks
 // How far the water mirrors the sky one sees instead of the engine's light map, which the light lane keeps whiter and stronger (it
 // stands for the ground's light too): by a high sun its foot is 4 times too bright in green, 8 in red. 0 is the light map alone.
@@ -220,7 +219,7 @@ void fragment() {
         float lane = lane_noise(vec2(dot(g, vec2(16.0, 24.0)) + gust * 0.35, dot(g, vec2(-8.0, 8.0)))) * 0.6
             + lane_noise(vec2(dot(g, vec2(24.0, 56.0)) + gust * 0.5, dot(g, vec2(-16.0, 8.0))) + 3.0) * 0.4;
         float ruffled = mix(lanes.x, lanes.y, mix(smoothstep(0.38, 0.68, lane), 0.45, even));
-        ruffled = mix(near_wind, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
+        ruffled = mix(1.0, ruffled, smoothstep(100.0, 700.0, dist));   // near by, one stands in the ripples and sees the green under them
         ruffled = mix(ruffled, 1.0, max(sea, told ? smoothstep(0.0, 0.05, length(water_flow)) : 0.0));   // nor has a river
         wind *= ruffled;
         var *= min(ruffled * ruffled, 1.0);
@@ -372,7 +371,7 @@ void fragment() {
     if (ssr_steps > 0 && dist < 6000.0) {
         // The ray leaves a calmer surface than the drawn one and finds the shore; what stands at the heights the wave itself mirrors is
         // then read off the picture beside it. A ray by each wave's own slope hits or misses: bright dashes all over the water
-        float soft = channel ? 0.0 : smoothstep(4.0, 30.0, dist);
+        float soft = channel ? 0.0 : smoothstep(3.0, 14.0, dist);
         float many = smoothstep(40.0, 180.0, dist);
         vec3 rs = reflect(eye, normalize(mix(n, normalize(mix(up, n, 0.2)), soft)));
         rs.y = max(abs(rs.y), 0.01);
@@ -414,7 +413,7 @@ void fragment() {
                 // land far behind is all haze, and only some rays reach it: the sky's own reflection stands for it
                 float hit = smoothstep(0.0, 0.08, rim) * mix(1.0, 0.8, many) * (1.0 - smoothstep(1200.0, 4000.0, dist)) * (1.0 - smoothstep(3000.0, 8000.0, off_m));
                 // rougher water, a softer picture
-                float blur = clamp(sigma * 28.0, 0.0, 4.0);
+                float blur = max(clamp(sigma * 28.0, 0.0, 4.0), 3.0 * soft * smoothstep(40.0, 300.0, off_m));
                 vec4 shore = vec4(textureLod(water_screen_texture, uv, blur).rgb, 1.0);
                 if (soft > 0.0) {
                     vec4 stands = vec4(0.0);
