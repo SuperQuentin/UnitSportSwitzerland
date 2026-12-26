@@ -178,7 +178,7 @@ public static partial class RampModels
         {
             var s = new MeshScratch();
             float w = width / 2;
-            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 10);
+            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 14);
             s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), radius * 0.6f, White, 6);
             Built++;
             var plain = s.Build();
