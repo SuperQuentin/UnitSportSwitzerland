@@ -286,7 +286,8 @@ public static partial class StyleKit
         if (!moved) return;
         // the palette's midnight sky, faint under the scattered light (which is all but gone then). Never the hour's own
         // sky: at sunset that is a bright pink, which drowned the real one
-        var dark = Linear(World.DayNight.Midnight.Sky) * night;
+        // and the northern lights' own (#2945), a soft share of them all over the sky: what lights the land
+        var dark = Linear(World.DayNight.Midnight.Sky) * night + AuroraGlow * 0.004f;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PNightTop, dark * 9f);

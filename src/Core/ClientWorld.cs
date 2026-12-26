@@ -603,6 +603,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.SunDisc());
             // the stars (#1444), the real sky's too
             AddChild(new World.StarField());
+            // the northern lights (#2945)
+            AddChild(new World.Aurora.AuroraSky(origin));
             if (World.StarWatch.Requested) AddChild(new World.StarWatch());
             AddChild(new World.SkyBodies());
             // the other bodies' globes, and the Earth's from them (#1848): the earth world only

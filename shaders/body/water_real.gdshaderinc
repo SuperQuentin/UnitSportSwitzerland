@@ -492,6 +492,8 @@ void fragment() {
     float rough = clamp(sqrt(sqrt(2.0 * var)), 0.02, 0.6);
     float own = sky.a * sky_seen;
     EMISSION += channel ? vec3(0.0) : sky.rgb * own * fresnel * f * (1.0 - foam);
+    // the northern lights (#2945): neither the table nor the light map has them; drawn out by the waves too small to see
+    if (world_aurora > 0.0 && !channel) EMISSION += aurora_mirrored(r, 0.02 + 2.0 * sigma) * fresnel * f * (1.0 - foam);
     vec4 fit = vec4(1.0, 0.0425, 1.04, -0.04) + rough * vec4(-1.0, -0.0275, -0.572, 0.022);   // Karis: the share Godot gives it
     float at = min(fit.x * fit.x, exp2(-9.28 * cos_v)) * fit.x + fit.y;
     float godots = 0.02 * f * (fit.z - 1.04 * at) + 1.04 * at + fit.w;

@@ -192,6 +192,16 @@ float wave_height_here() {
 #ifdef STYLE_REAL
 #include "res://shaders/body/water_real.gdshaderinc"
 #else
+#include "res://shaders/common/aurora_dome.gdshaderinc"
+
+// the northern lights in a lake with no sky reflection of its own: by the water's own Fresnel, a little more than real
+vec3 aurora_on_water(vec3 at, vec3 eye, vec3 n) {
+    vec3 v = normalize(at - eye);
+    vec3 lean = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.35));
+    float f = 0.06 + 0.8 * pow(1.0 - clamp(-v.y, 0.0, 1.0), 4.0);
+    return aurora_mirrored(reflect(v, lean), 0.12) * f;
+}
+
 void fragment() {
 #ifndef NO_DISCARD
     if (portal_clipped(world_pos, CAMERA_POSITION_WORLD)) {
@@ -267,6 +277,9 @@ void fragment() {
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, dist);
     col = retro_posterize(col, FRAGCOORD.xy);
 
+    // the northern lights on it (#2945)
+    if (world_aurora > 0.0 && FRONT_FACING) col += aurora_on_water(world_pos, CAMERA_POSITION_WORLD, wave_n);
+
     float fog = smoothstep(fog_start, fog_end, dist);
     ALBEDO = mix(col, world_sky, fog);
 #else
@@ -304,6 +317,8 @@ void fragment() {
         * mix(0.9, 1.1, style_paint_noise(ground / 38.0) * 0.6 + style_paint_noise(ground / 9.0) * 0.4);
     ALBEDO = mix(style_grade(occasion_mist(mix(col, toon_foam, foam), mist_at, dist)), lake, far_off);
     ROUGHNESS = mix(0.6, 1.0, far_off);
+    // the northern lights on it (#2945)
+    if (world_aurora > 0.0 && FRONT_FACING) EMISSION = aurora_on_water(world_pos, CAMERA_POSITION_WORLD, n_world);
 #ifndef NO_SCENE_DEPTH
     ALPHA = mix(FRONT_FACING ? max(mix(0.35, 0.97, smoothstep(0.0, 4.0, depth)), foam) : 0.88, 1.0, far_off);
 #endif

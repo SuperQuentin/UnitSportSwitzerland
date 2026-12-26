@@ -106,6 +106,7 @@
     <Compile Include="..\..\src\World\Snow\SnowWeather.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\SnowModel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Snow\WeatherCommand.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Aurora\AuroraRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Occasions\SnowCeiling.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SkiDynamics.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\MoveSpeedCommand.cs" Link="Game\%(Filename)%(Extension)" />
