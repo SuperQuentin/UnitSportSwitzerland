@@ -481,6 +481,7 @@ public partial class RampView : Node3D
             m.Figure = f = new SkinnedFigure { Name = "Crew", MaterialOverride = _figures };
             AddChild(f);
             m.Muffs = Held(f, RampModels.Muffs());
+            m.Muffs.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
         f.Show(RampLooks.Skin(m.Look, grip));
         bool drives = p.Act == RampAct.Seat && m.Car != null, belt = m.Car?.It.Vehicle == RampVehicle.BeltLoader;

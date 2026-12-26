@@ -31,7 +31,7 @@ public partial class AirRamp : Node3D
     /// <summary>Vehicles are drawn to the first; one by one with their people within the second of a stand's middle, until the third.</summary>
     private const float SeenM = 900, WholeM = 130, WholeOut = 155;
     /// <summary>Of those the vehicles so near are whole, out to the second; plain ones cast shadows this near; m.</summary>
-    private const float PartsM = 60, PartsOut = 72, ShadowsM = 170;
+    private const float PartsM = 40, PartsOut = 50, ShadowsM = 170;
     /// <summary>Vehicles look who is in their way so near to a player; they are solid so near to one; m.</summary>
     private const float LooksM = 250, TouchM = 30;
 

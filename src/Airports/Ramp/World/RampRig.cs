@@ -37,6 +37,13 @@ public partial class RampRig : Node3D
         return n;
     }
 
+    /// <summary>One whose shadow would fall in its vehicle's: it casts none.</summary>
+    private static MeshInstance3D Small(MeshInstance3D n)
+    {
+        n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        return n;
+    }
+
     public static RampRig Create(RampVehicle v)
     {
         var r = new RampRig { Vehicle = v, Name = v.ToString() };
@@ -46,13 +53,15 @@ public partial class RampRig : Node3D
         foreach (var w in wheels)
         {
             r._length = MathF.Max(r._length, w.Z);
-            foreach (int side in new[] { -1, 1 }) r._wheels.Add((Part(r, RampModels.Wheel(w.Radius, w.Width), new Vector3(side * w.Out, w.Radius, -w.Z)), w, side));
+            // what steers turns wheel by wheel, any other axle is one piece; their shadows are in the vehicle's
+            if (!w.Steers) r._wheels.Add((Small(Part(r, RampModels.Wheel(w.Radius, w.Width, w.Out), new Vector3(0, w.Radius, -w.Z))), w, 0));
+            else foreach (int side in new[] { -1, 1 }) r._wheels.Add((Small(Part(r, RampModels.Wheel(w.Radius, w.Width), new Vector3(side * w.Out, w.Radius, -w.Z))), w, side));
         }
         switch (v)
         {
             case RampVehicle.BeltLoader:
                 r._belt = Part(r, RampModels.Belt(), Node(RampModels.BeltFoot));
-                for (int i = 0; i < 3; i++) { var b = Part(r._belt, RampModels.Bag(i)); b.Visible = false; r._bags.Add(b); }
+                for (int i = 0; i < 3; i++) { var b = Small(Part(r._belt, RampModels.Bag(i))); b.Visible = false; r._bags.Add(b); }
                 break;
             case RampVehicle.ContainerLoader:
                 r._deck = Part(r, RampModels.LoaderDeck());
@@ -92,8 +101,9 @@ public partial class RampRig : Node3D
             r.AddChild(cart);
             Part(cart, RampModels.Cart(container));
             foreach (var w in RampModels.CartWheels)
-                foreach (int side in new[] { -1, 1 }) r._cartWheels.Add(Part(cart, RampModels.Wheel(w.Radius, w.Width), new Vector3(side * w.Out, w.Radius, -w.Z)));
+                r._cartWheels.Add(Small(Part(cart, RampModels.Wheel(w.Radius, w.Width, w.Out), new Vector3(0, w.Radius, -w.Z))));
             var load = Part(cart, RampModels.Load(container), new Vector3(0, container ? 0.49f : RampModels.CartDeck, 0));
+            if (!container) Small(load);   // under the cart's roof
             r._loads.Add(load);
             r.Carts.Add(cart);
             cart.Position = new Vector3(0, 0, size.CartAt(i));

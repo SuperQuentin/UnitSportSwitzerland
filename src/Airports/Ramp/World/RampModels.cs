@@ -145,22 +145,32 @@ public static partial class RampModels
     /// <summary>For the checks: the meshes built so far.</summary>
     public static int Built { get; private set; }
 
-    private static readonly Dictionary<(float, float), ArrayMesh> WheelsMade = new();
+    private static readonly Dictionary<(float Radius, float Width, float Apart), ArrayMesh> WheelsMade = new();
 
-    /// <summary>A wheel on its hub, turning about X.</summary>
-    public static ArrayMesh Wheel(float radius, float width)
+    /// <summary>A wheel on its hub, turning about X; or both of an axle that does not steer, each so far out from its middle.</summary>
+    public static ArrayMesh Wheel(float radius, float width, float apart = 0)
     {
-        lock (Made) { if (WheelsMade.TryGetValue((radius, width), out var had)) return had; }
+        lock (Made) { if (WheelsMade.TryGetValue((radius, width, apart), out var had)) return had; }
         var s = new MeshScratch();
         float w = width / 2;
-        s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 14);
-        s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), radius * 0.6f, White, 10);
-        s.Tube(new V3(-w - 0.035f, 0, 0), new V3(w + 0.035f, 0, 0), radius * 0.22f, Dark, 6);
-        // so that one sees it turn
-        for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(new V3(-w - 0.03f, at.X, at.Y), new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
+        foreach (float x in Middles(apart))
+        {
+            var o = new V3(x, 0, 0);
+            Tyre(s, o, radius, w, 10);
+            s.Tube(o + new V3(-w - 0.035f, 0, 0), o + new V3(w + 0.035f, 0, 0), radius * 0.22f, Dark, 6);
+            // so that one sees it turn
+            for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(o + new V3(-w - 0.03f, at.X, at.Y), o + new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
+        }
         Built++;
         var m = s.Build();
-        lock (Made) return WheelsMade[(radius, width)] = m;
+        lock (Made) return WheelsMade[(radius, width, apart)] = m;
+    }
+
+    private static float[] Middles(float apart) => apart > 0 ? [-apart, apart] : [0];
+    private static void Tyre(MeshScratch s, V3 o, float radius, float w, int rim)
+    {
+        s.Tube(o + new V3(-w, 0, 0), o + new V3(w, 0, 0), radius, Rubber, 14);
+        s.Tube(o + new V3(-w - 0.015f, 0, 0), o + new V3(w + 0.015f, 0, 0), radius * 0.6f, White, rim);
     }
 
     private static readonly Dictionary<ArrayMesh, ArrayMesh> PlainWheels = new();
@@ -168,18 +178,16 @@ public static partial class RampModels
     /// <summary>A wheel as it is seen from afar; every other mesh as it is.</summary>
     public static Mesh Plain(Mesh mesh)
     {
-        (float, float)? its = null;
+        (float, float, float)? its = null;
         lock (Made)
         {
             foreach (var (size, wheel) in WheelsMade) if (wheel == mesh) { its = size; break; }
             if (its != null && PlainWheels.TryGetValue((ArrayMesh)mesh, out var made)) return made;
         }
-        if (its is var (radius, width))
+        if (its is var (radius, width, apart))
         {
             var s = new MeshScratch();
-            float w = width / 2;
-            s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 14);
-            s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), radius * 0.6f, White, 6);
+            foreach (float x in Middles(apart)) Tyre(s, new V3(x, 0, 0), radius, width / 2, 6);
             Built++;
             var plain = s.Build();
             lock (Made) return PlainWheels[(ArrayMesh)mesh] = plain;
