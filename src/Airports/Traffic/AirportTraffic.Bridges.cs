@@ -34,7 +34,7 @@ public sealed partial class AirportTraffic
     /// <paramref name="obstacles"/>.
     /// </summary>
     /// <param name="seen">When they were where they are given, on the clock: a bridge that moves is taken as it was then, not as it is at
-    /// the controller's moment, a second or two later. Else it would have moved from under them.</param>
+    /// the controller's moment, a second or two later. A precaution: nobody was seen to fall out of one the other way either.</param>
     public void Walk(SiteBridges bridges, IReadOnlyList<(EcefPos At, Obstacle Self)> people, List<Obstacle> obstacles, double seen)
     {
         var doorway = new HashSet<string>(StringComparer.Ordinal);
