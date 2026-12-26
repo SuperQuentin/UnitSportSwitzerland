@@ -131,7 +131,9 @@ public partial class TrafficRider : Node3D
                 AddChild(_cranks = new MeshInstance3D { Name = "Cranks", MaterialOverride = figure });
                 AddChild(_rider = new SkinnedFigure { Name = "Figure", MaterialOverride = figure });
             }
-            _bike!.Mesh = BikeOf(_look);
+            // the realistic bikes have rubber, metal and paint of their own (#2864); the nodes outlive a change of style
+            _bike!.MaterialOverride = _cranks!.MaterialOverride = BikeMeshBuilder.Real ? HumanMeshBuilder.VehicleMaterial(plain: true) : figure;
+            _bike.Mesh = BikeOf(_look);
             _rider.Show(_look.Person);
             _posed = false;
         }

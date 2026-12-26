@@ -49,7 +49,7 @@
   night-only glows look different there than in game.
 - **`--style ps1|cartoon|real-|real+`** shades the viewer in that style (the header names it). It used to
   start before `GameSettings.Load`, so every model showed in PS1 whatever the flag said (#760).
-  Cars are one procedural mesh in every style: PS1 and Cartoon differ in the material only.
+  Cars have a body of their own in the realistic styles (`avatar/realistic-car-bodies`).
 - **Resolution**: outside PS1 the viewer renders at the window's own pixels with 4x MSAA (the
   game's `scaling_3d/scale` is 0.75, so a 1152x648 PNG used to be an 864x486 render); PS1 keeps
   its low resolution. For bigger PNGs give Godot the window size: `<godot> --path . --resolution

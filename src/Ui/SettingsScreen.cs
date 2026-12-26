@@ -669,7 +669,7 @@ public partial class SettingsScreen : Screen
     private static void AskForwardPlus(Control host, GameShell shell)
     {
         string message = "Realistic+ needs the Forward+ renderer, which the game picks when it starts. "
-            + "Until then it looks like Realistic−.";
+            + "Until then it looks like Realistic−. The new game asks whether to keep it.";
         if (shell.InWorld) message += " You will leave the current world.";
         Modal.Confirm(host, "Restart for Realistic+?", message, "Restart", () =>
         {
