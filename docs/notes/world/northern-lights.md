@@ -18,7 +18,9 @@
   The same function for all three.
 - **Curtains are not sampled**: a sheet 4 km thin falls between steps of 20 km. Between two steps the distance to the line is taken as straight and the
   sheet's width integrated exactly, then its height and rays are read where the ray crosses it, found once more by a secant (without it
-  the hems were saw teeth). 40 steps.
+  the hems were saw teeth). 48 steps, 40 for the map, 24 on cheap presets. **A ray along a sheet** (down a fold) stays in it for many steps: parts of 2.5 km there, finer
+  than its rays (3.3 km at the smallest), or it shows notches and fine level lines. No parts where the curtain is dark, no wind far outside the edge.
+  Marched per pixel in Realistic+ at 2560x1392 a strong storm cost 6.4 ms of GPU (20.1 against 13.7 ms, Dec 26 2026, 4 parts and before those two skips).
 - **Its clock wraps at 16,384 s**: every speed and every count of noise cells divides it, so there is no jump. Keep powers of 2.
 - **Drawn once** (`AuroraSky`): a dome map (2048x512, 768x192 on cheap presets, across the way round, up the angle over the horizon) in a small HDR viewport,
   `world_aurora_dome`; the sky's quad and the lakes read it, scaled by `world_aurora` (night, cloud, the breath of the storm, the style's gain). Realistic+

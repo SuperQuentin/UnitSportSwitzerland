@@ -5,7 +5,7 @@
 //
 // A curtain is a thin sheet standing on a winding line on the ground, so it is not sampled (a step of 20 km would miss
 // it): between two steps the line's distance is taken as straight and the sheet's width integrated exactly, its height and
-// its rays read where the ray crosses it. Forty steps draw them as sharp as the pixel.
+// its rays read where the ray crosses it. Forty-eight steps draw them as sharp as the pixel.
 //
 // All in km, in the magnetic axes about the Earth's centre: z the north geomagnetic pole.
 
@@ -96,7 +96,8 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int count) {
 	for (int i = 1; i <= count; i++) {
 		vec3 p1 = eye + dir * (from + ds * float(i));
 		vec2 a1 = au_place(p1);
-		float w1 = a1.y + au_wind(a1, fine);
+		// more than 455 km outside the edge no wind of theirs (195 km at most) brings a curtain or its glow in
+		float w1 = a1.y < -455.0 ? a1.y : a1.y + au_wind(a1, fine);
 		float h1 = length(p1) - AU_EARTH;
 		float mid = 0.5 * (w0 + w1);
 		if (mid > -260.0) {
@@ -105,15 +106,16 @@ vec3 aurora(vec3 eye, vec3 dir, float reach_km, int count) {
 			float line = (k + 0.3) * 190.0;
 			float width = mix(7.0, 3.6, fine);
 			float t = aurora_time;
-			float x0 = au_place(0.5 * (p0 + p1)).x;
+			float x0 = abs(a1.x - a0.x) < 0.5 ? 0.5 * (a0.x + a1.x) : a1.x;
 			// a curtain is bright here and gone there, and drifts
 			float ring = 1.0 - smoothstep(500.0, 1000.0, mid);
 			float body = au_noise(vec2(x0 * 90.0 + k * 13.0, t / 32.0 + k * 31.0), 90.0);
 			body = smoothstep(0.22, 0.8, body) * mix(0.18 + 0.82 * exp(-max(mid, 0.0) / 420.0), ring * exp(-max(mid, 0.0) / 420.0), space) * (k == 0.0 ? 1.0 : 0.7);
-			// a ray along a sheet, down a fold, stays in it for many steps: four parts to a step there, or it shows them as notches
+			// a ray along a sheet, down a fold, stays in it for many steps: parts of 2.5 km there, finer than its rays (3.3 km), or it shows them as notches and fine lines
 			float g0 = (w0 - line) / width, g1 = (w1 - line) / width;
-			int parts = min(abs(g0), abs(g1)) < 6.0 && abs(g1 - g0) < 12.0 ? 4 : 1;
-			float part = ds / float(parts);
+			// none where the curtain is dark
+			int parts = body < 0.003 ? 0 : min(abs(g0), abs(g1)) < 6.0 && abs(g1 - g0) < 12.0 ? int(clamp(ceil(ds / 2.5), 4.0, 10.0)) : 1;
+			float part = ds / float(max(parts, 1));
 			vec3 q0 = p0;
 			for (int j = 1; j <= parts; j++) {
 				vec3 q1 = mix(p0, p1, float(j) / float(parts));
