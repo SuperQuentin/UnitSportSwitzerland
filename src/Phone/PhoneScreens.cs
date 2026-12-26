@@ -18,7 +18,7 @@ namespace UnitSport.Phone;
 /// </summary>
 public partial class PhoneScreens : Node
 {
-    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training, Pair }
+    public enum Page { Home, Map, Contacts, Camera, Activities, Photos, Photo, Travel, Training, Pair, Flights }
 
     /// <summary>One quick action on the cover: its label and, when it is a call, who and what.</summary>
     public readonly record struct Quick(string Label, string? Detail = null, Color? Tint = null);
@@ -475,6 +475,7 @@ public partial class PhoneScreens : Node
         _photos = Page_(BuildPhotos());
         _photo = Page_(BuildPhoto());
         _pair = Page_(BuildPair());
+        _flightsPage = Page_(BuildFlights());
         (_innerRing, _innerRingBox) = Ring(40f);
         _innerRoot.AddChild(_innerRing);
         _travel = Page_(BuildTravel());
@@ -1082,6 +1083,7 @@ public partial class PhoneScreens : Node
         var more = UiKit.HBox(12);
         more.AddChild(Small("Host…", new Color(0.50f, 0.30f, 0.62f), () => ActivitiesPicked?.Invoke()));
         more.AddChild(Small("Training", new Color(0.10f, 0.55f, 0.58f), () => ShowPage(Page.Training)));
+        more.AddChild(Small("Flights", FlightBlue, () => ShowPage(Page.Flights)));   // #2935
         foreach (var b in more.GetChildren().OfType<Button>()) b.CustomMinimumSize = new Vector2(200, 54);
         list.AddChild(more);
         list.AddChild(Big("Battle Royale", 26, InkDim));
@@ -1170,7 +1172,7 @@ public partial class PhoneScreens : Node
     /// <summary>The list a swipe at <paramref name="at"/> (the inner screen's pixels) scrolls, or null.</summary>
     public ScrollContainer? ScrollAt(Vector2 at)
     {
-        foreach (var page in new[] { _map, _contacts, _activities, _photos, _training })
+        foreach (var page in new[] { _map, _contacts, _activities, _photos, _training, _flightsPage })
         {
             if (!page.Visible) continue;
             var found = FindScroll(page, at);
@@ -1683,6 +1685,7 @@ public partial class PhoneScreens : Node
         _pair.Visible = page == Page.Pair;
         _travel.Visible = page == Page.Travel;
         _training.Visible = page == Page.Training;
+        _flightsPage.Visible = page == Page.Flights;
         switch (page)
         {
             case Page.Home:
@@ -1712,6 +1715,10 @@ public partial class PhoneScreens : Node
                 break;
             case Page.Pair:
                 Inner.GuiReleaseFocus();   // the arrows are the line's
+                break;
+            case Page.Flights:
+                _flChoosing = false;
+                RefreshFlights(force: true);
                 break;
             case Page.Training:
                 _trShown = "";
@@ -1743,6 +1750,7 @@ public partial class PhoneScreens : Node
         if (Shown == Page.Pair) TickPair(dt);
         if (Shown == Page.Activities) RefreshActivities(force: false);
         if (Shown == Page.Training) RefreshTraining(force: false);
+        if (Shown == Page.Flights) RefreshFlights(force: false);
         if (Shown == Page.Travel) SetText(_travelDots, ((int)(RealClock.Now * 3) % 3) switch { 0 => "●  ○  ○", 1 => "○  ●  ○", _ => "○  ○  ●" });
         if (_flash.Color.A > 0f) _flash.Color = new Color(1, 1, 1, Mathf.MoveToward(_flash.Color.A, 0f, dt / 0.35f));
     }
