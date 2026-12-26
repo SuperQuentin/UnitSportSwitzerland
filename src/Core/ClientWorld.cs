@@ -651,6 +651,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     _earthGlobe = g;
                 }
                 AddChild(g);
+                // the land round the camera that real lakes mirror where the picture does not show it (#2957)
+                AddChild(new World.ShoreMap(origin, globe));
+                AddChild(new World.ShorePanorama(origin));
                 AddChild(new World.Atmosphere { Name = "Atmosphere", Origin = origin });
                 if (World.AltitudeReadout.Requested) AddChild(new World.AltitudeReadout { Name = "AltitudeReadout", Origin = origin });
             }
@@ -831,6 +834,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the account claimed cash goes to: the server's online, this machine's offline. Made
         // before the items, whose panel shows the balance from its first frame.
         Items.Bank.Create(this, inventory);
+        // players as airline passengers (#2935): before the items too, whose pack security looks into
+        if (Systems.On(Systems.Airports))
+            Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+        if (Systems.On(Systems.Airports))
+        {
+            Airports.Rental.RentalDesks.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+            Airports.Guards.AirportGuards.Create(this, server: false, alone: !Launch.Networked, () => LocalPlayer is { } me ? [me] : []);
+        }
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,
@@ -1944,7 +1955,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     /// <summary>Whether a place (LV95 notation) stands on the region's own data, as the server asks it (<c>ServerWorld.InRegion</c>).</summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? _earth.Leaves.InRegion(e, n)
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>My own networked player node, once the server has spawned it.</summary>

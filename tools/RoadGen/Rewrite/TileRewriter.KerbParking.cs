@@ -200,13 +200,13 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// The kerb's clear sites round the explicit <paramref name="pieces"/> (#2514): the planned crosswalks and those the old layout
-    /// would lay at every junction (<see cref="JunctionCrossingSites"/>; with no junction planner, the zebras painted), every bus stop's kerb point (<see cref="Kerb"/>) with <see cref="KerbStopClear"/> and <see cref="KerbStopSlide"/>,
+    /// The kerb's clear sites round the explicit <paramref name="pieces"/> (#2514): the planned crosswalks and those the
+    /// data alone would lay at every junction (<see cref="JunctionCrossingSites"/>), every bus stop's kerb point (<see cref="Kerb"/>) with <see cref="KerbStopClear"/> and <see cref="KerbStopSlide"/>,
     /// every tram stop's sign (<paramref name="tramFeet"/>, wherever it stands). <paramref name="stats"/> counts the zebras the block
     /// painted where it writes that no planned crosswalk covers: the gaps miss those.
     /// </summary>
     private static KerbClear KerbClearSites(List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)> pieces,
-        List<JunctionPlan>? plans, PriorityResult priority, CrossingNodes? crossings, Dictionary<TileId, List<RoadPaint>> paint,
+        List<JunctionPlan> plans, PriorityResult priority, CrossingNodes? crossings, Dictionary<TileId, List<RoadPaint>> paint,
         List<BusStop> busStops, RoadGenResult result, List<Vec2> tramFeet, KerbStats stats, Func<TileId, bool>? keeps = null)
     {
         var sites = new List<(Vec2 At, double Reach)>();
@@ -223,20 +223,15 @@ public static partial class TileRewriter
         const double margin = 60;
         bool Near(Vec2 p) => p.X >= w - margin && p.X <= e + margin && p.Y >= s - margin && p.Y <= n + margin;
         var zebras = PaintedZebras(paint).ToList();
-        if (plans is null)
-            sites.AddRange(zebras.Select(z => (z.At, z.Radius + KerbZebraClear)));
-        else
-        {
-            sites.AddRange(PlannedCrosswalks(plans).Where(c => Near(c.At)));
-            sites.AddRange(JunctionCrossingSites(priority, result.Network, crossings).Where(c => Near(c.At))
-                .Select(c => (c.At, c.Reach + KerbZebraClear)));
-            foreach (var (at, radius) in zebras)
-                if (Lands(keeps, Plane.TileAt(at.X, at.Y), at) && !sites.Any(c => c.At.DistanceTo(at) < c.Reach - KerbZebraClear + 1.0))
-                {
-                    stats.ZebrasUnplanned++;
-                    if (KerbDump) Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[kerbzebra] {at.X:F1} {at.Y:F1} r={radius:F1}"));
-                }
-        }
+        sites.AddRange(PlannedCrosswalks(plans).Where(c => Near(c.At)));
+        sites.AddRange(JunctionCrossingSites(priority, result.Network, crossings).Where(c => Near(c.At))
+            .Select(c => (c.At, c.Reach + KerbZebraClear)));
+        foreach (var (at, radius) in zebras)
+            if (Lands(keeps, Plane.TileAt(at.X, at.Y), at) && !sites.Any(c => c.At.DistanceTo(at) < c.Reach - KerbZebraClear + 1.0))
+            {
+                stats.ZebrasUnplanned++;
+                if (KerbDump) Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[kerbzebra] {at.X:F1} {at.Y:F1} r={radius:F1}"));
+            }
         foreach (var stop in busStops)
         {
             if (!Near(stop.At) || Kerb(stop, result) is not { } k) continue;

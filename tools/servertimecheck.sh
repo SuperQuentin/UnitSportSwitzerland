@@ -30,6 +30,10 @@ clock_of "$OUT/servertime_default.log"
 echo "[servertimecheck] no --time: ${CLOCK:-no clock line}"
 case "$CLOCK" in *"starts at 10:00, 24 min a day"*) ;; *) fail="${fail:+$fail; }no --time gave '${CLOCK:-nothing}'";; esac
 
+clock_of "$OUT/servertime_moving.log" --time 7.5 --daylength 30
+echo "[servertimecheck] --time 7.5 --daylength 30: ${CLOCK:-no clock line}"
+case "$CLOCK" in *"starts at 07:30, 30 min a day"*) ;; *) fail="${fail:+$fail; }--time 7.5 --daylength 30 gave '${CLOCK:-nothing}'";; esac
+
 if [ -n "$fail" ]; then echo "[servertimecheck] RESULT: FAILED ($fail; see $OUT/servertime_*.log)"; exit 1; fi
-echo "[servertimecheck] RESULT: ok (--time 12 starts the server's clock at 12:00, stopped; the default 10:00, 24 min a day)"
+echo "[servertimecheck] RESULT: ok (--time 12 starts the server's clock at 12:00, stopped; with --daylength it goes on; the default 10:00, 24 min a day)"
 exit 0

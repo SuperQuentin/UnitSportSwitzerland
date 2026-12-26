@@ -470,6 +470,7 @@ void fragment() {{
             // a sword sits in the closed fist by its grip frame (the skinned hand's own); anything else by the wrist
             _inHand.Transform = id == ItemId.Sword && _player.GripLocal is { } grip
                 ? SwordBlade.NodeFor(grip.Origin, grip.Basis)
+                : !vrGun && ItemDefs.InHand(id) is { } own && _player.ItemBoneLocal is { } bone ? bone * own
                 : new Transform3D(basis, hand.Origin + basis * new Vector3(0, -0.05f, -0.03f)) * RadioBounce(0.7f);
         }
         else _inHand.Visible = false;

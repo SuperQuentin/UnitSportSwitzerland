@@ -519,6 +519,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // money moves only at a bank's teller desk (#213)
         bank.InBank = peer => Loot.LootService.Instance?.InBank(peer) ?? Task.FromResult(false);
 
+        // players as airline passengers (#2935): what they hold, and what security holds of theirs
+        if (Systems.On(Systems.Airports))
+        {
+            var flying = _players!;
+            Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Rental.RentalDesks.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Guards.AirportGuards.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+        }
+
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
@@ -1070,7 +1079,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     /// <c>--frame earth</c> (#1684), else a real LV95 tile.
     /// </summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? _earth.Leaves.InRegion(e, n)
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>

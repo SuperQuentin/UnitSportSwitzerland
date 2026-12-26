@@ -317,6 +317,8 @@ public partial class FootPlayer
         if (HostNamed(DeckOn) is not { } host || RideOfHost(host) is not { } ride) return false;
         int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
         if (seat < 0) { PassengerService.Say("No seat within reach."); return true; }
+        // an airport's aircraft (#2935): the seat of one's boarding pass
+        if (Airports.Passenger.AirPassengers.SeatAt(this, ref seat)) return true;
         // a vehicle the server runs on a line (#2105), parked or hosted by its crew: its seats are the service's to hand
         // out, its wheel the crew's; never a claim, never a passenger's seat of a host
         if (World.TransitService.Instance is { } service && service.IsTransit(DeckOn))
@@ -395,8 +397,8 @@ public partial class FootPlayer
             if (HatchHint is { } hatch) return hatch;
             if (!Sitting && StopButtonLive) return "Request the stop";
             int seat = SeatNear(host, ride, GlobalPosition, 1.3f);
-            if (seat < 0) return null;
-            if (seat > 0) return "Sit down";
+            if (seat < 0 || Airports.Passenger.PassengerPlaces.CrewSeat(DeckOn, seat)) return null;
+            if (seat > 0) return Airports.Passenger.AirPassengers.SeatHint(this, seat) ?? "Sit down";
             if (World.TransitService.Instance?.IsTransit(DeckOn) == true) return null;   // the crew's (#2105)
             return host is FootPlayer { SeatIndex: 0 } ? null : "Take the wheel";
         }

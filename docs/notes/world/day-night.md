@@ -49,7 +49,7 @@
   (0.0000°), and `/time speed real` (the subsolar point 0.0833° in 20 s). Windowed (`--terminatorcheck shots`) also
   the drawn twilight from 20,000 km and the moon over the night side (`test_output/terminator_*.png`, `.csv`).
 - **Online, one clock for everyone** (#452, `World/WorldClock`): the server always owns it, from its
-  own settings at start (`StartHour`, `DayLengthMinutes`, `--time`), or, on a dedicated server, from `user://world_clock.cfg`
+  own settings at start (`StartHour`, `DayLengthMinutes`, `--time`, `--daylength`; the host's, when hosted from the menu), or, on a dedicated server, from `user://world_clock.cfg`
   where it stopped last (saved every 60 s, on `/time` and on exit; not when hosted from the menu,
   in test runs or with `--time`). It is three numbers, the hour `Hour0` at `Epoch` on `ClockSync.ServerNow` and the day
   length, sent to each joiner (`SendWorldTimeTo`) and on every `/time` (an admin's: it re-bases

@@ -674,6 +674,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public Transform3D? HandLocal { get; private set; }
 
+    /// <summary>The item hand's skinned bone, with <see cref="HandLocal"/>: what an item with a grip of its own is placed from (<c>ItemDefs.InHand</c>).</summary>
+    public Transform3D? ItemBoneLocal { get; private set; }
+
     /// <summary>The closed fist's grip frame (ring centre, handle axis along Z) while a sword is drawn, in this body's space; else null (<see cref="Avatar.HandGrip"/>).</summary>
     public Transform3D? GripLocal { get; private set; }
 
@@ -1718,6 +1721,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
         // an NPC keeps its colours whoever simulates it: they come from the client that asked for it
         int rider = RiderIndex();
+        Rideable? ridden = null;
         // the figure a player chose, found by every ride drawn from this index (#394); an NPC's only
         // when it was given one (#880: an alien bot): unset, it keeps what a trailer actor registered
         if (!Npc || AppearanceBits != 0) Avatar.Appearance.Register(rider, AppearanceBits);
@@ -1741,7 +1745,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         else
         {
             _walker = null;
-            var drawn = _ride ?? CarSetups.Ride(kind, CarSetupId, TuningBits);
+            // a remote copy too: its setup and garage parts are in its hull as in what is drawn
+            var drawn = ridden = _ride ?? CarSetups.Ride(kind, CarSetupId, TuningBits);
             // a board's stance and switch (#922) come in the bits
             if (drawn is Snowboard board) board.Bits = TuningBits;
             _visual = drawn?.BuildVisual(rider, new Avatar.Outfit(OutfitBits));
@@ -1752,8 +1757,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _visual.Name = "Body";
             AddChild(_visual);
             // a machine is far bigger than the capsule it moves with; shots hit what is drawn
-            if (kind != RideKind.OnFoot) Hurtbox.Fit(_visual);
-            FitHull(kind == RideKind.OnFoot ? null : _ride ?? Rideable.Create(kind));
+            if (ridden != null) Hurtbox.Of(_visual, ridden.HitBoxes(_visual, parked: false));
+            FitHull(ridden);
             // a craft's mesh is not authored level (the wingsuit is an upright figure); pose it
             // level for a remote copy, which only receives position and yaw
             if (_ride == null && Rideable.Create(kind) is Flyer remoteFlyer)
@@ -1809,7 +1814,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // measured at rest: the pose is applied per frame, so the visual's own transform is undone
         var pose = _visual!.Transform;
         _visual.Transform = Transform3D.Identity;
-        var (lower, upper) = ride!.HullBoxes ?? Avatar.MeshBounds.Split(_visual, HullCut);
+        var (lower, upper) = ride!.HullBoxes ?? ride.HitBoxes(_visual, parked: false);
         _visual.Transform = pose;
         _hullLeans = ride is not (Car or Truck);   // lean-steered: yaw and pitch only (see AlignHull)
         var parts = new[] { ride.Solid(lower, 0), ride.Solid(upper, 0) };
@@ -2156,6 +2161,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // mounts are already turned to face -Z, where the figure's right is +X
         var hand = Sword.Drawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
+        ItemBoneLocal = _walker.Transform * new Transform3D(mounts.BoneBasisItem, mounts.HandL);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
         GripLocal = Sword.Drawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
         if (Sword.Drawn)
@@ -3041,6 +3047,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (World.Moon.ColonyAirlocks.TryUse(this)) return true;
         // an empty colony's terminal: its log's next page (#1944)
         if (World.Moon.ColonyTerminals.TryUse(this)) return true;
+        // an airport's check-in desk, kiosk or gate at hand (#2935)
+        if (Airports.Passenger.AirPassengers.TryInteract(this) || Airports.Rental.RentalDesks.TryInteract(this)) return true;
 
         // a slice of a birthday cake at hand (#1423)
         if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
@@ -3156,6 +3164,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>Takes over a vehicle from the world: its position, heading, momentum and damage.</summary>
     /// <summary>The name of the vehicle got into (#837): it is parked under it again (a Battle Royale match's car stays the match's).</summary>
     private string _rideName = "";
+    /// <summary>That name, where this process drives them (the player themself, or the server's bots); "" on foot.</summary>
+    public string RideName => _rideName;
 
     private void EnterVehicle(VehicleState state)
     {

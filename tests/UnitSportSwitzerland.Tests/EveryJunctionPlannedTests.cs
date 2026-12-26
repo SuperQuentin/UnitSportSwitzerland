@@ -4,14 +4,15 @@ using UnitSport.Tools.RoadGen.Diagnostics;
 using UnitSport.Tools.RoadGen.Geometry;
 using UnitSport.Tools.RoadGen.Junctions;
 using UnitSport.Tools.RoadGen.Layout;
+using UnitSport.Tools.RoadGen.Rewrite;
 using Xunit;
 
 namespace UnitSport.Tests;
 
 /// <summary>
-/// #2934: no junction of a rewritten block is left to the old pocket layout. A merged core that cannot be written is taken back and
+/// #2934: every junction of a rewritten block is written by the planner. A merged core that cannot be written is taken back and
 /// its nodes laid apart; a transition shared by both ends of a short street starts at each end's own mouth; a bridge's or a tunnel's
-/// arm keeps its street's section; and what is left ends in today's cap, written by the planner.
+/// arm keeps its street's section; and what is left ends in today's cap, written by the planner, its arms without a transition.
 /// </summary>
 public sealed class EveryJunctionPlannedTests
 {
@@ -116,5 +117,43 @@ public sealed class EveryJunctionPlannedTests
         Assert.All(core.Mouths, m => Assert.Equal(6, m.Station));
         jp.Core = core;
         Assert.False(jp.CoreFails);
+    }
+
+    [Theory]
+    [InlineData(25.0)]    // one transition shared by both ends
+    [InlineData(200.0)]   // each end its own
+    public void A_junction_whose_transition_cannot_be_written_is_todays_cap_without_one_and_the_far_end_keeps_its_own(double street)
+    {
+        var here = new JunctionPlan { Node = 1, Centre = default, Lights = false };
+        for (int k = 0; k < 3; k++) here.Arms.Add(Arm(k, k, k * 2 * Math.PI / 3, atEnd: false, [SignalMoves.Left], street));
+        foreach (var x in here.Arms) x.Openings.Add(new Opening(MouthPlanner.LeftPocketId, 30, 20));
+        var far = Arm(0, 0, Math.PI, atEnd: true, [SignalMoves.Left], street);
+        far.Openings.Add(new Opening(MouthPlanner.LeftPocketId, 30, 20));
+        var a = here.Arms[0];
+        (a.FarArm, far.FarArm) = (far, a);
+        TransitionPlanner.PlanAll([here, new JunctionPlan { Node = 2, Centre = default, Lights = false, Arms = { far } }]);
+        Assert.Equal(street < 100, ReferenceEquals(a.Transition, far.Transition));
+        Assert.All(here.Arms, x => Assert.NotNull(x.Transition));
+        var mouth = far.Mouth;
+
+        var cap = new Junction { NodeId = 1, Centre = default, Layer = 0 };
+        cap.Boundary.AddRange([new Vec2(6, 0), new Vec2(0, 6), new Vec2(-6, 0), new Vec2(0, -6)]);
+        bool onStreets = false;
+        TileRewriter.CapWithoutTransitions(here, cap, () =>
+        {
+            // the moves are asked for over the arms as they will be
+            onStreets = here.Arms.All(x => x.Transition is null && MouthPlanner.Same(x.Mouth, MouthPlanner.OnStreet(x.Normal, x.Mouth)));
+            return [];
+        });
+
+        Assert.True(onStreets);
+        Assert.True(here.Core is { Refused: null, IsCap: true });
+        Assert.False(here.CoreFails);
+        Assert.All(here.Arms, x => Assert.True(x.Transition is null && x.Openings.Count == 0 && !x.HasLeft));
+        // the far end keeps its mouth, and a transition of its own from it
+        Assert.True(MouthPlanner.Same(mouth, far.Mouth));
+        Assert.NotNull(far.Transition);
+        Assert.NotSame(a.Transition, far.Transition);
+        Assert.False(TransitionPlanner.MissesLane(ExteriorPlanner.SectionAt(far, 0), far.Mouth));
     }
 }

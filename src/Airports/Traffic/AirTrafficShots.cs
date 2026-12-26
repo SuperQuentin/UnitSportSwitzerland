@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Terminal;
 using UnitSport.Core;
 using UnitSport.Net;
 using UnitSport.Player;
@@ -11,6 +12,7 @@ namespace UnitSport.Airports.Traffic;
 /// approach, the last metres, the roll-out, taxiing, a stand with its stairs, a pushback, a take-off), the camera going with it, and
 /// the apron from above. Fast between them, at normal speed for each. Into <c>test_output/airtraffic</c>. With <c>--airlinesatgates</c>
 /// only three airlines side by side at their gates (<c>airlines.png</c>), at an airport large enough to have them.
+/// With <c>--terminaltour</c> only the terminals, each with the life round it: its aircraft at the gates, its check-in hall.
 /// </summary>
 public partial class AirTrafficShots : Node
 {
@@ -89,6 +91,7 @@ public partial class AirTrafficShots : Node
             else Speed(8);
             return;
         }
+        if (CmdArgs.Has("--terminaltour")) { Tour(air); return; }
         if (Time.GetTicksMsec() > _told + 30_000)
         {
             _told = Time.GetTicksMsec();
@@ -247,6 +250,65 @@ public partial class AirTrafficShots : Node
             _writing = true;
         }
         End(_written == 2);
+    }
+
+    /// <summary>
+    /// Terminal by terminal: the gate with the most aircraft beside it from out on the apron (<c>gates_NAME.png</c>), then the hall
+    /// behind its street doors (<c>hall_NAME.png</c>). The player goes along, as the people, the ground and the rooms are made round it.
+    /// </summary>
+    private async void Tour(AirTraffic air)
+    {
+        _writing = true;
+        Speed(1);
+        async Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+        async Task Shoot(string name, TerminalBuilding building, Vector3 from, Vector3 to, Vector3 stand)
+        {
+            _writing = true;
+            if (_local() is { } me)
+            {
+                me.PlaceAt(building.ToGlobal(stand), 0f);
+                me.Visible = false;
+            }
+            _camera.Fov = 65f;
+            _camera.LookAtFromPosition(building.ToGlobal(from), building.ToGlobal(to));
+            _camera.MakeCurrent();
+            for (int i = 0; i < 90 && !building.Ready(from, 120); i++) await Wait(1);
+            await Wait(25);   // the ground, the people, the aircraft's models
+            // (the origin may have moved with the player)
+            _camera.LookAtFromPosition(building.ToGlobal(from), building.ToGlobal(to));
+            Write(name, null);
+            while (_writing) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            _writing = true;
+        }
+
+        for (int i = 0; i < 180 && (AirportTerminals.Instance is not { } all || all.Standing.Count < AirportTerminals.Known.Count(p => p.Site.Code == _field!.Code)); i++) await Wait(1);
+        foreach (var place in AirportTerminals.Known.Where(p => p.Site.Code == _field!.Code).OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            string name = string.Concat($"{place.Terminal.Name}_{place.Key}".Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'));
+            if (AirportTerminals.Instance?.Standing.GetValueOrDefault(place.Key) is not { } building) { GD.Print($"[airtrafficshots] {name} does not stand"); continue; }
+            var plan = building.Shape.Plan;
+            Vector3 P(int level, Vector2 at, float up) => new(at.X, plan.Levels[level].Y + up, at.Y);
+
+            double now = AirTraffic.Clock;
+            var there = _field!.Craft.Values.Where(c => c.Track.Any && c.Position != default && c.Track.At(now) is var s
+                && (s.Look & TrafficLook.Airborne) == 0 && Math.Abs(Along(s)) < 0.05f).Select(c => building.ToLocal(c.Position)).Select(v => new Vector2(v.X, v.Z)).ToList();
+            var gates = plan.Gates.Select(g => (g.Ref, Door: plan.Doors[g.Door])).ToList();
+            if (gates.Count > 0)
+            {
+                var (gate, door) = gates.MaxBy(g => there.Count(c => c.DistanceTo(g.Door.At) < 90f && (c - g.Door.At).Dot(g.Door.Out) > 0));
+                int near = there.Count(c => c.DistanceTo(door.At) < 90f && (c - door.At).Dot(door.Out) > 0);
+                GD.Print($"[airtrafficshots] {name}: {near} aircraft near gate {gate}, of {there.Count} standing at the airport");
+                var eye = door.At + door.Out * 95 + door.Out.Orthogonal() * 65;
+                await Shoot($"gates_{name}", building, P(0, eye, 9), P(0, door.At, 5), P(0, eye + door.Out * 8, 1));
+            }
+            if (plan.Doors.FirstOrDefault(d => d.Kind == DoorKind.Entrance) is { } desk)
+            {
+                var eye = desk.At - desk.Out * 3;
+                await Shoot($"hall_{name}", building, P(desk.Level, eye, 1.7f), P(desk.Level, desk.At - desk.Out * 30 + desk.Out.Orthogonal() * 15, 1.5f), P(desk.Level, eye + desk.Out.Orthogonal() * 2, 0.2f));
+            }
+        }
+        _views.Clear();
+        End(_written > 0);
     }
 
     /// <summary>All that is on the ground, from above.</summary>

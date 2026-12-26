@@ -200,7 +200,7 @@ public static class WorldClock
     /// so a restart does not jump the sky back to the morning and nothing mid-growth resets. From
     /// the settings instead (the code defaults and the server's own command line, never a player's
     /// settings file: <c>GameSettings.LoadServer</c>, #2478): a server hosted from the menu
-    /// (<c>--parent-pid</c>: 10:00, 24 min a day, since the host passes no start time), a fixed
+    /// (<c>--parent-pid</c>: the host's start time and day length, <c>Net.HostedClock</c>), a fixed
     /// <c>--time</c>, a test run (<c>--world</c>, <c>--systems</c>).
     /// </summary>
     public static void StartServer()

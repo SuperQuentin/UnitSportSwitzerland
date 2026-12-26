@@ -8,7 +8,7 @@ namespace UnitSport.Tests;
 /// <summary>The test region as the game builds it, built once per test run and shared by every class (<see cref="TestRegionBuilds"/>).</summary>
 public sealed class SignalTestRegionFixture
 {
-    private readonly TestRegionBuilds.Build build = TestRegionBuilds.Get(writeJunctions: true);
+    private readonly TestRegionBuilds.Build build = TestRegionBuilds.Region;
     public string Dir => build.Dir;
     public int Code => build.Code;
     public IReadOnlyList<string> Log => build.Log;

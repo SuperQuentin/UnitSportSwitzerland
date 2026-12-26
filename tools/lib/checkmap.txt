@@ -206,6 +206,16 @@ src/Concert/StageGuest net tools/singnetcheck.sh
 src/Concert/LeadGaze net tools/singnetcheck.sh
 src/Player/FootPlayer.Sing net tools/singnetcheck.sh
 src/Concert/             net   tools/concertnetcheck.sh
+# a CD's tracked performance: the lead on it, its gaps and switches; the file and the switches on the other peers
+src/Concert/ConcertPerformers quick --concertmotioncheck --systems ui
+src/Concert/ConcertMotion quick --concertmotioncheck --systems ui
+src/Concert/Tracked       quick --concertmotioncheck --systems ui
+src/Avatar/HumanMeshBuilder.Tracked quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      quick --concertmotioncheck --systems ui
+src/Audio/Cd/Motion/      net   tools/concertmotioncheck.sh
+src/Audio/Cd/CdLibrary.Motion net tools/concertmotioncheck.sh
+src/Concert/ConcertMotion net   tools/concertmotioncheck.sh
+src/Concert/ConcertService net  tools/concertmotioncheck.sh
 # #2127, #2126: the setlist the server holds, on a late joiner too; each peer's PA against its desk
 src/Concert/ConcertService net tools/concertsongcheck.sh
 src/Concert/ConcertMusic  net tools/concertsongcheck.sh
@@ -650,6 +660,7 @@ src/Net/HostedServer     net    tools/arrivalcheck.sh
 src/Net/HostedServer     net    tools/worldpicknetcheck.sh
 # #2679: a hosted server saves before it ends
 src/Net/HostedServer     net    tools/hostsavecheck.sh
+src/Net/HostedClock      net    tools/hostsavecheck.sh
 src/Core/GameShell       net    tools/hostsavecheck.sh
 src/Net/Arrival          net    tools/worldpicknetcheck.sh
 src/Core/WorldChoice     net    tools/worldpicknetcheck.sh
@@ -955,6 +966,17 @@ src/Airports/Building/JetBridge net tools/jetbridgecheck.sh
 src/Airports/Traffic/AirTraffic.Bridges net tools/jetbridgecheck.sh
 src/Player/FootPlayer.Carried net tools/jetbridgecheck.sh
 tools/jetbridgecheck      net    tools/jetbridgecheck.sh
+# a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
+src/Airports/Passenger/   net    tools/passengercheck.sh
+src/Airports/Passenger/   net    tools/airportstaycheck.sh
+# a rental car, the guards and the arrival (#2935 part 2b), with a second player watching
+src/Airports/Rental/      net    tools/airportstaycheck.sh
+src/Airports/Guards/      net    tools/airportstaycheck.sh
+tools/airportstaycheck    net    tools/airportstaycheck.sh
+src/Bots/BotTerminalVisit net    tools/passengercheck.sh
+src/World/TransitService  net    tools/passengercheck.sh
+src/Player/FootPlayer.Deck net   tools/passengercheck.sh
+tools/passengercheck      net    tools/passengercheck.sh
 # from the car park to the check-in hall (#2633): the marked way walked offline; online with two players and a bot
 src/Airports/Landside/    quick  --landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0
 src/Airports/Landside/    net    tools/landsidenetcheck.sh

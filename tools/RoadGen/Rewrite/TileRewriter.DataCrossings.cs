@@ -378,8 +378,7 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// Where the junctions the old layout draws (<see cref="EmitDataCrossings"/>, <see cref="EmitSignals"/>) would lay their
-    /// crosswalks, for every junction in <paramref name="priority"/>, whichever block writes it (#2514: the kerb's clear sites): an arm
+    /// Where a junction's crosswalks would lie by its data alone (<see cref="EmitUnplannedCrossings"/>'s places), for every junction in <paramref name="priority"/>, whichever block writes it (#2514: the kerb's clear sites): an arm
     /// with an OSM crossing at the node (at the kerb ends near the mouth), every car arm of a junction with lights behind its stop
     /// line. The middle and the reach of the bars (the carriageway, a metre more each side for a widening or a path).
     /// </summary>
@@ -407,20 +406,21 @@ public static partial class TileRewriter
     }
 
     /// <summary>
-    /// Zebras from OSM at junctions without lights (#700): every car-road arm with a marked crossing node near the
-    /// junction. Returns how many it drew.
+    /// Zebras from OSM at the nodes no plan writes (#700, #2934: bends, joints, the end of a road, a way joining one): every car-road
+    /// arm with a marked crossing node near it. Returns how many it drew.
     /// </summary>
-    private static int EmitDataCrossings(PriorityResult priority, RoadGenResult result, Dictionary<(int Node, int Arm), ArmLanes> pockets,
-        CrossingNodes? crossings, HashSet<TileId> block, HashSet<TileId> wanted, Dictionary<TileId, List<RoadPaint>> paint,
-        Dictionary<TileId, List<RoadAreaProp>> areas, SignalStats stats, Func<int, LinkEnd, bool, RoadSide> streetSideAt)
+    private static int EmitUnplannedCrossings(PriorityResult unplanned, RoadGenResult result, CrossingNodes? crossings,
+        HashSet<TileId> block, HashSet<TileId> wanted, Dictionary<TileId, List<RoadPaint>> paint, SignalStats stats,
+        Func<int, LinkEnd, bool, RoadSide> streetSideAt)
     {
         if (crossings is null) return 0;
         var net = result.Network;
-        int drawn = 0;
-        foreach (var (junction, plan) in priority.Plans)
+        int before = stats.Crossings;
+        foreach (var (junction, plan) in unplanned.Plans)
         {
-            if (JunctionRules.Of(plan.Kind).Has(JunctionRule.StopLine)) continue;   // the lights draw theirs with the stop line (#682)
-            var home = Plane.TileAt(junction.Centre.X, junction.Centre.Y);
+            // (lights never miss a plan, CountUnplanned warns of one; their crosswalks come with the stop line)
+            if (JunctionRules.Of(plan.Kind).Has(JunctionRule.StopLine)) continue;
+            var home = Home(junction);
             if (!block.Contains(home) || !wanted.Contains(home)) continue;
             for (int i = 0; i < junction.Arms.Count; i++)
             {
@@ -431,93 +431,35 @@ public static partial class TileRewriter
                 var u = Vec2.FromHeading(arm.OutwardHeading);
                 var right = u.Perp;   // the approaching driver's right
                 var mid = (arm.Left + arm.Right) * 0.5;
-                var lanes = pockets.GetValueOrDefault((junction.NodeId, i));
-                double half = arm.HalfWidth;
-                double lo = -(half + (lanes?.ExitWidening ?? 0)), hi = lanes?.Approach is { } layout ? half + layout.EdgeOut : half;
+                double lo = -arm.HalfWidth, hi = arm.HalfWidth;
                 var end = PriorityPlanner.EndAt(net, junction, arm);
                 bool drawnRight = end == LinkEnd.End;
-                var streetRight = streetSideAt(arm.LinkId, end, drawnRight);
-                var streetLeft = streetSideAt(arm.LinkId, end, !drawnRight);
                 // near the mouth: at the kerb ends, 0.5 m out (diagonal where a tight corner pulled one in); further out: where the node is
                 bool atKerb = at <= CrossingAtKerb;
                 double far = atKerb ? 0.5 + ZebraDepth + ZebraClear : at + ZebraDepth * 0.5 + ZebraClear;
-                // over an exit hatch wide enough for a refuge: the zebra moves out along the arm until both islands stand on it,
-                // none in the junction, where cars turn into the arm (#700, the user's review of Sion)
-                var exitWayHere = lanes is { ExitWay: { } ew, ExitFar: false } ? ew : null;
-                double? shift = exitWayHere?.RefugeShift(far - ZebraClear - ZebraDepth, far - ZebraClear);
-                if (shift is > 0) { far += shift.Value; atKerb = false; }
-                // no bars over the refuge (the user's rule); the exit lies on the approaching driver's left (negative across)
-                var span = shift is null ? null : exitWayHere!.RefugeSpan(far - ZebraClear - ZebraDepth, far - ZebraClear);
-                // (#711) the carriageway's edges where the zebra stands, measured: the widening the arm records is the one at its
-                // mouth, which a shrunk exit or a taper does not keep out here (Sion: the bars ran 1.5 m on over the path)
-                var station = mid + u * (far - ZebraClear - ZebraDepth * 0.5);
-                if (!atKerb && CarriagewayAcross(source, station, right, areas.GetValueOrDefault(source.Tile)) is { } edges)
-                {
-                    if (CornerPlanner.Debug is { } dbg && junction.Centre.DistanceTo(new Vec2(dbg.E, dbg.N)) < 15)
-                        Console.WriteLine($"[zebra] arm {i}: across {lo:F2}..{hi:F2} from the mouth, {edges.Lo:F2}..{edges.Hi:F2} measured; hatch at mouth {exitWayHere?.HatchAtMouth:F2}, at 3/6/9 m {exitWayHere?.HatchAt(3):F2}/{exitWayHere?.HatchAt(6):F2}/{exitWayHere?.HatchAt(9):F2}");
-                    (lo, hi) = edges;
-                }
-                int before = stats.Crossings;
-                EmitCrossing(paint, source, mid, u, right, far, lo, hi, streetRight, streetLeft, areas, stats,
+                // (#711) the carriageway's edges where the zebra stands, measured
+                if (!atKerb && CarriagewayAcross(source, mid + u * (far - ZebraClear - ZebraDepth * 0.5), right) is { } edges) (lo, hi) = edges;
+                EmitCrossing(paint, source, mid, u, right, far, lo, hi, streetSideAt(arm.LinkId, end, drawnRight), streetSideAt(arm.LinkId, end, !drawnRight), stats,
                     insetLeft: atKerb ? junction.KerbInset.GetValueOrDefault((i, false)) : 0,
-                    insetRight: atKerb ? junction.KerbInset.GetValueOrDefault((i, true)) : 0,
-                    gap: span is { } sp ? (-sp.Far, -sp.Near) : null, linkId: arm.LinkId);
-                if (stats.Crossings > before)
-                {
-                    drawn++;
-                    // over an exit hatch: its stripes stop at the crosswalk, and where it is wide enough a refuge carries the
-                    // walkers across in two goes (#700, the user's review: the zebra ran over the stripes)
-                    if (exitWayHere is { } exitWay)
-                    {
-                        double zebraTo = far - ZebraClear, zebraFrom = zebraTo - ZebraDepth;
-                        bool refuge = shift is not null && exitWay.Refuge(Get(areas, exitWay.Tile), zebraFrom, zebraTo);
-                        if (refuge) { stats.Refuges++; exitWay.HasIsland = true; }   // (#711: the through guide passes it)
-                        // the hatch starts behind the crosswalk: none of it, stripes or lines, between the mouth and the crosswalk
-                        // (the user's rules), and it does not close there
-                        exitWay.ClearHatch(Get(paint, exitWay.Tile), double.NegativeInfinity, zebraTo + (refuge ? 2.3 : 0.3));
-                        exitWay.OpenAtCrosswalk(Get(paint, exitWay.Tile), double.NegativeInfinity, zebraTo + 0.1, refuge);
-                    }
-                }
+                    insetRight: atKerb ? junction.KerbInset.GetValueOrDefault((i, true)) : 0, linkId: arm.LinkId);
             }
         }
-        return drawn;
+        return stats.Crossings - before;
     }
 
     /// <summary>
     /// The carriageway across an arm at <paramref name="at"/> (LV95), as offsets along <paramref name="right"/> (negative to the
-    /// left), 5 cm steps out from the line: on the road's own ribbon (the line's half width) or on a turn lane's widening in
-    /// the line's tile (<paramref name="pavement"/>, tile-local). Null where the line is not there.
+    /// left), 5 cm steps out from the line on the road's own ribbon (the line's half width). Null where the line is not there.
     /// </summary>
-    private static (double Lo, double Hi)? CarriagewayAcross(Source source, Vec2 at, Vec2 right, List<RoadAreaProp>? pavement)
+    private static (double Lo, double Hi)? CarriagewayAcross(Source source, Vec2 at, Vec2 right)
     {
         double half = source.Segment.Width * 0.5;
-        var tile = source.Tile;
-        var strips = (pavement ?? []).Where(a => a.Type == AreaPropType.Pavement && a.Vertices.Length >= 9).ToList();
-        double DistanceToLine(Vec2 p)
+        bool OnRoad(Vec2 p)
         {
             double best = double.MaxValue;
             for (int k = 1; k < source.Plan.Length; k++) best = Math.Min(best, DistanceToSegment(p, source.Plan[k - 1], source.Plan[k]));
-            return best;
+            return best < half - 0.01;
         }
-        bool OnStrip(Vec2 p)
-        {
-            double x = p.X - Plane.West(tile), z = Plane.North(tile) - p.Y;
-            foreach (var a in strips)
-            {
-                var v = a.Vertices;
-                for (int t = 0; t + 2 < a.Indices.Length; t += 3)
-                {
-                    int i0 = a.Indices[t] * 3, i1 = a.Indices[t + 1] * 3, i2 = a.Indices[t + 2] * 3;
-                    double d1 = (x - v[i1]) * (v[i0 + 2] - v[i1 + 2]) - (v[i0] - v[i1]) * (z - v[i1 + 2]);
-                    double d2 = (x - v[i2]) * (v[i1 + 2] - v[i2 + 2]) - (v[i1] - v[i2]) * (z - v[i2 + 2]);
-                    double d3 = (x - v[i0]) * (v[i2 + 2] - v[i0 + 2]) - (v[i2] - v[i0]) * (z - v[i0 + 2]);
-                    bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
-                    if (!(neg && pos)) return true;
-                }
-            }
-            return false;
-        }
-        bool OnRoad(Vec2 p) => DistanceToLine(p) < half - 0.01 || OnStrip(p);
         if (!OnRoad(at)) return null;
         double Edge(double sign)
         {

@@ -310,7 +310,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
                 Items.BeatField.Add(inner, _visual);
             // (a train's cars are top-level sections, posed on the track: no one box round the frame)
             if (OnRails && Airliner.TypeOf(Ride.Kind) is { } type && Avatar.Fleet.FleetModels.Bounds(type) is { } hull) Hurtbox.Of(_visual, hull);
-            else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride));
+            else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride), Ride);
             // (one on rails gets its engines' sound once they run, VehicleBody.Rail.cs)
             if (!OnRails && Ride is Helicopter or Plane or Airliner or IEngined)
             {

@@ -273,7 +273,7 @@ public class TerminalLevelTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void WithoutTheGroundTheFloorIsWhereItWas()
     {
-        var site = Site("CYXU");
+        var site = PlannedTerminals.OwnSite("CYXU");
         foreach (var k in site.Landside.Kerbs) k.Ground = double.NaN;
         foreach (var s in site.Stands) s.Ground = double.NaN;
         foreach (var t in site.Terminals) t.Round.Clear();

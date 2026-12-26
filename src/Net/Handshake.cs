@@ -174,13 +174,18 @@ public partial class Handshake : Node
     /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
     /// 122 (#2659): the prologue. Its missions, steps, actors and the boots' item go by id and index, which a 121 build would misread.
     /// 123 (#2642): World/AirRadio (Call: one exchange on an airport's frequency; Asked: a player who flies asks the controller).
-    public const int Protocol = 123;
+    /// 124 (#2935): World/AirPassengers (Ask, Hand, Got; Mine, Said, Kept, Back, Heard): tickets, passes, seats and what security holds.
+    /// 125: World/ConcertService State carries which parts of a CD's tracked performance the show uses (MotionUse), CueKind.Motion, a CD's
+    /// motion entry in its dictionary and its file over AssetKind.Cd (TileId.N 3).
+    /// 126 (#2935): World/RentalDesks (Ask; Mine, Said, Offered: rental cars), World/AirportGuards (Moved, Spoke: a guard and its words), AirPassengers.OnBelts
+    /// (the passengers' bags on the reclaim belts) and Ask's TakeBag.
+    public const int Protocol = 126;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "123:6285bb2e59140775";
+    public const string RpcFingerprint = "126:41cea21c013a9f2c";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

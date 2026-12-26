@@ -280,10 +280,11 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
     /// <param name="gauges">The dials' full scales; the default suits a sports car.</param>
     /// <param name="driver">The figure at the wheel, in its colours; null for an empty car (parked, previewed).</param>
     /// <param name="smooth">The lit styles' rounded body where the shape has one (#760); null = as the style says, false for the hull's measure.</param>
-    public static CarRig Create(CarBody body, float wheelbase, CarGauges? gauges = null, HumanPalette? driver = null, bool? smooth = null)
+    /// <param name="plain">Never the realistic styles' body: what a hull or hurtbox is measured from (#2983).</param>
+    public static CarRig Create(CarBody body, float wheelbase, CarGauges? gauges = null, HumanPalette? driver = null, bool? smooth = null, bool plain = false)
     {
         var rig = new CarRig { Name = "Car", _driverPalette = driver };
-        rig.Assemble(CarMeshBuilder.Build(body, wheelbase, gauges, smooth));
+        rig.Assemble(CarMeshBuilder.Build(body, wheelbase, gauges, smooth, plain));
         // a preset's ride height, tread and off-road kit: the body moves with everything on it,
         // the wheels stay on the road (they are the rig's own children)
         rig._body.Position += Vector3.Up * body.Lift;
@@ -514,6 +515,37 @@ public partial class CarRig : Node3D, IHingedDoors, Items.IBeatReactive
         var m = new ShaderMaterial { Shader = RealLamp.Value };
         m.SetShaderParameter(Glow, glow);
         return m;
+    }
+
+    /// <summary>The lamps and panes of a realistic body that is not a car's (<see cref="HeavyRig"/>, #2967): set only on a change.</summary>
+    internal sealed class RealLook
+    {
+        public readonly ShaderMaterial Glass = new() { Shader = RealGlass.Value };
+        public readonly ShaderMaterial Head = RealLampOf(new Color(1f, 0.95f, 0.85f)), Tail = RealLampOf(new Color(1f, 0.05f, 0.03f)), Reverse = RealLampOf(new Color(1f, 0.98f, 0.95f));
+        private float _head, _tail, _reverse;
+        private bool _within;
+
+        public void Lit(bool brake, bool head, bool reverse)
+        {
+            Set(Head, ref _head, head ? 3f : 0f);
+            Set(Tail, ref _tail, brake ? 2.2f : head ? 0.6f : 0f);
+            Set(Reverse, ref _reverse, reverse ? 2.5f : 0f);
+        }
+
+        /// <summary>Whether the eye is inside: the panes are all but clear from there.</summary>
+        public void Seen(bool within)
+        {
+            if (within == _within) return;
+            _within = within;
+            Glass.SetShaderParameter(FromSeat, within ? 1f : 0f);
+        }
+
+        private static void Set(ShaderMaterial m, ref float was, float to)
+        {
+            if (was == to) return;
+            was = to;
+            m.SetShaderParameter(Energy, to);
+        }
     }
 
     /// <summary>A realistic lamp of a simpler level (#310): a coloured lens the sun lights like the rest, that glows when it is on.</summary>

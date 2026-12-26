@@ -108,7 +108,8 @@ public class ApronStripTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             TerminalGround.Add(p, plan!);
-            var key = Assert.Single(TerminalGround.Leaves(p, 14));
+            var key = CubeKey.FromEcef(p.Frame.Origin, 14);
+            Assert.Contains(key, TerminalGround.Leaves(p, 14));
             const int bits = 9;
             int n = (1 << bits) + 1;
             var flat = Enumerable.Repeat((float)p.Floor, n * n).ToArray();
@@ -177,7 +178,9 @@ public class ApronStripTests(Xunit.Abstractions.ITestOutputHelper output)
                     bool strip = p.Strip!.Paved(q);
                     if (strip) { paved++; Assert.Equal((byte)TerminalGround.Paving, grass.Cover![k]); }
                     else if (grass.Cover![k] == (byte)CoverClass.Open) kept++;
-                    if (p.Outline.EdgeDistance(q) > ApronStrip.Widest) Assert.Equal((byte)CoverClass.Open, grass.Cover![k]);
+                    bool street = p.Street!.Paved(q);   // before the doors, to the kerb (#2970)
+                    if (street) Assert.NotEqual((byte)CoverClass.Open, grass.Cover![k]);
+                    else if (p.Outline.EdgeDistance(q) > ApronStrip.Widest) Assert.Equal((byte)CoverClass.Open, grass.Cover![k]);
                     if (strip && p.Outline.EdgeDistance(q) > 6) Assert.Equal((byte)CoverClass.Water, water.Cover![k]);
                 }
             }

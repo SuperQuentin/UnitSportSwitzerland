@@ -29,6 +29,22 @@ public sealed class ServerTrafficGraphs
     /// <summary>How many leaves' roads are held, for the check.</summary>
     public int Held => _tiles.Count;
 
+    /// <summary>
+    /// Reads again the leaves whose roads a terminal's street brought down (#2970, <see cref="Airports.Terminal.TerminalGround.RoadsMoved"/>);
+    /// true when some were held, so graphs were built from them.
+    /// </summary>
+    public bool Reread()
+    {
+        var (moved, leaves) = Airports.Terminal.TerminalGround.RoadsMoved;
+        if (moved == _roadsMoved) return false;
+        _roadsMoved = moved;
+        bool held = false;
+        foreach (var k in leaves) held |= _tiles.TryRemove(k, out _);
+        return held;
+    }
+
+    private int _roadsMoved;
+
     /// <param name="Around">The foci it was built round (a focus this far from all of them asks for a new build).</param>
     /// <param name="Trams">The tram tracks (#2062 P4), over the same leaves as the rails.</param>
     public sealed record Built(LaneGraph Roads, LaneGraph Rails, LaneGraph Trams, int Leaves, int NearLeaves, double ReadMs, double BuildMs,

@@ -57,7 +57,7 @@ public sealed class SiteFacilities
             Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
             Zone = zone,
             // counters and belts are not in the site: by the stands, as many as their flights fill
-            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null))],
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,
@@ -96,6 +96,10 @@ public sealed class SiteFacilities
             for (int i = 0; i < all.Count; i++) good[i] &= !gone.Contains(all[i].Id);
         for (int i = 0; i < all.Count; i++)
             for (int k = 0; k < all.Count; k++) if (k != i) blocks[i, k] = Meets(i, parked[k]);
+        // of two that are never used together the larger one is, as the terminal has its gate there (TerminalPlace)
+        foreach (int i in Enumerable.Range(0, all.Count).OrderByDescending(i => all[i].Size).ThenBy(i => all[i].Id, StringComparer.Ordinal))
+            if (good[i])
+                for (int k = 0; k < all.Count; k++) if (never[i, k] && all[k].Size < all[i].Size) good[k] = false;
         while (true)
         {
             int worst = -1, most = 0;

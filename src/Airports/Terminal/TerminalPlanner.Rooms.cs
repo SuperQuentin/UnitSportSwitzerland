@@ -26,16 +26,17 @@ public static partial class TerminalPlanner
             // (what hangs there is as low as the lowest room under it)
             float Over(float d)
             {
-                float over = _zones[zone].Clear;
+                float over = HeadroomAt(zone, door + into * d);
                 for (int i = -2; i <= 2; i++)
                 {
                     var p = door + into * d + across * (i * w / 4);
                     if (!_zones[zone].Holds(p)) return 0;
+                    over = Math.Min(over, HeadroomAt(zone, p));
                     // (and what is as low between it and its readers)
                     for (int k = 0; k <= 4; k++)
                     {
                         var q = p + front * k;
-                        foreach (var z in _zones) if (!z.Patch && z.Level == _zones[zone].Level && z.Id != zone && z.Holds(q)) over = Math.Min(over, z.Clear);
+                        foreach (var z in _zones) if (!z.Patch && z.Level == _zones[zone].Level && z.Id != zone && z.Holds(q)) over = Math.Min(over, z.ClearAt(q));
                     }
                 }
                 return over;
@@ -44,7 +45,7 @@ public static partial class TerminalPlanner
             foreach (float more in new[] { 1.5f, 3, -1.5f, -3, 4.5f, 6, 8, 10, 12, 15, 18 })
                 if (Over(off + more) is var c && c > most + 0.1f) (best, most) = (off + more, c);
             var at = door + into * best;
-            float clear = (most > 0 ? most : _zones[zone].Clear) - gap;
+            float clear = (most > 0 ? most : HeadroomAt(zone, at)) - gap;
             w = Math.Min(w, Math.Max(1.6f, (clear - low) / 0.36f));
             Anchor(AnchorKind.Board, zone, at, yaw, w, 0.2f, Math.Clamp(clear - TerminalFootprint.BoardHeight(w), low, high), name);
         }
@@ -279,7 +280,7 @@ public static partial class TerminalPlanner
             foreach (var w in wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots.Where(b => !(WideBy(b.Zone, b.At - b.Out * 1.5f) is { } near && near.At.DistanceTo(b.At) < 7))))
                 if (!Grid(w.Zone).Open(Around(Grid(w.Zone).Frame.In(w.At - w.Out * 4), 3))) WideBy(w.Zone, w.At - w.Out * 1.5f, keep: true);
             static Rect Around(Vector2 p, float by) => new(p.X - by, p.Y - by, p.X + by, p.Y + by);
-            DutyFree();
+            DutyFree(wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots).Where(d => d.Zone == _lounge).Select(d => new Turn(d.At, Turn.Facing(d.Out))).ToList());
 
             int number = 0;
             var placed = new List<(Turn F, Rect R, int Level)>();
@@ -321,11 +322,13 @@ public static partial class TerminalPlanner
             }
         }
 
-        /// <summary>The big shop right behind security, before the lounges take the floor: a tenth of the common hall.</summary>
-        private void DutyFree()
+        /// <summary>The big shop right behind security, before the lounges take the floor: a tenth of the common hall. Not before a gate's door.</summary>
+        private void DutyFree(List<Turn> gates)
         {
             if (_lounge < 0) return;
             var z = _zones[_lounge];
+            // (a small building on the apron has a kiosk, no duty free of its own)
+            if (_in.Role == TerminalRole.Satellite && z.Area < 2500) return;
             var g = Grid(_lounge);
             g.Settle();
             var near = g.Frame.In(_security >= 0 ? new Vector2((_bag + _sec) / 2, _z2 + 8) : z.Middle);
@@ -333,8 +336,11 @@ public static partial class TerminalPlanner
             // (what the lounges need comes first: a dock with a gate every 20 m has a small one)
             float seats = _in.Role == TerminalRole.Satellite ? _stands.Sum(q => q.Seats) * N.LoadFactor * N.LoungeArea : 0;
             float area = Math.Min(z.Area * 0.1f, Math.Max(0, z.Area * 0.6f - seats) * 0.25f);
+            var held = gates.Select(f => g.Hold(new Rect(-3, -6, 3, -0.3f), f)).ToList();
+            g.Settle();
             for (float s = Math.Clamp(MathF.Sqrt(area / 384), 0.45f, 2.4f); s >= 0.3f; s *= 0.8f)
-                if (Put(_lounge, new Want(ZoneKind.DutyFree, MathF.Round(w * s), MathF.Round(d * MathF.Sqrt(s)), 6, near)) != null) return;
+                if (Put(_lounge, new Want(ZoneKind.DutyFree, MathF.Round(w * s), MathF.Round(d * MathF.Sqrt(s)), 6, near)) != null) break;
+            foreach (var h in held) g.Release(h);
         }
 
         /// <summary>The wide floor nearest a door by foot, in its hall or the one a walkway leads to; null for a slit nobody walks out of.</summary>
@@ -472,7 +478,8 @@ public static partial class TerminalPlanner
         private void Rooms()
         {
             foreach (var g in _grids.Values) g.Settle();
-            // what a map knows is inside comes first, where it says
+            // what a map knows is inside comes first, where it says; toilets over one another on floors that are one here, once
+            var washed = new List<(int Level, Vector2 At)>();
             foreach (var poi in _in.Pois)
             {
                 if (!Programme(poi.Kind, out float w, out float d)) continue;
@@ -481,7 +488,8 @@ public static partial class TerminalPlanner
                 var hall = _zones.Where(z => z.IsHall && z.Access is Access.Landside or Access.Airside or Access.International && !Control(z.Kind))
                     .Where(z => poi.Level is not { } l || z.Level == Math.Clamp((int)MathF.Round(l), 0, _top))
                     .FirstOrDefault(z => z.Holds(at));
-                if (hall != null) Put(hall.Id, new Want(poi.Kind, w, d, 30, at, poi.Name, true));
+                if (hall == null || poi.Kind == ZoneKind.Toilets && washed.Exists(o => o.Level == hall.Level && o.At.DistanceTo(at) < 25)) continue;
+                if (Put(hall.Id, new Want(poi.Kind, w, d, 30, at, poi.Name, true)) != null && poi.Kind == ZoneKind.Toilets) washed.Add((hall.Level, at));
             }
             var halls = _zones.Where(z => z.IsHall && !Control(z.Kind) && z.Kind != ZoneKind.BusGate).OrderByDescending(z => z.Area).ToList();
             foreach (var z in halls) Fill(z);
@@ -622,7 +630,7 @@ public static partial class TerminalPlanner
                 var b = Grid(z.Id).Bounds;
                 for (float x = b.X0 + 7; x < b.X1; x += 14)
                     for (float y = b.Z0 + 7; y < b.Z1; y += 14)
-                        if (z.Holds(z.Frame.Out(new Vector2(x, y)))) Anchor(AnchorKind.Speaker, z.Id, z.Frame.Out(new Vector2(x, y)), 0, 0.3f, 0.3f, z.Clear - 0.1f);
+                        if (z.Holds(z.Frame.Out(new Vector2(x, y)))) Anchor(AnchorKind.Speaker, z.Id, z.Frame.Out(new Vector2(x, y)), 0, 0.3f, 0.3f, z.ClearAt(z.Frame.Out(new Vector2(x, y))) - 0.1f);
             }
         }
 
@@ -672,9 +680,10 @@ public static partial class TerminalPlanner
             var plan = new TerminalPlan
             {
                 Key = _in.Key, Role = _in.Role, Frame = _frame, Outline = _outline, BaseY = _in.BaseY, Height = _in.RoofY - _in.BaseY,
-                Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Levels = _levels, Notes = _notes,
+                Border = Border ? _in.Country.Border : BorderRule.None, PeakPassengers = _pax, Storey = _storey, Levels = _levels, Notes = _notes,
                 Zones = _zones, Doors = _doors, Links = _links, Anchors = _anchors, Gates = _gates,
                 Uphill = _in.Uphill, Rim = _in.Rim.Select(r => r with { At = _frame.In(r.At) }).ToList(), Beside = _in.Beside.Select(r => r.Map(_frame.In)).ToList(),
+                Towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList(),
             };
             if (!_mirror) { Unblock(plan); return plan; }
             // back from the mirror: places flip, and what looks right looks left
@@ -683,11 +692,11 @@ public static partial class TerminalPlanner
             var seen = new TerminalPlan
             {
                 Key = plan.Key, Role = plan.Role, Frame = plan.Frame, Outline = _outline.Map(Flip), BaseY = plan.BaseY, Height = plan.Height, Border = plan.Border,
-                PeakPassengers = plan.PeakPassengers, Levels = _levels, Notes = _notes, Uphill = plan.Uphill, Rim = plan.Rim, Beside = plan.Beside,
+                PeakPassengers = plan.PeakPassengers, Storey = plan.Storey, Levels = _levels, Notes = _notes, Uphill = plan.Uphill, Rim = plan.Rim, Beside = plan.Beside, Towers = _towers,
                 Zones = _zones.Select(z => new TerminalZone
                 {
                     Id = z.Id, Kind = z.Kind, Access = z.Access, Level = z.Level, Parent = z.Parent, Patch = z.Patch, Clear = z.Clear, Name = z.Name, Mapped = z.Mapped,
-                    Pieces = z.Pieces.Select(p => p.Map(Flip)).ToList(), Frame = T(z.Frame), Room = z.Room is { } r ? R(r) : null,
+                    Pieces = z.Pieces.Select(p => p.Map(Flip)).ToList(), Arms = z.Arms.Select(p => p.Map(Flip, true)).ToList(), Body = z.Body.Select(p => p.Map(Flip)).ToList(), Frame = T(z.Frame), Room = z.Room is { } r ? R(r) : null,
                 }).ToList(),
                 Doors = _doors.Select(d => d with { At = Flip(d.At), Out = Flip(d.Out) }).ToList(),
                 Links = _links.Select(l => l with { Frame = T(l.Frame) }).ToList(),

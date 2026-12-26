@@ -3,6 +3,10 @@
 
 # Parts of a junction approach: names (#700)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 The names the code and the notes use for each part of an approach and a junction, so a review can say "the
 closing line of the lead-in hatch" instead of paraphrasing. Source: `intersection-parts.svg` (edit that, then
 re-export the PNG: Edge headless `--screenshot --window-size=1400,1060`).

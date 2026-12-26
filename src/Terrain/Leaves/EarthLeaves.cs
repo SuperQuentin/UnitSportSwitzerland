@@ -76,6 +76,7 @@ public sealed class EarthLeaves : ILeafSource
         // the data inside a stadium's facade goes as a region's leaf is read (#1723), as an LV95 tile's (StadiumClip)
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
         real.Dress ??= Dress;
+        real.DressRoads ??= (key, tile) => Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf);
 #endif
         _generated = generated;
         _roads = roads;
@@ -173,12 +174,12 @@ public sealed class EarthLeaves : ILeafSource
     public bool IsReal(CubeKey key) => Real.Has(key);
 
     /// <summary>
-    /// Whether a place (LV95 notation) stands on the region's own data, not the generated fill: a real leaf, or a fixture
+    /// Whether a place stands on the region's own data, not the generated fill: a real leaf, or a fixture
     /// course's own (the course is the region, as its tile is on the flat world: #1683).
     /// </summary>
-    public bool InRegion(double e, double n)
+    public bool InRegion(EcefPos at)
     {
-        var key = CubeKey.FromEcef(Core.GlobalPos.FromLv95(e, n, 0).ToEcef(), LeafFrames.LeafLevel);
+        var key = CubeKey.FromEcef(at, LeafFrames.LeafLevel);
         return IsReal(key) || (IsFixture && Has(key));
     }
 

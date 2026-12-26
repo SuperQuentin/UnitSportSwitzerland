@@ -113,6 +113,37 @@ public static class StandRules
         return room;
     }
 
+    /// <summary>
+    /// Lines painted in threes (#2987): two for an airliner of code C each, side by side, and between them one that overlaps both.
+    /// Beside those two it would add nothing for another C: it is there for one large aircraft instead of the two, and takes the largest
+    /// that stays within the room of the three and clear of the stands beyond them (half of either span and the clearance).
+    /// The sizes the rows gave come first; a stand is never made smaller, nor one whose size is tagged.
+    /// </summary>
+    public static void WidenMiddles(IReadOnlyList<SiteStand> stands, AircraftCode largest)
+    {
+        double own = Of(AircraftCode.C).Span + Of(AircraftCode.C).Clearance - Tolerance;
+        foreach (var s in stands)
+        {
+            if (s.Provenance != Provenance.Mapped || !s.IsInferred(nameof(SiteStand.Size))) continue;
+            var right = SitePoint.Dir(s.Heading + 90);
+            var ahead = SitePoint.Dir(s.Heading);
+            var row = new List<(double Side, SiteStand Stand)>();
+            foreach (var o in stands)
+            {
+                if (o == s || SiteGeometry.AngleBetween(s.Heading, o.Heading) > 45) continue;
+                var d = o.At - s.At;
+                if (Math.Abs(SiteGeometry.Dot(d, ahead)) <= 35) row.Add((SiteGeometry.Dot(d, right), o));
+            }
+            var near = row.Where(o => Math.Abs(o.Side) < own && o.Stand.Size >= AircraftCode.C).ToList();
+            // the pair: one to each side, with room for the two aircraft and not much more; within 8 m it is the same stand (Room)
+            double wide = (from l in near where l.Side <= -8 from r in near where r.Side >= 8 && r.Side - l.Side >= own && r.Side - l.Side < own * 1.5 select r.Side - l.Side).DefaultIfEmpty(0).Min();
+            if (wide <= 0) continue;
+            foreach (var c in Enum.GetValues<AircraftCode>())
+                if (c > s.Size && c <= largest && Of(c).Span <= wide + Of(AircraftCode.C).Span
+                    && row.All(o => Math.Abs(o.Side) < own || (Of(c).Span + Of(o.Stand.Size).Span) / 2 + Of(c).Clearance <= Math.Abs(o.Side) + Tolerance)) s.Size = c;
+        }
+    }
+
     /// <summary>A usual length for a code letter's largest aircraft, m.</summary>
     private static double LengthOf(AircraftCode code) => code switch
     {
