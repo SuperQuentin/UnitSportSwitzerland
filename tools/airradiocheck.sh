@@ -17,7 +17,7 @@ LOGS=("$OUT"/airradio_{server,A,B}.log); [ -z "${SHOTS:-}" ] || LOGS=("$OUT/airr
 rm -f "${LOGS[@]}"
 # failed <why>: ends the check; a run the guard stopped for memory (it says so in the log of the peer it stopped) proves nothing: 137, run it again
 failed() {
-  if grep -ahE "^\[guard\] (only .*killing|stopped by the gaming guard)" "${LOGS[@]}" 2>/dev/null; then
+  if grep -ahE "\(floor [0-9]+ MB\): killing|^\[guard\] stopped by the gaming guard" "${LOGS[@]}" 2>/dev/null; then
     echo "[airradiocheck] RESULT: FAILED (stopped by the guard, not judged)"; exit 137
   fi
   echo "[airradiocheck] RESULT: FAILED ($1)"; exit 1
@@ -35,6 +35,8 @@ if [ -n "${STRESS:-}" ]; then
   case $r in 0) how="by itself, clean";; 1) how="by itself, failed";; 124) how="stopped: it hung";; 137|143) how="stopped by the guard or killed";; *) how="crashed";; esac
   echo "[airradiocheck] the game ended with $r ($how)"
   grep -ah "\[airradiocheck\|Fatal error" "$OUT/airradio_stress.log" | grep -v "\] call " | tail -4
+  # (the game may have written over the guard's own line in the log)
+  case $r in 137|143) echo "[airradiocheck] RESULT: FAILED (stopped by the guard, not judged)"; exit 137;; esac
   [ $r = 0 ] && tc_ok 1 "$OUT/airradio_stress.log" || failed "see $OUT/airradio_stress.log"
   exit 0
 fi
