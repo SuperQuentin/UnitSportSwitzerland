@@ -74,7 +74,7 @@ public partial class AirportStands : Node
         // the stands whose ground entered before the file was read: the ground already has a height under them
         if (Decides && _ground.Origin is { } origin)
             foreach (var (_, stand) in _index.Stands())
-                if (!_stands.ContainsKey(stand.Id) && _ground.TryGetHeight(origin.ToWorld(stand.E, stand.N, 0), out _))
+                if (!_stands.ContainsKey(stand.Id) && _ground.TryGetHeight(Flat(origin, stand), out _))
                     _stands[stand.Id] = (stand, double.NegativeInfinity);
     }
 
@@ -108,7 +108,7 @@ public partial class AirportStands : Node
 
     /// <summary>Whether a stand stands on a tile of the ground: the tile the ground has under it, flat or a leaf (#1649, #1684).</summary>
     private bool On(AirportStand stand, GroundTile tile) =>
-        _ground.Origin is { } origin && _ground.TileAt(origin.ToWorld(stand.E, stand.N, 0)) == tile;
+        _ground.Origin is { } origin && _ground.TileAt(Flat(origin, stand)) == tile;
 
     /// <summary>Aircraft that stand elsewhere than the file says, for the flights' sake (#424): from here on that is their stand.</summary>
     private void Move(IReadOnlyDictionary<string, AirportStand> to)
@@ -120,9 +120,12 @@ public partial class AirportStands : Node
                 {
                     a.Stands[i] = s;
                     _stands.Remove(s.Id);
-                    if (_ground.Origin is { } origin && _ground.TryGetHeight(origin.ToWorld(s.E, s.N, 0), out _)) _stands[s.Id] = (s, double.NegativeInfinity);
+                    if (_ground.Origin is { } origin && _ground.TryGetHeight(Flat(origin, s), out _)) _stands[s.Id] = (s, double.NegativeInfinity);
                 }
     }
+
+    /// <summary>A stand's place in this world, at height nought.</summary>
+    private static Vector3 Flat(WorldOrigin origin, AirportStand stand) => origin.ToWorld(stand.E, stand.N, 0);
 
     private bool _movedKnown;
 
@@ -187,7 +190,7 @@ public partial class AirportStands : Node
             // a wreck still lying there keeps the name until the housekeeping clears it
             if (there != null) continue;
             if (!double.IsNegativeInfinity(empty) && now - empty < RespawnSeconds) continue;
-            var at = origin.ToWorld(stand.E, stand.N, 0);
+            var at = Flat(origin, stand);
             if (_players.Count > 0 && !_players.Any(p => MathX.FlatDistance(p, at) < PlaceRadius)) continue;
             if (!_ground.TryGetHeight(at, out float ground)) continue;
             var size = AirportPlanner.SizeOf(stand.Use);
