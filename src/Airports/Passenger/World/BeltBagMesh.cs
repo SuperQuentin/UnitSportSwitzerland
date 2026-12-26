@@ -40,15 +40,15 @@ public static class BeltBagMesh
             s.RoundedBox(new Vector3(0, size.Y + 0.02f, size.Z * 0.16f), new Vector3(size.X * 0.72f, 0.07f, size.Z * 0.42f), light);
             foreach (float x in new[] { -1f, 1f })
             {
-                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.058f, size.Z * 0.02f), new Vector3(0.022f, 0.006f, size.Z * 0.72f), web);
-                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.063f, -size.Z * 0.1f), new Vector3(0.034f, 0.01f, 0.03f), buckle);
+                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.058f, size.Z * 0.16f), new Vector3(0.022f, 0.006f, size.Z * 0.42f), web);
+                s.Box(new Vector3(x * size.X * 0.27f, size.Y + 0.063f, size.Z * 0.08f), new Vector3(0.034f, 0.01f, 0.03f), buckle);
                 s.Tube(new Vector3(x * size.X * 0.3f, 0.02f, -size.Z * 0.3f), new Vector3(x * (size.X / 2 + 0.05f), 0.02f, 0), 0.02f, web);
                 s.Tube(new Vector3(x * (size.X / 2 + 0.05f), 0.02f, 0), new Vector3(x * size.X * 0.4f, 0.02f, size.Z * 0.42f), 0.013f, web);
             }
             s.Tube(new Vector3(-0.05f, size.Y * 0.3f, -size.Z / 2 - 0.015f), new Vector3(0.05f, size.Y * 0.3f, -size.Z / 2 - 0.015f), 0.01f, web);
         }
         // the airline's paper tag, white with its bars
-        var tag = new Vector3(size.X * 0.3f, size.Y + 0.004f, -size.Z / 2 - 0.05f);
+        var tag = new Vector3(size.X * 0.3f, size.Y * (id is ItemId.BeltPouch or ItemId.Handbag ? 1 : 1.09f) + 0.01f, -size.Z / 2 + 0.05f);
         s.Box(tag, new Vector3(0.05f, 0.002f, 0.14f), new Color(0.95f, 0.95f, 0.93f));
         for (int i = 0; i < 4; i++) s.Box(tag + new Vector3(0, 0.0015f, -0.045f + i * 0.014f), new Vector3(0.036f, 0.001f, 0.006f), web);
         return s_made[id] = s.Build();
