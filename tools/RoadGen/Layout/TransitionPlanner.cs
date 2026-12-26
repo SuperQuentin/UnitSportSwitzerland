@@ -349,6 +349,8 @@ public static class TransitionPlanner
         if (t.FirstInvalid() is { } bad) Unbuildable(a.Arm, "joined", bad);
         var held = Joined(a, b, d, held: true);
         if (held?.FirstInvalid() is not { } badHeld) return held;
+        // the near mouth's kerb-side verge easing shut where the far end's kerb-side pocket opens outside it: the verge to the kerb
+        if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) return kerb;
         Unbuildable(a.Arm, "joined with both mouths held", badHeld);
         return null;
     }
