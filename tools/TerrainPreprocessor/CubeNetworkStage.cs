@@ -47,6 +47,7 @@ public static class CubeNetworkStage
         int block = DefaultBlock, halo = DefaultHalo;
         bool lv95Ground = false, planOnly = false, smooth = true;
         int blocksParallel = 1;
+        (double Lat, double Lon)? debugAt = null;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -65,6 +66,13 @@ public static class CubeNetworkStage
                 case "--plan-only": planOnly = true; break;
                 case "--no-smooth": smooth = false; break;   // junctions only, centrelines left alone (as RoadGen --rewrite --no-smooth)
                 case "--blocks-parallel": blocksParallel = Math.Max(1, int.Parse(args[++i], CultureInfo.InvariantCulture)); break;
+                // a diagnostic (#2930, as RoadGen's): the plan of every junction within 30 m of lat,lon written to the log (on each
+                // frame's plane; one static, so with --blocks-parallel 1), and with --junction-svg as a picture
+                case "--debug-junction":
+                    var at = args[++i].Split(',');
+                    debugAt = (double.Parse(at[0], CultureInfo.InvariantCulture), double.Parse(at[1], CultureInfo.InvariantCulture));
+                    break;
+                case "--junction-svg": TileRewriter.JunctionSvg = args[++i]; break;
                 case "--cube-box":
                     var v = args[++i].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     if (v.Length != 4) { Console.Error.WriteLine("--cube-box minE,minN,maxE,maxN (LV95 m)"); return 2; }
@@ -109,10 +117,10 @@ public static class CubeNetworkStage
         var totals = new FrameTileLoop.Counts();
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
-        var cycles = new int[9];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
+        var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
-        var bikes = new double[11];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
+        var bikes = new double[13];                  // #2439: bike lane and path sides (km), lines left to OSM's tags, median streets, raised medians; #2516: two-way left-turn lanes
         // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
@@ -121,7 +129,11 @@ public static class CubeNetworkStage
             var fs = new Stopwatch();
             int junctions = 0;
             return new TileRewriter.LoopWork(
-                () => { fs.Start(); return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
+                () =>
+                {
+                    fs.Start();
+                    if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
+                    return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
                 FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList(),
                 stats =>
                 {
@@ -133,10 +145,11 @@ public static class CubeNetworkStage
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
                     bikes[0] += b.LaneSideKm; bikes[1] += b.TrackSideKm.Sum(); bikes[2] += b.UntaggedKm; bikes[3] += x.Pieces;
                     bikes[4] += x.Km; bikes[5] += x.Medians; bikes[6] += x.MedianKm;
-                    bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
+                    bikes[11] += x.SeamTapers; bikes[12] += x.SeamTapersShort; bikes[7] += x.TurnLanePieces; bikes[8] += x.TurnLaneKm; bikes[9] += x.TurnLaneShort; bikes[10] += x.TurnLanePairs;
                     cycles[0] += lw.SharedPermissive; cycles[1] += lw.SharedProtected; cycles[2] += lw.SharedDualLefts; cycles[3] += lw.SharedAdvanceLefts;
                     cycles[4] += lw.SharedRightArrows; cycles[5] += lw.SharedBrtJunctions; cycles[6] += lw.SharedBrtLefts;
-                    cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
+                    cycles[9] += lw.SingleLeftGuides; cycles[7] += lw.FarSideStopHere; cycles[8] += lw.FarSideStopHereNoRoom;
+                    cycles[10] += lw.HeldAtCrossing; cycles[11] += lw.KerbWins; cycles[12] += lw.HeldOld; cycles[13] += lw.CoresAtCap;
                 },
                 made =>
                 {
@@ -173,9 +186,12 @@ public static class CubeNetworkStage
         if (cycles[7] + cycles[8] > 0)
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
+        Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
+            + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
+            + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
-            + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km)"));
+            + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));
         if (bikes[7] > 0)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    two-way left-turn lanes (#2516): {bikes[7]:N0} pieces, {bikes[8]:F2} km, {bikes[9]:N0} under {TileRewriter.TurnLaneArrowMinLength:F0} m with no arrow pair, {bikes[10]:N0} arrow pairs"));

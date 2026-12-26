@@ -49,7 +49,13 @@ public static class TransitionPlanner
         public required Profile Centre;
         public List<string> Events = new();
         public double Length;
+        /// <summary>(#2930) Run on to the seam with the street beyond: never squeezed.</summary>
+        public bool Held;
     }
+
+    /// <summary>(#2930) A median's change at a seam: over the left pocket's longest taper that leaves half the street, else half of it.</summary>
+    internal static double MedianTaper(double street) =>
+        PocketRules.Left.Sizes.Select(z => z.Taper).Where(t => t <= street * 0.5).DefaultIfEmpty(street * 0.5).Max();
 
     /// <summary>The width of the strip <paramref name="id"/> in <paramref name="s"/>, 0 where it has none.</summary>
     private static double WidthOf(Section s, int id)
@@ -89,7 +95,7 @@ public static class TransitionPlanner
             {
                 var eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a);
                 double d = Math.Max(1, a.TransitionRoom);
-                bool together = a.MergedWith == b || b.MergedWith == a || ea.Length + eb.Length > d;
+                bool together = !ea.Held && !eb.Held && (a.MergedWith == b || b.MergedWith == a || ea.Length + eb.Length > d);
                 if (together && Joined(ea, eb, d) is { } t)
                 {
                     done.Add(b);
@@ -97,9 +103,9 @@ public static class TransitionPlanner
                     continue;
                 }
                 // apart: each takes at most its share of the street
-                double share = ea.Length + eb.Length > d ? d * ea.Length / (ea.Length + eb.Length) : double.MaxValue;
+                double share = ea.Held ? double.MaxValue : ea.Length + eb.Length > d ? d * ea.Length / (ea.Length + eb.Length) : double.MaxValue;
                 a.Transition = Single(ea, share);
-                b.Transition = Single(eb, ea.Length + eb.Length > d ? d - share : double.MaxValue);
+                b.Transition = Single(eb, eb.Held ? double.MaxValue : ea.Length + eb.Length > d ? (ea.Held ? d - ea.Length : d - share) : double.MaxValue);
                 done.Add(b);
                 continue;
             }
@@ -145,7 +151,11 @@ public static class TransitionPlanner
         // a two-way left-turn lane (#2516) on the street: the centre-side pocket is that lane, no lead-in hatch opens beside it
         var turnLane = normal.Strips.FirstOrDefault(x => x.Kind == StripKind.TurnLane);
         bool fromTurnLane = turnLane.Kind == StripKind.TurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true });
-        if (!oneWay && !fromTurnLane && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
+        // a merged dual carriageway's median (#2439) the left pocket was built in (#2930): as the turn lane, the pocket closes as the
+        // island opens beside it, no lead-in hatch
+        var island = normal.Strips.FirstOrDefault(x => x.Kind == StripKind.Island && x.InCarriageway);
+        bool fromMedian = !oneWay && !fromTurnLane && island.Kind == StripKind.Island && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true });
+        if (!oneWay && !fromTurnLane && !fromMedian && mouth.Strips.Any(x => PocketRules.Of(x.Id) is { CentreSide: true }))
             rightSide.Insert(0, new Strip(StripKind.Hatch, 0, StripWay.None, Id: LeadInHatchId));
         MergeInto(left, normal.Strips.Take(nAnchor));
         MergeInto(rightSide, normal.Strips.Skip(nAnchor));
@@ -161,6 +171,28 @@ public static class TransitionPlanner
         var centre = new Profile(cM);
         bool centreDone = false;
         bool kerbs = oneWay && !merged && a.Openings.Count > 0;
+        // (#2930) a merged median's pockets that the street beyond carries as its own lanes (OSM: a turn:lanes way split off a wider
+        // road, its lanes running on from it): they run on to the seam at the end of the arm's own link, at the lanes' width there,
+        // left ones first (they lie by the median), and the median meets the one beyond over a taper of the left pocket's tiers
+        double seam = a.Length;
+        var beyond = fromMedian && !merged && seam > 1 ? a.Beyond : null;
+        int Cars(PocketRule r) => mouth.Strips.Count(x => r.Owns(x.Id) && x.IsCarLane);
+        int extra = beyond is null || beyond.Strips.Any(x => x.Kind == StripKind.TurnLane) ? 0
+            : beyond.CarLanes(StripWay.In).Count() - normal.CarLanes(StripWay.In).Count();
+        bool holdLeft = Cars(PocketRules.Left) > 0 && extra >= Cars(PocketRules.Left) && !mouth.Strips.Any(x => x.Id == MouthPlanner.LeftBikeId);
+        bool holdRight = Cars(PocketRules.Right) > 0 && (Cars(PocketRules.Left) == 0 || holdLeft)
+            && extra - (holdLeft ? Cars(PocketRules.Left) : 0) >= Cars(PocketRules.Right) && !mouth.Strips.Any(x => x.Id == MouthPlanner.RightBikeId);
+        double? seamEnd = holdLeft || holdRight ? seam : null;
+        double laneN = normal.CarLanes(StripWay.In).Select(l => l.Strip.Width).DefaultIfEmpty(3.0).First();
+        // every width that changes toward the seam changes over the median's taper (or what the arm has of it), never in a step
+        double seamTaper = MedianTaper(seam);
+        // a held pocket's lanes widen to the street's lanes by the seam
+        void ToSeam(int id)
+        {
+            double w = widths[id].Knots[^1].V;
+            if (Math.Abs(w - laneN) > 1e-3) widths[id].HoldThen(Math.Max(widths[id].End, seam - Math.Max(seamTaper, Math.Max(EaseMin, Math.Abs(w - laneN) * EasePerMetre))), seam, laneN);
+            else widths[id].HoldThen(seam, seam, w);
+        }
         var ownEased = new HashSet<int>();
         if (kerbs)
         {
@@ -204,7 +236,35 @@ public static class TransitionPlanner
             int bike = rule.CentreSide ? MouthPlanner.LeftBikeId : MouthPlanner.RightBikeId;
             var ids = mouth.Strips.Where(x => rule.Owns(x.Id) || x.Id == bike).Select(x => x.Id).ToList();
             double width = ids.Sum(id => W(mouth, id));
-            if (rule.CentreSide && fromTurnLane)
+            if (rule.CentreSide && fromMedian && holdLeft)
+            {
+                // the pocket runs on to the seam, the median from the mouth's to the one beyond (0 at a centre line) over the last
+                // taper, the centre line moving with it onto the street's beyond
+                foreach (int id in ids) ToSeam(id);
+                double medianB = beyond!.Strips.Where(x => x.Kind == StripKind.Island && x.InCarriageway).Sum(x => x.Width);
+                double t = MedianTaper(seam);
+                if (Math.Abs(W(mouth, island.Id) - medianB) > 1e-3) widths[island.Id].HoldThen(seam - t, seam, medianB);
+                else widths[island.Id].HoldThen(seam, seam, medianB);
+                ownEased.Add(island.Id);
+                centre.HoldThen(seam - t, seam, beyond.CentreLine ?? cN);
+                centreDone = true;
+                eIn = Math.Max(eIn, seam);
+                events.Add(string.Create(inv, $"pocket {string.Join("+", ids)} runs on to the seam at {seam:F0} m, median {W(mouth, island.Id):F2}->{medianB:F2} over {t:F0} m"));
+            }
+            else if (rule.CentreSide && fromMedian)
+            {
+                // (#2930) the pocket in the median: over the taper the pocket closes and the island widens back to the street's median,
+                // the centre line moving with it; where the median was narrower than the pocket the road's edge comes back in with it
+                double end = storage + taper;
+                foreach (int id in ids) widths[id].HoldThen(storage, end, 0);
+                widths[island.Id].HoldThen(storage, end, W(normal, island.Id));
+                ownEased.Add(island.Id);
+                centre.HoldThen(storage, end, cN);
+                centreDone = true;
+                eIn = Math.Max(eIn, end);
+                events.Add(string.Create(inv, $"median {island.Id} is pocket {string.Join("+", ids)} for {storage:F0} m, back to {W(normal, island.Id):F2} m at {end:F0} m"));
+            }
+            else if (rule.CentreSide && fromTurnLane)
             {
                 // the pocket is the two-way left-turn lane (#2516): over the taper the pocket closes as the centre lane opens beside it,
                 // the centre line moving across the lane, the carriageway's width unchanged
@@ -244,6 +304,13 @@ public static class TransitionPlanner
                 eIn = Math.Max(eIn, end);
                 events.Add(string.Create(inv, $"{(merged ? "merged " : "")}pocket {string.Join("+", ids)} held {storage:F0} m, closing line {storage:F0}-{storage + slant:F0} m{(later.Count > 0 ? $" ({string.Join("+", later)} on to {storage + slant + lanes.Max(o => o.Taper) * (lanes.Count - 1):F0} m)" : "")}, lead-in hatch to {end:F0} m"));
             }
+            else if (!rule.CentreSide && holdRight)
+            {
+                // (#2930) the kerb-side pocket runs on to the seam, the lane beyond it continues
+                foreach (int id in ids) ToSeam(id);
+                eIn = Math.Max(eIn, seam);
+                events.Add(string.Create(inv, $"pocket {string.Join("+", ids)} runs on to the seam at {seam:F0} m"));
+            }
             else
             {
                 // the car pocket opens over the taper; the kerb-side bike lane beyond it opens just past (out from) it, over a short
@@ -281,14 +348,44 @@ public static class TransitionPlanner
         var handled = new HashSet<int>(a.Openings.Select(o => o.Id))
             { MouthPlanner.LeftBikeId, MouthPlanner.RightBikeId, MouthPlanner.HatchId, MouthPlanner.AddedBikeId, LeadInHatchId, MouthPlanner.LineUpHatchId };
         handled.UnionWith(ownEased);
+        // a strip with a carriageway strip still open on both sides of it at the end
+        bool Between(int id)
+        {
+            int at = order.FindIndex(y => y.Id == id);
+            bool Open(Strip y) => y.InCarriageway && widths[y.Id].Knots[^1].V > 1e-3;
+            return order.Take(at).Any(Open) && order.Skip(at + 1).Any(Open);
+        }
+        // (#2930) at a held seam the road's outer bands (sidewalk, verge) meet the street beyond's, side by side from the kerb out:
+        // the kerb and the sidewalk run on without a step
+        bool OpenAtEnd(Strip y) => y.InCarriageway && widths[y.Id].Knots[^1].V > 1e-3;
+        double Target(Strip x)
+        {
+            double wn = W(normal, x.Id);
+            if (seamEnd is null || beyond is null || x.InCarriageway) return wn;
+            int at = order.FindIndex(y => y.Id == x.Id);
+            bool left = !order.Take(at).Any(OpenAtEnd), rightSide = !order.Skip(at + 1).Any(OpenAtEnd);
+            if (left == rightSide) return wn;
+            var mine = (left ? order.AsEnumerable() : order.AsEnumerable().Reverse()).TakeWhile(y => !OpenAtEnd(y)).Where(y => y.Kind == x.Kind).ToList();
+            var theirs = (left ? beyond.Strips.AsEnumerable() : beyond.Strips.AsEnumerable().Reverse())
+                .TakeWhile(y => !(y.InCarriageway && y.Width > 1e-3)).Where(y => y.Kind == x.Kind).ToList();
+            int k = mine.FindIndex(y => y.Id == x.Id);
+            // a band the street beyond has none of (a verge where its sidewalk stands at the kerb) closes
+            return k < 0 ? wn : k < theirs.Count ? theirs[k].Width : 0;
+        }
         foreach (var x in order)
         {
             if (handled.Contains(x.Id)) continue;
-            double wm = W(mouth, x.Id), wn = W(normal, x.Id);
+            // a held transition meets the street beyond, never its own normal section: its bands go to the beyond's straight
+            double wm = W(mouth, x.Id), wb = Target(x), wn = seamEnd is null ? W(normal, x.Id) : wb;
             if (Math.Abs(wm - wn) < 1e-3) continue;
             double from = right.Contains(x.Id) ? eIn : eOut, to = from + Math.Max(EaseMin, Math.Abs(wm - wn) * EasePerMetre);
+            // (#2930) a transition run on to the seam has every width the street's there; a band a held pocket took the place of (the
+            // verge inside a right pocket) stays as at the mouth: the lane beyond it runs on
+            if (seamEnd is not null && !x.InCarriageway && Between(x.Id)) continue;
+            // on a held arm every width changes at the seam, over its taper (the mouth's widths held to there, as the pockets are)
+            if (seamEnd is { } se) (from, to) = (Math.Max(widths[x.Id].End, se - Math.Max(seamTaper, to - from)), se);
             widths[x.Id].HoldThen(from, to, wn);
-            events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m"));
+            events.Add(string.Create(inv, $"{Section.Name(x.Kind)} {x.Id} {wm:F2}->{wn:F2} at {from:F0}-{to:F0} m{(seamEnd is not null && !x.InCarriageway ? ", as the street beyond" : "")}"));
         }
         if (!centreDone && Math.Abs(centre.Knots[^1].V - cN) > 1e-3)
         {
@@ -302,7 +399,7 @@ public static class TransitionPlanner
             length = FlatArrowsLength;
             events.Add(string.Create(inv, $"flat {FlatArrowsLength:F0} m for the lane arrows"));
         }
-        return new End { Arm = a, Order = order, Widths = widths, Right = right, Centre = centre, Events = events, Length = length };
+        return new End { Arm = a, Order = order, Widths = widths, Right = right, Centre = centre, Events = events, Length = length, Held = seamEnd is not null };
     }
 
     /// <summary>One end's transition, squeezed into <paramref name="room"/> metres where it is longer; null where nothing changes.</summary>
@@ -319,7 +416,7 @@ public static class TransitionPlanner
         {
             Arm = e.Arm, Stations = at, Strips = strips, Centre = at.Select(s => e.Centre.At(s / scale)).ToArray(),
             Anchor = e.Order.Count(x => !e.Right.Contains(x.Id)), KerbLeftCm = e.Arm.Mouth.KerbLeftCm, KerbRightCm = e.Arm.Mouth.KerbRightCm,
-            Squeezed = e.Length * (1 - scale),
+            Squeezed = e.Length * (1 - scale), HeldToSeam = e.Held,
         };
         t.Events.AddRange(e.Events);
         return t;
@@ -382,6 +479,11 @@ public static class TransitionPlanner
         var mirrored = Enumerable.Reverse(b.Order).Select(x => (Right: !b.Right.Contains(x.Id), Strip: x with { Id = Map(x.Id), Way = Flip(x.Way) })).ToList();
         var left = a.Order.Where(x => !a.Right.Contains(x.Id)).ToList();
         var rightSide = a.Order.Where(x => a.Right.Contains(x.Id)).ToList();
+        // (#2930) a strip left of both ends' centre lines (a merged dual carriageway's median: the centre line runs along the
+        // arriving lanes' edge at each end) is one strip, on the near end's side; the far end's centre line, on its other edge,
+        // is moved across it below
+        var straddles = mirrored.Where(x => x.Right && x.Strip.Kind == StripKind.Island && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
+        mirrored = mirrored.Where(x => !(x.Right && straddles.Contains(x.Strip.Id))).ToList();
         MergeInto(left, mirrored.Where(x => !x.Right).Select(x => x.Strip));
         MergeInto(rightSide, mirrored.Where(x => x.Right).Select(x => x.Strip));
         var order = left.Concat(rightSide).ToList();
@@ -440,7 +542,10 @@ public static class TransitionPlanner
             var off = OffWidth(x.Id);
             strips.Add(new TransitionStrip(x, at0.Select(s => Math.Max(0, held ? Math.Max(0, WidthAt(x.Id, s)) - Off(off, s) : WidthAt(x.Id, s))).ToArray()));
         }
-        var centre = at0.Select(s => held ? CentreAt(s) - Off(offCentre, s) : CentreAt(s)).ToArray();
+        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
+        // and its width at the far end's stations on top, #2930)
+        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
+        var centre = at0.Select(s => (held ? CentreAt(s) - Off(offCentre, s) : CentreAt(s)) + Across(s)).ToArray();
         var t = new Transition
         {
             Arm = a.Arm, Far = b.Arm, Stations = at0, Strips = strips, Centre = centre, Anchor = order.Count(x => !right.Contains(x.Id)),

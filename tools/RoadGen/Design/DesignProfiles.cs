@@ -166,8 +166,10 @@ public static class DesignProfiles
             if (stretch.LanesForward is { } f && f != fwd) error($"{sat}.lanesForward", $"{f} lanes forward, the profile has {fwd}");
             if (stretch.LanesBackward is { } bk && bk != bwd) error($"{sat}.lanesBackward", $"{bk} lanes backward, the profile has {bwd}");
             if (stretch.Lanes is { } all && all != fwd + bwd) error($"{sat}.lanes", $"{all} lanes, the profile has {fwd + bwd}");
-            if (stretch.TurnForward is not null || stretch.TurnBackward is not null)
-                error($"{sat}.turnForward", "the profile's lanes carry the arrows (turn), not turnForward and turnBackward");
+            // (#2930) but for more lanes than the profile has that way: OSM's turn:lanes on a merged dual carriageway, whose section
+            // holds the through lanes and a median with room for the pockets the extra lanes are
+            if (stretch.TurnForward is { } tf && tf.Count <= fwd || stretch.TurnBackward is { } tb && tb.Count <= bwd)
+                error($"{sat}.turnForward", "the profile's lanes carry the arrows (turn), not turnForward and turnBackward (but for more lanes than it has: its pockets)");
             foreach (var (v, name) in new[] { (stretch.Sidewalk, "sidewalk"), (stretch.SidewalkLeft, "sidewalkLeft"), (stretch.SidewalkRight, "sidewalkRight"),
                          (stretch.Cycleway, "cycleway"), (stretch.CyclewayLeft, "cyclewayLeft"), (stretch.CyclewayRight, "cyclewayRight") })
                 if (v is not null) warn($"{sat}.{name}", "ignored here: the profile's strips are the sidewalks and bike lanes");

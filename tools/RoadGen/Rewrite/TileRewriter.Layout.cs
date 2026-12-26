@@ -67,6 +67,7 @@ public static partial class TileRewriter
             var rules = JunctionRules.Of(plan.Kind);
             bool lights = plan.Kind == PriorityPlanner.Kind.Signal;
             bool bikesByRule = Plane.Rules(home).BikesByRule;   // #2505: riders' lanes and boxes by rule, or OSM's alone
+            bool atCrossings = Plane.Rules(home).MouthsAtMappedCrossings;   // #2930: the mouth at OSM's marked crossing
             var main = Enumerable.Range(0, plan.Arms.Count).Where(k => plan.Arms[k].Role == PriorityPlanner.Role.Main).ToArray();
             var oldTight = junction.TightCorners.Select(k => (k, (k + 1) % junction.Arms.Count)).ToHashSet();
             var capAnchors = CapAnchors(junction, net);
@@ -126,6 +127,13 @@ public static partial class TileRewriter
                 if (deck) wants = wants.OwnLanesOnly();
                 var wantedSection = MouthPlanner.Wanted(normal, wants);
                 if (deck) wantedSection = MouthPlanner.OnStreet(normal, wantedSection);
+                var streetOn = StreetOn(net, arm.LinkId, atEnd).Links.TakeWhile(x => segmentOf.ContainsKey(x.Link)).ToList();
+                // (#2930) the street beyond a merged median's own link, as its section arrives here
+                Section? beyondSection = null;
+                if (streetOn.Count > 0 && normal.Strips.Any(x => x.Kind == StripKind.Island && x.InCarriageway)
+                    && segmentOf.TryGetValue(streetOn[0].Link, out var next))
+                    beyondSection = Section.Normal(ArmAttributes(next, streetOn[0].Link, streetOn[0].AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide),
+                        next.Segment.Width, streetOn[0].AtEnd);
                 jp.Arms.Add(new ArmPlan
                 {
                     KeepsStreet = deck,
@@ -133,7 +141,9 @@ public static partial class TileRewriter
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
                     Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
-                    Internal = inner, StreetOn = StreetOn(net, arm.LinkId, atEnd).Links.TakeWhile(x => segmentOf.ContainsKey(x.Link)).ToList(),
+                    // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
+                    CrossingHold = inner || Internal(net.Links[arm.LinkId], junction, signalNodes) ? double.MaxValue : CrossingHold(junction, i, net, crossings, atCrossings),
+                    Internal = inner, StreetOn = streetOn, Beyond = beyondSection,
                     InsideLights = Internal(net.Links[arm.LinkId], junction, signalNodes),
                     // round a merged core the arms lie in the order of where they leave it, not of their headings (#818 phase 5c)
                     Ring = junction.Members is null ? null : RingOf(junction, junction.Arms[i]),
@@ -357,6 +367,8 @@ public static partial class TileRewriter
                 // OSM's crossing node is the crosswalk's middle; one within a few metres of the mouth goes right outside it
                 double? osm = crossings?.OnArm(junction, a.Arm, net) is { } d ? d + junction.Arms[a.Arm].Trim - mouth - ExteriorPlanner.CrosswalkDepth * 0.5 : null;
                 if (osm is < ExteriorPlanner.CrosswalkFromMouth + 4) osm = ExteriorPlanner.CrosswalkFromMouth;
+                // (#2930) a mouth held at its crossing and the crossing this arm draws must agree
+                if (!jp.Beyond && jp.Core.HeldAtCrossing.Contains(a.Arm) && osm is not ExteriorPlanner.CrosswalkFromMouth) Interlocked.Increment(ref ClaimsMoved);
                 bool sidewalk = a.Normal.Strips.Any(x => x.Kind == StripKind.Sidewalk);
                 // none on a street inside the lights (#348): its ends are the junction's own
                 double? at = a.InsideLights ? null : osm ?? (jp.Lights && !mapped && sidewalk && JunctionRules.Lights.Has(JunctionRule.CrosswalkOnSidewalkArms) ? ExteriorPlanner.CrosswalkFromMouth : null);
@@ -378,10 +390,13 @@ public static partial class TileRewriter
         if (JunctionFailures is { } failures)
             File.AppendAllText(failures, string.Concat(plans.Where(jp => !jp.Beyond && jp.Core is { } c && !jp.CoresOverlap
                 && (c.KerbsNotTangent > 0 || c.ConnectorsOutside > 0 || !c.Simple)).Select(jp => jp.Describe() + "\n")));
+        if (DebugJunction is { } at0 && plans.Where(jp => !jp.Beyond && jp.Lights).MinBy(jp => Math.Abs(at0.E - jp.Centre.X) + Math.Abs(at0.N - jp.Centre.Y)) is { } nearest
+            && Math.Abs(at0.E - nearest.Centre.X) + Math.Abs(at0.N - nearest.Centre.Y) > 40)
+            Console.WriteLine(FormattableString.Invariant($"debug junction {at0.E:F1},{at0.N:F1}: none within 30 m, the nearest lit one at {nearest.Centre.X:F1},{nearest.Centre.Y:F1}"));
         if (DebugJunction is { } dbg)
             foreach (var jp in plans.Where(jp => !jp.Beyond && Math.Abs(dbg.E - jp.Centre.X) < 30 && Math.Abs(dbg.N - jp.Centre.Y) < 30))
             {
-                (log ?? Console.WriteLine)(jp.Describe());
+                Console.WriteLine(jp.Describe());   // the console, past a caller's filtered log (#2930: the network stage's)
                 if (JunctionSvg is { } svg)
                     File.WriteAllText(svg, PlanSvg.Draw(jp, FormattableString.Invariant($"junction plan at LV95 {jp.Centre.X:F0},{jp.Centre.Y:F0}{(jp.Lights ? ", lights" : "")} (#818)")));
             }
@@ -426,6 +441,29 @@ public static partial class TileRewriter
     /// A pure function of the junction, so a fallback is as deterministic as the plan.
     /// </summary>
     private static JunctionCore GuardedCore(JunctionPlan jp, IReadOnlyDictionary<int, JunctionPlan>? alone, Func<Vec2, bool> blocked)
+    {
+        var core = HeldCore(jp, alone, blocked);
+        // (#2930) a mouth held at its mapped crossing whose core then fails the checks that leave it to the old layout: that mouth
+        // goes out as the turns need, one at a time, until the core passes (the layout is kept, the crosswalk moves with the mouth)
+        static bool Fails(JunctionCore c) => c.Refused is not null || !c.AsLaid && (!c.Simple || c.KerbsNotTangent > 0 || c.ConnectorsOutside > 0);
+        while (Fails(core) && jp.Arms.FirstOrDefault(a => core.HeldAtCrossing.Contains(a.Arm) && !a.ReleaseHold) is { } held)
+        {
+            if (DebugJunction is { } dj && Math.Abs(dj.E - jp.Centre.X) + Math.Abs(dj.N - jp.Centre.Y) < 60)
+                Console.WriteLine(FormattableString.Invariant($"[hold] node {jp.Node} arm {held.Arm} held at {held.CrossingHold:F1} m fails: simple {core.Simple}, kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}, refused {core.Refused}; needs {string.Join(" ", core.Needs.Select(kv => $"{kv.Key}:{kv.Value:F1}"))}"));
+            held.ReleaseHold = true;
+            if (!jp.Beyond) Interlocked.Increment(ref HoldsReleased);
+            core = HeldCore(jp, alone, blocked);
+        }
+        return core;
+    }
+
+    /// <summary>Mouths let go of their mapped crossing (#2930) because their core failed its checks held there.</summary>
+    public static int HoldsReleased;
+
+    /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
+    public static int ClaimsMoved;
+
+    private static JunctionCore HeldCore(JunctionPlan jp, IReadOnlyDictionary<int, JunctionPlan>? alone, Func<Vec2, bool> blocked)
     {
         try { return jp.Merged?.Ring is { } circle ? RoundaboutCore.Plan(jp, circle) : MergedOrWhole(jp, alone, blocked); }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -525,6 +563,22 @@ public static partial class TileRewriter
     /// How far along its arms a junction's own records reach (#1660: its core, pockets, transitions, poles, and the street's paint
     /// laid again past a transition; at 150 m the tiling check found dashes moved), m; with <see cref="WriteReach"/> beside them.
     /// </summary>
+    /// <summary>
+    /// Where the profile holds mouths at mapped crossings (<see cref="RulesProfile.MouthsAtMappedCrossings"/>, #2930): the farthest
+    /// the arm's mouth may go, so that its crosswalk (<see cref="ExteriorPlanner.CrosswalkFromMouth"/> out, its depth) is centred on
+    /// the marked crossing OSM maps on the arm; none where it maps none, or one so near the node that the junction's own corners
+    /// would stand on it (under <see cref="LeastMouthAtCrossingM"/>, where the mouth goes as the turns need and the crosswalk outside it).
+    /// </summary>
+    private static double CrossingHold(Junction junction, int arm, RoadNetwork net, CrossingNodes? crossings, bool atCrossings)
+    {
+        if (!atCrossings || crossings?.OnArm(junction, arm, net) is not { } d) return double.MaxValue;
+        double mouth = d + junction.Arms[arm].Trim - ExteriorPlanner.CrosswalkFromMouth - ExteriorPlanner.CrosswalkDepth * 0.5;
+        return mouth >= LeastMouthAtCrossingM ? mouth : double.MaxValue;
+    }
+
+    /// <summary>The nearest a mouth is held to a mapped crossing (m from the node, #2930): nearer, the crossing is the core's.</summary>
+    private const double LeastMouthAtCrossingM = 5;
+
     private const double JunctionReach = 300;
 
     /// <summary>

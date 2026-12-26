@@ -197,6 +197,12 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// tertiary and residential ones); below it, OSM's lane count is the whole approach. Null: every class, as before. An approach
 /// with no lanes tag, or an odd two-way count with no split, keeps the guess in every class.
 /// </param>
+/// <param name="MouthsAtMappedCrossings">
+/// Whether a junction's mouth stops at the marked crossing OSM maps on its arm (#2930): the crosswalk stays on its node and the
+/// core holds there, rather than the mouth going out as far as the turns want and taking the crosswalk with it. Ontario: London's
+/// merged dual carriageways, at their real widths, grew cores that pushed crosswalks 15-40 m from their nodes. False (Switzerland):
+/// the mouth goes where the turns need it, as before.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -220,7 +226,8 @@ public sealed record RulesProfile(
     SolarRoofs SolarRoofs,
     bool UnmarkedLanesLeaveTurns = false,
     bool GuessesRightPockets = true,
-    string? GuessedLeftPocketsFrom = null)
+    string? GuessedLeftPocketsFrom = null,
+    bool MouthsAtMappedCrossings = false)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -300,7 +307,9 @@ public sealed record RulesProfile(
         // a right-turn pocket needs OSM's turn:lanes (#2772: none of 21 London approaches had the one the rule guessed)
         GuessesRightPockets: false,
         // and a left one only on secondary roads and larger (#2772: on smaller ones the guess was wrong about 3 times in 4)
-        GuessedLeftPocketsFrom: "secondary");
+        GuessedLeftPocketsFrom: "secondary",
+        // the mouth at OSM's marked crossing, not the crossing at the mouth (#2930)
+        MouthsAtMappedCrossings: true);
 
     /// <summary>
     /// The rank of an OSM <c>highway</c> class, largest first (motorway 0 ... residential 6; a <c>_link</c> as its road; anything

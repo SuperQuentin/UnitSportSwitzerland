@@ -70,6 +70,8 @@ public sealed class Transition
     public TransitionMarkings? Markings { get; set; }
     /// <summary>Its events did not fit the street before the far end (m squeezed off; a check).</summary>
     public double Squeezed { get; set; }
+    /// <summary>(#2930) Its pockets run on to the seam with the street beyond (<see cref="ArmPlan.Beyond"/>): it ends there.</summary>
+    public bool HeldToSeam { get; init; }
 
     public double Length => Stations[^1];
 

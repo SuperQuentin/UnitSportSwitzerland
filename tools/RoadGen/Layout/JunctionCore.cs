@@ -101,7 +101,8 @@ public sealed class CoreCorner
 public sealed record CoreMouth(int Arm, double Station, Vec2 Left, Vec2 Right);
 
 /// <summary>A line painted through the core, along a connector's edge (<see cref="CorePlanner"/>'s rules choose which).</summary>
-public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None);
+/// <param name="SingleLeft">(#2930) A left-turn guide for a single left lane (counted for the region report).</param>
+public sealed record CoreLine(string Kind, List<Vec2> Points, bool Dashed, SignalMoves Move = SignalMoves.None, bool SingleLeft = false);
 
 /// <summary>
 /// A junction's core (#818, step 2 of <c>docs/plans/junction-layout.md</c>): the mouths, the connectors for every allowed
@@ -140,6 +141,12 @@ public sealed class JunctionCore
     public int MouthsAtReach { get; set; }
     /// <summary>The arms whose mouth was held at half their street (another junction at its far end): there the two cores would overlap.</summary>
     public HashSet<int> ArmsAtReach { get; } = new();
+    /// <summary>The arms whose mouth stopped at the marked crossing OSM maps on them (#2930, Ontario's <c>MouthsAtMappedCrossings</c>).</summary>
+    public HashSet<int> HeldAtCrossing { get; } = new();
+    /// <summary>The arms whose mapped crossing lies inside a neighbouring road's kerb line: the mouth stopped at the kerb instead (#2930).</summary>
+    public HashSet<int> KerbWins { get; } = new();
+    /// <summary>Per arm with a mapped crossing (#2930): where it would hold the mouth, the kerb line's floor, what the turns needed.</summary>
+    public Dictionary<int, (double Hold, double Floor, double Need)> CrossingFloors { get; } = new();
     /// <summary>
     /// The plain core written where the planned one failed its checks (#854, the user, Oct 20): the same mouths and connectors,
     /// straight kerbs between the mouths pushed out to pave the connectors (<see cref="CorePlanner.Fallback"/>).

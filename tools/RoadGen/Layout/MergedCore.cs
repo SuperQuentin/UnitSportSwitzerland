@@ -302,6 +302,7 @@ public static class MergedCore
     {
         Arm = id, LinkId = a.LinkId, AtEnd = a.AtEnd, Heading = a.Heading, Normal = a.Normal, Wants = a.Wants, Wanted = mouth, Mouth = mouth, Base = mouth,
         Axis = a.Axis, Reach = reach, Major = a.Major, Room = a.Room, Length = a.Length, StreetLength = a.StreetLength,
+        CrossingHold = a.CrossingHold, ReleaseHold = a.ReleaseHold,
     };
 
     /// <summary>

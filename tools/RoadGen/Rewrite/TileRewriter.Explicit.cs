@@ -20,6 +20,9 @@ public static partial class TileRewriter
     public sealed class ExplicitStats
     {
         public int Pieces, Lines, Stripes, Medians;
+
+        /// <summary>(#2930) Medians narrowed to a narrower one at a seam (a neighbour's, 0 at a centre line), and those over a short run.</summary>
+        public int SeamTapers, SeamTapersShort;
         public double Km, MedianKm;
 
         /// <summary>Two-way left-turn lane pieces (#2516): all, those too short for an arrow pair, and the pairs drawn.</summary>
@@ -29,7 +32,7 @@ public static partial class TileRewriter
         public string Format()
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            string line = string.Create(inv, $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes, {Medians:N0} raised medians ({MedianKm:F2} km)");
+            string line = string.Create(inv, $"    explicit cross sections (#2113): {Pieces:N0} pieces ({Km:F2} km) as their own sections, {Lines:N0} lines, {Stripes:N0} median stripes, {Medians:N0} raised medians ({MedianKm:F2} km), {SeamTapers:N0} medians narrowed to the neighbour's at a seam ({SeamTapersShort:N0} over less than a taper, #2930)");
             return TurnLanePieces == 0 ? line
                 : line + string.Create(inv, $"; two-way left-turn lanes (#2516) {TurnLanePieces:N0} pieces ({TurnLaneKm:F2} km), {TurnLaneShort:N0} under {TurnLaneArrowMinLength:F0} m with no arrow pair, {TurnLanePairs:N0} arrow pairs");
         }
@@ -48,20 +51,24 @@ public static partial class TileRewriter
         List<(TileId Key, RoadTransition T, RoadSegment Piece, ExplicitSection X)>? written = null)
     {
         var replaced = new Dictionary<RoadSegment, RoadSegment>(ReferenceEqualityComparer.Instance);
+        var seams = SeamMedians(output, transitions, stats);
         foreach (var (tile, list) in output)
             for (int i = 0; i < list.Count; i++)
             {
                 var seg = list[i];
                 if (!IsExplicit(seg) || seg.PointCount < 2) continue;
                 var x = seg.Attributes.Explicit!;
+                var knots = seams.GetValueOrDefault(seg);
                 var flagged = new RoadSegment
                 {
-                    Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Points = seg.Points, Rail = seg.Rail,
+                    Class = seg.Class, Surface = seg.Surface, Flags = seg.Flags, Width = seg.Width, Rail = seg.Rail,
+                    // (a point at every station the median's width changes at: the game builds the section at the points)
+                    Points = knots is null ? seg.Points : LayoutPoints(seg.Points, knots.Select(k => k.S)),
                     Attributes = seg.Attributes with { Flags = seg.Attributes.Flags | RoadAttrFlags.InTransition },
                 };
                 list[i] = flagged;
                 replaced[seg] = flagged;
-                var rt = ExplicitTransition(flagged, x);
+                var rt = ExplicitTransition(flagged, x, knots);
                 Get(transitions, tile).Add(rt);
                 ExplicitPaint(rt, flagged, x, Get(paint, tile), stats, MarkingRules.For(tile));
                 written?.Add((tile, rt, flagged, x));   // its parking strips' bays (#2258)
@@ -81,7 +88,7 @@ public static partial class TileRewriter
     /// the centre line on the left of the first lane going along the drawing (on a one-way street the carriageway's left kerb), the
     /// carriageway's middle on the drawn line.
     /// </summary>
-    internal static RoadTransition ExplicitTransition(RoadSegment piece, ExplicitSection x)
+    internal static RoadTransition ExplicitTransition(RoadSegment piece, ExplicitSection x, IReadOnlyList<(double S, double Median)>? median = null)
     {
         float length = RoadTransition.Cm(SegmentSections.Stations(piece)[^1]);
         int n = x.Strips.Count;
@@ -89,21 +96,162 @@ public static partial class TileRewriter
         if (x.OneWay == 0)
             for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
                 if (x.Strips[k].Kind == StripKind.CarLane && x.Strips[k].Travel > 0) { anchor = k; break; }
-        int cm = -(int)Math.Round(x.CarriagewayWidth * 50);   // the left kerb, to the centimetre
-        for (int k = x.FirstCarriageway; k < anchor; k++) cm += x.Strips[k].WidthCm;
-        float centre = cm / 100f;
+        // (#2930) the median's width at each station where a seam narrows it (SeamMedians), else the section's all along
+        var stations = median is null ? [0f, length] : median.Select(k => RoadTransition.Cm(Math.Clamp(k.S, 0, length))).ToArray();
+        stations[0] = 0;
+        stations[^1] = length;
+        int island = Enumerable.Range(0, n).FirstOrDefault(k => x.Strips[k].Kind == StripKind.Island && x.Strips[k].InCarriageway, -1);
+        int WidthCm(int k, int at) => median is not null && k == island ? (int)Math.Round(median[at].Median * 100) : x.Strips[k].WidthCm;
+        var centre = new float[stations.Length];
+        for (int at = 0; at < stations.Length; at++)
+        {
+            // the carriageway's middle on the drawing, the centre line left of its first lane along the drawing
+            int all = 0, left = 0;
+            for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++) all += WidthCm(k, at);
+            for (int k = x.FirstCarriageway; k < anchor; k++) left += WidthCm(k, at);
+            int cm = (median is null ? -(int)Math.Round(x.CarriagewayWidth * 50) : -(int)Math.Round(all * 0.5)) + left;   // to the centimetre
+            centre[at] = cm / 100f;
+        }
         var strips = new List<RoadTransitionStrip>(n);
         for (int k = 0; k < n; k++)
         {
             var s = x.Strips[k];
-            float w = s.WidthCm / 100f;
             strips.Add(new RoadTransitionStrip
             {
                 Kind = s.Kind, Id = k + 1, Travel = s.Kind is StripKind.CarLane or StripKind.BikeLane or StripKind.BusLane ? s.Travel : (sbyte)0,
-                Moves = s.Kind == StripKind.CarLane ? s.Moves : SignalMoves.None, Widths = [w, w],
+                Moves = s.Kind == StripKind.CarLane ? s.Moves : SignalMoves.None,
+                Widths = Enumerable.Range(0, stations.Length).Select(at => WidthCm(k, at) / 100f).ToArray(),
             });
         }
-        return new RoadTransition { Segment = piece, Stations = [0, length], Centre = [centre, centre], Anchor = anchor, Strips = strips };
+        return new RoadTransition { Segment = piece, Stations = stations, Centre = centre, Anchor = anchor, Strips = strips };
+    }
+
+    /// <summary>A piece's points with one added at each station (plan metres along it).</summary>
+    private static float[] LayoutPoints(float[] points, IEnumerable<double> stations) => WithPointsAt(points, stations);
+
+    /// <summary>
+    /// (#2930, the coordinator's rule) Where an explicit street's raised median meets a narrower one at a seam (another street's
+    /// section or a transition's end; 0 where the street beyond has a centre line), it narrows to that one at the seam over a taper of
+    /// the left pocket's tiers (<see cref="Layout.TransitionPlanner.MedianTaper"/>), along the run of pieces of the same section it lies
+    /// in, never across a lane: the lanes beside it move in with it, the carriageway's middle on the drawing. The run's pieces get the
+    /// median's width at their ends and at every station it changes at, along their drawing; pieces with no seam are left out.
+    /// </summary>
+    private static Dictionary<RoadSegment, List<(double S, double Median)>> SeamMedians(Dictionary<TileId, List<RoadSegment>> output,
+        Dictionary<TileId, List<RoadTransition>> transitions, ExplicitStats stats)
+    {
+        var result = new Dictionary<RoadSegment, List<(double, double)>>(ReferenceEqualityComparer.Instance);
+        static double MedianOf(ExplicitSection x) =>
+            x.Strips.Where(s => s.Kind == StripKind.Island && s.InCarriageway).Sum(s => s.WidthCm) / 100.0;
+        static (float X, float Z) End(RoadSegment s, bool last) =>
+            last ? (s.Points[s.PointCount * 3 - 3], s.Points[s.PointCount * 3 - 1]) : (s.Points[0], s.Points[2]);
+        // every car piece's ends, on a metre grid
+        var ends = new Dictionary<(int, int), List<(RoadSegment Seg, TileId Tile, bool Last)>>();
+        static (int, int) Cell(float x, float z) => ((int)Math.Floor(x), (int)Math.Floor(z));
+        foreach (var (tile, list) in output)
+            foreach (var seg in list)
+            {
+                if (seg.PointCount < 2 || !Junctions.PriorityPlanner.IsCarRoad(seg.Class)) continue;
+                foreach (bool last in (ReadOnlySpan<bool>)[false, true])
+                {
+                    var (x, z) = End(seg, last);
+                    var cell = Cell(x, z);
+                    if (!ends.TryGetValue(cell, out var at)) ends[cell] = at = new();
+                    at.Add((seg, tile, last));
+                }
+            }
+        // the other piece meeting this end; null where none or several meet there (a dead end, a junction)
+        (RoadSegment Seg, TileId Tile, bool Last)? Other(RoadSegment seg, bool last)
+        {
+            var (x, z) = End(seg, last);
+            var (cx, cz) = Cell(x, z);
+            (RoadSegment, TileId, bool)? found = null;
+            int count = 0;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if (ends.TryGetValue((cx + dx, cz + dz), out var list))
+                        foreach (var e in list)
+                        {
+                            if (ReferenceEquals(e.Seg, seg) && e.Last == last) continue;
+                            var (ex, ez) = End(e.Seg, e.Last);
+                            if ((ex - x) * (ex - x) + (ez - z) * (ez - z) > 0.01) continue;
+                            found = e;
+                            count++;
+                        }
+            return count == 1 ? found : null;
+        }
+        // a neighbour's median at its end there: an explicit piece's, a transition's at that station, 0 for a street of the rules
+        double? NeighbourMedian((RoadSegment Seg, TileId Tile, bool Last) e)
+        {
+            if (IsExplicit(e.Seg)) return MedianOf(e.Seg.Attributes.Explicit!);
+            if (e.Seg.Attributes.Has(RoadAttrFlags.InTransition))
+            {
+                var rt = transitions.GetValueOrDefault(e.Tile)?.FirstOrDefault(t => ReferenceEquals(t.Segment, e.Seg));
+                if (rt is null) return null;
+                double s = e.Last ? rt.Stations[^1] : 0;
+                return Enumerable.Range(0, rt.Strips.Count).Where(k => rt.Strips[k].Kind == StripKind.Island && rt.Strips[k].InCarriageway).Sum(k => rt.WidthAt(k, s));
+            }
+            return 0;
+        }
+        var done = new HashSet<RoadSegment>(ReferenceEqualityComparer.Instance);
+        foreach (var (_, list) in output)
+            foreach (var first in list)
+            {
+                if (!IsExplicit(first) || first.PointCount < 2 || done.Contains(first)) continue;
+                var x = first.Attributes.Explicit!;
+                double w = MedianOf(x);
+                if (w < 0.05 || x.Strips.Count(s => s.Kind == StripKind.Island && s.InCarriageway) != 1) { done.Add(first); continue; }
+                // the run: the pieces of this section end to end, each with whether it runs along the run's way
+                var run = new LinkedList<(RoadSegment Seg, bool Along)>();
+                run.AddFirst((first, true));
+                done.Add(first);
+                (RoadSegment Seg, TileId Tile, bool Last)? head = null, tail = null;
+                foreach (bool forward in (ReadOnlySpan<bool>)[true, false])
+                {
+                    var (seg, along) = forward ? run.Last!.Value : run.First!.Value;
+                    for (int guard = 0; guard < 1000; guard++)
+                    {
+                        // the run's end beyond this piece: its last point where it runs along the run's way going forward
+                        bool last = forward == along;
+                        var o = Other(seg, last);
+                        if (o is { } e && IsExplicit(e.Seg) && e.Seg.Attributes.Explicit!.Text == x.Text && !done.Contains(e.Seg) && Other(e.Seg, e.Last) is { } back && ReferenceEquals(back.Seg, seg))
+                        {
+                            // the next piece goes on from its end that meets this one
+                            bool nextAlong = forward ? !e.Last : e.Last;
+                            if (forward) run.AddLast((e.Seg, nextAlong)); else run.AddFirst((e.Seg, nextAlong));
+                            done.Add(e.Seg);
+                            (seg, along) = (e.Seg, nextAlong);
+                            continue;
+                        }
+                        if (forward) tail = o; else head = o;
+                        break;
+                    }
+                }
+                double startW = head is { } h && NeighbourMedian(h) is { } hw && hw < w - 0.05 ? hw : w;
+                double endW = tail is { } t && NeighbourMedian(t) is { } tw && tw < w - 0.05 ? tw : w;
+                if (startW >= w && endW >= w) continue;
+                var lengths = run.Select(r => (double)SegmentSections.Stations(r.Seg)[^1]).ToList();
+                double total = lengths.Sum();
+                int tapers = (startW < w ? 1 : 0) + (endW < w ? 1 : 0);
+                double taper = Layout.TransitionPlanner.MedianTaper(total * 2 / tapers);
+                stats.SeamTapers += tapers;
+                if (taper < Layout.PocketRules.Left.Sizes.Min(z => z.Taper)) stats.SeamTapersShort += tapers;
+                double At(double u) => Math.Min(startW < w ? startW + (w - startW) * Math.Clamp(u / taper, 0, 1) : w,
+                    endW < w ? endW + (w - endW) * Math.Clamp((total - u) / taper, 0, 1) : w);
+                double from = 0;
+                int k = 0;
+                foreach (var (seg, along) in run)
+                {
+                    double len = lengths[k++];
+                    var us = new List<double> { from, from + len };
+                    foreach (double u in (ReadOnlySpan<double>)[taper, total - taper])
+                        if (u > from + 0.05 && u < from + len - 0.05) us.Add(u);
+                    // along the piece's own drawing
+                    var knots = us.Distinct().Select(u => (S: along ? u - from : from + len - u, Median: At(u))).OrderBy(q => q.S).ToList();
+                    if (knots.Any(q => Math.Abs(q.Median - w) > 1e-3)) result[seg] = knots;
+                    from += len;
+                }
+            }
+        return result;
     }
 
     /// <summary>The lines of an explicit piece, by strip pairs (see the class), and its medians' stripes.</summary>
@@ -285,14 +433,16 @@ public static partial class TileRewriter
             for (int k = x.FirstCarriageway; k <= x.LastCarriageway; k++)
             {
                 if (x.Strips[k].Kind != StripKind.Island || piece.PointCount < 2) continue;
-                var (o0, o1) = rt.SpanAt(k, 0);
-                if (o1 - o0 < 0.3) continue;
                 var stations = SegmentSections.Stations(piece);
+                // (#2930: a median narrowing at a seam: its width at each point)
+                double widest = stations.Max(s => rt.WidthAt(k, s));
+                if (widest < 0.3) continue;
                 if (stations[^1] < 1.0 || piece.PointCount * 2 > ushort.MaxValue) continue;
                 var vertices = new float[piece.PointCount * 6];
                 var indices = new List<ushort>((piece.PointCount - 1) * 6);
                 for (int i = 0; i < piece.PointCount; i++)
                 {
+                    var (o0, o1) = rt.SpanAt(k, stations[i]);
                     var (ax, ay, az) = PointAt(piece, stations[i], o0);
                     var (bx, by, bz) = PointAt(piece, stations[i], o1);
                     vertices[i * 6] = ax; vertices[i * 6 + 1] = ay; vertices[i * 6 + 2] = az;
@@ -303,7 +453,7 @@ public static partial class TileRewriter
                 }
                 Get(islands, key).Add(new RoadAreaProp
                 {
-                    Type = AreaPropType.Island, Variant = (byte)(o1 - o0 >= GrassedMedianMin ? 0 : 2), Flags = PropFlags.Solid,
+                    Type = AreaPropType.Island, Variant = (byte)(widest >= GrassedMedianMin ? 0 : 2), Flags = PropFlags.Solid,
                     Height = MedianKerb, Vertices = vertices, Indices = indices.ToArray(),
                 });
                 stats.Medians++;
