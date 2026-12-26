@@ -9,6 +9,8 @@ public sealed class RampRigs
     private const int Most = 6;
     private readonly Dictionary<RampVehicle, Stack<RampRig>> _free = new();
 
+    public int Has(RampVehicle v) => _free.TryGetValue(v, out var free) ? free.Count : 0;
+
     public RampRig? Take(RampVehicle v)
     {
         if (!_free.TryGetValue(v, out var free) || free.Count == 0) return null;

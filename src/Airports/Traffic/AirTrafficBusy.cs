@@ -251,7 +251,16 @@ public partial class AirTrafficBusy : Node
         }
         Log($"{name}: {frames.Line()}");
         _camera.Basis = straight;
-        return Air == null ? double.NaN : await Turns(name);
+        if (Air == null) return double.NaN;
+        double all = await Turns(name);
+        if (Ramp.AirRamp.Instance != null)
+        {
+            // its own part of that
+            _ramp = true;
+            await Turns($"{name}, the ramp alone");
+            _ramp = false;
+        }
+        return all;
     }
 
     /// <summary>
@@ -325,12 +334,15 @@ public partial class AirTrafficBusy : Node
         return cost;
     }
 
+    private bool _ramp;
+
     /// <summary>All of it away, and back: drawn aircraft, those to walk into, their stairs, and the work.</summary>
     private void Show(bool on)
     {
+        Ramp.AirRamp.Instance?.Away(!on);
+        if (_ramp) return;
         var mode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         Air!.ProcessMode = mode;
-        Ramp.AirRamp.Instance?.Away(!on);
         foreach (var c in _field!.Craft.Values)
         {
             if (!on && c.Drawn is { } d) (d.Seen, c.RestsOn) = (false, -1);

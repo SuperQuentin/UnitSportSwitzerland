@@ -15,14 +15,19 @@ public partial class RampFleet : Node3D
     {
         public required MultiMesh All;
         public readonly List<int> Who = [];
+        /// <summary>What the engine has: asking it for them would wait for the drawing.</summary>
+        public readonly List<Transform3D> At = [];
     }
 
     private readonly Kind?[] _kinds = new Kind?[Enum.GetValues<RampVehicle>().Length];
     private readonly List<(RampVehicle V, int At)> _seen = [];
 
-    public RampFleet()
+    private readonly bool _shadows;
+
+    public RampFleet(bool shadows = false)
     {
-        Name = "Fleet";
+        Name = shadows ? "FleetNear" : "Fleet";
+        _shadows = shadows;
         SetProcess(false);
     }
 
@@ -33,13 +38,36 @@ public partial class RampFleet : Node3D
         return _seen.Count - 1;
     }
 
+    private readonly List<MultiMeshInstance3D> _nodes = [];
+    private Aabb _box = new(new Vector3(-6000, -200, -6000), new Vector3(12000, 400, 12000));
+
+    /// <summary>All of these are within so many metres of the eye: the shadows' depth is spread over no more than that.</summary>
+    public void Around(Vector3 eye, float within)
+    {
+        if (_box.Size.X < 6000 && _box.GetCenter().DistanceTo(eye) < 50) return;
+        _box = new Aabb(eye - new Vector3(within, 60, within), new Vector3(2 * within, 120, 2 * within));
+        foreach (var n in _nodes) (n.CustomAabb, n.Multimesh.CustomAabb) = (_box, _box);
+    }
+
+    private int _made;
+    /// <summary>One kind's mesh and node more; false: all there are of those added are there.</summary>
+    public bool Make()
+    {
+        while (_made < _seen.Count && _kinds[(int)_seen[_made].V] != null) _made++;
+        if (_made >= _seen.Count) return false;
+        Of(_seen[_made].V);
+        return true;
+    }
+
     private Kind Of(RampVehicle v)
     {
         if (_kinds[(int)v] is { } had) return had;
-        // an airport's extent at once: worked out from its instances it would be anew whenever one moves
-        var box = new Aabb(new Vector3(-6000, -200, -6000), new Vector3(12000, 400, 12000));
-        var all = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Mesh(v), InstanceCount = 32, VisibleInstanceCount = 0, CustomAabb = box };
-        AddChild(new MultiMeshInstance3D { Name = v.ToString(), Multimesh = all, MaterialOverride = HumanMeshBuilder.Material(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box });
+        // one box for good: worked out from its instances it would be anew whenever one moves
+        var box = _box;
+        var all = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Mesh(v), InstanceCount = 128, VisibleInstanceCount = 0, CustomAabb = box };
+        var node = new MultiMeshInstance3D { Name = v.ToString(), Multimesh = all, MaterialOverride = HumanMeshBuilder.Material(), CastShadow = _shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box };
+        AddChild(node);
+        _nodes.Add(node);
         return _kinds[(int)v] = new Kind { All = all };
     }
 
@@ -52,11 +80,12 @@ public partial class RampFleet : Node3D
             i = k.Who.Count;
             if (i >= k.All.InstanceCount) Grow(k);
             k.Who.Add(who);
+            k.At.Add(at);
             _seen[who] = (v, i);
             k.All.SetInstanceTransform(i, at);
             k.All.VisibleInstanceCount = k.Who.Count;
         }
-        else k.All.SetInstanceTransform(i, at);
+        else { k.At[i] = at; k.All.SetInstanceTransform(i, at); }
     }
 
     public void Hide(int who)
@@ -68,21 +97,20 @@ public partial class RampFleet : Node3D
         int last = k.Who.Count - 1;
         if (i != last)
         {
-            k.All.SetInstanceTransform(i, k.All.GetInstanceTransform(last));
+            k.All.SetInstanceTransform(i, k.At[i] = k.At[last]);
             k.Who[i] = k.Who[last];
             _seen[k.Who[i]] = (v, i);
         }
         k.Who.RemoveAt(last);
+        k.At.RemoveAt(last);
         _seen[who] = (v, -1);
         k.All.VisibleInstanceCount = last;
     }
 
     private static void Grow(Kind k)
     {
-        var had = new Transform3D[k.Who.Count];
-        for (int i = 0; i < had.Length; i++) had[i] = k.All.GetInstanceTransform(i);
         k.All.InstanceCount *= 2;
-        for (int i = 0; i < had.Length; i++) k.All.SetInstanceTransform(i, had[i]);
+        for (int i = 0; i < k.At.Count; i++) k.All.SetInstanceTransform(i, k.At[i]);
     }
 
     private static readonly Dictionary<RampVehicle, ArrayMesh> Meshes = new();
