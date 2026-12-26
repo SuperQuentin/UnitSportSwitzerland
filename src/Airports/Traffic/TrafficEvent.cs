@@ -29,11 +29,20 @@ public enum TrafficEventKind : byte
     Blocked, Unblocked,
     /// <summary>The jet bridge of <see cref="TrafficEvent.Stand"/> sets off to the aircraft, and back from it (#424).</summary>
     BridgeTo, BridgeBack,
+    /// <summary>A departure's clearance some minutes before it leaves: <see cref="TrafficEvent.Via"/> is where to.</summary>
+    Clearance,
+    /// <summary>
+    /// To a player who flies (#2642, <c>AirportTraffic.Ask</c>): may start; may taxi; wait before the runway, or go on with the approach
+    /// (what for: <see cref="TrafficEvent.Via"/>); a clearance is taken back; where to taxi after landing; asked for the runway away from
+    /// it: to the holding point first; asked to land while flying elsewhere: come towards the airport first.
+    /// </summary>
+    OwnStart, OwnTaxi, OwnHold, OwnContinue, OwnCancel, OwnPark, OwnFirst, OwnJoin,
 }
 
 /// <param name="Aircraft">Its number at this airport (<see cref="TrafficAircraft.Number"/>); 0 for the airport's own.</param>
 /// <param name="Flight">The id of the flight it is making.</param>
 /// <param name="Runway">A designator ("33"), empty when none is meant.</param>
+/// <param name="Other">The callsign of another aircraft; on the way to a runway and lining up, the name of the holding point.</param>
 public readonly record struct TrafficEvent(DateTime At, TrafficEventKind Kind, int Aircraft, string Flight = "", string Callsign = "", string Runway = "",
     string Stand = "", string Via = "", string Other = "")
 {
