@@ -140,6 +140,22 @@ public sealed class AccessRoutes
         _asked.Goal = 0;
     }
 
+    /// <summary>
+    /// Whether a road on the ground runs through a terminal's walls: mapped under a wing that stands on posts, or drawn there before the building
+    /// was, and closed either way, for our terminals stand on the ground all round (#2999).
+    /// </summary>
+    public static bool Walled(AccessRoad r, IReadOnlyList<SiteTerminal> terminals)
+    {
+        if (!r.Drivable || r.Layer != 0 || r.Tunnel || r.Bridge || r.Line.Count < 2) return false;
+        foreach (var t in terminals)
+        {
+            var ring = t.Outline.Outer;
+            if (ring.Count < 3 || !r.Line.Any(p => SiteGeometry.NearestOnRing(ring, p).Distance < 30 || SiteGeometry.InRing(ring, p))) continue;
+            if (LandsideRules.Every(r.Line, 1).Any(p => SiteGeometry.Contains(t.Outline, p) && SiteGeometry.NearestOnRing(ring, p).Distance > 1)) return true;
+        }
+        return false;
+    }
+
     // ---- the other destinations -----------------------------------------------------------------
 
     /// <summary>The signs to another destination, from where its way leaves each way in to the airport's kerb; none that would not lead there.</summary>
@@ -662,6 +678,9 @@ public sealed class AccessRoutes
         }
     }
 
+    /// <summary>Two signs stand this far apart, metres.</summary>
+    private const double Apart = 12;
+
     /// <summary>What was in the way of the last sign tried.</summary>
     private readonly List<string> _why = [];
 
@@ -671,6 +690,8 @@ public sealed class AccessRoutes
         _why.Clear();
         var node = way[at];
         var turn = TurnAt(node, on, through);
+        // (what is not the airport itself stands closer to other signs where there is no room else)
+        foreach (double room in _asked.Goal > 0 ? new[] { Apart, Apart / 2 } : [Apart])
         // before a junction where others join the way in, they would not pass it: only where there is no room behind that
         foreach (bool early in new[] { false, true })
         foreach (double shift in new[] { 0.0, -8, 8, -15, 15, -25, 25, -35, -45, -55, 40, 60, 90 })
@@ -691,7 +712,7 @@ public sealed class AccessRoutes
             if (rest > e.Length - 4) { _why.Add("the road before is not plain"); continue; }
             if (joined != early) continue;
             var road = e.Road;
-            if (Foot(e, e.Length - rest, keepClear) is not { } foot) continue;
+            if (Foot(e, e.Length - rest, keepClear, room) is not { } foot) continue;
             var (p, heading) = AccessWalks.Along(e.Line, e.Length - rest);
             return new RouteSign(foot, p, heading, _nodes[node.To], turn, back, road.Class, on.Road.Class, leaves, through) { For = [Goals[_asked.Goal]] };
         }
@@ -725,7 +746,7 @@ public sealed class AccessRoutes
         && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(e.Line, KerbPlan.Project(e.Line, s.OnRoad, out _)).Heading) < 30;
 
     /// <summary>Where a sign's foot is beside a road, so far along it; null, and why, where something is in the way.</summary>
-    private SitePoint? Foot(Edge e, double s, IReadOnlyList<SitePoint> keepClear)
+    private SitePoint? Foot(Edge e, double s, IReadOnlyList<SitePoint> keepClear, double room = Apart)
     {
         var road = e.Road;
         if (road.Tunnel || road.Bridge) { _why.Add("a bridge or tunnel"); return null; }
@@ -735,7 +756,7 @@ public sealed class AccessRoutes
         double walk = drawn ? road.WalkRight : road.WalkLeft;
         double off = road.Width / 2 + (Fast(road.Class) ? walk + 2.2 : walk > 0 ? Math.Min(walk + 0.9, 1.5) : 0.9);
         var foot = p + SitePoint.Dir(heading + 90) * off;
-        if (Signs.Any(o => o.At.DistanceTo(foot) < 12) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : 9))) { _why.Add("another sign or post"); return null; }
+        if (Signs.Any(o => o.At.DistanceTo(foot) < room) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : 9))) { _why.Add("another sign or post"); return null; }
         // never on another road beside it
         if (_out.SelectMany(o => o).Any(o => o.May(foot, 30) && o.Road != road && o.Road.Layer == road.Layer && SiteGeometry.NearestOnLine(o.Line, foot).Distance < o.Road.Width / 2 + 0.6)) { _why.Add("another road"); return null; }
         return foot;

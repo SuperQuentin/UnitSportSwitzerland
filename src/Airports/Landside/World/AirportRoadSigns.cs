@@ -131,6 +131,8 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
         var read = new HashSet<CubeKey>();
         var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
         long came = clock.ElapsedMilliseconds;
+        var all = roads;
+        roads = roads.Where(r => !AccessRoutes.Walled(r, site.Terminals)).ToList();
         var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
         foreach (var other in kerbs.Skip(1))
         {
@@ -138,9 +140,15 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             var next = await aside(() => new AccessRoutes(roads, junctions, other, posts, RouteGoal.Of(site, other))).ConfigureAwait(false);
             if (next.Routes.Count > 0) (kerb, routes) = (other, next);
         }
+        // (nothing but a way through a building: signed all the same)
+        if (routes.Routes.Count == 0 && all.Count > roads.Count)
+        {
+            var next = await aside(() => new AccessRoutes(all, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
+            if (next.Routes.Count > 0) (roads, routes) = (all, next);
+        }
         if (!routes.Signs.Any(s => s.Motorway))
         {
-            var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, roads)).ConfigureAwait(false);
+            var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, all)).ConfigureAwait(false);
             if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
                 routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p], RouteGoal.Of(site, kerb))).ConfigureAwait(false);
         }

@@ -239,7 +239,10 @@ public class AirportRoutesTests
     {
         var (roads, junctions, kerb) = Town();
         // off the side street to the south; the car park's box touches no public road
-        roads.Add(new([P(1700, 896.5), P(1700, 700)], RoadClass.Lane, 4, 0, 0, Restricted: true));
+        roads[roads.FindIndex(r => r.Line[^1] == P(1900, 900))] = new([P(1508, 900), P(1692, 900)], RoadClass.Road, 6);
+        roads.Add(new([P(1708, 900), P(1900, 900)], RoadClass.Road, 6));
+        junctions.Add(new(P(1700, 900), 8, 0));
+        roads.Add(new([P(1700, 892), P(1700, 700)], RoadClass.Lane, 4, 0, 0, Restricted: true));
         var park = Park("P1", Box(1660, 600, 1740, 705));
         var routes = new AccessRoutes(roads, junctions, kerb, [], [park]);
         Assert.Equal(routes.Routes.Count, routes.Partings.Count);
