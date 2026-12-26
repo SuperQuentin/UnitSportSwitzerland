@@ -17,6 +17,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private ChunkManager? _chunks;
     // the earth world (--frame earth, #1510): the leaves' ground instead of the flat tiles'
     private Terrain.Earth.EarthWorld? _earth;
+
+    /// <summary>Whether the tiles were last built with the realistic styles' dressing (<see cref="RealPlants"/>).</summary>
+    private bool _realPlants;
     // the earth world's globe: its far leaves (#1646) are part of what a shot waits for (#1679)
     private World.Globe? _earthGlobe;
 
@@ -236,6 +239,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the style chosen since the last world, if it changed at the title screen
         StyleKit.Restyle();
         GD.Print($"[style] {StyleKit.Applied}");
+        RealPlants.Prepare();
+        _realPlants = RealPlants.On;
         var material = StyleKit.Material(MaterialRole.Terrain);
         var roadMaterial = StyleKit.Material(MaterialRole.Road);
         var buildingMaterial = StyleKit.Material(MaterialRole.Building);
@@ -1320,6 +1325,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (StyleKit.Restyle()) ApplyStyle();
         else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
         ApplyGrass();
+        if (_nearTrees != null) ApplyTreeOptions();
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -1361,6 +1367,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
             World.Fun.FunBackdrop.Instance?.Restyle(environment);
         }
         ApplySun();
+        // also on the way out of a realistic style: its shadow map and texture filtering end with it
+        StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        RealPlants.Prepare();
+        if (_realPlants != RealPlants.On)
+        {
+            // the tiles' hedges, walls and garden trees are other meshes (#2885); each tile keeps its old ones until its new ones land
+            _realPlants = RealPlants.On;
+            _earth?.RebuildVisuals();
+            _chunks?.RebuildVisuals();
+        }
         ApplyNearTrees();
         ApplyPhotos();
         _pistes?.Apply();
@@ -1392,7 +1408,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private void ApplyNearTrees()
     {
         ApplyGrass(restyled: true);
-        // every restyle: each style has its own trees and range
+        MakeNearTrees();
+    }
+
+    /// <summary>Every restyle, each style having its own trees and range, and a changed option of the realistic trees (<see cref="ApplyTreeOptions"/>).</summary>
+    private void MakeNearTrees()
+    {
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
@@ -1403,11 +1424,23 @@ public partial class ClientWorld : Node3D, IOriginContainer
             var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
             _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
         }
+        _nearTrees.CastShadows(StyleKit.TreeShadows);
+        (_treeReach, _treeShade) = (StyleKit.TreeReach, StyleKit.TreeShadeNear);
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
         // the debug menu may have hidden the trees before this style made its own
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
+    }
+
+    private float _treeReach, _treeShade;
+
+    /// <summary>The realistic styles' tree distance and tree shadows (#2791), live; the materials have theirs from <see cref="StyleKit.ApplyEffects"/>.</summary>
+    private void ApplyTreeOptions()
+    {
+        // the shadow meshes' materials hold both distances and are not restyled: trees made anew
+        if (StyleKit.Realistic && !(Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach) && Mathf.IsEqualApprox(_treeShade, StyleKit.TreeShadeNear))) MakeNearTrees();
+        _nearTrees?.CastShadows(StyleKit.TreeShadows);
     }
 
     /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>

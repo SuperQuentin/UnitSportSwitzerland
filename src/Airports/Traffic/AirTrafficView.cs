@@ -15,7 +15,7 @@ namespace UnitSport.Airports.Traffic;
 public partial class AirTraffic
 {
     /// <summary>The whole model within this of the camera, m, for so many at most; none drawn at all past <see cref="Sight"/>.</summary>
-    private const float Whole = 600f, WholeOut = 750f, Sight = 16_000f, GroundSight = 7000f;
+    private const float Whole = 600f, WholeOut = 750f, Sight = 16_000f, GroundSight = 7000f, Soon = 2500f;
     private const int MostWhole = 6, Voices = 4;
     private const float Heard = 1500f, Touch = 90f;
 
@@ -26,6 +26,12 @@ public partial class AirTraffic
         public required MeshInstance3D[] Lamps;
         public AirlinerRig? Rig;
         public float Distance = float.PositiveInfinity;
+        /// <summary>What it shows now: only a change is written to its nodes.</summary>
+        public Transform3D At;
+        public int On;
+        public float LampsFor;
+        private bool _seen = true;
+        public bool Seen { get => _seen; set { if (_seen != value) Root.Visible = _seen = value; } }
 
         public void Free()
         {
@@ -36,23 +42,33 @@ public partial class AirTraffic
     private static readonly bool Headless = DisplayServer.GetName() == "headless";
     private readonly List<Craft> _near = [];
     private double _pickIn;
+    private bool _madeOne;
+    /// <summary>One at rest is looked at anew every so many frames only: whether the camera has come near or gone (#2645). Most of an airport's are.</summary>
+    private const int RestFrames = 8;
+    private int _frame;
     private double _time;
 
     public override void _Process(double delta)
     {
         if (Headless || _ground.Origin is not { } origin || GetViewport().GetCamera3D() is not { } camera) return;
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long t0 = Begin();
         double now = Clock;
         var eye = camera.GlobalPosition;
         _time += delta;
+        _madeOne = false;
+        _frame++;
         foreach (var f in _fields)
-            foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
+            if (Engine.GetProcessFrames() > f.Woke)
+                foreach (var c in f.Craft.Values) Draw(f, c, now, eye, origin, (float)delta);
+        Took("drawing them", t0);
         _pickIn -= delta;
         if (_pickIn <= 0)
         {
             _pickIn = 0.25;
             Pick();
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var f in _fields) StopBars(f, now);
+            Took("stop bars", t1);
         }
         Cost(ref _drawMs, t0);
     }
@@ -81,8 +97,18 @@ public partial class AirTraffic
         bool body = c.Body is { } b && IsInstanceValid(b) && b.Posed;
         if (body)
         {
-            if (c.Drawn is { Root.Visible: true } hidden) hidden.Root.Visible = false;
-            if (c.Drawn is { } d0) d0.Distance = c.Position.DistanceTo(eye);
+            if (c.Drawn is { } d0) (d0.Seen, d0.Distance) = (false, c.Position.DistanceTo(eye));
+            c.RestsOn = -1;
+            return;
+        }
+        // one not drawn yet (its model is on its way, or it is out of sight) is looked at as seldom as one at rest: they come by the dozen
+        if (c.Drawn == null && (_frame + c.Card.Number) % RestFrames != 0) return;
+        var here = (_ground.Version, origin.Epoch);
+        if (c.RestsOn == c.Track.Changes && c.RestsAt == here && c.Drawn is { } still && (_frame + c.Card.Number) % RestFrames != 0)
+        {
+            if (!still.Seen) return;
+            if (still.Rig is { } parked) parked.Show(c.RestRig, dt);
+            else if ((c.RestLook & Lit) != 0) Lamps(still, c.RestLook, still.Distance, c.Card.Number);
             return;
         }
         var s = c.Track.At(now);
@@ -92,14 +118,24 @@ public partial class AirTraffic
         bool airborne = (s.Look & TrafficLook.Airborne) != 0;
         if (distance > (airborne ? Sight : GroundSight))
         {
-            if (c.Drawn is { Root.Visible: true } far) far.Root.Visible = false;
-            if (c.Drawn is { } d1) d1.Distance = distance;
+            if (c.Drawn is { } d1) (d1.Seen, d1.Distance) = (false, distance);
             return;
         }
-        var d = c.Drawn ??= Make(c.Card.Number, c.Dress);
+        if (c.Drawn is not { } d)
+        {
+            // one new one a frame: an airport wakes up with dozens
+            if (_madeOne || !FleetModels.FarReady(c.Dress.Type, c.Dress.Scheme)) return;
+            _madeOne = true;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            d = c.Drawn = Make(c.Card.Number, c.Dress);
+            Took("a plain one", t0);
+        }
         d.Distance = distance;
-        if (!d.Root.Visible) d.Root.Visible = true;
-        d.Root.GlobalTransform = new Transform3D(attitude, at);
+        d.Seen = true;
+        c.RestsOn = -1;
+        if (c.StoodAt == here && c.Track.Rests(now)) (c.RestsOn, c.RestsAt, c.RestLook, c.RestRig) = (c.Track.Changes, here, s.Look, LookOf(s, c.Dress.Type));
+        var there = new Transform3D(attitude, at);
+        if (d.At != there) d.Root.GlobalTransform = d.At = there;
         if (d.Rig is { } rig)
         {
             rig.Show(LookOf(s, c.Dress.Type), dt);
@@ -109,6 +145,8 @@ public partial class AirTraffic
         if (d.Gear.Visible != gear) d.Gear.Visible = gear;
         Lamps(d, s.Look, distance, c.Card.Number);
     }
+
+    private const TrafficLook Lit = TrafficLook.Nav | TrafficLook.Beacon | TrafficLook.Strobe | TrafficLook.Landing;
 
     private static AirlinerLook LookOf(in AircraftSample s, AircraftType type) => LookOf(s, type.OwnStairs ? OwnDoor(s.Look) : Doors(s.Look));
 
@@ -175,13 +213,17 @@ public partial class AirTraffic
     private void Lamps(Drawn d, TrafficLook look, float distance, ushort number)
     {
         double t = _time + number * 0.37;
+        // their size follows the distance, by steps nobody sees
+        bool resize = Mathf.Abs(distance - d.LampsFor) > d.LampsFor * 0.03f;
+        if (resize) d.LampsFor = distance;
         for (int i = 0; i < LampKinds.Length; i++)
         {
             var (when, _, size) = LampKinds[i];
             bool on = (look & when) != 0 && (when != TrafficLook.Beacon || t % 1.1 < 0.18) && (when != TrafficLook.Strobe || t % 1.3 is < 0.06 or > 0.16 and < 0.22);
+            bool was = (d.On >> i & 1) != 0;
             var lamp = d.Lamps[i];
-            if (lamp.Visible != on) lamp.Visible = on;
-            if (on) lamp.Scale = Vector3.One * Mathf.Max(size, distance * size * 0.0045f);
+            if (was != on) { lamp.Visible = on; d.On ^= 1 << i; }
+            if (on && (resize || !was)) lamp.Scale = Vector3.One * Mathf.Max(size, distance * size * 0.0045f);
         }
     }
 
@@ -193,12 +235,17 @@ public partial class AirTraffic
         _near.Clear();
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values)
-                if (c.Drawn is { } d && d.Distance < WholeOut) _near.Add(c);
+            {
+                if (c.Drawn is not { } d) continue;
+                if (d.Distance < WholeOut) _near.Add(c);
+                // meshed on a worker before it is near enough to be drawn whole
+                else if (d.Distance < Soon) FleetModels.Ready(c.Dress.Type, c.Dress.Scheme);
+            }
         _near.Sort(static (a, b) => a.Drawn!.Distance.CompareTo(b.Drawn!.Distance));
         for (int i = 0; i < _near.Count; i++)
         {
             var d = _near[i].Drawn!;
-            if (d.Rig != null && (i >= MostWhole + 2 || !d.Root.Visible)) Unrig(d);
+            if (d.Rig != null && (i >= MostWhole + 2 || !d.Seen)) Unrig(d);
         }
         foreach (var f in _fields)
             foreach (var c in f.Craft.Values)
@@ -207,11 +254,13 @@ public partial class AirTraffic
         {
             var c = _near[i];
             var d = c.Drawn!;
-            if (d.Rig != null || !d.Root.Visible || d.Distance > Whole) continue;
+            if (d.Rig != null || !d.Seen || d.Distance > Whole || !FleetModels.Ready(c.Dress.Type, c.Dress.Scheme)) continue;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var rig = d.Rig = AirlinerRig.CreateFleet(c.Dress.Type, c.Dress.Scheme);
             d.Root.AddChild(rig);
             rig.Show(LookOf(c.Track.At(Clock), c.Dress.Type), 0f);
             Shown(d, false);
+            Took("a whole model", t0);
             break;
         }
     }
@@ -219,7 +268,9 @@ public partial class AirTraffic
     private static void Shown(Drawn d, bool plain)
     {
         d.Hull.Visible = d.Gear.Visible = plain;
-        if (!plain) foreach (var l in d.Lamps) l.Visible = false;
+        if (plain) return;
+        foreach (var l in d.Lamps) l.Visible = false;
+        d.On = 0;
     }
 
     private static void Unrig(Drawn d)
@@ -250,13 +301,14 @@ public partial class AirTraffic
             }
             if (!near)
             {
-                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); c.Solid = null; }
+                if (c.Solid != null) { if (IsInstanceValid(c.Solid)) c.Solid.QueueFree(); (c.Solid, c.SolidAt) = (null, null); }
                 continue;
             }
             // (drawn and moved from the same samples; on a server nothing else works out where it is)
             var (at, attitude) = Place(f, c, c.Track.At(now), origin, dt);
             c.Solid ??= Boxes(c.Card.Number, c.Dress.Type);
-            c.Solid.GlobalTransform = new Transform3D(attitude, at);
+            var there = new Transform3D(attitude, at);
+            if (c.SolidAt != there) (c.Solid.GlobalTransform, c.SolidAt) = (there, there);
         }
     }
 
@@ -322,7 +374,7 @@ public partial class AirTraffic
         if (_voices[i] != null && _propellers[i] == propellers) return;
         _voices[i]?.QueueFree();
         _propellers[i] = propellers;
-        AddChild(_voices[i] = new EngineSynth(propellers ? EngineProfile.Turboprop : EngineProfile.Turbofan, spatial: true, seed: 20 + i));
+        AddChild(_voices[i] = new EngineSynth(propellers ? EngineProfile.Turboprop : EngineProfile.Turbofan, spatial: true, seed: 20 + i) { Aside = true });
     }
 
     private void Assign(double now)

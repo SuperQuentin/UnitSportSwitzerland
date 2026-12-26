@@ -35,11 +35,16 @@ no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
   - **Town render** (`real_town`): `FacadeColours` was picked to survive the Cartoon's blue shade (pastel yellow, pale green, deep
     ochre). Here its saturation is cut, greens turn to sand, and historic or tall houses are drawn toward molasse. Photos of Lausanne,
     Nyon, Geneva, Riex and Cully: hue 35 to 46 degrees, 8 to 19 % saturated (hazy Riex 6 %). The tone curve takes about half the saturation away, so
-    albedos are written stronger than they look; a wall in shade turns blue whatever its paint.
+    albedos are written stronger than they look; a wall in shade turns blue whatever its paint. A sunlit pale wall sits on the
+    curve's shoulder: 20 levels in the picture take some 30 in the albedo. One historic or tall front in five is near white.
   - **Dressed stone** (corners, surrounds, string courses) has its own colour, `RealSurf.trim`: made from the wall's it vanished on a
-    pale one. Of the historic fronts that are not pink, one in four is cut stone to the eave and one in three over its ground floor.
+    pale one, but near the wall's tone (a fifth darker): far from it the corners were the strongest thing in the street. Stones of
+    30 and 55 cm, and none where the wall only bends: the mesh marks those ends in UV2.y (`WallBends`, steps of 0.005 under every
+    flag the shader tests; the row houses' pieces carry none). Of the historic fronts that are not pink, one in four is cut stone to the eave and one in three over its ground floor.
   - **Molasse** (`real_molasse`) is drawn, not laid: 32 cm courses, 6 mm joints gone by 1.5 cm a pixel (some 15 m off). The picture
     (`real_ashlar`) has a castle's deep joints: a town front laid with it reads as a fortress.
+  - **Roofs side by side:** one clay roof in four is pinkish, one in four grey-brown, by the roof face's own length (`real_roof`):
+    a patch by the place on the map broke in mid-slope. A far stand-in keeps `real_clay`'s mean.
   - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
     made a village look like bare concrete.
   - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs

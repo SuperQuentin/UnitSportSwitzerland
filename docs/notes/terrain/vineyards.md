@@ -70,6 +70,8 @@ the steps on them, near the player.
 - **Why a pool.** A first cut drew one MultiMesh per 50 m cell. That drew whole cells to about 100 m, and over Lavaux held about
   130 MB more of Godot's own memory (`--novinerows` against all on, `MemoryStatic`): the rendering server keeps CPU copies of every
   instance buffer. Shadows on, it also added 1.2M primitives a frame.
+- **The realistic styles** (#2885) draw the same instances with a module of leaf cards in three details, on to 220 m, and the walls and
+  steps under a stone material: `styles/realistic-plants`.
 - **Not collided.** A walker passes between the rows; a car would only be snagged by them.
 - **Cost.** The plan takes about 220 ms a Lavaux tile on the build worker (memoised on the decoded grid, so a collision or LOD
   rebuild does not plan again). A Corniche tile has about 57,000 modules: 3.7 MB of instance buffers.

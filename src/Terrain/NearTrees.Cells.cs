@@ -87,6 +87,7 @@ public partial class NearTrees
     private readonly Mesh[]? _meshes;
     private const int MidMesh = TreeKinds.Count, ShadeMesh = 2 * TreeKinds.Count, DappleMesh = 3 * TreeKinds.Count, MeshCount = 4 * TreeKinds.Count;
     private readonly float _midFrom, _midTo, _shadeNear;
+    private bool _shadows = true;
     private readonly Dictionary<(int X, int Z, int Mesh), Batch> _batches = new();
     private readonly Stack<Batch> _spare = new();
     private readonly List<(int X, int Z, int Mesh)> _gone = new();
@@ -193,6 +194,7 @@ public partial class NearTrees
             int tree = TreeKinds.Tree(src[s + 15]);
             if (d2 < midTo2) In(x, z, tree).Add(src, s, x, y, z);
             if (d2 > midFrom2) In(x, z, MidMesh + tree).Add(src, s, x, y, z);
+            if (!_shadows) continue;
             if (d2 > shade2) In(x, z, ShadeMesh + tree).Add(src, s, x, y, z);
             if (d2 < dapple2) In(x, z, DappleMesh + tree).Add(src, s, x, y, z);
         }

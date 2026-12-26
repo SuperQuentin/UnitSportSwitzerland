@@ -273,7 +273,7 @@ public sealed class FleetShape
         return new Vector3(-side * a * Mathf.Sqrt(Mathf.Max(0f, 1f - h * h)), floor, -z);
     }
 
-    private static readonly Dictionary<string, FleetShape> Made = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FleetShape> Made = new();
     /// <summary>Main thread only.</summary>
     public static FleetShape Of(AircraftType t) => Made.TryGetValue(t.Code, out var s) ? s : Made[t.Code] = new FleetShape(t);
 }
