@@ -170,7 +170,9 @@ ship() { # platform, from, bin dir, tools...: what did not arrive or did not unp
   done
 }
 fetch_tools() { # platform, bin dir
-  local t="$TOOLS/$1"; mkdir -p "$t" "$2"
+  local t="$TOOLS/$1"; mkdir -p "$t" "$2/video_track"
+  # the video tracker (#3000, CdLibrary.Motion): scripts only, the host needs its own Python (tools/deploy/get-video-tracker.sh)
+  cp tools/video-track.py tools/video-look.py "$2/" && cp tools/video_track/*.py "$2/video_track/"
   case $1 in
     windows) # LGPL ffmpeg (BtbN, libvorbis included)
       fetch Windows yt-dlp "$t/yt-dlp.exe" $YT/yt-dlp.exe || true
@@ -236,7 +238,7 @@ fi
 if [ $ANDROID_ONLY = 0 ] && export_preset "Linux" build/linux/UnitSportSwitzerland.x86_64; then
   fetch_tools linux build/linux/bin
   TGZ="$REPO/$OUT/UnitSportSwitzerland-v$V-linux-x86_64.tar.gz"
-  tarball "$TGZ" build/linux UnitSportSwitzerland.x86_64 $(cd build/linux && ls bin/* 2>/dev/null)
+  tarball "$TGZ" build/linux UnitSportSwitzerland.x86_64 $(cd build/linux && find bin -type f ! -name '*.py' 2>/dev/null)
   ASSETS+=("$TGZ")
 fi
 

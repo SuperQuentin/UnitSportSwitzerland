@@ -287,7 +287,8 @@ public partial class CdUpload : Node
 
     private void Housekeeping()
     {
-        while (_scanned.TryDequeue(out var s))
+        // a clean file waits for the burner to be free (#3000): it was refused, and deleted, while another CD burnt
+        while (_scanned.TryPeek(out var s) && (s.Verdict != ScanVerdict.Clean || CdLibrary.Instance?.CanBurn(s.Peer) != false) && _scanned.TryDequeue(out s))
         {
             var library = CdLibrary.Instance;
             switch (s.Verdict)
