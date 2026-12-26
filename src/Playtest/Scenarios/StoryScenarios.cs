@@ -43,6 +43,8 @@ public static class StoryScenarios
         p.Touch(QuestsProgress.Section);
         // last: a cutscene still playing holds the player off their feet until the story under it is gone
         await c.OnFoot();
+        // the phone rings when the mission before is done: here nothing was played, so it is rung for them
+        if (StoryCatalog.Main.Missions.First(m => m.Id == mission).Story?.Call is { } call) StoryHooks.Call?.Invoke(call);
     }
 
     [PlaytestScenario("story-1-ankunft", "Ankunft: the arrival (about 12 minutes)", Category)]
