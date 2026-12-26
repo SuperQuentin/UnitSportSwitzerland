@@ -169,8 +169,10 @@ public partial class Handshake : Node
     /// 117 (#2639): World/Story's old photos (RequestRephoto; TellRephoto): a shot of the story's old photo to the server, and its verdict.
     /// 118 (#2637): World/AirTraffic's cards say the type and the airline's colours, no longer a size; bodies of RideKind 207-209, veh_air_*_<airline>.
     /// 119 (#2662): World/Story's Bantered (a line said on the way, to everyone in the attempt) and Lent (what the host carries for a step).
-    /// 120 (#424): those cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
-    public const int Protocol = 120;
+    /// 120 (#2746): World/TrafficNet's car spawns carry a TrafficCars look (the model's index and its paint's), kind Van is no longer sent;
+    /// the motions' flags Left and Right are its indicators.
+    /// 121 (#424): World/AirTraffic's cards say what the jet bridge at the aircraft's door was told last (a fifth column), and one is sent again when that changes.
+    public const int Protocol = 121;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
