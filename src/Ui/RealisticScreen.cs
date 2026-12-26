@@ -101,7 +101,7 @@ public partial class RealisticScreen : Screen
             () => S().GrassReachM, v => S().GrassReachM = (int)v);
         Slide(rows, "Tree distance", RealSettings.MinTreeReachM, RealSettings.MaxTreeReachM, 5, v => $"{v:F0} m", RealCost.TreeReach, "Full trees up to here, pictures of them beyond. Realistic−: 95 m at most",
             () => S().RealTreeReachM, v => S().RealTreeReachM = (int)v);
-        Level(rows, "Tree shadows", levels, RealCost.TreeShadows, "Low lets fewer leaves cast them", () => S().RealTreeShadows, v => S().RealTreeShadows = v, plus: false);
+        Level(rows, "Tree shadows", levels, RealCost.TreeShadows, "Low draws them more coarsely from 8 m on", () => S().RealTreeShadows, v => S().RealTreeShadows = v, plus: false);
 
         rows.AddChild(UiKit.Spacer(6));
         rows.AddChild(UiKit.Section("Picture"));
