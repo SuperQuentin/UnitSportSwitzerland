@@ -250,7 +250,12 @@ public partial class PassengerProbe : ChatProbe
         Expect(Math.Abs(at.X - hip.X) < 0.25f && Math.Abs(at.Z - hip.Z) < 0.5f, F($"in seat {Desk.Record.SeatName}: {at} for {hip}"));
         await Picture("6_seat");
         Say("sits");
-        if (!Solo) Expect(await Heard("B", "saw", 90), "B saw it");
+        if (!Solo)
+        {
+            Expect(await Heard("B", "saw", 90), "B saw it");
+            // the server's own bot had its pass read at the same gate, and comes by the bridge
+            Expect(await Until(() => FootPlayer.InTree.Any(p => FootPlayer.NetId(p.Name) is not > 0 && p.PoseKind == FootPlayer.PoseSit && p.DeckOn == Me.DeckOn), 300), "a bot sits in the cabin too");
+        }
         Expect(Count(ItemId.Pistol) == 0 && Desk.Record.Held.Count == 1, "the pistol is still held, for who logs off now");
         GD.Print($"{Log} held at the end: pistol {number}");
     }
@@ -305,8 +310,13 @@ public partial class PassengerProbe : ChatProbe
         if (a != null)
         {
             var hip = plane.Ride.Seats[its].Hip;
-            var at = plane.Visual!.GlobalTransform.AffineInverse() * a.GlobalPosition;
-            Expect(Math.Abs(at.X - hip.X) < 0.3f && Math.Abs(at.Z - hip.Z) < 0.6f, F($"in the seat on A's pass: {at} for {hip}"));
+            var at = Vector3.Zero;
+            // (its pose is here before its place)
+            Expect(await Until(() =>
+            {
+                at = plane.Visual!.GlobalTransform.AffineInverse() * a!.GlobalPosition;
+                return Math.Abs(at.X - hip.X) < 0.3f && Math.Abs(at.Z - hip.Z) < 0.6f;
+            }, 10), F($"in the seat on A's pass: {at} for {hip}"));
         }
         Say("saw");
     }
@@ -315,8 +325,7 @@ public partial class PassengerProbe : ChatProbe
 
     private async Task ComeBack()
     {
-        // (another game, another pack: the server alone knows)
-        Pack.Clear();
+        // (it may have come back while this game was still loading)
         string want = CmdArgs.Value("--passengergun") ?? "?";
         Expect(await Until(() => Count(ItemId.Pistol) == 1 && GunNumber == want, 90), $"back after logging off, A's pistol {want} is given back ({GunNumber})");
         Expect(await Until(() => Desk.Record.Held.Count == 0, 10), "and the server holds nothing more");

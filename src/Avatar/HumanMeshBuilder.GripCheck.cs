@@ -757,7 +757,8 @@ public static partial class HumanMeshBuilder
                 try { mesh = ItemDefs.HandMesh(def.Id); }
                 catch (Exception) { continue; }
                 if (mesh == null || mesh.GetSurfaceCount() == 0) continue;
-                var r = MeasureHand(g, posed, 0, ObjectAt(mesh, xf));
+                var at = ItemDefs.InHand(def.Id) is { } own ? new Transform3D(mounts.BoneBasisItem, mounts.HandL) * own : xf;
+                var r = MeasureHand(g, posed, 0, ObjectAt(mesh, at));
                 items.Add((def.Name, r, Broken(r)));
             }
         }

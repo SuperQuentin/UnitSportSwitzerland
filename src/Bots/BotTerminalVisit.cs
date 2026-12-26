@@ -115,7 +115,7 @@ public sealed class BotTerminalVisit(Random rng)
             }
             case Phase.Linger:
                 if (_flight is { } flight && !Boarding(bot, flight, now)) return false;
-                if (now - _since < _linger && s_gate == null) return false;
+                if (now - _since < _linger && s_gate == null && !_boarded) return false;
                 if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
                     && (s_gate == null || AirTraffic.Clock > bridge.Order!.Value.At + bridge.Seconds + 90))
                 {

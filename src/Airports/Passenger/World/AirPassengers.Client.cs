@@ -194,8 +194,8 @@ public partial class AirPassengers
         var q = building.ToLocal(p.GlobalPosition);
         if (PassengerRules.CounterAt(plan, AirportTerminals.LevelAt(plan, q.Y), new Vector2(q.X, q.Z)) is not { } a) return null;
         var does = PassengerRules.ServiceOf(plan, a);
-        // (a gate has nothing to say to who does not travel)
-        return does == CounterService.Gate && !Record.Travels ? null : (building, a, does);
+        // (a gate has nothing to say to who does not travel, nor to whose pass it has read)
+        return does == CounterService.Gate && (!Record.Travels || Record.Step == PassengerStep.Boarded) ? null : (building, a, does);
     }
 
     /// <summary>E at a desk, a kiosk or a gate's reader (pad Y; VR: reach out and grip).</summary>

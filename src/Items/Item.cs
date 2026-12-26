@@ -555,6 +555,9 @@ public static class ItemDefs
     public static Material? HandMaterial(ItemId id, string? data) =>
         id == ItemId.Photo ? PhotoVisuals.Material(data) : null;
 
+    /// <summary>Where an item with a grip of its own sits in the item hand's bone frame (<c>FootPlayer.ItemBoneLocal</c>); null for those held at the wrist's socket.</summary>
+    public static Transform3D? InHand(ItemId id) => id == ItemId.BoardingPass ? Airports.Passenger.PassMesh.InHand : null;
+
     /// <summary>
     /// The item as held: origin at the grip, pointing forward (−Z once built, like every
     /// <see cref="MeshScratch"/> mesh). Real sizes — a 0.12 m camera, not a prop.

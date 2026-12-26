@@ -674,6 +674,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// </summary>
     public Transform3D? HandLocal { get; private set; }
 
+    /// <summary>The item hand's skinned bone, with <see cref="HandLocal"/>: what an item with a grip of its own is placed from (<c>ItemDefs.InHand</c>).</summary>
+    public Transform3D? ItemBoneLocal { get; private set; }
+
     /// <summary>The closed fist's grip frame (ring centre, handle axis along Z) while a sword is drawn, in this body's space; else null (<see cref="Avatar.HandGrip"/>).</summary>
     public Transform3D? GripLocal { get; private set; }
 
@@ -2145,6 +2148,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // mounts are already turned to face -Z, where the figure's right is +X
         var hand = Sword.Drawn ? mounts.HandR : mounts.HandL.X > mounts.HandR.X ? mounts.HandL : mounts.HandR;   // a sword is in the right hand even when the off hand crosses to the handle
         HandLocal = _walker.Transform * new Transform3D(mounts.HandBasis, hand);
+        ItemBoneLocal = _walker.Transform * new Transform3D(mounts.BoneBasisItem, mounts.HandL);
         // a sword's grip (#1371): from the right hand's own frame, where its skinned bone and its fist are
         GripLocal = Sword.Drawn ? _walker.Transform * new Transform3D(mounts.GripBasis, mounts.GripOrigin) : null;
         if (Sword.Drawn)
