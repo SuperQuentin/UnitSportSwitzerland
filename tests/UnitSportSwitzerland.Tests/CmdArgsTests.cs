@@ -64,4 +64,16 @@ public class CmdArgsTests
         Assert.Equal((true, (string?)null), CmdArgs.FlagWithShot(new[] { "--treecheck" }, "--treecheck"));
         Assert.Equal((false, (string?)null), CmdArgs.FlagWithShot(new[] { "--tree" }, "--treecheck"));
     }
+
+    [Fact]
+    public void IsOff_reads_an_offline_lift_off()
+    {
+        // what Permissions.LiftOn reads offline (#2294): --lift off stills the air; no flag, or any other word, leaves it on
+        Assert.True(CmdArgs.IsOff(new[] { "--trailer-film", "london", "--lift", "off" }, "--lift"));
+        Assert.True(CmdArgs.IsOff(new[] { "--lift", "OFF" }, "--lift"));
+        Assert.False(CmdArgs.IsOff(new[] { "--trailer-film", "london" }, "--lift"));
+        Assert.False(CmdArgs.IsOff(new[] { "--lift", "on" }, "--lift"));
+        Assert.False(CmdArgs.IsOff(new[] { "--lift" }, "--lift"));
+        Assert.False(CmdArgs.IsOff(new[] { "--liftoff", "off" }, "--lift"));
+    }
 }

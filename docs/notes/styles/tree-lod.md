@@ -63,3 +63,7 @@ Riddes viewpoints, M1 Pro: 33–36M primitives a frame on `main`, 25–30M with 
   6x4 mesh's facet under the hit (`puff_facet`), as `facet_normal` does on the 3D tree.
   Check the pair with one pose shot twice: `--tree-near 40` (billboards from 40 m) and
   `--tree-lod off`.
+- **Trees of thousands of triangles stand in cells** (#2734, `NearTrees.Cells.cs`, the realistic styles): one MultiMesh a kind
+  round the camera has no bounds, so every pass and every shadow cascade draws all of it. Two forest views of the look lab had 58 and
+  84 M primitives, 80 % of them in the cascades. A cell and mesh is a MultiMesh of its own, with a middle mesh from `StyleKit.TreeMid` on
+  and casters without a texture (`styles/realistic`). Cartoon keeps its two sets: at 50-120 triangles a tree it does not need this.
