@@ -110,6 +110,8 @@ public sealed class AccessRoutes
     public IReadOnlyList<RouteGoal> Goals { get; }
     /// <summary>The ways to the other destinations that their signs lead along: which one, on which of <see cref="Routes"/> it begins, and the whole of it.</summary>
     public List<(int Goal, int Route, List<SitePoint> Line)> Partings { get; } = [];
+    /// <summary>The ways in that begin on another one, beyond where that one's drivers were sent to a destination: nobody bound there comes by them.</summary>
+    public List<(int Goal, int Route)> Past { get; } = [];
     public List<string> Notes { get; } = [];
 
     /// <summary>What a metre of road costs, as time: a driver from afar is kept on the large roads.</summary>
@@ -166,10 +168,35 @@ public sealed class AccessRoutes
         _asked.Goal = goal;
         var g = Goals[goal];
         _why.Clear();
-        if (g.Kerb is { } kerb) Search(kerb, quiet: true); else SearchArea(g.Area!, ways);
         var why = new List<string>();
         int led = 0;
-        for (int r = 0; r < ways.Count; r++)
+        // (where the ways in come to a car park by different roads, the next pass finds the road of those the last one left)
+        var left = Enumerable.Range(0, ways.Count).ToList();
+        var ends = new HashSet<Edge>();
+        while (left.Count > 0)
+        {
+            _asked.Goal = goal;
+            var asking = left.ConvertAll(r => ways[r]);
+            if (g.Kerb is { } kerb) Search(kerb, quiet: true); else SearchArea(g.Area!, asking);
+            var come = g.Kerb != null ? left : left.Where(r => ways[r].Any(e => e.Rest < double.MaxValue)).ToList();
+            if (come.Count == 0) come = left;
+            ends.UnionWith(_out.SelectMany(o => o).Where(e => e.Kerb));
+            foreach (int r in come) Lead(r);
+            left = left.Except(come).ToList();
+            // (whoever drives a way in that begins on another one came by that, and passed its sign)
+            foreach (int r in left.Where(r => come.Any(o => ways[o].IndexOf(ways[r][0]) > 0)).ToList())
+            {
+                Past.Add((goal, r));
+                left.Remove(r);
+            }
+        }
+        _asked.Goal = goal;
+        foreach (var e in ends) (e.Kerb, e.Rest) = (true, 0);
+        (_room, _close, _swing) = (Apart, Close, false);
+        int past = Past.Count(p => p.Goal == goal);
+        if (led + past < ways.Count) Notes.Add($"{g}: signed on {led} of {ways.Count - past} ways in: {string.Join("; ", why.Distinct())}");
+
+        void Lead(int r)
         {
             _asked.Goal = goal;
             var main = ways[r];
@@ -178,7 +205,7 @@ public sealed class AccessRoutes
             if (main[at].Rest == double.MaxValue) at = 0;
             while (at < main.Count - 1 && !main[at].Kerb && main[at].Next == main[at + 1]) at++;
             var rest = Way(main[at]);
-            if (rest.Count == 0 && !main[at].Kerb) { why.Add("no road leads there"); continue; }
+            if (rest.Count == 0 && !main[at].Kerb) { why.Add("no road leads there"); return; }
             List<Edge> way = [.. main.Take(at), .. rest.Count == 0 ? [main[at]] : rest];
             // closer to other signs, posts and one another only where the way is not signed otherwise
             string lostBy = "";
@@ -200,8 +227,6 @@ public sealed class AccessRoutes
             }
             if (lostBy.Length > 0) why.Add(lostBy);
         }
-        (_room, _close, _swing) = (Apart, Close, false);
-        if (led < ways.Count) Notes.Add($"{g}: signed on {led} of {ways.Count} ways in: {string.Join("; ", why.Distinct())}");
     }
 
     /// <summary>
@@ -213,6 +238,9 @@ public sealed class AccessRoutes
         var middle = SiteGeometry.Centroid(ring);
         double reach = ring.Max(p => p.DistanceTo(middle)) + 60;
         var roads = _out.SelectMany(o => o).Where(e => e.May(middle, reach) && !Fast(e.Road.Class) && e.Road.Class != RoadClass.Ramp && !e.Road.Tunnel).ToList();
+        // (a stub between two bridges is as high as they are; and a road cut off from all others is none to come by)
+        var driven = Driveable(ways);
+        roads = roads.Where(e => driven.Contains(e) && !Aloft(e)).ToList();
         var ground = roads.Where(e => e.Road is { Layer: 0, Bridge: false }).ToList();
         double Far(SitePoint p) => SiteGeometry.InRing(ring, p) ? 0 : SiteGeometry.NearestOnRing(ring, p).Distance;
         _gates = [];
@@ -230,7 +258,9 @@ public sealed class AccessRoutes
                 _gates = Gates(Far);
                 return _out.SelectMany(o => o).Where(e => e.Road is { Layer: 0, Bridge: false, Tunnel: false } && !Fast(e.Road.Class) && _gates.Any(g => Reaches(e, g.At))).ToList();
             },
-            () => roads.Where(e => Far(e.Line[^1]) < 6).ToList(),
+            // (a road that goes on from there only passes)
+            () => roads.Where(e => Far(e.Line[^1]) < EndsAt && _out[e.To].All(o => o == e.Back)).ToList(),
+            () => roads.Where(e => Far(e.Line[^1]) < 6 && !e.Road.Bridge).ToList(),
             () => Beside(4), () => Beside(12), () => Beside(25),
         })
         {
@@ -239,6 +269,27 @@ public sealed class AccessRoutes
             if (ways.Any(w => w.Any(e => e.Rest < double.MaxValue))) return;
             _gates = [];
         }
+    }
+
+    /// <summary>A road that ends this near a car park, and goes nowhere else, is its way in, metres.</summary>
+    private const double EndsAt = 10;
+
+    /// <summary>Whether a short piece the survey calls ground only joins bridges.</summary>
+    private bool Aloft(Edge e)
+    {
+        if (e.Length >= Close || e.Road.Bridge) return false;
+        var beside = _out[e.From].Concat(_in[e.From]).Concat(_out[e.To]).Concat(_in[e.To]).Where(o => o != e && o != e.Back).ToList();
+        return beside.Count > 0 && beside.All(o => o.Road.Bridge);
+    }
+
+    /// <summary>The roads that whoever comes by some ways in can drive on to.</summary>
+    private HashSet<Edge> Driveable(List<List<Edge>> ways)
+    {
+        var seen = ways.Select(w => w[0]).ToHashSet();
+        var next = new Queue<Edge>(seen);
+        while (next.TryDequeue(out var e))
+            foreach (var o in _out[e.To]) if (o != e.Back && seen.Add(o)) next.Enqueue(o);
+        return seen;
     }
 
     /// <summary>Whether a road leads past the mouth of a car park's lane, or to the junction it opens on.</summary>
@@ -494,11 +545,21 @@ public sealed class AccessRoutes
             if (cost > 1500) continue;
             foreach (var e in _in[on.From])
             {
-                if (e == on.Back || cost >= e.Rest) continue;
+                if (e == on.Back || cost >= e.Rest || Turns(e, on)) continue;
                 (e.Rest, e.Next) = (cost, on);
                 queue.Enqueue(e, (cost, order++));
             }
         }
+    }
+
+    /// <summary>Whether the way on turns round over links of a few metres and back by the same road: nobody does where they would not at one junction.</summary>
+    private static bool Turns(Edge e, Edge on)
+    {
+        const double links = 6;
+        if (e.Back == null) return false;
+        double run = 0;
+        for (var o = on; o is { Kerb: false } && (run += o.Length) < links; o = o.Next) if (o.Next == e.Back) return true;
+        return false;
     }
 
     /// <summary>In words, how far back from the kerb the roads could be followed: for the log, where a way in is cut.</summary>
@@ -690,6 +751,9 @@ public sealed class AccessRoutes
                 foreach (double b in metres)
                     if (Place(way, i, b, on, leaves, keepClear) is { } sign) { Signs.Add(sign); before.TryAdd(e, []); before[e].Add(sign); since = 0; }
                 if (since > 0 && e.Length < _close && tight.Add(e) && Through(way, ref i)) since = 0;
+                // (a post before the last road, a bridge say, takes a board all the same)
+                for (int k = 1; since > 0 && _asked.Goal > 0 && k <= Math.Min(here, 12); k++)
+                    if (Beside(e, on, goal, leaves, stands: way[here - k])) since = 0;
                 if (since > 0) Notes.Add($"no room for the sign at {_nodes[e.To]}, off {e.Road.Class} of {e.Length:F0} m: {string.Join(", ", _why.Distinct())}");
             }
         }
@@ -737,6 +801,9 @@ public sealed class AccessRoutes
     /// <summary>What was in the way of the last sign tried.</summary>
     private readonly List<string> _why = [];
 
+    /// <summary>Where a sign is tried, metres from where it is best; then step by step, for the few metres free between two bridges.</summary>
+    private static readonly double[] Shifts = [0, -8, 8, -15, 15, -25, 25, -35, -45, -55, 40, 60, 90, .. Enumerable.Range(0, 28).Select(k => 5.0 * k)];
+
     /// <summary>Beside the road, so far before the end of an edge: nearer or further where a bridge, a tunnel or another sign is in the way.</summary>
     private RouteSign? Place(List<Edge> way, int at, double before, Edge on, bool leaves, IReadOnlyList<SitePoint> keepClear, double span = 0)
     {
@@ -745,7 +812,7 @@ public sealed class AccessRoutes
         var turn = TurnAt(node, on, span);
         // before a junction where others join the way in, they would not pass it: only where there is no room behind that
         foreach (bool early in new[] { false, true })
-        foreach (double shift in new[] { 0.0, -8, 8, -15, 15, -25, 25, -35, -45, -55, 40, 60, 90 })
+        foreach (double shift in Shifts)
         {
             double back = before + shift;
             if (back < 6) continue;
@@ -774,11 +841,12 @@ public sealed class AccessRoutes
     /// A sign to another destination where one stands before this junction already: another car park the same way shares its board, anything
     /// else gets a board of its own on that post.
     /// </summary>
-    private bool Beside(Edge e, Edge on, RouteGoal goal, bool leaves, double span = 0)
+    /// <param name="stands">The road its post stands by, where that is not <paramref name="e"/> but one driven before it.</param>
+    private bool Beside(Edge e, Edge on, RouteGoal goal, bool leaves, double span = 0, Edge? stands = null)
     {
         const int boards = 3, words = 3;
         var turn = TurnAt(e, on, span);
-        var there = Signs.Where(s => !Fast(s.On) && s.Speaks == _nodes[e.To] && Passed(e, s)).ToList();
+        var there = Signs.Where(s => !Fast(s.On) && s.Speaks == _nodes[e.To] && Passed(stands ?? e, s)).ToList();
         if (leaves || there.Count == 0) return false;
         if (goal.Kind == RouteGoalKind.CarPark && there.Find(s => s.Turn == turn && s.Span == span && s.For.Count < words && s.For.All(f => f.Kind == RouteGoalKind.CarPark)) is { } same)
         {
