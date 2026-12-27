@@ -62,19 +62,28 @@ public sealed class ApronBuses
     {
         (_roads, _site, _doors) = (roads, roads.Site, doors ?? []);
         foreach (var d in _doors) foreach (string s in d.Stands) _doorOf[s] = d;
-        var small = Terminal.TerminalFit.Small(_site);
-        _terminals = [.. _site.Terminals.Where(t => !small.Contains(t.Id))];
+        _terminals = Served(_site);
         if (!_site.Stands.Any(NeedsBus)) return;
         FindKerbs();
         FindPark();
     }
 
     /// <summary>Whether people are driven to a stand: a passengers' stand away from the terminals, further from every gate than one walks.</summary>
-    public bool NeedsBus(SiteStand s)
+    public bool NeedsBus(SiteStand s) => NeedsBus(_site, _terminals, s);
+
+    /// <param name="terminals"><see cref="Served"/>.</param>
+    public static bool NeedsBus(AirportSite site, List<SiteTerminal> terminals, SiteStand s)
     {
-        if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || _terminals.Count == 0) return false;
-        if (_site.JetBridges.Any(b => b.Stand == s.Id) || _site.Gates.Any(g => g.Stand == s.Id)) return false;
-        return !_terminals.Any(t => t.Outline.Outer.Count > 2 && SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < Walk);
+        if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || terminals.Count == 0) return false;
+        if (site.JetBridges.Any(b => b.Stand == s.Id) || site.Gates.Any(g => g.Stand == s.Id)) return false;
+        return !terminals.Any(t => t.Outline.Outer.Count > 2 && SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < Walk);
+    }
+
+    /// <summary>The terminals passengers walk from.</summary>
+    public static List<SiteTerminal> Served(AirportSite site)
+    {
+        var small = Terminal.TerminalFit.Small(site);
+        return [.. site.Terminals.Where(t => !small.Contains(t.Id))];
     }
 
     // ---- places ---------------------------------------------------------------------------------------

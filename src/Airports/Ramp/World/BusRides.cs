@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using UnitSport.Airports.People;
 using UnitSport.Player;
 
 namespace UnitSport.Airports.Ramp;
@@ -67,16 +68,16 @@ internal sealed class BusRides
     private readonly Dictionary<string, BusDoor> _doorOf = new(StringComparer.Ordinal);
     /// <summary>The people between bus and building, bus and aircraft; null on a server.</summary>
     private readonly BusCrowd? _crowd;
-    /// <summary>The foot of the stairs at a stand's aircraft, asked again after a while.</summary>
-    private readonly Func<string, Vector2?> _stairs;
-    private readonly Dictionary<string, (Vector2? At, double Asked)> _feet = new(StringComparer.Ordinal);
+    /// <summary>The stairs at a stand's aircraft, asked again after a while.</summary>
+    private readonly Func<string, StairsWay?> _stairs;
+    private readonly Dictionary<string, (StairsWay? Up, double Asked)> _feet = new(StringComparer.Ordinal);
     /// <summary>The gates with people going through to or from a bus now.</summary>
     private readonly HashSet<string> _through = new(StringComparer.Ordinal);
 
     /// <summary>Whether a flight's people go through a gate's door now, on this peer.</summary>
     public bool Through(string gate) => _through.Contains(gate);
 
-    public BusRides(string airport, ServiceView view, IReadOnlyList<BusTrip> trips, IReadOnlyList<BusDoor> doors, BusCrowd? crowd, Func<string, Vector2?> stairs)
+    public BusRides(string airport, ServiceView view, IReadOnlyList<BusTrip> trips, IReadOnlyList<BusDoor> doors, BusCrowd? crowd, Func<string, StairsWay?> stairs)
     {
         (_crowd, _stairs) = (crowd, stairs);
         foreach (var d in doors) foreach (string s in d.Stands) _doorOf[s] = d;
@@ -84,6 +85,10 @@ internal sealed class BusRides
         foreach (var t in trips) _trips[t.Run] = t;
         foreach (var g in System.Linq.Enumerable.GroupBy(trips, t => t.Visit.Flight)) _flights[g.Key] = new FlightBuses(g);
     }
+
+    /// <summary>For the checks: how many are on the stairs of the aircraft now, and what the drawing of all took last, ms.</summary>
+    public (int On, double Ms) Climbing => (_crowd?.OnStairs ?? 0, _ms);
+    private double _ms;
 
     /// <summary>A flight's buses; null: none goes for it.</summary>
     public FlightBuses? Of(string flight) => _flights.GetValueOrDefault(flight);
@@ -109,6 +114,7 @@ internal sealed class BusRides
     /// <param name="players">All there are near the airport: the drawn passengers make room for them.</param>
     public void Show(HashSet<string> riders, List<Player.FootPlayer> players, float delta)
     {
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
         _who.Clear();
         if (_crowd != null)
             foreach (var f in players)
@@ -120,6 +126,7 @@ internal sealed class BusRides
             rig.AddChild(host);
             _buses.Add(new One { No = _seen, Rig = rig, Host = host });
         }
+        var eye = _crowd != null && _view.IsInsideTree() && _view.GetViewport()?.GetCamera3D() is { } camera && _view.ToLocal(camera.GlobalPosition) is var its ? new Vector2(its.X, -its.Z) : new Vector2(1e9f, 0);
         _crowd?.Begin();
         _through.Clear();
         foreach (var b in _buses)
@@ -134,6 +141,7 @@ internal sealed class BusRides
             }
             if (b.On is not { } on) continue;
             (b.Host.Near, b.Host.Clock) = (seen && whole, t);
+            if (_crowd != null && t >= run.Begins && t <= run.Ends) AtStairs(on, t, run.Number * 5, eye);
             if (!b.Host.Near) { if (b.Host.DeckDoors != 0) b.Host.DeckDoors = 0; continue; }
             // in its place with somebody in it still, it lets them out
             bool parked = t < run.Begins || t > run.Ends, let = parked && ridden;
@@ -151,30 +159,39 @@ internal sealed class BusRides
             if (!parked) Walk(on, t, run.Number * 5);
         }
         _crowd?.End();
+        _ms = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
     }
 
     /// <summary>The flight's people at the stop it stands at.</summary>
     private void Walk(BusTrip on, double t, int who)
     {
         if (_crowd == null || on.Open(t) is not (not 0 and var side)) return;
-        bool first = t < on.With.From, atGate = first != on.Visit.Arrives;
-        Vector2 end;
-        if (atGate)
-        {
-            if (!_doorOf.TryGetValue(on.Visit.Stand, out var door)) return;
-            var wall = ServiceRoads.Pose(door.At, door.Facing);
-            // (round the building's corner nobody is seen walking)
-            if (wall.At.DistanceTo((first ? on.From : on.To).At) > 40) return;
-            end = wall.Move(0.2f).At;
-            _through.Add(door.Name);
-        }
-        else
-        {
-            if (!_feet.TryGetValue(on.Visit.Stand, out var foot) || Math.Abs(t - foot.Asked) > 2) _feet[on.Visit.Stand] = foot = (_stairs(on.Visit.Stand), t);
-            if (foot.At is not { } at) return;
-            end = at;
-        }
-        var window = first ? on.In : on.Out;
-        _crowd.Walk(first ? on.From : on.To, side, end, first, on.People, first ? window : (window.From, window.From + (window.To - window.From) * 0.7), t, who, _who);
+        bool first = t < on.With.From;
+        if (first == on.Visit.Arrives || !_doorOf.TryGetValue(on.Visit.Stand, out var door)) return;
+        var wall = ServiceRoads.Pose(door.At, door.Facing);
+        // (round the building's corner nobody is seen walking)
+        if (wall.At.DistanceTo((first ? on.From : on.To).At) > 40) return;
+        _through.Add(door.Name);
+        _crowd.Walk(first ? on.From : on.To, side, wall.Move(0.2f).At, first, on.People, first ? on.In : Leaving(on), t, who, _who);
+    }
+
+    /// <summary>When those in it go out at its second stop.</summary>
+    private static (double From, double To) Leaving(BusTrip on) => (on.Out.From, on.Out.From + (on.Out.To - on.Out.From) * 0.7);
+
+    /// <summary>So near somebody sees who is on the stairs, m; and the longest a way between bus and seat takes, s.</summary>
+    private const float SeenM = 140;
+    private const double WayMost = 60;
+
+    /// <summary>Those between a bus's place at the aircraft and the cabin (#3102): also before it stands there and after it has left, for they are on the stairs then.</summary>
+    private void AtStairs(BusTrip on, double t, int who, Vector2 eye)
+    {
+        bool into = on.Visit.Arrives;
+        var passing = into ? on.In : Leaving(on);
+        if (t < passing.From - (into ? WayMost : 0) || t > passing.To + (into ? 0 : WayMost)) return;
+        var stop = into ? on.From : on.To;
+        if (stop.At.DistanceTo(eye) > SeenM) return;
+        if (!_feet.TryGetValue(on.Visit.Stand, out var had) || Math.Abs(t - had.Asked) > 2) _feet[on.Visit.Stand] = had = (_stairs(on.Visit.Stand), t);
+        if (had.Up is not { } up) return;
+        _crowd!.Walk(stop, into ? on.First : on.Second, new Vector2(up.Foot.X, -up.Foot.Z), into, on.People, passing, t, who, _who, up);
     }
 }
