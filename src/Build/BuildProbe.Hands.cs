@@ -153,7 +153,9 @@ public partial class BuildProbe
         Expect(GameSettings.Current.LeftShoulder != shoulder, "hands: H still swaps the shoulder");
         Tap(Godot.Key.H);
         await Frames();
-        Expect(tool.Line.Contains(InputHints.Label(PlayerInput.BuildWheel)), $"hands: the hint names the middle button ({tool.Line.Replace('\n', '|')})");
+        Expect(tool.Line.Contains(InputHints.Label(PlayerInput.InteractMount)), $"hands: the hint names the use key ({tool.Line.Replace('\n', '|')})");
+
+        await UseKeyWheel(me);
 
         // --- Use builds what the ghost shows, turned and facing as drawn ---
         tool.Select(PieceKind.Stairs, BuildMaterial.Wood);
@@ -176,6 +178,88 @@ public partial class BuildProbe
 
         await PopChecks(me, structures);
         await Lap(me, structures);
+    }
+
+    /// <summary>E holds the build wheel open when there is nothing to use (#3092), and only then.</summary>
+    private async Task UseKeyWheel(FootPlayer me)
+    {
+        var tool = _items.BuildTool;
+        var wheel = tool.Wheel;
+        static void Echo(Godot.Key k) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = true, Echo = true });
+        tool.Select(PieceKind.Wall, BuildMaterial.Wood);
+        await Frames(4);
+        Key(Godot.Key.E, true);
+        await Frames();
+        Expect(wheel.IsOpen, "E: with nothing to use, holding it opens the build wheel");
+        Echo(Godot.Key.E);
+        await Frames(1);
+        Expect(wheel.IsOpen && wheel.Shown == BuildMaterial.Wood, $"E: neither it nor its echo steps the material ({wheel.Shown})");
+        Button(MouseButton.WheelDown, true);
+        await Frames(1);
+        var scrolled = wheel.Shown;
+        Tap(Godot.Key.Q);
+        await Frames(1);
+        Expect(scrolled == BuildMaterial.Stone && wheel.Shown == BuildMaterial.Wood, $"E: the mouse wheel and Q step it ({scrolled}, then {wheel.Shown})");
+        Button(MouseButton.Middle, true);
+        Button(MouseButton.Middle, false);
+        await Frames(1);
+        Expect(wheel.IsOpen, "E: another key letting go does not close it");
+        AimOn(wheel, PieceKind.Floor);
+        Key(Godot.Key.E, false);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Kind == PieceKind.Floor && tool.Material == BuildMaterial.Wood, $"E: letting go picks ({tool.Kind}, {tool.Material})");
+        Tap(Godot.Key.E);
+        await Frames();
+        Expect(!wheel.IsOpen && tool.Kind == PieceKind.Floor && tool.Material == BuildMaterial.Wood, "E: a tap with nothing aimed changes nothing");
+        Key(Godot.Key.B, true);
+        await Frames();
+        Tap(Godot.Key.E);
+        await Frames(1);
+        Expect(wheel.IsOpen && wheel.Shown == BuildMaterial.Stone, $"E: in a wheel B opened it still steps the material ({wheel.Shown})");
+        Key(Godot.Key.B, false);
+        await Frames();
+
+        // follows the binding
+        var bound = InputMap.ActionGetEvents(PlayerInput.InteractMount);
+        InputMap.ActionEraseEvents(PlayerInput.InteractMount);
+        InputMap.ActionAddEvent(PlayerInput.InteractMount, new InputEventKey { PhysicalKeycode = Godot.Key.F12 });
+        Key(Godot.Key.F12, true);
+        await Frames();
+        Expect(wheel.IsOpen, "E: rebound, the new key opens it");
+        Key(Godot.Key.F12, false);
+        await Frames();
+        Expect(!wheel.IsOpen, "E: and closes it");
+        InputMap.ActionEraseEvents(PlayerInput.InteractMount);
+        foreach (var e in bound) InputMap.ActionAddEvent(PlayerInput.InteractMount, e);
+
+        // pad Y is the travel picker's, as before
+        var rides = GetTree().Root.FindChildren("*", "", true, false).OfType<RideUi>().FirstOrDefault();
+        Pad(JoyButton.Y, true);
+        Pad(JoyButton.Y, false);
+        await Frames();
+        Expect(!wheel.IsOpen && rides is { IsOpen: true }, $"E: pad Y opens the travel picker, not the wheel ({rides?.IsOpen})");
+        Pad(JoyButton.B, true);
+        Pad(JoyButton.B, false);
+        await Frames();
+
+        // something to use comes first: a parked car beside one
+        var vehicles = Vehicles.VehicleManager.Instance ?? Vehicles.VehicleManager.Create(this, null, me.Origin!);
+        var beside = me.GlobalPosition + new Vector3(1.4f, 0f, 0f);
+        vehicles.Park(new Vehicles.VehicleState((RideKind)8, me.Origin!.ToGlobal(beside), 0f, Vector3.Zero, 400f, false, false, 0f, Vehicles.VehicleState.Now));
+        await Seconds(2.0);
+        Key(Godot.Key.E, true);
+        await Frames();
+        Expect(!wheel.IsOpen && me.Vehicle != null, $"E: by a car it gets in, no wheel (in {me.Vehicle != null}, wheel {wheel.IsOpen})");
+        Key(Godot.Key.E, false);
+        await Seconds(1.0);
+        Tap(Godot.Key.E);
+        Expect(await Until(() => me.Vehicle == null, 5) && !wheel.IsOpen, "E: in it, E gets out, no wheel");
+        await Seconds(0.5);
+        vehicles.Despawn(null, 1e7f);
+        await Until(() => me.IsOnFloor(), 3);
+        _items.Inventory.Select(Inventory.HotbarSize - 1);
+        _items.Inventory.SetHolstered(false);
+        await Frames(4);
     }
 
     /// <summary>The pop of a new piece (#3092): the piece is whole the frame it goes up, the next one builds on it, and it ends as it would have been.</summary>

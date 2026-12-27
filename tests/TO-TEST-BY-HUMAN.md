@@ -19,6 +19,9 @@ In a window, hammer in hand with planks and stone (`--world fixture`), third and
 - [ ] Hold the middle button: the build wheel; scroll while holding; let go picks. A quick click does nothing outside a match and pings in a Battle Royale match; H still swaps the shoulder
 - [ ] Rebind `build_wheel` in the controls screen if offered: the hint follows
 - [ ] Placing: the piece drops into place with a small overshoot and a puff of dust, never a gap where you stand; many quickly in a row stay readable; Cartoon, PS1, Realistic; with "Reduce motion" on there is none; a second player sees it too, and nothing animates when joining or walking back to a base
+- [ ] Wheel: floor at the bottom, roof on top; E holds it open with nothing to use, and doors, vehicles, loot still come first (indoors too)
+- [ ] In a match with the hammer out: holding E over a downed team-mate revives, no wheel
+- [ ] On a raised floor, stairs and walls are offered at that floor's height past its edge; looking steeply down still offers below; first and third person, no flicker at the edge
 - [ ] Is the lost "grows over its build time" look missed (a metal wall is still weak for its first seconds)?
 - [ ] First person: the hammer's jolt goes with the placement. In third person and on other players there is no swing (none exists): is one wanted?
 
