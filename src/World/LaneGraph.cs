@@ -120,34 +120,14 @@ public sealed class LaneEdge
     /// </summary>
     public RoadTransition? Transition { get; init; }
 
-    /// <summary>A transition's lane narrower than this is not open (a pocket's taper): no car is placed in it, m.</summary>
-    private const float OpenLane = 1.5f;
-
-    /// <summary>An opening lane is a car's own from this width on; narrower, the car is between it and the lane it branches from, m.</summary>
-    private const float OwnLane = 2.5f;
-
+    private const float OpenLane = TransitionLanes.OpenLane;
     /// <summary>
     /// The id of the transition's car lane, of a car travelling <paramref name="forward"/>, whose centre lies nearest
     /// <paramref name="driverRight"/> (m right of that driver) at the end it travels to (or from); -1 for none. A bus
     /// (<paramref name="bus"/>, #1107) takes the bus lanes too.
     /// </summary>
-    public int StripAt(bool forward, bool atTravelEnd, float driverRight, bool bus = false)
-    {
-        if (Transition is not { } tr) return -1;
-        double s = forward == atTravelEnd ? tr.Stations[^1] : 0;
-        float drawing = forward ? driverRight : -driverRight;
-        int best = -1;
-        float bestD = float.MaxValue;
-        for (int k = 0; k < tr.Strips.Count; k++)
-        {
-            var x = tr.Strips[k];
-            if (!(x.Kind == StripKind.CarLane || bus && x.Kind == StripKind.BusLane) || x.Travel != (forward ? 1 : -1) || tr.WidthAt(k, s) < OpenLane) continue;
-            var (from, to) = tr.SpanAt(k, s);
-            float d = Mathf.Abs((from + to) * 0.5f - drawing);
-            if (d < bestD) (best, bestD) = (x.Id, d);
-        }
-        return best;
-    }
+    public int StripAt(bool forward, bool atTravelEnd, float driverRight, bool bus = false) =>
+        Transition is { } tr ? TransitionLanes.StripAt(tr, forward, TransitionLanes.StationAtEnd(tr, forward, atTravelEnd), driverRight, bus) : -1;
 
     /// <summary>The transition's station at <paramref name="arc"/> m along a car's way travelling <paramref name="forward"/>.</summary>
     private float StationAt(bool forward, float arc) =>
@@ -210,30 +190,8 @@ public sealed class LaneEdge
     /// opening or closing (a pocket's taper, an exit's lane merging) takes the car from the nearest open lane of its direction
     /// (the one it branches from or merges into) over to its own as it widens: no jump where it opens. Null without the lane.
     /// </summary>
-    public float? LaneAt(bool forward, float arc, int id)
-    {
-        if (Transition is not { } tr || Length < 1e-3f) return null;
-        double s = tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length;
-        int at = tr.Strips.FindIndex(x => x.Id == id);
-        if (at < 0) return null;
-        float Centre(int k) { var (from, to) = tr.SpanAt(k, s); return (from + to) * 0.5f; }
-        // (a lane only narrower than at its widest, as a 5 m lane easing to 3.5, is its own all along)
-        float w = tr.WidthAt(at, s), full = Mathf.Min(tr.Strips[at].Widths.Max(), OwnLane);
-        float centre = Centre(at);
-        if (full > 1e-3f && w < full - 0.01f)
-        {
-            int parent = -1;
-            for (int k = 0; k < tr.Strips.Count; k++)
-            {
-                var x = tr.Strips[k];
-                if (k == at || x.Kind != StripKind.CarLane || x.Travel != tr.Strips[at].Travel || tr.WidthAt(k, s) < OpenLane) continue;
-                if (parent < 0 || Math.Abs(k - at) < Math.Abs(parent - at)) parent = k;
-            }
-            if (parent >= 0) centre = Mathf.Lerp(Centre(parent), centre, w / full);
-            else if (w < 1e-3f) return null;
-        }
-        return forward ? centre : -centre;
-    }
+    public float? LaneAt(bool forward, float arc, int id) =>
+        Transition is { } tr && Length >= 1e-3f ? TransitionLanes.LaneAt(tr, forward, tr.Stations[^1] * Mathf.Clamp(forward ? arc : Length - arc, 0f, Length) / Length, id) : null;
 
     /// <summary>The origin moved (#185): the line is somewhere else in world space, the same shape.</summary>
     public void Shift(OriginShift shift)

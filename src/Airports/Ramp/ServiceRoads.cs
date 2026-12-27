@@ -26,6 +26,8 @@ public sealed class ServiceRoads
     private const double Strip = 75;
     /// <summary>Kept from walls and from aircraft on their stands by a vehicle's middle, m.</summary>
     private const double FromWall = 3.5, FromAircraft = 3;
+    /// <summary>Half the foot of a floodlight mast, m.</summary>
+    public const float Mast = 0.6f;
     /// <summary>What drives keeps so far right of the middle of its way: two that meet pass each other, m.</summary>
     private const float KeepRight = 2.3f;
 
@@ -71,6 +73,20 @@ public sealed class ServiceRoads
         Pave();
         Build();
         Clearances();
+    }
+
+    /// <summary>The same roads with all that stands there now, for another worker; what was found is not copied.</summary>
+    public ServiceRoads Copy() => new(this);
+
+    private ServiceRoads(ServiceRoads o)
+    {
+        (Site, _x0, _y0, _w, _h) = (o.Site, o._x0, o._y0, o._w, o._h);
+        // what is paved and which piece it is of stays as it is
+        (_kind, _line, _piece[0], _piece[1]) = (o._kind, o._line, o._piece[0], o._piece[1]);
+        (_room, _shut, _clear, _steps) = ((byte[])o._room.Clone(), (bool[])o._shut.Clone(), (float[])o._clear.Clone(), new Step[o._steps.Length]);
+        _solids = [.. o._solids];
+        _near = o._near.ToDictionary(n => n.Key, n => n.Value.ToList());
+        _by = o._by.ToDictionary(b => b.Key, b => b.Value.ToList());
     }
 
     // ---- the ground -----------------------------------------------------------------------------------
@@ -166,6 +182,13 @@ public sealed class ServiceRoads
                 var (p, q) = (V(a), V(b));
                 Add(new Solid(new RampBox((p + q) / 2, (q - p).Normalized(), p.DistanceTo(q) / 2, 0.1f), -1, 0));
             }
+        }
+        foreach (var m in Airfield.AirfieldLights.MastsOf(Site))
+        {
+            var foot = new RampBox(Pose(m.At, m.Heading), Mast, Mast, 2 * Mast);
+            Add(new Solid(foot, -1, 0));
+            // wide of them, or a line passes where a bus cannot turn
+            Within(foot, 5.5f, c => _shut[c] = true);
         }
         for (int n = 0; n < Site.Stands.Count; n++)
         {
@@ -373,41 +396,114 @@ public sealed class ServiceRoads
         Keep(boxes);
     }
 
-    private readonly Stack<(int Solids, float[] Clear, List<int> Shut, List<(int Cell, List<int> By)> By)> _tried = new();
+    /// <summary>The ways go round these from now on; who asks for one sees for himself that it is clear of them (they may be where it begins).</summary>
+    public void Keep(IReadOnlyList<RampBox> boxes) => Shut(boxes);
+
+    /// <summary>What <see cref="Undo"/> puts back: cells as they were, and what was found out before.</summary>
+    private sealed record Trial(int Solids, float[] Clear, List<(int Cell, byte Room, bool Shut)> Cells, List<(int Cell, List<int> By)> By,
+        Dictionary<(int, int, ServiceReach, bool, bool, string?), Found?> Lines, Dictionary<(ServiceReach, string?), List<System.Collections.BitArray>> Enclosed,
+        Dictionary<(RampVehicle, RampPose, RampPose, ServiceReach, string?), List<RampArc>?> Turns);
+    private readonly Stack<Trial> _trials = new();
 
     /// <summary><see cref="Block(IReadOnlyList{RampBox})"/> that <see cref="Undo"/> takes back.</summary>
     public void Try(IReadOnlyList<RampBox> boxes)
     {
-        var (shut, by) = (new List<int>(), new List<(int, List<int>)>());
-        foreach (var b in boxes)
-            Within(b, (float)FromWall, c =>
-            {
-                if (!_shut[c]) { shut.Add(c); _shut[c] = true; }
-                if (_by.Remove(c, out var who)) by.Add((c, who));
-            });
-        _tried.Push((_solids.Count, [.. _clear], shut, by));
+        var (clear, lines, enclosed, turns, solids) = ((float[])_clear.Clone(), _lines, _enclosed, _turns, _solids.Count);
+        (_lines, _enclosed, _turns) = (new(lines), enclosed.ToDictionary(e => e.Key, e => e.Value.ToList()), new(turns));
         foreach (var b in boxes) Add(new Solid(b, -1, 0));
-        Clearances();
+        var (cells, by) = Shut(boxes);
+        _trials.Push(new Trial(solids, clear, cells, by, lines, enclosed, turns));
     }
 
     /// <summary>Takes back what was tried last; false: there is nothing.</summary>
     public bool Undo()
     {
-        if (!_tried.TryPop(out var t)) return false;
+        if (!_trials.TryPop(out var t)) return false;
         foreach (var l in _near.Values) l.RemoveAll(k => k >= t.Solids);
         _solids.RemoveRange(t.Solids, _solids.Count - t.Solids);
         t.Clear.CopyTo(_clear, 0);
-        foreach (int c in t.Shut) _shut[c] = false;
+        Close();
+        foreach (var (c, room, shut) in t.Cells) (_room[c], _shut[c]) = (room, shut);
         foreach (var (c, who) in t.By) _by[c] = who;
-        Clearances();
+        if (t.By.Count > 0) _opened.Clear();
+        Reprice(t.Cells);
+        (_lines, _enclosed, _turns) = (t.Lines, t.Enclosed, t.Turns);
         return true;
     }
 
-    /// <summary>The ways go round these from now on; who asks for one sees for himself that it is clear of them (they may be where it begins).</summary>
-    public void Keep(IReadOnlyList<RampBox> boxes)
+    /// <summary>
+    /// Shuts the cells round boxes and counts anew only what is near them. Nothing gets cheaper, so what was found before and does not pass by is still
+    /// the best, and where there was no way there is none: only the rest is forgotten.
+    /// </summary>
+    /// <returns>The cells that are others now, as they were.</returns>
+    private (List<(int Cell, byte Room, bool Shut)> Cells, List<(int Cell, List<int> By)> By) Shut(IReadOnlyList<RampBox> boxes)
     {
-        foreach (var b in boxes) Within(b, (float)FromWall, c => { _shut[c] = true; _by.Remove(c); });
-        Clearances();
+        Close();
+        var had = new Dictionary<int, (byte Room, bool Shut)>();
+        var by = new List<(int Cell, List<int> By)>();
+        var shut = new HashSet<int>();
+        foreach (var b in boxes)
+            Within(b, (float)FromWall, c =>
+            {
+                if (_by.Remove(c, out var who)) by.Add((c, who));
+                if (_shut[c]) return;
+                shut.Add(c);
+                had[c] = (_room[c], false);
+                (_shut[c], _room[c]) = (true, 0);
+            });
+        foreach (int c in shut)
+        {
+            var (y, x) = Math.DivRem(c, _w);
+            for (int dy = -3; dy <= 3; dy++)
+                for (int dx = Math.Abs(dy) - 3; dx <= 3 - Math.Abs(dy); dx++)
+                {
+                    if (x + dx < 0 || y + dy < 0 || x + dx >= _w || y + dy >= _h) continue;
+                    int i = c + dy * _w + dx, far = Math.Abs(dx) + Math.Abs(dy);
+                    if (_room[i] <= far) continue;
+                    had.TryAdd(i, (_room[i], _shut[i]));
+                    _room[i] = (byte)far;
+                }
+        }
+        if (by.Count > 0) _opened.Clear();
+        var cells = had.Select(h => (h.Key, h.Value.Room, h.Value.Shut)).ToList();
+        Reprice(cells);
+        foreach (var key in _lines.Where(l => l.Value is { } f && Array.Exists(f.Cells, had.ContainsKey)).Select(l => l.Key).ToList()) _lines.Remove(key);
+        // the longest vehicle, its nose or its tail
+        const float reach = 14;
+        var near = boxes.Select(b => new RampBox(b.At, b.Along, b.Half + reach, b.Across + reach)).ToList();
+        foreach (var key in _turns.Where(t => t.Value != null && Passes(t.Key.Item2, t.Value)).Select(t => t.Key).ToList()) _turns.Remove(key);
+        return (cells, by);
+
+        bool Passes(RampPose p, List<RampArc> arcs)
+        {
+            foreach (var a in arcs)
+            {
+                int n = Math.Max(1, (int)(a.Length / 4));
+                for (int i = 0; i <= n; i++) if (p.Drive(a.Length * a.Gear * i / n, a.Bend).At is var at) foreach (var b in near) if (b.Has(at)) return true;
+                p = p.Drive(a.Length * a.Gear, a.Bend);
+            }
+            return false;
+        }
+    }
+
+    /// <summary>No price is for one stand's visitors any more.</summary>
+    private void Close()
+    {
+        for (int k = 0; k < _prices.Length; k++)
+            if (_prices[k] is { But: { } but } had) { foreach (int i in Opened(but)) had.Of[i] = 0; _prices[k] = (had.Of, null); }
+        _but = null;
+    }
+
+    private void Reprice(List<(int Cell, byte Room, bool Shut)> cells)
+    {
+        bool broad = _broad;
+        for (int k = 0; k < _prices.Length; k++)
+        {
+            if (_prices[k] is not { } had) continue;
+            _broad = (k & 4) != 0;
+            foreach (var (i, _, _) in cells) had.Of[i] = _shut[i] ? (byte)0 : Price(i, (ServiceReach)(k & 1), (k & 2) != 0);
+        }
+        _broad = broad;
     }
 
     /// <summary>On an apron, away from the taxi lines: where something may wait.</summary>
@@ -497,7 +593,9 @@ public sealed class ServiceRoads
         return best;
     }
 
-    private readonly Dictionary<(int, int, ServiceReach, bool, bool, string?), Vector2[]?> _lines = new();
+    /// <summary>A line with the cells it goes over.</summary>
+    private sealed record Found(Vector2[] Line, int[] Cells);
+    private Dictionary<(int, int, ServiceReach, bool, bool, string?), Found?> _lines = new();
 
     /// <summary>The cheapest way over the grid, its corners cut; null: none.</summary>
     public List<Vector2>? Line(Vector2 from, Vector2 to, ServiceReach reach = ServiceReach.Apron, bool hurry = false)
@@ -508,13 +606,13 @@ public sealed class ServiceRoads
         if (_enclosed.TryGetValue((reach, _but), out var closed)) foreach (var ground in closed) if (ground[a] != ground[b]) return null;
         var key = (a, b, reach, hurry, _broad, _but);
         if (!_lines.TryGetValue(key, out var line)) _lines[key] = line = Cheapest(a, b, reach, hurry);
-        return line == null ? null : [.. line];
+        return line == null ? null : [.. line.Line];
     }
 
     /// <summary>Pieces of ground that a search went all over without finding its goal: nothing leads into one or out of it.</summary>
-    private readonly Dictionary<(ServiceReach, string?), List<System.Collections.BitArray>> _enclosed = new();
+    private Dictionary<(ServiceReach, string?), List<System.Collections.BitArray>> _enclosed = new();
 
-    private Vector2[]? Cheapest(int a, int b, ServiceReach reach, bool hurry)
+    private Found? Cheapest(int a, int b, ServiceReach reach, bool hurry)
     {
         _round++;
         var steps = _steps;
@@ -557,6 +655,7 @@ public sealed class ServiceRoads
         cells.Reverse();
         // straight on as long as that costs no more
         var line = new List<Vector2> { Middle(a) };
+        var over = new HashSet<int>(cells);
         for (int i = 0; i < cells.Count - 1;)
         {
             int good = i + 1;
@@ -565,10 +664,12 @@ public sealed class ServiceRoads
                 if (!Straight(cells[i], cells[i + step], steps[cells[i + step]].Cost - steps[cells[i]].Cost, prices)) { if (step > 40) break; continue; }
                 good = i + step;
             }
+            // cut, it goes over others
+            for (float d = Cell / 2, far = line[^1].DistanceTo(Middle(cells[good])); good > i + 1 && d < far; d += Cell / 2) over.Add(Index(line[^1].Lerp(Middle(cells[good]), d / far)));
             i = good;
             line.Add(Middle(cells[i]));
         }
-        return [.. line];
+        return new Found([.. line], [.. over]);
     }
 
     private bool Straight(int a, int b, int cost, byte[] prices)
@@ -585,7 +686,7 @@ public sealed class ServiceRoads
         return sum * (far / n) / Cell <= cost * 1.06f + 12;
     }
 
-    private readonly Dictionary<(RampVehicle, RampPose, RampPose, ServiceReach, string?), List<RampArc>?> _turns = new();
+    private Dictionary<(RampVehicle, RampPose, RampPose, ServiceReach, string?), List<RampArc>?> _turns = new();
 
     /// <summary>Why the last way was not found.</summary>
     public string Why { get; private set; } = "";
@@ -607,10 +708,11 @@ public sealed class ServiceRoads
             var box = new RampBox(p.At, ahead, size.Rear, size.Front, size.WidthMost);
             return Paved(p.At, reach) && Hits(box, size.Height, 0.3f, but) == null && (also == null || also(box));
         }
-        // the same turn is asked for on the way to many places; not where somebody looks at more than the ground
+        // the same turn is asked for on the way to many places; where somebody looks at more than the ground, only for this way
+        var mine = new Dictionary<(RampPose, RampPose), List<RampArc>?>();
         List<RampArc>? Turned(RampPose p, RampPose q)
         {
-            if (also != null) return Turn(size, p, q, Clear, reach);
+            if (also != null) return mine.TryGetValue((p, q), out var again) ? again : mine[(p, q)] = Turn(size, p, q, Clear, reach);
             var key = (size.Kind, p, q, reach, but);
             return _turns.TryGetValue(key, out var had) ? had : _turns[key] = Turn(size, p, q, Clear, reach);
         }
