@@ -29,13 +29,14 @@ public static class TrafficRings
     /// <summary>
     /// Weighted road (km, each car lane's length times <c>Traffic.CarWeight</c>) a disc that keeps <c>GameSettings.TrafficCars</c>
     /// cars as set (#2717): a village core's, Hermance's 1.2 km. The cars follow the square root of the road, so a Geneva or
-    /// Lausanne street (12-13 km weighted) takes about three times them, a lone mountain road about half, within
-    /// <see cref="PlaceMin"/>-<see cref="PlaceMax"/>; straight in proportion, the city came out ten times the village.
+    /// Lausanne street (12-13 km weighted) would take about three times them, a lone mountain road about half, within
+    /// <see cref="PlaceMin"/>-<see cref="PlaceMax"/> (a city at the cap); straight in proportion, the city came out ten times
+    /// the village.
     /// </summary>
     public const float PlaceRefKm = 1.2f;
 
     /// <summary>The fewest and most cars a disc takes, as a share of the setting (#2717).</summary>
-    public const float PlaceMin = 0.5f, PlaceMax = 3.5f;
+    public const float PlaceMin = 0.5f, PlaceMax = 2.5f;
 
     /// <summary>The share of the setting a disc of <paramref name="roadKm"/> weighted road carries, for <paramref name="discs"/> discs.</summary>
     public static float PlaceShare(float roadKm, float discs)

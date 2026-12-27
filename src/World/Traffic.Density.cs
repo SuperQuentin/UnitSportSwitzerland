@@ -50,6 +50,7 @@ public partial class Traffic
         _fillSum.Clear(); _sightSum.Clear(); _fillAt.Clear(); _sightAt.Clear();
         double fill = 0, sight = 0, road = 0;
         float reach = CarSpawnMax + PieceLength;
+        bool town = InTown;   // the last cut's factor: a place changes slowly
         foreach (var e in _roads.Edges)
         {
             float w = CarWeight(e);
@@ -67,8 +68,11 @@ public partial class Traffic
                 var piece = new CarPiece(e, a, b, near);
                 _pieces.Add(piece);
                 double weight = w * (b - a);
-                fill += weight; _fillSum.Add(fill); _fillAt.Add(_pieces.Count - 1);
-                if (near >= CarSpawnMin) { sight += weight; _sightSum.Add(sight); _sightAt.Add(_pieces.Count - 1); }
+                fill += weight * TownWeight(town, near); _fillSum.Add(fill); _fillAt.Add(_pieces.Count - 1);
+                // out of sight: past CarSpawnMin in a village; in a town anywhere past arm's reach, the nearer the likelier,
+                // and each spot is checked hidden when drawn (PieceSpot)
+                if (town) { sight += weight * TownWeight(true, near); _sightSum.Add(sight); _sightAt.Add(_pieces.Count - 1); }
+                else if (near >= CarSpawnMin) { sight += weight; _sightSum.Add(sight); _sightAt.Add(_pieces.Count - 1); }
             }
         }
         RoadKm = (float)(road / 1000.0);
@@ -76,6 +80,7 @@ public partial class Traffic
         if (Foci is null || _shares.Length != _foci.Count) discs = 1f;
         else foreach (float s in _shares) discs += s;
         PlaceFactor = TrafficRings.PlaceShare(RoadKm, discs);
+        RefreshOpen(CarDespawn);
         // once a graph, not per move: the numbers the density was set from (#2717)
         if (newGraph)
             GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -103,15 +108,24 @@ public partial class Traffic
     /// A spot on a car piece drawn by its weighted length (#2717): past <see cref="CarSpawnMin"/> of every focus, or past
     /// <see cref="CarNear"/> while <paramref name="filling"/>. Null with no piece.
     /// </summary>
+    private const int SpotTries = 6;
+
     private (LaneEdge Edge, float Arc)? PieceSpot(bool filling)
     {
         var sums = filling ? _fillSum : _sightSum;
         var at = filling ? _fillAt : _sightAt;
         if (sums.Count == 0) return null;
-        double pick = _rng.NextDouble() * sums[^1];
-        int lo = sums.BinarySearch(pick);
-        if (lo < 0) lo = ~lo;
-        var piece = _pieces[at[Math.Min(lo, at.Count - 1)]];
-        return (piece.Edge, piece.From + (float)_rng.NextDouble() * (piece.To - piece.From));
+        // in a town a spot in view is drawn again, a few times, then given up till the next try (#2717: none appears in view)
+        bool town = InTown && !filling;
+        for (int tries = town ? SpotTries : 1; tries > 0; tries--)
+        {
+            double pick = _rng.NextDouble() * sums[^1];
+            int lo = sums.BinarySearch(pick);
+            if (lo < 0) lo = ~lo;
+            var piece = _pieces[at[Math.Min(lo, at.Count - 1)]];
+            float arc = piece.From + (float)_rng.NextDouble() * (piece.To - piece.From);
+            if (!town || Hidden(piece.Edge.Sample(arc).Item1)) return (piece.Edge, arc);
+        }
+        return null;
     }
 }

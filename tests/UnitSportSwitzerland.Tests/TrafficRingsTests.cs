@@ -87,7 +87,7 @@ public class TrafficRingsTests
         Assert.Equal(TrafficRings.PlaceMin, TrafficRings.PlaceShare(0.1f, 1f));
         // as measured on earth (#2717): Hermance's core about as set, Carouge and Lausanne about three times
         Assert.InRange(TrafficRings.PlaceShare(1.2f, 1f), 0.9f, 1.1f);
-        Assert.InRange(TrafficRings.PlaceShare(12.0f, 1f), 2.8f, 3.4f);
+        Assert.Equal(TrafficRings.PlaceMax, TrafficRings.PlaceShare(12.0f, 1f));   // a city street: capped (#2717, x2.5)
         // two players far apart: two discs of road keep twice the setting, which Wanted already counts
         Assert.Equal(1f, TrafficRings.PlaceShare(2 * TrafficRings.PlaceRefKm, 2f), 3);
         Assert.Equal(1f, TrafficRings.PlaceShare(5f, 0f));

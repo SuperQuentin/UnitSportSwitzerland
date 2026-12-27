@@ -649,8 +649,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (_spawnTimer <= 0)
         {
             _spawnTimer = 0.25;
-            // first fill anywhere out of arm's reach; after that only out of sight range
-            bool filling = _cars.Count < wantCars / 2;
+            // first fill anywhere out of arm's reach; after that only out of sight range (in a town never in view: #2717)
+            bool filling = _cars.Count < wantCars / 2 && !InTown;
             if (!GeneratorsOnly && _cars.Count < wantCars) SpawnCarOnPiece(focus, filling, Obstacles?.Invoke());
             if (_trains.Count < wantTrains) SpawnTrain(SpawnFocus(focus));
         }
@@ -683,6 +683,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         _modeUs[(int)MoverKind.Train] += Core.CpuClock.Us(Core.CpuClock.Now() - tickCpu);   // (#2062: the car and train steps in CPU time)
 
         Cull(_cars, _foci[0], CarDespawn, GeneratorsOnly ? int.MaxValue : wantCars);
+        CullTown();   // #2717: a town's cars stay round the players
         // the timetabled buses (#2064): spawned where their trips run, dropped at the terminus
         StepBuses(focus);   // (and the timetabled trams, #2070: each mode only with its maps or vehicles)
         // the modes beyond cars and trains (#1060): walkers, riders, trams, each on its own graph
@@ -753,7 +754,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             float d = new Vector2(v.Head.X - focus.X, v.Head.Z - focus.Z).Length();
             for (int k = 1; k < _foci.Count; k++)
                 d = Mathf.Min(d, new Vector2(v.Head.X - _foci[k].X, v.Head.Z - _foci[k].Z).Length());
-            if (d > range || v.Stuck > 20f || (list.Count > want && d > range * 0.6f))
+            // too many: the far ones go, in a town only where nobody sees them (#2717)
+            if (d > range || v.Stuck > 20f || (list.Count > want && d > range * 0.6f && (list != _cars || !InTown || Hidden(v.Head))))
             {
                 if (v.Stuck > 20f)
                 {
@@ -818,7 +820,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     private void SpawnCarOnPiece(Vector3 focus, bool filling, IEnumerable<(Vector3 Pos, Vector3 Vel)>? obstacles)
     {
         if (PieceSpot(filling) is var (edge, arc)) PlaceCar(edge, arc, obstacles);
-        else SpawnCar(SpawnFocus(focus), filling ? CarNear : CarSpawnMin, obstacles);
+        else if (_pieces.Count == 0) SpawnCar(SpawnFocus(focus), filling ? CarNear : CarSpawnMin, obstacles);
     }
 
     private void PlaceCar(LaneEdge edge, float arc, IEnumerable<(Vector3 Pos, Vector3 Vel)>? obstacles)
