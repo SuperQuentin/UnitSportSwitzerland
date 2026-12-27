@@ -61,6 +61,9 @@ public sealed class Building
 
     public int TriangleCount => Triangles.Length / 9;
 
+    /// <summary>Its own solid's triangles, the first ones, without a passage's <see cref="Lining"/>: what reads roofs and eaves stops here, or takes the passage's ceiling for one.</summary>
+    public int ShellCount => TriangleCount - Lining;
+
     /// <summary>
     /// Whether the plan point (tile-local X east, Z south) lies on the solid's real footprint, not
     /// just its box: inside one of its roof or floor triangles seen from above (walls are lines in

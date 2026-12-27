@@ -18,6 +18,8 @@ rebuilt. The cut is in `Building.Triangles`, so the mesh, the collision and the 
 - **What is open**: the carriageway (3.5 m at least) and 0.5 m each side, 4.5 m over the street, or up to the building's own underside
   where nothing solid is at that height. Side walls and a ceiling where the solid is cut, so nobody sees into an empty shell:
   the last `Building.Lining` triangles, drawn as plain masonry. **A copy of a `Building` must hand `Lining` on**, or its doors come back.
+- **What reads roofs, eaves or facades loops to `Building.ShellCount`**, not `TriangleCount`: the ceiling is level and the side walls many,
+  so they pass for a roof and drag the median eave. An opened building is no occluder: one looks through it.
 - **A building that stands clear of the street already** (a canopy, a deck on posts) is left as it is.
 - **Geneva's region** (90,287 buildings): 3 open (EPFL's over five streets), plus the one at the airport with #2999's lane. 36 more would, but
   for their kind: 12 flats, 7 shops, 7 works, 6 houses, 2 public, a garage, a farm. About 2.5 ms a leaf.

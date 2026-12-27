@@ -1,4 +1,5 @@
 using System.Numerics;
+using UnitSport.Interiors;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Leaves;
 using Xunit;
@@ -141,5 +142,15 @@ public class StreetPassagesTests
         var tile = LeafStandIn.Buildings(new BuildingTile { Buildings = [open] }, default);
         Assert.Equal(open.Lining, Assert.Single(tile.Buildings).Lining);
         Assert.True(open.Lining > 0 && open.Lining < open.TriangleCount);
+    }
+
+    [Fact]
+    public void ThePassagesWallsAreNoEave()
+    {
+        var b = Box();
+        var open = StreetPassages.Open(b, Through(b, Lane(new(8, 0, -20), new(8, 0, 30))));
+        Assert.Equal(PlanBox.Of(b)!.Value.Eave, PlanBox.Of(open)!.Value.Eave, 3);
+        Assert.Equal(b.TriangleCount, StreetPassages.Open(b, []).ShellCount);
+        Assert.Equal(open.TriangleCount - open.Lining, open.ShellCount);
     }
 }
