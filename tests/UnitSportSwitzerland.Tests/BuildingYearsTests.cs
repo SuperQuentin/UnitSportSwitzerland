@@ -220,6 +220,14 @@ public class BuildingYearsTests
         Assert.True(VillageHouses.RoofPlanes(core) >= VillageHouses.JoinedCorePlanes);
         var tile = new BuildingTile { Id = new TileId(2580, 1113), Buildings = [core], Periods = new() { [7] = 8013 } };
         Assert.Equal(RegionalLook.ValaisStone, Looks(tile, "VS")[0]);
+        // a house filed by its renovation keeps its stone within 60 m of the core (Saillon's street), not further off
+        RegionalLook Beside(float x)
+        {
+            var house = Village(false, new House(8, 0, 8017, false, x, 0)).Buildings[0];
+            return Looks(new BuildingTile { Id = tile.Id, Buildings = [house, core], Periods = new() { [7] = 8013, [8] = 8017 } }, "VS")[0];
+        }
+        Assert.NotEqual(RegionalLook.None, Beside(180f));
+        Assert.Equal(RegionalLook.None, Beside(260f));
 
         Assert.True(BuildingAges.IsFill(8023, 2572000, 1102000));    // Bovernier
         Assert.False(BuildingAges.IsFill(8015, 2572000, 1102000));

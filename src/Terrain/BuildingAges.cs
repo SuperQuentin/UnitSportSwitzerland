@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnitSport.Terrain.Format;
 
@@ -53,9 +54,10 @@ public static class BuildingAges
         return false;
     }
 
-    private readonly record struct Home(double E, double N, int Year);
+    private readonly record struct Home(float X, float Z, int Year);
 
-    private sealed record Homes(Home[] All);
+    /// <summary>A tile's buildings by index (tile frame, metres), and the footprint points (tile frame) of the cores joined in one solid.</summary>
+    private sealed record Homes(Home[] All, (float X, float Z)[] Cores);
 
     private static readonly ConditionalWeakTable<BuildingTile, Homes> Cache = new();
 
@@ -63,7 +65,8 @@ public static class BuildingAges
     /// The year a building of no exact year, dressed in an old <paramref name="look"/>, counts as built in for its look, 0 to leave it old: its period's middle, unless
     /// <list type="bullet">
     /// <item>it has none, or one before 1919, or its commune's fill (<see cref="IsFill"/>);</item>
-    /// <item>it is a whole core joined in one solid (<see cref="VillageHouses.JoinedCorePlanes"/>): the period is one house's;</item>
+    /// <item>it is a whole core joined in one solid (<see cref="VillageHouses.JoinedCorePlanes"/>): the period is one house's. In
+    /// the Valais a house near one stays too: its old houses are that one solid here, with one house's age (Saillon's street);</item>
     /// <item>a dwelling from before 1919 stands within <see cref="NeighbourM"/>;</item>
     /// <item>its look is a farmhouse's or a chalet's, known by its form: unless the period is from
     /// <see cref="ModernFrom"/> on and most of its neighbours of known age are too (one alone stays).</item>
@@ -71,6 +74,7 @@ public static class BuildingAges
     /// </summary>
     public static ushort YearOf(BuildingTile tile, int index, RegionalLook look)
     {
+        bool valais = look is RegionalLook.ValaisStone or RegionalLook.ValaisTimber;
         bool byShape = look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm or RegionalLook.EngadinFarm
             or RegionalLook.Chalet or RegionalLook.DarkChalet;
         var b = tile.Buildings[index];
@@ -78,13 +82,17 @@ public static class BuildingAges
         ushort year = MiddleOf(period);
         if (year < OldBefore || byShape && year < ModernFrom) return 0;
         var (e, n, _, _, _) = BuildingPlace.Of(tile, index);
-        if (IsFill(period, e, n) || look == RegionalLook.ValaisStone && VillageHouses.RoofPlanes(b) >= VillageHouses.JoinedCorePlanes) return 0;
+        if (IsFill(period, e, n) || valais && Joined(b, period)) return 0;
         int known = 0, modern = 0;
-        var homes = Cache.GetValue(tile, Compute).All;
+        var (homes, cores) = Cache.GetValue(tile, Compute);
+        var (x, z, _) = SettlementMap.Footprint(b);
+        if (valais)
+            foreach (var c in cores)
+                if (Near(c.X - x, c.Z - z)) return 0;
         for (int i = 0; i < homes.Length; i++)
         {
             var h = homes[i];
-            if (i == index || h.Year == 0 || (h.E - e) * (h.E - e) + (h.N - n) * (h.N - n) > NeighbourM * NeighbourM) continue;
+            if (i == index || h.Year == 0 || !Near(h.X - x, h.Z - z)) continue;
             if (h.Year < OldBefore) return 0;
             known++;
             if (h.Year >= ModernFrom) modern++;
@@ -92,21 +100,33 @@ public static class BuildingAges
         return byShape && (known == 0 || modern * 2 <= known) ? (ushort)0 : year;
     }
 
+    private static bool Near(float dx, float dz) => dx * dx + dz * dz <= NeighbourM * NeighbourM;
+
+    /// <summary>
+    /// Whether a solid is a core of old houses joined in one (<see cref="VillageHouses.Valais"/>'s rule), its period not
+    /// <see cref="ModernFrom"/> or later: a row of new houses can have as many roof planes.
+    /// </summary>
+    private static bool Joined(Building b, int period) => b.YearBuilt == 0 && b.Floors <= 4 && MiddleOf(period) < ModernFrom
+        && b.Triangles.Length >= 9 * VillageHouses.JoinedCorePlanes && VillageHouses.RoofPlanes(b) >= VillageHouses.JoinedCorePlanes;
+
     /// <summary>Each building's place and age, by index: 0 for one of no known age, a French one (year 1) or no dwelling.</summary>
     private static Homes Compute(BuildingTile tile)
     {
         var all = new Home[tile.Buildings.Count];
+        var cores = new List<(float X, float Z)>();
         for (int i = 0; i < all.Length; i++)
         {
             var b = tile.Buildings[i];
             if (b.Kind is BuildingKind.Annex or BuildingKind.Garage or BuildingKind.Agricultural or BuildingKind.Industrial) continue;
-            int year = b.YearBuilt > 1 ? b.YearBuilt
-                : b.YearBuilt == 0 && b.Egid != 0 && tile.Periods?.TryGetValue(b.Egid, out ushort p) == true ? MiddleOf(p) : 0;
+            ushort period = b.Egid != 0 && tile.Periods?.TryGetValue(b.Egid, out ushort p) == true ? p : (ushort)0;
+            int year = b.YearBuilt > 1 ? b.YearBuilt : b.YearBuilt == 0 ? MiddleOf(period) : 0;
+            if (Joined(b, period))
+                for (int k = 0; k + 2 < b.Triangles.Length; k += 3) cores.Add((b.Triangles[k], b.Triangles[k + 2]));
             if (year == 0) continue;
-            var (e, n, _, _, _) = BuildingPlace.Of(tile, i);
-            all[i] = new(e, n, year);
+            var (x, z, _) = SettlementMap.Footprint(b);
+            all[i] = new(x, z, year);
         }
-        return new(all);
+        return new(all, cores.ToArray());
     }
 
     /// <summary>The same building, built in <paramref name="year"/>.</summary>
