@@ -10,7 +10,7 @@ A flight on a stand without a bridge is boarded and left by its own buses. Nothi
   doors than they serve (one lounge for many stands), and a building with none leaves the remote stands to those that have one (`TerminalPlace.Homes`). Everything
   that names the gate asks `TerminalPlace.BusGates`, so board, pass, sign, door, bus and bot follow.
 - **The walls are searched once for a network's content in a process** (#3107), on a worker, for up to a third of the cores: every system that loads the airports has
-  its own copy of them. Zurich takes 4 to 5 s on a busy PC, Geneva 2 to 3 s. Whoever only lays ground asks `TerminalPlace.Streets`, never `TerminalPlace.Of`: while a
+  its own copy of them. Zurich takes 4 to 5 s on a busy PC, Geneva 2 to 3 s, up to 12 s while a client starts beside its server (three searches, 40 s, before). Whoever only lays ground asks `TerminalPlace.Streets`, never `TerminalPlace.Of`: while a
   network is read (`AirportSites.WithLevels`) everybody waits for it. Half the time was a hopeless place asked first for a way across the whole airport.
 - **A stop near the door says nothing about a bus**: with every door 6 m from a stop, no bus drove at all, for the buses' park had no way out. Count
   the flights with a bus (`RampPoolTests.ABusComesToTheDoorOfEveryFlightARoadLeadsTo`). The park is where the drives to the stands are shortest.
