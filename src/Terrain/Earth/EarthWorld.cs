@@ -553,8 +553,23 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         });
     }
 
+    /// <summary>
+    /// <c>--leaf-timing</c> (#2879): each leaf's load on its worker (read, prepared, meshed, furnished) logged as
+    /// <c>[leaftime] key ms</c>, to compare two builds on the same view. Off by default: one line a leaf.
+    /// </summary>
+    private static readonly bool LeafTiming = CmdArgs.Has("--leaf-timing");
+
     /// <summary>A leaf read, its blended mesh made and meshed for drawing: on a worker.</summary>
     private Near? Load(CubeKey key)
+    {
+        if (!LeafTiming) return LoadLeaf(key);
+        long t = Stopwatch.GetTimestamp();
+        var near = LoadLeaf(key);
+        if (near != null) Console.WriteLine($"[leaftime] {key} {Ms(t):F1} ms");
+        return near;
+    }
+
+    private Near? LoadLeaf(CubeKey key)
     {
         if (Leaves.Get(key) is not { Heights: not null } content) return null;
         if (_collisionSource.Prepared(key) is not { } prepared) return null;
