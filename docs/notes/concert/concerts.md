@@ -196,9 +196,9 @@ medians, the machine's CPU busy with other runs):
 
 | view | primitives before / after | GPU before / after |
 |---|---|---|
-| crowd, night | 33.3 / 8.5 M | 7.1 / 7.0 ms (another run of the same place: 8.2 / 5.3) |
-| crowd with the program view | 31.8 / 11.1 M | 9.8 / 6.4 ms |
-| over the site, day | 17.8 / 7.6 M | 6.1 / 5.2 ms |
+| crowd, night | 33.3 / 8.5 M | 7.1 / 5.5 ms |
+| crowd with the program view | 31.8 / 11.1 M | 9.8 / 6.3 ms |
+| over the site, day | 17.8 / 7.6 M | 6.1 / 5.0 ms |
 
 The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's bill, the CPU (rig, crowd) is the limit.
 
