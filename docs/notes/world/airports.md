@@ -94,6 +94,8 @@ no AI traffic.
   - `StandRules.WidenMiddles` (#2987): lines come in threes, two for a C each about 43 m apart and one between them that overlaps both. It is
     for one large aircraft instead of the two: the largest its room allows (11 stands at Zurich, E). Of two that exclude each other the
     larger one is used, by the terminal's gates and by the traffic (`SiteFacilities.Reachable`).
+  - `StandRules.UnderBuilding` (#3068): a stand with a measured building over its aircraft's body, behind the nose, is left out: the map and
+    the survey do not agree (Zurich's B32 and B34). Hangars do not count. Its neighbours keep the size they have beside it.
   - `StandRules`: size from the room to the neighbours, contact or remote from the wall's distance (60 m), stands side by side
     along a terminal that has none, gates to the stand of their number (120 m, never through another terminal: `InSight`), then
     the nearest; gate numbers in walking order from the kerb; bridges at big terminals. Positions painted over one another name

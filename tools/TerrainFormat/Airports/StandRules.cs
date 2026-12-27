@@ -151,6 +151,26 @@ public static class StandRules
     };
 
     /// <summary>
+    /// Whether a measured building stands over the body of the aircraft a stand is for (#3068), so nothing can stand there today,
+    /// whatever is painted. The nose does not count (a finger or a canopy may reach over it), nor does a hangar: aircraft stand in those.
+    /// </summary>
+    public static bool UnderBuilding(SiteStand stand, SiteSurvey survey, IEnumerable<SiteBuilding> buildings)
+    {
+        if (survey.Roof == null || survey.Ground == null) return false;
+        double length = LengthOf(stand.Size);
+        var back = SitePoint.Dir(stand.Heading + 180);
+        var hangars = buildings.Where(b => b.Role == BuildingRole.Hangar).ToList();
+        int under = 0;
+        for (double d = length * 0.25; d <= length * 0.95; d += 2)
+        {
+            var p = stand.At + back * d;
+            // a roof lower than this is a kerb or a hut's edge; NaN (no roof, no ground) is no building
+            if (survey.Roof(p) - survey.Ground(p) > 2 && !hangars.Any(h => SiteGeometry.Contains(h.Outline, p))) under++;
+        }
+        return under >= 2;   // one sample is the raster's edge
+    }
+
+    /// <summary>
     /// Fills <see cref="SiteStand.Excludes"/>: two stands whose aircraft would touch, body or wings, are never used together
     /// (positions painted over one another for different types).
     /// </summary>
