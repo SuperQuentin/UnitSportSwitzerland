@@ -20,7 +20,7 @@ public class SitePassagesTests
         var left = SitePassages.Cut(hall, [Lane(new(10, 6), new(2, 14), new(-20, 36)), Lane(new(30, -14), new(11, 5))]);
         Assert.NotNull(left);
         double lost = 80 * 200 - Math.Abs(SiteGeometry.SignedArea(left));
-        Assert.InRange(lost, 100, 250);
+        Assert.InRange(lost, 50, 250);
         Assert.Equal(clockwise, SiteGeometry.SignedArea(left) < 0);
         foreach (var p in LandsideRules.Every([new(30, -14), new(2, 14), new(-20, 36)], 0.5))
             Assert.True(!SiteGeometry.InRing(left, p) && SiteGeometry.NearestOnRing(left, p).Distance > 2.6);

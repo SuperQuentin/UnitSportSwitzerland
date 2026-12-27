@@ -96,7 +96,7 @@ public static class SitePassages
                 }
                 part = Tidy(part);
                 double area = Math.Abs(SiteGeometry.SignedArea(part));
-                if (part.Count >= 3 && area > most && area < whole && !line.Any(p => SiteGeometry.InRing(part, p))) (best, most) = (part, area);
+                if (part.Count >= 3 && area > most && area < whole && !LandsideRules.Every(line, 1).Any(p => SiteGeometry.InRing(part, p))) (best, most) = (part, area);
             }
         }
         if (best != null && Math.Sign(SiteGeometry.SignedArea(best)) != Math.Sign(SiteGeometry.SignedArea(ring))) best.Reverse();

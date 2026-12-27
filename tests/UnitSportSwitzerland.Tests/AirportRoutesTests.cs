@@ -245,7 +245,7 @@ public class AirportRoutesTests
         roads.Add(new([P(1700, 892), P(1700, 700)], RoadClass.Lane, 4, 0, 0, Restricted: true));
         var park = Park("P1", Box(1660, 600, 1740, 705));
         var routes = new AccessRoutes(roads, junctions, kerb, [], [park]);
-        Assert.Equal(routes.Routes.Count, routes.Partings.Count);
+        Assert.True(routes.Routes.Count == routes.Partings.Count, string.Join(" | ", routes.Notes));
         var last = routes.Signs.Where(s => s.For.Contains(park)).MinBy(s => s.OnRoad.DistanceTo(P(1700, 900)))!;
         Assert.True(last.OnRoad.DistanceTo(P(1700, 900)) < 60);
         Assert.Equal(RouteTurn.Right, last.Turn);
