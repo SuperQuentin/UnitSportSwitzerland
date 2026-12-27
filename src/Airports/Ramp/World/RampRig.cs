@@ -196,6 +196,8 @@ public partial class RampRig : Node3D
             _nozzle.Rotation = new Vector3(a.Works ? MathF.Atan2(4 * high, far) : 0, 0, 0);
             float lift = a.Works ? _nozzle.Rotation.X : 0;
             _jet!.Position = Node(RampModels.Monitor) + new Vector3(0, MathF.Sin(lift), -MathF.Cos(lift)) * 0.78f;
+            // to something near it falls to the ground there
+            _jet.Rotation = new Vector3(far < 30 ? -MathF.Atan2(RampModels.Monitor.Y - 0.8f, far) : 0, 0, 0);
             _jet.Scale = new Vector3(1.6f, high, far);
         }
         if (_boom != null)
@@ -218,7 +220,8 @@ public partial class RampRig : Node3D
     }
 
     /// <summary>How far an engine's water falls, m: over the middle of an aircraft's way at half of it.</summary>
-    public float Throw { get; set; } = 48;
+    public float Throw { get; set; } = Furthest;
+    public const float Furthest = 48;
 
     /// <summary>Crossed arms up to what they lift; folded away under it they are not seen.</summary>
     private static void Reach(MeshInstance3D arms, float high)

@@ -17,9 +17,9 @@ namespace UnitSport.Tests.Ramp;
 public class ServiceTests(ITestOutputHelper log)
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<(AirportSite Site, AirfieldPlan Field)>> Sites = new();
-    private static (AirportSite Site, AirfieldPlan Field) Airport(string icao) => Sites.GetOrAdd(icao, c => new(() => { var s = RampTests.Site(c); return (s, AirfieldPlan.Of(s)); })).Value;
+    internal static (AirportSite Site, AirfieldPlan Field) Airport(string icao) => Sites.GetOrAdd(icao, c => new(() => { var s = RampTests.Site(c); return (s, AirfieldPlan.Of(s)); })).Value;
 
-    private void Overlaps(ServicePlan plan, string what)
+    internal static void Overlaps(ServicePlan plan, string what)
     {
         var runs = plan.Runs;
         for (int i = 0; i < runs.Count; i++)
@@ -88,7 +88,7 @@ public class ServiceTests(ITestOutputHelper log)
                 Assert.True(RunwayGaps.Free(uses, runway, from, to), $"{r.Vehicle} {r.Number} is on {runway} from {from:0} to {to:0}");
     }
 
-    private static void Drives(IEnumerable<ServiceRun> runs)
+    internal static void Drives(IEnumerable<ServiceRun> runs)
     {
         foreach (var r in runs)
             for (int i = 1; i < r.Legs.Count; i++)
@@ -114,18 +114,6 @@ public class ServiceTests(ITestOutputHelper log)
                 // three minutes is the rule; over the mapped taxiways some ends are further
                 Assert.True(s < FireService.Response * 1.35, $"{e.Designator}: {s:0} s {fire.Why}");
             }
-        foreach (var uses in new[] { [], Busy(300) })
-        {
-            var drill = fire.DrillOf(1000, 0, uses);
-            log.WriteLine($"{icao} drill: {string.Join("; ", drill.Select(r => $"{r.Number} {r.Begins:0}-{r.Ends:0}"))}");
-            Assert.True(drill.Count >= Math.Min(2, fire.Bays.Count));
-            Assert.All(drill, r => Assert.Equal(2, r.Legs.Count));
-            Drives(drill);
-            KeepsClear(drill, uses, roads);
-            var plan = new ServicePlan();
-            plan.Runs.AddRange(drill);
-            Overlaps(plan, icao);
-        }
     }
 
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
@@ -161,7 +149,7 @@ public class ServiceTests(ITestOutputHelper log)
     }
 
     /// <summary>The shortest way over the taxi graph from a runway to a stand.</summary>
-    private static List<Vector2>? Taxi(AirportSite site, SiteStand stand)
+    internal static List<Vector2>? Taxi(AirportSite site, SiteStand stand)
     {
         var g = site.Taxi;
         var from = new Dictionary<int, (int Node, TaxiEdge Edge)>();
@@ -200,24 +188,38 @@ public class ServiceTests(ITestOutputHelper log)
         var roads = new ServiceRoads(site);
         var fire = new FireService(roads, field);
         var patrol = new AirfieldPatrol(roads, fire.Bays[0], [.. fire.Bays.Select(b => new RampBox(b, 20, 40, 8))]);
-        var visits = new List<FollowVisit>();
+        var visits = new List<(string Flight, TaxiTrack Track)>();
         var stands = site.Stands.Where(s => s.Use == ApronUse.General && s.Node >= 0).OrderBy(s => s.Id, StringComparer.Ordinal).Take(6).Concat(site.Stands.Where(s => s.Use == ApronUse.Passenger && s.Node >= 0).OrderBy(s => s.Id, StringComparer.Ordinal).Take(12)).ToList();
         for (int i = 0; i < stands.Count; i++)
-            if (Taxi(site, stands[i]) is { Count: > 2 } line) visits.Add(new($"V{i}", TaxiTrack.Even(line, 3600 + i * 900, 8), ApronUse.General));
-        var plan = patrol.Follow(visits);
-        log.WriteLine($"{icao}: {plan.Runs.Count} of {visits.Count} led");
-        Assert.True(plan.Runs.Count >= visits.Count * 0.6, $"{plan.Runs.Count} of {visits.Count}");
-        Drives(plan.Runs);
-        foreach (var r in plan.Runs)
+            if (Taxi(site, stands[i]) is { Count: > 2 } line) visits.Add(($"V{i}", TaxiTrack.Even(line, 3600 + i * 900, 8)));
+        int led = 0;
+        foreach (var v in visits)
         {
-            var track = visits.First(v => v.Flight == r.For).Track;
-            var led = r.Legs[1];
-            for (double t = led.From; t <= led.To; t += 2)
+            if (patrol.Lead(v.Track, 0) is not { } e) continue;
+            led++;
+            var car = new EscortDrive(e);
+            // an aircraft that stops on its way for a while: the car stops before it, and is never overtaken
+            double wait = v.Track.T[0] + (v.Track.T[^1] - v.Track.T[0]) * 0.6;
+            bool began = false;
+            (float Off, string At) least = (999, "");
+            for (double t = v.Track.T[0]; t <= v.Track.T[^1] + 40 && !car.Over; t += 1 / 30.0)
             {
-                float gap = r.At(t)!.Value.Pose.At.DistanceTo(track.At(track.After(t)).At);
-                Assert.InRange(gap, 18, AirfieldPatrol.Lead + 25);
+                var nose = v.Track.At(v.Track.After(t < wait ? t : Math.Max(wait, t - 40))).At;
+                car.Step(1 / 30.0, nose, false);
+                if (!car.Leads) continue;
+                began = true;
+                float off = car.State.Pose.At.DistanceTo(nose);
+                if (off < least.Off) least = (off, $"{car.S:0} of {e.Along.Length:0} m at {car.V:0.0} m/s, bend {car.State.Bend:0.00}, at the wheel {car.Nose:0} from {e.Join:0} to {e.Ends:0} of {v.Track.Length:0}");
+                Assert.True(off < AirfieldPatrol.Ahead + 50);
+                Assert.InRange(car.State.V, 0, 14);
             }
+            log.WriteLine($"{icao} {v.Flight}: {least.Off:0.0} m at the least, {least.At}");
+            Assert.True(least.Off > 18, $"{v.Flight}: {least.Off:0.0}");
+            Assert.True(began && car.Over, $"{v.Flight}: {began}, {car.State.Pose.At}");
+            Assert.True(e.Out.End.At.DistanceTo(e.Along.Start.At) < 0.5f && e.Along.End.At.DistanceTo(e.Home.Start.At) < 0.5f);
         }
+        log.WriteLine($"{icao}: {led} of {visits.Count} led");
+        Assert.True(led >= visits.Count * 0.6, $"{led} of {visits.Count}");
         int saluted = 0;
         foreach (var v in visits)
         {

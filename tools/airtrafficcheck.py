@@ -80,6 +80,49 @@ def compare_ramp(name, one, two, *planes):
     return ok
 
 
+AIRSIDE = re.compile(r"\[airtrafficcheck \w+\] airside (.*)")
+
+
+def read_airside(path):
+    moments = {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = AIRSIDE.search(line)
+            c = m.group(1).split() if m else []
+            if len(c) == 6:
+                t = float(c[0])
+                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (t, float(c[4]), float(c[5]))
+    return moments
+
+
+def compare_airside(one, two, *planes):
+    """The fire engines and the airside guard (#3006): what the server called them to, driven by each peer by itself."""
+    off, only, who, shown = [], 0, set(), 0
+    if not one or not two:
+        print("[airside A and B] nobody out on one of them: FAILED")
+        return False
+    first, last = max(min(one), min(two)) + 2, min(max(one), max(two))
+    for s in range(first, last):
+        if held_up(s, planes):
+            continue
+        a, b = one.get(s, {}), two.get(s, {})
+        only += len(set(a) ^ set(b))
+        for k in set(a) & set(b):
+            (ta, xa, ya), (tb, xb, yb) = a[k], b[k]
+            d = max(0.0, math.hypot(xa - xb, ya - yb) - 24 * abs(ta - tb))
+            off.append(d)
+            who.add(k[1:])
+            if d > 1.5 and shown < 5:
+                shown += 1
+                print(f"  airside: second {s}, {' '.join(k)}: {d:.2f} m apart")
+    off.sort()
+    calls = {k[1] for k in who if k[1].startswith("call_")}
+    ok = len(off) > 60 and off[int(len(off) * 0.99)] < 1.5 and only <= len(off) * 0.05 and len(calls) >= 2
+    worst = f"99 % {off[int(len(off) * 0.99)]:.2f} m, worst {off[-1]:.2f} m" if off else "none"
+    print(f"[airside A and B] {len(off)} places of {', '.join(sorted(' '.join(k) for k in who))}: {worst}; {only} only on one: {'ok' if ok else 'FAILED'}")
+    return ok
+
+
 def held_up(s, peers):
     return any(k not in p for p in peers for k in (s - 1, s - 2, s - 3))
 
@@ -125,4 +168,5 @@ def compare(name, one, two, *also):
 server, a, b = (read(p) for p in sys.argv[1:4])
 good = [compare("server-A", server, a), compare("server-B", server, b), compare("A-B", a, b, server)]
 good.append(compare_ramp("A-B", read_ramp(sys.argv[2]), read_ramp(sys.argv[3]), a, b, server))
+good.append(compare_airside(read_airside(sys.argv[2]), read_airside(sys.argv[3]), a, b, server))
 sys.exit(0 if all(good) else 1)
