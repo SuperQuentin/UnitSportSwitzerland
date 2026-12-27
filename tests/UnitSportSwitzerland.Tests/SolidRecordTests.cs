@@ -96,11 +96,17 @@ public class SolidRecordTests
         var barn = new GwrPoint(5, 50, 6, 1271, 1800, null, null, 100);
         var gone = new GwrPoint(6, 30, 6, 1110, 1750, 2, 1, 80, Standing: false);
         ushort Periods(uint egid) => egid == 3 ? SolidRecord.OldPeriod : (ushort)0;
-        Assert.Same(dated, SolidRecord.OldestUnder(Row, [newer, byPeriod, dated, outside, barn, gone], Periods));
-        Assert.Same(byPeriod, SolidRecord.OldestUnder(Row, [newer, byPeriod, outside, barn, gone], Periods));
+        Assert.Same(dated, SolidRecord.OldestUnder(Row, [newer, byPeriod, dated, outside, barn, gone], Periods, out _));
+        Assert.Same(byPeriod, SolidRecord.OldestUnder(Row, [newer, byPeriod, outside, barn, gone], Periods, out _));
         // only a newer house, a house outside the roof, a barn and a house that is gone: none
-        Assert.Null(SolidRecord.OldestUnder(Row, [newer, outside, barn, gone], Periods));
+        Assert.Null(SolidRecord.OldestUnder(Row, [newer, outside, barn, gone], Periods, out _));
         // a period that is not the first one is no old house
-        Assert.Null(SolidRecord.OldestUnder(Row, [newer, byPeriod], _ => 8014));
+        Assert.Null(SolidRecord.OldestUnder(Row, [newer, byPeriod], _ => 8014, out _));
+        // the share: the old houses' footprint of all under the roof (300 + 80 + 80, the barn's 100 and nothing of the gone one)
+        SolidRecord.OldestUnder(Row, [newer, dated, byPeriod, barn, gone], Periods, out var share);
+        Assert.Equal(160.0 / 560, share, 3);
+        // no areas: by count
+        SolidRecord.OldestUnder(Row, [newer with { Area = null }, dated with { Area = null }], Periods, out share);
+        Assert.Equal(0.5, share, 3);
     }
 }

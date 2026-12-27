@@ -115,6 +115,9 @@ public static class CubeBuildingStage
         if (gdb.Count > 0) extractor = BuildingStage.OpenGdb(gdb, Path.Combine(temp ?? dir.TrimEnd('/', '\\') + "_temp", "buildgdb"), gwr);
         else if (gpkg != null) extractor = BuildingStage.OpenGeoPackage(gpkg, gwr);
         if ((gdb.Count > 0 || gpkg != null) && extractor == null) return 1;
+        // each solid with an old house under it, for measuring #3151's share (appended: one file over several boxes)
+        if (extractor != null && Environment.GetEnvironmentVariable("UNITSPORT_OLDUNDER_CSV") is { Length: > 0 } oldLog)
+            extractor.OldUnderLog = new StreamWriter(oldLog, append: true) { AutoFlush = true };
 
         // BD TOPO once for the box, as the LV95 stage fetches it; each frame keeps what it owns
         List<BdFeature> footprints = new();

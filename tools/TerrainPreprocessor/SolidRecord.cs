@@ -95,23 +95,38 @@ public static class SolidRecord
     public const int OldBefore = 1919;
 
     /// <summary>
-    /// The oldest standing dwelling from before 1919 under the solid's roof (#3151), of <paramref name="near"/>; null where none
-    /// is. swisstopo merges a row into one solid and one record speaks for it (<see cref="Of"/>): an old house under a newer
-    /// one's roof then left no trace on the leaf, and the game's old-core guard (<c>BuildingAges</c>: a dwelling from before
-    /// 1919 within 60 m keeps its neighbours' old looks) never saw it, so the register's periods dated Saillon's, Riddes' and
-    /// Hermance's old houses newer. A dwelling is what the game counts as a home there: no garage, annex, barn or works.
+    /// The share of the register's footprint under a roof that old dwellings must cover at least for the solid to be old
+    /// (#3151): a 1980 block with a small old house built onto it stays a 1980 block.
     /// </summary>
-    public static GwrPoint? OldestUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near, Func<uint, ushort> periodOf)
+    public const double OldShare = 0.5;
+
+    /// <summary>
+    /// The oldest standing dwelling from before 1919 under the solid's roof (#3151), of <paramref name="near"/>; null where none
+    /// is. <paramref name="share"/> is what such dwellings cover of the footprint area of every standing record under the roof
+    /// (by count where no record has an area). swisstopo merges a row into one solid and one record speaks for it
+    /// (<see cref="Of"/>): an old house under a newer one's roof then left no trace on the leaf, and the game's old-core guard
+    /// (<c>BuildingAges</c>: a dwelling from before 1919 within 60 m keeps its neighbours' old looks) never saw it, so the
+    /// register's periods dated Saillon's, Riddes' and Hermance's old houses newer. A dwelling is what the game counts as a
+    /// home there: no garage, annex, barn or works.
+    /// </summary>
+    public static GwrPoint? OldestUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near, Func<uint, ushort> periodOf, out double share)
     {
         GwrPoint? oldest = null;
+        double oldArea = 0, allArea = 0;
+        int oldCount = 0, allCount = 0;
         foreach (var p in near)
         {
+            if (!p.Standing || RoofOver(rings, p.E, p.N) == null) continue;
+            allCount++;
+            allArea += p.Area ?? 0;
             bool old = p.Year is > 1 and < OldBefore || p.Year is null or 0 && periodOf(p.Egid) == OldPeriod;
-            if (!old || !p.Standing || Kind(p) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural or BuildingKind.Industrial) continue;
-            if (RoofOver(rings, p.E, p.N) == null) continue;
+            if (!old || Kind(p) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural or BuildingKind.Industrial) continue;
+            oldCount++;
+            oldArea += p.Area ?? 0;
             // the oldest dated one, else one of no year (the lower number, so the order read never matters)
             if (oldest is not { } o || Year(p) < Year(o) || Year(p) == Year(o) && p.Egid < o.Egid) oldest = p;
         }
+        share = allArea > 0 ? oldArea / allArea : allCount > 0 ? (double)oldCount / allCount : 0;
         return oldest;
 
         static int Year(GwrPoint p) => p.Year is > 1 ? p.Year.Value : OldBefore;

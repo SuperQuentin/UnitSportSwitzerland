@@ -34,6 +34,12 @@ public sealed class BuildingExtractor
 
     /// <summary>The solids a house from before 1919 under their roof made old (#3151; the log).</summary>
     public int MadeOld { get; private set; }
+
+    /// <summary>The share of the roof's register footprint old houses cover at least to make it old (<see cref="SolidRecord.OldShare"/>).</summary>
+    public double OldShare { get; init; } = SolidRecord.OldShare;
+
+    /// <summary>Where each solid with an old house under it is written, one CSV row (solid, record, old house, E, N, share, box area, year, period, made old); null: nowhere.</summary>
+    public TextWriter? OldUnderLog { get; set; }
     public int SpokenFor { get; private set; }
 
     /// <summary>
@@ -292,10 +298,16 @@ public sealed class BuildingExtractor
         // speaks for the solid's kind and storeys
         int? year = says?.Year;
         bool saysOld = year is > 1 and < SolidRecord.OldBefore || year is null or 0 && _periods.GetValueOrDefault(says?.Egid ?? 0) == SolidRecord.OldPeriod;
-        if (match != null && !saysOld && SolidRecord.OldestUnder(rings.ConvertAll(r => r.Xyz), near, egid => _periods.GetValueOrDefault(egid)) is { } old)
+        if (match != null && !saysOld && SolidRecord.OldestUnder(rings.ConvertAll(r => r.Xyz), near, egid => _periods.GetValueOrDefault(egid), out var share) is { } old)
         {
-            year = old.Year is > 1 ? old.Year : null;
-            if (_oldUnder.Add(match.Egid)) MadeOld++;
+            bool made = share >= OldShare;   // the property: SolidRecord.OldShare unless set
+            OldUnderLog?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{match.Egid},{says?.Egid},{old.Egid},{cE:F0},{cN:F0},{share:F3},{(maxE - minE) * (maxN - minN):F0},{says?.Year},{_periods.GetValueOrDefault(says?.Egid ?? 0)},{(made ? 1 : 0)}"));
+            if (made)
+            {
+                year = old.Year is > 1 ? old.Year : null;
+                if (_oldUnder.Add(match.Egid)) MadeOld++;
+            }
         }
         // counted here, not per query row: the batch bbox also returns buildings owned by
         // tiles in other batches, which are skipped above and must not dilute the match rate
