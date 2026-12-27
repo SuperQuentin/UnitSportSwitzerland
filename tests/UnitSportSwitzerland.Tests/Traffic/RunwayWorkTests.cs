@@ -1,3 +1,4 @@
+using UnitSport.Airports.Ramp;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Traffic;
 using Xunit;
@@ -73,5 +74,37 @@ public partial class AirportTrafficTests
         var day = Morning("LSXX", false, true, 3.5);
         Assert.InRange(day.Works.Count, 2, 3);
         Assert.All(day.Works, w => Assert.Equal(RunwayTask.Birds, w.Task));
+    }
+
+    /// <summary>From the moment an arrival is announced: the engines must get to a place beside its way in time (#3006).</summary>
+    [Theory]
+    [InlineData("LSGG", true)]
+    [InlineData("LSZH", false)]
+    public void Some_arrivals_can_be_saluted(string icao, bool must)
+    {
+        var f = Open(icao, At(8));
+        var (site, field) = UnitSport.Tests.Ramp.ServiceTests.Airport(icao);
+        // the vehicles that wait in their rows stand in the way, as in the game
+        var roads = new ServiceRoads(site);
+        roads.Block(UnitSport.Tests.Ramp.RampPoolTests.Rows(icao));
+        var fire = new FireService(roads, field);
+        int all = 0, can = 0;
+        double notice = 0;
+        while (f.Traffic.Now < At(10))
+        {
+            f.Traffic.Step(f.Traffic.Now.AddSeconds(0.5), Nothing);
+            foreach (var e in f.Traffic.Drain())
+            {
+                if (e.Kind != TrafficEventKind.Inbound || f.Traffic.Aircraft.FirstOrDefault(x => x.Number == e.Aircraft) is not { Arrival: { } flight, Rail: { } rail } a || flight.Cargo) continue;
+                double now = (f.Traffic.Now - DateTime.UnixEpoch).TotalSeconds, taxis = rail.Length - rail.Vacated;
+                if (taxis < 200) continue;
+                var way = TaxiCall.Read(TaxiCall.Of(a, now, true).Write())!;
+                all++;
+                notice += way.From - now;
+                if (fire.Salute(e.Flight, way.Track(), way.Span, now + 3).Count == 2) can++;
+            }
+        }
+        log.WriteLine($"{icao}: {can} of {all} could be saluted, told {notice / Math.Max(1, all):F0} s before they are off the runway");
+        Assert.True(!must || can > 0);
     }
 }

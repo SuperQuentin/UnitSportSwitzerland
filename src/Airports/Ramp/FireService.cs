@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Ramp;
@@ -137,7 +138,11 @@ public sealed partial class FireService
         for (float s = track.Length * 0.35f; s < track.Length - 90; s += 25)
         {
             var (p, q) = (track.At(s), track.At(s + 60));
-            if (s < 60 || MathF.Abs(RampPose.Wrap(p.Heading - q.Heading)) > 0.03f || MathF.Abs(RampPose.Wrap(p.Heading - track.At(s - 60).Heading)) > 0.03f || _roads.Strips(p.At).Any()) continue;
+            if (s < 60 || _roads.Strips(p.At).Any()) continue;
+            // straight: by where it is and not by how it points there, for a way comes in steps of a quarter of a metre
+            var (come, go) = (p.At - track.At(s - 60).At, q.At - p.At);
+            if (come.Length() < 58 || go.Length() < 58 || MathF.Abs(RampPose.Wrap(PlanMath.Atan2(come.X, come.Y) - PlanMath.Atan2(go.X, go.Y))) > 0.03f) continue;
+            p = new RampPose(p.At, PlanMath.Atan2(q.At.X - track.At(s - 60).At.X, q.At.Y - track.At(s - 60).At.Y));
             var runs = new List<ServiceRun>();
             var plan = new ServicePlan();
             var sent = new HashSet<int>();

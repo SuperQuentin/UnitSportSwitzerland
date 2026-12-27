@@ -310,7 +310,7 @@ public partial class AirRamp
         {
             var runs = fire.Salute(name, track, w.Span, now);
             bool comes = runs.Count == 2 && runs.All(r => Free(r.Vehicle, r.Number, r.Begins, r.Ends));
-            GD.Print($"[airramp] a salute for {name}: {(comes ? "two engines go" : runs.Count == 2 ? "the engines are out" : "no place they get to in time")}");
+            GD.Print($"[airramp] a salute for {name}, off the runway in {w.From - now:0} s, planned in {AirTraffic.Clock - now:0}: {(comes ? "two engines go" : runs.Count == 2 ? "the engines are out" : "no place they get to in time")}");
             if (!comes) return () => { };
             float spot = track.After(runs[0].Moment);
             // the water waits for the aircraft, and they for its passing
@@ -515,7 +515,7 @@ public partial class AirRamp
         if (Headless) { GD.Print($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee"); return; }
         if (a.Cracker == null) car.AddChild(a.Cracker = new AudioStreamPlayer3D { Name = "Cracker", Stream = ServiceSounds.Bang, Bus = SfxBus.Name, UnitSize = 30, MaxDistance = 1100, Position = new Vector3(0, 12, 0) });
         a.Cracker.Play();
-        GD.Print(FormattableString.Invariant($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee, {asked:0.00} ms, heard after {from.Elapsed.TotalMilliseconds:0.00}"));
+        if (AirfieldSky.Often) GD.Print(FormattableString.Invariant($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee, {asked:0.00} ms, heard after {from.Elapsed.TotalMilliseconds:0.00}"));
     }
 
     // ---- to bump into, and for the checks ----------------------------------------------------------------
@@ -552,7 +552,8 @@ public partial class AirRamp
                 _ => false,
             };
             if (!wanted || view.NodeOf(r.Vehicle, r.Number) is not { } node) continue;
-            var at = new RampPose(new Vector2(node.Position.X, -node.Position.Z), -node.Rotation.Y);
+            // one that is far from everybody stays where it was seen last: by its plan, but for a car that goes by its aircraft
+            var at = what != Sight.Escort && r.At(now) is { } plan ? plan.Pose : new RampPose(new Vector2(node.Position.X, -node.Position.Z), -node.Rotation.Y);
             return (Off(p, at.At), at, what switch { Sight.Guard => 12, Sight.Birds => 16, Sight.Salute => 55, Sight.Plough => 34, _ => 24 }, FormattableString.Invariant($"{r.Vehicle} {r.Number} for {r.For}, {now - r.Begins:0} s out"));
         }
         return null;
