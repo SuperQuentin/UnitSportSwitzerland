@@ -1225,6 +1225,9 @@ public static class BuildingFootprint
     /// </summary>
     public const float UnitForward = 3.5f, UnitAhead = 1.5f;
 
+    /// <summary>What a wall facing no street loses in the choice of a unit's front, more than facing the main door's way is worth (#3024).</summary>
+    private const float OffStreet = 300f;
+
     /// <summary>How far a unit's street facade may turn off its side of the plan box (#2432): cos 35°, a crooked old-town row's bend.</summary>
     public const float UnitTurn = 0.82f;
 
@@ -1595,6 +1598,14 @@ public static class BuildingFootprint
                         options.Add((c, t.Dot(p), lo, hi, dir.Dot(mainOut) * 100f + (hi - lo) - Math.Max(0f, recess), edge));
                     }
                 }
+                // a unit running through from the street to a courtyard shows its shop to the street (#3024)
+                if (EndShops && options.Count > 1)
+                    for (int k = 0; k < options.Count; k++)
+                    {
+                        var o = options[k];
+                        var along = new Vector2(-o.C.Normal.Y, o.C.Normal.X);
+                        if (streetAhead(o.C.Normal * o.C.Offset + along * ((o.Lo + o.Hi) / 2), o.C.Normal) > StreetShops.FacingM) options[k] = o with { Rank = o.Rank - OffStreet };
+                    }
                 bool done = false;
                 foreach (var (c, s, lo, hi, _, _) in options.OrderByDescending(o => GlassSlides && o.Side >= 0).ThenByDescending(o => o.Rank))
                 {

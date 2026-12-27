@@ -63,7 +63,21 @@ public static partial class InteriorGenerator
     private sealed record WingPlanner(int Above, int Below, Func<InteriorLayout, Footprint, AptOptions, Random, bool> Plan, bool BackLanding, bool Loose = false);
 
     /// <summary>A wing within this of the building's box edge stands on that side's street wall, m (#3024).</summary>
-    private const float StreetWing = 6f;
+    private const float StreetWing = 8f;
+
+    internal static List<RectPlan>? StreetWings(Footprint fp, Building b) =>
+        PlanOutline.StreetWings(b, fp.Center, fp.AxisU, fp.Width, fp.Depth, r => OnStreet(fp, r));
+
+    private static bool OnStreet(Footprint fp, RectPlan r) => new[] { Side.Front, Side.Back, Side.Left, Side.Right }.Any(s => OnStreet(fp, r, s));
+
+    /// <summary>Whether a wing stands on the building's street wall of a side (#3024); its front is the main door's street.</summary>
+    private static bool OnStreet(Footprint fp, RectPlan r, Side s) => s switch
+    {
+        Side.Back => fp.StreetBack && r.Z1 > fp.Depth / 2 - StreetWing,
+        Side.Left => fp.StreetLeft && r.X0 < -fp.Width / 2 + StreetWing,
+        Side.Right => fp.StreetRight && r.X1 > fp.Width / 2 - StreetWing,
+        _ => r.Z0 < -fp.Depth / 2 + StreetWing,
+    };
 
     /// <summary>How far off its wing's edge the main door may stand in a <see cref="WingPlanner.Loose"/> plan (#1304).</summary>
     private const float LooseDoor = 6f;
@@ -84,17 +98,28 @@ public static partial class InteriorGenerator
             // footprint asks only for the shop units (#1292), or it could keep a plan the game would not
             bool groundOnly = GroundOnly;
             GroundOnly = false;
+            // what a wing plan that came apart left behind, gone before the next one is planned
+            void Reset()
+            {
+                (l.Type, l.Below, l.EntryX, l.EntryWidth) = (t, below, x, width);
+                l.Floors.Clear();
+                l.Lifts.Clear();
+                l.InnerDoors.Clear();
+                l.Entrances.Clear();
+            }
             try
             {
+                // a block with shops first with the small wings that stand on its streets (#3024), else its big ones alone
+                if (mixed && BuildingFootprint.EndShops && StreetWings(fp, b) is { } more)
+                {
+                    if (TryWings(l, fp, type, more, flats)) return true;
+                    PlanOutline.StreetWingNotes?.Add("their plan: " + WingFailure);
+                    Reset();
+                }
                 if (TryWings(l, fp, type, wings, flats)) return true;
             }
             finally { GroundOnly = groundOnly; }
-            // what a wing plan that came apart left behind, gone before the box is planned
-            (l.Type, l.Below, l.EntryX, l.EntryWidth) = (t, below, x, width);
-            l.Floors.Clear();
-            l.Lifts.Clear();
-            l.InnerDoors.Clear();
-            l.Entrances.Clear();
+            Reset();
         }
         return TryBlock(l, fp, kind, above, type, rng, new AptOptions());
     }
@@ -339,15 +364,7 @@ public static partial class InteriorGenerator
         // whether a street runs along a wing's own back or end (#3024): the building's wall that way has one, and the wing's stands on it
         bool Street(WingPlan w, Side own)
         {
-            if (!BuildingFootprint.EndShops) return false;
-            var s = TurnSide(own, w.Turns);
-            return s switch
-            {
-                Side.Back => fp.StreetBack && w.R.Z1 > fp.Depth / 2 - StreetWing,
-                Side.Left => fp.StreetLeft && w.R.X0 < -fp.Width / 2 + StreetWing,
-                Side.Right => fp.StreetRight && w.R.X1 > fp.Width / 2 - StreetWing,
-                _ => w.R.Z0 < -fp.Depth / 2 + StreetWing,   // the main door's side
-            };
+            return BuildingFootprint.EndShops && OnStreet(fp, w.R, TurnSide(own, w.Turns));
         }
 
         // ---- each wing planned as a block of its own, a joined wing before the one joining it -------
@@ -668,7 +685,9 @@ public static partial class InteriorGenerator
         bool along = AlongX(sa.Side);
         float lo = Math.Max(along ? A.X0 : A.Z0, along ? B.X0 : B.Z0), hi = Math.Min(along ? A.X1 : A.Z1, along ? B.X1 : B.Z1);
         float width = Math.Min(sa.Width, sb.Width);
-        if (hi - lo < width + 0.3f) return Fail($"join: {hi - lo:F2} m shared for a {width:F2} m arch between {A.Type} [{A.X0:F1},{A.Z0:F1}..{A.X1:F1},{A.Z1:F1}] and {B.Type} [{B.X0:F1},{B.Z0:F1}..{B.X1:F1},{B.Z1:F1}], doorways at {e1.X:F1},{e1.Z:F1} / {e2.X:F1},{e2.Z:F1}");
+        // a short shared wall still takes an ordinary door's width (#3024)
+        if (BuildingFootprint.EndShops) width = Math.Min(width, Math.Max(FlatDoor, hi - lo - 0.3f));
+        if (hi - lo < width + 0.29f) return Fail($"join: {hi - lo:F2} m shared for a {width:F2} m arch between {A.Type} [{A.X0:F1},{A.Z0:F1}..{A.X1:F1},{A.Z1:F1}] and {B.Type} [{B.X0:F1},{B.Z0:F1}..{B.X1:F1},{B.Z1:F1}], doorways at {e1.X:F1},{e1.Z:F1} / {e2.X:F1},{e2.Z:F1}");
         float c = Fit((sa.Center + sb.Center) / 2, lo + width / 2 + 0.15f, hi - width / 2 - 0.15f);
         A.Openings[oa] = new OpeningPlan { Side = sa.Side, Center = c, Width = width, Top = Math.Min(top, Math.Min(sa.Top, sb.Top)), Kind = OpeningKind.Arch, Other = rb };
         B.Openings[ob] = new OpeningPlan { Side = sb.Side, Center = c, Width = width, Top = Math.Min(top, Math.Min(sa.Top, sb.Top)), Kind = OpeningKind.Arch, Other = ra };
