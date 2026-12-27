@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
 using UnitSport.World.Snow;
 
@@ -89,10 +90,11 @@ public sealed class Ploughs
         // the other way round; where all of them find no order, fewer, who clear the middle of it
         int all = Math.Min(For(r), Park.Count);
         foreach (int n in new[] { all, all * 2 / 3, all / 2 }.Distinct())
+        foreach (bool column in new[] { false, true })
             foreach (float apart in new[] { Row, 30 })
                 foreach (bool fromB in new[] { false, true })
                     foreach (bool swap in new[] { false, true })
-                        if ((fromB ? Clearing(r, (float)r.Length - b, (float)r.Length - a, n, apart, true, swap) : Clearing(r, a, b, n, apart, false, swap)) is { Count: > 0 } runs) return runs;
+                        if ((fromB ? Clearing(r, (float)r.Length - b, (float)r.Length - a, n, apart, true, swap, column) : Clearing(r, a, b, n, apart, false, swap, column)) is { Count: > 0 } runs) return runs;
         return [];
     }
 
@@ -122,7 +124,7 @@ public sealed class Ploughs
         return order;
     }
 
-    private List<ServiceRun> Clearing(SiteRunway r, float a, float b, int n, float apart, bool fromB, bool swap)
+    private List<ServiceRun> Clearing(SiteRunway r, float a, float b, int n, float apart, bool fromB, bool swap, bool column)
     {
         if (n < 2 || b - a < 250) return [];
         var from = fromB ? ServiceRoads.Pose(r.B.At, r.B.At.HeadingTo(r.A.At)) : ServiceRoads.Pose(r.A.At, r.A.At.HeadingTo(r.B.At));
@@ -130,6 +132,7 @@ public sealed class Ploughs
         float shift = Beside * n;
         var (places, outs, sweeps, homes) = (new List<RampPose>(), new List<RampWay>(), new List<RampWay>(), new List<RampWay>());
         int Slot(int i) => swap ? n - 1 - i : i;
+        RampPose? gather = null, part = null;
         for (int i = 0; i < n; i++)
         {
             float begins = a + 20 + (n - 1 - i) * apart, down = b - 30 - begins;
@@ -143,19 +146,66 @@ public sealed class Ploughs
             arcs.Add(new(b - 30 - (a + 20 + i * apart), 0, 1));
             var sweep = new RampWay(start, RampRouter.Joined(arcs), Lorry.Speed);
             // straight out of the row as far as there is room, or its blade meets the next one's
-            if ((_roads.Way(Lorry, Park[Slot(i)], start, 13, 6, ServiceReach.Runway) ?? _roads.Way(Lorry, Park[Slot(i)], start, 6, 6, ServiceReach.Runway)) is not { } out_) { Why = $"lorry {i} out: {_roads.Why}"; return []; }
-            if (_roads.Way(Lorry, sweep.End, Park[Slot(i)], 6, 14, ServiceReach.Runway) is not { } home) { Why = $"lorry {i} home: {_roads.Why}"; return []; }
+            RampWay? out_ = null, home = null;
+            if (column) (out_, home) = (By(ref gather, Park[Slot(i)], start, 80), By(ref part, sweep.End, Park[Slot(i)], -80));
+            if ((out_ ??= _roads.Way(Lorry, Park[Slot(i)], start, 13, 6, ServiceReach.Runway) ?? _roads.Way(Lorry, Park[Slot(i)], start, 6, 6, ServiceReach.Runway)) == null) { Why = $"lorry {i} out: {_roads.Why}"; return []; }
+            if ((home ??= _roads.Way(Lorry, sweep.End, Park[Slot(i)], 6, 14, ServiceReach.Runway)) == null) { Why = $"lorry {i} home: {_roads.Why}"; return []; }
             places.Add(Park[Slot(i)]);
             outs.Add(out_);
             sweeps.Add(sweep);
             homes.Add(home);
         }
-        if (Order(outs, places, [.. sweeps.Select(w => w.Start)]) is not { } go || Order(homes, [.. sweeps.Select(w => w.End)], places) is not { } back) { Why = $"the convoy shuts itself in ({(Order(outs, places, [.. sweeps.Select(w => w.Start)]) == null ? "out" : "home")})"; return []; }
+        var (go, back) = (Order(outs, places, [.. sweeps.Select(w => w.Start)]), Order(homes, [.. sweeps.Select(w => w.End)], places));
+        if (back == null || go == null && !column) { Why = $"the convoy shuts itself in ({(back == null ? "home" : "out")})"; return []; }
         var runs = Enumerable.Range(0, n).Select(i => new ServiceRun { Vehicle = RampVehicle.Plough, Number = Slot(i), For = r.Id }).ToList();
-        if (!Drive(go, outs, 0)) return [];
-        double begin = runs.Max(x => x.Ends) + 5;
-        for (int i = 0; i < n; i++) runs[i].Legs.Add(new(begin + i * Behind, sweeps[i], ServiceAct.Sweep, ServiceAct.Wait));
+        if (go != null)
+        {
+            if (!Drive(go, outs, 0)) return [];
+            double begin = runs.Max(x => x.Ends) + 5;
+            for (int i = 0; i < n; i++) runs[i].Legs.Add(new(begin + i * Behind, sweeps[i], ServiceAct.Sweep, ServiceAct.Watch));
+        }
+        else if (!Flying()) { Why = "the convoy shuts itself in (out, in a column)"; return []; }
         return Drive(back, homes, runs.Max(x => x.Ends) + 2) ? runs : [];
+
+        // all by the same way: from the first one's a little out of the row, to the first one's a little before it
+        RampWay? By(ref RampPose? over, RampPose from, RampPose to, float at)
+        {
+            if (over is not { } q)
+            {
+                if (_roads.Way(Lorry, from, to, 6, 14, ServiceReach.Runway) is not { } first || first.Length < 200) return null;
+                over = first.At(at > 0 ? at : first.Length + at);
+                return first;
+            }
+            if (_roads.Way(Lorry, from, q, 6, 0, ServiceReach.Runway) is not { } one || _roads.Way(Lorry, q, to, 0, at > 0 ? 6 : 14, ServiceReach.Runway) is not { } two) return null;
+            return new RampWay(from, RampRouter.Joined([.. one.Arcs, .. two.Arcs]), Lorry.Speed);
+        }
+
+        // nobody waits at the runway for the others: each comes there as it is its turn, and sweeps on
+        bool Flying()
+        {
+            foreach (double gap in new[] { Behind, 9, 14, 20 })
+            {
+                double begin = outs.Max(w => w.Seconds) + 5;
+                var plan = new ServicePlan();
+                for (int i = 0; i < n; i++)
+                {
+                    double at = begin + i * gap, leaves = at - outs[i].Seconds - 1;
+                    var one = new ServiceRun { Vehicle = RampVehicle.Plough, Number = Slot(i), For = r.Id };
+                    one.Legs.Add(new(leaves, outs[i], ServiceAct.Watch, ServiceAct.Watch));
+                    one.Legs.Add(new(at, sweeps[i], ServiceAct.Sweep, ServiceAct.Watch));
+                    // who still stands in the row must have gone before somebody comes through there
+                    bool clear = plan.Fits(one);
+                    for (int j = 0; j < n && clear; j++)
+                        if (j != i && Passes(outs[i], places[j]) && begin + j * gap - outs[j].Seconds - 1 + 8 > leaves) clear = false;
+                    if (!clear) break;
+                    plan.Runs.Add(one);
+                }
+                if (plan.Runs.Count < n) continue;
+                for (int i = 0; i < n; i++) runs[i].Legs.AddRange(plan.Runs[i].Legs);
+                return true;
+            }
+            return false;
+        }
 
         // one after the other, as soon as each meets none of those before it
         bool Drive(List<int> order, List<RampWay> ways, double earliest)
@@ -165,7 +215,8 @@ public sealed class Ploughs
             {
                 double t = plan.Free(RampVehicle.Plough, ways[i], earliest, 0, 80);
                 if (double.IsNaN(t)) { Why = "the convoy meets itself"; return false; }
-                var leg = new ServiceLeg(t, ways[i], ServiceAct.Wait, ServiceAct.Wait);
+                // its lamps on
+                var leg = new ServiceLeg(t, ways[i], ServiceAct.Watch, ServiceAct.Watch);
                 var one = new ServiceRun { Vehicle = RampVehicle.Plough, Number = i };
                 one.Legs.Add(leg);
                 plan.Runs.Add(one);
@@ -192,6 +243,31 @@ public sealed class Ploughs
             if (there.Touches(new RampBox(way.At(s), Lorry.Rear, Lorry.Front, Lorry.WidthMost), 0.5f)) return true;
         }
         return false;
+    }
+
+    private readonly Dictionary<(string, int, int, int), List<ServiceRun>> _lent = new();
+
+    /// <summary>
+    /// The clearing of a runway lent to them (#3006): the piece whose turn it is, as much of it as there is time for, the first of them on the runway when it
+    /// is theirs, all off it when it is given back. Empty where they cannot.
+    /// </summary>
+    /// <param name="others">Who is out by then: they leave so late that they meet nobody.</param>
+    public List<ServiceRun> On(RunwayWork w, IReadOnlyList<ServiceRun> others)
+    {
+        if (w.Runway < 0 || w.Runway >= _site.Runways.Count || Park.Count == 0) return [];
+        var r = _site.Runways[w.Runway];
+        int parts = RunwayWork.Pieces(r.Length);
+        // a piece they cannot get to: rather another one again than nothing
+        for (int k = 0; k < parts * 4; k++)
+        {
+            int turn = (w.Turn + k / 4) % parts, less = k % 4;
+            float from = (float)r.Length * turn / parts, whole = (float)r.Length / parts;
+            if (!_lent.TryGetValue((r.Id, parts, turn, less), out var runs)) _lent[(r.Id, parts, turn, less)] = runs = Clearing(r, from, from + whole * (1 - 0.2f * less));
+            if (runs.Count == 0) { Why = $"{r.Id}, piece {turn + 1} of {parts}, {less}: {Why}"; continue; }
+            if (RunwayWindow.Put(runs, w, r.Id, _roads, others, out string why) is { } at) return at;
+            Why = $"{r.Id}, piece {turn + 1} of {parts}, {less}: {why}";
+        }
+        return [];
     }
 
     public string Why { get; private set; } = "";

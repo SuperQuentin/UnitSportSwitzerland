@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using UnitSport.Airports.Flights;
+using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Ramp;
@@ -100,14 +101,7 @@ public sealed partial class AirfieldPatrol
         var runs = new List<ServiceRun>();
         if (Posts.Count == 0) return runs;
         var post = Posts[^1];
-        var pieces = new List<(SiteRunway R, float A, float B)>();
-        foreach (var r in _site.Runways.Where(r => r.Surface == SiteSurface.Paved).OrderByDescending(r => r.Length).ThenBy(r => r.Id, StringComparer.Ordinal))
-        {
-            var j = Joints(_site, r);
-            // the whole of a runway, its halves; where there is less time from one taxiway to the next
-            for (int step = j.Count - 1; step >= 1; step = step == 1 ? 0 : Math.Max(1, step / 2))
-                for (int a = 0; a + step < j.Count; a += step) if (j[a + step] - j[a] > 250) pieces.Add((r, j[a], j[a + step]));
-        }
+        var pieces = _site.Runways.Where(r => r.Surface == SiteSurface.Paved).OrderByDescending(r => r.Length).ThenBy(r => r.Id, StringComparer.Ordinal).SelectMany(Pieces).ToList();
         if (pieces.Count == 0) return runs;
         int hash = FlightRules.Hash(FormattableString.Invariant($"birds {_site.Code} {day}")), next = 0;
         var made = new Dictionary<int, ServiceRun?>();
@@ -128,6 +122,34 @@ public sealed partial class AirfieldPatrol
             }
         }
         return runs;
+    }
+
+    /// <summary>The whole of a runway, its halves; where there is less time from one taxiway to the next.</summary>
+    private IEnumerable<(SiteRunway R, float A, float B)> Pieces(SiteRunway r)
+    {
+        var j = Joints(_site, r);
+        for (int step = j.Count - 1; step >= 1; step = step == 1 ? 0 : Math.Max(1, step / 2))
+            for (int a = 0; a + step < j.Count; a += step) if (j[a + step] - j[a] > 250) yield return (r, j[a], j[a + step]);
+    }
+
+    private readonly Dictionary<(string, float, float), ServiceRun?> _rounds = new();
+
+    /// <summary>The bird control's round on a runway lent to it (#3006): the longest piece there is time for; of those as long, each in turn.</summary>
+    public ServiceRun? Birds(RunwayWork w, IReadOnlyList<ServiceRun> others)
+    {
+        if (Posts.Count == 0 || w.Runway < 0 || w.Runway >= _site.Runways.Count) return null;
+        var r = _site.Runways[w.Runway];
+        foreach (var same in Pieces(r).GroupBy(p => MathF.Round((p.B - p.A) / 400)).OrderByDescending(g => g.Key))
+        {
+            var l = same.ToList();
+            for (int k = 0; k < l.Count; k++)
+            {
+                var (_, a, b) = l[(k + w.Turn) % l.Count];
+                if (!_rounds.TryGetValue((r.Id, a, b), out var round)) _rounds[(r.Id, a, b)] = round = Round(Posts[^1], r, a, b);
+                if (round != null && RunwayWindow.Put([round], w, r.Id, _roads, others, out _) is { } at) return at[0];
+            }
+        }
+        return null;
     }
 
     private ServiceRun? Round(RampPose post, SiteRunway r, float a, float b)

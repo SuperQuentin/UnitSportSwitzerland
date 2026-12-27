@@ -24,7 +24,7 @@ public partial class RampRig : Node3D
     public readonly List<Node3D> Carts = [];
     private readonly List<(MeshInstance3D Node, RampWheel Wheel, int Side)> _wheels = [];
     private readonly List<MeshInstance3D> _cartWheels = [], _loads = [], _bags = [];
-    private MeshInstance3D? _boom, _basket, _jet, _nozzle, _blade, _brush;
+    private MeshInstance3D? _boom, _basket, _jet, _nozzle, _blade, _brush, _snow;
     private MeshInstance3D? _belt, _box, _plate, _deck, _bridge, _arms, _arms2, _ride;
     private float _length;
     private static Material? _look;
@@ -91,6 +91,7 @@ public partial class RampRig : Node3D
                 r._blade = Part(r, RampModels.PloughBlade());
                 r._blade.Rotation = new Vector3(0, RampModels.Askew, 0);
                 r._brush = Part(r, RampModels.PloughBrush());
+                r._snow = Small(Part(r, RampModels.PloughSnow()));
                 break;
         }
         var size = RampKit.Of(v);
@@ -214,6 +215,14 @@ public partial class RampRig : Node3D
         {
             _blade.Position = Node(RampModels.Blade) + new Vector3(0, a.Works ? 0 : 0.3f, 0);
             _brush!.Position = Node(RampModels.Brush) + new Vector3(0, a.Works ? 0 : 0.12f, 0);
+            // behind its trailing end, and never twice the same
+            if (_snow!.Visible != a.Works) _snow.Visible = a.Works;
+            if (a.Works)
+            {
+                float k = (float)(t * 3.1 % 1);
+                _snow.Position = Node(RampModels.Blade + new Vector3(2.5f, 0, -1.1f));
+                _snow.Basis = new Basis(Vector3.Up, MathF.PI) * Basis.FromScale(new Vector3(0.85f + 0.15f * MathF.Sin(k * MathF.Tau), 0.9f + 0.2f * MathF.Cos(k * MathF.Tau), 1));
+            }
             _brush.Basis = new Basis(Vector3.Up, RampModels.Askew * 0.6f) * new Basis(Vector3.Right, a.Works ? (float)(t % 1) * MathF.Tau : 0);
         }
         (_was, _shown) = (a, true);

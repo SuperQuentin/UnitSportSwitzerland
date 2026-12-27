@@ -123,7 +123,7 @@ public sealed partial class FireService
     // ---- the salute -----------------------------------------------------------------------------------
 
     /// <summary>One aircraft in so many is saluted.</summary>
-    private const int Rare = 250;
+    private static int Rare = 250;
     public static bool Salutes(string flight, bool people, AircraftCode size) => people && size >= AircraftCode.C && FlightRules.Hash("salute " + flight) % Rare == 0;
 
     /// <summary>

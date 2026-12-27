@@ -41,6 +41,9 @@ public partial class AirTraffic
         public readonly CraftCards Told = new();
         /// <summary>The game's wind today, the one gliders and windsocks have.</summary>
         public (double From, double Speed) Wind;
+        /// <summary>Snow on its runways and whether it is day there (#3006, <see cref="Ramp.AirfieldSky"/>), and when that was looked at.</summary>
+        public (long Snow, bool Day) Sky;
+        public double SkyAt = double.NegativeInfinity;
         public int BookVersion = -1;
         public Task<Work>? Running;
         public bool Awake;
@@ -89,6 +92,8 @@ public partial class AirTraffic
         public List<AirlineInfo> Airlines = [];
         /// <summary>The ways of those that are led to their stand or saluted (#3006).</summary>
         public List<Ramp.TaxiCall> Ways = [];
+        /// <summary>The runways lent to the ploughs and the bird control (#3006).</summary>
+        public List<RunwayWork> Lent = [];
     }
 
     private readonly CancellationTokenSource _stop = new();
@@ -296,6 +301,7 @@ public partial class AirTraffic
         var eyes = _eyes.Select(e => { var (x, _, z) = f.Frame.ToLocal(e.Ecef); return (X: x, Y: -z); }).ToArray();
         var wind = AirLiftField.WindNow;
         h.Wind = (wind.FromBearingDeg, wind.Speed);
+        if (Math.Abs(h.Seen - h.SkyAt) > 10) (h.Sky, h.SkyAt) = ((Ramp.AirfieldSky.At(f, h.Seen).Snow(), Ramp.AirfieldSky.Daylight(f)), h.Seen);
         bool aboard = false;
         foreach (var c in f.Craft.Values) aboard |= Carries(c);
         bool fresh = StartsAnew(h.Traffic != null, h.Until, to, aboard);
@@ -336,6 +342,7 @@ public partial class AirTraffic
         if (h.Traffic == null) h.Traffic = new AirportTraffic(h.Site.Map, new BookSource(book!())) { Usable = h.Site.Usable, Standing = h.Site.Standing, Wind = _ => h.Wind, BridgeTime = bridges.Seconds, Posts = bridges.Posts };
         else if (book != null) h.Traffic.Flights = new BookSource(book());
         var traffic = h.Traffic;
+        (traffic.SnowDue, traffic.Daylight, traffic.Hasty) = (h.Sky.Snow, h.Sky.Day, Ramp.AirfieldSky.Often);
         traffic.Watched = (x, y) => Array.Exists(eyes, e => (e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y) < 1500 * 1500);
         // on whole samples of the clock, so that every aircraft's come at the same moments
         double end = Math.Floor(to / Every) * Every, t = fresh ? end - 3 * Every : h.Until;
@@ -380,6 +387,7 @@ public partial class AirTraffic
         foreach (var e in work.Said)
             if (e.Kind is TrafficEventKind.Inbound or TrafficEventKind.ClearedToLand or TrafficEventKind.StandChanged or TrafficEventKind.Rerouted
                 && traffic.Aircraft.FirstOrDefault(a => a.Number == e.Aircraft) is { } comes && Ramp.TaxiCall.For(comes, t) is { } way) work.Ways.Add(way);
+        work.Lent = traffic.DrainWorks();
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return work;
@@ -410,6 +418,7 @@ public partial class AirTraffic
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
         foreach (var e in w.Said) h.Said.Add(e);
         foreach (var way in w.Ways) Leads?.Invoke(f.Code, way);
+        foreach (var lent in w.Lent) if (lent.Until > Clock) Lends?.Invoke(f.Code, lent);
         if (h.Peers.Count == 0) return;
         if (w.Fresh) { foreach (long peer in h.Peers) All(f, h, peer); return; }
         if (w.New.Count > 0)

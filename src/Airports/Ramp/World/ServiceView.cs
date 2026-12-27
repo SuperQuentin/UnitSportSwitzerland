@@ -212,7 +212,7 @@ public partial class ServiceView : Node3D
             }
             if (idle) c.Rest = now + 0.25;
             if (!seen) continue;
-            if (whole) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead), now);
+            if (whole) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead or ServiceAct.Watch or ServiceAct.Sweep or ServiceAct.Scare), now);
             bool still = idle || s.V == 0 && !Works(s.Act);
             if (still && c.Stands && t >= c.Drawn) continue;
             // further off a step may be as long as its angle is small
