@@ -31,6 +31,25 @@ public sealed class FacadeColoursTests
     }
 
     [Fact]
+    public void A_house_carries_its_own_number_in_its_colour_and_nobody_sees_it()
+    {
+        // a village's houses share one colour (#3089): the bytes the shader's own_number reads tell them apart
+        var cream = new Godot.Color(0.62f, 0.54f, 0.38f, 0.5f);
+        var bytes = new HashSet<(int, int, int)>();
+        for (uint i = 0; i < 200; i++)
+        {
+            var c = FacadeColours.Own(cream, i * 7919u);
+            Assert.Equal(c, FacadeColours.Own(cream, i * 7919u));
+            Assert.Equal(cream.A, c.A);
+            foreach (var (was, now) in new[] { (cream.R, c.R), (cream.G, c.G), (cream.B, c.B) }) Assert.InRange(now - was, -3f / 255f, 3f / 255f);
+            bytes.Add(((int)(c.R * 255f), (int)(c.G * 255f), (int)(c.B * 255f)));
+            // truncated or rounded, the mesh keeps the same byte
+            Assert.Equal((int)(c.R * 255f), (int)MathF.Round(c.R * 255f));
+        }
+        Assert.True(bytes.Count >= 90, $"{bytes.Count} of 125 numbers on 200 houses");
+    }
+
+    [Fact]
     public void Only_town_render_changes()
     {
         uint seed = FacadeColours.Seed(Tile, 5f, 5f);

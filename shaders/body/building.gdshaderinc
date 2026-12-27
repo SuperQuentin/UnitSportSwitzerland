@@ -102,10 +102,11 @@ float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-// A house's own number, 0..1, from its baked colour and its storey height: one choice for the whole house, the same on the
-// flat map and on Earth (#3052, #3089; a hash of a 24 m ground cell split a house at the cell's edge).
-float own_number(vec3 baked, float storey_h) {
-    return fract(hash(floor(baked.rg * 96.0 + 0.5) + floor(baked.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
+// A house's own number, 0..1, from the bytes of its baked colour, which carry its seed (FacadeColours.Own): one choice for the
+// whole house, the same on the flat map and on Earth (#3052, #3089; a hash of a 24 m ground cell split a house at the cell's
+// edge, and its storey height is a centimetre other on the two maps).
+float own_number(vec3 baked) {
+    return hash(floor(baked.rg * 255.0 + 0.5) + floor(baked.b * 255.0 + 0.5) * 0.37);
 }
 
 // How busy the building at p is: 0 nobody inside, up to 1.
@@ -1806,13 +1807,13 @@ void fragment() {
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
         // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
-        // and its storey height as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
+        // as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
         // shutter on one side only where the cell's edge ran between them)
         float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
 #ifdef STYLE_REAL
             : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-            : own_number(COLOR.rgb, storey_h);
+            : own_number(COLOR.rgb);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
@@ -2016,7 +2017,7 @@ void fragment() {
     // that have a window grid. Drawn here rather than as geometry: every house in view gets them
     // for the cost of a few instructions, and they follow the facade frame the windows use.
     if (!garage_wall && !castle && world_lights > 0.0 && storey_count > 0.5 && detail < 0.6) {
-        float house = fract(own_number(COLOR.rgb, max(wall_frame.z, 0.5)) * 17.0 + 0.31);   // apart from the shutters' choice
+        float house = fract(own_number(COLOR.rgb) * 17.0 + 0.31);   // apart from the shutters' choice
         float eave = storey_count - 0.05;
         if (house < 0.6 && facade.y > eave - 0.08 && facade.y < eave) {
             float f = fract(facade.x / 0.5);
