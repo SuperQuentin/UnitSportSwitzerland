@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format.Airports;
+using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Airports.Airfield;
 
@@ -40,6 +41,8 @@ public sealed class AirfieldMeshes
     /// <summary>Of the ground asked for, the share that was not there: over a little, it is built again later.</summary>
     public double Missing { get; private set; }
     public int PaintTriangles { get; private set; }
+    /// <summary>The ground it lies on: outdated once some of it is no longer what it was (a terminal has laid its own).</summary>
+    public LeafRead? Read { get; private set; }
 
     /// <param name="solidOnly">Only what a body can touch: a server's bots.</param>
     public static AirfieldMeshes Build(AirportSite site, AirfieldPlan plan, AirfieldSurvey ground, bool solidOnly)
@@ -52,6 +55,7 @@ public sealed class AirfieldMeshes
             m.AddLights(ground);
             m.AddPools(ground);
         }
+        m.Read = ground.Read;
         m.Missing = ground.Asked == 0 ? 0 : (double)ground.Missing / ground.Asked;
         return m;
     }
