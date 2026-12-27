@@ -34,8 +34,8 @@ public readonly record struct PieceRow(PieceKind Kind, BuildMaterial Material, P
     public bool Pickable => Status != PieceStatus.NotAllowed;
 }
 
-/// <summary>What closing the wheel leaves selected.</summary>
-public readonly record struct WheelPick(PieceKind Kind, BuildMaterial Material);
+/// <summary>What closing the wheel leaves selected; <see cref="TakeBack"/>: the hammer takes pieces back instead of building (#2434).</summary>
+public readonly record struct WheelPick(PieceKind Kind, BuildMaterial Material, bool TakeBack = false);
 
 public static class BuildWheelLogic
 {
@@ -100,6 +100,25 @@ public static class BuildWheelLogic
     /// <summary>What closing applies: a cancel leaves the selection as it was, letting go picks (<see cref="Resolve"/>).</summary>
     public static WheelPick Close(bool choose, int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown) =>
         choose ? Resolve(aimed, current, currentMaterial, shown) : new WheelPick(current, currentMaterial);
+
+    /// <summary>The choices of the row under the ring: the four materials, then take back (#2434).</summary>
+    public const int Choices = 5, TakeBackChoice = 4;
+
+    /// <summary>The next (<paramref name="by"/> 1) or previous (−1) choice, round the row of five.</summary>
+    public static int StepChoice(int choice, int by) => (choice + by % Choices + Choices) % Choices;
+
+    /// <summary>The choice the row shows: take back, or the index of the material.</summary>
+    public static int Choice(BuildMaterial shown, bool takeBack) => takeBack ? TakeBackChoice : (int)shown;
+
+    /// <summary>
+    /// What closing applies. A cancel leaves everything as it was, take-back mode too; letting go on "Take back" turns the mode
+    /// on whatever is aimed (piece and material kept); on a material it picks as <see cref="Resolve"/> does and turns the mode off.
+    /// </summary>
+    public static WheelPick Decide(bool choose, bool takeBackShown, bool takeBackNow, int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown)
+    {
+        if (!choose) return new WheelPick(current, currentMaterial, takeBackNow);
+        return takeBackShown ? new WheelPick(current, currentMaterial, true) : Resolve(aimed, current, currentMaterial, shown);
+    }
 
     /// <summary>The wheel stays open only while the hammer is in hand and the body can use it.</summary>
     public static bool StaysOpen(bool hammerInHand, bool bodyUsable) => hammerInHand && bodyUsable;

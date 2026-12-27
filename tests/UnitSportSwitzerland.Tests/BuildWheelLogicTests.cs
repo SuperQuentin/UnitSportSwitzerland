@@ -181,4 +181,45 @@ public class BuildWheelLogicTests
         g.Cancel();
         Assert.Equal(PressGesture.None, g.Update(1.1, false));
     }
+
+    // ---- take back on the wheel (#2434) ----
+
+    [Fact]
+    public void The_row_has_five_choices_and_wraps_round_them()
+    {
+        Assert.Equal(4, BuildWheelLogic.StepChoice(3, 1));   // sandbags, then take back
+        Assert.Equal(0, BuildWheelLogic.StepChoice(4, 1));   // and round to wood
+        Assert.Equal(4, BuildWheelLogic.StepChoice(0, -1));
+        Assert.Equal(3, BuildWheelLogic.StepChoice(4, -1));
+        Assert.Equal(BuildWheelLogic.TakeBackChoice, BuildWheelLogic.Choice(BuildMaterial.Wood, takeBack: true));
+        Assert.Equal((int)BuildMaterial.Metal, BuildWheelLogic.Choice(BuildMaterial.Metal, takeBack: false));
+    }
+
+    [Fact]
+    public void Letting_go_on_take_back_enters_the_mode_whatever_is_aimed()
+    {
+        var aimed = BuildWheelLogic.Decide(true, takeBackShown: true, takeBackNow: false, Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
+        Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Stone, true), aimed);   // the piece and material in hand are kept
+        var none = BuildWheelLogic.Decide(true, true, false, -1, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
+        Assert.Equal(aimed, none);
+    }
+
+    [Fact]
+    public void A_material_leaves_the_mode_and_picks_as_before()
+    {
+        var pick = BuildWheelLogic.Decide(true, false, takeBackNow: true, Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
+        Assert.Equal(new WheelPick(PieceKind.Roof, BuildMaterial.Metal), pick);
+        Assert.False(pick.TakeBack);
+        var kept = BuildWheelLogic.Decide(true, false, true, -1, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Wood);
+        Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Wood), kept);   // nothing aimed: the piece kept, the material changed
+    }
+
+    [Fact]
+    public void Cancel_changes_nothing_in_either_direction()
+    {
+        Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Stone, true),
+            BuildWheelLogic.Decide(false, takeBackShown: false, takeBackNow: true, 2, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal));
+        Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Stone, false),
+            BuildWheelLogic.Decide(false, takeBackShown: true, takeBackNow: false, 2, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal));
+    }
 }

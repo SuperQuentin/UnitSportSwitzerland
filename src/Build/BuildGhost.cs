@@ -100,7 +100,8 @@ void fragment() {
     private (bool, string, Stability, float)? _tagOf;
     private GhostArrow _arrowOf;
     private float _tagScale;
-    private bool _bodyOn, _extrasOn;
+    private bool _bodyOn, _extrasOn, _takeOn;
+    private (bool, string, string, string)? _takeOf;
     private readonly ShaderMaterial _gridMat;
     private float _night;
     private Vector3 _lastTag;
@@ -176,23 +177,79 @@ void fragment() {
     /// <summary>The grid and the tag are drawn.</summary>
     public bool ExtrasOn => _extrasOn;
     /// <summary>The words over the ghost: the reason with a cross, or the stability word.</summary>
-    public string TagText => !_extrasOn ? "" : _why.Visible ? _why.Text : _word.Text;
+    public string TagText => _takeOn ? (_word.Visible ? _word.Text + "\n" : "") + _why.Text : !_extrasOn ? "" : _why.Visible ? _why.Text : _word.Text;
+    /// <summary>The tag is the take-back mode's (#2434), not a ghost's.</summary>
+    public bool TakeBackOn => _takeOn;
     /// <summary>The cross is drawn at the ghost.</summary>
-    public bool CrossOn => _extrasOn && _cross.Visible;
+    public bool CrossOn => (_extrasOn || _takeOn) && _cross.Visible;
 
     // ---- the frame ------------------------------------------------------------------------------
 
     public void Hide()
     {
-        if (!_bodyOn && !_extrasOn) return;
+        if (!_bodyOn && !_extrasOn && !_takeOn) return;
         _body.Visible = _grid.Visible = _tag.Visible = false;
-        _bodyOn = _extrasOn = false;
+        _bodyOn = _extrasOn = _takeOn = false;
+        _takeOf = null;
         _look = null;
         _tagOf = null;
     }
 
+    /// <summary>
+    /// Take-back mode (#2434): no ghost, grid or arrow, only the tag over the piece looked at: "Take back" and what comes back
+    /// (and what falls), or a cross and the reason it cannot go. <paramref name="refusal"/> empty: it can.
+    /// </summary>
+    public void ShowTakeBack(in Transform3D world, PieceKind kind, float lift, string refusal, string refund, string falls, Camera3D? camera)
+    {
+        if (!_takeOn)
+        {
+            _body.Visible = _grid.Visible = false;
+            _bodyOn = _extrasOn = false;
+            _look = null;
+            _tagOf = null;
+            _takeOn = _tag.Visible = true;
+        }
+        bool refused = refusal.Length > 0;
+        var key = (refused, refusal, refund, falls);
+        if (_takeOf != key)
+        {
+            _takeOf = key;
+            _word.Visible = !refused;
+            _bar.Visible = false;
+            _why.Visible = true;
+            _cross.Visible = refused;
+            _why.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            if (refused)
+            {
+                _why.VerticalAlignment = VerticalAlignment.Center;
+                _why.Text = refusal;
+                _why.Modulate = new Color(0.88f, 0.9f, 0.94f);
+                _why.Position = new Vector3(0, -0.02f, 0);
+                _cross.Position = new Vector3(0, 0.4f, 0);
+            }
+            else
+            {
+                _word.Text = "Take back";
+                _word.Modulate = new Color(1f, 0.42f, 0.36f);
+                _word.Position = new Vector3(0, 0.34f, 0);
+                _why.VerticalAlignment = VerticalAlignment.Top;
+                _why.Text = falls.Length > 0 ? refund + "\n" + falls : refund;
+                _why.Modulate = new Color(1f, 0.95f, 0.9f);
+                _why.Position = new Vector3(0, 0.16f, 0);
+            }
+        }
+        PlaceTag(world.Origin + Vector3.Up * (TagTop(kind) + lift), camera);
+    }
+
     public void Show(in GhostView v, Camera3D? camera)
     {
+        if (_takeOn)
+        {
+            _takeOn = false;
+            _tag.Visible = _extrasOn = false;
+            _takeOf = null;
+            _tagOf = null;
+        }
         if (_meshOf != (v.Kind, v.Material))
         {
             _meshOf = (v.Kind, v.Material);
@@ -260,6 +317,7 @@ void fragment() {
             _why.Visible = _cross.Visible = refused;
             if (refused)
             {
+                _why.VerticalAlignment = VerticalAlignment.Center;
                 _why.Text = v.Reason;
                 _why.Modulate = new Color(1f, 0.82f, 0.8f);
                 _why.Position = new Vector3(0, -0.02f, 0);
@@ -276,8 +334,15 @@ void fragment() {
                 _barMat.SetShaderParameter(NFill, support);
             }
         }
-        float top = BuildGrid.ClassOf(v.Kind) == SlotClass.Floor ? 0.45f : v.Kind == PieceKind.Roof ? H / 2 + 0.7f : H + 0.3f;
-        var tagAt = v.World.Origin + Vector3.Up * top;
+        PlaceTag(v.World.Origin + Vector3.Up * TagTop(v.Kind), camera);
+    }
+
+    /// <summary>How far above a piece's origin its tag floats.</summary>
+    internal static float TagTop(PieceKind kind) =>
+        BuildGrid.ClassOf(kind) == SlotClass.Floor ? 0.45f : kind == PieceKind.Roof ? H / 2 + 0.7f : H + 0.3f;
+
+    private void PlaceTag(Vector3 tagAt, Camera3D? camera)
+    {
         if (_lastTag != tagAt) _tag.GlobalPosition = _lastTag = tagAt;
         if (camera != null)
         {
