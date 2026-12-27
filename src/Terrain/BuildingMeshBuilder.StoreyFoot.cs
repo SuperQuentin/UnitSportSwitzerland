@@ -1,10 +1,11 @@
 using Godot;
+using UnitSport.Interiors;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Terrain;
 
 /// <summary>
-/// A slope building's dressed base (#2777): outside a town, where the ground falls <see cref="StoreyFoot.DressFrom"/> or more
+/// A slope building's dressed base (#2777): where the ground falls <see cref="StoreyFoot.DressFrom"/> or more
 /// under its floor, the wall under the floor and its footing pieces are drawn in the wall's own material with a ledge and a
 /// few cellar openings, not as a blank band.
 /// </summary>
@@ -48,17 +49,22 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// The wall colour's alpha a dressed footing's separate pieces carry, and whether their base is stone: the solid's own
-    /// regional look's code (so the storeys they carry down are the wall's, #2777) and stone under a look; plain otherwise.
+    /// A dressed footing's separate pieces' colour, as the solid's own wall has it (so the storeys they carry down are the
+    /// wall's, #2777): a town's render by region and era, a regional look's colour and its code in the alpha, else the kind's
+    /// colour; and whether their base is stone (under a look).
     /// </summary>
-    private static (float Alpha, bool Stone) FootingLook(BuildingTile tile, Building b, int bi)
+    private static (Color Wall, bool Stone) FootingLook(BuildingTile tile, Building b, int bi, BuildingKind kind, BuildingType type)
     {
-        if (StreetDressOff) return (1f, false);
         string canton = BuildingPlace.Canton(tile, bi);
-        if (canton.Length == 0) return (1f, false);
+        var wall = (TownWall(tile, b, kind, type, canton) ?? WallColor(kind, b.YearBuilt, type)).SrgbToLinear();
+        if (StreetDressOff || canton.Length == 0) return (wall, false);
+        uint seed = BuildingPlace.Seed(tile, bi);
         var look = RegionalLooks.Pick(canton, BuildingPlace.Of(tile, bi).Altitude, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b),
-            BuildingPlace.Seed(tile, bi), out _, BuildingPlace.Engadin(tile, bi), tile, bi);
-        return (RegionalLooks.Alpha(look), look != RegionalLook.None);
+            seed, out _, BuildingPlace.Engadin(tile, bi), tile, bi);
+        if (look == RegionalLook.None) return (wall, false);
+        wall = ApplyAge(RegionalLooks.Wall(look, seed), b.YearBuilt).SrgbToLinear();
+        wall.A = RegionalLooks.Alpha(look);
+        return (wall, true);
     }
 
     /// <summary>

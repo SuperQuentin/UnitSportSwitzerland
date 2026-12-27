@@ -25,8 +25,8 @@ measure.
   plinth over its street was the case).
 - Its dressed runs carry `DressedFootFlag` (0.075). Under the floor (facade v < 0) `plinth_facade` draws the base in the
   wall's own material:
-  - stone under a regional look or a town's dress. The footing pieces carry the solid's own look code in their colour's
-    alpha (`FootingLook`), so the storeys they carry down are the wall's; where the stone comes from a town's dress or a
+  - stone under a regional look or a town's dress. The footing pieces carry the solid's own wall colour (a town's render,
+    a look's colour) and look code in their colour's alpha (`FootingLook`), so the storeys they carry down are the wall's; where the stone comes from a town's dress or a
     look the dress channel carries, they flag it instead (`DressedStoneFlag` 0.078);
   - render, from the wall's colour, elsewhere;
   - concrete, with board joints and tie holes, under an Ontario glass tower (`ont_tower`).

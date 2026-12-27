@@ -270,12 +270,12 @@ public static partial class BuildingMeshBuilder
         var semi = !town ? null : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         if (dressed != null) semi?.ExceptWith(dressed);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
+        bool stone = false;
+        if (dressed != null) (wall, stone) = FootingLook(tile, b, bi, KindOf(b, type), type);
         // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
         // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress
         bool townStone = town && !ReliefOff && count >= 2 && plain
             && TownBlocks.DressOf(b.YearBuilt, KindOf(b, type), RegionalLooks.PlaceOf(tile, b)) != FacadeDress.None;
-        var (alpha, stone) = dressed == null ? (1f, false) : FootingLook(tile, b, bi);
-        wall.A = alpha;
         return new PlinthFront(runs, storey, count, wall, semi, b.FloorY, dressed, stone || townStone);
     }
 
