@@ -125,6 +125,7 @@ public static partial class TileRewriter
         if (sets.Count == 0) return Writable(plans);
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
+        var refusedOnce = new HashSet<string>(); // (each refusal counted once per block, though a later round refuses it again)
         if (Oversized(plans, again, sets) is { Count: > 0 } tooLarge)
         {
             sets.RemoveAll(tooLarge.Contains);
@@ -188,7 +189,7 @@ public static partial class TileRewriter
                     && parts.Sum(p => p.Core!.Area) is var apart && merged.Area > MergedGrowth * apart && merged.Area > apart + MergedSpare)
                 {
                     refused.Add(set);
-                    if (mp.Beyond) continue;
+                    if (mp.Beyond || !refusedOnce.Add(string.Join(",", set.Order()))) continue;
                     stats.TooLarge++;
                     Interlocked.Increment(ref MergesTooLarge);
                     string at = FormattableString.Invariant($"{mp.Centre.X:F0},{mp.Centre.Y:F0} {merged.Area:F0} m² for {apart:F0} m² as {string.Join(" + ", parts.Select(p => $"{p.Core!.Area:F0}{(p.CoreFails ? " failing" : "")}"))}");
