@@ -179,7 +179,7 @@ public static partial class TileRewriter
     /// <paramref name="names"/> is the lines tile's name table the blades index.
     /// </summary>
     private static void PlaceStreetLook(List<StreetLine> streets, CarriagewayIndex road,
-        List<RoadPointProp> props, List<string> names, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
+        List<RoadPointProp> props, List<string> names, List<Vec2> totems, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
     {
         if (streets.Count == 0) return;
         // the spots come from the street's pieces before the junction planner widened them: a spot on the final carriageway (a
@@ -280,7 +280,7 @@ public static partial class TileRewriter
         }
 
         NameBlades(streets, props, names, Free, stats);
-        if (data is not null) MappedFurniture(streets, props, data, west, north, Free, road, stats);
+        if (data is not null) MappedFurniture(streets, props, totems.Select(t => (t.X - west, north - t.Y)).ToList(), data, west, north, Free, road, stats);
     }
 
     /// <summary>
@@ -356,9 +356,10 @@ public static partial class TileRewriter
 
     /// <summary>
     /// OSM's mapped bus stops and bollards (#2242): a bus-stop pole behind the kerb of the nearest street on the stop's side where
-    /// no timetabled stop (<see cref="PointPropType.BusStop"/>) stands within 25 m; a bollard where it is mapped, off the carriageways.
+    /// no timetabled stop's totem (<paramref name="totems"/>, in the frame) stands for it (<see cref="TotemServes"/>); a bollard where
+    /// it is mapped, off the carriageways.
     /// </summary>
-    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, StreetData data, double west, double north,
+    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, List<(double X, double Z)> totems, StreetData data, double west, double north,
         Func<double, double, double, bool> free, CarriagewayIndex road, StreetLookStats stats)
     {
         var all = streets.Select(s => (Line: s, Points: Walk(s.Pieces))).ToList();
@@ -387,7 +388,7 @@ public static partial class TileRewriter
             if (best is not { } near) continue;
             if (kind == "bus_stop")
             {
-                if (props.Any(p => p.Type == PointPropType.BusStop && Sq(p.X - x) + Sq(p.Z - z) < 25 * 25)) continue;
+                if (TotemServes(totems, all[near.Line].Points, x, z, near.D < HalfOf(all[near.Line].Line) ? 0 : near.Side)) continue;
                 if (Spot(all[near.Line].Points, near.P.T, near.Side > 0, FurnitureOut + 0.2) is not { } s || !free(s.X, s.Z, 0.3)) continue;
                 props.Add(new RoadPointProp(PointPropType.StreetFurniture, StreetPieces.BusStopPole, PropFlags.Solid, (float)s.X, (float)s.Y, (float)s.Z,
                     (float)Math.Atan2(-s.InX, -s.InZ), 2.8f));
@@ -400,6 +401,40 @@ public static partial class TileRewriter
                 stats.Bollards++;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a timetabled totem stands for the OSM stop at (<paramref name="x"/>, <paramref name="z"/>) (#3047): one within
+    /// <see cref="TotemReach"/> on the same side of the street (<paramref name="line"/>, the stop's nearest), so the stop gets no
+    /// second sign; a totem across the street is the other way's stop and leaves this one its pole. <paramref name="side"/> 0: the
+    /// node lies on the carriageway (a stop position), any side's totem serves it.
+    /// </summary>
+    private static bool TotemServes(List<(double X, double Z)> totems, List<StreetPoint> line, double x, double z, double side)
+    {
+        foreach (var (tx, tz) in totems)
+        {
+            if (Sq(tx - x) + Sq(tz - z) >= TotemReach * TotemReach) continue;
+            if (side == 0 || SideOf(line, tx, tz) * side > 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How far from an OSM stop its timetabled totem may stand (#2242), m.</summary>
+    internal const double TotemReach = 25;
+
+    /// <summary>Which side of the run of points (x, z) lies on: above 0 right of its direction, as in <see cref="MappedFurniture"/>.</summary>
+    private static double SideOf(List<StreetPoint> pts, double x, double z)
+    {
+        double best = double.MaxValue, side = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double dx = pts[i + 1].X - pts[i].X, dz = pts[i + 1].Z - pts[i].Z, l2 = dx * dx + dz * dz;
+            if (l2 < 1e-9) continue;
+            double t = Math.Clamp(((x - pts[i].X) * dx + (z - pts[i].Z) * dz) / l2, 0, 1);
+            double fx = pts[i].X + dx * t, fz = pts[i].Z + dz * t, d = Sq(x - fx) + Sq(z - fz);
+            if (d < best) { best = d; side = (x - fx) * -dz + (z - fz) * dx; }
+        }
+        return side;
     }
 
     // ---- geometry on the pieces -----------------------------------------------------------------

@@ -81,6 +81,8 @@ public sealed class TerminalZone
         foreach (var a in Arms) if (a.Floor.Contains(p)) return Math.Min(Clear, TerminalArm.Clear);
         return Clear;
     }
+    /// <summary>The second country whose sector it is in (<see cref="TerminalPlan.Second"/>), null for the airport's own.</summary>
+    public string? Land { get; internal set; }
     public string? Name { get; init; }
     public bool Mapped { get; init; }
 
@@ -144,6 +146,10 @@ public sealed class TerminalPlan
     public float BaseY { get; init; }
     public float Height { get; init; }
     public BorderRule Border { get; init; }
+    /// <summary>The other country with a sector here, its zones marked (<see cref="TerminalZone.Land"/>); null for none.</summary>
+    public SecondCountry? Second { get; init; }
+    /// <summary>The name of the doors in the wall between the two countries (<see cref="TerminalDoor.Ref"/>); they lead from the airport's own side to the other.</summary>
+    public const string Between = "sector";
     /// <summary>The side whose ground the upper floor is on (<see cref="TerminalInput.Uphill"/>).</summary>
     public UphillSide Uphill { get; init; }
     /// <summary>The ground round the outline (<see cref="TerminalApron"/>).</summary>
@@ -211,7 +217,7 @@ public sealed class TerminalPlan
         foreach (var l in Levels) { I(l.Index); F(l.Y); }
         foreach (var z in Zones)
         {
-            I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear);
+            I((int)z.Kind); I((int)z.Access); I(z.Level); I(z.Parent); T(z.Frame); F(z.Clear); if (z.Land != null) S(z.Land);
             foreach (var p in z.Pieces) R(p);
             foreach (var a in z.Arms) R(a.Floor);
             if (z.Room is { } r) { F(r.X0); F(r.Z0); F(r.X1); F(r.Z1); }

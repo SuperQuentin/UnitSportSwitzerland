@@ -592,6 +592,7 @@ public static partial class TileRewriter
             var platformEnds = new Dictionary<RoadPlatform, (float AX, float AZ, float BX, float BZ)[]>(ReferenceEqualityComparer.Instance);
             var railSignalRecords = new List<RailSignal>();   // #2063 phase 6: likewise
             var streetLines = new List<StreetLine>();   // #2242: the written car streets' final pieces, for the street look
+            var totems = new List<Vec2>();   // #3047: where the timetabled totems stand on the plane, for the street look's mapped stops
 
             // the full-res terrain of the block and its halo: the height audit and the walls (#125)
             var grids = inputs.GroundOver(context);
@@ -1072,6 +1073,7 @@ public static partial class TileRewriter
                         return right ? pieces[^1].Attributes.Right : pieces[^1].Attributes.Left;
                     }
                     EmitStops(busStops, result, block, signs, StopSideAt, buildings.Contains, paint, netStats.LayoutWrite);
+                    if (inputs.Streets is not null) TotemSpots(busStops, result, block, context, signs, totems);
                 }
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
@@ -1182,7 +1184,7 @@ public static partial class TileRewriter
                 ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 var names = new List<string>();
-                if (lineKey) PlaceStreetLook(streetLines, road, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
+                if (lineKey) PlaceStreetLook(streetLines, road, pointProps, names, totems, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
                 if (lineKey && Plane.Rules(BlockFrame.Lines).Signs == SignSet.OntarioOtm)
                     PlaceOntarioRampSigns(allSegments, exitLanes, pointProps, names, netStats.StreetLook);   // #2488: ONE WAY, DO NOT ENTER, EXIT, guide signs
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)

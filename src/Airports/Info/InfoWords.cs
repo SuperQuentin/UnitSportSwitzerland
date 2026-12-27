@@ -1,3 +1,4 @@
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Airports.Info;
@@ -14,6 +15,8 @@ public enum InfoWord
     Terminal, Airport, Station,
     // desks with no flight of their own (#2935)
     AllFlights,
+    // before the name of the second country of a terminal of two (#3027)
+    Sector,
 }
 
 /// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city (in French with its "de", <see cref="SpokenWords.Placed"/>), {3} the gate or the belt, {4} a time.</summary>
@@ -47,6 +50,7 @@ public static class InfoWords
         [InfoWord.Toilets] = ["WC", "Toilettes", "Toilette", "Toilets"],
         [InfoWord.Closed] = ["Geschlossen", "Fermé", "Chiuso", "Closed"],
         [InfoWord.AllFlights] = ["Alle Flüge", "Tous les vols", "Tutti i voli", "All flights"],
+        [InfoWord.Sector] = ["Sektor", "Secteur", "Settore", "sector"],
         [InfoWord.NoFlights] = ["Keine Flüge", "Aucun vol", "Nessun volo", "No flights"],
         [InfoWord.Time] = ["Zeit", "Heure", "Ora", "Time"],
         [InfoWord.To] = ["Nach", "Destination", "Destinazione", "To"],
@@ -81,6 +85,22 @@ public static class InfoWords
         [InfoWord.Airport] = ["Flughafen", "Aéroport", "Aeroporto", "Airport"],
         [InfoWord.Station] = ["Bahnhof", "Gare", "Stazione", "Station"],
     };
+
+    // of the countries there is a sector of, and those beside them
+    private static readonly Dictionary<string, string[]> Countries = new(StringComparer.Ordinal)
+    {
+        ["CH"] = ["Schweiz", "Suisse", "Svizzera", "Switzerland"],
+        ["FR"] = ["Frankreich", "France", "Francia", "France"],
+    };
+
+    public static string Country(string code, StreetLanguage language) => Countries.TryGetValue(code, out var names) ? names[Column(language)] : code;
+
+    /// <summary>What a country's part of a terminal is called: "Secteur France", "French sector".</summary>
+    public static string Sector(string code, StreetLanguage language) => language is StreetLanguage.German or StreetLanguage.French or StreetLanguage.Italian
+        ? $"{Of(InfoWord.Sector, language)} {Country(code, language)}" : $"{(code switch { "CH" => "Swiss", "FR" => "French", _ => code })} {Of(InfoWord.Sector, language)}";
+
+    /// <summary>What a second country's sector is signed in: its own language first, then English.</summary>
+    public static StreetLanguage[] Languages(StreetLanguage[] place, SecondCountry? sector) => sector == null ? place : Languages(sector.Language);
 
     private static readonly Dictionary<InfoCall, string[]> Calls = new()
     {

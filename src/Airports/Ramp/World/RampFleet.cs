@@ -122,7 +122,7 @@ public partial class RampFleet : Node3D
     public static ArrayMesh Mesh(RampVehicle v)
     {
         lock (Meshes) { if (Meshes.TryGetValue(v, out var made)) return made; }
-        var rig = RampRig.Create(v);
+        var rig = RampRig.Create(v, plain: true);
         var tool = new SurfaceTool();
         tool.Begin(Godot.Mesh.PrimitiveType.Triangles);
         void Take(Node3D n, Transform3D at)

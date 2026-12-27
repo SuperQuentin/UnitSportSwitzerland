@@ -9,7 +9,7 @@ namespace UnitSport.Tests;
 /// #2775: the rebuild's years step (<see cref="BuildingYears"/>, <c>--building-years</c>) changes a tile in its ages alone:
 /// the Swiss buildings take the register's exact year (GBAUJ) and its raw period (GBAUP) beside it, never a year made of a
 /// period, and the French ones, those without an EGID or one the register no longer holds, and everything else of every
-/// building stay byte for byte. The village looks read the exact year only, so they stay as on main.
+/// building stay byte for byte. The village looks read a period through <see cref="BuildingAges"/>.
 /// </summary>
 public class BuildingYearsTests
 {
@@ -128,45 +128,112 @@ public class BuildingYearsTests
         return new Building { Kind = BuildingKind.House, Egid = egid, YearBuilt = year, Floors = floors, MinY = y0, MaxY = top, Triangles = t.ToArray() };
     }
 
+    /// <summary>A house of the register: its EGID, exact year, period (0: none), shape and place on the tile (m).</summary>
+    private readonly record struct House(uint Egid, ushort Year, ushort Period, bool Farm, float X, float Z, byte Floors = 2);
+
+    /// <summary>The houses on Gy's tile, with their periods or, as in a file from before #2775, without.</summary>
+    private static BuildingTile Village(bool periods, params House[] houses)
+    {
+        var list = new List<Building>();
+        foreach (var h in houses)
+        {
+            var b = h.Farm ? Box(h.Egid, h.Year, h.Floors, 13f, 28f, 15f) : Box(h.Egid, h.Year, h.Floors, 9f, 11f, 9f);
+            for (int k = 0; k + 2 < b.Triangles.Length; k += 3) { b.Triangles[k] += h.X; b.Triangles[k + 2] += h.Z; }
+            list.Add(b);
+        }
+        return new BuildingTile
+        {
+            Id = new TileId(2508, 1122), Buildings = list, RegisterYears = periods,
+            Periods = periods ? houses.Where(h => h.Period != 0).ToDictionary(h => h.Egid, h => h.Period) : null,
+        };
+    }
+
+    private static RegionalLook[] Looks(BuildingTile tile, string canton = "GE") => tile.Buildings.Select((b, i) =>
+        RegionalLooks.Pick(canton, 450f, SettlementClass.Village, b, true, 2u, out _, false, tile, i)).ToArray();
+
     /// <summary>
-    /// Gy's old core (GE), the 18 houses of the street-level shot: the register gives none of them an exact year, only the
-    /// commune's blanket periods (1961-70, 1971-80, 1991-95, 1996-2000). After the years step each keeps year 0 and so the
-    /// look it has on main, farmhouse and village house alike, low and tall; the periods ride beside it.
+    /// Gy's (GE) 18 houses of the street-level shot, once taken for its old core: swisstopo's maps of 1938 and 1965 show open
+    /// field where they all stand (Zeitreise Siegfried and national maps), those of 1975 and 1985 and the aerial photo of 1980
+    /// the ones filed 1961-80, the maps of 1992 and 1999 the rest: an estate of the 1970s to 1990s, as their periods say. So
+    /// they wear no old look; without periods in the file they keep the one they had.
     /// </summary>
     [Fact]
-    public void Gy_s_core_keeps_the_looks_it_has_on_main()
+    public void Gy_s_estate_turns_plain_once_the_file_has_its_periods()
     {
-        var register = new Dictionary<uint, RegisterAge>();
-        foreach (uint e in new uint[] { 1018120, 1018121, 1018122, 1018123, 1018124, 1018126, 1018127, 1018128 }) register[e] = RegisterAge.Of(null, 8015);
-        register[1018129] = RegisterAge.Of(null, 8014);
-        foreach (uint e in new uint[] { 2040268, 2040269, 2749302, 2749303, 2749304, 2749305, 2749307, 2749309 }) register[e] = RegisterAge.Of(null, 8018);
-        register[2749308] = RegisterAge.Of(null, 8019);
+        var register = new List<(uint Egid, ushort Period)>();
+        foreach (uint e in new uint[] { 1018120, 1018121, 1018122, 1018123, 1018124, 1018126, 1018127, 1018128 }) register.Add((e, 8015));
+        register.Add((1018129, 8014));
+        foreach (uint e in new uint[] { 2040268, 2040269, 2749302, 2749303, 2749304, 2749305, 2749307, 2749309 }) register.Add((e, 8018));
+        register.Add((2749308, 8019));
         Assert.Equal(18, register.Count);
+        // farmhouse shapes and small houses by turns, 45 m apart
+        var houses = register.Select((r, i) => new House(r.Egid, 0, r.Period, i % 2 == 0, 100 + 45 * (i % 5), 100 + 45 * (i / 5))).ToArray();
 
-        // each house in two shapes: a long farmhouse and a small village house, of 1 to 3 storeys as the register counts them
-        var houses = new List<Building>();
-        byte floors = 1;
-        foreach (var egid in register.Keys)
-        {
-            houses.Add(Box(egid, 0, floors, 13f, 28f, 15f));
-            houses.Add(Box(egid, 0, floors, 9f, 11f, 9f));
-            floors = (byte)(floors % 3 + 1);
-        }
-        var tile = new BuildingTile { Id = new TileId(2508, 1122), Buildings = houses };
-        static RegionalLook Look(Building b)
-        {
-            var (_, length, width) = VillageHouses.Extent(b);
-            return VillageHouses.Of(LowlandRegion.Romand, b, true, length, width);
-        }
-        var onMain = tile.Buildings.Select(Look).ToList();
-        Assert.Contains(RegionalLook.VaudFarm, onMain);
-        Assert.Contains(RegionalLook.OldVillage, onMain);
-
-        var after = Read(Bytes(tile));
-        Assert.Equal((0, 18), BuildingYears.Apply(after, egid => register.TryGetValue(egid, out var a) ? a : null));
-        after = Read(Bytes(after));
+        var before = Looks(Village(false, houses));
+        Assert.Contains(RegionalLook.VaudFarm, before);
+        Assert.Contains(RegionalLook.OldVillage, before);
+        Assert.DoesNotContain(RegionalLook.None, before);
+        // the periods ride through the file, never as a year
+        var after = Read(Bytes(Village(true, houses)));
         Assert.All(after.Buildings, b => Assert.Equal(0, b.YearBuilt));
-        Assert.Equal(onMain, after.Buildings.Select(Look));
-        Assert.Equal(8015, after.Periods![1018120]);
+        Assert.All(Looks(after), l => Assert.Equal(RegionalLook.None, l));
+    }
+
+    /// <summary>What a period may and may not say (<see cref="BuildingAges.YearOf"/>).</summary>
+    [Fact]
+    public void A_period_makes_a_house_newer_only_where_nothing_says_otherwise()
+    {
+        RegionalLook First(params House[] h) => Looks(Village(true, h))[0];
+        var late = new House(1, 0, 8015, false, 300, 300);
+        Assert.Equal(RegionalLook.None, First(late));
+        Assert.Equal(RegionalLook.None, First(late with { Period = 8012 }));       // 1919-45 is after OldBefore, as an exact year is
+        Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 8011 }));
+        Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 0 }));
+        // an exact year wins over the period, both ways
+        Assert.Equal(RegionalLook.OldVillage, First(late with { Year = 1850 }));
+        Assert.Equal(RegionalLook.None, First(late with { Year = 1990, Period = 8011 }));
+        // a house from before 1919 within 60 m, by its year or its period: an old core (Saillon's, filed by renovation)
+        Assert.Equal(RegionalLook.OldVillage, First(late, new(2, 1850, 0, false, 340, 300)));
+        Assert.Equal(RegionalLook.OldVillage, First(late, new(2, 0, 8011, false, 340, 300)));
+        Assert.Equal(RegionalLook.None, First(late, new(2, 0, 8011, false, 380, 300)));
+        // a farmhouse's form: only from 1961 on, among modern neighbours
+        var farm = late with { Farm = true };
+        var modern = new House(2, 1985, 0, false, 340, 300);
+        Assert.Equal(RegionalLook.VaudFarm, First(farm));
+        Assert.Equal(RegionalLook.None, First(farm, modern));
+        Assert.Equal(RegionalLook.VaudFarm, First(farm with { Period = 8013 }, modern));
+        Assert.Equal(RegionalLook.VaudFarm, First(farm, modern, new(3, 1935, 0, false, 300, 345)));
+    }
+
+    /// <summary>
+    /// A whole core joined in one solid (Saillon's, filed by one shop as 1946-60) keeps its stone; a commune's fill makes
+    /// nothing newer; a stand-in and its far twin know the periods their leaf has.
+    /// </summary>
+    [Fact]
+    public void A_joined_core_and_a_filled_commune_stay_old_and_a_leaf_s_stand_in_keeps_the_periods()
+    {
+        var parts = Enumerable.Range(0, 12).Select(i => new House(7, 0, 8013, false, 12f * i, 0)).ToArray();
+        var solids = Village(false, parts).Buildings;
+        // each roof its own ridge height, so each has its two planes
+        var t = solids.SelectMany((b, i) => b.Triangles.Select((v, k) => k % 3 == 1 ? v + 1.2f * i : v)).ToArray();
+        var core = new Building { Kind = BuildingKind.Commercial, Egid = 7, Floors = 3, MinY = 500, MaxY = 517, Triangles = t };
+        Assert.True(VillageHouses.RoofPlanes(core) >= VillageHouses.JoinedCorePlanes);
+        var tile = new BuildingTile { Id = new TileId(2580, 1113), Buildings = [core], Periods = new() { [7] = 8013 } };
+        Assert.Equal(RegionalLook.ValaisStone, Looks(tile, "VS")[0]);
+        // a house filed by its renovation keeps its stone within 60 m of the core (Saillon's street), not further off
+        RegionalLook Beside(float x)
+        {
+            var house = Village(false, new House(8, 0, 8017, false, x, 0)).Buildings[0];
+            return Looks(new BuildingTile { Id = tile.Id, Buildings = [house, core], Periods = new() { [7] = 8013, [8] = 8017 } }, "VS")[0];
+        }
+        Assert.NotEqual(RegionalLook.None, Beside(180f));
+        Assert.Equal(RegionalLook.None, Beside(260f));
+
+        Assert.True(BuildingAges.IsFill(8023, 2572000, 1102000));    // Bovernier
+        Assert.False(BuildingAges.IsFill(8015, 2572000, 1102000));
+        Assert.False(BuildingAges.IsFill(8015, 2508630, 1122842));   // Gy
+
+        var leaf = UnitSport.Terrain.Leaves.LeafStandIn.Buildings(tile, tile.Id);
+        Assert.Equal(tile.Periods, leaf.Periods);
     }
 }

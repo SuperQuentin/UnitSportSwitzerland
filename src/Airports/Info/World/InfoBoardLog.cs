@@ -47,7 +47,7 @@ public partial class InfoBoardLog : Node
             int boards = 0, flights = 0;
             foreach (var a in plan.Of(AnchorKind.Board))
             {
-                var sheet = InfoBoard.Of(a.Ref).Sheet(book, facts, at, AirportFlights.Mode, setting.Languages);
+                var sheet = InfoBoard.Of(plan, a).Sheet(book, facts, at, AirportFlights.Mode, setting.Languages);
                 text.Append(a.Ref).Append(sheet.Key()).Append('\n');
                 boards++;
                 flights += Math.Max(0, sheet.Rows.Count - 1);
