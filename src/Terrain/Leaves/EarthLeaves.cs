@@ -351,7 +351,7 @@ public sealed class EarthLeaves : ILeafSource
                     // a generated, merged or course leaf loses what stands inside a stadium too (#1723)
                     if (make(k) is not { } made) return null;
 #if GODOT
-                    Dress(made);
+                    Dress(made, Real.RawRoadsOf);
 #endif
                     return made;
                 }
