@@ -257,8 +257,15 @@ public class CabinCrowdTests
     [Fact]
     public void WhoBoardsWaitsForWhoGetsOff()
     {
-        var walkers = AirportCrowdTests.For("gva-t1", 6, 14).Crowd.Walkers;
-        int turns = 0;
+        // (as from gates one walks a minute and a half from; without the wait some do meet)
+        Assert.NotEmpty(Meet(AirportCrowdTests.Afoot("gva-t1", 6, 14, 60_000, waits: false), out _));
+        var meet = Meet(AirportCrowdTests.Afoot("gva-t1", 6, 14, 60_000, waits: true), out int turns);
+        Assert.True(turns > 5 && meet.Count == 0, $"{turns} turns, {meet.Count} meet: {string.Join("; ", meet.Take(8))}");
+    }
+
+    private static List<string> Meet(BridgeWalker[] walkers, out int turns)
+    {
+        turns = 0;
         var meet = new List<string>();
         foreach (var gate in walkers.GroupBy(w => w.Gate))
         {
@@ -272,6 +279,6 @@ public class CabinCrowdTests
                     if (b.From < a.To) meet.Add($"gate {gate.Key}: {a.Key} until {a.To / 1000} s, {b.Key} from {b.From / 1000} s");
                 }
         }
-        Assert.True(turns > 5 && meet.Count == 0, $"{turns} turns, {meet.Count} meet: {string.Join("; ", meet.Take(8))}");
+        return meet;
     }
 }
