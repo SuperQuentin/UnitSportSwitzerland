@@ -198,6 +198,9 @@ public partial class BuildProbe : Node
         // 6h. the ghost holds still while the body walks, turns and looks about (#3092)
         await Steady(me, structures);
 
+        // 6i. a big collapse is one event (#3110)
+        await CollapseChecks(me, structures);
+
         // 7. tidy up: everything this probe built comes down
         foreach (var built in structures.All.Values.Where(x => !before.Contains(x.Id)).ToList())
             foreach (var slot in built.Pieces.Keys.ToList())
