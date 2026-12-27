@@ -13,6 +13,9 @@ public partial class TerminalShuttle : Node3D
     private readonly (AnimatableBody3D Body, CollisionShape3D Shape, int Side, int Outer)[] _leaves = new (AnimatableBody3D, CollisionShape3D, int, int)[4];
     private readonly Node3D?[] _lamps = new Node3D?[2];
     private float _drawn = -1, _gone = -1;
+    private TerminalMachineVoice? _voice;
+    /// <summary>How long before its doors shut it says so, seconds.</summary>
+    private const double Warns = 2.5;
 
     /// <summary>Where it goes, and its number among the plan's stations.</summary>
     public TerminalPassage Way { get; private set; } = null!;
@@ -61,6 +64,7 @@ public partial class TerminalShuttle : Node3D
         }
         for (int i = 0; i < 2 && !solidOnly; i++)
             node.AddChild(node._lamps[i] = new MeshInstance3D { Name = $"Lamp{i}", Mesh = InteriorNode.BuildMesh(lamp, look!), MaterialOverride = look });
+        if (!solidOnly) node.AddChild(node._voice = TerminalMachineVoice.Create(true, new Vector3(0, 2, 0)));
         return node;
     }
 
@@ -70,6 +74,7 @@ public partial class TerminalShuttle : Node3D
         double now = AirportFlights.Now.TimeOfDay.TotalSeconds;
         (Open, Ride, float gone) = TerminalMotion.Shuttle(now, Way);
         RideNumber = TerminalMotion.ShuttleRide(now, Way);
+        _voice?.Now(Open, 4 * Ride * (1 - Ride), Open >= 1 && TerminalMotion.Shuttle(now + Warns, Way).Open < 1);
         if (Open != _drawn)
         {
             _drawn = Open;

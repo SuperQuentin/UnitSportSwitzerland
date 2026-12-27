@@ -236,8 +236,8 @@ public sealed class WayPlan
         if (link >= 0)
         {
             bool up = path[end + 1].Level == Plan.Links[link].UpperLevel;
-            var gate = Signs.Find(s => s.Link == link && s.Up == up) ?? HangAtLink(link, up);
-            if (CanLead(from, arrow, level, at, gate) || at.DistanceTo(gate.At) < 2.5f) { Name(gate, target, path[end..]); return; }
+            var gate = Signs.Find(s => s.Link == link && s.Up == up) ?? AtLink(link, up);
+            if (CanLead(from, arrow, level, at, gate) || at.DistanceTo(gate.At) < 2.5f) { if (gate.Id == Signs.Count) Signs.Add(gate); Name(gate, target, path[end..]); return; }
         }
         // a sign that hangs there for others, the furthest along the way
         foreach (var s in Signs)
@@ -403,7 +403,8 @@ public sealed class WayPlan
         return -1;
     }
 
-    private WaySign HangAtLink(int link, bool up)
+    /// <summary>The sign over a link's entry; it hangs once somebody is sent there.</summary>
+    private WaySign AtLink(int link, bool up)
     {
         var l = Plan.Links[link];
         // who rides reads it walking in: along the run on the way up, against it down; a lift has its doors at one side
@@ -411,9 +412,7 @@ public sealed class WayPlan
         var into = up || lift ? l.Frame.AxisZ : -l.Frame.AxisZ;
         var at = l.Frame.Out(new Vector2(0, up || lift ? -0.1f : l.Run + 0.1f));
         int level = up ? l.LowerLevel : l.UpperLevel;
-        var s = new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = Under, Room = Math.Max(2.4f, l.Width), Clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), Link = link, Up = up };
-        Signs.Add(s);
-        return s;
+        return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = Under, Room = Math.Max(2.4f, l.Width), Clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), Link = link, Up = up };
     }
 
     /// <summary>The way a sign looks, square with its hall.</summary>

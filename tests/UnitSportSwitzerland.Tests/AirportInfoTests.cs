@@ -82,6 +82,7 @@ public class AirportInfoTests
         {
             var ways = new WayPlan(plan!);
             signs += ways.Signs.Count;
+            Assert.All(ways.Signs, s => Assert.NotEmpty(s.Rows));
             foreach (var s in ways.Signs)
                 if (ways.Sight.Worst(s.Level, s.At, s.Faces, Math.Min(s.Room, WayPlan.Wide), s.Y, s.Y + s.Rows.Count * WayPlan.RowHeight) is { Part: > BoardSight.Least } w)
                     hidden.Add(FormattableString.Invariant($"{place.Terminal.Id}: sign {s.Id} at {s.At} hides {w.Part:P0} of {w.Board} from {w.From}"));

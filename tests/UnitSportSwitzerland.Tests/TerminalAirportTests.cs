@@ -78,7 +78,7 @@ public class TerminalAirportTests
     public void The_dock_that_stands_alone_is_beyond_the_border()
     {
         var (site, made) = PlannedTerminals.Airport("LSZH");
-        Assert.Equal("M1", TerminalPlace.Abroad(site));
+        Assert.Equal(["M1"], TerminalPlace.Abroad(site));
         var dock = made.Single(t => t.Place.Terminal.Id == "M1");
         var way = Assert.Single(dock.Plan!.Stations).Way;
         Assert.True(way.Abroad);
@@ -89,8 +89,30 @@ public class TerminalAirportTests
         // its gates are the schedule's for flights abroad, and most of those get one
         var fac = SiteFacilities.Of(site, null)!.Facilities;
         Assert.All(fac.Gates, g => Assert.Equal(g.Terminal == "M1" ? UnitSport.Airports.Flights.BorderSide.Controlled : null, g.Side));
-        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site));
-        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+        // (the docks of the wide-body stands: the piers and satellites Geneva's own maps have behind the passports)
+        Assert.Equal(["way/1005852124", "way/14363411", "way/26163558"], TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site).Order(StringComparer.Ordinal));
+        Assert.Empty(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+    }
+
+    /// <summary>Geneva (#3007): one terminal with a street, its long pier and its satellites behind it, those of the wide-body stands past the passports.</summary>
+    [Fact]
+    public void Geneva_checks_in_at_one_terminal_and_its_piers_are_docks()
+    {
+        const string t1 = "way/14363362", east = "way/1005852124", old = "way/26163677";
+        var made = PlannedTerminals.Airport("LSGG").Terminals;
+        Assert.Equal([t1], made.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
+        var home = made.Single(t => t.Place.Terminal.Id == t1).Plan!;
+        Assert.Equal(5, home.Stations.Count);
+        // the cabins to the docks abroad stand past the passports
+        foreach (var s in home.Stations)
+            Assert.Equal(s.Way.Abroad ? Access.International : Access.Airside, home.Zones[home.Doors[s.Door].From].Access);
+        Assert.Equal(3, home.Stations.Count(s => s.Way.Abroad));
+        Assert.Contains(home.Stations, s => s.Way.To == east && s.Way.Abroad);
+        // the terminal of former times has no gate and lies between no docks: nobody is sent there
+        Assert.DoesNotContain(home.Stations, s => s.Way.To == old);
+        Assert.Empty(made.Single(t => t.Place.Terminal.Id == old).Plan!.Stations);
+        // at Zurich every terminal with a street stays one
+        Assert.Equal(["A", "B", "B15"], PlannedTerminals.Airport("LSZH").Terminals.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
     }
 
     /// <summary>A building too small for a hall is no terminal (#3007): who flies from the stands before it goes there by bus, from a door that is there.</summary>

@@ -2601,6 +2601,14 @@ At Zurich, Terminal 2 past security, the cabin to gates E; ridden headless by a 
 - [ ] Look at the people in the cabin half way → how much it shows that they are other people from there on
 - [ ] In VR: the ride → comfortable, the lamps going by do not make you sick
 
+## Terminals: loose ends (PR [#3011](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3011), [#3007](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3007))
+
+At Zurich's Terminal 2 and Geneva's Terminal 1, in the morning; checked by unit tests and the sound player's check only, nobody has heard it.
+- [ ] Wait for a cabin, ride it, then a lift → doors, chime and ride fit what you see and are neither too loud nor lost in the hall; the ring before the doors shut comes in time
+- [ ] Take the cabin to the Airside Center → people in the shops and on the seats, some of them going back to the cabin
+- [ ] Past security at Dock A, and walking past a row of cabins → every board is read whole, and the small sign over a cabin's corner is still noticed
+- [ ] At Geneva, follow the signs to a gate C or B → through the passports, then the cabin
+
 ## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
 
 At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
