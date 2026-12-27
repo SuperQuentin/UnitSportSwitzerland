@@ -8,7 +8,7 @@ namespace UnitSport.Airports.Terminal;
 /// A terminal of an airport's network (#2580) as the planner reads it, and where it stands on the Earth: the plan's frame is the
 /// plane touching the Earth in the middle of its outline, x east and z south, its floor at 0.
 /// </summary>
-public sealed class TerminalPlace
+public sealed partial class TerminalPlace
 {
     public required AirportSite Site { get; init; }
     public required SiteTerminal Terminal { get; init; }
@@ -74,6 +74,7 @@ public sealed class TerminalPlace
         var homes = Homes(site, known, mains, stands);
         var buses = BusGates(site, known, stands, homes);
         var ways = Ways(site, known, mains, stands, homes, buses);
+        var sector = Sector(site, mains, stands, homes, buses);
 
         SiteKerb? KerbOf(SiteTerminal t) => TerminalPlace.KerbOf(site, t);
         var stand = site.Terminals.Where(Stands).ToList();
@@ -116,7 +117,7 @@ public sealed class TerminalPlace
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
                 var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
                     : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
-                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s)));
+                served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s), Second: sector.Contains(s.Id)));
             }
             // the ground round its walls as every terminal's street leaves it, its neighbours' too
             KerbGround? Before(SiteTerminal o) => floors[o] is var f && KerbOf(o) is { } k
@@ -135,7 +136,7 @@ public sealed class TerminalPlace
                 Beside = stand.Where(o => o != t && Near(o.Outline.Outer, t.Outline.Outer)).Select(o => new Region(o.Outline.Outer.Select(P).ToList())).ToList(),
                  Levels = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels, Storeys = t.IsInferred(nameof(SiteTerminal.Levels)) ? null : t.Levels,
                 Stands = served, Kerb = kerb == null ? null : P(Along(kerb.Line)), Station = station == null ? null : P(station.At),
-                Country = Country(site.Code), Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
+                Country = Country(site.Code), Second = served.Exists(s => s.Second) ? SecondCountry.At(site.Code) : null, Pois = t.Pois.Select(p => Poi(p, P(p.At))).OfType<TerminalPoi>().ToList(),
             };
             all.Add(new TerminalPlace { Site = site, Terminal = t, Input = input, Frame = frame, Outline = region, Whole = whole, Towers = towers, Strip = ApronStrip.Of(site, t, region, P), Street = Before(t), Radius = outline.Max(p => p.Length()), Floor = geo.H });
         }
@@ -156,6 +157,16 @@ public sealed class TerminalPlace
         var mains = known.Where(t => KerbOf(site, t) != null && !Pier(site, t, known)).ToList();
         if (mains.Count == 0 && known.Count > 0) mains.Add(known.MaxBy(t => Math.Abs(Area(t.Outline.Outer)))!);
         return (known, mains);
+    }
+
+    /// <summary>
+    /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
+    /// where no building's ground is known.
+    /// </summary>
+    public static List<SiteTerminal> Arrivals(AirportSite site)
+    {
+        var (known, mains) = Buildings(site);
+        return site.Terminals.Where(t => (known.Count == 0 || mains.Contains(t)) && site.Landside.Kerbs.Exists(k => k.Terminal == t.Id)).ToList();
     }
 
     /// <summary>The passengers' stands; positions painted over one another are one: the largest.</summary>

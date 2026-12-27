@@ -87,6 +87,7 @@ public partial class AirportStands : Node
     /// <summary><c>--airports &lt;file&gt;</c> when given (an <c>airports.json</c> tried out beside tiles it was not written into), else the chunk source's.</summary>
     internal static async Task<AirportIndex?> LoadAsync(IChunkSource? source)
     {
+        if (CmdArgs.Has("--airportbuses")) return new AirportIndex();   // (a check's: its stands are not these, #3010)
         if (CmdArgs.Value("--airports", notFlag: true) is { } file)
         {
             try { return AirportIndex.FromJson(await System.IO.File.ReadAllTextAsync(file)); }

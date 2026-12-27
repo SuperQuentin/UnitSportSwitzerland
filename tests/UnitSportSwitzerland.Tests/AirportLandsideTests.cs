@@ -236,4 +236,83 @@ public class AirportLandsideTests
         Assert.False(ground.Blocks(new(53, -12), new(57, -12), 0.9, yard: false));
         Assert.True(ground.Blocks(new(48, -12), new(52, -12), 0.9, yard: false));
     }
+
+    /// <summary>A motorway nobody crosses on foot along Y 0, a car park south of it, the door north of it, and a bridge at X 40 (#2999).</summary>
+    private static AccessWalks Over(params AccessDeck[] decks)
+    {
+        var ground = new AccessGround(new(-60, -100), new(160, 100));
+        ground.Lay([new AccessRoad([new(-300, 0), new(300, 0)], RoadClass.Motorway, 20)]);
+        ground.Lay(decks);
+        return new AccessWalks(ground, [new(0, 60)], [new("park", AccessPlaceKind.CarPark, "P1", new(0, -60), Provenance.Mapped)]);
+    }
+
+    [Fact]
+    public void A_walk_goes_over_a_footbridge_and_joins_the_ground_only_at_its_ends()
+    {
+        Assert.Single(Over().Notes);
+        // drawn in two pieces, as leaves cut it
+        var walks = Over(new AccessDeck([new(40, -30), new(40, 0)], [0, 6], 0.1, 6), new AccessDeck([new(40, 0), new(40, 30)], [6, 0.2], 6, 0.2));
+        Assert.Empty(walks.Notes);
+        var walk = Assert.Single(walks.Walks);
+        Assert.Contains(walk.Over, d => d >= 0);
+        for (int i = 1; i < walk.Line.Count; i++)
+            if (walk.Over[i] >= 0) Assert.All([walk.Line[i - 1], walk.Line[i]], p => Assert.True(Math.Abs(p.X - 40) < 3 && Math.Abs(p.Y) < 34, $"{p}"));
+        // what is painted and kept free lies on the ground
+        foreach (var part in walk.OnGround())
+            Assert.All(LandsideRules.Every(part, 0.5), p => Assert.True(Math.Abs(p.Y) > 10));
+        Assert.Empty(walks.Crossings);
+        // nobody goes wrong on a bridge: its posts stand at its ends, on the ground
+        Assert.All(walks.Posts, p => Assert.True(Math.Abs(p.At.Y) > 25 || Math.Abs(p.At.X - 40) > 30, $"{p.At}"));
+        Assert.Contains(walks.Posts, p => p.On.DistanceTo(new(40, -30)) < 4);
+        Assert.Contains(walks.Posts, p => p.On.DistanceTo(new(40, 30)) < 4);
+    }
+
+    [Fact]
+    public void Nobody_is_led_off_a_bridge_that_ends_in_the_air()
+    {
+        Assert.Single(Over(new AccessDeck([new(40, -30), new(40, 30)], [0, 7], 0.1, 6.9)).Notes);
+        // nor from one bridge to another high over it
+        Assert.Single(Over(new AccessDeck([new(40, -30), new(40, 0)], [0, 7], 0.1, 7), new AccessDeck([new(40, 0), new(40, 30)], [0, 0], 0, 0)).Notes);
+    }
+
+    [Fact]
+    public void A_lane_cars_use_too_is_taken_only_where_there_is_no_footbridge_near()
+    {
+        var lane = new AccessDeck([new(20, -30), new(20, 30)], [0, 0], 0, 0, Shared: true);
+        var path = new AccessDeck([new(60, -30), new(60, 30)], [0, 0], 0, 0);
+        Assert.Contains(0, Over(lane).Walks[0].Over);
+        Assert.DoesNotContain(0, Over(lane, path).Walks[0].Over);
+        Assert.Contains(1, Over(lane, path).Walks[0].Over);
+    }
+
+    [Fact]
+    public void A_parking_house_is_left_at_its_wall()
+    {
+        var ground = new AccessGround(new(-100, -100), new(100, 100));
+        SitePoint[] house = [new(-50, -60), new(50, -60), new(50, 40), new(-50, 40)];
+        ground.Fill(house, AccessSurface.Blocked);
+        AccessPlace Park(bool edge) => new("park", AccessPlaceKind.CarPark, "P1", new(0, -10), Provenance.Mapped) { Edge = edge ? house : null };
+        Assert.Single(new AccessWalks(ground, [new(0, 60)], [Park(false)]).Notes);
+        var walks = new AccessWalks(ground, [new(0, 60)], [Park(true)]);
+        Assert.Empty(walks.Notes);
+        Assert.True(SiteGeometry.Length(walks.Whole(walks.Walks[0])) < 25);
+    }
+
+    [Fact]
+    public void A_car_park_has_one_number_whatever_sign_names_it()
+    {
+        var site = FixtureAirport.Site(Place);
+        var ring = site.Landside.CarParks[0].Area.Outer;
+        SiteCarPark Park(string id, string reference, string name, int places) => new() { Id = id, Ref = reference, Name = name, Capacity = places, Area = new SiteArea { Outer = [.. ring] } };
+        site.Landside.CarParks.Clear();
+        site.Landside.CarParks.AddRange([Park("house", "PA", "Parking 1", 2000), Park("field", "P1", "", 200), Park("wings", "", "Parking des Ailes", 90)]);
+        var parks = LandsidePlan.CarParksOf(site);
+        // the larger of two that claim a number has it
+        Assert.Equal("P1", parks.Single(p => p.Park.Id == "house").Label);
+        Assert.Equal(3, parks.Select(p => p.Label).Distinct().Count());
+        Assert.Equal(parks.Select(p => p.Label).Order(), LandsidePlan.PlacesOf(site, site.Terminals[0]).Where(p => p.Kind == AccessPlaceKind.CarPark).Select(p => p.Label).Order());
+        string Words(string id) { var p = parks.Single(p => p.Park.Id == id); return new RouteGoal(RouteGoalKind.CarPark, p.Label, p.Park.Name).Words; }
+        Assert.Equal("1", Words("house"));
+        Assert.EndsWith("Parking des Ailes", Words("wings"));
+    }
 }

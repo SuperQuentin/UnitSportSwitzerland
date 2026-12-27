@@ -16,6 +16,8 @@ public sealed class WayPlan
     private const float Narrowest = 0.95f;
     /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
     private const float BoardFree = 9;
+    /// <summary>From how far the sign over the door to the other country's part is enough, m.</summary>
+    private const float BorderRead = 9;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -51,11 +53,15 @@ public sealed class WayPlan
 
         foreach (var (level, at, side) in Starts())
             foreach (var t in Targets)
-                if (Wanted(side, t) && float.IsFinite(_ways[t.Id]!.From(level, at))) Lead(null, level, at, t.Id);
+                if (Wanted(side, t, LandAt(level, at)) && float.IsFinite(_ways[t.Id]!.From(level, at))) Lead(null, level, at, t.Id);
         while (_todo.TryDequeue(out var next))
             Follow(Signs[next.Sign], next.Target);
         PairUp();
-        foreach (var s in Signs) s.Rows = RowsOf(s);
+        foreach (var s in Signs)
+        {
+            s.Rows = RowsOf(s);
+            s.AtBorder = SaidByBorder(s);
+        }
         _ways.Clear();
     }
 
@@ -95,7 +101,7 @@ public sealed class WayPlan
             var l = new List<(int, Vector2)>();
             foreach (var (level, at, from) in Starts())
                 foreach (var t in Targets)
-                    if (Wanted(from, t) && WayReader.Find(this, level, at, t.Id) is { Found: false } trip) l.Add((trip.EndLevel, trip.End));
+                    if (Wanted(from, t, LandAt(level, at)) && WayReader.Find(this, level, at, t.Id) is { Found: false } trip) l.Add((trip.EndLevel, trip.End));
             return l;
         }
     }
@@ -134,7 +140,11 @@ public sealed class WayPlan
             if (g.Door >= 0) yield return (Plan.Doors[g.Door].Level, Plan.Doors[g.Door].At - Plan.Doors[g.Door].Out * 1.2f, WayKind.Gate);
     }
 
-    public static bool Wanted(WayKind from, WayTarget t) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim : t.Kind is WayKind.Gate or WayKind.CheckIn;
+    /// <summary>Whose part of a terminal of two countries a place is in, null for the airport's own.</summary>
+    public string? LandAt(int level, Vector2 at) => Plan.Second != null && Plan.ZoneAt(level, at, patches: false) is >= 0 and var z ? Plan.Zones[z].Land : null;
+
+    /// <param name="land">Whose part one sets out in: who lands goes out in the country they land in, who comes finds the desks of both.</param>
+    public static bool Wanted(WayKind from, WayTarget t, string? land = null) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land : t.Kind is WayKind.Gate or WayKind.CheckIn;
 
     private bool IsStreet(TerminalDoor d) => d.To < 0 && (Plan.Role == TerminalRole.Satellite ? d.Ref == "link" : d.Kind == DoorKind.Entrance);
 
@@ -150,19 +160,24 @@ public sealed class WayPlan
 
     private void FindTargets()
     {
-        void Add(WayKind kind, string? name, Access side, IEnumerable<(int, Vector2, Vector2?)> marks)
+        void Add(WayKind kind, string? name, Access side, IEnumerable<(int, Vector2, Vector2?)> marks, string? land = null)
         {
             var m = marks.ToList();
-            if (m.Count > 0) Targets.Add(new WayTarget(Targets.Count, kind, name, side, m));
+            if (m.Count > 0) Targets.Add(new WayTarget(Targets.Count, kind, name, side, m) { Land = land });
         }
-        Add(WayKind.CheckIn, null, Access.Landside, Plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith("desks", StringComparison.Ordinal) == true)
-            .Select(a => (a.Level, a.At + a.Frame.AxisZ * 2.5f, (Vector2?)null)));
-        Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
-            .Select(a => (a.Level, Beside(a), (Vector2?)null)));
-        Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(IsStreet).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
+        // (a terminal of two countries has all of this twice)
+        foreach (string? land in Plan.Second is { } second ? new[] { null, second.Country } : [null])
+        {
+            Add(WayKind.CheckIn, null, Access.Landside, Plan.Anchors.Where(a => In(a.Zone) && a.Kind == AnchorKind.Board && a.Ref?.StartsWith("desks", StringComparison.Ordinal) == true)
+                .Select(a => (a.Level, a.At + a.Frame.AxisZ * 2.5f, (Vector2?)null)), land);
+            Add(WayKind.Reclaim, null, Access.Arrived, Plan.Anchors.Where(a => In(a.Zone) && a.Kind == AnchorKind.Board && a.Ref?.StartsWith("belt", StringComparison.Ordinal) == true)
+                .Select(a => (a.Level, Beside(a), (Vector2?)null)), land);
+            Add(WayKind.Exit, null, Access.Landside, Plan.Doors.Where(d => IsStreet(d) && In(d.From)).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), land);
+            bool In(int zone) => Plan.Zones[zone].Land == land;
+        }
         // (two doors with one number are one gate to whoever looks for it)
         foreach (var g in Plan.Gates.Where(g => g.Door >= 0).GroupBy(g => g.Ref).OrderBy(g => g.Key, GateOrder))
-            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)));
+            Add(WayKind.Gate, g.Key, g.First().Side, g.Select(k => Plan.Doors[k.Door]).Select(d => (d.Level, d.At - d.Out * 0.8f, (Vector2?)-d.Out)), Plan.Zones[g.First().Zone].Land);
         // the gates of another building are at the cabin that goes there
         if (Plan.Role == TerminalRole.Satellite) return;
         foreach (var s in Plan.Stations.Where(s => s.Way.Gates.Length > 0).OrderBy(s => s.Way.Gates, GateOrder))
@@ -329,8 +344,8 @@ public sealed class WayPlan
         var kind = Targets[target].Kind;
         var arrow = ArrowOn(s, way.Path(s.Level, s.At, Read));
         if (Backward(arrow)) return false;
-        var lines = s.Names.Select(n => (Targets[n.Key].Kind, n.Value)).ToHashSet();
-        lines.Add((kind, arrow));
+        var lines = s.Names.Select(n => (Targets[n.Key].Kind, Targets[n.Key].Kind == WayKind.Gate ? null : Targets[n.Key].Land, n.Value)).ToHashSet();
+        lines.Add((kind, kind == WayKind.Gate ? null : Targets[target].Land, arrow));
         return lines.Count <= MaxRows && s.Y + lines.Count * RowHeight <= s.Clear && (lines.Count <= 2 || s.Link >= 0 || !Hides(s.Level, s.At, s.Faces, s.Room, s.Y, lines.Count));
     }
 
@@ -463,13 +478,23 @@ public sealed class WayPlan
 
     // ── what it says ──
 
+    /// <summary>The other country, where a sign shows the way to that country's part (its gates have their names).</summary>
+    private string? Other(WaySign s, int target) =>
+        Plan.Second is { } two && Targets[target] is { Kind: not WayKind.Gate } t && LandAt(s.Level, s.At) != t.Land ? t.Land ?? two.Home : null;
+
+    /// <summary>Whether all a sign says is on the sign over the border's door too, which one reads from there: "Secteur France" three times in 6 m.
+    /// The back of another sign says it all the same: blank, it would hide the door's.</summary>
+    private bool SaidByBorder(WaySign s) => s.Link < 0 && s.Behind < 0 && s.Rows.Count > 0 && s.Rows.TrueForAll(r => r.Sector != null && !r.Toilets && r.Sector == s.Rows[0].Sector)
+        && Plan.Anchors.Exists(a => a.Kind == AnchorKind.Sign && a.Level == s.Level && a.Ref == $"land {s.Rows[0].Sector}" && a.Frame.AxisZ.Dot(s.Faces) > 0.7f
+            && a.At.DistanceTo(s.At) < BorderRead && (a.At - s.At).Dot(s.Reads) > -1 && Walk.Sees(s.Level, s.At, a.At + a.Frame.AxisZ * 0.3f));
+
     private List<WayRow> RowsOf(WaySign s)
     {
         var rows = new List<WayRow>();
         var gates = Targets.Where(t => t.Kind == WayKind.Gate).ToList();
         WayArrow? wc = null;
         if (s.Link < 0 && _toilets != null && _toilets.From(s.Level, s.At) < 60) wc = ArrowOn(s, _toilets.Path(s.Level, s.At, Read));
-        foreach (var group in s.Names.GroupBy(n => (Targets[n.Key].Kind, n.Value)).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.Value))
+        foreach (var group in s.Names.GroupBy(n => (Targets[n.Key].Kind, Sector: Other(s, n.Key), n.Value)).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.Value).ThenBy(g => g.Key.Sector, StringComparer.Ordinal))
         {
             float far = group.Max(n => _ways[n.Key]!.From(s.Level, s.At));
             string? names = null;
@@ -481,7 +506,7 @@ public sealed class WayPlan
             }
             bool here = wc == group.Key.Value;
             if (here) wc = null;
-            rows.Add(new WayRow(group.Key.Kind, group.Key.Value, names, Math.Max(1, (int)MathF.Ceiling(far / Pace / 60)), all, here));
+            rows.Add(new WayRow(group.Key.Kind, group.Key.Value, names, Math.Max(1, (int)MathF.Ceiling(far / Pace / 60)), all, here) { Sector = group.Key.Sector });
         }
         return rows;
     }

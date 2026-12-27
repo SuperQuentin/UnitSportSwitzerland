@@ -200,6 +200,9 @@ public static partial class TerminalPlanner
 
         // ---- gates ----------------------------------------------------------------------------------------------------
 
+        /// <summary>Gates counted so far, for those without a name.</summary>
+        private int number;
+
         private void Gates()
         {
             var halls = _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList();
@@ -284,7 +287,6 @@ public static partial class TerminalPlanner
             static Rect Around(Vector2 p, float by) => new(p.X - by, p.Y - by, p.X + by, p.Y + by);
             DutyFree(wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots).Where(d => d.Zone == _lounge).Select(d => new Turn(d.At, Turn.Facing(d.Out))).ToList());
 
-            int number = 0;
             var placed = new List<(Turn F, Rect R, int Level)>();
             // numbered as they are walked past, along the building
             foreach (var w in wants.OrderBy(w => _zones[w.Zone].Access).ThenBy(w => _mirror ? -w.At.X : w.At.X).ThenBy(w => w.At.Y))

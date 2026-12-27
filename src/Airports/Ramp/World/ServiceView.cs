@@ -46,6 +46,12 @@ public partial class ServiceView : Node3D
 
     private readonly Queue<(RampVehicle Kind, int Number, RampPose Slot, List<ServiceRun> Runs)> _toMake = new();
 
+    /// <summary>A server's: nothing is drawn, only where they are.</summary>
+    public bool Bare { get; private init; }
+
+    /// <summary>A vehicle as it is now: what it is out for or was last, the time it keeps itself, and how it is drawn.</summary>
+    internal (RampRig Rig, ServiceRun Run, double Clock, bool Seen, bool Whole) Of(int i) => _cars[i] is var c ? (c.Rig, c.Runs[c.Now], c.Clock, c.Seen, c.Whole) : default;
+
     public static ServiceView Create(IEnumerable<ServiceRun> runs)
     {
         var v = Begin(runs);
@@ -54,9 +60,9 @@ public partial class ServiceView : Node3D
     }
 
     /// <summary>None of the vehicles made yet: <see cref="Make"/>, one by one.</summary>
-    public static ServiceView Begin(IEnumerable<ServiceRun> runs)
+    public static ServiceView Begin(IEnumerable<ServiceRun> runs, bool bare = false)
     {
-        var v = new ServiceView { Name = "Services" };
+        var v = new ServiceView { Name = "Services", Bare = bare };
         v.SetProcess(false);
         foreach (var g in runs.Where(r => r.Legs.Count > 0).GroupBy(r => (r.Vehicle, r.Number)).OrderBy(g => g.Key)) v._toMake.Enqueue((g.Key.Vehicle, g.Key.Number, default, [.. g.OrderBy(r => r.Begins)]));
         return v;
@@ -111,7 +117,7 @@ public partial class ServiceView : Node3D
     public bool Make()
     {
         if (!_toMake.TryDequeue(out var next)) return false;
-        var rig = RampRig.Create(next.Kind);
+        var rig = Bare ? RampRig.Bare(next.Kind) : RampRig.Create(next.Kind);
         rig.Visible = false;
         AddChild(rig);
         _cars.Add(new Car { Rig = rig, Runs = next.Runs, Number = next.Number, Slot = next.Runs.Count > 0 ? next.Runs[0].Legs[0].Way.Start : next.Slot, Length = RampKit.Of(next.Kind).Length });
@@ -201,7 +207,7 @@ public partial class ServiceView : Node3D
                 if (t < run.Begins && c.Slot != default) s = s with { Pose = c.Slot };
             }
             c.Out = !idle;
-            float off = new Vector2(s.Pose.At.X - eye.X, -s.Pose.At.Y - eye.Z).Length();
+            float off = Bare ? 0 : new Vector2(s.Pose.At.X - eye.X, -s.Pose.At.Y - eye.Z).Length();
             bool seen = off < Far;
             var near = !idle && OutWholeM.Out > 0 ? OutWholeM : WholeM;
             bool whole = near.Out <= 0 || off < (c.Whole ? near.Out : near.In);
@@ -212,7 +218,7 @@ public partial class ServiceView : Node3D
             }
             if (idle) c.Rest = now + 0.25;
             if (!seen) continue;
-            if (whole) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead), now);
+            if (whole && !Bare) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead), now);
             bool still = idle || s.V == 0 && !Works(s.Act);
             if (still && c.Stands && t >= c.Drawn) continue;
             // further off a step may be as long as its angle is small
@@ -231,7 +237,7 @@ public partial class ServiceView : Node3D
             c.Rig.Transform = new Transform3D(new Basis(Vector3.Up, -s.Pose.Heading) * new Basis(Vector3.Right, pitch), new Vector3(at.X, y, -at.Y));
             c.Moves++;
             Moved++;
-            if (!whole) continue;
+            if (!whole || Bare) continue;
             bool works = !idle && Works(s.Act) && !(s.Act == ServiceAct.Salute && !Pouring(run!, t));
             c.Rig.Throw = run is { Throw: > 0 } ? run.Throw : RampRig.Furthest;
             c.Rig.Show(new RampShow(s.Rolled, s.Bend, c.Rig.Throw < 30 ? 3 : 13, works ? 1 : 0, works, false, 0), t);
