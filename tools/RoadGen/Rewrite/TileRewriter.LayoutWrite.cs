@@ -789,7 +789,16 @@ public static partial class TileRewriter
                 own += sp.Length;
             }
             double old = t.Length;
-            if (own <= old + 0.01 || own > old + 2) continue;
+            if (own <= old + 0.01) continue;
+            if (own > old + 2)
+            {
+                // (#2944) more than a sliver past the planned seam: left as planned, the old median's piece may hold across the lanes
+                Interlocked.Increment(ref HeldSeamsShort);
+                var at = t.Arm.Axis?.At(0, 0) ?? default;
+                Console.Error.WriteLine(FormattableString.Invariant(
+                    $"  [WARN] layout write (#2944): link {t.Arm.LinkId}'s held transition ends {own - old:F1} m before its link's end (planned {old:F1} m, link {own:F1} m), mouth at {at.X:F1},{at.Y:F1}; left as planned"));
+                continue;
+            }
             t.Stations[^1] = own;
             if (t.Markings is { } m)
                 for (int k = 0; k < m.Lines.Count; k++)

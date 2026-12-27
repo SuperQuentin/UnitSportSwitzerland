@@ -104,6 +104,9 @@ public static class TransitionPlanner
             {
                 var eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a);
                 double d = Math.Max(1, a.TransitionRoom);
+                // (#2944) a held end only where the street leaves the far end its least: else planned as without the hold
+                if (ea.Held && !HoldFits(ea.Length, d, Least(eb))) { ea = EndOf(a, merged: a.MergedWith is not null && a.MergedWith == b, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
+                if (eb.Held && !HoldFits(eb.Length, d, Least(ea))) { eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
                 bool together = !ea.Held && !eb.Held && (a.MergedWith == b || b.MergedWith == a || ea.Length + eb.Length > d);
                 if (together && Joined(ea, eb, d) is { } t)
                 {
@@ -145,7 +148,24 @@ public static class TransitionPlanner
         return lastOut >= 0 ? lastOut + 1 : s.LastCarriageway >= 0 ? s.LastCarriageway + 1 : s.Strips.Count;
     }
 
-    private static End EndOf(ArmPlan a, bool merged)
+    /// <summary>
+    /// (#2944) Whether an end held to its seam (<paramref name="held"/> metres from its mouth, never squeezed) may be: the seam lies
+    /// before the far mouth (<paramref name="room"/>, the street between the two mouths) with the far end's least
+    /// (<paramref name="farLeast"/>) left beyond it. Otherwise the held pocket would run into the far core, or the far end be laid at
+    /// its full length over it (<see cref="Single"/> squeezes only into more than a metre).
+    /// </summary>
+    public static bool HoldFits(double held, double room, double farLeast) => held + farLeast <= room;
+
+    /// <summary>(#2944) The least an end can be laid in: all of it when held, else its own length up to <see cref="EaseMin"/> and more than the metre <see cref="Single"/> squeezes into.</summary>
+    public static double FarLeast(double length, bool held) => held ? length : Math.Max(1.01, Math.Min(length, EaseMin));
+
+    private static double Least(End e) => e.Length < 1e-6 ? 0 : FarLeast(e.Length, e.Held);
+
+    /// <summary>(#2944) Held ends planned as without the hold, their street too short past the seam for the far end (since the process started).</summary>
+    public static int HoldsDropped => _holdsDropped;
+    private static int _holdsDropped;
+
+    private static End EndOf(ArmPlan a, bool merged, bool mayHold = true)
     {
         var mouth = a.Mouth;
         var normal = a.Normal;
@@ -184,7 +204,7 @@ public static class TransitionPlanner
         // road, its lanes running on from it): they run on to the seam at the end of the arm's own link, at the lanes' width there,
         // left ones first (they lie by the median), and the median meets the one beyond over a taper of the left pocket's tiers
         double seam = a.Length;
-        var beyond = fromMedian && !merged && seam > 1 ? a.Beyond : null;
+        var beyond = mayHold && fromMedian && !merged && seam > 1 ? a.Beyond : null;
         int Cars(PocketRule r) => mouth.Strips.Count(x => r.Owns(x.Id) && x.IsCarLane);
         int extra = beyond is null || beyond.Strips.Any(x => x.Kind == StripKind.TurnLane) ? 0
             : beyond.CarLanes(StripWay.In).Count() - normal.CarLanes(StripWay.In).Count();
