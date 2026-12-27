@@ -35,7 +35,7 @@
   once; what is seen and heard is gathered over the frame and started at its end: at most `MaxBursts` 12 bursts of debris
   spread over the heap and `MaxCrashes` 4 crashes 0.09 s apart (one piece: one of each, as before); one chip mesh a
   material, shared. Before, 200 pieces falling cost a frame of 60 to 70 ms (about 0.18 ms a burst). Measured after:
-  no frame over 19 ms at 54 or 200 (windowed, real audio). The support search is not the cost: `Falling` at 400 pieces
+  no frame over 20 ms at 54 or 200 on a quiet machine (windowed, real audio). The support search is not the cost: `Falling` at 400 pieces
   0.1 to 0.3 ms, only when the aim or structure changes, so nothing is precomputed.
 - **Saved off the main thread** (#3110, `JsonStore.SaveAsync`): the playtest's 4.4 s freeze on a 54-piece collapse was
   the main thread waiting (47 ms of CPU), not computing; a synchronous save was measured at 1.6 s on a busy disk.
