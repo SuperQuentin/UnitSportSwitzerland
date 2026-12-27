@@ -334,7 +334,12 @@ public static partial class TileRewriter
                         && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
                     {
                         double street = a.Reach * 2;
-                        if (pa.SlabGuards ? nf + StreetSpare * 0.5 < street * 0.5 : na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
+                        double left = street - nf - StreetSpare * 0.5;
+                        if (na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, left);
+                        // (#3019, the profile's slab guards) only a few metres more where both do not fit: a mouth carried far
+                        // out along a bending street lays the core's kerb straight across the bend's inside (London's
+                        // 43.0487,-81.1661: an island paved)
+                        else if (pa.SlabGuards && nf + StreetSpare * 0.5 < street * 0.5) a.Reach = Math.Max(a.Reach, Math.Min(left, a.Reach + StreetGain));
                     }
         }
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;
@@ -628,6 +633,8 @@ public static partial class TileRewriter
 
     /// <summary>Two mouths sharing a street keep at least this much of it between them (m).</summary>
     private const double StreetSpare = 1;
+    /// <summary>The most a held mouth gains from the far end's leftover where both ends' needs do not fit (#3019), m.</summary>
+    private const double StreetGain = 3;
 
     /// <summary>A street shorter than this between two junction nodes makes them one core (the plan: phase 5's multi-node cores).</summary>
     private const double InternalLink = 30;
