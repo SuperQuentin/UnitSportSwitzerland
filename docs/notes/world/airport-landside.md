@@ -107,6 +107,10 @@ server's), and the ground at the new wall is read again. A street through the mi
 cliff (over 25 %), the whole hump is laid on the lowest line no steeper than 12 %, never higher than it was; a street that meets a bridge up there stays.
 The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf is read, roads and the ground beside them, after `TerminalGround`.
 
+**Still closed: another building over that lane.** 30 m from Terminal 1 the lane runs under a building of the region (EGID 295520916, roof at 7.3-8.5 m
+over the terminal's floor). Its solid is closed below at 1.2 m, the lane under it lies at 0 to 1 m, so a car stops at its underside, 40 m before the kerb
+(`LandsideNetProbe`, Dec 27). `DriveBySigns` and the plans know the terminals' walls only, not the region's buildings.
+
 ## Bots
 
 `BotTerminalVisit`: a bot within 25 m of a marked way takes it to the door, then visits the terminal as before (#2579).
