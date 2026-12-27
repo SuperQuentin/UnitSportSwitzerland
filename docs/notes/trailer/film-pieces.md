@@ -1,0 +1,16 @@
+# Film pieces and vertical films (#3121)
+
+- **`IFilmPiece`** (`FilmPiece.cs`): a node made for a film, `Show(double t)` a pure function of the shot's time, so stills
+  and renders agree in any order. `Shot.Pieces` places them (`FilmPiece(spot, bearing, make)`); the director sets
+  `Floor` (the ground under a point) and calls `Show` every frame. A `Shot.Set` that is one is shown too.
+- **`FilmFigure`** (`SevenGates/`): a skinned figure posed by `Beats` (time, place, heading, `Move`, face, blend, lift)
+  instead of an actor's autopilot. The sword blow lands 0.42–0.55 s into `SwordStrike`; `Severed` and `Burn` freeze the move before them.
+  `Frozen(piece, at)` stops any piece's clock.
+- **`Shot.Near`**: the game's near plane cuts bodies open in a close-up (you see through them); a film of close-ups sets
+  0.03. It does not help when somebody walks *through* the camera: keep the extras' lanes off the camera's path,
+  and check with dense stills (`ARGS="--trailer-stills-count 15"`, a to o), three a shot miss it.
+- **Lights** in a piece must be `SkyMode = LightOnly`, or the sky draws a second sun.
+- **Vertical** (`SIZE=1080x1920`, the default of `FILM=sevengates`): `Captions` letters by the width, wraps, and keeps the low
+  22 % free for the networks' own buttons. Nothing readable in the picture may sit at 70–80 % of the height, the captions' place.
+- **Captions in French** are the film's own text, burnt in; the cues call a shot's text English, so `tools/trailer.sh` renames this film's track to French.
+- `--trailer-stage-timeout` is 600 s for this film: the first shot off a cold, slow drive needs minutes.

@@ -9,7 +9,8 @@
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
-# and E:/UnitSportSwitzerland/ontario/terrain_chunks).
+# and E:/UnitSportSwitzerland/ontario/terrain_chunks) and
+# FILM=sevengates ("Sept Portes", vertical, in French, docs/trailer/sept-portes.md, SevenGatesScript.cs, #3121).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -243,6 +244,8 @@ subtitle_tracks() {
     echo "no subtitles for this cut" >&2
     return 0
   fi
+  # this film is written in French: its own lines are the French track
+  [ "$FILM" = sevengates ] && [ -f "$out/$FILM.en.srt" ] && mv "$out/$FILM.en.srt" "$out/$FILM.fr.srt"
   for lang in en fr de it rm; do
     [ -f "$out/$FILM.$lang.srt" ] || continue
     case $lang in
@@ -319,7 +322,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|london|sevengates] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
     exit 2
     ;;
 esac
