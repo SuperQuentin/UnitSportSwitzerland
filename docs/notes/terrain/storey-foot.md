@@ -30,17 +30,26 @@ down to the ground.
     signs' window grids (`WindowGrids`) do not follow the foot.
   - Party walls, garages, castles and blind halls are left as they are.
 
-## Under the foot
+## Under the foot: the dressed footing
 
-The wall under the foot is facade v < 0, so the plinth shader draws it (`plinth_facade`). Each wall run carries a flag:
+The wall under the foot is facade v < 0, so the plinth shader draws it (`plinth_facade`). The footing is dressed
+(`DressFoot`, `StoreyFoot.Dressed`) in two cases:
+- under a raised foot;
+- outside a town, wherever a wall run's ground falls `DressFrom` (3 m) or more under the floor. Towns keep #2423's stone
+  plinth and semi-basements.
+
+The faced footing pieces under a solid's floor (`PlinthFrontOf`) get the same dress outside towns. That is Le Lignon's
+case: one 74 m slab with the ground 12 m below its floor along the pavement.
+
+Each wall run carries a flag:
 
 | Flag | Value | What the plinth shader draws |
 |---|---|---|
 | `RaisedFootFlag` | 0.075 | the footing from the foot down |
-| `RaisedSemiFlag` | 0.09 | one storey of semi-basement windows first, then the footing, as a slope house's lower floor open downhill |
+| `RaisedSemiFlag` | 0.09 | one garden floor of windows first, then the footing, as a slope house's lower floor open downhill |
 
-A run gets `RaisedSemiFlag` when its ground falls `SemiDrop` (2 m) or more under the foot. The run is picked as
-`SemiBasements` picks it, with the foot and 2 m in place of the floor and 1.5 m.
+A run gets `RaisedSemiFlag` when its ground falls 2 to 4.5 m under the foot (`StoreyFoot.Garden`: never a second storey of
+windows). The drop is measured a metre out from the run's foot, as `SemiBasements` measures it (`RunDrops`).
 
 The footing is in the wall's own material:
 - stone for a regional look or a town's dress, as today's plinth;
