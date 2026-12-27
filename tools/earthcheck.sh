@@ -29,7 +29,7 @@ mkdir -p "$OUT"
 UD="$OUT/userdata_earthcheck"
 ( guard_test_userdata "$UD" ) >/dev/null 2>&1
 if _guard_windows; then UDENV=(env APPDATA="$(cygpath -w "$(cd "$UD" && pwd)")"); else UDENV=(env XDG_DATA_HOME="$(cd "$UD" && pwd)"); fi
-guard_run $((420 + TRAVEL / 30)) "$OUT/earthcheck.log" "${UDENV[@]}" "$GODOT" --headless --path . -- --frame earth --earthcheck \
+guard_run $((720 + TRAVEL / 30)) "$OUT/earthcheck.log" "${UDENV[@]}" "$GODOT" --headless --path . -- --frame earth --earthcheck \
   --leaves "$LEAVES" --chunks "$CHUNKS" --at "$AT" --earthtravel "$TRAVEL" ${DOOR:+--earthdoor "$DOOR"} ${BARE:+--earthbare} ${GROUND:+--earthground} \
   ${RULES:+--earthrules "$RULES" --sun real --date 2027-07-15 --time 18}
 code=$?
