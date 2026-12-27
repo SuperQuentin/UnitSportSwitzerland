@@ -118,6 +118,34 @@ public class TrafficCarsTests
             Assert.Equal(new[] { 0f, 1f, 2f, 3f }, lamps.Select(c => c.Lamp).Distinct().Order());
     }
 
+    /// <summary>A model built coarser for mid (#2952) is what mid is cut from, lamps too; the levels past it still come from the model.</summary>
+    [Fact]
+    public void A_coarse_model_is_the_mid_level_only()
+    {
+        static CarTriangles Car(float width, CarTriangles? coarse)
+        {
+            var car = new CarTriangles { Coarse = coarse };
+            void Add(List<CarCorner> to, Vector3 at, Vector3 size)
+            {
+                var box = new List<Vector3>();
+                Box(box, at, size);
+                to.AddRange(box.Select(p => new CarCorner(p, CarTriangles.NoNormal, default, 1f)));
+            }
+            Add(car.Solid, new(0f, 0.7f, 0f), new(width, 1f, 4f));
+            foreach (float x in new[] { -0.6f, 0.6f })
+                foreach (var (lamps, z) in new[] { (car.Head, -2f), (car.Tail, 2f) })
+                    Add(lamps, new(x, 0.6f, z), new(0.3f, coarse == null ? 0.1f : 0.2f, 0.02f));
+            return car;
+        }
+        var car = Car(1.8f, Car(1.6f, null));
+        car.Simplify();
+        Assert.InRange(car.Mid.Max(c => c.At.X), 0.79f, 0.81f);
+        Assert.InRange(car.Far.Max(c => c.At.X), 0.87f, 0.93f);
+        Assert.InRange(car.LampsReal.Max(c => c.At.Y), 0.69f, 0.71f);
+        Assert.InRange(car.LampsMid.Max(c => c.At.Y), 0.64f, 0.66f);
+        Assert.Equal(new[] { 0f, 1f, 2f, 3f }, car.LampsMid.Select(c => c.Lamp).Distinct().Order());
+    }
+
     /// <summary>A box's twelve triangles, clockwise from outside.</summary>
     private static void Box(List<Vector3> to, Vector3 at, Vector3 size)
     {

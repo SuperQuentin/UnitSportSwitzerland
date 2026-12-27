@@ -1292,7 +1292,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     }
 
     /// <summary>A slot's place on the Earth (its tile's frame: LV95, or an earth leaf's stand-in, #1704).</summary>
-    private static GlobalPos PlaceOf(VehicleSlot s) => GlobalPos.FromLv95(s.E, s.N, s.Height);
+    public static GlobalPos PlaceOf(VehicleSlot s) => GlobalPos.FromLv95(s.E, s.N, s.Height);
 
     /// <summary>Every slot worked out round the anchors, woken or not: what a check picks one from.</summary>
     public IEnumerable<VehicleSlot> Slots()

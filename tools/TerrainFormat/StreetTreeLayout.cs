@@ -104,9 +104,9 @@ public static class StreetTreeLayout
     };
 
     /// <summary>The tree kinds of a tile's tree list (<see cref="TreeInstance.Kind"/>; 0-3 are the pipeline's) a street tree is drawn as.</summary>
-    public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9;
+    public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9, KindStreetConifer = 10;
 
-    /// <summary>The tree kind a species is drawn as (a conifer with the forest's).</summary>
+    /// <summary>The tree kind a species is drawn as (a conifer looks as the forest's; its own kind says it is one, for a valley forest's tree need not be: <see cref="TreeKinds"/>).</summary>
     public static byte KindOf(StreetTreeSpecies s) => s switch
     {
         StreetTreeSpecies.Plane => KindPlane,
@@ -114,7 +114,7 @@ public static class StreetTreeLayout
         StreetTreeSpecies.Maple => KindMaple,
         StreetTreeSpecies.Chestnut => KindChestnut,
         StreetTreeSpecies.Small => KindSmall,
-        StreetTreeSpecies.Conifer => 0,
+        StreetTreeSpecies.Conifer => KindStreetConifer,
         _ => KindStreetBroadleaf,
     };
 

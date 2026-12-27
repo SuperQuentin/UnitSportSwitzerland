@@ -38,6 +38,12 @@ public partial class MapCheck : Node
 
     public static bool Requested() => CmdArgs.Has("--mapcheck");
 
+    /// <summary>In a window: the landing map as it opens, <c>test_output/map_landing.png</c>.</summary>
+    private void LandingPicture()
+    {
+        if (DisplayServer.GetName() != "headless") GetViewport().GetTexture().GetImage().SavePng("res://test_output/map_landing.png");
+    }
+
     private MapScreen? Map => _shell.Top as MapScreen;
     private Selection? Picked => Map?.Picked;
 
@@ -108,9 +114,13 @@ public partial class MapCheck : Node
         // the landing role: the same screen, with a marker and a confirmation (#515 phase 5)
         (() => _shell.Push(MapScreen.CreateLanding((SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N),
                 landing => _landed = landing)),
-            () => Map?.Canvas.Landing != null, 5, "the landing map opens with a marker on Riddes"),
-        (() => { }, () => Math.Abs(Map!.Canvas.Landing!.Value.E - SpawnPoint.DefaultLv95E) < 1, 1,
-            "the marker is where it was asked for"),
+            () => Map?.Canvas.Landing != null, 5, "the landing map opens with a marker"),
+        // someone new on a map with the story's first place (#2659) starts there; everyone else where it was asked for, Riddes
+        (() => GD.Print($"[mapcheck] the story's start {(Map!.StoryStart is { } s ? $"at {s}" : "is not on this map")}, first suggestion {Map.FirstSuggestion}"),
+            () => Math.Abs(Map!.Canvas.Landing!.Value.E - (Map.StoryStart?.E ?? SpawnPoint.DefaultLv95E)) < 1, 1,
+            "the marker is on the story's start, or where it was asked for"),
+        (LandingPicture, () => Map!.StoryStart == null ? Map.FirstSuggestion == "Riddes" : Map.FirstSuggestion.StartsWith("Betten Talstation", StringComparison.Ordinal), 1,
+            "and that place is the first suggestion"),
         (() => Map!.MoveLanding(2_600_000, 1_200_000), () => Math.Abs(Map!.Canvas.Landing!.Value.E - 2_600_000) < 1, 2,
             "the marker moves"),
         (() => { }, () => !Map!.AdvancedOpen, 1, "the draw tools wait under Advanced when picking"),

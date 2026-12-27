@@ -53,6 +53,15 @@ def complete(tree, files):
     return all(os.path.isfile(os.path.join(tree, f)) for f in files)
 
 
+def stale(tree, path, files):
+    """The asset has changed since its results were made (a checkout, a merge). Only a file younger than its note is read."""
+    source, note = os.path.join(tree, path[:-len('.import')]), os.path.join(tree, files[-1])
+    if not os.path.isfile(source) or os.path.getmtime(source) <= os.path.getmtime(note):
+        return False
+    raw = data(source)
+    return not raw.startswith(b'version https://git-lfs') and f'source_md5="{hashlib.md5(raw).hexdigest()}"' not in text(note)
+
+
 def same(donor, tree, path, files):
     """The donor has the same asset and settings, and its results are of them, not of older ones it has yet to import."""
     if text(os.path.join(donor, path)) != text(os.path.join(tree, path)):
@@ -102,7 +111,7 @@ def main():
     if not paths:
         print('[import] no imported asset known to git here')
         return 3
-    missing = {p: files for p in paths if not complete(tree, files := results(tree, p))}
+    missing = {p: files for p in paths if not complete(tree, files := results(tree, p)) or files and stale(tree, p, files)}
     new = unseen(tree)
     if not missing and not new and complete(tree, ['.godot/' + name for name in CACHES]):
         print('[import] the import cache is complete')

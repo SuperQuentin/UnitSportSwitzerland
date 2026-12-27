@@ -9,7 +9,7 @@ using UnitSport.Tools.RoadGen.Network;
 /// <summary>
 /// What an approach needs from the data (#818): the lanes it holds and what OSM or the inference makes of them, the turns it
 /// has, whether a left or right pocket is wanted, its speed, the bike layout beside a right pocket and a bike box. Read by the
-/// pocket layout (#123, #348) and by the junction planner (<c>docs/plans/junction-layout.md</c>), so both decide alike.
+/// junction planner (<c>docs/plans/junction-layout.md</c>) and for the lanes of a node it never plans (<see cref="EmitUnplannedLanes"/>).
 /// </summary>
 public static partial class TileRewriter
 {

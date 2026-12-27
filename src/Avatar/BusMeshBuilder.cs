@@ -28,7 +28,7 @@ public static class BusMeshBuilder
     /// <summary>The end walls' depth: the face, the rear, each side of a joint.</summary>
     private const float EndDepth = 0.06f;
 
-    public static HeavyParts Build(HeavySpec spec, int section, float load)
+    public static HeavyParts Build(HeavySpec spec, int section, float load, bool plain = false)
     {
         var s = spec.Sections[section];
         var look = spec.Look;
@@ -37,10 +37,10 @@ public static class BusMeshBuilder
         bool coach = spec.Class == HeavyClass.Coach;
         bool first = section == 0, last = section == spec.Sections.Length - 1;
         float offset = SectionFront(spec.Sections, section);
-        var m = new MeshScratch();
-        var head = new MeshScratch();
-        var tail = new MeshScratch();
-        var rev = new MeshScratch();
+        // the realistic styles' skin and doors (#2967); what is inside, and the deck, are the same
+        var real = CarMeshBuilder.RealBodies && !plain ? new RealBus(RealShape(spec, section, load), RealFineness.Near) : null;
+        MeshScratch Scratch() => new() { Smooth = real != null };
+        MeshScratch m = Scratch(), head = Scratch(), tail = Scratch(), rev = Scratch();
         var glow = new MeshScratch();
         float front = cg, rear = cg - s.Length;
         float inner = hw - Wall;
@@ -56,7 +56,7 @@ public static class BusMeshBuilder
 
         // the articulated rear half starts with its bellows: rings of folds you walk through (#162)
         float from = !first && s.Pivot == Coupling.BusJoint ? 0.9f : 0f;
-        if (from > 0f)
+        if (from > 0f && real == null)
             for (int i = 0; i < 6; i++)
             {
                 float w = s.Width - (i % 2 == 0 ? 0.08f : 0.2f);
@@ -82,10 +82,13 @@ public static class BusMeshBuilder
         float archBand = Mathf.Min(archTop, belt);
 
         // ---- the shell ----
-        Along(m, cg, from, s.Length, roof, s.Height, s.Width - 0.04f, look.Paint);
-        Along(m, cg, from + Wall, s.Length - Wall, roof - 0.02f, roof, inner * 2f, HeavyCabin.Lining);
+        real?.Shell(m, head, tail, rev);
+        if (real == null) Along(m, cg, from, s.Length, roof, s.Height, s.Width - 0.04f, look.Paint);
+        // a realistic body's ends are rounded: what is inside starts behind the rounding, or its corners stand out of it
+        float roundAhead = real != null && first ? 0.2f : 0f, roundBehind = real != null && last ? 0.16f : 0f;
+        Along(m, cg, from + Wall + roundAhead * 1.6f, s.Length - Wall - roundBehind * 1.6f, roof - 0.02f, roof, inner * 2f, HeavyCabin.Lining);
         // roof pods: air conditioning (and the engine's cooling on the rear half)
-        if (!coach) Along(m, cg, Mathf.Max(from, s.Length * 0.3f), Mathf.Max(from, s.Length * 0.3f) + 2.6f, s.Height - 0.02f, s.Height + 0.14f, 1.9f, look.Paint);
+        if (!coach && real == null) Along(m, cg, Mathf.Max(from, s.Length * 0.3f), Mathf.Max(from, s.Length * 0.3f) + 2.6f, s.Height - 0.02f, s.Height + 0.14f, 1.9f, look.Paint);
 
         // the walls: the left whole but for the arches, the right cut at every door too; the
         // window band is pillars with glass between them, none in a city bus's last metre (the engine)
@@ -98,6 +101,11 @@ public static class BusMeshBuilder
             float x = side * (hw - Wall * 0.5f);
             var lowCuts = side < 0 ? archCuts.Concat(doorCuts).ToList() : archCuts;
             var highCuts = side < 0 ? doorCuts : new List<(float, float)>();
+            if (real != null)
+            {
+                Cut(m, cg, from + 0.2f, s.Length - 0.2f, deck, winLow, side * (inner - 0.015f), highCuts, HeavyCabin.Lining, 0.01f);
+                continue;
+            }
             Cut(m, cg, wallFrom, wallTo, floor, archBand, x, lowCuts, look.Lower);
             Cut(m, cg, wallFrom, wallTo, archBand, belt, x, highCuts, coach ? look.Paint : look.Lower);
             Cut(m, cg, wallFrom, wallTo, belt, winLow, x, highCuts, look.Paint);
@@ -150,7 +158,7 @@ public static class BusMeshBuilder
         float saloonFrom = from + Wall, saloonTo = s.Length - Wall;
         // 3 cm deep under the floor line: what stands on the floor (seats, podiums, the driver's
         // platform) starts at it, and its underside lay in the floor's (#788)
-        Along(m, cg, saloonFrom, saloonTo, floor - 0.03f, floor + 0.02f, inner * 2f, HeavyCabin.FloorColour);
+        Along(m, cg, saloonFrom + roundAhead, saloonTo - roundBehind, floor - 0.03f, floor + 0.02f, inner * 2f, HeavyCabin.FloorColour);
         foreach (var (a0, a1) in archCuts)
             foreach (int side in new[] { 1, -1 })
             {
@@ -162,7 +170,7 @@ public static class BusMeshBuilder
         float podiumFrom = last && !coach ? s.Length - 2.6f : float.MaxValue;
         if (podiumFrom < s.Length)
         {
-            Along(m, cg, podiumFrom, saloonTo, floor, floor + 0.3f, (inner - 0.02f) * 2f, HeavyCabin.Dash);
+            Along(m, cg, podiumFrom, saloonTo - roundBehind, floor, floor + 0.3f, (inner - 0.02f) * 2f, HeavyCabin.Dash);
             dk.Along(podiumFrom, saloonTo, floor, floor + 0.3f, inner * 2f);
             dk.RampAlong(podiumFrom - 0.7f, floor, podiumFrom, floor + 0.3f, 1.1f);
         }
@@ -202,7 +210,7 @@ public static class BusMeshBuilder
         float seatsFrom = first ? deckFrom + (coach ? 0.2f : -0.2f) : saloonFrom + 0.3f;
         if (first)
         {
-            cockpit = DriverPlace(m, dk, spec, s, cg, hw, inner, floor, roof, coach);
+            cockpit = DriverPlace(real != null, m, dk, spec, s, cg, hw, inner, floor, roof, coach);
             seats.Add(new SeatAnchor(0, CarMeshBuilder.Turned(cockpit.Seat.Hip), cockpit.Seat.Recline, cockpit.Frame.Floor));
             seatsFrom = Mathf.Max(seatsFrom, cg - cockpit.Seat.Hip.Z + 0.6f);
         }
@@ -264,7 +272,7 @@ public static class BusMeshBuilder
         foreach (int side in new[] { 1, -1 })
             Along(glow, cg, saloonFrom + 0.3f, saloonTo - 0.3f, roof - 0.035f, roof - 0.02f, 0.1f, LightStrip, side * (inner - 0.5f));
 
-        if (first)
+        if (first && real == null)
         {
             // the face: wall up to the windscreen and above it, pillars at its sides, the display above
             float wsLow = coach ? 0.95f : 0.85f;
@@ -283,9 +291,9 @@ public static class BusMeshBuilder
                 Lamp(m, sx * (hw - 0.07f), floor + 0.35f, front + 0.05f, 0.1f, 0.14f, 0.04f, Amber);
             }
         }
-        else EndWall(m, cg, from, from + EndDepth, floor, s.Height, s.Width, look.Paint, inner);
+        else if (real == null) EndWall(m, cg, from, from + EndDepth, floor, s.Height, s.Width, look.Paint, inner);
 
-        if (last)
+        if (last && real == null)
         {
             Along(m, cg, s.Length - EndDepth, s.Length, floor, s.Height, s.Width, look.Paint);
             // the rear: a window on the coach, the engine's grille on a city bus
@@ -297,12 +305,12 @@ public static class BusMeshBuilder
                 Lamp(rev, sx * (hw - 0.35f), 0.7f, rear - 0.03f, 0.18f, 0.12f, 0.04f, White);
             }
         }
-        else EndWall(m, cg, s.Length - EndDepth, s.Length, floor, s.Height, s.Width, look.Paint, inner);
+        else if (real == null) EndWall(m, cg, s.Length - EndDepth, s.Length, floor, s.Height, s.Width, look.Paint, inner);
 
         // the door leaves: two per opening on a city bus, one on the coach, glass in a frame
-        var leaves = new List<HeavyDoorLeaf>();
+        var leaves = real?.Leaves() ?? new List<HeavyDoorLeaf>();
         float doorTop = coach ? 2.35f : winHigh + 0.05f;
-        foreach (var (index, at, width) in doors)
+        if (real == null) foreach (var (index, at, width) in doors)
         {
             int n = coach ? 1 : 2;
             for (int i = 0; i < n; i++)
@@ -326,8 +334,10 @@ public static class BusMeshBuilder
             }
         }
 
-        var parts = new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(), Wheels(s, cg), leaves.ToArray())
+        var parts = new HeavyParts(m.Build(), head.Build(), tail.Build(), rev.Build(),
+            real != null ? RealWheels.Of(s, cg, RealWheelKind.Lorry, RealFineness.Near) : Wheels(s, cg), leaves.ToArray())
         {
+            Real = real != null,
             Cockpit = cockpit,
             Seats = seats.ToArray(),
             Glow = glow.Build(),
@@ -338,9 +348,24 @@ public static class BusMeshBuilder
         if (first && look.Destinations.Length > 0)
         {
             float dispY = s.Height - 0.42f + 0.16f;
-            parts = parts with { Display = (new Vector3(0f, dispY, -front - 0.05f), s.Width - 0.6f) };
+            parts = parts with { Display = (real?.Display(dispY) ?? new Vector3(0f, dispY, -front - 0.05f), s.Width - 0.6f) };
         }
         return parts;
+    }
+
+    /// <summary>What the realistic skin is cut from: this section's stations and colours.</summary>
+    internal static BusShape RealShape(HeavySpec spec, int section, float load)
+    {
+        var s = spec.Sections[section];
+        float offset = SectionFront(spec.Sections, section), from = section > 0 && s.Pivot == Coupling.BusJoint ? 0.9f : 0f;
+        bool coach = spec.Class == HeavyClass.Coach;
+        return new BusShape
+        {
+            Length = s.Length, Width = s.Width, Height = s.Height, Cg = Cg(s, load), From = from, First = section == 0, Last = section == spec.Sections.Length - 1, Coach = coach,
+            Paint = spec.Look.Paint, Accent = spec.Look.Accent, Lower = spec.Look.Lower, Axles = s.Axles, Plate = spec.Label,
+            Doors = spec.Look.Doors.Select((d, i) => (i, d.At - offset, d.Width)).Where(d => d.Item2 > from && d.Item2 < s.Length).ToArray(),
+            PodFrom = Mathf.Max(from, s.Length * 0.3f), PodLength = coach ? 0f : 2.6f,
+        };
     }
 
     /// <summary>
@@ -348,7 +373,7 @@ public static class BusMeshBuilder
     /// on it (<see cref="HeavyCabin"/>), a city bus's partition behind the seat, the mirrors out on
     /// their long stalks.
     /// </summary>
-    private static HeavyCockpit DriverPlace(MeshScratch m, DeckBuilder dk, HeavySpec spec, SectionSpec s, float cg, float hw, float inner,
+    private static HeavyCockpit DriverPlace(bool real, MeshScratch m, DeckBuilder dk, HeavySpec spec, SectionSpec s, float cg, float hw, float inner,
         float floor, float roof, bool coach)
     {
         float front = cg;
@@ -368,6 +393,7 @@ public static class BusMeshBuilder
             Front = front, Floor = platform, Ceiling = roof - 0.02f,
             WsBase = coach ? 0.95f : 0.85f, WsTop = s.Height - 0.42f, DashTop = platform + 0.72f, InnerHalf = inner,
             Nose = coach ? 0.4f : 0.35f, DriverX = driverX, HipRise = 0.48f, Recline = 0.2f, ColumnTilt = 1.05f,
+            RoundedNose = real,
             WheelRadius = 0.24f, DashToX = driverX - 0.6f, Clutch = spec.Box == Transmission.Amt,
         };
         var cockpit = HeavyCabin.Build(m, cab, HeavyCabin.GaugesFor(spec.LimiterKmh, spec.Redline),
@@ -377,8 +403,9 @@ public static class BusMeshBuilder
         float behind = cg - cockpit.Seat.Hip.Z + 0.45f;
         float x1 = driverX - 0.55f;
         // behind the face wall, not into it: its underside lay in the face's (#788)
-        m.Box(new Vector3((inner + x1) * 0.5f, (floor + platform) * 0.5f, cg - (EndDepth + behind) * 0.5f),
-            new Vector3(inner - x1, platform - floor, behind - EndDepth), HeavyCabin.Dash);
+        float ahead = real ? 0.22f : EndDepth;   // behind a realistic nose's rounding (#2967)
+        m.Box(new Vector3((inner + x1) * 0.5f, (floor + platform) * 0.5f, cg - (ahead + behind) * 0.5f),
+            new Vector3(inner - x1, platform - floor, behind - ahead), HeavyCabin.Dash);
         if (!coach)
             // the cab's partition behind the driver: solid to the shoulder, nothing above
             m.Box(new Vector3((inner + x1) * 0.5f, platform + 0.55f, cg - behind), new Vector3(inner - x1, 1.1f, 0.04f), HeavyCabin.Dash);

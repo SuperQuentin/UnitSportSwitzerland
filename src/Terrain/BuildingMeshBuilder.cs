@@ -303,6 +303,15 @@ public static partial class BuildingMeshBuilder
                 wall = ApplyAge(RegionalLooks.LowlandWall(canton, BuildingPlace.Seed(tile, bi)), b.YearBuilt).SrgbToLinear();
                 roof = RegionalLooks.LowlandRoof(BuildingPlace.Seed(tile, bi)).SrgbToLinear();
             }
+            // a large office block or hall, and a large flat roof (#2970), as the near mesh has them
+            bool swissPlain = ontario == null && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0;
+            var (farPlan, farFlat) = swissPlain ? RoofAreas(b) : default;
+            bool gravel = swissPlain && LargeBuildings.Gravel(kind, farFlat);
+            if (swissPlain && StyleOf(LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
+            {
+                (storey, storeyCount) = Storeys(b);
+                if (storeyCount > 0) wall.A = OntarioHouses.Alpha(office);
+            }
             float bottom = b.MinY;
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
@@ -314,7 +323,7 @@ public static partial class BuildingMeshBuilder
                 var p2 = new Vector3(t[i + 6], t[i + 7], t[i + 8]);
                 if (MathF.Abs((p1.X - p0.X) * (p2.Z - p0.Z) - (p1.Z - p0.Z) * (p2.X - p0.X)) < 0.01f) continue;   // a wall, edge-on from above
                 if ((p0.Y + p1.Y + p2.Y) / 3f < bottom + 1f) continue;   // the floor
-                ProxyTriangle(verts, colors, p0, p1, p2, roof);
+                ProxyTriangle(verts, colors, p0, p1, p2, gravel && FlatRoof(p0, p1, p2, b.MinY) ? GravelRoof.SrgbToLinear() : roof);
                 ProxyPlain(uvs, uv2s, frames, 3);
                 var inside = new Vector2((p0.X + p1.X + p2.X) / 3f, (p0.Z + p1.Z + p2.Z) / 3f);
                 Edge(edges, p0, p1, inside);
@@ -460,6 +469,17 @@ public static partial class BuildingMeshBuilder
                 wall.A = OntarioHouses.Alpha(style);
                 roof = OntarioHouses.Roof(style, StyleRoofPitched(b), oseed).SrgbToLinear();
             }
+            // a large office block or hall by its use and size (#2970): the shader's ribbons or curtain wall, or no windows
+            var large = LargeLook.None;
+            bool gravel = false;
+            if (ontario == null && !castle && part == BuildingPart.None && type == BuildingType.None)
+            {
+                var (planArea, level) = RoofAreas(b);
+                large = LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
+                gravel = LargeBuildings.Gravel(kind, level);
+                style = StyleOf(large);
+                if (style != OntarioStyle.None) wall.A = OntarioHouses.Alpha(style);
+            }
             // a town building's render by its region and era (#2460, S22)
             if (!castle && style == OntarioStyle.None && part == BuildingPart.None && TownWall(tile, b, kind, type, townCanton) is { } town)
                 wall = town.SrgbToLinear();
@@ -475,6 +495,7 @@ public static partial class BuildingMeshBuilder
                 // grid of flats painted across 200 m of blue sheet is the one thing that would
                 // stop it reading as an IKEA (#501)
                 _ when type == BuildingType.Ikea => (0f, 0),
+                _ when large == LargeLook.Hall => (0f, 0),
                 // a bowling centre or a cinema that is its whole building (#1235, #1238) is a blind box:
                 // lanes and auditoriums have no windows
                 _ when Venues.Planned(Venues.HallOf(types, bi)) && Venues.WholeBuilding(b) => (0f, 0),
@@ -592,6 +613,7 @@ public static partial class BuildingMeshBuilder
                 && type == BuildingType.None && style == OntarioStyle.None && look == RegionalLook.None && uv2.Y == 0f
                 && b.Kind != BuildingKind.Garage
                 ? PlanRow(tile, bi, b, houses, runs, spireFrom, kind, townCanton, wall) : null;
+            var bluntEnds = relief == FacadeDress.Historic ? BluntEnds(b, runs) : null;
             Func<float, float>? rowDress = row == null ? null : len => relief != FacadeDress.None ? TownBlocks.DressFrame(relief, len) : 0f;
             if (overhangs != null && row != null) AppendRowJoints(row, b, runs, spireFrom, types.Boxes[bi]?.Eave ?? b.MaxY, overhangs);
             // High: the pitched roofs carried past the walls; each plane's tile courses (and its
@@ -662,7 +684,7 @@ public static partial class BuildingMeshBuilder
 
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
-                var color = isRoof ? roof : wall;
+                var color = !isRoof ? wall : gravel && FlatRoof(a, c, d, b.MinY) ? GravelRoof.SrgbToLinear() : roof;
 
                 // A pitched roof's own frame (#683): CUSTOM0 = the unit up-slope vector and 1,
                 // UV = (metres along the eave, -1: still no windows), UV2 = (metres up the slope
@@ -757,6 +779,8 @@ public static partial class BuildingMeshBuilder
                     frames[f + 2] = third;
                     frames[f + 3] = dressed;
                 }
+                if (bluntEnds != null && dressed != 0f && triUv2.Y is 0f or SemiBasementFlag && bluntEnds.TryGetValue((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start), out int blunt))
+                    triUv2.Y += BluntEndStep * blunt;
 
                 vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
                 vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = triUv2;
@@ -868,6 +892,45 @@ public static partial class BuildingMeshBuilder
             }
         }
         return semi;
+    }
+
+    /// <summary>
+    /// What a historic wall's UV2.y gains for each end where the wall only bends: 1 its start, 2 its far end, 3 both. Small
+    /// enough to stay under every flag the shader tests (the first is at 0.025, <see cref="SemiBasementFlag"/>'s): only the
+    /// realistic styles read it, to leave the corner stones out there (#2733).
+    /// </summary>
+    public const float BluntEndStep = 0.005f;
+
+    /// <summary>The wall runs that only bend into another (<see cref="WallBends"/>): by run, 1 at its start + 2 at its far end. Null when none does.</summary>
+    private static Dictionary<(float, float, float), int>? BluntEnds(Building b, List<WallRun> runs)
+    {
+        var index = new Dictionary<(float, float, float), int>();
+        var along = new List<(float, float)>();
+        var ends = new List<(int, int, float, float)>();
+        for (int t = 0; t < b.TriangleCount && t < runs.Count; t++)
+        {
+            var run = runs[t];
+            if (run.Length <= 0f) continue;
+            var key = (run.Tangent.X, run.Tangent.Z, run.Start);
+            if (!index.TryGetValue(key, out int at))
+            {
+                index[key] = at = along.Count;
+                along.Add((run.Tangent.X, run.Tangent.Z));
+            }
+            var (a, c, d) = b.Tri(t);
+            for (int k = 0; k < 3; k++)
+            {
+                var p = k == 0 ? a : k == 1 ? c : d;
+                float u = p.X * run.Tangent.X + p.Z * run.Tangent.Z - run.Start;
+                if (u < 0.05f) ends.Add((at, 1, p.X, p.Z));
+                else if (u > run.Length - 0.05f) ends.Add((at, 2, p.X, p.Z));
+            }
+        }
+        var bends = WallBends.Of(along, ends);
+        Dictionary<(float, float, float), int>? blunt = null;
+        foreach (var (key, at) in index)
+            if (bends[at] != 0) (blunt ??= new())[key] = bends[at];
+        return blunt;
     }
 
     private readonly record struct WallRun(Vector3 Tangent, float Start, float Scale, float Bottom = 0f, float Top = 0f, bool Level = false, float Length = 0f);

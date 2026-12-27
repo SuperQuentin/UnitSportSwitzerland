@@ -25,6 +25,24 @@ public static class CrowdLooks
     private static Vector3[]? _joints;
     private static int _next;
 
+    private static int _detail = -1;
+
+    /// <summary>Forgets every look when the style draws figures differently now; true when it did, and what was drawn from them is stale.</summary>
+    public static bool Restyled(ref int seen)
+    {
+        if (_detail != HumanMeshBuilder.FigureDetail)
+        {
+            _detail = HumanMeshBuilder.FigureDetail;
+            Array.Clear(People);
+            Array.Clear(Skins);
+            Array.Clear(Stills);
+            _next = 0;
+        }
+        if (seen == _detail) return false;
+        seen = _detail;
+        return true;
+    }
+
     /// <summary>All the still poses are made.</summary>
     public static bool Ready => _next >= Stills.Length;
 
@@ -52,7 +70,7 @@ public static class CrowdLooks
         {
             Jersey = top, Shorts = bottom, Shoes = new Color("1a1a1a"), TopTint = top, BottomTint = bottom, HatTint = new Color("2b3a2f"), Outfit = Outfit.Of(items),
         }).With(a);
-        return new StreetPerson(new FigureLook(palette), build == 0 ? 0.97f : 1.02f, 1, false);
+        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight }.InStyle(), build == 0 ? 0.97f : 1.02f, 1, false);
     }
 
     /// <summary>The skin of a look with those fists; a few milliseconds the first time.</summary>
@@ -124,7 +142,10 @@ public static class CrowdLooks
             case ClerkSits: p.Act = CrowdAct.ClerkSits; break;
             case ClerkStands: p.Act = CrowdAct.ClerkStands; break;
         }
-        _model!.Show(Skin(look, TerminalPoser.GripOf(p)));
+        // (a still copy has one mesh: a realistic figure's coarsest)
+        var grip = TerminalPoser.GripOf(p);
+        var who = Person(look).Look;
+        _model!.Show(who.Real != HumanMeshBuilder.RealNone ? HumanMeshBuilder.Skin(who with { Grip = grip, Real = HumanMeshBuilder.RealFar }) : Skin(look, grip));
         LuggageAt[pose] = TerminalPoser.Pose(_model, p, phase, look * 53, 3, 1, _joints!);
         return _model.Baked();
     }

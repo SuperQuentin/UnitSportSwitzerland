@@ -24,7 +24,7 @@ namespace UnitSport.Interiors;
 public static partial class InteriorGenerator
 {
     public const float Slab = 0.2f;
-    public const float WallInset = 0.06f;
+    public const float WallInset = RoomShapes.WallInset;
     private const float InnerDoor = 0.9f;
     private const float LaneWidth = 1.0f;
     private const float WalkWidth = 1.2f;

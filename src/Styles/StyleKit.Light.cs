@@ -41,6 +41,12 @@ public static partial class StyleKit
         return env;
     }
 
+    /// <summary>How bright the northern lights are drawn in the applied style (#2945): by its own night sky and tonemap.</summary>
+    public static float AuroraGain => StyleFinish == Finish.Realistic ? 1.0f : 0.8f;
+
+    /// <summary>Their light on the land (linear, <c>World/Aurora/AuroraSky</c>), in steps: written by <c>World/DayNight</c> before it drives an environment.</summary>
+    public static Vector3 AuroraGlow { get; set; }
+
     /// <summary>
     /// Every frame, from <c>World/DayNight</c>: the sun (null when the style has none) for the
     /// hour, and the environment's colours when <paramref name="paletteMoved"/> (the palette,
@@ -80,6 +86,11 @@ public static partial class StyleKit
             // light added up to lilac, red and blue with no green between. The same above 20°.
             env.AmbientLightColor = new Color(0.50f, 0.60f, 0.92f).Lerp(sky, 0.2f + DuskWarmth * dusk * Mathf.Clamp((sunElevationDeg + 2f) / 4f, 0f, 1f));
             env.AmbientLightEnergy = Mathf.Lerp(0.8f, 0.4f, night);
+            if (AuroraGlow != Vector3.Zero)
+            {
+                var a = env.AmbientLightColor.SrgbToLinear();
+                env.AmbientLightColor = new Color(a.R + AuroraGlow.X * 0.25f, a.G + AuroraGlow.Y * 0.25f, a.B + AuroraGlow.Z * 0.25f).LinearToSrgb();
+            }
             // the buildings' shade takes part of this hue out (shaders/common/style.gdshaderinc, #2460); its grey alone
             // takes nothing out, the shade of before S22 for --no-facadecolours
             var ambient = env.AmbientLightColor.SrgbToLinear() * env.AmbientLightEnergy;

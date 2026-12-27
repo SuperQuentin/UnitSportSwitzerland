@@ -35,8 +35,14 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`InfoMesh`**: solid shapes and glyph quads from `ShopSignAtlas` (`shaders/airport_info.gdshader`). A sign that does not fit loses
   its minutes, then its English, then size. `InfoLayout.TooLong` lists what was shrunk past reading; the check wants none.
 - **`AirportVoice`**: an announcement (chime and babble, `AirportSounds`) is made on a worker 25 s before it is due and played from
-  the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk.
+  the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk, and of the prompt and the word above it.
 - The terminal's builder draws a board's box and glass, and barrier signs; every other sign is drawn here.
+- **Another building's gates** (#2977) are one target of the signs, the cabin that goes there, called by their letter ("Gates E") or,
+  where two buildings share it, from the first to the last ("A50–A59", `TerminalNames.Groups`). A board over the cabin's doors (`cabin N`) has the
+  gates and the building's name; in the dock it says exit and baggage.
+- **No sign hides a board** (`BoardSight`, #3007): a table of flights from where one comes to it, a cabin's board also from a slant. `WayPlan` hangs a sign elsewhere, else
+  higher, and before a board only when nothing else leads on; the sign at a cabin's corner hangs over the board's upper edge. Seen from 3 to 25 m. A stair's sign hangs higher.
+  The signs with only a name (`NameSigns`: doors, stairs, gates, the way out) keep to it too, and none names the way out before a cabin, whose board does. `NoSignHidesABoard` tests both, `PLANS_SIGNS` prints `!`.
 
 ## Checks
 

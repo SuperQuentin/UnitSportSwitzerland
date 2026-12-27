@@ -31,6 +31,12 @@
 - **Debris by the ice** (`Terrain/Earth/IceDebris`): loose or unmapped ground within ~40 m of a glacier (fading out to 120 m) gets a vertex
   colour no cover has (red over green by 0.065), read as `debris`: bare grey stones, no heath. The mapped islands in a glacier are its medial
   moraines. The distance is counted within a leaf, so ice that starts just past its edge bares nothing in it.
+- **A wood's floor** is grey-brown needles and leaves, moss, and grass wherever light gets in: along the edge, in a thin wood (a lighter
+  cover), more with the height. Its hue is a colour in the shader, not the pictures', whose leaves are orange; from 200-600 m the cover's own
+  dark green takes over, for the trees. Judge it on `--chunks fixture:forest`.
+- **A wood's edge** (`Terrain/Earth/WoodEdge`): a cover changes within one 1.2 m cell, so any edge cut from its colour is a zigzag of triangles,
+  whatever noise is added. Where wood meets meadow the colour now runs over some ten metres and the shader's noise cuts the edge. The window
+  narrows to nothing at a leaf's border, so neighbours agree on it. Any other soft edge that shows teeth wants the same.
 - **Bathing grounds** (`Terrain/Earth/BathingGround`): cover class `Pool` is the whole site in Swiss data (Schwimmbadareal), a real basin from
   OSM elsewhere. A leaf of the Swiss profile gets lawn there, and 6 m of gravel at the water.
 - **An unpaved path's overgrown strip** has a ruler-straight outer edge (the mesh's), unseen only because `path_real` colours it by the
@@ -40,6 +46,12 @@
   (a region added without its own, as Aletsch is here). #2878, #2884.
 - **Noise seen flat on**: a far pixel is long and narrow, so fading a noise by the pixel's length drops the fine octaves first and leaves
   smooth blots of the coarse one. The heath fades by the narrow side.
+- **A picture's stains are in its height too**: asphalt keeps only its grit, in colour and in height (`rg_layer`, both against the same
+  picture at 40 cm a pixel). With the colour alone cleaned, `cavity` drew the stains again as dark blotches metres wide.
+- **A line thinner than a pixel fades by its share of it** (the 1 cm joints of the flags): drawn at full strength over the pixel, far joints
+  were as thick and black as kerbs, and every fall of the ground showed as a bend in them.
+- **Lowland grass** (`rg_lowland`, `common/real_land`): a town's lawns are class Open, the same colour as a meadow, so it goes by height: below
+  750-1,150 m the green is a little darker and greyer. Ground, path strips and blades all call it.
 - **Town paving is asphalt**, as Swiss old towns are up to their walls: slabs broke on uneven ground at a door. Slabs (40 cm) are left for
   poured concrete, told apart by the palette's lightness: `TownPaving` 0.49, `TunnelRoof` 0.59.
 - **Noise far out**: pattern points are thousands of metres from 0. A hash of `floor(p)` and `floor(p) + 1` may round one corner two ways, and

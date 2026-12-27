@@ -35,5 +35,23 @@ public static class RampLooks
     private static int Slot(GripId grip) => grip switch { GripId.Wand => 1, GripId.Cart => 2, _ => 0 };
     /// <summary>A few milliseconds the first time.</summary>
     public static FigureSkin Skin(int look, GripId grip) => Skins[look * 3 + Slot(grip)] ??= HumanMeshBuilder.Skin(new FigureLook(Palette(look), Grip: grip));
-    public static bool Has(int look, GripId grip) => Skins[look * 3 + Slot(grip)] != null;
+    private static readonly System.Threading.Tasks.Task<FigureSkin>?[] Making = new System.Threading.Tasks.Task<FigureSkin>?[Count * 3];
+
+    /// <summary>Whether it is there; asked for the first time it is begun, on a worker (6 to 9 ms each).</summary>
+    public static bool Ready(int look, GripId grip)
+    {
+        int i = look * 3 + Slot(grip);
+        if (Skins[i] != null) return true;
+        if (Making[i] is not { } on)
+        {
+            var its = new FigureLook(Palette(look), Grip: grip);
+            Making[i] = AirRamp.AtOnce(() => HumanMeshBuilder.SkinApart(its));
+            return false;
+        }
+        if (!on.IsCompleted) return false;
+        // (one that failed is made here, where the error is seen)
+        if (on.IsCompletedSuccessfully) Skins[i] = on.Result;
+        Making[i] = null;
+        return on.IsCompletedSuccessfully || Skin(look, grip) != null;
+    }
 }

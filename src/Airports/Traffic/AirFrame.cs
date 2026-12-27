@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
+using UnitSport.Avatar.Fleet;
 using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Traffic;
@@ -25,6 +26,12 @@ public sealed record AirFrame
     public double Wheelbase { get; }
     public double Length => Nose + Tail;
 
+    /// <summary>
+    /// The front left door, by the reference point: its middle ahead, the sill's outer edge to the left (15 cm out of the skin, as the
+    /// cabins' decks have it: <c>AirstairsDock.LocalSill</c>), and the sill over the ground. What a jet bridge is fitted to (#424).
+    /// </summary>
+    public (double Ahead, double Side, double Sill) Door { get; }
+
     /// <summary>Over the threshold, when the nose comes up, and the climb, m/s.</summary>
     public double Landing { get; }
     public double Rotate { get; }
@@ -35,6 +42,8 @@ public sealed record AirFrame
     private AirFrame(string name, AircraftType t, double span)
     {
         (Name, Span, Nose, Tail, Wheelbase) = (name, span, t.Nose, t.Tail, t.Wheelbase);
+        var sill = FleetShape.Of(t, keep: false).Sill(0);
+        Door = (-sill.Z, 0.15 - sill.X, sill.Y);
         (Landing, Rotate, Climb, TakeOffRun) = t.Propellers ? (60, 62, 82, 1500) : t.Size > StandSize.C ? (72, 78, 92, 2600) : (69, 74, 92, t.Size == StandSize.B ? 1800 : 2200);
     }
 

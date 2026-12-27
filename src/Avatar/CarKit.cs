@@ -25,7 +25,7 @@ public static class CarKit
     {
         if (b.Tread == 0 && !b.RoofRack && !b.BullBar) return;
         var d = CarMeshBuilder.For(b, wheelbase);
-        var material = HumanMeshBuilder.Material();
+        var material = HumanMeshBuilder.VehicleMaterial(plain: true);
         // the shell hangs 0.5 m below the body pivot (CarRig.Assemble): so does the kit
         var offset = new Vector3(0, -0.5f, 0);
 

@@ -3,6 +3,10 @@
 
 # Roads carry their lanes, intersections laid out from lane data (#700)
 
+> [!IMPORTANT]
+> The pocket layout this note was written for is deleted (#2934): `junction-planner` lays every junction out. The user's
+> decisions below stand; where a rule or number differs, that note is right. Methods and classes of `TileRewriter` named here may be gone.
+
 Part names (approach, mouth, lead-in, closing line, storage, setback, ...): `intersection-parts` (diagram).
 
 Plan and reasoning: `docs/plans/intersection-lanes.md`. What is built:

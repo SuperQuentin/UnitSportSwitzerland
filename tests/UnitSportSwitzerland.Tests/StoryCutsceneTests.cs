@@ -1,5 +1,6 @@
 using System.Linq;
 using Godot;
+using UnitSport.Adventure;
 using UnitSport.Adventure.Story;
 using UnitSport.Cinema;
 using Xunit;
@@ -14,6 +15,18 @@ public class StoryCutsceneTests
 
     private static StoryCutscene S(CutShot[] shots, params CutMark[] marks) =>
         new("t", CutStage.Of("edith"), shots) { Marks = marks };
+
+    [Fact]
+    public void Something_in_the_air_comes_down_along_its_way()
+    {
+        var film = new StoryCutscene("x", CutStage.Place(new AreaTarget("x", 0, 0, 1)),
+            [new CutShot { Seconds = 4, Keys = [new Key(0, Pt.Set(0, 0, 0), Pt.Set(0, 0, -1), 30)], Acts = [CutAct.Walk(0, "cabin", 0, 0, 10) with { Up = 5 }] }])
+            { Marks = [new CutMark("cabin", 0, -20) { Up = 25 }, new CutMark("you", 1, 0)] };
+        Assert.Equal(25, film.Timing.At("cabin", 0)!.Value.Up);
+        Assert.Equal(15, film.Timing.At("cabin", 1)!.Value.Up!.Value, 3);
+        Assert.Equal(5, film.Timing.At("cabin", 3)!.Value.Up);
+        Assert.Null(film.Timing.At("you", 1)!.Value.Up);
+    }
 
     [Fact]
     public void Every_written_cutscene_is_sound_and_every_step_has_one()
@@ -134,6 +147,18 @@ public class StoryCutsceneTests
         Assert.False(CutStart.Over(100, 10, 111));
         Assert.True(CutStart.Over(100, 10, 111 + CutStart.GraceSeconds));
         Assert.True(CutStart.Over(100, 0, 100 + CutStart.LeadSeconds + CutStart.GraceSeconds + 0.1));   // one this build does not know
+    }
+
+    [Fact]
+    public void Only_the_host_waits_long_for_the_ground_close_by_and_nobody_with_a_helper_comes_far_too_late()
+    {
+        Assert.Equal(CutStart.HereSeconds, CutStart.LoadMost(host: true, here: false));
+        Assert.Equal(CutStart.HorizonSeconds, CutStart.LoadMost(host: true, here: true));   // only the horizon is missing
+        double helper = CutStart.LoadMost(host: false, here: false);
+        Assert.Equal(CutStart.HorizonSeconds, helper);
+        // the helper ready at its latest, the server starts it without the host, who loads as long as it may; and the other way round
+        Assert.True(CutStart.HereSeconds - (helper + CutStart.LoadSeconds) <= 3);
+        Assert.True(helper - CutStart.LoadSeconds <= 3);
     }
 
     [Fact]

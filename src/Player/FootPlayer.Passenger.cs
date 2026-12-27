@@ -300,9 +300,9 @@ public partial class FootPlayer
     /// <summary>Sat in seat <paramref name="seat"/> of <paramref name="host"/>'s vehicle (boarded, or the vehicle changed hands).</summary>
     public void BoardAs(int host, int seat)
     {
-        if (_sliding) EndSlide();
-        if (Aboard) LeaveDeck(keepVelocity: false);
-        _deckWait = 0f;
+        if (Walk.Sliding) Walk.EndSlide();
+        if (Aboard) Decks.Leave(keepVelocity: false);
+        Decks.StopWaiting();
         bool boarding = RidingWith == 0;
         RidingWith = host;
         SeatIndex = seat;
@@ -323,8 +323,8 @@ public partial class FootPlayer
     public void TakeVehicle(VehicleState state, int seat)
     {
         float look = _lookYaw;
-        if (Aboard) LeaveDeck(keepVelocity: false);
-        _deckWait = 0f;
+        if (Aboard) Decks.Leave(keepVelocity: false);
+        Decks.StopWaiting();
         if (_seated != null && IsInstanceValid(_seated)) _seated.QueueFree();
         _seated = null;
         RidingWith = 0;
@@ -372,7 +372,7 @@ public partial class FootPlayer
         StepOut(hard ? velocity * 0.25f + Vector3.Up * 6f : velocity);
         if (hard) _stunTimer = 1.2f;
         // out of a car that sank (#299): up to the surface, swimming (#301)
-        SurfaceIfInWater();
+        Swim.SurfaceIfIn();
     }
 
     /// <summary>

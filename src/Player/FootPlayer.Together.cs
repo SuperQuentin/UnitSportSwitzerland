@@ -65,7 +65,7 @@ public partial class FootPlayer
     {
         if (!InCrevasse) return;
         InCrevasse = false;
-        CollisionMask = (CollisionMask & ~CrevasseLayer) | (_walkMask & 1u);
+        CollisionMask = (CollisionMask & ~CrevasseLayer) | (WalkMask & 1u);
     }
 
     /// <summary>The owner's pose in a slot, over what the walk or the climb published: PoseKind <see cref="PoseCrevasse"/> and what the figure does.</summary>

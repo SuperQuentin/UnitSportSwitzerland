@@ -45,7 +45,9 @@ Banter =
 `StoryPhone` rings on the invites' own card (`InviteService.OfferLocal`, kind `storycall`): the chime, the phone's buzz, F2 / Shift+F2,
 the pad's Start menu, the VR wrist menu. It waits for a free moment (no talk, cutscene or match), then rings 25 s. Answered, the line is
 spoken without a place. Declined, missed or answered when it cannot be heard (a round began, a friend's talk is on), a toast says so and the **Journal keeps the line** while that next mission waits; nothing
-is stored for it (`StoryChain.Journal` derives it). The card is this client's own: its ids start at 2^30, no server knows it, and it works
+is stored for it (`StoryChain.Journal` derives it). Once the mission it points at
+runs (this player's, or a friend's they help on), the card is **taken back** (`QuestEngine.CallOver`, `InviteService.WithdrawLocal`): the caller stands
+there, so it is neither answered nor missed and nothing is told. The card is this client's own: its ids start at 2^30, no server knows it, and it works
 offline, where `StoryClient` makes the invite service.
 
 ## The load and the rope

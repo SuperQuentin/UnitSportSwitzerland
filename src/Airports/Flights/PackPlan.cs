@@ -33,6 +33,8 @@ public sealed class PackPlan
     private readonly Leg[] _turn;
     private readonly Dictionary<string, AirlineInfo> _airlines;
     private readonly Dictionary<string, AirportInfo> _airports;
+    /// <summary>What the gates' doors say, where that is not their own name.</summary>
+    private readonly Dictionary<string, string> _shown;
 
     /// <param name="desks">The pack the airline's rows are sized by: the recorded week, so that a live update never moves a desk.</param>
     /// <param name="pins">By <see cref="PinKey"/>.</param>
@@ -45,6 +47,7 @@ public sealed class PackPlan
         _desks = new DeskZones(desks ?? pack, site.Desks);
         _airlines = pack.Airlines.GroupBy(a => a.Icao).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         _airports = pack.Airports.GroupBy(a => a.Icao).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        _shown = site.Gates.Where(g => g.Shown != null && g.Shown != g.Ref).GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Shown!, StringComparer.Ordinal);
         AllStays = Stays(pack, Cyclic);
         _placed = new Placement[pack.Rows.Count * pack.Days];
         _turn = Enumerable.Repeat(Leg.None, _placed.Length).ToArray();
@@ -149,7 +152,7 @@ public sealed class PackPlan
             Other = other, Aircraft = AircraftKind.Of(day.Type ?? row.Type), Cargo = cargo, Border = FlightRules.Border(Pack.Airport.Country, other.Country),
             Source = Pack.Source, Scheduled = scheduled, LocalScheduled = new TimeOnly(row.Scheduled / 60, row.Scheduled % 60), Blocks = blocks,
             Taxi = arrives ? Pack.TaxiIn : Pack.TaxiOut, Cancelled = day.Cancelled,
-            Stand = day.Cancelled ? null : at.Stand, Gate = day.Cancelled ? null : at.Gate, FirstDesk = desks.First, Desks = desks.Count, Belt = at.Belt, Turn = turnId,
+            Stand = day.Cancelled ? null : at.Stand, Gate = day.Cancelled || at.Gate == null ? null : _shown.GetValueOrDefault(at.Gate, at.Gate), FirstDesk = desks.First, Desks = desks.Count, Belt = at.Belt, Turn = turnId,
         };
     }
 }

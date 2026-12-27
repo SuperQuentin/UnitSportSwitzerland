@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Avatar.Real;
 
 namespace UnitSport.Avatar;
 
@@ -19,8 +20,32 @@ public readonly record struct FigureLook(HumanPalette Palette, bool Legs = true,
     /// <summary>Whether it is built for a lit style (<see cref="HumanMeshBuilder.SmoothFigures"/>): read when the look is made.</summary>
     public bool Smooth { get; init; } = HumanMeshBuilder.SmoothFigures;
 
+    /// <summary>
+    /// How it is built in the realistic styles (#309): 0 not (every other style, an alien, a fursuit), <see cref="HumanMeshBuilder.RealFull"/>,
+    /// <see cref="HumanMeshBuilder.RealLight"/> or, for the crowd far off, <see cref="HumanMeshBuilder.RealFar"/>. Read when the look is made.
+    /// </summary>
+    public int Real { get; init; } = HumanMeshBuilder.RealFigures;
+
+    /// <summary><see cref="HumanMeshBuilder.FigureDetail"/> as this look has it.</summary>
+    public int Detail => HumanMeshBuilder.DetailOf(Smooth, Real);
+
+    /// <summary>The finest realistic figure it takes: any by default, <see cref="HumanMeshBuilder.RealLight"/> or
+    /// <see cref="HumanMeshBuilder.RealFar"/> for a crowd's, <see cref="HumanMeshBuilder.RealNone"/> for who has none (a child).</summary>
+    public int Finest { get; init; } = HumanMeshBuilder.RealFull;
+
+    /// <summary>
+    /// How old a realistic face is (<see cref="Real.RealSpec.Age"/>); 0 leaves it to the hair: grey is past sixty, any other a young adult's (#309).
+    /// </summary>
+    public float Age { get; init; }
+
+    /// <summary>The same look as the style in use builds it (<see cref="HumanMeshBuilder.FigureDetail"/>).</summary>
+    public FigureLook InStyle() => this with { Smooth = HumanMeshBuilder.SmoothFigures, Real = HumanMeshBuilder.RealOf(this) };
+
     /// <summary>The bag it carries (#2693), built into the skin like a garment; default none.</summary>
     public BagLook Bag { get; init; }
+
+    /// <summary>Finger bones, for a figure whose hands open and close (<see cref="SkinnedFigure.SetFingers"/>); bare hands and gloves only.</summary>
+    public bool Fingers { get; init; }
 }
 
 /// <summary>A look's skinned mesh, built once at rest (<see cref="HumanMeshBuilder.Skin"/>), and what its bones are measured from.</summary>
@@ -34,6 +59,8 @@ public sealed class FigureSkin
     internal HumanMeshBuilder.SkinBody Body { get; init; } = null!;
     /// <summary>How many bones it is posed by: the body's, and a skirt's when it has one.</summary>
     public int BoneCount => BindInverse.Length;
+    /// <summary>A realistic figure's triangles for far off (<see cref="Real.RealThin"/>), for the copies baked from it; null for any other.</summary>
+    internal int[]? Thin { get; init; }
     /// <summary>Whether its hem flutters in the wind (a skirt, robe or dress): the shader's <c>skirt_flutter</c>.</summary>
     public bool Flutters { get; init; }
 }
@@ -65,7 +92,7 @@ public static partial class HumanMeshBuilder
     /// How many bones a skinned figure has (<see cref="FigureSkin.BoneCount"/>): the body's, and a
     /// skirt's after them; bone 0 is its origin, which never moves.
     /// </summary>
-    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount + TailBones + 2 + 1;
+    public const int BodyBones = BoneSkirt, MaxBones = BoneSkirt + 2 * SkirtBoneCount + TailBones + 2 + 1 + 2 * FingerBones;
 
     /// <summary>A skirt's bones, and as many again for a tier under it (<see cref="SkirtBones"/>).</summary>
     private const int SkirtBoneCount = SkirtLevels * SkirtSectors;
@@ -126,8 +153,12 @@ public static partial class HumanMeshBuilder
         /// <summary>A carried bag's own bone.</summary>
         public int BagAt => GloveAt + (Gloves ? 2 : 0);
 
-        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's, a tail's, the paws', a carried bag's.</summary>
-        public int Bones => BagAt + (CarriedBag(Bag.Kind) ? 1 : 0);
+        /// <summary>The bones it is posed by: the body's, a skirt's, a tier's, a tail's, the paws', a carried bag's, the fingers'.</summary>
+        public int Bones => FingersAt + (Fingers ? 2 * FingerBones : 0);
+
+        /// <summary>Whether its fingers have bones of their own (<see cref="FigureLook.Fingers"/>), and the first of them.</summary>
+        public bool Fingers;
+        public int FingersAt => BagAt + (CarriedBag(Bag.Kind) ? 1 : 0);
 
         public static SkinBody Of(HumanPalette palette)
         {
@@ -153,12 +184,22 @@ public static partial class HumanMeshBuilder
         var key = look with { Palette = look.Palette.Wind == Vector3.Zero ? look.Palette : look.Palette with { Wind = Vector3.Zero } };
         // a suit's colours and paint layers are in its material (FursuitPaint), not its mesh: suits of one shape share a skin (#2178)
         if (key.Palette.Fursuit is { } suit) key = key with { Palette = key.Palette with { Fursuit = suit.ShapeKey() } };
+        if (key.Real != RealNone) key = key with { Real = key.Finest == RealNone ? RealNone : RealTier(key.Palette, key.Real) };
         if (Skins.TryGetValue(key, out var skin)) return skin;
         // a full cache is emptied, not evicted by age: a figure keeps the skin it was given
         if (Skins.Count >= 128) Skins.Clear();
         var before = _tinting;
         _tinting = key.Palette;
         try { return Skins[key] = BuildSkin(key); }
+        finally { _tinting = before; }
+    }
+
+    /// <summary>As <see cref="Skin"/>, from any thread: built anew, for the caller to keep (its buffers are a thread's own, only the shared store is not).</summary>
+    public static FigureSkin SkinApart(in FigureLook look)
+    {
+        var before = _tinting;
+        _tinting = look.Palette;
+        try { return BuildSkin(look); }
         finally { _tinting = before; }
     }
 
@@ -170,19 +211,39 @@ public static partial class HumanMeshBuilder
         if (look.Grip != GripId.None) r = r with { Grip = look.Grip };   // a sword (#1371: both hands) or a microphone (#2546: the item hand) held: its fist built into the look
         else if (CarriedBag(look.Bag.Kind)) r = r with { Grip = GripId.Case };   // a bag's handles in the item hand's fist (#2693)
         // a pedalling foot points straight ahead along its pedal (PoseCyclist)
-        if (look.Pedalling) r = r with { ToeL = r.AnkleL + PedalToe, ToeR = r.AnkleR + PedalToe };
+        if (look.Pedalling && look.Real == RealNone) r = r with { ToeL = r.AnkleL + PedalToe, ToeR = r.AnkleR + PedalToe };
         return r;
     }
 
     /// <summary>A pedalling foot's toe from its ankle, and a dressed one's ankle from the pedal (as the cyclist's legs always were).</summary>
     private static readonly Vector3 PedalToe = new(0, 0, 0.09f), PedalAnkle = new(0, 0.03f, -0.03f);
 
-    private static FigureSkin BuildSkin(in FigureLook look)
+    /// <summary>A realistic foot on its pedal: the ankle from the pedal's axle, the toe from the ankle as on the ground.</summary>
+    private static readonly Vector3 BallAnkle = new(0, 0.095f, -0.10f), FootRestToe = new(0, -0.045f, 0.145f);
+
+    private static FigureSkin BuildSkin(in FigureLook asked)
+    {
+        // a suit or an alien asked for by a check, not through Skin: never a person's body
+        var look = asked.Real == RealNone ? asked : asked with { Real = RealTier(asked.Palette, asked.Real) };
+        var (scratch, body, inverse) = Compose(look);
+        var mesh = scratch.Build();
+        return new FigureSkin
+        {
+            Look = look, Mesh = mesh, Thin = scratch.Thin, BindInverse = inverse, Body = body,
+            Flutters = Flutters(look.Palette.Outfit),
+        };
+    }
+
+    /// <summary>A look drawn at rest with every vertex on its bones, what the bones are measured from, and their rest frames inverted.</summary>
+    private static (MeshScratch Scratch, SkinBody Body, Transform3D[] Inverse) Compose(in FigureLook look)
     {
         var rig = BindRig(look);
         var palette = look.Palette;
         var body = SkinBody.Of(palette);
         body.Bag = look.Bag;
+        body.Fingers = CanBendFingers(look);
+        var real = look.Real != RealNone ? RealPeople.Make(SpecOf(look)) : null;
+        if (real != null) body.Shape = OnForm(real.Form);
         var fit = new Fit(rig, body.Shape);
         body.SkirtTop = SkirtTopOf(fit);
         body.Tail = MakeTail(palette.Fursuit, body.Shape, fit.Torso);
@@ -200,27 +261,24 @@ public static partial class HumanMeshBuilder
         }
         var weigher = new Weigher(rig, body);
         var scratch = new MeshScratch { Weigher = weigher };
-        _smoothOverride = look.Smooth;
+        var (smooth, tier, drawn, jointed) = (_smoothOverride, _realOverride, _real, _jointed);
+        (_smoothOverride, _realOverride, _real, _jointed) = (look.Smooth, look.Real, real, body.Fingers);
         try
         {
-            AppendRig(scratch, palette, rig, look.Legs && !look.Pedalling, look.Helmet, look.Hat, look.Body, look.Head, look.FullFace);
-            if (look.Pedalling)
+            AppendRig(scratch, palette, rig, look.Legs && (!look.Pedalling || real != null), look.Helmet, look.Hat, look.Body, look.Head, look.FullFace);
+            if (look.Pedalling && real == null)
             {
                 PedallingLeg(scratch, palette, rig.HipL, rig.KneeL, rig.AnkleL, rig.ToeL);
                 PedallingLeg(scratch, palette, rig.HipR, rig.KneeR, rig.AnkleR, rig.ToeR);
             }
             if (look.Bag.Kind != StreetBag.None) AppendBag(scratch, fit, body);
         }
-        finally { _smoothOverride = null; }
+        finally { (_smoothOverride, _realOverride, _real, _jointed) = (smooth, tier, drawn, jointed); }
         var frames = new Transform3D[body.Bones];
         Frames(rig, body, Vector3.Zero, frames);
         var inverse = new Transform3D[frames.Length];
         for (int i = 0; i < frames.Length; i++) inverse[i] = frames[i].AffineInverse();
-        return new FigureSkin
-        {
-            Look = look, Mesh = scratch.Build(), BindInverse = inverse, Body = body,
-            Flutters = Flutters(palette.Outfit),
-        };
+        return (scratch, body, inverse);
     }
 
     // a skin built for a style other than the one in use (a cached look made under the other one)
@@ -239,7 +297,7 @@ public static partial class HumanMeshBuilder
         if (f.Skin is not { } skin) return;
         var frames = (_frames ??= new Transform3D[MaxBones]).AsSpan(0, skin.BoneCount);
         // a tail sways with the gait, leans against a turn and idles (bones only, nothing allocated)
-        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default, f.GloveOffL, f.GloveOffR);
+        Frames(r, skin.Body, wind, frames, skin.Body.Tail != null ? f.NextTailSway(speed, phase, tuck) : default, f.GloveOffL, f.GloveOffR, f.FingersL, f.FingersR);
         if (skin.Look.Palette.Fursuit != null) f.NoteTail(frames[BoneTrunk + 4], speed, phase, tuck);
         if (skin.Body.Gloves) f.NoteHands(frames[BoneArmL + 3], frames[BoneArmR + 3]);
         f.Pose(frames);
@@ -251,12 +309,12 @@ public static partial class HumanMeshBuilder
     /// <summary><see cref="BuildStride"/>'s figure as bones: the gait, a dance, an item's arms, VR hands, a pointing finger, an instrument's arms.</summary>
     public static void PoseStride(SkinnedFigure f, float speed, float phase, ItemArmPose arm = ItemArmPose.None, float armBlend = 0f,
         DanceParams? dance = null, VrArms? vr = null, Pointing? point = null, Vector3 wind = default, HandHold? hold = null, InstrumentPlay? instrument = null,
-        StageStep? step = null, float breath = 0f)
+        StageStep? step = null, float breath = 0f, Bearing bearing = default, TrackedPose? tracked = null)
     {
         // a skirt with no measured wind still feels the stride's own (#251)
         if (wind == Vector3.Zero && speed > 0.05f && f.Skin is { Flutters: true }) wind = new Vector3(0, 0, -speed);
         // a held hand (#1266) over the item's arms; VR hands over both; an instrument's arms over the item's
-        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(GaitWithDance(speed, phase, dance, step), arm, armBlend, breath), hold), instrument), vr), point);
+        var rig = ApplyPoint(ApplyVr(ApplyInstrument(ApplyHold(ApplyArms(Borne(GaitWithDance(speed, phase, dance, step, tracked), bearing), arm, armBlend, breath), hold), instrument), vr), point, PointReach(f.Skin?.Look.Real ?? RealNone));
         if (f.Skin is { } carrier && carrier.Look.Bag.Kind != StreetBag.None) rig = ApplyCarry(rig, carrier.Body);
         PoseRig(f, rig, wind, speed, phase);
     }
@@ -284,11 +342,18 @@ public static partial class HumanMeshBuilder
             };
         }
         bool dressed = f.Skin is { } skin && !skin.Look.Palette.Outfit.IsEmpty;
+        bool real = f.Skin is { Body.Shape.Form: not null };
         (Vector3 Hip, Vector3 Knee, Vector3 Ankle, Vector3 Toe) Leg(int side)
         {
             var hip = t >= 1f ? frame.LegHip(side, to) : frame.LegHip(side, from).Lerp(frame.LegHip(side, to), t);
             // BikeFrame.Pedal carries the sign: the cranks are drawn from the same call, so the two cannot disagree
             var pedal = frame.Pedal(crankAngle, side);
+            // a realistic foot is a whole one: its ball on the pedal, the ankle up behind it, and the leg goes to the ankle (#309)
+            if (real)
+            {
+                var ankle = pedal + BallAnkle;
+                return (hip, Limb.Solve(hip, ankle, Player.BikeFrame.ThighLength, Player.BikeFrame.ShinLength, new Vector3(0, 0, 1)), ankle, ankle + FootRestToe);
+            }
             // the knee leads the hip on a bicycle; +Z is forward in author space
             var knee = Limb.Solve(hip, pedal, Player.BikeFrame.ThighLength, Player.BikeFrame.ShinLength, new Vector3(0, 0, 1));
             return (hip, knee, dressed ? pedal + PedalAnkle : pedal, pedal + PedalToe);
@@ -361,7 +426,8 @@ public static partial class HumanMeshBuilder
     /// Every bone's frame in <paramref name="r"/>, author space, into <paramref name="frames"/>:
     /// joint math only. <paramref name="wind"/> blows a skirt's hem downwind (<see cref="AppendSkirt"/>).
     /// </summary>
-    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames, in TailSway sway = default, float gloveL = 0f, float gloveR = 0f)
+    private static void Frames(in Rig r, SkinBody body, Vector3 wind, Span<Transform3D> frames, in TailSway sway = default, float gloveL = 0f, float gloveR = 0f,
+        float openL = RelaxedHand, float openR = RelaxedHand)
     {
         frames[0] = Transform3D.Identity;
         var torso = new Torso(r, body.Shape);
@@ -411,6 +477,11 @@ public static partial class HumanMeshBuilder
             frames[body.GloveAt + 1] = GloveFrame(frames[BoneArmR + 3], 1f, gloveR);
         }
         if (CarriedBag(body.Bag.Kind)) frames[body.BagAt] = BagFrame(r, frames[BoneArmL + 3]);
+        if (body.Fingers)
+        {
+            FingerFrames(frames[BoneHandL], -1f, body.Shape.Hand, openL, frames.Slice(body.FingersAt, FingerBones));
+            FingerFrames(frames[BoneHandR], 1f, body.Shape.Hand, openR, frames.Slice(body.FingersAt + FingerBones, FingerBones));
+        }
     }
 
     /// <summary>How far the paw hangs from the wrist when it is off (#2178): out to the side, down, and its cuff at the end of a strap.</summary>
@@ -574,7 +645,7 @@ public static partial class HumanMeshBuilder
         for (float sp = 0f; sp < band - 0.05f; sp += 0.25f)
             for (int k = 0; k < 10; k++)
             {
-                var q = torso.Surface(sp, Mathf.Tau * k / 10f, 0.010f);
+                var q = torso.Surface(sp, Mathf.Tau * k / 10f, TrunkClear(shape));
                 points[n++] = new Vector4(q.X, q.Y, q.Z, 0f);
             }
         for (int leg = 0; leg < 2; leg++)
@@ -584,7 +655,7 @@ public static partial class HumanMeshBuilder
             {
                 float lt = j / 7f;
                 var q = Along(hip, knee, ankle, lt);
-                points[n++] = new Vector4(q.X, q.Y, q.Z, LegRadius(shape, lt) + 0.014f);
+                points[n++] = new Vector4(q.X, q.Y, q.Z, LegClear(shape, lt));
             }
         }
         points = points[..n];
@@ -603,8 +674,8 @@ public static partial class HumanMeshBuilder
                 foreach (var b in points)
                 {
                     var v = new Vector3(b.X, b.Y, b.Z) - c;
-                    if (Mathf.Abs(v.Dot(axis)) > reach) continue;
-                    want = Mathf.Max(want, v.Dot(d) + b.W);
+                    float round = Clearance(shape, b.W, Mathf.Abs(v.Dot(axis)) - reach);
+                    if (round >= 0f) want = Mathf.Max(want, v.Dot(d) + round);
                 }
                 need[q] = want;
             }
@@ -735,6 +806,7 @@ public static partial class HumanMeshBuilder
             PartTier => Tier(p),
             PartBag => new(BoneTrunk + _body.BagStation),
             PartBagCarried => new(_body.BagAt),
+            >= PartFinger and < PartFinger + 2 * FingerBones => new(_body.FingersAt + part - PartFinger),
             // a handle: the bar in the fist on the hand, its cords down to the bag between the hand and the bag
             PartBagHandle => new(BoneArmL + 3, _body.BagAt, Mathf.Clamp((_body.BagGripY - 0.015f - p.Y) / (_body.BagDrop - 0.015f), 0f, 1f)),
             _ => new(0),

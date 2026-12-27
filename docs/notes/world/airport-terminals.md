@@ -5,7 +5,7 @@
 
 Plan: `docs/plans/airports.md`, phase 2. `src/Airports/Terminal/` turns a terminal's outline into a whole terminal,
 the same on every machine, engine-free and tested in tier 0 (`TerminalPlanTests`). `src/Airports/Building/` builds it in
-place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8),
+place and stands it in the world. Left to later phases: people (7), what boards and signs say (6), jet bridges (8, `airport-jet-bridges`),
 tickets and who may pass (9).
 
 ## The plan
@@ -27,9 +27,43 @@ tickets and who may pass (9).
   joined to every other. A cell counts as floor only when its corners do, or rooms overhang slanted walls.
 - **Gates on walkways** (Zurich's Dock E, London's fingers): the lounge goes to the first wide floor on the way in
   (`WideBy`), and that way stays free. A gate wall in a slit nobody can walk out of is dropped.
+  The duty free is placed before the lounges and leaves the floor before every gate's door (`HallGrid.Hold`).
+- **An airport's terminals share the work** (`TerminalPlace.Homes`, #2965): a remote stand's passengers wait where the bus gates
+  are mapped, each terminal as many stands as its part of them; with none mapped, in the nearest terminal with a street. Those
+  with a street are sized for the passengers of their docks too (`TerminalInput.Through`).
+- **Docks and their terminal** (`TerminalPlace.Ways`, #2977): every building without a street belongs to one terminal with one, the
+  nearest of those with a third of the largest one's floor; one farther than `TerminalNorms.FarDock` (150 m) from all goes where the
+  most room is left. A building without gates takes part from 2,500 m2 where it touches two others: a hall of shops between
+  the docks (Zurich's Airside Center); one by itself has no way (Geneva's Terminal 2). Both get a `TerminalPassage`, the plan a `TerminalStation`: a cabin
+  (`AnchorKind.Shuttle`, 6 x 6 m) past security, all of a terminal's side by side.
+- **The cabin** (`TerminalMotion.Shuttle`): there is one at each end, on one clock (the flights'), so doors shut and open at both together, every
+  30 s, every minute for a far one. Nothing goes through the ground: half way along, `AirportTerminals.Shuttles.cs` puts who stands in one into the
+  same place of the other, each copy of the game the bodies it has authority over. The hall at the other end is built during the ride; if it is
+  not there in time the doors open again at this end. `TerminalShuttle` moves the door leaves and the lamps behind the windows.
+- **A pier with a side door is a dock** (`TerminalPlace.Pier`, #3007): a building with a street that touches a terminal of twice its floor, has stands,
+  and less than a third of the other's street, checks in over there. Geneva's Aile Est, 46 m of street against 185 m.
+- **Too small for a hall, no terminal** (`TerminalFit`, #3007): Zurich's G6, 30 x 27 m. `Settle` makes its stands remote and drops the gates and bridges at its
+  walls, on every network that comes in (`AirportSites`); a test that reads a fixture itself calls it too. Without it the schedule flew from stands no plan had a gate for.
+- **The schedule keeps to stands with a gate**: of two never used together the one the terminal has its gate for (`TerminalPlace.Served`).
+- **The docks beyond the border** (`TerminalPlace.Abroad`, #2977, #3007): no data says which gates are for flights abroad. Where a dock stands alone (over
+  `FarDock` from its terminal, `BorderDock` stands at its walls), the farthest one is (Zurich's Dock E): and so is every dock most of whose stands take wide-body
+  aircraft (E, F: Geneva's Aile Est and Satellites 30 and 40, as in reality). The terminal gets the border strip though it
+  has no gate of its own, the cabin starts behind it (`TerminalPassage.Abroad`), and the schedule has its gates for flights abroad alone.
+- **Heard** (`TerminalSounds`, `TerminalMachineVoice`, #3007): a cabin's and a lift's doors, chime and ride, begun by the clock that moves them,
+  within 28 m of the camera; a cabin also rings 2.5 s before its doors shut.
+- **One name for a gate** (`TerminalPlace.BusGates`): the door a bus leaves from has the mapped bus gate's name, else its first stands' names,
+  and `SiteFacilities` gives the schedule the same, so board, pass, sign and door agree in every building.
+- **A control tower in a terminal** (`TerminalTowers`, #2965): the outline is cut round the tower's foot (a notch or a hole) and
+  the tower goes down to the ground by itself: the mapped faces above are drawn on downward, a low one gets a shaft. No window
+  looks at it; its lift's door is on the apron or in the hall round it, and its only one (`Building.Shaft`: no front door). Under 70 % of the floor left: the building stays.
+- **The ride's check**: `--shuttleride solo` with `--chunks fixture:airport --airportdock` (the test airport gets a dock), and
+  `tools/shuttleridecheck.sh` with a second player and a bot (`--botcabin`: its visits all go by cabin).
+- 1.5 m round a cabin and 8 m before its doors have nothing on them (`StationRound`, `StationFront`); a gate's rows of seats that come nearer are left out. `TerminalLineTests` finds what does not fit.
+- **A body on a way** (`TerminalRoute`) that ran wide at a turn comes back to the line before it goes on: aimed at the next point, tens of metres
+  off, it crept along the shop the way goes round and gave up (`--terminalnet solo` says what it touched).
 - **The proof** (`TerminalCheck.Problems`): walks the plan. Every zone reached, every gate from the street through
   security, no way round it, none from reclaim back airside, every gate to the street and to each other gate, no overlap.
-- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | random:N | random:=SEED>...`
+- **Look at plans**: `dotnet run -c Release --project tools/TerminalPlans -- <out dir> <outline.txt | airport_site_ICAO.json[.gz] | random:N | random:=SEED>...`
   draws one PNG per terminal and prints its problems; non-zero exit when there are any. Real outlines (OSM, ODbL):
   `tests/UnitSportSwitzerland.Tests/fixtures/airports/` (London, Geneva, Zurich). The unit tests build it (#2911): a new dependency of the planner breaks there.
 - **Cost**: 0.5 to 3.5 s of CPU per terminal, mostly the rooms. Plan once per airport, on a worker thread.
@@ -106,6 +140,10 @@ tickets and who may pass (9).
 - **Halls are meshed per 40 m tile and level** on workers: drawn within 170 m of the eye, solid within 45 m, moving steps
   within 90 m. Workers are two threads below normal priority (`TerminalBuilding.Aside`), never the shared pool, which takes
   the main thread's time on a busy machine. Godot objects are made on the main thread only. Before a body goes somewhere, ask `TerminalBuilding.Ready`.
+- **From outside** (`TerminalShape`, `InteriorMeshBuilder.TerminalShell`, #2965): glass on every storey as mapped (`TerminalPlan.Storey`), one
+  roof. A high hall is as many whole storeys as go into 12.6 m; the wall over it goes on in bands of glass with nothing behind.
+  What sticks out narrow (8.4 m at most) from a hall over 5.3 m high, a walkway to a gate or a stair's bay, is a `TerminalArm`:
+  one storey, a ceiling and a roof of its own. **Ask `ClearAt(p)`, not `Clear`, for the headroom at a point.**
 - **One table says what is solid**: `TerminalFootprint`, read by the plan's walk and by the game's collision.
 - **Lifts, escalators, travelators and carousels run on the shared clock** (`ClockSync.SimNow`), so peers agree with nothing
   sent. Steps are a set slid or turned by less than one gap, never a mesh rebuilt; what carries a body is the constant
@@ -113,7 +151,7 @@ tickets and who may pass (9).
 - **Lighting**: the interior shader's light list with three kinds only terminals use (`TerminalLights`): ceiling rows, a
   window with a reach, a room's rectangle. An ordinary interior never has them and renders as before.
 - **Glass** (`terminal_glass.gdshader`) writes no depth, so what is transparent behind it stays, and darkens at night. A room
-  built against the facade has a panel there, not its back in a window.
+  built against the facade has a panel there, not its back in a window: from outside it is dark glass (`WallCutKind.Blind`).
 - **Sections come in pieces** (30 000 corners drawn, 6 000 solid) within half of `CommitBudgetMs` a frame. Only the shell casts
   a shadow. An eye faster than 30 m/s, an aircraft landing past, opens only what is within 60 m.
 - **Furniture** (`InteriorMeshBuilder.TerminalFurniture`, model viewer "Airport") is meshed into the sections: no nodes.
@@ -123,6 +161,9 @@ tickets and who may pass (9).
 
 - `TerminalWalk` cells are 0.5 m and a body is 0.68 m wide: thin glass is grown (`TerminalFootprint.Walked`), and a cell where
   a body would brush something costs extra. Without that the plan said "clear" where the game's body got stuck.
+  Walls of halls and rooms count too, with their doors as gaps (#2995: a line in Zurich's Dock E ran 5 cm from a corner).
+  They only make a way dearer: `Free` and `Clear` (where a crowd stands and walks) do not ask them. `TerminalLineTests` holds
+  every line between street and gate of the test airport, London, Geneva and Zurich to a player's width.
 - `AirportTerminals.TripToGate` gives a way in and a way out, `TerminalRoute` walks it for whoever reads no keys. They are
   two ways: many doors are one-way.
 - **Bots** (`BotTerminalVisit`, one of `WanderBrain`'s visits) use that grid, not a baked surface: `InteriorManager`'s baker
@@ -164,3 +205,19 @@ of 24 frames, the median of the differences). A mean over a whole view does not 
   69-99 % busy where a below-normal program was left unrun for up to 4 s. Why it takes the terminal (none in 14 runs without it) is not known.
 - **Measure with `--gcquiet play`**: a test run compacts the heap whenever loading goes quiet, up to 0.9 s, which players never
   have. `--terminalperf run` measures the run alone.
+
+## The street side's ground (#2970)
+
+- **A survey has no ground under a deck or a building** and draws a slope between what stands round it: 5 m against the glass of
+  Zurich's Terminal 1. `KerbGround` holds the ground between a street wall and its kerb to the line from floor to kerb, level for a
+  lane beside it, then up to 8 % off it for 10 m, then 2:3, up as well as down: a dip of `Fill` (2.5 m) is filled with its roads,
+  a deeper one is a way down and stays. To the lane past the kerb it is paved. As the leaf is read: no region is rebuilt.
+- **A road at grade there stands on the same false slope** and lifted the ground again. `KerbRoads` brings it down, unless it meets a
+  bridge deck at its own height. Above the kerb, or between two decks, it is a deck whatever the survey calls it (Geneva's forecourt).
+  Every read of a leaf's roads goes through it (`LeafStore.DressRoads`): the traffic's graphs, often built before a
+  terminal stands, read those leaves again (`TerminalGround.RoadsMoved`).
+- **A "tunnel" over the ground is a road through a building** (Zurich's car parks): `LeafRoadBlend` raises the ground over a
+  bore by `MostRoof` (10 m) at most; where it would take more, the ground stays as it is without the tunnel.
+- **No road lifts the ground under a floor** (`CubeLeafContent.Floored`): a footbridge raised it to the ceiling of Terminal 1's hall.
+- **The check**: `--headless -- --terminalgroundcheck DIR[,DIR]` over a region folder's leaves (about a minute for Zurich, Geneva and
+  London): no ground through any floor, a way on foot without a step from every street door to the kerb, 40 m of kerb in one go.

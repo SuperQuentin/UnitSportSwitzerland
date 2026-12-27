@@ -32,11 +32,11 @@ public static class CornerPlanner
 
     public sealed class Stats
     {
-        public int Corners, Built, OneSided, Squared, Banded, Arcs, Gaps, Fillets, Covered, Facade, Road, Shape, CoreCorners, CoreArmsMissing;
+        public int Corners, Built, OneSided, Squared, Banded, Gaps, Fillets, Covered, Facade, Road, Shape, CoreCorners, CoreArmsMissing;
         public double Area;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture, $"""
-                corners: {Corners:N0} with a sidewalk on either side, {Built:N0} built ({Squared:N0} squared, {Banded:N0} along the kerb, {Area:N0} m2; {Arcs:N0} round a widening's kerb arc, #711), {Covered:N0} covered by a side carried on to the kerb ({Gaps:N0} wedges laid before its bands, #711), {OneSided:N0} one-sided, {Fillets:N0} outer corners rounded (#711); rejected: a wall {Facade:N0}, a carriageway {Road:N0}, shape {Shape:N0}; of the planner's cores (#818) {CoreCorners:N0} corners given, {CoreArmsMissing:N0} whose arm lies in another tile
+                corners: {Corners:N0} with a sidewalk on either side, {Built:N0} built ({Squared:N0} squared, {Banded:N0} along the kerb, {Area:N0} m2), {Covered:N0} covered by a side carried on to the kerb ({Gaps:N0} wedges laid before its bands, #711), {OneSided:N0} one-sided, {Fillets:N0} outer corners rounded (#711); rejected: a wall {Facade:N0}, a carriageway {Road:N0}, shape {Shape:N0}; of the planner's cores (#818) {CoreCorners:N0} corners given, {CoreArmsMissing:N0} whose arm lies in another tile
             """);
     }
 
@@ -76,11 +76,11 @@ public static class CornerPlanner
     /// <summary>Two arms closer than this to a straight line (cosine of 30 degrees off it) are in line: the kerb between them is a straight side.</summary>
     private const double InLineCos = 0.866;
 
-    /// <summary>The arms' directions match an arc's within this (cosine of 30 degrees).</summary>
-    private const double ArcArmCos = 0.866;
+    /// <summary>The arms' directions match a carried side's within this (cosine of 30 degrees).</summary>
+    private const double SideArmCos = 0.866;
 
     public static List<RoadAreaProp> Plan(TileId id, IReadOnlyList<RoadSegment> segments, IReadOnlyList<RoadJunction> caps,
-        Facades facades, Stats stats, IReadOnlyList<RoadAreaProp>? pavement = null, IReadOnlyList<KerbArc>? arcs = null,
+        Facades facades, Stats stats, IReadOnlyList<RoadAreaProp>? pavement = null,
         IReadOnlyList<PathEnd>? pathEnds = null, IEnumerable<RoadAreaProp>? bands = null,
         IReadOnlyDictionary<RoadJunction, List<CornerInput>>? cores = null, IReadOnlyList<RoadTransition>? transitions = null,
         bool bends = true)
@@ -140,7 +140,7 @@ public static class CornerPlanner
                     claimed.Add(a.End);
                     claimed.Add(b.End);
                     stats.CoreCorners++;
-                    Pair(id, segments, ends, a, b, outline, cap, facades, stats, props, null, c.Arc, c.Landing);
+                    Pair(id, segments, ends, a, b, outline, cap, facades, stats, props, c.Arc, c.Landing);
                 }
                 continue;
             }
@@ -153,9 +153,7 @@ public static class CornerPlanner
                     if (DistanceToRing(Plan(segments[e.Seg].Points, e.AtStart ? 0 : segments[e.Seg].PointCount - 1), ring) < 0.3)
                         arms.Add(e);
             foreach (var e in arms) claimed.Add(e);
-            // the cap's kerb arcs: both ends at its ring (an arc is clamped to the mouths, which lie on it)
-            var capArcs = arcs?.Where(k => DistanceToRing(k.Line[0].P, ring) < ArcReach && DistanceToRing(k.Line[^1].P, ring) < ArcReach).ToList();
-            Corners(id, segments, ends, arms, ring, cap, facades, stats, props, capArcs);
+            Corners(id, segments, ends, arms, ring, cap, facades, stats, props);
         }
 
         // bare bends: two street ends sharing a point, no cap (#1660: laid once per block, apart from the caps' corners)
@@ -166,14 +164,13 @@ public static class CornerPlanner
             var b = Outward(segments[list[1].Seg], list[1].AtStart);
             double turn = 180 - Math.Acos(Math.Clamp(a.Dot(b), -1, 1)) * 180 / Math.PI;
             if (turn < MinBendDeg) continue;
-            Corners(id, segments, ends, list, null, null, facades, stats, props, null);
+            Corners(id, segments, ends, list, null, null, facades, stats, props);
         }
         return props;
     }
 
     private static void Corners(TileId id, IReadOnlyList<RoadSegment> segments, Dictionary<(long, long), List<End>> ends,
-        List<End> arms, List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats, List<RoadAreaProp> props,
-        List<KerbArc>? arcs)
+        List<End> arms, List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats, List<RoadAreaProp> props)
     {
         if (arms.Count < 2) return;
         // (#711) a footpath or track joining a junction leads into the sidewalk corner, it does not split it: the corner runs
@@ -192,25 +189,24 @@ public static class CornerPlanner
             var a = ordered[i];
             var b = ordered[(i + 1) % ordered.Count];
             if (ordered.Count == 2 && i == 1 && ring == null) break;   // a bend has one inside and one outside: both from i = 0 below
-            Pair(id, segments, ends, a, b, ring, cap, facades, stats, props, arcs);
+            Pair(id, segments, ends, a, b, ring, cap, facades, stats, props);
             if (ordered.Count == 2 && ring == null)
             {
                 // the bend's other corner: B's left and A's right
                 var cb2 = Walk(segments, ends, b.End, left: true);
                 var ca2 = Walk(segments, ends, a.End, left: false);
                 if (ca2 != null && cb2 != null && (ca2.Kerb_ > 0) == (cb2.Kerb_ > 0)
-                    && Build(id, segments, cb2, ca2, null, null, facades, stats, null, (null, null), out _) is { } p2) props.Add(p2);
+                    && Build(id, segments, cb2, ca2, null, null, facades, stats, (null, null), out _) is { } p2) props.Add(p2);
             }
         }
     }
 
     /// <summary>
     /// The corner between arm A's left and arm B's right looking out (each arm's end at the node and its direction out of it):
-    /// round <paramref name="fixedArc"/> where one is given (a core's own kerb, #818), else round the matching kerb arc of
-    /// <paramref name="arcs"/>, else round the cap's ring; its outer fillet.
+    /// round the cap's ring, as a core's own corner where <paramref name="fixedArc"/> is given (#818); its outer fillet.
     /// </summary>
     private static void Pair(TileId id, IReadOnlyList<RoadSegment> segments, Dictionary<(long, long), List<End>> ends, (End End, Vec2 Out) a, (End End, Vec2 Out) b,
-        List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats, List<RoadAreaProp> props, List<KerbArc>? arcs, KerbArc? fixedArc = null,
+        List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats, List<RoadAreaProp> props, KerbArc? fixedArc = null,
         bool landing = false)
     {
         // a core's corner (#818) only where both arms have their side at the mouth (the user, Oct 16: walking on to a sidewalk
@@ -247,24 +243,11 @@ public static class CornerPlanner
         var nodeB = Plan(segments[b.End.Seg].Points, b.End.AtStart ? 0 : segments[b.End.Seg].PointCount - 1);
         var carried = ring == null ? (null, null) : (EndOf(node, a.Out, left: true), EndOf(nodeB, b.Out, left: false));
         if (Traced(id, node) && (carried.Item1 ?? carried.Item2) != null) Console.WriteLine($"[corner]   beside a path carried to the kerb ({(carried.Item1 != null ? "A" : "")}{(carried.Item2 != null ? "B" : "")})");
-        // round the kerb arc beside a widening (#711), else (or where that corner cannot stand) round the cap
-        RoadAreaProp? prop = null;
-        bool covered = false;
+        // round the cap
         var (squaredBefore, gapsBefore) = (stats.Squared, stats.Gaps);
-        if (ArcOf(arcs, a.Out, b.Out) is { } arc)
-        {
-            var (facade, road, shape) = (stats.Facade, stats.Road, stats.Shape);
-            prop = Build(id, segments, ca, cb, ring, cap, facades, stats, arc, carried, out covered, bandOnly: coreCorner);
-            if (prop == null) (stats.Facade, stats.Road, stats.Shape) = (facade, road, shape);
-            else stats.Arcs++;
-            if (Traced(id, node)) Console.WriteLine($"[corner]   round a kerb arc of {arc.Line.Count} points: {(prop == null ? covered ? "covered by the carried side" : "failed" : "built")}");
-        }
-        if (prop == null && !covered)
-        {
-            var (facade, road, shape) = (stats.Facade, stats.Road, stats.Shape);
-            prop = Build(id, segments, ca, cb, ring, cap, facades, stats, null, carried, out covered, bandOnly: coreCorner);
-            if (Traced(id, node)) Console.WriteLine($"[corner]   round the cap: {(prop != null ? "built" : covered ? "covered by the carried side" : $"failed (facade {stats.Facade - facade}, road {stats.Road - road}, shape {stats.Shape - shape})")}");
-        }
+        var (facade, road, shape) = (stats.Facade, stats.Road, stats.Shape);
+        var prop = Build(id, segments, ca, cb, ring, cap, facades, stats, carried, out bool covered, bandOnly: coreCorner);
+        if (Traced(id, node)) Console.WriteLine($"[corner]   round the cap: {(prop != null ? "built" : covered ? "covered by the carried side" : $"failed (facade {stats.Facade - facade}, road {stats.Road - road}, shape {stats.Shape - shape})")}");
         if (covered) stats.Covered++;
         if (prop != null) props.Add(prop);
         if (_extra is { Count: > 0 } extra) { props.AddRange(extra); extra.Clear(); }   // a wedge laid in its sides' bands (#711)
@@ -322,27 +305,15 @@ public static class CornerPlanner
     }
 
     private static RoadAreaProp? Build(TileId id, IReadOnlyList<RoadSegment> segments, Chain a, Chain b,
-        List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats, KerbArc? arc,
+        List<(Vec2 P, float Y)>? ring, RoadJunction? cap, Facades facades, Stats stats,
         (PathEnd? A, PathEnd? B) ends, out bool covered, bool bandOnly = false)
     {
         covered = false;
-        // kerb: A's sidewalk start in to the node, round the cap, out to B's sidewalk start; beside a widening
-        // (#711) in to A's mouth, round the kerb arc, out from B's mouth: the cap's own corner lies under the widening
+        // kerb: A's sidewalk start in to the node, round the cap, out to B's sidewalk start
         var poly = new List<(Vec2 P, float Y)>();
-        if (arc != null)
-        {
-            for (int k = a.Kerb.Count - 1; k >= 0; k--)
-                if ((arc.Line[0].P - a.Kerb[k].P).Dot(a.Inward) > 0.05) poly.Add(a.Kerb[k]);
-            poly.AddRange(arc.Line);
-            foreach (var p in b.Kerb)
-                if ((arc.Line[^1].P - p.P).Dot(b.Inward) > 0.05) poly.Add(p);
-        }
-        else
-        {
-            for (int k = a.Kerb.Count - 1; k >= 0; k--) poly.Add(a.Kerb[k]);
-            if (ring != null) poly.AddRange(RingBetween(ring, a.Kerb[0].P, b.Kerb[0].P));
-            poly.AddRange(b.Kerb);
-        }
+        for (int k = a.Kerb.Count - 1; k >= 0; k--) poly.Add(a.Kerb[k]);
+        if (ring != null) poly.AddRange(RingBetween(ring, a.Kerb[0].P, b.Kerb[0].P));
+        poly.AddRange(b.Kerb);
         // the corner as it would be with no side carried on: what is left of it before the carried bands' starts (#711)
         var whole = new List<(Vec2 P, float Y)>(poly);
         int wholeKerb = poly.Count;   // its kerb line first
@@ -1160,9 +1131,6 @@ public static class CornerPlanner
         return p.DistanceTo(a + ab * t);
     }
 
-    /// <summary>A kerb arc ends this close (m) to its cap's ring.</summary>
-    private const double ArcReach = 4.0;
-
     /// <summary>Over this far (m) into a corner from a side's end its bands ease from the street's straight profile into the curve (#711).</summary>
     private const double JointEase = 1.5;
 
@@ -1332,7 +1300,7 @@ public static class CornerPlanner
 
     /// <summary>
     /// The side carried on to the kerb (#711) on an arm's left (or right) looking out from <paramref name="node"/>: its
-    /// direction within <see cref="ArcArmCos"/> of the arm's, on that side of it, the nearest within 25 m; or null.
+    /// direction within <see cref="SideArmCos"/> of the arm's, on that side of it, the nearest within 25 m; or null.
     /// </summary>
     private static PathEnd? EndOf(Vec2 node, Vec2 armOut, bool left)
     {
@@ -1340,7 +1308,7 @@ public static class CornerPlanner
         if (_pathEnds is null) return null;
         foreach (var e in _pathEnds)
         {
-            if (e.Out.Dot(armOut) < ArcArmCos || e.At.DistanceTo(node) > 25 || (armOut.Cross(e.At - node) > 0) != left) continue;
+            if (e.Out.Dot(armOut) < SideArmCos || e.At.DistanceTo(node) > 25 || (armOut.Cross(e.At - node) > 0) != left) continue;
             if (best == null || e.At.DistanceTo(node) < best.At.DistanceTo(node)) best = e;
         }
         return best;
@@ -1369,24 +1337,6 @@ public static class CornerPlanner
         double length = 0;
         for (int i = 1; i < line.Count; i++) length += line[i].P.DistanceTo(line[i - 1].P);
         return length;
-    }
-
-    /// <summary>
-    /// The kerb arc of the corner between arm A's left and arm B's right (#711), matched by the arms' directions
-    /// out of the junction, not by distance: the best match within <see cref="ArcArmCos"/> on both arms, or null.
-    /// </summary>
-    private static KerbArc? ArcOf(List<KerbArc>? arcs, Vec2 outA, Vec2 outB)
-    {
-        if (arcs is null) return null;
-        KerbArc? best = null;
-        double score = double.MinValue;
-        foreach (var k in arcs)
-        {
-            double sa = k.OutA.Dot(outA), sb = k.OutB.Dot(outB);
-            if (sa < ArcArmCos || sb < ArcArmCos || sa + sb <= score) continue;
-            (best, score) = (k, sa + sb);
-        }
-        return best;
     }
 
     /// <summary>The ring's vertices strictly between the two points nearest <paramref name="from"/> and <paramref name="to"/>, the shorter way round.</summary>

@@ -11,7 +11,7 @@
 - `Terrain/GroundMask` (half-metre grid a tile, from the road and building tiles) keeps it off roads, rails and houses; water, pits
   and slopes past ~50 degrees are left out by the ground's own answers.
 - Colour from `common/real_land`, as the ground under it. Shapes: `Terrain/GrassShapes` (model viewer, category Terrain).
-- Options: Settings > Video, "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
+- Options: Settings > Video > Realistic graphics (`realistic-options`), "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has
   half the thickness and at most 35 m; a lean or headless run none.
 - **What it costs is triangles**, so three meshes by a cell's distance (`GrassShapes.Tuft(variant, tier)`: 150 to 2.5 m, 26 to 12 m, 9
   beyond, the same width of leaf in all), a cell's instances sorted by their own chance so that the tufts the shader has shrunk

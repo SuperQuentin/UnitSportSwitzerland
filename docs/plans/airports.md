@@ -144,7 +144,7 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 
 **10. The ramp.** The turnaround as a timed play round each aircraft: chocks, power, belt loaders and dollies, catering, fuel, cleaners, tug and pushback, marshaller. Vehicles one can drive. Fire service with its drills, follow-me car, bird control, de-icing and snow ploughs in winter.
 
-**11. ATC.** Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
+**11. ATC.** (#2642, PR 2646, in review: `docs/notes/world/airport-radio.md`.) Calls written by templates from the controller's real decisions (phase 4), heard as radio babble with subtitles on the tuned frequency, in every cockpit and in the walkable tower. A player who flies may ask for start, taxi, take-off and landing, and is given a slot.
 
 **12. Aircraft and airlines** (#2637, PR 2638: `docs/notes/world/airport-fleet.md`). Airline colours by code, plain name; more types by what the schedules really fly (a turboprop and a regional jet for YXU, A220, A321, 737, a widebody).
 #2637: 18 types from one builder, colours for the airlines the recorded weeks see (`docs/notes/world/airport-fleet.md`).
@@ -154,6 +154,11 @@ runway controller per airport: runway in use from the wind, separation, occupanc
 ### Wave 4: the big ones
 
 **14. Geneva.** The generator at GVA: several terminals and satellites, underground links, the border inside the building, the French sector. Fix rules, not the airport.
+Status after #3007 (14b, the ways outside, is #3001). Stands: Terminal 1 with its three levels and its border inside; Aile Est as its pier and the four satellites, reached from it; Aile Est and
+Satellites 30 and 40 (gates C and B) past the passports, as in reality. Differs: the ways to the satellites are cabins where Geneva has underground walkways; Terminal 2 is
+a dock without a way (really the winter charters' check-in, with buses to Terminal 1's piers); part of the gates D is for flights abroad in reality, none here.
+Missing: **the French sector** (gates F, with a check-in, security and belt of its own and the customs road from Ferney). No map says which rooms are whose; it needs a rule for a
+terminal of two countries, and the road's end from #3001.
 
 **15. Zurich.** Its ground data first (not on the development PC today), then docks, the Skymetro, three runways and their hours.
 

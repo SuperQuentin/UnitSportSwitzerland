@@ -264,7 +264,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (Core.CmdArgs.Has("--showpaths")) ShowPaths = true;   // (#2451) the debug menu's Vehicle paths from the start, for shots
         // --rules in the flat frame too (#2228: a course's LV95 tiles under Ontario's rules); the earth world sets it as well
         if (!World.Rules.PlaceRules.Apply(Core.CmdArgs.Value("--rules"), out var rulesError)) GD.PushError($"[traffic] {rulesError}");
-        _bodyMaterial = HumanMeshBuilder.Material();
+        _bodyMaterial = HumanMeshBuilder.VehicleMaterial(plain: true);
         _lampMaterial = TrafficMeshBuilder.LampMaterial();
     }
 
@@ -1006,7 +1006,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                 sideTaken = Mathf.Sign(easing);
             // closer than a metre: the one behind (on one spot, the one with the lower habit) waits as if the other were just
             // ahead. Skipping it, as it did, a car that got that close drove on through the queue, or the two as one (#854)
-            if (along > -1f && along < 1f && car.Habit < other.Habit && (d - dir * along).Length() < 1f) DoubledNow++;
+            if (along > -1f && along < 1f && car.Habit < other.Habit && (d - dir * along).Length() < 1f)
+            {
+                DoubledNow++;
+                if (LogSteps && _doubledLogged++ < 40)
+                    GD.Print(FormattableString.Invariant($"[onespot] at {car.Head.X:F1},{car.Head.Z:F1}: two cars within 1 m, {car.Speed * 3.6f:F0} and {other.Speed * 3.6f:F0} km/h, on a path {car.Route.Edge.Path is not null}/{other.Route.Edge.Path is not null}, lines {car.Lane:F2}/{other.Lane:F2}, strips {car.Strip}/{other.Strip}, turns {car.Turn}/{other.Turn}"));
+            }
             // (#1134: two standing body on body, the probe's overlap watch)
             if (car.Speed < 0.3f && other.Speed < 0.3f && Mathf.Abs(d.Dot(dir)) < 3.5f && Mathf.Abs(d.Dot(rightOf)) < 1.7f && Mathf.Abs(d.Y) < 3f)
                 (overlapping, car.OverlapWith) = (true, other);
@@ -2690,6 +2695,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
     /// <summary><c>--trafficcheck</c> (#854): pairs of cars on one spot this tick (within 1 m), and the most in any tick.</summary>
     public int DoubledNow { get; private set; }
+    private static readonly bool LogSteps = CmdArgs.Has("--log-steps");
+    private int _doubledLogged;
     public int DoubledMost { get; private set; }
     public float PathStepIn { get; private set; }
     public float PathStepOut { get; private set; }
@@ -2779,8 +2786,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         var to = car.Route.Edge;
         if (to.Path is { } onto && from.Path is null)
         {
-            car.Lane = Keep(car, from, fromForward) + car.Lane - onto.FromOffset;
+            float usual = Keep(car, from, fromForward), was = car.Lane;
+            car.Lane = usual + was - onto.FromOffset;
             PathEntries++;
+            // (--log-steps, #2944: every step over 1 m onto a path, with what the car was doing on its lane)
+            if (LogSteps && Mathf.Abs(car.Lane) > 1f)
+                GD.Print(FormattableString.Invariant($"[pathstep] {Mathf.Abs(car.Lane):F2} m at {car.Head.X:F1},{car.Head.Z:F1}: onto a {onto.Move} path from offset {onto.FromOffset:F2}, the car at {usual + was:F2} (usual line {usual:F2}, easing {was:F2}, aim {car.LaneAim:F2}, wanted {car.LaneWanted:F2}), strip {car.Strip}, lane {car.LaneIndex}, turn {car.Turn}, {car.Speed * 3.6f:F0} km/h"));
             if (OnBusLanes(car)) { if (to.BusOnly) BusPathsTaken++; else BusCarPathsTaken++; }
             if (car.Wants is var (wantAt, want) && want != SignalMoves.None && (fromForward ? from.ApproachAtEnd : from.ApproachAtStart) is var (here, _) && here == wantAt)
             {
@@ -2914,6 +2925,9 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             {
                 var (mouth, mouthForward) = legs[i - 1];
                 int strip = mouth.StripAt(mouthForward, atTravelEnd: true, path.FromOffset, OnBusLanes(car));
+                // (#3004) back over the pieces before the mouth by where the lane is, not by its id: a piece numbered from its own
+                // end has another lane by that id, even one of the other direction, and a car followed it across the median
+                if (strip >= 0) strip = TransitionLanes.CarryBackAll(new LegPieces(legs, car.Route.Leg), i - car.Route.Leg, strip, OnBusLanes(car));
                 if (strip >= 0 && car.Strip < 0 && count) TransitionFollows++;
                 // (#2451) on a motorway or ramp a car already in a lane moves to the path's only near it, into a gap, one lane at a time
                 if (strip >= 0 && car.Strip >= 0 && strip != car.Strip && RoadCrossSection.IsHighSpeed(edge.Class) && edge.OpenAhead(forward, car.Route.Arc, car.Strip) > 0f)
@@ -2931,6 +2945,12 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (!PathAhead(car)) OwnLane(car, edge, forward, count);
         if (car.Strip < 0 || edge.LaneAt(forward, car.Route.Arc, car.Strip) is not { } lane) return;
         car.LaneWanted = lane - Keep(car, edge, forward);
+    }
+
+    /// <summary>A car's legs from its own on, as <see cref="TransitionLanes.IPieces"/> (#3004).</summary>
+    private readonly struct LegPieces(List<(LaneEdge Edge, bool Forward)> legs, int from) : TransitionLanes.IPieces
+    {
+        public (RoadTransition? Transition, bool Forward) this[int k] => (legs[from + k].Edge.Transition, legs[from + k].Forward);
     }
 
     private (LaneEdge, bool)? NextRoad((LaneEdge Edge, bool Forward) leg, Vehicle? car = null)
@@ -3245,13 +3265,13 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// One solid unit. Its box is the mesh's own bounds: the hand-typed ones stood 15 cm over a
     /// car, 20 cm over a van and 30 cm short of a carriage roof.
     /// </summary>
-    private Node3D Unit(ArrayMesh body, ArrayMesh lamps, float drawn = 0f)
+    private Node3D Unit(ArrayMesh body, ArrayMesh lamps, float drawn = 0f, Aabb? solid = null)
     {
         if (!Drawn) return new Node3D();
         var node = new AnimatableBody3D { SyncToPhysics = false };
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
         node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
-        var box = body.GetAabb().Merge(lamps.GetAabb());
+        var box = solid ?? body.GetAabb().Merge(lamps.GetAabb());
         node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() });
         return node;
     }

@@ -106,13 +106,12 @@ public partial class PoiMarkers : Node3D
             foreach (var poi in _near)
                 if (PlacesService.HasMarker(places.Catalogue, poi)) _shown.Add(poi);
             var mine = AdventureService.Instance?.Mine.Get(PlacesProgress.Section);
-            // the shape: which POIs, done or not, and whether the ground under each is known yet
+            // the shape: which POIs, done or not, and the ground under each
             var sb = new System.Text.StringBuilder();
             foreach (var poi in _shown)
             {
                 bool done = mine != null && (mine.Synced.Contains(poi.Id) || !poi.Is(PoiFlags.Viewpoint) && mine.Found.ContainsKey(poi.Id));
-                bool ground = _ground(origin.ToWorld(poi.E, poi.N, 0)) != null;
-                sb.Append(poi.Id).Append(done ? '+' : '-').Append(ground ? 'g' : '.');
+                sb.Append(poi.Id).Append(done ? '+' : '-').Append(GroundSpot.Key(_ground(origin.ToWorld(poi.E, poi.N, 0))));
             }
             sb.Append((int)(origin.E / 1000)).Append('/').Append((int)(origin.N / 1000));
             string shape = sb.ToString();
@@ -128,6 +127,16 @@ public partial class PoiMarkers : Node3D
         _flags.Multimesh.InstanceCount = 0;
     }
 
+    /// <summary>For the checks: what is shown against the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(_placed.Select(p => ToGlobal(p.Item2)), _ground);
+
+    /// <summary>For the checks: everything placed anew.</summary>
+    internal void Again()
+    {
+        _shape = "";
+        _next = 0;
+    }
+
     private void Place(WorldOrigin origin, PlacesProgress? mine)
     {
         _placed.Clear();
@@ -135,9 +144,7 @@ public partial class PoiMarkers : Node3D
         int flags = 0;
         foreach (var poi in _shown)
         {
-            var w = origin.ToWorld(poi.E, poi.N, poi.Elevation);
-            if (_ground(w) is { } g) w.Y = g;
-            _placed.Add((poi, w - GlobalPosition));
+            _placed.Add((poi, GroundSpot.In(this, origin.Frame, GlobalPos.FromLv95(poi.E, poi.N, poi.Elevation), _ground, out _)));
             counts[(int)KindOf(poi)]++;
         }
         for (int k = 0; k < 3; k++) _layers[k].Multimesh.InstanceCount = counts[k];
@@ -160,7 +167,7 @@ public partial class PoiMarkers : Node3D
     public Poi? InReach(FootPlayer p)
     {
         if (_placed.Count == 0 || p.Indoors) return null;
-        var at = p.GlobalPosition - GlobalPosition;
+        var at = ToLocal(p.GlobalPosition);
         Poi? best = null;
         float bd = ReachM * ReachM;
         foreach (var (poi, local) in _placed)

@@ -427,7 +427,7 @@ public static partial class HumanMeshBuilder
             var p = Vector3.Zero;
             for (int k = 0; k < 4; k++)
                 if (bw[v * 4 + k] > 0f) p += bones[bi[v * 4 + k]] * rest[v] * bw[v * 4 + k];
-            if (custom != null && custom[v * 4 + 3] != 0f) p.Y = Mathf.Max(p.Y, floor);
+            if (custom != null && custom[v * 4 + 3] is > 0f or -1f) p.Y = Mathf.Max(p.Y, floor);   // (a realistic figure marks its other vertices -10 and below)
             // the same vertex where it was rebuilt, or (a facet turned round its limb) the surface near it
             float gap = sameCount ? p.DistanceTo(target[v]) : float.MaxValue;
             if (gap > 0.001f) gap = Mathf.Min(gap, (grid ??= new TriangleGrid(target, tris, 0.02f)).Distance(p, 0.03f));
@@ -516,6 +516,23 @@ public static partial class HumanMeshBuilder
                             foreach (int i in list)
                                 best = Mathf.Min(best, p.DistanceTo(Closest(p, _v[_t[i]], _v[_t[i + 1]], _v[_t[i + 2]])));
             return best;
+        }
+
+        /// <summary>A realistic person's surface: hems turned in, hair in sheets, an open collar. The nearest triangle's side then says little, so
+        /// <see cref="Encloses"/> has the last word on what is inside.</summary>
+        public bool Layered { get; init; }
+
+        /// <summary>Whether the surface goes round <paramref name="p"/>: the solid angle all its triangles take up from there, half a turn or more.</summary>
+        public bool Encloses(Vector3 p)
+        {
+            double sum = 0;
+            for (int i = 0; i < _t.Length; i += 3)
+            {
+                Vector3 a = _v[_t[i]] - p, b = _v[_t[i + 1]] - p, c = _v[_t[i + 2]] - p;
+                float la = a.Length(), lb = b.Length(), lc = c.Length();
+                sum += 2.0 * Math.Atan2(a.Dot(b.Cross(c)), la * lb * lc + a.Dot(b) * lc + b.Dot(c) * la + c.Dot(a) * lb);
+            }
+            return Math.Abs(sum) > 2.0 * Math.PI;
         }
 
         /// <summary>The geometric normal of the triangle starting at index <paramref name="tri"/>, turned by <paramref name="orient"/> (-1 for a surface wound the other way).</summary>

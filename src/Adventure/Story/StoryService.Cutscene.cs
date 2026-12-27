@@ -36,7 +36,7 @@ public partial class StoryService
     public string? CutReady(long peer, string missionId, int step, int tries)
     {
         if (!Authority) return "Not here.";
-        if (AttemptOf(peer) is not { } a || a.Mission != missionId || a.State.Step != step || a.State.Tries != tries) return "That part of the story is over.";
+        if (Attending(peer, missionId) is not { } a || a.Mission != missionId || a.State.Step != step || a.State.Tries != tries) return "That part of the story is over.";
         if (ShowingOf(a) is not { } show) return "No cutscene now.";
         if (show.Ready.Count == 0) show.FirstReadyAt = ClockSync.SimNow;
         show.Ready.Add(peer);
@@ -71,7 +71,7 @@ public partial class StoryService
             foreach (long p in show.Players) if (show.Ready.Contains(p)) SendGo(p, a, show);
             return;
         }
-        bool late = CutStart.Over(show.WentAt, show.Seconds, now);
+        bool late = StoryCutscenePlayer.Instance is not { HeldAt: not null } && CutStart.Over(show.WentAt + (StoryCutscenePlayer.Instance?.HeldFor ?? 0), show.Seconds, now);
         if (!late && !CutsceneOver(a, show)) return;
         if (late) GD.Print($"[story] cutscene {show.Cutscene} of {a.Mission} ran out: on without waiting any longer");
         if (_adventure.Progress(a.Host) is not { } hp) return;

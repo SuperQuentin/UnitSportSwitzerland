@@ -149,7 +149,7 @@ public partial class AirportCaption : CanvasLayer
         _text.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
         _text.GrowHorizontal = Control.GrowDirection.Both;
         _text.GrowVertical = Control.GrowDirection.Begin;
-        _text.OffsetBottom = -150;
+        _text.OffsetBottom = -180;   // over the prompt and the word above it (InventoryUi, #2935): boarding called at the gate shows all three
         AddChild(_text);
         Visible = false;
     }

@@ -7,7 +7,7 @@ namespace UnitSport.Terrain.Vineyard;
 /// What a vineyard is drawn of (#2530): the terrace walls and the path steps into a tile's prop mesh (tile-local, absolute heights,
 /// through <see cref="VillagePieces.Geo"/>), and the vine row module, one shared mesh the rows' MultiMeshes instance.
 /// </summary>
-public static class VineyardPieces
+public static partial class VineyardPieces
 {
     private static Color C(float r, float g, float b) => new Color(r, g, b).SrgbToLinear() with { A = 0f };
     private static Color Shade(Color c, float k) => new(c.R * k, c.G * k, c.B * k, 0f);
@@ -138,7 +138,7 @@ public static class VineyardPieces
     /// fuller and higher over each plant and pinched between them, varying a little in height, girth and green; metres in Y and Z.
     /// About 150 triangles.
     /// </summary>
-    public static PierMeshBuilder.MeshData ModuleData()
+    public static VillagePieces.Geo ModuleData()
     {
         var g = new VillagePieces.Geo { Collision = false };
         const float L = VineyardPlan.ModuleM;
@@ -186,7 +186,7 @@ public static class VineyardPieces
             Post(g, x, 0.04f, Foot + 0.05f, Bark, U);
             Post(g, x + 0.14f, 0.03f, 1.45f, Stake, U);
         }
-        return new PierMeshBuilder.MeshData(g.Vertices.ToArray(), g.Colors.ToArray(), g.Indices.ToArray());
+        return g;
     }
 
     /// <summary>A post as two crossed quads (the prop material draws both faces): four triangles where a box is eight.</summary>

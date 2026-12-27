@@ -789,6 +789,12 @@ public static partial class OsmRoads
         Way(34, T("highway", "secondary", "oneway", "yes", "name", "Well", "lanes", "2", "maxspeed", "50"), (946, 1790, 1264), (943, 1700, 1264));
         Way(35, T("highway", "secondary", "oneway", "yes", "name", "Well", "lanes", "5", "maxspeed", "50"), (943, 1700, 1264), (947, 1450, 1264), (942, 1400, 1257));
         var wellEast = Way(36, T("highway", "secondary", "oneway", "yes"), (942, 1400, 1257), (948, 1450, 1250), (949, 1700, 1250));
+        // #2900: one name with a direction word is one road (London's Wellington Road / Wellington Road South), merged under the kept
+        // (longer) side's name; two streets' names with a direction word each stay apart (a couplet, as Riverside Drive / Queens Avenue)
+        var oakSouth = Way(37, T("highway", "secondary", "oneway", "yes", "name", "Oak Road South"), (961, 1390, 1100), (962, 1710, 1100));
+        var oak = Way(38, T("highway", "secondary", "oneway", "yes", "name", "Oak Road"), (963, 1700, 1114), (964, 1400, 1114));
+        var laneEast = Way(39, T("highway", "tertiary", "oneway", "yes", "name", "Elm Lane East"), (965, 1400, 1170), (966, 1700, 1170));
+        var streetWest = Way(40, T("highway", "tertiary", "oneway", "yes", "name", "Elm Street West"), (967, 1700, 1182), (968, 1400, 1182));
         var (lat1, lon1) = plane.ToLatLon(1800, 1300);
         var region = new Region
         {
@@ -805,15 +811,24 @@ public static partial class OsmRoads
         Expect(east.Attr.OneWay == 0 && (east.Flags & RoadFlags.Divided) == 0 && east.Merged is { Count: 1 }, "the merged road is two-way, not divided, one span");
         Expect(east.N.All(y => Math.Abs(y - 307.5) < 0.01), $"the merged road runs on the middle ({string.Join(", ", east.N)})");
         Expect(nodes[35] == (150, 307.5) && nodes[32] == (300, 307.5), $"the other side's nodes are on the merged road ({nodes[35]}, {nodes[32]})");
-        // 2 lanes east, 2 through lanes west (the left-turn lane is a pocket), a 1.5 m bike lane west, a 15 m gap less 2 x 3.3 and 3 x 3.3 halved
+        // 2 lanes east, 2 through lanes west (the left-turn lane is a pocket), a 1.5 m bike lane west, a 15 m gap less 2 x 3.3 and 3 x 3.3 halved,
+        // and the island holds the left-turn lane's 3.3 m, which the pocket takes back at the mouth (#2930)
         var x = MergedSection(east.OwnTags!, east.Kerb!.Value, westbound.Tags, westbound.Kerb!.Value, east.Merged![0].GapM, RulesProfile.Ontario);
-        Expect(x.Text == "bike:150:-|car:330:-|car:330:-|island:675|car:330:+|car:330:+|verge:200|walk:150",
+        Expect(x.Text == "bike:150:-|car:330:-|car:330:-|island:1005|car:330:+|car:330:+|verge:200|walk:150",
             $"the merged road's section ({x.Text})");
         Expect(Math.Abs(east.Width - x.CarriagewayWidth) < 0.01, $"the merged road is its section's width ({east.Width})");
         Expect(across.Refs.Length == 3 && Math.Abs(across.N[1] - 307.5) < 0.01 && Math.Abs(across.E[1] - 150) < 0.01,
             $"the street across crosses the middle at one point ({string.Join(" ", across.E.Zip(across.N))})");
         Expect(region.Roads.Contains(couplet1) && region.Roads.Contains(couplet2) && couplet1.Attr.OneWay == 1, "one-ways of two names stay apart");
-        Expect(region.Dual.Roads == 6, $"six dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Dual.Roads == 7, $"seven dual carriageways merged ({region.Dual.Roads})");
+        Expect(region.Roads.Contains(oakSouth) && !region.Roads.Contains(oak) && oakSouth.Attr.OneWay == 0
+            && oakSouth.Tags.GetValueOrDefault("name") == "Oak Road South",
+            $"one name with a direction word is one road, named as its kept side (#2900: {oakSouth.Tags.GetValueOrDefault("name")})");
+        Expect(region.Roads.Contains(laneEast) && region.Roads.Contains(streetWest) && laneEast.Merged is null && streetWest.Merged is null,
+            "two streets' names with a direction word each stay apart (#2900)");
+        Expect(OsmRoads.BaseName("Wellington Road South") == "Wellington Road" && OsmRoads.BaseName("West Springbank Gate Northbound") == "West Springbank Gate"
+            && OsmRoads.BaseName("South") == "South" && OsmRoads.BaseName("Medway Park Court") == "Medway Park Court",
+            "a name's base drops one trailing direction word and nothing else (#2900)");
         // the westbound side is kept (its continuation chains on, so it is the longer), merged with the untagged eastbound one
         var well = region.Roads.Single(p => p.Merged is not null && p.Refs.Contains(947L));
         Expect(!region.Roads.Contains(wellEast) && well.Tags.GetValueOrDefault("lanes") == "4"

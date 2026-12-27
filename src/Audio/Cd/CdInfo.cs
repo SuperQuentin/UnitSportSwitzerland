@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using UnitSport.Audio.Cd.Lyrics;
+using UnitSport.Audio.Cd.Motion;
 
 namespace UnitSport.Audio.Cd;
 
@@ -25,9 +26,11 @@ public enum MusicStyle { Pop = 0, Rock = 1, Electronic = 2, HipHop = 3, Chill = 
 /// <param name="Source">Where a CD the game burns itself comes from (<see cref="CdLibrary.RatBeatSource"/>), else empty.</param>
 /// <param name="Analysis">Envelope, downbeat and sections (#725); null on a CD burnt before it, until the backfill.</param>
 /// <param name="Lyrics">What its words lean to, when (#2552); null until scored, or with no lyric models where it was burnt.</param>
+/// <param name="Motion">Its tracked performance (<see cref="MotionTrack"/>), what there is of it; null when it has none.</param>
 public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, float BeatOffset, MusicStyle Style, float Energy,
     string Source = "", [property: JsonPropertyName("analysis")] CdAnalysis? Analysis = null,
-    [property: JsonPropertyName("lyrics"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LyricTimeline? Lyrics = null)
+    [property: JsonPropertyName("lyrics"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LyricTimeline? Lyrics = null,
+    [property: JsonPropertyName("motion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CdMotion? Motion = null)
 {
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -60,6 +63,11 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
             var (t0, t1, kind, level) = LyricWire.Pack(Lyrics.Events);
             d["lyrics"] = new Godot.Collections.Dictionary { ["t0"] = t0, ["t1"] = t1, ["kind"] = kind, ["level"] = level };
         }
+        if (Motion is { } m)
+            d["motion"] = new Godot.Collections.Dictionary
+            {
+                ["hash"] = m.Hash, ["bytes"] = m.Bytes, ["dance"] = m.Dance, ["lips"] = m.Lips, ["stage"] = m.Stage, ["cameras"] = m.Cameras, ["duration"] = m.Duration,
+            };
         return d;
     }
 
@@ -70,7 +78,17 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         d.TryGetValue("analysis", out var a) && a.VariantType == Godot.Variant.Type.Dictionary
             ? CdAnalysis.FromDict(a.AsGodotDictionary()) : null,
         d.TryGetValue("lyrics", out var l) && l.VariantType == Godot.Variant.Type.Dictionary
-            ? LyricsFromDict(l.AsGodotDictionary()) : null);
+            ? LyricsFromDict(l.AsGodotDictionary()) : null,
+        d.TryGetValue("motion", out var m) && m.VariantType == Godot.Variant.Type.Dictionary
+            ? MotionFromDict(m.AsGodotDictionary()) : null);
+
+    private static CdMotion? MotionFromDict(Godot.Collections.Dictionary d)
+    {
+        float F(string key) => d.TryGetValue(key, out var v) ? v.AsSingle() : 0f;
+        int I(string key) => d.TryGetValue(key, out var v) ? v.AsInt32() : 0;
+        var m = new CdMotion(d.TryGetValue("hash", out var h) ? h.AsString() : "", I("bytes"), F("dance"), F("lips"), F("stage"), I("cameras"), F("duration"));
+        return m.Valid ? m : null;
+    }
 
     private static LyricTimeline? LyricsFromDict(Godot.Collections.Dictionary d) =>
         d.TryGetValue("t0", out var t0) && t0.VariantType == Godot.Variant.Type.PackedFloat32Array

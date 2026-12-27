@@ -25,6 +25,10 @@ model, generated from its triangles**; never add a generic stand-in or a level d
 At a switch the car's pixels change by 0.3 % on average at 25 m, 5.5 % at 90 m (worst model 9 %), 1.2 % at 190 m (all 20 models at
 1080 lines, from three sides). At 75 m the hull was 6 % off (worst 12 %), so mid goes to 90 m.
 
+- **The realistic styles' mid level is not cut from the near mesh** (#2952): a rounded body thinned by what shows still had 16-18k
+  triangles. `CarMeshBuilder.Distant` builds the same description again with wide steps, shut and without a cabin: 4.5-5.4k in
+  Realistic+, 3.5-4.2k in Realistic−. Same outline, lamps, plate (its writing a grey bar), mirrors, raised pop-ups. Far and speck still
+  come from the near model. The far wheels stand 12 mm clear of the hull's widest part behind them, or they flicker (#2954).
 - A headless run makes no levels (`RenderGate.Active`): nothing is drawn, and its mesh store is not for two threads.
 - `Avatar/TrafficWorker`: every mesh is made there, one job at a time. All a job does with the engine is inside `Hold()`: once the tree goes none starts (a mesh made after is a crash at exit; a plain wait hangs: a job that reads a mesh back waits for the main thread, so `Stop` answers the renderer meanwhile).
 - Two mesh instances a car wherever it is: the level swaps their mesh. Wheels and driver exist only near (hidden, they would still be moved), a speck's lamps are drawn only when the sun is under 5 degrees (by day they are under a pixel, and were a third of the traffic's draws).
@@ -52,7 +56,8 @@ server sends it as the motion flags `Left` / `Right`; braking is read from the m
 
 Twelve people (`StreetPeople`) on the three catalogue bikes. To 40 m the bike, its cranks and a skinned rider (`PoseCyclist`, 12
 times a second past 15 m); to 110 m and to 400 m six baked pedalling frames, welded to a grid (3.5 cm, 8 cm; the bike finer in
-its own plane). One frame is baked a drawn frame at most, the thinning on a worker.
+its own plane). One frame is baked a drawn frame at most, the thinning on a worker. A realistic bike's wheels are left out of the welding
+(it tore the thin tyre into teeth and light specks) and added whole: 24 sides to 110 m, 14 to 400 m, no spokes (#2952).
 
 ## What stays a simple shape, and why
 

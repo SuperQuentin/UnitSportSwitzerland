@@ -49,9 +49,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
     Cities: Skylines London import's rules (15 interior samples, half matching). **A side with no name** (#2872: London's
     Wellington Rd at Grand Ave, its twinned northbound side mapped with no name) pairs with a named one-way when all else
     holds: at each station a way of the same name is picked first, and a named/unnamed pair counts only where each picked
-    the other, so a named pair never takes in an unnamed one-way beside it. The merged road takes the name. Two different
-    names never pair (London has 18 such pairs: Wellington Road / Wellington Road South, Sunningdale Road / West / East,
-    couplets; listed in #2872, not merged). Pairs chain into one road, and so do a
+    the other, so a named pair never takes in an unnamed one-way beside it. The merged road takes the name. **One name with a
+    direction word** (#2900, `BaseName`): two names equal once one trailing North/South/East/West (or -bound) is stripped
+    are one road (Wellington Road / Wellington Road South, Sunningdale Road West / East, West Springbank Gate Northbound /
+    Southbound), ranked after the same name and before an unnamed side, mutual as that one; the merged road keeps the kept
+    side's name (one name per road: blades on both sides show it). Other different names never pair: a couplet (Riverside
+    Drive / Queens Avenue) or a street type (Medway Park Drive / Court). Pairs chain into one road, and so do a
     side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
     road. Its two sides are coloured across the pairings, and the longer side is kept.
   - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn

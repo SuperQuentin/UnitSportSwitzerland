@@ -244,7 +244,7 @@ public static class TrafficDrivers
             // another style by now: the skins are the new one's
             if (next.Key.Item3 != CarLevels.Current) { Meshes.Remove(next.Key); return; }
             var palette = StreetPeople.Adult((next.Key.Item1 + next.Key.Item2) % People * 7).Look.Palette;
-            _making = (next.Key, new DriverFigure(palette, next.Seat, HumanMeshBuilder.FigureMaterial()), new ArrayMesh(), 0);
+            _making = (next.Key, new DriverFigure(palette, next.Seat, HumanMeshBuilder.FigureMaterial(), finest: HumanMeshBuilder.RealLight), new ArrayMesh(), 0);
             return;
         }
         var part = step == 0 ? figure.Body : figure.Head;

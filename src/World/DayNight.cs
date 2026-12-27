@@ -369,6 +369,10 @@ public partial class DayNight : Node
         // values, so it is converted like the sky. Unconverted, night's 0.13 displayed as
         // 0.40 — a dull dusk, with every wall still pale.
         var tintLinear = tint.SrgbToLinear();
+        // the northern lights on the land (#2945), in steps of a thirtieth: the environments are written on change only
+        var aurora = (Aurora.AuroraSky.Now.Glow * 30f).Round() / 30f;
+        Styles.StyleKit.AuroraGlow = aurora;
+        if (aurora != Vector3.Zero) tintLinear = new Color(tintLinear.R + aurora.X * 0.05f, tintLinear.G + aurora.Y * 0.05f, tintLinear.B + aurora.Z * 0.05f);
         RenderingServer.GlobalShaderParameterSet(GTint, new Vector3(tintLinear.R, tintLinear.G, tintLinear.B));
         var skyLinear = sky.SrgbToLinear();
         RenderingServer.GlobalShaderParameterSet(GSky, new Vector3(skyLinear.R, skyLinear.G, skyLinear.B));
@@ -388,7 +392,7 @@ public partial class DayNight : Node
         bool airless = Origin is { } body && body.Body != BodyId.Earth && CelestialBody.Of(body.Body).Air == null;
         // the realistic styles' sky goes by the true sun, the camera's height and the day's cloud (#2731): a new number is a change
         int look = Styles.StyleKit.TrackSky(sun, SkyAltitude(), Cloud(delta), plain, sky, Origin is not { } on || on.Body == BodyId.Earth);
-        var applied = (sky, tint, Night, Styles.StyleKit.Dusk(SunElevationDeg), airless, look);
+        var applied = (sky, tint, Night, Styles.StyleKit.Dusk(SunElevationDeg), airless, look, aurora);
         bool moved = applied != _applied;
         _applied = applied;
         if (_environment != null)
@@ -495,7 +499,7 @@ public partial class DayNight : Node
         GMistDensity = "world_mist_density", GMistTop = "world_mist_top", GNight = "world_night", GSky = "world_sky",
         GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint", GShopsOpen = "world_shops_open";
     private int _shopsOpen = -1;
-    private (Color, Color, float, float, bool, int)? _applied;
+    private (Color, Color, float, float, bool, int, Vector3)? _applied;
 
     /// <summary>The style's ambient light kept on an airless body (#2024): the ground's own scattered light, no sky's.</summary>
     public const float AirlessAmbient = 0.3f;

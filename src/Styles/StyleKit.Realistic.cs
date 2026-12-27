@@ -105,6 +105,7 @@ public static partial class StyleKit
     public static void ApplyEffects(Godot.Environment? env, DirectionalLight3D? sun)
     {
         bool real = StyleFinish == Finish.Realistic;
+        ApplyFiltering();
         ApplyShadowAtlas(real && EffectsOn);
         if (!real) return;
         var s = GameSettings.Current;
@@ -130,6 +131,7 @@ public static partial class StyleKit
         env.SdfgiCascades = 6;
         env.SdfgiMinCellSize = 0.4f;
         if (on && Sdfgi) RenderingServer.GISetUseHalfResolution(true);
+        ApplyRealOptions();
     }
 
     /// <summary>The world's exposure under trees (<c>World/CanopyEye</c>); written when it moves by a quarter percent.</summary>
@@ -152,7 +154,12 @@ public static partial class StyleKit
         RenderingServer.DirectionalShadowAtlasSetSize(on ? (level == EffectLevel.High ? 8192 : 4096)
             : ProjectSettings.GetSettingWithOverride(size).AsInt32(), !on || level != EffectLevel.High);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(on
-            ? level == EffectLevel.High ? RenderingServer.ShadowQuality.SoftHigh : RenderingServer.ShadowQuality.SoftMedium
+            ? GameSettings.Current.RealSoftShadows switch
+            {
+                EffectLevel.High => RenderingServer.ShadowQuality.SoftHigh,
+                EffectLevel.Low => RenderingServer.ShadowQuality.SoftMedium,
+                _ => RenderingServer.ShadowQuality.Hard,
+            }
             : (RenderingServer.ShadowQuality)ProjectSettings.GetSettingWithOverride(filter).AsInt32());
     }
 
@@ -175,12 +182,13 @@ public static partial class StyleKit
             2 => DirectionalLight3D.ShadowMode.Parallel2Splits,
             _ => DirectionalLight3D.ShadowMode.Parallel4Splits,
         };
-        // cascades of about 10, 40, 160 m and the rest; High reaches the far end of a square or a slope
-        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : plus && level == EffectLevel.High ? 700f : 400f);
+        // cascades of about 10, 40, 160 m and the rest: closer in when the shadows end before
+        int range = GameSettings.Current.RealShadowRangeM;
+        float far = Core.CmdArgs.Float("--shadowdist") ?? (splits == 1 ? 120f : plus ? range : Mathf.Min(range, 400));
         sun.DirectionalShadowMaxDistance = far;
         sun.DirectionalShadowSplit1 = 10f / far;
-        sun.DirectionalShadowSplit2 = 40f / far;
-        sun.DirectionalShadowSplit3 = 160f / far;
+        sun.DirectionalShadowSplit2 = Mathf.Min(40f / far, 0.3f);
+        sun.DirectionalShadowSplit3 = Mathf.Min(160f / far, 0.6f);
         sun.DirectionalShadowBlendSplits = plus && level == EffectLevel.High;
         sun.ShadowBlur = 1.5f;
         sun.ShadowBias = 0.1f;
@@ -271,14 +279,15 @@ public static partial class StyleKit
             else if (day > 0f)
                 light = SkyModel.Through(_skyFor.Altitude, _skySun.Y, FairHaze + CoverHaze * _skyFor.Cover) * SkyModel.White
                     * (SunPower * SkyModel.SunShare(_skyFor.Cover) * _adapt * day) * grade;
-            else light = Linear(World.DayNight.Midnight.Tint) * grade * (5f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));
+            else light = (Linear(World.DayNight.Midnight.Tint) + AuroraGlow * 0.08f) * grade * (5f * Mathf.SmoothStep(-2f, -8f, up) * Mathf.Lerp(1f, 0.3f, _skyFor.Cover));   // under the northern lights (#2945) the land takes their colour
             sun.Basis = Basis.LookingAt(-toward, Mathf.Abs(toward.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
             (sun.LightColor, sun.LightEnergy) = Split(light);
         }
         if (!moved) return;
         // the palette's midnight sky, faint under the scattered light (which is all but gone then). Never the hour's own
         // sky: at sunset that is a bright pink, which drowned the real one
-        var dark = Linear(World.DayNight.Midnight.Sky) * night;
+        // and a trace of the northern lights (#2945): the sky between them stays dark
+        var dark = Linear(World.DayNight.Midnight.Sky) * night + AuroraGlow * 0.0006f;
         if (_realSky is { } m)
         {
             m.SetShaderParameter(PNightTop, dark * 9f);

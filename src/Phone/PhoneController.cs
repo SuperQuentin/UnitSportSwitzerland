@@ -336,7 +336,7 @@ public partial class PhoneController : Node
             SetSelfie(false);
             return;
         }
-        if (_screens.Shown == PhoneScreens.Page.Training)
+        if (_screens.Shown is PhoneScreens.Page.Training or PhoneScreens.Page.Flights)
         {
             _screens.ShowPage(PhoneScreens.Page.Activities);
             Play(PhoneSounds.Tap);
