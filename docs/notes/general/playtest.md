@@ -17,6 +17,7 @@ to use it:
 tools/playtest.sh [batch] [course]   # builds, plays fixture:<course> (flat) with --playtest --playtest-batch --playtest-record
 tools/playtest.sh retest [course]    # the same with only the scenarios due (failed, stale, never played)
 tools/playtest.sh live [course]      # the live loop: then `claude` in this checkout, /mcp lists unitsport-playtest, /playtest
+tools/playtest.sh airport short      # the guided airport playtest at Geneva (or long; both without a word)
 tools/playtest.sh pending            # what is due: never played, or the covered code changed since
 tools/playtest.sh last | report [dir] | topview [dir] ...   # the newest session; its report again; its top view
 ```
@@ -122,6 +123,23 @@ plus the scenario's flags: the player must come down on its feet there.
 These are not scenarios:
 - bots in London: a two-client check, `tools/botlondoncheck.sh`;
 - pad, VR and server rows: they stay in `tests/TO-TEST-BY-HUMAN.md`.
+
+### The airport set (`airport1-*`, `airport2-*`, #3137)
+
+`src/Playtest/Scenarios/AirportScenarios.cs` (helper `AirportStage.cs`), category "Airport (#3137)", in the order one walks Geneva's
+airport. `tools/playtest.sh airport short`: a passenger's way in about 15 minutes (road signs, car park, check-in, the way to the
+gate, boarding, arrival). `airport long`: the footbridge, rental, the guard, the French sector, lifts, the cabin, the bus, the bridge,
+a take-off, the ramp, the runway, a taxiway, the fire engines, the tower, a cockpit, the night. `retest` after either plays those due.
+
+- One launch for all: no scenario relaunches the game. Every checklist line is one question.
+- **The map**: the published Switzerland (`D:/UnitSportSwitzerland/terrain_chunks_cube`) has no airport network yet, so the launcher
+  uses the test leaves of Geneva (`LEAVES=`, `GLOBE=` override) and says so when they are missing. Once the publication has the
+  network, change only the launcher. There is no other airport in those leaves: a flight ends near its city or back at the airport.
+- No gate, flight or hour is written down: `AirportStage` finds the terminal, the flight that boards next and its gate, and runs the
+  clock at 8x when it must wait. So a setup can take a minute or two.
+- **Adding a step**: ids go up in tens; take a number between, say `airport1-15-kerb`. `AirportStage` has the places (street, hall,
+  security, a counter, a car park, a stand, the runway, a taxiway, the tower) and the flights (`AtTheGate`, `BesideAnArrival`, `AtABusGate`).
+- Headless: the launcher's flags with `--playtest-smoke` instead of `--playtest-batch --playtest-record` sets every one up in turn.
 
 ## Ledger
 
