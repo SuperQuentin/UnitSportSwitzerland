@@ -254,6 +254,21 @@ public sealed class MedianPocketTests
     }
 
     /// <summary>
+    /// (#2944) A held end only where the street leaves the far end its least past the seam: a seam within a metre of the far mouth
+    /// left the far end laid at its full length over the held one (Single squeezes only into more than a metre), and a seam past the
+    /// far mouth (its mouth moved out further than the street beyond is long) ran the held pocket into the far core.
+    /// </summary>
+    [Theory]
+    [InlineData(40, 60, 30, false, true)]    // 20 m left, the far end needs 6
+    [InlineData(40, 40.5, 30, false, false)] // half a metre left: the far end would be laid whole over the held one
+    [InlineData(50, 45, 30, false, false)]   // the seam past the far mouth
+    [InlineData(40, 46, 30, false, true)]    // just its least
+    [InlineData(40, 60, 25, true, false)]    // the far end held too: all of it
+    [InlineData(40, 40.9, 0.5, false, false)] // a short far end still needs more than the metre Single squeezes into
+    public void A_hold_needs_the_far_ends_least_past_its_seam(double held, double room, double farLength, bool farHeld, bool fits) =>
+        Assert.Equal(fits, TransitionPlanner.HoldFits(held, room, TransitionPlanner.FarLeast(farLength, farHeld)));
+
+    /// <summary>
     /// (#2930 seams) The arterial's west arm in two streets end to end at x 350: the outer one with <paramref name="outerIsland"/>
     /// metres of median (none: 0) and <paramref name="outerForward"/> lanes toward the lights, the inner one with a median of
     /// <paramref name="island"/> metres arriving <c>left|||right</c> on its two through lanes (the merge's turn:lanes way).
