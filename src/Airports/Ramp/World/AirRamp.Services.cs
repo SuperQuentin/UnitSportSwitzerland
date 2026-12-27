@@ -298,7 +298,7 @@ public partial class AirRamp
         var from = System.Diagnostics.Stopwatch.StartNew();
         var (patrol, ploughs) = (a.Made!.Patrol, a.Made.Ploughs);
         List<ServiceRun> runs = w.Task == RunwayTask.Plough ? ploughs.On(w, others) : patrol.Birds(w, others) is { } round ? [round] : [];
-        GD.Print(FormattableString.Invariant($"[airramp] runway {w.Runway} lent for {w.Task} {w.Turn}: {runs.Count} go{(runs.Count == 0 && w.Task == RunwayTask.Plough ? $" ({ploughs.Why})" : "")}, planned in {from.Elapsed.TotalSeconds:0.0} s"));
+        GD.Print(FormattableString.Invariant($"[airramp] runway {w.Runway} lent for {w.Task} {w.Turn}: {runs.Count} go{(runs.Count == 0 ? $" ({(w.Task == RunwayTask.Plough ? ploughs.Why : patrol.Why)})" : "")}, planned in {from.Elapsed.TotalSeconds:0.0} s"));
         return () => Give(a, FormattableString.Invariant($"runway {w.Id}"), [.. runs]);
     }
 
@@ -509,11 +509,13 @@ public partial class AirRamp
         bool late = s.Doing > 12 + a.Crackers.Heard * 13;
         a.Crackers.Heard++;
         if (late || a.View!.NodeOf(RampVehicle.BirdCar, run.Number) is not { } car) return;
+        var from = System.Diagnostics.Stopwatch.StartNew();
         int fled = Birds.BirdLife.Instance?.Scare(car.GlobalPosition) ?? 0;
-        GD.Print($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee");
-        if (Headless) return;
+        double asked = from.Elapsed.TotalMilliseconds;
+        if (Headless) { GD.Print($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee"); return; }
         if (a.Cracker == null) car.AddChild(a.Cracker = new AudioStreamPlayer3D { Name = "Cracker", Stream = ServiceSounds.Bang, Bus = SfxBus.Name, UnitSize = 30, MaxDistance = 1100, Position = new Vector3(0, 12, 0) });
         a.Cracker.Play();
+        GD.Print(FormattableString.Invariant($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee, {asked:0.00} ms, heard after {from.Elapsed.TotalMilliseconds:0.00}"));
     }
 
     // ---- to bump into, and for the checks ----------------------------------------------------------------

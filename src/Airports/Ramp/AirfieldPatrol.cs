@@ -133,12 +133,15 @@ public sealed partial class AirfieldPatrol
     }
 
     private readonly Dictionary<(string, float, float), ServiceRun?> _rounds = new();
+    /// <summary>Why the last round could not be made.</summary>
+    public string Why { get; private set; } = "";
 
     /// <summary>The bird control's round on a runway lent to it (#3006): the longest piece there is time for; of those as long, each in turn.</summary>
     public ServiceRun? Birds(RunwayWork w, IReadOnlyList<ServiceRun> others)
     {
         if (Posts.Count == 0 || w.Runway < 0 || w.Runway >= _site.Runways.Count) return null;
         var r = _site.Runways[w.Runway];
+        Why = "no way there";
         foreach (var same in Pieces(r).GroupBy(p => MathF.Round((p.B - p.A) / 400)).OrderByDescending(g => g.Key))
         {
             var l = same.ToList();
@@ -146,7 +149,7 @@ public sealed partial class AirfieldPatrol
             {
                 var (_, a, b) = l[(k + w.Turn) % l.Count];
                 if (!_rounds.TryGetValue((r.Id, a, b), out var round)) _rounds[(r.Id, a, b)] = round = Round(Posts[^1], r, a, b);
-                if (round != null && RunwayWindow.Put([round], w, r.Id, _roads, others, out _) is { } at) return at[0];
+                if (round != null && RunwayWindow.Put([round], w, r.Id, _roads, others, out string why) is var at) { if (at != null) return at[0]; Why = why; }
             }
         }
         return null;

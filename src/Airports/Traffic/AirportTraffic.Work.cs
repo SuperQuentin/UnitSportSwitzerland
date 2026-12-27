@@ -63,14 +63,13 @@ public sealed partial class AirportTraffic
         _workLook = Now.AddSeconds(5);
         double now = Clock(Now);
         _works.RemoveAll(w => now > w.Until + 1600);
-        if (SnowDue is var due && due != _cleared)
+        if (SnowDue is var due && due != 0 && due != _cleared)
         {
             _cleared = due;
-            _snow.Clear();
-            // the one they land on first
-            if (due != 0)
-                foreach (int r in Enumerable.Range(0, Map.Runways.Count).OrderBy(r => r == Landing.Runway ? 0 : r == Leaving.Runway ? 1 : 2))
-                    for (int k = 0; k < RunwayWork.Pieces(Map.Runways[r].Length); k++) _snow.Enqueue((r, k, Now));
+            // the one they land on first; what is still to do from the time before stays where it is in the row
+            foreach (int r in Enumerable.Range(0, Map.Runways.Count).OrderBy(r => r == Landing.Runway ? 0 : r == Leaving.Runway ? 1 : 2))
+                for (int k = 0; k < RunwayWork.Pieces(Map.Runways[r].Length); k++)
+                    if (!_snow.Any(s => s.Runway == r && s.Turn == k)) _snow.Enqueue((r, k, Now));
         }
         if (_works.Exists(w => now < w.Until)) return;
         while (_snow.TryPeek(out var old) && (Now - old.Asked).TotalHours > 3) _snow.Dequeue();

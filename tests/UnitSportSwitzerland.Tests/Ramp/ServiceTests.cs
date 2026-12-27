@@ -240,6 +240,7 @@ public class ServiceTests(ITestOutputHelper log)
             }
         }
         log.WriteLine($"{icao}: {saluted} of {visits.Count} could be saluted");
+        foreach (int ahead in new[] { 120, 150, 180, 240 }) log.WriteLine($"{icao}, told {ahead} s before it is off the runway: {visits.Count(v => fire.Salute(v.Flight, v.Track, 36, v.Track.T[0] - ahead).Count == 2)} of {visits.Count}, taxiing {visits.Average(v => v.Track.T[^1] - v.Track.T[0]):0} s");
         Assert.True(saluted > 0);
     }
 
@@ -290,7 +291,7 @@ public class ServiceTests(ITestOutputHelper log)
                 Within(runs, w, r.Id, roads);
                 w = w with { Task = RunwayTask.Birds, From = 1000 + RunwayWork.Lead(RunwayTask.Birds), Until = 1000 + RunwayWork.Lead(RunwayTask.Birds) + RunwayWork.Takes(RunwayTask.Birds) };
                 var round = patrol.Birds(w, []);
-                log.WriteLine(FormattableString.Invariant($"{r.Id} {turn}, birds: {(round == null ? "no" : $"{round.Legs[1].Way.Length:0} m, out {round.Begins - w.Said:0} s after the word, home at {round.Ends - w.Said:0}")}"));
+                log.WriteLine(FormattableString.Invariant($"{r.Id} {turn}, birds: {(round == null ? patrol.Why : $"{round.Legs[1].Way.Length:0} m, out {round.Begins - w.Said:0} s after the word, home at {round.Ends - w.Said:0}")}"));
                 if (round == null) continue;
                 rounds++;
                 Within([round], w, r.Id, roads);

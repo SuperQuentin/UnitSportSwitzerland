@@ -153,7 +153,7 @@ public sealed partial class FireService
                 sent.Add(bay);
                 var (way, home) = (Out(bay, there)!, Home(bay, there)!);
                 double t = plan.Free(RampVehicle.FireEngine, way, Math.Max(now + 5 + i * 5, passes - 150 - way.Seconds - i * 15), 200, 20);
-                if (double.IsNaN(t) || t + way.Seconds > passes - 40) break;
+                if (double.IsNaN(t) || t + way.Seconds > passes - 15) break;
                 var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = bay, For = flight, Moment = passes };
                 run.Legs.Add(new(t, way, ServiceAct.Wait, ServiceAct.Salute));
                 plan.Runs.Add(run);
