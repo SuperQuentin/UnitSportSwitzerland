@@ -47,6 +47,11 @@ public sealed class LyricTimeline
     public string Scorer { get; set; } = "";
     public LyricEvent[] Events { get; set; } = Array.Empty<LyricEvent>();
 
+    private int _version = 1;
+
+    /// <summary>The <see cref="LyricGate.Current"/> it was read with (#3126); one stored or sent without a number reads as 1.</summary>
+    public int Version { get => _version; set => _version = value < 1 ? 1 : value; }
+
     private float _longest = -1f;
 
     /// <summary>

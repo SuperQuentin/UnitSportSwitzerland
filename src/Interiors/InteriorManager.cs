@@ -1344,13 +1344,14 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
             ? Path.Combine(storeDir, leaf.FileStem, $"{EarthStores.Building(key.ToString())}.json")
             : Path.Combine(storeDir, $"{key.TileE}_{key.TileN}", $"{key.Index}.json");
         if (File.Exists(path) && InteriorLayout.FromJson(await File.ReadAllTextAsync(path)) is { } stored
-            && stored.Matches(building, print))
+            && stored.StillOf(building, print))
             return stored;
 
         var roads = await source.LoadRoadsAsync(key.Tile);
         var grid = await source.LoadChunkAsync(key.Tile);
         var layout = InteriorGenerator.Generate(tile, key.Index, roads, grid);
         if (layout == null) return null;
+        layout.Facts = InteriorLayout.FactsOf(building);
 
         var problems = InteriorValidator.Validate(layout);
         if (problems.Count > 0)

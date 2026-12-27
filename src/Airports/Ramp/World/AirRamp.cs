@@ -335,7 +335,7 @@ public partial class AirRamp : Node3D
     }
 
     /// <summary>What <see cref="AirRampShots"/> looks for.</summary>
-    internal enum Sight { Rows, Coming, Bridge, Remote, Push, TugHome, Driving, Bus, Station, Engine, Escort, Guard, Wreck }
+    internal enum Sight { Rows, Coming, Bridge, Remote, Push, TugHome, Driving, Bus, Station, Engine, Escort, Guard, Wreck, Salute, Standby, Ice, Plough, Birds }
 
     internal bool Buses => _places.Exists(p => p.Buses is { Count: > 0 });
 
@@ -361,6 +361,7 @@ public partial class AirRamp : Node3D
                     case Sight.Coming when !s.Stood && s.Coming is > -14 and < -3: Is(s.Off, s.Wheels, reach, name); break;
                     case Sight.Bridge when stands && s.Gives.Bridge: Is(s.Off, s.Wheels, reach, name); break;
                     case Sight.Remote when stands && !s.Gives.Bridge: Is(s.Off, s.Wheels, reach, name); break;
+                    case Sight.Ice when s.Stood && !l.Gone && Array.Exists(s.Vehicles, v => v is { There: true, Kind: RampVehicle.Deicer, User: { } user } && user == s) && l.Turn.OffAt is { } leaves && l.Crewed > leaves - l.Turn.Stay.Ice + 150 && l.Crewed < leaves - 60: Is(s.Off, s.Wheels, reach, name); break;
                     case Sight.Push when l.Tug >= 0 && s.Pushed is { Gone: > 12, Speed: < -0.3f } push: Is(s.Off, On(s.Wheels, push.At), reach, name); break;
                     case Sight.TugHome when l.Tug >= 0 && !double.IsNaN(l.Pushed) && s.Vehicles[l.Tug] is { There: true, Still: false } tug && tug.User == s: Is(s.Off, tug.Pose, 9, name); break;
                     case Sight.Driving when s.Off < WholeM:
@@ -607,6 +608,7 @@ public partial class AirRamp : Node3D
             }
             if (s == null || s.Off > PlanM) continue;
             if (RampVisit.Of(arrives, leaves, c.Dress.Type, since) is not { } visit) continue;
+            if (visit.Stay.Off is { } off) visit = visit with { Stay = AirfieldSky.At(p.Field, visit.Zero + (visit.Stay.In ? off : 0)).On(visit.Stay) };
             if (s.Done is { } done && done.Who == c && done.Stay == visit.Stay) continue;
             if (s.Who == c && s.Visit.Stay == visit.Stay && s.Live != null)
             {

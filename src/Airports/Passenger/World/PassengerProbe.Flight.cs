@@ -89,7 +89,7 @@ public partial class PassengerProbe
         await Until(() => Me.DeckHint != null, 5);
         Me.TryInteract();
         Expect(await Until(() => Me.Sitting, 10), "seated");
-        Expect(Desk.DestinationText == null, "no button while the doors are open");
+        Expect(await Until(() => Desk.DestinationText == $"To {flight.Other.City} now", 3) && Desk.Record.Step != PassengerStep.Flying, "in the seat the button is there, the doors still open");
         await Others("at the stand");
         Say($"seated {seat} {craft.Body.Name}");
         if (!Solo) await Heard("SEE", "there", 60);

@@ -15,8 +15,6 @@ namespace UnitSport.Airports.Landside;
 public partial class AirportRoadSigns : Node3D, IOriginContainer
 {
     private const float PlanM = 9000, Near = 700, Drop = 850;
-    /// <summary>How far round the kerb the roads are read: the second only when no motorway came within the first, metres.</summary>
-    private const double Reach = 3000, Further = 5500;
 
     private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead)
     {
@@ -123,40 +121,18 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     private static async Task<AccessRoutes?> PlanAsync(AirportSite site, Func<CubeKey, RoadTile?> roadsOf, Func<Func<AccessRoutes>, Task<AccessRoutes>> aside, Action<string> say)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        // the longest kerb, one on the ground before one above it; another only where no road leads to that
-        var kerbs = site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).Take(4).ToList();
-        if (kerbs.Count == 0) return null;
-        var kerb = kerbs[0];
-        var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
         var read = new HashSet<CubeKey>();
-        var (roads, junctions, posts) = await Task.Run(() => LandsideReader.ReadRoads(site, middle, Reach, roadsOf, read)).ConfigureAwait(false);
-        long came = clock.ElapsedMilliseconds;
-        var all = roads;
-        roads = roads.Where(r => !AccessRoutes.Walled(r, site.Terminals)).ToList();
-        var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
-        foreach (var other in kerbs.Skip(1))
+        long reading = 0;
+        Task<AccessNetwork> Read(Func<(List<AccessRoad>, List<AccessJunction>, List<SitePoint>)> from) => Task.Run(() =>
         {
-            if (routes.Routes.Count > 0) break;
-            var next = await aside(() => new AccessRoutes(roads, junctions, other, posts, RouteGoal.Of(site, other))).ConfigureAwait(false);
-            if (next.Routes.Count > 0) (kerb, routes) = (other, next);
-        }
-        // (nothing but a way through a building: signed all the same)
-        if (routes.Routes.Count == 0 && all.Count > roads.Count)
-        {
-            var next = await aside(() => new AccessRoutes(all, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
-            if (next.Routes.Count > 0) (roads, routes) = (all, next);
-        }
-        if (!routes.Signs.Any(s => s.Motorway))
-        {
-            var (r, j, p) = await Task.Run(() => LandsideReader.Follow(site, middle, Further, roadsOf, read, all)).ConfigureAwait(false);
-            if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
-                routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p], RouteGoal.Of(site, kerb))).ConfigureAwait(false);
-        }
-        var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
-        say($"[roadsigns] {site.Code}: {routes.Signs.Count} signs on {routes.Routes.Count} ways in from {read.Count} leaves ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, "
-            + $"{lost.Count} ways lost by the signs alone, {clock.ElapsedMilliseconds} ms, the first {came} of them reading");
-        foreach (string note in routes.Notes) say($"[roadsigns] {site.Code}: {note}");
-        foreach (int i in lost) say($"[roadsigns] {site.Code}: lost from {routes.Routes[i][0]}, {SiteGeometry.Length(routes.Routes[i]):F0} m");
+            long began = clock.ElapsedMilliseconds;
+            var (r, j, p) = from();
+            reading += clock.ElapsedMilliseconds - began;
+            return new AccessNetwork(r, j, p);
+        });
+        var routes = await RoadSignPlan.OfAsync(site, at => Read(() => LandsideReader.ReadRoads(site, at, RoadSignPlan.Reach, roadsOf, read)),
+            (at, known) => Read(() => LandsideReader.Follow(site, at, RoadSignPlan.Further, roadsOf, read, known)), aside, s => say($"[roadsigns] {site.Code}: {s}")).ConfigureAwait(false);
+        say($"[roadsigns] {site.Code}: {clock.ElapsedMilliseconds} ms, {reading} of them reading {read.Count} leaves");
         return routes;
     }
 }

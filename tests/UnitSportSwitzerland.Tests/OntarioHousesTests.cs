@@ -92,17 +92,23 @@ public class OntarioHousesTests
     }
 
     [Fact]
-    public void Slab_and_apartment_towers_come_in_concrete_and_brick_the_shader_tells_apart()
+    public void Towers_and_modern_houses_come_in_two_materials_the_shader_tells_apart()
     {
-        // ont_brick_tower: linear red over 2.45 x its blue is brick
+        // ont_warm_brick: linear red over 2.45 x its blue is brick
         static bool Brick(Godot.Color c) { var l = c.SrgbToLinear(); return l.R > 2.45f * l.B; }
-        foreach (var style in new[] { OntarioStyle.OfficeSlab, OntarioStyle.ApartmentTower })
+        foreach (var style in new[] { OntarioStyle.OfficeSlab, OntarioStyle.ApartmentTower, OntarioStyle.ModernHouse })
         {
             var seen = new HashSet<bool>();
             for (uint seed = 0; seed < 400; seed++) seen.Add(Brick(OntarioHouses.Wall(style, seed)));
             Assert.Equal(new HashSet<bool> { true, false }, seen);
         }
-        for (uint seed = 0; seed < 100; seed++) Assert.False(Brick(OntarioHouses.Wall(OntarioStyle.GlassCondo, seed)));
+        // a modern house's brick is the ranch's, its siding the bungalow's (#3089)
+        for (uint seed = 0; seed < 100; seed++)
+        {
+            Assert.True(Brick(OntarioHouses.Wall(OntarioStyle.RanchBungalow, seed)));
+            Assert.False(Brick(OntarioHouses.Wall(OntarioStyle.PostwarBungalow, seed)));
+            Assert.False(Brick(OntarioHouses.Wall(OntarioStyle.GlassCondo, seed)));
+        }
     }
 
     [Fact]
