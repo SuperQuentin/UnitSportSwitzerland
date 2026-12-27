@@ -30,8 +30,8 @@ public partial class AirportJourneyProbe
 
     private static Vector2 Before(TerminalAnchor a, float off) => a.Frame.Out(new Vector2(0, a.D / 2 + off));
 
-    /// <summary>Along a way of the plan on foot; null when there.</summary>
-    private async Task<string?> Follow(JourneyPart part, IReadOnlyList<(int Level, Vector2 At)> way, string? picture)
+    /// <summary>Along a way of the plan on foot; null when there. The picture is of the first sign of these that is walked up to, else half way.</summary>
+    private async Task<string?> Follow(JourneyPart part, IReadOnlyList<(int Level, Vector2 At)> way, string? picture, IReadOnlyList<int>? signs = null)
     {
         if (way.Count == 0) return "no way on foot";
         var route = new TerminalRoute(way.Select(p => AirportTerminals.At3(Plan, p.Level, p.At)).ToList());
@@ -41,11 +41,12 @@ public partial class AirportJourneyProbe
         {
             gone += Math.Min(2, Me.GlobalPosition.DistanceTo(was));
             was = Me.GlobalPosition;
+            LookAhead();
             return (_building.Ready(_building.ToLocal(Me.GlobalPosition), 12) ? route.Wish(_building, Me.GlobalPosition, GameClock.Now) : Vector3.Zero, false);
         };
         await Timed(part, async () =>
         {
-            await Until(() => route.Done || route.Stuck || route.Leg > way.Count / 2, 900);
+            await Until(() => route.Done || route.Stuck || (signs is { Count: > 0 } ? signs.Any(ToRead) : route.Leg > way.Count / 2), 900);
             if (picture != null && !route.Stuck) await Look(part, picture);
             await Until(() => route.Done || route.Stuck, 900);
         });
@@ -53,6 +54,16 @@ public partial class AirportJourneyProbe
         part.Metres += gone;
         var (level, at) = Spot;
         return route.Done ? null : F($"stuck at {at} on level {level} after {gone:0} m, before point {route.Leg} of {way.Count}, against {Against()}");
+    }
+
+    /// <summary>Whether a sign is before somebody who looks where they walk, near enough to be read in a picture.</summary>
+    private bool ToRead(int sign)
+    {
+        var (level, at) = Spot;
+        var s = Ways!.Signs[sign];
+        if (s.Level != level || at.DistanceTo(s.At) is < 3 or > 7) return false;
+        var look = _building.ToLocal(Me!.GlobalPosition + new Vector3(-MathF.Sin(Me.LookYaw), 0, -MathF.Cos(Me.LookYaw))) is var q ? new Vector2(q.X, q.Z) - at : default;
+        return look.Dot((s.At - at).Normalized()) > 0.9f && s.Faces.Dot((at - s.At).Normalized()) > 0.6f;
     }
 
     private Task<List<(int Level, Vector2 At)>> WayTo(int level, Vector2 at)
@@ -92,7 +103,7 @@ public partial class AirportJourneyProbe
         var trip = Read(to);
         if (!trip.Found) return trip.Why;
         Promise(part, trip);
-        if (await Follow(part, trip.Way, "j6_to_the_desks") is { } why) return why;
+        if (await Follow(part, trip.Way, "j6_to_the_desks", trip.Signs) is { } why) return why;
         _desk = NearestDesk();
         return await Follow(part, await WayTo(_desk.Level, Before(_desk, 0.6f)), null);
     }
@@ -172,7 +183,7 @@ public partial class AirportJourneyProbe
         if (Plan.Of(AnchorKind.Lane).FirstOrDefault() is { } lane) await Put(lane.Level, lane.Frame.Out(new Vector2(TerminalFootprint.ArchX(lane), 5)));
     }
 
-    private Task<string?> Along(JourneyPart part, int from, int to, string? picture) => _trip.Found ? Follow(part, _trip.Way.GetRange(from, to - from + 1), picture) : Task.FromResult<string?>(_trip.Why);
+    private Task<string?> Along(JourneyPart part, int from, int to, string? picture) => _trip.Found ? Follow(part, _trip.Way.GetRange(from, to - from + 1), picture, _trip.Signs) : Task.FromResult<string?>(_trip.Why);
 
     private async Task<string?> ThroughTheArch(JourneyPart part)
     {
@@ -254,6 +265,15 @@ public partial class AirportJourneyProbe
         if (Craft() is not { Body: { } plane }) return;
         Me!.StepAboardAt(FootPlayer.SeatStandSpot(plane, SeatPlan.First)!.Value);
         await Until(() => Me.Aboard && TransitService.Instance!.IsTransit(Me.DeckOn), 20);
+    }
+
+    private async Task IntoTheSeat()
+    {
+        if (Craft() is not { Body: { } plane } || !Desk.Record.HasPass || FootPlayer.SeatStandSpot(plane, Desk.Record.Seat) is not { } spot) return;
+        Me!.StepAboardAt(spot);
+        await Until(() => Me.Aboard && Me.DeckHint != null, 20);
+        Me.TryInteract();
+        await Until(() => Me.Sitting, 10);
     }
 
     private async Task<string?> ToTheSeat(JourneyPart part)

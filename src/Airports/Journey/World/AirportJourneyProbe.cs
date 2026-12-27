@@ -18,7 +18,8 @@ namespace UnitSport.Airports.Journey;
 /// <c>--airportjourney</c> (#3025, <c>tools/airportjourney.sh</c>), offline at an airport with flights: the whole way from the road to the seat
 /// in one piece, in a car and on foot, led by nothing but the signs. Each part is a try of its own: one that fails says why, the player is
 /// set at its end and the next begins. Prints a table (<see cref="JourneySheet"/>). <c>--passengershots DIR</c> (windowed): a picture of each part.
-/// The road is in <c>AirportJourneyProbe.Road.cs</c>, the terminal and the aircraft in <c>AirportJourneyProbe.Hall.cs</c>.
+/// The road is in <c>AirportJourneyProbe.Road.cs</c>, the terminal and the aircraft in <c>AirportJourneyProbe.Hall.cs</c>, the flight and the
+/// way out in <c>AirportJourneyProbe.Flight.cs</c>. <c>--journeyback</c> (with <c>--passengerlands</c>): the way out alone, from a gate to the street.
 /// </summary>
 public partial class AirportJourneyProbe : Passenger.PassengerProbe
 {
@@ -48,7 +49,7 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         _role = "SOLO";
         try
         {
-            if (await Begin()) await Go();
+            if (await Begin()) await (CmdArgs.Has("--journeyback") ? OnlyBack() : Go());
         }
         // (one that breaks ends here, not when the run's time is up)
         catch (Exception e) { Expect(false, $"the check itself: {e}"); }
@@ -85,13 +86,18 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
     /// <summary>The terminal's signs, null until they hang.</summary>
     private WayPlan? Ways => AirportInfoNode.Instance?.Infos.GetValueOrDefault(_place.Key) is { Ready: true } info ? info.Ways : null;
 
-    private async Task Go()
+    /// <summary>A bag on the back with a camera in it.</summary>
+    private void Packed()
     {
         Pack.Clear();
         Pack.Add(ItemId.HikingPack, 1);
         Pack.WearBag(Enumerable.Range(0, Pack.Capacity).First(i => Pack[i].Id == ItemId.HikingPack));
         Pack.Put(Inventory.HotbarSize + Inventory.BasePack, new ItemStack(ItemId.Camera, 1));
+    }
 
+    private async Task Go()
+    {
+        Packed();
         if (await ToTheRoad())
         {
             await Part("drive in by the signs", DriveIn, AtTheKerb);
@@ -107,7 +113,10 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         if (_abroad > _airside) await Part("passports", p => Along(p, _airside, _abroad, "j6b_passports"), () => SetOn(_abroad));
         await Part("signs to the gate", ToTheGate, AtTheReader);
         await Part("pass and bridge", Aboard, IntoTheCabin);
-        await Part("to the seat", ToTheSeat, null);
+        await Part("to the seat", ToTheSeat, IntoTheSeat);
+        await Part("take-off", TakeOff, null);
+        await Part("the flight's button", TheButton, null);
+        if (_there) await WayOut();
     }
 
     /// <param name="end">Sets the player at the part's end when it failed; null for the last.</param>
@@ -147,6 +156,17 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         _measured = part;
     }
 
+    private Vector3 _looked;
+
+    /// <summary>The view goes where the feet go, as somebody who looks for the next sign.</summary>
+    private void LookAhead()
+    {
+        var way = (Me!.GlobalPosition - _looked) with { Y = 0 };
+        if (way.LengthSquared() < 0.25f) return;
+        _looked = Me.GlobalPosition;
+        if (way.LengthSquared() < 4) Me.LookYaw = Mathf.LerpAngle(Me.LookYaw, Mathf.Atan2(-way.X, -way.Z), 0.5f);
+    }
+
     /// <summary>On foot from point to point; null when there, else where it stopped and at what.</summary>
     private async Task<string?> OnFoot(JourneyPart part, List<Func<Vector3>> points, string? picture)
     {
@@ -160,6 +180,7 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
             float moved = ((Me.GlobalPosition - was) with { Y = 0 }).Length();
             if (moved < 2) gone += moved;   // (an origin shift is no step)
             was = Me.GlobalPosition;
+            LookAhead();
             if (stuck || leg >= points.Count) return (Vector3.Zero, false);
             var to = (points[leg]() - Me.GlobalPosition) with { Y = 0 };
             if (to.Length() < 0.4f) { leg++; (best, bestAt) = (double.MaxValue, GameClock.Now); return (Vector3.Zero, false); }
