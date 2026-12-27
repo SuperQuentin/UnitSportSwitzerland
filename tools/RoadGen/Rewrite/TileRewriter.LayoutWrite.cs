@@ -275,8 +275,6 @@ public static partial class TileRewriter
             ringCore.AsLaid = true;
             no = null;
         }
-        if (Environment.GetEnvironmentVariable("MOUTHDBG") is not null && !jp.Beyond)
-            Console.WriteLine(FormattableString.Invariant($"[writedbg] node {jp.Node} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {no ?? "written"}, fallback {jp.Core?.IsFallback}, area {jp.Core?.Area:F0}, mouths {string.Join(" ", jp.Core?.Mouths.Select(m => $"{m.Arm}:{m.Station:F1}") ?? [])}"));
         return no;
     }
 

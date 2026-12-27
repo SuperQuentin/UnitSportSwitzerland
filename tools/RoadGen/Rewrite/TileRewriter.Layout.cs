@@ -334,7 +334,6 @@ public static partial class TileRewriter
                         && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
                     {
                         double street = a.Reach * 2;
-                        if (Environment.GetEnvironmentVariable("MOUTHDBG") is not null) Console.WriteLine(FormattableString.Invariant($"[sharedbg] node {pa.Node} arm {a.Arm} street {street:0.0} need {na:0.0} far node {pf.Node} arm {f.Arm} need {nf:0.0} spare {StreetSpare} shares {na + nf + StreetSpare <= street}"));
                         if (nf + StreetSpare * 0.5 < street * 0.5) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
         }

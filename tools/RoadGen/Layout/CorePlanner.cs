@@ -151,7 +151,6 @@ public static class CorePlanner
             frames = Frames(arms, m);
             var need = new double[n];
             Array.Fill(need, 0.5);
-            var why = new string[n]; // MOUTHDBG (temporary, #3019)
             foreach (var c in core.Connectors.Where(c => c.Turns))
             {
                 int a = index[c.FromArm], b = index[c.ToArm];
@@ -165,8 +164,6 @@ public static class CorePlanner
                     continue;
                 }
                 double t = x.Half > 0 ? c.MinRadius * Math.Tan(x.Half) : 0;
-                if (frames[a].StationOf(x.Point) + t > need[a]) why[a] = FormattableString.Invariant($"turn {c.FromArm}:{c.FromId}->{c.ToArm}:{c.ToId} {c.Move} off {c.FromOffset:0.0}/{c.ToOffset:0.0} r {c.MinRadius:0.0} meet {frames[a].StationOf(x.Point):0.0}/{frames[b].StationOf(x.Point):0.0} half {x.Half * 180 / Math.PI:0}");
-                if (frames[b].StationOf(x.Point) + t > need[b]) why[b] = FormattableString.Invariant($"turn {c.FromArm}:{c.FromId}->{c.ToArm}:{c.ToId} {c.Move} off {c.FromOffset:0.0}/{c.ToOffset:0.0} r {c.MinRadius:0.0} meet {frames[a].StationOf(x.Point):0.0}/{frames[b].StationOf(x.Point):0.0} half {x.Half * 180 / Math.PI:0}");
                 need[a] = Math.Max(need[a], frames[a].StationOf(x.Point) + t);
                 need[b] = Math.Max(need[b], frames[b].StationOf(x.Point) + t);
                 LayArc(frames, a, b, c, c.MinRadius, full: false);
@@ -174,14 +171,9 @@ public static class CorePlanner
             foreach (var corner in Corners(arms, frames, core.Connectors, index, blocked, mouthCap: false))
                 if (corner.Shape is CornerShape.Arc or CornerShape.Gore && !double.IsNaN(corner.StationA))
                 {
-                    if (corner.StationA > need[index[corner.ArmA]]) why[index[corner.ArmA]] = FormattableString.Invariant($"corner {corner.ArmA}-{corner.ArmB} {corner.Shape} {corner.StationA:0.0}/{corner.StationB:0.0}");
-                    if (corner.StationB > need[index[corner.ArmB]]) why[index[corner.ArmB]] = FormattableString.Invariant($"corner {corner.ArmA}-{corner.ArmB} {corner.Shape} {corner.StationA:0.0}/{corner.StationB:0.0}");
                     need[index[corner.ArmA]] = Math.Max(need[index[corner.ArmA]], corner.StationA);
                     need[index[corner.ArmB]] = Math.Max(need[index[corner.ArmB]], corner.StationB);
                 }
-            if (Environment.GetEnvironmentVariable("MOUTHDBG") is not null)
-                for (int k = 0; k < n; k++)
-                    if (need[k] > 25) Console.WriteLine(FormattableString.Invariant($"[mouthdbg] {jp.Centre.X:F0},{jp.Centre.Y:F0} round {round} arm {arms[k].Arm} need {need[k]:0.0}: {why[k]}"));
             bool settled = true;
             for (int k = 0; k < n; k++)
             {
