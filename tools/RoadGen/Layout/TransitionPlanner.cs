@@ -53,7 +53,6 @@ public static class TransitionPlanner
         public bool Held;
     }
 
-    /// <summary>(#2930) A median's change at a seam: over the left pocket's longest taper that leaves half the street, else half of it.</summary>
     /// <summary>
     /// (#2930, #2944) Where a band of a held arm changes toward the seam: over the seam's taper (or its own <paramref name="ease"/>,
     /// if longer) ending there, but not before the carriageway strips outside it (toward its kerb) have closed
@@ -63,6 +62,7 @@ public static class TransitionPlanner
     public static (double From, double To) SeamSpan(double outsideClosed, double ease, double end, double seam, double seamTaper) =>
         (Math.Min(seam, Math.Max(Math.Max(end, outsideClosed), seam - Math.Max(seamTaper, ease))), seam);
 
+    /// <summary>(#2930) A median's change at a seam: over the left pocket's longest taper that leaves half the street, else half of it.</summary>
     internal static double MedianTaper(double street) =>
         PocketRules.Left.Sizes.Select(z => z.Taper).Where(t => t <= street * 0.5).DefaultIfEmpty(street * 0.5).Max();
 
