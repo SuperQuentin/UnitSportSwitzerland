@@ -67,8 +67,9 @@ public class DuetTravelTests
             }
         }
         Assert.True(moved > 5000, $"they walk: {moved}");
-        // a hard tempo leaves no time to go round each other
-        if (bpm < 140f) Assert.True(swapped > 0, "they change sides now and then");
+        // only a slow song leaves the time to go round each other
+        if (bpm <= DuetTravel.SwapBpm) Assert.True(swapped > 0, "they change sides now and then");
+        else Assert.Equal(0f, swapped);
     }
 
     [Theory]
@@ -140,6 +141,29 @@ public class DuetTravelTests
             if (a.MoveBeats != o.MoveBeats) shifted++;
         }
         Assert.True(shifted > 100);
+    }
+
+    [Fact]
+    public void ByAPartnerWhoStaysTheLeadKeepsThePairsSide()
+    {
+        var song = Song(9, 85f);
+        var duet = new StageDuet(song);
+        // an empty deck: room to go all the way round them
+        var floor = Floor() with { Areas = Array.Empty<StageArea>() };
+        var travel = new DuetTravel(duet, song, floor);
+        var place = new DuetPlace(duet, song, floor, 0, true, StageDuet.Beside, -4.5f, 0f, -4.5f, 0, travel);
+        int left = 0;
+        for (double b = 0; b < 380; b += 0.1)
+        {
+            var s = place.At(b);
+            float apart = MathF.Sqrt(MathF.Pow(s.X, 2) + MathF.Pow(s.Z + 4.5f, 2));
+            Assert.InRange(apart, 1.2f, 1.6f);
+            Assert.True(s.Speed <= 1.7f, $"{s.Speed} at {b}");
+            // at the start of every cell the lead is on the side of them the way has them
+            if (b % 8 < 0.05) Assert.Equal(MathF.Cos(travel.Side(b)) > 0, s.X > 0f);
+            if (s.X < 0f) left++;
+        }
+        Assert.True(left > 0, "round to the other side with the pair's way");
     }
 
     [Theory]

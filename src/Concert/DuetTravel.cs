@@ -15,6 +15,11 @@ public sealed class DuetTravel
     public const float Half = StageDuet.Beside / 2f;
     /// <summary>The fastest either walks, m/s: a song, a ballad.</summary>
     public const float Speed = 1.2f, BalladSpeed = 0.7f;
+    /// <summary>
+    /// The two go round each other only in songs this slow: a lead whose partner stays put has to walk the whole half circle about them
+    /// in one cell, so that the two keep the same sides whether or not the partner comes along.
+    /// </summary>
+    public const float SwapBpm = 95f;
     /// <summary>A leg starts this long into its cell and ends as long before its end, beats.</summary>
     private const double Settle = 0.5;
 
@@ -52,7 +57,7 @@ public sealed class DuetTravel
             if (Fits && duet.Travels(c))
                 for (int i = 0; i < 40; i++)
                 {
-                    float to = rng.Next(10) < 3 ? MathF.PI - turn : turn;
+                    float to = rng.Next(10) < 3 && song.Bpm <= SwapBpm ? MathF.PI - turn : turn;
                     float a = (float)(rng.NextDouble() * Math.Tau), far = Math.Min(Reach, 0.8f + (float)rng.NextDouble() * Reach);
                     // going round each other is a walk too
                     if (to != turn) far = Math.Min(far, Reach - MathF.PI * Half);
@@ -93,6 +98,13 @@ public sealed class DuetTravel
         return _legs[cell];
     }
 
+    /// <summary>Which side of the pair the lead has at <paramref name="beat"/>: the angle from the partner, 0 towards +x, pi towards -x.</summary>
+    public float Side(double beat)
+    {
+        var leg = LegAt(beat, out float q);
+        return leg.From + (leg.To - leg.From) * q;
+    }
+
     /// <summary>Where the lead (or the partner) stands at <paramref name="beat"/>, stage frame.</summary>
     public (float X, float Z) Spot(double beat, bool lead)
     {
@@ -110,7 +122,7 @@ public sealed class DuetTravel
 public sealed class DuetPlace : IStageBlocking
 {
     private readonly StageDuet _duet;
-    private readonly DuetTravel? _travel;
+    private readonly DuetTravel? _travel, _sides;
     private readonly double _offset, _stepBeats;
     private readonly float _rate, _round, _sway, _depth;
     private readonly bool _isRound;
@@ -142,12 +154,15 @@ public sealed class DuetPlace : IStageBlocking
 
     /// <summary>
     /// A dancer by a partner who stands at (<paramref name="px"/>, <paramref name="pz"/>), the lead's place at (<paramref name="x"/>,
-    /// <paramref name="z"/>). The lead steps round them where <paramref name="floor"/> has the room, in front or else behind.
+    /// <paramref name="z"/>). The lead steps round them where <paramref name="floor"/> has the room, in front or else behind, and keeps
+    /// the side <paramref name="sides"/> has them on, going round as the pair's way does, so walking over to it they never cross.
     /// </summary>
-    public DuetPlace(StageDuet duet, StageSong song, StageFloor floor, double offset, bool lead, float x, float z, float px, float pz, double since)
+    public DuetPlace(StageDuet duet, StageSong song, StageFloor floor, double offset, bool lead, float x, float z, float px, float pz, double since,
+        DuetTravel? sides = null)
         : this(duet, song, offset, lead, floor.Round, since, null)
     {
         (X, Z, PartnerX, PartnerZ) = (x, z, px, pz);
+        _sides = sides;
         _round = x >= px ? 0f : MathF.PI;
         // as far round as a walk of a cell takes it
         double seconds = (StageDuet.Cell - 1) * 60.0 / Math.Max(1f, song.Bpm);
@@ -155,9 +170,10 @@ public sealed class DuetPlace : IStageBlocking
         foreach (float depth in new[] { 1f, -1f })
         {
             bool clear = true;
-            for (int i = 0; i <= 8 && clear; i++)
+            for (int i = 0; i <= 16 && clear; i++)
             {
-                var at = Round(px, pz, _round, _sway * i / 8f, depth);
+                // a sway from the one side, or all the way round to the other
+                var at = sides == null ? Round(px, pz, _round, _sway * i / 16f, depth) : Round(px, pz, 0f, MathF.PI * i / 16f, depth);
                 clear = floor.OnDeck(at.X, at.Z) && floor.Clear(at.X, at.Z);
             }
             if (clear) { _depth = depth; break; }
@@ -172,13 +188,16 @@ public sealed class DuetPlace : IStageBlocking
         if (_travel != null) return _travel.Spot(b, Lead);
         if (!Lead) return (PartnerX, PartnerZ);
         long cell = (long)(Math.Max(0.0, b) / StageDuet.Cell);
-        if (_depth == 0f || !_duet.Travels(cell)) return (X, Z);
+        float side = _sides?.Side(b) ?? _round;
         double t = Math.Clamp((b - cell * StageDuet.Cell - 0.5) / (StageDuet.Cell - 1), 0.0, 1.0);
-        var at = Round(PartnerX, PartnerZ, _round, _sway * (float)Math.Sin(Math.PI * t * t * (3 - 2 * t)), _depth);
-        // from the place beside them (which may be short of a full side, at the front) and back to it
-        float off = (float)Math.Sin(Math.PI * t * t * (3 - 2 * t));
-        var home = Round(PartnerX, PartnerZ, _round, 0f, _depth);
-        return (at.X + (X - home.X) * (1f - off), at.Z + (Z - home.Z) * (1f - off));
+        // no room to go round in: at the place beside them
+        if (_depth == 0f) return (X, Z);
+        // a step round them and back in a travelling cell with no change of sides
+        bool crossing = _sides != null && _sides.Side(cell * StageDuet.Cell) != _sides.Side((cell + 1) * StageDuet.Cell - 0.01);
+        float by = _duet.Travels(cell) && !crossing ? _sway * (float)Math.Sin(Math.PI * t * t * (3 - 2 * t)) * MathF.Cos(side) : 0f;
+        var at = Round(PartnerX, PartnerZ, 0f, side + by, _depth);
+        // the place may be short of a full side in depth (the front strip): kept so
+        return (at.X, at.Z + (Z - PartnerZ));
     }
 
     private float Lag(double beat) => (long)(Math.Max(0.0, beat - _offset) / StageDuet.Cell) >= _since ? _duet.Lag(beat - _offset, Lead) : 0f;

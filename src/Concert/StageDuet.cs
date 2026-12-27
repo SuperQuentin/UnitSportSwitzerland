@@ -195,10 +195,11 @@ public sealed class StageDuet
     /// Where the lead stands beside a duet partner at (<paramref name="x"/>, <paramref name="z"/>): <see cref="Beside"/> m to the side
     /// nearer the lead, at the partner's depth (never past the front strip), on clear deck with a way there; else the other side; else null.
     /// </summary>
-    public static (float X, float Z)? Place(StageFloor floor, float leadX, float leadZ, float x, float z)
+    public static (float X, float Z)? Place(StageFloor floor, float leadX, float leadZ, float x, float z, float side = 0f)
     {
         if (!floor.Round && !(floor.Catwalk > 0f && z > 0f)) z = Math.Min(z, floor.Front);
-        float near = leadX >= x ? 1f : -1f;
+        // the side the pair's way wants them on (#3058), else the nearer one
+        float near = side != 0f ? MathF.Sign(side) : leadX >= x ? 1f : -1f;
         for (int i = 0; i < 2; i++)
         {
             float px = x + (i == 0 ? near : -near) * Beside;

@@ -188,7 +188,9 @@ public partial class StageDuetProbe : Node
         var me = _me!;
         var at = lead.GlobalPosition;
         var plan = artists.Pairing;
-        bool walking = artists.Following && artists.LeadState.Speed > 0.35f && MathX.FlatLength(me.Velocity) > 0.35f;
+        // walking on the way, turned to the crowd (the turn out of the walk over is a turn, not a slide)
+        bool walking = artists.Following && artists.LeadState.Speed > 0.35f && MathX.FlatLength(me.Velocity) > 0.35f
+            && (-mine.GlobalBasis.Z with { Y = 0f }).AngleTo(artists.CrowdWay(me) with { Y = 0f }) < 0.35f;
         if (walking)
         {
             w.Walking++;
@@ -237,6 +239,103 @@ public partial class StageDuetProbe : Node
     }
 
     private static float Beats(in Avatar.DanceParams d) => (d.Bar + d.BarPhase) * 4f;
+
+    /// <summary>The two walking over to their spots (#3058): when each gets there, how near they come, and that the lead neither turns back nor is re-placed.</summary>
+    private sealed class Approach
+    {
+        public float Player = -1f, Lead = -1f, Closest = 9f, Turned;
+        public int Turns, Places;
+        private object? _place;
+        private Vector2 _was, _way;
+        private float _clock, _sample;
+        private double _from = double.NaN;
+
+        public bool Done => Player >= 0f && Lead >= 0f;
+
+        public void Step(ConcertPerformers artists, FootPlayer me, float dt)
+        {
+            if (Done) return;
+            // the song's clock: a long frame is time too
+            double now = Net.ClockSync.ServerNow;
+            if (double.IsNaN(_from)) _from = now;
+            _clock = (float)(now - _from);
+            var (mine, theirs) = artists.WayErrors(me);
+            if (Player < 0f && mine < 0.25f) Player = _clock;
+            if (Lead < 0f && theirs < 0.25f && artists.Pairing != null) Lead = _clock;
+            var lead = artists.Lead!.GlobalPosition;
+            Closest = MathF.Min(Closest, new Vector2(lead.X - me.GlobalPosition.X, lead.Z - me.GlobalPosition.Z).Length());
+            if (artists.DuetPlaceNow is { } place && !ReferenceEquals(place, _place))
+            {
+                if (_place != null) Places++;
+                _place = place;
+            }
+            _sample += dt;
+            if (_sample < 0.3f) return;
+            _sample = 0f;
+            var at = new Vector2(lead.X, lead.Z);
+            var moved = at - _was;
+            _was = at;
+            if (moved.Length() < 0.12f || moved.Length() > 2f) return;
+            if (_way != default)
+            {
+                float turn = Mathf.RadToDeg(MathF.Abs(moved.AngleTo(_way)));
+                Turned = MathF.Max(Turned, turn);
+                if (turn > 90f) Turns++;
+            }
+            _way = moved;
+        }
+
+        public string Says => $"the player there after {F(Player, 1)} s, the lead after {F(Lead, 1)} s, nearest {F(Closest)} m, {Places} new places, the lead's way turns at most {F(Turned, 0)} deg ({Turns} turns back)";
+    }
+
+    private void CheckApproach(Approach a, string when)
+    {
+        Log($"walking over {when}: {a.Says}");
+        Check(a.Done && MathF.Abs(a.Player - a.Lead) < 3f, $"{when}, both reach their spots together ({F(a.Player, 1)} s and {F(a.Lead, 1)} s)");
+        // one new plan as they set off, at most one more on arrival: never a re-placing every second
+        Check(a.Places <= 2 && a.Turns <= 1 && a.Closest > 0.9f, $"{when}, the lead neither hops nor turns back ({a.Places} new places, {a.Turns} turns back, nearest {F(a.Closest)} m)");
+    }
+
+    /// <summary>The partner's own wish takes them off the way at once, the emote going on; walking back, the two walk over together again.</summary>
+    private async Task OwnWish()
+    {
+        var me = _me!;
+        var artists = _rig!.Cameras.Performers!;
+        var plan = _rig.Plan!;
+        float side = MathF.Sign(_rig.ToLocal(me.GlobalPosition).X - _rig.ToLocal(artists.Lead!.GlobalPosition).X);
+        var away = _rig.GlobalBasis * (plan.StagePoint(side == 0f ? 1f : side, 0f, 0f) - plan.StagePoint(0f, 0f, 0f));
+        var from = me.GlobalPosition;
+        me.WalkControls = () => (away, false);
+        await Wait(2.0);
+        var went = me.GlobalPosition - from;
+        Check(!me.DuetWalksThem && me.DancingDuet && went.Normalized().Dot(away.Normalized()) > 0.95f && went.Length() > 2f,
+            $"their own wish takes them at once and the emote goes on ({F(went.Length())} m their own way, walked {me.DuetWalksThem})");
+        me.WalkControls = () => (Vector3.Zero, false);
+        await Wait(3.0);
+        var back = new Approach();
+        double until = Net.ClockSync.ServerNow + 20;
+        // back towards the spot with their own wish, then let go
+        me.WalkControls = () =>
+        {
+            var spot = artists.WaySpot(artists.DuetBeat);
+            var to = (_rig.ToGlobal(plan.StagePoint(spot.X, plan.Event.DeckHeight, spot.Z)) - me.GlobalPosition) with { Y = 0f };
+            return (to.Length() > 1.2f ? to.LimitLength(0.5f) : Vector3.Zero, false);
+        };
+        while (artists.WayErrors(me).Partner > 1.2f && Net.ClockSync.ServerNow < until)
+        {
+            await Frame();
+            back.Step(artists, me, (float)GetProcessDeltaTime());
+        }
+        me.WalkControls = null;
+        until = Net.ClockSync.ServerNow + 30;
+        while (!back.Done && Net.ClockSync.ServerNow < until)
+        {
+            await Frame();
+            back.Step(artists, me, (float)GetProcessDeltaTime());
+        }
+        Check(me.DuetWalksThem, "back near their spot, they are walked again");
+        CheckApproach(back, "back from their own walk");
+    }
 
     private double SongT() => _t0 + Net.ClockSync.ServerNow - _begin;
 
@@ -327,6 +426,18 @@ public partial class StageDuetProbe : Node
             dropBeat = Math.Round((_drop - first) / per);
         }
         double Beat() => _cd != null ? ConcertPerformers.GridBeats(_cd, SongT() - _rig.Music.HeardDelay) : artists.DuetBeat;
+        var over = new Approach();
+        if (!dj)
+        {
+            // from their own eye they are not walked: the lead comes over and only the lead moves
+            me.DebugThirdPerson(false);
+            double wait = Net.ClockSync.ServerNow + 30;
+            while (artists.Pairing == null && Net.ClockSync.ServerNow < wait) await Frame();
+            var stood = me.GlobalPosition;
+            await Wait(3.0);
+            Check(artists.Pairing != null && me.GlobalPosition.DistanceTo(stood) < 0.05f, $"in first person they are not walked ({F(me.GlobalPosition.DistanceTo(stood))} m)");
+            me.DebugThirdPerson(true);
+        }
         var seen = new Program();
         var walked = new Walked();
 
@@ -360,6 +471,7 @@ public partial class StageDuetProbe : Node
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             double beat = Beat();
             var duet = artists.DuetNow;
+            if (!dj) over.Step(artists, me, (float)GetProcessDeltaTime());
             Step((figure.Position - last).Length());
             last = figure.Position;
             var (l, r) = artists.Ankles(0);
@@ -433,6 +545,9 @@ public partial class StageDuetProbe : Node
             else if (duet.Move == StageMove.Pogo && duet.MoveBeats > 2.5f) shot = "5_pogo";
             else if (duet.Move == StageMove.OverheadClap && duet.MoveBeats > 2f && duet.Face < 0.6f && beat > dropBeat) shot = "6_clapout";
 
+            // a picture stalls frames, the player's steps with them and not the song: none while the walk over is measured
+            if (!dj && !over.Done) shot = null;
+
             // the two cameras follow the pair: from the crowd side, and from off to the lead's side
             var mid = (figure.GlobalPosition + me.GlobalPosition) / 2f + Vector3.Up * 1.15f;
             var crowd = artists.CrowdWay(me).Normalized();
@@ -503,6 +618,12 @@ public partial class StageDuetProbe : Node
                 Program(seen.CutsAtJump == 0, $"no cut within a beat of the jump ({seen.CutsAtJump})");
             }
             Program(seen.Glance > 20 && seen.GlanceHeads >= seen.Glance * 0.95f, $"both heads in the picture at the glances ({Share(seen.GlanceHeads, seen.Glance)})");
+        }
+
+        if (!dj)
+        {
+            CheckApproach(over, "at the start");
+            await OwnWish();
         }
 
         // the end: E was how it began, the player walking off ends it as any emote

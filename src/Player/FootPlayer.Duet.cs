@@ -63,7 +63,8 @@ public partial class FootPlayer
         return artists.PartnerStep(this, (artists.CrowdWay(this) with { Y = 0f }).SignedAngleTo(drawn, Vector3.Up));
     }
 
-    private bool _carried3058 = true;
+    /// <summary>The duet may walk this player: false after a wish of their own, until they stand near their spot again.</summary>
+    private bool _walkedAlong = true;
     private float _carryIdle;
 
     /// <summary>
@@ -75,14 +76,14 @@ public partial class FootPlayer
     {
         if (!DancingDuet || Ride != RideKind.OnFoot || ConcertRig.DuetAt(GlobalPosition) is not { } artists)
         {
-            (_carried3058, _carryIdle) = (true, 0f);
+            (_walkedAlong, _carryIdle) = (true, 0f);
             return Vector3.Zero;
         }
-        if (moving) { (_carried3058, _carryIdle) = (false, 0f); return Vector3.Zero; }
+        if (moving) { (_walkedAlong, _carryIdle) = (false, 0f); return Vector3.Zero; }
         if (!Npc && (XR.XrSession.Active || BodyFromEye)) return Vector3.Zero;
         _carryIdle += dt;
-        if (!_carried3058 && _carryIdle > 2f && artists.NearSpot(this, 1.5f)) _carried3058 = true;
-        return _carried3058 ? artists.CarryWish(this) / Mathf.Max(0.1f, WalkSpeed) : Vector3.Zero;
+        if (!_walkedAlong && _carryIdle > 2f && artists.NearSpot(this, 1.5f)) _walkedAlong = true;
+        return _walkedAlong ? artists.CarryWish(this) / Mathf.Max(0.1f, WalkSpeed) : Vector3.Zero;
     }
 
     /// <summary>
@@ -132,6 +133,8 @@ public partial class FootPlayer
 
     /// <summary>The drawn figure's head turn and eyes, for the checks.</summary>
     internal LeadGaze DuetGaze => _duetGaze;
+    /// <summary>Whether the duet may walk them, for the checks.</summary>
+    internal bool DuetWalksThem => _walkedAlong;
     /// <summary>The drawn figure, for the checks.</summary>
     internal SkinnedFigure? DrawnFigure => _walker;
 }

@@ -38,11 +38,19 @@ public partial class ConcertPerformers
     /// <summary>The lead's plan in the duet, and the partner's: the pair's way, or by where the partner stands.</summary>
     private DuetPlace? _place, _partnerPlace, _way, _partnerWay;
     private double _duetOffset, _partnerAway, _offWay, _placeTry;
-    private float _partnerX, _partnerZ;
-    private bool _following;
+    private float _partnerX, _partnerZ, _gapWas = -1f, _gapClock, _closing;
+    /// <summary>The partner is on their spot of the pair's way; the lead has been beside them once.</summary>
+    private bool _following, _joined;
 
     /// <summary>The partner is on the pair's way from this near their spot, m, and off it from this far for this long, s.</summary>
     private const float OnWay = 0.6f, OffWay = 1.2f, OffWayFor = 0.75f;
+    /// <summary>The walk a partner is taken over to their spot at, m/s: the lead's own catch-up pace, so the two arrive together.</summary>
+    private const float WalkOver = 0.9f;
+    /// <summary>The most they step it up to on the way over, m/s.</summary>
+    private const float Hurry = 1.6f;
+    /// <summary>The lead keeps making for their spot this long after the partner last closed on theirs, s.</summary>
+    private const float ClosingHold = 3f;
+    private double _setOff, _carriedAt;
 
     private StageSong? _song;
 
@@ -88,20 +96,31 @@ public partial class ConcertPerformers
             off = new Vector2(x - spot.X, z - spot.Z).Length();
         }
         _offWay = _following && off > OffWay ? _offWay + dt : 0;
-        if (!_following && off < OnWay && _placed)
+        if (!_following && off < OnWay && _placed) _following = true;
+        else if (_offWay > OffWayFor) _following = false;
+        // walking to their spot (their replicated speed, and the gap shrinking): the lead makes for theirs at once, and the two walk over
+        // held through a short stop (the two seconds before they are walked again), dropped as soon as they walk the other way
+        _gapClock += dt;
+        if (_gapClock >= 0.25f)
         {
-            _following = true;
+            if (_gapWas >= 0f && partner.Anim.X > 0.3f) _closing = off < _gapWas - 0.06f ? ClosingHold : off > _gapWas + 0.1f ? 0f : _closing;
+            (_gapWas, _gapClock) = (off, 0f);
+        }
+        _closing -= dt;
+        if (Pairing != null) _joined = true;
+        if (_travel.Fits && _placed && (_following || _closing > 0f))
+        {
             _way ??= new DuetPlace(_duet, _travel, _song!, _duetOffset, true, _floor.Round, beat);
             _partnerWay ??= new DuetPlace(_duet, _travel, _song!, _duetOffset, false, _floor.Round, beat);
             (_place, _partnerPlace) = (_way, _partnerWay);
+            (_partnerX, _partnerZ) = (x, z);
+            return;
         }
-        else if (_offWay > OffWayFor)
+        if (_place != null && ReferenceEquals(_place, _way))
         {
-            _following = false;
-            (_place, _partnerPlace, _way, _partnerWay) = (null, null, null, null);
+            _place = _partnerPlace = null;
             _placeTry = 0;
         }
-        if (_following) { (_partnerX, _partnerZ) = (x, z); return; }
 
         // they keep their place until the partner has been well away from it for a second
         _partnerAway = new Vector2(x - _partnerX, z - _partnerZ).Length() > 1.5f ? _partnerAway + dt : 0;
@@ -110,15 +129,18 @@ public partial class ConcertPerformers
         if (_place != null || _placeTry > 0 || !_placed) return;
         _placeTry = 1.0;
         _partnerX = x; _partnerZ = z;
-        if (StageDuet.Place(_floor, _shown.X, _shown.Z, x, z) is not { } at) return;
-        _place = new DuetPlace(_duet, _song!, _floor, _duetOffset, true, at.X, at.Z, x, z, beat);
-        _partnerPlace = new DuetPlace(_duet, _song!, _floor, _duetOffset, false, at.X, at.Z, x, z, beat);
+        // beside them on the side the pair's way has the lead, so that walking over they never cross
+        float side = _travel.Fits ? _travel.Spot(DuetBeat, true).X - _travel.Spot(DuetBeat, false).X : 0f;
+        if (StageDuet.Place(_floor, _shown.X, _shown.Z, x, z, side) is not { } at) return;
+        var sides = _travel.Fits ? _travel : null;
+        _place = new DuetPlace(_duet, _song!, _floor, _duetOffset, true, at.X, at.Z, x, z, beat, sides);
+        _partnerPlace = new DuetPlace(_duet, _song!, _floor, _duetOffset, false, at.X, at.Z, x, z, beat, sides);
     }
 
     private void Unplace()
     {
         (_place, _partnerPlace, _way, _partnerWay) = (null, null, null, null);
-        (_following, _placeTry, _offWay, _partnerAway) = (false, 0, 0, 0);
+        (_following, _joined, _placeTry, _offWay, _partnerAway, _gapWas, _gapClock, _closing) = (false, false, 0, 0, 0, -1f, 0f, 0f);
     }
 
     /// <summary>The two walk the pair's way together.</summary>
@@ -133,16 +155,25 @@ public partial class ConcertPerformers
     internal Vector3 CarryWish(FootPlayer me)
     {
         if (_duet == null || _travel is not { Fits: true } travel || _floor == null || me.GetInstanceId() != Partner || !_placed) return Vector3.Zero;
-        if (!_following && Pairing == null) return Vector3.Zero;   // the lead comes over first
+        if (!_joined) return Vector3.Zero;   // the lead comes over first
         var (x, z) = StageSpot(me);
         var to = travel.Spot(DuetBeat, false);
         var next = travel.Spot(DuetBeat + 0.25, false);
         float per = (float)(_song!.Bpm / 60.0 / 0.25);
         var wish = new Vector2(next.X - to.X, next.Z - to.Z) * per;
         var err = new Vector2(to.X - x, to.Z - z);
-        if (err.Length() > OnWay && (_duet.DropOver(DuetBeat, DuetBeat + 1) >= 0 || !_floor.Open(x, z, to.X, to.Z))) return Vector3.Zero;
+        // standing within a band mate's room, no straight way is ever open: they walk out of it
+        if (err.Length() > OnWay && (_duet.DropOver(DuetBeat, DuetBeat + 1) >= 0 || _floor.Clear(x, z) && !_floor.Open(x, z, to.X, to.Z))) return Vector3.Zero;
         if (err.Length() < 0.05f && wish.Length() < 0.05f) return Vector3.Zero;
-        wish = (wish + err * 2f).LimitLength(DuetTravel.Speed);
+        // setting off gently, so the lead (who sets off on seeing them go) is beside them all the way
+        double now = Core.GameClock.Now;
+        if (now - _carriedAt > 0.3) _setOff = now;
+        _carriedAt = now;
+        // the lead walks by the song's clock and they by their own steps: further from their spot than the lead from theirs (a hitch), they step it up
+        var lead = travel.Spot(DuetBeat, true);
+        float behind = err.Length() - new Vector2(lead.X - _shown.X, lead.Z - _shown.Z).Length();
+        float over = WalkOver * Mathf.Min(1f, 0.4f + (float)(now - _setOff) / 2.5f) + Mathf.Max(0f, behind) * 2f;
+        wish = (wish + err * 2f).LimitLength(err.Length() > OnWay ? Mathf.Min(over, Hurry) : DuetTravel.Speed);
         return GlobalBasis * (_plan.StagePoint(wish.X, 0f, wish.Y) - _plan.StagePoint(0f, 0f, 0f));
     }
 
@@ -153,6 +184,18 @@ public partial class ConcertPerformers
         var (x, z) = StageSpot(at);
         var to = travel.Spot(DuetBeat, false);
         return new Vector2(to.X - x, to.Z - z).Length() < near;
+    }
+
+    /// <summary>The partner's spot on the pair's way at the choreography's beat, stage frame; for the checks.</summary>
+    internal (float X, float Z) WaySpot(double beat) => _travel?.Spot(beat, false) ?? default;
+
+    /// <summary>How far <paramref name="me"/> and the lead are from their spots of the pair's way, m; for the checks.</summary>
+    internal (float Partner, float Lead) WayErrors(Node3D me)
+    {
+        if (_travel is not { Fits: true } travel) return (float.MaxValue, float.MaxValue);
+        var (x, z) = StageSpot(me);
+        var (partner, lead) = (travel.Spot(DuetBeat, false), travel.Spot(DuetBeat, true));
+        return (new Vector2(partner.X - x, partner.Z - z).Length(), new Vector2(lead.X - _shown.X, lead.Z - _shown.Z).Length());
     }
 
     /// <summary>
