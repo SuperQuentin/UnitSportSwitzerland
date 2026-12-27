@@ -104,6 +104,7 @@ public static partial class TerminalPlanner
                 Lifts = [.. _in.Lifts.Select(l => new TowerLift(_frame.In(l.At), _frame.In(l.At + l.Out) - _frame.In(l.At))).Where(l => mine.Contains(l.At + l.Out))],
                 Rim = [.. _in.Rim.Select(r => r with { At = _frame.In(r.At) })], Beside = [.. _in.Beside.Select(r => r.Map(_frame.In))],
                 Stands = [.. _stands.Where(s => s.Second == second).Select(s => s with { Door = P(s.Door) })],
+                BusWalls = [.. _in.BusWalls.Select(w => new TerminalBusWall(_frame.In(w.At), _frame.In(w.At + w.Out) - _frame.In(w.At)))],
                 Kerb = _in.Kerb is { } k ? _frame.In(k) : null, Station = _in.Station is { } st && !second ? _frame.In(st) : null, Landside = new Vector2(0, -1),
                 Pois = [.. _in.Pois.Select(o => o with { At = _frame.In(o.At) }).Where(o => mine.Contains(o.At))],
                 Levels = floors, Turned = true, Second = null, Through = second ? 0 : _in.Through, Ways = second ? [] : _in.Ways,

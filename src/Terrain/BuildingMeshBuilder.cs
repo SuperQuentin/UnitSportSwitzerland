@@ -307,7 +307,7 @@ public static partial class BuildingMeshBuilder
             bool swissPlain = ontario == null && type == BuildingType.None && types.PartOf(bi) == BuildingPart.None && types.CastleOf(bi) < 0;
             var (farPlan, farFlat) = swissPlain ? RoofAreas(b) : default;
             bool gravel = swissPlain && LargeBuildings.Gravel(kind, farFlat);
-            if (swissPlain && StyleOf(LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
+            if (swissPlain && StyleOf(LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, farPlan, farFlat)) is var office and not OntarioStyle.None)
             {
                 (storey, storeyCount) = Storeys(b);
                 if (storeyCount > 0) wall.A = OntarioHouses.Alpha(office);
@@ -316,7 +316,7 @@ public static partial class BuildingMeshBuilder
             // the roof: every triangle with an area seen from above that is not the floor
             edges.Clear();
             var t = b.Triangles;
-            for (int i = 0; i + 8 < t.Length; i += 9)
+            for (int i = 0; i < b.ShellCount * 9; i += 9)
             {
                 var p0 = new Vector3(t[i], t[i + 1], t[i + 2]);
                 var p1 = new Vector3(t[i + 3], t[i + 4], t[i + 5]);
@@ -478,7 +478,7 @@ public static partial class BuildingMeshBuilder
             if (ontario == null && !castle && part == BuildingPart.None && type == BuildingType.None)
             {
                 var (planArea, level) = RoofAreas(b);
-                large = LargeBuildings.Of(kind, b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
+                large = LargeBuildings.Of(LargeKind(tile, b, kind), b.YearBuilt, b.Floors, b.MaxY - b.MinY, planArea, level);
                 gravel = LargeBuildings.Gravel(kind, level);
                 style = StyleOf(large);
                 if (style != OntarioStyle.None) wall.A = OntarioHouses.Alpha(style);
@@ -537,7 +537,7 @@ public static partial class BuildingMeshBuilder
             // it has: a large one carries solar panels in rows along that axis
             var axis = Vector3.Right;
             float axisLen = 0f, flatArea = 0f;
-            for (int t = 0; t < b.TriangleCount; t++)
+            for (int t = 0; t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
                 if (!IsRoof(a, c, d, spireFrom))
@@ -672,7 +672,7 @@ public static partial class BuildingMeshBuilder
             bool solar = flatArea >= SolarRoofArea && part == BuildingPart.None && !castle
                 && RulesProfile.Of(tile.Profile).SolarRoofs.Carries(bi, tile.Buildings.Count);
             Vector2 flatMin = new(float.MaxValue, float.MaxValue), flatMax = new(float.MinValue, float.MinValue);
-            for (int t = 0; solar && t < b.TriangleCount; t++)
+            for (int t = 0; solar && t < b.ShellCount; t++)
             {
                 var (a, c, d) = b.Tri(t);
                 if (!IsRoof(a, c, d, spireFrom) || !FlatRoof(a, c, d, b.MinY)) continue;
@@ -689,6 +689,14 @@ public static partial class BuildingMeshBuilder
             {
                 var (a, c, d) = b.Tri(t);
                 left -= 3;
+
+                // a street's passage through it (#3056): plain masonry in its own wall's colour, the ceiling darker
+                if (t >= b.ShellCount)
+                {
+                    var plain = Mathf.Abs((c - a).Cross(d - a).Normalized().Y) > 0.5f ? new Color(wall.R * 0.6f, wall.G * 0.6f, wall.B * 0.6f) : wall;
+                    foreach (var p in new[] { a, c, d }) { vertices[v] = p; colors[v] = plain; uvs[v] = new Vector2(0f, -1f); uv2s[v++] = new Vector2(0f, FootingFlag); }
+                    continue;
+                }
 
                 var normal = (c - a).Cross(d - a);
                 bool isRoof = IsRoof(a, c, d, spireFrom);
@@ -974,6 +982,7 @@ public static partial class BuildingMeshBuilder
         {
             runs.Add(new WallRun(Vector3.Right, 0f, 0f));
             parent[t] = t;
+            if (t >= b.ShellCount) continue;   // a passage's lining is no facade (#3056)
             var (a, c, d) = b.Tri(t);
             cx += a.X + c.X + d.X;
             cz += a.Z + c.Z + d.Z;
@@ -994,8 +1003,8 @@ public static partial class BuildingMeshBuilder
                 others.Add(t);
             }
         }
-        cx /= count * 3;
-        cz /= count * 3;
+        cx /= b.ShellCount * 3;
+        cz /= b.ShellCount * 3;
 
         // each run's facing (area-weighted, every facet turned the root's way) and centre
         var facing = new Dictionary<int, (Vector2 Normal, Vector2 Centre, float Area)>();
@@ -1194,10 +1203,22 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
+    /// The kind <see cref="LargeBuildings"/> and the town render dress a building by (<see cref="LargeBuildings.DressedAs"/>): an
+    /// estate is flats, also in the far mesh, which reads the record's kind; a works in a town row or among homes (#3036,
+    /// <see cref="TownWorks"/>) is the shop it stands in for; a real works keeps its own kind.
+    /// </summary>
+    internal static BuildingKind LargeKind(BuildingTile tile, Building b, BuildingKind kind) =>
+        LargeBuildings.DressedAs(b, kind, estates: !StreetDressOff, rendered: kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b));
+
+    /// <summary>
     /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null
     /// where it keeps <see cref="WallColor"/>: a typed building (a church, a venue hall, a brand), or not a town's.
     /// </summary>
     internal static Color? TownWall(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
+        TownWallOf(tile, b, LargeKind(tile, b, kind), type, canton);
+
+    // a works or a town block of unknown use in a town row is rendered as a shop's building would be (#3036)
+    private static Color? TownWallOf(BuildingTile tile, Building b, BuildingKind kind, BuildingType type, string canton) =>
         type != BuildingType.None || canton.Length == 0 || b.Triangles.Length < 3 || !FacadeColours.Applies(SettlementClass.OldTown, kind)
             ? null
             : FacadeColours.Of(canton, RegionalLooks.PlaceOf(tile, b), kind, b.YearBuilt, BuildingPlace.Of(tile, b).Seed);

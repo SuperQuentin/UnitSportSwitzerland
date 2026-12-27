@@ -149,4 +149,47 @@ public class FleetTests(Xunit.Abstractions.ITestOutputHelper output)
         var by = Weeks.SelectMany(w => w.Rows).Select(r => r.Callsign.Length > 3 ? r.Callsign[..3] : "").ToArray();
         Assert.True(by.Count(AirlineSchemes.Known) > 0.8 * by.Length, $"{by.Count(AirlineSchemes.Known)} of {by.Length}");
     }
+
+    /// <summary>Nothing of the outside is in a cabin (#3097): the fin's root came down through the ceiling at the back.</summary>
+    [Theory]
+    [MemberData(nameof(Codes))]
+    public void No_fin_wing_or_belly_is_in_the_cabin(string code)
+    {
+        var k = FleetShape.Of(T(code));
+        if (!k.T.Walkable) return;
+        Assert.True(k.Cabin.Ceiling > k.Floor + 1.8f && k.Cabin.Front > k.Cabin.Rear);
+        Assert.True(k.InCabin(new Vector3(0f, k.Floor + 1f, 0f)));
+        var inside = new Dictionary<string, (int Points, Vector3 One)>();
+        foreach (var (name, loft) in k.Outside())
+            foreach (var p in Filled(loft))
+                if (k.InCabin(p)) inside[name] = (inside.GetValueOrDefault(name).Points + 1, p);
+        foreach (var (name, (points, one)) in inside) output.WriteLine($"{code} {name}: {points} points in the cabin, one at {one}; ceiling {k.Cabin.Ceiling:F2}, {k.Cabin.Rear:F2}..{k.Cabin.Front:F2}");
+        Assert.Empty(inside);
+        // and what is left of the fin still begins under the skin there
+        float foot = k.FinParts().First(f => f.Behind == float.MaxValue).From;
+        for (float z = k.Cabin.Rear; z < k.FinFront(foot); z += 0.1f) Assert.True(k.SkinX(z, foot) > 0.2f, $"{code}: the fin's foot is out of the skin at {z:F1}");
+    }
+
+    /// <summary>Points all through a loft, no further than some 4 cm apart: from each ring's middle outwards, ring to ring.</summary>
+    private static IEnumerable<Vector3> Filled(Vector3[][] loft)
+    {
+        for (int r = 0; r + 1 < loft.Length; r++)
+        {
+            Vector3 ma = loft[r].Aggregate((a, b) => a + b) / loft[r].Length, mb = loft[r + 1].Aggregate((a, b) => a + b) / loft[r + 1].Length;
+            for (int i = 0; i < loft[r].Length; i++)
+            {
+                int j = (i + 1) % loft[r].Length;
+                float along = Mathf.Max((loft[r][i] - loft[r][j]).Length(), (loft[r + 1][i] - loft[r + 1][j]).Length());
+                float across = Mathf.Max((loft[r][i] - loft[r + 1][i]).Length(), (loft[r][j] - loft[r + 1][j]).Length());
+                int na = Mathf.CeilToInt(along / 0.04f), nb = Mathf.Max(1, Mathf.CeilToInt(Mathf.Min(across, 4f) / 0.04f));
+                for (int a = 0; a <= na; a++)
+                    for (int b = 0; b <= nb; b++)
+                        foreach (float far in new[] { 0.5f, 0.8f, 1f })
+                        {
+                            float u = (float)a / Mathf.Max(1, na), v = (float)b / nb;
+                            yield return ma.Lerp(loft[r][i].Lerp(loft[r][j], u), far).Lerp(mb.Lerp(loft[r + 1][i].Lerp(loft[r + 1][j], u), far), v);
+                        }
+            }
+        }
+    }
 }

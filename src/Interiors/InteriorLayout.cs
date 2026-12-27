@@ -665,6 +665,18 @@ public sealed class InteriorLayout
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? Colony { get; set; }
 
+    /// <summary>
+    /// The register facts a stored plan was made from (<see cref="FactsOf"/>, #3104): a rebuilt tile can keep a solid's triangles
+    /// and call it an apartment block where it was a garage. Set where a plan is stored, null on one fresh from the generator.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Facts { get; set; }
+
+    public static string FactsOf(Building b) => $"{b.Kind}|{b.Floors}";
+
+    /// <summary>Whether a plan read back from the store is still this building's.</summary>
+    public bool StillOf(Building b, string group) => Facts == FactsOf(b) && Matches(b, group);
+
     public bool Matches(Building b, string group) =>
         Version == CurrentVersion && TriangleCount == b.TriangleCount && Group == group
         && Math.Abs(MinY - b.FloorY) < 0.01f && Math.Abs(MaxY - b.MaxY) < 0.01f
