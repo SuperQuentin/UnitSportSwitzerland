@@ -208,7 +208,12 @@ public sealed class LeafStore : ILeafSource
                 case LeafKind.Heights: c.Heights = LeafHeights.Decode(s); break;
                 case LeafKind.Cover: c.Cover = LeafCover.Decode(s); break;
                 case LeafKind.Water: c.Water = LeafWater.Decode(s); break;
-                case LeafKind.Buildings: c.Buildings = LeafBuildings.Decode(s); c.Buildings.Profile = c.Profile; break;
+                case LeafKind.Buildings:
+                    c.Buildings = LeafBuildings.Decode(s);
+                    c.Buildings.Profile = c.Profile;
+                    // the flat classes the leaf build sampled (#2697), as a whole read gives them: the far houses' colours (#3080)
+                    if (CubeLeafCodec.ReadSection(bytes!, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
+                    break;
                 case LeafKind.Trees: c.Trees = LeafTrees.Decode(s); break;
                 default: throw new ArgumentException($"{kind} is not read alone", nameof(kinds));
             }

@@ -29,76 +29,100 @@ public static partial class HumanMeshBuilder
     /// turns with the forearm, so the wrist is found by iterating wrist = grille - (grille's offset from the wrist in the frame of the arm that reaches it),
     /// a few passes of the same two-bone solve the pose uses.
     /// </summary>
-    private static Vector3 MicWrist(Vector3 shoulder, Vector3 grille)
+    private static Vector3 MicWrist(Vector3 shoulder, Vector3 grille, float side)
     {
-        var grip = HandGrip.Microphone;
-        var inGrip = ToGodot(grip.Centre + grip.Axis * (MicModel.HeadAt - grip.AtHandle));
+        var inGrip = GrilleInHand;
         var w = grille - new Vector3(0f, 0.10f, -0.04f);
         for (int i = 0; i < 10; i++)
         {
-            var elbow = Limb.Solve(shoulder, w, UpperArmLength, ForearmLength, MicBend);
-            var bone = HandBone(elbow, w, -1f).Basis;
-            w = grille - bone * inGrip;
+            var elbow = Limb.Solve(shoulder, w, UpperArmLength, ForearmLength, MicBend(side));
+            var bone = HandBone(elbow, w, side).Basis;
+            w = grille - HandMap(bone, side) * inGrip;
         }
         return w;
     }
 
-    private static readonly Vector3 MicBend = new(-0.6f, -0.7f, -0.2f);
+    /// <summary>The elbow's way for the hand of <paramref name="side"/> (-1 the rig's left): out and down.</summary>
+    private static Vector3 MicBend(float side) => new(0.6f * side, -0.7f, -0.2f);
+
+    /// <summary>The grille's centre from the wrist, in the hand's own coordinates.</summary>
+    private static Vector3 GrilleInHand =>
+        ToGodot(HandGrip.Microphone.Centre + HandGrip.Microphone.Axis * (MicModel.HeadAt - HandGrip.Microphone.AtHandle));
+
+    /// <summary>Where one hand passes the microphone to the other: the grille in front of the chest, on the middle line.</summary>
+    private static readonly Vector3 MicMeet = new(0f, 0.07f, 0.25f);
 
     private static Vector3 ToGodot(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
 
     /// <summary>
-    /// Lays the item hand over the move, closed on the microphone with the grille at the mouth (<see cref="MicAtMouth"/>), or lowered a little
+    /// Lays the item hand (or with <paramref name="other"/> the other one, everything mirrored; <paramref name="pass"/> brings both to it to change it over) over the move, closed on the microphone with the grille at the mouth (<see cref="MicAtMouth"/>), or lowered a little
     /// to the chest between phrases (<c>MicLow</c>), and gestures with the free hand while it is down. Both wrists are
     /// kept off the body (<see cref="ClearOfBody"/>) and in reach, the elbows re-solved.
     /// </summary>
     private static void MicArms(float micIn, float lowIn, Vector3 micAt, float wave, in Spine sp, Vector3 shoulderL, Vector3 shoulderR, Vector3 hip, Vector3 neck, Vector3 chest,
         Vector3 headBase, Vector3 headTop, ref Vector3 elbowL, ref Vector3 wristL, ref Vector3 elbowR, ref Vector3 wristR,
-        float outward = 0f, Vector3 to = default, float ownHand = 0f)
+        float outward = 0f, Vector3 to = default, float ownHand = 0f, bool other = false, float pass = 0f)
     {
+        // the hand that holds it and the free one; side as the rig's, -1 its left
+        float hold = other ? 1f : -1f;
+        var holdShoulder = other ? shoulderR : shoulderL;
+        var freeShoulder = other ? shoulderL : shoulderR;
+        ref var holdElbow = ref other ? ref elbowR : ref elbowL;
+        ref var holdWrist = ref other ? ref wristR : ref wristL;
+        ref var freeElbow = ref other ? ref elbowL : ref elbowR;
+        ref var freeWrist = ref other ? ref wristL : ref wristR;
+        // the offsets are a left hand's: across the body for the right
+        Vector3 Sided(Vector3 v) => new(other ? -v.X : v.X, v.Y, v.Z);
         float mic = Mathf.Clamp(micIn, 0f, 1f), low = DSm(lowIn);
         // the aim turns with the head (a head banged forward takes the mouth, and the grille held to it, with it)
         // (the head's frame is the shoulder line and its own up, as the figure's head is built)
         var headY = (headTop - headBase).Normalized();
         var fwd = (shoulderR - shoulderL).Normalized().Cross(headY).Normalized();
         var turn = new Basis(headY.Cross(fwd), headY, fwd);
-        var raised = (headBase + headTop) * 0.5f + turn * (new Vector3(0f, -0.045f, 0.10f) + RigOf(micAt == Vector3.Zero ? MicAtMouth : micAt));
+        var raised = (headBase + headTop) * 0.5f + turn * (new Vector3(0f, -0.045f, 0.10f) + Sided(RigOf(micAt == Vector3.Zero ? MicAtMouth : micAt)));
         // lowered, a head with more in front of the mouth (a muzzle, a mask's nose) is cleared by as much: the same push, forward and down
         var push = micAt == Vector3.Zero ? Vector3.Zero : micAt - MicAtMouth;
-        var lowered = chest + RigOf(MicAtChest + new Vector3(0f, Mathf.Min(push.Y, 0f), push.Z));
+        var lowered = chest + Sided(RigOf(MicAtChest + new Vector3(0f, Mathf.Min(push.Y, 0f), push.Z)));
         // taking it out and putting it away (rules 5 and 9): the hand goes down to the back of the hip, the fist and the microphone are there (at
         // MicInHand, drawn by whoever draws them, hidden from the front by the hip), and it comes up from there; the one eased value both ways
-        var pocket = MicPocket(shoulderL, hip);
+        var pocket = MicPocket(holdShoulder, hip);
         var grille = raised.Lerp(lowered, low);
         // a stage move may carry it elsewhere (#2597): held out to the crowd, up over the head, down in a bow
-        if (outward > 0.001f) grille = grille.Lerp(shoulderL + sp.Rot(to), DSm(outward));
-        var target = MicWrist(shoulderL, grille);
+        if (outward > 0.001f) grille = grille.Lerp(holdShoulder + sp.Rot(Sided(to)), DSm(outward));
+        if (pass > 0f) grille = grille.Lerp(chest + MicMeet, DSm(pass));
+        var target = MicWrist(holdShoulder, grille, hold);
         // coming up it swings out from the hip so the handle clears it (a bulge to the side, nothing at either end)
         float up = DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand));
         float side = pocket.X >= hip.X ? 1f : -1f;
         float down = DSm(mic / MicInHand);
-        var w0 = mic < MicInHand ? wristL.Lerp(pocket, down) + new Vector3(side * MicDipOut * Mathf.Sin(down * Mathf.Pi), 0f, 0f) : pocket.Lerp(target, up) + new Vector3(side * MicSwing * Mathf.Sin(up * Mathf.Pi), 0f, 0f);
+        var w0 = mic < MicInHand ? holdWrist.Lerp(pocket, down) + new Vector3(side * MicDipOut * Mathf.Sin(down * Mathf.Pi), 0f, 0f) : pocket.Lerp(target, up) + new Vector3(side * MicSwing * Mathf.Sin(up * Mathf.Pi), 0f, 0f);
         var w = ClearOfBody(w0, hip, neck, headBase, headTop);
-        var reach = w - shoulderL;
-        if (reach.Length() > 0.50f) w = shoulderL + reach.Normalized() * 0.50f;
-        wristL = w;
-        elbowL = Limb.Solve(shoulderL, w, UpperArmLength, ForearmLength, MicBend);
+        var reach = w - holdShoulder;
+        if (reach.Length() > 0.50f) w = holdShoulder + reach.Normalized() * 0.50f;
+        holdWrist = w;
+        holdElbow = Limb.Solve(holdShoulder, w, UpperArmLength, ForearmLength, MicBend(hold));
+        if (pass > 0f)
+        {
+            // the free hand comes to take it where the other holds it
+            freeWrist = freeWrist.Lerp(MicWrist(freeShoulder, chest + MicMeet, -hold), DSm(pass));
+            freeElbow = Limb.Solve(freeShoulder, freeWrist, UpperArmLength, ForearmLength, MicBend(-hold));
+        }
         // between phrases the free hand opens out to the side and forward, a little up and down with the beat
-        float gesture = DSm(low * DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand))) * (1f - ownHand);
+        float gesture = DSm(low * DSm(Mathf.Max(0f, mic - MicInHand) / (1f - MicInHand))) * (1f - ownHand) * (1f - pass);
         if (gesture <= 0.001f) return;
-        var open = shoulderR + sp.Rot(new Vector3(0.30f, 0.08f + 0.07f * wave, 0.22f));
-        var g = ClearOfBody(wristR.Lerp(open, gesture), hip, neck, headBase, headTop);
-        wristR = g;
-        elbowR = Limb.Solve(shoulderR, g, UpperArmLength, ForearmLength, new Vector3(0.7f, -0.5f, -0.2f));
+        var open = freeShoulder + sp.Rot(Sided(new Vector3(0.30f, 0.08f + 0.07f * wave, 0.22f)));
+        var g = ClearOfBody(freeWrist.Lerp(open, gesture), hip, neck, headBase, headTop);
+        freeWrist = g;
+        freeElbow = Limb.Solve(freeShoulder, g, UpperArmLength, ForearmLength, new Vector3(-0.7f * hold, -0.5f, -0.2f));
     }
 
     /// <summary>The microphone arm over a fixed pose (a jump on the beat is the running pose in the air): the same arm as the dance's, with the grip unchanged.</summary>
-    private static Rig ApplyMic(in Rig rig, float mic, float low, Vector3 micAt = default)
+    private static Rig ApplyMic(in Rig rig, float mic, float low, Vector3 micAt = default, bool other = false)
     {
         if (mic <= 0.001f) return rig;
         var sp = new Spine(rig.TorsoLean, 0f, 0f);
         var (elbowL, wristL, elbowR, wristR) = (rig.ElbowL, rig.WristL, rig.ElbowR, rig.WristR);
-        MicArms(mic, low, micAt, 0f, sp, rig.ShoulderL, rig.ShoulderR, rig.Hip, rig.Neck, rig.Chest, rig.HeadBase, rig.HeadTop, ref elbowL, ref wristL, ref elbowR, ref wristR);
+        MicArms(mic, low, micAt, 0f, sp, rig.ShoulderL, rig.ShoulderR, rig.Hip, rig.Neck, rig.Chest, rig.HeadBase, rig.HeadTop, ref elbowL, ref wristL, ref elbowR, ref wristR, other: other);
         return rig with { ElbowL = elbowL, WristL = wristL, ElbowR = elbowR, WristR = wristR, HandDir = (wristL - elbowL).Normalized() };
     }
 
@@ -106,12 +130,12 @@ public static partial class HumanMeshBuilder
     public static Vector3 MouthMount(in GaitMounts m) => m.Head + new Vector3(0f, -0.045f, -0.10f);
 
     /// <summary>
-    /// The microphone node's transform in mount space, from the item hand's grip frame and nothing else (rule 2 of the hand and object rules): its axis
+    /// The microphone node's transform in mount space, from the grip frame of the hand that holds it (the item hand, or with <paramref name="other"/> the other one) and nothing else (rule 2 of the hand and object rules): its axis
     /// along the handle, the point the fingers close on at the ring centre, scaled by <paramref name="grow"/> about it (taken out and put away).
     /// </summary>
-    public static Transform3D MicNodeAt(in GaitMounts m)
+    public static Transform3D MicNodeAt(in GaitMounts m, bool other = false)
     {
-        var grip = GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem, -1f);
+        var grip = other ? GripFrame(HandGrip.Microphone, m.HandR, m.BoneBasis, 1f) : GripFrame(HandGrip.Microphone, m.HandL, m.BoneBasisItem, -1f);
         var finger = grip.Basis.X;
         var axis = grip.Basis.Z;
         return new Transform3D(new Basis(finger, axis, finger.Cross(axis)), grip.Origin - axis * HandGrip.Microphone.AtHandle);

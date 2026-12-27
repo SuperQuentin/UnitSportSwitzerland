@@ -3,6 +3,7 @@ using Godot;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
+using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Avatar.Fleet;
@@ -91,7 +92,7 @@ public static class PassengerPlaces
         return walk ? Cabin(type) : null;
     }
 
-    private static SeatPlan Cabin(AircraftType type) => new(FleetCabin.Of(type).Rows, type.Abreast.Item1, type.Abreast.Item2);
+    internal static SeatPlan Cabin(AircraftType type) => new(FleetCabin.Of(type).Rows, type.Abreast.Item1, type.Abreast.Item2);
 
     /// <summary>The aircraft a deck key is of, and the flight it leaves as; null for another vehicle or while the book does not know it.</summary>
     public static (string Airport, Flight Flight, SeatPlan Seats)? FlightOf(string deck)
@@ -100,6 +101,21 @@ public static class PassengerPlaces
         // (by its body, not by the name's code: one that came with somebody aboard has the name another airport gave it)
         if (traffic.CraftOf(deck[2..]) is not var (field, c) || !c.Dress.Type.Walkable || LeavesAs(field.Code, c.Card.Callsign) is not { } f) return null;
         return (field.Code, f, Cabin(c.Dress.Type));
+    }
+
+    /// <summary>The other passengers of a flight (#3049): none of their seats is a player's or a bot's.</summary>
+    public static CabinList CrowdOf(Flight f, SeatPlan seats) => CabinStay.List(f, f.Callsign, f.Aircraft.Code, seats);
+
+    /// <summary>
+    /// An aircraft's seats and the other passengers of the flight it is on or leaves as, by its deck key, on the way too; null for another
+    /// vehicle.
+    /// </summary>
+    public static (CabinList Crowd, SeatPlan Seats)? CabinOf(string deck)
+    {
+        if (!AboardAircraft(deck) || AirTraffic.Instance is not { } traffic) return null;
+        if (FlightOf(deck) is var (_, f, plan)) return (CrowdOf(f, plan), plan);
+        var (type, card) = traffic.EnRouteOf(deck[2..]) is { } e ? (e.Dress.Type, e.Card) : traffic.CraftOf(deck[2..]) is var (_, c) ? (c.Dress.Type, c.Card) : (null, default);
+        return type is { Walkable: true } ? (CabinStay.List(null, card.Callsign, card.Type, Cabin(type)), Cabin(type)) : null;
     }
 
     // ---- where one arrives -----------------------------------------------------------------------------------------------------

@@ -102,6 +102,12 @@ altitude, from the street to orbit, in one quadtree and one size-on-screen rule 
   Fill leaves (the generator's, past the region) stay bare: producing ~2,400 of them would take minutes. Leaves on
   this copy's disk out to the band's end; a leaf the server streams (#1655) out to 4 km, section by section, and past it
   the pyramid's baked features (#1657, `terrain/far-features`).
+- **Far houses in the near ones' colours** (#3080): the boxes are built from the leaf's own stand-in (`LeafStandIn.Buildings`,
+  its 500 m shift taken back by the node). Handed the leaf's raw positions under a stand-in's name, `BuildingPlace` read every
+  house 700 m off: another canton, class and seed, 43 % of the region's 90,287 buildings in another wall colour than near.
+  `LeafStore.Sections` reads the settlement classes with the buildings. **A copy of a tile is `BuildingTile.With`**, never a
+  `new BuildingTile { ... }`: five copies had dropped the settlement classes and the rules profile (`LeafStandInTests` fails on a new
+  field it forgets).
 - **Water**: a leaf-level tile's heights are the lake's bed (#298, Lavaux's 310 m down). It is lifted to the leaf's own
   water, and to the coarser level's surface sampled under it (`FillFromAncestors`) where that is level or the leaf lies
   more than `BedM` (20 m) under it (shore vertices outside the leaf's water mask drew a wall that deep). Coarser levels

@@ -146,7 +146,7 @@ that no 2 m sidewalk leaves, and the class map's holes.
 | Geneva Vieille Ville and Rues Basses (2500_1117) | 335 | 600 |
 | Servette (2499_1118) | 308 | 588 |
 | Jussy (2509_1121) | 26 | 73 |
-| Ovronnaz (2584_1110) | 31 | 120 |
+| La Tzoumaz (2584_1110) | 31 | 120 |
 
 ## Drawing, night and cost
 

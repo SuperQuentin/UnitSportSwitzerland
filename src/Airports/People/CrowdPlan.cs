@@ -55,6 +55,8 @@ public sealed class CrowdPlan
 
     public required CrowdPerson[] People { get; init; }
     public required CrowdProp[] Props { get; init; }
+    /// <summary>Who goes out of a gate's door to an aircraft, or comes in, in this part or so near it that they are on their way then (#3049).</summary>
+    public BridgeWalker[] Walkers { get; init; } = [];
 
     /// <param name="flights">Their times from the day's start on (<see cref="When"/>), in any order; the outcome does not depend on it.</param>
     /// <param name="from">The part wanted, ms of the day.</param>
@@ -187,8 +189,38 @@ public sealed class CrowdPlan
                 people.Add(new CrowdPerson(p.Flight.Arrives ? CrowdRole.Arrives : CrowdRole.Departs, new CrowdTrack { Id = p.Id, Keys = Cut(p.Keys) }, p.Flight.Id) { Done = p.Done, Until = p.Until, Look = p.Look });
             }
             Staff(people);
-            return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)] };
+            return new CrowdPlan { People = [.. people], Props = [.. _props.Where(p => p.Track.To > _from && p.Track.From < _end)], Walkers = Walkers() };
         }
+
+        private BridgeWalker[] Walkers()
+        {
+            var l = new List<BridgeWalker>();
+            foreach (var p in _people)
+            {
+                var f = p.Flight;
+                if (f.Gate < 0 || f.Cabin >= 0 || f.Strolls) continue;
+                if (!f.Arrives) { if (p.Done && p.Until > _from - BridgeCrowd.Longest) l.Add(new(p.Id, p.Look, f.Id, f.Gate, p.Until, true, p.Carry)); continue; }
+                if (p.Start <= _from || p.Start >= _end + BridgeCrowd.Longest || !_p.Gates[f.Gate].Leaves) continue;
+                // (who comes to the door after the part's end has not begun: the same first throw as when they do)
+                var dice = p.Dice;
+                var carry = p.Keys.Count > 0 ? p.Keys[0].Carry : Carries(ref dice, p.Bag);
+                l.Add(new(p.Id, p.Look >= 0 ? p.Look : Look(p), f.Id, f.Gate, p.Start, false, carry));
+            }
+            // in file, not through each other
+            var last = new Dictionary<int, int>();
+            var all = l.OrderBy(w => w.At).ThenBy(w => w.Id).ToArray();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!all[i].Boards) continue;
+                int at = last.TryGetValue(all[i].Gate, out int before) ? Math.Max(all[i].At, before + BridgeCrowd.Apart) : all[i].At;
+                last[all[i].Gate] = at;
+                all[i] = all[i] with { Lag = at - all[i].At };
+            }
+            return all;
+        }
+
+        /// <summary>What an arriving passenger has in their hand.</summary>
+        private static CrowdCarry Carries(ref CrowdDice dice, bool bag) => dice.Chance(bag ? 30 : 65) ? CrowdCarry.Cabin : CrowdCarry.None;
 
         /// <summary>Without what was over before the chunk began.</summary>
         private CrowdKey[] Cut(List<CrowdKey> keys)
@@ -268,7 +300,7 @@ public sealed class CrowdPlan
                 if (f.Strolls && !shared.Chance(40)) continue;
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
-                if (f.Arrives) { off += dice.Between(1600, 4600); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
+                if (f.Arrives) { off += CabinTimes.Gap(ref dice); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
                 else
                 {
                     // more in the middle than at the ends of the hour they come in
@@ -935,7 +967,7 @@ public sealed class CrowdPlan
         {
             var f = p.Flight;
             var g = f.Cabin >= 0 ? null : _p.Gates[f.Gate];
-            p.Carry = p.Dice.Chance(p.Bag ? 30 : 65) ? CrowdCarry.Cabin : CrowdCarry.None;
+            p.Carry = Carries(ref p.Dice, p.Bag);
             if (g == null) foreach (int t in Alight(p, _p.Cabins[f.Cabin])) yield return t;
             else
             {
