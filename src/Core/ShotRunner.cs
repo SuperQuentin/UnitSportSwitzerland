@@ -51,6 +51,8 @@ namespace UnitSport.Core;
 /// rings at its wanted detail, with its roads, buildings and collision), at most
 /// <see cref="CompleteTimeout"/> wall seconds (then it is taken as it is, with a warning). A shot with
 /// a settle of 0 is taken at once, as before (the "shift" measurements).
+/// Where an airport's terminal is within the distance its rooms are drawn at, it waits for those too (#3072, <see cref="RoomsMissing"/>),
+/// at most <see cref="RoomsTimeout"/> wall seconds after the ground, and logs how many it waited for.
 /// </summary>
 public partial class ShotRunner : Node
 {
@@ -98,6 +100,18 @@ public partial class ShotRunner : Node
 
     /// <summary>What the ground is still busy with, for the log when <see cref="TilesComplete"/> never held.</summary>
     public System.Func<string?>? TilesStatus { get; set; }
+
+    /// <summary>How many rooms of a terminal round the camera are not drawn yet; null: none is near, and nothing waits.</summary>
+    public System.Func<Vector3, int?>? RoomsMissing { get; set; }
+
+    /// <summary>What <see cref="RoomsMissing"/> counts, for the log.</summary>
+    public System.Func<Vector3, string>? RoomsStatus { get; set; }
+
+    /// <summary>How long a shot waits for a terminal's rooms at most once its ground is there, wall s; <c>--shot-wait</c> as for the ground.</summary>
+    public static readonly double RoomsTimeout = CmdArgs.Int("--shot-wait") ?? 60;
+    private readonly ShotRooms _rooms = new(RoomsTimeout);
+    private bool _groundOver, _groundAgain;
+    private string? _roomsFirst;
 
     /// <summary>The ground height under a point, once loaded; for the "g" heights of queued shots.</summary>
     public System.Func<Vector3, float?>? GroundHeight { get; set; }
@@ -256,6 +270,32 @@ public partial class ShotRunner : Node
         return true;
     }
 
+    /// <summary>After a shot's seconds: whether its ground is there, and the rooms of a terminal the camera is in or near.</summary>
+    private bool Complete(double delta)
+    {
+        // (once over it stays so, and is logged once, while the rooms are still waited for)
+        bool ground = _groundOver || GroundComplete(delta);
+        var shot = _shot!.Value;
+        int? missing = shot.SettleSeconds <= 0 || _plan != null ? null : RoomsMissing?.Invoke(_camera.GlobalPosition);
+        bool over = _rooms.Over(missing, ground, RealClock.Now);
+        if (ground && !_groundOver)
+        {
+            _groundOver = true;
+            if (_rooms.First > 0) _roomsFirst = RoomsStatus?.Invoke(_camera.GlobalPosition);
+        }
+        if (!over) return false;
+        if (_rooms.GaveUp)
+            GD.PrintErr($"[shot] {shot.OutPath}: rooms round the camera were not there after {RoomsTimeout:F0} s; taken as it is ({RoomsStatus?.Invoke(_camera.GlobalPosition)})");
+        else if (_rooms.First > 0)
+            GD.Print(FormattableString.Invariant($"[shot] {shot.OutPath}: waited {_rooms.Waited:F1} s more for rooms round the camera (at first: {_roomsFirst})"));
+        if (_rooms.First == 0 || _rooms.GaveUp || _groundAgain) return true;
+        // a terminal that came to stand meanwhile has laid its ground anew: that is waited for once more
+        (_groundOver, _groundAgain) = (false, true);
+        (_completeFor, _settleWall) = (0, -1);
+        _rooms.Reset();
+        return false;
+    }
+
     // a glide (a queued line whose path is "~ease", "~lin", "~in" or "~out"): from the last pose aimed
     private Vector3 _lastPos, _glideFrom;
     private float _lastPitch, _lastYaw, _lastAbove = 30f, _glideFromPitch, _glideFromYaw, _glideFromAbove;
@@ -287,6 +327,8 @@ public partial class ShotRunner : Node
         _elapsed = 0;
         _completeFor = 0;
         _settleWall = -1;
+        (_groundOver, _groundAgain) = (false, false);
+        _rooms.Reset();
         if (shot.Local)
         {
             // --enter still on its way in (#1244): the line waits for it
@@ -392,7 +434,7 @@ public partial class ShotRunner : Node
         if (_shot.Value.AboveGround is { } above && GroundUnder(_camera.Position, above) is { } ground)
             _camera.Position = _camera.Position with { Y = ground + above };
         if (_elapsed < _shot.Value.SettleSeconds) return;
-        if (!GroundComplete(delta)) return;
+        if (!Complete(delta)) return;
 
         bool ok = Save(_shot.Value.OutPath);
         _failed |= !ok;
