@@ -36,7 +36,7 @@ public partial class SwordDebug : Node3D
     {
         if (GetViewport().GetCamera3D()?.GetParent() is not FootPlayer me || SwordService.Instance is not { } svc) return;
         // the blade: while a blow is being swept, and a quarter second after
-        var last = me.SwordBladeLast;
+        var last = me.Sword.BladeLast;
         bool live = GameClock.Now - last.At < 0.25 && last.Hilt != last.Tip;
         _blade!.Visible = live;
         if (live) Place(_blade, last.Hilt, last.Tip, last.Touched ? _red! : _yellow!);

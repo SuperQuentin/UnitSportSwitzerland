@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Avatar;
+using UnitSport.Cinema;
 using UnitSport.Player;
 
 namespace UnitSport.Trailer;

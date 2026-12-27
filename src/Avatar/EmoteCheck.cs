@@ -22,8 +22,19 @@ public static class EmoteCheck
         }
 
         int count = HumanMeshBuilder.EmoteCount;
-        if (count > HumanMeshBuilder.EmotePages.Length * HumanMeshBuilder.EmotesPerPage)
-            Fail($"{count} emotes do not fit on {HumanMeshBuilder.EmotePages.Length} pages");
+        // every emote has one slot on the wheel (#2501: the layout is its own, the catalog is append only)
+        var placed = new int[count];
+        for (int page = 0; page < HumanMeshBuilder.EmotePages.Length; page++)
+        {
+            if (HumanMeshBuilder.EmoteSlots(page) > HumanMeshBuilder.EmotesPerPage) Fail($"page {page} has more than {HumanMeshBuilder.EmotesPerPage} slots");
+            for (int slot = 0; slot < HumanMeshBuilder.EmoteSlots(page); slot++)
+                if (HumanMeshBuilder.EmoteAt(page, slot) is var at && (uint)at < (uint)count) placed[at]++;
+                else Fail($"page {page} slot {slot} holds {at}, not an emote");
+        }
+        for (int i = 0; i < count; i++)
+            if (placed[i] != 1) Fail($"emote {i} {HumanMeshBuilder.EmoteName(i)} is on {placed[i]} wheel slots, not one");
+        if (HumanMeshBuilder.EmoteIndex("Sing") != 39) Fail("Sing is no longer emote 39: the table is append only, a DanceId on the wire");
+        if (HumanMeshBuilder.EmotePageOf(HumanMeshBuilder.EmoteIndex("Sing")) != 0) Fail("Sing is not on the wheel's first page");
         var names = new HashSet<string>();
         for (int i = 0; i < count; i++)
             if (!names.Add(HumanMeshBuilder.EmoteName(i))) Fail($"emote {i}: no name, or a name used twice");
@@ -67,6 +78,27 @@ public static class EmoteCheck
                 if (d < 1e-3f) Fail($"{HumanMeshBuilder.EmoteName(i)} is drawn exactly like {HumanMeshBuilder.EmoteName(other)}");
             }
             signatures.Add((i, sig));
+        }
+
+        // #2501: every table move has a tempo range, and every style has a move that fits (at x0.5, x1 or x2) at every tempo 60..200
+        foreach (string name in HumanMeshBuilder.MovesWithoutTempo()) Fail($"{name} has no tempo range (DanceTempo)");
+        foreach (var style in System.Enum.GetValues<Audio.Cd.MusicStyle>())
+        {
+            if (style == Audio.Cd.MusicStyle.RatDance) continue;
+            int fewest = int.MaxValue, fewestAtOne = int.MaxValue;
+            for (int bpm = 60; bpm <= 200; bpm++)
+            {
+                int fit = 0, one = 0;
+                foreach (var r in HumanMeshBuilder.MoveTempo(style))
+                {
+                    if (DanceTempo.Fits(bpm, r)) fit++;
+                    if (DanceTempo.FitsAtOne(bpm, r)) one++;
+                }
+                fewest = Mathf.Min(fewest, fit);
+                fewestAtOne = Mathf.Min(fewestAtOne, one);
+                if (fit == 0) Fail($"{style}: no move fits {bpm} bpm");
+            }
+            GD.Print($"[emotecheck] {style}: at every tempo 60..200 at least {fewest} moves fit, {fewestAtOne} at x1");
         }
 
         // #728: every style's moves and both halves of a break set, standing and walking, and the

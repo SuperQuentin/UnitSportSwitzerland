@@ -69,9 +69,10 @@ public sealed class FrameCoverSpace : ICoverSpace
 
     /// <summary>
     /// Stamps an area given on the frame's plane (#2218: OSM and OHN rings from their latitudes and longitudes): the first
-    /// ring outer, the rest its holes (even-odd), each ring closed (first point last).
+    /// ring outer, the rest its holes (even-odd), each ring closed (first point last). <paramref name="overWater"/>: water in it
+    /// is covered too (what is built above it), against <see cref="CoverExtractor.Stamped"/>'s rule.
     /// </summary>
-    public void StampPlane(IReadOnlyList<IReadOnlyList<(double X, double Y)>> rings, CoverClass cls)
+    public void StampPlane(IReadOnlyList<IReadOnlyList<(double X, double Y)>> rings, CoverClass cls, bool overWater = false)
     {
         if (rings.Count == 0 || rings[0].Count < 4) return;
         // on the plane, every edge cut to EdgeStepM
@@ -111,7 +112,7 @@ public sealed class FrameCoverSpace : ICoverSpace
                     if (!seen.Add(leaf)) continue;
                     var b = _boxes[leaf];
                     if (maxX < b.X0 || minX > b.X1 || maxY < b.Y0 || minY > b.Y1) continue;
-                    Fill(leaf, all.Select(r => Clip(r, b)).ToList(), cls);
+                    Fill(leaf, all.Select(r => Clip(r, b)).ToList(), cls, overWater);
                 }
             }
     }
@@ -158,7 +159,7 @@ public sealed class FrameCoverSpace : ICoverSpace
     }
 
     /// <summary>The scanline in a leaf's lattice coordinates: rows j, crossings along i, the vertices between each pair.</summary>
-    private void Fill(CubeKey leaf, List<List<(double X, double Y)>> rings, CoverClass cls)
+    private void Fill(CubeKey leaf, List<List<(double X, double Y)>> rings, CoverClass cls, bool overWater = false)
     {
         if (rings[0].Count < 4) return;
         var t = _plan.Transform(leaf);
@@ -197,7 +198,7 @@ public sealed class FrameCoverSpace : ICoverSpace
                 for (int i = Math.Max(0, (int)Math.Ceiling(xs[k])); i <= Math.Min(t.Cells, (int)Math.Floor(xs[k + 1])); i++)
                 {
                     int index = j * side + i;
-                    cells[index] = CoverExtractor.Stamped(cells[index], cls);
+                    cells[index] = overWater ? (byte)cls : CoverExtractor.Stamped(cells[index], cls);
                 }
         }
     }

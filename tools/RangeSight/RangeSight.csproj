@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The second pass of the shooting-range table (#2407): reads shooting_ranges.tsv.gz, lays every row out with the game's own RangeLayout and RangeParts
+       over the built tiles and the mapped footprints, and writes where the pads stand, the lifts, the banks' limits and the closed lanes. GodotSharp is
+       only its vectors and colours here: no engine runs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>UnitSport.Tools.RangeSight</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
+    <ProjectReference Include="..\TerrainPreprocessor\TerrainPreprocessor.csproj" />
+    <Compile Include="..\..\src\ShootingRange\RangeLayout.cs" Link="Game\RangeLayout.cs" />
+    <Compile Include="..\..\src\ShootingRange\RangeParts.cs" Link="Game\RangeParts.cs" />
+    <Compile Include="..\..\src\ShootingRange\ShootingRanges.cs" Link="Game\ShootingRanges.cs" />
+    <Compile Include="..\..\src\ShootingRange\TargetFace.cs" Link="Game\TargetFace.cs" />
+  </ItemGroup>
+</Project>

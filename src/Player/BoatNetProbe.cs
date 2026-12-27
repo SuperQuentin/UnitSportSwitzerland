@@ -186,7 +186,7 @@ public partial class BoatNetProbe : ChatProbe
     private async Task RunB(FootPlayer me)
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
-        Expect(me.StartSwimmingAtSurface(At(BX, BY)), "B is in the water, 30 m off");
+        Expect(me.Swim.StartAtSurface(At(BX, BY)), "B is in the water, 30 m off");
         await Seconds(1.0);
         Say("ready");
 

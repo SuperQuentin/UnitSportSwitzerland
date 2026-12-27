@@ -45,6 +45,43 @@ public class KerbSlotsTests
         return new RoadTile { Id = Tile, Segments = [seg], Flags = RoadTileFlags.Network };
     }
 
+    /// <summary>
+    /// A split dual carriageway (#2440): two one-way 7 m carriageways along x at z = 496 and 504 (1 m between their edges),
+    /// a 2 m sidewalk on each outer side and none on the inner ones.
+    /// </summary>
+    private static RoadTile DualCarriageway()
+    {
+        // each with its sidewalk on its right: the south one driving east (x up, its right +z), the north one west
+        RoadSegment Half(float z, bool west)
+        {
+            var attrs = new RoadAttributes(Flags: RoadAttrFlags.Urban, WidthCm: 700, LanesForward: 2, OneWay: 1,
+                Left: new RoadSide(), Right: new RoadSide(SidewalkDm: 20));
+            return new RoadSegment
+            {
+                Class = RoadClass.Road, Surface = RoadSurface.Paved, Width = 7, Attributes = attrs,
+                Points = west ? [900, 400, z, 500, 400, z, 100, 400, z] : [100, 400, z, 500, 400, z, 900, 400, z],
+            };
+        }
+        return new RoadTile { Id = Tile, Segments = [Half(504, false), Half(496, true)], Flags = RoadTileFlags.Network };
+    }
+
+    [Fact]
+    public void NothingBesideOneCarriagewayStandsInTheNext()
+    {
+        var slots = KerbSlots.FromTile(DualCarriageway(), SettlementMap.Uniform(Tile, SettlementClass.CityCentre));
+        var got = new List<KerbSlot>();
+        foreach (var kind in new[] { SlotKind.Bin, SlotKind.Lamp, SlotKind.Bench })
+            got.AddRange(slots.Take(new SlotRequest(kind, 20) { Radius = 0.4f }));
+        got.AddRange(slots.Take(new SlotRequest(SlotKind.Other, 25) { FromBack = 0.4f, Radius = 0.4f }));
+        Assert.NotEmpty(got);
+        // both carriageways span z 492.5..499.5 and 500.5..507.5: nothing's circle reaches into either
+        foreach (var s in got)
+            Assert.False(MathF.Abs(s.Z - 496) < 3.5f + 0.4f || MathF.Abs(s.Z - 504) < 3.5f + 0.4f, $"a slot at z {s.Z:0.00}");
+        // the outer sidewalks still get theirs
+        Assert.Contains(got, s => s.Z > 508);
+        Assert.Contains(got, s => s.Z < 492);
+    }
+
     private static float Gap(KerbSlot a, KerbSlot b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
     [Fact]

@@ -11,6 +11,7 @@ namespace UnitSport.Terrain.Format;
 /// the bytes are those the reflection serializer wrote. A new file type written here gets a line below.
 /// </summary>
 [JsonSerializable(typeof(AirportIndex))]
+[JsonSerializable(typeof(Airports.AirportSite))]
 [JsonSerializable(typeof(CubeManifest))]
 [JsonSerializable(typeof(HouseLayout))]
 [JsonSerializable(typeof(LandingIndex))]

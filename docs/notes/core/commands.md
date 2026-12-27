@@ -42,6 +42,11 @@
   Each PNG is written as `<out>.part` and renamed, so poll for the final name. Use it whenever
   more than one picture is needed: every launch steals focus on macOS (`macos-launch-steals-focus`;
   Windows: `windows-launch-focus`).
+  **Places far apart go in one launch too**: a line `at E,N` (LV95, #2716) puts the lines after it at that place, their
+  x, y, z counted from it as in a game started there (`--at E,N --origin E,N`), flat and earth. Starting the game takes about
+  two minutes on the busy machine, a further picture 15-20 s, so never one launch per place or per picture:
+  `at 2499851,1115696`, `0,g1.7,0,-3,-83,15,E:/.../carouge.png`, `at 2542174,1150446`, `0,g1.7,0,-3,-34,15,E:/.../lutry.png`, `quit`.
+  A `/time set` holds until the next one, so set the hour again at each place.
   A queued shot's y may be `g1.7` (that high above the ground, once it has streamed in; from `g2000` up, the last ground found
   where none is streamed, as under an earth camera in Space, #1630), and each
   shot logs `frame=` ms, averaged over its last second of settling. A `fov 6.87` line sets the
@@ -57,6 +62,9 @@
   ground floor's level; pitch and yaw in that frame): stills and glides inside, one take through the rooms, the camera in
   until a line that is not `l` (an `l` line with no `i` before it fails). The plan's rooms and pieces are in
   `user://interiors/<tile>/<n>.json`. Inside, a still does not wait on the tiles (3 km over it, they never complete).
+  Where an airport's terminal is within 170 m of the camera (the distance its rooms are drawn at), a still also waits for its
+  rooms (#3072, `ShotRooms`): at most 60 s by the wall clock after the ground (`--shot-wait` sets both limits), logged as
+  `[shot] ...: waited 4.2 s more for rooms round the camera (at first: ...)`. Without it doors inside showed the outdoors.
   A `/clip start` line waits until the clip before is written, so one queue films take after take.
   A line whose path is `~ease`, `~lin`, `~in` or `~out` is a **glide**: the camera moves from the last line's pose to its
   own over its seconds (eased as named; yaw the short way round; a `g` height lerped above the ground), no picture, no wait

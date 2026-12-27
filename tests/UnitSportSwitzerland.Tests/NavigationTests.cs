@@ -27,6 +27,7 @@ public class TravelFareTests
         return dir ?? throw new InvalidOperationException("no project.godot above the tests");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_shipped_file_reads_with_its_card_prices()
     {
@@ -37,6 +38,7 @@ public class TravelFareTests
         Assert.Equal(4095, TravelRules.CardPrice(Rules.GaCard, new DateTime(2027, 1, 1)));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Short_hops_cost_the_minimum_fare()
     {
@@ -44,6 +46,7 @@ public class TravelFareTests
         Assert.Equal((int)Math.Ceiling(Rules.Rail.MinFare), f.Chf);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Fares_grow_with_distance_and_less_per_km_far_away()
     {
@@ -56,6 +59,7 @@ public class TravelFareTests
         Assert.Equal(125, Rules.Price(TravelKind.Rail, 0, TravelKind.Rail, 0, 100_000, false, false).Km, 6);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Zurich_Bern_is_near_the_published_fare()
     {
@@ -64,6 +68,7 @@ public class TravelFareTests
         Assert.InRange(f.Chf, 50, 62);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Half_fare_halves_and_GA_frees_the_ride_but_halves_the_cable_car()
     {
@@ -77,6 +82,7 @@ public class TravelFareTests
         Assert.Equal(0, Rules.Price(TravelKind.Bus, 0, TravelKind.Ship, 0, 30_000, true, true).Chf);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Ships_use_the_lake_tariff_and_one_line_costs_its_price()
     {
@@ -104,6 +110,7 @@ public class TravelFareTests
         finally { Thread.CurrentThread.CurrentCulture = was; }
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Rounding_goes_up_to_twenty_centimes() => Assert.Equal(3.2, Rules.Round(3.01), 6);
 }

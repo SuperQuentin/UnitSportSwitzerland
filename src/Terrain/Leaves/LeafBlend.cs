@@ -651,7 +651,7 @@ public sealed class LeafBlend
     {
         var tri = (float[])b.Triangles.Clone();
         for (int k = 1; k < tri.Length; k += 3) tri[k] += dy;
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY + dy, MaxY = b.MaxY + dy, Triangles = tri };
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY + dy, MaxY = b.MaxY + dy, Triangles = tri, Shaft = b.Shaft };
     }
 
     private static byte[]? Merge(byte[]? generated, byte[]? real, bool[]? kept)

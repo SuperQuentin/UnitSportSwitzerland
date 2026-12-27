@@ -20,8 +20,10 @@
     <!-- LeafStandIn is the game's (its stand-in tiles' water layers and building ids since #1634, #1658): none of the checks reads it -->
     <!-- the earth fill's biomes (#1809), applied by GeneratedLeaves -->
     <Compile Include="..\..\src\Terrain\Biomes\*.cs" Link="Biomes\%(Filename)%(Extension)" />
-    <!-- LeafTileName names store files from a GlobalPos (Godot, #1726 D2): none of the checks reads it -->
-    <Compile Include="..\..\src\Terrain\Leaves\*.cs" Exclude="..\..\src\Terrain\Leaves\LeafStandIn.cs;..\..\src\Terrain\Leaves\SitePads.cs;..\..\src\Terrain\Leaves\LeafTileName.cs" Link="Leaves\%(Filename)%(Extension)" />
+    <!-- what needs Godot (a GlobalPos, vectors): none of the checks reads it. BlendCheckSourcesTests names a new one -->
+    <Compile Include="..\..\src\Terrain\Leaves\*.cs" Exclude="..\..\src\Terrain\Leaves\LeafStandIn.cs;..\..\src\Terrain\Leaves\SitePads.cs;..\..\src\Terrain\Leaves\LeafTileName.cs;..\..\src\Terrain\Leaves\LeafSurface.cs;..\..\src\Terrain\Leaves\RoadsBeyond.cs;..\..\src\Terrain\Leaves\TileArea.cs;..\..\src\Terrain\Leaves\AddressesOnLeaf.cs" Link="Leaves\%(Filename)%(Extension)" />
+    <!-- the Earth's radius and leaf level (#1848), and what CelestialBody needs -->
+    <Compile Include="..\..\src\Core\CelestialBody.cs;..\..\src\Core\BodyAir.cs;..\..\src\Core\Ephemeris*.cs;..\..\src\Core\Orbit.cs;..\..\src\Core\Frames.cs;..\..\src\Core\Atmosphere.cs;..\..\src\Core\SwissTime.cs" Link="Core\%(Filename)%(Extension)" />
     <!-- the source chain the game runs it through: generation, blend loads, cache invalidation -->
     <Compile Include="..\..\src\Terrain\IChunkSource.cs;..\..\src\Terrain\FallbackChunkSource.cs;..\..\src\Terrain\FillDomain.cs;..\..\src\Terrain\FallbackChunkSource.Roads.cs;..\..\src\Terrain\CachingChunkSource.cs;..\..\src\Terrain\EmptyChunkSource.cs" Link="Source\%(Filename)%(Extension)" />
     <!-- the road embankment blend (#125), checked on real tiles by the roads mode -->

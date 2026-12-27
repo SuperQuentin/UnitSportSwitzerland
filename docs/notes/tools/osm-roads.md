@@ -11,10 +11,12 @@ P4's profile.
 ## Commands
 
 ```
-TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> --jobs 8
+TerrainPreprocessor --cube-roads --cube-out <region> --cube-osm <ontario-YYMMDD.osm.pbf> [--cube-geo-box S,W,N,E] --jobs 8
 TerrainPreprocessor --cube-network --cube-out <region>
 ```
 
+- `--cube-geo-box` (#2650): the region's box, as the buildings and cover stages take it, so that the car parks' read of the
+  extract is the one those stages find cached. Without it the areas are read over the leaves' own box. Peak 4.1 GB.
 - `--cube-osm` reads the PBF once over the leaves' latitude and longitude box plus 2.6 km (the frames' margin and some
   room). Ontario's 1 GB extract takes about 90 s. The run writes the region's OSM files into the temporary folder
   (`<region>_temp`), where `--cube-network` finds them by default.
@@ -38,9 +40,73 @@ TerrainPreprocessor --cube-network --cube-out <region>
 - **Priority** from the table's importance (`RoadFormat.PriorityFor`); **owner** and **roundabout** as TLM's attribute flags.
 - **One-way** in the attributes (`oneway=yes|-1`, a ring, a motorway), as BD TOPO sets it: the network stage keeps a
   source's own direction.
-- **Divided carriageways**: a one-way car way (not a link or a ring) with a one-way of its highway family 2-40 m away,
-  running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
+- **Dual carriageways merged** (#2439, the user's London playtest of 2026-12-16; `OsmRoads.Dual.cs`): OSM maps an arterial
+  with a median as two one-way ways, and RoadGen built every crossing of two such roads from four carriageways (a sprawl
+  of a junction where two big roads cross). Before the network stage they become one two-way road with a median:
+  - **pairs**: an ordinary one-way car way (trunk, primary, secondary, tertiary, unclassified, residential; no ring, link,
+    ramp, motorway or expressway class, busway) whose 15 evenly spaced inner stations find, at half of them or more, a one-way
+    of the same `highway`, `name`, layer and structure running the other way (within 30°) 2-30 m away. These are the
+    Cities: Skylines London import's rules (15 interior samples, half matching). **A side with no name** (#2872: London's
+    Wellington Rd at Grand Ave, its twinned northbound side mapped with no name) pairs with a named one-way when all else
+    holds: at each station a way of the same name is picked first, and a named/unnamed pair counts only where each picked
+    the other, so a named pair never takes in an unnamed one-way beside it. The merged road takes the name. **One name with a
+    direction word** (#2900, `BaseName`): two names equal once one trailing North/South/East/West (or -bound) is stripped
+    are one road (Wellington Road / Wellington Road South, Sunningdale Road West / East, West Springbank Gate Northbound /
+    Southbound), ranked after the same name and before an unnamed side, mutual as that one; the merged road keeps the kept
+    side's name (one name per road: blades on both sides show it). Other different names never pair: a couplet (Riverside
+    Drive / Queens Avenue) or a street type (Medway Park Drive / Court). Pairs chain into one road, and so do a
+    side's pieces in a row (a way going on from the node where the last ends), so a road split at its junctions is one
+    road. Its two sides are coloured across the pairings, and the longer side is kept.
+  - **left divided**: a road with a partner that is no pair itself (beside it for under half its length: it would be drawn
+    twice), a road whose pairings do not split into two sides, and a carriageway with a bus lane (London's BRT is found from
+    its divided carriageways, #2246). The report counts each.
+  - **the road**: each kept point moves to the middle between it and the other side, each point of the other side is put on
+    that middle (its node keeps its signal, crossing or stop), and the other side's ways go. The kept way is two-way, its
+    own traffic forward.
+  - **its cross section** is explicit (#2113: the overlay's `profile` column, one row per span of the other side's ways). Each
+    side's through lanes at the profile's lane width (`turn:lanes` left-only and right-only lanes are left out: the junction
+    planner builds them as pockets in the median from the turn columns). Between them, the median: the gap less the two
+    carriageways, always raised (`island`, OSM maps a dual carriageway where something parts the directions), 1.2-12 m; RoadGen
+    lays every explicit `island` strip as a kerbed 15 cm island along its piece (`TileRewriter.ExplicitIslands`: grassed from 2 m,
+    paved below; it stops where the junction's transitions take over). A painted bike lane or a path only where OSM tags
+    one on that carriageway. A sidewalk where mapped, behind an Ontario boulevard. The other columns (lanes, turn lanes,
+    limits, destinations) come from each direction's own carriageway as `:forward` / `:backward` keys.
+  - **a twinned road's thin tags** (#2899, `ThinTags`, before the merge): a carriageway whose `lanes` is the two-way way of its
+    name it splits from, with no partner tagged `lanes` and no `turn:lanes` / `lanes:forward|backward` of its own, carries the
+    old road's total (Wellington Rd at Grand Ave: `lanes=5` copied when it was twinned, 2026-12-08). It and its partners take
+    the lanes of the one-way it continues at its other end, else half (London wide box: 13 carriageways, Wellington 5 → 2,
+    twelve 2 → 1). A carriageway with no limit takes its partner's (97 pairs); none on either keeps the class default.
+  - **crossing roads**: a car way through a node of either carriageway has the node moved onto the middle. A run of such
+    nodes (a street across both carriageways) becomes one point, so the crossing is one junction. A way left with no length
+    goes: a median crossing, a U-turn link. Restrictions on a removed way are counted, not mapped.
+  - **two merged roads crossing** (#2472, `CrossMergedRoads`): the four nodes where the carriageways crossed are shared by
+    both roads, but each road's merge put them on its own middle, so the two roads kept two points ~12 m apart each and
+    crossed between them with no node in common. RoadGen then built the junction from four short pieces, and its cap's
+    heights missed its arms by up to 0.4 m, so the ground showed through (Wonderland at Southdale, Oxford, Sarnia). The
+    nodes two merged roads share near one another (each road counting the other side's nodes it put on its points) now go
+    to the one point where the two middles cross, under the least id; the run between becomes that point on each way, and
+    the spans follow the new drawing. `--osm-check` builds such a crossing.
+  - **ways between the carriageways** (#2629, `AbsorbInnerWays`): a car way lying between one merged road's two
+    carriageways all along (within half the gap of the middle and 1 m, checked every 5 m) is part of that road. It goes
+    and its nodes go onto the middle. London maps left turns in the median as their own `*_link` ways (Wellington Rd at
+    Exeter Rd): left in place, each became a second arm 5 degrees beside the road with its own crosswalk, and a loop where
+    both its ends went to the crossing. Its lane comes back as a pocket in the median. A busway, a structure, a slip lane
+    outside a carriageway and a street across the road stay. Turn restrictions on such a way are lost (counted with the
+    removed ways').
+  - **one crosswalk across a merged road** (#2629, `OneCrossingAcross`): OSM maps a crossing of a dual carriageway as a node
+    on each carriageway (and on a turn link between them). The merge put each on the middle where it was, metres apart where
+    the crossing runs at a slant, and each junction that reached one drew its own crosswalk (a stack up the arm). Crossing
+    nodes moved onto one merged way's middle from opposite sides of its median (or from between), of one `crossing` kind and
+    within the road's gap of each other, go to their mean. Two crossings never lie on one side, so a junction's crosswalks
+    either side of it stay two. London: 147 ways between carriageways (about 126 were median-crossing pieces already dropped),
+    361 crossings made one, 199 crossing nodes moved (median 1.1 m, at most 6.8 m). `--osm-check` builds both cases.
+- **Divided carriageways** (what is left): a one-way car way (not a link or a ring) with a one-way of its highway family
+  2-40 m away, running the other way, over half its length. Every motorway carriageway is divided too. These are TLM's
   `richtungsgetrennt` lines.
+- **Bike lanes and paths only where OSM tags them** (#2439): the Ontario profile's `BikesByRule` is off, so
+  `BikePlanner.PlanLines` gives no line a lane or path by rule. Only the overlay's `cycleway*` sides and `highway=cycleway`
+  ways have them. Switzerland keeps inferring them (#120: swissTLM3D records none). The cube network log's `bikes` line
+  gives the lane and path sides (km).
 - **Width**: OSM `width` (1-40 m) when mapped. Otherwise, with the Ontario lanes, an ordinary car road is lanes × lane width
   in `WidthCm`: its OSM `lanes`, else 2 (1 on a one-way). A divided one gets this as its segment width, at least the
   class's 0.55 ×. Motorways, expressways and ramps are sized by the network stage from their lanes.

@@ -20,6 +20,8 @@ public sealed class MemoryRegion
     public string OsmOverlay { get; set; } = "";
     public string OsmNodes { get; set; } = "";
     public string TramStops { get; set; } = "";
+    /// <summary>The bus lines' stops (<c>transit_lines.json</c>, #2514); empty = none.</summary>
+    public string TransitLines { get; set; } = "";
     /// <summary>The cantons per tile; null = none (the default heads and poles everywhere).</summary>
     public TileRewriter.Cantons? Cantons { get; set; }
 
@@ -55,7 +57,7 @@ public sealed class MemoryTileLoop : ITileLoop
 
     /// <param name="shared">Walls, density and footprints kept from earlier runs over the same buildings (#2077); null = the stage's own per block.</param>
     public MemoryTileLoop(MemoryRegion region, TileRewriter.Options options, Action<string> log, Func<HashSet<TileId>, bool>? runBlock = null,
-        TileRewriter.BuildingCaches? shared = null, IReadOnlySet<TileId>? wanted = null)
+        TileRewriter.BuildingCaches? shared = null, IReadOnlySet<TileId>? wanted = null, TileRewriter.StreetData? streets = null)
     {
         _region = region;
         _options = options;
@@ -66,7 +68,8 @@ public sealed class MemoryTileLoop : ITileLoop
 
         var overlay = OsmOverlayReader.Parse(MemoryRegion.Lines(region.OsmOverlay));
         var nodes = OsmNodesReader.Parse(MemoryRegion.Lines(region.OsmNodes));
-        var data = RegionData.From(overlay, nodes, region.Cantons, TileRewriter.ParseTramStops(MemoryRegion.Lines(region.TramStops)), log);
+        var data = RegionData.From(overlay, nodes, region.Cantons, TileRewriter.ParseTramStops(MemoryRegion.Lines(region.TramStops)), log,
+            TileRewriter.ParseBusStops(region.TransitLines));
         // walkers' crossings over a tram track left without lights (#1176: OSM railway=tram_crossing, crossing=uncontrolled)
         TileRewriter.UncontrolledTramCrossings = TileRewriter.UncontrolledCrossings(nodes);
         _gantries = data.LoadGantries(options, log);
@@ -95,7 +98,8 @@ public sealed class MemoryTileLoop : ITileLoop
             Restrictions = TileRewriter.Restrictions.From(nodes),
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Stops = TileRewriter.StopSites.From(nodes),   // stop and give-way nodes (#2231)
-            Gantries = _gantries, TramStops = data.TramStops, Shared = shared,
+            Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops, Shared = shared,
+            Streets = streets,   // street names and mapped furniture (#2242), a test's own; null = none, as a design has
         };
     }
 

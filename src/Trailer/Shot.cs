@@ -1,92 +1,11 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using UnitSport.Cinema;
 using UnitSport.Player;
+using Key = UnitSport.Cinema.Key;
 
 namespace UnitSport.Trailer;
-
-/// <summary>A place in LV95 and a height: above the ground (<paramref name="Agl"/>) or above the sea.</summary>
-public readonly record struct Spot(double E, double N, float H = 0f, bool Agl = true)
-{
-    /// <summary>The same place, <paramref name="h"/> above the sea.</summary>
-    public static Spot Alt(double e, double n, float h) => new(e, n, h, Agl: false);
-
-    /// <summary>
-    /// <paramref name="metres"/> along a bearing on the LV95 grid (0 north, 90 east), same height: a script writing its
-    /// places, in grid numbers like its spots (the trailer turns its bearings to true north at load, #1504).
-    /// </summary>
-    public Spot Toward(float bearing, float metres) =>
-        this with { E = E + metres * Math.Sin(Mathf.DegToRad(bearing)), N = N + metres * Math.Cos(Mathf.DegToRad(bearing)) };
-
-    public Spot Up(float h) => this with { H = h };
-
-    /// <summary>The LV95 grid's meridian convergence here, degrees (#1504): a bearing from grid north less this is from true north.</summary>
-    public float ConvergenceDeg => (float)Terrain.Format.SwissGeodesy.GridConvergenceDeg(E, N);
-
-    /// <summary><see cref="Toward"/> along a bearing from true north: the local turn its LV95 numbers still need (until G2 D).</summary>
-    public Spot TowardTrue(float trueBearing, float metres) => Toward(trueBearing + ConvergenceDeg, metres);
-}
-
-/// <summary>
-/// A point a camera key stands at or looks at: a world <see cref="Spot"/>, a point in an actor's
-/// travel frame (right, up, back: metres, back = behind it), or for a look only, a compass
-/// direction from the eye.
-/// </summary>
-public sealed record Pt
-{
-    public Spot? World { get; private init; }
-    public int Actor { get; private init; } = -1;
-    public Vector3 Offset { get; private init; }
-    public float Bearing { get; private init; } = float.NaN;
-    public float Pitch { get; private init; }
-
-    public static implicit operator Pt(Spot s) => new() { World = s };
-    public static Pt At(double e, double n, float agl) => new() { World = new Spot(e, n, agl) };
-    public static Pt Alt(double e, double n, float alt) => new() { World = Spot.Alt(e, n, alt) };
-
-    /// <summary>In actor <paramref name="actor"/>'s frame: metres to its right, above its feet, behind it.</summary>
-    public static Pt On(int actor, float right = 0f, float up = 1f, float back = 0f) =>
-        new() { Actor = actor, Offset = new Vector3(right, up, back) };
-
-    /// <summary>
-    /// On the shot's road <paramref name="route"/>, <paramref name="arc"/> m along it (counted like
-    /// <see cref="Cast.Arc"/>), <paramref name="right"/> m to the right of its way, <paramref name="up"/> m
-    /// over the ground: a camera at a bend the cars will reach.
-    /// </summary>
-    public static Pt Road(string route, float arc, float right = 0f, float up = 1.5f) =>
-        new() { Route = route, Offset = new Vector3(right, up, arc) };
-
-    public string? Route { get; private init; }
-
-    /// <summary>
-    /// From actor <paramref name="actor"/>'s own seat: its ride's first-person eye
-    /// (<see cref="Rideable.FirstPersonEye"/>), or <paramref name="ahead"/> m ahead of it along the way
-    /// its body faces: the driver's view through the windscreen.
-    /// </summary>
-    public static Pt Cockpit(int actor, float ahead = 0f, float up = 0f) => new() { Actor = actor, Seat = true, Offset = new Vector3(0f, up, ahead) };
-
-    public bool Seat { get; private init; }
-
-    /// <summary>A look along a compass bearing (0 north, 90 east), pitched up (+) or down (−), degrees.</summary>
-    public static Pt Dir(float bearing, float pitch = 0f) => new() { Bearing = bearing, Pitch = pitch };
-
-    public bool IsDirection => !float.IsNaN(Bearing);
-
-    /// <summary>A direction's bearing less <paramref name="degrees"/> (a script's grid bearing turned to true north, #1504); others as they are.</summary>
-    public Pt TurnedBy(float degrees) => IsDirection ? this with { Bearing = Bearing - degrees } : this;
-
-    /// <summary>A point of the shot's set (<see cref="Shot.Set"/>), in its own metres (the dormitory's: see <see cref="DormSet"/>).</summary>
-    public static Pt Set(float x, float y, float z) => new() { InSet = new Vector3(x, y, z) };
-
-    public Vector3? InSet { get; private init; }
-}
-
-/// <summary>
-/// A camera key: where the eye is and what it looks at, <paramref name="T"/> seconds into the shot
-/// (or into its <see cref="Shot.KeysFrom"/> path), through a lens of <paramref name="Lens"/> mm
-/// (full frame), rolled <paramref name="Roll"/> degrees.
-/// </summary>
-public sealed record Key(double T, Pt Eye, Pt Look, float Lens = 35f, float Roll = 0f);
 
 /// <summary>A line of text over the picture from <paramref name="T"/> for <paramref name="Seconds"/>.</summary>
 public sealed record Caption(double T, double Seconds, string Text, string? Sub = null, bool Title = false)
@@ -345,10 +264,21 @@ public sealed record Saucers(Occasions.SightingKind Kind, Spot At, float Heading
 public sealed record Cows(Spot At, int Count = 8, Farming.CowBreed Breed = Farming.CowBreed.Brown, float Radius = 18f);
 
 /// <summary>
+/// A scripted city bus (#2294): the model a region's bus lines run (<see cref="Avatar.Transit.TransitVehicleModels"/>, a
+/// 12 m bus in <paramref name="Livery"/>), its signs showing <paramref name="Line"/> and <paramref name="Headsign"/> in the
+/// line's colours, driven from the go along the straight line from <paramref name="From"/> toward <paramref name="To"/> at
+/// <paramref name="Speed"/> m/s on the ground. With <paramref name="StopAt"/> (metres along) it brakes at 1.2 m/s² to stand
+/// there, kneels and opens its doors. The traffic's buses spawn out of sight (300 m out): a shot that needs one in frame
+/// scripts it. Not a physics body: it neither collides nor carries anyone.
+/// </summary>
+public sealed record Coach(Spot From, Spot To, string Line, string Headsign, float Speed = 9f, float StopAt = float.NaN,
+    string Colour = "#FFFFFF", string TextColour = "#000000", int Livery = 1);
+
+/// <summary>
 /// One shot of the trailer: where and when, who is in it, how the camera moves, what it says.
 /// It runs from the start of bar <see cref="FromBar"/> for <see cref="Bars"/> bars of the song.
 /// </summary>
-public sealed record Shot
+public sealed record Shot : ICameraMove
 {
     public required int Number { get; init; }
     public required string Name { get; init; }
@@ -356,6 +286,12 @@ public sealed record Shot
     public required int Bars { get; init; }
     /// <summary>The feature it shows, for the log and the storyboard.</summary>
     public string Feature { get; init; } = "";
+    /// <summary>
+    /// Its bearings (actors, props, sightings, craft, the camera's <see cref="Pt.Dir"/>) are written from true north
+    /// already, not from LV95's grid north (#2294): a film abroad written in latitudes and longitudes
+    /// (<see cref="Spot.Geo"/>), where the grid's north is far from true.
+    /// </summary>
+    public bool TrueNorth { get; init; }
 
     /// <summary>Hour of the day when it rolls (pre-roll included).</summary>
     public double Hour { get; init; } = 11;
@@ -374,6 +310,8 @@ public sealed record Shot
     public IReadOnlyList<Saucers> Ufos { get; init; } = Array.Empty<Saucers>();
     /// <summary>Herds of cows in the shot (#863), grazing from the staging on.</summary>
     public IReadOnlyList<Cows> Herds { get; init; } = Array.Empty<Cows>();
+    /// <summary>Scripted city buses (#2294), moving from the go.</summary>
+    public IReadOnlyList<Coach> Coaches { get; init; } = Array.Empty<Coach>();
     public required IReadOnlyList<Key> Keys { get; init; }
     /// <summary>Key time at the shot's first frame: shots that carry one move on each start further along it.</summary>
     public double KeysFrom { get; init; }
@@ -383,6 +321,23 @@ public sealed record Shot
     public float Shake { get; init; }
     /// <summary>Seconds the actors move before the camera rolls (cars up to speed).</summary>
     public double Preroll { get; init; } = 2;
+
+    /// <summary>
+    /// An alternative take (#2294), filmed only when asked for by number: it is not part of the film, so the cut's checks,
+    /// "all" and the cut itself leave it out, its files named <c>takeNN</c> rather than <c>shotNN</c>.
+    /// </summary>
+    public bool Take { get; init; }
+    /// <summary>The stem of this shot's files: <c>shotNN</c>, or <c>takeNN</c> for a take.</summary>
+    public string FileStem => $"{(Take ? "take" : "shot")}{Number:00}";
+
+    /// <summary>
+    /// Pins the traffic lights (#2294): the vehicle head nearest this place that faces the first key's eye turns red
+    /// <see cref="RedAt"/> s into the clip, every other junction on the same pinned clock; null leaves them on the server's.
+    /// </summary>
+    public Spot? LightsAt { get; init; }
+
+    /// <summary>With <see cref="LightsAt"/>: seconds into the clip the head turns from amber to red.</summary>
+    public double RedAt { get; init; }
 
     public IReadOnlyList<Caption> Captions { get; init; } = Array.Empty<Caption>();
     public IReadOnlyList<Line> Chat { get; init; } = Array.Empty<Line>();

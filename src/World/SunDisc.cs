@@ -116,6 +116,9 @@ public partial class SunDisc : MeshInstance3D
             Visible = false;
             return;
         }
+        // the realistic styles' sky draws its own disc, behind its clouds (#2731): only the shafts are left here
+        float drawn = vacuum || !Styles.StyleKit.SkyDrawsSun ? bright : 0f;
+        if (!vacuum) bright *= Styles.StyleKit.SunShare;
         float fov = Mathf.DegToRad(CameraLens.FovOf(cam));
         float core = Mathf.Max(TrueRadius, fov * MoonDisc.ScreenShare);
         // through more air low down: warmer and wider (0 high, 1 on the horizon); in vacuum white down to the horizon
@@ -139,12 +142,12 @@ public partial class SunDisc : MeshInstance3D
         float spikes = (vacuum ? VacuumSpikes : GroundSpikes) * (1f - Mathf.SmoothStep(0.02f, 0.06f, core / fov));
         // the vacuum's wide glare, gone with the starburst once the disc is big on screen
         float glare = vacuum ? 1f - Mathf.SmoothStep(0.02f, 0.06f, core / fov) : 0f;
-        var shown = (core, warm, bright, spikes, glare, reach);
+        var shown = (core, warm, drawn, spikes, glare, reach);
         if (shown == _shown) return;
         _shown = shown;
         _material.SetShaderParameter(CoreR, core);
         _material.SetShaderParameter(Warm, warm);
-        _material.SetShaderParameter(Brightness, bright);
+        _material.SetShaderParameter(Brightness, drawn);
         _material.SetShaderParameter(Spikes, spikes);
         _material.SetShaderParameter(Glare, glare);
         _material.SetShaderParameter(ReachP, reach);

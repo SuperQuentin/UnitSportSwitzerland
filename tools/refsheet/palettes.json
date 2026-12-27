@@ -1,0 +1,43 @@
+{
+  "skin": [
+    [245,219,199],
+    [237,199,168],
+    [230,189,158],
+    [204,153,112],
+    [189,148,102],
+    [148,102,71],
+    [107,71,48],
+    [77,51,36],
+    [143,209,106],
+    [188,186,178],
+    [173,143,224],
+    [92,200,188]
+  ],
+  "eyes": [
+    [107,62,31],
+    [58,120,216],
+    [63,143,74],
+    [142,79,216],
+    [216,58,92],
+    [216,168,58],
+    [138,154,168],
+    [26,26,26]
+  ],
+  "hair": [
+    [21,16,14],
+    [58,36,22],
+    [107,68,40],
+    [138,58,28],
+    [200,30,20],
+    [216,115,42],
+    [216,184,96],
+    [232,226,207],
+    [138,138,138],
+    [51,184,188],
+    [31,111,191],
+    [232,106,168]
+  ],
+  "builds": ["Slim", "Curvy", "Broad", "Lean", "Stocky", "Alien"],
+  "hairStyles": ["None", "Spiky", "Bob", "Ponytail", "Long", "Short", "Quiff", "Shaggy", "Mohawk", "BluntBangs", "SideSwept", "Twintails", "Bun", "PunkBeehive"],
+  "faces": ["anime", "calm", "sharp", "cute", "freckles", "stern", "grin", "stubble", "sparkle", "sleepy", "button", "gloomy", "cheeky", "startled", "dreamy", "bold", "visitor", "gazer", "giggler", "kemono", "toon", "snout", "diva"]
+}

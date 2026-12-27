@@ -168,6 +168,10 @@ public partial class ItemEvents : Node
     public static FootPlayer? StagedBody(long peer) =>
         peer < 0 && Staged.TryGetValue(peer, out var b) && IsInstanceValid(b) ? b : null;
 
+    /// <summary>The same for a weapon: its own reach (the Fass 90's barrel is longer than the other guns').</summary>
+    public static Vector3 MuzzleOf(FootPlayer player, Vector3 direction, ItemId weapon) =>
+        MuzzleOf(player, direction, Fass90.Of(weapon)?.MuzzleReach ?? 0.55f);
+
     /// <summary>Where a held item's business end is: the hand plus <paramref name="reach"/> along the aim, else in front of the camera.</summary>
     public static Vector3 MuzzleOf(FootPlayer player, Vector3 direction, float reach = 0.55f)
     {
@@ -256,6 +260,8 @@ public partial class ItemEvents : Node
     {
         if (PlayerHits.Hit.Parse(extra) is not { } hit || hit.Victim == sender) return;
         if (!Combat.PvpRules.Allows(sender, hit.Victim)) return;
+        // the gun a shooting range lends hurts nobody (#2407)
+        if (GetNodeOrNull<ShootingRange.RangeService>("../" + ShootingRange.RangeService.NodeName)?.ShootsBorrowed(sender) == true) return;
         if (Weapons.Get(hit.Weapon) is not { } weapon || hit.Damage > weapon.MaxHit + 0.5f) return;
         var shooter = GetNodeOrNull<FootPlayer>("../Players/" + Net.PlayerReplication.NodeName(sender));
         // a bot's body is npc_1_n (#837), a player's its peer id
@@ -325,7 +331,8 @@ public partial class ItemEvents : Node
         direction = _origin.WorldOfEnu(position, direction);   // from the local east-up-south (#1503)
         // on the owner's body as this peer shows it, when it is here
         if (kind is not ((int)ItemEventKind.Hit or (int)ItemEventKind.Bonk) && GetNodeOrNull<FootPlayer>("../Players/" + Net.PlayerReplication.NodeName(sender)) is { } body && direction.LengthSquared() > 1e-6f)
-            position = MuzzleOf(body, direction.Normalized(), kind == (int)ItemEventKind.Shot ? 0.55f : 0.1f);
+            position = MuzzleOf(body, direction.Normalized(), kind != (int)ItemEventKind.Shot ? 0.1f
+                : int.TryParse(extra, out int gun) ? Fass90.Of((ItemId)gun)?.MuzzleReach ?? 0.55f : 0.55f);   // a Fass 90's muzzle is further out (#2489)
         GD.Print(FormattableString.Invariant($"[items] event {(ItemEventKind)kind} from peer {sender} at {position.X:F1},{position.Y:F1},{position.Z:F1}"));
         Run(new ItemEvent(sender, (ItemEventKind)kind, position, direction, extra, Local: false));
     }

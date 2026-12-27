@@ -1,0 +1,12 @@
+# (c) OpenStreetMap contributors, ODbL. Metres east, south of a local origin.
+height 19
+levels 2
+country Schengen
+role Satellite
+outline -93.95,61.20 -83.05,73.92 -77.00,80.34 -66.38,70.25 -51.99,84.24 -32.60,65.41 -29.11,61.65 -38.82,51.08 -40.83,48.89 -47.74,42.87 28.79,-29.31 292.59,-282.50 275.16,-300.09 10.16,-41.05 -45.23,13.10
+stand 19 247.39,-283.85 180 contact
+stand 17 137.51,-170.41 180 contact
+stand 16 81.74,-112.25 180 contact
+stand 15 21.96,-55.80 180 contact
+stand 18 192.15,-222.51 180 contact
+stand 19 179.45,-352.63 180 remote

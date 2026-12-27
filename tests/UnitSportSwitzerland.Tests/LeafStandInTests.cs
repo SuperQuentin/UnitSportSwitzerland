@@ -73,6 +73,27 @@ public class LeafStandInTests
     }
 
     [Fact]
+    public void A_copied_tile_keeps_everything_but_what_goes_by_index()
+    {
+        var full = new BuildingTile
+        {
+            Id = new TileId(2500, 1118), Buildings = [], Profile = RulesProfileId.Ontario, RegisterYears = true,
+            Periods = new() { [7] = 8015 }, Settlement = new SettlementClass[LeafSettlement.Cells], Houses = [null],
+        };
+        var copy = full.With([new Building { Triangles = [] }]);
+        Assert.Single(copy.Buildings);
+        // every property by reflection, so one added later is not forgotten: carry it in With, or name it here with its reason
+        string[] apart = [nameof(BuildingTile.Buildings), nameof(BuildingTile.Houses)];
+        foreach (var p in typeof(BuildingTile).GetProperties().Where(p => !apart.Contains(p.Name)))
+        {
+            Assert.False(Equals(p.GetValue(full), p.PropertyType.IsValueType ? Activator.CreateInstance(p.PropertyType) : null), $"{p.Name}: give it a value here");
+            Assert.Equal(p.GetValue(full), p.GetValue(copy));
+        }
+        Assert.Null(copy.Houses);
+        Assert.Equal(LeafStandIn.Id(Geneva), full.With([], LeafStandIn.Id(Geneva)).Id);
+    }
+
+    [Fact]
     public void A_leafs_slopes_lie_on_its_stand_in_where_the_leaf_has_them()
     {
         // a leaf whose lattice has a slope over its middle third (x and z within 100 m of the anchor)

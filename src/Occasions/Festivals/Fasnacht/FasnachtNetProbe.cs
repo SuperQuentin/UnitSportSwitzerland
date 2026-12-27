@@ -77,7 +77,7 @@ public partial class FasnachtNetProbe : ChatProbe
         var told = new List<(FestivalService.FasnachtEvent What, int A, string Text)>();
         Svc.FasnachtTold += (w, a, t) => told.Add((w, a, t));
 
-        // the server's clock starts at ten and a dedicated server reads no --time: Lea, as admin, stops it at half past four, so the Morgestraich is on
+        // the server's clock starts at ten (this check passes it no --time): Lea, as admin, stops it at half past four, so the Morgestraich is on
         if (_role == "A")
         {
             if (!await LogIn("test")) return;

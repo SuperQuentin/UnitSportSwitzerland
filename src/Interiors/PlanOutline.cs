@@ -261,21 +261,21 @@ public static class PlanOutline
     {
         int nx = g.GetLength(0), nz = g.GetLength(1);
         var height = new int[nx];
+        var stack = new int[nx + 1];   // one array for every row (#2844)
         (int, int, int, int)? best = null;
         int bestArea = 0;
         for (int j = 0; j < nz; j++)
         {
             for (int i = 0; i < nx; i++) height[i] = g[i, j] ? height[i] + 1 : 0;
             // every run of columns at least as tall as each one, by a stack
-            var stack = new Stack<int>();
+            int held = 0;
             for (int i = 0; i <= nx; i++)
             {
                 int hgt = i == nx ? 0 : height[i];
-                while (stack.Count > 0 && height[stack.Peek()] >= hgt)
+                while (held > 0 && height[stack[held - 1]] >= hgt)
                 {
-                    int top = stack.Pop();
-                    int h = height[top];
-                    int i0 = stack.Count == 0 ? 0 : stack.Peek() + 1;
+                    int h = height[stack[--held]];
+                    int i0 = held == 0 ? 0 : stack[held - 1] + 1;
                     int w = i - i0;
                     if (h >= min && w >= min && h * w > bestArea)
                     {
@@ -283,7 +283,7 @@ public static class PlanOutline
                         best = (i0, j - h + 1, i, j + 1);
                     }
                 }
-                stack.Push(i);
+                stack[held++] = i;
             }
         }
         return best;

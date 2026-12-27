@@ -90,6 +90,7 @@ public static class CubeRegionFiles
             int rc = 0;
             if (pbf != null) rc = OsmOverlay.Run(pbf, tlm, temp, tiles, jobs, geo: leaves.Geo);
             if (rc == 0) rc = TramStopStage.Run(tiles, tlm, temp);
+            if (rc == 0) rc = StreetNameStage.Run(tiles, tlm, temp);   // #2771
             if (rc == 0) rc = RailStationStage.Run(tiles, tlm, temp);   // #2063 phase 5
             if (rc == 0 && sitg) rc = SitgSignStage.Run(tiles.ToList(), temp, force: false);
             Console.WriteLine($"cube sources: into {temp}, {sw.Elapsed.TotalSeconds:F1} s");
@@ -111,7 +112,7 @@ public static class CubeRegionFiles
                 rc = PoiStage.Run(tlm, region, tiles, new PoiStage.Options(boundaries, pbf, gwr, Out(PoiFile.FileName), cards, jobs, leaves, leaves.Geo));
                 if (rc == 0) rc = LandingStage.Run(tiles, leaves, (e, n) => leaves.RoadsAround(e, n, LandingPlanner.RoadEndReach), tlm, Out(LandingIndex.FileName));
                 if (rc == 0 && pbf != null)
-                    rc = AirportStage.Run(tiles, leaves, leaves.Geo, leaves.Buildings.Lv95Tile, tlm, pbf, Out(AirportIndex.FileName), jobs);
+                    rc = AirportStage.Run(tiles, leaves, leaves.Geo, leaves.Buildings.Lv95Tile, tlm, pbf, Out(AirportIndex.FileName), jobs, new SiteGround.Leaves(leaves.Heights), temp);
             }
             if (rc == 0 && pbf != null)
             {

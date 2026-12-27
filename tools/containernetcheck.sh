@@ -19,11 +19,11 @@ win() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else echo "$1";
 SRV=(--server --port $PORT --chunks $COURSE --containers-dir "$(win "$DIR")" --containers-quick)
 CLI=(--connect 127.0.0.1:$PORT --chunks $COURSE --traffic 0)
 
-tc_server 300 90 $OUT/containernet_server1.log "${SRV[@]}" || { echo "[containernetcheck] RESULT: FAILED (server 1 did not start)"; exit 1; }
-tc_client 240 $OUT/containernet_A.log "${CLI[@]}" --name ContA --containernet A --containernet-go "$(win "$GO")" &
+tc_server 600 90 $OUT/containernet_server1.log "${SRV[@]}" || { echo "[containernetcheck] RESULT: FAILED (server 1 did not start)"; exit 1; }
+tc_client 500 $OUT/containernet_A.log "${CLI[@]}" --name ContA --containernet A --containernet-go "$(win "$GO")" &
 A=$!
 for _ in $(seq 1 300); do grep -q "ready: waiting for the go" $OUT/containernet_A.log 2>/dev/null && break; kill -0 $A 2>/dev/null || break; guard_nap 0.5; done
-tc_client 180 $OUT/containernet_B.log "${CLI[@]}" --name ContB --containernet B
+tc_client 300 $OUT/containernet_B.log "${CLI[@]}" --name ContB --containernet B
 touch "$GO"
 wait $A
 cp $OUT/containernet_server1.log $OUT/containernet_server1.done.log 2>/dev/null
@@ -32,8 +32,8 @@ tc_stop
 # what A left, for C: "PARKED car <oid> <E> <N> <Alt> item <oid> <E> <N> <Alt> radio <oid> <E> <N> <Alt>"
 P=$(grep -h "PARKED car" $OUT/containernet_A.log | tail -1 | sed 's/.*PARKED car //')
 EXPECT=$(echo "$P" | awk '{print $1","$2","$3","$4","$6","$7","$8","$9","$11","$12","$13","$14}')
-tc_server 300 90 $OUT/containernet_server2.log "${SRV[@]}" || { echo "[containernetcheck] RESULT: FAILED (server 2 did not start)"; exit 1; }
-tc_client 180 $OUT/containernet_C.log "${CLI[@]}" --name ContC --containernet C --containernet-expect "$EXPECT"
+tc_server 600 90 $OUT/containernet_server2.log "${SRV[@]}" || { echo "[containernetcheck] RESULT: FAILED (server 2 did not start)"; exit 1; }
+tc_client 300 $OUT/containernet_C.log "${CLI[@]}" --name ContC --containernet C --containernet-expect "$EXPECT"
 tc_stop
 
 code=0

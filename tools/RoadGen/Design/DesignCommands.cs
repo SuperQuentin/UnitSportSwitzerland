@@ -23,7 +23,7 @@ public static class DesignCommands
     public static RoadDesign Load(string file) => file == "test-region" ? SignalTestRegion.Design() : DesignJson.ReadFile(file);
 
     /// <summary><c>--design FILE --out DIR [--temp DIR] [--block-size N]</c>: the design's chunk directory, built from files as the game's are.</summary>
-    public static int Build(string file, string outDir, string? tempDir, int blockSize, bool newJunctions, bool writeJunctions, Action<string> log)
+    public static int Build(string file, string outDir, string? tempDir, int blockSize, Action<string> log)
     {
         var clock = Stopwatch.StartNew();
         CompiledDesign compiled;
@@ -32,12 +32,50 @@ public static class DesignCommands
         foreach (var w in compiled.Warnings) log(w.ToString());
         tempDir ??= RawRoads.DefaultTempDir(outDir);
         if (!WriteFiles(compiled, outDir, tempDir, log)) return 1;
-        var stats = TileRewriter.Run(outDir, compiled.Region.RoadTiles, compiled.FileOptions(tempDir, newJunctions, writeJunctions, blockSize), log);
+        var stats = TileRewriter.Run(outDir, compiled.Region.RoadTiles, compiled.FileOptions(tempDir, blockSize), log);
         log(stats.Network.Format(stats.TilesWritten));
         log(string.Create(CultureInfo.InvariantCulture,
             $"[design] {compiled.Design.Name}: {compiled.Design.Roads.Count} roads, {stats.TilesWritten} road tiles in {clock.Elapsed.TotalSeconds:F1} s; chunks {outDir}, raw input {tempDir}"));
         log("[design] RESULT: ok");
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--design-progress FILE</c> (#2760): the design built in memory and exported as the web page does it, watched: when each stage
+    /// starts and the share told then, beside the share of the time it really took. Fails when the share goes back, a stage is
+    /// missing or the watched build's export differs from an unwatched one's.
+    /// </summary>
+    public static int Progress(string file, Action<string> log)
+    {
+        var design = Load(file);
+        var told = new List<(double Ms, BuildProgress.Stage Stage, double Share)>();
+        var clock = Stopwatch.StartNew();
+        byte[] watched;
+        double end;
+        using (BuildProgress.Watch((stage, share) => told.Add((clock.Elapsed.TotalMilliseconds, stage, share))))
+        {
+            watched = Export.JsonWriter.Write(Export.JsonWriter.Region.FromBuild(DesignBuild.Run(design)));
+            end = clock.Elapsed.TotalMilliseconds;
+        }
+        double furthest = 0, off = 0;
+        int back = 0;
+        BuildProgress.Stage? at = null;
+        foreach (var (ms, stage, share) in told)
+        {
+            if (share < furthest) back++;
+            furthest = share;
+            off = Math.Max(off, Math.Abs(share - ms / end));
+            if (stage != at) log(string.Create(CultureInfo.InvariantCulture, $"  {ms,8:F0} ms  {ms / end,6:P0} of the time, told {share,6:P0}  {stage}"));
+            at = stage;
+        }
+        double gap = told.Select(t => t.Ms).Append(end).Zip(told.Select(t => t.Ms).Prepend(0), (b, a) => b - a).Max();
+        var missing = Enum.GetValues<BuildProgress.Stage>().Except(told.Select(t => t.Stage)).ToList();
+        bool same = Export.JsonWriter.Write(Export.JsonWriter.Region.FromBuild(DesignBuild.Run(design))).AsSpan().SequenceEqual(watched);
+        log(string.Create(CultureInfo.InvariantCulture,
+            $"[progress] {design.Name}: {told.Count} marks in {end / 1000:F1} s, most {off:P0} off the time, longest silence {gap / end:P0}; {back} went back, missing {(missing.Count == 0 ? "none" : string.Join(", ", missing))}, export {(same ? "the same" : "DIFFERENT")} unwatched"));
+        bool ok = back == 0 && same && !missing.Except([BuildProgress.Stage.Merge]).Any();
+        log(ok ? "[progress] RESULT: ok" : "[progress] RESULT: FAILED");
+        return ok ? 0 : 2;
     }
 
     /// <summary>The design's inputs into a chunk directory and its temp (cleared first, only if a design command wrote them).</summary>

@@ -68,22 +68,19 @@ public partial class SettingsScreen : Screen
             UiKit.OptionRow(rows, "Concert screens", new[] { "Low (256x144)", "Medium (512x288)", "High (1024x576)" },
                 Math.Max(0, Array.IndexOf(imag, s.ConcertScreenWidth)), i => GameSettings.Current.ConcertScreenWidth = imag[i],
                 "The stadium screens' camera feed; higher is sharper and a little slower");
+            UiKit.OptionRow(rows, "Concert screen effects", new[] { "Off", "Gentle", "Full" }, s.ConcertScreenFx,
+                i => GameSettings.Current.ConcertScreenFx = i, "Video effects on the stadium screens: kaleidoscope, trails, glitch... Gentle keeps the soft ones");
             CinemaRow(rows, "Cinema video", s.CinemaVideo, q => GameSettings.Current.CinemaVideo = q);
             // Realistic+ needs Forward+ through a relaunch, which a phone cannot do (#63)
             var styles = Styles.StyleKit.MenuStyles.Where(v => Platform.CanSpawnProcesses || !Styles.StyleKit.NeedsForwardPlus(v)).ToArray();
-            var styleOption = UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
+            UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
                 Math.Max(0, Array.IndexOf(styles, s.VisualStyle)),
                 i =>
                 {
                     Styles.StyleKit.ChooseSetting(styles[i]);
-                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus) AskForwardPlus(this, Shell);
-                }, "Switches live; how the world looks, never what it does");
-            for (int i = 0; i < styles.Length; i++)
-                if (Styles.StyleKit.InDevelopment(styles[i]))
-                {
-                    styleOption.SetItemText(i, $"{Styles.StyleKit.Label(styles[i])} (in development)");
-                    styleOption.SetItemDisabled(i, true);
-                }
+                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
+                }, "How the world looks, never what it does. Realistic+ needs a strong graphics card");
+            RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames
                 UiKit.ToggleRow(rows, "VSync", s.VSync, on => GameSettings.Current.VSync = on);
             UiKit.ToggleRow(rows, "Distance fog", s.Fog, on => GameSettings.Current.Fog = on, "Off by default: the far horizon is the point");
@@ -127,11 +124,15 @@ public partial class SettingsScreen : Screen
                 v => $"{v:F0} W", "What you hold for an hour (your FTP / 0.95); above it a Simulation sprint drains your reserve");
             UiKit.ToggleRow(rows, "Third-person view", s.ThirdPerson, on => GameSettings.Current.ThirdPerson = on,
                 "Over the shoulder on foot, chase view mounted (V in game)");
+            UiKit.ToggleRow(rows, "Emote window", s.FaceMirror, on => GameSettings.Current.FaceMirror = on,
+                "In first person, a small window shows you while you make a face, emote or dance");
             UiKit.OptionRow(rows, "Hotbar", new[] { "Always", "Fade out", "Hidden" }, (int)s.Hotbar,
                 i => GameSettings.Current.Hotbar = (HotbarMode)i,
                 "Fade shows it a few seconds after a change; the item in hand stays in the bottom-right corner. Touch keeps it always");
             UiKit.ToggleRow(rows, "Auto holster", s.AutoHolster, on => GameSettings.Current.AutoHolster = on,
                 "The item in hand is put away after 8 seconds of not using it (the key beside M holsters or draws it)");
+            UiKit.OptionRow(rows, "Sight drift", new[] { "Light", "Off" }, s.SightDrift ? 0 : 1, i => GameSettings.Current.SightDrift = i == 0,
+                "At a shooting range a gun new to you is out of adjustment and its sights shift a little with time; click them centred. Off: every gun always shoots centred and the sight keys do nothing; your clicks are kept for when you turn it on again");
             UiKit.ToggleRow(rows, "Speech bubbles", s.ChatBubbles, on => GameSettings.Current.ChatBubbles = on,
                 "What players near you say in the chat, in a comic bubble over their head");
             // the chat itself: readable at any distance, and a place to get a nuisance out of the way
@@ -293,6 +294,8 @@ public partial class SettingsScreen : Screen
             // online the server's world clock decides (#452); a server hosted from here starts from these
             rows.AddChild(UiKit.Text("Solo, and a server you host. On someone else's server, its clock decides.",
                 UiTheme.FontTiny, UiTheme.TextDim, wrap: true));
+            UiKit.OptionRow(rows, "Airport flights", ["Real time", "Game time"], (int)s.FlightClock,
+                i => GameSettings.Current.FlightClock = (Airports.Flights.FlightClockMode)i, "Flights of this moment in the real world, or of the game's time of day");
             UiKit.SliderRow(rows, "Traffic", 0, 150, 5, s.TrafficCars,
                 v => GameSettings.Current.TrafficCars = (int)v, v => v <= 0 ? "off" : $"{v:F0} cars");
             UiKit.ToggleRow(rows, "Trains", s.Trains, on => GameSettings.Current.Trains = on);
@@ -633,6 +636,7 @@ public partial class SettingsScreen : Screen
             Shell.Back();               // reopened, so the sizes are the new ones
             Shell.Push(Create());
         }, $"{Mb(cached)} on this device · {Mb(Net.ChunkStreamer.SessionBytes)} streamed this session");
+        NpcModelRow.AddTo(rows);   // hidden until the conversations are better (#2649, NpcModelHost.Offered)
     }
 
     private static string Mb(long bytes) => $"{bytes / (1024.0 * 1024):0} MB";
@@ -659,7 +663,7 @@ public partial class SettingsScreen : Screen
     private static void AskForwardPlus(Control host, GameShell shell)
     {
         string message = "Realistic+ needs the Forward+ renderer, which the game picks when it starts. "
-            + "Until then it looks like Realistic−.";
+            + "Until then it looks like Realistic−. The new game asks whether to keep it.";
         if (shell.InWorld) message += " You will leave the current world.";
         Modal.Confirm(host, "Restart for Realistic+?", message, "Restart", () =>
         {
@@ -709,6 +713,28 @@ public partial class SettingsScreen : Screen
     private static void CinemaRow(Container into, string name, Interiors.CinemaVideo.Quality current, Action<Interiors.CinemaVideo.Quality> set) =>
         UiKit.OptionRow(into, name, new[] { "Low (480p)", "Medium (720p)", "High (1080p)" }, (int)current,
             i => set((Interiors.CinemaVideo.Quality)i), "A cinema's film decoded on this computer; higher is sharper and costs more CPU");
+
+    /// <summary>
+    /// The realistic styles' own page (<see cref="RealisticScreen"/>, #2791), beside the style; greyed out in the others.
+    /// </summary>
+    private void RealisticRow(Container into)
+    {
+        var open = UiKit.ActionRow(into, "Realistic graphics", RealisticScreen.Chosen, () => Shell.Push(RealisticScreen.Create()),
+            "Presets and single options of the Realistic styles; pick one of them as Visual style first");
+        void Sync()
+        {
+            open.Disabled = Styles.StyleKit.Style is not (Styles.VisualStyle.RealisticLow or Styles.VisualStyle.RealisticHigh);
+            open.Text = RealisticScreen.Chosen;
+        }
+        Sync();
+        Styles.StyleKit.ChoiceChanged += Sync;
+        GameSettings.Changed += Sync;   // the style row above, and the page itself
+        open.TreeExiting += () =>
+        {
+            Styles.StyleKit.ChoiceChanged -= Sync;
+            GameSettings.Changed -= Sync;
+        };
+    }
 
     private static void AntiAliasingRow(Container into, AntiAliasing current)
     {

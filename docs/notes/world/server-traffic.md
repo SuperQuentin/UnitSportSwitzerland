@@ -27,7 +27,7 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 
 - **Server**: every 0.05 s, for each player, it takes the cars of the player's region host. A car is in when it is within
   `TrafficInterest.Range` of the player's body (hysteresis 1.15, 32 spawns a round). What it sends:
-  - **Spawn**, reliable: the car's id (`Traffic.Vehicle.Id`), Car or Van, and its paint (`Traffic.CarLookVan` + paint index).
+  - **Spawn**, reliable: the car's id (`Traffic.Vehicle.Id`), its look (`TrafficCars.Look`: model and paint, chosen by the server's sim, so every client draws the same car, #2746).
   - **Path**, reliable: the route line from 10 m behind the head to as far ahead as its legs are chosen, at most 250 m
     (`Traffic.CarPath`).
     - The path is in the region's anchor frame and simplified to 5 cm (`TrafficPath.Simplify`).
@@ -166,6 +166,20 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
     player went to sleep in its container, #689). From when it is an obstacle, no car's nose may come inside its footprint
     (2.25 m along, 1.8 m across round its middle) and one must come within 15 m in 25 s (`park: ok`); cars already within 50 m
     then are not judged. The samples within 25 m of it are left out (`parked at` line): the pulls round it.
+
+## Bots' junction rules, rules-only hosts (#2248)
+
+- Every earth server makes `ServerTraffic`; without `--servertraffic` it is **rules-only** (`RulesOnly`): hosts
+  only round bots at the wheel (`ServerTraffic.BotDriving`), their `Sim` with `Traffic.RulesOnly` (no cars, trains,
+  walkers, riders or trams, no bus lines), and no `TrafficNet` (nothing on the wire). It is there for the lane
+  graph, the signal heads and the junctions' turn orders the bots' guests need.
+- A **guest** (`Traffic.Guests.cs`) is a mover the traffic does not drive: `GuestOf(id)` (dropped unseen for 2 s),
+  its position, velocity and route ahead written by its owner, a `Vehicle` (`Guest = true`) on the legs that
+  route maps onto (`MapGuest`: `BusOnward` + `Follows`, remapped each second or when it strays 5 m), stepped by
+  `StepGuests` through `JunctionRules` (the cars' give way, turns, lights, gap and zebra step, one method since
+  #2248) with the tick's obstacles less its own body. Its `Limit` is what the junction allows it; with
+  `--servertraffic` the cars and the bots' guests take turns at the same all-way stops.
+- `bots/vehicles` for the bot's side.
 
 ## Not yet
 

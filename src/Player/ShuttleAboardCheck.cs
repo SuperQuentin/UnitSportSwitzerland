@@ -68,8 +68,8 @@ public partial class ShuttleAboardCheck : Node
         return VehicleManager.Instance?.GetChildren().OfType<VehicleBody>().FirstOrDefault(v => v.Kind == RideKind.Shuttle && !v.Wrecked)?.Visual;
     }
 
-    /// <summary>The frame as the walker aboard stands in it (<see cref="FootPlayer.DeckFrame"/>), else as drawn.</summary>
-    private Transform3D Pose() => _player()?.DeckFrame ?? Frame()!.GlobalTransform.Orthonormalized();
+    /// <summary>The frame as the walker aboard stands in it (<see cref="PlayerDecks.Frame"/>), else as drawn.</summary>
+    private Transform3D Pose() => _player()?.Decks.Frame ?? Frame()!.GlobalTransform.Orthonormalized();
 
     /// <summary>An authored cabin point (+Z forward, +X left, height over the ground) in the world.</summary>
     private Vector3 Cabin(float x, float y, float z) => Pose() * AircraftMeshBuilder.Flip(new Vector3(x, y, z));

@@ -42,10 +42,11 @@ public static class WaveSpectrum
     /// <summary>One wave: its numbers, and its amplitude at calm and at gamey.</summary>
     public readonly record struct Wave(int Nx, int Nz, int Cycles, float Phase, float AmpCalm, float AmpGamey, float Growth)
     {
-        public double Kx => 2 * Math.PI * Nx / PeriodM;
-        public double Kz => 2 * Math.PI * Nz / PeriodM;
-        public double K => Math.Sqrt(Kx * Kx + Kz * Kz);
-        public double Omega => 2 * Math.PI * Cycles / LoopS;
+        // worked out once: a boat asks for the surface hundreds of times a step
+        public double Kx { get; } = 2 * Math.PI * Nx / PeriodM;
+        public double Kz { get; } = 2 * Math.PI * Nz / PeriodM;
+        public double K { get; } = Math.Sqrt(2 * Math.PI * Nx / PeriodM * (2 * Math.PI * Nx / PeriodM) + 2 * Math.PI * Nz / PeriodM * (2 * Math.PI * Nz / PeriodM));
+        public double Omega { get; } = 2 * Math.PI * Cycles / LoopS;
         public double LengthM => PeriodM / Math.Sqrt((double)Nx * Nx + (double)Nz * Nz);
 
         /// <summary>Amplitude at a sea state: calm plus a curve to gamey; long swells grow late.</summary>
@@ -124,7 +125,7 @@ public static class WaveSpectrum
         if (scale <= 0f) return;
         for (int i = 0; i < Count; i++)
         {
-            var w = Waves[i];
+            ref readonly var w = ref Waves[i];
             double a = amp[i] * scale;
             if (a == 0) continue;
             double k = w.K;
@@ -149,7 +150,7 @@ public static class WaveSpectrum
         if (scale > 0f)
             for (int i = 0; i < Count; i++)
             {
-                var w = Waves[i];
+                ref readonly var w = ref Waves[i];
                 double a = amp[i] * scale;
                 if (a == 0) continue;
                 double k = w.K, dxn = w.Kx / k, dzn = w.Kz / k;
@@ -179,7 +180,7 @@ public static class WaveSpectrum
         if (scale <= 0f) return;
         for (int i = 0; i < Count; i++)
         {
-            var w = Waves[i];
+            ref readonly var w = ref Waves[i];
             double a = amp[i] * scale;
             if (a == 0) continue;
             double k = w.K;

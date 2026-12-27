@@ -114,6 +114,9 @@ public partial class GuideNode : Node3D
         Whistle();
     }
 
+    /// <summary>For the checks: how far the guide is from the ground under it.</summary>
+    internal (int Things, float WorstM) OffGround() => GroundSpot.Off(_body is { } b ? [b.GlobalPosition] : [], _ground);
+
     private new void Hide()
     {
         Visible = false;
@@ -139,7 +142,7 @@ public partial class GuideNode : Node3D
         bool vulture = _layout.Guide == GuideKind.Vulture;
         bool moving = _leg > 0 && now - _since < GuideBook.LegSeconds(_layout, _leg);
         if (vulture && moving) w.Y += 12f * Mathf.Sin((float)Math.Clamp((now - _since) / Math.Max(0.1, GuideBook.LegSeconds(_layout, _leg)), 0, 1) * Mathf.Pi) + 2f;
-        var local = w - GlobalPosition;
+        var local = ToLocal(w);
         var step = local - _last;
         step.Y = 0;
         if (step.LengthSquared() > 1e-5f) _body.Rotation = new Vector3(0, Mathf.Atan2(-step.X, -step.Z), 0);

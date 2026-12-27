@@ -8,6 +8,8 @@ namespace UnitSport.Ui;
 /// leaves it to the title, twice (and twice more online when a server is named), and after each
 /// leave checks that the world is really gone — no World node, every world singleton released,
 /// the node count back near what the title screen alone had (<c>docs/notes/ui/teardown.md</c>).
+/// <c>host &lt;port&gt; only</c>: the hosted world alone, without the offline ones first.
+/// <c>host &lt;port&gt; close</c>: hosts, joins and closes the window instead; <c>tools/hostsavecheck.sh</c> judges what is left.
 /// </summary>
 public partial class LeaveCheck : Node
 {
@@ -23,8 +25,11 @@ public partial class LeaveCheck : Node
     {
         _shell = shell;
         Name = "LeaveCheck";
-        _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
-        _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+        if (!Closes && !CmdArgs.Has("only"))
+        {
+            _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+            _sessions.Add(new WorldLaunch { Mode = GameMode.Explore });
+        }
         if (CmdArgs.Value("connect") is { } endpoint)
             for (int i = 0; i < 2; i++)
                 _sessions.Add(new WorldLaunch { Mode = GameMode.Multiplayer, Endpoint = endpoint, PlayerName = $"Leaver{i}" });
@@ -33,12 +38,29 @@ public partial class LeaveCheck : Node
             _sessions.Add(new WorldLaunch { Mode = GameMode.Multiplayer, Hosted = true, Endpoint = $"127.0.0.1:{port}", ServerName = "LeaveCheck host" });
     }
 
+    private static readonly bool Closes = CmdArgs.Has("close");
+
+    /// <summary>
+    /// What the window's X does: the notification to every node, then the tree quits. The file says when, for the script that
+    /// compares the server's last save with it: nothing here outlives the game to look.
+    /// </summary>
+    private void CloseWindow()
+    {
+        System.IO.File.WriteAllText(ProjectSettings.GlobalizePath("user://leavecheck_closed"), "");
+        GD.Print($"[leavecheck] closing the window while hosting, server pid {_hostedPid}");
+        _index = _sessions.Count;
+        GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest);
+        GetTree().Quit(0);
+    }
+
     private int _hostedPid = -1;
+    private DateTime _hostedLeave;
 
     /// <summary>The longest a leave may hold the main thread between two frames (wall clock): a freeze the player sees.</summary>
     private const double MaxStallMs = 1000;
     private ulong _leaveStartUs, _lastFrameUs;
     private double _maxGapMs;
+    private readonly List<string> _stalls = new();
 
     public static bool Requested() => CmdArgs.Has("--leavecheck");
 
@@ -79,10 +101,12 @@ public partial class LeaveCheck : Node
                     // the player who hosts runs the server (#411)
                     if (!Permissions.IsAdmin) { Fail("the host is not an admin of its own server"); return; }
                     GD.Print("[leavecheck] ok   the host is an admin");
+                    if (Closes) { CloseWindow(); return; }
                 }
                 GD.Print($"[leavecheck] in world {_index} ({_sessions[_index].Mode}), {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} nodes");
                 _leaveStartUs = _lastFrameUs = Time.GetTicksUsec();
                 _maxGapMs = 0;
+                _hostedLeave = DateTime.UtcNow;
                 _shell.LeaveWorld(null);
                 _entering = false;
                 _wait = 0;
@@ -98,7 +122,12 @@ public partial class LeaveCheck : Node
             double total = (Time.GetTicksUsec() - _leaveStartUs) / 1000.0;
             _leaveStartUs = 0;
             GD.Print($"[leavecheck] leave {_index}: title after {total:0} ms, longest frame {_maxGapMs:0} ms");
-            if (_maxGapMs > MaxStallMs) { Fail($"leave {_index} froze the main thread for {_maxGapMs:0} ms (over {MaxStallMs:0})"); return; }
+            if (_maxGapMs > MaxStallMs)
+            {
+                // told at the end: a slow leave must not hide what it left behind
+                _stalls.Add($"leave {_index} froze the main thread for {_maxGapMs:0} ms (over {MaxStallMs:0})");
+                GD.Print($"[leavecheck] SLOW {_stalls[^1]}");
+            }
         }
         if (_wait < 2) return;
         Check();
@@ -108,6 +137,7 @@ public partial class LeaveCheck : Node
         _wait = 0;
         if (_index == _sessions.Count && !_failed)
         {
+            if (_stalls.Count > 0) { Fail(string.Join(", ", _stalls)); return; }
             GD.Print("[leavecheck] RESULT: ok");
             GetTree().Quit(0);
         }
@@ -118,6 +148,9 @@ public partial class LeaveCheck : Node
         var leftovers = new List<string>();
         if (GetTree().Root.GetNodeOrNull("Main/World") != null) leftovers.Add("Main/World");
         if (Net.HostedServer.Alive(_hostedPid)) leftovers.Add($"the hosted server (pid {_hostedPid}) still running");
+        else if (_hostedPid > 0 && LastSave() is var saved && saved <= _hostedLeave)
+            leftovers.Add($"the hosted server ended without its last save (#2679): its newest progress file is from {saved:HH:mm:ss.fff}, the leave was at {_hostedLeave:HH:mm:ss.fff}");
+        else if (_hostedPid > 0) GD.Print($"[leavecheck] ok   the hosted server saved as it stopped, {(LastSave() - _hostedLeave).TotalMilliseconds:0} ms after the leave");
         _hostedPid = -1;
         void Gone(string name, object? instance) { if (instance != null) leftovers.Add(name + ".Instance"); }
         Gone("CdLibrary", Audio.Cd.CdLibrary.Instance);
@@ -148,6 +181,18 @@ public partial class LeaveCheck : Node
         if (nodes > _baselineNodes * 1.5 + 200) leftovers.Add($"{nodes - _baselineNodes} more nodes than the title alone");
         if (leftovers.Count > 0) Fail("left behind: " + string.Join(", ", leftovers));
         else GD.Print($"[leavecheck] ok   leave {_index}: nothing left behind");
+    }
+
+    /// <summary>
+    /// When the server last wrote a player's progress (UTC). It does so every 5 s at most while something changes, and once
+    /// more when it stops: a server killed on the leave never makes that last one.
+    /// </summary>
+    private static DateTime LastSave()
+    {
+        string dir = ProjectSettings.GlobalizePath(WorldChoice.SavePath("user://adventure/players"));
+        return System.IO.Directory.Exists(dir)
+            ? System.IO.Directory.GetFiles(dir, "*.json").Select(System.IO.File.GetLastWriteTimeUtc).DefaultIfEmpty().Max()
+            : default;
     }
 
     private void Fail(string why)

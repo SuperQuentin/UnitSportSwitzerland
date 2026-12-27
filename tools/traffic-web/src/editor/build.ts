@@ -44,7 +44,16 @@ export interface PreviewResult {
   arrivedMs?: number;
 }
 
+/** #2760: what a person reads of RoadGen's stages (BuildProgress.Stage). */
+const STAGES: Record<string, string> = {
+  Roads: "Reading the roads", Streets: "Laying out the streets", Plan: "Planning the junctions", Merge: "Joining close junctions",
+  Junctions: "Building the junctions", Paint: "Painting the markings", Lights: "Setting the lights and signs",
+  Corners: "Finishing pavements and slopes", Tiles: "Assembling the map", Export: "Handing the map over",
+};
+
 export interface BuildEvents {
+  /** #2760: how far the running build is: `done` 0 to 1 (null: no build runs), and its stage in words. */
+  progress(done: number | null, stage: string): void;
   /** The worker's state changed (`detail`: a line for the status bar). */
   state(s: BuildState, detail: string): void;
   /** A design's errors and warnings (`text`: the design they are about). */
@@ -131,6 +140,8 @@ export class Builder {
     }
     if (m.type === "log") { this.on.log(m.line); return; }
     const job = this.sent.get(m.id);
+    if (m.type === "progress") { if (job) this.on.progress(m.done, STAGES[m.stage] ?? m.stage); return; }
+    if (m.type === "built" || m.type === "error") this.on.progress(null, "");
     if (m.type === "checked" && job) {
       job.checked = performance.now();
       const errors = JSON.parse(m.errors) as DesignError[];

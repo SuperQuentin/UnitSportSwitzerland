@@ -99,6 +99,10 @@ gc counts, pause, worst frame, the PC's memory in use), trafficcheck, fixture ju
 | London `--gcquiet compact` | 5.1 GB | 3.2 GB (heap 1.04) | 3.2 s, ws unchanged: compacting alone keeps the memory |
 | fixture aggressive ×2 | 1.7-2.0 GB | 490 MB | 750/898 → 490 MB, ws −240/−370 MB, 330/190 ms |
 
+**Picture runs also collect while they load (#2869).** Going from place to place, loading may not be quiet for eight places in a row: one
+run of ~25 places peaked at 10.3 GB (Dec 25 2026) though each collection left 1.9-2.9 GB, the same at every place. With `--shot` or
+`--shot-queue` the heap is also collected once it is 2 GB over what the last collection left (`--gcquiet-pile`, MB, 0 never).
+
 It does not lower the peak *during* loading (that is live data plus the garbage of the last second); it makes what a
 session keeps afterwards small and the same every run. Pause sums across runs are not comparable on a loaded PC: a
 run near the 1.5 GB floor pages, and its GC pauses reach 6-16 s whatever the mode.

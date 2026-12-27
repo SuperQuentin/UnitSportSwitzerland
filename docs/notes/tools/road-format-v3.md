@@ -30,6 +30,10 @@
   decided by the network stage: rules in `road-widths-lanes-oneway`; lanes lie inside it by
   `RoadCrossSection`), left and right side 6 B each: `sidewalkDm, bikeKind, bikeDm, kerbCm,
   vergeDm, pad`, pad u16.
+- **`RPRF`** rules profile (#2482): written only by `RoadCodec.Encode` (a whole `.road` file, never a leaf's body: a leaf has
+  its profile) and only when the tile's `Profile` is not Switzerland: version u8 (1), `RulesProfileId` u8. Read into
+  `RoadTile.Profile`, so a tile built under other rules (the signal test region's Ontario zone, `signal-test-region`; any
+  `--rules` run) tells the game, on every peer, which rules hold there. Swiss tiles carry none: their bytes are unchanged.
 - **`PNT2`** paint (#116b; replaces `PANT`, still read): `styleCount varint`, styles of 19 B
   (`shape, type, variant u8, rgba u32, width, dash, gap f32`), `count varint`, per primitive a
   varint `style * 2 + kind`. Kind 1, a line **along a segment** of the tile: `segment varint,
@@ -117,6 +121,10 @@
   mover u8` (car, bike, walker), `clearSpeed, enterSpeed, amber, length f32`, points (`count varint`, `x y z f32` tile-local, from
   its stop line, simplified to 5 cm); `count varint`, per pair `signal varint, ending line, starting line varint` (indices in that
   signal's lines), `clear, enter, time f32`. Only for the debug view's trails and movers; the plan holds the timing.
+- **`SNAM`** official street names (#2771, `street-signs`): `version u8` (1; skipped whole when another, and the tile's
+  `StreetNames` flag dropped), `count varint`, each distinct name a varint byte count and its UTF-8, then a varint per segment (0
+  none, else the name's place plus one). In memory `RoadAttributes.Name`, so every cut and copy of a piece keeps it. The
+  header flag `StreetNames` (bit 3) says the names were looked up: a street without one has none.
 - **`RATR`** rail attributes (#2063, `RoadRail.cs`, `railways`): `version u8` (1; skipped whole when another), `recordSize u8`
   (10; readers skip a longer record's tail), `distinct varint`, records of `role u8` (`RailRole`), `running i8` (+1 along the
   drawing, -1 against, 0 both), `flags u16` (`RailFlags`: PartnerLeft/Right, Generated, Bidirectional, Osm, InStation),

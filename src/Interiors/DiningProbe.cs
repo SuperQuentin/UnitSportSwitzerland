@@ -56,8 +56,11 @@ public partial class DiningProbe : Node
             new[] { RoomType.CafeRoom }, new[] { FurnitureType.PastryCase }, Toilets: ToiletSet.Single),
         new("office", 24, 14, 7, BuildingKind.Commercial, new[] { new Spot(VenueType.Restaurant, "regional") },
             new[] { RoomType.Gaststube }, new[] { FurnitureType.BarCounter }, Toilets: ToiletSet.Gendered, Accessible: true),
+        // its bar's own door stands on the street front beside the lobby's (S15's slide, #2386; it was on the side wall
+        // before): the front keeps no strip, the 6.3 m room spares none off a side wall, so the WCs take the back strip,
+        // 2.6 m deep, which holds the pair and not the shared anteroom's 2.9 m (#2477)
         new("flats-one-door", 12, 11, 10, BuildingKind.Apartment, new[] { new Spot(VenueType.Bar, "") },
-            new[] { RoomType.BarRoom }, new[] { FurnitureType.BarCounter }, FlatsAbove: true, Toilets: ToiletSet.Shared),
+            new[] { RoomType.BarRoom }, new[] { FurnitureType.BarCounter }, FlatsAbove: true, Toilets: ToiletSet.Pair),
         // a kiosk: no room big enough, the ordinary rules furnish it
         new("too-small", 3f, 3.5f, 3, BuildingKind.Commercial, new[] { new Spot(VenueType.Restaurant, "") },
             Array.Empty<RoomType>(), Array.Empty<FurnitureType>()),

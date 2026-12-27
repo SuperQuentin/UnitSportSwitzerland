@@ -13,6 +13,10 @@
   not matter); a slope never reaches under another road; fill-above-cut conflicts split the
   difference. Each piece is rasterised as one strip, row by row, with the cell logic inline (a Debug
   build does not inline a call); discs only at line ends and sharp bends.
+- **A transition's edge is interpolated along each piece (#2563)**: a piece used to be as wide all along as the wider of its two ends,
+  so the bank stepped sideways by the taper's width from one piece to the next: in a cutting, a face steeper than the 52 degrees where
+  `terrain.gdshaderinc` starts to draw rock, seen as a stray grey slab on the grass. A grey patch on a bank is a slope before it is an
+  object: dump the blended heights there first. `TransitionBlendTests`.
 - **Walls** are decided at build time by `tools/RoadGen/Network/EmbankmentPlanner.cs` in the network
   stage: every 2 m along a drivable at-grade road (Motorway..Lane) or railway line (never tracks,
   paths, fords, stairs, trams, funiculars, or rail embedded in a carriageway), each side, a wall where the slope misses the ground at its 7 m reach by more than

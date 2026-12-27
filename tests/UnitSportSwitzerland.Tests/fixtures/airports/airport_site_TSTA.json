@@ -1,0 +1,9 @@
+{"version":1,"code":"TSTA","name":"Test field","origin":{"lat":46.1705,"lon":7.2218,"h":515},
+ "taxi":{"nodes":[{"at":[-40,95],"kind":"Stand","provenance":"Mapped","stand":"1"},{"at":[-40,190],"kind":"Point","provenance":"Mapped"}],
+  "edges":[{"a":0,"b":1,"via":[],"kind":"LeadIn","code":"C","width":15,"provenance":"Mapped"}]},
+ "stands":[
+  {"id":"1","ref":"1","at":[-40,95],"heading":180,"size":"C","kind":"Contact","use":"Passenger","terminal":"T","node":0,"provenance":"Mapped"},
+  {"id":"2","ref":"2","at":[0,95],"heading":180,"size":"C","kind":"Contact","use":"Passenger","terminal":"T","provenance":"Mapped"},
+  {"id":"3","ref":"3","at":[40,95],"heading":180,"size":"C","kind":"Contact","use":"Passenger","terminal":"T","provenance":"Mapped"}],
+ "terminals":[{"id":"T","name":"Terminal","outline":{"outer":[[-90,0],[90,0],[90,70],[-90,70]],"holes":[]},"base":0,"height":12,"levels":2,"provenance":"Mapped"}],
+ "landside":{"kerbs":[{"id":"K","terminal":"T","line":[[-60,-12],[60,-12]],"layer":0,"provenance":"Mapped"}]}}

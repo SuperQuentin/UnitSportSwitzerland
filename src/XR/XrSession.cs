@@ -282,7 +282,8 @@ public static class XrSession
         // run from the editor binary (`godot --path .`): it has to be told the project again
         if (OS.HasFeature("editor")) args.AddRange(new[] { "--path", ProjectSettings.GlobalizePath("res://") });
         args.Add("--");
-        args.AddRange(CmdArgs.All.Where(a => a is not "--vr" and not "--xrsim" and not AskedFlag));
+        // nor Realistic+'s flag: this start is not on Forward+, and the way back from the headset has to restart onto it again
+        args.AddRange(CmdArgs.All.Where(a => a is not "--vr" and not "--xrsim" and not AskedFlag and not Styles.RendererRelaunch.Flag));
         if (vr) args.Add("--vr");
         if (vr && asked) args.Add(AskedFlag);
 

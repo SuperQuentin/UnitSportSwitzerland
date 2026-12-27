@@ -3,6 +3,7 @@ using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Net;
 
@@ -172,6 +173,8 @@ public sealed partial class ClientTerrainSync : Node
         var http = SyncHttpAsync(ct);
         var digest = await FetchDigestAsync(ct).ConfigureAwait(false);
         long digestMs = clock.ElapsedMilliseconds;
+        // the airports' networks (#2580), beside the index: the terminals under the spawn wait for them, and a server with no tiles has them too
+        var airports = SyncAirportSitesAsync(digest, ct);
         // the earth world's leaves the server holds (#1655), beside the flat index: its ground waits on it, not on the tiles
         var leaves = WantsLeaves ? SyncLeafIndexAsync(ct) : Task.CompletedTask;
         // and its globe's pyramid (#1656), beside it: the far view and the fill
@@ -183,6 +186,7 @@ public sealed partial class ClientTerrainSync : Node
         finally { IndexFinished = true; }
         long indexMs = clock.ElapsedMilliseconds;
         await http.ConfigureAwait(false);
+        await airports.ConfigureAwait(false);
         await leaves.ConfigureAwait(false);
         await pyramid.ConfigureAwait(false);
         await bodies.ConfigureAwait(false);
@@ -398,6 +402,28 @@ public sealed partial class ClientTerrainSync : Node
                 GD.Print($"[stream] ropeways received: {bytes.Length / 1024} KB");
                 RopewaysReceived?.Invoke();
             }, digest);
+
+    /// <summary>
+    /// Pulls the networks of the server's airports (#2580): a client without the region's files plans the terminals the server's
+    /// bots walk through. They reach the world through <see cref="World.AirportSites.Came"/>.
+    /// </summary>
+    private Task SyncAirportSitesAsync(AssetDigest? digest, CancellationToken ct) =>
+        SyncFileAsync(AssetKind.AirportSites, AirportSitePack.FileName, "airport networks",
+            "server has no airport networks; only this client's own", ct, bytes =>
+            {
+                List<AirportSite> sites;
+                try { sites = AirportSitePack.FromBytes(bytes, why => GD.PushWarning($"[stream] an airport network is left out: {why}")); }
+                catch (Exception e)
+                {
+                    GD.PushWarning($"[stream] the server's airport networks do not parse: {e.Message}");
+                    return;
+                }
+                GD.Print($"[stream] airport networks received: {sites.Count} ({string.Join(", ", sites.Select(s => s.Code))}), {bytes.Length / 1024} KB");
+                World.AirportSites.Use(sites);
+            }, digest);
+
+    /// <summary>Left the server: its airports' networks go with it.</summary>
+    public override void _ExitTree() => World.AirportSites.Forget();
 
     /// <summary>Pulls the points of interest (#1224): a few hundred KB, once per session.</summary>
     /// <summary>Pulls the Atlas's Wikidata facts (#1224): a few hundred KB of JSON, once per session, read when the Atlas opens.</summary>

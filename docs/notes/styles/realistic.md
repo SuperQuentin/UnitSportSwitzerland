@@ -7,32 +7,161 @@ Phase 3 of `docs/plans/visual-styles.md` (#250). Textures and models on the **Mo
 no GI or screen-space effects. Realistic+ (phase 4) borrows all of it.
 
 - **Shaders:** `real_*` wrappers (`STYLE_LIT` + `STYLE_REAL`) over the role bodies, lit by
-  Godot's own PBR light (no custom `light()`): terrain, road, building, water, tree, tree-far.
-  Prop, path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
+  Godot's own PBR light (no custom `light()` but the trees'): terrain, road, building, water, tree, tree-far.
+  Path and snowfall borrow Cartoon's. `real_interior` is unshaded, with plaster
   and procedural floorboards (`terrain/interior-light`).
 - **Textures tint the vertex colours, never replace them** (`style_tinted`): the texture brings
   the grain, the baked cover colour keeps the land readable and every style's palette the same.
   The texture is divided by its own last mip, so it averages to 1.
-- **Terrain:** the cover family is read back from the baked colour (grey: rock, scree, paved;
-  dark green: forest floor; very bright: snow; else grass); a second scale 7.3x coarser breaks
-  the tiling as the ground recedes; top-projected normal maps up close (`style_ground_normal`);
-  cliffs triplanar rock. Roughness 0.92.
-- **Roads:** asphalt, ballast on rail beds; the network stage's paint (style 6) and the shader's
-  markings keep their own colour. **Buildings:** plaster in facade space (metres along, storeys
-  times their height), roof tiles in plan; the window grid tracks `glass`, glossy. **Water:**
-  dark and glossy, the ripple normal.
-- **Trees:** `ModelCatalog` ("tree:conifer", "tree:broadleaf") gives the EZ-Tree meshes,
-  unit size, two surfaces (bark with a normal map, alpha-cut leaf cards with backlight), each a
-  Tree-role material from `StyleKit.TreeSurface`. Drawn by `NearTrees` to 80 m (the style's own
-  `TreeNear`; ~3k triangles a tree). Far: billboards sampling **impostors** baked offline
-  (`--bake-impostors`): a side view on the vertical plane through the trunk facing the camera,
-  a top view on the horizontal plane at mid crown, picked by the camera's elevation.
-  The instance colours vary each tree around its kind's mean green (`tint_ref`,
-  `tint_ref_conifer`): one reference for both darkened every conifer by a quarter.
-- **Finish** (`Finish.Realistic`): a procedural sky that lights the scene (sky ambient and
-  reflections), ACES at 0.8, light aerial haze, glow; the sun from Cartoon's look, brighter.
-  At night the palette's own navy sky does the darkening: scaling the sky's energy down too gave
-  a black screen. Figures: one PBR material (roughness 0.55) for paint, cloth and skin alike,
-  until the builders give each its own surface.
-- **Not yet:** car and avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
-  is its own issue), a species set beyond one conifer and one broadleaf.
+- **Terrain:** its own note, `styles/realistic-ground`; the grass on it, `styles/realistic-grass`.
+- **Towns** (#2733): the packed sets of `assets/realistic/materials` (`<set>_ah` colour + height, `<set>_nr` normal +
+  roughness), laid in metres by `real_lay` (`common/real_surface`): the baked colour gives the hue, the set its grain, relief
+  and roughness. What a set shows at an eighth of its size is divided out, or its stains come back every few metres. A
+  `RealSurf` goes through a body's functions as `inout` (`SURF_ARG`/`SURF`, empty in the other styles) and tilts the normal once at
+  the end; derivatives are taken before any branch, so the samples are `textureGrad`.
+  All sets are two texture arrays (`RealTowns`, 1K in Realistic−): a new one is a layer there **and** a `T_*` constant, same order.
+  - **Walls and roofs** (`body/building_real`): the kind is the one the body already picks (old town, chalet, barn, Ontario brick or
+    siding, tile or slate), the piece of the picture comes from the building's own colour, never the 24 m cell (it changes along a
+    facade). `real_bare` tells wall from what is painted over it by comparing with `rs.wall`: a new wall function must set it, or its
+    trim gets brick relief. Course heights are whole numbers of the picture's: change a size only with its crop.
+  - **No two houses alike:** the baked wall colour is shared by many, so `rs_house` (vertex, from storey height and count) goes into
+    the seed. Tile red is not kept: `real_clay` gives brown-grey to dull orange by the place on the map. Baked leaf colours pick the
+    front doors, `real_door` paints one of eight by the leaf's corner: change those colours in the mesh and here together. An opened
+    door's swinging leaf is interior code and keeps the old one. The driveway is in the house mesh: `real_drive` knows its four colours.
+  - **Village render** (`real_plaster`, vertex): houses, blocks of flats, Vaud farms and old village houses are baked in a few creams;
+    each house gets white, cream, grey, pinkish or ochre from `rs_house`. Told by the baked hue (red x blue over green squared, which
+    `ApplyAge` keeps): change `WallColor`'s House or Apartment and change it there.
+    A far stand-in has no storeys, so it wears the mean of them.
+  - **Town render** (`real_town`): `FacadeColours` was picked to survive the Cartoon's blue shade (pastel yellow, pale green, deep
+    ochre). Here its saturation is cut, greens turn to sand, and historic or tall houses are drawn toward molasse. Photos of Lausanne,
+    Nyon, Geneva, Riex and Cully: hue 35 to 46 degrees, 8 to 19 % saturated (hazy Riex 6 %). The tone curve takes about half the saturation away, so
+    albedos are written stronger than they look; a wall in shade turns blue whatever its paint. A sunlit pale wall sits on the
+    curve's shoulder: 20 levels in the picture take some 30 in the albedo. One historic or tall front in five is near white.
+  - **Dressed stone** (corners, surrounds, string courses) has its own colour, `RealSurf.trim`: made from the wall's it vanished on a
+    pale one, but near the wall's tone (a fifth darker): far from it the corners were the strongest thing in the street. Stones of
+    30 and 55 cm, and none where the wall only bends: the mesh marks those ends in UV2.y (`WallBends`, steps of 0.005 under every
+    flag the shader tests; the row houses' pieces carry none). Of the historic fronts that are not pink, one in four is cut stone to the eave and one in three over its ground floor.
+  - **Molasse** (`real_molasse`) is drawn, not laid: 32 cm courses, 6 mm joints gone by 1.5 cm a pixel (some 15 m off). The picture
+    (`real_ashlar`) has a castle's deep joints: a town front laid with it reads as a fortress.
+  - **Roofs side by side:** one clay roof in four is pinkish, one in four grey-brown, by the roof face's own length (`real_roof`):
+    a patch by the place on the map broke in mid-slope. A far stand-in keeps `real_clay`'s mean.
+  - **Weather stays local:** runs leave the eave and die within 2 m, dirt hangs under sills and at the foot. Runs down the whole wall
+    made a village look like bare concrete.
+  - **Mountains:** about a quarter of the chalets are new larch (`real_new_wood`); chalet roofs are slate or grey shingles, slab roofs
+    part dark slate, and red tiles turn grey between 1,150 and 1,350 m (`real_clay`), all by the place on the map.
+  - **Brick** is 20 x 6.7 cm by the picture's count (20 courses, 6 bricks): it read three times too large from its deep joints and its
+    change of tone, not its size. Keep relief near 0.4.
+  - **Towers of glass** (`rs_clad`, by the baked tint): a blue or grey one gets bright panels and ribbons of dark glass, a green or
+    bronze one is all glass. Their glass is metallic (a coating), so the sky shows by angle; each pane hangs a little off. A bar too
+    thin to read goes back to glass (`glass = 1 - fd`), never to the wall's colour. Near and far (`ont_tower_far`) must agree.
+  - **Painted shop fronts** in the shader know no name: a plain board or light box, never blocks for letters. Real words are `ShopDress`.
+  - **A scaffold's net and toe boards** wear the prop material and are told by hue (`body/prop`): change `SiteShellBuilder.Colors` and
+    change it there.
+  - A mesh wearing the figures' material needs normals and tangents in the realistic styles (the face's moves read them, #309):
+    `MeshScratch` adds them, a builder of its own must (`PalletNode`), or the renderer warns once per mesh.
+  - **Unpaved paths:** `body/path_real`, the ground's surface, called for warm upward faces. Its ragged edge is painted, never cut: the
+    drawn ground lies 0.35 m under a road (`terrain/earth-world`), a hole there is a trench.
+  - **Panes:** roughness 0.04 mirroring the sky map and SSR; `ROOM_REAL_GLASS` takes the painted sky out of `room_behind`. Shop fronts
+    have a role of their own, `ShopGlass`.
+  - **Streets** (`body/road_real`): the kind is the ribbon's style id and baked colour. Width in metres comes from derivatives
+    (`real_per_metre`), 0 on a junction's cap: no lanes, patches or gutters there. Paint wears grain by grain (`real_paint`).
+- **Water:** its own body, `styles/realistic-water`.
+- **Trees** (#2734): eight species, two shapes each (`ModelCatalog.TreeId`, `tree:spruce_1`), grown by `tools/trees/trees.py`
+  at 2.9-5.8k triangles: whorls of sagging boughs for the conifers; space colonisation for the broadleaves, toward lobes scattered
+  in a drawn outline, so that the sky shows between them.
+  Their leaf and needle cards are composed by `cards.py` from real CC0 twigs and leaves, a whole spray to a card.
+  Drawn by `NearTrees` (`NearTrees.Cells.cs`) to 95 m in Realistic+ and 45 m in Realistic−, the light style (`Look.TreeNear`; also Realistic+
+  drawn without its effects: Mobile, VR), beyond by the tile's billboards. `shaders/body/tree_real.gdshaderinc`.
+  - **Which species:** `TreeKinds` (Godot-free), from the kind, the altitude and the place alone; a look, so nothing on the
+    network or in a tile knows it. A tile calls every forest tree a conifer: below ~1000 m two thirds of them are drawn as beech,
+    maple and lime. It travels as the **instance colour's alpha**, `species * 2 + shape + turn`; no other style reads that alpha.
+    A new species goes in the same order in `TreeKinds`, `trees.py` (`SPECIES`, `LOOK`) and `bake.gd`.
+  - **Proportions are the model's**, not Pack's radius (it goes by kind); the shader rescales x and z, both near and far, and makes each
+    tree a little taller, wider or more oval than the next (`tree_size`, `SPECIES_SHAPE`): only a look, the collision stays the tile's.
+  - **Colour:** photographed foliage is nearly as red as it is green; the cards alone were blue-green (`SPECIES_LEAF`). One conifer in 128
+    in a forest above 900 m is dying (`TreeKinds.DyingTurn`).
+  - **Near the camera** a spray is cut clean from 1.8 m, each at its own distance, and trunks stand: PS1's dots from 8 m on took a third
+    of a street's view (`near_fade_*`, `near_keep`).
+  - **Light:** `light()` of its own: normals bent to the crown and toward its open sky, light wrapped round and passing through
+    the leaves, ambient by how much sky the spot sees (traced when the tree is grown, UV2.x);
+    UV2.y is a number per spray, for its tone. Part of the sun passes the shadow map (`leaf_glow`) or wanders to the shaded side
+    (`leaf_scatter`): a crown seen against the light glows, and with neither it was black. `SPECULAR` stays near 0: with bent
+    normals the sky's reflection painted every shaded bough slate blue.
+  - **Alpha:** a fixed cut makes needles solid paddles near and bald crowns far; it is drawn per spot of the tree instead
+    (hashed alpha testing), from the mipmap's own share. The cards' colour is spread under their edges by `cards.py`.
+  - **Impostors:** `impostors.webp` (colour, alpha) and `impostors_n.webp` (normal, sky), 8 turns by 3 heights of the eye a tree,
+    pictured from the meshes by `tools/trees/bake.sh` and lit by the same `light()`. No `discard` before the last texture read:
+    a neighbour's derivatives are lost and it reads the last mipmap (dotted squares round every tree).
+    Their inner shade (`far_shade`) stands in for the shadow map: after a change of the casters or of the light through the leaves, a 3D tree
+    must be as bright as its picture, with the sun before and behind. Measured in the game on rows of trees (`--tree-near 200` against
+    `--tree-near 20`, same camera), not on a tree alone: neighbours shade each other, and what fits a lone tree is up to 1.7 times too bright in a row.
+  - **Mobile on D3D12** (Windows' driver) makes no pipeline for an integer `%` in the impostors' fragment shader ("PipelineState failed with
+    error 0x8007000e"), and nothing is drawn; Vulkan and Forward+ take it. A shader is checked on `mobile` with `d3d12` too.
+  - **Four meshes a tree**, all grown in one go by `trees.py`, in one `.glb`: the full one to `StyleKit.TreeMid` (28 m, 16 m in
+    Realistic−); `_mid`, a quarter of the triangles, the same sprays in the same places, wider by what the left out ones covered; `_dapple` and
+    `_shade`, what casts the shadow of both (`real_tree_shade.gdshader`) nearer and further than `TreeShadeNear` (26 m, never times the zoom): plain triangles,
+    no picture, nothing discarded. Both are cut from the pictures: a spray's needles fall into clumps
+    (k-means), each a slim blunt patch along its twig with the clump's own area. Long triangles a spray drew stars on a path.
+    `airy` then leaves inner halves of boughs and whole boughs out until light from anywhere meets about `DEPTH` layers: with every spray
+    casting, a crown was solid black and a wood's floor one dark sheet; now the sun comes through in spots of 0.2 to 1 m, for fewer triangles.
+    Full and middle change spray by spray (UV2.y against the distance): a dither between two meshes this alike showed as dots.
+    Growing them again leaves the full meshes the same to the byte, so the impostors need no new bake.
+  - **Cost is the shadow maps:** in a dense wood (bench, RTX 4070, 1600x900) the leaf cards took 23 of 26 ms there, every layer of every
+    crown read texel by texel in up to four maps, and 3 ms in the picture itself. With the plain casters that wood is 4.3 ms in all. Real needle cards casting
+    near the camera only were tried: 10.7 ms in all with 20 m of them, and the spikes beyond stayed. Triangles are cheap there, texture reads are not.
+    Not free, though: at 19 k triangles a caster and a reach times the zoom, the Aletschwald (389 trees a hectare, 2.44 times) drew 92 M primitives.
+    A change of these meshes is counted on the real trees of a place, never on a made-up wood: far too few stood in that range (now 9.4 M trees there in the bench, was 65.7). `TREES_OUT=<folder>` grows them elsewhere, to compare.
+  - **Cells:** one MultiMesh a species had no bounds, so the camera's passes and each of the four cascades drew every tree
+    round the camera, those behind it too: 84 M primitives through a long lens at the Aletschwald. The trees now stand in 40 m cells (times the zoom)
+    with bounds of their own, only what changed is sent again, and reach is measured through the air as the shader does: from 140 m above a
+    forest no 3D tree is gathered.
+  - **A conifer alone** (a surveyed tree, told by Pack's broadleaf girth) has longer boughs than one in a forest, and on the alps it is
+    mostly a spruce: drawn as forest larches they were poles in a meadow.
+  - **Bark** is told from leaves in the pictures by its colour (redder than green); a trunk inside its crown is dimmed and greyed (`bark_calm`),
+    near and far alike: in the sun that finds the gaps it was a red line up every spruce.
+  - **Import:** never `compress/high_quality` on these sheets: BC7 and ASTC took gigabytes and minutes, and the import was killed.
+- **Figures and vehicles** (#2733): the meshes carry a colour a vertex and mostly no normals (`MeshScratch.NoNormal`), so the
+  shaders light each facet by its own normal and know the material by its colour (`common/real_figure`): `real_avatar` tells skin, hair
+  and leather from cloth by `Appearance`'s tables; `real_vehicle` tells chrome, metal, rubber, panes and seat cloth from lacquer (clear
+  coat) by the builders' constants. **A new skin tone, hair colour or vehicle metal goes in those tables too**, or it is cloth or
+  lacquer. Vehicles wear `HumanMeshBuilder.VehicleMaterial()`, people `FigureMaterial()`, never one for both;
+  `VehicleMaterial(plain: true)` is for what wore the plain `Material()`, whose PS1 and Cartoon pixels it keeps.
+  See-through glass (`StyleKit.Glass`) gets an additive next pass that mirrors the sky. What still wears `Material()` or
+  `StyleKit.Solid` (items, birds, trams' bodies) is one PBR surface of roughness 0.55.
+- **Light and air** (#2731, `StyleKit.Realistic.cs`): one physical day, so sun, sky, haze and exposure always agree.
+  - `Styles/SkyModel` (C#) and `shaders/real_sky.gdshaderinc` do **the same sums**: Rayleigh, haze and ozone scattered once, a term for the
+    rest, from the camera's altitude. `SkyModelTests` compares their constants: change both.
+  - `DayNight` calls `StyleKit.TrackSky` each frame (true sun, altitude, `SnowService`'s cloud, an occasion's re-colouring). The sums are done again
+    only when the sun has moved 0.1-0.3°; that also redoes the sky's light map (incremental). The sky itself reads the globals
+    `world_sky_sun` and `water_time`, so sun and clouds move every frame without redoing the light map.
+  - **Exposure:** the tonemapper's is constant (ACES 0.7, white 8, contrast 1.08 by day and 1 at night); `SkyModel.Adapt` scales sun and sky together by the hour, so lamps and
+    lit windows keep their energies and gain on the dusk by themselves. ACES over AgX: AgX greyed the sky's blue well under the photos'.
+  - **Balance** measured on the reference photos: sun about 6 times the sky, zenith near sRGB (78,130,205), a sunlit white wall near 205.
+    It expects **real albedos** (meadow 0.10,0.145,0.035 linear; white render 0.7; asphalt 0.1): ground too pale is an albedo to darken.
+  - **Sky in the light map** is nearly neutral and 1.85 times the sky drawn (`lights`): it stands in for light thrown back by sunlit ground, walls
+    and leaves. Shaded asphalt under trees at noon is then 1.9 stops under the sunlit, a dull grey (it was 3.25, and blue). Under a deck `lights_deck`.
+  - **Clouds** follow `/weather`: none, fair-weather cumulus and cirrus, to a full deck that takes the sun away (`SkyModel.SunShare`).
+    `real_sky_low` (Realistic−, or Clouds on Low) marches 6 steps in one pass, `real_sky` 22 at half size, each cut in four inside a cloud (`CLOUD_FINE`): whole ones there are opaque and showed the dither as grain.
+  - **The sun's disc and its glare** are the sky's, behind its clouds (`SunDisc` keeps only the shafts). The glare goes with the
+    sun that reaches the eye: past the horizon the night's exposure (x32) would light half the sky with it. Below -0.8° the light is the moon's as before.
+  - **Night:** the afterglow ends with the sun about 12° down. The floor under it comes from `DayNight.Midnight`, never the hour's own palette:
+    the sunset palette's pink, raised to a night floor, turned the whole dusk near-white. Sky and ground must fall together.
+  - **Closed deck** (`StyleKit.SkyClosed`: cover over 0.8, camera under 2.5 km): stars, moon and planets are not drawn.
+  - **The sky seen is not the sky that lights:** `deepen` (`deep`) makes a high sun's clear sky darker and bluer, fitted on eleven points of
+    the photos' clear skies (Cully, London, Nyon, Bettmerhorn, Aletsch); a low sun, a deck and the air from space are left alone. The light map does not have it.
+    The last degrees over the horizon have no blue left to deepen: they take `deep_low`, a soft pale blue (left out of the deepening they were a hard white band).
+    `milk` pales it: a little in the valleys (a quarter of it from 2 km up), more on a day with clouds. A photo with a pale sky is weather, not altitude: Riederalp's has clouds, the glacier's at the same height is deep blue.
+  - **Far ground too bright?** Compare near and far first: haze is 0.5-3 % at 0.4-2 km, and the exposure is right when near grass and white walls match the photo. It is then the far albedo (Dec 2026).
+  - **Haze:** depth fog in the colour 20 km of level air add (`Haze`), as dense as the day's air (`HazePerKm`: 0.017 a km fair, more under cloud;
+    `CameraGlobal.SetHaze` thins it by altitude). When far mountains wash out, look at the **light** it adds before its density: at full strength a wooded
+    shore 10 km off was near white at a density good for 180 km; `FairVeil` 0.45 gives the photo's dark blue-green. No aerial perspective from
+    the engine: it takes the light map's colour, whiter and stronger than the sky.
+  - **Under trees the exposure rises**, by 0.9 stop at most (`CanopyModel`, `World/CanopyEye`): a forest path in shade was a fifth as bright as in the
+    photo, and more sky light would have flattened the shade. It goes by the trees within 30 m all round the eye, never by the picture: each of
+    eight directions counts once however many crowns stand in it, so beside a wood (half the sky free), in a street with trees and over the tops it is
+    exactly 1; full from about 10 m inside. It follows over 3 s, so an edge does not pump (`CanopyModelTests` walks and drives along one). None at night.
+    Look at it with `--chunks fixture:forest`: a path through conifers on a slope, with a clearing.
+- **Cars** have their own bodies (`avatar/realistic-car-bodies`, #310).
+- **Bicycles and motorbikes** too (`avatar/realistic-bikes`, #2864).
+- **Not yet:** higher-detail avatar models (no realistic CC0 source; the avatar `Skeleton3D` adapter
+  is its own issue).

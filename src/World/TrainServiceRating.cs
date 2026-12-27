@@ -87,6 +87,10 @@ public sealed class ServiceSheet
     public string Line { get; set; } = "";
     public string Destination { get; set; } = "";
     public long Trip { get; set; }
+    /// <summary>The line's index into the train lines (the same file on every peer; #2394: the server matches a relief card by it); -1 unknown.</summary>
+    public int LineIndex { get; set; } = -1;
+    /// <summary>The stop index the service ended at, its plan's last stop when completed (#2394: a relief card pays only at its own stop); -1 ended early.</summary>
+    public int EndStop { get; set; } = -1;
     public string Driver { get; set; } = "";
     /// <summary>When it ended, on the simulation clock (s).</summary>
     public double EndedAt { get; set; }

@@ -4,9 +4,15 @@
 # Working on other features while G2 runs (#1500)
 
 G2 moves the game from flat LV95 tiles onto cube tiles in true Earth positions (`docs/plans/global-tiling-g2.md`).
-Positions (A) and the build tools (B) are done; the game on the new tiles (C) and the flip that deletes the LV95
-runtime (D) are not. Until D lands, the game still plays on LV95 tiles by default, and other features can go on
-if they keep to these rules.
+Positions (A), the build tools (B) and the game on the new tiles (C) are done, and **the earth world is the default since
+D2** (#1726, `GameSettings.Frame`); `--frame flat` is only the way back until D3 deletes the LV95 runtime. Other features
+can go on if they keep to these rules.
+
+- **Never wire a system to the flat streamer** (`ChunkManager`): in the earth world it is built but empty and out of the
+  tree, so the system runs and gets nothing (#2670: no tree to hit, no stone to gather, no forest to hear, for a month).
+  Take an `IWorldGround`; read what tiles hold with `Content` by `NameAt` / `NamesAround` (`Terrain/WorldGroundTiles`),
+  follow bodies with `CollisionAnchors`, drop what you cached on `TerrainReplaced`, place with `WorldOrigin.TileToWorld` /
+  `TileLocal`. `FlatStreamerContainmentTests` fails on a new holder.
 
 - **Fine to build now**: gameplay that holds places as `GlobalPos` and uses its Earth maths (`DistanceTo`,
   `HorizontalDistanceTo`, `OffsetTo`; frames via `WorldOrigin`, `core/globalpos-earth`), asks the ground through

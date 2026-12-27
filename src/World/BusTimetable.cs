@@ -16,6 +16,13 @@ public readonly record struct BusRun(int Trip, long Repeat)
 {
     /// <summary>A key for the trip that every client computes alike from the shared clock.</summary>
     public long Key => Repeat * 4096 + Trip;
+
+    /// <summary>The run a <see cref="Key"/> names; a repeat before the timetable's origin gives a negative key, decoded by floor.</summary>
+    public static BusRun FromKey(long key)
+    {
+        long repeat = key >= 0 ? key / 4096 : -((-key + 4095) / 4096);
+        return new BusRun((int)(key - repeat * 4096), repeat);
+    }
 }
 
 /// <summary>Where a trip should be at a moment: metres along its route, the stop it stands at (-1 between stops) and the next.</summary>

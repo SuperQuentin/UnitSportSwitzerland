@@ -497,7 +497,7 @@ public sealed class MapView
                         if (!_country.Covered(t)) continue;
                         p.Covered++;
                         if (_sel.Contains(t)) p.Sel++;
-                        if (_local.Built.Contains(t)) p.Built++;
+                        if (_local.Ready.Contains(t)) p.Built++;
                         else if (_local.Downloaded.Contains(t)) p.Down++;
                         if (pend is { } r && t.E >= r.minE && t.E <= r.maxE && t.N >= r.minN && t.N <= r.maxN) p.Pend++;
                         p.MaxElev = Math.Max(p.MaxElev, _country.MaxElevation(t));

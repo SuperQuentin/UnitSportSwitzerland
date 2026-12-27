@@ -12,6 +12,9 @@
 //   LAYOUTS_WEB      a local run only: also serve this dir (tools/deploy/web) at /, so houses.html and /api share an origin
 //   LAYOUTS_URLS     where to listen (default http://127.0.0.1:5080); SMTP_*: see Mailer
 //   NAKAMA_URL, NAKAMA_HTTP_KEY   the account server and its server-to-server key: forgotten passwords (#1257); without them 503
+//   LAYOUTS_LOCAL=1  the local editor of custom interiors (#2486, docs/notes/tools/custom-interiors.md): no login, loopback only,
+//                    writes LAYOUTS_CUSTOM (default assets/custom_interiors); refuses to start with any of the settings above
+// Command line, no server (tools/building.sh): --lookup <egid> <e> <n>, --check <file>, --smtp-check <to>
 using System.Net.Mail;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -25,6 +28,8 @@ if (args.Length > 0 && args[0] == "--smtp-check")   // a deploy check, before an
     return await new Mailer(Microsoft.Extensions.Logging.Abstractions.NullLogger<Mailer>.Instance).Check(args[1]);
 }
 
+if (args.Length > 0 && args[0] is "--lookup" or "--check") return Cli.Run(args);
+
 string Env(string k, string d) => Environment.GetEnvironmentVariable(k) is { Length: > 0 } v ? v : d;
 var dataDir = Path.GetFullPath(Env("LAYOUTS_DATA", "layouts-data"));
 var uploads = Path.Combine(dataDir, "uploads");
@@ -34,6 +39,18 @@ var publicUrl = Env("PUBLIC_URL", "http://localhost:5080").TrimEnd('/');
 var admins = Env("ADMIN_EMAILS", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
     .Select(a => a.ToLowerInvariant()).ToHashSet();
 bool secure = Env("COOKIE_SECURE", "1") != "0";
+bool local = Env("LAYOUTS_LOCAL", "") == "1";
+if (local)
+{
+    var env = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(d => (string)d.Key, d => d.Value?.ToString() ?? "");
+    if (LocalMode.Refusals(env, Env("LAYOUTS_URLS", "http://127.0.0.1:5080")) is { Count: > 0 } refused)
+    {
+        Console.Error.WriteLine("LAYOUTS_LOCAL=1 has no login, so it refuses to start here:");
+        foreach (var r in refused) Console.Error.WriteLine("  " + r);
+        return 2;
+    }
+}
+var custom = new CustomFolder(Path.GetFullPath(Env("LAYOUTS_CUSTOM", Path.Combine("assets", "custom_interiors"))));
 const string Cookie = "hl_session";
 const long MaxPlanBytes = 10 << 20, MaxLayoutBytes = 1 << 20;
 
@@ -61,12 +78,13 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("write", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
 });
-builder.Services.AddSingleton(new Store(Env("LAYOUTS_DB", Path.Combine(dataDir, "layouts.db"))));
+builder.Services.AddSingleton(new Store(local ? Path.Combine(dataDir, "layouts-local.db") : Env("LAYOUTS_DB", Path.Combine(dataDir, "layouts.db"))));
 builder.Services.AddSingleton(new Buildings(Path.GetFullPath(Env("LAYOUTS_CHUNKS", "terrain_chunks"))));
 builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton(new PasswordReset(Env("NAKAMA_URL", ""), Env("NAKAMA_HTTP_KEY", "")));
 
 var app = builder.Build();
+if (local) app.Use(LocalMode.Guard);   // first: before the forwarded headers can rewrite the remote address
 app.UseForwardedHeaders();
 app.UseRateLimiter();
 var log = app.Logger;
@@ -91,7 +109,8 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
-(long Id, string Email)? Me(HttpContext ctx) => store.User(ctx.Request.Cookies[Cookie]);
+(long Id, string Email)? localUser = local ? (store.LocalUser(LocalMode.UserEmail), LocalMode.UserEmail) : null;
+(long Id, string Email)? Me(HttpContext ctx) => local ? localUser : store.User(ctx.Request.Cookies[Cookie]);
 bool IsAdmin((long Id, string Email)? u) => u is { } x && admins.Contains(x.Email);
 IResult Bad(string msg, int code = 400) => Results.Json(new { error = msg }, statusCode: code);
 
@@ -203,6 +222,8 @@ api.MapGet("/me", (HttpContext ctx) =>
 {
     var u = Me(ctx);
     if (u == null) return Bad("log in first", 401);
+    if (local)   // the page's cue: no login, no review, the extra room types, drafts only
+        return Results.Ok(new { email = u.Value.Email, admin = false, claims = store.OfUser(u.Value.Id).Where(c => c.Status == "draft").Select(Summary), local = true, customRoomTypes = HouseLayout.CustomRoomTypes });
     return Results.Ok(new { email = u.Value.Email, admin = IsAdmin(u), claims = store.OfUser(u.Value.Id).Select(Summary) });
 });
 
@@ -271,7 +292,7 @@ api.MapPut("/claims/{id:long}/layout", async (long id, HttpContext ctx) =>
     var plan = body.Plan is { } p ? JsonSerializer.Serialize(p) : "{}";
     if (plan.Length > 4096) return Bad("plan settings too large");
     if (!store.SaveLayout(id, l.ToJson(), plan, Trim(body.Note ?? c.Note, 2000))) return Bad("this claim can no longer be edited", 409);
-    return Results.Ok(new { saved = true, problems = l.Validate(LocalRings(c)) });
+    return Results.Ok(new { saved = true, problems = l.Validate(LocalRings(c), custom: local) });
 }).RequireRateLimiting("write");
 
 api.MapPost("/claims/{id:long}/plan", async (long id, HttpContext ctx) =>
@@ -320,6 +341,82 @@ api.MapPost("/claims/{id:long}/withdraw", (long id, HttpContext ctx) =>
     return Results.Ok(new { ok = true });
 });
 
+// --- the local editor (LAYOUTS_LOCAL=1 only): custom interiors straight into the game's folder ---
+if (local)
+{
+    var game = api.MapGroup("/local");
+
+    game.MapGet("/custom", (uint egid) => Results.Ok(new { exists = egid != 0 && custom.Exists(egid) }));
+
+    // opens a building's custom interior: its file, else its draft here, else an empty layout. The file's frame is kept.
+    game.MapPost("/open", (OpenBody body) =>
+    {
+        if (!double.IsFinite(body.E) || !double.IsFinite(body.N)) return Bad("bad position");
+        var b = buildings.Find(body.Egid, body.E, body.N);
+        if (b == null) return Bad("no building here in the game's map", 404);
+        uint egid = b.Building.Egid;
+        if (egid == 0) return Bad("this building has no EGID in the game's map, so it cannot take a custom interior");
+        HouseLayout? file;
+        try { file = custom.Read(egid); }
+        catch (JsonException ex) { return Bad($"{custom.PathOf(egid)} is not a layout ({ex.Message}); fix or delete it"); }
+        if (file != null && file.Egid != egid) return Bad($"{custom.PathOf(egid)} holds EGID {file.Egid}: fix or delete it");
+        var draft = store.OfBuilding(egid).FirstOrDefault(c => c.Status == "draft");
+        // a file edited since the draft (git, an editor) wins; the draft of a save to the game is not newer than its file
+        if (draft != null && file != null && custom.Stamp(egid) > draft.Updated + 5) { store.Withdraw(draft.Id); draft = null; }
+        if (draft != null) return Results.Ok(new { id = draft.Id, custom = file != null, notice = (string?)null });
+        var o = b.Outline;
+        string? notice = null;
+        HouseLayout layout;
+        if (file == null)
+        {
+            int above = Math.Clamp(b.Building.Floors == 0 ? 1 : (int)b.Building.Floors, 1, HouseLayout.MaxLevel + 1);
+            layout = new HouseLayout
+            {
+                Egid = egid, E = o.CenterE, N = o.CenterN, YawDeg = o.YawDeg,
+                Floors = Enumerable.Range(0, above).Select(l => new HouseFloor { Level = l }).ToList(),
+            };
+        }
+        else
+        {
+            layout = file;
+            if (LocalMode.FrameDiffers(layout, o))
+            {
+                var problems = layout.Validate(o.Rings.Select(r => r.Select(p => BuildingOutline.ToLocal(layout.E, layout.N, layout.YawDeg, p.E, p.N)).ToArray()).ToList(), custom: true);
+                notice = $"The file's frame (E {layout.E:0.###}, N {layout.N:0.###}, {layout.YawDeg:0.###} deg) is not the building's outline frame now (E {o.CenterE:0.###}, N {o.CenterN:0.###}, {o.YawDeg:0.###} deg). "
+                    + (problems.Count == 0 ? "The rooms still fit, so the file's frame is kept." : $"The rooms no longer fit it ({problems.Count} problems, first: {problems[0]}): the frame is kept, nothing moved; redraw or move the rooms.");
+            }
+        }
+        var id = store.Create(localUser!.Value.Id, egid, $"EGID {egid}", "", layout.E, layout.N, layout.YawDeg, layout.ToJson());
+        return id == null ? Bad("this building is already open", 409) : Results.Ok(new { id, custom = file != null, notice });
+    }).RequireRateLimiting("write");
+
+    // Save to game: the saved draft, checked by the custom rules against the real footprint, becomes the file; else nothing is written
+    game.MapPost("/claims/{id:long}/game", (long id, HttpContext ctx) =>
+    {
+        var (c, fail) = Mine(ctx, id, write: true);
+        if (fail != null) return fail;
+        var rings = LocalRings(c!);
+        if (rings == null) return Bad("the building is not in the tiles any more", 404);
+        var l = HouseLayout.FromJson(c!.LayoutJson);
+        var problems = l?.Validate(rings, custom: true) ?? ["not a layout"];
+        if (l == null || problems.Count > 0) return Results.Json(new { error = "fix these first: it stays a local draft and is not written to the game", problems }, statusCode: 400);
+        custom.Write(c.Egid, l);
+        log.LogInformation("custom interior written: {Path}", custom.PathOf(c.Egid));
+        return Results.Ok(new { written = true, file = Path.GetFileName(custom.PathOf(c.Egid)) });
+    }).RequireRateLimiting("write");
+
+    game.MapDelete("/claims/{id:long}/game", (long id, HttpContext ctx) =>
+    {
+        var (c, fail) = Mine(ctx, id, write: true);
+        if (fail != null) return fail;
+        custom.Delete(c!.Egid);
+        store.Withdraw(id);
+        log.LogInformation("custom interior deleted: {Path}", custom.PathOf(c.Egid));
+        return Results.Ok(new { ok = true });
+    }).RequireRateLimiting("write");
+    log.LogInformation("LOCAL EDITOR: no login; custom interiors are written to {Dir}", custom.Dir);
+}
+
 // --- review ---
 var admin = api.MapGroup("/admin").AddEndpointFilter(async (ctx, next) =>
     IsAdmin(Me(ctx.HttpContext)) ? await next(ctx) : Bad("admins only", 403));
@@ -353,6 +450,7 @@ static string Trim(string? s, int max) => (s ?? "").Trim() is var t && t.Length 
 record LoginBody(string? Email);
 record TokenBody(string? Token);
 record ResetBody(string? Token, string? Password);
+record OpenBody(uint Egid, double E, double N);
 record ClaimBody(uint Egid, double E, double N, string? Address, string? Note);
 record ReasonBody(string? Reason);
 record SaveBody(HouseLayout? Layout, JsonElement? Plan, string? Note);
