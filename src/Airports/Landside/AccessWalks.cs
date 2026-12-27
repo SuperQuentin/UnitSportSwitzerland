@@ -79,7 +79,9 @@ public sealed class AccessWalks
         var starts = new List<(int Place, int Cell, int Cost)>();
         for (int i = 0; i < places.Count; i++)
         {
-            int c = ground.Nearest(places[i].At, 40, ways.Reaches);
+            // (from an aisle, not out of a bay)
+            int c = ground.Nearest(places[i].At, 40, n => ways.Reaches(n) && !ground.InBay(n));
+            if (c < 0) c = ground.Nearest(places[i].At, 40, ways.Reaches);
             if (c < 0 && places[i].Edge is { Count: > 2 } edge)
                 c = LandsideRules.Every([.. edge, edge[0]], 1).Select(p => ground.Nearest(p, 4, ways.Reaches)).Where(n => n >= 0).OrderBy(ways.CostFrom).ThenBy(n => n).FirstOrDefault(-1);
             if (c < 0) Notes.Add($"no way on foot from {places[i].Id}");
@@ -168,8 +170,41 @@ public sealed class AccessWalks
         }
         // a step to the side shorter than a body is long is no turn
         for (int i = line.Count - 2; i > 0; i--)
-            if (line[i].DistanceTo(line[i + 1]) < 2.5 && _ground.Straight(line[i - 1], line[i + 1]).Clear) line.RemoveAt(i);
+            if (line[i].DistanceTo(line[i + 1]) < 2.5 && _ground.Straight(line[i - 1], line[i + 1]) is (var over, true)
+                && (!Bays(line[i - 1], line[i + 1]) || over <= _ground.Straight(line[i - 1], line[i]).Cost + _ground.Straight(line[i], line[i + 1]).Cost + 60)) line.RemoveAt(i);
         return line;
+
+        bool Bays(SitePoint a, SitePoint b) => LandsideRules.Every([a, b], 0.5).Any(p => _ground.InBay(_ground.Cell(p)));
+    }
+
+    /// <summary>How the walks lie to a car park's bays: metres in one, and of those the metres not from its one end to the other.</summary>
+    public (double In, double Askew) OverBays(IReadOnlyList<AccessBay> bays)
+    {
+        double all = 0, askew = 0;
+        foreach (var w in Walks)
+            foreach (var part in w.OnGround())
+                for (int i = 1; i < part.Count; i++)
+                {
+                    var way = part[i] - part[i - 1];
+                    int n = Math.Max(1, (int)Math.Ceiling(way.Length * 4));
+                    double step = way.Length / n;
+                    for (int k = 0; k < n; k++)
+                    {
+                        var p = part[i - 1] + way * ((k + 0.5) / n);
+                        foreach (var b in bays)
+                        {
+                            double len = b.Tail.DistanceTo(b.Nose);
+                            if (Math.Abs(p.X - b.Tail.X) > len + b.Half || Math.Abs(p.Y - b.Tail.Y) > len + b.Half) continue;
+                            var d = (b.Nose - b.Tail) * (1 / len);
+                            double along = SiteGeometry.Dot(p - b.Tail, d), across = SiteGeometry.Dot(p - b.Tail, new SitePoint(d.Y, -d.X));
+                            if (along < 0 || along > len || Math.Abs(across) > b.Half) continue;
+                            all += step;
+                            if (Math.Abs(SiteGeometry.Dot(way * (1 / way.Length), d)) < 0.94) askew += step;   // (20 degrees)
+                            break;
+                        }
+                    }
+                }
+        return (all, askew);
     }
 
     /// <summary>The nearest point of a walk's line, made one of its points; the indices of walks that already run into it stay right.</summary>
@@ -420,11 +455,14 @@ public sealed class AccessWalks
 
     private SitePoint? Beside(SitePoint at, double heading, List<SitePoint> way)
     {
-        foreach (double off in new[] { 1.8, 2.4, 3.2, 4.2 })
+        // (in an aisle at its edge, where the bays begin, not where cars drive)
+        bool aisle = _ground.At(at) == AccessSurface.Parking && Enumerable.Range(0, 8).Any(k => _ground.ByBays(_ground.Cell(at + SitePoint.Dir(k * 45) * 3)));
+        for (int bays = aisle ? 0 : 1; bays < 2; bays++)
+        foreach (double off in aisle ? new[] { 2.4, 1.8, 3.2, 4.2 } : [1.8, 2.4, 3.2, 4.2])
             foreach (double turn in new[] { 90.0, -90, 135, -135, 45, -45, 180, 0 })
             {
                 var p = at + SitePoint.Dir(heading + turn) * off;
-                if (_ground.At(p) is AccessSurface.Carriageway or AccessSurface.Zebra or AccessSurface.Blocked) continue;
+                if (_ground.At(p) is AccessSurface.Carriageway or AccessSurface.Zebra or AccessSurface.Blocked || bays == 0 && _ground.InBay(_ground.Cell(p))) continue;
                 if (SiteGeometry.NearestOnLine(way, p).Distance > 1.4 && Walks.All(w => SiteGeometry.NearestOnLine(w.Line, p).Distance > 1.4)) return p;
             }
         return null;
