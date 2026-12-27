@@ -80,7 +80,7 @@ public static partial class TileRewriter
                 .Select(x => ApproachHighway(overlay, net.Links[x.LinkId], x.End)).ToList() is { Count: > 0 } kinds && kinds.All(k => k == "service");
             var jp = new JunctionPlan
             {
-                Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
+                Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, SlabGuards = Plane.Rules(home).SlabGuards, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
                 Local = plan.Kind == PriorityPlanner.Kind.RightBeforeLeft || apron, Apron = apron,
                 EdgeGuides = plan.Guides.Count > 0, HighSpeed = plan.Kind == PriorityPlanner.Kind.HighSpeed, OldOutline = junction.Boundary.ToList(), OldArea = junction.Area, OldTight = oldTight, OldSteepest = oldSteepest,
             };
@@ -334,7 +334,7 @@ public static partial class TileRewriter
                         && pa.Core!.Needs.TryGetValue(a.Arm, out double na) && pf.Core!.Needs.TryGetValue(f.Arm, out double nf))
                     {
                         double street = a.Reach * 2;
-                        if (nf + StreetSpare * 0.5 < street * 0.5) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
+                        if (pa.SlabGuards ? nf + StreetSpare * 0.5 < street * 0.5 : na + nf + StreetSpare <= street) a.Reach = Math.Max(a.Reach, street - nf - StreetSpare * 0.5);
                     }
         }
         // 7. each arm's transition from its mouth out (step 4), one for both ends where the street between is too short for two;

@@ -165,6 +165,8 @@ public sealed class JunctionPlan
     public bool Apron { get; init; }
     /// <summary>Homed outside the block, planned for what it lays inside it (#818): left out of the block's numbers.</summary>
     public bool Beyond { get; init; }
+    /// <summary>The profile's <c>RulesProfile.SlabGuards</c> where the junction is homed (#3019).</summary>
+    public bool SlabGuards { get; init; }
     public List<ArmPlan> Arms { get; } = new();
     /// <summary>Each arm's exterior (phase 4): its bars from the mouth out, poles and signs; in the order of <see cref="Arms"/>.</summary>
     public List<ArmExterior> Exterior { get; } = new();

@@ -157,7 +157,7 @@ public static class CorePlanner
                 // an arc only where the lanes' lines meet near the junction (as the kerbs'); else a smooth curve between the mouths
                 // (#3019) nor where it no longer turns at these mouths: its turn was told from the arms' first metre (a 2 m link at
                 // the node, kinked), and lane lines meeting at a degree or two set a mouth 40 m out, the core a slab of asphalt
-                if (Meet(frames, a, b, c) is not { } x || x.Half * 2 < TurnAngle
+                if (Meet(frames, a, b, c) is not { } x || jp.SlabGuards && x.Half * 2 < TurnAngle
                     || Math.Abs(frames[a].StationOf(x.Point)) > MostMouth || Math.Abs(frames[b].StationOf(x.Point)) > MostMouth)
                 {
                     LaySmooth(frames, a, b, c);

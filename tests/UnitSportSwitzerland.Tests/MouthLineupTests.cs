@@ -81,7 +81,7 @@ public sealed class MouthLineupTests
     private static JunctionPlan StubT(double kink, double after = 0)
     {
         var centre = new Vec2(2600000, 1200000);
-        var jp = new JunctionPlan { Node = 1, Centre = centre, Lights = false };
+        var jp = new JunctionPlan { Node = 1, Centre = centre, Lights = false, SlabGuards = true };
         var side = new RoadSide(SidewalkDm: 20, KerbCm: 12);
         var street = new RoadAttributes(LanesForward: 2, LanesBackward: 2, WidthCm: 1400, Left: side, Right: side);
         var k = kink * Math.PI / 180;

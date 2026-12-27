@@ -185,7 +185,7 @@ public static partial class TileRewriter
             foreach (var set in nodeSets)
                 if (after.FirstOrDefault(p => p.Merged is not null && set.SetEquals(p.Nodes)) is { Core: { } merged } mp
                     && before.Where(p => p.Core is not null && p.Nodes.All(set.Contains)).ToList() is { Count: > 0 } parts
-                    && !(parts.Count == 1 && parts[0].Nodes.Count() == set.Count)
+                    && parts.Any(p => p.SlabGuards) && !(parts.Count == 1 && parts[0].Nodes.Count() == set.Count)
                     && parts.Sum(p => p.Core!.Area) is var apart && merged.Area > MergedGrowth * apart && merged.Area > apart + MergedSpare)
                 {
                     refused.Add(set);

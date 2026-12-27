@@ -84,6 +84,7 @@ public sealed class PlanReuse
         w.Write(jp.CentreLineThrough);
         w.Write(jp.EdgeGuides);
         w.Write(jp.HighSpeed);
+        w.Write(jp.SlabGuards);
         w.Write(jp.MainArms.Length);
         foreach (int arm in jp.MainArms) w.Write(arm);
         w.Write(jp.Arms.Count);
