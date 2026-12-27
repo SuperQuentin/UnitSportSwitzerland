@@ -221,7 +221,7 @@ public partial class RampRig : Node3D
             {
                 float k = (float)(t * 3.1 % 1);
                 _snow.Position = Node(RampModels.Blade + new Vector3(2.5f, 0, -1.1f));
-                _snow.Basis = new Basis(Vector3.Up, MathF.PI) * Basis.FromScale(new Vector3(0.85f + 0.15f * MathF.Sin(k * MathF.Tau), 0.9f + 0.2f * MathF.Cos(k * MathF.Tau), 1));
+                _snow.Basis = Basis.FromScale(new Vector3(0.85f + 0.15f * MathF.Sin(k * MathF.Tau), 0.9f + 0.2f * MathF.Cos(k * MathF.Tau), 1));
             }
             _brush.Basis = new Basis(Vector3.Up, RampModels.Askew * 0.6f) * new Basis(Vector3.Right, a.Works ? (float)(t % 1) * MathF.Tau : 0);
         }
