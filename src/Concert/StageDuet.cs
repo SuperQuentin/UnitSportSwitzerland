@@ -34,6 +34,9 @@ public sealed class StageDuet
         { StageMove.OverheadClap, StageMove.OverheadWave, StageMove.ArmSweep, StageMove.PointOut, StageMove.SpinTurn, StageMove.StepTouch, StageMove.Grapevine };
 
     private readonly StageMove[] _cells;
+    private readonly bool[] _travels;
+    /// <summary>A canon's cell (#3058): who is out of step (the lead, else the partner) and by how many beats, behind positive.</summary>
+    private readonly (bool Lead, float Beats)[] _canon;
     private readonly List<(double At, int Pogo)> _drops = new();
 
     public StageDuet(StageSong song)
@@ -57,6 +60,58 @@ public sealed class StageDuet
             _drops.Add((d, 4 + rng.Next(3) * 2));
             previous = d;
         }
+        // walking and canons only in the cells with no glance (the even ones) and clear of every drop's sequence (#3058)
+        _travels = new bool[cells];
+        _canon = new (bool, float)[cells];
+        rng = new Random(unchecked((int)(song.Seed * 3266489917u + 1)));
+        bool leadLate = rng.Next(2) == 0;
+        for (int c = 0; c < cells; c += 2)
+        {
+            if (DropOver(c * Cell, (c + 1) * Cell) >= 0) continue;
+            if (rng.NextDouble() < (song.Ballad ? 0.35 : 0.6)) Walk(c, song.Ballad, rng);
+            if (rng.NextDouble() >= (song.Ballad ? 0.3 : 0.7)) continue;
+            // the two take turns to be the late one: that one hangs back, or the other runs ahead
+            float by = rng.Next(5) switch { 0 => 0.5f, 1 or 2 => 1f, _ => 2f };
+            _canon[c] = rng.Next(2) == 0 ? (leadLate, by) : (!leadLate, -by);
+            leadLate = !leadLate;
+        }
+    }
+
+    /// <summary>Makes cell <paramref name="c"/> a walking one: a travelling move, and still never the same move two cells running.</summary>
+    private void Walk(int c, bool ballad, Random rng)
+    {
+        _travels[c] = true;
+        var before = c > 0 ? _cells[c - 1] : StageMove.Dance;
+        // a ballad walks on the step touch alone
+        var move = ballad || before == StageMove.Grapevine || before != StageMove.StepTouch && rng.Next(2) == 0 ? StageMove.StepTouch : StageMove.Grapevine;
+        _cells[c] = move;
+        for (int n = c - 1; n <= c + 1; n += 2)
+        {
+            if (n < 0 || n >= _cells.Length || _cells[n] != move) continue;
+            int far = n + (n - c);
+            _cells[n] = far >= 0 && far < _cells.Length && _cells[far] == StageMove.HeadNodGroove ? StageMove.ArmSweep : StageMove.HeadNodGroove;
+        }
+    }
+
+    /// <summary>The choreography's cells.</summary>
+    public int Cells => _cells.Length;
+
+    /// <summary>Whether the two walk to another station in cell <paramref name="cell"/> (#3058).</summary>
+    public bool Travels(long cell) => cell >= 0 && cell < _travels.Length && _travels[cell];
+
+    /// <summary>
+    /// How many beats a dancer is behind the other's song (ahead: negative) at <paramref name="beat"/> (#3058): eased in and out within
+    /// a canon's cell, so the dance's beat never runs backwards nor jumps, and 0 by its end.
+    /// </summary>
+    public float Lag(double beat, bool lead)
+    {
+        double b = Math.Max(0.0, beat);
+        long cell = (long)(b / Cell);
+        if (cell >= _canon.Length) return 0f;
+        var (who, by) = _canon[cell];
+        if (by == 0f || who != lead) return 0f;
+        double t = b - cell * Cell, ease = Math.Max(2.0, 1.875 * Math.Abs(by));
+        return by * Smooth(t / ease) * Smooth((Cell - t) / ease);
     }
 
     /// <summary>A drop: its beat, when the turn to each other starts and when both are back to the crowd.</summary>

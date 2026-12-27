@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Concert;
+using UnitSport.Core;
 using UnitSport.Items;
 
 namespace UnitSport.Player;
@@ -49,8 +50,39 @@ public partial class FootPlayer
     {
         _duetWith = DancingDuet && Ride == RideKind.OnFoot ? ConcertRig.DuetAt(GlobalPosition) : null;
         return _duetWith?.LeadDanceNow is { } lead
-            ? lead with { Weight = _danceWeight, Mic = 0f, MicLow = 0f, MicAt = default, TwoHands = true }
+            ? _duetWith.PartnerDance(GetInstanceId(), lead) with { Weight = _danceWeight, Mic = 0f, MicLow = 0f, MicAt = default, TwoHands = true }
             : null;
+    }
+
+    /// <summary>The partner's planted steps while the two walk the stage (#3058); null otherwise.</summary>
+    private HumanMeshBuilder.StageStep? DuetStep()
+    {
+        if (_duetWith is not { } artists || !IsInstanceValid(artists) || DrawnDance == null) return null;
+        // how the figure was last drawn, left of the crowd: the footprints are solved in its frame
+        var drawn = -_walker!.GlobalBasis.Z with { Y = 0f };
+        return artists.PartnerStep(this, (artists.CrowdWay(this) with { Y = 0f }).SignedAngleTo(drawn, Vector3.Up));
+    }
+
+    private bool _carried3058 = true;
+    private float _carryIdle;
+
+    /// <summary>
+    /// The walk the duet asks of its partner this physics step (#3058), a world wish of length up to 1; zero none. Their own stick, keys or
+    /// bot wish (<paramref name="moving"/>) win at once, and they are left alone until they stand back near the spot. Never in VR nor seen
+    /// from their own eye: walking a player's view about unasked makes them ill, so there only the lead moves, round them.
+    /// </summary>
+    internal Vector3 DuetCarry(float dt, bool moving)
+    {
+        if (!DancingDuet || Ride != RideKind.OnFoot || ConcertRig.DuetAt(GlobalPosition) is not { } artists)
+        {
+            (_carried3058, _carryIdle) = (true, 0f);
+            return Vector3.Zero;
+        }
+        if (moving) { (_carried3058, _carryIdle) = (false, 0f); return Vector3.Zero; }
+        if (!Npc && (XR.XrSession.Active || BodyFromEye)) return Vector3.Zero;
+        _carryIdle += dt;
+        if (!_carried3058 && _carryIdle > 2f && artists.NearSpot(this, 1.5f)) _carried3058 = true;
+        return _carried3058 ? artists.CarryWish(this) / Mathf.Max(0.1f, WalkSpeed) : Vector3.Zero;
     }
 
     /// <summary>
@@ -59,7 +91,9 @@ public partial class FootPlayer
     /// </summary>
     private Transform3D DuetPose(float dt)
     {
-        _duetWeight = Mathf.MoveToward(_duetWeight, _duetWith != null ? 1f : 0f, dt * 3f);
+        // walking off on their own, the figure faces the way it goes, its legs under it
+        bool away = _duetWith is { } a && IsInstanceValid(a) && !a.Following && MathX.FlatLength(Velocity) > 0.4f;
+        _duetWeight = Mathf.MoveToward(_duetWeight, _duetWith != null && !away ? 1f : 0f, dt * 3f);
         if (_duetWeight <= 0f || BodyFromEye)
         {
             _duetGaze.Reset();

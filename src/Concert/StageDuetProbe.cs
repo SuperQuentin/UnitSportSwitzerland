@@ -154,6 +154,90 @@ public partial class StageDuetProbe : Node
 
     private static string Share(int n, int of) => of == 0 ? "no frame" : $"{n}/{of} ({F(100f * n / of, 1)} %)";
 
+    /// <summary>A foot's contact with the deck: how far its ankle moved while down, as the two walk (#3058).</summary>
+    private sealed class Contact
+    {
+        private Vector3 _on;
+        private bool _down;
+        private float _far, _floor = float.MaxValue;
+        public readonly List<float> Drifts = new();
+
+        public void Step(Vector3 ankle, float up, bool walking)
+        {
+            _floor = MathF.Min(_floor, up);
+            bool down = walking && up < _floor + 0.006f;
+            if (down && !_down) (_on, _far) = (ankle, 0f);
+            else if (down) _far = MathF.Max(_far, new Vector2(ankle.X - _on.X, ankle.Z - _on.Z).Length());
+            else if (_down) Drifts.Add(_far);
+            _down = down;
+        }
+    }
+
+    /// <summary>What the two did as they walked and danced out of step (#3058).</summary>
+    private sealed class Walked
+    {
+        public readonly Contact[] Feet = { new(), new(), new(), new() };
+        public float Lead, Player, Closest = 9f, StillPlayer, StillLead, WorstLag;
+        public int Following, Canon, CanonLeadLate, Still, Walking, NoStep;
+        public float OffPlan, Turned;
+        public Vector3? LeadWas, PlayerWas;
+    }
+
+    private void Walk(Walked w, ConcertPerformers artists, Avatar.SkinnedFigure lead, Avatar.SkinnedFigure mine, double held, double beat)
+    {
+        var me = _me!;
+        var at = lead.GlobalPosition;
+        var plan = artists.Pairing;
+        bool walking = artists.Following && artists.LeadState.Speed > 0.35f && MathX.FlatLength(me.Velocity) > 0.35f;
+        if (walking)
+        {
+            w.Walking++;
+            if (artists.PartnerStep(me, 0f) == null) w.NoStep++;
+            if (artists.PartnerPlan(me.GetInstanceId()) is { } path)
+            {
+                var spot = path.At(artists.DuetBeat + (plan?.Offset ?? 0));
+                var here = artists.ToLocal(me.GlobalPosition);
+                var there = _rig!.Plan!.StagePoint(spot.X, 0f, spot.Z);
+                w.OffPlan = MathF.Max(w.OffPlan, new Vector2(here.X - there.X, here.Z - there.Z).Length());
+                w.Turned = MathF.Max(w.Turned, Mathf.RadToDeg((-mine.GlobalBasis.Z with { Y = 0f }).AngleTo(artists.CrowdWay(me) with { Y = 0f })));
+            }
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            var f = i < 2 ? lead : mine;
+            var ankle = f.GlobalTransform * f.BoneAt(i % 2 == 0 ? Avatar.HumanMeshBuilder.BoneFootL : Avatar.HumanMeshBuilder.BoneFootR);
+            w.Feet[i].Step(ankle, ankle.Y - f.GlobalPosition.Y, walking);
+        }
+        if (artists.Following)
+        {
+            w.Following++;
+            if (w.LeadWas is { } l) w.Lead += new Vector2(at.X - l.X, at.Z - l.Z).Length();
+            if (w.PlayerWas is { } p) w.Player += new Vector2(me.GlobalPosition.X - p.X, me.GlobalPosition.Z - p.Z).Length();
+            w.Closest = MathF.Min(w.Closest, new Vector2(at.X - me.GlobalPosition.X, at.Z - me.GlobalPosition.Z).Length());
+            // a glance or a drop's sequence, once the walk before it has had a moment to settle
+            if (held > 0.35 || artists.Choreography?.DropOver(beat - 1, beat) >= 0)
+            {
+                w.Still++;
+                w.StillPlayer = MathF.Max(w.StillPlayer, MathX.FlatLength(me.Velocity));
+                w.StillLead = MathF.Max(w.StillLead, artists.LeadState.Speed);
+            }
+        }
+        w.LeadWas = artists.Following ? at : null;
+        w.PlayerWas = artists.Following ? me.GlobalPosition : null;
+        if (plan is { } pair && me.DrawnDance is { } a && artists.LeadDanceNow is { } b)
+        {
+            float diff = Beats(a) - Beats(b);
+            if (MathF.Abs(diff) > 0.4f)
+            {
+                w.Canon++;
+                if (pair.Lead.LagAt(artists.DuetBeat + pair.Offset) > 0f || pair.Other.LagAt(artists.DuetBeat + pair.Offset) < 0f) w.CanonLeadLate++;
+            }
+            w.WorstLag = MathF.Max(w.WorstLag, MathF.Abs(diff));
+        }
+    }
+
+    private static float Beats(in Avatar.DanceParams d) => (d.Bar + d.BarPhase) * 4f;
+
     private double SongT() => _t0 + Net.ClockSync.ServerNow - _begin;
 
     public override void _Process(double delta)
@@ -244,6 +328,7 @@ public partial class StageDuetProbe : Node
         }
         double Beat() => _cd != null ? ConcertPerformers.GridBeats(_cd, SongT() - _rig.Music.HeardDelay) : artists.DuetBeat;
         var seen = new Program();
+        var walked = new Walked();
 
         var figure = artists.Lead!;
         var zones = plan.SafeZones;
@@ -290,16 +375,20 @@ public partial class StageDuetProbe : Node
             if (me.DrawnDance is { } mine && artists.LeadDanceNow is { } theirs)
             {
                 frames++;
-                float off = MathF.Abs(mine.BeatPhase - theirs.BeatPhase) + MathF.Abs(mine.BarPhase - theirs.BarPhase);
+                // apart by their canon's beats and nothing else
+                double on = artists.DuetBeat;
+                float lag = artists.Pairing is { } canon ? canon.Lead.LagAt(on + canon.Offset) - canon.Other.LagAt(on + canon.Offset) : 0f;
+                float off = MathF.Abs(Beats(mine) - Beats(theirs) - lag);
                 worstPhase = MathF.Max(worstPhase, off);
-                if (mine.Move == theirs.Move && mine.Bar == theirs.Bar && off < 0.001f) same++;
+                if (mine.Move == theirs.Move && off < 0.01f) same++;
             }
             // the desk's made-up song: its next drop, as it comes
             if (double.IsInfinity(dropBeat) && desk && artists.Choreography is { } made && made.DropOver(beat, beat + 40) is >= 0 and var next
                 && made.DropAt(next).At > beat + 12) dropBeat = made.DropAt(next).At;
             held = duet.Eyes && duet.Face < 0.5f ? held + GetProcessDeltaTime() : 0;
             await Watch(seen, folder, beat, held);
-            if (!beside) continue;
+            if (me.DrawnFigure is { } drawn) Walk(walked, artists, figure, drawn, held, beat);
+            if (!beside && !artists.Following) continue;
             joined++;
             if (arrivedAt < 0)
             {
@@ -333,7 +422,11 @@ public partial class StageDuetProbe : Node
             }
 
             string? shot = null;
-            if (!duet.Eyes && duet.Face < 0.01f && duet.MoveBeats > 2f && beat < dropBeat - 12) shot = "1_unison";
+            float apartBeats = me.DrawnDance is { } m1 && artists.LeadDanceNow is { } m2 ? MathF.Abs(Beats(m1) - Beats(m2)) : 0f;
+            if (artists.Following && artists.LeadState.Speed > 0.5f && MathX.FlatLength(me.Velocity) > 0.5f && !taken.Contains("7_walk")) shot = "7_walk";
+            else if (artists.Following && artists.LeadState.Speed > 0.5f && duet.MoveBeats > 4.5f && !taken.Contains("8_walk_on")) shot = "8_walk_on";
+            else if (apartBeats > 0.9f && !taken.Contains("9_canon")) shot = "9_canon";
+            else if (!duet.Eyes && duet.Face < 0.01f && duet.MoveBeats > 2f && beat < dropBeat - 12) shot = "1_unison";
             else if (held > 0.5) shot = "2_glance";
             else if (duet.Move == StageMove.CrouchToCrowd && duet.MoveBeats > 2f) shot = "3_windup";
             else if (duet.Move == StageMove.JumpOnDrop && duet.MoveBeats is > 1.4f and < 1.7f) shot = "4_jump";
@@ -353,6 +446,7 @@ public partial class StageDuetProbe : Node
             {
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 foreach (var (port, _, name) in views) port.GetTexture().GetImage().SavePng(Path.Combine(folder, $"{shot}_{name}.png"));
+                if (shot == "9_canon") Log($"  canon picture: {F(apartBeats)} beats apart");
                 Log($"  picture {shot} at beat {F((float)beat, 1)}: {duet.Move}, face {F(duet.Face)}, look {F(duet.Look)}, heads {F(headErr, 0)} deg, bodies {F(bodyErr, 0)} deg");
                 last = figure.Position;
             }
@@ -363,7 +457,25 @@ public partial class StageDuetProbe : Node
         else
         {
             Check(arrivedAt >= 0 && dz < 0.35f, $"the lead comes beside the player, at their depth ({F(dz)} m)");
-            Check(joined > 300 && frames > 0 && same == frames, $"both figures draw the same move at the same phase ({same}/{frames} frames, worst phase {F(worstPhase, 4)})");
+            Check(joined > 300 && frames > 0 && same == frames, $"both figures draw the same move, apart only by their canon ({same}/{frames} frames, worst {F(worstPhase, 4)} beats)");
+            var drifts = walked.Feet.Select(f => f.Drifts).ToArray();
+            float Share95(IEnumerable<float> d) { var all = d.OrderBy(x => x).ToArray(); return all.Length == 0 ? 0f : all[(int)(0.95f * (all.Length - 1))]; }
+            var leadFeet = drifts[0].Concat(drifts[1]).ToArray();
+            var myFeet = drifts[2].Concat(drifts[3]).ToArray();
+            Log($"travel: {walked.Following} frames on the pair's way, the lead walked {F(walked.Lead)} m, the player {F(walked.Player)} m, nearest {F(walked.Closest)} m");
+            Log($"travel: {walked.Walking} frames walking, {walked.NoStep} without the planted steps, the player up to {F(walked.OffPlan)} m off the plan, the figure up to {F(walked.Turned, 0)} deg off the crowd");
+            Log($"travel: planted ankles while walking: lead {leadFeet.Length} contacts, 95 % within {F(100f * Share95(leadFeet), 1)} cm; player {myFeet.Length} contacts, 95 % within {F(100f * Share95(myFeet), 1)} cm");
+            Log($"travel: contacts (cm) lead {string.Join(' ', leadFeet.Select(x => F(100f * x, 1)))}; player {string.Join(' ', myFeet.Select(x => F(100f * x, 1)))}");
+            Log($"canon: {walked.Canon} frames out of step ({walked.CanonLeadLate} with the lead the late one), up to {F(walked.WorstLag)} beats");
+            if (!desk)
+            {
+                Check(walked.Lead > 2f && walked.Player > 2f, $"the two travel the stage (lead {F(walked.Lead)} m, player {F(walked.Player)} m)");
+                Check(walked.Closest >= 1.1f, $"never on top of each other ({F(walked.Closest)} m)");
+                Check(walked.Still > 10 && walked.StillPlayer < 0.2f && walked.StillLead < 0.05f, $"both stand through the glances and the drop ({walked.Still} frames, player {F(walked.StillPlayer)} m/s, lead {F(walked.StillLead)} m/s)");
+                Check(leadFeet.Length > 5 && Share95(leadFeet) < 0.04f, $"the lead's feet stay where they land ({F(100f * Share95(leadFeet), 1)} cm)");
+                Check(myFeet.Length > 5 && Share95(myFeet) < 0.06f, $"and the player's ({F(100f * Share95(myFeet), 1)} cm)");
+                Check(walked.Canon > 30, $"one of them dances behind or ahead now and then ({walked.Canon} frames)");
+            }
             Check(glance > 20 && glanceOk >= glance * 0.95f, $"at a glance each head is on the other within 15 deg ({glanceOk}/{glance} frames, worst {F(worstGlance, 0)})");
             if (jumpFrames > 0 || _drop > 0)
             {

@@ -33,50 +33,16 @@ public partial class ConcertPerformers
 
     private StageState? _planNow;
     private StageDuet? _duet;
+    private DuetTravel? _travel;
     private (int Cd, CdAnalysis? Analysis, int Desk) _duetKey = (int.MinValue, null, 0);
-    private DuetPlace? _place;
-    private double _duetOffset, _partnerAway, _placeTry;
+    /// <summary>The lead's plan in the duet, and the partner's: the pair's way, or by where the partner stands.</summary>
+    private DuetPlace? _place, _partnerPlace, _way, _partnerWay;
+    private double _duetOffset, _partnerAway, _offWay, _placeTry;
     private float _partnerX, _partnerZ;
+    private bool _following;
 
-    /// <summary>The lead's place beside their partner, dancing the duet's moves.</summary>
-    private sealed class DuetPlace : IStageBlocking
-    {
-        private readonly StageDuet _duet;
-        private readonly double _offset, _stepBeats;
-        private readonly float _rate, _yaw;
-
-        public float X { get; }
-        public float Z { get; }
-        public StageSong Song { get; }
-
-        public DuetPlace(StageDuet duet, StageSong song, double offset, float x, float z, bool round)
-        {
-            _duet = duet;
-            Song = song;
-            _offset = offset;
-            X = x; Z = z;
-            _yaw = round ? MathF.Atan2(x, z) : 0f;
-            _stepBeats = StageSong.StepBeatsOf(song.Bpm);
-            _rate = (float)(song.Bpm / 60.0 / _stepBeats);
-        }
-
-        public StageState At(double beat)
-        {
-            var d = _duet.At(beat - _offset);
-            double stride = beat / _stepBeats * 0.5;
-            return new StageState(X, Z, 0f, 0f, _yaw, (float)(stride - Math.Floor(stride)), _rate, d.Move, d.MoveBeats, 0f);
-        }
-
-        /// <summary>The bounce under the duet's move, m, as the plan's own is (<see cref="ShowBlocking.BounceAt"/>).</summary>
-        public float Dip(double beat)
-        {
-            var d = _duet.At(beat - _offset);
-            if (Song.Bars.Length == 0) return 0f;
-            var section = Song.Bars[Math.Clamp((int)Math.Floor((beat - _offset) / 4.0), 0, Song.Bars.Length - 1)];
-            return StageBounce.Height(Song.FeltBpm) * StageBounce.Push(section, Song.Ballad) * StageBounce.Allows(d.Move)
-                * StageBounce.Dip(beat * Song.FeltBpm / Song.Bpm);
-        }
-    }
+    /// <summary>The partner is on the pair's way from this near their spot, m, and off it from this far for this long, s.</summary>
+    private const float OnWay = 0.6f, OffWay = 1.2f, OffWayFor = 0.75f;
 
     private StageSong? _song;
 
@@ -92,7 +58,8 @@ public partial class ConcertPerformers
             _song = cd != null ? SongOf(cd) : key.Item3 > 0 ? DeskSong(key.Item3 - 1) : null;
             _duet = _song != null ? new StageDuet(_song) : null;
             _duetOffset = cd != null || key.Item3 == 0 ? 0 : (key.Item3 - 1) * LightDesk.SongBars * 4.0;
-            _place = null;
+            _travel = null;
+            Unplace();
         }
         if (_duet == null) { EndDuet(); return; }
         DuetBeat = (cd != null ? gridBeats : _desk.Beat) - _duetOffset;
@@ -104,33 +71,132 @@ public partial class ConcertPerformers
         {
             partner = guest;
             Partner = GuestId;
-            _place = null;
-            _placeTry = 0;
+            Unplace();
             (_partnerX, _partnerZ) = StageSpot(guest);
         }
-        if (partner == null) { Partner = 0; _place = null; return; }
+        if (partner == null) { Partner = 0; Unplace(); return; }
         if (_floor == null) return;   // a DJ keeps to the decks
+        _travel ??= new DuetTravel(_duet, _song!, _floor);
         var (x, z) = StageSpot(partner);
+        double beat = DuetBeat + _duetOffset;
+
+        // on the pair's way, the lead walks it with them (#3058); off it, the lead stays by them
+        float off = float.MaxValue;
+        if (_travel.Fits)
+        {
+            var spot = _travel.Spot(DuetBeat, false);
+            off = new Vector2(x - spot.X, z - spot.Z).Length();
+        }
+        _offWay = _following && off > OffWay ? _offWay + dt : 0;
+        if (!_following && off < OnWay && _placed)
+        {
+            _following = true;
+            _way ??= new DuetPlace(_duet, _travel, _song!, _duetOffset, true, _floor.Round, beat);
+            _partnerWay ??= new DuetPlace(_duet, _travel, _song!, _duetOffset, false, _floor.Round, beat);
+            (_place, _partnerPlace) = (_way, _partnerWay);
+        }
+        else if (_offWay > OffWayFor)
+        {
+            _following = false;
+            (_place, _partnerPlace, _way, _partnerWay) = (null, null, null, null);
+            _placeTry = 0;
+        }
+        if (_following) { (_partnerX, _partnerZ) = (x, z); return; }
+
         // they keep their place until the partner has been well away from it for a second
         _partnerAway = new Vector2(x - _partnerX, z - _partnerZ).Length() > 1.5f ? _partnerAway + dt : 0;
         _placeTry -= dt;
-        if (_partnerAway > 1.0) { _place = null; _placeTry = 0; _partnerAway = 0; }
+        if (_partnerAway > 1.0) { _place = _partnerPlace = null; _placeTry = 0; _partnerAway = 0; }
         if (_place != null || _placeTry > 0 || !_placed) return;
         _placeTry = 1.0;
         _partnerX = x; _partnerZ = z;
-        if (StageDuet.Place(_floor, _shown.X, _shown.Z, x, z) is { } at)
-            _place = new DuetPlace(_duet, _song!, _duetOffset, at.X, at.Z, _floor.Round);
+        if (StageDuet.Place(_floor, _shown.X, _shown.Z, x, z) is not { } at) return;
+        _place = new DuetPlace(_duet, _song!, _floor, _duetOffset, true, at.X, at.Z, x, z, beat);
+        _partnerPlace = new DuetPlace(_duet, _song!, _floor, _duetOffset, false, at.X, at.Z, x, z, beat);
+    }
+
+    private void Unplace()
+    {
+        (_place, _partnerPlace, _way, _partnerWay) = (null, null, null, null);
+        (_following, _placeTry, _offWay, _partnerAway) = (false, 0, 0, 0);
+    }
+
+    /// <summary>The two walk the pair's way together.</summary>
+    internal bool Following => _following;
+    /// <summary>The plan of <paramref name="id"/> as the lead's partner; null for anyone else, or with no place yet.</summary>
+    internal DuetPlace? PartnerPlan(ulong id) => id == Partner ? _partnerPlace : null;
+
+    /// <summary>
+    /// The velocity, world m/s, that keeps <paramref name="me"/> on the pair's way (#3058): their own walk takes them, so it replicates as
+    /// any walk. Zero with no lead there yet, no open way, or no move to start (a glance, a drop's sequence).
+    /// </summary>
+    internal Vector3 CarryWish(FootPlayer me)
+    {
+        if (_duet == null || _travel is not { Fits: true } travel || _floor == null || me.GetInstanceId() != Partner || !_placed) return Vector3.Zero;
+        if (!_following && Pairing == null) return Vector3.Zero;   // the lead comes over first
+        var (x, z) = StageSpot(me);
+        var to = travel.Spot(DuetBeat, false);
+        var next = travel.Spot(DuetBeat + 0.25, false);
+        float per = (float)(_song!.Bpm / 60.0 / 0.25);
+        var wish = new Vector2(next.X - to.X, next.Z - to.Z) * per;
+        var err = new Vector2(to.X - x, to.Z - z);
+        if (err.Length() > OnWay && (_duet.DropOver(DuetBeat, DuetBeat + 1) >= 0 || !_floor.Open(x, z, to.X, to.Z))) return Vector3.Zero;
+        if (err.Length() < 0.05f && wish.Length() < 0.05f) return Vector3.Zero;
+        wish = (wish + err * 2f).LimitLength(DuetTravel.Speed);
+        return GlobalBasis * (_plan.StagePoint(wish.X, 0f, wish.Y) - _plan.StagePoint(0f, 0f, 0f));
+    }
+
+    /// <summary>Whether <paramref name="at"/> (world) is within <paramref name="near"/> m of the partner's spot on the pair's way.</summary>
+    internal bool NearSpot(Node3D at, float near)
+    {
+        if (_travel is not { Fits: true } travel) return false;
+        var (x, z) = StageSpot(at);
+        var to = travel.Spot(DuetBeat, false);
+        return new Vector2(to.X - x, to.Z - z).Length() < near;
+    }
+
+    /// <summary>
+    /// The partner's planted steps on the pair's way (#3058), for their own figure turned <paramref name="turned"/> rad left of the crowd;
+    /// null off the way.
+    /// </summary>
+    internal HumanMeshBuilder.StageStep? PartnerStep(FootPlayer me, float turned)
+    {
+        if (!_following || PartnerPlan(me.GetInstanceId()) is not { } path) return null;
+        double beat = DuetBeat + _duetOffset;
+        var state = path.At(beat);
+        var (x, z) = StageSpot(me);
+        // too far off the plan for its footprints to be under them
+        if (new Vector2(x - state.X, z - state.Z).Length() > 0.5f) return null;
+        double stepBeats = path.StepBeats;
+        var body = state with { X = x, Z = z, Yaw = state.Yaw - turned };
+        // their own walk trails the plan a little: the planted steps go on until the body has stopped too (Anim.X, replicated)
+        float speed = MathF.Max(me.Anim.X, MathF.Max(state.Speed, MathF.Max(path.At(beat - stepBeats).Speed, path.At(beat + stepBeats).Speed)));
+        return HumanMeshBuilder.StageStep.From(StageFeet.At(path, beat, stepBeats), body) with { Moving = Mathf.Clamp(speed / 0.25f, 0f, 1f) };
+    }
+
+    /// <summary>
+    /// <paramref name="lead"/>, the lead's dance, as partner <paramref name="id"/> does it (#3058): the same move, on their own beat when
+    /// either is behind or ahead.
+    /// </summary>
+    internal DanceParams PartnerDance(ulong id, DanceParams lead)
+    {
+        if (Pairing == null || PartnerPlan(id) is not { } path) return lead;
+        double beat = DuetBeat + _duetOffset;
+        if (path.LagAt(beat) == 0f && _place!.LagAt(beat) == 0f) return lead;
+        float beats = path.At(beat).MoveBeats;
+        int bar = (int)(beats / 4f);
+        return lead with { BeatPhase = beats - MathF.Floor(beats), BarPhase = beats / 4f - bar, Bar = bar, Bounce = path.Dip(beat) };
     }
 
     /// <summary>The choreography of what plays, partner or not (the checks).</summary>
     internal StageDuet? Choreography => _duet;
 
-    /// <summary>The duet as the cameras film it: the choreography, the two places (stage frame) and the partner.</summary>
-    internal readonly record struct DuetPairing(StageDuet Duet, double Offset, object Place, float LeadX, float LeadZ, float X, float Z, FootPlayer Partner);
+    /// <summary>The duet as the cameras film it: the choreography, the two dancers' plans (stage frame) and the partner.</summary>
+    internal readonly record struct DuetPairing(StageDuet Duet, double Offset, DuetPlace Lead, DuetPlace Other, FootPlayer Partner);
 
     /// <summary>The duet once the lead has arrived beside their partner; null before, and with none.</summary>
     internal DuetPairing? Pairing => _place != null && ReferenceEquals(Blocking, _place) && PartnerNow() is { } p
-        ? new DuetPairing(_duet!, _duetOffset, _place, _place.X, _place.Z, _partnerX, _partnerZ, p) : null;
+        ? new DuetPairing(_duet!, _duetOffset, _place, _partnerPlace!, p) : null;
 
     /// <summary>Where the lead is going in the duet, the plan a camera looks ahead on; null with no partner.</summary>
     internal IStageBlocking? DuetPlaceNow => _place;
@@ -144,8 +210,11 @@ public partial class ConcertPerformers
     /// </summary>
     private float AsideFor(float x, float z, float roam)
     {
-        if (_place == null || !InDuetsWay(x, z, roam, _place.X, _place.Z, _partnerX)) return 0f;
-        float left = MathF.Min(_place.X, _partnerX) - OutOfWay - roam, right = MathF.Max(_place.X, _partnerX) + OutOfWay + roam;
+        if (_place == null) return 0f;
+        // where the lead is in the duet now: the two walk (#3058)
+        var (leadX, leadZ) = _following ? (_shown.X, _shown.Z) : (_place.X, _place.Z);
+        if (!InDuetsWay(x, z, roam, leadX, leadZ, _partnerX)) return 0f;
+        float left = MathF.Min(leadX, _partnerX) - OutOfWay - roam, right = MathF.Max(leadX, _partnerX) + OutOfWay + roam;
         return (x - left < right - x ? left : right) - x;
     }
 
@@ -179,7 +248,7 @@ public partial class ConcertPerformers
     {
         LeadDanceNow = null;
         Partner = 0;
-        _place = null;
+        Unplace();
         DuetNow = default;
     }
 
