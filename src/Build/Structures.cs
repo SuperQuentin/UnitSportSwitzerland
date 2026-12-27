@@ -99,9 +99,18 @@ public partial class Structures : Node
     private StructureVisuals? _visuals;
     private double _sinceSweep;
 
-    public static Structures Create(Node world, WorldOrigin origin, bool server, bool networked = false)
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place (null: no leaf there, nothing moved); null in the
+    /// flat world. A save from before the grade is moved with it once, on load (<see cref="FollowGrade"/>).
+    /// </summary>
+    private Func<GlobalPos, float?>? _pavingLift;
+
+    /// <summary>Whether the structures as held stand on the graded paving (#2673): saved, so a save is moved with it once.</summary>
+    private bool _pavingGraded;
+
+    public static Structures Create(Node world, WorldOrigin origin, bool server, bool networked = false, Func<GlobalPos, float?>? pavingLift = null)
     {
-        var s = new Structures { Name = NodeName, _server = server, _origin = origin, _networked = networked };
+        var s = new Structures { Name = NodeName, _server = server, _origin = origin, _networked = networked, _pavingLift = pavingLift, _pavingGraded = pavingLift != null };
         world.AddChild(s);
         if (!server) Instance = s;
         return s;
@@ -679,6 +688,8 @@ public partial class Structures : Node
     {
         [System.Text.Json.Serialization.JsonPropertyName("version")] public int Version { get; set; } = EarthSaves.Current;
         public long Next { get; set; } = 1;
+        /// <summary>The structures stand on the graded town paving (#2673); false in a file from before it.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("pavingGraded")] public bool PavingGraded { get; set; }
         public List<SavedStructure> Structures { get; set; } = new();
     }
 
@@ -716,11 +727,15 @@ public partial class Structures : Node
             // a file from before G2 A2b (LV95, grid north): converted in place, written back below (#1503)
             bool migrated = EarthSaves.Structures(root);
             var store = System.Text.Json.JsonSerializer.Deserialize<Store>(root) ?? new Store();
+            // a save from before the town paving's grade (#2673), under the earth frame: each structure moved with it, once
+            bool follow = !store.PavingGraded && _pavingLift != null;
+            _pavingGraded = store.PavingGraded || _pavingLift != null;
+            int moved = 0;
             foreach (var ss in store.Structures)
             {
                 var (ce, cn, ch) = ss.At.Lv95;
                 var s = new Structure { Id = ss.Id, E = ce, N = cn, Altitude = ch, Yaw = Lv95Grid.GridYaw(ss.At, ss.YawTrue), Owner = ss.Owner, OwnerName = BackupOf(ss.Owner, ss.OwnerName) };
-                PutStructure(s);
+                var pieces = new List<Placed>();
                 foreach (var sp in ss.Pieces)
                 {
                     // kinds and materials by name, so a reordered enum cannot turn wood into metal
@@ -728,14 +743,39 @@ public partial class Structures : Node
                         || !Enum.TryParse<BuildMaterial>(sp.Material, out var mat)) continue;
                     var piece = new Piece(UnpackSlot(sp.Slot), kind, sp.Dir, mat, sp.Grounded);
                     // built long ago: grown
-                    PutPiece(s, new Placed { Piece = piece, Owner = sp.Owner, OwnerName = BackupOf(sp.Owner, sp.OwnerName), Damage = sp.Damage, BuiltAt = double.MinValue / 4 }, false);
+                    pieces.Add(new Placed { Piece = piece, Owner = sp.Owner, OwnerName = BackupOf(sp.Owner, sp.OwnerName), Damage = sp.Damage, BuiltAt = double.MinValue / 4 });
                 }
+                if (follow && FollowGrade(s, pieces)) moved++;
+                PutStructure(s);
+                foreach (var placed in pieces) PutPiece(s, placed, false);
                 if (s.Pieces.Count == 0) DropStructure(s.Id);
             }
+            if (follow) GD.Print($"[build] {moved} structure(s) moved with the graded town paving (#2673)");
             _nextId = Math.Max(store.Next, _structures.Count > 0 ? _structures.Keys.Max() + 1 : 1);
             GD.Print($"[build] loaded {_structures.Count} structure(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
-            if (migrated) Save();
+            if (migrated || follow) Save();
         });
+    }
+
+    /// <summary>
+    /// A structure saved before the town paving's grade (#2673) moved with the ground under its grounded pieces: by the most
+    /// any of their feet rose (or the least they sank), so no foot is buried deeper than it was built and the legs
+    /// (<c>StructureVisuals.Legs</c>) reach down where the ground went lower. A structure with no grounded piece stays.
+    /// </summary>
+    private bool FollowGrade(Structure s, List<Placed> pieces)
+    {
+        if (_pavingLift is not { } lift) return false;
+        var at = s.WorldTransform(_origin);
+        float? move = null;
+        foreach (var p in pieces)
+        {
+            if (!p.Piece.Grounded) continue;
+            if (lift(_origin.ToGlobal(at * LocalTransform(p.Piece).Origin)) is not { } dy) continue;
+            move = move is { } m ? Math.Max(m, dy) : dy;
+        }
+        if (move is not { } d || d == 0) return false;
+        s.Altitude += d;
+        return true;
     }
 
     private void Save()
@@ -746,6 +786,7 @@ public partial class Structures : Node
             var store = new Store
             {
                 Next = _nextId,
+                PavingGraded = _pavingGraded,
                 Structures = _structures.Values.Where(s => !s.Match).OrderBy(s => s.Id).Select(s => new SavedStructure
                 {
                     Id = s.Id, At = s.At, YawTrue = Lv95Grid.TrueYaw(s.At, s.Yaw),
