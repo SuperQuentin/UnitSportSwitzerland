@@ -4,9 +4,12 @@
   starting kit with 15 planks). Held: a ghost (`BuildTool.Step`, drawn by `BuildGhost`, see "The ghost explains itself")
   where the view points, with a line naming the piece and its cost. **Use** builds, **Aim + Use** takes back your own piece (full refund; the outline and tag of "Take back mode" below show which),
   **Aim + wheel** picks the piece, **R** turns it, **Aim + R** changes material. R is the travel picker on
-  foot: with the hammer in hand `ItemController` takes it first (deeper node, handled), so put the hammer away
-  to travel. On a pad: a tap of D-pad up turns (`build_turn`, on release), Aim + D-pad up changes the material, D-pad
-  right (Aim +) picks the piece; VR: `xr/vr-action-map`. The **build wheel** (#2414) is the way to pick both: see below.
+  foot: with the hammer in a usable hand `ItemController` takes it first (deeper node, handled), and `ClientWorld` ignores a key R
+  then (#2448: also with the build wheel open, which holds the focus), so put the hammer away to travel; the corner key list shows no
+  "Travel" row meanwhile (`ItemController.HammerOut`). The quick menu, VR wrist and touch More Travel entries send an action event
+  (not R), so they still open the picker. On a pad: a tap of D-pad up turns (`build_turn`, on release, Aim held or not; a hold opens the wheel),
+  Aim + D-pad left changes the material (#2448, `ItemController.HammerAimPad`; `InventoryUi` yields its quick wheel), Aim + D-pad
+  right picks the piece; VR: `xr/vr-action-map`. The **build wheel** (#2414) is the way to pick both: see below.
 - **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand. Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
