@@ -24,6 +24,8 @@ pastel greens, a soft rim, strong aerial haze.
   -> 0.09 %; `--time 14` freezes the sun: 0.02 %). At 2 and the default filter quality the cel
   band still draws a crisp edge, no hatching. The blur is in texels: a bigger atlas sharpens the
   edge and brings the shimmer back.
+  **Up close it dots:** on a wall 3-5 m away the filtered edge is a dotted band 10-20 px wide, not a line
+  ([Lutry, Dec 27](cartoon-dotted-shadow-edge.jpg), #3052). A renderer setting (filter quality, blur, first cascade), not a model.
 - **Grade:** `style_grade` lifts colours toward pastel and greens toward olive-gold; the terrain
   adds a low-frequency painted mottling (`style_paint_noise`, on `pattern_xz` so the floating
   origin does not move it).

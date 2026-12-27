@@ -8,13 +8,18 @@ namespace UnitSport.Airports.Airfield;
 /// <summary>
 /// The ground under an airport's plan, in the airport's own frame (x east, y up, z south, metres from
 /// <see cref="AirportSite.Origin"/>): the very triangles of the leaves' lattice, so paint laid on it neither sinks nor floats.
-/// One worker's: it keeps the leaves it read. Ground that is not there yet is counted (<see cref="Missing"/>).
+/// One worker's: it keeps the leaves it read. Ground that is not there yet is counted (<see cref="Missing"/>), and what was read is told
+/// from what is there later by <see cref="Read"/>.
 /// </summary>
-public sealed class AirfieldSurvey(AirportSite site, Func<CubeKey, CubeTile?> heights)
+public sealed class AirfieldSurvey(AirportSite site, Func<CubeKey, CubeTile?> heights, LeafChanges changes)
 {
     private readonly EnuFrame _frame = site.Frame();
     private readonly Dictionary<CubeKey, CubeTile?> _tiles = [];
+    private readonly int _from = changes.Count;
     private double _last;
+
+    /// <summary>What it has read so far.</summary>
+    public LeafRead Read => new(changes, _from, [.. _tiles.Keys]);
 
     public int Asked { get; private set; }
     public int Missing { get; private set; }

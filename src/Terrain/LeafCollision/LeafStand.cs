@@ -112,6 +112,9 @@ public sealed class LeafStand
         // without one keeps what the leaf build read (never a wait for the LV95 files here: the ground stands on this)
         var addresses = buildings != null && leaf.Addresses is { } section ? AddressesOnLeaf.OfSection(leaf.Key, section) : null;
         if (buildings != null) TownBlocks.Apply(buildings, addresses);
+        // a terminal or a hangar by its apron stays a hall (#3036), by the leaf's cover on the stand-in's grid
+        if (buildings != null && leaf.Cover is { } leafCover && TownWorks.WantsCover(buildings))
+            TownWorks.NoteCover(buildings, LeafStandIn.Cover(leafCover, LeafFrames.Swiss.TransformOf(leaf.Key), side));
         // its rows of houses (#2711), before the doors: a shop front stops at the house next door (#2715)
         if (buildings != null && addresses != null) buildings.Houses = HouseRows.For(buildings, addresses);
         var planned = buildings != null && SitePlans.HasSite(buildings) ? SitePlans.For(buildings, roads) : new List<ConstructionSite>();

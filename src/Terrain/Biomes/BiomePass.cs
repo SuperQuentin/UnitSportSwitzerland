@@ -186,7 +186,7 @@ public static class BiomePass
                 var b = At(i, j);
                 if (b == Biome.Swiss || FarmKept(b, i, j)) kept.Add(bd);
             }
-            content.Buildings = new BuildingTile { Id = bt.Id, Buildings = kept, Periods = bt.Periods };
+            content.Buildings = bt.With(kept);
             stats.BuildingsAfter = kept.Count;
         }
         return stats;

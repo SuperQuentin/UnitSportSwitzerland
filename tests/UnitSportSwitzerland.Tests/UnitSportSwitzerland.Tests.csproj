@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\tools\AirportVoice\AirportVoice.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\ShotRooms.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SharedLists.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\StyleTrial.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingCellOwners.cs" Link="Game\%(Filename)%(Extension)" />
@@ -56,7 +57,7 @@
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs" Link="Game\Flights\%(Filename)%(Extension)" />
     <!-- the airports' aircraft (#2637): types, airline colours, the shape worked out of a type's row -->
     <Compile Include="..\..\src\Airports\Fleet\*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
-    <Compile Include="..\..\src\Avatar\Fleet\FleetShape.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\Fleet\FleetShape*.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\A320Layout.cs" Link="Game\Fleet\%(Filename)%(Extension)" />
     <!-- the ramp (#2818): who stands where round an aircraft, when, and how it gets there; the nodes are in Ramp\World -->
     <Compile Include="..\..\src\Airports\Ramp\*.cs" Link="Game\Ramp\%(Filename)%(Extension)" />
@@ -204,6 +205,7 @@
     <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageDuet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\DuetTravel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\DuetShots.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
@@ -401,6 +403,7 @@
     <Compile Include="..\..\src\Interiors\GarageLink.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\DoorKey.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\DoorLocks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\DoorWall.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\LiftRide.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Movie\ActorTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Movie\ReplayRing.cs" Link="Game\%(Filename)%(Extension)" />
@@ -555,6 +558,7 @@
     <Compile Include="..\..\src\Adventure\Navigation\TravelNetwork.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Navigation\NavMath.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Ui\CompassMath.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Ui\SongBadgeFacts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\WaveSpectrum.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\SeaStateCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\WaterLayer.cs" Link="Game\%(Filename)%(Extension)" />
@@ -663,6 +667,7 @@
     <Compile Include="..\..\src\Terrain\BuildingAges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\TownWorks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetSignPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Granaries.cs" Link="Game\%(Filename)%(Extension)" />
@@ -685,6 +690,7 @@
     <Compile Include="..\..\src\Airports\Bridges\*.cs" Link="Game\Bridges\%(Filename)%(Extension)" />
     <!-- the airfield as marked, lit and signed (#2607): its rules, plain .NET (the Godot half is in Airfield\Look) -->
     <Compile Include="..\..\src\Airports\Airfield\*.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Airfield\Look\AirfieldSurvey.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\BuildingTypes.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- building sites (#606): the planner, Godot maths only -->
     <Compile Include="..\..\src\Terrain\Construction\ConstructionSite.cs" Link="Game\%(Filename)%(Extension)" />
@@ -728,6 +734,7 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\FileGdb.cs" Link="Gdb\%(Filename)%(Extension)" />
     <!-- the far faces of a building solid (#2938): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\SolidStrays.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\SolidRecord.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- which source features a set of tiles needs (#678): pure, over TerrainFormat -->
     <Compile Include="..\..\tools\TerrainPreprocessor\TileRegion.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the cube-native build's frames, leaf regions and leaf writer with its seam pass (#1507): pure, over TerrainFormat -->

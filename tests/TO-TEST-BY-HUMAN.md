@@ -137,6 +137,9 @@ At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD t
 - [ ] Watch the glances and a drop from the front rows → the eye contact, the face-to-face wind-up and the jump land with the music
 - [ ] The same with a pad (Y) and in VR (the pad's interact, and the wheel's Duet): the prompt shows, walking off ends it; in VR the lead looks at you and nothing moves your view
 - [ ] Watch the big screens (or `/concert camera program`) through a glance and a drop → the pictures cut with the duet, never crop one of you, and the changes feel like a director's
+- [ ] (#3058) In third person start a duet and stand still through a song → the two of you walk the stage together, sometimes going round each other; being walked is comfortable, never a surprise at the deck's edge, and one of you now and then dances behind or ahead in a way that reads as meant
+- [ ] (#3058) While being walked, push the stick (pad, then keys) → yours at once; let go and walk back to the lead → after a couple of seconds you are taken along again
+- [ ] (#3058) In first person and in VR → your view is never moved; the lead steps round you, in front and near, without crowding the headset view
 - [ ] With two or three players dancing, and one of them watching another from a second client → everybody in unison, the singer with one of them
 
 ## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
@@ -2804,9 +2807,38 @@ At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
 
+## Winter and birds at an airport ([#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds.
+- [ ] Stand near the runway when the ploughs come → a row of lorries askew behind each other with lamps on and snow flying to the side, no aircraft near them, all gone before the next one lands
+- [ ] Watch an aircraft before it leaves in the snow → de-icers on both sides, baskets up at the wings, away before it is pushed back
+- [ ] Stand beside the runway among birds when the white bird control car stops there → three crackers, not too loud near or far, the birds fly off, none dies
+- [ ] The same date without snow or frost → no de-icers, the ploughs stay in their row
+- [ ] Ask to land in a small aircraft while the ploughs are out → told to go on and wait, cleared once they are gone
+
 ## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
 
 London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
 - [ ] Wait at the moved stops at 42.98844, −81.243492 and 42.977331, −81.251414 until walkers come → they stand on the sidewalk beside the totem, none on the road (no walker came in three launches)
 - [ ] Drive the curb lane past a turn pocket, a bus bay and a stop on Dundas or Wellington → no sign, light, pole or totem to swerve round; the ONE WAY plates at ramp ends stand by the road, not in it
 - [ ] Look at a moved STOP HERE ON RED (42.9405, −81.2578) from the stop line → it still reads for the lane it belongs to
+
+## Tracked singer with a hand microphone (#3058)
+
+- [ ] `python tools/video-track.py <link of a live song sung with a hand microphone> --song <ogg> -o x.motion` → the report says "microphone: in the hand", the right hand, and when they change hands
+- [ ] The same for videos with a headset, a microphone on a stand, and playback with nothing → "microphone: none in the hand"
+- [ ] Watch the tracked singer with that track from the front rows → fingers on the microphone, head at the lips while they sing, nothing through the face or chest; a change of hands reads as a hand-over, both arms still follow the video
+
+## The director and the crowd (#3058)
+
+- [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
+- [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
+
+## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+- [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+
+## Flats: WC and bathroom sizes, floors at the window rows ([#3128](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3128), PR [#3132](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3132))
+
+- [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
+- [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof

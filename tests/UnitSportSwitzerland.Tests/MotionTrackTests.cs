@@ -87,6 +87,22 @@ public class MotionTrackTests
     }
 
     [Fact]
+    public void A_hand_microphone_is_in_its_hand_through_the_gaps_and_none_is_the_headset()
+    {
+        var plain = MotionTrack.Read(MotionTrack.Synth(40f))!;
+        Assert.False(plain.HandMic);
+        Assert.Equal(-1, plain.MicHandAt(5.0));
+        var t = MotionTrack.Read(MotionTrack.Synth(40f, mic: true))!;
+        Assert.True(t.HandMic);
+        Assert.Equal((0, 0, 1, 1), (t.MicHandAt(5.0), t.MicHandAt(11.0), t.MicHandAt(25.0), t.MicHandAt(31.0)));
+        Assert.Equal((0, 1), (t.MicHandAt(-1), t.MicHandAt(99)));
+        // the other parts read as without it
+        Assert.Equal(plain.DanceShare, t.DanceShare);
+        Assert.Equal(plain.LipShare, t.LipShare);
+        Assert.Equal(0f, t.SampleBody(11.0, new float[MotionTrack.Joints * 3]));
+    }
+
+    [Fact]
     public void Damaged_files_are_refused()
     {
         Assert.Null(MotionTrack.Read(new byte[40]));

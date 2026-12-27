@@ -61,7 +61,7 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         if (Lyrics != null)
         {
             var (t0, t1, kind, level) = LyricWire.Pack(Lyrics.Events);
-            d["lyrics"] = new Godot.Collections.Dictionary { ["t0"] = t0, ["t1"] = t1, ["kind"] = kind, ["level"] = level };
+            d["lyrics"] = new Godot.Collections.Dictionary { ["t0"] = t0, ["t1"] = t1, ["kind"] = kind, ["level"] = level, ["v"] = Lyrics.Version };
         }
         if (Motion is { } m)
             d["motion"] = new Godot.Collections.Dictionary
@@ -90,13 +90,18 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         return m.Valid ? m : null;
     }
 
-    private static LyricTimeline? LyricsFromDict(Godot.Collections.Dictionary d) =>
-        d.TryGetValue("t0", out var t0) && t0.VariantType == Godot.Variant.Type.PackedFloat32Array
+    private static LyricTimeline? LyricsFromDict(Godot.Collections.Dictionary d)
+    {
+        var lyrics = d.TryGetValue("t0", out var t0) && t0.VariantType == Godot.Variant.Type.PackedFloat32Array
         && d.TryGetValue("t1", out var t1) && t1.VariantType == Godot.Variant.Type.PackedFloat32Array
         && d.TryGetValue("kind", out var kind) && kind.VariantType == Godot.Variant.Type.PackedByteArray
         && d.TryGetValue("level", out var level) && level.VariantType == Godot.Variant.Type.PackedByteArray
             ? LyricWire.Unpack(t0.AsFloat32Array(), t1.AsFloat32Array(), kind.AsByteArray(), level.AsByteArray())
             : null;
+        if (lyrics != null && d.TryGetValue("v", out var v) && v.VariantType == Godot.Variant.Type.Int)
+            lyrics.Version = LyricGate.VersionOrDefault(v.AsInt64());
+        return lyrics;
+    }
 
     /// <summary>One line for the UI and the logs: "Title · 128 bpm · Electronic · 3:42".</summary>
     public string Describe() =>

@@ -11,8 +11,8 @@
   `stained_glass`, so the room parallax starts at the glass, not the facade. Reveals take their
   own normal (`n`), so every style's sun shades them; they darken toward the glass and catch a lit
   room's spill at night. `recess_sun` shadows the glass and reveals from the head and jambs.
-- **Around the opening:** a stone sill's front with its shadow below; on ~55% of houses (hash of
-  the 24 m cell, like the festive lights; storey under 3.6 m, under 6 storeys) louvred shutters
+- **Around the opening:** a stone sill's front with its shadow below; on ~55% of houses (the
+  house's own number, `facade-colours`, like the festive lights; storey under 3.6 m, under 6 storeys) louvred shutters
   folded back, one paint a house, and ~15% of their dark windows shut (shutter at the glass).
 - **Town blocks** get more by era (quoins, surrounds, a cornice): `town-dress` (#2459).
 - **Walls:** a string course at each floor slab with a shadow line under it, a darker plinth

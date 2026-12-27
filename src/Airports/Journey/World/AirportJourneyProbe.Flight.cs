@@ -58,9 +58,10 @@ public partial class AirportJourneyProbe
         double Off() => OnwardFlight.Metres(Me!.Global.Geodetic.LatDeg, Me.Global.Geodetic.LonDeg, trip.Lat, trip.Lon);
         bool OnGround() => Me is { Placed: true } me && me.IsOnFloor() && TravelCurtain.Instance is not { Running: true }
             && me.Terrain?.TryGetSurface(me.GlobalPosition, out float g) == true && Mathf.Abs(me.GlobalPosition.Y - g) < 5;
-        bool bare = CmdArgs.Has("--world");
-        if (!await Until(() => OnGround() && (bare ? Home() < 3000 : Off() < 6000), 240)) return F($"not on the ground near {city}: {Off() / 1000:0} km from it, {Home() / 1000:0} km from an airport, on a floor {Me!.IsOnFloor()}");
-        part.Notes.Add(bare ? $"this world has no ground near {city}: back at the airport, as it should be" : $"on the ground near {city}, which is no airport of this world");
+        // (a region that has no ground there either: they were there, and are brought back)
+        bool was = CmdArgs.Has("--world");
+        if (!await Until(() => { was |= Off() < 6000; return OnGround() && (Off() < 6000 || was && Home() < 3000); }, 240)) return F($"not on the ground near {city}: {Off() / 1000:0} km from it, {Home() / 1000:0} km from an airport, on a floor {Me!.IsOnFloor()}");
+        part.Notes.Add(Off() >= 6000 ? $"this world has no ground near {city}: back at the airport, as it should be" : $"on the ground near {city}, which is no airport of this world");
         await Picture("j16_there");
         return await Until(() => !Pack.Bag.IsEmpty && Count(ItemId.Camera) == 1 && Desk.Record.Held.Count == 0, 60) ? null : $"the bag is not given back ({Desk.Record.Held.Count} held)";
     }
