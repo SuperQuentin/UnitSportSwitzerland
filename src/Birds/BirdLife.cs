@@ -1282,7 +1282,6 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         return null;
     }
 
-    /// <summary>A bird took off near the player: let it call, if it is the calling kind.</summary>
     /// <summary>
     /// Something loud at a place scares every bird near it away and hurts none (#3006, an airport's bird control). Every peer hears it by itself; a client
     /// says whom it saw flee, as when it flies at them.
@@ -1301,6 +1300,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         return fled;
     }
 
+    /// <summary>A bird took off near the player: let it call, if it is the calling kind.</summary>
     internal void Called(Bird b)
     {
         if (Headless || _callCooldown > 0 || b.Species.Body is not (BodyPlan.Passerine or BodyPlan.Corvid or BodyPlan.Wader or BodyPlan.Gull)) return;
