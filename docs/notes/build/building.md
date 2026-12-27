@@ -5,8 +5,24 @@
   naming the piece, its cost or why not. **Use** builds, **Aim + Use** takes back your own piece (full refund),
   **Aim + wheel** picks the piece, **R** turns it, **Aim + R** changes material. R is the travel picker on
   foot: with the hammer in hand `ItemController` takes it first (deeper node, handled), so put the hammer away
-  to travel. On a pad: D-pad up turns (`build_turn`), Aim + D-pad up changes the material, D-pad right (Aim +) picks
-  the piece; VR: `xr/vr-action-map`.
+  to travel. On a pad: a tap of D-pad up turns (`build_turn`, on release), Aim + D-pad up changes the material, D-pad
+  right (Aim +) picks the piece; VR: `xr/vr-action-map`. The **build wheel** (#2414) is the way to pick both: see below.
+- **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
+  the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
+  usable hand. Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
+  `×N` (what the pack pays for in the shown material); one the material does not make (sandbags: walls only) or the pack
+  cannot pay for is dimmed with the reason in words under its name, never removed (an unaffordable one can still be picked,
+  the ghost then says what is missing; one the material does not make cannot). Middle: the aimed piece (else the current,
+  marked "current piece", and a band on its sector) with have / need per item. Under the ring: the 4 materials, the
+  chosen one framed, bold and pointed at; the hint comes from `InputHints`. Aim: mouse (virtual stick), right stick, VR right
+  hand. Material: mouse wheel, Q / E, `ui_left` / `ui_right` (D-pad, left stick, VR left stick); the counts follow. Letting go picks
+  the aimed piece in the shown material (`BuildTool.Pick`, turn kept); nothing aimed keeps the piece and a material it
+  allows; Esc / pad B cancels both; putting the hammer away, mounting or losing control closes it as a cancel. Open it
+  holds `UiFocus` (no Use, no camera, no walking keys: as the emote wheel). Pad: `ItemController.StepPadTurn` tells a tap
+  (turns on release) from a hold (`PadHolsterHold`, opens, no turn) with `TapHold`; keyboard R turns and B opens at once.
+  The decisions (counts, reasons, what closing applies, tap or hold) are `BuildWheelLogic`, unit-tested in
+  `BuildWheelLogicTests`; `--buildcheck` drives the real input events. Redrawn only on change; closed it does not process.
+  The centre HUD line (`BuildTool.HintText`) is rebuilt only when its inputs change, and names the wheel.
 - **Aiming** (`BuildTool.Aim`; the pure picking is `BuildPick`, unit-tested in `BuildPickTests`, #2398): the slot is the
   cell of the view ray's end (`BuildPick.SlotAt`), on the structure looked at or one within 4 m, else a new one. So that
   floors chain out in the air, a slot is *attached* when it is free and the structure alone holds it
@@ -51,8 +67,8 @@
 - **Interest** (#359): a peer is sent a structure (whole) when its body comes within 1.2 km of the structure's
   origin, and it is taken back past 1.5 km (`Structures._known`, swept every 2 s; new structures go to peers
   in range, changes only to peers that have it).
-- **Controls**: `build_turn` (R, D-pad up) turns, Aim + `build_turn` changes the material, Aim + `next_item`
-  (wheel, D-pad right) the piece.
+- **Controls**: `build_turn` (R; a tap of D-pad up) turns, Aim + `build_turn` changes the material, Aim + `next_item`
+  (wheel, D-pad right) the piece; `emote_wheel` held is the build wheel (above).
 - **Not yet**: road / property restrictions in free roam (only "not indoors"), doors that open, building off a
   structure across another structure's grid.
 - **Checks**: `tools/test.sh unit` (`BuildGridTests`); `--buildcheck --systems ui,physics,build` (offline:
