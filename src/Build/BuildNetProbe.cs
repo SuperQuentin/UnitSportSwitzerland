@@ -39,7 +39,9 @@ public partial class BuildNetProbe : Node
     private FootPlayer? Me => GetViewport().GetCamera3D()?.GetParent() as FootPlayer;
 
     private static readonly Slot Floor0 = Slot.Floor(0, 0, 0), WallA = Slot.Edge(0, 0, 0, 0), WallB = Slot.Edge(0, 0, 0, 2),
-        Upper = Slot.Floor(0, 1, 0), Late = Slot.Edge(0, 1, 0, 2);
+        Upper = Slot.Floor(0, 1, 0), Late = Slot.Edge(0, 1, 0, 2),
+        // corner stairs (#3109) beside the floor, turning left from -Z (cells x 2 z 0, x 2 z -1, x 1 z -1), and the floor at their exit
+        Corner = Slot.Volume(2, 0, 0), Landing = Slot.Floor(0, 1, -1);
 
     public override async void _Ready()
     {
@@ -84,7 +86,9 @@ public partial class BuildNetProbe : Node
         await Build(structures, s, new Piece(WallA, PieceKind.Wall, 0, BuildMaterial.Metal, true));
         await Build(structures, s, new Piece(WallB, PieceKind.Wall, 0, BuildMaterial.Stone, true));
         await Build(structures, s, new Piece(Upper, PieceKind.Floor, 0, BuildMaterial.Wood, false));
-        Expect(s.Pieces.Count == 4, $"4 pieces here ({s.Pieces.Count})");
+        await Build(structures, s, new Piece(Corner, PieceKind.CornerLeft, 0, BuildMaterial.Wood, true));
+        await Build(structures, s, new Piece(Landing, PieceKind.Floor, 0, BuildMaterial.Wood, false));
+        Expect(s.Pieces.Count == 6, $"6 pieces here ({s.Pieces.Count})");
         // take-back mode (#2434) tells yours from another's by the owner name the server sends against this player's name
         Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => TakeBackLogic.Mine(p.Owner, structures.MyName)),
             $"take back: the server's name for me is on my own pieces, so they are mine ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
@@ -127,9 +131,10 @@ public partial class BuildNetProbe : Node
     {
         if (!await Heard("A", "built", 150)) { Fail("A never built"); return; }
         long id = long.Parse(_heard.Last(l => l.Contains("BN A built")).Split(' ').Last());
-        Expect(await Until(() => structures.All.TryGetValue(id, out var x) && x.Pieces.Count == 4, 10), "the join snapshot has A's 4 pieces");
+        Expect(await Until(() => structures.All.TryGetValue(id, out var x) && x.Pieces.Count == 6, 10), "the join snapshot has A's 6 pieces");
         if (!structures.All.TryGetValue(id, out var s)) { Fail("no structure"); return; }
-        Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D root && root.GetChildCount() == 4, "drawn: 4 piece bodies");
+        Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D root && root.GetChildCount() == 6, "drawn: 6 piece bodies");
+        await WalkCorner(structures, s);
 
         Expect(await Until(() => structures.MyName != null, 10) && s.Pieces.Values.All(p => !TakeBackLogic.Mine(p.Owner, structures.MyName)),
             $"take back: A's pieces are not mine here, so the mode refuses them ({structures.MyName} / {string.Join(",", s.Pieces.Values.Select(p => p.Owner).Distinct())})");
@@ -149,7 +154,7 @@ public partial class BuildNetProbe : Node
             me.GlobalPosition = origin.ToWorld(home) + new Vector3(1600f, 400f, 0);
             Expect(await Until(() => !structures.All.ContainsKey(id), 8), "far away, A's structure is taken back here");
             me.GlobalPosition = origin.ToWorld(home) + Vector3.Up * 2f;
-            Expect(await Until(() => structures.All.TryGetValue(id, out var back) && back.Pieces.Count == 4, 8),
+            Expect(await Until(() => structures.All.TryGetValue(id, out var back) && back.Pieces.Count == 6, 8),
                 "back again, it is sent whole");
             s = structures.All[id];
             await Until(() => me.IsOnFloor(), 5);
@@ -170,6 +175,34 @@ public partial class BuildNetProbe : Node
         if (!await Heard("A", "clean", 60)) { Fail("A never cleaned up"); return; }
         Expect(await Until(() => !structures.All.ContainsKey(id), 5), "the structure is gone here too");
         Say("gone");
+    }
+
+    /// <summary>A's corner stairs as this peer has them: the body walks up them to the next storey and back down.</summary>
+    private async Task WalkCorner(Structures structures, Structure s)
+    {
+        const float S = BuildGrid.Cell, H = BuildGrid.Storey;
+        if (Me is not { } me || !s.Pieces.TryGetValue(Corner, out var placed) || placed.Piece.Kind != PieceKind.CornerLeft)
+        { Fail("no corner stairs here"); return; }
+        var frame = s.WorldTransform(structures.Origin) * Structures.LocalTransform(placed.Piece);
+        var start = new Vector3(0, 0.1f, -S / 2 - 0.9f);
+        me.GlobalPosition = frame * start;
+        await Until(() => me.IsOnFloor(), 5);
+        async Task<bool> Go(float height, params Vector3[] way)
+        {
+            foreach (var point in way)
+            {
+                var to = frame * point;
+                me.WalkControls = () => ((to - me.GlobalPosition) with { Y = 0 } is var d && d.Length() > 0.05f ? d.Normalized() : Vector3.Zero, false);
+                if (!await Until(() => ((to - me.GlobalPosition) with { Y = 0 }).Length() < 0.2f, 8)) break;
+            }
+            me.WalkControls = null;
+            await Seconds(0.3);
+            var at = frame.AffineInverse() * me.GlobalPosition;
+            return ((way[^1] - at) with { Y = 0 }).Length() < 0.4f && Mathf.Abs(at.Y - height) < 0.2f;
+        }
+        Expect(await Go(H, new Vector3(0, 0, 0), new Vector3(0, H / 2, S), new Vector3(S, 0, S), new Vector3(2 * S, H, S)),
+            "A's corner stairs: walked up them to the next storey");
+        Expect(await Go(0, new Vector3(S, 0, S), new Vector3(0, 0, S), new Vector3(0, 0, 0), start), "and back down");
     }
 
     private async Task Build(Structures structures, Structure s, Piece piece)

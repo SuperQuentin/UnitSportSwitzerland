@@ -153,7 +153,7 @@ public partial class BuildProbe
         Expect(GameSettings.Current.LeftShoulder != shoulder, "hands: H still swaps the shoulder");
         Tap(Godot.Key.H);
         await Frames();
-        Expect(tool.Line.Contains(InputHints.Label(PlayerInput.BuildWheel)), $"hands: the hint names the middle button ({tool.Line.Replace('\n', '|')})");
+        Expect(tool.Line.Contains(InputHints.Label(PlayerInput.InteractMount) + ": pieces"), $"hands: the hint names E for the wheel ({tool.Line.Replace('\n', '|')})");
 
         // --- Use builds what the ghost shows, turned and facing as drawn ---
         tool.Select(PieceKind.Stairs, BuildMaterial.Wood);

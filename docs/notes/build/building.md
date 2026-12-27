@@ -26,7 +26,7 @@
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,
   so it is not the shoulder swap (H still is) or the match's ping; let go within 0.25 s with nothing aimed or changed
-  it is passed on as a ping (`BrManager.PingCrosshair`, nothing outside a match). Ring: the 8 `PieceKind`s in enum order, first at the top, each with a `PieceIcons` silhouette, its name and
+  it is passed on as a ping (`BrManager.PingCrosshair`, nothing outside a match). Ring: the 10 `PieceKind`s in `BuildWheelLogic.Order` (clockwise from the top: Roof, Window wall, Wall, Door wall, Half wall, Floor at the bottom, Stairs, Corner left, Corner right, Pillar), each with a `PieceIcons` silhouette, its name and
   `×N` (what the pack pays for in the shown material); one the material does not make (sandbags: walls only) or the pack
   cannot pay for is dimmed with the reason in words under its name, never removed (an unaffordable one can still be picked,
   the ghost then says what is missing; one the material does not make cannot). Middle: the aimed piece (else the current,
@@ -74,7 +74,7 @@
 - **Take back mode** (#2434; display `TakeBackMarks` + `BuildGhost.ShowTakeBack`, decisions `TakeBackLogic` and `BuildWheelLogic.Decide`,
   unit-tested in `TakeBackLogicTests` / `BuildWheelLogicTests`). Chosen as the wheel's fifth material-row choice (letting go enters it
   whatever is aimed, piece and material kept; the wheel opens on it while it is on; a material and letting go returns to
-  building; Esc changes nothing; Q / E, the wheel, D-pad and the left stick wrap round the five). While it is shown the 8 sectors
+  building; Esc changes nothing; Q / E, the wheel, D-pad and the left stick wrap round the five). While it is shown the sectors
   are dimmed and the middle says what it does. **In the mode** (`BuildTool.TakeBack`): no ghost, grid or arrow; the piece looked at
   (`Aim(pickUp: true)`, same ray as before) is outlined: a thick red frame round its box (unshaded, over everything, so it reads in
   Cartoon, PS1 and Realistic, day and night) and a red tint on its own mesh, with BuildGhost's world-space tag over it saying
