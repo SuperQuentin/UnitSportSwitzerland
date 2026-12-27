@@ -26,16 +26,14 @@ public sealed class FleetCabin
         K = k;
         var t = k.T;
         Floor = t.Sill;
-        Ceiling = Floor + Mathf.Min(2.15f, k.CentreY + 0.85f * k.HalfH - Floor);
-        float half = t.DoorWidth / 2, first = float.MaxValue, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
+        (Ceiling, Front, Rear) = k.Cabin;
+        float half = t.DoorWidth / 2, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
         foreach (var d in t.Doors)
         {
             bool aft = d.FromNose > t.Length / 2;
-            if (!aft) (first, firstEnd) = (Mathf.Min(first, d.FromNose - half), Mathf.Max(firstEnd, d.FromNose + half));
+            if (!aft) firstEnd = Mathf.Max(firstEnd, d.FromNose + half);
             else (lastFront, last) = (Mathf.Min(lastFront, d.FromNose - half), Mathf.Max(last, d.FromNose + half));
         }
-        Front = k.Z(first - 0.2f);
-        Rear = k.Z(last + 1.1f);
         Inner = k.InnerX(0f, Floor + 1f) - 0.02f;
         FirstRow = k.Z(firstEnd + 1.25f);
         float end = k.Z(lastFront - 1.0f);
