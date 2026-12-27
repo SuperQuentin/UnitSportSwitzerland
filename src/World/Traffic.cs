@@ -1351,10 +1351,20 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         var before = car.Head;
         var (legEdge, legForward) = (car.Route.Edge, car.Route.Forward);
+        int legBefore = car.Route.Leg;
         // (at the end of its way: dropped this tick, queued or not, #1134)
         car.Odo += car.Speed * dt;
         if (!car.Route.Advance(car.Speed * dt, leg => NextRoad(leg, car))) car.Stuck += 21f;
         if (car.Route.Edge != legEdge) HandOver(car, legEdge, legForward);
+        // (#3020) the legs it passed this tick: a step between a junction path and a road, and one onto a road or path not its own
+        bool pathStep = false, wrongStep = false;
+        for (int k = legBefore; k < car.Route.Leg; k++)
+        {
+            var (a, b) = (car.Route.Legs[k].Edge, car.Route.Legs[k + 1].Edge);
+            if ((a.Path is null) == (b.Path is null)) continue;
+            pathStep = true;
+            if (!LaneGraph.Joins(a, b)) wrongStep = true;   // WrongJoinCount
+        }
         car.Route.Trim(90f);   // the road behind it too: whoever is closing from behind is found on it
         float pull = car.Startle > 0f ? Mathf.Clamp(car.Pull + 0.12f * Mathf.Sin(car.Startle * 14f), Mathf.Min(0f, car.Pull), maxPull) : car.Pull;
         // lane changes (#353): following a taper at its speed, else over ~2.5 s; after the line back to its usual line
@@ -1378,9 +1388,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         if (RecordBusLanes) BusLaneSample(car, pull + lane, dt);
         // (#2299) a body put down further from where it was than it drove: onto a car it never saw coming
         if (!first) (car.LastJump, car.LastFrom) = (MathX.Flat(car.Head - before).Length() - car.Speed * dt, legEdge.GetHashCode());
+        if (!first && wrongStep)
+        {
+            WrongJoins++;
+            WrongJoinStep = Mathf.Max(WrongJoinStep, MathX.Flat(car.Head - before).Length() - car.Speed * dt);
+        }
         if (!first && MathX.Flat(car.Head - before).Length() - car.Speed * dt is var jump && jump > BodyJump)
         {
             BodyJumps++;
+            if (pathStep) BodyJumpsAtPaths++;
             if (BodyJumps <= 12)
             {
                 var (je, jn) = _origin.ToLv95(car.Head);
@@ -2272,6 +2288,15 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
     /// start stood inside the car ahead the moment after): counted, the first logged.
     /// </summary>
     public int BodyJumps { get; private set; }
+    /// <summary>Of <see cref="BodyJumps"/>, those in a tick the car stepped between a junction path and a road (#3020).</summary>
+    public int BodyJumpsAtPaths { get; private set; }
+
+    /// <summary>
+    /// Steps between a junction path and a road that is not its own (#3020: <see cref="LaneGraph.Joins"/>), and the largest
+    /// distance one put the body down further than the car drove (m). Counted only when a car changes edge.
+    /// </summary>
+    public int WrongJoins { get; private set; }
+    public float WrongJoinStep { get; private set; }
 
     /// <summary>Cars stuck 5 s on a two-way road that turned round (#2299), and the times one waited for room in the other lane first.</summary>
     public int TurnRounds { get; private set; }
