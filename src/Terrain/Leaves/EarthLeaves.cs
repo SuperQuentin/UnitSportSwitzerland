@@ -78,7 +78,11 @@ public sealed class EarthLeaves : ILeafSource
         Real = real;
         // the data inside a stadium's facade goes as a region's leaf is read (#1723), as an LV95 tile's (StadiumClip)
 #if GODOT // the offline tools (BlendCheck) build without Godot and without stadiums
-        real.Dress ??= Dress;
+        real.Dress ??= leaf =>
+        {
+            Dress(leaf);
+            StreetPassageLeaves.Open(leaf, real.RoadsOf);   // #3056, after what takes buildings away
+        };
         real.DressRoads ??= (key, tile) => Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf));
 #endif
         _generated = generated;

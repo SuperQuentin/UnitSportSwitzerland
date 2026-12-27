@@ -56,8 +56,13 @@ public sealed record TaxiCall(ushort Craft, bool Salute, float Span, Vector2[] L
         if (a.Leaving || a.Aside || a.Arrival is not { } f || a.Rail is not { } rail || a.S > rail.Vacated + 5 || a.Phase is not (TrafficPhase.Approach or TrafficPhase.Rollout or TrafficPhase.TaxiIn)) return null;
         bool salute = FireService.Salutes(f.Id, !f.Cargo, (AircraftCode)(int)Fleet.AircraftTypes.For(f.Aircraft).Size);
         if (!salute && !AirfieldPatrol.Follows(f.Id, a.Stand.Use)) return null;
+        return rail.Length - rail.Vacated < 200 ? null : Of(a, now, salute);
+    }
+
+    internal static TaxiCall Of(TrafficAircraft a, double now, bool salute)
+    {
+        var rail = a.Rail!;
         double all = rail.Length - rail.Vacated;
-        if (all < 200) return null;
         var line = new Vector2[(int)(all / 10) + 2];
         for (int i = 0; i < line.Length; i++) { var p = rail.NoseWheel(Math.Min(rail.Length, rail.Vacated + i * all / (line.Length - 1))); line[i] = new Vector2((float)p.X, (float)p.Y); }
         return new TaxiCall((ushort)a.Number, salute, (float)a.Frame.Span, line, now + rail.TimeBetween(a.S, rail.Vacated), rail.TimeBetween(rail.Vacated, rail.Length));

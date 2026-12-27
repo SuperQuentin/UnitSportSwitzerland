@@ -16,12 +16,17 @@ public sealed class ClearGround(IReadOnlyList<SitePoint> outline, IReadOnlyList<
     public bool Blocks(SitePoint tail, SitePoint nose, double half, bool yard)
     {
         int n = Math.Max(1, (int)Math.Ceiling(tail.DistanceTo(nose)));
+        var side = SitePoint.Dir(tail.HeadingTo(nose) + 90) * half;
         for (int i = 0; i <= n; i++)
         {
             var p = tail + (nose - tail) * ((double)i / n);
             if (yard && (SiteGeometry.InRing(outline, p) || SiteGeometry.NearestOnRing(outline, p).Distance < Yard)) return true;
             foreach (var way in ways)
-                if (way.Count > 1 && SiteGeometry.NearestOnLine(way, p).Distance < half + Way) return true;
+            {
+                if (way.Count < 2 || SiteGeometry.NearestOnLine(way, p).Distance is var far && far >= half + Way) continue;
+                // (a car's own sides: one that only points at a way along its row is not in it, #3076)
+                if (yard || far < Way || SiteGeometry.NearestOnLine(way, p + side).Distance < Way || SiteGeometry.NearestOnLine(way, p - side).Distance < Way) return true;
+            }
         }
         return false;
     }

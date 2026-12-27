@@ -108,7 +108,8 @@ public sealed partial class FireService
         foreach (int bay in engines)
         {
             double free = bell + Turnout + goals.Count * 4;
-            foreach (var o in others) if (o.Vehicle == RampVehicle.FireEngine && o.Number == bay) free = Math.Max(free, o.Ends + 10);
+            // out already, or before it would be back; what it does later in the day is no reason to wait
+            foreach (var o in others.Where(o => o.Vehicle == RampVehicle.FireEngine && o.Number == bay).OrderBy(o => o.Begins)) if (o.Begins < free + Outing) free = Math.Max(free, o.Ends + 10);
             for (int tries = 0; next < places.Count && tries < 8; next++, tries++)
             {
                 var place = places[next];
@@ -152,11 +153,19 @@ public sealed partial class FireService
         return false;
     }
 
+    /// <summary>So long an outing takes at most, about, s.</summary>
+    private const double Outing = 900;
+
+    /// <summary>Whether a drive of the day is left out for a call: it would begin while the engines are out.</summary>
+    public static bool GivesWay(ServiceRun drive, AirCall c) => drive.For is "drive" or "drill" && drive.Begins >= c.Begins && drive.Begins < c.Begins + 2 * Outing;
+
     /// <summary>Who drives out on a call, and when they are back. The same call later, over by then, has the same way out.</summary>
     /// <param name="others">What the engines do besides.</param>
     public List<ServiceRun> On(AirCall c, IReadOnlyList<ServiceRun> others)
     {
         if (Bays.Count == 0) return [];
+        // a call comes before the drives of the day that have not begun
+        others = [.. others.Where(o => !GivesWay(o, c))];
         double Leaves(double there, double most) => c.Open ? there + most : Math.Min(there + most, Math.Max(there + StayLeast, c.Over + 10));
         string name = FormattableString.Invariant($"call {c.Id}");
         if (c.Kind == AirCallKind.Crash)
@@ -198,6 +207,8 @@ public sealed partial class FireService
     }
 
     /// <summary>One arrival in so many comes in with something wrong: a light in the cockpit, mostly.</summary>
-    private const int Seldom = 400;
+    private static int Seldom = 400;
+    /// <summary>For the checks: every few of them, and a salute for every airliner that passes a place for it.</summary>
+    internal static void Often() => (Seldom, Rare) = (7, 1);
     public static bool Troubled(string flight) => FlightRules.Hash("trouble " + flight) % Seldom == 0;
 }

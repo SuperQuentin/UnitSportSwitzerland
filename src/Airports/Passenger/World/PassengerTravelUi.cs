@@ -85,7 +85,7 @@ public partial class PassengerTravelUi(AirPassengers me) : CanvasLayer
         if (!IsOpen) return;
         // (landed and the doors open meanwhile: nothing left to ask)
         if (me.DestinationText == null) { Close(); return; }
-        _title.Text = $"To {me.Record.City} now?";
+        _title.Text = $"To {me.DestinationCity} now?";
         _where.Text = me.DestinationQuestion;
     }
 

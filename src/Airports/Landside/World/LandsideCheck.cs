@@ -51,13 +51,21 @@ public static class LandsideCheck
             foreach (var (p, plan) in known)
             {
                 if (plan!.Doors.All(d => d.Kind != DoorKind.Entrance)) continue;
-                var (data, _, _) = LandsideReader.ReadAsync(p, source).GetAwaiter().GetResult();
+                // (away from the main thread: it goes on where it was called, and would wait for this very wait)
+                var (data, _, _) = Task.Run(() => LandsideReader.ReadAsync(p, source)).GetAwaiter().GetResult();
                 var made = LandsidePlan.Of(site, p.Terminal, LandsideStore.DoorsOf(p, plan), data);
                 bool all = made.Walks.Notes.Count == 0;
                 ok &= all;
                 say($"[landsideplans] {(all ? "ok  " : "FAIL")} {p.Key} {p.Terminal.Name}: {made.Walks.Walks.Count} of {made.Walks.Places.Count} ways on foot, {made.Walks.Posts.Count} posts, {made.Bays.Count} bays, {made.Fingerprint():x16}");
                 foreach (var w in made.Walks.Walks)
                     say($"[landsideplans]        {made.Walks.Places[w.Place].Kind} {made.Walks.Places[w.Place].Label} {made.Walks.Places[w.Place].Id}: {SiteGeometry.Length(made.Walks.Whole(w)):F0} m");
+                if (data.CarBays.Count > 0 && made.Walks.OverBays(data.CarBays) is var (inBays, askew))
+                {
+                    // through a row from end to end, never along one (a metre or two where a way turns)
+                    bool clear = askew <= 3 * made.Walks.Walks.Count;
+                    ok &= clear;
+                    say($"[landsideplans] {(clear ? "ok  " : "FAIL")}   {data.CarBays.Count} bays in its car parks, {inBays:F0} m of the ways lead through one, {askew:F0} m of them askew");
+                }
                 foreach (string n in made.Walks.Notes) say($"[landsideplans]      ! {n}");
                 Planned?.Invoke(p, made, data);
             }
