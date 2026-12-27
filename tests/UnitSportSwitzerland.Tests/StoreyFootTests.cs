@@ -71,6 +71,9 @@ public class StoreyFootTests
         Assert.True(StoreyFoot.OpeningStays(4.0f, 4.8f, 5.5f, window: true));
         Assert.False(StoreyFoot.OpeningStays(4.0f, 4.7f, 5.5f, window: true));
         Assert.False(StoreyFoot.OpeningStays(0.5f, 0.4f, 0.4f, window: false));   // under the ground: never
+        // Saillon's uphill side: a ground-storey window 1 m over the floor where the ground rises 0.5 m over it at one corner
+        Assert.False(StoreyFoot.OpeningStays(-1f, 0.2f, -0.5f, window: true));
+        Assert.True(StoreyFoot.OpeningStays(-1f, 0.2f, 0f, window: true));        // a level street a little under the floor
     }
 
     [Fact]
@@ -79,9 +82,10 @@ public class StoreyFootTests
         float x = StoreyFoot.Carry(7, 12.34f);
         Assert.Equal(7f, System.MathF.Floor(x));
         Assert.Equal(12.34f, StoreyFoot.DropOf(x), 2);
-        Assert.Equal(7.999f, StoreyFoot.Carry(7, 150f), 4);   // the deepest it says: 98.9 m
-        Assert.Equal(0f, StoreyFoot.DropOf(StoreyFoot.Carry(7, -3f)), 4);   // the ground over the floor reads as 0 m
-        Assert.Equal(-1f, StoreyFoot.DropOf(7f));                         // a whole count: not known
+        Assert.Equal(7.999f, StoreyFoot.Carry(7, 150f), 4);   // the deepest it says: 89.9 m
+        Assert.Equal(-3f, StoreyFoot.DropOf(StoreyFoot.Carry(7, -3f)), 3);   // an uphill side: the ground 3 m over the floor
+        Assert.Equal(-9f, StoreyFoot.DropOf(StoreyFoot.Carry(7, -40f)), 3);   // the highest it says
+        Assert.True(float.IsNaN(StoreyFoot.DropOf(7f)));                     // a whole count: not known
         // halfway along a wall the shader's interpolated value is the depth halfway, the count still whole
         float mid = (StoreyFoot.Carry(7, 4f) + StoreyFoot.Carry(7, 10f)) / 2f;
         Assert.Equal(7f, System.MathF.Floor(mid));

@@ -90,7 +90,7 @@ varying flat vec4 rs_corner;    // where the triangle's first vertex stands on t
 #endif
 
 varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate (<0 = none); fragment() reads it as `facade`
-varying float base_drop;  // a dressed base's or a semi-basement wall's (#2777): metres the ground lies under the floor here, -1 not known
+varying float base_drop;  // a plain wall's, a dressed base's, a semi-basement wall's (#2777): metres the ground lies under the floor here (under 0: over it), -100 not known
 varying float storey_count; // whole storeys in the wall; grid stops below this
 varying vec3 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
@@ -199,7 +199,7 @@ float band(float edge, float x, float w) {
 // in the wall's own material (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its ledge at the floor,
 // a few small cellar openings in each storey's depth of it, fewer lower down.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
-// drop: the ground's depth under the floor here (-1 not known), slope its change along u, off the metres of storeys carried
+// drop: the ground's depth under the floor here (-100 not known), slope its change along u, off the metres of storeys carried
 // down over this base (#2777): an opening whose lower edge the ground covers at either corner is left out (Saillon, Lutry)
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
         bool raised, int mat, float drop, float slope, float off, inout float glass, inout vec3 glow SURF_ARG) {
@@ -255,7 +255,7 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
         float sur = 0.12;
         // StoreyFoot.OpeningStays: a cellar opening's lower edge over the ground at both corners
-        bool clear = drop < 0.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= y1 + off;
+        bool clear = drop < -50.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= y1 + off;
         if (clear && cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
                 bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);
@@ -278,7 +278,7 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
         float x0 = 0.40 * window_spacing, x1 = 0.60 * window_spacing;
         float y0 = 0.32, y1 = 0.72, sur = 0.07;
         float vbottom = (raised ? level * storey_h : d - vd) + y1 + off;   // its lower edge, metres under the floor
-        bool clear = drop < 0.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= vbottom;
+        bool clear = drop < -50.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= vbottom;
         if (clear && fd > 0.0 && vr < odds && cu > x0 - sur && cu < x1 + sur && vd > y0 - sur && vd < y1 + sur) {
             if (cu > x0 && cu < x1 && vd > y0 && vd < y1) {
                 float bw = (x1 - x0) / 4.0;
@@ -1569,11 +1569,11 @@ void vertex() {
     // a roof's UV2 is its own frame, not a storey count or a garage flag
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
     // a dressed base's count carries the ground's depth under the floor in its fraction, metres / 100 (StoreyFoot.Carry)
-    // a dressed base's or a semi-basement wall's count carries the ground's depth under the floor in its fraction,
-    // (1 + metres) / 100 (StoreyFoot.Carry); a fraction of 0 says none
-    bool carries = roof_kind < 0.5 && garage_flag > 0.025 && garage_flag < 0.08;
+    // a plain wall's, a dressed base's or a semi-basement wall's count carries the ground's depth under the floor in its
+    // fraction, (10 + metres) / 100 (StoreyFoot.Carry); a fraction of 0 says none
+    bool carries = roof_kind < 0.5 && garage_flag > -0.01 && garage_flag < 0.08;
     float carry_f = fract(UV2.x);
-    base_drop = carries && carry_f > 0.005 ? carry_f * 100.0 - 1.0 : -1.0;
+    base_drop = carries && carry_f > 0.005 ? carry_f * 100.0 - 10.0 : -100.0;
     storey_count = roof_kind > 0.5 ? 0.0 : carries ? floor(UV2.x) : UV2.x;
 #ifdef STYLE_REAL
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
@@ -1613,7 +1613,7 @@ void fragment() {
     float carry_ux = dFdx(facade_in.x), carry_uy = dFdy(facade_in.x);
     float carry_slope = (dFdx(base_drop) * carry_ux + dFdy(base_drop) * carry_uy) / max(carry_ux * carry_ux + carry_uy * carry_uy, 1e-8);
     float carry_off = 0.0;   // metres of storeys carried down over the base (the base's openings measure from the floor)
-    if (base_drop >= 0.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
+    if (garage_flag > 0.025 && base_drop > -50.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
         float h = wall_frame.z;
         float row0 = garage_flag < 0.07 ? 1.0 : 0.0;   // a semi-basement's row of windows stays
         // the ground's depth at the lower of the window column's edges
@@ -1867,6 +1867,13 @@ void fragment() {
         // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
         float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
         windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
+        // no window the ground covers (#2777, StoreyFoot.OpeningStays; Saillon's uphill side, Lutry's sloping pavement): its
+        // lower edge 0.8 m over the ground at both its corners, the ground's line the wall carries (a carried storey's true
+        // height under the floor)
+        if (windowed && base_drop > -50.0) {
+            float wg = base_drop + min((cell.x * window_spacing + lo.x - u) * carry_slope, (cell.x * window_spacing + hi.x - u) * carry_slope);
+            windowed = wg + (floor(facade_in.y) + wlo.y) * storey_h >= 0.8;
+        }
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
         // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour

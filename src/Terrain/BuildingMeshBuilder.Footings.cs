@@ -328,7 +328,7 @@ public static partial class BuildingMeshBuilder
             // a dressed base (#2777): the ground's depth under the floor at each end, along the wall edge as the wall's own
             // triangle has it between its corners, so the storeys it carries down meet the wall's
             float xA = front.Count, xB = front.Count;
-            if ((flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff)
+            if ((flag == 0f || flag == DressedFootFlag || flag == DressedStoneFlag || Semi(flag)) && !CarryOff && !StoreyFootOff)
             {
                 var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
                 float du = DropOut(tile, ground, b, u, run.Tangent, carry), dw = DropOut(tile, ground, b, w, run.Tangent, carry);

@@ -818,11 +818,11 @@ public static partial class BuildingMeshBuilder
                 if (bluntEnds != null && dressed != 0f && triUv2.Y is 0f or SemiBasementFlag && bluntEnds.TryGetValue((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start), out int blunt))
                     triUv2.Y += BluntEndStep * blunt;
 
-                // a dressed base and a semi-basement wall (#2777): each corner's UV2.x carries the ground's depth under the floor
-                // there, so the shader carries the storeys down through the base column by column and leaves out an opening
-                // the ground covers
+                // a plain wall, a dressed base and a semi-basement wall (#2777): each corner's UV2.x carries the ground's depth
+                // under the floor there, so the shader leaves out a window or an opening the ground covers and carries the
+                // storeys down through a dressed or semi-basement base column by column
                 Vector2 u2A = triUv2, u2B = triUv2, u2C = triUv2;
-                if ((triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && !isRoof && ground != null && !CarryOff)
+                if ((triUv2.Y == 0f || triUv2.Y == DressedFootFlag || Semi(triUv2.Y)) && storey > 0f && !isRoof && ground != null && !CarryOff && !StoreyFootOff)
                 {
                     var along = runs[t].Tangent;
                     int count = (int)triUv2.X;

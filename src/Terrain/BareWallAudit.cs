@@ -252,8 +252,8 @@ public static class BareWallAudit
         for (int i = 0; i < 3; i++)
         {
             float d = StoreyFoot.DropOf(mesh.Uv2s[k + i].X);
-            if (d < 0f) return default;
-            drop += d / 3f;
+            if (float.IsNaN(d)) return default;
+            drop += MathF.Max(d, 0f) / 3f;
         }
         return (semi ? storey : 0f, StoreyFoot.Carried(drop, storey, semi) * storey);
     }

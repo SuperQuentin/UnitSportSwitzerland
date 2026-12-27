@@ -52,7 +52,13 @@ public static class StoreyFoot
     public const float BaseMin = 1.5f;
 
     /// <summary>Metres the ground falls under the floor that a wall's UV2.x carries to the shader at the most.</summary>
-    public const float CarryMax = 98.9f;
+    public const float CarryMax = 89.9f;
+
+    /// <summary>Metres the ground rises over the floor that a wall's UV2.x carries at the most (an uphill side, Saillon).</summary>
+    public const float CarryMin = -9f;
+
+    /// <summary>The offset that keeps a <see cref="Carry"/> fraction over 0 for every depth it carries.</summary>
+    private const float CarryOffset = 10f;
 
     /// <summary>
     /// The whole storeys a base carries down where the ground lies <paramref name="drop"/> under the floor: a dressed base's
@@ -62,24 +68,25 @@ public static class StoreyFoot
         storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor(((semi ? drop - storey : drop) - BaseMin) / storey));
 
     /// <summary>
-    /// A dressed base's or a semi-basement wall's UV2.x at one vertex: its wall's storey count, whole, and how far the ground
-    /// lies under the floor there in its fraction, (1 + metres) / 100, so a fraction of 0 says "not known" (#2777). The shader
-    /// splits them (floor and fract); interpolated along the wall the fraction is the ground's line, and the count stays
-    /// whole. Ground over the floor reads as 0 m: every opening under the floor is then under it too.
+    /// A plain wall's UV2.x at one vertex (a dressed base's, a semi-basement wall's too): its wall's storey count, whole, and
+    /// how far the ground lies under the floor there in its fraction, (10 + metres) / 100, from <see cref="CarryMin"/> (over
+    /// the floor) to <see cref="CarryMax"/>, so a fraction of 0 says "not known" (#2777). The shader splits them (floor and
+    /// fract); interpolated along the wall the fraction is the ground's line, and the count stays whole.
     /// </summary>
-    public static float Carry(int count, float drop) => count + (1f + Math.Clamp(drop, 0f, CarryMax)) / 100f;
+    public static float Carry(int count, float drop) => count + (CarryOffset + Math.Clamp(drop, CarryMin, CarryMax)) / 100f;
 
-    /// <summary>The ground's depth under the floor a <see cref="Carry"/> value says, or -1 where it says none.</summary>
+    /// <summary>The ground's depth under the floor a <see cref="Carry"/> value says (under 0: over it), NaN where it says none.</summary>
     public static float DropOf(float carry)
     {
         float f = carry - MathF.Floor(carry);
-        return f < 0.005f ? -1f : f * 100f - 1f;
+        return f < 0.005f ? float.NaN : f * 100f - CarryOffset;
     }
 
     /// <summary>
-    /// Whether an opening under the floor stays (#2777, Saillon and Lutry): its lower edge <paramref name="bottom"/> metres
-    /// under the floor, the ground <paramref name="dropA"/> and <paramref name="dropB"/> under it at its two corners. A window
-    /// keeps <see cref="WindowClear"/> over the ground at both, a cellar opening (a semi-basement's window, a vent) any.
+    /// Whether an opening stays (#2777, Saillon and Lutry): its lower edge <paramref name="bottom"/> metres under the floor
+    /// (under 0: over it), the ground <paramref name="dropA"/> and <paramref name="dropB"/> under the floor at its two corners.
+    /// A window keeps <see cref="WindowClear"/> over the ground at both, a cellar opening (a semi-basement's window, a vent)
+    /// any. The shader tests the window grid and the plinth's openings so.
     /// </summary>
     public static bool OpeningStays(float bottom, float dropA, float dropB, bool window) =>
         MathF.Min(dropA, dropB) - bottom >= (window ? WindowClear : 0f);
