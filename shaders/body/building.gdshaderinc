@@ -264,23 +264,29 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     return c;
 }
 
+// A wall run's length where the vertex knows it (#3052): a town dress's run (1-5) and a regional stone house's (9, 10,
+// 11, 15) carry it in relief_len; 0 elsewhere (a plain wall's is unknown, a barn's relief_len is its place).
+float known_run(int reg, int dress, float run_len) {
+    if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
+    if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
+    return 0.0;
+}
+
 // Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
 // y the last before those at its far end (0: the run's end is unknown, as on a plain wall). The quoins are the widest
 // stone of town_dress's historic dress (3) and lowland_wall's and engadin_wall's houses, plus a hand's breadth.
 vec2 shutter_clear(int reg, int dress, float run_len) {
+    float run = known_run(reg, dress, run_len);
     float q = 0.0;
-    float run = 0.0;
-    if (reg == 0 && dress >= 1 && dress <= 5) {
-        run = run_len;
+    if (reg == 0) {
 #ifdef STYLE_REAL
         if (dress == 3) q = 0.55;
 #else
         if (dress == 3) q = 0.92;
 #endif
         if (run <= 4.0) q = 0.0;   // town_dress puts none on a run this short
-    } else if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) {
-        run = run_len;
-        q = run > 2.0 ? (reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60) : 0.0;
+    } else if (run > 2.0) {
+        q = reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60;
     }
     float margin = q > 0.0 ? 0.08 : 0.0;
     return vec2(q + margin, run > 0.0 ? run - q - margin : 0.0);
@@ -1787,6 +1793,10 @@ void fragment() {
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
+        // a window only where its opening fits on the run (#3052): none cut by the run's end, none on the jog between two
+        // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
+        float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
+        windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
         // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
