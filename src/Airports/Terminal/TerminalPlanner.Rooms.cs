@@ -253,6 +253,7 @@ public static partial class TerminalPlanner
             // has the name the schedule has for them
             var called = bus.Select(s => s.Gate).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
             int doors = called.Count == 0 || called.Count == bus.Count ? TerminalPlace.BusDoors(bus.Count) : Math.Min(8, called.Count);
+            var reached = _in.BusWalls.Select(w => (At: Seen(_frame.In(w.At)), Ahead: Seen(_frame.In(w.At + w.Out)))).ToList();
             var spots = new List<(int Zone, Vector2 At, Vector2 Out)>();
             for (int i = 0; i < doors; i++)
             {
@@ -275,7 +276,10 @@ public static partial class TerminalPlanner
                         if (_bus < 0 && f.Access != Access.Airside) room -= 6;
                         if (f.Out.Y < -0.7f) room -= 10;   // not onto the street
                         room -= 0.01f * p.X;               // ties: from one side, always the same
-                        if (room > best && room > 5) (best, at) = (room, (f.Zone, p, f.Out));
+                        if (room <= 5) continue;
+                        // where a bus gets to before anywhere else
+                        if (reached.Exists(w => (w.Ahead - w.At).Dot(f.Out) > 0.9f && w.At.DistanceTo(p) < 8)) room += 100;
+                        if (room > best) (best, at) = (room, (f.Zone, p, f.Out));
                     }
                 }
                 if (at.Zone < 0) break;

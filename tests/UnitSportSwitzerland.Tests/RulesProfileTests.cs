@@ -73,6 +73,7 @@ public class RulesProfileTests
         Assert.Equal(MarkingSet.SwissSsv, ch.Markings);
         Assert.Equal(HouseCatalogue.Swiss, ch.Houses);
         Assert.Same(CivilZone.Zurich, ch.Zone);
+        Assert.False(ch.SlabGuards);
         // OsmSpeed's CH:* values
         Assert.Equal(50, RulesProfile.ImplicitSpeed("CH:urban"));
         Assert.Equal(80, RulesProfile.ImplicitSpeed("CH:rural"));
@@ -90,6 +91,7 @@ public class RulesProfileTests
         Assert.Equal(CentreLineColour.Yellow, on.CentreLine);
         Assert.Equal(SignSet.OntarioOtm, on.Signs);
         Assert.Equal(MarkingSet.OntarioOtm, on.Markings);
+        Assert.True(on.SlabGuards);
         Assert.Equal(HouseCatalogue.Ontario, on.Houses);
         Assert.Equal("America/Toronto", on.Zone.Iana);
         Assert.Equal(50, RulesProfile.ImplicitSpeed("CA:ON:urban"));
