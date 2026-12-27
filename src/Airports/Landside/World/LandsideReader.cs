@@ -145,16 +145,20 @@ public static class LandsideReader
     }
 
     /// <summary>
-    /// All that collides on a leaf but its ground, its buildings' shells, bridge decks and kerbed islands, as <see cref="LeafCollision.Prepare"/>
+    /// All that collides on a leaf but its ground, its buildings' shells, as <see cref="LeafCollision.Prepare"/>
     /// puts it together, in the stand-in tile's frame.
     /// </summary>
     private static List<Vector3> Solid(LeafStand stand)
     {
         var faces = new List<Vector3>([.. stand.ExtraFaces, .. stand.SiteFaces]);
         if (stand.Roads is { } roads)
+        {
+            // a bridge's end is near the ground: its parapet and the open edge of its slab stop who comes past (#2999)
+            faces.AddRange(RoadMeshBuilder.BuildBridgeCollisionFaces(roads));
             faces.AddRange([.. RoadWallBuilder.BuildCollisionFaces(roads), .. RailingBuilder.BuildCollisionFaces(roads), .. IslandBuilder.BuildCollisionFaces(roads), .. RoadSignBuilder.BuildCollisionFaces(roads),
                 .. CatenaryBuilder.BuildCollisionFaces(roads), .. ParkingBuilder.BuildCollisionFaces(roads), .. StopBuilder.BuildCollisionFaces(roads),
                 .. SignalBuilder.BuildCollisionFaces(roads), .. RoadStreetBuilder.BuildCollisionFaces(roads)]);
+        }
         return faces;
     }
 

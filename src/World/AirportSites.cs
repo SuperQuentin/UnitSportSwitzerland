@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Landside;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Leaves;
@@ -82,6 +83,14 @@ public static class AirportSites
                 if (!held.TryGetValue(key, out var tile)) held[key] = tile = leaves.HeightsOf(key);
                 return tile == null ? double.NaN : SiteLevels.HeightOn(tile, u, v) - site.Origin.H;
             });
+            site.Landside.Lanes = LaneGround.Of(site, leaves);
+            if (site.Landside.Lanes.Count > 0)
+            {
+                GD.Print($"[airports] {site.Code}: {site.Landside.Lanes.Sum(l => SiteGeometry.Length(l.Line)):0} m of street to the kerb laid up to {site.Landside.Lanes.Max(l => l.Was.Zip(l.Up).Max(h => h.First - h.Second)):0.0} m lower");
+                // the walls beside them stand on the ground they leave
+                foreach (var t in site.Terminals)
+                    t.Round = [.. t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => Math.Round(StreetGrades.Most(site.Landside.Lanes, r.Second.Off, r.First), 2))];
+            }
             return site.ToJson();
         })).Value;
         return filled.Length > 0 ? AirportSite.FromJson(filled) : site;

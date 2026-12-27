@@ -31,6 +31,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   gets on. A lane of 4 m or less without a sidewalk is one too, at a carriageway's price (`Shared`). `AccessWalk.Over` says which deck each
   point is on; paving, crossings, posts and `ClearGround` use `OnGround()` alone. Posts stand at a bridge's ends. The world builds no sidewalk on
   a bridge, so a deck's sidewalk way runs on the edge of its roadway.
+- **A bridge's end stops who comes past it** (`LandsideReader.Solid`): its parapet and the open edge of its slab, 0.3 m up. The planner left them out, and the way from Geneva's P1 crossed one.
 - **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
 - **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the
@@ -97,6 +98,11 @@ closed the only way in, and the 1.2 m "step" there was the ground floor inside. 
 beside a public street on the ground, as the network is read (`AirportSites.WithLevels`, so everybody has the same outline and a client its
 server's), and the ground at the new wall is read again. A street through the middle changes nothing and stays closed to signs.
 
+**A false hump on the way there** (`StreetGrades`, `LaneGround`): a survey sees no ground under a deck, so that lane went up 4 m in 5 and down again.
+`KerbRoads` (#2970) brings roads down only near the kerb and leaves a 2:3 bank at its reach. So where the streets up to 120 m from a ground kerb have a
+cliff (over 25 %), the whole hump is laid on the lowest line no steeper than 12 %, never higher than it was; a street that meets a bridge up there stays.
+The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf is read, roads and the ground beside them, after `TerminalGround`.
+
 ## Bots
 
 `BotTerminalVisit`: a bot within 25 m of a marked way takes it to the door, then visits the terminal as before (#2579).
@@ -104,6 +110,8 @@ server's), and the ground at the new wall is read again. A street through the mi
 
 ## Checks
 
+- **`--landsideitems walk:ID:P1,drive:ID,look:ID:P1:bridge+kerb,signs:ID`** (with `--landside solo|look`, ID a terminal's): one after the other, each with its own
+  7 minutes and result, so a fault costs one item. `drive` takes a real car down the last 250 m of each way in to the kerb.
 - **`--landsideplans DIR[,DIR]`** (headless, a region folder, no world, about 30 s an airport): ways on foot from every place, ways in by road, and each
   terminal and car park by its signs. Run it first; a drive or a walk in the world only after.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the

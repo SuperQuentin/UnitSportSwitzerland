@@ -152,7 +152,7 @@ public sealed class AccessRoutes
         foreach (var t in terminals)
         {
             var ring = t.Outline.Outer;
-            if (ring.Count < 3 || !r.Line.Any(p => SiteGeometry.NearestOnRing(ring, p).Distance < 30 || SiteGeometry.InRing(ring, p))) continue;
+            if (ring.Count < 3 || !LandsideRules.Every(r.Line, 20).Any(p => SiteGeometry.NearestOnRing(ring, p).Distance < 30 || SiteGeometry.InRing(ring, p))) continue;
             if (LandsideRules.Every(r.Line, 1).Any(p => SiteGeometry.Contains(t.Outline, p) && SiteGeometry.NearestOnRing(ring, p).Distance > 1)) return true;
         }
         return false;
