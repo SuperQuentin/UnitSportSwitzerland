@@ -169,6 +169,29 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
   use it on one side of a connection.
 - Plan version 47.
 
+## Whole city blocks: shops on all four sides (#3024)
+
+Rue des Eaux-Vives' two plain blocks (tile 2501_1117: EGID 1013562 and 295097771) are whole blocks drawn as one solid. The street
+looked at their end walls, and shops were planned along two opposite sides only.
+
+- **End shops** (`EndStrips`, `EndShops`, `Footprint.StreetLeft/StreetRight`): an end of the plan on a street gets shops up to 9 m deep
+  (`EndDepth`) along its whole wall. The flats keep the rest where at least 5 m is left (`EndRest`); a narrower end is all shops. An end
+  with a garage ramp gets none: the plan keeps the ramp's column solid behind it.
+- **Corridor wings** (`StripShops`, `StreetStrip`): a wing with flats either side of a corridor has shops on the side a street faces.
+- **Long plans** (`BuildingFootprint.SideMax`, `BlockMaxSide`): an Apartment or Other building of 3 storeys or more is planned whole up to
+  200 m, was 120 m. The rest of a longer block had no units.
+- **Tall houses with mapped shops** (`HoldsShops`): a House or Commercial building in a town, of 3 storeys and 200 m2 or more, holding a mapped
+  shop and at least two shops and dining venues together, gets shop units. It had its main door's front only.
+- `--one-side-shops` turns off only these rules, the before half of a picture pair; `--plain-units` turns them off with #2715's. Client and
+  server need the same.
+- `--flatcheck` plans three city blocks with a street on all four sides (pictures `test_output/flats/city_*.svg`).
+- Measured Dec 27 2026, the six Geneva tiles of #2715, before -> after: unit fronts 3,296 -> 4,520, offices 557 -> 885, mapped shops shown
+  835 -> 938 of 1,217, glass 23.8 -> 30.9 % of the town street front.
+- **Mapped shops still without a front, 279**: mostly more shops than the building has fronts (courtyards, malls and upper floors among them),
+  over 15 m inside the walls, cinemas and public buildings, or no street.
+- Left for later: about 8.5 km of wall in blocks whose main door is too far from the planned wings ("no street door on a wing").
+- Plan version 48.
+
 ## Checks
 
 - `--shopfrontsurvey[,out] --chunks <dir> [--tiles E_N,...]` (`ShopFrontSurvey`): per tile the places, the fronts off and on,
