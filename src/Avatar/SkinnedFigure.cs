@@ -105,6 +105,9 @@ public partial class SkinnedFigure : MeshInstance3D
     /// <summary>What the head bone does to the mesh as last posed: the transform of something laid on the head at rest.</summary>
     internal Transform3D HeadBone => Leader is var l && l._posed && l._bones.Length > HumanMeshBuilder.BoneHead ? l._bones[HumanMeshBuilder.BoneHead] : Transform3D.Identity;
 
+    /// <summary>What a bone does to the mesh as last posed (rest to now): the transform of a rigid part built at rest on that bone.</summary>
+    internal Transform3D BoneMove(int bone) => Leader is var l && l._posed && bone < l._bones.Length ? l._bones[bone] : Transform3D.Identity;
+
     /// <summary>A copy of the bones as last posed, for <see cref="Replay"/>.</summary>
     internal Transform3D[] CopyBones() => (Transform3D[])Leader._bones.Clone();
 

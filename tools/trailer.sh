@@ -60,8 +60,10 @@ cd "$(dirname "$0")/.."
 mode=${1:-preview}
 shots=${2:-all}
 GODOT=${GODOT:-godot}
-SIZE=${SIZE:-1920x1080}
 FILM=${FILM:-story}
+# "Sept Portes" (#3121) is a vertical film, for phones
+[ "$FILM" = sevengates ] && SIZE=${SIZE:-1080x1920}
+SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
 films=$TRAILERS/$FILM
@@ -72,6 +74,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
+  sevengates) title="Sept Portes temp" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -88,6 +91,8 @@ if [ "$FILM" = london ]; then
   # a long stage timeout: the first shot builds the region's traffic and trees before its ground is idle
   film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
 fi
+# a cold start on a slow terrain drive takes minutes for the first shot (#3121)
+[ "$FILM" = sevengates ] && film=(--trailer-stage-timeout 600)
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -104,6 +109,8 @@ esac
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
+  # Sept Portes has no song to download yet: its temporary beat is made by hand (docs/trailer/sept-portes.md)
+  [ "$FILM" = sevengates ] && { echo "no $song: put the film's music there" >&2; exit 1; }
   curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
 fi
 

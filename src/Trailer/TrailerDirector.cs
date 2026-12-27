@@ -351,6 +351,7 @@ public partial class TrailerDirector : Node
             AddChild(_set);
             _set.GlobalPosition = _origin.ToWorld(shot.SetAt.E, shot.SetAt.N, SetAltitude);
             _props.Add(_set);
+            if (_set is IFilmPiece moving) _pieces.Add(moving);
         }
         if (shot.Moon > 0f)
         {
@@ -366,6 +367,8 @@ public partial class TrailerDirector : Node
             AddChild(moon);
             _props.Add(moon);
         }
+        _near ??= _camera.Near;
+        _camera.Near = shot.Near ?? _near.Value;
         _shotCamera = CameraFor(shot);
         _settledFor = 0;
         _drawnFor = 0;
@@ -388,6 +391,7 @@ public partial class TrailerDirector : Node
     };
 
     private TrueNorth.Near _cameraNorth;
+    private float? _near;
 
     /// <summary>A point of the shot's set in this frame's world space (null: no set).</summary>
     private Vector3? SetPoint(Vector3 local) => _set != null && IsInstanceValid(_set) ? _set.GlobalTransform * local : null;
@@ -815,8 +819,10 @@ public partial class TrailerDirector : Node
         if (_stillsDir != null)
         {
             Directory.CreateDirectory(_stillsDir);
-            foreach (var (f, tag) in new[] { (0.0, "a"), (0.5, "b"), (1.0, "c") })
-                _stills.Enqueue((System.Math.Min(f * shot.Length, shot.Length - 1.0 / _fps), Path.Combine(_stillsDir, $"{shot.FileStem}{tag}.png")));
+            // three a shot, or --trailer-stills-count N evenly from first to last
+            int n = CmdArgs.Value("--trailer-stills-count") is { } c && int.TryParse(c, out int many) ? System.Math.Clamp(many, 2, 26) : 3;
+            for (int i = 0; i < n; i++)
+                _stills.Enqueue((System.Math.Min(i * shot.Length / (n - 1), shot.Length - 1.0 / _fps), Path.Combine(_stillsDir, $"{shot.FileStem}{(char)('a' + i)}.png")));
         }
         if (_song != null)
         {
