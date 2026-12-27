@@ -135,7 +135,15 @@ public static class CorePlanner
         // a mouth stays on its street: at most MostMouth out, half the street where a junction stands at its other end (a
         // shorter street joins two nodes of one junction: phase 5's multi-node cores)
         double cap = most;
-        double Most(int k) => Math.Min(cap, arms[k].Reach);
+        // (#2930, Ontario) a mouth held at the marked crossing OSM maps on its arm, never inside the kerb line of a neighbouring arm's
+        // road (the crosswalk would stand in its lanes): there the kerb wins
+        var floor = new double[n];
+        var start = Frames(arms, m);
+        for (int k = 0; k < n; k++)
+            foreach (int j in (ReadOnlySpan<int>)[(k + n - 1) % n, (k + 1) % n])
+                if (j != k) floor[k] = Math.Max(floor[k], KerbCorner(start, arms, k, j));
+        double AtCrossing(int k) => arms[k].ReleaseHold ? double.MaxValue : Math.Max(arms[k].CrossingHold, floor[k]);
+        double Most(int k) => Math.Min(cap, Math.Min(arms[k].Reach, AtCrossing(k)));
         var held = new bool[n];
         var needs = new double[n];
         for (int round = 0; round < 8; round++)
@@ -180,6 +188,13 @@ public static class CorePlanner
         core.MouthsAtReach = Enumerable.Range(0, n).Count(k => held[k] && Most(k) < cap);
         for (int k = 0; k < n; k++)
             if (held[k] && Most(k) < cap) core.ArmsAtReach.Add(arms[k].Arm);
+        for (int k = 0; k < n; k++)
+            if (arms[k].CrossingHold < double.MaxValue && !arms[k].ReleaseHold)
+            {
+                core.CrossingFloors[arms[k].Arm] = (arms[k].CrossingHold, floor[k], needs[k]);
+                if (floor[k] > arms[k].CrossingHold) core.KerbWins.Add(arms[k].Arm);
+                if (held[k] && AtCrossing(k) < Math.Min(cap, arms[k].Reach)) core.HeldAtCrossing.Add(arms[k].Arm);
+            }
 
         // two arms leaving within a gore of each other at their mouths (a garage ramp beside its street, #854, the user, Oct 19):
         // a move between them turns back round the gore's nose, a U-turn no one makes
@@ -669,6 +684,27 @@ public static class CorePlanner
     }
 
     // ------------------------------------------------------------------ geometry of one connector
+
+    /// <summary>
+    /// Where arm <paramref name="k"/>'s kerb line on <paramref name="j"/>'s side meets <paramref name="j"/>'s on its side, as a station
+    /// on <paramref name="k"/> (#2930): the corner of the two roads' carriageways, squared; 0 where they do not meet ahead of both.
+    /// </summary>
+    private static double KerbCorner(Frame[] frames, List<ArmPlan> arms, int k, int j)
+    {
+        double best = double.MaxValue;
+        var (a, b) = (arms[k].Mouth, arms[j].Mouth);
+        foreach (double ok in (ReadOnlySpan<double>)[a.CarriagewayLeft, a.CarriagewayRight])
+            foreach (double oj in (ReadOnlySpan<double>)[b.CarriagewayLeft, b.CarriagewayRight])
+            {
+                Vec2 p = frames[k].Point(ok), q = frames[j].Point(oj), du = frames[k].U, dv = frames[j].U;
+                double cross = du.Cross(dv);
+                if (Math.Abs(cross) < 0.2) continue;   // near parallel: no corner between them
+                double t = (q - p).Cross(dv) / cross, u = (q - p).Cross(du) / cross;
+                // both stations ahead of the node: the corner between the two arms (the others lie behind one of them)
+                if (frames[k].Station + t >= 0 && frames[j].Station + u >= 0) best = Math.Min(best, frames[k].Station + t);
+            }
+        return best == double.MaxValue ? 0 : best;
+    }
 
     private static Frame[] Frames(List<ArmPlan> arms, double[] m)
     {
@@ -1171,7 +1207,7 @@ public static class CorePlanner
                 // as the guide between two left lanes (the user, Oct 17)
                 if (lefts.Count > 0 && HasRaisedIsland(arms[index[lefts[0].ToArm]]))
                 {
-                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true));
+                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true, SingleLeft: lefts.Count == 1));
                     leftInto.Add(lefts[0].ToArm);
                 }
                 // (only into an exit carrying the riders' way on, as a bike lane marked through the core: the user, Oct 17)
@@ -1192,9 +1228,22 @@ public static class CorePlanner
                     && HasIsland(arms[index[t.ToArm]]) && !leftInto.Contains(t.ToArm))
                     core.Lines.Add(new CoreLine("through", t.Left, Dashed: true));
 
-        static bool HasIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island || s.Kind == StripKind.Hatch && s.Way == StripWay.None);
+        static bool HasIsland(ArmPlan exit) => MedianAtMouth(exit) || exit.Mouth.Strips.Any(s => s.Kind == StripKind.Hatch && s.Way == StripWay.None);
         // a kerbed island, not a painted hatch (the user, Oct 17)
-        static bool HasRaisedIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island);
+        static bool HasRaisedIsland(ArmPlan exit) => MedianAtMouth(exit);
+    }
+
+    /// <summary>
+    /// An exit's median at its mouth, as a reason for a guide past it: (#2930) a merged dual carriageway's median now runs on to every
+    /// mouth (its left lanes' width in it), where it reached only those whose median was wider than the left pocket built in it: only
+    /// those still count (the user's rule from the playtest, guides through a junction only for turns of two lanes or more, is the
+    /// coordinator's to decide for them: <see cref="CoreLine.SingleLeft"/> marks the single lefts' guides it leaves).
+    /// </summary>
+    private static bool MedianAtMouth(ArmPlan exit)
+    {
+        double island = exit.Mouth.Strips.Where(s => s.Kind == StripKind.Island).Sum(s => s.Width);
+        double pocket = exit.Mouth.Strips.Where(s => PocketRules.Left.Owns(s.Id)).Sum(s => s.Width);
+        return pocket > 0 ? island > pocket + 0.05 : island > 0.05 && !exit.Normal.Strips.Any(s => s.Kind == StripKind.Island && s.InCarriageway);
     }
 
     /// <summary>

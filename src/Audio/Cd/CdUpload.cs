@@ -114,6 +114,9 @@ public partial class CdUpload : Node
 
     private bool _sendingStarted;
 
+    /// <summary>Client: whether a file is on its way to the server (one at a time).</summary>
+    public bool Sending => _sending != null;
+
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void Accepted() => _sendingStarted = _sending != null;
 
@@ -182,7 +185,7 @@ public partial class CdUpload : Node
     {
         if (!_server) return;
         long peer = Multiplayer.GetRemoteSenderId();
-        if (Refusal(peer, name, size, hash) is { } why) { RpcId(peer, MethodName.Refused, why); return; }
+        if (Refusal(peer, name, size, hash) is { } why) { Refuse(peer, why); return; }
         string folder = Path.Combine(UploadRoot, $"{peer}_{Guid.NewGuid():N}");
         string file = Path.Combine(folder, SafeName(name));
         try
@@ -199,12 +202,18 @@ public partial class CdUpload : Node
         {
             GD.PushWarning($"[cd] upload from {peer}: {e.Message}");
             TryDelete(folder);
-            RpcId(peer, MethodName.Refused, "The server could not take the file.");
+            Refuse(peer, "The server could not take the file.");
             return;
         }
         _lastStart[peer] = Now;
         GD.Print($"[cd] upload from peer {peer}: {name} ({size} bytes)");
         RpcId(peer, MethodName.Accepted);
+    }
+
+    private void Refuse(long peer, string why)
+    {
+        RpcId(peer, MethodName.Refused, why);
+        CdLibrary.Instance?.UploadFailed(peer, refused: true);
     }
 
     /// <summary>Why the server will not take this upload, or null when it will.</summary>
@@ -287,7 +296,8 @@ public partial class CdUpload : Node
 
     private void Housekeeping()
     {
-        while (_scanned.TryDequeue(out var s))
+        // a clean file waits for the burner to be free (#3000): it was refused, and deleted, while another CD burnt
+        while (_scanned.TryPeek(out var s) && (s.Verdict != ScanVerdict.Clean || CdLibrary.Instance?.CanBurn(s.Peer) != false) && _scanned.TryDequeue(out s))
         {
             var library = CdLibrary.Instance;
             switch (s.Verdict)
@@ -298,12 +308,14 @@ public partial class CdUpload : Node
                     {
                         TryDelete(s.Folder);
                         library.Report(s.Peer, refusal);
+                        library.UploadFailed(s.Peer, refused: false);
                     }
                     break;
                 case ScanVerdict.Infected:
                     GD.PushWarning($"[cd] upload from {s.Peer} flagged by {s.Engine}: deleted ({CdScanner.LastOutput})");
                     TryDelete(s.Folder);
                     library?.Report(s.Peer, "The virus scanner flagged that file: it was deleted.");
+                    library?.UploadFailed(s.Peer, refused: false);
                     break;
                 default:
                     GD.Print($"[cd] upload from {s.Peer} not scanned: {s.Verdict} ({CdScanner.LastOutput})");
@@ -311,6 +323,7 @@ public partial class CdUpload : Node
                     library?.Report(s.Peer, s.Verdict == ScanVerdict.Unavailable
                         ? "This server cannot check files for viruses, so uploads are off."
                         : "The file could not be checked; it was deleted. Try again, or another file.");
+                    library?.UploadFailed(s.Peer, refused: false);
                     break;
             }
         }
@@ -323,6 +336,7 @@ public partial class CdUpload : Node
     private void Drop(long peer, string why)
     {
         Abandon(peer);
+        CdLibrary.Instance?.UploadFailed(peer, refused: false);
         if (NetLink.Online(this)) RpcId(peer, MethodName.Refused, why);
     }
 

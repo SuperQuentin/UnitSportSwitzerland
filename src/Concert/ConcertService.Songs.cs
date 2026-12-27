@@ -10,7 +10,7 @@ namespace UnitSport.Concert;
 /// <summary>
 /// The setlist by hand (#994, the desk's Music tab #2127): <c>/concert song</c> says what plays and what comes
 /// next, lists the set and the CDs that could join it, skips, goes back, plays a song by number or title, seeks,
-/// moves a song up or down, adds a CD of the server's library or takes one out, shuffles, stops and starts the PA
+/// moves a song up or down, adds a CD of the server's library, burns a new one into it (<see cref="ServeNewSong"/>) or takes one out, shuffles, stops and starts the PA
 /// and sets its level. The server holds the set (<see cref="HeldSet"/>: the CDs in order, their lengths, the song
 /// cue on the shared clock, the PA level) once anyone moves it, and tells every peer and late joiner; every peer
 /// plays it from that (<see cref="ConcertMusic.Position"/>), so the song and the second are the same everywhere
@@ -55,7 +55,7 @@ public partial class ConcertService
 
     private static string TitleOf(int id) => CdLibrary.Instance?.Find(id)?.Title ?? $"CD {id}";
 
-    private const string SongUsage = "/concert song [list | library | next | prev | restart | seek <m:ss> | <n | title> | up <n> | down <n> | add <cd id | title> | remove <n> | shuffle | stop | play | pa <0..1> | auto]";
+    private const string SongUsage = "/concert song [list | library | next | prev | restart | seek <m:ss> | <n | title> | up <n> | down <n> | add <cd id | title> | new <link> [set] [track [links]] | remove <n> | shuffle | stop | play | pa <0..1> | auto]";
 
     /// <summary>
     /// Server (and offline): <c>/concert song ...</c> at a venue from <paramref name="sender"/>; returns the reply. The
@@ -67,6 +67,7 @@ public partial class ConcertService
         var venue = StadiumCatalog.All[stadium];
         if (ConcertDirector.EventFor(venue, stadium) is not { } e) return "Concerts are off on this server.";
         string verb = args.Length == 0 ? "" : args[0].ToLowerInvariant();
+        if (verb == "new") return ServeNewSong(sender, stadium, string.Join(' ', args.Skip(1)), admin);
         double now = ClockSync.ServerNow;
         var set = SetNow(stadium, now);
         if (verb == "library") return LibraryText(set);
@@ -79,7 +80,7 @@ public partial class ConcertService
         if (verb is "" or "status" or "now") return NowPlaying(venue, e, set, SetOf(stadium) != null, index, into, gap);
         if (verb == "list") return SetlistText(venue, set, set.Cue.Off ? -1 : index);
 
-        if (_hosted.TryGetValue(stadium, out var h) && h.Seed >= 0 ? h.Operator != sender && !admin : !admin)
+        if (!MayMoveSongs(sender, stadium, admin))
             return "Only the show's operator or an admin changes the songs ('/concert host' takes a show).";
 
         string rest = string.Join(' ', args.Skip(1));
