@@ -491,6 +491,9 @@ public partial class LandsideNetProbe : ChatProbe
             var side = SitePoint.Dir(bay.Drives + (bay.TerminalOnRight ? -90 : 90)) * 3;
             views.Add(($"kerb_{bay.Use}", place.In(bay.Post + back + side), 2.4f, place.In(bay.Edge[Math.Min(bay.Edge.Count - 1, 3)]), 1.2f));
         }
+        // the start of it over the bays, from above
+        var (lot, on) = (place.In(whole[0]), place.In(AccessWalks.Along(whole, Math.Min(length, 40)).At));
+        views.Add(("lot", lot - (on - lot).Normalized() * 14, 22, lot + (on - lot) * 0.4f, 0));
         var middle = place.In(AccessWalks.Along(whole, length * 0.6).At);
         views.Add(("above", middle + (place.In(whole[0]) - place.In(whole[^1])).Normalized() * 90, 70, place.In(whole[^1]), 0));
 

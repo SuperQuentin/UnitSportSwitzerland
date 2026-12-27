@@ -15,6 +15,8 @@ public sealed class LandsideData
     public List<SitePoint> Steep { get; } = [];
     /// <summary>The ways on foot over bridges and through underpasses, at their own height.</summary>
     public List<AccessDeck> Decks { get; } = [];
+    /// <summary>The bays painted in the car parks (#3076).</summary>
+    public List<AccessBay> CarBays { get; } = [];
     /// <summary>Car park surfaces, sidewalk patches and painted crossings of the road tiles, as triangles.</summary>
     public List<(SitePoint[] Ring, AccessSurface Surface)> Patches { get; } = [];
 }
@@ -161,6 +163,7 @@ public sealed class LandsidePlan
         foreach (var t in site.Terminals) ground.Fill(t.Outline.Outer, AccessSurface.Blocked, t.Outline.Holes);
         // (a door's own step is always free: the raster may have closed it)
         foreach (var d in doors) if (ground.At(d) == AccessSurface.Blocked) ground.Dot(d, 1, AccessSurface.Open);
+        ground.Lay(data.CarBays);
         ground.Lay(data.Decks);
 
         var walks = new AccessWalks(ground, doors, places);
