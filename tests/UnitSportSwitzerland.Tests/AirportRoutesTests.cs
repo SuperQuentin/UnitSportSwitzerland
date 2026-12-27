@@ -149,6 +149,19 @@ public class AirportRoutesTests
         }
     }
 
+    /// <summary>A car swings wide out of a tight turn: the post of a sign right behind one was driven into at Geneva.</summary>
+    [Fact]
+    public void No_sign_stands_right_behind_a_tight_turn()
+    {
+        // north, round a corner to the east for 22 m to where the kerb's street leaves north
+        List<AccessRoad> roads = [new([P(0, -1200), P(0, 0)], RoadClass.Major, 8), new([P(0, 0), P(22, 0)], RoadClass.Minor, 3), new([P(22, 0), P(400, 0)], RoadClass.Minor, 3),
+            new([P(22, 0), P(22, 200)], RoadClass.Road, 6, 1)];
+        var routes = new AccessRoutes(roads, [], new SiteKerb { Line = [P(22, 60), P(22, 180)] }, []);
+        Assert.NotEmpty(routes.Signs);
+        Assert.DoesNotContain(routes.Signs, s => s.OnRoad.Y == 0 && s.OnRoad.X < AccessRoutes.SwingOut);
+        for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+    }
+
     [Fact]
     public void One_way_streets_and_closed_roads_are_not_signed_the_wrong_way()
     {

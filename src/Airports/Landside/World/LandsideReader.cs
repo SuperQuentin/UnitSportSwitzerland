@@ -299,7 +299,7 @@ public static class LandsideReader
                     double Drop(int end, int before)
                     {
                         var on = moved[end] + (moved[end] - moved[before]).Normalized();
-                        return Math.Round(moved[end].Y - ground(on.X, on.Z), 2);
+                        return Math.Round(moved[end].Y + ((s.Flags & RoadFlags.Bridge) != 0 ? RoadMeshBuilder.BridgeLift : 0) - ground(on.X, on.Z), 2);
                     }
                     data.Decks.Add(new AccessDeck(line, moved.ConvertAll(p => Math.Round(L(E(p.X, p.Y, p.Z)).Y, 2)), Drop(0, 1), Drop(moved.Count - 1, moved.Count - 2), Math.Abs(off), shared));
                 }

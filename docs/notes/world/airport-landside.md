@@ -32,6 +32,10 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   point is on; paving, crossings, posts and `ClearGround` use `OnGround()` alone. Posts stand at a bridge's ends. The world builds no sidewalk on
   a bridge, so a deck's sidewalk way runs on the edge of its roadway.
 - **A bridge's end stops who comes past it** (`LandsideReader.Solid`): its parapet and the open edge of its slab, 0.3 m up. The planner left them out, and the way from Geneva's P1 crossed one.
+- **A bridge's free end slopes into the ground** (`BridgeBuilder.EndSlopes`, collision only, every bridge): a deck lies 0.15 m over its road, and
+  with a few centimetres of the data that is more than a foot climbs (0.19 m).
+- **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. Dropped only for a
+  destination that would have no signs otherwise. A sign further up the same way counts; it is not put again for the next way in.
 - **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
 - **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the

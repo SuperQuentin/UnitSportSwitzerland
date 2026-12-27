@@ -182,9 +182,10 @@ public sealed class AccessRoutes
             List<Edge> way = [.. main.Take(at), .. rest.Count == 0 ? [main[at]] : rest];
             // closer to other signs, posts and one another only where the way is not signed otherwise
             string lostBy = "";
-            foreach (var (room, close) in new[] { (Apart, Close), (Apart / 2, Close), (Apart / 3, Close), (Apart / 2, 2 * Close), (Apart / 3, 2 * Close) })
+            (double, double)[] looser = [(Apart, Close), (Apart / 2, Close), (Apart / 3, Close), (Apart / 2, 2 * Close), (Apart / 3, 2 * Close)];
+            foreach (var ((room, close), swing) in looser.Select(l => (l, false)).Concat(looser.Select(l => (l, true))))
             {
-                (_room, _close) = (room, close);
+                (_room, _close, _swing) = (room, close, swing);
                 var (signs, named, notes) = (Signs.ToHashSet(ReferenceEqualityComparer.Instance), Signs.Where(s => s.For.Contains(g)).ToHashSet(ReferenceEqualityComparer.Instance), Notes.Count);
                 PutSigns([way], keepClear, at);
                 if (!Signs.Any(s => s.For.Contains(g)) || g.Area != null) AtEntrance(way, g, keepClear);
@@ -199,7 +200,7 @@ public sealed class AccessRoutes
             }
             if (lostBy.Length > 0) why.Add(lostBy);
         }
-        (_room, _close) = (Apart, Close);
+        (_room, _close, _swing) = (Apart, Close, false);
         if (led < ways.Count) Notes.Add($"{g}: signed on {led} of {ways.Count} ways in: {string.Join("; ", why.Distinct())}");
     }
 
@@ -635,6 +636,7 @@ public sealed class AccessRoutes
             double since = Confirm;
             for (int i = begin; i + 1 < way.Count; i++)
             {
+                int here = i;
                 var (e, on) = (way[i], way[i + 1]);
                 since += e.Length;
                 int others = _out[e.To].Count(o => o != e.Back && o != on);
@@ -648,7 +650,8 @@ public sealed class AccessRoutes
                 // (another way in had it already; or a board that points there takes one word more, or one more board)
                 if (begin > 0 || _asked.Goal > 0)
                 {
-                    if (Signs.Any(s => s.For.Contains(goal) && s.Speaks == _nodes[e.To] && Passed(e, s))) { since = 0; continue; }
+                    // (it may stand on the road before this one)
+                    if (Signs.Any(s => s.For.Contains(goal) && s.Speaks == _nodes[e.To] && Enumerable.Range(0, Math.Min(here + 1, 12)).Any(k => Passed(way[here - k], s)))) { since = 0; continue; }
                     if (Beside(e, on, goal, leaves)) { since = 0; continue; }
                 }
                 // (a motorway's, a while before; and once more where the ramp leaves)
@@ -762,11 +765,17 @@ public sealed class AccessRoutes
     private static bool Passed(Edge e, RouteSign s) => e.May(s.OnRoad, 1) && SiteGeometry.NearestOnLine(e.Line, s.OnRoad).Distance < 0.05
         && SiteGeometry.AngleBetween(s.Drives, AccessWalks.Along(e.Line, KerbPlan.Project(e.Line, s.OnRoad, out _)).Heading) < 30;
 
+    /// <summary>No sign stands this close after a tight turn, metres; only where the way is not signed otherwise (<see cref="_swing"/>).</summary>
+    public const double SwingOut = 12;
+    private bool _swing;
+
     /// <summary>Where a sign's foot is beside a road, so far along it; null, and why, where something is in the way.</summary>
     private SitePoint? Foot(Edge e, double s, IReadOnlyList<SitePoint> keepClear)
     {
         var road = e.Road;
         if (road.Tunnel || road.Bridge) { _why.Add("a bridge or tunnel"); return null; }
+        // (a car swings wide out of a tight turn: a post there is driven into)
+        if (!_swing && s < SwingOut && _in[e.From].Any(b => b != e.Back && b.Next == e && SiteGeometry.AngleBetween(HeadingAt(b.Line, true), HeadingAt(e.Line, false)) > 50)) { _why.Add("a tight turn just before"); return null; }
         var (p, heading) = AccessWalks.Along(e.Line, s);
         bool drawn = e.Line[0] == road.Line[0];
         // over a sidewalk rather than behind it: the houses there stand up to its edge, and one would hide the board from the lane
