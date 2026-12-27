@@ -2647,6 +2647,8 @@ With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
 - [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
 - [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
 - [ ] In the headset, stand 5 m from a fingerpost → its words read
+- [ ] Drive to London YXU or Geneva and follow only the blue (green in Ontario) **P** boards for one car park, e.g. "P 3" → you arrive at its entrance; where a P board hangs over the airport's, both are read in time (PR [#3001](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3001))
+- [ ] At Geneva, drive the lane to Terminal 1's kerb → the car fits past the building's corner; then park at "Parking des Ailes" and walk the marked way over the footbridge to the check-in hall
 
 ## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
 

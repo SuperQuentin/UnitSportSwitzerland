@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Landside;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Leaves;
@@ -52,23 +53,30 @@ public static class AirportSites
         return all;
     }
 
-    // the files of this run whose heights were filled in, by when they were written
+    // the files of this run whose heights and walls were seen to, by when they were written
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string File, DateTime Written), Lazy<string>> Filled = new();
 
     /// <summary>
     /// A site; one written before the ground at its terminals' walls and kerbs was (#2653) gets it from the folder's own leaves,
-    /// so no region has to be built again for it. A client has its server's.
+    /// so no region has to be built again for it. A terminal gives way to a street through a corner of it (<see cref="SitePassages"/>), and
+    /// the ground at its new walls is read again. A client has its server's.
     /// </summary>
     private static AirportSite WithLevels(string file, string folder)
     {
         var site = AirportSite.FromJson(File.ReadAllText(file));
-        if (!SiteLevels.Missing(site)) return site;
+        if (!site.Terminals.Any(t => double.IsFinite(t.Base))) return site;
         string filled = Filled.GetOrAdd((Path.GetFullPath(file), File.GetLastWriteTimeUtc(file)), _ => new(() =>
         {
             var leaves = LeafStore.Open(folder, 1);
             if (leaves.Count == 0) return "";
             var held = new Dictionary<CubeKey, CubeTile?>();
-            SiteLevels.Fill(site, p =>
+            foreach (var t in site.Terminals.Where(t => t.Outline.Outer.Count >= 3))
+                if (SitePassages.Cut(t.Outline.Outer, Streets(site, t, leaves)) is { } left)
+                {
+                    GD.Print($"[airports] {site.Code}: {t.Name} ({t.Id}) leaves {SiteGeometry.SignedArea(t.Outline.Outer) - SiteGeometry.SignedArea(left):0;0} m2 to a street");
+                    (t.Outline.Outer, t.Round) = (left, []);
+                }
+            if (SiteLevels.Missing(site)) SiteLevels.Fill(site, p =>
             {
                 var g = site.ToGeo(p);
                 var (face, u, v) = CubeSphere.FromLatLon(g.Lat, g.Lon);
@@ -76,9 +84,44 @@ public static class AirportSites
                 if (!held.TryGetValue(key, out var tile)) held[key] = tile = leaves.HeightsOf(key);
                 return tile == null ? double.NaN : SiteLevels.HeightOn(tile, u, v) - site.Origin.H;
             });
+            site.Landside.Lanes = LaneGround.Of(site, leaves);
+            if (site.Landside.Lanes.Count > 0)
+            {
+                GD.Print($"[airports] {site.Code}: {site.Landside.Lanes.Sum(l => SiteGeometry.Length(l.Line)):0} m of street to the kerb laid up to {site.Landside.Lanes.Max(l => l.Was.Zip(l.Up).Max(h => h.First - h.Second)):0.0} m lower");
+                // the walls beside them stand on the ground they leave
+                foreach (var t in site.Terminals)
+                    t.Round = [.. t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => Math.Round(StreetGrades.Most(site.Landside.Lanes, r.Second.Off, r.First), 2))];
+            }
             return site.ToJson();
         })).Value;
         return filled.Length > 0 ? AirportSite.FromJson(filled) : site;
+    }
+
+    /// <summary>The public streets on the ground that come within reach of a terminal's walls, as the folder has them.</summary>
+    private static List<SitePassages.Street> Streets(AirportSite site, SiteTerminal t, LeafStore leaves)
+    {
+        // (a leaf is far wider than the steps)
+        var keys = new HashSet<CubeKey>();
+        foreach (var p in LandsideRules.Every([.. t.Outline.Outer, t.Outline.Outer[0]], 20))
+        {
+            var g = site.ToGeo(p);
+            var (face, u, v) = CubeSphere.FromLatLon(g.Lat, g.Lon);
+            keys.Add(CubeKey.FromFace(face, u, v, LeafFrames.LeafLevel));
+        }
+        var plane = site.Frame();
+        var near = new List<SitePassages.Street>();
+        foreach (var key in keys.OrderBy(k => (k.Face, k.X, k.Y)))
+            foreach (var s in leaves.RawRoadsOf(key)?.Segments ?? [])
+            {
+                if (s.Class > RoadClass.Lane || (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel | RoadFlags.Restricted)) != 0 || s.Attributes.Layer != 0) continue;
+                var line = Enumerable.Range(0, s.PointCount).Select(i =>
+                {
+                    var (x, _, z) = plane.ToLocal(key.Anchor.ToEcef(s.Points[i * 3], s.Points[i * 3 + 1], s.Points[i * 3 + 2]));
+                    return new SitePoint(x, -z);
+                }).ToList();
+                if (line.Any(p => SiteGeometry.InRing(t.Outline.Outer, p))) near.Add(new(line, s.Width / 2));
+            }
+        return near;
     }
 
     /// <summary>A folder's sites; one that does not parse, or is of a later version, is logged and skipped.</summary>

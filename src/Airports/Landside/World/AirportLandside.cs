@@ -161,8 +161,12 @@ public partial class AirportLandside : Node3D, IOriginContainer, IOriginShiftAwa
 
         foreach (var w in plan.Walks.Walks)
         {
-            // a metre at a time, the corners themselves among the points
-            var line = LandsideRules.Every(w.Line, 1).ToList();
+            // a metre at a time, the corners themselves among the points; a bridge is paved already
+            foreach (var stretch in w.OnGround()) Paved(stretch);
+        }
+        void Paved(IReadOnlyList<SitePoint> stretch)
+        {
+            var line = LandsideRules.Every(stretch, 1).ToList();
             float marks = 0;
             for (int i = 1; i < line.Count; i++)
             {
