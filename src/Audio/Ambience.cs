@@ -28,12 +28,15 @@ public partial class Ambience : Node, IOriginShiftAware
     private const float WaterReach = 60f;
     private const float ChurchReach = 1500f;
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _world;
     private readonly Func<Node3D?> _listener;
     private readonly Random _rng = new(20260929);
 
     /// <summary>Overall level 0..1 (the sound-effects setting). 0 silences everything.</summary>
-    public float Volume { get; set; } = 1f;
+    public float Volume { get => _volume * (1 - 0.85f * _inside); set => _volume = value; }
+    private float _volume = 1f;
+    /// <summary>0 outdoors to 1 under an airport terminal's roof (#2579): birds, brooks and wind are what comes through the glass.</summary>
+    private float _inside;
 
     /// <summary>
     /// The world origin. <see cref="ChunkManager"/> keeps its own private, so if the integrator
@@ -92,14 +95,15 @@ public partial class Ambience : Node, IOriginShiftAware
     private Vector2[] _push = [];
     private readonly Dictionary<TileId, List<RoadSegment>?> _water = new();
     private readonly HashSet<TileId> _waterLoading = new();
+    private readonly List<TileId> _needed = new();
     private Vector3 _brookTarget;
     private float _brookDist = float.MaxValue, _brookWidth;
     private bool _brookLake, _brookPlaced;
     private float _brookGoal, _brookLevel;
 
-    public Ambience(ChunkManager chunks, Func<Node3D?> listener)
+    public Ambience(IWorldGround ground, Func<Node3D?> listener)
     {
-        _chunks = chunks;
+        _world = ground;
         _listener = listener;
     }
 
@@ -183,18 +187,9 @@ public partial class Ambience : Node, IOriginShiftAware
     {
         _placesTask = Task.Run(() =>
         {
-            foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
-            {
-                string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-                if (!System.IO.File.Exists(path)) continue;
-                try
-                {
-                    var idx = PlaceIndex.FromJson(System.IO.File.ReadAllText(path));
-                    if (idx.Places.Count > 0) return idx;
-                }
-                catch { /* an unreadable index is just no church bells */ }
-            }
-            return null;
+            // an unreadable index is just no church bells
+            var own = PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _);
+            return own is { Places.Count: > 0 } ? own : PlaceIndex.Gather(TerrainPaths.FindCacheDir(), [], out _);
         });
     }
 
@@ -207,7 +202,7 @@ public partial class Ambience : Node, IOriginShiftAware
 
     public override void _Process(double delta)
     {
-        if (_chunks == null) return;
+        if (_world == null) return;
         _now += delta;
         CheckBake();
         PollPlaces();
@@ -229,7 +224,9 @@ public partial class Ambience : Node, IOriginShiftAware
             _envTimer = SampleInterval;
             SampleEnvironment(pos);
             UpdateWater(pos);
+            _sheltered = Airports.Terminal.AirportTerminals.Inside(pos);
         }
+        _inside = Mathf.MoveToward(_inside, _sheltered ? 1f : 0f, (float)delta * 1.5f);
 
         RunCows(pos);
         RunBirds(pos);
@@ -248,12 +245,11 @@ public partial class Ambience : Node, IOriginShiftAware
         _air.Step(delta, pos, _wooded, _altitude, Volume);
     }
 
+    private bool _sheltered;
+
     private WorldOrigin? ResolveOrigin()
     {
-        if (Origin != null) return Origin;
-        Origin = typeof(ChunkManager).GetField("_origin", BindingFlags.Instance | BindingFlags.NonPublic)
-            ?.GetValue(_chunks) as WorldOrigin;
-        return Origin;
+        return Origin ??= _world.Origin;
     }
 
     private void PollPlaces()
@@ -285,7 +281,7 @@ public partial class Ambience : Node, IOriginShiftAware
     private void SampleEnvironment(Vector3 pos)
     {
         var origin = Origin!;
-        var tile = origin.TileAt(pos);
+        var tile = _world.NameAt(pos);
         if (!_haveTile || tile != _tile)
         {
             _tile = tile;
@@ -295,13 +291,13 @@ public partial class Ambience : Node, IOriginShiftAware
             _birdSet = Enumerable.Range(0, AmbienceDsp.SpeciesCount).OrderBy(_ => r.Next()).Take(2 + r.Next(2)).ToArray();
         }
 
-        if (_chunks.Ground.TryGetSurface(pos, out float h)) { _ground = h; _altitude = h; }
+        if (_world.TryGetSurface(pos, out float h)) { _ground = h; _altitude = h; }
         else { _ground = pos.Y - 1.5f; _altitude = pos.Y; }
 
         int known = 0, pasture = 0, wooded = 0;
         void Look(Vector3 p)
         {
-            if (!_chunks.Ground.TryGetCover(p, out var c)) return;
+            if (!_world.TryGetCover(p, out var c)) return;
             known++;
             if (IsPasture(c)) pasture++;
             if (CoverFormat.IsWooded(c)) wooded++;
@@ -366,8 +362,8 @@ public partial class Ambience : Node, IOriginShiftAware
         {
             float a = Rand(0, Mathf.Tau), d = Rand(min, max);
             var p = pos + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
-            if (accept != null && _chunks.Ground.TryGetCover(p, out var c) && !accept(c)) continue;
-            if (!_chunks.Ground.TryGetHeight(p, out float y)) continue;
+            if (accept != null && _world.TryGetCover(p, out var c) && !accept(c)) continue;
+            if (!_world.TryGetHeight(p, out float y)) continue;
             p.Y = y;
             return p;
         }
@@ -468,8 +464,8 @@ public partial class Ambience : Node, IOriginShiftAware
         if (strikes == 0) strikes = 12;
 
         var near = _towns
-            .Select(t => (Town: t, X: (float)(t.E - origin.E), Z: (float)-(t.N - origin.N)))
-            .Select(t => (t.Town, t.X, t.Z, D: MathF.Sqrt((t.X - pos.X) * (t.X - pos.X) + (t.Z - pos.Z) * (t.Z - pos.Z))))
+            .Select(t => (Town: t, At: origin.ToWorld(t.E, t.N, 0)))
+            .Select(t => (t.Town, t.At.X, t.At.Z)).Select(t => (t.Town, t.X, t.Z, D: MathF.Sqrt((t.X - pos.X) * (t.X - pos.X) + (t.Z - pos.Z) * (t.Z - pos.Z))))
             .Where(t => t.D < ChurchReach)
             .OrderBy(t => t.D).Take(2).ToList();
 
@@ -479,7 +475,7 @@ public partial class Ambience : Node, IOriginShiftAware
             double offset = Rand(0f, 5f);
             var bell = _churchBank.Variants[Math.Abs(t.Town.Name.GetHashCode()) % _churchBank.Variants.Length];
             float wx = t.X, wz = t.Z;
-            float ground = _chunks.Ground.TryGetHeight(new Vector3(wx, 0, wz), out float gy) ? gy : _ground;
+            float ground = _world.TryGetHeight(new Vector3(wx, 0, wz), out float gy) ? gy : _ground;
             for (int i = 0; i < strikes; i++)
             {
                 double when = offset + i * Rand(2.4f, 2.6f);
@@ -502,7 +498,7 @@ public partial class Ambience : Node, IOriginShiftAware
         float a = Rand(0, Mathf.Tau), d = Rand(350f, 900f);
         var at = pos + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
         // far tiles have no height in hand; a slope somewhere above/below the listener will do
-        at.Y = _chunks.Ground.TryGetHeight(at, out float y) ? y + 30f : pos.Y + Rand(-100f, 200f);
+        at.Y = _world.TryGetHeight(at, out float y) ? y + 30f : pos.Y + Rand(-100f, 200f);
         var (stream, pitch, db) = _rockBank.Pick(_rng);
         Speak(stream, at, pitch, db - 2f, 140f, 3000f);
         _rockNext = _now + Rand(60f, 180f);
@@ -515,17 +511,9 @@ public partial class Ambience : Node, IOriginShiftAware
     private void UpdateWater(Vector3 pos)
     {
         var origin = Origin!;
-        var tile = origin.TileAt(pos);
-        var local = origin.TileLocal(tile, pos);
-
-        // the tile under the listener, plus any neighbour whose edge is within earshot (in the tile's
-        // own axes, #1443: local z runs south)
-        var needed = new List<TileId> { tile };
-        int dx = local.X < 70 ? -1 : local.X > 930 ? 1 : 0;
-        int dz = local.Z < 70 ? -1 : local.Z > 930 ? 1 : 0;
-        if (dx != 0) needed.Add(tile.Neighbour(dx, 0));
-        if (dz != 0) needed.Add(tile.Neighbour(0, dz));
-        if (dx != 0 && dz != 0) needed.Add(tile.Neighbour(dx, dz));
+        // the tile under the listener, plus any neighbour whose edge is within earshot
+        _world.NamesAround(pos, WaterReach + 10f, _needed);
+        var needed = _needed;
 
         float best = float.MaxValue;
         Vector3 bestPos = default;
@@ -590,7 +578,7 @@ public partial class Ambience : Node, IOriginShiftAware
 
     private void EnsureWater(TileId tile)
     {
-        if (!_waterLoading.Add(tile) || _chunks.Source is not { } source) return;
+        if (_world.Content is not { } source || !_waterLoading.Add(tile)) return;
         LoadWater(source, tile);
     }
 
@@ -611,7 +599,8 @@ public partial class Ambience : Node, IOriginShiftAware
         {
             var roads = await source.LoadRoadsAsync(tile);
             // same filter as Gathering: a tunnelled channel is under a mountain, not beside you
-            if (epoch == _waterEpoch)
+            // a leaf with nothing yet may still be on its way from the server: asked again (#2670)
+            if (epoch == _waterEpoch && (roads != null || !Terrain.Leaves.LeafStandIn.IsStandIn(tile)))
                 _water[tile] = roads?.Segments
                     .Where(s => s.Class is RoadClass.Watercourse or RoadClass.Bisse && (s.Flags & RoadFlags.Tunnel) == 0)
                     .ToList();

@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using UnitSport.Terrain;
 
@@ -7,19 +8,23 @@ namespace UnitSport.Core;
 /// A faint "generated terrain" line in the corner while the ground under the camera is generated
 /// rather than surveyed (<see cref="FallbackChunkSource"/>). Only a note, not a tint on the world:
 /// the blend exists so the border cannot be seen, and marking the ground would draw it back in.
-/// Hidden during a video export.
+/// Hidden during a video export. Under the Earth frame the ground is the leaves' (#2440): the note asks them instead, since
+/// the Swiss tile under a camera abroad is always the fill's.
 /// </summary>
 public partial class GeneratedTerrainNote : CanvasLayer
 {
     private readonly ChunkManager _chunks;
     private readonly WorldOrigin _origin;
     private Label _label = null!;
+    private readonly Func<Vector3, bool>? _earthGenerated;
     private double _sinceCheck = double.MaxValue;
 
-    public GeneratedTerrainNote(ChunkManager chunks, WorldOrigin origin)
+    /// <param name="earthGenerated">Under the Earth frame: whether the leaf under a point is the fill's rather than the region's.</param>
+    public GeneratedTerrainNote(ChunkManager chunks, WorldOrigin origin, Func<Vector3, bool>? earthGenerated = null)
     {
         _chunks = chunks;
         _origin = origin;
+        _earthGenerated = earthGenerated;
     }
 
     public override void _Ready()
@@ -47,7 +52,9 @@ public partial class GeneratedTerrainNote : CanvasLayer
         _sinceCheck = 0;
 
         var camera = GetViewport().GetCamera3D();
-        _label.Visible = camera != null && !_chunks.OfflineMode && _chunks.Visible
-            && _chunks.IsGenerated(_origin.TileAt(camera.GlobalPosition));
+        _label.Visible = camera != null && !_chunks.OfflineMode
+            && (_earthGenerated is { } generated
+                ? generated(camera.GlobalPosition)
+                : _chunks.Visible && _chunks.IsGenerated(_origin.TileAt(camera.GlobalPosition)));
     }
 }

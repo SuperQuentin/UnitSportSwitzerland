@@ -405,7 +405,7 @@ public partial class BrManager
     {
         if (_state.Phase != BrPhase.Playing || _state.Find(bot.Id) is not { Alive: true } e) return;
         var stacks = Enumerable.Range(0, Items.Inventory.Size).Select(i => bot.Inventory[i])
-            .Where(s => !s.IsEmpty && s.Data == null).ToList();
+            .Where(s => !s.IsEmpty && (s.Data == null || Items.Guns.IsGun(s.Id))).ToList();
         DeathBox(e, stacks.Select(s => (int)s.Id).ToArray(), stacks.Select(s => s.Count).ToArray());
         bot.Inventory.Clear();
         Eliminate(e, killer, OutOf(cause, killer));

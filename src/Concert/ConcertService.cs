@@ -10,7 +10,7 @@ using UnitSport.Terrain.Stadiums;
 namespace UnitSport.Concert;
 
 /// <summary>What an operator's cue does to the desk on every peer.</summary>
-public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8 }
+public enum CueKind : byte { Go = 0, Section = 1, Bpm = 2, Blackout = 3, Master = 4, Fx = 5, Camera = 6, Voice = 7, Music = 8, Emoji = 9, Motion = 10 }
 
 /// <summary>
 /// Hosting a set and running it live (#885), at <c>World/Concerts</c> on the server and every client.
@@ -65,7 +65,13 @@ public partial class ConcertService : Node
         public float Master = 1f, Bpm;
         /// <summary>The PA's voice/music mix (#1153), 0..1 each.</summary>
         public float Voice = 1f, Music = 1f;
+        /// <summary>How many lyric emoji, over the crowd and on the screens (#2552), 0..1.</summary>
+        public float Emoji = 1f;
         public int Camera = -1;
+        /// <summary>The parts of the CDs' tracked performances the show uses.</summary>
+        public MotionUse Motion;
+        /// <summary>Server: the screens' effect pick (#2597), for late joiners.</summary>
+        public int ScreenFx;
         public double BpmAt;
     }
 
@@ -101,6 +107,7 @@ public partial class ConcertService : Node
     public override void _ExitTree()
     {
         Input?.Dispose();
+        if (_cds != null) _cds.TrackSaid -= TrackSaid;
         ConcertMvrTool.Xchange(new[] { "off" }, null);
         if (Instance == this) Instance = null;
     }
@@ -138,12 +145,25 @@ public partial class ConcertService : Node
     public (int Held, bool Blackout, float Master)? CuesOf(int stadium) =>
         _hosted.TryGetValue(stadium, out var h) ? (h.Held, h.Blackout, h.Master) : null;
 
+    /// <summary>The emoji level held at a stadium (#2552), if a set is hosted there.</summary>
+    public float? EmojiOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Emoji : null;
+
+    /// <summary>The tracked parts a stadium's show uses; none without a hosted set.</summary>
+    public MotionUse MotionOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Motion : MotionUse.None;
+
+    /// <summary>Turns tracked parts on or off, as a cue of the desk: its operator's.</summary>
+    public void AskMotion(int stadium, MotionUse part, bool on) => SendCue(stadium, CueKind.Motion, MotionCue(part, on), ClockSync.ServerNow % 86400.0);
+
+    /// <summary>The cue's value: the parts, negative to turn them off.</summary>
+    private static float MotionCue(MotionUse part, bool on) => on ? (int)part : -(int)part;
+
     public long OperatorOf(int stadium) => _hosted.TryGetValue(stadium, out var h) ? h.Operator : 0;
 
     /// <summary>The cues in force, put on a rig as it is built (a tile loaded after they came).</summary>
     public void ApplyCues(int stadium, ConcertRig rig)
     {
         rig.Music.Held = SetOf(stadium);
+        rig.ScreenPick = _screenPick.GetValueOrDefault(stadium);
         if (!_hosted.TryGetValue(stadium, out var h)) return;
         var d = rig.Desk;
         d.HeldSection = h.Held >= 0 ? (ShowSection)h.Held : null;
@@ -151,6 +171,7 @@ public partial class ConcertService : Node
         d.Master = h.Master;
         d.Camera = h.Camera;
         rig.Music.Mix = new Vector2(h.Voice, h.Music);
+        rig.EmojiLevel = h.Emoji;
         if (h.Bpm > 0) d.SetTempo(h.Bpm, h.BpmAt % 86400.0);
     }
 
@@ -212,7 +233,34 @@ public partial class ConcertService : Node
                     // the PA's mix (#1153): the singer and the band, on CDs burnt with their stems
                     case "voice": ServeCue(stadium, (int)CueKind.Voice, arg, when); return $"Voice {arg:F2}.";
                     case "music": ServeCue(stadium, (int)CueKind.Music, arg, when); return $"Music {arg:F2}.";
+                    // the emoji over the crowd and on the screens for what the words lean to (#2552)
+                    case "emoji": ServeCue(stadium, (int)CueKind.Emoji, arg, when); return $"Lyric emoji {EmojiRules.Level(arg):F2}.";
+                    // the CD's tracked performance (docs/notes/concert/tracked-performance.md), a part at a time
+                    case "extend":
+                    {
+                        string how = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
+                        if (how is not ("on" or "off")) return $"/concert cue extend on|off (now {((hc.Motion & MotionUse.Extend) != 0 ? "on" : "off")}).";
+                        ServeCue(stadium, (int)CueKind.Motion, MotionCue(MotionUse.Extend, how == "on"), when);
+                        return how == "on" ? "Gaps in the tracked dance: more of the performer's own moves." : "Gaps in the tracked dance: the game's own moves.";
+                    }
+                    case "dance" or "lips" or "stage":
+                    {
+                        var part = what == "dance" ? MotionUse.Dance : what == "lips" ? MotionUse.Lips : MotionUse.Stage;
+                        string how = parts.Length > 2 ? parts[2].ToLowerInvariant() : "";
+                        if (how is not ("tracked" or "default")) return $"/concert cue {what} tracked|default (now {((hc.Motion & part) != 0 ? "tracked" : "default")}).";
+                        ServeCue(stadium, (int)CueKind.Motion, MotionCue(part, how == "tracked"), when);
+                        return how == "default" ? $"The lead's {what}: the game's own."
+                            : $"The lead's {what}: the tracked performance where the song has one{(PlayingCd(stadium) is { Motion: null } none ? $" (\"{none.Title}\" has none: '/concert track <link>')" : "")}.";
+                    }
                     case "release": ServeCue(stadium, (int)CueKind.Section, -1, when); return "The song runs the sections again.";
+                    case "fx":
+                        // the screens' video effect (#2597), held until changed: it travels as a shot of an effect whose number is past the rig's groups
+                        if (parts.Length >= 3 && parts[2].Equals("list", StringComparison.OrdinalIgnoreCase))
+                            return "Screen effects: " + string.Join(", ", Enum.GetNames<ScreenEffect>().Skip(1)).ToLowerInvariant() + ", auto, off.";
+                        if (parts.Length < 3 || ParseScreenFx(parts[2]) is not { } pick) return ScreenFxUsage;
+                        ServeCue(stadium, (int)CueKind.Fx, ScreenFxCue + pick, when);
+                        return pick == ScreenFx.PickAuto ? "Screen effects: the music picks them."
+                            : pick == ScreenFx.PickOff ? "Screen effects off: the clean picture." : $"Screen effect held: {(ScreenEffect)(pick - 1)}.";
                     case "camera":
                         int cam = parts.Length > 2 && int.TryParse(parts[2], out int n) ? n - 1 : -1;
                         ServeCue(stadium, (int)CueKind.Camera, cam, when);
@@ -224,14 +272,16 @@ public partial class ConcertService : Node
                     case "pyro": ServeCue(stadium, (int)CueKind.Fx, (int)RigGroup.Airbursts, when); return "Airbursts!";
                     default:
                         if (Enum.TryParse<ShowSection>(what, true, out var sec)) { ServeCue(stadium, (int)CueKind.Section, (int)sec, when); return $"Held: {sec}."; }
-                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | flames|co2|confetti|gerbs|pyro | camera <1..11|auto>";
+                        return "/concert cue go | calm|groove|chorus|peak|blackout | release | bpm <n> | master <0..1> | voice <0..1> | music <0..1> | emoji <0..1> | dance|lips|stage tracked|default | flames|co2|confetti|gerbs|pyro | camera <1..12|auto> | fx <name|auto|off>";
                 }
+            case "track":
+                return ServeTrack(sender, stadium, rest.TrimStart()["track".Length..].Trim(), admin);
             case "status":
                 return _hosted.TryGetValue(stadium, out var h) && h.Seed >= 0
                     ? $"{name}: set {h.Seed} ({ConcertPlanner.Plan(StadiumCatalog.All[stadium], h.Seed).Artist}), operator {h.Operator}"
                     : $"{name}: tonight's show; '/concert host [seed]' takes it";
             default:
-                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto]; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
+                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto] | track <link...>|off; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
         }
     }
 
@@ -244,6 +294,8 @@ public partial class ConcertService : Node
         SetRig(stadium, Array.Empty<byte>());   // a new set starts on its own rig
         SetSongs(stadium, null);                // and its own setlist from the top of the clock
         Announce(stadium);
+        // hosted again with the same seed, nobody builds the stage anew: the last held screen effect is taken off by name
+        ServeCue(stadium, (int)CueKind.Fx, ScreenFxCue + ScreenFx.PickAuto, ClockSync.ServerNow % 86400.0);
         var e = ConcertPlanner.Plan(StadiumCatalog.All[stadium], seed);
         return $"You host set {seed} at {e.Stadium.Name}: {e}";
     }
@@ -266,10 +318,26 @@ public partial class ConcertService : Node
         if (!Online) ApplyState(stadium);
     }
 
+    /// <summary>A shot's number from here on is the screens' effect pick (<see cref="ScreenFx.PickAuto"/> and up), not a rig group: an older peer ignores it.</summary>
+    private const int ScreenFxCue = 1000;
+    private const string ScreenFxUsage = "/concert cue fx <name|auto|off>: kaleidoscope, mirror, tunnel, thermal, halftone, vhs, glitch, echo... ('/concert cue fx list' names them all)";
+    /// <summary>This peer's copy of each stadium's pick: put on a rig built again.</summary>
+    private readonly Dictionary<int, int> _screenPick = new();
+
+    /// <summary>This peer's copy of the screens' effect pick at a stadium (<see cref="ScreenFx.PickAuto"/> when never cued).</summary>
+    public int ScreenPickOf(int stadium) => _screenPick.GetValueOrDefault(stadium);
+
+    private static int? ParseScreenFx(string word) => word.ToLowerInvariant() switch
+    {
+        "auto" => ScreenFx.PickAuto,
+        "off" => ScreenFx.PickOff,
+        _ => !char.IsDigit(word[0]) && Enum.TryParse<ScreenEffect>(word, true, out var e) && e != ScreenEffect.None ? ScreenFx.PickOf(e) : null,
+    };
+
     private void SendState(long peer, int stadium)
     {
         var h = _hosted.GetValueOrDefault(stadium) ?? new Hosted();
-        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector2(h.Voice, h.Music));
+        RpcId(peer, MethodName.State, stadium, h.Seed, h.Operator, h.Held, h.Blackout, h.Master, h.Bpm, h.BpmAt, h.Camera, new Vector3(h.Voice, h.Music, h.Emoji), (int)h.Motion);
     }
 
     /// <summary>Server: what a joining player must know (<c>ServerWorld.OnPeerAccepted</c>).</summary>
@@ -278,6 +346,9 @@ public partial class ConcertService : Node
         // the rig before the set, so the joiner builds the stage once with it
         foreach (var (stadium, r) in _rigs) RpcId(peer, MethodName.RigSet, stadium, r.Packed);
         foreach (int stadium in _hosted.Keys) SendState(peer, stadium);
+        // a late joiner gets the held screen effect too
+        foreach (var (stadium, h) in _hosted)
+            if (h.ScreenFx != ScreenFx.PickAuto) RpcId(peer, MethodName.Fired, stadium, ScreenFxCue + h.ScreenFx, ClockSync.ServerNow % 86400.0);
         SendSongsTo(peer);
         foreach (var ((stadium, cam), op) in _crew) RpcId(peer, MethodName.Operated, stadium, cam, op);
     }
@@ -343,6 +414,7 @@ public partial class ConcertService : Node
     private void CamState(int stadium, int cam, float[] state)
     {
         if (!_server || state.Length > 16 || stadium < 0 || stadium >= StadiumCatalog.All.Length) return;
+        if (!Array.TrueForAll(state, float.IsFinite)) return;
         long sender = Multiplayer.GetRemoteSenderId();
         if (!_crew.TryGetValue((stadium, cam), out long op) || op != sender) return;
         var s = StadiumCatalog.All[stadium];
@@ -458,8 +530,16 @@ public partial class ConcertService : Node
             case CueKind.Master: h.Master = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Voice: h.Voice = Math.Clamp(value, 0f, 1f); break;
             case CueKind.Music: h.Music = Math.Clamp(value, 0f, 1f); break;
+            case CueKind.Emoji: h.Emoji = EmojiRules.Level(value); break;
+            case CueKind.Motion:
+                if (!float.IsFinite(value) || Math.Abs(value) > 255f) return;
+                var parts = (MotionUse)(int)Math.Abs(value) & ConcertMotion.All;
+                h.Motion = value > 0 ? h.Motion | parts : h.Motion & ~parts;
+                break;
             case CueKind.Camera: h.Camera = value < 0 ? -1 : Math.Clamp((int)value, 0, ConcertCameras.Names.Length - 1); break;
             case CueKind.Fx:
+                // a held screen effect is also kept, for who joins later
+                if (value >= ScreenFxCue) h.ScreenFx = Math.Min((int)value - ScreenFxCue, ScreenFx.Count);
                 // a shot of an effect: not state, a moment; every peer fires it at that instant
                 foreach (int peer in Peers()) RpcId(peer, MethodName.Fired, stadium, (int)value, at);
                 if (!Online) Fired(stadium, (int)value, at);
@@ -487,13 +567,13 @@ public partial class ConcertService : Node
     // ---- the clients ------------------------------------------------------------------------------
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector2 mix)
+    private void State(int stadium, int seed, long op, int held, bool blackout, float master, float bpm, double bpmAt, int camera, Vector3 mix, int motion)
     {
         if (seed < 0) { _hosted.Remove(stadium); _rigs.Remove(stadium); }
         else _hosted[stadium] = new Hosted
         {
             Seed = seed, Operator = op, Held = held, Blackout = blackout, Master = master, Bpm = bpm, BpmAt = bpmAt, Camera = camera,
-            Voice = mix.X, Music = mix.Y,
+            Voice = mix.X, Music = mix.Y, Emoji = mix.Z, Motion = (MotionUse)motion & ConcertMotion.All,
         };
         ApplyState(stadium);
     }
@@ -505,6 +585,7 @@ public partial class ConcertService : Node
         if (_built.GetValueOrDefault(stadium) != seed)
         {
             _built[stadium] = seed;
+            _screenPick.Remove(stadium);   // another set: the last one's screen effect does not carry over
             GetParent()?.GetNodeOrNull<ConcertDirector>(nameof(ConcertDirector))?.Rebuild(stadium);
         }
         if (RigOf(stadium) is { } rig)
@@ -519,7 +600,12 @@ public partial class ConcertService : Node
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void Fired(int stadium, int group, double at)
     {
-        if (group >= 0 && group < Enum.GetValues<RigGroup>().Length) RigOf(stadium)?.Desk.FireNow((RigGroup)group, at);
+        if (group >= ScreenFxCue)
+        {
+            _screenPick[stadium] = group - ScreenFxCue;
+            if (RigOf(stadium) is { } rig) rig.ScreenPick = group - ScreenFxCue;
+        }
+        else if (group >= 0 && group < Enum.GetValues<RigGroup>().Length) RigOf(stadium)?.Desk.FireNow((RigGroup)group, at);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered, TransferChannel = Channel)]
@@ -538,13 +624,14 @@ public partial class ConcertService : Node
         if (!text.StartsWith("/concert ", StringComparison.OrdinalIgnoreCase)) return null;
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || Instance is not { } svc) return null;
+        svc._say = say ?? svc._say;
         return parts[1] switch
         {
             "input" => svc.InputCommand(parts.Skip(2).ToArray()),
             "patch" => svc.ExportPatch(),
             "desk" => ConcertDeskUi.Instance?.OpenAnywhere() ?? "The light desk is not here.",
             "volume" => ConcertSound.SetVolume(string.Join(' ', parts.Skip(2))),
-            "view" or "ndi" or "snap" or "camera" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray()) ?? "The broadcast is not running here.",
+            "view" or "ndi" or "snap" or "camera" or "record" => ConcertBroadcast.Instance?.Command(parts.Skip(1).ToArray(), say) ?? "The broadcast is not running here.",
             "imag" => ConcertCameras.ImagCommand(parts.Skip(2).ToArray()),
             "debug" => ConcertBeatDebug.Instance?.Command(parts.Skip(1).ToArray()) ?? "The beat debug window is not here.",
             "export" => ConcertMvrTool.Export(),
@@ -602,6 +689,7 @@ public partial class ConcertService : Node
     public override void _Process(double delta)
     {
         ConcertMvrTool.Pump();
+        PumpNewSongs();
         if (_server || Input == null) return;
         int stadium = LocalStadium();
         double now = RealClock.Now;

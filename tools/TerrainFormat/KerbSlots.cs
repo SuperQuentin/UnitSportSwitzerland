@@ -188,6 +188,10 @@ public sealed class KerbSlots
     private readonly List<float[]> _junctions = new();   // triangles: 6 floats each, plan
     private readonly List<(float MinX, float MinZ, float MaxX, float MaxZ)> _junctionBoxes = new();
     private readonly List<KerbSlot> _taken = new();
+    // every street's carriageway as capsules by hash cell (#2440): what nothing beside the road may stand in
+    private readonly Dictionary<long, List<(float AX, float AZ, float BX, float BZ, float Half, sbyte Layer, int Seg)>> _carriageways = new();
+    private readonly List<sbyte> _segmentLayers = new();
+    private readonly Dictionary<int, int> _segmentChain = new();   // a chained segment's chain
 
     /// <summary>The kerb lines (both sides of every chain).</summary>
     public IReadOnlyList<KerbLine> Lines => _lines;
@@ -264,6 +268,57 @@ public sealed class KerbSlots
         }
     }
 
+    /// <summary>
+    /// Indexes every street's carriageway (#2440): its width and any bike or bus lane along its edges, as the street look's own
+    /// check does. A slot beside one street was handed out in the next one's lanes where two run close: a split dual carriageway's
+    /// inner edge, a one-way pair, a street ending at another's side.
+    /// </summary>
+    private void IndexCarriageways(RoadTile roads)
+    {
+        for (int si = 0; si < roads.Segments.Count; si++)
+        {
+            var s = roads.Segments[si];
+            _segmentLayers.Add(s.Attributes.Layer);
+            if (!IsStreet(s.Class) || s.Class == RoadClass.Square || s.PointCount < 2) continue;
+            float half = s.Width * 0.5f + MathF.Max(s.Attributes.Left.EdgeLanes, s.Attributes.Right.EdgeLanes);
+            var p = s.Points;
+            for (int i = 0; i + 1 < s.PointCount; i++)
+            {
+                float ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
+                int c0 = (int)MathF.Floor((MathF.Min(ax, bx) - half - HashReach) / HashCell), c1 = (int)MathF.Floor((MathF.Max(ax, bx) + half + HashReach) / HashCell);
+                int r0 = (int)MathF.Floor((MathF.Min(az, bz) - half - HashReach) / HashCell), r1 = (int)MathF.Floor((MathF.Max(az, bz) + half + HashReach) / HashCell);
+                for (int r = r0; r <= r1; r++)
+                    for (int c = c0; c <= c1; c++)
+                    {
+                        long key = ((long)r << 32) ^ (uint)c;
+                        if (!_carriageways.TryGetValue(key, out var list)) _carriageways[key] = list = new(4);
+                        list.Add((ax, az, bx, bz, half, s.Attributes.Layer, si));
+                    }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a circle at (x, z) reaches into any street's carriageway on <paramref name="layer"/> (#2440) but that of
+    /// <paramref name="except"/>'s chain: a slot's own street is kept off by its kerb line, which knows the section's real edge.
+    /// </summary>
+    public bool OnCarriageway(float x, float z, float radius, sbyte layer = 0, int except = -1)
+    {
+        long key = ((long)(int)MathF.Floor(z / HashCell) << 32) ^ (uint)(int)MathF.Floor(x / HashCell);
+        if (!_carriageways.TryGetValue(key, out var list)) return false;
+        int own = except >= 0 && _segmentChain.TryGetValue(except, out int c) ? c : -1;
+        foreach (var (ax, az, bx, bz, half, l, seg) in list)
+        {
+            if (l != layer || seg == except || (own >= 0 && _segmentChain.TryGetValue(seg, out int sc) && sc == own)) continue;
+            float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+            float t = l2 < 1e-9f ? 0f : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0f, 1f);
+            float ex = x - ax - dx * t, ez = z - az - dz * t;
+            float r = half + radius;
+            if (ex * ex + ez * ez < r * r) return true;
+        }
+        return false;
+    }
+
     /// <summary>Whether a circle of <paramref name="radius"/> at (x, z) is free of every blocker (not of junctions or buildings).</summary>
     public bool IsClear(float x, float z, float radius)
     {
@@ -294,6 +349,7 @@ public sealed class KerbSlots
 
     private void BlockTile(RoadTile roads)
     {
+        IndexCarriageways(roads);
         foreach (var j in roads.Junctions)
         {
             if (j.Layer != 0) continue;
@@ -458,6 +514,7 @@ public sealed class KerbSlots
         }
         var first = segs[chain[0].Seg];
         int id = _chains.Count;
+        foreach (var c in chain) _segmentChain[c.Seg] = id;
         _chains.Add(new Chain { Points = centre.ToArray(), Width = first.Width, Class = first.Class });
         if (!IsStreet(first.Class)) return;   // a footway has no kerb of its own
         _lines.Add(Line(right, first.Class, true, id));
@@ -713,6 +770,8 @@ public sealed class KerbSlots
         float x = kx + ax * off, z = kz + az * off;
         if (NearJunction(x, z, req.JunctionClear)) return false;
         if (!IsClear(x, z, req.Radius + req.Clear)) return false;
+        // beside the road, never in any street's lanes (#2440); a parked car's middle is on its own carriageway by design
+        if (req.FromKerb >= 0 && OnCarriageway(x, z, req.Radius, p.Segment >= 0 && p.Segment < _segmentLayers.Count ? _segmentLayers[p.Segment] : (sbyte)0, p.Segment)) return false;
         if (_solid != null && _solid(x, z, req.Radius + 0.2f)) return false;
         if (req.Straight > 0 && !StraightAt(line, at, req.Straight, ax, az, walk ? (back ? p.WalkTo - 0.05f : off + req.Radius) : 0f)) return false;
         // the direction along the kerb

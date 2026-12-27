@@ -56,6 +56,9 @@ polls and lingers.
 
 ## Rules for a script
 
+- **A PC at full load:** clients stood still for up to 76 s at a time and their peers gave up waiting (#2662). `--patience N` lets every
+  `Until` of a `ChatProbe` last N times as long, and changes nothing that is checked; `PATIENCE=3 tools/storynetcheck.sh` passes it on.
+
 - Poll every 0.2 s (`sleep 0.2`, five times the count: same timeout). `tc_server`, `guard_run` and the
   polls all do.
 - **No stagger sleep** between clients whose probes already wait for each other: a hello/ready

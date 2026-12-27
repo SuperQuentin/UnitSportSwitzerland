@@ -7,6 +7,8 @@ namespace UnitSport.Terrain;
 /// The OSM street trees (#2289, street life S5): <c>street_trees.tsv.gz</c>, written by <c>TerrainPreprocessor --streettrees</c>
 /// (every OSM tree and sampled tree row within 14 m of a town street) and embedded in the game, read once, bucketed by the flat
 /// world's tiles and the Earth's leaves. <see cref="InTile"/> hands a tile (or a leaf's stand-in) its trees in its own frame.
+/// A leaf draws only its own trees (#2879): its stand-in's 1000 m square reaches into its neighbours, whose trees come too, as
+/// <see cref="OsmTree.Own"/> false, so a kerb at the leaf's edge sees the avenue, but the neighbour draws them.
 /// Earth positions (G2): placed through <see cref="GlobalPos"/>, never an LV95 store.
 /// </summary>
 public static class StreetTrees
@@ -16,36 +18,52 @@ public static class StreetTrees
     private static readonly Lazy<Index> Loaded = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>Whether street trees are planted at all, OSM's and the kerb fill (off for before shots: <c>--no-streettrees</c>).</summary>
+#if GODOT
     public static bool Enabled { get; set; } = !CmdArgs.Has("--no-streettrees");
+#else
+    public static bool Enabled { get; set; } = true;   // the unit tests (no command line there)
+#endif
 
     /// <summary>The OSM trees whose foot lies in a tile (or a leaf's stand-in), in its frame (x east, z south); empty for most.</summary>
     public static IReadOnlyList<OsmTree> InTile(TileId id)
     {
         if (!Enabled) return Array.Empty<OsmTree>();
         var index = Loaded.Value;
-        if (index.Rows.Count == 0) return Array.Empty<OsmTree>();
-        var cells = new List<int[]>();
-        if (Leaves.LeafStandIn.TryLeaf(id, out var leaf))
-        {
-            foreach (var key in leaf.Neighbours().Prepend(leaf))
-                if (index.ByLeaf.TryGetValue(key, out var cell)) cells.Add(cell);
-        }
-        else if (index.ByTile.TryGetValue(id, out var cell)) cells.Add(cell);
-        if (cells.Count == 0) return Array.Empty<OsmTree>();
-        var list = new List<OsmTree>();
-        foreach (var cell in cells)
-            foreach (int i in cell)
-            {
-                var (x, _, z) = index.Places[i].InTile(id);
-                if (x < 0 || x >= ChunkFormat.TileSizeM || z < 0 || z >= ChunkFormat.TileSizeM) continue;
-                var r = index.Rows[i];
-                list.Add(new OsmTree((float)x, (float)z, r.Species, r.Height, r.Row));
-            }
-        return list;
+        return index.Rows.Count == 0 ? Array.Empty<OsmTree>() : index.InTile(id);
     }
+
+    /// <summary>The trees in a tile, from a list of its own (the unit tests'; the game's is <see cref="InTile"/>).</summary>
+    public static IReadOnlyList<OsmTree> InTile(IReadOnlyList<StreetTreeRecord> rows, TileId id) => new Index(rows.ToList()).InTile(id);
 
     private sealed class Index
     {
+        /// <summary>
+        /// The trees of a tile, or of a leaf and its eight neighbours inside its stand-in's square: a leaf's own are drawn, the
+        /// neighbours' are <see cref="OsmTree.Own"/> false (drawn by their leaf; here they only keep the kerb fill off).
+        /// </summary>
+        public IReadOnlyList<OsmTree> InTile(TileId id)
+        {
+            var cells = new List<(int[] Cell, bool Own)>();
+            if (Leaves.LeafStandIn.TryLeaf(id, out var leaf))
+            {
+                if (ByLeaf.TryGetValue(leaf, out var mine)) cells.Add((mine, true));
+                foreach (var key in leaf.Neighbours())
+                    if (ByLeaf.TryGetValue(key, out var cell)) cells.Add((cell, false));
+            }
+            else if (ByTile.TryGetValue(id, out var cell)) cells.Add((cell, true));
+            if (cells.Count == 0) return Array.Empty<OsmTree>();
+            var list = new List<OsmTree>();
+            foreach (var (cell, own) in cells)
+                foreach (int i in cell)
+                {
+                    var (x, _, z) = Places[i].InTile(id);
+                    if (x < 0 || x >= ChunkFormat.TileSizeM || z < 0 || z >= ChunkFormat.TileSizeM) continue;
+                    var r = Rows[i];
+                    list.Add(new OsmTree((float)x, (float)z, r.Species, r.Height, r.Row, own));
+                }
+            return list;
+        }
+
         public readonly List<StreetTreeRecord> Rows;
         public readonly GlobalPos[] Places;
         public readonly Dictionary<TileId, int[]> ByTile;

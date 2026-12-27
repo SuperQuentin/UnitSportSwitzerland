@@ -233,7 +233,7 @@ public static class CoverStage
         foreach (var seg in tile.Segments)
         {
             if ((seg.Flags & RoadFlags.Tunnel) == 0 || seg.PointCount < 2 || RoadFormat.IsWatercourse(seg.Class)) continue;
-            double half = RoadFormat.TunnelWidth(seg.Class) * 0.5 + 1.0;
+            double half = RoadFormat.TunnelWidth(seg.Class, seg.Flags) * 0.5 + 1.0;
             double roof = RoadFormat.TunnelHeight(seg.Class);
             for (int i = 0; i < seg.PointCount - 1; i++)
             {

@@ -31,11 +31,13 @@ public static class Systems
         Snow = "snow",
         // the ski lifts: their carriers on the shared clock, boarding at a station (#912)
         Lifts = "lifts",
+        // the fun world's coaster: its trains on the shared clock, its seats (#2585)
+        Coasters = "coasters",
         // the Adventure layer (#1223): progress, quests, the Journal's adventure tabs; off on test worlds unless named
         Adventure = "adventure";
 
     public static readonly string[] All =
-        { Terrain, Generated, Traffic, Trains, Npcs, Birds, Physics, Audio, Network, Sky, Interiors, Loot, Occasions, Ui, Build, Dormant, Airports, Farming, Containers, Snow, Lifts, Adventure };
+        { Terrain, Generated, Traffic, Trains, Npcs, Birds, Physics, Audio, Network, Sky, Interiors, Loot, Occasions, Ui, Build, Dormant, Airports, Farming, Containers, Snow, Lifts, Coasters, Adventure };
 
     public enum WorldKind { Real, Fixture, Flat }
 

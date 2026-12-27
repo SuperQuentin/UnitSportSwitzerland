@@ -30,20 +30,21 @@ public static class BuildingOcclusion
     public const float Inset = 0.5f;
 
     /// <summary>
-    /// The mesh's triangles sorted into <see cref="Cells"/>² cells by centroid (x east, z south,
-    /// tile-local). A building across a cell edge is split between two instances, which draw it
-    /// whole together. Empty cells are null.
+    /// The mesh's triangles sorted into <see cref="Cells"/>² cells (x east, z south, tile-local), each
+    /// building whole in the cell under its plan's centre (#2839, <see cref="BuildingCellOwners"/>):
+    /// its full mesh and its stand-in in the same cell, so the two switch together. A cell may reach
+    /// over its edge by a building's half width. A triangle no building is near goes by its
+    /// centroid. Empty cells are null.
     /// </summary>
-    public static BuildingMeshBuilder.MeshData?[] SplitByCell(BuildingMeshBuilder.MeshData data)
+    /// <param name="owners">The tile's buildings' cells, shared by the full mesh and the stand-ins (<see cref="OwnersOf"/>).</param>
+    public static BuildingMeshBuilder.MeshData?[] SplitByCell(BuildingMeshBuilder.MeshData data, BuildingCellOwners owners)
     {
-        const float size = (float)(ChunkFormat.TileSizeM / Cells);
         var lists = new List<int>?[Cells * Cells];
         var v = data.Vertices;
         for (int t = 0; t + 2 < v.Length; t += 3)
         {
             var mid = (v[t] + v[t + 1] + v[t + 2]) / 3f;
-            int cx = Math.Clamp((int)(mid.X / size), 0, Cells - 1), cz = Math.Clamp((int)(mid.Z / size), 0, Cells - 1);
-            (lists[cz * Cells + cx] ??= new List<int>()).Add(t);
+            (lists[owners.CellFor(mid.X, mid.Z)] ??= new List<int>()).Add(t);
         }
         var cells = new BuildingMeshBuilder.MeshData?[Cells * Cells];
         for (int c = 0; c < cells.Length; c++)
@@ -69,6 +70,9 @@ public static class BuildingOcclusion
         }
         return cells;
     }
+
+    /// <summary>The cell each of the tile's buildings is drawn in, for <see cref="SplitByCell"/>.</summary>
+    public static BuildingCellOwners OwnersOf(BuildingTile tile) => new(tile, Cells, (float)ChunkFormat.TileSizeM);
 
     /// <summary>
     /// The tile's buildings as occluders, tile-local: for each one whose roof covers most of its

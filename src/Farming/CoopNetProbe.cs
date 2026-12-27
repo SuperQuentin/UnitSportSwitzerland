@@ -65,11 +65,11 @@ public partial class CoopNetProbe : ChatProbe
         await Seconds(3);
         combine.SetTank(new Tank(CropKind.Wheat, Sacks));
         await Until(() => me.GroundSpeed < 0.2f, 10);
-        Expect(FarmMarket.NearCoop(me.GlobalPosition) && me.CanDeliver(combine),
+        Expect(FarmMarket.NearCoop(me.GlobalPosition) && me.Farm.CanDeliver(combine),
             $"the delivery is offered {F(me.GlobalPosition.DistanceTo(door.World))} m from the door ({FarmSales.Instance?.DeliveryHint(ItemId.Wheat, Sacks, me.GlobalPosition)})");
         int due = (int)FarmPrices.Delivery(ItemDefs.Get(ItemId.Wheat)?.Value ?? 0f, ItemId.Wheat, Sacks, FarmSales.Month, key, FarmSales.Week);
         int cash = _items.Inventory.Cash;
-        me.FarmAction(combine);
+        me.Farm.Act(combine);
         bool paid = await Until(() => combine.Tank.Items == 0 && _items.Inventory.Cash != cash, 30);
         Expect(paid && _items.Inventory.Cash - cash == due, $"the server planned the co-op and paid {_items.Inventory.Cash - cash} CHF (due {due}), the tank {combine.Tank.Items}");
 

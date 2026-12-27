@@ -28,4 +28,31 @@ public static class WalkerPairs
         }
         return -1;
     }
+
+    /// <summary>
+    /// (#2665) Neighbours never share a look: the look to wear given <paramref name="nearest"/>, each look's nearest wearer round the
+    /// spawn point (m, <see cref="float.MaxValue"/> for none). The first look from <paramref name="want"/> on whose nearest wearer is
+    /// at least <paramref name="clear"/> away; with none (more people round than looks), the one whose nearest wearer is farthest.
+    /// Never <paramref name="avoid"/> (the partner's, -1 none), and only looks <paramref name="usable"/> takes (null: any). One pass
+    /// over the looks, no loop that can fail; -1 only when no look is usable.
+    /// </summary>
+    public static int Spread(int want, float[] nearest, int count, float clear, int avoid, Func<int, bool>? usable = null)
+    {
+        int best = -1;
+        float far = float.MinValue;
+        for (int i = 0; i < count; i++)
+        {
+            int k = (int)((uint)(want + i) % (uint)count);
+            if (k == avoid || usable != null && !usable(k)) continue;
+            if (nearest[k] >= clear) return k;
+            if (nearest[k] > far) { far = nearest[k]; best = k; }
+        }
+        return best;
+    }
+
+    /// <summary>A wearer of <paramref name="look"/> <paramref name="distance"/> m from the spawn point (#2665).</summary>
+    public static void Wears(float[] nearest, int look, float distance)
+    {
+        if ((uint)look < (uint)nearest.Length && distance < nearest[look]) nearest[look] = distance;
+    }
 }

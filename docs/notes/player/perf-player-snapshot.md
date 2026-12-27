@@ -7,7 +7,8 @@
   Never `GetTree().GetNodesInGroup(FootPlayer.Group)` (a new Godot array each call, plus a
   `StringName` from the string) or LINQ over it in `_PhysicsProcess` or anything it calls.
 - Do not keep the list past the call, do not modify it, read it from physics code only (in
-  `_Process` it is up to a tick old).
+  `_Process` it is up to a tick old). A player freed since the tick's first call (a peer left) is not
+  in it (#3050): the list is replaced then, never changed under whoever walks it.
 - Lists handed to per-tick consumers are reused, not rebuilt: `Traffic._obstacles` (refilled from
   the `Obstacles` callback), the callback's own list in `ClientWorld`, `CombatManager._targets`.
   Ray queries per tick reuse one `PhysicsRayQueryParameters3D` and one exclude array
@@ -65,7 +66,7 @@ is where it counts. `--combatcheck` (plane and paraglider) passes on both.
   read it within the pilot's `Drive`, never keep it). Their positions are the tick's snapshot ones.
 - Left as scans on purpose (not per tick): `FootPlayer.DancersAround` (every 0.5 s, from `_Process`,
   where the snapshot may be a tick old), `RaceNpc` `--npccheck` (every 5 s, probe), `RaceManager`'s
-  GO print (once), `VehicleBody._Ready`, `FootPlayer.Deck`/`Passenger` riders (on events),
+  GO print (once), `VehicleBody._Ready`, `PlayerDecks`/`FootPlayer.Passenger` riders (on events),
   `PlayerHits`, `ThrowHits` (per throw).
 - `Traffic.Obstacles` keeps its type `Func<IEnumerable<(Vector3 Pos, Vector3 Vel)>>`. A branch that
   edits the old `Obstacles?.Invoke().ToList()` line keeps the new three lines (`_obstacles` refilled).

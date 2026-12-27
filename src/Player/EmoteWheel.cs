@@ -55,7 +55,7 @@ public partial class EmoteWheel : CanvasLayer
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (IsOpen || UiFocus.TextEntryActive || !e.IsActionPressed(PlayerInput.EmoteWheel) || e.IsEcho()) return;
+        if (IsOpen || UiFocus.TextEntryActive || !e.IsActionPressed(PlayerInput.EmoteWheel) || e.IsEcho() || ShootingRange.RangeSession.Held) return;
         if (Open(latched: false)) GetViewport().SetInputAsHandled();
     }
 
@@ -72,7 +72,7 @@ public partial class EmoteWheel : CanvasLayer
         _view.Playing = p.Emote;
         _view.Held = p.HeldExpression;
         // back on the Faces page last used, else the emote being played
-        if (!_view.FacePage && p.Emote >= 0) _view.Page = p.Emote / Avatar.HumanMeshBuilder.EmotesPerPage;
+        if (!_view.FacePage && p.Emote >= 0) _view.Page = Avatar.HumanMeshBuilder.EmotePageOf(p.Emote);
         _view.Look(p.WalkPalette.Appearance);
         _view.Visible = true;
         _view.QueueRedraw();
@@ -140,8 +140,8 @@ public partial class EmoteWheel : CanvasLayer
         }
         else if (_view.Highlight >= 0)
         {
-            int emote = _view.Page * Avatar.HumanMeshBuilder.EmotesPerPage + _view.Highlight;
-            if (emote >= Avatar.HumanMeshBuilder.EmoteCount) return;
+            int emote = Avatar.HumanMeshBuilder.EmoteAt(_view.Page, _view.Highlight);
+            if (emote < 0) return;
             p.DanceId = FootPlayer.EmoteDanceBase + emote;
             _lastEmote = emote;
         }
@@ -192,8 +192,7 @@ public partial class EmoteWheel : CanvasLayer
         private int _iconsPage = -1;
         private Avatar.Appearance? _look;
 
-        public int SlotsOnPage => FacePage ? HeldFaces.Pages[FacePageIndex].Length
-            : Mathf.Clamp(Avatar.HumanMeshBuilder.EmoteCount - Page * Avatar.HumanMeshBuilder.EmotesPerPage, 1, Avatar.HumanMeshBuilder.EmotesPerPage);
+        public int SlotsOnPage => FacePage ? HeldFaces.Pages[FacePageIndex].Length : Avatar.HumanMeshBuilder.EmoteSlots(Page);
 
         public override void _Ready()
         {
@@ -222,10 +221,10 @@ public partial class EmoteWheel : CanvasLayer
         private Vector2 Centre => Size * 0.5f - new Vector2(0f, Mathf.Min(70f, Size.Y * 0.5f - Outer - 16f));
 
         private string SlotName(int i) => FacePage ? HeldFaces.Name(HeldFaces.Pages[FacePageIndex][i])
-            : Avatar.HumanMeshBuilder.EmoteName(Page * Avatar.HumanMeshBuilder.EmotesPerPage + i);
+            : Avatar.HumanMeshBuilder.EmoteName(Avatar.HumanMeshBuilder.EmoteAt(Page, i));
 
         private bool SlotOn(int i) => FacePage ? HeldFaces.Pages[FacePageIndex][i] == Held
-            : Page * Avatar.HumanMeshBuilder.EmotesPerPage + i == Playing;
+            : Avatar.HumanMeshBuilder.EmoteAt(Page, i) == Playing;
 
         // the icons: placed in their sectors and given their faces when the page (or the look) changes, hidden off the Faces pages
         private void PlaceIcons()

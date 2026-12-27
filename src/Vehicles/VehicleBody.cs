@@ -48,7 +48,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     public Quaternion NetTilt
     {
         get => _tiltEnu.At(Origin.Frame, Position).ToEnu(Tilt);
-        set => Tilt = _tiltEnu.At(Origin.Frame, Position).FromEnu(value);
+        // (an aircraft on rails poses itself on every peer, VehicleBody.Rail.cs)
+        set { if (_place is not { Held: true }) Tilt = _tiltEnu.At(Origin.Frame, Position).FromEnu(value); }
     }
     private Core.EnuNear _tiltEnu;
     /// <summary>Rotor / prop spool as the authority simulates it; a remote copy used to guess it from <see cref="EngineOn"/>.</summary>
@@ -83,6 +84,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
 
     /// <summary>Seconds since this became a wreck, on this peer — for despawning.</summary>
     public double WreckAge { get; private set; }
+    /// <summary>A wreck is cleared this long after it blew up, s; on an airfield later, for the fire engines have to get there (#3006, every peer for itself).</summary>
+    public double WreckStays { get; set; } = 90;
 
     /// <summary>Seconds with no player within range — for despawning.</summary>
     public double LonelyFor { get; set; }
@@ -196,6 +199,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             Owner = state.Owner,
         };
         if (v.Ride is IBed { HasBed: true } bed) v.BedLoad = bed.BedLoad;
+        if (v.Ride is Airliner own) own.Scheme = RailScheme(state.Name);
         if (state.Owner > 0) v.SetMultiplayerAuthority((int)state.Owner);
         return v;
     }
@@ -307,8 +311,10 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             else if (_visual.FindChildren("*", "", true, false).OfType<Items.IBeatReactive>().FirstOrDefault() is { } inner)
                 Items.BeatField.Add(inner, _visual);
             // (a train's cars are top-level sections, posed on the track: no one box round the frame)
-            if (Ride is not Train) Hurtbox.Fit(_visual);
-            if (Ride is Helicopter or Plane or Airliner or IEngined)
+            if (OnRails && Airliner.TypeOf(Ride.Kind) is { } type && Avatar.Fleet.FleetModels.Bounds(type) is { } hull) Hurtbox.Of(_visual, hull);
+            else if (Ride is not Train) Hurtbox.Fit(_visual, AlikeOf(Ride), Ride);
+            // (one on rails gets its engines' sound once they run, VehicleBody.Rail.cs)
+            if (!OnRails && Ride is Helicopter or Plane or Airliner or IEngined)
             {
                 var profile = Ride is IEngined parked ? parked.Sound
                     : Ride is Helicopter ? EngineProfile.Turboshaft : Ride is Airliner parkedJet ? parkedJet.Sound : EngineProfile.PistonAero;
@@ -348,7 +354,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         }
 
         if (!IsMultiplayerAuthority()) SetPhysicsProcess(false);
-        else if (!_asleep) SetAnchored(true);
+        else if (!_asleep && !OnRails) SetAnchored(true);
 
         // a train stands on the ground from its first drawn frame, not one frame later from _Process,
         // where it showed level at its origin first (#560)
@@ -448,12 +454,14 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     /// <summary>Opens or shuts one door. The authority's call: others ask <see cref="VehicleManager.ToggleDoor"/>.</summary>
     public void ToggleDoor(byte bit)
     {
-        if (Wrecked || Ride is not (Car or Truck { IsBus: true } or Truck { CarDoors: true } or Steamer or Airliner)) return;
+        if (Wrecked || OnRails || Ride is not (Car or Truck { IsBus: true } or Truck { CarDoors: true } or Steamer or Airliner)) return;
         DoorsOpen ^= (byte)(bit & 15);
         _shutDriverIn = 0f;   // a door someone chose to leave open stays open
     }
 
     private readonly HashSet<FootPlayer> _guests = new();
+    private PhysicsBody3D[]? _self;
+    private Func<int, Node3D?>? _frameOf;
 
     /// <summary>
     /// Too high to wait for the ground (#1741): more than <see cref="CollisionReach.AirGapM"/> over it, where no world
@@ -472,7 +480,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     {
         // a parked bus: people walking in it or up to its doors do not shove it (#162)
         // (a parked train's cars are kinematic and never shoved: nothing to watch, #2135)
-        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, new PhysicsBody3D[] { this }, k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
+        if (Ride.Walkable && Ride is not Train) FootPlayer.WatchGuests(this, Ride, _guests, _self ??= new PhysicsBody3D[] { this }, _frameOf ??= k => k == 0 ? Visual ?? this : Visual?.GetNodeOrNull<Node3D>($"Section{k}"));
         float dt = (float)delta;
         _life += dt;
         ReleaseIgnored();
@@ -480,6 +488,8 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         if (Ride is Train) return;
         // airstairs in the way of an aircraft taxiing off are shoved clear, asleep or not (#417)
         if (Ride is Airstairs) PushAirstairs(dt);
+        // an airport's aircraft (#2606, VehicleBody.Rail.cs): moved by air traffic alone
+        if (OnRails) return;
         // in a UFO's tractor beam (#861, VehicleBody.Beam.cs): the beam moves it
         if (BeamHolding(dt)) return;
         // a transit vehicle's pilot on the server (#2105, VehicleBody.Transit.cs): the pilot moves it
@@ -688,6 +698,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
         // in a hold (#418): where the carrier is drawn now, before anything is drawn from it
         if (_inHold && !Wrecked) FollowCarrier(dt);
         if (RestingFar()) return;
+        if (OnRails) { RailDraw(dt); return; }
         // a parked train's cars on the track (#2135), on change only
         if (Ride is Train) StandTrain(dt);
 
@@ -777,9 +788,9 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
             _engineSound.Set(spool, spool, Ride is Airliner ? Mathf.Clamp((spool - 0.3f) / 0.7f, 0f, 1f) : 0.5f, spool * 0.7f);
         }
 
-        // the fire burns out after half a minute; the smoke lingers until the wreck is cleared
-        if (_fire != null && WreckAge > 30) _fire.Emitting = false;
-        if (_smoke != null && WreckAge > 75) _smoke.Emitting = false;
+        // the fire burns out a minute before the wreck is cleared; the smoke lingers until the wreck is cleared
+        if (_fire != null && WreckAge > WreckStays - 60) _fire.Emitting = false;
+        if (_smoke != null && WreckAge > WreckStays - 15) _smoke.Emitting = false;
     }
 
     /// <summary>
@@ -928,7 +939,7 @@ public partial class VehicleBody : CharacterBody3D, Net.IInterestEntity, Core.IO
     /// <summary>Blows it up: the flag every peer watches. Only the authority calls this.</summary>
     public void Explode()
     {
-        if (Wrecked) return;
+        if (Wrecked || OnRails) return;
         Wrecked = true;
         Health = 0f;
         EngineOn = false;

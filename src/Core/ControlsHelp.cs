@@ -88,10 +88,13 @@ public partial class ControlsHelp : CanvasLayer
             new("Put the item in hand away / take it out (also the number of the slot in hand; it goes away by itself after 8 s idle: Settings › Gameplay)", Keys: "{holster_item}", Pad: "{next_item} (hold)"),
             new("Quick wheel (hold)", PlayerInput.QuickWheel),
             new("Emote wheel: dances, gestures and faces (hold; tap: stop / again)", PlayerInput.EmoteWheel),
+            new("On a concert's stage near the artist: dance with them (also Duet on the emote wheel)", PlayerInput.InteractMount),
             new("Inventory", PlayerInput.Inventory, Pad: "{inventory} (tap)"),
             new("Gather stone, water, wood (hold)", PlayerInput.Gather),
             new("Journal: quests, birds, fish (tabs: Q / E)", PlayerInput.BirdJournal, Pad: "{quick_menu} (hold) › Journal; LB / RB for the tabs"),
             new("Talk to an errand giver (a figure at a post office, hut, station or landing): take the day's cards, hand cargo over", PlayerInput.InteractMount),
+            new("Story talk: go on (first the rest of the line). 1-3 answer, Esc / B twice skips to the next question", PlayerInput.InteractMount),
+            new("Story cutscene: skip (hold). Esc / B twice skips it too", PlayerInput.InteractMount),
             new("Character: your figure (on foot)", PlayerInput.CharacterMenu, Pad: "{quick_menu} (hold) › Character, or {menu} › Character"),
         }),
         ("Adventure: navigation and travel (#1226)", new Row[]
@@ -102,6 +105,18 @@ public partial class ControlsHelp : CanvasLayer
             new("Map: place a pin / edit a pin", Keys: "RMB", Pad: "X at the centre cross"),
             new("Map: pin icon", Keys: "1–6", Pad: "D-pad, A"),
             new("Map: track a place, a pin, a travel point", Keys: "Track (click)", Pad: "A on it, then Track"),
+        }),
+        ("Shooting range (#2407)", new Row[]
+        {
+            new("At a free lane: take it; at your lane: leave it (walking off does too)", PlayerInput.InteractMount),
+            new("Look through the sight (hold)", PlayerInput.AimItem),
+            new("Shoot, while looking through the sight", PlayerInput.UseItem),
+            new("Hold your breath: the sight steadies for a few seconds", PlayerInput.Sprint),
+            new("Start the series of ten; after it, new sighting shots", PlayerInput.Jump),
+            new("300 m and 25 m: choose a Swiss shooting programme, or the free series again (#2499)", PlayerInput.RangeProgramme),
+            new("In a programme: start it, then the next string or stage when you are ready; shoot between \"Feuer\" and the end of the time", PlayerInput.Jump),
+            new("Click the sights left / right: the hits move one ring (#2498)", Keys: "← →", Pad: "D-pad ← →"),
+            new("Click the sights up / down", Keys: "↑ ↓", Pad: "D-pad ↑ ↓"),
         }),
         ("Festivals: the Älplerfest's stone put (#1269)", new Row[]
         {
@@ -156,7 +171,8 @@ public partial class ControlsHelp : CanvasLayer
         ("Quick menu and invites (#840)", new Row[]
         {
             new("Quick menu: activities, invites, inventory, vehicles, map, emotes (hold, aim, let go)", PlayerInput.QuickMenu, Pad: "{quick_menu} (hold)"),
-            new("Phone: take it out, again to open it; out, WASD and the mouse work it (click, swipe), Enter selects, Esc / Backspace / right click goes back, hold Esc puts it away", PlayerInput.Phone, Pad: "{quick_menu} (hold) › Phone"),
+            new("Phone: take it out folded, again to open it on the last app, a third time to put it away; WASD walk, folded the mouse looks as ever, open it shows a cursor (click, swipe; hold the right button to look), arrows and Enter select, Esc / Backspace / mouse 4 goes back, hold Esc or sprint puts it away", PlayerInput.Phone, Pad: "{quick_menu} (hold) › Phone"),
+            new("Phone, Map app: the 3D hologram over the phone or the flat map; on it drag turns, the wheel zooms, a click picks a place (its card travels), arrows move, Home centres on you", PlayerInput.MapHologram, Pad: "{map_hologram}; right stick turns and zooms, A picks then travels, X centres"),
             new("Accept the invite on screen", PlayerInput.QuickMenu, Keys: "{quick_menu} (tap)", Pad: "{menu}, then A"),
             new("Decline the invite on screen", PlayerInput.InviteDecline, Pad: "{quick_menu} (hold) › Invites"),
         }),
@@ -243,6 +259,9 @@ public partial class ControlsHelp : CanvasLayer
             new("Car radio: next station", PlayerInput.RadioNext),
             new("Car radio: previous station", PlayerInput.RadioPrev),
             new("Car radio: stations and CDs (passengers too)", PlayerInput.RadioPanel),
+            new("Aircraft, control tower: next radio frequency", PlayerInput.RadioNext),
+            new("Aircraft, control tower: frequencies and requests", Keys: "{air_radio_panel}", Pad: "{quick_menu}: Radio"),
+            new("Aircraft: ask the controller (start-up, taxi, take-off, landing)", Keys: "{air_radio_ask}", Pad: "{quick_menu}: Radio"),
             new("Car: fold the soft top / pump the hydraulics (Yaris)", PlayerInput.RoofToggle),
             new("At a car door: open it, then get in", PlayerInput.InteractMount),
             new("Open / shut the car door you are at", PlayerInput.CarDoor),
@@ -385,6 +404,11 @@ public partial class ControlsHelp : CanvasLayer
             new("Walk aboard by an open door at its stop; E at a seat sits, E again stands", PlayerInput.InteractMount),
             new("Ask for the next stop, seated (standing: E or G at a pole's button)", PlayerInput.RequestStop),
             new("A door's button reopens it during the stop", PlayerInput.CarDoor),
+        }),
+        ("Aboard an airline flight (#2935)", new Row[]
+        {
+            new("Walk about; E at a row sits, E again stands", PlayerInput.InteractMount),
+            new("To the destination now, once the doors are shut (asked once more)", PlayerInput.RequestStop),
         }),
         ("Paddle steamer", new Row[]
         {

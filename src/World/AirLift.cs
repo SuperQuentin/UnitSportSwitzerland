@@ -19,11 +19,22 @@ public interface IAirLiftTerrain
     /// <summary>The land cover; false where it is not known (a far tile): counts as 0.8.</summary>
     bool TryCover(double e, double n, out CoverClass cover);
 
-    /// <summary>The hour of day, 0..24, at a moment of the server's clock.</summary>
-    double HourAt(double serverNow);
+    /// <summary>The hour of day, 0..24, at a moment of simulated time (<c>ClockSync.SimNow</c>, which has <c>/speed</c> in it).</summary>
+    double HourAt(double simNow);
 
-    /// <summary>The day's number at a moment of the server's clock: it picks the wind of the day.</summary>
-    long DayAt(double serverNow);
+    /// <summary>The day's number at a moment of simulated time: it picks the wind of the day.</summary>
+    long DayAt(double simNow);
+}
+
+/// <summary>
+/// The world clock (<c>WorldClock</c>) as the air reads it. It takes simulated time and knows no <c>SimClock</c>: given the server's
+/// clock and turning it into simulated time here, it applied <c>/speed</c> twice, as every caller passes <c>SimNow</c> (#2643).
+/// </summary>
+public readonly record struct AirClock(double Env0, double EnvEpoch, double HourShift, float MinutesPerDay)
+{
+    private double Env(double simNow) => TimeCommand.EnvAt(Env0, EnvEpoch, simNow, MinutesPerDay);
+    public double HourAt(double simNow) => TimeCommand.HourOf(Env(simNow), HourShift);
+    public long DayAt(double simNow) => (long)Math.Floor(Env(simNow) / TimeCommand.DaySeconds);
 }
 
 /// <summary>A thermal now: where it rises, how hard (0.25..~0.9), how wide and how high.</summary>
@@ -88,9 +99,9 @@ public static class AirLift
     /// The air's velocity at a point and a moment, m/s, world axes (x east, y up, z south).
     /// <paramref name="alt"/> is the altitude above sea level.
     /// </summary>
-    public static Vector3 At(double e, double n, float alt, double serverNow, IAirLiftTerrain t)
+    public static Vector3 At(double e, double n, float alt, double simNow, IAirLiftTerrain t)
     {
-        float up = Thermals(e, n, alt, serverNow, t) + Ridge(e, n, alt, serverNow, t) + Volumes.LiftAt(e, n, alt, serverNow);
+        float up = Thermals(e, n, alt, simNow, t) + Ridge(e, n, alt, simNow, t) + Volumes.LiftAt(e, n, alt, simNow);
         return up == 0f ? Vector3.Zero : new Vector3(0f, up, 0f);
     }
 
@@ -345,13 +356,13 @@ public static class AirLift
 
         /// <summary>
         /// A temporary updraft (the rewards plan's bottled gust): <paramref name="seconds"/> from
-        /// <paramref name="serverNow"/>. Returns its key.
+        /// <paramref name="simNow"/>. Returns its key.
         /// </summary>
-        public static long Add(double e, double n, double alt, float radius, double seconds, double serverNow,
+        public static long Add(double e, double n, double alt, float radius, double seconds, double simNow,
             float top = 40f, float speed = 8f)
         {
             long key = _nextKey--;
-            Put(new Volume { Key = key, E = e, N = n, Alt = alt, Radius = radius, Top = top, Speed = speed, Expires = serverNow + seconds });
+            Put(new Volume { Key = key, E = e, N = n, Alt = alt, Radius = radius, Top = top, Speed = speed, Expires = simNow + seconds });
             return key;
         }
 
@@ -375,11 +386,11 @@ public static class AirLift
 
         public static void Clear() => All.Clear();
 
-        /// <summary>Drops the ones that have run out by this moment of the server's clock.</summary>
-        public static void Prune(double serverNow)
+        /// <summary>Drops the ones that have run out by this moment of simulated time.</summary>
+        public static void Prune(double simNow)
         {
             for (int i = All.Count - 1; i >= 0; i--)
-                if (All[i].Expires <= serverNow) All.RemoveAt(i);
+                if (All[i].Expires <= simNow) All.RemoveAt(i);
         }
 
         private static void Put(in Volume v)
@@ -390,13 +401,13 @@ public static class AirLift
         }
 
         /// <summary>The summed vertical speed of every volume reaching this point, m/s.</summary>
-        public static float LiftAt(double e, double n, float alt, double serverNow)
+        public static float LiftAt(double e, double n, float alt, double simNow)
         {
             float sum = 0f;
             for (int i = 0; i < All.Count; i++)
             {
                 var v = All[i];
-                if (serverNow >= v.Expires) continue;
+                if (simNow >= v.Expires) continue;
                 double dx = e - v.E, dy = n - v.N;
                 double reach = v.Radius * 1.5;
                 if (dx * dx + dy * dy >= reach * reach) continue;

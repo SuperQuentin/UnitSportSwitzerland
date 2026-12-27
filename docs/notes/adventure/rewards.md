@@ -58,7 +58,7 @@ owner by `SectionSync`; nothing of anyone's goes to another peer.
 `RewardWorld` (a plain child of the world) draws the tiles round the player within 320 m from its own `RewardMap`:
 `ChestNode` (body, lid as its own node turned by a tween, the seal's band shown on a change), edelweiss, cairns and a
 player's own top stone as `MultiMesh`es, the seal props, the trial posts and the shrines' offering boxes. A shape string
-(ids, taken, sealed, ground known, origin tile) is compared once a second; nothing is rebuilt per frame. E / Y / a VR grip
+(ids, taken, sealed, the ground's height, origin tile) is compared once a second; nothing is rebuilt per frame. E / Y / a VR grip
 (`FootPlayer.TryInteract` before `PoiMarkers`) uses the nearest thing within 2.4 m; prompts go through the interiors'
 prompt line (`RewardWorld.PromptFor`). The gather hold offers an edelweiss or a cairn within 1.6 m before water and stone
 (`Gathering.Resource.Edelweiss / Cairn`, 0.8 s). Rings and plates count as the body reaches them (10 Hz sense).

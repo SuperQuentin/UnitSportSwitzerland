@@ -265,7 +265,7 @@ public partial class ForkliftMast : Node3D
 
     public static ForkliftMast Create(float lift)
     {
-        var material = HumanMeshBuilder.FigureMaterial();
+        var material = HumanMeshBuilder.VehicleMaterial();
         var node = new ForkliftMast { Name = "Mast" };
         node._stage = new Node3D { Name = "Stage" };
         node._stage.AddChild(new MeshInstance3D { Name = "Rails", Mesh = ForkliftMeshBuilder.StageMesh(), MaterialOverride = material });

@@ -11,7 +11,14 @@ namespace UnitSport.Map;
 public sealed partial class LocalState
 {
     public HashSet<TileId> Downloaded { get; } = new();
+    /// <summary>Built as LV95 tiles: what the <c>--frame flat</c> world reads.</summary>
     public HashSet<TileId> Built { get; } = new();
+    /// <summary>Built as Earth leaves (#2680): what the default world reads (<see cref="LeafCoverage.Ready"/>).</summary>
+    public HashSet<TileId> LeafReady { get; private set; } = new();
+    /// <summary>Whether <see cref="Ready"/> means the LV95 tiles (the flat world) instead of the leaves.</summary>
+    public bool Flat { get; private init; }
+    /// <summary>The tiles the world being asked about shows as real terrain.</summary>
+    public HashSet<TileId> Ready => Flat ? Built : LeafReady;
 
     public bool TlmZip { get; private set; }
     public bool TlmExtracted { get; private set; }
@@ -30,9 +37,11 @@ public sealed partial class LocalState
     [GeneratedRegex(@"^swissbuildings3d_3_0_\d{4}_(\d+-\d+)_2056_5728\.gdb\.zip$", RegexOptions.IgnoreCase)]
     private static partial Regex SheetName();
 
-    public static LocalState Scan(Paths paths)
+    /// <param name="flat">For the <c>--frame flat</c> world: ready means built as LV95 tiles.</param>
+    public static LocalState Scan(Paths paths, bool flat = false)
     {
-        var s = new LocalState();
+        var s = new LocalState { Flat = flat };
+        s.LeafReady = LeafCoverage.Ready(LeafCoverage.Read(paths.CubeRegion), SetupState.Load(paths));
 
         if (Directory.Exists(paths.AltiDir))
             foreach (var f in Directory.EnumerateFiles(paths.AltiDir, "swissalti3d_*", SearchOption.AllDirectories))

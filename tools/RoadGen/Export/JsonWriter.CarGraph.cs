@@ -335,7 +335,7 @@ public static partial class JsonWriter
                 }
             }
 
-            // links across a junction without paths (the old layout): trimmed ends pointing at each other, lane k to lane k
+            // links across a junction without paths (none planned there): trimmed ends pointing at each other, lane k to lane k
             for (int a = 0; a < lonely.Count; a++)
                 for (int b = 0; b < lonely.Count; b++)
                 {

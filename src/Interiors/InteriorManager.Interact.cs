@@ -21,6 +21,7 @@ public partial class InteriorManager
         outranks = Outranking.ItemAndVehicle;
         // a ski lift's bottom station (#912), then a Battle Royale crate at your feet (#194), as E takes them first
         if (p.LiftStationInteraction() is { } lift) return lift;
+        if (p.CoasterInteraction() is { } coaster) return coaster;   // its platform (#2585), as E takes it
         if (BattleRoyale.BrCrates.Instance?.InteractionFor(p) is { } crate) return crate;
         outranks = Outranking.None;
         // a world item pointed at (outdoors a radio too: indoors E leaves a radio alone)
@@ -47,8 +48,11 @@ public partial class InteriorManager
         // chest, a seal's stack, a burrow (#1227); a summit cross, a board (#1224): all before a vehicle
         outranks = Outranking.Vehicle;
         if (p.CraneInteraction() is { } crane) return crane;
+        if (Airports.Airfield.TowerCabs.InteractionFor(p) is { } tower) return tower;   // an airport's control tower (#2642)
         if (World.Moon.ColonyAirlocks.InteractionFor(p) is { } airlock) return airlock;
         if (World.Moon.ColonyTerminals.InteractionFor(p) is { } terminal) return terminal;
+        if (Airports.Passenger.AirPassengers.InteractionFor(p) is { } counter) return counter;
+        if (Airports.Rental.RentalDesks.InteractionFor(p) is { } rental) return rental;
         if ((Occasions.Birthdays.BirthdayService.InteractionFor(p) ?? Farming.FarmSales.InteractionFor(p) ?? Items.Telescopes.InteractionFor(p) ?? Adventure.Rewards.RewardWorld.InteractionFor(p)
             ?? Adventure.Places.PoiMarkers.InteractionFor(p) ?? Adventure.Errands.ErrandGivers.InteractionFor(p) ?? Adventure.Errands.WorldEvents.InteractionFor(p)
             ?? Occasions.Festivals.Fahnen.FahnenGame.InteractionFor(p) ?? Occasions.Festivals.Desalpe.DesalpeGame.InteractionFor(p)
@@ -58,13 +62,15 @@ public partial class InteriorManager
             ?? Occasions.Festivals.Sechselaeuten.SechseGame.InteractionFor(p)
             ?? Occasions.Festivals.Chalanda.ChalandaGame.InteractionFor(p)
             ?? Occasions.Festivals.August1.August1Game.InteractionFor(p)
-            ?? Occasions.Festivals.Horn.HornGround.InteractionFor(p) ?? Occasions.Festivals.SteinGame.InteractionFor(p)) is { } outdoors) return outdoors;
+            ?? Occasions.Festivals.Horn.HornGround.InteractionFor(p) ?? Occasions.Festivals.SteinGame.InteractionFor(p)
+            ?? ShootingRange.RangeSession.InteractionFor(p)) is { } outdoors) return outdoors;
         outranks = Outranking.None;
         if (Vehicles.VehicleReach.Current != null) return null;
         // a building site's skip or materials faced (#627), a building's door; then another player looked
         // at (#495), a concert's light desk, a stand's seat (#885)
         return Loot.LootService.Instance?.YardInteractionFor(p) ?? OutsideDoorInteraction(p)
-            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction();
+            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction()
+            ?? p.DuetInteraction();
     }
 
     /// <summary>The way out the player stands at: its leaf (or a barn pair's shutter) to outline.</summary>

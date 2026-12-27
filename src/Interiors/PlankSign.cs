@@ -44,7 +44,8 @@ public static class PlankSign
         var (board, letters) = Paints[PaintOf(name)];
         // Saira's capitals are about 0.7 of the em and an average glyph about 0.55 of it wide
         float em = Letter / 0.7f, textW = Math.Max(1, text.Length) * em * 0.55f;
-        float w = Math.Clamp(textW + 0.5f, 1.3f, maxWidth);
+        // never wider than its wall allows, even under the board's least width (a narrow front, #2432: Clamp threw, a tile undressed)
+        float w = Math.Clamp(textW + 0.5f, Math.Min(1.3f, maxWidth), maxWidth);
         em *= Math.Min(1f, (w - 0.4f) / textW);
 
         var root = new Node3D { Name = "PlankSign" };

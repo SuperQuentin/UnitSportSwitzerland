@@ -338,6 +338,7 @@ public sealed partial class FallbackChunkSource : IChunkSource
     /// </summary>
     /// <summary>The real region's landings: the generated lakes have none.</summary>
     public Task<AirportIndex?> LoadAirportsAsync(CancellationToken ct = default) => _inner.LoadAirportsAsync(ct);
+    public Task<IReadOnlyList<Format.Airports.AirportSite>> LoadAirportSitesAsync(CancellationToken ct = default) => _inner.LoadAirportSitesAsync(ct);
 
     public Task<LandingIndex?> LoadLandingsAsync(CancellationToken ct = default) => _inner.LoadLandingsAsync(ct);
 
@@ -345,6 +346,14 @@ public sealed partial class FallbackChunkSource : IChunkSource
 
     /// <summary>The real region's places only (#1224): the generated fill has none.</summary>
     public Task<byte[]?> LoadPoisAsync(CancellationToken ct = default) => _inner.LoadPoisAsync(ct);
+
+    /// <summary>Addresses (#2462): the real tile's; a generated tile has none.</summary>
+    public Task<AddressTile?> LoadAddressesAsync(TileId id, CancellationToken ct = default) =>
+        Covers(id) ? Task.FromResult<AddressTile?>(null) : _inner.LoadAddressesAsync(id, ct);
+
+    /// <summary>The same as a definite answer (#2712): a generated tile has none, the real tile's as its source says.</summary>
+    public Task<AddressAnswer> LoadAddressesDefiniteAsync(TileId id, CancellationToken ct = default) =>
+        Covers(id) ? Task.FromResult(new AddressAnswer(null, true)) : _inner.LoadAddressesDefiniteAsync(id, ct);
 
     /// <summary>Farm fields (#494): the real tile's; a generated tile has none.</summary>
     public Task<List<FieldPolygon>?> LoadFieldsAsync(TileId id, CancellationToken ct = default) =>

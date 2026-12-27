@@ -43,6 +43,29 @@ public partial class Globe : Node
 
     public const float SplitPixels = 6;
 
+    /// <summary>
+    /// What a drawn cell may cover before its tile splits, in pixels (#2176): <see cref="SplitPixels"/> times the ground's
+    /// coarsening. <c>--groundlod &lt;x&gt;</c> sets the factor, <c>render</c> ties it to the pixels really drawn
+    /// (<see cref="ReferenceRenderH"/> over the viewport's height times its 3D scale, never under 1), <c>off</c> is 1. Off by default:
+    /// measured on a Mi 8, 1.5 to 3 changed nothing (the globe's tiles are ~1 M triangles; the near leaves are the bulk, <see cref="Terrain.Earth.LeafLods"/>).
+    /// </summary>
+    public const float ReferenceRenderH = 1080;
+
+    private static readonly string? GroundLodArg = CmdArgs.Value("--groundlod");
+    private float _splitPx = SplitPixels;
+
+    private float GroundSplitPixels(float viewH)
+    {
+        string? arg = GroundLodArg;
+        float factor = arg switch
+        {
+            null or "off" => 1f,
+            "render" => Math.Max(1f, ReferenceRenderH / Math.Max(1f, viewH * GetViewport().Scaling3DScale)),
+            _ => float.TryParse(arg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) ? Math.Max(0.25f, x) : 1f,
+        };
+        return SplitPixels * factor;
+    }
+
     private static readonly StringName MorphGlobal = "world_globe_morph", Young = "globe_young";
 
     /// <summary>How long a split's child takes to grow from its parent's shape into its own (#1656), seconds.</summary>
@@ -625,9 +648,13 @@ public partial class Globe : Node
         double focal = viewH / (2 * Math.Tan(Mathf.DegToRad(cam.Fov) / 2)) * Styles.LodScale.Value;
 
         // the geomorph's split rule (#1656): a tile of drawn cell c splits nearer than c * focal / SplitPixels
-        var morph = new Vector2(MorphOff ? 0f : (float)(focal / SplitPixels), Earth ? (float)FarReachM : 0f);
+        float splitPx = GroundSplitPixels(viewH);
+        if (splitPx != _splitPx) GD.Print($"[globe] ground splits at {splitPx:F1} px a cell (viewport {viewH:F0} px at {GetViewport().Scaling3DScale:F2})");
+        _splitPx = splitPx;
+        var morph = new Vector2(MorphOff ? 0f : (float)(focal / _splitPx), Earth ? (float)FarReachM : 0f);
         if (morph != _morph) RenderingServer.GlobalShaderParameterSet(MorphGlobal, _morph = morph);
         _want.Clear();
+        _farSplitting.Clear();
         _distance.Clear();
         _asked = 0;
         _planNo++;
@@ -668,9 +695,11 @@ public partial class Globe : Node
         bool holds = _holdsDrawn.ContainsKey(key);
         // the far leaves' band: down to the real leaves, as the flat world's rings draw its real tiles
         bool far = FarSplit(key, distance);
-        bool split = key.Level < _maxLevel && (holds || far || cell / distance * focal > SplitPixels);
+        bool split = key.Level < _maxLevel && (holds || far || cell / distance * focal > _splitPx);
         if (split)
         {
+            // its children may be past the pyramid's levels: built from their ancestors, as under a near leaf (#2878)
+            if (far) _farSplitting.Add(key);
             bool all = true;
             foreach (var child in key.Children())
                 if (!_patches.ContainsKey(child) && !_drawnLeaves.Contains(child)) { all = false; Request(child); }
@@ -857,7 +886,16 @@ public partial class Globe : Node
     /// at level 4, a tile ~600 km wide) the split never came, and the coarse tile stayed drawn over the leaves, its
     /// every-8th-vertex ground up to 317 m over them in the Himalaya.
     /// </summary>
-    private bool Bridges(CubeKey key) => key.Level > 0 && _holdsDrawn.ContainsKey(key.Parent);
+    private bool Bridges(CubeKey key) =>
+        key.Level > 0 && GlobeSynthesis.Builds(key, _holdsDrawn.ContainsKey(key.Parent), _farSplitting.Contains(key.Parent));
+
+    /// <summary>
+    /// The tiles this plan splits for the far band (<see cref="FarSplit"/>, #2878): outside Switzerland the pyramid stops at
+    /// level 4, so the children on the way down to a region's far leaves are built from their ancestors (<see cref="Synthesise"/>).
+    /// Before, only a near leaf's ancestors were: London's far band never reached past the four children of each of them, and
+    /// a level-9 cell with no near leaf (F4/L9/87_60) stayed bare ground beside the town.
+    /// </summary>
+    private readonly HashSet<CubeKey> _farSplitting = new();
 
     /// <summary>
     /// A tile the pyramid does not hold, built from its coarser levels alone (#1800): every height from the nearest
@@ -1147,7 +1185,7 @@ public partial class Globe : Node
         bool flip = (pos[1] - a0).Cross(pos[n] - a0).Dot(up[0]) > 0;
         // before the skirts: they hang from the ground the lakes sank (#1678), not from the surface, where every
         // tile edge stood a wall a few metres under the water and drew a pale line
-        if (lakeAt != null && Array.IndexOf(lakeAt, true) >= 0) lakesOut!.Mesh = Lakes(pos, up, verts, lakeAt, n, flip, (float)cellM, bedOf, hs, seaAt);
+        if (lakeAt != null && Array.IndexOf(lakeAt, true) >= 0) lakesOut!.Mesh = Lakes(pos, up, verts, lakeAt, n, flip, (float)cellM, bedOf, hs, seaAt, geoid);
 
         // the edge ring, counter-clockwise in (i, j), then its lowered copy
         var ring = new int[edge];
@@ -1285,12 +1323,15 @@ public partial class Globe : Node
     /// at; that ground sinks <see cref="LakeSinkM"/> under it. No waves this far (wave scale 0, as flat's far tiles).
     /// </summary>
     private static Terrain.WaterMeshBuilder.MeshData? Lakes(Vector3[] pos, Vector3[] up, Vector3[] verts, bool[] lakeAt, int n, bool flip, float cellM,
-        float[]? bedOf = null, float[]? hs = null, bool[]? seaAt = null)
+        float[]? bedOf = null, float[]? hs = null, bool[]? seaAt = null, float[]? geoid = null)
     {
         var map = new int[n * n];
         Array.Fill(map, -1);
         var vs = new List<Vector3>();
         var uvs = new List<Vector2>();
+        // the kind of lake by its altitude, as the near water's (#2792, the realistic styles only)
+        var bodies = hs != null && geoid != null ? new List<Color>() : null;
+        void Tell(int k, float level) => bodies?.Add(Terrain.WaterCurrents.Body(Terrain.WaterCurrents.LakeBody(level - geoid![k])));
         var idx = new List<int>();
         int V(int k)
         {
@@ -1299,6 +1340,7 @@ public partial class Globe : Node
                 map[k] = vs.Count;
                 vs.Add(pos[k]);
                 uvs.Add(new Vector2(0, cellM));
+                Tell(k, hs?[k] ?? 0);
             }
             return map[k];
         }
@@ -1335,6 +1377,7 @@ public partial class Globe : Node
                         if (w) return V(k);
                         vs.Add(pos[k] + up[k] * (Math.Min(level, hs[k] - GlobeGround.ShoreUnderM) - hs[k]));
                         uvs.Add(new Vector2(0, cellM));
+                        Tell(k, level);
                         return vs.Count - 1;
                     }
                     int a = Q(k00, w00), b = Q(k10, w10), c = Q(k11, w11), d = Q(k01, w01);
@@ -1373,7 +1416,7 @@ public partial class Globe : Node
                     : bedOf != null && !float.IsNaN(bedOf[k]) ? Math.Clamp(bedOf[k], LakeSinkM, LakeDeepM) : LakeDeepM;
                 verts[k] = pos[k] - up[k] * depth;
             }
-        return new Terrain.WaterMeshBuilder.MeshData(vs.ToArray(), uvs.ToArray(), idx.ToArray());
+        return new Terrain.WaterMeshBuilder.MeshData(vs.ToArray(), uvs.ToArray(), idx.ToArray(), null, bodies?.ToArray());
     }
 
     // each tile's ground cover weights (GlobeGround.Weigh), for its children's vertices too

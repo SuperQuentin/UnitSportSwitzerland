@@ -3,8 +3,8 @@
 
 # The earth world: `--frame earth` (#1510, G2 C1's second half)
 
-The game on the region's built cube leaves (B4) in true Earth positions, behind `--frame earth` (`GameSettings.Frame`).
-`flat` stays the default until G2's step D flips it. Plan: `docs/plans/global-tiling-g2.md`, C1 "Second half"; the
+The game on the region's built cube leaves (B4) in true Earth positions, the default since D2 (#1726, `GameSettings.Frame`);
+`--frame flat` is the way back until G2's step D3 deletes it. Plan: `docs/plans/global-tiling-g2.md`, C1 "Second half"; the
 decisions were made with the user on 2026-11-08.
 
 ## What there is (PR 1, #1576: bare ground)

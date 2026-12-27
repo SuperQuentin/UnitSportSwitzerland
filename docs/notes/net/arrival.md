@@ -21,7 +21,7 @@
   spawn tile: a menu join asked for its grid before the link was up and the cache kept the null (#1816,
   `net/terrain-streaming`).
 - **Teleport rule**: `Permissions.ServerTeleport` / `CanTeleport` (`!Online || IsAdmin || ServerTeleport`).
-  Off: `PlaceSearchUi.Go` and `XrMap` refuse, `ChatManager.CommandCity` refuses non-admins, and
+  Off: `PlaceSearchUi.Go` and the phone's Map (flat and hologram) refuse, `ChatManager.CommandCity` refuses non-admins, and
   `ClientWorld.ToggleMode` returns from the fly camera with `EnterFootMode(inPlace)` +
   `RequestReplacement`. Server-ordered moves (`ForceTeleport`: `/tpall`, `/bring`; `WakeAt`) still go
   through `Teleporter`, which is never gated itself. Transforms are client-authoritative: this is a

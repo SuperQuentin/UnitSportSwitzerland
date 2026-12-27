@@ -14,12 +14,13 @@
 
 - **Check a switch** without exporting: `UNITSPORT_FEATURES=trailer dotnet msbuild UnitSportSwitzerland.csproj -p:Configuration=ExportRelease -getProperty:DefineConstants` (and `-getItem:Compile`). Build the export configuration once after adding an `#if`: the editor build always has the define, so only `dotnet build -c ExportRelease` finds a call site left unguarded.
 - **Not features, and kept in every build:**
+  - `src/Cinema` (the shot camera and its keys, #2622): the trailer studio films with it, the story's cutscenes play with it. It never refers to `src/Trailer`.
   - Movie: the replay buffer, F5 clips, Pause → Save clip / Record / Movie studio are a player's tools. Its three probes go with the dev tools.
   - The debug menu (F9; online for admins only), the performance overlay and the perf recorder: players reach them through Settings.
 - **Next: `devtools`** (follow-up of #1074). The ~190 `*Check` / `*Probe` / `*Survey` / `*Tour` / `*Demo` / `*Sandbox` files (~50k lines), the model viewer, the sound player and the Movie probes.
   - **They cannot be picked by name.** `Avatar/MeshScratch.cs` is production code. `ModelViewer.Shaded` is called from `[Showcase]` builders in production files, and `TestWorld.TryGround` from `Player/Boat.cs`. Some self-checks are methods of production classes (`CarSetups.Check`, `Interest.SelfCheck`).
   - So it needs an explicit list, or a move into folders first, plus `#if` around the dispatch tables:
-    - `ClientWorld`: `QuickChecks`, the camera tools, the `_Ready` branches;
+    - `Core/Probes/` (#2801: `QuickChecks`, `StandaloneProbes`, `WorldTools`, `PlayerProbes`), and `ClientWorld`'s calls to them and festival, farming and adventure probes;
     - `TestWorld`;
     - `GameShell`, `Main` and `ServerWorld`;
     - about six stray production references (`SteeringWheel.Force`, `SeatStart`, `CollisionTargets`, `TouchControls`, `ConcertSound`, `InteriorGenerator.Showcase`).

@@ -46,7 +46,7 @@
   - `Barn`: upright larch boards with dark slits of air (`barn_boards`), a rubble stable storey (not whitewashed), no
     windows, 0.9 m eaves.
   - `Rustico`: rubble gneiss, no windows, slab roof whatever its year, no balconies. Ticino's houses keep `TicinoStone`.
-  - Isérables (2585_1112): 55 granaries, 10 barns; La Tzoumaz 8 and 1; Ovronnaz 7 and 3.
+  - Isérables (2585_1112): 55 granaries, 10 barns; La Tzoumaz 8 and 1; 2584_1110, La Tzoumaz's centre (first noted as Ovronnaz), 7 and 3.
   - `--no-mountain` (`RegionalLooks.MountainOff`) turns S11 off: main's looks and dressing, for before/after.
 - Not yet: log corners (Gwätt), carved friezes, Engadin houses (white render and sgraffito:
   Engadin is GR, so it reads as chalets today). The Jura's villages above 1000 m (St-Cergue) are S1 mountain villages

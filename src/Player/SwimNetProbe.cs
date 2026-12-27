@@ -77,30 +77,30 @@ public partial class SwimNetProbe : ChatProbe
         }
         if (!ready) { Fail("B never got ready"); return; }
 
-        Expect(me.StartSwimmingAtSurface(At(AX, -6)), "A is in the water");
+        Expect(me.Swim.StartAtSurface(At(AX, -6)), "A is in the water");
         await Seconds(1.5);
         // across B's view
         wish = North;
         await Seconds(2.5);
         Expect(me.IsSwimming && (int)me.Anim.Z == (int)SwimStyle.Crawl, $"A crawls (style {me.Anim.Z})");
-        Say($"crawling {F(me.SwimDepth)}");
+        Say($"crawling {F(me.Swim.Depth)}");
         await Heard("B", "seen crawling", 8);
 
         wish = Vector3.Zero;
         await Seconds(2.5);
         Expect((int)me.Anim.Z == (int)SwimStyle.Tread, $"A treads water (style {me.Anim.Z})");
-        Say($"treading {F(me.SwimDepth)}");
+        Say($"treading {F(me.Swim.Depth)}");
         await Heard("B", "seen treading", 8);
 
         // down: crouch until 5 m under the surface, then hold there (crouch on and off)
         Input.ActionPress(PlayerInput.CrouchSlide);
-        await Until(() => me.SwimDepth > 6.0f, 10);
-        Expect(me.HeadUnderwater, $"A is under ({F(me.SwimDepth)} m)");
+        await Until(() => me.Swim.Depth > 6.0f, 10);
+        Expect(me.Swim.HeadUnderwater, $"A is under ({F(me.Swim.Depth)} m)");
         for (int i = 0; i < 40; i++)
         {
-            if (me.SwimDepth > 6.6f) Input.ActionRelease(PlayerInput.CrouchSlide);
-            else if (me.SwimDepth < 6.2f) Input.ActionPress(PlayerInput.CrouchSlide);
-            if (i % 8 == 0) Say($"under {F(me.SwimDepth)}");
+            if (me.Swim.Depth > 6.6f) Input.ActionRelease(PlayerInput.CrouchSlide);
+            else if (me.Swim.Depth < 6.2f) Input.ActionPress(PlayerInput.CrouchSlide);
+            if (i % 8 == 0) Say($"under {F(me.Swim.Depth)}");
             if (_heard.Any(l => l.Contains("SW B seen under"))) break;
             await Seconds(0.25);
         }
@@ -108,10 +108,10 @@ public partial class SwimNetProbe : ChatProbe
         await Heard("B", "seen under", 2);
 
         Input.ActionPress(PlayerInput.Jump);
-        await Until(() => !me.HeadUnderwater, 10);
+        await Until(() => !me.Swim.HeadUnderwater, 10);
         Input.ActionRelease(PlayerInput.Jump);
         await Seconds(2.0);
-        Say($"surfaced {F(me.SwimDepth)}");
+        Say($"surfaced {F(me.Swim.Depth)}");
         await Heard("B", "seen surfaced", 8);
         me.WalkControls = null;
         await Ragdoll(me);
@@ -158,7 +158,7 @@ public partial class SwimNetProbe : ChatProbe
         Expect(up, "A's ragdoll came back up from the plunge");
         Expect(await Until(() => me.IsSwimming, 4), "and A swims");
         await Seconds(1.0);
-        Say($"rescued {F(me.SwimDepth)}");
+        Say($"rescued {F(me.Swim.Depth)}");
         await Heard("B", "seen rescued", 8);
     }
 
@@ -167,7 +167,7 @@ public partial class SwimNetProbe : ChatProbe
     private async Task RunB(FootPlayer me)
     {
         if (!await Heard("A", "hello", 60)) { Fail("A never said hello"); return; }
-        Expect(me.StartSwimmingAtSurface(At(BX, 0)), "B is in the water, 7 m from where A swims");
+        Expect(me.Swim.StartAtSurface(At(BX, 0)), "B is in the water, 7 m from where A swims");
         me.LookYaw = YawOf(East);
         me.LookPitch = -0.06f;
         await Seconds(1.5);

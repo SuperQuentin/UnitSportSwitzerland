@@ -204,6 +204,8 @@ public sealed class SettlementMap
     /// </summary>
     public static SettlementMap Of(BuildingTile? tile, TileId id = default)
     {
+        // a leaf's classes sampled from the flat world (#2697): its town's edge and its altitude as there
+        if (tile?.Settlement is { Length: Side * Side } given) return FromCells(tile.Id, given);
         if (tile == null || tile.Buildings.Count == 0) return Uniform(tile?.Id ?? id, SettlementClass.OpenCountry);
         var sums = new Sums(tile);
         var cells = new SettlementClass[Side * Side];
@@ -221,6 +223,12 @@ public sealed class SettlementMap
     /// </summary>
     public static SettlementMap For(BuildingTile? tile, TileId id = default) =>
         tile == null ? Uniform(id, SettlementClass.OpenCountry) : Cache.GetValue(tile, t => Of(t, id));
+
+    /// <summary>
+    /// Sets a tile's map (the model viewer's few buildings, which alone would read as open country, shown as a town's):
+    /// every later <see cref="For"/> of that tile returns it.
+    /// </summary>
+    public static void Pin(BuildingTile tile, SettlementMap map) => Cache.AddOrUpdate(tile, map);
 
     /// <summary>The sample of the cell holding a tile-local point, as <see cref="Of"/> classifies it (checks and tuning).</summary>
     public static Settlement.Sample SampleAt(BuildingTile tile, float x, float z) =>

@@ -76,8 +76,17 @@ uniform vec3 garage_stripe : source_color = vec3(0.82, 0.24, 0.12);
 varying vec3 world_pos;
 
 #ifdef STYLE_REAL
-uniform sampler2D tex_plaster : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D tex_roof : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+#include "res://shaders/body/building_real.gdshaderinc"
+varying flat float rs_clad;     // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
+varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
+varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
+varying flat vec4 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf; zw: 1 where the wall run only bends at its start, its far end (BuildingMeshBuilder.BluntEndStep). One varying: 32 is the limit
+// the realistic styles' surface goes through every wall function; the other styles' have no such argument
+#define SURF_ARG , inout RealSurf rs
+#define SURF , rs
+#else
+#define SURF_ARG
+#define SURF
 #endif
 
 varying vec2 facade;   // x = metres along the facade, y = storey coordinate (<0 = none)
@@ -109,6 +118,9 @@ float occupancy(vec3 p) {
     return busy;
 }
 
+#ifdef STYLE_REAL
+#define ROOM_REAL_GLASS
+#endif
 #include "res://shaders/common/room_behind.gdshaderinc"
 
 // A church nave's one tall window row: leaded coloured glass, no room behind it.
@@ -177,6 +189,246 @@ float band(float edge, float x, float w) {
     return smoothstep(edge - w * 0.5, edge + w * 0.5, x);
 }
 
+// --- the plinth under a lifted ground floor (#2423) ----------------------------------------
+// Where the street falls away under a building's lifted ground floor (#2271), facade v < 0 shows: once a plain band up to
+// a storey tall on a sloped street. It is a dressed stone base in courses, its top a water table at the floor; a cellar
+// vent with iron bars under most window columns; and on a sloped old town's semi-basement run
+// (BuildingMeshBuilder.SemiBasementFlag) a row of windows of its own instead. Under the ground it is never seen.
+// u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
+vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
+        inout float glass, inout vec3 glow SURF_ARG) {
+    vec3 stone = mix(col, vec3(0.70, 0.67, 0.61), 0.6) * 0.86;
+    const float course = 0.42;
+    const float block = 1.15;
+    const float joint = 0.035;
+    float k = floor(d / course);
+    float f = fract(d / course) * course;     // metres under the course's top
+    float bx = u / block + (mod(k, 2.0) > 0.5 ? 0.5 : 0.0);
+    float jl = fine_detail(0.05, px) * legible;
+    vec3 c = stone * mix(0.95, 1.05, hash(vec2(floor(bx), k) + 3.1) * legible + (1.0 - legible) * 0.5);
+#ifdef STYLE_REAL
+    c = real_stone_pale(stone, vec2(u, -d), rs);
+    if (d < 0.14) c *= 1.12;
+    else if (d < 0.18) c *= 0.7;
+    rs.wall = c;
+#else
+    if (d < 0.14) {
+        c = mix(stone, mix(col, vec3(0.80, 0.78, 0.73), 0.6), 0.7);                        // the water table at the floor
+        if (d > 0.10) c *= mix(1.0, 0.65, jl);                                             // its shadow on the course below
+    } else if (f < joint) {
+        c *= mix(1.0, 0.62, jl);                                                           // a bed joint, sunk
+    } else if (f < joint + 0.05) {
+        c *= mix(1.0, 1.10, jl);                                                           // the block's chamfered top in the light
+    } else if (fract(bx) * block < joint) {
+        c *= mix(1.0, 0.72, jl);                                                           // a head joint
+    }
+#endif
+    if (!openings) return c;
+
+    float cu = fract(u / window_spacing) * window_spacing;   // metres into the window column
+    vec2 cell = vec2(floor(u / window_spacing), -1.0);
+    float r = hash(cell + 11.3);
+    if (semi) {
+        // a semi-basement's window under each column, its stone surround, two bars
+        float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
+        float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
+        float sur = 0.12;
+        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+            if (cu > x0 && cu < x1 && d > y0 && d < y1) {
+                bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);
+                vec3 win = lit ? window_lit : window_color;
+                float bw = (x1 - x0) / 3.0;
+                bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.025;
+                c = mix(c, bar ? vec3(0.10, 0.10, 0.11) : win, legible);
+                glass = bar ? 0.0 : legible;
+                if (lit && !bar) glow = win * legible;
+            } else {
+                c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);               // the dressed surround
+            }
+        }
+    } else if (r < 0.72) {
+        // a cellar vent under most columns: a low opening behind three iron bars
+        float x0 = 0.40 * window_spacing, x1 = 0.60 * window_spacing;
+        float y0 = 0.32, y1 = 0.72, sur = 0.07;
+        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+            if (cu > x0 && cu < x1 && d > y0 && d < y1) {
+                float bw = (x1 - x0) / 4.0;
+                bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.02;
+                vec3 dark = mix(vec3(0.05, 0.05, 0.06), vec3(0.12), clamp((d - y0) / (y1 - y0), 0.0, 1.0));
+                c = mix(c, bar ? vec3(0.22, 0.22, 0.24) : dark, legible);
+            } else {
+                c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);
+            }
+        }
+    }
+    return c;
+}
+
+// A wall run's length where the vertex knows it (#3052): a town dress's run (1-5) and a regional stone house's (9, 10,
+// 11, 15) carry it in relief_len; 0 elsewhere (a plain wall's is unknown, a barn's relief_len is its place).
+float known_run(int reg, int dress, float run_len) {
+    if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
+    if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
+    return 0.0;
+}
+
+// Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
+// y the last before those at its far end (0: the run's end is unknown, as on a plain wall). The quoins are the widest
+// stone of town_dress's historic dress (3) and lowland_wall's and engadin_wall's houses, plus a hand's breadth.
+vec2 shutter_clear(int reg, int dress, float run_len) {
+    float run = known_run(reg, dress, run_len);
+    float q = 0.0;
+    if (reg == 0) {
+#ifdef STYLE_REAL
+        if (dress == 3) q = 0.55;
+#else
+        if (dress == 3) q = 0.92;
+#endif
+        if (run <= 4.0) q = 0.0;   // town_dress puts none on a run this short
+    } else if (run > 2.0) {
+        q = reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60;
+    }
+    float margin = q > 0.0 ? 0.08 : 0.0;
+    return vec2(q + margin, run > 0.0 ? run - q - margin : 0.0);
+}
+
+// --- a town block's dress (#2459) -------------------------------------------------------------
+// BuildingMeshBuilder.Relief: 1 modern (nothing on the walls, a slab edge at the roof), 2 interwar (flat window
+// surrounds, a plain string course over the ground floor), 3 historic (moulded surrounds under a keystone lintel, a
+// broad string course, a rusticated ground floor, quoins at the run's ends). The tones are the wall's own, lighter
+// (S22 colours the walls; a surround is the same render, raised). q = metres in the window cell, lo/hi its opening,
+// u metres along the run, run_len the run's length, y_m metres above the floor, px metres a pixel spans.
+varying float relief_dress;
+varying float relief_len;
+
+// 4, 5: a housing estate's block (#2675, BuildingMeshBuilder.EstateDress): over the ground floor a balcony along each
+// storey, its slab and concrete parapet standing estate_depth out of the wall; on a loggia block (5) a fin every two window
+// columns from the wall out to the front. None of it has a triangle of its own: each pixel of the wall follows the eye's ray
+// back out to the balconies' front plane (parallax), so seen along the facade from the pavement the parapets stand in front
+// of the windows, the slab's soffit shows from below and a fin's side from beside; the sun (in the wall's frame) throws the
+// slab's shadow down the wall behind and a fin's across it, and lights the parapet's coping. view_f: toward the eye, and
+// sun_f: toward the sun, both (along, up, out) in the wall's frame. cell_x is the window column, storeys the wall's count.
+const vec3 estate_concrete = vec3(0.58, 0.57, 0.53);
+const float estate_slab = 0.16, estate_parapet = 1.05, estate_fin = 0.18;
+
+vec3 estate_dress(vec3 col, int dress, vec2 q, float cell_y, float storey_h, float storeys, float cell_w, float u,
+        float run_len, float px, vec3 view_f, vec3 sun_f) {
+    if (run_len < 3.0 || storeys < 1.5) return col;
+    float depth = dress == 5 ? 1.6 : 1.5;
+    float k = fine_detail(0.05, px);
+    float vz = max(view_f.z, 0.06);
+    float rise = clamp(view_f.y / vz, -12.0, 12.0), slide = clamp(view_f.x / vz, -12.0, 12.0);
+    // where the ray from the eye through this point of the wall crosses the front plane: the storey there, and the height
+    // over its floor (from under its slab, -estate_slab, to under the next one)
+    float yd = q.y + depth * rise;
+    float shift = floor((yd + estate_slab) / storey_h);
+    float fd = yd - shift * storey_h;
+    float st = cell_y + shift;
+    bool banded = st > 0.5 && st < storeys - 0.5;       // a storey with a balcony at its floor
+    bool roofed = st + 1.0 < storeys - 0.5;             // and one over it (whose soffit and shadow it gets)
+    float bay = 2.0 * cell_w;
+    bool fins = dress == 5 && (banded || roofed && fd > estate_parapet);
+    vec3 lit_c = estate_concrete;
+    if (fins) {
+        float ud = u + depth * slide;
+        if (ud > 0.3 && ud < run_len - 0.3 && mod(ud, bay) < estate_fin)
+            return lit_c * (sun_f.z > 0.0 ? 1.0 : 0.8);                          // a fin's front edge
+        if (floor(ud / bay) != floor(u / bay) && u > 0.3 && u < run_len - 0.3) {
+            // the ray crossed a fin between the front and the wall: its side, lit when it faces the sun
+            float facing = sign(slide) * sun_f.x;
+            return lit_c * (facing > 0.05 ? 0.95 : 0.62);
+        }
+    }
+    if (banded && fd < estate_parapet) {
+        // the front: the slab's edge, the parapet's face, its coping lit from above
+        vec3 c = lit_c;
+        if (fd < 0.0) c *= 0.9;
+        else if (fd > estate_parapet - 0.06) c *= mix(1.0, 1.0 + 0.25 * clamp(sun_f.y, 0.0, 1.0), k);
+        return c;
+    }
+    // past the front, the ray meets what lies behind it: the slab overhead from below, the balcony's floor from above, or
+    // the wall at this very point (which is col)
+    float f0 = fd - depth * rise;
+    float soffit = storey_h - estate_slab;
+    if (roofed && f0 > soffit) return lit_c * 0.6;                                   // the slab over it, from below
+    if (banded && f0 < 0.0) return lit_c * (0.8 + 0.2 * clamp(sun_f.y, 0.0, 1.0));  // the balcony's floor, from above
+    if (!(banded || roofed)) return col;
+    // the wall behind the balcony: in the slab's shadow when the sun, seen from here, is behind the slab's edge; on a
+    // loggia block in a fin's too; a loggia's back wall a shade darker for its depth
+    float shade = dress == 5 ? 0.88 : 1.0;
+    if (sun_f.z > 0.02) {
+        float sz = max(sun_f.z, 0.02);
+        float up = f0 + depth * clamp(sun_f.y / sz, 0.0, 40.0);
+        if (roofed && up > soffit) shade *= 0.55;
+        if (dress == 5) {
+            float us = u + depth * clamp(sun_f.x / sz, -40.0, 40.0);
+            if (floor(us / bay) != floor(u / bay)) shade *= 0.6;
+        }
+    }
+    return col * shade;
+}
+
+vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
+        float y_m, bool windowed, bool opening, float px, float legible SURF_ARG) {
+    // a moulding a shade lighter than its wall; on a pale wall (where lighter clips to white) a shade darker
+    float lum = max(col.r, max(col.g, col.b));
+    vec3 raised = mix(col * 1.15 + 0.06, col * 0.8, smoothstep(0.62, 0.82, lum));
+#ifdef STYLE_REAL
+    raised = rs.trim * mix(0.94, 1.05, real_noise(vec2(u, y_m) / vec2(0.9, 0.42)));   // stone, never the render's own colour: it vanished on a pale wall
+#endif
+    float k = legible;
+    if (dress == 3) {
+        // the quoins: long and short stones in turn up each end of the run, a sunk joint round each
+        float course = 0.42;
+#ifdef STYLE_REAL
+        course = 0.32;   // the molasse's own courses (real_molasse)
+#endif
+        float ci = floor(y_m / course);
+        float qw = mod(ci, 2.0) < 1.0 ? 0.92 : 0.58;
+        float from_end = min(u, run_len - u);
+#ifdef STYLE_REAL
+        // stones of 30 and 55 cm; none where the wall only bends
+        qw = (u < run_len - u ? rs_corner.z : rs_corner.w) > 0.5 ? 0.0 : mod(ci, 2.0) < 1.0 ? 0.55 : 0.32;
+#endif
+        if (run_len > 4.0 && from_end < qw && y_m > 0.0) {
+            float joint = min(fract(y_m / course) * course, qw - from_end);
+            col = mix(col, joint < 0.025 ? col * 0.78 : raised, k * fine_detail(0.05, px));
+        }
+        // the ground storey's rustication: sunk horizontal joints every course
+        if (cell_y < 0.5 && !opening && fract(y_m / course) * course < 0.03 && from_end >= qw)
+            col *= mix(1.0, 0.8, k * fine_detail(0.04, px));
+    }
+    if (dress >= 2) {
+        // the string course over the ground floor, and the shadow it casts on the wall under it
+        float sc = dress == 3 ? 0.30 : 0.18;
+        if (cell_y > 0.5 && cell_y < 1.5 && q.y < sc) {
+            float edge = q.y < 0.035 || q.y > sc - 0.03 ? 0.9 : 1.0; // its arrises
+            col = mix(col, raised * edge, k * fine_detail(0.06, px));
+        } else if (cell_y < 0.5 && q.y > storey_h - 0.09) {
+            col *= mix(1.0, mix(0.85, 0.66, (q.y - storey_h + 0.09) / 0.09), k * fine_detail(0.05, px));
+        }
+    }
+    if (dress >= 2 && windowed && !opening) {
+        // the surround: jambs and head round the opening, a keystone in the historic head
+        float w = dress == 3 ? 0.15 : 0.09;
+        float head = dress == 3 ? 0.24 : w;
+#ifdef STYLE_REAL
+        if (dress == 3) { w = 0.11; head = 0.17; }
+#endif
+        float mid = (lo.x + hi.x) * 0.5;
+        bool key = dress == 3 && abs(q.x - mid) < 0.11 + (q.y - hi.y) * 0.25 && q.y < hi.y + head + 0.07;
+        bool jamb = q.x > lo.x - w && q.x < hi.x + w && q.y > lo.y && q.y < hi.y + head;
+        if (jamb || key && q.y > hi.y) {
+            // its outer arris a fine shadow line; the head's underside over the opening lighter, its top darker
+            float dx = min(abs(q.x - (lo.x - w)), abs(q.x - (hi.x + w)));
+            float dy = (key ? hi.y + head + 0.07 : hi.y + head) - q.y;
+            float line = min(key ? 1.0 : dx, dy) < 0.022 ? 0.72 : 1.0;
+            col = mix(col, raised * line * (key ? 1.04 : 1.0), k * fine_detail(0.05, px));
+        }
+    }
+    return col;
+}
+
 // --- roof relief -------------------------------------------------------------------------
 // BuildingMeshBuilder gives roofs a frame of their own in CUSTOM0.w (0 = none):
 // 1, a pitched roof: CUSTOM0.xyz the unit up-slope vector, UV.x metres along the eave, UV2 =
@@ -193,7 +445,7 @@ varying flat float roof_len; // eave to ridge, metres
 // pantiles (33 cm courses with a wave across). Each course's butt edge stands proud, faces down
 // the slope and shades the course below; a gutter at the eave, capping along the ridge, a little
 // moss. q = (along, up from the eave), px = metres a pixel spans.
-vec3 roof_tiles(vec3 col, inout vec3 n, vec3 up, vec2 q, float ridge, float px) {
+vec3 roof_tiles(vec3 col, inout vec3 n, vec3 up, vec2 q, float ridge, float px SURF_ARG) {
     float kind = hash(vec2(round(ridge * 20.0) * 0.185, 1.3));   // to 5 cm: a stable seed
     // gone by a 6 cm pixel: its lips and shadow lines are 2-3 cm, and at full strength past that
     // they turned to moire that crawled as the camera moved (#793). Each edge is also smoothed
@@ -207,6 +459,9 @@ vec3 roof_tiles(vec3 col, inout vec3 n, vec3 up, vec2 q, float ridge, float px) 
         float dark = 1.0 - band(0.08, joint, px / 0.42);
         return mix(col, col * mix(0.9, 0.62, dark), fine_detail(0.07, px)); // ridge caps
     }
+#ifdef STYLE_REAL
+    return real_roof(col, q, kind, rs);
+#endif
     vec3 c;
     float lip = 0.0;   // how much of the pixel is a course's lip: its normal tilts by that much
     vec2 tile;
@@ -315,7 +570,8 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 }
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
-                            // realistic style), 0 plain, 1 neon sign, 2 garage wall (storey_count = eave m),
+                            // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
+                            // seed, #2711), 1 neon sign, 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
                             // +2 its foot on the ground, +4 x its variant; wall_frame.z the run's length)
@@ -379,9 +635,24 @@ int manor_window(vec2 q, float w, float h) {
 // rubble, empty openings; 4 render under a half-timbered top storey (eastern Switzerland); 5 brick
 // (Vufflens): stretcher bond, cross windows framed in pale stone, a deep machicolated corbel table.
 vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, int variant, vec2 seed,
-                 float paint_pick, float px, inout vec3 glow) {
+                 float paint_pick, float px, inout vec3 glow SURF_ARG) {
+#ifdef STYLE_REAL
+    if (variant == 5) col = real_brick(col, q, rs);
+    else if (variant == 1 || variant == 2 || variant == 4) col = real_render(col, q, true, rs);
+    else col = real_rubble(col, q, rs);
+#endif
     bool rendered = variant == 1 || variant == 2 || variant == 4;
     bool brick = variant == 5;
+#ifdef STYLE_REAL
+    if (variant == 3) {
+        float moss = smoothstep(0.45, 0.8, castle_noise(q * 0.45 + seed * 2.0));
+        col = mix(col, col * vec3(0.55, 0.68, 0.42), 0.5 * moss);
+    }
+    if (rendered && len > 3.0 && min(q.x, len - q.x) < (fract(q.y) < 0.5 ? 0.95 : 0.55) || rendered && foot && q.y < 1.0) {
+        col = real_ashlar(castle_dressing, q, rs);
+    }
+    rs.wall = col;
+#else
     if (brick) {
         // stretcher bond: 0.30 x 0.085 m bricks, every course offset by half, light lime joints,
         // each brick its own firing (some dark, burnt); gone into an even red under a few pixels
@@ -430,6 +701,7 @@ vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, in
             col *= mix(1.0, 0.82, smoothstep(h - 3.0, h, q.y));
         }
     }
+#endif
     // the foot: damp and dark where it stands in the ground or the lake, green on stone
     if (foot) {
         // the run starts below the ground or the water line, so the band reaches well up
@@ -601,7 +873,10 @@ bool ont_brick_tower(int s, vec3 col) {
 }
 
 // running bond of Canadian modular brick (0.20 x 0.067 m with its joint), each brick its own firing
-vec3 ont_brick(vec3 col, vec2 m, float px) {
+vec3 ont_brick(vec3 col, vec2 m, float px SURF_ARG) {
+#ifdef STYLE_REAL
+    return real_brick(col, m, rs);
+#endif
     float f = fine_detail(0.067, px);
     if (f <= 0.0) return col;
     float row = floor(m.y / 0.067);
@@ -613,27 +888,43 @@ vec3 ont_brick(vec3 col, vec2 m, float px) {
 }
 
 // clapboard siding: 0.18 m laps, a shadow line under each
-vec3 ont_siding(vec3 col, vec2 m, float px) {
+vec3 ont_siding(vec3 col, vec2 m, float px SURF_ARG) {
+#ifdef STYLE_REAL
+    return real_siding(col, m, rs);
+#endif
     float l = fract(m.y / 0.18);
     return col * mix(1.0, l < 0.13 ? 0.80 : mix(0.98, 1.03, l), fine_detail(0.18, px));
 }
 
 // glass at q in its opening [lo, hi]: lit warm, or dark with the sky's sheen toward its head
 vec3 ont_glass(vec2 q, vec2 lo, vec2 hi, bool lit) {
+#ifdef STYLE_REAL
+    if (lit) return mix(window_color * 0.55, window_lit, world_night);
+#endif
     if (lit) return window_lit;
+#ifdef STYLE_REAL
+    return window_color * 0.45;   // the sky in it is a real reflection
+#endif
     float up = clamp((q.y - lo.y) / max(hi.y - lo.y, 0.01), 0.0, 1.0);
     return mix(window_color, vec3(0.50, 0.60, 0.70), 0.12 + 0.28 * up);
 }
 
 // The facade of an Ontario building: col is the wall's colour, f the facade varying (u metres along, v storeys), sh the
 // storey height, count the window storeys, px metres a pixel spans. Writes how much is glass and what glows at night.
-vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, float house, inout float glass, inout vec3 glow) {
+vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, float busy, float house, inout float glass, inout vec3 glow SURF_ARG) {
     vec2 m = vec2(f.x, f.y * sh);                 // metres along and up the wall
     float wall_top = count * sh / 0.78;           // BuildingMeshBuilder.Storeys: the window storeys fill 0.78 of the solid
     // a flat-roofed slab, tower or block has no roof in that top 0.22: its storeys go up to a parapet
     if (s == 9 || s == 10 || s == 13 || s == 15 || s == 16) count = max(count, floor((wall_top - 0.8) / sh));
     bool brick = ont_brick_style(s) || (s == 14 && house < 0.5) || ont_brick_tower(s, col);
-    col = brick ? ont_brick(col, m, px) : (s == 3 || s == 5 || s == 14) ? ont_siding(col, m, px) : col;
+    if (brick) col = ont_brick(col, m, px SURF);
+    else if (s == 3 || s == 5 || s == 14) col = ont_siding(col, m, px SURF);
+#ifdef STYLE_REAL
+    bool clad = s == 10 && rs_clad > 0.5;
+    if (clad) col = real_cladding(m, sh, px, rs);
+    else if (!brick && s != 3 && s != 5 && s != 14) col = real_concrete(col, m, rs);
+    rs.wall = col;
+#endif
     float cw = window_spacing;
     float k = floor(f.y);
     vec2 cell = vec2(floor(f.x / cw), k);
@@ -651,6 +942,13 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         if (s == 11) {
             float uu = fract(f.x / 8.0) * 8.0;
             if (m.y > 3.0 && m.y < 4.1) {
+#ifdef STYLE_REAL
+                // a plain light box for each tenant on a pale metal band: no name is known, and blocks are no letters
+                bool box = m.y > 3.2 && m.y < 3.9 && abs(uu - 4.0) < 2.4;
+                col = box ? sign * 0.32 : vec3(0.42, 0.42, 0.40);
+                if (box) glow += sign * 0.8;
+                return col;
+#endif
                 col = sign;                          // the sign band, a word of light letters in each tenant's panel
                 bool letter = m.y > 3.3 && m.y < 3.8 && abs(uu - 4.0) < 2.2 && fract(uu / 0.45) < 0.62;
                 if (letter) { col = vec3(0.97, 0.95, 0.88); glow += col * 0.6; }
@@ -691,6 +989,15 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         bool pier = abs(q.x) > cw * 0.5 - 0.3;
         vec3 fascia = r < 0.33 ? vec3(0.10, 0.22, 0.16) : r < 0.66 ? vec3(0.34, 0.08, 0.08) : vec3(0.08, 0.08, 0.09);
         if (pier) return col;
+#ifdef STYLE_REAL
+        // a painted shop: the sign band a plain board in a moulding, the name being unknown
+        fascia = r < 0.28 ? vec3(0.026, 0.052, 0.040) : r < 0.50 ? vec3(0.085, 0.020, 0.018) : r < 0.80 ? vec3(0.030, 0.031, 0.034) : vec3(0.150, 0.130, 0.095);
+        if (q.y > sh - 0.75 && q.y < sh - 0.15) {
+            float in_ = min(min(q.y - (sh - 0.75), sh - 0.15 - q.y), cw * 0.5 - 0.3 - abs(q.x));
+            float line = in_ < 0.05 ? 1.5 : in_ < 0.075 ? 0.5 : 1.0;
+            return mix(col, fascia * mix(1.0, line, fd), legible);
+        }
+#endif
         if (q.y > sh - 0.75 && q.y < sh - 0.15) {
             col = mix(col, fascia, legible);
             if (q.y > sh - 0.6 && q.y < sh - 0.3 && abs(q.x) < 0.9 && fract(q.x / 0.3) < 0.6) col = mix(col, vec3(0.92, 0.82, 0.48), fd);
@@ -700,6 +1007,12 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         if (q.y < 0.5) return mix(col, fascia * 1.2, legible);                           // the stall riser
         if (q.y > hi.y || abs(q.x) > hi.x) return mix(col, fascia * 1.1, legible);        // the frame
         bool bar = abs(q.y - (hi.y - 0.45)) < 0.03 || abs(q.x) < 0.03;
+#ifdef STYLE_REAL
+        if (bar) {
+            glass = 1.0 - fd;
+            return mix(window_color * 0.45, fascia * 1.1, fd);
+        }
+#endif
         if (bar) return mix(col, fascia * 1.1, fd);
         glass = 1.0;
         bool shop_lit = lit || world_night * world_lamps > 0.5 && r > 0.3;
@@ -732,8 +1045,29 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         float mull = fract(f.x / 1.6);
         bool mullion = (mull < 0.035 || mull > 0.965) && fine_detail(0.04, px) > 0.0;
         float g0 = s == 10 ? 0.0 : (k < 0.5 ? 0.15 : 0.95), g1 = s == 10 ? sh : sh - (k < 0.5 ? 0.3 : 0.45);
+#ifdef STYLE_REAL
+        if (clad) {
+            // ribbons of dark glass between the bright panels, a shop window's height at the street
+            vec2 band = real_ribbon(sh, k);
+            if (q.y < band.x || q.y > band.y) return col;
+            if (mullion || q.y < band.x + 0.05 || q.y > band.y - 0.05) {
+                glass = 1.0 - fd;   // a bar too thin to read goes back to glass, not to the panels' white
+                return mix(window_color * 0.45, vec3(0.060, 0.064, 0.068), fd);
+            }
+            bool room = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
+            glass = 1.0;
+            if (room) glow = window_lit;
+            return ont_glass(q, vec2(0.0, band.x), vec2(1.0, band.y), room);
+        }
+#endif
         if (q.y < g0 || q.y > g1) return s == 10 ? col : mix(col, col * 1.05, fd);
         bool spandrel = s == 10 && (q.y < 0.85 || q.y > sh - 0.12);
+#ifdef STYLE_REAL
+        if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) {
+            glass = 1.0 - fd;
+            return mix(window_color * 0.45, vec3(0.075, 0.080, 0.085), fd);
+        }
+#endif
         if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) return mix(col, vec3(0.30, 0.32, 0.34), fd);
         bool on = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
         vec3 g = ont_glass(q, vec2(0.0, g0), vec2(1.0, g1), on && !spandrel);
@@ -808,16 +1142,27 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
 // slab edges of a condo. Takes over from ontario_facade as `detail` (storeys a pixel spans) passes 0.6.
 vec3 ont_tower_far(int s, vec3 col, vec2 f, float sh, float count, float detail, float busy, inout float glass, inout vec3 glow) {
     float wall_top = count * sh / 0.78;
+#ifdef STYLE_REAL
+    bool clad = s == 10 && rs_clad > 0.5;
+    if (clad) col = real_clad;
+#endif
     if (f.y >= max(count, floor((wall_top - 0.8) / sh)) - 0.05) return col;   // the parapet
     if (ont_brick_tower(s, col)) col = col * 0.92;                            // brick's joints, averaged
     // the glass band up a storey, as fractions of it, and its share along the wall
     vec2 b = s == 9 ? vec2(0.95, sh - 0.45) / sh : s == 15 ? vec2(0.9, min(sh - 0.4, 2.2)) / sh
         : s == 16 ? vec2(0.28 / sh, 1.0) : vec2(0.0, 1.0);
+#ifdef STYLE_REAL
+    if (clad) b = real_ribbon(sh, 1.0) / sh;
+#endif
     float across = s == 15 ? 1.4 / window_spacing : s == 9 ? 0.93 : 0.97;
     float v = fract(f.y), w = max(detail, 1e-4);
     float cov = clamp((min(v + 0.5 * w, b.y) - max(v - 0.5 * w, b.x)) / w, 0.0, 1.0);
     cov = mix(cov, b.y - b.x, smoothstep(0.35, 1.0, w)) * across;
     vec3 g = mix(window_color, vec3(0.50, 0.60, 0.70), 0.3);
+#ifdef STYLE_REAL
+    g = window_color * 0.45;                                                  // as near by: the sky in it is a reflection
+    if (!clad)
+#endif
     if (s == 10) g = mix(g, col * 1.25, 0.45);                                // a curtain wall's tint and spandrels
     if (s == 16) {
         g = mix(g, col * 1.2, 0.3);
@@ -842,7 +1187,10 @@ int regional_look(float a) {
 
 // A chalet's log storeys (Blockbau): 19 cm logs, each its own tone, the joint's shadow under each, a little grain.
 // col is the timber (the wall colour); u metres along the wall, y metres up it.
-vec3 chalet_logs(vec3 col, float u, float y, float px) {
+vec3 chalet_logs(vec3 col, float u, float y, float px SURF_ARG) {
+#ifdef STYLE_REAL
+    return real_logs(col, vec2(u, y), rs);
+#endif
     float k = floor(y / 0.19);
     float f = fract(y / 0.19);
     vec3 c = col * (0.88 + 0.22 * hash(vec2(k, floor(u / 2.7 + hash(vec2(k, 1.7)) * 3.0))));
@@ -855,7 +1203,10 @@ vec3 chalet_logs(vec3 col, float u, float y, float px) {
 }
 
 // Rubble gneiss (a Ticino house, an old Valais chalet's base): rough courses of irregular stones, pale mortar between.
-vec3 rubble_stone(vec3 col, float u, float y, float px) {
+vec3 rubble_stone(vec3 col, float u, float y, float px SURF_ARG) {
+#ifdef STYLE_REAL
+    return real_rubble(col, vec2(u, y), rs);
+#endif
     float k = floor(y / 0.32);
     float f = fract(y / 0.32);
     float shift = hash(vec2(k, 3.1)) * 0.6;
@@ -872,7 +1223,10 @@ vec3 rubble_stone(vec3 col, float u, float y, float px) {
 
 // A barn's larch boards (#2283): upright boards 15-22 cm wide, each its own tone, a dark slit of air between them (a
 // hay barn breathes), a few wider gaps. col the timber; u metres along the wall, y metres up it.
-vec3 barn_boards(vec3 col, float u, float y, float px) {
+vec3 barn_boards(vec3 col, float u, float y, float px SURF_ARG) {
+#ifdef STYLE_REAL
+    return real_boards(col, vec2(u, y), rs);
+#endif
     float k = floor(u / 0.18);
     float f = fract(u / 0.18);
     vec3 c = col * (0.82 + 0.3 * hash(vec2(k, 4.1)));
@@ -880,6 +1234,172 @@ vec3 barn_boards(vec3 col, float u, float y, float px) {
     float slit = 0.06 + 0.1 * step(0.86, hash(vec2(k, 8.3)));    // the air between this board and the next
     float gap = 1.0 - band(slit, 1.0 - f, px / 0.18);
     return mix(c, col * 0.12, gap * fine_detail(0.02, px));
+}
+
+// --- lowland and valley villages' houses (#2529, docs/notes/terrain/village-houses.md) ----------------------------------
+// They ride in the wall dress channel (relief_dress 100 + the look, VillageHouses.Frame), not the alpha: 7 a Vaud and Geneva
+// farmhouse, 8 a Bernese one, 9 a Valais valley stone house, 10 an old village house. On a farmhouse relief_len is where the
+// barn is along the run in facade u: under 499 past it, 500 + s short of s, 499 nowhere, 999 the whole run.
+// smooth value noise, 0..1, a cell a unit
+float lowland_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+bool lowland_barn(float place, float u) {
+    return place > 998.5 || (place < 498.5 ? place > 0.0 && u > place : place > 499.5 && u < place - 500.0);
+}
+
+// A farmhouse barn's big door by the dwelling, on a long wall (its barn place a split, not a whole run): x the door's
+// shape across (0 outside, else 1), y its timber's u. A Vaud barn's door is arched in a stone surround, a Bernese one's square.
+// A split on a half metre marks a wall with too little barn for the door (VillageHouses.Frame, #2569): none there, so it never
+// runs past the wall's corner. storey_h: a Vaud or Bernese door's head stays within 0.4 m over the first floor (#2569).
+vec2 lowland_door_h(int reg, float place, float u, float y, float storey_h) {
+    if (place > 998.5 || (place > 498.5 && place < 499.5) || place <= 0.0) return vec2(0.0);
+    if (abs(fract(place) - 0.5) < 0.25) return vec2(0.0);
+    float s = place < 498.5 ? place : place - 500.0;
+    float near_ = place < 498.5 ? u - s : s - u;   // metres into the barn from the split
+    // an Engadin gate (#2533): a full round arch right by the house, its springing at 2.2 m
+    float mid = reg == 16 ? 2.0 : 2.9, half_w = reg == 16 ? 1.5 : 1.8;
+    float x = near_ - mid;
+    float rim = reg == 16 ? 0.35 : 0.25;
+    if (abs(x) > half_w + rim) return vec2(0.0);
+    float arch = sqrt(max(half_w * half_w - x * x, 0.0));
+    float head = reg == 16 ? 99.0 : storey_h + 0.4;   // the door's highest, m
+    float top = reg == 7 ? min(2.6, head - 0.9 * half_w) + arch * 0.9 : reg == 16 ? 2.2 + arch : min(3.8, head);
+    if (reg == 16) {
+        float r = length(vec2(x, max(y - 2.2, 0.0)));
+        if (y > 2.2 ? r > half_w + rim : abs(x) > half_w + rim) return vec2(0.0);
+        bool inside = y > 2.2 ? r < half_w : abs(x) < half_w;
+        return vec2(inside ? 1.0 : 0.5, inside ? near_ : (y > 2.2 ? atan(x, y - 2.2) * 3.0 : y * 2.0));
+    }
+    if (y > top + 0.25) return vec2(0.0);
+    bool inside = abs(x) < half_w && y < top;
+    return vec2(inside ? 1.0 : (reg == 7 ? 0.5 : 0.0), near_);
+}
+
+vec2 lowland_door(int reg, float place, float u, float y) {
+    return lowland_door_h(reg, place, u, y, 99.0);
+}
+
+// sgraffito (#2533): the grey under-render scratched through the white lime, a pattern a unit across at p
+vec3 sgraffito(vec3 col, float on, float px) {
+    return mix(col, col * vec3(0.50, 0.51, 0.53), on * fine_detail(0.03, px));
+}
+
+// An Engadin house's wall (#2533): thick lime render over rubble, uneven, a sgraffito frieze over the ground storey and
+// sgraffito quoins up a house's corners (place: the run's length); the barn's end of a house and barn (barn) its masonry
+// piers round tall openings filled with boards, and the round-arched gate beside the house.
+vec3 engadin_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h SURF_ARG) {
+    // the render: hand-laid over rubble, soft swells and a little grime low down
+    float swell = lowland_noise(vec2(u, y) / 1.7) * 0.6 + lowland_noise(vec2(u, y) / 0.45 + 3.1) * 0.4;
+    vec3 c = col * (0.95 + 0.07 * swell) * mix(0.86, 1.0, smoothstep(0.0, 0.9, y));
+    if (y < 0.5) c = mix(c, vec3(0.62, 0.60, 0.56) * (0.9 + 0.1 * swell), 0.6);   // the footing, rougher and grey
+    // the frieze over the ground storey: a running band of diamonds between two lines
+    float fy = y - storey_h - 0.15;
+    if (fy > 0.0 && fy < 0.34) {
+        float line = step(fy, 0.04) + step(0.30, fy);
+        float d = abs(fract(u / 0.52) - 0.5) * 0.52 + abs(fy - 0.17);
+        float diamond = step(d, 0.11) * (1.0 - step(d, 0.07)) + step(d, 0.035);
+        c = sgraffito(c, clamp(line + diamond, 0.0, 1.0), px);
+    }
+    if (reg == 15 && place > 2.0) {
+        // the quoins: painted long and short blocks, each split by a diagonal, up both corners
+        float course = floor(y / 0.42);
+        float w = mod(course, 2.0) < 0.5 ? 0.62 : 0.38;
+        float e = min(u, place - u);
+        if (e < w && y > 0.5) {
+            float fyq = fract(y / 0.42);
+            float edge = step(fyq, 0.07) + step(w - 0.05, e);
+            float diag = step(abs(fyq * 0.42 - e * 0.42 / w), 0.035);
+            c = sgraffito(c, clamp(edge + diag * 0.7, 0.0, 1.0) + 0.25, px);
+        }
+    }
+    if (reg == 16 && barn) {
+        // the barn: masonry piers, tall openings filled with boards above the stable storey
+        if (y > 3.6) {
+            float cu = fract(u / 2.6) * 2.6;
+            bool opening = cu > 0.6 && cu < 2.0 && fract((y - 3.6) / 3.2) * 3.2 < 2.4;
+            if (opening) c = barn_boards(vec3(0.40, 0.31, 0.22), u, y, px SURF);
+        }
+    }
+    vec2 door = lowland_door(reg, place, u, y);
+    if (door.x > 0.75) {
+        c = barn_boards(vec3(0.33, 0.24, 0.16), door.y, y, px SURF);   // the gate's larch leaves
+    } else if (door.x > 0.25) {
+        // the arch's sgraffito rim: voussoirs in grey and white
+        c = sgraffito(c, step(0.5, fract(door.y)) * 0.8 + 0.2, px);
+    }
+    return c;
+}
+
+// A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
+vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h SURF_ARG) {
+    if (reg == 9 || reg == 11) {
+        // a Valais valley house: rubble under a lime wash, worn through in a few soft-edged patches, most of all low on
+        // the wall; about a fifth of it shows its stones. Dressed stone quoins up its corners (#2572; place: the run's
+        // length). ValaisTimber (11): larch logs over its stone ground storey
+        if (reg == 11 && y >= storey_h) return chalet_logs(vec3(0.40, 0.28, 0.18), u, y, px SURF);
+        // col is the house's lime wash (off-white, sand, pale grey, warm: RegionalLooks.Wall), or, darker than
+        // ValaisWashFrom (0.27), its bare rubble with only a few scraps of wash left (#2572)
+        bool bare = dot(col, vec3(0.30, 0.59, 0.11)) < 0.27;
+        vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
+        vec3 stone = rubble_stone(rubble, u, y, px SURF);
+        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
+        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain): fewer
+        // than before (about a tenth of the wall), the edge one pixel wide and chipped, and a thin shade along it where
+        // the plaster's thickness stands over the stone
+        wash += 0.05 * (lowland_noise(vec2(u, y) / 0.12 + 3.1) - 0.5);
+        float edge = max(px * 0.6, 0.004);
+        float from = bare ? 0.66 : 0.25;
+        float cover = smoothstep(from - edge, from + edge, wash);
+        vec3 plaster = mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85);
+        plaster *= 1.0 - 0.22 * (1.0 - smoothstep(from + edge, from + edge + 0.012, wash));
+        vec3 wall = mix(stone, plaster, cover);
+#ifdef STYLE_REAL
+        rs.tilt *= 1.0 - 0.75 * cover;   // the lime fills the joints
+#endif
+        float w = mod(floor(y / 0.35), 2.0) < 0.5 ? 0.60 : 0.36;
+        if (place > 2.0 && place < 998.5 && (u < w || u > place - w)) {
+            float bed = 1.0 - 0.2 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.35), 1.0 - fract(y / 0.35)) * 0.35 - 0.015));
+            return vec3(0.40, 0.38, 0.34) * (0.92 + 0.08 * hash(vec2(floor(y / 0.35), u < w ? 1.0 : 2.0))) * bed;   // dressed grey stone
+        }
+        return wall;
+    }
+    if (reg == 10) {
+        // an old village house: its render over a stone plinth, and dressed stone quoins up its corners, long and short
+        // in turn course by course (place: the wall run's length, u at its far corner)
+        vec3 stone = vec3(0.60, 0.59, 0.56) * (0.90 + 0.10 * hash(vec2(floor(u / 0.9), floor(y / 0.3) + 1.7)));   // grey, against the render
+        float bed = 1.0 - 0.18 * (1.0 - smoothstep(0.0, max(px, 0.02), min(fract(y / 0.30), 1.0 - fract(y / 0.30)) * 0.30 - 0.015));
+        if (y < 0.55) return stone * 0.88 * bed;
+        float w = mod(floor(y / 0.30), 2.0) < 0.5 ? 0.55 : 0.32;
+        bool quoin = place > 2.0 && (u < w || u > place - w);
+        return quoin ? stone * bed : col;
+    }
+    if (reg == 15 || reg == 16) {
+        return engadin_wall(reg, col, barn, place, u, y, px, storey_h SURF);
+    }
+    vec3 white = vec3(0.86, 0.84, 0.79);   // whitewashed masonry
+    if (!barn) {
+        // the dwelling: render (Vaud), or a Bernese house's timber storeys over its whitewashed ground storey
+        if (reg == 8) {
+            return y < storey_h ? white : chalet_logs(col, u, y, px SURF);
+        }
+        return col;
+    }
+    // the barn: a Vaud barn's masonry to the hay floor, a Bernese one's low stone footing; boards above; its big door
+    vec3 wood = reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28);
+    vec3 masonry = reg == 8 ? white : col * 0.95;
+    vec3 c = y < (reg == 8 ? 1.0 : 2.8) ? masonry : barn_boards(wood, u, y, px SURF);
+    vec2 door = lowland_door_h(reg, place, u, y, storey_h);
+    if (door.x > 0.75) {
+        c = barn_boards(reg == 8 ? col * 0.7 : vec3(0.30, 0.22, 0.15), door.y, y, px SURF);
+    } else if (door.x > 0.25) {
+        c = vec3(0.80, 0.78, 0.72);   // a Vaud door's limestone surround
+    }
+    return c;
 }
 
 // A granary's stilts (#2283): the dark gap under its log box, darkest at the back; the posts and their round stone
@@ -1007,6 +1527,10 @@ void vertex() {
     facade = UV;
     wall_frame = CUSTOM0.xyz;
     roof_kind = CUSTOM0.w;
+    // a dressed town wall's w is minus (its dress x 1000 + its run's length), #2459
+    float rw = max(-CUSTOM0.w, 0.0);
+    relief_dress = floor(rw / 1000.0 + 1e-4);
+    relief_len = rw - relief_dress * 1000.0;
     vec3 frame_dir = roof_kind > 1.5 ? vec3(cos(CUSTOM0.z), 0.0, sin(CUSTOM0.z))
         : roof_kind > 0.5 ? CUSTOM0.xyz : vec3(CUSTOM0.x, 0.0, CUSTOM0.y);
     wall_dir = (MODEL_MATRIX * vec4(frame_dir, 0.0)).xyz;
@@ -1015,6 +1539,16 @@ void vertex() {
     // a roof's UV2 is its own frame, not a storey count or a garage flag
     storey_count = roof_kind > 0.5 ? 0.0 : UV2.x;
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
+#ifdef STYLE_REAL
+    rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
+        : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
+    bool rs_village = relief_dress > 106.5 && relief_dress < 107.5 || relief_dress > 109.5 && relief_dress < 110.5;   // RegionalLook.VaudFarm, OldVillage
+    rs_plaster = roof_kind > 0.5 || garage_flag > 1.5 || COLOR.a < 0.999 ? vec3(-1.0) : real_plaster(COLOR.rgb, rs_house, rs_village, storey_count, relief_dress > 2.5 && relief_dress < 99.5);
+    rs_clad = real_clad_tower(COLOR.rgb) ? 1.0 : 0.0;
+    // the ends ride on the plain wall's flag (0) or the semi-basement's (0.05), in steps of 0.005
+    float ends = garage_flag < 0.0 || garage_flag > 0.07 ? 0.0 : floor((garage_flag > 0.04 ? garage_flag - 0.05 : garage_flag) * 200.0 + 0.5);
+    rs_corner = vec4(floor(pattern_xz(world_pos) * 2.0 + 0.5), mod(ends, 2.0), step(1.5, ends));
+#endif
     POSITION = retro_snap(CURVED_CLIP(PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0), world_pos));
 }
 
@@ -1032,27 +1566,48 @@ void fragment() {
 
     vec3 col = COLOR.rgb;
 #ifdef STYLE_REAL
-    // walls: plaster in facade space (metres along, storeys times their height); roofs: tiles
-    // in plan. Windows, signs and paint are drawn over it below.
-    if (roof_kind > 0.5 && roof_kind < 1.5) {
-        col = style_tinted(tex_roof, roof_uv / 2.5, col, 0.25); // a pitched roof: courses along its eave
-    } else if (n.y > 0.25 || facade.y < 0.0 && garage_flag > -0.5) {
-        col = style_tinted(tex_roof, vec2(pattern_xz(world_pos).x + world_pos.y * 0.7, pattern_xz(world_pos).y) / 2.5, col, 0.25);
-    } else if (garage_flag > 3.5) {
-        col = style_tinted(tex_plaster, facade / 3.0, col, 0.15); // a castle wall: v is already metres
-    } else {
-        col = style_tinted(tex_plaster, vec2(facade.x, facade.y * max(wall_frame.z, 2.8)) / 3.0, col, 0.15);
+    // the surface's frame, metres (along, up): a pitched roof's own, a wall's facade, else the ground plan
+    bool rs_roof = roof_kind > 0.5 && roof_kind < 1.5;
+    bool rs_wall = roof_kind < 0.5 && abs(n.y) < 0.3;
+    bool rs_grid = rs_wall && dot(wall_dir, wall_dir) > 0.25 && (facade.y >= 0.0 || storey_count > 0.5 && garage_flag > -0.5);
+    float rs_seed = hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37);   // the building's: its baked colour
+    rs_seed = fract(rs_seed + rs_house);   // and its height: many houses share a colour
+    if (rs_house > 0.0 && rs_grid) {
+        // two houses painted alike years apart: a little darker, warmer or cooler
+        if (rs_plaster.r < 0.0) col *= mix(0.86, 1.05, fract(rs_house * 37.0)) * mix(vec3(1.03, 1.0, 0.93), vec3(0.98, 1.0, 1.03), fract(rs_house * 83.0));
     }
+    if (rs_plaster.r >= 0.0 && roof_kind < 0.5 && n.y < 0.3) col = rs_plaster * mix(0.95, 1.03, fract(rs_house * 37.0));
+    if (roof_kind < 1.5 && n.y > 0.3) col = roof_kind < 0.5 && n.y > 0.97 && col.r > 2.6 * col.b ? vec3(0.150, 0.142, 0.128)   // no tiles lie flat: gravel
+        : real_clay(col, pattern_xz(world_pos), world_pos.y);
+    vec2 rs_plan = pattern_xz(world_pos);
+    vec2 rs_p = rs_roof ? vec2(roof_uv.x, roof_uv.y) : rs_grid ? vec2(facade.x, garage_flag > 3.5 ? facade.y : facade.y * max(wall_frame.z, 2.0))
+        : rs_wall ? vec2(rs_plan.x + rs_plan.y, world_pos.y) : rs_plan;
+    RealSurf rs = real_surf(rs_p, floor(vec2(rs_seed, fract(rs_seed * 17.0)) * 40.0) * 0.67);
+    vec3 rs_up = rs_roof ? normalize(wall_dir) : rs_wall ? normalize(vec3(0.0, 1.0, 0.0) - n * n.y) : vec3(0.0, 0.0, -1.0);
+    vec3 rs_along = rs_roof ? normalize(vec3(-rs_up.z, 0.0, rs_up.x)) : rs_grid ? normalize(wall_dir)
+        : rs_wall ? normalize(vec3(-n.z, 0.0, n.x)) : vec3(1.0, 0.0, 0.0);
+    // its age: a historic front, a village house and one in five of the others are old
+    float rs_old = relief_dress > 2.5 && relief_dress < 99.5 ? 1.0 : relief_dress > 99.5 ? 0.9 : relief_dress > 0.5 && relief_dress < 1.5 ? 0.1 : fract(rs_seed * 5.3) < 0.35 ? 0.8 : 0.35;
+    if (!rs_wall && roof_kind < 0.5 && n.y < -0.3) col = real_render(col, rs_plan, false, rs);   // a balcony's or an eave's underside
+    else if (!rs_wall && roof_kind < 0.5 && !real_drive(col, rs_plan, rs)) col = real_flat_roof(col, rs_plan, n.y > 0.9, rs_seed, rs);
 #endif
     // how much of this pixel is glass (windows, solar panels): glossy in the lit styles
     float glass = 0.0;
+#ifdef STYLE_REAL
+    float rs_paint = 0.7;   // the roughness of what is painted over the wall
+#endif
     float roof_px = max(fwidth(roof_uv.x), fwidth(roof_uv.y));
     if (roof_kind > 1.5) {
         col = solar_field(col, n, glass, roof_uv, wall_frame.xy, atan(wall_dir.z, wall_dir.x), roof_px);
     } else if (roof_kind > 0.5 && int(COLOR.a * 255.0 + 0.5) == 254) {
+#ifdef STYLE_REAL
+        // gneiss on some, dark slate on others, by the place as real_clay
+        col = real_slab_roof(col * mix(vec3(1.0), vec3(0.42, 0.45, 0.51), smoothstep(0.42, 0.62, real_noise(rs_plan / 34.0 + 19.0))), roof_uv, rs);
+#else
         col = stone_slabs(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px); // RegionalLooks.StoneRoofAlpha (#2255)
+#endif
     } else if (roof_kind > 0.5) {
-        col = roof_tiles(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px);
+        col = roof_tiles(col, n, normalize(wall_dir), roof_uv, roof_len, roof_px SURF);
     }
     // a running occasion's snow on the roofs (walls are vertical and stay clear)
     col = occasion_snow(col, n, 1.0);
@@ -1075,37 +1630,85 @@ void fragment() {
     ont = ont >= 31 ? 0 : ont;
     // a mountain village's look (#2255): a chalet's masonry ground storey under log storeys, or rubble stone
     int reg = castle || garage_wall || roof_kind > 0.5 || ont > 0 || facade.y < 0.0 ? 0 : regional_look(COLOR.a);
+    // a lowland village's look (#2529): from the wall dress channel, and where a farmhouse's barn is
+    float barn_at = 0.0;
+    if (!castle && !garage_wall && roof_kind < 0.5 && ont == 0 && facade.y >= 0.0 && relief_dress > 99.5) {
+        reg = int(relief_dress + 0.5) - 100;
+        barn_at = relief_len;
+    }
+    bool barn_part = (reg == 7 || reg == 8 || reg == 16) && lowland_barn(barn_at, facade.x);
     if (reg > 0) {
         float rpx = max(fwidth(facade.x), detail * max(wall_frame.z, 0.5));
         float y_m = facade.y * max(wall_frame.z, 0.5);
         // a chalet's ground storey; a barn's stable (its facade in metres: the first 2.4 m)
         bool base = reg < 3 ? facade.y < 1.0 && storey_count > 1.5 : reg == 5 && y_m < 2.4 && storey_count > 4.5;
 #ifdef STANDALONE
-        if (base) {
+        if (reg >= 15) {
+            // an Engadin house (#2533): its render, the barn's boards and gate dark, flat
+            col = reg == 16 && barn_part && (y_m > 3.6 || lowland_door(reg, barn_at, facade.x, y_m).x > 0.75) ? vec3(0.37, 0.28, 0.19) : col;
+        } else if (reg >= 7) {
+            // a lowland house (#2529): the barn's boards and the Bernese house's white ground storey, flat
+            col = reg == 11 && y_m >= max(wall_frame.z, 0.5) ? vec3(0.40, 0.28, 0.18)
+                : barn_part && y_m >= (reg == 8 ? 1.0 : 2.8) ? (reg == 8 ? col * 0.92 : vec3(0.46, 0.37, 0.28))
+                : reg == 8 && (barn_part || y_m < max(wall_frame.z, 0.5)) ? vec3(0.86, 0.84, 0.79) : col;
+        } else if (base) {
             col = vec3(0.70, 0.68, 0.62);
         } else if (reg == 4 && y_m < GRANARY_STILTS) {
             col = vec3(0.05);
         }
 #else
-        if (reg == 3 || reg == 6) {
-            col = rubble_stone(col, facade.x, y_m, rpx);
+        if (reg >= 7) {
+            col = lowland_wall(reg, col, barn_part, barn_at, facade.x, y_m, rpx, max(wall_frame.z, 0.5) SURF);
+        } else if (reg == 3 || reg == 6) {
+            col = rubble_stone(col, facade.x, y_m, rpx SURF);
         } else if (reg == 4) {
             // a granary: its log box over the stilts' dark gap
             col = y_m < GRANARY_STILTS ? granary_stilts(y_m)
-                : chalet_logs(col, facade.x, y_m, rpx);
+                : chalet_logs(col, facade.x, y_m, rpx SURF);
         } else if (reg == 5) {
             // a barn: its stable's rubble storey (the downhill side's), boards above
-            col = base ? rubble_stone(vec3(0.62, 0.60, 0.56), facade.x, y_m, rpx) : barn_boards(col, facade.x, y_m, rpx);
+            col = base ? rubble_stone(vec3(0.62, 0.60, 0.56), facade.x, y_m, rpx SURF) : barn_boards(col, facade.x, y_m, rpx SURF);
         } else if (base && reg == 2) {
             // an old Valais chalet's stone base, whitewashed: the courses show faintly through the lime
-            col = mix(rubble_stone(vec3(0.70, 0.68, 0.62), facade.x, y_m, rpx), vec3(0.80, 0.78, 0.72), 0.65);
+            col = mix(rubble_stone(vec3(0.70, 0.68, 0.62), facade.x, y_m, rpx SURF), vec3(0.80, 0.78, 0.72), 0.65);
         } else if (base) {
             col = vec3(0.70, 0.68, 0.62); // whitewashed masonry
         } else {
-            col = chalet_logs(col, facade.x, y_m, rpx);
+#ifdef STYLE_REAL
+            col = real_new_wood(col, rs_house, reg == 1 ? 0.30 : 0.22);
+#endif
+            col = chalet_logs(col, facade.x, y_m, rpx SURF);
         }
 #endif
     }
+#ifdef STYLE_REAL
+    // a front door (BuildingFootprint.DoorLeafColorFor's two commonest leaves), each its own
+    if (rs_wall && storey_count < 0.5 && (all(lessThan(abs(COLOR.rgb - vec3(0.0395, 0.0550, 0.0732)), vec3(0.0045)))
+            || all(lessThan(abs(COLOR.rgb - vec3(0.1329, 0.0509, 0.0194)), vec3(0.0045))))) {
+        col = real_door(real_hash(rs_corner.xy), rs_p, rs);
+        rs.wall = col;
+    } else if (rs_wall && !castle && garage_flag > -1.5 && (garage_flag < 0.5 || garage_flag > 1.5)) {
+        // every wall that laid no material of its own (timber, rubble) is rendered, or a historic front's ashlar; an
+        // Ontario building lays its brick or siding below
+        if (ont == 0 && rs.rough < 0.0) {
+            if (garage_flag < -0.5) col = real_concrete(col, rs_p, rs);
+            else if (relief_dress > 2.5 && relief_dress < 99.5 && col.g > 0.83 * col.r
+                    && (rs_seed < 0.25 || rs_seed < 0.60 && facade.y >= 0.0 && facade.y < 1.0)) {
+                // one historic front in four is cut stone to the eave, one in three over its ground floor only
+                float lime = dot(col, vec3(0.2126, 0.7152, 0.0722));
+                col = real_molasse(mix(vec3(lime), col, 0.85) * (lime > 0.5 ? vec3(0.46, 0.44, 0.385) : vec3(0.72)), rs_p, rs);   // greyer than lime; under a white front too
+                rs.trim = rs_seed < 0.25 ? vec3(0.335, 0.300, 0.232) : vec3(0.300, 0.272, 0.215);   // a little lighter than the wall
+            } else {
+                // corners and surrounds near the wall's own tone: a little darker than a pale wall, a little paler than a dark one
+                rs.trim = dot(col, vec3(0.2126, 0.7152, 0.0722)) > 0.30 ? mix(col * 0.80, vec3(0.300, 0.272, 0.215), 0.35)
+                    : mix(col * 1.25, vec3(0.400, 0.365, 0.290), 0.5);
+                col = real_render(col, rs_p, rs_old > 0.6, rs);
+            }
+        }
+        if (rs_grid && facade.y >= 0.0) col = real_weather(col, rs_p, storey_count * max(wall_frame.z, 2.0), rs_old, rs.shift);
+        rs.wall = col;
+    }
+#endif
     if (castle && facade.y >= 0.0) {
         float cpx = max(fwidth(facade.x), detail);
         // the wall's seed, rounded: the interpolated tangent jitters in its last bits, and the hash
@@ -1116,7 +1719,7 @@ void fragment() {
         float variant = floor(bits / 4.0 + 0.01);
         float rest = bits - variant * 4.0;
         col = castle_wall(col, facade, storey_count, wall_frame.z, mod(rest, 2.0) > 0.5, rest > 1.5, int(variant),
-            seed, COLOR.a, cpx, glow);
+            seed, COLOR.a, cpx, glow SURF);
 #ifndef STANDALONE
     } else if (ont > 0 && !garage_wall && facade.y >= 0.0 && (detail < 0.6 || ont_tower(ont))) {
         // an Ontario building (#2226): its own facade, no shutters; past the far stand-in's fade, the plain wall. A
@@ -1133,7 +1736,7 @@ void fragment() {
         vec3 oc = col;
         if (fade > 0.0) {
             oc = ontario_facade(ont, col, facade, max(wall_frame.z, 0.5), storey_count,
-                opx, busy, hash(floor(pattern_xz(world_pos) / 24.0) + 0.7), og, oglow);
+                opx, busy, hash(floor(pattern_xz(world_pos) / 24.0) + 0.7), og, oglow SURF);
         }
         float fg = 0.0;
         vec3 fglow = vec3(0.0);
@@ -1152,6 +1755,21 @@ void fragment() {
         // a chalet's and a stone house's windows are smaller (#2255)
         vec2 wlo = reg > 0 ? vec2(0.36, 0.36) : vec2(0.30, 0.32);
         vec2 whi = reg > 0 ? vec2(0.64, 0.72) : vec2(0.70, 0.76);
+        if (reg == 8 && facade.y >= 1.0) {
+            // a Bernese farmhouse's timber storeys: a band of windows, mullion to mullion (#2529)
+            wlo = vec2(0.08, 0.40);
+            whi = vec2(0.92, 0.72);
+        } else if (reg == 15 || reg == 16) {
+            // an Engadin house's openings (#2533): the splay's outer edge; the glass is much smaller, deep inside it
+            float j = hash(vec2(floor(facade.x / window_spacing), floor(facade.y)) + 2.9) * 0.06 - 0.03;
+            wlo = vec2(0.33 + j, 0.30);
+            whi = vec2(0.67 + j, 0.74);
+        } else if (reg == 9 || reg == 11) {
+            // a Valais stone house's small openings, each a little off the grid
+            float j = hash(vec2(floor(facade.x / window_spacing), floor(facade.y)) + 5.3) * 0.08 - 0.04;
+            wlo = vec2(0.40 + j, 0.40);
+            whi = vec2(0.60 + j, 0.66);
+        }
         bool in_row = wall_v > wlo.y && wall_v < whi.y;
         bool in_col = col_u > wlo.x && col_u < whi.x;
         vec2 cell = vec2(floor(u / window_spacing), floor(facade.y));
@@ -1174,15 +1792,40 @@ void fragment() {
         vec2 q = vec2(col_u * window_spacing, wall_v * storey_h);
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
-            && reg < 4; // a granary, barn or rustico has none (#2283)
+            && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
+        // a window only where its opening fits on the run (#3052): none cut by the run's end, none on the jog between two
+        // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
+        float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
+        windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
 
-        // shutters on some houses, not on blocks of flats or a church: one paint a house
-        float house = hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
-        bool shuttered = reg == 1 || reg == 2 || reg == 3 && house < 0.7 || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
+        // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
+        // and its storey height as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
+        // shutter on one side only where the cell's edge ran between them)
+        float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
+#ifdef STYLE_REAL
+            : fract(rs_seed * 29.0);   // one house, one paint, however long
+#else
+            : fract(hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
+#endif
+        bool shuttered = reg == 8 ? false   // a Bernese window band has none
+            : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
+            : reg == 1 || reg == 2 || reg == 3 && house < 0.7 || (reg == 7 || reg == 10) && house < 0.85 || (reg == 9 || reg == 11) && house < 0.5
+            || house < 0.55 && storey_h < 3.6 && storey_count < 5.5;
         vec3 paint = house < 0.2 ? vec3(0.17, 0.34, 0.21) : house < 0.32 ? vec3(0.46, 0.12, 0.10)
                    : house < 0.44 ? vec3(0.36, 0.24, 0.14) : vec3(0.36, 0.43, 0.47);
+#ifdef STYLE_REAL
+        paint = real_shutter_paint(fract(rs_seed * 71.0));
+#endif
         float leaf_w = (hi.x - lo.x) * 0.5;
         float slats = fine_detail(0.075, px);
+        // both leaves or none (#3052): folded back, each must stand on this run, clear of the quoins at its ends; a leaf
+        // under a corner stone, or past the corner, showed one shutter squeezed against the quoins
+        if (shuttered) {
+            vec2 ends = shutter_clear(reg, int(relief_dress + 0.5), relief_len);
+            float u0 = cell.x * window_spacing;
+            shuttered = u0 + lo.x - leaf_w >= ends.x && (ends.y <= 0.0 || u0 + hi.x + leaf_w <= ends.y);
+        }
 
         // past the preset's LodPolicy.BuildingBoxFromM (from a 125 m cell's middle, so from 0.7 of it for a building
         // in its corner) the building is its far stand-in, which has no windows: they fade into the wall before, and
@@ -1218,11 +1861,32 @@ void fragment() {
             vec3 ray = normalize(world_pos - CAMERA_POSITION_WORLD);
             vec3 d = vec3(dot(ray, along), ray.y, -dot(ray, out_n));
             int side;
-            float th = recess_trace(q, d, lo, hi, window_recess * legible, side);
-            vec2 gq = q + d.xy * th;
-            float shade = mix(0.55, 1.0, recess_sun(gq, d.z * th, sun_f, lo, hi));
+            // an Engadin window (#2533): the splay, white render slanting in to a small glass set deep in the wall
+            bool engadin = reg == 15 || reg == 16;
+            float splay = engadin ? min(0.2, 0.3 * min(hi.x - lo.x, hi.y - lo.y)) : 0.0;
+            float inset = min(min(q.x - lo.x, hi.x - q.x), min(q.y - lo.y, hi.y - q.y));
+            // an old house's walls are thicker (#2529): its glass sits deeper
+            float th = recess_trace(q, d, lo + splay, hi - splay, window_recess * (reg == 7 || reg == 9 || reg == 10 || reg == 11 ? 1.6 : engadin ? 2.4 : 1.0) * legible, side);
+            if (engadin && inset < splay) {
+                // the splay itself: which face of the funnel, lit by the sun on its slant
+                float ex = min(q.x - lo.x, hi.x - q.x), ey = min(q.y - lo.y, hi.y - q.y);
+                vec3 fn = ex < ey ? normalize(out_n + along * (q.x - lo.x < hi.x - q.x ? 1.0 : -1.0))
+                    : normalize(out_n + vec3(0.0, q.y - lo.y < hi.y - q.y ? 1.0 : -1.0, 0.0));
+                n = normalize(mix(n, fn, legible));
+                col *= mix(1.0, 0.92 + 0.08 * inset / splay, legible);
+                th = -1.0;
+            }
+            vec2 gq = q + d.xy * max(th, 0.0);
+#ifdef STYLE_REAL
+            const float in_shade = 0.75;   // the sun's own shadow falls on the wall too: under a balcony this one would be a second
+#else
+            const float in_shade = 0.55;
+#endif
+            float shade = mix(in_shade, 1.0, recess_sun(gq, d.z * max(th, 0.0), sun_f, lo + splay, hi - splay));
 
-            if (side == 0) {
+            if (th < 0.0) {
+                // the splay, drawn above
+            } else if (side == 0) {
                 // close enough to see into: a room behind it (a church's tall storey gets coloured glass)
                 if (closed) {
                     float lx = gq.x - lo.x;
@@ -1235,9 +1899,22 @@ void fragment() {
                             gq.x / window_spacing, gq.y / storey_h, cell, lit, busy, TIME);
                     }
                 }
+#ifdef STYLE_REAL
+                float sash = closed ? 0.0 : real_sash(gq - lo - splay, hi - lo - 2.0 * splay, px);
+                if (sash > 0.0) {
+                    // the casements' wood: white, or a village house's brown
+                    vec3 wood = (reg > 0 && reg < 7 || reg == 11 || house > 0.85) ? vec3(0.12, 0.065, 0.035) : vec3(0.72, 0.71, 0.67);
+                    win = mix(win, wood * shade, sash);
+                    rs_paint = 0.45;
+                }
+                col = mix(col, win * (lit ? 1.0 : shade), legible);
+                glass = closed ? 0.0 : legible * (1.0 - sash);
+                if (lit) glow = win * legible * (1.0 - sash);
+#else
                 col = mix(col, win * (lit ? 1.0 : shade), legible);
                 glass = closed ? 0.0 : legible;
                 if (lit) glow = win * legible;
+#endif
             } else {
                 // a reveal: the wall turned into the opening, its own facing for the sun, darker
                 // toward the glass; a lit room spills onto it at night
@@ -1251,9 +1928,22 @@ void fragment() {
             // --- around the opening: shutters folded back, the sill and its shadow ---------
             float sill_lo = lo.y - 0.07;
             bool beside = in_row && col_u > wlo.x - leaf_w / window_spacing && col_u < whi.x + leaf_w / window_spacing;
-            if (shuttered && beside) {
+            float ring = max(max(lo.x - q.x, q.x - hi.x), max(lo.y - q.y, q.y - hi.y));
+            if ((reg == 15 || reg == 16) && ring < 0.16 && !(shuttered && beside)) {
+                // an Engadin window's sgraffito surround: a frame and, over it, a little pediment of scrolls
+                float scroll = q.y > hi.y ? step(0.5, fract((q.x - lo.x) / 0.18 + q.y * 3.0)) * 0.6 : 0.0;
+                col = mix(col, sgraffito(col, step(0.08, ring) * (1.0 - step(0.12, ring)) + scroll + 0.15, px), legible);
+            } else if (shuttered && beside) {
                 float lx = q.x < lo.x ? q.x - (lo.x - leaf_w) : q.x - hi.x;
                 col = mix(col, shutter(vec2(lx, q.y - lo.y), leaf_w, hi.y - lo.y, paint, slats), legible);
+#ifdef STYLE_REAL
+                // the leaf stands 4 cm off the wall: dark along its edges, its slats turned to the sky, its paint chalked
+                col *= mix(1.0, mix(0.55, 1.0, smoothstep(0.0, 0.035, min(min(lx, leaf_w - lx), min(q.y - lo.y, hi.y - q.y)))), legible * fine_detail(0.03, px));
+                col = col * mix(0.8, 1.15, real_noise(vec2(u * 9.0, q.y * 1.3)));
+                if (lx > 0.05 && lx < leaf_w - 0.05 && q.y > lo.y + 0.05 && q.y < hi.y - 0.05)
+                    n = normalize(n + vec3(0.0, 0.7, 0.0) * slats * legible);
+                rs_paint = 0.5;
+#endif
             } else if (q.x > lo.x - 0.06 && q.x < hi.x + 0.06 && q.y < lo.y && q.y > sill_lo) {
                 // the stone sill's front, standing out of the wall
                 col = mix(col, mix(col, vec3(0.80, 0.78, 0.74), 0.55) * 1.08, fine_detail(0.07, px) * legible);
@@ -1262,6 +1952,15 @@ void fragment() {
                 float under = (sill_lo - q.y) / 0.08;
                 col *= mix(1.0, mix(0.68, 1.0, under), fine_detail(0.05, px) * legible);
             }
+#ifdef STYLE_REAL
+            else if (q.y < sill_lo - 0.08 && q.x > lo.x - 0.12 && q.x < hi.x + 0.12) {
+                // the rain runs off the sill's ends and leaves its dirt
+                float end = min(abs(q.x - lo.x + 0.04), abs(q.x - hi.x - 0.04));
+                float run = exp(-end / 0.05) * smoothstep(0.25, 0.8, real_noise(vec2(u * 11.0, cell.y * 7.0 + q.y * 1.5)));
+                float below = (sill_lo - q.y) / 1.3;
+                col *= 1.0 - mix(0.12, 0.30, rs_old) * clamp(1.0 - below, 0.0, 1.0) * (run + 0.25) * legible;
+            }
+#endif
         }
 
         // --- string courses and the plinth --------------------------------------------------
@@ -1274,12 +1973,36 @@ void fragment() {
             col *= mix(1.0, 0.8, bands); // the shadow line under it
         }
         float base_m = facade.y * storey_h;
+#ifdef STYLE_REAL
+        if (rs_paint != 0.5)   // the surround is behind a folded shutter
+#endif
+        if (relief_dress > 3.5 && relief_dress < 5.5 && reg == 0)
+        {
+            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
+            col = estate_dress(col, int(relief_dress + 0.5), q, cell.y, storey_h, storey_count, window_spacing, u, relief_len,
+                px, vec3(dot(eye, along), eye.y, dot(eye, out_n)), sun_f);
+        }
+        else if (relief_dress > 0.5 && reg == 0)
+            col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
+                windowed && in_row && in_col, px, legible SURF);
         if (base_m < plinth_height) {
             col *= mix(1.0, 0.82, bands); // a plinth of rougher, darker render
         } else if (base_m < plinth_height + 0.04) {
             col *= mix(1.0, 1.1, bands); // its chamfered top catches the light
         }
 #endif
+    }
+
+    // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
+    // a wall only: a roof that is not a pitched roof's frame (flat, or a TIN's odd facet) has v = -1 and the storey count
+    // too; a town's footing under a lifted wall (BuildingMeshBuilder.AppendFacedFooting) goes on below -1
+    if (facade.y < 0.0 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall && ont == 0
+            && garage_flag > -0.5 && garage_flag < 3.5 && wall_frame.z > 0.0 && detail < 0.6) {
+        float storey_h = max(wall_frame.z, 0.5);
+        float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0) * (1.0 - smoothstep(0.5 * world_building_box_from,
+            0.7 * world_building_box_from, length(world_pos - CAMERA_POSITION_WORLD)));
+        col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
+            garage_flag > 0.025 && garage_flag < 0.1, garage_flag < 2.5, glass, glow SURF);
     }
 
     // --- festive lights (a running occasion's world_lights) ---------------------------
@@ -1350,15 +2073,44 @@ void fragment() {
     }
 #endif
 
+#ifdef STYLE_REAL
+    vec3 rs_ungraded = col;
+#endif
 #ifdef STYLE_LIT
     // valley mist of a running occasion; a no-op on an ordinary day
     col = style_grade(occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX)));
+#ifdef STYLE_REAL
+    float bare = roof_kind > 0.5 || !rs_wall ? 1.0 : real_bare(rs_ungraded, rs.wall);
+    bare *= 1.0 - glass;
+    if (rs.rough < 0.0) bare = 0.0;
+    n = real_tilt(n, rs_along, rs_up, rs.tilt * bare);
+    // each pane hangs a hair out of true and old glass is wavy: no two windows mirror the same piece of the street
+    bool rs_tower = ont == 9 || ont == 10 || ont == 16;
+    vec2 pane = floor(vec2(facade.x / (ont == 16 ? 1.5 : rs_tower ? 1.6 : 0.5 * window_spacing), facade.y));
+    vec2 off = vec2(hash(pane + 0.3), hash(pane + 5.7)) - 0.5;
+    off = off * 0.035 + (vec2(real_noise(rs_p * 2.3), real_noise(rs_p * 2.3 + 31.0)) - 0.5) * 0.02 * rs_old;
+    // a tower's are flatter, and past a pixel a pane they are one mirror: no sparkle
+    if (rs_tower) off *= 0.7 * (1.0 - smoothstep(0.4, 1.3, max(length(rs.dx), length(rs.dy))));
+    if (glass > 0.0 && rs_wall) n = normalize(n + (rs_along * off.x + rs_up * off.y) * glass);
+    // a pane that mirrors below the roofs across the street mirrors them, not the sky
+    vec3 mirrored = reflect(normalize(world_pos - CAMERA_POSITION_WORLD), n);
+    float sky_seen = rs_wall ? smoothstep(0.0, 0.3, mirrored.y + 0.12 * (real_noise(vec2(mirrored.x, mirrored.z) * 9.0) - 0.5)) : 1.0;
+    col = real_albedo(col);
+    // a lamp behind a pane by day is lost in the daylight
+    ALBEDO = mix(col, col * mix(0.5, 1.0, world_night) + vec3(0.02, 0.019, 0.017) * (1.0 - sky_seen), glass);
+    // a tower's glass is coated: it mirrors a fifth of the sky head on and all of it at a glance, in its own tint
+    float coat = rs_tower && rs_wall ? glass * 0.85 : 0.0;
+    vec3 tint = ont == 9 ? vec3(0.110, 0.122, 0.130) : COLOR.r > COLOR.b ? vec3(0.215, 0.180, 0.140) : vec3(0.165, 0.200, 0.215);
+    ALBEDO = mix(ALBEDO, tint * mix(0.45, 1.0, sky_seen), coat);
+    METALLIC = coat;
+    NORMAL = style_view_normal(VIEW_MATRIX, n);
+    AO = mix(1.0, rs.ao, bare);
+    AO_LIGHT_AFFECT = 0.35;
+    ROUGHNESS = mix(mix(rs_paint, max(rs.rough, 0.05), bare), 0.04, glass);
+    SPECULAR = mix(0.4, mix(0.35, 0.95, sky_seen), glass);
+#else
     ALBEDO = col;
     NORMAL = style_view_normal(VIEW_MATRIX, n);
-#ifdef STYLE_REAL
-    ROUGHNESS = mix(0.9, 0.08, glass);
-    SPECULAR = mix(0.5, 0.9, glass);
-#else
     ROUGHNESS = 1.0;
 #endif
     // a lit window is its own light: at night it shines through the darkness around it

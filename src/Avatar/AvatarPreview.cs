@@ -118,6 +118,13 @@ public partial class AvatarPreview : Node3D
             return;
         }
 
+        // "--crowdbench [near,far]" (#309): street people walking, and what they cost
+        if (CmdArgs.Has("--crowdbench"))
+        {
+            BuildCrowd();
+            return;
+        }
+
         // "--bodies [builds|looks|faces|walk]" (#394): the refined figure next to the current one
         if (CmdArgs.Has("--bodies"))
         {
@@ -320,6 +327,12 @@ public partial class AvatarPreview : Node3D
             carCam.LookAt(new Vector3(0, 0.5f, 0), Vector3.Up);
             carCam.Current = true;
             _turntables.Clear();   // posed here, not turned side-on
+            return;
+        }
+
+        if (CmdArgs.Value("--stagesheet") is { } stage)
+        {
+            StageSheet(stage);
             return;
         }
 
@@ -612,7 +625,42 @@ public partial class AvatarPreview : Node3D
         (new[] { Items.ItemId.ArmyTee, Items.ItemId.TazTrousers, Items.ItemId.CombatBoots }, Headwear.None),
         // #822: the building site's crew
         (new[] { Items.ItemId.HardHat, Items.ItemId.HiVisVest, Items.ItemId.CargoPants, Items.ItemId.CombatBoots }, Headwear.None),
+        // #2555: the punk stage look
+        (new[] { Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots }, Headwear.None),
     };
+
+    /// <summary>
+    /// <c>--outfits punk [--close]</c> (#2555): the punk stage look, pale skin, black hair, the beehive, the double hoops, the rose sweatshirt and the PVC
+    /// trousers, from the front, the side and the back; <c>--close</c> frames the head.
+    /// </summary>
+    private void BuildPunk()
+    {
+        var look = new Appearance(BodyBuild.Slim, 0, 7, 0, HairStyle.PunkBeehive, 0);
+        var palette = HumanPalette.Default.With(look) with
+        {
+            Outfit = Outfit.Of([Items.ItemId.DoubleHoops, Items.ItemId.RoseSweatshirt, Items.ItemId.PvcTrousers, Items.ItemId.CombatBoots]),
+        };
+        AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-15), Mathf.DegToRad(20), 0), LightEnergy = 0.7f });
+        var material = HumanMeshBuilder.FigureMaterial();
+        material.SetShaderParameter(Face.FaceAnimator.IdleParam, 0f);
+        bool close = CmdArgs.Has("--close");
+        float gap = close ? 0.55f : 1.15f;
+        float[] yaws = [Mathf.Pi, Mathf.Pi / 2f, 0f];
+        for (int i = 0; i < yaws.Length; i++)
+            AddChild(new MeshInstance3D
+            {
+                Mesh = HumanMeshBuilder.Build(palette),
+                MaterialOverride = material,
+                Position = new Vector3((i - 1) * gap, 0, 0),
+                Rotation = new Vector3(0, yaws[i], 0),
+            });
+        var cam = new Camera3D { Fov = 30 };
+        AddChild(cam);
+        cam.Position = close ? new Vector3(0, 1.38f, 3.8f) : new Vector3(0, 1.05f, 6.2f);
+        cam.LookAt(new Vector3(0, close ? 1.38f : 0.92f, 0), Vector3.Up);
+        cam.Current = true;
+        GD.Print("[outfits] page punk: front, side, back");
+    }
 
     private void BuildOutfits()
     {
@@ -622,6 +670,11 @@ public partial class AvatarPreview : Node3D
         if (page == "riders")
         {
             BuildRiders();
+            return;
+        }
+        if (page == "punk")
+        {
+            BuildPunk();
             return;
         }
 
@@ -674,7 +727,7 @@ public partial class AvatarPreview : Node3D
     /// jersey; <c>crowd</c>: ten seeded figures, as NPCs and players who never chose get them; <c>looks</c>: six styled looks; <c>faces</c>: every
     /// face close up, four to a row; <c>expressions</c> / <c>expressions2</c>: the #657 <see cref="Face.FaceExpression"/>s, on a big-eyed and a small-eyed face;
     /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
-/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix);
+/// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>calm</c>: the Calm face beside its neighbours (#2552); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
     /// three-quarters (or by --view degrees).
     /// </summary>
@@ -815,6 +868,30 @@ public partial class AvatarPreview : Node3D
                 foreach (var e in page is "expressions3" or "expressions5" ? all.Take(firstHalf) : all.Skip(firstHalf))
                     Add(e.ToString(), look, Face.FaceExpressions.Of(e));
                 Grid(7);
+                break;
+            }
+            case "stage":
+            {
+                // #2556: the stage makeup preset at rest, then the three stage expressions, then a few others
+                // on it; then the same face with a smoky purple shadow and red lips
+                var diva = looks[3].Look with { Face = FaceGenome.PresetCount - 1, HairStyle = HairStyle.None };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl,
+                    Face.FaceExpression.Happy, Face.FaceExpression.Surprised, Face.FaceExpression.Angry, Face.FaceExpression.Rock })
+                    Add(e.ToString(), diva, Face.FaceExpressions.Of(e));
+                // the genome's other colours: smoky purple shadow, red lips
+                var violet = diva with { Genome = FaceGenome.Preset(FaceGenome.PresetCount - 1) with { Shadow = Face.Eyeshadow.Smoky, ShadowTint = Face.ShadowColour.Purple, Lips = Face.Lipstick.Red } };
+                foreach (var e in new[] { Face.FaceExpression.Neutral, Face.FaceExpression.Scream, Face.FaceExpression.Belt, Face.FaceExpression.Snarl })
+                    Add(e.ToString() + " (smoky)", violet, Face.FaceExpressions.Of(e));
+                Grid(4);
+                break;
+            }
+            case "calm":
+            {
+                // #2552: the Calm face close beside those it must not be taken for, big-eyed then small-eyed
+                foreach (var look in new[] { looks[3].Look with { Face = 0, HairStyle = HairStyle.None }, guys[1].Look with { Face = 6, HairStyle = HairStyle.None } })
+                    foreach (var e in new[] { Face.FaceExpression.Calm, Face.FaceExpression.Neutral, Face.FaceExpression.Happy, Face.FaceExpression.Sleepy, Face.FaceExpression.Smug })
+                        Add(e.ToString(), look, Face.FaceExpressions.Of(e));
+                Grid(5);
                 break;
             }
             case "lidded":
@@ -1059,6 +1136,7 @@ public partial class AvatarPreview : Node3D
     public override void _Process(double delta)
     {
         _elapsed += delta;
+        StepCrowd((float)delta);
         if (_dance is { } dance) UpdateDance(dance.Style, dance.Move, (float)delta);
         // the riders' convoy rides to −X, the way they all face
         if (_convoy != null) _convoy.Position += Vector3.Left * _convoySpeed * (float)delta;

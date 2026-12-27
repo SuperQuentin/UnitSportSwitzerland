@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using Godot;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Core;
 
@@ -37,22 +38,28 @@ namespace UnitSport.Core;
 /// frustum of that angle (<see cref="CameraLens"/>, the telescope's, #1440).
 /// "puppet a320 E,N,alt,heading,speed[,climb]" (#1430) sends a machine across the shots after it, in a straight
 /// line (<see cref="SpawnPuppet"/>: <c>Movie/FilmPuppet</c>, the street-to-Earth film's airliner and saucer).
+/// "at E,N" puts the lines after it at that LV95 place, as a game started there (#2716).
 /// "shift dE,dN" moves the floating origin by that many metres with the camera still (#185), then
 /// logs the CPU and GPU time of the frames after it against the frames before: what a shift costs
 /// the renderer (SDFGI relights, <c>docs/notes/core/floating-origin.md</c>). Shots before and
 /// after it with a settle of 0 picture the very next frames.
+/// "measure 5 grass off" (#2791) logs the main view's GPU time and the frame time averaged over 5 s with the camera where the
+/// last shot left it, a second after it began, and how much its five parts differ: what one "/graphics" line before it costs.
 /// Each shot logs the frame time averaged over its last second of settling.
 /// A shot's seconds are its least settle (#924): after them it waits, as the trailer director does,
 /// until <see cref="TilesComplete"/> has held for <see cref="CompleteHold"/> s (every tile within 3
 /// rings at its wanted detail, with its roads, buildings and collision), at most
 /// <see cref="CompleteTimeout"/> wall seconds (then it is taken as it is, with a warning). A shot with
 /// a settle of 0 is taken at once, as before (the "shift" measurements).
+/// Where an airport's terminal is within the distance its rooms are drawn at, it waits for those too (#3072, <see cref="RoomsMissing"/>),
+/// at most <see cref="RoomsTimeout"/> wall seconds after the ground, and logs how many it waited for.
 /// </summary>
 public partial class ShotRunner : Node
 {
     private readonly record struct Shot(Vector3 Position, float PitchDeg, float YawDeg, double SettleSeconds, string OutPath,
         float? AboveGround = null, string? Command = null, float? Inside = null, Vector2? ShiftBy = null, string? Door = null,
-        bool Local = false, float? Fov = null, string? Puppet = null);
+        bool Local = false, float? Fov = null, string? Puppet = null, (double E, double N)? Place = null,
+        string? Measure = null);
 
     /// <summary>How far from an "i" shot's point its door may be, m.</summary>
     private const float InsideDoorReach = 50f;
@@ -85,12 +92,26 @@ public partial class ShotRunner : Node
     public System.Func<Vector3, bool>? TilesComplete { get; set; }
 
     /// <summary>How long the ground must have stayed complete, s; how long to wait for it at most, wall s.</summary>
-    public const double CompleteHold = 1.0, CompleteTimeout = 150;
+    public const double CompleteHold = 1.0;
+    /// <summary>150 s, or <c>--shot-wait</c>: a loaded machine needs longer for a real town.</summary>
+    public static readonly double CompleteTimeout = CmdArgs.Int("--shot-wait") ?? 150;
     private double _completeFor, _settleWall = -1;
     private string? _waitedOn;
 
     /// <summary>What the ground is still busy with, for the log when <see cref="TilesComplete"/> never held.</summary>
     public System.Func<string?>? TilesStatus { get; set; }
+
+    /// <summary>How many rooms of a terminal round the camera are not drawn yet; null: none is near, and nothing waits.</summary>
+    public System.Func<Vector3, int?>? RoomsMissing { get; set; }
+
+    /// <summary>What <see cref="RoomsMissing"/> counts, for the log.</summary>
+    public System.Func<Vector3, string>? RoomsStatus { get; set; }
+
+    /// <summary>How long a shot waits for a terminal's rooms at most once its ground is there, wall s; <c>--shot-wait</c> as for the ground.</summary>
+    public static readonly double RoomsTimeout = CmdArgs.Int("--shot-wait") ?? 60;
+    private readonly ShotRooms _rooms = new(RoomsTimeout);
+    private bool _groundOver, _groundAgain;
+    private string? _roomsFirst;
 
     /// <summary>The ground height under a point, once loaded; for the "g" heights of queued shots.</summary>
     public System.Func<Vector3, float?>? GroundHeight { get; set; }
@@ -135,7 +156,7 @@ public partial class ShotRunner : Node
         init { _origin = value; _start = value?.Frame; }
     }
     private readonly WorldOrigin? _origin;
-    private readonly OriginFrame? _start;
+    private OriginFrame? _start; // the frame the lines are in: the game's first one, then each "at" line's (#2716)
     private readonly bool _hideHud = HideHudRequested();
     private List<CanvasLayer>? _hudLayers;
     private Shot? _shot;
@@ -151,6 +172,8 @@ public partial class ShotRunner : Node
 
     // frame time over the last second of a shot's settle
     private double _frameMs;
+    // since the last picture (glides included): the worst frame, and when the globe first went idle (#2878)
+    private double _worstMs, _sinceShot, _globeIdleAt = -1;
     private int _frames;
 
     // "shift" lines: CPU and GPU frame times, a ring of the frames before and a log of those after
@@ -247,6 +270,32 @@ public partial class ShotRunner : Node
         return true;
     }
 
+    /// <summary>After a shot's seconds: whether its ground is there, and the rooms of a terminal the camera is in or near.</summary>
+    private bool Complete(double delta)
+    {
+        // (once over it stays so, and is logged once, while the rooms are still waited for)
+        bool ground = _groundOver || GroundComplete(delta);
+        var shot = _shot!.Value;
+        int? missing = shot.SettleSeconds <= 0 || _plan != null ? null : RoomsMissing?.Invoke(_camera.GlobalPosition);
+        bool over = _rooms.Over(missing, ground, RealClock.Now);
+        if (ground && !_groundOver)
+        {
+            _groundOver = true;
+            if (_rooms.First > 0) _roomsFirst = RoomsStatus?.Invoke(_camera.GlobalPosition);
+        }
+        if (!over) return false;
+        if (_rooms.GaveUp)
+            GD.PrintErr($"[shot] {shot.OutPath}: rooms round the camera were not there after {RoomsTimeout:F0} s; taken as it is ({RoomsStatus?.Invoke(_camera.GlobalPosition)})");
+        else if (_rooms.First > 0)
+            GD.Print(FormattableString.Invariant($"[shot] {shot.OutPath}: waited {_rooms.Waited:F1} s more for rooms round the camera (at first: {_roomsFirst})"));
+        if (_rooms.First == 0 || _rooms.GaveUp || _groundAgain) return true;
+        // a terminal that came to stand meanwhile has laid its ground anew: that is waited for once more
+        (_groundOver, _groundAgain) = (false, true);
+        (_completeFor, _settleWall) = (0, -1);
+        _rooms.Reset();
+        return false;
+    }
+
     // a glide (a queued line whose path is "~ease", "~lin", "~in" or "~out"): from the last pose aimed
     private Vector3 _lastPos, _glideFrom;
     private float _lastPitch, _lastYaw, _lastAbove = 30f, _glideFromPitch, _glideFromYaw, _glideFromAbove;
@@ -278,6 +327,8 @@ public partial class ShotRunner : Node
         _elapsed = 0;
         _completeFor = 0;
         _settleWall = -1;
+        (_groundOver, _groundAgain) = (false, false);
+        _rooms.Reset();
         if (shot.Local)
         {
             // --enter still on its way in (#1244): the line waits for it
@@ -343,6 +394,7 @@ public partial class ShotRunner : Node
     {
         if (_done) return;
         if (_measuring) RecordFrame(delta);
+        if (_measure != null && !Measured(delta)) return;
         if (_queuePath != null && _shot == null && !NextFromQueue(delta)) return;
 
         // A mode may make its own camera current — GPX playback does, from a deferred call
@@ -359,6 +411,10 @@ public partial class ShotRunner : Node
             var s = _shot!.Value;
             if (!PlaceInside(s.Position, s.PitchDeg, s.YawDeg)) { _shot = null; return; }
         }
+        _sinceShot += delta;
+        _worstMs = Math.Max(_worstMs, delta * 1000.0);
+        if (_globeIdleAt < 0 && World.Globe.Current is { Idle: true }) _globeIdleAt = _sinceShot;
+        else if (World.Globe.Current is { Idle: false }) _globeIdleAt = -1;
         if (IsGlide(_shot!.Value))
         {
             Glide(delta);
@@ -378,7 +434,7 @@ public partial class ShotRunner : Node
         if (_shot.Value.AboveGround is { } above && GroundUnder(_camera.Position, above) is { } ground)
             _camera.Position = _camera.Position with { Y = ground + above };
         if (_elapsed < _shot.Value.SettleSeconds) return;
-        if (!GroundComplete(delta)) return;
+        if (!Complete(delta)) return;
 
         bool ok = Save(_shot.Value.OutPath);
         _failed |= !ok;
@@ -391,6 +447,45 @@ public partial class ShotRunner : Node
             _done = true;
             GetTree().Quit(ok ? 0 : 1);
         }
+    }
+
+    // a "measure" line: GPU ms, frame ms and frames in each fifth of its time
+    private string? _measure;
+    private double _measureFor;
+    private readonly (double Gpu, double Frame, int Count)[] _parts = new (double, double, int)[5];
+    // the other viewports drawn meanwhile (maps, mirrors): the main one's time leaves them out
+    private readonly System.Collections.Generic.List<SubViewport> _others = new();
+    private double _othersGpu;
+
+    /// <summary>One frame of a "measure" line; true once it has been logged.</summary>
+    private bool Measured(double delta)
+    {
+        _camera.Current = true;
+        if (_hideHud) HideHud();
+        _elapsed += delta;
+        if (_elapsed < 0) return false;
+        if (_elapsed < _measureFor)
+        {
+            ref var part = ref _parts[System.Math.Min(4, (int)(_elapsed / _measureFor * 5))];
+            part = (part.Gpu + RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()), part.Frame + delta * 1000, part.Count + 1);
+            foreach (var other in _others)
+                if (IsInstanceValid(other) && other.RenderTargetUpdateMode == SubViewport.UpdateMode.Always)
+                    _othersGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(other.GetViewportRid());
+            return false;
+        }
+        double gpu = 0, frame = 0, low = double.MaxValue, high = 0;
+        int count = 0;
+        foreach (var part in _parts)
+        {
+            if (part.Count == 0) continue;
+            (gpu, frame, count) = (gpu + part.Gpu, frame + part.Frame, count + part.Count);
+            (low, high) = (System.Math.Min(low, part.Gpu / part.Count), System.Math.Max(high, part.Gpu / part.Count));
+        }
+        count = System.Math.Max(count, 1);
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"[measure] {_measure}: gpu {gpu / count:F2} ms ({low:F2}..{high:F2}), other viewports {_othersGpu / count:F2} ms, frame {frame / count:F2} ms, {count} frames"));
+        _measure = null;
+        return true;
     }
 
     /// <summary>One frame of a glide (<see cref="IsGlide"/>).</summary>
@@ -477,9 +572,29 @@ public partial class ShotRunner : Node
             ShiftOrigin(by);
             return false;
         }
+        if (next is { Place: { } place })
+        {
+            MoveTo(place.E, place.N);
+            return false;
+        }
         if (next is { Puppet: { } puppet })
         {
             SpawnPuppet?.Invoke(puppet);
+            return false;
+        }
+        if (next is { Measure: { } label } timed)
+        {
+            RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+            (_measure, _measureFor, _elapsed) = (label, timed.SettleSeconds, -1);
+            System.Array.Clear(_parts);
+            _others.Clear();
+            _othersGpu = 0;
+            foreach (var node in GetTree().Root.FindChildren("*", nameof(SubViewport), true, false))
+                if (node is SubViewport other)
+                {
+                    RenderingServer.ViewportSetMeasureRenderTime(other.GetViewportRid(), true);
+                    _others.Add(other);
+                }
             return false;
         }
         if (next is { Fov: { } fov })
@@ -523,7 +638,11 @@ public partial class ShotRunner : Node
             else if (line.StartsWith('/')) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Command: line));
             else if (line.StartsWith("fov ") && float.TryParse(line[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out float fov))
                 _pending.Enqueue(new Shot(default, 0, 0, 0, "", Fov: fov));
+            else if (line.StartsWith("measure ") && line.Split(' ', 3) is [_, var length, var label]
+                && double.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
+                _pending.Enqueue(new Shot(default, 0, 0, seconds, "", Measure: label));
             else if (line.StartsWith("puppet ")) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Puppet: line[7..]));
+            else if (TryParsePlace(line, out var place)) _pending.Enqueue(new Shot(default, 0, 0, 0, "", Place: place));
             else if (TryParseShift(line, out var by))
             {
                 _pending.Enqueue(new Shot(default, 0, 0, 0, "", ShiftBy: by));
@@ -538,6 +657,47 @@ public partial class ShotRunner : Node
         }
         _consumedLines = lines.Length;
     }
+
+    /// <summary>"at E,N", LV95 metres (#2716).</summary>
+    private static bool TryParsePlace(string line, out (double E, double N) place)
+    {
+        place = default;
+        if (!line.StartsWith("at ")) return false;
+        var p = line[3..].Split(',');
+        var inv = CultureInfo.InvariantCulture;
+        if (p.Length != 2
+            || !double.TryParse(p[0], NumberStyles.Float, inv, out double e)
+            || !double.TryParse(p[1], NumberStyles.Float, inv, out double n))
+            return false;
+        place = (e, n);
+        return true;
+    }
+
+    /// <summary>
+    /// An "at" line (#2716): the lines after it are placed as in a game started there (<c>--at E,N --origin E,N</c>), so one
+    /// launch takes pictures of places far apart. The origin goes first, to the very frame such a start has
+    /// (<see cref="ClientWorld"/>: the flat origin, or under the earth world the east-up-south there), and the camera with it
+    /// in the same frame, or the shifter would follow the camera back.
+    /// </summary>
+    private void MoveTo(double e, double n)
+    {
+        if (_plan != null) LeaveInterior();
+        if (_origin == null || OriginShifter.Instance is not { } shifter)
+        {
+            GD.PrintErr(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] FAILED at {e},{n}: no origin to move"));
+            _failed = true;
+            return;
+        }
+        // false when the flat origin is there already: nothing to move
+        shifter.ShiftTo(e, n, exact: true, axes: shifter.Earth ? FrameAxes.Enu(SwissGeodesy.ToEcef(e, n, 0)) : null);
+        _start = _origin.Frame;
+        _lastGround = null;
+        _camera.Position = new Vector3(0, PlaceHeight, 0);
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"[shot-queue] at {e},{n}"));
+    }
+
+    /// <summary>The camera's height over an "at" line's place until its first shot, m: a "g" line's while its ground streams in.</summary>
+    private const float PlaceHeight = 2000f;
 
     /// <summary>"shift dE,dN", metres.</summary>
     private static bool TryParseShift(string line, out Vector2 by)
@@ -632,7 +792,7 @@ public partial class ShotRunner : Node
             return false;
         // above the ground: start high, so nothing is clipped while the ground streams in
         bool aboveGround = p[1].StartsWith('g'), inside = p[1].StartsWith('i'), local = p[1].StartsWith('l');
-        shot = new Shot(new Vector3(x, aboveGround || inside ? 2000f : y, z), pitch, yaw, seconds, p[6].Trim(),
+        shot = new Shot(new Vector3(x, aboveGround || inside ? PlaceHeight : y, z), pitch, yaw, seconds, p[6].Trim(),
             aboveGround ? y : null, Inside: inside ? y : null, Door: p.Length == 8 ? p[7].Trim() : null, Local: local);
         return true;
     }
@@ -720,10 +880,15 @@ public partial class ShotRunner : Node
                  $"prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} " +
                  $"draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} " +
                  $"mem={Performance.GetMonitor(Performance.Monitor.MemoryStatic) / 1048576.0:F0}MB" +
+                 $" vram={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576.0:F0}MB worst={_worstMs:F1}ms" +
+                 (World.Globe.Current is { } globe ? $" globe={globe.PatchCount} tiles idle={(_globeIdleAt >= 0 ? $"{_globeIdleAt:F1}s" : "no")}" : "") +
                  (_frames > 0 ? $" frame={_frameMs / _frames:F1}ms" : "") +
                  (Styles.LodScale.StepIndex > 0 ? $" zoomlod=x{Styles.LodScale.Step:F2} ranges={Styles.ZoomRanges.Count} pass={Styles.ZoomRanges.LastPassMs:F2}ms/{Styles.ZoomRanges.LastPassSet}" : ""));
         _frameMs = 0;
         _frames = 0;
+        _worstMs = 0;
+        _sinceShot = 0;
+        _globeIdleAt = -1;
         return err == Error.Ok;
     }
 }

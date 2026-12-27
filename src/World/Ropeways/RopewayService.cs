@@ -30,7 +30,7 @@ public partial class RopewayService : Node
     private IWorldGround? _ground;
     private readonly ConcurrentDictionary<(int, int), IReadOnlyList<RopewayLine>> _blocks = new();
     private readonly HashSet<(int, int)> _loading = new();
-    private RopewayInfoIndex? _info;
+    private RopewayInfoIndex _info = KnownLifts.With(null);
     private bool _infoAsked;
 
     /// <param name="ground">The world's ground (#1684): its origin places the lines.</param>
@@ -63,9 +63,12 @@ public partial class RopewayService : Node
             _infoAsked = true;
             Task.Run(async () =>
             {
-                try { _info = await infoSource.LoadRopewayInfoAsync().ConfigureAwait(false); }
+                RopewayInfoIndex? map = null;
+                try { map = await infoSource.LoadRopewayInfoAsync().ConfigureAwait(false); }
                 catch (Exception ex) { GD.PushWarning($"[ropeways] ropeways.json: {ex.Message}"); }
-                if (_info != null) Callable.From(Rebuild).CallDeferred();
+                if (map == null) return;
+                _info = KnownLifts.With(map);
+                Callable.From(Rebuild).CallDeferred();
             });
         }
         var key = BlockOf(e, n);

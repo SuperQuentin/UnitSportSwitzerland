@@ -67,7 +67,7 @@ public sealed partial class TrainCarRig : Node3D
         {
             Name = "TrainCar", Vehicle = vehicle, Flipped = flipped, Half = v.PivotSpan * 0.5f, Parts = parts,
         };
-        var body = HumanMeshBuilder.Material();
+        var body = HumanMeshBuilder.VehicleMaterial(plain: true);
         var glass = _glass ??= CarRig.GlassMaterial();
         var lamp = _lamp ??= TrafficMeshBuilder.LampMaterial();
 

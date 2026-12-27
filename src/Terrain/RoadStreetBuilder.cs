@@ -86,6 +86,7 @@ public static class RoadStreetBuilder
         var top = SidewalkColor.SrgbToLinear();
         var kerb = KerbColor.SrgbToLinear();
         var paving = PavingColor.SrgbToLinear();
+        var flush = new FlushCorners(tile);
         foreach (var side in Sides(tile, oldTown))
         {
             var p = side.Profile;
@@ -118,7 +119,7 @@ public static class RoadStreetBuilder
         // and a face down every open edge (kerb or outer, the same skirt)
         foreach (var area in tile.AreaProps)
         {
-            if (!StreetAreas.Is(area.Type) || area.Vertices.Length < 9) continue;
+            if (!StreetAreas.Is(area.Type) || area.Vertices.Length < 9 || flush.Drops(area)) continue;
             var up = new Vector3(0, area.Height, 0);
             var down = new Vector3(0, area.Height - Skirt, 0);
             var surface = area.Type == AreaPropType.Kerb ? kerb
@@ -167,6 +168,7 @@ public static class RoadStreetBuilder
     public static Vector3[] BuildCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
+        var flush = new FlushCorners(tile);
         foreach (var side in Sides(tile))
         {
             if (!side.Raised) continue;
@@ -205,7 +207,7 @@ public static class RoadStreetBuilder
         // junction corners: the top and its edges, vertical (a corner patch is a few metres across)
         foreach (var area in tile.AreaProps)
         {
-            if (!StreetAreas.IsSolid(area)) continue;
+            if (!StreetAreas.IsSolid(area) || flush.Drops(area)) continue;
             var up = new Vector3(0, area.Height, 0);
             for (int k = 0; k + 2 < area.Indices.Length; k += 3)
             {
@@ -219,6 +221,42 @@ public static class RoadStreetBuilder
         return faces.ToArray();
     }
 
+    /// <summary>
+    /// The junction corners an Engadin tile leaves out (#2533): a corner among lanes that lost their kerbs
+    /// (<see cref="StreetGround.Flush(TileId, RoadSegment)"/>), with no kerbed street's end within <see cref="Reach"/> of it.
+    /// Nothing anywhere else.
+    /// </summary>
+    private readonly struct FlushCorners
+    {
+        public const float Reach = 12f;
+        private readonly List<Vector2>? _kerbed, _flush;
+
+        public FlushCorners(RoadTile tile)
+        {
+            if (!EngadinHouses.At(tile.Id)) return;
+            _kerbed = new(); _flush = new();
+            foreach (var s in tile.Segments)
+            {
+                if (s.PointCount < 2) continue;
+                bool flush = StreetGround.Flush(tile.Id, s);
+                if (!flush && !HasSidewalk(s)) continue;
+                var list = flush ? _flush : _kerbed;
+                list.Add(new Vector2(s.Points[0], s.Points[2]));
+                int l = (s.PointCount - 1) * 3;
+                list.Add(new Vector2(s.Points[l], s.Points[l + 2]));
+            }
+        }
+
+        public bool Drops(RoadAreaProp area)
+        {
+            if (_flush is null || _flush.Count == 0 || area.Vertices.Length < 3) return false;
+            var at = new Vector2(area.Vertices[0], area.Vertices[2]);
+            foreach (var p in _kerbed!) if (p.DistanceTo(at) < Reach) return false;
+            foreach (var p in _flush) if (p.DistanceTo(at) < Reach) return true;
+            return false;
+        }
+    }
+
     /// <summary>Every side of the tile with something beside its carriageway, with whether each end is open (nothing carries on there).</summary>
     private static IEnumerable<Side> Sides(RoadTile tile, bool[]? oldTown = null)
     {
@@ -227,7 +265,7 @@ public static class RoadStreetBuilder
         for (int s = 0; s < tile.Segments.Count; s++)
         {
             var seg = tile.Segments[s];
-            if (!HasSidewalk(seg)) continue;
+            if (!HasSidewalk(seg) || StreetGround.Flush(tile.Id, seg)) continue;
             foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
             {
                 var key = Key(seg, atStart ? 0 : seg.PointCount - 1);
@@ -240,7 +278,7 @@ public static class RoadStreetBuilder
         for (int s = 0; s < tile.Segments.Count; s++)
         {
             var seg = tile.Segments[s];
-            if (!HasSidewalk(seg)) continue;
+            if (!HasSidewalk(seg) || StreetGround.Flush(tile.Id, seg)) continue;
             // the section at each point: the segment's sides, or its transition's bands (#818)
             var sections = SegmentSections.Of(seg, transitions[s]);
             foreach (bool right in new[] { false, true })

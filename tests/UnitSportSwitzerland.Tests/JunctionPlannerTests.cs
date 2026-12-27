@@ -5,10 +5,10 @@ using Xunit;
 
 namespace UnitSport.Tests;
 
-/// <summary>The test region built once with the junction planner (#818, <c>--junctions new</c>).</summary>
+/// <summary>The test region built once with the junction planner (#818).</summary>
 public sealed class JunctionPlannerFixture
 {
-    private readonly TestRegionBuilds.Build build = TestRegionBuilds.Get(writeJunctions: false);
+    private readonly TestRegionBuilds.Build build = TestRegionBuilds.Region;
     public string Dir => build.Dir;
     public int Code => build.Code;
     public IReadOnlyList<string> Log => build.Log;
@@ -558,11 +558,13 @@ public class JunctionPlannerTests(JunctionPlannerFixture region) : IClassFixture
     public void The_written_test_region_holds_its_cores_and_transitions_and_decodes_them_alike()
     {
         // the region as the game writes it, shared with the signal region classes (#1716); was its own Slow build (#1407)
-        var (dir, code, log) = TestRegionBuilds.Get(writeJunctions: true);
+        var (dir, code, log) = TestRegionBuilds.Region;
         Assert.Equal(0, code);
         var written = log.FirstOrDefault(l => l.Contains("junction planner written (#818 phase 3)", StringComparison.Ordinal));
         Assert.NotNull(written);
         Assert.Contains("pieces lost by a later cut 0", written);
+        // (#2980: a mini roundabout with two car roads out, its nodes three-armed, had none)
+        Assert.DoesNotContain("without a plan", written);
         Assert.Contains(log, l => l.Contains("paint encoding", StringComparison.Ordinal) && l.Contains(" 0 decoded differently", StringComparison.Ordinal));
         int transitions = 0;
         foreach (var file in Directory.EnumerateFiles(dir, "roads_*.road"))

@@ -414,7 +414,7 @@ public sealed class RoadExtractor
                             (piece.Points[i].N - piece.Points[i - 1].N) * (piece.Points[i].N - piece.Points[i - 1].N));
                     // a portal just off the written tiles still opens their quads within reach (the cube's frames)
                     if ((flags & RoadFlags.Tunnel) != 0 && _space.Carves(piece.Tile))
-                        TunnelCarver.Carve(piece.Points, RoadFormat.TunnelWidth(cls), _space, Holes, Portals(line, cls));
+                        TunnelCarver.Carve(piece.Points, RoadFormat.TunnelWidth(cls, flags), _space, Holes, Portals(line, cls));
                     if (!result.TryGetValue(piece.Tile, out var tile)) continue;
 
                     // bridges, tunnels and aerial ropeways keep their surveyed height; everything

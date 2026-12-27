@@ -6,12 +6,13 @@
 - `--style ps1|cartoon|real-|real+`: the visual style for this run (`GameSettings.VisualStyle`).
 - `--rendering-method forward_plus` (an engine flag, before `--`): Realistic+'s renderer; `--sdfgi`
   adds global illumination (`realistic-plus`). `TerrainPreprocessor --photos`: SWISSIMAGE (`swissimage`).
-- `--bake-impostors` (windowed): re-pictures the realistic trees' impostors into
+- `tools/trees/bake.sh <scratch folder>`: re-pictures the realistic trees' impostors into
   `assets/realistic/trees` (`assets`).
 - `--style-report`: headless check of the style kit's shader table, RESULT PASS/FAIL, and what
   each style borrows (`style-kit`).
 - `/style [ps1|cartoon|real-|real+]` in the chat: switch live, for the session only;
   `/style rebuild`: rebuild every tile's meshes in place (`style-kit`).
+- `/style reload [checkout]`, `/look <group>.<name> <value>`: shaders and numbers changed in the open game (`look-lab`).
 - `--tree-lod off`: every tree 3D, no billboards; `--tree-near m`: the 3D/billboard handover
   (`tree-lod`).
 - **Style screenshots and timings:** `tools/style-shots.sh <tag> [game flags]` from the checkout

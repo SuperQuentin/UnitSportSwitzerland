@@ -120,6 +120,8 @@ public static class PaintEmitter
     /// (a bike lane starts or ends there: its symbol, #120); same for <paramref name="endsAtJunction"/>.</param>
     /// <param name="bikeLanes">Paint the bike lanes too; the network stage paints them later, on the
     /// street's final pieces (<see cref="BikeLanes"/>), which may be shifted off a turn lane.</param>
+    /// <remarks>Every primitive says whose it is (<see cref="RoadPaint.IsOf"/>, #2980): a street a transition runs on is painted again,
+    /// and all it was painted with first goes.</remarks>
     public static void Emit(RoadSegment seg, double station, List<RoadPaint> into,
         bool startsAtJunction = false, bool endsAtJunction = false, bool bikeLanes = true, TileId? tile = null)
     {
@@ -146,6 +148,12 @@ public static class PaintEmitter
         void Centre(float offset, bool dashed)
         {
             if (rules.IsSwiss) { Line(offset, dashed); return; }
+            // no broken centre line (#2441): one solid line where the Swiss would break it
+            if (dashed && rules.SolidCentre)
+            {
+                Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset));
+                return;
+            }
             if (dashed)
             {
                 var (dash, gap) = Leitlinie(seg, rules);
@@ -156,6 +164,7 @@ public static class PaintEmitter
                 Add(into, RoadPaint.AlongSegment(seg, rules.CentreType(true), rules.CentreRgba, rules.LineWidth, 0, 0, offset + d));
         }
 
+        if (rules.Freeway is { } fw && FreewayLines(seg, into, station, tile, fw)) return;
         if (CrossSectionLines(seg, Line)) return;
 
         // bike lanes (#120) and bus lanes inside them (#1107) take their width off the carriageway's edges; the car lanes share the rest
@@ -196,7 +205,7 @@ public static class PaintEmitter
         }
 
         if (bikeLanes) BikeLanes(seg, station, into, startsAtJunction, endsAtJunction, tile: tile);
-        BusLanes(seg, into, startsAtJunction, endsAtJunction);
+        BusLanes(seg, into, startsAtJunction, endsAtJunction, rules);
     }
 
     // ---- bus lanes (#1107) ---------------------------------------------------------------------
@@ -221,7 +230,7 @@ public static class PaintEmitter
     /// yellow "BUS" across its middle, read by the buses coming along it: one near the end they come in at where that is a
     /// junction or a dead end, then one every <see cref="BusTextEvery"/> m.
     /// </summary>
-    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction)
+    public static void BusLanes(RoadSegment seg, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction, MarkingRules? rules = null)
     {
         if (seg.Surface != RoadSurface.Paved || seg.Class > RoadClass.Minor || seg.PointCount < 2) return;
         var a = seg.Attributes;
@@ -232,6 +241,9 @@ public static class PaintEmitter
             if (!side.HasBusLane || side.ShiftStartCm != side.ShiftEndCm) continue;
             float sign = right ? 1f : -1f, edge = half + side.ShiftStartCm / 100f - (side.HasLane ? side.BikeDm / 10f : 0f);
             float bus = side.BusDm / 10f;
+            // a profile's coloured bus lane (#2441: Ontario's red), under its line and letters
+            if (rules is { BusLaneRgba: not 0 } && MarkingRules.BusBand(bus) is > 0 and var band)
+                Add(into, RoadPaint.AlongSegment(seg, PaintType.BusSurface, rules.BusLaneRgba, band, 0, 0, sign * (edge - bus * 0.5f)));
             Add(into, RoadPaint.AlongSegment(seg, PaintType.YellowSolid, Yellow, BusLineWidth, 0, 0, sign * (edge - bus)));
             float mid = sign * (edge - bus * 0.5f);
             double length = RoadPaintGeometry.Length(RoadPaintGeometry.Offset(seg, RoadPaint.FileOffset(mid)));
@@ -247,7 +259,7 @@ public static class PaintEmitter
                 var cut = RoadPaintGeometry.Along(seg, RoadPaint.FileOffset(mid), (float)from, (float)(from + BusLetterLength));
                 if (cut.Length < 6) continue;
                 float[] back = along ? cut[..3] : cut[^3..], front = along ? cut[^3..] : cut[..3];
-                Add(into, BusText(back, front));
+                Add(into, BusText(back, front, seg));
             }
         }
     }
@@ -270,7 +282,8 @@ public static class PaintEmitter
     /// <paramref name="front"/> (their far edge's): read upright by a driver coming from the back, the word across the lane.
     /// Triangles, like the arrows: any build draws them.
     /// </summary>
-    public static RoadPaint BusText(float[] back, float[] front)
+    /// <param name="street">The street whose own paint it is (<see cref="RoadPaint.Street"/>); null where a transition's.</param>
+    public static RoadPaint BusText(float[] back, float[] front, RoadSegment? street = null)
     {
         float fx = front[0] - back[0], fz = front[2] - back[2], len = MathF.Sqrt(fx * fx + fz * fz);
         fx /= len; fz /= len;
@@ -296,7 +309,7 @@ public static class PaintEmitter
         }
         return new RoadPaint
         {
-            Shape = PaintShape.Triangles, Type = PaintType.BusText, Rgba = Yellow, Vertices = v.ToArray(), Indices = idx.ToArray(),
+            Shape = PaintShape.Triangles, Type = PaintType.BusText, Rgba = Yellow, Vertices = v.ToArray(), Indices = idx.ToArray(), Street = street,
         };
     }
 
@@ -307,14 +320,14 @@ public static class PaintEmitter
     /// is offset by it, along a taper drawn as its own geometry, with no symbol there.
     /// </summary>
     public static void BikeLanes(RoadSegment seg, double station, List<RoadPaint> into, bool startsAtJunction, bool endsAtJunction,
-        bool skipLeft = false, bool skipRight = false, TileId? tile = null)
+        TileId? tile = null)
     {
         if (seg.Surface != RoadSurface.Paved || seg.Class > RoadClass.Minor || seg.PointCount < 2) return;
         var a = seg.Attributes;
         foreach (bool right in (ReadOnlySpan<bool>)[false, true])
         {
             var side = right ? a.Right : a.Left;
-            if (!side.HasLane || (right ? skipRight : skipLeft)) continue;
+            if (!side.HasLane) continue;
             if (side.ShiftStartCm == side.ShiftEndCm) BikeLane(seg, right, station, into, startsAtJunction, endsAtJunction, tile);
             else TaperLane(seg, right, into);
         }
@@ -440,6 +453,31 @@ public static class PaintEmitter
         if (block > seg.Width + 0.01f) return null;
         float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
         return (left - Math.Min(edgeW * 0.5f, left + half), left + block + Math.Min(edgeW * 0.5f, half - left - block));
+    }
+
+    /// <summary>
+    /// A one-way high-speed carriageway's lines under a country's <see cref="FreewayMarkings"/> (#2488): where
+    /// <see cref="CrossSectionLines"/> lays them, the left edge line in its colour, the lines at its widths and dashes. False
+    /// for any other road, or where the lanes do not fit (the proportional layout then, as for the Swiss).
+    /// </summary>
+    private static bool FreewayLines(RoadSegment seg, List<RoadPaint> into, double station, TileId? tile, FreewayMarkings fw)
+    {
+        var c = seg.Class;
+        var a = seg.Attributes;
+        if (!RoadCrossSection.IsHighSpeed(c) || a.OneWay == 0) return false;
+        float half = seg.Width * 0.5f, lane = RoadCrossSection.LaneWidth(c);
+        int lanes = Math.Max(a.LanesForward, a.LanesBackward);
+        if (lanes <= 0) lanes = RoadCrossSection.DefaultLanes(c, true);
+        float block = lanes * lane;
+        if (block > seg.Width + 0.01f) return false;
+        float left = -half + Math.Min(RoadCrossSection.InnerMargin(c), seg.Width - block);
+        float s = a.OneWay;
+        float leftEdge = left - Math.Min(fw.Line * 0.5f, left + half), rightEdge = left + block + Math.Min(fw.Line * 0.5f, half - left - block);
+        Add(into, RoadPaint.AlongSegment(seg, fw.LeftEdgeRgba == White ? PaintType.WhiteSolid : PaintType.YellowSolid, fw.LeftEdgeRgba, fw.Line, 0, 0, s * leftEdge));
+        Add(into, RoadPaint.AlongSegment(seg, PaintType.WhiteSolid, White, fw.Line, 0, 0, s * rightEdge));
+        for (int k = 1; k < lanes; k++)
+            AddDashed(seg, s * (left + k * lane), station, into, PaintType.WhiteDashed, White, fw.Line, fw.Dash, fw.Gap, tile);
+        return true;
     }
 
     private static bool CrossSectionLines(RoadSegment seg, Action<float, bool> line)
@@ -603,13 +641,136 @@ public static class PaintEmitter
     /// (#639): one height for the whole arrow put the head of one on a climbing approach under the
     /// road, where it vanished up close. Across the arrow the road is level.
     /// </summary>
-    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY)
+    public static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY) =>
+        Arrow(x, y, z, fx, fz, kind, tipY, ArrowShapes[kind]);
+
+    /// <summary>
+    /// OTM Book 11 "Markings and Delineation" (March 2000), s. 3.12 "Symbols" p. 104 and Figure 53 "Standard Pavement Markings
+    /// (Arrows)" p. 110 (#2505, #2513): Ontario's three lane-use arrows, their outlines taken from the figure's own vector paths
+    /// (the PDF's page 110) and scaled by its grid, 15 cm across and 30 cm along. (forward, left) in metres from the middle of the
+    /// tail, round the outline. TAC's MUTCDC draws the same family but is not free to read, so it is not used. Where the SSV head
+    /// is wide and short and a turn's turns 45 degrees forward (read as straight on from a driver's eye, the user's London trailer),
+    /// the OTM head is long and narrow, and a turn's points square to the side.
+    /// </summary>
+    /// <remarks>The through arrow: 6.90 m, a 0.27 m shaft 2.7 m long into a head 0.74 m wide.</remarks>
+    private static readonly double[] OtmThroughOutline =
+    [
+        0.000, -0.137, 2.707, -0.137, 2.098, -0.368, 6.902, -0.007, 2.085, 0.368, 2.707, 0.130, 0.000, 0.130,
+    ];
+
+    /// <remarks>The right-turn arrow: 5.98 m, its 0.27 m shaft rising 2.2 m and bending a quarter round into a head square to the
+    /// right, its tip 3.9 m from the tail and 1.35 m from the shaft's outer edge.</remarks>
+    private static readonly double[] OtmRightOutline =
+    [
+        0.000, 0.410, 2.227, 0.410, 2.461, 0.398, 2.642, 0.346, 2.836, 0.236, 2.966, 0.120, 3.017, 0.003, 2.991, -0.152,
+        1.593, -0.074, 3.885, -0.676, 5.983, -0.010, 4.403, -0.146, 4.429, -0.010, 4.429, 0.094, 4.390, 0.217, 4.286, 0.359,
+        4.144, 0.475, 3.937, 0.579, 3.730, 0.637, 3.276, 0.676, 0.000, 0.676,
+    ];
+
+    /// <remarks>The through-and-right arrow: 9.71 m, the through head on a 0.27 m shaft, the right head branching off it 1.6 m up,
+    /// 1.60 m across.</remarks>
+    private static readonly double[] OtmThroughRightOutline =
+    [
+        0.000, 0.301, 0.894, 0.301, 1.101, 0.282, 1.295, 0.224, 1.437, 0.133, 1.580, -0.003, 1.632, -0.138, 1.645, -0.261,
+        0.298, -0.209, 2.512, -0.798, 4.623, -0.106, 3.043, -0.261, 3.056, -0.132, 3.056, -0.041, 3.017, 0.075, 2.953, 0.172,
+        2.797, 0.301, 5.387, 0.301, 4.856, 0.043, 6.449, 0.172, 7.032, 0.217, 9.052, 0.379, 9.713, 0.431, 8.210, 0.553,
+        4.856, 0.798, 5.374, 0.573, 0.000, 0.573,
+    ];
+
+    /// <summary>The OTM arrows (#2513) by their moves, a left one the mirror of its right.</summary>
+    private static readonly Dictionary<PaintArrow, (Vec2[] Points, int[] Triangles)> OtmShapes = new()
+    {
+        [PaintArrow.Straight] = OtmShape(OtmThroughOutline, PaintArrow.Straight),
+        [PaintArrow.Right] = OtmShape(OtmRightOutline, PaintArrow.Right),
+        [PaintArrow.Left] = OtmShape(OtmRightOutline, PaintArrow.Left),
+        [PaintArrow.Straight | PaintArrow.Right] = OtmShape(OtmThroughRightOutline, PaintArrow.Straight | PaintArrow.Right),
+        [PaintArrow.Straight | PaintArrow.Left] = OtmShape(OtmThroughRightOutline, PaintArrow.Straight | PaintArrow.Left),
+    };
+
+    /// <summary>
+    /// An OTM outline as drawn in place of the SSV arrow of the same moves: mirrored for a left one, and moved along so that its
+    /// front reaches <see cref="ArrowLength"/>, as the SSV arrow's does. The planner sets an arrow's front 5 m short of the stop
+    /// line (Bern Normalien C 2.10.17); OTM gives no distance, so a longer OTM arrow reaches further back and a shorter one starts
+    /// later. Wound as the SSV arrow, so the two draw alike.
+    /// </summary>
+    private static (Vec2[] Points, int[] Triangles) OtmShape(double[] outline, PaintArrow kind)
+    {
+        bool mirror = (kind & PaintArrow.Left) != 0;
+        int n = outline.Length / 2;
+        double front = double.MinValue;
+        for (int i = 0; i < n; i++) front = Math.Max(front, outline[i * 2]);
+        var pts = new Vec2[n];
+        for (int i = 0; i < n; i++)
+            pts[i] = new Vec2(outline[i * 2] + ArrowLength - front, mirror ? -outline[i * 2 + 1] : outline[i * 2 + 1]);
+        if (Math.Sign(SignedArea(pts)) != Math.Sign(SignedArea(ArrowShapes[kind].Points))) Array.Reverse(pts);
+        return (pts, Junctions.EarClip.Triangulate(pts).ToArray());
+    }
+
+    private static double SignedArea(IReadOnlyList<Vec2> p)
+    {
+        double a = 0;
+        for (int i = 0; i < p.Count; i++) a += p[i].X * p[(i + 1) % p.Count].Y - p[(i + 1) % p.Count].X * p[i].Y;
+        return a * 0.5;
+    }
+
+    /// <summary>
+    /// A lane arrow as OTM Book 11 Fig. 53 draws it (#2505, #2513, <c>MarkingRules.OtmArrows</c>): the SSV <see cref="Arrow"/> it
+    /// replaces read back off its vertices (its tail, its way and its heights, a turn and a shift of the shape) and redrawn there in
+    /// <see cref="OtmShapes"/>' outline. Null for any other paint, or one that is not such an arrow.
+    /// </summary>
+    public static RoadPaint? OtmArrow(RoadPaint arrow)
+    {
+        if (arrow.Type != PaintType.Arrow || arrow.Shape != PaintShape.Triangles) return null;
+        var kind = (PaintArrow)arrow.Variant;
+        if (!OtmShapes.TryGetValue(kind, out var otm) || !ArrowShapes.TryGetValue(kind, out var swiss)) return null;
+        var v = arrow.Vertices;
+        var pts = swiss.Points;
+        int n = pts.Length;
+        if (v.Length != n * 3) return null;
+        // the shape's (forward, left) onto the tile's (x, z): x = tx + fx·F + fz·L, z = tz + fz·F - fx·L
+        double pf = 0, pl = 0, wx = 0, wz = 0;
+        for (int i = 0; i < n; i++) { pf += pts[i].X; pl += pts[i].Y; wx += v[i * 3]; wz += v[i * 3 + 2]; }
+        pf /= n; pl /= n; wx /= n; wz /= n;
+        double sx = 0, sz = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double af = pts[i].X - pf, al = pts[i].Y - pl, bx = v[i * 3] - wx, bz = v[i * 3 + 2] - wz;
+            sx += af * bx - al * bz;
+            sz += al * bx + af * bz;
+        }
+        double len = Math.Sqrt(sx * sx + sz * sz);
+        if (len < 1e-9) return null;
+        double fx = sx / len, fz = sz / len;
+        double tx = wx - (fx * pf + fz * pl), tz = wz - (fz * pf - fx * pl);
+        // the heights run from the tail's to the tip's along the arrow: the line through them
+        double mf = 0, my = 0, sff = 0, sfy = 0;
+        for (int i = 0; i < n; i++) { mf += pts[i].X; my += v[i * 3 + 1]; }
+        mf /= n; my /= n;
+        for (int i = 0; i < n; i++) { sff += (pts[i].X - mf) * (pts[i].X - mf); sfy += (pts[i].X - mf) * (v[i * 3 + 1] - my); }
+        double slope = sff > 1e-9 ? sfy / sff : 0, y0 = my - slope * mf;
+        // not an arrow drawn by Arrow (moved, scaled or bent since): left as it is
+        for (int i = 0; i < n; i++)
+        {
+            double ex = tx + fx * pts[i].X + fz * pts[i].Y - v[i * 3], ez = tz + fz * pts[i].X - fx * pts[i].Y - v[i * 3 + 2];
+            if (ex * ex + ez * ez > 0.05 * 0.05) return null;
+        }
+        var redrawn = Arrow(tx, y0, tz, fx, fz, kind, y0 + slope * ArrowLength, otm);
+        return new RoadPaint
+        {
+            Shape = redrawn.Shape, Type = redrawn.Type, Variant = redrawn.Variant, Rgba = arrow.Rgba, Width = arrow.Width, Dash = arrow.Dash,
+            Gap = arrow.Gap, Vertices = redrawn.Vertices, Indices = redrawn.Indices, Segment = arrow.Segment, Offset = arrow.Offset,
+            From = arrow.From, To = arrow.To, Transition = arrow.Transition, Boundary = arrow.Boundary,
+        };
+    }
+
+    private static RoadPaint Arrow(double x, double y, double z, double fx, double fz, PaintArrow kind, double tipY,
+        (Vec2[] Points, int[] Triangles) shape)
     {
         double len = Math.Sqrt(fx * fx + fz * fz);
         fx /= len; fz /= len;
         // the driver's left, X east and Z south: forward (fx, fz) turned a quarter to the left
         double lx = fz, lz = -fx;
-        var (pts, tris) = ArrowShapes[kind];
+        var (pts, tris) = shape;
         var v = new float[pts.Length * 3];
         for (int i = 0; i < pts.Length; i++)
         {

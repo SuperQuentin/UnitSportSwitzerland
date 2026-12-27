@@ -30,9 +30,18 @@ file system, and a rebuild of only what an edit touches. `tools/RoadGen/Design/`
   - a track: `tracks` 1 or 2, `narrowGauge`, `onStreet` (TLM `auf_strasse`).
   The cross section is this **profile**: the class sizes it, the counts and toggles say what it holds, Swiss rules lay it out.
   Or it is **explicit** (#2113, below): a `profile` of strips on the road or a stretch, built as given.
+- **Hills** (#2515, `DesignHill`, null = none): a `ridge` line (one point: a round hill), `height`, a level `crest` (m either side of
+  the ridge) and a cosine `flank` to the foot, laid into the terrain (`DesignTerrain.Hill`, the higher of two). Every at-grade road and
+  track through one lies in its cutting (`Cutting`: level to 2 m past its edge, 1:1 above), square at a tunnel's end, so the hill stands
+  over the bore from its mouth. The foot must lie on built tiles (validated). The build writes each mouth's `.holes`
+  (`CompiledDesign.MouthHoles`: a tunnel end no other tunnel carries on, where the ground meets the bore; `TunnelCarver`'s punch, its
+  constants in `RoadTunnels`). A track's `structure` reaches its flags (a rail tunnel).
+- **Places** (#2515, `DesignPlace`, null = none): named points written into `places.json` after the signals (Tab finds them).
 - **Signals**: a lit junction, a `highway=traffic_signals` node at `at` or at each of `nodes` (a divided road's two
   carriageways); every node must be a road's end. `expect` (per compass arm, `L|T|R`) is a check, not an input.
-- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **buildings**
+- **Crossings** (road, metres along, `kind` = OSM `crossing=*`, optional ordered `tags`), **tramStops**, **busStops** (#2514:
+  `at`, `toward` the way the buses drive, `side` 1 right / -1 left; compiled to `transit_lines.json`, one stop-only line each,
+  no trip), **buildings**
   (axis-aligned boxes and a height), **zones** (km tile, canton: the heads, plates and poles differ per canton, #1038).
 - **Source** (#2090): an imported design's `source` (OSM: the attribution and link the ODbL asks a page to show, the box, the
   projection and how to map back; `osm-design-import`). Null for a drawn design.
@@ -90,7 +99,7 @@ changes (the test region's chunks and raw input stay byte-identical to main's, c
   (`PaintEmitter.BusText`, 15 m in, then every 60 m). Example `tools/RoadGen/Design/examples/bus-lane.json` (J1 at lights:
   a bus lane each way at the kerb, a left-turn and a through-right lane each way); `BusLaneProfileTests`.
 - **Limits**: a segment takes its dominant row's profile, so a profile changing between two junctions changes at a segment, not
-  mid-way. A junction the planner leaves to the old layout (#123 pockets) widens beside the section by the rules.
+  mid-way.
 - **Checks**: `--design-check tools/RoadGen/Design/examples/explicit-sections.json` (with three profile edits: a lane widened,
   a profile reset, a median added; every rebuild equal to a full build), `--format-check` (the text and the section's TRNS round
   trip), `ExplicitSectionTests`, the editor's `explicit-browser.mjs` (`road-editor`).
@@ -121,11 +130,26 @@ every edit with a full build of the edited design. How, why it is exact, the num
 
 ## Commands
 
-- `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N] [--junctions old|new]`: the design's chunk directory, as
+- `RoadGen --design FILE --out DIR [--temp DIR] [--block-size N]`: the design's chunk directory, as
   `--test-region` writes its (FILE `test-region` = its design). Clears DIR only if a design command wrote it.
 - `RoadGen --design-check [FILE] --out SCRATCH [--block-sizes 6] [--sweep N]`: JSON round trip, memory vs file, each edit's rebuild
   vs a full build (`roadgen-junction-rebuild`).
 - `RoadGen --design-dump FILE`: the test region's design (the example).
+
+## Progress (#2760)
+
+`BuildProgress` (RoadGen) tells whoever watches on the build's thread its stage (Roads, Streets, Plan, Merge, Junctions, Paint,
+Lights, Corners, Tiles, then Export) and the share of the whole build done, ten times a second at most. It changes nothing of the
+build. Marks: `TileRewriter.Session.Block`, `PlanLayouts` and `WriteLayouts` (per junction), `JsonWriter.Write`.
+
+- The share is an **estimate**: a block counts by its tiles, a stage by the mean of two designs that differ a lot. Of a block,
+  the junction plans take 60% on Sion and 20% on the test region, the lights and signs 12% and 26%. On both the share told is at most
+  27 points off the time (Dec 24 2026), so the page promises no time left.
+- `--design-progress FILE`: builds a design watched, prints when each stage starts beside the share told; fails when the share goes
+  back, a stage is missing, or the export differs from an unwatched build's. A new heavy stage: add its mark, run this on
+  `Design/examples/signal-test-region.json` and an OSM design, and set `BuildProgress.Start` from it.
+- In the browser: `RoadGenWasm`'s `progress` import, posted by `worker.ts` during the (synchronous) build call, drawn by the
+  editor's status card.
 
 ## Numbers
 

@@ -15,7 +15,7 @@ public partial class BankSigns : Node
 {
     private const string NodeName = "BankSigns";
 
-    private readonly ChunkManager _chunks;
+    private readonly IWorldGround _ground;
     private StandardMaterial3D _plate = null!;
     private readonly Dictionary<Loot.ShopType, StandardMaterial3D> _shopPlates = new();
 
@@ -46,10 +46,10 @@ public partial class BankSigns : Node
         return _shopPlates[t] = Styles.StyleKit.Solid(new StandardMaterial3D { AlbedoColor = ShopColors(t).Plate });
     }
 
-    public BankSigns(ChunkManager chunks)
+    public BankSigns(IWorldGround ground)
     {
         Name = "BankSigns";
-        _chunks = chunks;
+        _ground = ground;
     }
 
     public BankSigns() : this(null!) { }
@@ -64,15 +64,15 @@ public partial class BankSigns : Node
     public override void _Ready()
     {
         _plate = Styles.StyleKit.Solid(new StandardMaterial3D { AlbedoColor = BankPlate });
-        _chunks.Ground.TileFurnished += OnFurnished;
-        _chunks.Ground.TileUnfurnished += OnUnfurnished;
+        _ground.TileFurnished += OnFurnished;
+        _ground.TileUnfurnished += OnUnfurnished;
     }
 
     public override void _ExitTree()
     {
-        if (_chunks == null) return;
-        _chunks.Ground.TileFurnished -= OnFurnished;
-        _chunks.Ground.TileUnfurnished -= OnUnfurnished;
+        if (_ground == null) return;
+        _ground.TileFurnished -= OnFurnished;
+        _ground.TileUnfurnished -= OnUnfurnished;
     }
 
     /// <summary>The tile shed its buildings (#553): their signs go with them.</summary>

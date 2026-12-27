@@ -106,6 +106,21 @@ public class JoinCacheTests
     }
 
     [Fact]
+    public void TheAirportNetworksAreListedOnlyWhenServedNeverFromAFile()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"joincache-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "manifest.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "airport_sites.json"), "a stray copy");
+            Assert.False(AssetDigest.Build(dir, null, null)!.Files.ContainsKey("airport_sites.json"));
+            Assert.Equal(JoinCache.Sha256Hex([3]), AssetDigest.Build(dir, null, null, null, [3])!.Files["airport_sites.json"]);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void ADigestThatIsNotOneReadsAsNull()
     {
         Assert.Null(AssetDigest.FromBytes("nope"u8.ToArray()));

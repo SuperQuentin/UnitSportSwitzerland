@@ -50,14 +50,14 @@ public static class SwordBlade
 
     /// <summary>
     /// The sword node's transform from a hand's grip (<c>GaitMounts.GripOrigin</c> / <c>GripBasis</c>, <see cref="HandGrip"/>): the handle's axis along
-    /// the grip's Z, the point of the handle the four fingers close on (<see cref="HandGrip.HandleAtFingers"/> from the mesh origin) at the ring centre.
+    /// the grip's Z, the point of the handle the four fingers close on (<see cref="HandGrip.AtHandle"/> from the mesh origin) at the ring centre.
     /// The blade, the trail and the hit capsule follow the hand through this and nothing else.
     /// </summary>
     public static Transform3D NodeFor(Vector3 gripOrigin, Basis grip)
     {
         float sign = BladeSign;
         var basis = sign > 0f ? grip : grip * new Basis(Vector3.Up, Mathf.Pi);
-        return new Transform3D(basis, gripOrigin - basis.Z * (sign * Avatar.HandGrip.HandleAtFingers));
+        return new Transform3D(basis, gripOrigin - basis.Z * (sign * Avatar.HandGrip.Sword.AtHandle));
     }
 
     public static Track Get(SwordMove move, int variant, int seed)

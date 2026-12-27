@@ -46,6 +46,8 @@ fi
 [ -x "$DIR/start-layouts.sh" ] && "$DIR/start-layouts.sh"
 # the news worker (#2347), its own session too
 [ -x "$DIR/start-news.sh" ] && "$DIR/start-news.sh"
+# the flight worker (#2581), installed by hand: docs/notes/world/airport-flights.md
+[ -x "$DIR/start-flights.sh" ] && "$DIR/start-flights.sh"
 tmux has-session -t "=$SESSION" 2>/dev/null && { echo "already running (tmux attach -t $SESSION)"; exit 0; }
 # a fetch whose server was then stopped from outside (a deploy, a reboot): that start decides the build, not it
 rm -f "$DIR/pending-update" "$DIR/restart-requested"

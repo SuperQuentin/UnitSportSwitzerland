@@ -19,12 +19,12 @@ public partial class Traffic
     public static bool WalkersReady => true;
 
     /// <summary>
-    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 20 m out while
-    /// filling, then 30-120 m (a tight ring: the same count reads as a street, not a district); dropped past 170 m.
-    /// Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
+    /// A walker: a 0.5 × 1.7 × 0.4 m collision box at 1.35 m/s ± 25 % (times its people's pace, #2253), spawned 15-130 m out,
+    /// most within 60 m and never in view nearer than 70 m once the place has filled (#2458, <see cref="PickWalkerSpot"/>);
+    /// dropped past 150 m. Its people are drawn to <see cref="PeopleDrawn"/> (the colour is the debug paths').
     /// </summary>
     private static readonly MoverLook WalkerLook = new(new Vector3(0.5f, 1.7f, 0.4f), new Color(0.95f, 0.55f, 0.15f),
-        Cruise: 1.35f, Spread: 0.25f, Near: 20f, SpawnMin: 30f, SpawnMax: 120f, Despawn: 170f, Drawn: 180f);
+        Cruise: 1.35f, Spread: 0.25f, Near: 15f, SpawnMin: 15f, SpawnMax: 130f, Despawn: 150f, Drawn: 180f);
 
     /// <summary>The walk graph covers this far from the middle of the view's kilometre tile (m): 3 × 3 km, past every walker's 170 m.</summary>
     private const float WalkReach = 1500f;
@@ -38,8 +38,8 @@ public partial class Traffic
         if (tiles.Near.Count == 0) return null;
         // the view's tile: the middle of the 5 x 5 the roads were built from (on leaves the view's own place, #1636)
         var around = tiles.Around ?? MiddleOf(tiles);
-        var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach);
-        GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
+        var g = LaneGraph.BuildWalks(tiles.Near, tiles.Origin, tiles.Roads, around, WalkReach, tiles.PlaceAt, tiles.SolidAt);
+        GD.Print($"[traffic] walk graph: {g.Edges.Count} edges from {g.WalkSidewalks} sidewalks, {g.WalkLanes} village lanes, {g.WalkPaths} paths, {g.WalkLit} lit crossings "
             + $"({g.WalkIslands} islands), {g.WalkZebras} zebras ({g.ZebraHits?.Count ?? 0} car edges they cross), {g.WalkUnmarked} unmarked, {g.WalkLinks} links; {g.WalkDropped} crossings left out (no walkway at an end)");
         if (g.Edges.Count == 0) return null;
         // how busy each place is (#2253): the walkers' numbers and spawns follow it
@@ -57,7 +57,7 @@ public partial class Traffic
     }
 
     /// <summary>How likely a walker spawns on an edge: never on a crossing or a link, mostly on sidewalks, seldom on a track.</summary>
-    private static float WalkerWeight(LaneEdge edge) => edge.Connector ? 0f : edge.Class switch
+    private static float WalkerWeight(LaneEdge edge) => edge.Connector ? 0f : LaneGraph.LaneWalkOf(edge) is not null ? LaneWalkway.Weight : edge.Class switch
     {
         RoadClass.Track => 0.1f,
         RoadClass.Path => 0.4f,
@@ -105,7 +105,7 @@ public partial class Traffic
         route.Plan(CrossingLook + 6f, m.Next);
         m.Lateral = Mathf.MoveToward(m.Lateral, WalkerLine(m, route.Edge), 0.6f * dt);
         bool wasHolding = m.Holding;
-        m.Holding = false;
+        m.Holding = m.Gazing = false;
         float want = m.Cruise;
 
         // on a crossing: a zebra it is on stays claimed (the cars stop for it); stepping onto a lit one, the check counts its aspect
@@ -200,7 +200,14 @@ public partial class Traffic
             break;
         }
         if (!crossingAhead) m.Wait = 0f;
-        return want;
+        // stopped to look at the northern lights (#2945), on a walkway only: never on a crossing, at one or on a lane's tarmac
+        if (!crossingAhead && here == null && Aurora.Stargazers.Watching(m.Habit, _now) && LaneGraph.LaneWalkOf(route.Edge) is null)
+        {
+            want = 0f;
+            m.Holding = m.Gazing = true;
+        }
+        // on a village lane's tarmac (#2620): aside for the cars
+        return StepLaneWalker(m, want, dt);
     }
 
     /// <summary>Where a walker walks across its edge: its own line (eased over as it changes walkway).</summary>
@@ -401,6 +408,15 @@ public partial class Traffic
     }
 
     private (LaneGraph? Graph, Vector3 At, LaneGraph? Near) _walksNear;
+
+    /// <summary>How many walkers have stopped to look at the northern lights (#2945).</summary>
+    public int WalkersLookingUp()
+    {
+        int n = 0;
+        foreach (var w in _walkers)
+            if (w.Gazing) n++;
+        return n;
+    }
 
     /// <summary>How many walkers wait on purpose now, and how many stand still.</summary>
     public (int Holding, int Standing) WalkersStill()
