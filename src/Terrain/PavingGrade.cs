@@ -281,4 +281,61 @@ public static class PavingGrade
             if (t < d[c]) { d[c] = t; y[c] = y[q]; }
         }
     }
+
+    /// <summary>
+    /// What the grade moved the ground at a fractional lattice point (<paramref name="i"/>, <paramref name="j"/>) of an
+    /// <paramref name="n"/> by <paramref name="n"/> lattice: bilinear over the four points round it, a point the grade left
+    /// counting 0. <paramref name="lift"/> holds the moved points only, keyed <c>j * n + i</c> (null: none moved).
+    /// </summary>
+    public static float LiftAt(IReadOnlyDictionary<int, float>? lift, int n, double i, double j)
+    {
+        if (lift == null || lift.Count == 0 || n < 2 || double.IsNaN(i) || double.IsNaN(j)) return 0f;
+        i = Math.Clamp(i, 0, n - 1);
+        j = Math.Clamp(j, 0, n - 1);
+        int i0 = Math.Min((int)i, n - 2), j0 = Math.Min((int)j, n - 2);
+        double fi = i - i0, fj = j - j0;
+        float At(int a, int b) => lift.TryGetValue(b * n + a, out float dy) ? dy : 0f;
+        return (float)((At(i0, j0) * (1 - fi) + At(i0 + 1, j0) * fi) * (1 - fj) + (At(i0, j0 + 1) * (1 - fi) + At(i0 + 1, j0 + 1) * fi) * fj);
+    }
+
+    /// <summary>
+    /// The height (y) of an <paramref name="n"/> by <paramref name="n"/> lattice of points (x y z, row-major) at a fractional
+    /// lattice point: bilinear over the four round it.
+    /// </summary>
+    public static float HeightAt(float[] xyz, int n, double i, double j)
+    {
+        i = Math.Clamp(i, 0, n - 1);
+        j = Math.Clamp(j, 0, n - 1);
+        int i0 = Math.Min((int)i, n - 2), j0 = Math.Min((int)j, n - 2);
+        double fi = i - i0, fj = j - j0;
+        float Y(int a, int b) => xyz[(b * n + a) * 3 + 1];
+        return (float)((Y(i0, j0) * (1 - fi) + Y(i0 + 1, j0) * fi) * (1 - fj) + (Y(i0, j0 + 1) * (1 - fi) + Y(i0 + 1, j0 + 1) * fi) * fj);
+    }
+
+    /// <summary>
+    /// How far a parked vehicle rises with the graded ground (#2673; negative: sinks). A goods vehicle is posed axle by axle on
+    /// the ground at its origin, so by the lift there. A car rests as a box set down does, on the highest ground under its
+    /// corners and middle (the points <c>DormantVehicles.GroundUnder</c> rests it on), so by how far that highest point moved:
+    /// the most of the graded heights less the most of the heights before. <paramref name="at"/> answers a point so many metres
+    /// east and north of the vehicle's origin with the graded ground there (any datum: only differences count) and what the
+    /// grade moved it; yaw 0 faces north.
+    /// </summary>
+    public static float SlotRise(Func<double, double, (float Ground, float Lift)> at, double yaw, bool heavy)
+    {
+        var (g, l) = at(0, 0);
+        if (heavy) return l;
+        float after = g, before = g - l;
+        double fe = -Math.Sin(yaw), fn = Math.Cos(yaw), re = Math.Cos(yaw), rn = Math.Sin(yaw);
+        for (int a = -1; a <= 1; a += 2)
+            for (int b = -1; b <= 1; b += 2)
+            {
+                (g, l) = at(fe * CarHalfLength * a + re * CarHalfWidth * b, fn * CarHalfLength * a + rn * CarHalfWidth * b);
+                after = Math.Max(after, g);
+                before = Math.Max(before, g - l);
+            }
+        return after - before;
+    }
+
+    /// <summary>A parked car's box as it rests on the ground (m), <c>DormantVehicles.GroundUnder</c>'s.</summary>
+    public const double CarHalfLength = 2.2, CarHalfWidth = 0.9;
 }

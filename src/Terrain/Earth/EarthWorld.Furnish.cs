@@ -277,6 +277,39 @@ public sealed partial class EarthWorld
     /// <summary>The leaf's stand-in, prepared with its collision (kept for the last few leaves).</summary>
     public LeafStand? StandOf(CubeKey leaf) => _collisionSource.Prepared(leaf)?.Stand;
 
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under an Earth place: 0 off graded paving; null while its leaf is
+    /// not here (a streamed one not come yet, or none), for the caller to ask again. The leaf prepared as its collision is, so
+    /// the server and every client answer alike. Any thread.
+    /// </summary>
+    public float? PavingLiftAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        if (prepared.PavingLift is not { Count: > 0 } lift) return 0f;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        return PavingGrade.LiftAt(lift, prepared.Side, i, j);
+    }
+
+    /// <summary>
+    /// The graded bare ground under an Earth place, in its leaf's anchor frame (only differences between near points mean
+    /// anything), and what the town paving's grade (#2673) moved it there; null while its leaf is not here. For a parked
+    /// vehicle's rest (<see cref="PavingGrade.SlotRise"/>). Any thread.
+    /// </summary>
+    public (float Ground, float Lift)? PavingAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        float ground = PavingGrade.HeightAt(prepared.Bare, prepared.Side, i, j);
+        if (float.IsNaN(ground)) return null;
+        return (ground, PavingGrade.LiftAt(prepared.PavingLift, prepared.Side, i, j));
+    }
+
     /// <summary>A chunk source answering the leaves' stand-in tiles too, over <paramref name="inner"/>.</summary>
     public StandInChunkSource Source(IChunkSource inner) => new(inner, StandOf, Leaves.Get);
 

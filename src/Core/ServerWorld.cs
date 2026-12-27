@@ -328,7 +328,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.AfricaTwinEgg(Ground!));
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
-        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin));
+        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin) { PavingLift = PavingLift() });
         // vehicles and items far from everyone go to sleep in their tile's container and come back
         // when someone does, and after a restart (#689); after the dormant fleets, whose woken
         // slots it keeps awake
@@ -556,7 +556,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Birds.BirdNet.Create(this, birds, server: true);
         // stuck Polaroids' images: uploaded by their owner, kept here, served to the others
         Items.PhotoTransfer.Create(this, server: true);
-        _placed = Items.PlacedObjects.Create(this, origin, server: true);
+        _placed = Items.PlacedObjects.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
         _placed.NameOf = _chat.NameOfPeer;
         // one player at a time at each set-up telescope (#1440)
         Items.Telescopes.Create(this, server: true);
@@ -659,7 +659,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // built structures (#274): checked, kept and saved here; match ones cleared after the match
         if (Systems.On(Systems.Build))
         {
-            _structures = Build.Structures.Create(this, origin, server: true);
+            _structures = Build.Structures.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
             _structures.NameOf = _chat.NameOfPeer;
             _structures.InMatch = Rounds.Playing;
             _structures.MatchRunning = () => br.State.Running;
@@ -1109,4 +1109,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
+
+    /// <summary>The parked cars on the graded town paving (#2673): under the earth frame, the leaves' grade; null in the flat world.</summary>
+    private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
+
+    /// <summary>What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat world.</summary>
+    private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place =>
+            (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }

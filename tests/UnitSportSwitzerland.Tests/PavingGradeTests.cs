@@ -104,4 +104,56 @@ public class PavingGradeTests
         var g = Lattice(0, 41, 41, Street, (_, _) => false);
         Assert.Null(PavingGrade.Grade(g, 0, 0, 40, 40));
     }
+
+    [Fact]
+    public void The_lift_between_lattice_points_is_bilinear()
+    {
+        var lift = new Dictionary<int, float> { [1 * 4 + 1] = 1f, [1 * 4 + 2] = 0.5f };
+        Assert.Equal(1f, PavingGrade.LiftAt(lift, 4, 1, 1), 4);
+        Assert.Equal(0.75f, PavingGrade.LiftAt(lift, 4, 1.5, 1), 4);
+        Assert.Equal(0.5f, PavingGrade.LiftAt(lift, 4, 1, 1.5), 4);
+        Assert.Equal(0f, PavingGrade.LiftAt(lift, 4, 3, 3), 4);
+        Assert.Equal(0f, PavingGrade.LiftAt(null, 4, 1, 1));
+    }
+
+    [Fact]
+    public void A_car_parked_on_graded_paving_rests_on_the_graded_ground()
+    {
+        // a square lattice at 1 m (i east, j north), the forecourt of the street lattice with its hump at j = 29
+        const int n = 161;
+        var g = Lattice(0, n, n, Street, (_, j) => j is >= 27 and <= 31, (_, j) => j is >= 20 and <= 26, (_, j) => j >= 33);
+        var graded = PavingGrade.Grade(g, 0, 0, n - 1, n - 1);
+        Assert.NotNull(graded);
+        var lift = new Dictionary<int, float>();
+        for (int k = 0; k < n * n; k++)
+            if (!float.IsNaN(graded![k]) && graded[k] != g.Xyz[k * 3 + 1]) lift[k] = graded[k] - g.Xyz[k * 3 + 1];
+        float Before(double e, double no) => Bilinear((i, j) => g.Xyz[(j * n + i) * 3 + 1], e, no);
+        float After(double e, double no) => Bilinear((i, j) => At(g, graded, i, j), e, no);
+
+        // a bay on the hump, across the forecourt (yaw 90 degrees: the car's length east-west): before, it rested on the
+        // hump's top; with the lift it rests on the graded paving, not above it
+        double be = 80, bn = 29, yaw = Math.PI / 2;
+        float RestOn(Func<double, double, float> ground)
+        {
+            float top = ground(be, bn);
+            foreach (var (a, b) in new[] { (-1, -1), (-1, 1), (1, -1), (1, 1) })
+                top = Math.Max(top, ground(be - Math.Sin(yaw) * PavingGrade.CarHalfLength * a + Math.Cos(yaw) * PavingGrade.CarHalfWidth * b,
+                    bn + Math.Cos(yaw) * PavingGrade.CarHalfLength * a + Math.Sin(yaw) * PavingGrade.CarHalfWidth * b));
+            return top;
+        }
+        (float, float) Paving(double east, double north) => (After(be + east, bn + north), PavingGrade.LiftAt(lift, n, be + east, bn + north));
+        float slot = RestOn(Before);
+        float raised = slot + PavingGrade.SlotRise(Paving, yaw, heavy: false);
+        Assert.True(slot - RestOn(After) > 0.5f, "the hump lifted the bay");
+        Assert.InRange(raised - RestOn(After), -0.02f, 0.02f);
+        // a goods vehicle by the lift at its origin
+        Assert.Equal(After(be, bn) - Before(be, bn), PavingGrade.SlotRise(Paving, yaw, heavy: true), 3);
+    }
+
+    private static float Bilinear(Func<int, int, float> y, double i, double j)
+    {
+        int i0 = (int)Math.Floor(i), j0 = (int)Math.Floor(j);
+        double fi = i - i0, fj = j - j0;
+        return (float)((y(i0, j0) * (1 - fi) + y(i0 + 1, j0) * fi) * (1 - fj) + (y(i0, j0 + 1) * (1 - fi) + y(i0 + 1, j0 + 1) * fi) * fj);
+    }
 }
