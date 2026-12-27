@@ -2799,6 +2799,15 @@ At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
 
+## Winter and birds at an airport ([#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+At Geneva or Zurich; `/weather fall 60` brings the snow at once, in summer too, `--airfieldoften` the birds.
+- [ ] Stand near the runway when the ploughs come → a row of lorries askew behind each other with lamps on and snow flying to the side, no aircraft near them, all gone before the next one lands
+- [ ] Watch an aircraft before it leaves in the snow → de-icers on both sides, baskets up at the wings, away before it is pushed back
+- [ ] Stand beside the runway among birds when the white bird control car stops there → three crackers, not too loud near or far, the birds fly off, none dies
+- [ ] The same date without snow or frost → no de-icers, the ploughs stay in their row
+- [ ] Ask to land in a small aircraft while the ploughs are out → told to go on and wait, cleared once they are gone
+
 ## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
 
 London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
