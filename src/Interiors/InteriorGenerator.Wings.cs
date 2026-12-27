@@ -62,6 +62,9 @@ public static partial class InteriorGenerator
     /// </summary>
     private sealed record WingPlanner(int Above, int Below, Func<InteriorLayout, Footprint, AptOptions, Random, bool> Plan, bool BackLanding, bool Loose = false);
 
+    /// <summary>A wing within this of the building's box edge stands on that side's street wall, m (#3024).</summary>
+    private const float StreetWing = 6f;
+
     /// <summary>How far off its wing's edge the main door may stand in a <see cref="WingPlanner.Loose"/> plan (#1304).</summary>
     private const float LooseDoor = 6f;
 
@@ -333,6 +336,20 @@ public static partial class InteriorGenerator
                 });
         }
 
+        // whether a street runs along a wing's own back or end (#3024): the building's wall that way has one, and the wing's stands on it
+        bool Street(WingPlan w, Side own)
+        {
+            if (!BuildingFootprint.EndShops) return false;
+            var s = TurnSide(own, w.Turns);
+            return s switch
+            {
+                Side.Back => fp.StreetBack && w.R.Z1 > fp.Depth / 2 - StreetWing,
+                Side.Left => fp.StreetLeft && w.R.X0 < -fp.Width / 2 + StreetWing,
+                Side.Right => fp.StreetRight && w.R.X1 > fp.Width / 2 - StreetWing,
+                _ => w.R.Z0 < -fp.Depth / 2 + StreetWing,   // the main door's side
+            };
+        }
+
         // ---- each wing planned as a block of its own, a joined wing before the one joining it -------
         var order = wings.Where(w => w.Main != null).Concat(links.Select(k => wings.First(w => w.Index == k.B))).Distinct().ToList();
         foreach (var w in order)
@@ -370,7 +387,10 @@ public static partial class InteriorGenerator
                     Slot = LinkSlot + li, Hang = DoorHang.Inward, Vehicle = false, Kind = main.Kind,
                 });
             }
-            var sub = new Footprint(fp.Key, fp.Kind, new Vector2(c.X, c.Z), u, w.W, w.D, main) { Extra = extra };
+            var sub = new Footprint(fp.Key, fp.Kind, new Vector2(c.X, c.Z), u, w.W, w.D, main)
+            {
+                Extra = extra, StreetBack = Street(w, Side.Back), StreetLeft = Street(w, Side.Left), StreetRight = Street(w, Side.Right),
+            };
             var sl = new InteriorLayout
             {
                 Key = l.Key, Kind = l.Kind, Width = w.W, Depth = w.D, StoreyHeight = l.StoreyHeight,
