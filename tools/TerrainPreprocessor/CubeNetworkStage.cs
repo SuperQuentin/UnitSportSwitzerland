@@ -203,6 +203,15 @@ public static class CubeNetworkStage
             Console.WriteLine($"    Joined transitions with no street left between their mouths (#3017, one junction): {TileRewriter.MouthsMeeting:N0}");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)
             Console.WriteLine($"    transition planner (#2944): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped:N0} held ends planned as without the hold, their street too short past the seam for the far end");
+        if (!UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets.IsEmpty)
+        {
+            var sm = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets;
+            Console.WriteLine($"    transition planner (#2998): {sm.Count:N0} held streets of 1.5-12 m with the far median still easing at the near mouth, {sm.Values.Count(v => v.TakenOff):N0} of them taken off there (6 m or more)");
+            foreach (var (link, v) in sm.OrderBy(kv => kv.Value.Street))
+                Console.WriteLine(FormattableString.Invariant($"      short median street: link {link} {v.Street:F2} m, median {v.Across:F2} m {(v.TakenOff ? "taken off" : "kept")}, mouth at {v.At.X:F1},{v.At.Y:F1}"));
+        }
+        if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept > 0)
+            Console.WriteLine($"    transition planner (#2998): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept:N0} held joins kept steeper, a less steep one losing a lane or a pocket's storage");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
         {

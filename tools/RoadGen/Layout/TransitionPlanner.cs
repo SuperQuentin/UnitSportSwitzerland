@@ -580,17 +580,78 @@ public static class TransitionPlanner
         // a median the mouths narrow away, is given up for it)
         double steep = Steepness(held).Slope;
         if (steep <= 1 / EasePerMetre + 1e-6) return held;
-        // the least steep of: held, held with each end's offset eased off over the whole street, every line straight
+        // the least steep of: held, held with each end's offset eased off over the whole street, every line straight; of those that
+        // keep every lane and pocket held has (#2998: a double left and a right pocket tapered away over 34.8 m lost their arrows)
         var best = held;
         foreach (var other in (Transition?[])[Buildable(Joined(a, b, d, held: true, spread: true)), Straight(held)])
             if (other is not null && OnMouths(other) && Steepness(other).Slope < steep - 1e-6)
-                (best, steep) = (other, Steepness(other).Slope);
+            {
+                if (KeepsLanes(held, other)) (best, steep) = (other, Steepness(other).Slope);
+                else Interlocked.Increment(ref _lanesKept);
+            }
         return best;
 
         bool OnMouths(Transition x) => OffMouth(x.At(0), a.Arm.Mouth) is null && OffMouth(ExteriorPlanner.Mirrored(x.At(x.Length)), b.Arm.Mouth) is null;
         static Transition? Buildable(Transition? x) =>
             x is null ? null : x.FirstInvalid() is null ? x : x.WithKerbSideVerges() is { } k && k.FirstInvalid() is null ? k : null;
     }
+
+    /// <summary>
+    /// (#2998) Whether <paramref name="other"/> keeps every car lane and pocket <paramref name="held"/> has at either mouth: the same
+    /// strip (id and way) at the same width there (5 cm), and its storage from that mouth (how far it stays at 95 % of that width or
+    /// more) no shorter than in <paramref name="held"/> by more than <see cref="StorageGiven"/>.
+    /// </summary>
+    internal static bool KeepsLanes(Transition held, Transition other)
+    {
+        for (int k = 0; k < held.Strips.Count; k++)
+        {
+            var strip = held.Strips[k].Strip;
+            if (!strip.IsCarLane) continue;
+            int j = other.Strips.FindIndex(x => x.Strip.Id == strip.Id && x.Strip.Way == strip.Way);
+            foreach (bool far in (bool[])[false, true])
+            {
+                var w = held.Strips[k].Widths;
+                double mouth = far ? w[^1] : w[0];
+                if (mouth < 2) continue;
+                if (j < 0) return false;
+                var o = other.Strips[j].Widths;
+                if (Math.Abs((far ? o[^1] : o[0]) - mouth) > 0.05) return false;
+                if (Storage(other, j, far, 0.95 * mouth) < Storage(held, k, far, 0.95 * mouth) - StorageGiven) return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>(#2998) How much storage a candidate may give up against held before held is kept instead (m).</summary>
+    public const double StorageGiven = 2;
+
+    /// <summary>(#2998) How far from one end a strip stays at least <paramref name="width"/> wide (m): linear between stations.</summary>
+    internal static double Storage(Transition t, int k, bool fromFar, double width)
+    {
+        var w = t.Strips[k].Widths;
+        var st = t.Stations;
+        int n = st.Length;
+        double sum = 0;
+        for (int q = 1; q < n; q++)
+        {
+            int i0 = fromFar ? n - q : q - 1, i1 = fromFar ? n - 1 - q : q;
+            double ds = Math.Abs(st[i1] - st[i0]), w0 = w[i0] - width, w1 = w[i1] - width;
+            if (w0 < 0) break;
+            if (w1 >= 0) { sum += ds; continue; }
+            sum += ds * w0 / (w0 - w1);
+            break;
+        }
+        return sum;
+    }
+
+    /// <summary>(#2998) Held joins on streets of <see cref="ShortMedianFrom"/> to <see cref="ShortMedianTo"/> m whose far straddling median
+    /// still eases at the near mouth, by link: the street, the median's width there, whether it was taken off there, and the near mouth.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (double Street, double Across, bool TakenOff, UnitSport.Tools.RoadGen.Geometry.Vec2 At)> ShortMedianStreets = new();
+    public const double ShortMedianFrom = 1.5, ShortMedianTo = 12;
+
+    /// <summary>(#2998) Held joins kept steeper than a less steep candidate that lost a lane or a pocket's storage, since the process started.</summary>
+    public static int LanesKept => _lanesKept;
+    private static int _lanesKept;
 
     /// <summary>
     /// (#2998) A transition with its two ends only, every width and the centre line straight between them: null where that section
@@ -749,14 +810,23 @@ public static class TransitionPlanner
         // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
         // (#2998) only on a street with room for the near end's ease (EaseMin): on a shorter one the far mouth's pocket, out of the
         // straddling strip, would be eased away within the street and lose its arrow and stop line (London 42.9839,-81.1978, link 1945:
-        // 1.77 m). There the pocket keeps its width to the near mouth, whose joint is left off its centre line (a lane before a joint)
+        // 1.77 m). There the pocket keeps its width to the near mouth, whose joint is left off its centre line (a lane before a joint).
+        // EaseMin lies between the two streets measured, 1.77 m (kept) and link 1600's 11.8 m (taken off); the stage lists those between
         var offCentre = held ? (Near: CentreAt(0) + (d >= EaseMin ? Across(0) : 0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        if (held && !spread && d >= ShortMedianFrom && d < ShortMedianTo && Math.Abs(Across(0)) > 0.01 && a.Arm.Axis is { } axis)
+            ShortMedianStreets.TryAdd(a.Arm.LinkId, (d, Across(0), d >= EaseMin, axis.At(0, 0)));
         // (#2998) spread: each end's offset eased off over the whole street, the least it can swing on top of the street's own changes
         double Ease(double most) => spread ? d : Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
         double far = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Far)).Append(Math.Abs(offCentre.Far)).Max());
-        double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / near) + off.Far * Math.Max(0, 1 - (d - s) / far);
-        if (held) stations = stations.Append(near).Append(d - far).Distinct().OrderBy(s => s).ToList();
+        // (#2998) each strip's offset, and the centre line's, eased off over its own length: eased over the largest (a far island
+        // wider than the street is long), a near pocket was tapered away over the whole street and lost its arrows
+        double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / Ease(Math.Abs(off.Near)))
+            + off.Far * Math.Max(0, 1 - (d - s) / Ease(Math.Abs(off.Far)));
+        if (held)
+            stations = stations.Concat(order.Select(x => OffWidth(x.Id)).Append(offCentre)
+                    .SelectMany(o => (double[])[Ease(Math.Abs(o.Near)), d - Ease(Math.Abs(o.Far))]))
+                .Distinct().OrderBy(s => s).ToList();
         Dedupe(stations);
         var at0 = stations.ToArray();
         var strips = new List<TransitionStrip>();
