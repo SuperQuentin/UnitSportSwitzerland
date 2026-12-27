@@ -22,7 +22,27 @@ Copy `src/Trailer/WorkshopScript.cs`. Each shot builds the set, `WorkshopSet.Bui
 camera keys from `WorkshopSet.Close`, `TableTop`, `BoardView` or `Wide` (`.Keys(length, push)`), and stands the host
 (`Cast.InSet`) on `Mark`, `TableHost` or `BoardHost`, facing the camera (`Heading = 180`). `Cues` sets its face and emote
 over time. `board` is any `Control` drawn at 1300x850; it is rendered again only when it redraws.
-`Cast.Lines` gives the host's lips a caption's text and time (about 14 characters a second, ending before the caption leaves).
+`Cast.Lines` gives the host a caption's text and time. Those lines are what gets recorded, and what the lips are drawn from;
+the seconds there (about 14 characters a second) only matter without a recording.
+
+## The voice
+
+Murmel speaks with Supertonic 3, voice F2, as synthesised (speed 1.15, de-essed, no pitch change). Install the engine by
+hand (a venv and the model under `~/.cache/supertonic/`; `VOICE_PYTHON` and `SUPERTONIC_MODEL` say otherwise), then:
+
+    FILM=workshop tools/trailer.sh voice    # records the script's lines into <trailers>/workshop/voice/
+    FILM=workshop tools/trailer.sh render   # lips on the recording's pauses, the voice in trailer.mp4
+
+`voice` reads the whole script in one take (a short line on its own comes out rushed or with words missing), tries six,
+keeps the one whose phrases best fit their letters and cuts it at the pauses into a clip a line; it fails if none fits.
+Changing any line records the whole script again, and a render stops on a line with no recording. Listen to each new clip;
+delete one (or `manifest.json`) and run `voice` for a new take. A clip longer than its shot is reported in `render.log`:
+shorten the line, do not speed the voice up. Without any recording the film is silent, as before.
+
+The cut brings the sound to -16 LUFS with one plain gain (less where the true peak would pass -1.5 dBFS).
+
+**Disclosure:** the model's licence (OpenRAIL-M) asks that machine-made speech is said to be so. The text of every post
+that carries the film needs a short "AI voice" note; nothing is burnt into the picture.
 
 ## The six beats
 
@@ -42,7 +62,7 @@ over time. `board` is any `Control` drawn at 1300x850; it is rendered again only
 
 ## Films
 
-- `FILM=workshop`: the host introduces the studio, the format's first test (15 s, one shot per camera, silent):
+- `FILM=workshop`: the host introduces the studio, the format's first test (15 s, one shot per camera, his voice):
   `FILM=workshop tools/trailer.sh stills` or `render` (1080x1920; needs no terrain).
 - Next: episode 1, "How does a solar home work at night?". Its parts have to be made as game objects first: solar module, inverter,
   home battery, meter, charger, the cutaway house and its flow lines. Battery power reaches the lamp **through the inverter**; the

@@ -96,6 +96,8 @@ public partial class TrailerDirector : Node
     private int _framesWanted;
     private readonly Queue<(double T, string Path)> _stills = new();
     private int _failures;
+    /// <summary>The film's recorded voice (#3123), with <c>--trailer-voice DIR</c>.</summary>
+    private VoiceTrack? _voice;
     private readonly int _defaultTraffic = GameSettings.Current.TrafficCars;
     private List<CanvasLayer>? _hud;
 
@@ -228,8 +230,52 @@ public partial class TrailerDirector : Node
             GD.PrintErr($"[trailer] cut: {problem}");
             _failures++;
         }
+        if (CmdArgs.Value("--trailer-voice") is { } voice && !LoadVoice(voice))
+        {
+            _phase = Phase.Finished;
+            GD.Print("[trailer] RESULT: FAILED (the recorded voice, above)");
+            GetTree().Quit(1);
+            return;
+        }
         GD.Print($"[trailer] {_shots.Count} shot(s): {string.Join(" ", _shots.Select(s => s.Number))}; "
             + (_recordDir != null ? $"recording to {_recordDir} at {_fps} fps, {_size.X}x{_size.Y}" : _stillsDir != null ? $"stills to {_stillsDir}" : "preview"));
+    }
+
+    /// <summary>Every spoken line of the run's shots has its recording, or the run stops: a reworded line is never filmed silent.</summary>
+    private bool LoadVoice(string dir)
+    {
+        _voice = VoiceTrack.Load(dir);
+        bool ok = true;
+        foreach (var shot in _shots)
+            foreach (var line in shot.Cast.SelectMany(c => c.Lines ?? []))
+            {
+                if (_voice.Find(line.Text) is not { } clip)
+                {
+                    GD.PrintErr($"[trailer] shot {shot.Number}: no recording of \"{line.Text}\" in {dir}: run tools/trailer.sh voice");
+                    ok = false;
+                    continue;
+                }
+                bool anchored = new Avatar.Face.LipLine(line.Text, clip.Seconds, clip.Speech).Anchored;
+                GD.Print(string.Create(CultureInfo.InvariantCulture,
+                    $"[trailer] shot {shot.Number}: voice {line.T:F2}-{line.T + clip.Seconds:F2} s of {shot.Length:F2} s, {clip.Speech.Count} span(s), {(anchored ? "lips on its pauses" : "lips spread over it")}"));
+                if (line.T + clip.Seconds > shot.Length)
+                    GD.PrintErr($"[trailer] shot {shot.Number}: \"{line.Text}\" is longer than its shot");
+            }
+        return ok;
+    }
+
+    /// <summary>
+    /// Each line's clip beside the filmed shot (<c>shotNN.voice&lt;k&gt;_&lt;ms into the shot&gt;.wav</c>), for
+    /// <c>tools/trailer.sh</c> to lay under the cut; a version keeps the voice its lips were drawn from.
+    /// </summary>
+    private void WriteVoice(Shot shot)
+    {
+        foreach (var old in Directory.GetFiles(_recordDir!, $"{shot.FileStem}.voice*.wav")) File.Delete(old);
+        if (_voice == null) return;
+        int k = 0;
+        foreach (var line in shot.Cast.SelectMany(c => c.Lines ?? []))
+            if (_voice.Find(line.Text) is { } clip)
+                File.Copy(clip.Path, Path.Combine(_recordDir!, $"{shot.FileStem}.voice{k++}_{(int)System.Math.Round(line.T * 1000)}.wav"));
     }
 
     public override void _ExitTree()
@@ -687,6 +733,7 @@ public partial class TrailerDirector : Node
             {
                 SetPoint = SetPoint,
                 RampTop = RampTop,
+                Voice = _voice,
             });
         foreach (var craft in shot.Craft) BuildCraft(craft);
         foreach (var prop in shot.Props.Where(p => p.Actor < 0 && p.Route == null)) Build(prop);
@@ -785,6 +832,7 @@ public partial class TrailerDirector : Node
                 // its English lines and the frames they show on, for the cut's subtitle tracks (#862)
                 File.WriteAllText(Path.ChangeExtension(path, ".cues.json"), System.Text.Json.JsonSerializer.Serialize(
                     new CueFile(shot.Number, _fps, _framesWanted, ShotCues.Of(shot, _fps)), SubtitleTrack.Json));
+                WriteVoice(shot);
             }
         }
         WritePins(shot);

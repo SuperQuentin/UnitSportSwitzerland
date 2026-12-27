@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using UnitSport.Audio.Cd.Motion;
 
@@ -42,15 +43,76 @@ public sealed class LipLine
     /// <summary>How long the line takes, s.</summary>
     public float Seconds { get; }
 
-    public LipLine(string text, double seconds)
+    /// <summary>Each of its phrases is laid over its own span of a recording.</summary>
+    public bool Anchored { get; }
+
+    /// <param name="speech">
+    /// Where a recording of the line has speech, s, in order. With one span a phrase (a phrase ends at punctuation), each
+    /// phrase keeps to its span and the mouth is shut between them; with any other count the line spreads over its whole length,
+    /// and a recording with one span has no pause, so the punctuation shuts nothing.
+    /// </param>
+    public LipLine(string text, double seconds, IReadOnlyList<(float From, float To)>? speech = null)
     {
         Seconds = (float)Math.Max(0.0, seconds);
         var units = Parse(text);
         if (Seconds <= 0f) units.Clear();
+
+        var laid = new List<(Unit Unit, float Length)>();
+        var phrases = Phrases(units);
+        Anchored = speech != null && phrases.Count > 0 && speech.Count == phrases.Count;
+        if (Anchored)
+        {
+            float at = 0f;
+            for (int i = 0; i < phrases.Count; i++)
+            {
+                var (from, to) = speech![i];
+                if (from > at) laid.Add((new Unit(default, 0f, Kind.Closed), from - at));
+                Lay(phrases[i], to - from, laid);
+                at = to;
+            }
+        }
+        else
+        {
+            // one span: the voice ran on through the punctuation
+            if (speech is { Count: 1 }) units = phrases.SelectMany(p => p).ToList();
+            Lay(units, Seconds, laid);
+        }
+
+        int n = laid.Count;
+        _end = new float[n];
+        _shapes = new LipShape[n];
+        _closed = new bool[n];
+        float t = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            _end[i] = t += laid[i].Length;
+            _shapes[i] = laid[i].Unit.Shape;
+            _closed[i] = laid[i].Unit.Kind == Kind.Closed;
+        }
+    }
+
+    /// <summary>The units between the punctuation's pauses (a pause is shut with no press).</summary>
+    private static List<List<Unit>> Phrases(List<Unit> units)
+    {
+        var phrases = new List<List<Unit>>();
+        var phrase = new List<Unit>();
+        foreach (var u in units)
+        {
+            if (u.Kind != Kind.Closed || u.Shape.Press != 0f) phrase.Add(u);
+            else if (phrase.Count > 0) { phrases.Add(phrase); phrase = []; }
+        }
+        if (phrase.Count > 0) phrases.Add(phrase);
+        return phrases;
+    }
+
+    /// <summary>The units spread over <paramref name="seconds"/>, added to <paramref name="laid"/>.</summary>
+    private static void Lay(List<Unit> units, float seconds, List<(Unit, float)> laid)
+    {
+        units = new(units);
         // too fast to show everything: the plain consonants go, the last first
         float least = 0f;
         foreach (var u in units) least += u.Min;
-        for (int i = units.Count - 1; i >= 0 && least > Seconds; i--)
+        for (int i = units.Count - 1; i >= 0 && least > seconds; i--)
         {
             if (units[i].Kind != Kind.Consonant) continue;
             least -= units[i].Min;
@@ -59,15 +121,15 @@ public sealed class LipLine
 
         int n = units.Count;
         var length = new float[n];
-        if (least >= Seconds)
-            for (int i = 0; i < n; i++) length[i] = units[i].Min * Seconds / least;
+        if (least >= seconds)
+            for (int i = 0; i < n; i++) length[i] = units[i].Min * seconds / least;
         else
         {
             // by weight; those that would be too short are held at their least and the rest shared again
             for (bool again = true; again;)
             {
                 again = false;
-                float left = Seconds, weight = 0f;
+                float left = seconds, weight = 0f;
                 for (int i = 0; i < n; i++)
                     if (length[i] > 0f) left -= length[i];
                     else weight += units[i].Weight;
@@ -78,24 +140,14 @@ public sealed class LipLine
                     if (length[i] == 0f) length[i] = units[i].Weight * left / weight;
             }
         }
-
-        _end = new float[n];
-        _shapes = new LipShape[n];
-        _closed = new bool[n];
-        float t = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            _end[i] = t += length[i];
-            _shapes[i] = units[i].Shape;
-            _closed[i] = units[i].Kind == Kind.Closed;
-        }
+        for (int i = 0; i < n; i++) laid.Add((units[i], length[i]));
     }
 
     /// <summary>The mouth <paramref name="t"/> seconds into the line: shut before it, after it and in its pauses.</summary>
     public LipShape Sample(double t)
     {
         float at = (float)t;
-        if (_end.Length == 0 || at <= 0f || at >= Seconds) return default;
+        if (_end.Length == 0 || at <= 0f || at >= Seconds || at >= _end[^1]) return default;
         int i = 0;
         while (i < _end.Length - 1 && at >= _end[i]) i++;
         float from = i == 0 ? 0f : _end[i - 1], to = _end[i];
@@ -138,8 +190,12 @@ public sealed class LipLine
         var units = new List<Unit>();
         var word = new StringBuilder();
         bool accentedEnd = false;
-        foreach (char c in text.Normalize(NormalizationForm.FormD))
+        string letters = text.Normalize(NormalizationForm.FormD);
+        for (int i = 0; i < letters.Length; i++)
         {
+            char c = letters[i];
+            // "6,000" is one number, not two phrases
+            if (c == ',' && i > 0 && i + 1 < letters.Length && char.IsDigit(letters[i - 1]) && char.IsDigit(letters[i + 1])) continue;
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) { accentedEnd = true; continue; }
             if (char.IsLetterOrDigit(c))
             {

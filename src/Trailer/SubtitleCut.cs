@@ -17,12 +17,14 @@ namespace UnitSport.Trailer;
 /// <item><c>--trailer-lines --trailer-film F</c>: every English line of the film (captions,
 /// bubbles, chat) added to its translations file, the translations kept; prints what each
 /// language still lacks.</item>
+/// <item><c>--trailer-voice-lines FILE --trailer-film F</c>: the film's spoken lines (<see cref="Cast.Lines"/>) as JSON,
+/// for <c>tools/trailer-voice.py</c> to record (#3123).</item>
 /// </list>
 /// Prints <c>[subtitles] RESULT: ok</c> and quits.
 /// </summary>
 public partial class SubtitleCut : Node
 {
-    public static bool Requested => CmdArgs.Has("--trailer-subtitles") || CmdArgs.Has("--trailer-lines");
+    public static bool Requested => CmdArgs.Has("--trailer-subtitles") || CmdArgs.Has("--trailer-lines") || CmdArgs.Has("--trailer-voice-lines");
 
     private static string Film => CmdArgs.Value("--trailer-film") ?? "story";
 
@@ -34,7 +36,8 @@ public partial class SubtitleCut : Node
         bool ok;
         try
         {
-            ok = CmdArgs.Value("--trailer-subtitles") is { } dir ? Cut(dir) : Lines();
+            ok = CmdArgs.Value("--trailer-subtitles") is { } dir ? Cut(dir)
+                : CmdArgs.Value("--trailer-voice-lines") is { } file ? VoiceLines(file) : Lines();
         }
         catch (System.Exception e)
         {
@@ -73,6 +76,16 @@ public partial class SubtitleCut : Node
             GD.Print($"[subtitles] {srt}: {subs.Count} subtitle(s)");
         }
         return true;
+    }
+
+    private static bool VoiceLines(string file)
+    {
+        var lines = TrailerDirector.Film.SelectMany(s => s.Cast).SelectMany(c => c.Lines ?? [])
+            .Select(l => l.Text).Distinct()
+            .Select(text => new { id = SubtitleTrack.Slug(text), lang = "en", text }).ToList();
+        File.WriteAllText(file, JsonSerializer.Serialize(lines));
+        GD.Print($"[subtitles] {file}: {lines.Count} spoken line(s)");
+        return lines.Count > 0;
     }
 
     private static bool Lines()

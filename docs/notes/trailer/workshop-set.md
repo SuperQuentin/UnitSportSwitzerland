@@ -15,7 +15,14 @@ Format and how to use it: `docs/trailer/workshop.md`.
 - **Faces and emotes over time**: `Cast.Cues` (`ActorCue`), on the actor's clock (pre-roll included). The held face is set
   again when it lapses.
 - **Spoken lines**: `Cast.Lines` (`SpokenLine`: time, seconds, text) on the captions' clock (film time, no pre-roll) draws
-  the lips (`FootPlayer.FilmLips`, film only, no sound). `WorkshopScript` speaks each caption at 14 characters a second.
+  the lips (`FootPlayer.FilmLips`, film only). `WorkshopScript` speaks each caption at 14 characters a second.
+- **Recorded voice**: `tools/trailer.sh voice` (`tools/trailer-voice.py`) reads the whole script in one take (a short
+  line alone loses words) and writes a clip a line and `manifest.json` with a span of speech a phrase; the director (`--trailer-voice`, `VoiceTrack`) then lays each phrase of `LipLine` on its span
+  when the counts match, and reads the lips 0.05 s ahead. It copies each clip beside its shot
+  (`shotNN.voice<k>_<ms>.wav`), so the cut mixes them at the right frames whichever shots were filmed again, and
+  gains the mix to -16 LUFS.
 - **Captions** of a frame taller than wide: `CaptionLayout` (tested); a wide frame is unchanged. Chat, bubbles and supers
   are still sized from the height.
-- A run whose shots are all sets films without real terrain (`TrailerDirector.OnlySets`).
+- A run whose shots are all sets films without real terrain (`TrailerDirector.OnlySets`). It still waits for the ground to
+  stream: the set is under it (-400 m), and the coarse tiles drawn first sag below that and fill the frame. On a loaded
+  machine that took over 150 s, hence `--trailer-stage-timeout 600` in `tools/trailer.sh`.

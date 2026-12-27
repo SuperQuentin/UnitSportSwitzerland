@@ -434,6 +434,12 @@ public sealed class Actor
     /// <summary>The line's shut mouth is held this long after it, s: the eased face has closed before the mood takes over.</summary>
     private const double LipTail = 0.2;
 
+    /// <summary>A recorded line's lips are read this far ahead, s: the face eases a frame or two behind.</summary>
+    private const double VoiceLead = 0.05;
+
+    /// <summary>The film's recorded voice, if any: set by the director.</summary>
+    public VoiceTrack? Voice { get; set; }
+
     /// <summary>The lips at <paramref name="t"/> seconds of the film: from that time alone, so a re-render is the same.</summary>
     public void Speak(double t)
     {
@@ -441,11 +447,15 @@ public sealed class Actor
         if (_lips == null)
         {
             _lips = new Avatar.Face.LipLine[lines.Count];
-            for (int i = 0; i < lines.Count; i++) _lips[i] = new(lines[i].Text, lines[i].Seconds);
+            for (int i = 0; i < lines.Count; i++)
+                _lips[i] = Voice?.Find(lines[i].Text) is { } clip
+                    ? new(lines[i].Text, clip.Seconds, clip.Speech)
+                    : new(lines[i].Text, lines[i].Seconds);
         }
         Body.FilmLips = null;
         for (int i = 0; i < lines.Count; i++)
-            if (t >= lines[i].T && t < lines[i].T + lines[i].Seconds + LipTail) Body.FilmLips = _lips[i].Sample(t - lines[i].T);
+            if (t >= lines[i].T && t < lines[i].T + _lips[i].Seconds + LipTail)
+                Body.FilmLips = _lips[i].Sample(t - lines[i].T + (Voice == null ? 0 : VoiceLead));
     }
 
     /// <summary>Its pilot's state for another car's racecraft.</summary>

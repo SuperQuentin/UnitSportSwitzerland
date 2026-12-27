@@ -83,6 +83,39 @@ public class LipLineTests
         Assert.DoesNotContain(Frames("kate", 0.6), l => l.Wide > 0.6f);
     }
 
+    [Fact]
+    public void Recorded_phrases_keep_to_their_spans()
+    {
+        var line = new LipLine("Aha, aha.", 3.0, [(0.1f, 0.6f), (2.0f, 2.8f)]);
+        Assert.True(line.Anchored);
+        Assert.True(Shut(line.Sample(0.05)));
+        Assert.False(Shut(line.Sample(0.2)));
+        for (double t = 0.6; t <= 2.0; t += Frame) Assert.True(Shut(line.Sample(t)), $"open in the pause at {t:F2} s");
+        Assert.False(Shut(line.Sample(2.1)));
+        Assert.True(Shut(line.Sample(2.85)));
+    }
+
+    [Fact]
+    public void Spans_that_do_not_match_the_phrases_leave_the_line_spread_whole()
+    {
+        var line = new LipLine("Aha, aha.", 2.0, [(0.1f, 0.5f), (0.7f, 1.0f), (1.2f, 1.9f)]);
+        Assert.False(line.Anchored);
+        var plain = new LipLine("Aha, aha.", 2.0);
+        for (double t = 0; t <= 2.0; t += Frame) Assert.Equal(plain.Sample(t), line.Sample(t));
+    }
+
+    [Fact]
+    public void A_recording_without_a_pause_is_not_shut_at_the_punctuation()
+    {
+        var line = new LipLine("Aha, aha.", 1.0, [(0f, 1f)]);
+        var f = Enumerable.Range(0, 31).Select(i => line.Sample(i * Frame)).ToList();
+        Assert.Equal(0, Closures(f));
+    }
+
+    [Fact]
+    public void A_thousands_comma_is_no_pause() =>
+        Assert.True(new LipLine("For 6,000 a year, eight.", 2.0, [(0f, 0.9f), (1.2f, 2f)]).Anchored);
+
     [Theory]
     [InlineData("")]
     [InlineData("... !")]
