@@ -26,7 +26,7 @@ public static class BusWalls
     private const int Missed = 40;
     private static readonly RampSize Bus = RampKit.Of(RampVehicle.Bus);
     private static readonly float Middle = (Bus.Front - Bus.Rear) / 2;
-    private static readonly ConditionalWeakTable<AirportSite, Lazy<(Dictionary<string, List<BusWall>> Walls, List<RampPose> Opened)>> Known = new();
+    private static readonly ConditionalWeakTable<AirportSite, Lazy<Found>> Known = new();
 
     /// <summary>By the terminal's id; without those no bus gets to. Empty where no stand needs a bus.</summary>
     public static IReadOnlyDictionary<string, List<BusWall>> Of(AirportSite site) => Got(site).Walls;
@@ -39,14 +39,18 @@ public static class BusWalls
     /// <summary>To either side of a wall's place, m.</summary>
     private const float Half = 9;
 
-    private static (Dictionary<string, List<BusWall>> Walls, List<RampPose> Opened) Got(AirportSite site) => Known.GetValue(site, static s => new(() => Find(s))).Value;
+    /// <summary>The stands that need a bus and lie where none gets to from any building's wall: beyond a runway. None where no wall is known at all.</summary>
+    public static IReadOnlySet<string> Cut(AirportSite site) => Got(site).Cut;
 
-    private static (Dictionary<string, List<BusWall>>, List<RampPose>) Find(AirportSite site)
+    private sealed record Found(Dictionary<string, List<BusWall>> Walls, List<RampPose> Opened, HashSet<string> Cut);
+    private static Found Got(AirportSite site) => Known.GetValue(site, static s => new(() => Find(s))).Value;
+
+    private static Found Find(AirportSite site)
     {
         var all = new Dictionary<string, List<BusWall>>(StringComparer.Ordinal);
         var opened = new List<RampPose>();
         var remote = ApronBuses.Remote(site);
-        if (remote.Count == 0) return (all, opened);
+        if (remote.Count == 0) return new(all, opened, []);
         var roads = new ServiceRoads(site);
         // of the buildings with a gate for the buses, where any is mapped; the mapped gates first, and what is near them
         var gates = site.Gates.Where(g => g.Stand == null && g.Terminal != null).OrderBy(g => g.Id, StringComparer.Ordinal).ToLookup(g => g.Terminal!, StringComparer.Ordinal);
@@ -61,11 +65,14 @@ public static class BusWalls
         Look();
         // the apron's edge is mapped short of many a wall: a bus drives up over what lies between
         open = [.. open.Select(o => (o.Id, o.Tried.Where(w => ApronBuses.Short(roads, w.At, w.Facing)).ToList(), o.Want)).Where(o => o.Item2.Count > 0)];
-        if (open.Count == 0) return (all, opened);
-        opened.AddRange(open.SelectMany(o => o.Tried).Select(w => ServiceRoads.Pose(w.At, w.Facing)));
-        roads.Join(opened, Half);
-        Look();
-        return (all, opened);
+        if (open.Count > 0)
+        {
+            opened.AddRange(open.SelectMany(o => o.Tried).Select(w => ServiceRoads.Pose(w.At, w.Facing)));
+            roads.Join(opened, Half);
+            Look();
+        }
+        var before = all.Values.Select(w => ServiceRoads.Pose(w[0].At, w[0].Facing).Move(5).At).ToList();
+        return new(all, opened, before.Count == 0 ? [] : [.. remote.Where(s => !before.Exists(p => ApronBuses.Hubs(s).Any(h => roads.Line(p, h.At) != null))).Select(s => s.Id)]);
 
         void Look()
         {
