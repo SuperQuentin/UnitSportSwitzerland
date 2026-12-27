@@ -39,7 +39,7 @@ public partial class BuildNetProbe : Node
     private FootPlayer? Me => GetViewport().GetCamera3D()?.GetParent() as FootPlayer;
 
     private static readonly Slot Floor0 = Slot.Floor(0, 0, 0), WallA = Slot.Edge(0, 0, 0, 0), WallB = Slot.Edge(0, 0, 0, 2),
-        Upper = Slot.Floor(0, 1, 0);
+        Upper = Slot.Floor(0, 1, 0), Late = Slot.Edge(0, 1, 0, 2);
 
     public override async void _Ready()
     {
@@ -77,6 +77,7 @@ public partial class BuildNetProbe : Node
         me.LookPitch = -0.45f;
         tool.Select(PieceKind.Floor, BuildMaterial.Wood);
         Expect(await Until(() => tool.Last.Valid, 10), $"the ghost is valid ({tool.Last.Reason})");
+        await Seconds(1.0);   // the server needs to have where we landed, or it answers "Too far away"
         _items.UseSlot(me, Inventory.HotbarSize - 1);
         Expect(await Until(() => structures.All.Keys.Any(k => !before.Contains(k)), 5), "the server built the floor");
         var s = structures.All.Values.First(x => !before.Contains(x.Id));
@@ -94,6 +95,12 @@ public partial class BuildNetProbe : Node
             await Heard("B", "seen", 2.5);
         }
         if (!_heard.Any(l => l.Contains("BN B seen"))) { Fail("B never reported"); return; }
+        // one more while B looks on: it pops in here and there (#3092)
+        int pops = structures.Visuals!.PopsStarted;
+        await Build(structures, s, new Piece(Late, PieceKind.HalfWall, 0, BuildMaterial.Wood, false));
+        Expect(structures.Visuals.PopsStarted == pops + 1, $"my new piece pops in ({structures.Visuals.PopsStarted - pops})");
+        Say("late");
+        await Heard("B", "popped", 30);
         Expect(s.Pieces.TryGetValue(WallA, out var w) && w.Damage == 0, "B's shot did nothing to my wall (PvP off)");
 
         // break my own metal wall: 5 shotgun hits of 120 once grown
@@ -147,7 +154,13 @@ public partial class BuildNetProbe : Node
             s = structures.All[id];
             await Until(() => me.IsOnFloor(), 5);
         }
+        // the join snapshot and the piece sent whole again pop nothing; one built while looking on does (#3092)
+        var visuals = structures.Visuals!;
+        Expect(visuals.PopsStarted == 0, $"nothing popped on joining or coming back into range ({visuals.PopsStarted})");
         Say("seen");
+        if (!await Heard("A", "late", 30)) { Fail("A never built the late piece"); return; }
+        Expect(await Until(() => s.Pieces.ContainsKey(Late) && visuals.PopsStarted == 1, 5), $"A's new piece pops in here too ({visuals.PopsStarted})");
+        Say("popped");
 
         if (!await Heard("A", "broke", 60)) { Fail("A never broke its wall"); return; }
         Expect(await Until(() => !s.Pieces.ContainsKey(WallA), 5), "A's broken wall is gone here too");

@@ -15,6 +15,13 @@
   (not R), so they still open the picker. On a pad: a tap of D-pad up turns (`build_turn`, on release, Aim held or not; a hold opens the wheel),
   Aim + D-pad left changes the material (#2448, `ItemController.HammerAimPad`; `InventoryUi` yields its quick wheel), Aim + D-pad
   right picks the piece; VR: `xr/vr-action-map`. The **build wheel** (#2414) is the way to pick both: see below.
+- **Going up** (#3092, `StructureVisuals.Pop`, display only): a piece that goes up while you watch (`live` from the server
+  or offline) is whole at once (colliders, support, aim); only its mesh drops the last 14 cm (a floor rises 7 cm) from
+  93 x 88 x 93 % with a Back ease over 0.3 s, with a short puff of dust; at most 6 at once; none with "Reduce motion",
+  on a load, a join, coming into range or a match prefab (`live` false). It replaced the grow-in over the material's
+  build time (the strength still takes that long on the server: nothing on screen says so now). Online the placer has
+  no prediction: the piece appears with the server's `AddPiece`, one round trip after Use (the materials leave at once).
+  A node tween, no mesh is rebuilt.
 - **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,

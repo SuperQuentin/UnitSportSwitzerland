@@ -113,6 +113,8 @@ public partial class Structures : Node
         && chat.TagNames.TryGetValue(Multiplayer.GetUniqueId(), out var name) ? name : null;
 
     public IReadOnlyDictionary<long, Structure> All => _structures;
+    /// <summary>What is drawn of them (null on a server).</summary>
+    public StructureVisuals? Visuals => _visuals;
     public WorldOrigin Origin => _origin;
 
     /// <summary>A piece went up, came down or changed (client): the build tool redraws its ghost from this.</summary>

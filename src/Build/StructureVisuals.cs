@@ -7,7 +7,7 @@ namespace UnitSport.Build;
 /// What a client draws of <see cref="Structures"/>: a node per structure at its LV95 origin, under it
 /// a <see cref="StaticBody3D"/> per piece (its cached mesh, its colliders, tagged with the structure
 /// and slot so a shot or the build tool can tell what it hit), legs down to the terrain under
-/// grounded pieces, a grow-in when a piece goes up live, a darker tint as it takes damage, and a
+/// grounded pieces, a short pop with a puff of dust when a piece goes up live, a darker tint as it takes damage, and a
 /// burst of debris when it breaks or falls. A dedicated server builds none of this.
 /// </summary>
 public partial class StructureVisuals : Node3D, Core.IOriginContainer
@@ -66,13 +66,74 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
 
         if (live)
         {
-            // it grows up out of its foot over the material's build time, as its strength does
-            float seconds = BuildGrid.Spec(p.Piece.Material).Seconds;
-            mesh.Scale = new Vector3(1, 0.05f, 1);
-            var tween = mesh.CreateTween();
-            tween.TweenProperty(mesh, "scale", Vector3.One, seconds).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            Pop(mesh, p.Piece);
             Sound(body.GlobalPosition, Audio.SfxSynth.TickBank.Pick(Rng).Stream, 0.55f, -2f);
         }
+    }
+
+    /// <summary>How long a piece takes to settle when it goes up, and how many may be settling at once.</summary>
+    private const float PopSeconds = 0.3f;
+    private const int MaxPops = 6;
+    private static readonly NodePath PopPosition = "position", PopScale = "scale";
+    private readonly List<Tween> _pops = new();
+
+    /// <summary>How many pops have started here, and how many are under way (for probes).</summary>
+    public int PopsStarted { get; private set; }
+    public int Popping => _pops.Count(t => t.IsValid() && t.IsRunning());
+
+    /// <summary>
+    /// The piece is all there at once (colliders, support: nothing waits); only what is drawn drops the last few
+    /// centimetres into place with a small overshoot, in a puff of dust (#3092). Its strength still takes its build
+    /// time on the server. Off with "Reduce motion", and past <see cref="MaxPops"/> at once.
+    /// </summary>
+    private void Pop(MeshInstance3D mesh, Piece piece)
+    {
+        _pops.RemoveAll(t => !t.IsValid() || !t.IsRunning());
+        if (Core.GameSettings.Current.ReduceMotion || _pops.Count >= MaxPops) return;
+        // a floor comes up from just below (nobody stands in it), everything else drops from just above
+        bool floor = BuildGrid.ClassOf(piece.Kind) == SlotClass.Floor;
+        mesh.Position = new Vector3(0, floor ? -0.07f : 0.14f, 0);
+        mesh.Scale = new Vector3(0.93f, 0.88f, 0.93f);
+        var tween = mesh.CreateTween().SetParallel();
+        tween.TweenProperty(mesh, PopPosition, Vector3.Zero, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        tween.TweenProperty(mesh, PopScale, Vector3.One, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        _pops.Add(tween);
+        PopsStarted++;
+        Dust(mesh.GetParent<Node3D>().GlobalTransform, piece);
+    }
+
+    private static readonly Color DustColour = new(0.74f, 0.70f, 0.62f);
+    private static BoxMesh? _puff;
+    private static Curve? _puffShrink;
+
+    private static BoxMesh PuffMesh() => _puff ??= new BoxMesh
+    {
+        Size = new Vector3(0.12f, 0.12f, 0.12f),
+        Material = Styles.StyleKit.Figure(new StandardMaterial3D { AlbedoColor = DustColour }),
+    };
+
+    /// <summary>A few pale puffs along the piece's foot, shrinking away.</summary>
+    private void Dust(Transform3D at, Piece piece)
+    {
+        if (_puffShrink == null)
+        {
+            _puffShrink = new Curve();
+            _puffShrink.AddPoint(new Vector2(0, 1));
+            _puffShrink.AddPoint(new Vector2(1, 0));
+        }
+        bool edge = BuildGrid.ClassOf(piece.Kind) == SlotClass.Edge;
+        var puff = new CpuParticles3D
+        {
+            Name = "Dust", Emitting = true, OneShot = true, Amount = 14, Lifetime = 0.45f, Explosiveness = 0.95f,
+            Direction = Vector3.Up, Spread = 85f, InitialVelocityMin = 0.4f, InitialVelocityMax = 1.3f, Gravity = new Vector3(0, -1.5f, 0),
+            ScaleAmountMin = 0.6f, ScaleAmountMax = 1.3f, ScaleAmountCurve = _puffShrink,
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
+            EmissionBoxExtents = new Vector3(BuildGrid.Cell / 2, 0.05f, edge ? 0.15f : BuildGrid.Cell / 2),
+            Mesh = PuffMesh(), TopLevel = true,
+        };
+        AddChild(puff);
+        puff.GlobalTransform = at.Translated(Vector3.Up * 0.05f);
+        GetTree().CreateTimer(0.8).Timeout += puff.QueueFree;
     }
 
     public void RemovePiece(Structure s, Placed p, bool broken)
@@ -193,6 +254,19 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
             int s = step;
             yield return ($"Wall - Wood, worn {s}/3", () => new MeshInstance3D { Mesh = StructureMeshes.Mesh(PieceKind.Wall, BuildMaterial.Wood), MaterialOverride = WornMaterial(s) });
         }
+        yield return ("Dust - a piece going up", () =>
+        {
+            var root = new Node3D();
+            var rng = new Random(7);
+            for (int i = 0; i < 14; i++)
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = PuffMesh(),
+                    Position = new Vector3((float)rng.NextDouble() * 2f - 1f, (float)rng.NextDouble() * 0.3f, (float)rng.NextDouble() * 2f - 1f),
+                    Scale = Vector3.One * (0.6f + (float)rng.NextDouble() * 0.7f),
+                });
+            return root;
+        });
         foreach (var m in Enum.GetValues<BuildMaterial>())
             yield return ($"Debris - {m}", () =>
             {

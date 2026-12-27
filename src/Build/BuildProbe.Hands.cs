@@ -174,7 +174,53 @@ public partial class BuildProbe
             foreach (var slot in built.Pieces.Keys.ToList()) structures.RequestRemove(built.Id, slot, _ => { });
         await Seconds(0.3);
 
+        await PopChecks(me, structures);
         await Lap(me, structures);
+    }
+
+    /// <summary>The pop of a new piece (#3092): the piece is whole the frame it goes up, the next one builds on it, and it ends as it would have been.</summary>
+    private async Task PopChecks(FootPlayer me, Structures structures)
+    {
+        var visuals = structures.Visuals!;
+        var seen = structures.All.Keys.ToHashSet();
+        int pops = visuals.PopsStarted;
+        var at = _start + new Vector3(0f, 0f, -80f);
+        string? answer = "waiting";
+        structures.RequestBuild(0, new Transform3D(Basis.Identity, at with { Y = (structures.GroundAt!(at) ?? at.Y) + 0.02f }),
+            new Piece(Slot.Floor(0, 0, 0), PieceKind.Floor, 0, BuildMaterial.Wood, true), r => answer = r);
+        var s = structures.All.Values.First(x => !seen.Contains(x.Id));
+        var body = GetTree().Root.FindChild($"S{s.Id}", true, false).GetChild<StaticBody3D>(0);
+        var mesh = body.GetNode<MeshInstance3D>("Mesh");
+        Expect(answer == null && visuals.PopsStarted == pops + 1 && visuals.Popping >= 1 && !mesh.Scale.IsEqualApprox(Vector3.One),
+            $"pop: a new piece pops in ({visuals.PopsStarted - pops}, scale {mesh.Scale})");
+        // on the very frame: colliders under the finished size, and the support for what stands on it
+        Expect(body.Scale.IsEqualApprox(Vector3.One) && body.GetChildren().OfType<CollisionShape3D>().All(c => c.Shape != null && !c.Disabled)
+            && BuildGrid.Check(s.Grid, new Piece(Slot.Edge(0, 0, 0, 0), PieceKind.Wall, 0, BuildMaterial.Wood, false), out _) == null,
+            "pop: its colliders and its support are there at once, at full size");
+        await Frames(1);   // the physics server has the body
+        var space = me.GetWorld3D().DirectSpaceState;
+        var centre = body.GlobalPosition;
+        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(centre + Vector3.Up, centre + Vector3.Down));
+        bool stands = hit.Count > 0 && Structures.PieceOf(hit["collider"].AsGodotObject() as Node) != null;
+        await Build(s, new Piece(Slot.Edge(0, 0, 0, 0), PieceKind.Wall, 0, BuildMaterial.Wood, false), null);
+        Expect(stands && visuals.Popping >= 2, $"pop: it can be stood on and built on while it pops ({visuals.Popping} under way)");
+        await Seconds(0.6);
+        Expect(visuals.Popping == 0 && mesh.Position.IsZeroApprox() && mesh.Scale.IsEqualApprox(Vector3.One),
+            $"pop: over, it stands as it would without ({mesh.Position}, {mesh.Scale})");
+        // as a save or a join sends it: no pop
+        pops = visuals.PopsStarted;
+        visuals.AddPiece(s, s.Pieces[Slot.Floor(0, 0, 0)], false);
+        Expect(visuals.PopsStarted == pops, "pop: a piece loaded or sent on joining does not pop");
+        bool reduce = GameSettings.Current.ReduceMotion;
+        GameSettings.Current.ReduceMotion = true;
+        visuals.AddPiece(s, s.Pieces[Slot.Floor(0, 0, 0)], true);
+        Expect(visuals.PopsStarted == pops, "pop: none with Reduce motion on");
+        GameSettings.Current.ReduceMotion = reduce;
+        for (int i = 0; i < 10; i++) visuals.AddPiece(s, s.Pieces[Slot.Floor(0, 0, 0)], true);
+        Expect(visuals.Popping <= 6, $"pop: at most six at once ({visuals.Popping})");
+        foreach (var slot in s.Pieces.Keys.ToList())
+            if (structures.All.ContainsKey(s.Id) && s.Pieces.ContainsKey(slot)) structures.RequestRemove(s.Id, slot, _ => { });
+        await Seconds(0.3);
     }
 
     /// <summary>
