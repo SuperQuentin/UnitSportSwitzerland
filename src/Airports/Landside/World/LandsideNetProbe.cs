@@ -16,7 +16,7 @@ namespace UnitSport.Airports.Landside;
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
 /// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
 /// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb; with <c>--landsidefrom</c> those ways are walked first and
-/// pictured on their bridges;</item>
+/// pictured on their bridges; <c>--landsideviews bridge,kerb</c> takes only the pictures so named (each takes up to a minute);</item>
 /// <item>several terminals one after the other: <c>--landsideterminal A,B --landsidefrom "P1,Station;P11"</c>. SOLO and LOOK also go over the last 300 m of each
 /// way in by road: no step in it, nothing solid on it (#2999).</item>
 /// </list>
@@ -123,7 +123,7 @@ public partial class LandsideNetProbe : ChatProbe
                 left -= len;
             }
         }
-        Expect(steps > 0 && faults.Count == 0, $"the last 300 m of the ways in by road are open and even, {steps} m of them: {string.Join("; ", faults.Take(8))}");
+        Expect(steps > 0 && faults.Count == 0, $"the last 300 m of the ways in by road are open and even, {steps} m of them: {string.Join("; ", faults.Take(40))}");
     }
 
     /// <summary>A course starts in the free camera: on foot, by the key.</summary>
@@ -280,7 +280,9 @@ public partial class LandsideNetProbe : ChatProbe
         var middle = place.In(AccessWalks.Along(whole, length * 0.6).At);
         views.Add(("above", middle + (place.In(whole[0]) - place.In(whole[^1])).Normalized() * 90, 70, place.In(whole[^1]), 0));
 
+        if (CmdArgs.Value("--landsideviews") is { } only) views.RemoveAll(v => !only.Split(',').Any(o => v.Name.StartsWith(o, StringComparison.Ordinal)));
         _body = Me;
+        var before = GetViewport().GetCamera3D();
         var camera = new Camera3D { Fov = 65, Near = 0.1f, Far = 60000 };
         AddChild(camera);
         camera.MakeCurrent();
@@ -300,7 +302,7 @@ public partial class LandsideNetProbe : ChatProbe
             GD.Print($"{Log} wrote {name}.png");
         }
 
-        if (!roads) { _body = null; camera.QueueFree(); return; }
+        if (!roads) { before.MakeCurrent(); _body = null; camera.QueueFree(); return; }
         // the road signs as a driver sees them: every one from a motorway, and a few of each kind of road
         await Until(() => AirportLandside.Instance!.RoadSigns(place.Site) != null, 120);
         var signs = AirportLandside.Instance!.RoadSigns(place.Site) ?? [];
