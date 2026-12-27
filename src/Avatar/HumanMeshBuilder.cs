@@ -217,7 +217,9 @@ public enum Headwear
 /// <para>
 /// Singing along (#2501): <paramref name="Mic"/> (0..1) lays the figure's right hand, with the microphone, over
 /// whatever the move does with it, up at the mouth; <paramref name="MicLow"/> (0..1) lowers it a little to the
-/// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms.
+/// chest between sung phrases, and the free hand gestures. 0 leaves the move's own arms. <paramref name="MicOther"/>
+/// puts it in the rig's right hand, <paramref name="MicPass"/> (0..1) brings both hands to it in front of the chest to
+/// change it over, <paramref name="MicSeen"/> has a tracked pose's own arm carry it (#3058).
 /// </para>
 ///
 /// <para>
@@ -227,7 +229,8 @@ public enum Headwear
 /// </summary>
 public readonly record struct DanceParams(Audio.Cd.MusicStyle Style, int Move, float BeatPhase, float BarPhase, int Bar, float Weight,
     int PrevMove = -1, float MoveBlend = 1f, float Level = 0.8f, float Kick = 0f, int Section = 1, float Bpm = 0f,
-    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f, bool TwoHands = false);
+    float Rise = 0f, float Hold = 0f, float Mic = 0f, float MicLow = 0f, Vector3 MicAt = default, float Bounce = 0f, bool TwoHands = false,
+    bool MicOther = false, float MicPass = 0f, bool MicSeen = false);
 
 /// <summary>
 /// A low-poly human, built from tubes and boxes at roughly 1.78 m.
@@ -1952,7 +1955,7 @@ public static partial class HumanMeshBuilder
         if (flow < 1f) ch = Mix(Channels(prev, t, mv, d.Bpm), ch, flow);
         if (d.TwoHands) BothHands(ref ch, move, t);
         Feel(ref ch, d);
-        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.Wave = t.D;
+        ch.Mic = d.Mic; ch.MicLow = d.MicLow; ch.MicAt = d.MicAt; ch.MicOther = d.MicOther; ch.MicPass = d.MicPass; ch.Wave = t.D;
         return Compose(rig, ch, we, mv);
     }
 
@@ -2074,7 +2077,8 @@ public static partial class HumanMeshBuilder
         public float Theta, Phi, Psi, ThN, PhH, ShL, ShR;
         public float ArmBlend;
         /// <summary>The microphone laid over the item hand (<see cref="DanceParams.Mic"/>, #2501), its lowering, and the free hand's wave.</summary>
-        public float Mic, MicLow, Wave;
+        public float Mic, MicLow, MicPass, Wave;
+        public bool MicOther;
         /// <summary>Where the grille is held from the human mouth for the head worn (<see cref="HumanMeshBuilder.MicAtFor"/>); zero is the default aim.</summary>
         public Vector3 MicAt;
         /// <summary>A stage move's own place for the microphone (#2597): how far it has gone there, and where the grille goes from its shoulder.</summary>
@@ -2095,7 +2099,7 @@ public static partial class HumanMeshBuilder
         r.Psi = Mathf.Lerp(a.Psi, b.Psi, t); r.ThN = Mathf.Lerp(a.ThN, b.ThN, t);
         r.PhH = Mathf.Lerp(a.PhH, b.PhH, t); r.ShL = Mathf.Lerp(a.ShL, b.ShL, t);
         r.ShR = Mathf.Lerp(a.ShR, b.ShR, t); r.ArmBlend = Mathf.Lerp(a.ArmBlend, b.ArmBlend, t);
-        r.MicAt = b.MicAt; r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
+        r.MicAt = b.MicAt; r.MicOther = b.MicOther; r.MicPass = Mathf.Lerp(a.MicPass, b.MicPass, t); r.Mic = Mathf.Lerp(a.Mic, b.Mic, t); r.MicLow = Mathf.Lerp(a.MicLow, b.MicLow, t); r.Wave = Mathf.Lerp(a.Wave, b.Wave, t);
         r.MicOut = Mathf.Lerp(a.MicOut, b.MicOut, t); r.OwnHand = Mathf.Lerp(a.OwnHand, b.OwnHand, t);
         // one side may have no place of its own: keep the other's rather than passing through the shoulder
         r.MicTo = a.MicOut <= 0f ? b.MicTo : b.MicOut <= 0f ? a.MicTo : a.MicTo.Lerp(b.MicTo, t);
@@ -2296,7 +2300,7 @@ public static partial class HumanMeshBuilder
             rig.ShoulderR, rig.ElbowR, rig.WristR, bl, out var elbowR, out var wristR);
 
         if (ch.Mic > 0.001f) MicArms(ch.Mic * we, ch.MicLow, ch.MicAt, ch.Wave, sp, shoulderL, shoulderR, hip, neck, chest, headBase, headTop, ref elbowL, ref wristL, ref elbowR, ref wristR,
-            ch.MicOut * we, ch.MicTo, ch.OwnHand);
+            ch.MicOut * we, ch.MicTo, ch.OwnHand, ch.MicOther, ch.MicPass);
 
         return new Rig(
             HeadTop: headTop, HeadBase: headBase, Neck: neck,

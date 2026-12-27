@@ -409,7 +409,7 @@ public partial class ConcertPerformers : Node3D
         Turn(dt);
         Sing(song, heardT, dt);
         StepPose(cd, heardT, dancing && strobeHz > 0f ? (int)MathF.Floor(strobeT * strobeHz) : null, dt);
-        StepHeadset(cd, dt);
+        StepHeadset(cd, heardT, dt);
         int bar = (int)Math.Floor(gridBeats / 4.0);
         int slot = (int)Math.Floor(bar / (double)HumanMeshBuilder.BarsPerMove);
         var mood = cd != null ? Audio.Cd.SongMoodReader.At(cd, heardT) : Audio.Cd.SongMood.Neutral;
@@ -515,8 +515,9 @@ public partial class ConcertPerformers : Node3D
                 LeadMove(dancing, ref move, ref phaseNow, ref barNow, ref barCount);
             }
             // a restyle to or from a lit style (#311) is a new look; a pose only moves the bones
-            var held = p == Singer && HeadsetOn ? GripId.None : person.Grip;
-            node.Show(new FigureLook(person.Palette, Grip: held) { Fingers = p == Singer && held == GripId.None });
+            var held = p == Singer && HeadsetOn ? GripId.None : p == Singer && _micOther ? GripId.MicrophoneOther : person.Grip;
+            // (a tracked microphone leaves the other hand to the video: its fingers move)
+            node.Show(new FigureLook(person.Palette, Grip: held) { Fingers = p == Singer && (held == GripId.None || _micSeen) });
             if (p == Singer) node.SetFingers(_pose?.HandL ?? HumanMeshBuilder.RelaxedHand, _pose?.HandR ?? HumanMeshBuilder.RelaxedHand);
             var dance = dancing && !musician
                 ? new DanceParams(style, move, phaseNow, barNow, barCount, 1f, Level: cd != null ? 0.65f + 0.15f * energyStep : 0.8f, Section: section.SectionKind)
@@ -526,7 +527,8 @@ public partial class ConcertPerformers : Node3D
                 var lead = LeadDance(style, move, phaseNow, barNow, barCount, dance, song, heardT, dt);
                 // a spin turns the figure itself; applied by Turn from the next frame on
                 _spin = HumanMeshBuilder.SpinYaw(lead) * (1f - (_pose?.Weight ?? 0f));
-                if (dancing) LeadDanceNow = lead;
+                // a duet's guests copy the dance, not whose hand the microphone is in
+                if (dancing) LeadDanceNow = lead with { MicOther = false, MicPass = 0f, MicSeen = false };
                 dance = lead;
             }
             HumanMeshBuilder.InstrumentPlay? play = person.Play is { } pk ? new HumanMeshBuilder.InstrumentPlay(pk, beatFrac) : null;

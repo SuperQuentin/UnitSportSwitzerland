@@ -36,7 +36,10 @@ public sealed class ShotRigs
     public bool[] Frontal = Array.Empty<bool>();
     /// <summary>The camera can film the lead's whole figure from within about 70 degrees of the way they face. Empty: all can.</summary>
     public bool[] FullOk = Array.Empty<bool>();
+    /// <summary>The camera looks out at the crowd: the director takes it only on a crowd event. Empty: none does.</summary>
+    public bool[] Crowd = Array.Empty<bool>();
 
+    public bool AtCrowd(int i) => Crowd.Length != 0 && Crowd[i];
     /// <summary>
     /// How far off the lead's face, rad, each rig would see them through the cut being picked, by their plan (<see cref="Sees"/>): three a rig, for a
     /// face, a bust and a full figure; infinity when it cannot take that framing from there (too far for its lens, no room for its operator). Empty: all can.
@@ -60,7 +63,8 @@ public sealed class ShotRigs
 /// song is doing there. While the lead sings (<see cref="IsSingerLed"/>) nearly every cut is on them, closer when the mood is tender and
 /// wider when it is wild, each cut on the other half of the cameras from the one before (so a shot never follows itself), with a wide
 /// now and then for air; a guest on the stage takes a share of the cuts that grows with the attention they have (never more than half).
-/// A song with little or no vocal, and the instrumental parts of one, keep the old rota (<see cref="Legacy"/>). A camera somebody
+/// A song with little or no vocal, and the instrumental parts of one, go round the cameras on the show (<see cref="Legacy"/>). A camera
+/// that looks out at the crowd is taken only when something happens there (<see cref="CrowdCut"/>). A camera somebody
 /// operates keeps its cuts (<see cref="CrewCut"/>) and is never reframed.
 /// </summary>
 public static class ShotPicker
@@ -116,26 +120,60 @@ public static class ShotPicker
     public static bool CrewCut(int cut, bool singerLed) => singerLed ? (cut & 3) == 0 : (cut & 1) == 0;
 
     /// <summary>
-    /// The old rota, as it was before the singer led (#885): a hashed camera of the cut, not the one the cut before hashed to, the wides kept
+    /// The rota of the cuts the singer does not lead (#885): a hashed camera of the cut among those on the show (never one looking
+    /// out at the crowd, #3058), from the other half of them than the cut before (so a shot never follows itself), the wides kept
     /// out of a chorus and a peak, every other cut on a camera somebody operates.
     /// </summary>
     public static int Legacy(int cut, uint seed, ShowSection section, ShotRigs rigs)
     {
-        int n = rigs.Count;
-        uint L(int c) { uint h = (uint)(c * 2654435761u ^ seed); return h ^ (h >> 15); }
-        int cam = (int)(L(cut) % (uint)n);
-        if (cam == (int)(L(cut - 1) % (uint)n)) cam = (cam + 1) % n;
-        if (section is ShowSection.Chorus or ShowSection.Peak && rigs.Wide[cam]) cam = (cam + 4) % n;
-        if ((cut & 1) == 0 && Operated(rigs, L(cut + 7919)) is >= 0 and var op) return op;
-        return cam;
+        if ((cut & 1) == 0 && Operated(rigs, Hash(cut, seed, 10)) is >= 0 and var op) return op;
+        bool noWide = section is ShowSection.Chorus or ShowSection.Peak;
+        uint pick = Hash(cut, seed, 11);
+        // nothing on this half: the other one, then a wide after all
+        for (int pass = 0; pass < 3; pass++)
+        {
+            int n = 0;
+            for (int i = 0; i < rigs.Count; i++) if (OnShow(rigs, i, cut & 1, pass, noWide)) n++;
+            if (n == 0) continue;
+            int k = (int)(pick % (uint)n);
+            for (int i = 0; i < rigs.Count; i++)
+                if (OnShow(rigs, i, cut & 1, pass, noWide) && k-- == 0) return i;
+        }
+        return 0;
     }
+
+    private static bool OnShow(ShotRigs rigs, int i, int parity, int pass, bool noWide) =>
+        !rigs.AtCrowd(i) && (pass > 0 || (i & 1) == parity) && (pass > 1 || !noWide || !rigs.Wide[i]);
+
+    /// <summary>A crowd camera is on for this many bars at the most.</summary>
+    public const int CrowdBars = 2;
+
+    /// <summary>
+    /// Which of the cuts with a crowd event a crowd camera takes: those whose hash is under both neighbours', so one in three,
+    /// and never two cuts running.
+    /// </summary>
+    public static bool CrowdCut(int cut, uint seed) => Hash(cut, seed, 12) < Hash(cut - 1, seed, 12) && Hash(cut, seed, 12) < Hash(cut + 1, seed, 12);
+
+    /// <summary>Whether a drop at beat <paramref name="drop"/> lands in the cut over <paramref name="from"/>..<paramref name="to"/>, a beat early counted with it, its last beat left to the next.</summary>
+    public static bool DropLands(double drop, double from, double to) => drop >= from - 1.0 && drop < to - 1.0;
+
+    /// <summary>Whether the lead is playing to the crowd there (not to a lens).</summary>
+    public static bool PlaysToCrowd(in StageState s) =>
+        s.Move is StageMove.MicToCrowd or StageMove.LeanToCrowd or StageMove.CrouchToCrowd && s.ToCamera <= 0.5f;
 
     /// <summary>
     /// The shot of <paramref name="cut"/>. <paramref name="guest"/> is a guest's attention 0..1 (0 none). Deterministic in its arguments.
+    /// <paramref name="crowdEvent"/>: something happens in the crowd during this cut, so a camera looking there may take it.
     /// </summary>
-    public static Shot Pick(int cut, uint seed, ShowSection section, bool singerLed, SongFeel feel, float guest, ShotRigs rigs)
+    public static Shot Pick(int cut, uint seed, ShowSection section, bool singerLed, SongFeel feel, float guest, ShotRigs rigs, bool crowdEvent = false)
     {
-        if (!singerLed) return new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
+        bool toCrowd = crowdEvent && CrowdCut(cut, seed);
+        if (!singerLed)
+        {
+            bool crew = (cut & 1) == 0 && Operated(rigs, Hash(cut, seed, 10)) >= 0;
+            if (toCrowd && !crew && CrowdCam(rigs, Hash(cut, seed, 13)) is >= 0 and var out0) return new Shot(out0, ShotKind.Default, 0f);
+            return new Shot(Legacy(cut, seed, section, rigs), ShotKind.Default, 0f);
+        }
         if (CrewCut(cut, true) && Operated(rigs, Hash(cut, seed, 1)) is >= 0 and var op) return new Shot(op, ShotKind.Default, 0f);
 
         float side = Frac(Hash(cut, seed, 2)) < 0.5f ? -1f : 1f;
@@ -148,7 +186,8 @@ public static class ShotPicker
             int cam = Cam(rigs, parity, Hash(cut, seed, 5), kind == ShotKind.Guest ? 1.6f : 3.4f, wide: false, front: true, full: false, ShotKind.Default);
             if (cam >= 0) return new Shot(cam, kind, side);
         }
-        // a wide now and then for air: the band, the lights, the crowd
+        if (toCrowd && CrowdCam(rigs, Hash(cut, seed, 13)) is >= 0 and var out1) return new Shot(out1, ShotKind.Default, side);
+        // a wide now and then for air: the band, the lights
         if (Frac(Hash(cut, seed, 6)) < WideShare)
         {
             int cam = Cam(rigs, parity, Hash(cut, seed, 7), 0f, wide: true, front: false, full: false, ShotKind.Default);
@@ -179,6 +218,18 @@ public static class ShotPicker
         if (best >= 0) return new Shot(best, ShotKind.Full, side);
         int air = Cam(rigs, parity, Hash(cut, seed, 7), 0f, wide: true, front: false, full: false, ShotKind.Default);
         return new Shot(air >= 0 ? air : Legacy(cut, seed, section, rigs), ShotKind.Default, side);
+    }
+
+    /// <summary>One of the free cameras that look out at the crowd; -1 when there is none.</summary>
+    private static int CrowdCam(ShotRigs rigs, uint pick)
+    {
+        int n = 0;
+        for (int i = 0; i < rigs.Count; i++) if (rigs.AtCrowd(i) && !rigs.Operated[i]) n++;
+        if (n == 0) return -1;
+        int k = (int)(pick % (uint)n);
+        for (int i = 0; i < rigs.Count; i++)
+            if (rigs.AtCrowd(i) && !rigs.Operated[i] && k-- == 0) return i;
+        return -1;
     }
 
     /// <summary>The furthest off the face a full figure is still taken from when no rig does better, rad.</summary>
