@@ -317,7 +317,7 @@ public static class StoryCastLooks
         s.Tube(new Vector3(0, 1.42f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
         s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
         var stone = new Color("77787a");
-        s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.16f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
+        s.Box(new Vector3(0.12f, 0.0425f, 0.05f), new Vector3(0.22f, 0.145f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
         s.Box(new Vector3(-0.1f, 0.03f, 0.08f), new Vector3(0.18f, 0.12f, 0.2f), stone.Darkened(0.12f), Basis.FromEuler(new Vector3(0, 1.1f, 0.15f)));
         s.Box(new Vector3(0.01f, 0.04f, -0.13f), new Vector3(0.24f, 0.13f, 0.16f), stone.Lightened(0.08f), Basis.FromEuler(new Vector3(0.12f, -0.3f, 0)));
         return s.Build();
