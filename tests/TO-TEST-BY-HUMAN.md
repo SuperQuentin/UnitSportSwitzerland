@@ -7,6 +7,18 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Hammer: playtest fixes ([#3092](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3092))
+
+In a window, hammer in hand with planks and stone (`--world fixture`), third and first person, then on real terrain with slopes:
+- [ ] Walk, strafe and look around with nothing built near: the ghost stays put and steps cleanly from spot to spot, no sliding, shimmering or flipping; is the half-cell step (1.2 m) and the 15 degree turn too coarse or too fine?
+- [ ] Quick flick of the view: the ghost does not lag behind; slow small moves at a border never flicker
+- [ ] On slopes and uneven ground the new floor sits sensibly (its height is the ground's at the snapped spot)
+- [ ] Stairs and roofs face away from you, a wall aimed at the middle of a cell faces you, aimed near an edge takes that edge; walk round a cell: nothing seems to spin by itself. Is it what you expect?
+- [ ] Mouse wheel turns the piece one step a notch (also with your mouse's free-spin and a trackpad); = and - zoom; Aim + wheel picks the piece; Alt + wheel the hotbar
+- [ ] Stand still, sprint, jump for minutes: the hammer stays in your hand
+- [ ] Hold the middle button: the build wheel; scroll while holding; let go picks. A quick click does nothing outside a match and pings in a Battle Royale match; H still swaps the shoulder
+- [ ] Rebind `build_wheel` in the controls screen if offered: the hint follows
+
 ## Hammer: the ghost explains itself ([#2429](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2429))
 
 In a window (`--world fixture`), hammer in hand with 60+ planks, some stone and metal, third person and first person:

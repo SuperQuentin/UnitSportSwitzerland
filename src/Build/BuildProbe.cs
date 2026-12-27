@@ -192,7 +192,10 @@ public partial class BuildProbe : Node
         // 6f. R, the travel picker and the pad's material key (#2448)
         await KeysChecks(me);
 
-        // 6g. the ghost holds still while the body walks, turns and looks about (#3092)
+        // 6g. the playtest's hand fixes (#3092)
+        await Hands(me, structures);
+
+        // 6h. the ghost holds still while the body walks, turns and looks about (#3092)
         await Steady(me, structures);
 
         // 7. tidy up: everything this probe built comes down

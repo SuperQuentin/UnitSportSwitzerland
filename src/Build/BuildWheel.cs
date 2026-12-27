@@ -117,9 +117,25 @@ public partial class BuildWheel : CanvasLayer
         for (int i = 0; i < _rows.Length; i++) _rows[i] = BuildWheelLogic.Row(BuildGrid.Kinds[i], _shown, _have, NameOf);
     }
 
+    /// <summary>A middle click let go sooner than this, with nothing aimed or changed, was a ping and not a pick.</summary>
+    private const double ClickSeconds = 0.25;
+    private double _clickedAt = -1;
+    /// <summary>Quick middle clicks passed on as a ping (for probes).</summary>
+    public int ClickPings { get; private set; }
+
     public override void _Input(InputEvent e)
     {
-        if (!IsOpen) return;
+        if (!IsOpen)
+        {
+            // the middle button with the hammer in hand (#3092): here, before the body's shoulder swap and the match's ping
+            if (e.IsActionPressed(PlayerInput.BuildWheel) && !e.IsEcho()
+                && (MouseCapture.Mode == Input.MouseModeEnum.Captured || _tool.AlwaysShow) && Open())
+            {
+                _clickedAt = e.IsAction(PlayerInput.Ping) ? GameClock.Now : -1;
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         switch (e)
         {
             case InputEventMouseMotion m:
@@ -142,7 +158,8 @@ public partial class BuildWheel : CanvasLayer
                 Step(1);
                 break;
             default:
-                if (e.IsActionReleased(PlayerInput.EmoteWheel)) Close(choose: true);
+                if (e.IsActionReleased(PlayerInput.BuildWheel)) ReleaseClick();
+                else if (e.IsActionReleased(PlayerInput.EmoteWheel)) Close(choose: true);
                 else if (e.IsActionPressed("ui_left") && !e.IsEcho()) Step(-1);
                 else if (e.IsActionPressed("ui_right") && !e.IsEcho()) Step(1);
                 else if (e.IsActionPressed(PlayerInput.Menu) || e.IsActionPressed("ui_cancel")) Close(choose: false);
@@ -162,8 +179,19 @@ public partial class BuildWheel : CanvasLayer
         _view.QueueRedraw();
     }
 
+    private void ReleaseClick()
+    {
+        var before = (_tool.Kind, _tool.Material, _tool.TakeBack);
+        bool quick = _clickedAt >= 0 && GameClock.Now - _clickedAt < ClickSeconds && _aimed < 0;
+        Close(choose: true);
+        if (!quick || before != (_tool.Kind, _tool.Material, _tool.TakeBack)) return;
+        ClickPings++;
+        BattleRoyale.BrManager.Instance?.PingCrosshair();
+    }
+
     public void Close(bool choose)
     {
+        _clickedAt = -1;
         if (!IsOpen) return;
         _view.Visible = false;
         SetProcess(false);
