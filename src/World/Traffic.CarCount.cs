@@ -9,6 +9,9 @@ public partial class Traffic
     private static readonly bool CarCountOn = CmdArgs.Has("--carcount");
     private double _carCountAt;
 
+    /// <summary>Town cars placed, or taken away, where a focus could see them (#2717: both should stay 0).</summary>
+    private int AppearedInView, VanishedInView;
+
     private void PrintCarCount(Vector3 focus)
     {
         if (!CarCountOn || GameClock.Now < _carCountAt) return;
@@ -21,6 +24,6 @@ public partial class Traffic
             if (d <= 150f) { near150++; if (v.Speed > 1f) moving150++; }
             if (d <= 300f) mid++;
         }
-        GD.Print($"[traffic] cars round the view at {GameClock.Now:F0} s: {near} within 100 m, {near150} within 150 m ({moving150} moving), {mid} within 300 m, {_cars.Count} in all, x{PlaceFactor:F2}{(InTown ? $", town, {TownCulled} taken away round a corner" : "")}");
+        GD.Print($"[traffic] cars round the view at {GameClock.Now:F0} s: {near} within 100 m, {near150} within 150 m ({moving150} moving), {mid} within 300 m, {_cars.Count} in all, x{PlaceFactor:F2}{(InTown ? $", town, {TownCulled} taken away round a corner, {AppearedInView} appeared and {VanishedInView} vanished in view" : "")}");
     }
 }

@@ -642,8 +642,8 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
 
         if (_refill)
         {
-            _refill = false;
             for (int i = 0; i < wantCars && _cars.Count < wantCars; i++) SpawnCarOnPiece(focus, true, Obstacles?.Invoke());
+            _refill = false;   // after: a refill's cars are not counted as appearing in view (#2717)
         }
         _spawnTimer -= dt;
         if (_spawnTimer <= 0)
@@ -766,6 +766,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
                         GD.Print($"[traffic] dropped a stuck {(MoverKind)kind} from endpoint #{v.FromId} at {se:F0},{sn:F0} ({v.Route.Edge.Class}, to #{v.ToId})");
                     }
                 }
+                if (CarCountOn && list == _cars && InTown && !Hidden(v.Head)) VanishedInView++;   // #2717: should stay 0 in a town
                 foreach (var u in v.Units) _byBody.Remove(u.GetInstanceId());
                 if (v.FromEndpoint) _generatedLive--;
                 v.Free();
@@ -853,6 +854,7 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
         v.Trail = new Vector3[24];
         AddVehicle(v);
         _cars.Add(v);
+        if (CarCountOn && InTown && !_refill && !Hidden(v.Head)) AppearedInView++;   // #2717: should stay 0 in a town
     }
 
     /// <summary>
