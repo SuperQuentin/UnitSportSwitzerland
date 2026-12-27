@@ -56,5 +56,5 @@ Every airport has them by rule from its data; none is named. `src/Airports/Ramp/
 - On a server nothing is planned: bots do not see or bump into these. The guard's car is no obstacle to the traffic.
 
 Checks: `--airrampshots [dir] --sights Station,Engine,Escort,Guard,Wreck,Salute,Standby,Ice,Plough,Birds` (windowed, offline; a player on a taxiway, then a burning car there);
-`--airfieldoften` has every fifth airliner saluted, every seventh arrival in trouble and the birds looked for all the time; `--weather "fall 60"` brings winter to July (with `snow` among the `--systems`);
+`--airfieldoften` has every airliner saluted that passes a place for it, every seventh arrival in trouble and the birds looked for all the time; `--weather "fall 60"` brings winter to July (with `snow` among the `--systems`);
 `tools/airtrafficcheck.sh` has the server close a taxiway and burn a car, and compares where both clients have who went, their buses and their rows (its two clients have no window, and plan all this all the same: `AirRamp.Serves`).

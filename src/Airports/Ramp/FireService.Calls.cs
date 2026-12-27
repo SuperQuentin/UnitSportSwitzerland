@@ -208,7 +208,7 @@ public sealed partial class FireService
 
     /// <summary>One arrival in so many comes in with something wrong: a light in the cockpit, mostly.</summary>
     private static int Seldom = 400;
-    /// <summary>For the checks: every few of them.</summary>
-    internal static void Often() => (Seldom, Rare) = (7, 5);
+    /// <summary>For the checks: every few of them, and a salute for every airliner that passes a place for it.</summary>
+    internal static void Often() => (Seldom, Rare) = (7, 1);
     public static bool Troubled(string flight) => FlightRules.Hash("trouble " + flight) % Seldom == 0;
 }

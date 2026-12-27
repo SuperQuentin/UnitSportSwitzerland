@@ -163,7 +163,8 @@ public partial class ServiceView : Node3D
     /// <summary>The ground is another: all are put down anew.</summary>
     public void Settle()
     {
-        foreach (var c in _cars) c.Drawn = c.Rest = double.NegativeInfinity;
+        // those that stand too
+        foreach (var c in _cars) (c.Drawn, c.Rest, c.Stands) = (double.NegativeInfinity, double.NegativeInfinity, false);
     }
 
     private double _last = double.NaN;
@@ -207,7 +208,7 @@ public partial class ServiceView : Node3D
             bool whole = near.Out <= 0 || off < (c.Whole ? near.Out : near.In);
             if (c.Seen != seen || c.Whole != whole)
             {
-                (c.Seen, c.Whole, c.Drawn) = (seen, whole, double.NegativeInfinity);
+                (c.Seen, c.Whole, c.Drawn, c.Stands) = (seen, whole, double.NegativeInfinity, false);
                 c.Rig.Visible = seen && whole;
             }
             if (idle) c.Rest = now + 0.25;
