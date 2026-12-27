@@ -34,8 +34,18 @@ public static class StoreyFoot
     /// </summary>
     public static float Of(int floors, float floorY, float maxY, Span<float> eaves, Span<float> grounds)
     {
+        float foot = Line(floors, eaves, grounds);
+        return float.IsNaN(foot) || foot - floorY < MinRaise || maxY - foot < MinWall ? floorY : foot;
+    }
+
+    /// <summary>
+    /// The storeys' foot as measured, before <see cref="Of"/>'s limits: the median eave less the storeys' height; NaN with
+    /// no roof face. The bare-wall audit's line (#2777). Sorts both spans in place.
+    /// </summary>
+    public static float Line(int floors, Span<float> eaves, Span<float> grounds)
+    {
         int n = Math.Min(eaves.Length, grounds.Length);
-        if (n == 0) return floorY;
+        if (n == 0) return float.NaN;
         eaves = eaves[..n];
         grounds = grounds[..n];
         // the median eave over the ground, then the median eave: the over is taken before the sort breaks the pairs
@@ -43,9 +53,7 @@ public static class StoreyFoot
         grounds.Sort();
         eaves.Sort();
         float over = grounds[n / 2], eave = eaves[n / 2];
-        float height = Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
-        float foot = eave - height;
-        return foot - floorY < MinRaise || maxY - foot < MinWall ? floorY : foot;
+        return eave - Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
     }
 
     /// <summary>Whether a wall run whose lowest ground is <paramref name="ground"/> shows a storey of windows under the foot.</summary>

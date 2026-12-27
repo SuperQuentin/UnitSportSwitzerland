@@ -12,10 +12,12 @@ namespace UnitSport.Terrain;
 /// rule dresses each wall that stands bare below a solid's storeys where the ground drops. Every tile (or the listed ones) is
 /// built as a near tile is (town blocks, floor lift, doors, <see cref="Styles.MeshDetail.High"/> over its ground). Per solid:
 /// its storeys' height (the larger of its floors × 3.3 + 1 m and the median eave over the ground under its roofs, as #2777
-/// measured), and per wall triangle the ground under it, so the wall from the ground up to its top less the storeys is its
-/// bare foot. That foot's area is tallied by what the mesh gives the wall: a window grid, a regional look, no storeys, a run
-/// too short, a garage, a blind hall, a castle; and whether it stands against a neighbouring solid (a party wall, right to
-/// stay blank). Writes a row per solid with a foot of 3 m or more and prints the totals and a RESULT line. Real data only.
+/// measured), the line their foot stands on, that far under the median eave (<see cref="StoreyFoot.Line"/>), and per wall
+/// triangle the ground under it: the wall from the ground up to the line is its bare foot. (The first audit took each
+/// triangle's own top less the storeys: a gable's ridge or a taller part's roof counted as foot.) That foot's area is
+/// tallied by what the mesh gives the wall: a window grid, a regional look, no storeys, a run too short, a garage, a blind
+/// hall, a castle, the facade's own footing under its storeys' foot (v &lt; 0); and whether it stands against a neighbouring
+/// solid (a party wall, right to stay blank). Writes a row per solid with a foot of 3 m or more and prints the totals and a RESULT line. Real data only.
 /// </summary>
 public static class BareWallAudit
 {
@@ -51,7 +53,7 @@ public static class BareWallAudit
         ids.Sort((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
 
         var inv = CultureInfo.InvariantCulture;
-        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look_name,x,z\n");
+        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look_name,x,z,foot_x,foot_z,out_x,out_z\n");
         var total = new double[Reasons.Length];
         var buckets = new int[4];   // excess over 3, 6, 10, 20 m
         var bucketFoot = new double[4, Reasons.Length];
@@ -80,9 +82,17 @@ public static class BareWallAudit
                 int first = v;
                 v += b.TriangleCount * 3;
                 if (v > mesh.Vertices.Length) break;
-                float storeys = StoreysHeight(b, walk);
+                var (storeys, line) = StoreysHeight(b, walk);
+                if (float.IsNaN(line)) continue;
                 var foot = new double[Reasons.Length];
                 float excess = 0f;
+                // where it stands, tile-local metres (east from the tile's west edge, south from its north edge), and its deepest
+                // foot's wall: where, and which way out (the shots' camera stands there)
+                var mid = Vector3.Zero;
+                for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
+                mid /= Math.Max(1, b.TriangleCount * 3);
+                Vector3 deepAt = mid;
+                Vector2 deepOut = Vector2.Zero;
                 for (int t = 0; t < b.TriangleCount; t++)
                 {
                     int k = first + t * 3;
@@ -94,12 +104,19 @@ public static class BareWallAudit
                     var centre = (a + c + d) / 3f;
                     float g = walk.Sample(centre.X, centre.Z);
                     if (float.IsNaN(g)) continue;
-                    float top = Mathf.Max(a.Y, Mathf.Max(c.Y, d.Y));
-                    float footTop = top - storeys;
+                    // the bare foot: the wall under the storeys' line (#2777 measured it from the eave, so not a gable's top
+                    // less the storeys, nor a tall part's roof's)
+                    float footTop = line;
                     if (footTop <= g + 0.5f) continue;
                     float area = BandArea(a, c, d, g, footTop);
                     if (area < 0.05f) continue;
-                    excess = Mathf.Max(excess, footTop - g);
+                    if (footTop - g > excess)
+                    {
+                        excess = footTop - g;
+                        deepAt = centre;
+                        deepOut = nh.Normalized();
+                        if (deepOut.Dot(new Vector2(centre.X - mid.X, centre.Z - mid.Z)) < 0f) deepOut = -deepOut;
+                    }
                     int reason = Against(tile, tops, bi, centre, nh.Normalized()) ? 7 : ReasonOf(mesh, k, b);
                     // the facade's own foot: under it (v < 0) the wall is its plinth or footing, not storeys
                     float baseY = FacadeBase(mesh, k);
@@ -126,11 +143,8 @@ public static class BareWallAudit
                 string look = LookName(tile, types, bi, b);
                 csv.Append(string.Create(inv, $"{id},{bi},{b.Egid},{b.Kind},{b.Floors},{b.YearBuilt},{storeys:F1},{excess:F1},{sum:F0}"));
                 foreach (var f in foot) csv.Append(string.Create(inv, $",{f:F0}"));
-                // where it stands, tile-local metres (east from the tile's west edge, south from its north edge)
-                var mid = Vector3.Zero;
-                for (int t = 0; t < b.TriangleCount; t++) { var (p0, p1, p2) = b.Tri(t); mid += p0 + p1 + p2; }
-                mid /= Math.Max(1, b.TriangleCount * 3);
-                csv.Append(',').Append(look).Append(string.Create(inv, $",{mid.X:F0},{mid.Z:F0}")).Append('\n');
+                csv.Append(',').Append(look).Append(string.Create(inv,
+                    $",{mid.X:F0},{mid.Z:F0},{deepAt.X:F1},{deepAt.Z:F1},{deepOut.X:F3},{deepOut.Y:F3}")).Append('\n');
             }
         }
         string outDir = System.IO.Path.GetDirectoryName(outPath) ?? ".";
@@ -178,22 +192,33 @@ public static class BareWallAudit
         return mesh.Colors[k].A < 0.999f ? 1 : 0;
     }
 
-    /// <summary>The solid's storeys' height over the ground, as #2777 measured: its floors × 3.3 + 1 m, or its median eave.</summary>
-    private static float StoreysHeight(Building b, FloorLift.Walk walk)
+    /// <summary>
+    /// The solid's storeys' height over the ground (its floors × 3.3 + 1 m, or its median eave over the ground under its roof
+    /// faces, the floor left out) and the line their foot stands on (<see cref="StoreyFoot.Line"/>, the mesh's measure), NaN
+    /// without a roof face.
+    /// </summary>
+    private static (float Height, float Line) StoreysHeight(Building b, FloorLift.Walk walk)
     {
         var eaves = new List<float>();
+        var grounds = new List<float>();
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var (a, c, d) = b.Tri(t);
             var n = (c - a).Cross(d - a);
             if (n.Length() < 0.1f || Mathf.Abs(n.Y) < 0.3f * n.Length()) continue;   // a wall
             var centre = (a + c + d) / 3f;
+            if (centre.Y < b.MinY + 1f) continue;   // the floor
             float g = walk.Sample(centre.X, centre.Z);
-            if (!float.IsNaN(g)) eaves.Add(Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)) - g);
+            if (float.IsNaN(g)) continue;
+            eaves.Add(Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)));
+            grounds.Add(g);
         }
-        eaves.Sort();
-        float eave = eaves.Count > 0 ? eaves[eaves.Count / 2] : 0f;
-        return Mathf.Max(b.Floors > 0 ? b.Floors * Storey + 1f : 0f, eave);
+        var es = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(eaves);
+        var gs = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(grounds);
+        float line = StoreyFoot.Line(b.Floors, es, gs);
+        // Line sorted the eaves and left the eaves over the ground in grounds, sorted
+        float over = gs.Length > 0 ? gs[gs.Length / 2] : 0f;
+        return (Mathf.Max(b.Floors > 0 ? b.Floors * Storey + 1f : 0f, over), line);
     }
 
     // the area of a triangle's part between the heights lo and hi
