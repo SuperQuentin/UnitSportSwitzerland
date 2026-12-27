@@ -47,6 +47,18 @@ public sealed class RampPace
         return t - Lag;
     }
 
+    /// <summary>
+    /// Whether it is time to look who is in the way: at the same moments of the clock on every peer, for what one of them sees a little sooner may let a
+    /// lorry through that waits on another.
+    /// </summary>
+    public static bool Due(double now, ref long tick)
+    {
+        long at = (long)Math.Floor(now * 10);
+        if (at == tick) return false;
+        tick = at;
+        return true;
+    }
+
     /// <summary>How far ahead a vehicle looks at a speed: what it needs to stop, and a little, m.</summary>
     public static float Looks(float v) => 3 + v * 1.1f + v * v * 0.12f;
 
