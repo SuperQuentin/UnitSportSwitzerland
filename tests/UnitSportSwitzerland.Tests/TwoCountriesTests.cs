@@ -179,10 +179,11 @@ public class TwoCountriesTests(ITestOutputHelper log)
         Assert.Contains(ways.Signs, s => ways.LandAt(s.Level, s.At) == "FR" && s.Rows.Exists(r => r.Sector == "CH"));
         Assert.Contains(NameSigns.Of(ways), n => n.Ref == "land FR");
         Assert.Contains(NameSigns.Of(ways), n => n.Ref == "land CH");
-        // before the door between the two check-in halls its own sign is the only one
+        // before the door between the two check-in halls its own sign is the only one, but for the back of another sign
         var door = NameSigns.Of(ways).First(n => n.Ref == "land FR" && plan.Zones[plan.ZoneAt(n.Level, n.At, patches: false)].Access == Access.Landside);
         Assert.Contains(ways.Signs, s => s.AtBorder);
-        Assert.DoesNotContain(ways.Signs, s => !s.AtBorder && s.Level == door.Level && s.Faces.Dot(door.Faces) > 0.7f && s.At.DistanceTo(door.At) < 6 && s.Rows.TrueForAll(r => r.Sector == "FR"));
+        Assert.DoesNotContain(ways.Signs, s => s.AtBorder && s.Behind >= 0);
+        Assert.DoesNotContain(ways.Signs, s => !s.AtBorder && s.Behind < 0 && s.Level == door.Level && s.Faces.Dot(door.Faces) > 0.7f && s.At.DistanceTo(door.At) < 6 && s.Rows.TrueForAll(r => r.Sector == "FR"));
     }
 
     [Fact]

@@ -482,8 +482,9 @@ public sealed class WayPlan
     private string? Other(WaySign s, int target) =>
         Plan.Second is { } two && Targets[target] is { Kind: not WayKind.Gate } t && LandAt(s.Level, s.At) != t.Land ? t.Land ?? two.Home : null;
 
-    /// <summary>Whether all a sign says is on the sign over the border's door too, which one reads from there: "Secteur France" three times in 6 m.</summary>
-    private bool SaidByBorder(WaySign s) => s.Link < 0 && s.Rows.Count > 0 && s.Rows.TrueForAll(r => r.Sector != null && !r.Toilets && r.Sector == s.Rows[0].Sector)
+    /// <summary>Whether all a sign says is on the sign over the border's door too, which one reads from there: "Secteur France" three times in 6 m.
+    /// The back of another sign says it all the same: blank, it would hide the door's.</summary>
+    private bool SaidByBorder(WaySign s) => s.Link < 0 && s.Behind < 0 && s.Rows.Count > 0 && s.Rows.TrueForAll(r => r.Sector != null && !r.Toilets && r.Sector == s.Rows[0].Sector)
         && Plan.Anchors.Exists(a => a.Kind == AnchorKind.Sign && a.Level == s.Level && a.Ref == $"land {s.Rows[0].Sector}" && a.Frame.AxisZ.Dot(s.Faces) > 0.7f
             && a.At.DistanceTo(s.At) < BorderRead && (a.At - s.At).Dot(s.Reads) > -1 && Walk.Sees(s.Level, s.At, a.At + a.Frame.AxisZ * 0.3f));
 

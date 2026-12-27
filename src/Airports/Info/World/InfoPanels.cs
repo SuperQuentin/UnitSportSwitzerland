@@ -62,7 +62,7 @@ public sealed class InfoPanels
         foreach (var s in ways.Signs.OrderBy(s => s.Link >= 0 || s.Behind >= 0 && ways.Signs[s.Behind].Link >= 0 ? 0 : 1).ThenBy(s => s.Id))
         {
             if (s.AtBorder || Moved.ContainsKey(s.Id)) continue;
-            var behind = s.Behind >= 0 && !ways.Signs[s.Behind].AtBorder ? ways.Signs[s.Behind] : null;
+            var behind = s.Behind >= 0 ? ways.Signs[s.Behind] : null;
             var by = Hang(plan, InfoLayout.PanelOf(s, behind, plan.Levels[s.Level].Y, lang(s.Level, s.At)), behind != null, $"sign {s.Id}");
             Moved[s.Id] = by;
             if (behind != null) Moved[behind.Id] = by;
