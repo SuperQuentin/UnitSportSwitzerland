@@ -68,7 +68,7 @@ public partial class TrainCheck
     internal static Func<(Vector3 Wish, bool Run)> WalkTo(FootPlayer rider, Func<TrainVisual?> vis, int k, Vector3 local, float stop = 0.08f) => () =>
     {
         if (vis() is not { } v || k >= v.Rigs.Length) return (Vector3.Zero, false);
-        var frame = rider.DeckFrame is { } f && rider.DeckSection == k ? f : v.Rigs[k].GlobalTransform.Orthonormalized();
+        var frame = rider.Decks.Frame is { } f && rider.DeckSection == k ? f : v.Rigs[k].GlobalTransform.Orthonormalized();
         var d = frame * local - rider.GlobalPosition;
         d.Y = 0f;
         float len = d.Length();
@@ -79,7 +79,7 @@ public partial class TrainCheck
     internal static float FlatFrom(FootPlayer rider, Func<TrainVisual?> vis, int k, Vector3 local)
     {
         if (vis() is not { } v || k >= v.Rigs.Length) return 99f;
-        var frame = rider.DeckFrame is { } f && rider.DeckSection == k ? f : v.Rigs[k].GlobalTransform.Orthonormalized();
+        var frame = rider.Decks.Frame is { } f && rider.DeckSection == k ? f : v.Rigs[k].GlobalTransform.Orthonormalized();
         var d = frame * local - rider.GlobalPosition;
         return new Vector2(d.X, d.Z).Length();
     }

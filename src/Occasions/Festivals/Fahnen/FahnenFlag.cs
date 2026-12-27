@@ -58,7 +58,7 @@ public partial class FahnenFlag : Node3D
 
     /// <summary>A grid of quads, UV 0..1 over the cloth, its left edge on the staff; built once for every flag.</summary>
     [Showcase("Parts", "Fahnenflag cloth")]
-    private static ArrayMesh Cloth()
+    internal static ArrayMesh Cloth()
     {
         if (_cloth != null) return _cloth;
         var verts = new Vector3[Cols * Rows];

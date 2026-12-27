@@ -36,6 +36,9 @@ public partial class Traffic
         /// a tile with no buildings file): the walkers' busy-ness by place (<see cref="WalkerPlaces"/>).
         /// </summary>
         public Func<Vector3, SettlementClass?>? PlaceAt { get; init; }
+
+        /// <summary>Whether a point of <see cref="Origin"/>'s frame lies in a building's footprint (#2620), null where none was read.</summary>
+        public Func<Vector3, bool>? SolidAt { get; init; }
     }
 
     /// <summary>The walkers', riders' and trams' graphs (#1060); null until their mode is wanted and its builder returns one.</summary>
@@ -69,8 +72,9 @@ public partial class Traffic
         (wanted & Bit(MoverKind.Tram)) != 0 ? BuildTramGraph(tiles) : null);
 
     /// <summary>How many movers of a mode the settings ask for now (walkers and riders thin out at night, like the cars).</summary>
-    private static int Want(MoverKind kind, float night)
+    private int Want(MoverKind kind, float night)
     {
+        if (RulesOnly) return 0;
         var s = GameSettings.Current;
         return kind switch
         {
@@ -114,8 +118,13 @@ public partial class Traffic
         public float Stuck;
         /// <summary>Waiting on purpose (a red, a gap, a crossing): not stuck.</summary>
         public bool Holding;
+
+        /// <summary>A walker stopped to look at the northern lights (#2945).</summary>
+        public bool Gazing;
         /// <summary>In a car lane (a rider on a road with no bike lane): the cars behind it follow it (<see cref="FollowCrossers"/>).</summary>
         public bool InLane;
+        /// <summary>A walker on a village lane's tarmac (#2620), and whether it stands aside at the lane's edge for a car.</summary>
+        public bool OnLaneWalk, Aside;
         /// <summary>Its own roll, as a car's <see cref="Vehicle.Habit"/>.</summary>
         public uint Habit;
         /// <summary>Free for the mode: a signal group, a wait, an approach, anything it keeps per mover.</summary>
@@ -128,7 +137,7 @@ public partial class Traffic
         /// <summary>A rider's rear wheel (#1134, as a car's rear axle): it trails the front at the wheelbase, the box laid between.</summary>
         public Vector3 Rear;
         public bool RearSet;
-        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>); null undrawn or for a rider.</summary>
+        /// <summary>What draws it besides its body: a walker's people (#2253, <c>WalkerGroup</c>), a rider on its bike (#2746, <see cref="Avatar.TrafficRider"/>); null undrawn.</summary>
         public object? Visual;
 
         public SlowMover(MoverKind kind, AnimatableBody3D body, CollisionShape3D shape, Func<SlowMover, (LaneEdge, bool), (LaneEdge, bool)?> next)
@@ -173,7 +182,7 @@ public partial class Traffic
             return node;
         }
         // (a walker's people are drawn by their own nodes, #2253: no body mesh)
-        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = _bodyMaterial, VisibilityRangeEnd = drawn }));
+        if (body is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = body, MaterialOverride = kind == MoverKind.Rider ? Avatar.HumanMeshBuilder.Material() : _bodyMaterial, VisibilityRangeEnd = drawn }));
         if (lamps is not null) node.AddChild(Styles.ZoomRanges.Track(new MeshInstance3D { Mesh = lamps, MaterialOverride = _lampMaterial, VisibilityRangeEnd = drawn }));
         shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) };
         node.AddChild(shape);
@@ -192,15 +201,20 @@ public partial class Traffic
         else
         {
             var look = LookOf(kind);
-            // a walker is people (#2253: skinned figures, their own nodes), a rider its blocky bike (#1147); undrawn, neither
-            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, kind == MoverKind.Walker || !Drawn ? null
-                : Avatar.TrafficModeMeshBuilder.Rider(_rng.Next()));
+            // a walker is people (#2253: skinned figures, their own nodes), a rider a bike and its rider (#2746); undrawn, neither
+            var body = BoxUnit(kind, look.Size, look.Drawn, out var shape, null);
             AddChild(body);
             m = new SlowMover(kind, body, shape, NextMover);
             if (kind == MoverKind.Walker && Drawn) m.Visual = NewWalkerGroup(body);
+            else if (Drawn)
+            {
+                var rider = Avatar.TrafficRider.Create(_rng.Next(), look.Drawn);
+                body.AddChild(rider);
+                m.Visual = rider;
+            }
         }
         m.Speed = m.Stuck = m.Wait = 0f;
-        m.Holding = m.InLane = false;
+        m.Holding = m.InLane = m.Gazing = false;
         m.Group = -1;
         m.State = null;
         m.Vel = Vector3.Zero;
@@ -327,6 +341,7 @@ public partial class Traffic
             m.Route.Trim(look.Size.Z + 10f);
             PlaceMover(m);
             m.Vel = dt > 0f ? MathX.Flat(m.Head - before) / dt : Vector3.Zero;
+            if (m.Visual is Avatar.TrafficRider rider) rider.Ride(m.Head, dt, m.Speed);
             // at the end of its way (no leg on): gone in a few ticks; standing without waiting on purpose: stuck
             m.Stuck = ended ? m.Stuck + 5f : m.Speed < 0.1f && !m.Holding ? m.Stuck + dt : 0f;
         }
@@ -459,7 +474,8 @@ public partial class Traffic
     /// A walker, rider or tram section as the cars see it (#1060): where it is and how it moves, who it is at a conflict point
     /// (<see cref="ConflictMover"/>), whether it is in a car lane (cars behind follow it) and half its length along its way.
     /// </summary>
-    private readonly record struct Crosser(Vector3 Pos, Vector3 Vel, MoverKind Kind, ConflictMover Who, bool InLane, float Half);
+    private readonly record struct Crosser(Vector3 Pos, Vector3 Vel, MoverKind Kind, ConflictMover Who, bool InLane, float Half,
+        bool OnLane = false, bool Aside = false);
 
     /// <summary>
     /// Every live walker, rider and tram section, refilled at the start of each tick and sorted by X (#1060, like
@@ -474,7 +490,8 @@ public partial class Traffic
     private void CollectCrossers()
     {
         _crossers.Clear();
-        foreach (var m in _walkers) _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Walker, ConflictMover.Walker, m.InLane, WalkerLook.Size.Z * 0.5f));
+        foreach (var m in _walkers)
+            _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Walker, ConflictMover.Walker, m.InLane, WalkerLook.Size.Z * 0.5f, m.OnLaneWalk, m.Aside));
         foreach (var m in _riders) _crossers.Add(new Crosser(m.Head, m.Vel, MoverKind.Rider, ConflictMover.Bike, m.InLane, RiderLook.Size.Z * 0.5f));
         foreach (var t in _trams)
         {
@@ -484,7 +501,12 @@ public partial class Traffic
         }
         if (_crossers.Count > 1) _crossers.Sort(CrosserByX);
         _crossersInLane = 0;
-        foreach (var c in _crossers) if (c.InLane) _crossersInLane++;
+        _crossersOnLane = 0;
+        foreach (var c in _crossers)
+        {
+            if (c.InLane) _crossersInLane++;
+            if (c.OnLane) _crossersOnLane++;
+        }
     }
 
     /// <summary>How many of <see cref="_crossers"/> are in a car lane (walkers never are): with none, the cars follow none.</summary>

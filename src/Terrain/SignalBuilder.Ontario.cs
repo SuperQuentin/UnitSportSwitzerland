@@ -25,14 +25,18 @@ public static partial class SignalBuilder
     /// </summary>
     private const float NaBackplate = 0.125f, NaBorder = 0.075f;
     /// <summary>
-    /// A pedestrian head (OTM Book 12 s.2 p.21-22, s.5.7 p.163-166): the orange hand and the white walking person overlaid in one
-    /// 300 x 300 mm lens on the left, the countdown's orange numerals (135 mm at least) in the housing beside it; its bottom 2.75 m
-    /// above the walk at least (s.5.7 p.164), m.
+    /// A pedestrian head (OTM Book 12 s.2 p.21-22, s.5.7 p.163-166; #2438, the user's London playtest: Ontario's countdown sits
+    /// below the symbols): two 300 x 300 mm sections stacked in one housing, the orange hand and the white walking person overlaid
+    /// in the upper lens, the countdown's orange numerals (135 mm at least) in its own section under it (Book 12: a separate
+    /// countdown housing immediately adjacent to the hand); the housing's bottom 2.75 m above the walk at least (s.5.7 p.164), m.
     /// </summary>
-    private const float NaPedHalfWidth = 0.32f, NaPedHalfHeight = 0.19f, NaPedDepth = 0.2f, NaPedFigureX = 0.16f, NaPedLower = 2.75f;
+    private const float NaPedHalfWidth = 0.19f, NaPedHalfHeight = 0.37f, NaPedDepth = 0.2f, NaPedSection = 0.185f, NaPedLower = 2.75f;
 
-    /// <summary>The countdown's two numerals: their middle right of the head's centre, and their quad's half width and height (135 mm digits), m.</summary>
-    public const float NaCountdownX = 0.16f, NaCountdownHalfWidth = 0.11f, NaCountdownHalfHeight = 0.085f;
+    /// <summary>The symbols' middle above the head's centre and the countdown's below it (each section's middle), m.</summary>
+    public const float NaPedFigureY = NaPedSection, NaCountdownY = NaPedSection;
+
+    /// <summary>The countdown's two numerals: their quad's half width and height (135 mm digits), m.</summary>
+    public const float NaCountdownHalfWidth = 0.11f, NaCountdownHalfHeight = 0.085f;
     /// <summary>
     /// An accessible push button (OTM Book 12 s.5.7 "Pushbutton Location" p.165, Book 15 s.2.1.4: 1.1 m above the ground at most,
     /// within 1.5 m of the kerb, its tactile arrow along the crossing) and its sign plate above it, m.
@@ -124,26 +128,30 @@ public static partial class SignalBuilder
     }
 
     /// <summary>
-    /// A North American pedestrian head (OTM Book 12): a yellow housing with a dark window, the hand and the walking person lit in its
-    /// left half, the countdown's dark digits in its right half.
+    /// A North American pedestrian head (OTM Book 12; #2438): a yellow housing of two sections, each a dark window under its own
+    /// visor, the hand and the walking person lit in the upper one, the countdown's dark digits in the lower one.
     /// </summary>
     private static void DrawNaPedestrianHead(List<Vector3> vertices, List<Color> colors, List<Vector2> uvs, List<Vector2> uv2s, List<int> indices, Head h)
     {
         RoundedHousing(vertices, colors, uvs, uv2s, indices, h.Centre - h.Front * (NaPedDepth * 0.5f), h.Right, h.Front,
             NaPedHalfWidth, NaPedDepth * 0.5f, NaPedHalfHeight, CornerRadius, NaYellow);
-        var window = Outline(NaPedHalfWidth - 0.03f, NaPedHalfHeight - 0.03f, CornerRadius * 0.5f, 2);
-        var ring = new Vector3[window.Count];
-        for (int i = 0; i < window.Count; i++)
-            ring[window.Count - 1 - i] = h.Centre + h.Front * 0.01f + h.Right * window[i].X + Vector3.Up * window[i].Y;
-        Polygon(vertices, colors, uvs, uv2s, indices, Window.SrgbToLinear(), ring);
+        var window = Outline(NaPedHalfWidth - 0.03f, NaPedSection - 0.03f, CornerRadius * 0.5f, 2);
+        foreach (float y in (ReadOnlySpan<float>)[NaPedFigureY, -NaCountdownY])
+        {
+            var centre = h.Centre + Vector3.Up * y;
+            var ring = new Vector3[window.Count];
+            for (int i = 0; i < window.Count; i++)
+                ring[window.Count - 1 - i] = centre + h.Front * 0.01f + h.Right * window[i].X + Vector3.Up * window[i].Y;
+            Polygon(vertices, colors, uvs, uv2s, indices, Window.SrgbToLinear(), ring);
+            // a visor over each section
+            var top = centre + Vector3.Up * NaPedSection;
+            Beam(vertices, colors, uvs, uv2s, indices, top - h.Right * NaPedHalfWidth + h.Front * 0.06f, top + h.Right * NaPedHalfWidth + h.Front * 0.06f,
+                h.Front, 0.06f, 0.01f, NaYellow.SrgbToLinear());
+        }
         // the countdown's two unlit digits, a shade off the window
         var digits = new Color(0.16f, 0.10f, 0.06f).SrgbToLinear();
-        foreach (float x in (ReadOnlySpan<float>)[0.10f, 0.22f])
-            RoundedPlate(vertices, colors, uvs, uv2s, indices, digits, h.Centre + h.Front * 0.014f + h.Right * x, h.Right, 0.045f, 0.085f, 0f);
-        // a visor over the module
-        var top = h.Centre + Vector3.Up * NaPedHalfHeight;
-        Beam(vertices, colors, uvs, uv2s, indices, top - h.Right * NaPedHalfWidth + h.Front * 0.06f, top + h.Right * NaPedHalfWidth + h.Front * 0.06f,
-            h.Front, 0.06f, 0.01f, NaYellow.SrgbToLinear());
+        foreach (float x in (ReadOnlySpan<float>)[-0.06f, 0.06f])
+            RoundedPlate(vertices, colors, uvs, uv2s, indices, digits, h.Centre - Vector3.Up * NaCountdownY + h.Front * 0.014f + h.Right * x, h.Right, 0.045f, 0.085f, 0f);
     }
 
     /// <summary>

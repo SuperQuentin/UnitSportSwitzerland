@@ -20,7 +20,7 @@ namespace UnitSport.Combat;
 /// the round trip, so a lagging link is not punished and a forged early stamp gains little.</item>
 /// <item>The crowd: players within <see cref="AuraRules.CrowdRadius"/> who cheer, clap or fist pump
 /// (the emote wheel's replicated <c>DanceId</c>) during a turn add a capped bonus to it.</item>
-/// <item>Each battler's client stands its own body on its mark (<c>FootPlayer.Aura.cs</c>) and
+/// <item>Each battler's client stands its own body on its mark (<c>PlayerAura</c>) and
 /// replicates <c>AuraPose</c>, which every peer draws.</item>
 /// </list>
 /// </summary>

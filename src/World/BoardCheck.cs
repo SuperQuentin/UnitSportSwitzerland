@@ -17,7 +17,7 @@ namespace UnitSport.World;
 /// steps aboard by a seat, presses E (the seat asked of the service, sat on the deck), rides seated to the next stop, stands up and
 /// steps off. RESULT ok when it rode 100 m+ seated and the doors were never open while the bus moved.</item>
 /// <item><b>b</b>: waits beside A; while A's bus drives, A's copy on B: aboard, seated, and how far from the seat the record says is
-/// taken, on B's own copy of the bus. RESULT ok after 40 samples with 95 % within <see cref="SeatTolerance"/>.</item>
+/// taken, on B's own copy of the bus. RESULT ok after 40 samples, every one within <see cref="SeatTolerance"/>.</item>
 /// </list>
 /// </summary>
 public partial class BoardCheck : Node
@@ -31,8 +31,8 @@ public partial class BoardCheck : Node
     /// </summary>
     public static bool Stops => CmdArgs.Has("--boardstops");
 
-    /// <summary>B's bar: A's copy this near the seat on B's copy of the bus (m), 95 % of the samples.</summary>
-    public const float SeatTolerance = 0.1f;
+    /// <summary>B's bar: A's copy this near the seat on B's copy of the bus (m), over the whole drive (the plan's 5 cm; #2235).</summary>
+    public const float SeatTolerance = 0.05f;
     private const int Stop = 1, Seat = 5;
 
     private readonly string _role;
@@ -368,7 +368,7 @@ public partial class BoardCheck : Node
     {
         var sorted = _offs.OrderBy(x => x).ToList();
         float p95 = sorted[(int)(0.95f * (sorted.Count - 1))], worst = sorted[^1];
-        Finish(sorted.Count >= 40 && p95 <= SeatTolerance && (!Stops || _sawLamp), string.Create(CultureInfo.InvariantCulture,
+        Finish(sorted.Count >= 40 && worst <= SeatTolerance && (!Stops || _sawLamp), string.Create(CultureInfo.InvariantCulture,
             $"{sorted.Count} samples of A seated on B's copy while the bus drove: 95 % within {p95:F3} m, the worst {worst:F3} m{(Stops ? $"; the lamp seen {_sawLamp}" : "")}"));
     }
 }

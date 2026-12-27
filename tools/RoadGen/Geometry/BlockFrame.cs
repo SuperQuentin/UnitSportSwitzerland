@@ -67,7 +67,8 @@ public sealed class BlockFrame : IUnits
         }
         if (block.Count == 0) return new BlockFrame(real, 0, 0);
         // the block's profile: the most of its tiles', the lowest id on a tie (a block astride a border is rare)
-        var whole = block.GroupBy(real.Rules).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Id).First().Key;
+        // (#2482: under a run's override, the override's: a test region's zone is a block of its own)
+        var whole = block.GroupBy(id => Plane.Overridden(id) ?? real.Rules(id)).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Id).First().Key;
         return new BlockFrame(real, (x0 + x1) / 2, (y0 + y1) / 2, whole);
     }
 

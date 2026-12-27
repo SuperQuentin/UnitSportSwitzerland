@@ -143,13 +143,16 @@ internal sealed class XrPad
         bool vertical = Mathf.Abs(r.Y) >= Mathf.Abs(r.X);
         // a crane's hoist is the right stick's Y (#618): back raises, as on a pad; ← stays the hook (couple)
         Axis(JoyAxis.RightY, crane ? -r.Y : 0f);
+        // at a held range lane (#2498) the stick is the sights' four clicks, the whole D-pad as when mounted, and nothing turns
+        bool lane = ShootingRange.RangeSession.Held;
+        bool wide = !shoulders || lane;
         bool up = Hysteresis(vertical && !crane ? r.Y : 0f, ref _dpadUpWas), down = Hysteresis(vertical && !crane ? -r.Y : 0f, ref _dpadDownWas);
-        bool left = Hysteresis(shoulders || vertical ? 0f : -r.X, ref _dpadLeftWas);
-        bool right = Hysteresis(shoulders || vertical ? 0f : r.X, ref _dpadRightWas);
+        bool left = Hysteresis(!wide || vertical ? 0f : -r.X, ref _dpadLeftWas);
+        bool right = Hysteresis(!wide || vertical ? 0f : r.X, ref _dpadRightWas);
         Button(JoyButton.DpadUp, up);
-        Button(JoyButton.DpadDown, !shoulders && down);
+        Button(JoyButton.DpadDown, wide && down);
         Button(JoyButton.DpadLeft, left);
-        Button(JoyButton.DpadRight, shoulders ? down : right);
+        Button(JoyButton.DpadRight, shoulders && !lane ? down : right);
 
         // --- R3: a tap is the view switch; a hold belongs to the rig's recentre ---
         bool r3 = _right.IsButtonPressed(XrPad.Inputs.PrimaryClick);
@@ -219,9 +222,9 @@ internal sealed class XrPad
             JoyButton.LeftStick => XrControl.LeftStickClick,
             JoyButton.RightStick => XrControl.RightStickClick,
             JoyButton.DpadUp => XrControl.RightStickUp,
-            JoyButton.DpadRight => TriggersAsShoulders ? XrControl.RightStickDown : XrControl.RightStickRight,
-            JoyButton.DpadDown when !TriggersAsShoulders => XrControl.RightStickDown,
-            JoyButton.DpadLeft when !TriggersAsShoulders => XrControl.RightStickLeft,
+            JoyButton.DpadRight => TriggersAsShoulders && !ShootingRange.RangeSession.Held ? XrControl.RightStickDown : XrControl.RightStickRight,
+            JoyButton.DpadDown when !TriggersAsShoulders || ShootingRange.RangeSession.Held => XrControl.RightStickDown,
+            JoyButton.DpadLeft when !TriggersAsShoulders || ShootingRange.RangeSession.Held => XrControl.RightStickLeft,
             JoyButton.Start => XrControl.Menu,
             JoyButton.Back => XrControl.MenuHold,
             _ => null,

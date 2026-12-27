@@ -26,6 +26,9 @@ public sealed class BuildingExtractor
     private sealed record GwrPoint(uint Egid, double E, double N, int? Gklas, int? Year,
         int? Floors, int? Dwellings);
 
+    /// <summary>The register's raw periods (GBAUP) by EGID (#2775), beside the exact years; never folded into them.</summary>
+    private readonly Dictionary<uint, ushort> _periods = new();
+
     /// <summary>
     /// Depth of the building base below our terrain after normalisation. The source
     /// solids include a foundation block, so a little burial is correct — what is not
@@ -144,6 +147,13 @@ public sealed class BuildingExtractor
     }
 
     public int CadastreCount => _gwr.Count;
+
+    /// <summary>The buildings carry the register's years (#2775): the GWR was read.</summary>
+    public bool RegisterYears => _gwr.Count > 0;
+
+    /// <summary>The periods of <paramref name="buildings"/> (#2775, <see cref="BuildingTile.Periods"/>); null without the GWR.</summary>
+    public Dictionary<uint, ushort>? PeriodsOf(IEnumerable<Building> buildings) =>
+        RegisterYears ? BuildingYears.PeriodsOf(buildings, egid => _periods.GetValueOrDefault(egid)) : null;
     public int Matched { get; private set; }
     public int Total { get; private set; }
 
@@ -152,7 +162,7 @@ public sealed class BuildingExtractor
         using var conn = GeoPackageReader.Open(path);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG
+            select EGID, GKODE, GKODN, GKLAS, GBAUJ, GASTW, GANZWHG, GBAUP
             from building where GKODE is not null and GKODN is not null
             """;
         using var r = cmd.ExecuteReader();
@@ -165,6 +175,7 @@ public sealed class BuildingExtractor
                 r.IsDBNull(5) ? null : r.GetInt32(5),
                 r.IsDBNull(6) ? null : r.GetInt32(6));
             _gwr.Add(p);
+            if (!r.IsDBNull(7) && RegisterAge.Of(null, r.GetInt32(7)).Period is var period and not 0) _periods[p.Egid] = period;
             var key = ((int)(p.E / GwrCellSize), (int)(p.N / GwrCellSize));
             if (!_gwrGrid.TryGetValue(key, out var list))
                 _gwrGrid[key] = list = new List<GwrPoint>();
@@ -198,70 +209,14 @@ public sealed class BuildingExtractor
     public int StrayFaces { get; private set; }
     public int StrayBuildings { get; private set; }
 
-    /// <summary>
-    /// swissBUILDINGS3D 3.0 has solids carrying faces kilometres from the building itself —
-    /// nationwide, 798 "single houses" span more than 200 m, the worst 4.3 km. Left in, they
-    /// inflate the bounding box, so the 3x3 ground sample lands on a distant hillside (re-seat
-    /// shifts of 700 m) and the stray triangles render as slivers across the landscape. A face
-    /// is dropped when any vertex lies further from the median face centre than
-    /// max(<see cref="StrayMinM"/>, <see cref="StrayFactor"/> x the median face distance) —
-    /// generous enough that a genuine 600 m hall keeps its far walls. The same happens
-    /// vertically (a face 320 m under a house in flat Geneva), so a vertex more than
-    /// <see cref="StrayVerticalM"/> from the median face height goes too — the tallest Swiss
-    /// tower is 205 m, so its roof sits about 100 m from its median face.
-    /// </summary>
-    private const double StrayMinM = 150, StrayFactor = 4, StrayVerticalM = 180;
-
+    /// <summary>The solid without the faces that are another place's (<see cref="SolidStrays"/>).</summary>
     private List<GeoPackageReader.Ring> DropStrayFaces(List<GeoPackageReader.Ring> rings)
     {
-        if (rings.Count < 3) return rings;
-        var cx = new double[rings.Count];
-        var cy = new double[rings.Count];
-        var cz = new double[rings.Count];
-        for (int r = 0; r < rings.Count; r++)
-        {
-            var ring = rings[r];
-            for (int i = 0; i < ring.Count; i++)
-            {
-                cx[r] += ring.Xyz[i * 3]; cy[r] += ring.Xyz[i * 3 + 1]; cz[r] += ring.Xyz[i * 3 + 2];
-            }
-            cx[r] /= Math.Max(1, ring.Count);
-            cy[r] /= Math.Max(1, ring.Count);
-            cz[r] /= Math.Max(1, ring.Count);
-        }
-        double mx = Median(cx), my = Median(cy), mz = Median(cz);
-        var dist = new double[rings.Count];
-        for (int r = 0; r < rings.Count; r++) dist[r] = Math.Sqrt((cx[r] - mx) * (cx[r] - mx) + (cy[r] - my) * (cy[r] - my));
-        double limit = Math.Max(StrayMinM, StrayFactor * Median(dist));
-
-        List<GeoPackageReader.Ring>? kept = null;
-        for (int r = 0; r < rings.Count; r++)
-        {
-            var ring = rings[r];
-            bool stray = false;
-            for (int i = 0; i < ring.Count && !stray; i++)
-            {
-                double dx = ring.Xyz[i * 3] - mx, dy = ring.Xyz[i * 3 + 1] - my;
-                stray = dx * dx + dy * dy > limit * limit
-                    || Math.Abs(ring.Xyz[i * 3 + 2] - mz) > StrayVerticalM;
-            }
-            if (stray)
-            {
-                kept ??= rings.Take(r).ToList();
-                StrayFaces++;
-            }
-            else kept?.Add(ring);
-        }
-        if (kept == null) return rings;
+        if (SolidStrays.Find(rings.ConvertAll(r => r.Xyz)) is not { } stray) return rings;
+        var kept = rings.Where((_, i) => !stray[i]).ToList();
+        StrayFaces += rings.Count - kept.Count;
         StrayBuildings++;
         return kept;
-    }
-
-    private static double Median(double[] values)
-    {
-        var sorted = (double[])values.Clone();
-        Array.Sort(sorted);
-        return sorted[sorted.Length / 2];
     }
 
     private void AddBuilding<TTile>(IFeatureSpace<TTile> space, Dictionary<TTile, List<Building>> result, string? objektart,

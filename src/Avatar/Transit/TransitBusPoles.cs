@@ -42,7 +42,7 @@ public static class TransitBusPoles
     /// <summary>The two poles on <paramref name="section"/> (the front one, <paramref name="half"/> its half length), left first.</summary>
     public static void Mount(TransitVehicle v, Node3D section, float half)
     {
-        var body = HumanMeshBuilder.FigureMaterial();
+        var body = HumanMeshBuilder.VehicleMaterial();
         foreach (float side in new[] { -1f, 1f })
         {
             var @base = new Vector3(side * BaseX, BaseY, -half + BaseAt);

@@ -44,6 +44,9 @@ sites their insides; this parks their fleets on the ground outside.
   its tail**. That holds whichever convention is right, and it fails the moment the sign flips
   (verified by injecting the mirror: "a slot faces its own building, nose 18.5 m, tail 23.5 m").
 
+- **No yard within 30 m of an airport's terminal**, and nothing parked on its marked ways (#2633, `Airports/Landside/ClearGround`,
+  `DormantVehicles.InTheWay`): see `world/airport-landside`.
+
 ## The apron (#583 phase 3)
 
 The 7 m `Apron` between the facade and the fleet is no longer empty: a warehouse and a works keep a

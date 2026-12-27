@@ -51,6 +51,9 @@ public static class OsmAreas
     private static bool KeepArea(Dictionary<string, string> t) =>
         AreaKeys.Any(t.ContainsKey) && t.GetValueOrDefault("area") != "no";
 
+    /// <summary>How far past a region's box its stages read (degrees): one margin, so they share one cached read.</summary>
+    public const double MarginDeg = 0.05;
+
     /// <summary>The areas and POIs in the box (S, W, N, E degrees) from the cache, or read from the extract and cached.</summary>
     public static Data Load(string pbf, (double S, double W, double N, double E) box, string cacheDir, int jobs)
     {

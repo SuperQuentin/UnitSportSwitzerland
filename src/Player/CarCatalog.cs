@@ -775,7 +775,7 @@ public static class CarCatalog
             cars[i] = cars[i] with
             {
                 Kind = (RideKind)(First + i),
-                Body = cars[i].Body with { Automatic = cars[i].Transmission != CarTransmission.Stepped },
+                Body = cars[i].Body with { Model = cars[i].Label, Automatic = cars[i].Transmission != CarTransmission.Stepped },
             };
         return cars;
     }

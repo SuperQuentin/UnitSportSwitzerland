@@ -21,6 +21,9 @@ public partial class PromptBar : CanvasLayer
     /// <summary>What applies right now: an action name and what it does. Resolved every refresh.</summary>
     public Func<IEnumerable<(string Action, string Text)>>? Source { get; set; }
 
+    /// <summary>Where the column begins, in canvas units from the left; infinite while there is none. What is written low on the screen keeps clear of it.</summary>
+    public static float Left { get; private set; } = float.PositiveInfinity;
+
     private VBoxContainer _lines = null!;
     private double _timer;
 
@@ -45,10 +48,16 @@ public partial class PromptBar : CanvasLayer
         PlayerInput.DeviceChanged += Rebuild;
     }
 
-    public override void _ExitTree() => PlayerInput.DeviceChanged -= Rebuild;
+    public override void _ExitTree()
+    {
+        PlayerInput.DeviceChanged -= Rebuild;
+        Left = float.PositiveInfinity;
+    }
 
     public override void _Process(double delta)
     {
+        _lines.Visible = !Phone.PhoneController.HidesHud;
+        Left = Visible && _lines.Visible && _shown.Count > 0 ? _lines.GlobalPosition.X : float.PositiveInfinity;
         _timer -= delta;
         if (_timer > 0) return;
         _timer = 0.2;
@@ -65,7 +74,7 @@ public partial class PromptBar : CanvasLayer
         // on a phone the touch buttons carry these labels themselves (#63)
         if (!(UiFocus.TextEntryActive || Source == null || TouchControls.Shown))
             foreach (var (action, text) in Source())
-                _next.Add((action, text, InputHints.Label(action)));
+                _next.Add((action, text, Keys(action)));
 
         if (_next.Count == _shown.Count)
         {
@@ -84,6 +93,13 @@ public partial class PromptBar : CanvasLayer
         }
     }
 
+    /// <summary>The key cap's text: the action's binding, or two for "a/b" (an axis of two actions, #2498: "Left / Right").</summary>
+    private static string Keys(string action)
+    {
+        int slash = action.IndexOf('/');
+        return slash < 0 ? InputHints.Label(action) : InputHints.Label(action[..slash]) + " / " + InputHints.Label(action[(slash + 1)..]);
+    }
+
     private static Control Row(string action, string text, bool dim)
     {
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End };
@@ -96,7 +112,7 @@ public partial class PromptBar : CanvasLayer
         var cap = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         cap.AddThemeStyleboxOverride("panel", UiTheme.Flat(new Color(0.08f, 0.09f, 0.11f, 0.82f), 4, 6, 1,
             new Color(UiTheme.Amber, dim ? 0.45f : 0.9f), 1));
-        cap.AddChild(Outlined(InputHints.Label(action), dim ? 12 : 14, new Color(1f, 0.86f, 0.45f)));
+        cap.AddChild(Outlined(Keys(action), dim ? 12 : 14, new Color(1f, 0.86f, 0.45f)));
         row.AddChild(cap);
         return row;
     }

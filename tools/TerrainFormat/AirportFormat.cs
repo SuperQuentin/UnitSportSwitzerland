@@ -35,6 +35,10 @@ public sealed class AirportStand
     /// <summary>The stand's heading from true north (#1504): <see cref="Heading"/> less the grid's meridian convergence there.</summary>
     [JsonIgnore]
     public double TrueHeading => Heading - SwissGeodesy.GridConvergenceDeg(E, N);
+
+    /// <summary>Where it is on the Earth, for code that knows no LV95 (at height 0: a plan's place).</summary>
+    [JsonIgnore]
+    public Geodetic Place => SwissGeodesy.ToWgs84(E, N, 0);
     /// <summary>The ground there, m (the built tile's height at the stand; NaN unknown).</summary>
     public double Ground { get; set; }
 

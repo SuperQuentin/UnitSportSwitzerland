@@ -17,12 +17,12 @@ public static class PatronPoser
     /// <summary>The beat the dancers keep (bpm): a club's house.</summary>
     private const double Bpm = 124;
 
-    private static readonly Vector3[] Standing = HumanMeshBuilder.PoseJoints(HumanPose.Standing);
+    internal static readonly Vector3[] Standing = HumanMeshBuilder.PoseJoints(HumanPose.Standing);
     private static readonly Dictionary<int, Vector3[]> Seated = new();
     [ThreadStatic] private static Vector3[]? _buf;
 
     /// <summary>A seat's joints, its floor <paramref name="floorBelowHip"/> m under the hip, cached by the centimetre.</summary>
-    private static Vector3[] SeatedJoints(float floorBelowHip)
+    internal static Vector3[] SeatedJoints(float floorBelowHip)
     {
         int key = (int)MathF.Round(floorBelowHip * 100);
         if (!Seated.TryGetValue(key, out var j))
@@ -49,7 +49,7 @@ public static class PatronPoser
         HumanMeshBuilder.PoseJoints(f, j);
     }
 
-    private static void Move(Vector3[] j, PatronActivity a, FurnitureType piece, int place, float s, double t, float cheer)
+    internal static void Move(Vector3[] j, PatronActivity a, FurnitureType piece, int place, float s, double t, float cheer)
     {
         // both hands forward onto the table or the controls, before anything moves them
         var sl = j[(int)J.ShoulderL];
@@ -330,7 +330,7 @@ public static class PatronPoser
     }
 
     /// <summary>Nods and tilts while talking, as much as <paramref name="weight"/>.</summary>
-    private static void Talk(Vector3[] j, double t, float s, float weight)
+    internal static void Talk(Vector3[] j, double t, float s, float weight)
     {
         float talk = Talking(t, s) * weight;
         if (talk <= 0) return;
@@ -338,7 +338,7 @@ public static class PatronPoser
     }
 
     /// <summary>The head tipped forward by <paramref name="pitch"/> and to the side by <paramref name="roll"/> (rad) about its base.</summary>
-    private static void Head(Vector3[] j, float pitch, float roll)
+    internal static void Head(Vector3[] j, float pitch, float roll)
     {
         if (pitch == 0 && roll == 0) return;
         var b = j[(int)J.HeadBase];
@@ -365,7 +365,7 @@ public static class PatronPoser
     /// An arm reaching for <paramref name="wrist"/> (clamped to its reach): the elbow solved from the two bones, bent
     /// down and out. <paramref name="right"/> is the figure's own right hand (rig-L, −X).
     /// </summary>
-    private static void Arm(Vector3[] j, bool right, Vector3 wrist)
+    internal static void Arm(Vector3[] j, bool right, Vector3 wrist)
     {
         var sh = j[(int)(right ? J.ShoulderL : J.ShoulderR)];
         var to = wrist - sh;

@@ -74,7 +74,7 @@ public static class BotHands
         float spread = weapon.SpreadAt(bot.Heat);
         bot.Heat = weapon.Heat(bot.Heat);
         bot.HeatAt = now;
-        events.ServerSend(bot.Id, ItemEventKind.Shot, ItemEvents.MuzzleOf(body, aim), aim, ((int)weapon.Id).ToString(), body.Origin);
+        events.ServerSend(bot.Id, ItemEventKind.Shot, ItemEvents.MuzzleOf(body, aim, weapon.Id), aim, ((int)weapon.Id).ToString(), body.Origin);
         body.BodyJolt();
         PlayerHits.Shoot(body, eye, aim, weapon, spread, sink);
         return true;
@@ -180,7 +180,7 @@ public static class BotHands
             if (m.Move == SwordMove.Dodge)
             {
                 var away = (body.GlobalPosition - bot.DodgeAway) with { Y = 0 };
-                body.SwordDash((away.LengthSquared() > 0.01f ? away.Normalized() : Vector3.Back) * 13f);
+                body.Sword.Dash((away.LengthSquared() > 0.01f ? away.Normalized() : Vector3.Back) * 13f);
                 svc?.ServerAct(bot.Id, SwordMove.Dodge, body.Rotation.Y);
             }
             else

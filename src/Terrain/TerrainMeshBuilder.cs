@@ -367,8 +367,8 @@ public static partial class TerrainMeshBuilder
 
         var verts = new List<Vector3>(mesh.Vertices);
         var cols = new List<Color>(mesh.Colors);
-        int surface = verts.Count;
         var idx = new List<int>(mesh.Indices);
+        var norms = new List<Vector3>(mesh.Normals);
         var linear = CutWallColor.SrgbToLinear();
 
         // No flat walls along the hole's edges any more (#119): the hole is a short punch through
@@ -377,13 +377,11 @@ public static partial class TerrainMeshBuilder
         // down to the cut's floor.
         if (portals != null)
             foreach (var portal in portals)
-                AppendPortalWall(portal, grid, floor, verts, cols, idx);
+                AppendPortalWall(portal, grid, floor, verts, cols, idx, norms);
 
-        // the portal blocks keep their facet light
-        var normals = new Vector3[verts.Count];
-        Array.Copy(mesh.Normals, normals, surface);
-        Array.Fill(normals, Vector3.Up, surface, verts.Count - surface);
-        return new MeshData(verts.ToArray(), cols.ToArray(), normals, idx.ToArray());
+        // the portal blocks carry their faces' own normals (#2515): an Up normal on the vertical face left the shadow's
+        // normal bias (Godot offsets along the interpolated vertex normal) nothing to push, and the face drew shadow acne
+        return new MeshData(verts.ToArray(), cols.ToArray(), norms.ToArray(), idx.ToArray());
     }
 
     /// <summary>
@@ -396,7 +394,7 @@ public static partial class TerrainMeshBuilder
     /// instead of an independently guessed shape.
     /// </summary>
     private static void AppendPortalWall(RoadMeshBuilder.TunnelPortal portal, ChunkGrid grid,
-        float floor, List<Vector3> verts, List<Color> cols, List<int> idx)
+        float floor, List<Vector3> verts, List<Color> cols, List<int> idx, List<Vector3> norms)
     {
         var forward = (portal.Inward - portal.Mouth) with { Y = 0 };
         if (forward.LengthSquared() < 1e-8f) return;
@@ -436,6 +434,7 @@ public static partial class TerrainMeshBuilder
 
             verts.Add(inner); verts.Add(outer);
             cols.Add(linear); cols.Add(linear);
+            norms.Add(-forward); norms.Add(-forward);   // the face looks out along the approach
         }
 
         for (int k = 0; k < ring.Length - 1; k++)
@@ -454,21 +453,21 @@ public static partial class TerrainMeshBuilder
         var f1 = portal.Mouth + forward * PortalDepth;
         var l0 = f0 - side * outerRadius; var r0 = f0 + side * outerRadius;
         var l1 = f1 - side * outerRadius; var r1 = f1 + side * outerRadius;
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col, Vector3 normal)
         {
             int i0 = verts.Count;
             verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
-            for (int k = 0; k < 4; k++) cols.Add(col);
+            for (int k = 0; k < 4; k++) { cols.Add(col); norms.Add(normal); }
             idx.Add(i0); idx.Add(i0 + 1); idx.Add(i0 + 2);
             idx.Add(i0); idx.Add(i0 + 2); idx.Add(i0 + 3);
         }
         var springing = new Vector3(0, portal.Mouth.Y + 0.35f * portal.Height, 0);
-        Quad(l0 with { Y = topY }, r0 with { Y = topY }, r1 with { Y = topY }, l1 with { Y = topY }, slabColor);
-        Quad(l0 with { Y = springing.Y }, l0 with { Y = topY }, l1 with { Y = topY }, l1 with { Y = springing.Y }, linear);
-        Quad(r0 with { Y = springing.Y }, r0 with { Y = topY }, r1 with { Y = topY }, r1 with { Y = springing.Y }, linear);
+        Quad(l0 with { Y = topY }, r0 with { Y = topY }, r1 with { Y = topY }, l1 with { Y = topY }, slabColor, Vector3.Up);
+        Quad(l0 with { Y = springing.Y }, l0 with { Y = topY }, l1 with { Y = topY }, l1 with { Y = springing.Y }, linear, -side);
+        Quad(r0 with { Y = springing.Y }, r0 with { Y = topY }, r1 with { Y = topY }, r1 with { Y = springing.Y }, linear, side);
 
         if (portal.Ring is { } tube)
-            AppendNationalPortal(portal, tube, grid, forward, side, outerRadius, topY, floor, verts, cols, idx);
+            AppendNationalPortal(portal, tube, grid, forward, side, outerRadius, topY, floor, verts, cols, idx, norms);
     }
 
     /// <summary>A motorway portal's concrete (#2193): lighter than the cut walls, as the tube's collar and wing walls.</summary>
@@ -493,16 +492,21 @@ public static partial class TerrainMeshBuilder
     /// </summary>
     private static void AppendNationalPortal(RoadMeshBuilder.TunnelPortal portal, Vector2[] tube, ChunkGrid grid,
         Vector3 forward, Vector3 side, float outerRadius, float topY, float floor,
-        List<Vector3> verts, List<Color> cols, List<int> idx)
+        List<Vector3> verts, List<Color> cols, List<int> idx, List<Vector3> norms)
     {
         var concrete = NationalPortalColor.SrgbToLinear();
         var rim = CollarRimColor.SrgbToLinear();
         var tubeWall = new Color(0.93f, 0.93f, 0.90f).SrgbToLinear();
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+        // drawn both ways round, so its normal is the side it is mostly seen from (hint): the quad's own, turned to it
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col, Vector3 hint)
         {
+            var normal = (b - a).Cross(d - a);
+            if (normal.LengthSquared() < 1e-10f) normal = (c - b).Cross(d - b);
+            normal = normal.LengthSquared() < 1e-10f ? hint.Normalized() : normal.Normalized();
+            if (normal.Dot(hint) < 0) normal = -normal;
             int i0 = verts.Count;
             verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
-            for (int k = 0; k < 4; k++) cols.Add(col);
+            for (int k = 0; k < 4; k++) { cols.Add(col); norms.Add(normal); }
             idx.Add(i0); idx.Add(i0 + 1); idx.Add(i0 + 2);
             idx.Add(i0); idx.Add(i0 + 2); idx.Add(i0 + 3);
             // both ways round: the terrain material culls back faces, and a collar is seen from in and out
@@ -523,11 +527,13 @@ public static partial class TerrainMeshBuilder
                 return q + (d.LengthSquared() > 1e-6f ? d.Normalized() : Vector2.Up) * CollarThick;
             }
             Vector2 ao = Out(a), bo = Out(b);
+            var mid = (a + b) * 0.5f - centre;
+            var inward = -(side * mid.X + Vector3.Up * mid.Y);
             // inside: the tube carried on out of the face
-            Quad(At(a, 0f), At(b, 0f), At(b, CollarOut), At(a, CollarOut), tubeWall);
+            Quad(At(a, 0f), At(b, 0f), At(b, CollarOut), At(a, CollarOut), tubeWall, inward);
             // outside, and the front rim
-            Quad(At(ao, 0f), At(bo, 0f), At(bo, CollarOut), At(ao, CollarOut), concrete);
-            Quad(At(a, CollarOut), At(b, CollarOut), At(bo, CollarOut), At(ao, CollarOut), rim);
+            Quad(At(ao, 0f), At(bo, 0f), At(bo, CollarOut), At(ao, CollarOut), concrete, -inward);
+            Quad(At(a, CollarOut), At(b, CollarOut), At(bo, CollarOut), At(ao, CollarOut), rim, -forward);
         }
         // the collar's feet on the walkways
         foreach (int k in new[] { first, last })
@@ -535,7 +541,7 @@ public static partial class TerrainMeshBuilder
             var a = tube[k];
             var d = a - centre;
             var ao = a + (d.LengthSquared() > 1e-6f ? d.Normalized() : Vector2.Up) * CollarThick;
-            Quad(At(a, 0f), At(ao, 0f), At(ao, CollarOut), At(a, CollarOut), rim);
+            Quad(At(a, 0f), At(ao, 0f), At(ao, CollarOut), At(a, CollarOut), rim, Vector3.Up);
         }
 
         // the wing walls: from the face's sides, splayed out along the approach
@@ -565,16 +571,16 @@ public static partial class TerrainMeshBuilder
                     var t0 = prev with { Y = prevTop };
                     var t1 = foot with { Y = top };
                     var back = -normal * thick;
-                    Quad(b0, b1, t1, t0, concrete);                          // the face toward the road
-                    Quad(b0 + back, b1 + back, t1 + back, t0 + back, concrete);
-                    Quad(t0, t1, t1 + back, t0 + back, rim);                 // the coping
+                    Quad(b0, b1, t1, t0, concrete, normal);                  // the face toward the road
+                    Quad(b0 + back, b1 + back, t1 + back, t0 + back, concrete, -normal);
+                    Quad(t0, t1, t1 + back, t0 + back, rim, Vector3.Up);     // the coping
                 }
                 prev = foot;
                 prevTop = top;
             }
             // the wall's end
             var e0 = prev with { Y = floor };
-            Quad(e0, e0 - normal * thick, (prev - normal * thick) with { Y = prevTop }, prev with { Y = prevTop }, rim);
+            Quad(e0, e0 - normal * thick, (prev - normal * thick) with { Y = prevTop }, prev with { Y = prevTop }, rim, outward);
         }
     }
 

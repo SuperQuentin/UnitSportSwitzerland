@@ -14,11 +14,12 @@
 - **Around the opening:** a stone sill's front with its shadow below; on ~55% of houses (hash of
   the 24 m cell, like the festive lights; storey under 3.6 m, under 6 storeys) louvred shutters
   folded back, one paint a house, and ~15% of their dark windows shut (shutter at the glass).
+- **Town blocks** get more by era (quoins, surrounds, a cornice): `town-dress` (#2459).
 - **Walls:** a string course at each floor slab with a shadow line under it, a darker plinth
   (`plinth_height`, 0.45 m) with a light chamfer.
 - **Distance:** the recess depth scales with the window grid's `legible`; thin features fade by
   `fine_detail(size, px)` (gone under ~1 px), `px` = metres a pixel spans on the wall.
-- **Not yet:** depth on roofs (tiles), quoins at corners, the sill's top face from above, doors.
+- **Not yet:** depth on roofs (tiles), the sill's top face from above, doors.
 - **Check:** `tools/style-shots.sh` views `house` and `chase` (`--style ps1|cartoon|real-`).
 
 ## Roofs

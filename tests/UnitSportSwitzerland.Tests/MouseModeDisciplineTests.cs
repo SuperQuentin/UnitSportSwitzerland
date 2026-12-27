@@ -15,28 +15,19 @@ public class MouseModeDisciplineTests
     private static readonly Regex RawMode = new(@"\bInput\.MouseMode\b(?!Enum)", RegexOptions.Compiled);
     private static readonly Regex LineComment = new(@"//.*$", RegexOptions.Compiled | RegexOptions.Multiline);
 
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        return dir!.FullName;
-    }
-
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Every_pointer_mode_read_and_write_goes_through_MouseCapture()
     {
-        string root = Root();
-        string src = Path.Combine(root, "src");
-        var files = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).ToList();
+        var files = GameSources.Files;
         Assert.NotEmpty(files);
 
         var offenders = new List<string>();
-        foreach (string file in files)
+        foreach (var file in files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (relative == "src/Core/MouseCapture.cs") continue;
-            if (RawMode.IsMatch(LineComment.Replace(File.ReadAllText(file), ""))) offenders.Add(relative);
+            if (file.Text.Contains("Input.MouseMode", StringComparison.Ordinal) && RawMode.IsMatch(LineComment.Replace(file.Text, ""))) offenders.Add(relative);
         }
 
         Assert.True(offenders.Count == 0,

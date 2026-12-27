@@ -192,6 +192,7 @@ public static class SkinTheme
         t.SetColor("font_color", "TooltipLabel", ink);
 
         AddVariations(t, s, bold, display);
+        UiTheme.Touchify(t);
         return t;
     }
 

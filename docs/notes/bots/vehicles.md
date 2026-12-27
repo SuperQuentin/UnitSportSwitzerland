@@ -44,6 +44,18 @@
   of the sender, by car or bike if one is in sight. `tools/botcheck.sh` checks it: A parks a car beside
   the bots, faces north along the village road, a bot takes it, drives 120+ m, gets out, and the car is
   parked again.
+- **Junction rules** (#2248, `BotJunctions`): a bot at the wheel obeys lights, give-way lines, stop signs,
+  all-way stops and first-to-arrive junctions, turns right (or left) on red where the rules allow, and gives
+  way on a permissive green but not on its arrow, by the traffic's own step, not a copy. It is a *guest* of the
+  traffic that serves it (`Traffic.GuestOf`, `world/server-traffic`; offline `Traffic.Current`): a `Vehicle`
+  kept on the lane graph along the pilot's route (`Guest.Ahead`, 250 m, mapped onto legs as a bus line is),
+  stepped through `Traffic.JunctionRules` each tick with the cars, its own body left out of its obstacles.
+  The guest's `Limit` caps the pilot (`AutoPilot.JunctionCap`): the bot brakes to it on its racing line.
+  Held by a junction, it is neither "stuck" (`BotDriving`) nor put back on its line (`AutoPilot._held`).
+  Off the lane graph (car parks, tracks), nothing caps it. Counters per guest (`RedWaits`, `YieldWaits`,
+  `TurnWaits`, `GapWaits`, `RedRuns`, `RedTurns`, `Why`). It keeps no lane: it drives the racing line.
+  Check: `tools/botjunctioncheck.sh` (`--botjunctioncheck red|yield|allway`, offline: Geneva's lights and a
+  Swiss give-way line, an all-way stop on London's leaves).
 - **Not yet**:
   - running a bot over: `KnockedByVehicle` skips an Npc, and players' proxies have no physics body on
     the server;

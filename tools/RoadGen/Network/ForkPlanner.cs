@@ -45,8 +45,10 @@ public static class ForkPlanner
         s.Class is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp && s.Attributes.OneWay != 0 && s.PointCount >= 2
         && (s.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) == 0 && s.Surface == RoadSurface.Paved;
 
-    public static void Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, RampPlanner.Widening ramps, Stats stats)
+    public static void Plan(List<RoadSegment> segments, List<RoadPaint> paint, List<RoadAreaProp> areas, RampPlanner.Widening ramps, Stats stats,
+        MarkingRules? rules = null)
     {
+        var fw = rules?.Freeway;   // a country's own freeway lines (#2488); null: the Swiss ones
         var roads = segments.Where(IsRoad).ToList();
         var pts = roads.Select(RampPlanner.Travel).ToList();
         int n = roads.Count;
@@ -90,11 +92,11 @@ public static class ForkPlanner
                     leftLanes += RampPlanner.Layout(roads[order[k]]).Lanes;
                     double share = sum == uLanes ? leftLanes : uLanes * (double)leftLanes / Math.Max(1, sum);
                     int l = order[k], r = order[k + 1];
-                    if (Fork(roads[u], pts[u], roads[l], pts[l], roads[r], pts[r], split, share, paint, areas, stats)) gores++;
+                    if (Fork(roads[u], pts[u], roads[l], pts[l], roads[r], pts[r], split, share, paint, areas, stats, fw)) gores++;
                     else stats.NoGore++;
                 }
                 if (gores == 0) continue;
-                CapLines(roads[u], pts[u], order.Select(j => (roads[j], pts[j])).ToList(), sum == uLanes, split, paint);
+                CapLines(roads[u], pts[u], order.Select(j => (roads[j], pts[j])).ToList(), sum == uLanes, split, paint, fw);
                 if (split) stats.Splits++;
                 else stats.Merges++;
                 stats.Gores += gores;
@@ -122,13 +124,13 @@ public static class ForkPlanner
     /// stand apart (overlapping pieces).
     /// </summary>
     private static bool Fork(RoadSegment u, List<P3> up, RoadSegment l, List<P3> lp, RoadSegment r, List<P3> rp, bool split, double share,
-        List<RoadPaint> paint, List<RoadAreaProp> areas, Stats stats)
+        List<RoadPaint> paint, List<RoadAreaProp> areas, Stats stats, FreewayMarkings? fw)
     {
         var (uHalf, uLaneRight, uLane, uLanes) = RampPlanner.Layout(u);
         var (lHalf, lLaneRight, lLane, lLanes) = RampPlanner.Layout(l);
         var (rHalf, rLaneRight, rLane, rLanes) = RampPlanner.Layout(r);
         double uLaneLeft = uLaneRight - uLanes * uLane, lLaneLeft = lLaneRight - lLanes * lLane, rLaneLeft = rLaneRight - rLanes * rLane;
-        double uEdge = PaintEmitter.HighSpeedEdge(u.Class), lEdge = PaintEmitter.HighSpeedEdge(l.Class), rEdge = PaintEmitter.HighSpeedEdge(r.Class);
+        double uEdge = EdgeW(u.Class, fw), lEdge = EdgeW(l.Class, fw), rEdge = EdgeW(r.Class, fw);
 
         // the facing edges (travel frame): the left road's right side, the right road's left side, walked away from the node
         var lLine = Away(Offset(lp, lLaneRight + lEdge * 0.5), split);
@@ -207,8 +209,10 @@ public static class ForkPlanner
 
         // 2. the outline from G to each road's facing Randlinie
         // (to where each Randlinie starts: the right road's may begin well before the point across from the left's)
-        Straight(paint, g, lLine[0], (float)lEdge, 0, 0);
-        Straight(paint, g, rLine[0], (float)rEdge, 0, 0);
+        Straight(paint, g, lLine[0], fw?.Wide ?? (float)lEdge, 0, 0);
+        Straight(paint, g, rLine[0], fw?.Wide ?? (float)rEdge, 0, 0);
+        // a freeway gore left plain between its two lines (#2488: OTM Book 11 Figs 10-13 draw no chevrons)
+        if (fw is { GoreChevrons: false }) return true;
 
         // 3. chevrons from G toward the nose, each a V pointing against travel, toward the traffic coming at it (#2381, the user:
         // "chevrons should ALWAYS point toward traffic"): the axis walks away from the node, with travel at a split (the point
@@ -272,12 +276,13 @@ public static class ForkPlanner
     /// Across the junction cap between u and its roads (left to right): u's outer Randlinien to the outermost roads' and, when
     /// the roads' lanes add up to u's, each Leitlinie to the lane line it becomes (the ones where two roads part are the gores').
     /// </summary>
-    private static void CapLines(RoadSegment u, List<P3> up, List<(RoadSegment Seg, List<P3> Pts)> roads, bool conserved, bool split, List<RoadPaint> paint)
+    private static void CapLines(RoadSegment u, List<P3> up, List<(RoadSegment Seg, List<P3> Pts)> roads, bool conserved, bool split, List<RoadPaint> paint,
+        FreewayMarkings? fw)
     {
         var node = split ? up[^1] : up[0];
         var (nx, nz) = RightNormal(up, split);
         var (_, uLaneRight, uLane, uLanes) = RampPlanner.Layout(u);
-        double uLaneLeft = uLaneRight - uLanes * uLane, uEdge = PaintEmitter.HighSpeedEdge(u.Class);
+        double uLaneLeft = uLaneRight - uLanes * uLane, uEdge = EdgeW(u.Class, fw);
         P3 UOff(double t) => (node.X + nx * t, node.Y, node.Z + nz * t);
         P3 Off((RoadSegment Seg, List<P3> Pts) r, double t)
         {
@@ -289,8 +294,8 @@ public static class ForkPlanner
         var last = roads[^1];
         var (_, fRight, fLane, fLanes) = RampPlanner.Layout(first.Seg);
         var (_, lRight, _, _) = RampPlanner.Layout(last.Seg);
-        float fEdge = PaintEmitter.HighSpeedEdge(first.Seg.Class), lEdge = PaintEmitter.HighSpeedEdge(last.Seg.Class);
-        Straight(paint, UOff(uLaneLeft - uEdge * 0.5), Off(first, fRight - fLanes * fLane - fEdge * 0.5), fEdge, 0, 0);
+        float fEdge = EdgeW(first.Seg.Class, fw), lEdge = EdgeW(last.Seg.Class, fw);
+        Straight(paint, UOff(uLaneLeft - uEdge * 0.5), Off(first, fRight - fLanes * fLane - fEdge * 0.5), fEdge, 0, 0, fw?.LeftEdgeRgba ?? PaintEmitter.White);
         Straight(paint, UOff(uLaneRight + uEdge * 0.5), Off(last, lRight + lEdge * 0.5), lEdge, 0, 0);
         if (!conserved) return;
         int k = 0;
@@ -299,7 +304,7 @@ public static class ForkPlanner
             var (_, rRight, rLane, rLanes) = RampPlanner.Layout(r.Seg);
             for (int q = 1; q < rLanes; q++)
                 Straight(paint, UOff(uLaneLeft + (k + q) * uLane), Off(r, rRight - rLanes * rLane + q * rLane),
-                    PaintEmitter.LineWidth, PaintEmitter.HighSpeedDash, PaintEmitter.HighSpeedGap);
+                    fw?.Line ?? PaintEmitter.LineWidth, fw?.Dash ?? PaintEmitter.HighSpeedDash, fw?.Gap ?? PaintEmitter.HighSpeedGap);
             k += rLanes;
         }
     }
@@ -341,7 +346,10 @@ public static class ForkPlanner
     }
 
     /// <summary>A painted straight line (with stations every <see cref="RampPlanner.Step"/>, heights between the ends).</summary>
-    private static void Straight(List<RoadPaint> paint, P3 a, P3 b, float width, float dash, float gap)
+    /// <summary>An edge line's width: the country's freeway line (#2488), else the Swiss Randlinie by class.</summary>
+    private static float EdgeW(RoadClass c, FreewayMarkings? fw) => fw?.Line ?? PaintEmitter.HighSpeedEdge(c);
+
+    private static void Straight(List<RoadPaint> paint, P3 a, P3 b, float width, float dash, float gap, uint rgba = PaintEmitter.White)
     {
         double l = RampPlanner.Dist(a, b);
         if (l < 0.5) return;
@@ -349,8 +357,8 @@ public static class ForkPlanner
         foreach (double s in RampPlanner.Stations(0, l)) RampPlanner.Add(v, Lerp(a, b, s / l));
         paint.Add(new RoadPaint
         {
-            Shape = PaintShape.Polyline, Type = dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid, Rgba = PaintEmitter.White,
-            Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Shape = PaintShape.Polyline, Rgba = rgba, Width = width, Dash = dash, Gap = gap, Vertices = v.ToArray(),
+            Type = rgba == PaintEmitter.White ? dash > 0 ? PaintType.WhiteDashed : PaintType.WhiteSolid : dash > 0 ? PaintType.YellowDashed : PaintType.YellowSolid,
         });
     }
 

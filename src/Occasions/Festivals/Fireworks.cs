@@ -169,9 +169,9 @@ public partial class Fireworks : Node3D, IOriginContainer
 
     public Fireworks() : this(WorldOrigin.SwissDefault(), _ => null) { }
 
-    public static Fireworks Create(Node world, ChunkManager? chunks, WorldOrigin origin)
+    public static Fireworks Create(Node world, IWorldGround? ground, WorldOrigin origin)
     {
-        var f = new Fireworks(origin, p => chunks != null && chunks.Ground.TryGetHeight(p, out float h) ? h : null);
+        var f = new Fireworks(origin, p => ground != null && ground.TryGetHeight(p, out float h) ? h : null);
         world.AddChild(f);
         return f;
     }

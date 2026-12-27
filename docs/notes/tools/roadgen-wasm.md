@@ -48,7 +48,8 @@ browser's Web Worker, build the traffic-lights test region (`signal-test-region`
   Fixed in the libraries since #2088, so the host needs no workaround: TerrainFormat's files go through `TerrainJsonContext`
   (source-generated) under each file's own options (the bytes the reflection serializer wrote: test region `diff -rq`, 22 real
   region files serialized both ways), `LeafRecords.Prop<T>` carries `DynamicallyAccessedMembers`, the `CTTABLE` dump builds
-  `JsonNode`s. TerrainFormat and RoadGen build with `EnableTrimAnalyzer`: **a trim warning there is a break here**. A new JSON
+  `JsonNode`s. `tools/traffic-web/build.sh` builds TerrainFormat and RoadGen with `EnableTrimAnalyzer`: **a trim warning there is a break here**
+  (alone: `tools/build.sh tools/RoadGen -p:EnableTrimAnalyzer=true --no-incremental`; not in everyday builds, it is slow). A new JSON
   file in TerrainFormat gets a `[JsonSerializable]` line in `TerrainJsonContext.cs`.
 - **The download**: the EGM2008 geoid grid (1.7 MB, already gzipped; only the cube leaves read it) and RoadGen's built-in
   `switzerland.bin` (0.4 MB, the cantons; a design brings its own zones, and the OSM import its own 3 KB table, `osm-design-import`) are left out of the browser's build (#2088) by .NET

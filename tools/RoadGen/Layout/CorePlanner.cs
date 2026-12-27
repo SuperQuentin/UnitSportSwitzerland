@@ -92,6 +92,8 @@ public static class CorePlanner
 
     /// <summary>A core failing its checks is laid again with its mouths within this, then <see cref="LocalMostMouth"/> (m).</summary>
     public const double RetryMostMouth = 20;
+    /// <summary>A starred fallback is laid again nearer where that paves less than this share of it (<see cref="Fallback"/>, #2759).</summary>
+    public const double RetryLessThan = 0.75;
 
     private static JunctionCore PlanWithin(JunctionPlan jp, Func<Vec2, bool>? blocked, bool trucks, Func<List<Connector>>? given, double most)
     {
@@ -133,7 +135,15 @@ public static class CorePlanner
         // a mouth stays on its street: at most MostMouth out, half the street where a junction stands at its other end (a
         // shorter street joins two nodes of one junction: phase 5's multi-node cores)
         double cap = most;
-        double Most(int k) => Math.Min(cap, arms[k].Reach);
+        // (#2930, Ontario) a mouth held at the marked crossing OSM maps on its arm, never inside the kerb line of a neighbouring arm's
+        // road (the crosswalk would stand in its lanes): there the kerb wins
+        var floor = new double[n];
+        var start = Frames(arms, m);
+        for (int k = 0; k < n; k++)
+            foreach (int j in (ReadOnlySpan<int>)[(k + n - 1) % n, (k + 1) % n])
+                if (j != k) floor[k] = Math.Max(floor[k], KerbCorner(start, arms, k, j));
+        double AtCrossing(int k) => arms[k].ReleaseHold ? double.MaxValue : Math.Max(arms[k].CrossingHold, floor[k]);
+        double Most(int k) => Math.Min(cap, Math.Min(arms[k].Reach, AtCrossing(k)));
         var held = new bool[n];
         var needs = new double[n];
         for (int round = 0; round < 8; round++)
@@ -178,6 +188,13 @@ public static class CorePlanner
         core.MouthsAtReach = Enumerable.Range(0, n).Count(k => held[k] && Most(k) < cap);
         for (int k = 0; k < n; k++)
             if (held[k] && Most(k) < cap) core.ArmsAtReach.Add(arms[k].Arm);
+        for (int k = 0; k < n; k++)
+            if (arms[k].CrossingHold < double.MaxValue && !arms[k].ReleaseHold)
+            {
+                core.CrossingFloors[arms[k].Arm] = (arms[k].CrossingHold, floor[k], needs[k]);
+                if (floor[k] > arms[k].CrossingHold) core.KerbWins.Add(arms[k].Arm);
+                if (held[k] && AtCrossing(k) < Math.Min(cap, arms[k].Reach)) core.HeldAtCrossing.Add(arms[k].Arm);
+            }
 
         // two arms leaving within a gore of each other at their mouths (a garage ramp beside its street, #854, the user, Oct 19):
         // a move between them turns back round the gore's nose, a U-turn no one makes
@@ -278,13 +295,38 @@ public static class CorePlanner
     }
 
     /// <summary>
-    /// A plain core where the planned one fails its checks (#854, the user, Oct 20: so the old layout can go): its mouths and
+    /// A plain core where the planned one fails its checks (#854, the user, Oct 20): its mouths and
     /// connectors, and between each mouth and the next a straight kerb, eased where the arms do not line up and pushed out wherever
     /// a connector passes beyond it (<see cref="InLineKerb"/>); where the kerbs cross, the loops cut away, the mouths kept. No check
     /// holds it back; <see cref="JunctionCore.IsFallback"/> counts it.
     /// </summary>
     /// <param name="limit">How far out each arm's mouth may stand (short of the next node where anything joins its street).</param>
     public static JunctionCore Fallback(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit = null)
+    {
+        var core = FallbackAt(jp, failed, limit, out bool starred);
+        // the mouths joined round their centre with one far out (two arms side by side, their gore's nose tens of metres off): the straight
+        // kerbs pave the whole field between them (#2759: 1,170 m2 at Sion 2910773,1320621, 35 m out along two living streets). Held nearer,
+        // or along the arms' kerbs: the smallest that keeps every mouth and leaves no more points of its paths unpaved
+        static bool Whole(JunctionCore c) => c is { Simple: true, Refused: null, MouthEndsCut: 0 };
+        // (counted as each is laid: the connectors are shared, the next laying moves them)
+        static int Off(JunctionCore c) => c.Connectors.Sum(x => x.Centre.Count(p => Outside(c.Outline, p) > 0.05));
+        if (!starred || !Whole(core) || !failed.Mouths.Any(m => m.Station > LocalMostMouth)) return core;
+        int off = Off(core);
+        (double Most, bool Follow) best = (double.MaxValue, false);
+        // (worth it from a quarter less: a tenth less asphalt is no better a junction)
+        double area = core.Area * RetryLessThan;
+        foreach (double most in (ReadOnlySpan<double>)[double.MaxValue, RetryMostMouth, LocalMostMouth])
+            foreach (bool follow in (ReadOnlySpan<bool>)[false, true])
+                if (At(most, follow) is var held && Whole(held) && Off(held) <= off && held.ConnectorsOutside <= core.ConnectorsOutside && held.Area < area)
+                    (best, area) = ((most, follow), held.Area);
+        return At(best.Most, best.Follow);
+        JunctionCore At(double most, bool follow) => FallbackAt(jp, failed,
+            // (an arm with a transition keeps its mouth: the transition's lanes start there)
+            a => Math.Min(a.Transition is null ? most : double.MaxValue, limit?.Invoke(a) ?? double.MaxValue), out _, follow);
+    }
+
+    /// <param name="follow">Where the mouths are joined round their centre: along both arms' kerbs in to where they meet, not straight across.</param>
+    private static JunctionCore FallbackAt(JunctionPlan jp, JunctionCore failed, Func<ArmPlan, double>? limit, out bool starred, bool follow = false)
     {
         var core = new JunctionCore { IsFallback = true };
         foreach (var m in failed.Mouths)
@@ -349,6 +391,13 @@ public static class CorePlanner
                 outline.Add(a.Left);
                 outline.Add(a.Right);
                 if (!star) outline.AddRange(InLineKerb(a.Right, -U(a), b.Left, U(b), core.Connectors));
+                else if (follow)
+                {
+                    Vec2 da = -U(a), db = -U(b), ab = b.Left - a.Right;
+                    double cross = da.Cross(db), ta = ab.Cross(db) / cross, tb = ab.Cross(da) / cross;
+                    // (on the inner side of the straight kerb, no further in than the mouths are apart)
+                    if (Math.Abs(cross) > 0.1 && ta > 0 && tb > 0 && Math.Max(ta, tb) < 2 * ab.Length && ab.Cross(da) > 0) outline.Add(a.Right + da * ta);
+                }
             }
             MergedCore.Clean(outline, ends);
             if (SignedArea(outline) < 0) outline.Reverse();
@@ -369,7 +418,7 @@ public static class CorePlanner
         }
         int Out(List<Vec2> ring) => paved.Count(p => Outside(ring, p) > OutsideTolerance);
         var outline = Build(star: false);
-        bool starred = false;
+        starred = false;
         // (the mouths joined round their centre where the kerbs cross)
         if (!Simple(outline) || !ends.All(outline.Contains))
         {
@@ -382,7 +431,7 @@ public static class CorePlanner
         core.MouthEndsCut = ends.Count(e => !outline.Contains(e));
         // a merged group's star outline that cut a mouth away swallows the streets between its members: Geneva 2501060,1117896
         // paved the verge between a road and a lane running side by side, 1,846 m2 in 70 m slivers that read as a pit from
-        // above. Its members keep their own caps instead (the old layout); one node's cut mouth is a small residue, kept.
+        // above. It is no one junction: its members are laid apart (#2934); one node's cut mouth is a small residue, kept.
         if (core.MouthEndsCut > 0 && jp.Merged?.Members is { Count: > 1 })
             core.Refused = "a merged fallback cut a mouth away";
         if (Environment.GetEnvironmentVariable("FALLBACKDBG") is not null)
@@ -406,6 +455,31 @@ public static class CorePlanner
             if (c.Outside > OutsideTolerance) core.ConnectorsOutside++;
         }
         return core;
+    }
+
+    /// <summary>
+    /// Today's cap as a core, whatever the junction is (#2934): <see cref="Cap"/> where its outline holds, else the cap's own boundary
+    /// as it stands, its mouths at today's trims, without a path through it. Never refused, never throwing.
+    /// </summary>
+    public static JunctionCore CapOf(JunctionPlan jp, Junction cap, IReadOnlyList<Connector> moves)
+    {
+        try
+        {
+            if (Cap(jp, cap, moves) is { Simple: true } core) return core;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }   // degenerate geometry (#1427): the boundary alone
+        var bare = new JunctionCore { IsFallback = true, IsCap = true, AsLaid = true };
+        bare.Outline.AddRange(cap.Boundary);
+        if (SignedArea(bare.Outline) < 0) bare.Outline.Reverse();
+        foreach (var a in jp.Arms)
+        {
+            double s = a.OldTrim;
+            bare.Mouths.Add(new CoreMouth(a.Arm, s, a.Axis!.At(s, a.Mouth.CarriagewayLeft), a.Axis.At(s, a.Mouth.CarriagewayRight)));
+        }
+        bare.Triangles.AddRange(EarClip.Triangulate(bare.Outline));
+        bare.Simple = Simple(bare.Outline);
+        bare.Area = Math.Abs(SignedArea(bare.Outline));
+        return bare;
     }
 
     /// <summary>
@@ -610,6 +684,27 @@ public static class CorePlanner
     }
 
     // ------------------------------------------------------------------ geometry of one connector
+
+    /// <summary>
+    /// Where arm <paramref name="k"/>'s kerb line on <paramref name="j"/>'s side meets <paramref name="j"/>'s on its side, as a station
+    /// on <paramref name="k"/> (#2930): the corner of the two roads' carriageways, squared; 0 where they do not meet ahead of both.
+    /// </summary>
+    private static double KerbCorner(Frame[] frames, List<ArmPlan> arms, int k, int j)
+    {
+        double best = double.MaxValue;
+        var (a, b) = (arms[k].Mouth, arms[j].Mouth);
+        foreach (double ok in (ReadOnlySpan<double>)[a.CarriagewayLeft, a.CarriagewayRight])
+            foreach (double oj in (ReadOnlySpan<double>)[b.CarriagewayLeft, b.CarriagewayRight])
+            {
+                Vec2 p = frames[k].Point(ok), q = frames[j].Point(oj), du = frames[k].U, dv = frames[j].U;
+                double cross = du.Cross(dv);
+                if (Math.Abs(cross) < 0.2) continue;   // near parallel: no corner between them
+                double t = (q - p).Cross(dv) / cross, u = (q - p).Cross(du) / cross;
+                // both stations ahead of the node: the corner between the two arms (the others lie behind one of them)
+                if (frames[k].Station + t >= 0 && frames[j].Station + u >= 0) best = Math.Min(best, frames[k].Station + t);
+            }
+        return best == double.MaxValue ? 0 : best;
+    }
 
     private static Frame[] Frames(List<ArmPlan> arms, double[] m)
     {
@@ -900,18 +995,22 @@ public static class CorePlanner
             double t = (double)k / steps, mt = 1 - t;
             s.Add(from * (mt * mt * mt) + c1 * (3 * mt * mt * t) + c2 * (3 * mt * t * t) + to * (t * t * t));
         }
-        var edges = connectors.SelectMany(c => c.Left.Concat(c.Right)).ToList();
         var kerb = new List<Vec2>(steps - 1);
         for (int k = 1; k < steps; k++)
         {
             var along = (s[k + 1] - s[k - 1]).Normalized();
             var outward = -along.Perp;
             double half = s[k + 1].DistanceTo(s[k - 1]) * 0.5, push = 0;
-            foreach (var p in edges)
+            var here = s[k];
+            void Push(List<Vec2> edge)
             {
-                var d = p - s[k];
-                if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                foreach (var p in edge)
+                {
+                    var d = p - here;
+                    if (Math.Abs(d.Dot(along)) <= half) push = Math.Max(push, d.Dot(outward));
+                }
             }
+            foreach (var c in connectors) { Push(c.Left); Push(c.Right); }
             // (a few centimetres, a lane edge's mitred points along the kerb, within the outline's tolerance: no push, else the
             // kerb and the bands carried along it wave, J9)
             kerb.Add(s[k] + outward * (push > OutsideTolerance ? push + 0.02 : 0));
@@ -1108,7 +1207,7 @@ public static class CorePlanner
                 // as the guide between two left lanes (the user, Oct 17)
                 if (lefts.Count > 0 && HasRaisedIsland(arms[index[lefts[0].ToArm]]))
                 {
-                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true));
+                    core.Lines.Add(new CoreLine("left", lefts[0].Left, Dashed: true, SingleLeft: lefts.Count == 1));
                     leftInto.Add(lefts[0].ToArm);
                 }
                 // (only into an exit carrying the riders' way on, as a bike lane marked through the core: the user, Oct 17)
@@ -1120,7 +1219,7 @@ public static class CorePlanner
                 var same = mine.Where(c => c.Move == move).OrderBy(c => c.FromOffset).ToList();
                 for (int k = 0; k + 1 < same.Count; k++)
                     if (same[k].ToId != same[k + 1].ToId && same[k].ToArm == same[k + 1].ToArm)
-                        core.Lines.Add(new CoreLine("pair", Middle(same[k].Right, same[k + 1].Left), Dashed: true));
+                        core.Lines.Add(new CoreLine("pair", Middle(same[k].Right, same[k + 1].Left), Dashed: true, move));
             }
         }
         if (rules.Has(JunctionRule.ExitIslands))
@@ -1129,9 +1228,22 @@ public static class CorePlanner
                     && HasIsland(arms[index[t.ToArm]]) && !leftInto.Contains(t.ToArm))
                     core.Lines.Add(new CoreLine("through", t.Left, Dashed: true));
 
-        static bool HasIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island || s.Kind == StripKind.Hatch && s.Way == StripWay.None);
+        static bool HasIsland(ArmPlan exit) => MedianAtMouth(exit) || exit.Mouth.Strips.Any(s => s.Kind == StripKind.Hatch && s.Way == StripWay.None);
         // a kerbed island, not a painted hatch (the user, Oct 17)
-        static bool HasRaisedIsland(ArmPlan exit) => exit.Mouth.Strips.Any(s => s.Kind is StripKind.Island);
+        static bool HasRaisedIsland(ArmPlan exit) => MedianAtMouth(exit);
+    }
+
+    /// <summary>
+    /// An exit's median at its mouth, as a reason for a guide past it: (#2930) a merged dual carriageway's median now runs on to every
+    /// mouth (its left lanes' width in it), where it reached only those whose median was wider than the left pocket built in it: only
+    /// those still count (the user's rule from the playtest, guides through a junction only for turns of two lanes or more, is the
+    /// coordinator's to decide for them: <see cref="CoreLine.SingleLeft"/> marks the single lefts' guides it leaves).
+    /// </summary>
+    private static bool MedianAtMouth(ArmPlan exit)
+    {
+        double island = exit.Mouth.Strips.Where(s => s.Kind == StripKind.Island).Sum(s => s.Width);
+        double pocket = exit.Mouth.Strips.Where(s => PocketRules.Left.Owns(s.Id)).Sum(s => s.Width);
+        return pocket > 0 ? island > pocket + 0.05 : island > 0.05 && !exit.Normal.Strips.Any(s => s.Kind == StripKind.Island && s.InCarriageway);
     }
 
     /// <summary>

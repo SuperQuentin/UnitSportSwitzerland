@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using UnitSport.Avatar;
+using UnitSport.Cinema;
 
 namespace UnitSport.Trailer;
 

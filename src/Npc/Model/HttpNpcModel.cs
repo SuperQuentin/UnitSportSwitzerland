@@ -23,12 +23,12 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
     public const int MaxChars = 32_768;
 
     /// <summary>The model's control words. Raon-1 nano wrote them inside a valid JSON string once in 30 replies (docs/notes/npc/model-connection.md).</summary>
-    private static readonly string[] TemplateMarks = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<|"];
+    private static readonly string[] TemplateMarks = ["<think>", "</think>", "<tool_call>", "</tool_call>", "<|", "<turn|>", "<channel|>"];
 
     private readonly Uri _chat = new(baseUrl, "chat/completions");
 
     // each request has its own timeout; a redirect would send the prompt somewhere nobody chose
-    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3) })
+    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3), PooledConnectionIdleTimeout = TimeSpan.FromSeconds(3) })
     {
         Timeout = System.Threading.Timeout.InfiniteTimeSpan,
     };
@@ -43,11 +43,17 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
         limit.CancelAfter(request.Timeout);
         try
         {
-            using var post = new HttpRequestMessage(HttpMethod.Post, _chat)
+            string body = Body(request, model);
+            // a pooled keep-alive connection the server closed meanwhile fails at once, before any byte of the reply: one new attempt on a fresh
+            // connection is safe then (nothing was streamed). Never after the headers: a stream that breaks off is the reply's problem.
+            HttpResponseMessage res;
+            for (int attempt = 0; ; attempt++)
             {
-                Content = new StringContent(Body(request, model), Encoding.UTF8, "application/json"),
-            };
-            using var res = await _http.SendAsync(post, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+                using var post = new HttpRequestMessage(HttpMethod.Post, _chat) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                try { res = await _http.SendAsync(post, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false); break; }
+                catch (HttpRequestException) when (attempt == 0 && !limit.IsCancellationRequested) { }
+            }
+            using var _res = res;
             if (!res.IsSuccessStatusCode) return new(NpcReplyState.BadReply, "", $"the model server answered {(int)res.StatusCode}");
             using var stream = await res.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
             return await Read(stream, request.Schema != null, onText, limit.Token).ConfigureAwait(false);
@@ -77,7 +83,12 @@ public sealed class HttpNpcModel(Uri baseUrl, string model) : INpcModel
             ["presence_penalty"] = request.PresencePenalty,
             ["cache_prompt"] = true,
             ["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false },
+            // Gemma 4 sometimes thinks all the same and is then cut at max_tokens: no tokens for it
+            ["thinking_budget_tokens"] = 0,
         };
+        if (request.TopP is { } topP) body["top_p"] = topP;
+        if (request.TopK is { } topK) body["top_k"] = topK;
+        if (request.MinP is { } minP) body["min_p"] = minP;
         if (request.Schema is { } schema)
             body["response_format"] = new JsonObject
             {

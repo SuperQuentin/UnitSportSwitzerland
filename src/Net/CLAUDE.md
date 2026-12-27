@@ -34,7 +34,7 @@ touches its topic; search with `grep -ril <word> docs/notes/net`.
 - `rejoin-cache` — a returning player (#1380): the tile index cached per server and merged at boot, `AssetKind.Digest` (hashes of the index and region files, no protocol bump), region files in parallel and skipped when unchanged, ready without the horizon, `Arrival.Rules` first on accept, `tools/joinbench.sh`
 - `http-tiles` — tiles from a static HTTP mirror (`--tiles-url`, `AssetKind.HttpBase`, `HttpAssetSource`): probe, 404 final, ENet fallback, 8 failures drop it; Caddy on the deploy host (#651)
 - `region-file-sync` — region-wide files a client pulls once (horizon, places) go through `ClientTerrainSync.SyncFileAsync`
-- `hosting` — Host from the menu: the client starts itself headless as a server (`--parent-pid` watchdog), joins it, kills it on leave
+- `hosting` — Host from the menu: the client starts itself headless as a server (`--parent-pid` watchdog), joins it, asks it to stop on leave (`--stop-file`) and waits while it saves (#2679)
 - `clock-sync` — One shared clock: `ClockSync.ServerNow` from min-RTT ping/pong samples; song position, beat phase and time of day are functions of it, never of anything local or summed per frame; server Unix stamps compare on `ServerUnixNow` (#452)
 - `perf-server-frame-metrics` — Server cost = `--serverstats` per-frame busy + `[stats] slow frame` lines; wrap periodic jobs in `ServerStats.Ran`; never the 1 s-max `TimeProcess` monitor
 - `perf-no-main-thread-periodic-jobs` — No per-player `GD.Print` on a server timer (blocks ms on Windows), file writes on a worker, `/proc` reads Linux-only

@@ -86,12 +86,11 @@ Shared code touched: `LaneGraph.Build` adds the tram paths at lights as conflict
 
 ## Models (#1147)
 
-- `Avatar/TrafficModeMeshBuilder.cs`, the traffic cars' style (`TrafficMeshBuilder`): a few vertex-coloured boxes each,
+- `Avatar/TrafficModeMeshBuilder.cs`, the trams' box sections: a few vertex-coloured boxes each,
   authored +Z forward (built facing -Z), origin at the bottom middle, inside the mover's collision box.
-  `Walker(look)` (8 clothes x 4 skins, hair), `Rider(look)` (octagon tyres, spoke cross, bar frame, rider leaning to the bars,
-  helmet; 6 bike/jersey x 4 skins), `TramSection(livery, length, cabFront, cabBack, pantograph, bellows)` (low skirt, window
+  `TramSection(livery, length, cabFront, cabBack, pantograph, bellows)` (low skirt, window
   band, pair doors, cab noses with raked windscreens, head/tail and destination lamps, a bellows over the 0.6 m gangway, the
   pantograph on the middle section; liveries Geneva, Geneva older, Zurich, Basel). Cached per key: one mesh per look.
-- A pooled walker/rider keeps the look it was built with (`_rng` at creation); a tram draws one livery for all its sections.
-- No animation (no leg swing): nothing per frame. Model viewer: Traffic (`Walker`, `Walkers, looks`, `Rider`, `Riders, looks`,
-  `Tram, <livery>`, `Tram section, front cab`).
+- Walkers are people (`traffic-walkers`), riders real bikes (`avatar/traffic-cars`, #2746): their boxes are gone. A pooled rider
+  keeps the look it was built with (`_rng` at creation); a tram draws one livery for all its sections.
+- Model viewer: Traffic (`Tram, <livery>`, `Tram section, front cab`).

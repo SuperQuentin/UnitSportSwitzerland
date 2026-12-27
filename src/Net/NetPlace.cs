@@ -48,7 +48,7 @@ public partial class NetPlace : Node
             _z = value;
             _global = GlobalPos.FromWire(NetX, NetY, value, (BodyId)NetBody);
             // the authority is the body's: this child was added after the body's was set
-            if (GetParent() is Node3D body && !body.IsMultiplayerAuthority()) body.Position = _origin.ToWorld(_global);
+            if (GetParent() is Node3D body && !body.IsMultiplayerAuthority() && !Held) body.Position = _origin.ToWorld(_global);
         }
     }
     private double _z;
@@ -62,7 +62,7 @@ public partial class NetPlace : Node
         set
         {
             _turn = value;
-            if (GetParent() is Node3D body && !body.IsMultiplayerAuthority())
+            if (GetParent() is Node3D body && !body.IsMultiplayerAuthority() && !Held)
                 body.Quaternion = _origin.Frame.WorldTurn(body.Position, value);
         }
     }
@@ -76,11 +76,15 @@ public partial class NetPlace : Node
         set
         {
             _vel = value;
-            if (GetParent() is CharacterBody3D body && !body.IsMultiplayerAuthority())
+            if (GetParent() is CharacterBody3D body && !body.IsMultiplayerAuthority() && !Held)
                 body.Velocity = _origin.Frame.WorldOfEnu(body.Position, value);
         }
     }
     private Vector3 _vel;
+
+    /// <summary>Until this physics frame this peer moves its copy itself (an aircraft on rails, #2606): what arrives is kept, not applied.</summary>
+    public ulong HeldUntil { get; set; }
+    public bool Held => HeldUntil > Engine.GetPhysicsFrames();
 
     private readonly WorldOrigin _origin;
     private EnuNear _enu;

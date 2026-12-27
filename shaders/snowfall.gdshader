@@ -26,6 +26,10 @@ uniform float density = 1.0;       // 0..1: the share of flakes drawn. OccasionP
 uniform float fog_start = 3500.0;
 uniform float fog_end = 8000.0;
 uniform float indoors_below = -2000.0; // camera heights under this are inside a building
+// a terminal standing in place (#2579): no flake falls under its roof, whichever side the camera is on
+uniform sampler2D roof_distance : filter_linear, repeat_disable, hint_default_white; // m from its walls, below 0 inside
+uniform mat4 roof_frame;               // world into the terminal's frame, x and z to 0..1 over the texture
+uniform float roof_height = 0.0;       // m over its floor; 0: none near
 
 varying float keep;
 
@@ -50,7 +54,12 @@ void vertex() {
     float size = 0.035 + 0.0035 * length(view);
     view.xy += UV * size;
     VERTEX = view;
-    if (cam.y < indoors_below) {
+    bool under_roof = false;
+    if (roof_height > 0.0) {
+        vec3 q = (roof_frame * vec4(world, 1.0)).xyz;
+        under_roof = q.y < roof_height && q.x > 0.0 && q.x < 1.0 && q.z > 0.0 && q.z < 1.0 && textureLod(roof_distance, q.xz, 0.0).r < 0.0;
+    }
+    if (cam.y < indoors_below || under_roof) {
         keep = 0.0;
         VERTEX = vec3(0.0); // every corner on one point: a degenerate quad, nothing rasterised
     }

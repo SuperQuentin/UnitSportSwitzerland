@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Adventure;
 using UnitSport.Adventure.Places;
+using UnitSport.Core;
 using UnitSport.Ui;
 
 namespace UnitSport.World.Locate;
@@ -120,4 +121,11 @@ public sealed class LocateMapPin : IMapOverlay
     }
 
     public bool Click(Vector2 lv95, MouseButton button) => false;
+
+    public void Markers(List<MapMarker> into)
+    {
+        if (_pin is not { } p) return;
+        var (label, e, n) = p;
+        into.Add(new MapMarker(MapMarkerKind.Pin, GlobalPos.FromLv95(e, n, 0), label, Red));
+    }
 }

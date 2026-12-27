@@ -8,8 +8,9 @@ using UnitSport.Terrain.Bodies;
 namespace UnitSport.World.Bodies;
 
 /// <summary>
-/// <c>--bodytravelcheck</c> (#2039), under <c>--frame earth</c> (<c>--chunks fixture:straight</c> will do: the Earth's places
-/// land on the fill): travel between bodies the way the place search does it, through <see cref="Teleporter"/>. In the fly
+/// <c>--bodytravelcheck</c> (#2039), under <c>--frame earth</c> (<c>--chunks fixture:straight</c> will do: it has ground only
+/// on its course, so there the course's start and end stand for Bern and Geneva below): travel between bodies the way the
+/// place search does it, through <see cref="Teleporter"/>. In the fly
 /// camera: the Earth to Apollo 11, the Moon to Bern, the Earth to Gale crater, Mars to Geneva. On foot: the Earth to
 /// Artemis Base, the Moon to Bern. Each time the anchor's body is the place's, the arrival settles on the ground there
 /// (220 m over it flying, standing on it walking) and within 0.01° of the place. Then online refuses another body with a
@@ -73,8 +74,11 @@ public partial class BodyTravelCheck : Node
         var apollo = BodyPlaces.For(BodyId.Moon).First(p => p.Name.Contains("Apollo 11"));
         var artemis = BodyPlaces.For(BodyId.Moon).First(p => p.Name == "Artemis Base");
         var gale = BodyPlaces.For(BodyId.Mars).First(p => p.Name.StartsWith("Gale"));
-        var (bernE, bernN) = (2600670.0, 1199655.0);
-        var (genevaE, genevaN) = (2500300.0, 1118000.0);
+        // a fixture course has ground only on its own leaves (no generated fill): the Earth's places are two points of it
+        var place = Terrain.Fixture.CoursePlace.Active;
+        var (bernE, bernN) = place?.Lv95(200, 0) ?? (2600670.0, 1199655.0);
+        var (genevaE, genevaN) = place?.Lv95(2600, 0) ?? (2500300.0, 1118000.0);
+        var (bernName, genevaName) = place == null ? ("Bern", "Geneva") : ("course start", "course end");
 
         // the fly camera
         await Trip(tp, "Earth -> Apollo 11 (fly)", () => tp.TeleportTo(apollo.Body, apollo.LatDeg, apollo.LonDeg, apollo.Name, (apollo.LandEast, apollo.LandNorth)),
@@ -87,10 +91,10 @@ public partial class BodyTravelCheck : Node
             return;
         }
         var bern = Terrain.Format.SwissGeodesy.ToLatLon(bernE, bernN);
-        await Trip(tp, "Moon -> Bern (fly)", () => tp.TeleportTo(bernE, bernN, "Bern"), BodyId.Earth, bern.LatDeg, bern.LonDeg, flying: true);
+        await Trip(tp, $"Moon -> {bernName} (fly)", () => tp.TeleportTo(bernE, bernN, bernName), BodyId.Earth, bern.LatDeg, bern.LonDeg, flying: true);
         await Trip(tp, "Earth -> Gale crater (fly)", () => tp.TeleportTo(gale.Body, gale.LatDeg, gale.LonDeg, gale.Name), BodyId.Mars, gale.LatDeg, gale.LonDeg, flying: true);
         var geneva = Terrain.Format.SwissGeodesy.ToLatLon(genevaE, genevaN);
-        await Trip(tp, "Mars -> Geneva (fly)", () => tp.TeleportTo(genevaE, genevaN, "Geneva"), BodyId.Earth, geneva.LatDeg, geneva.LonDeg, flying: true);
+        await Trip(tp, $"Mars -> {genevaName} (fly)", () => tp.TeleportTo(genevaE, genevaN, genevaName), BodyId.Earth, geneva.LatDeg, geneva.LonDeg, flying: true);
 
         // on foot
         world.ToggleMode();
@@ -101,7 +105,7 @@ public partial class BodyTravelCheck : Node
             await Trip(tp, "Earth -> Artemis Base (on foot)", () => tp.TeleportTo(artemis.Body, artemis.LatDeg, artemis.LonDeg, artemis.Name, (artemis.LandEast, artemis.LandNorth)),
                 BodyId.Moon, artemis.LatDeg, artemis.LonDeg, flying: false);
             Expect(tp.RefusalFor(BodyId.Jupiter, walker) != null, "a walker is refused Jupiter (no ground)");
-            await Trip(tp, "Moon -> Bern (on foot)", () => tp.TeleportTo(bernE, bernN, "Bern"), BodyId.Earth, bern.LatDeg, bern.LonDeg, flying: false);
+            await Trip(tp, $"Moon -> {bernName} (on foot)", () => tp.TeleportTo(bernE, bernN, bernName), BodyId.Earth, bern.LatDeg, bern.LonDeg, flying: false);
         }
 
         // online: another body waits for C3b, with a reason; the Earth from the Earth still goes

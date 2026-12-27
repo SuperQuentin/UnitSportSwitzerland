@@ -50,10 +50,32 @@ public static class Balconies
     public const int MaxPieces = 48;
 
     /// <summary>A building's balcony dress: the kind, its railing, how deep it reaches, flowers, colours (linear).</summary>
-    public readonly record struct BalconyStyle(BalconyKind Kind, RailingKind Railing, float Depth, bool Flowers, Color Slab, Color Rail, int Bloom)
+    public readonly record struct BalconyStyle(BalconyKind Kind, RailingKind Railing, float Depth, bool Flowers, Color Slab, Color Rail, int Bloom,
+        Rect2 Window = default)
     {
         public static readonly BalconyStyle None = new(BalconyKind.None, RailingKind.Bars, 0f, false, default, default, 0);
+
+        /// <summary>The wall's window in its cell (<see cref="WindowFrame"/>), the town facade's when none was given.</summary>
+        public Rect2 Frame => Window.Size == Vector2.Zero ? TownWindow : Window;
     }
+
+    /// <summary>The town facade's window in its cell, fractions of the column and the storey (the shader's reg 0 wlo, whi).</summary>
+    public static readonly Rect2 TownWindow = new(0.30f, 0.32f, 0.40f, 0.44f);
+
+    /// <summary>
+    /// The window a wall's look draws in each cell, as fractions of its column (x) and storey (y), the shader's <c>wlo</c>
+    /// and <c>whi</c> (building.gdshaderinc, "the opening in this window cell"): French rails and flower boxes go on it, so
+    /// they sit on the look's own windows (#2572). Null for a look whose windows wander off the grid or that has none: a
+    /// Valais valley house's small openings, each a little off its column, and a barn's, granary's or rustico's; old Valais
+    /// stone houses seldom have either.
+    /// </summary>
+    public static Rect2? WindowFrame(RegionalLook wall) => wall switch
+    {
+        RegionalLook.None => TownWindow,
+        RegionalLook.ValaisStone or RegionalLook.ValaisTimber or RegionalLook.Granary or RegionalLook.Barn or RegionalLook.Rustico => null,
+        RegionalLook.Engadin or RegionalLook.EngadinFarm => new Rect2(0.33f, 0.30f, 0.34f, 0.44f),
+        _ => new Rect2(0.36f, 0.36f, 0.28f, 0.36f),
+    };
 
     /// <summary>
     /// One balcony, French rail or flower box on a wall: its wall point at the floor (along the wall's axis from
@@ -94,9 +116,16 @@ public static class Balconies
     /// between the wars and after; the 1960s-80s blocks' continuous bands and loggias with Eternit or painted parapets;
     /// bar railings again from the late 80s; deep glass-railed slabs since 2005.
     /// </summary>
-    public static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed, int storeys)
+    public static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed, int storeys, RegionalLook wall = RegionalLook.None)
     {
         if (storeys < 2) return BalconyStyle.None;
+        // the parts sit on the wall's own windows (#2572): a wall whose look has none on the grid gets none
+        if (WindowFrame(wall) is not { } frame) return BalconyStyle.None;
+        return StyleOf(b, look, pitched, seed) with { Window = frame };
+    }
+
+    private static BalconyStyle StyleOf(Building b, RegionalLook look, bool pitched, uint seed)
+    {
         float r = Odds(seed, 1);
         var metal = Metals[(int)(Odds(seed, 2) * Metals.Length) % Metals.Length];
         int bloom = (int)(Odds(seed, 3) * 4f) % 4;
@@ -259,8 +288,9 @@ public static class Balconies
                     break;
                 case BalconyKind.French:
                 case BalconyKind.Sill:
+                    var win = style.Frame;   // on the wall's own window (#2572)
                     for (int c = 0; c < s.Columns; c++)
-                        spans.Add(((c + 0.3f) * colW - 0.06f, (c + 0.7f) * colW + 0.06f, false, false));
+                        spans.Add(((c + win.Position.X) * colW - 0.06f, (c + win.End.X) * colW + 0.06f, false, false));
                     break;
             }
             if (spans.Count == 0) continue;

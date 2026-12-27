@@ -73,7 +73,7 @@ public class NpcModelTests
         await w.WriteAsync("data: [DONE]\n\n");
     });
 
-    private static HttpNpcModel Model(Server s) => new(s.Url, "raon-1-nano");
+    private static HttpNpcModel Model(Server s) => new(s.Url, "gemma-4-e4b-it");
 
     [Fact]
     public async Task AReplyStreamsAndIsPutTogether()
@@ -99,6 +99,8 @@ public class NpcModelTests
         Assert.True(root.GetProperty("stream").GetBoolean());
         Assert.True(root.GetProperty("cache_prompt").GetBoolean());
         Assert.False(root.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+        Assert.Equal(0, root.GetProperty("thinking_budget_tokens").GetInt32());
+        Assert.False(root.TryGetProperty("top_p", out _));
         Assert.Equal(0.1, root.GetProperty("temperature").GetDouble());
         Assert.Equal(1.5, root.GetProperty("presence_penalty").GetDouble());
         Assert.Equal("json_schema", root.GetProperty("response_format").GetProperty("type").GetString());
@@ -122,6 +124,35 @@ public class NpcModelTests
         using var server = Says("{\"line\":\"It's a mess!] }</tool_call></thi", "nk> Oh, hey!\"}");
         using var model = Model(server);
         Assert.Equal(NpcReplyState.BadReply, (await model.Ask(Hello with { Schema = "{}" })).State);
+    }
+
+    [Fact]
+    public async Task AConnectionTheServerClosedIsRetriedOnceBeforeAnyByte()
+    {
+        int seen = 0;
+        using var server = new Server(async w =>
+        {
+            // the first connection is dropped after its request was read, as a stale keep-alive one is; the next one is answered
+            if (Interlocked.Increment(ref seen) == 1) throw new IOException("closed");
+            await Head(w);
+            await Piece(w, "Hi");
+            await Piece(w, null, "stop");
+            await w.WriteAsync("data: [DONE]\n\n");
+        });
+        using var model = Model(server);
+        var reply = await model.Ask(Hello);
+        Assert.Equal((NpcReplyState.Ok, "Hi"), (reply.State, reply.Text));
+        Assert.Equal(2, seen);
+    }
+
+    [Fact]
+    public async Task AConnectionThatIsAlwaysClosedIsTriedTwiceAndIsUnavailable()
+    {
+        int seen = 0;
+        using var server = new Server(_ => { Interlocked.Increment(ref seen); throw new IOException("closed"); });
+        using var model = Model(server);
+        Assert.Equal(NpcReplyState.Unavailable, (await model.Ask(Hello)).State);
+        Assert.Equal(2, seen);
     }
 
     [Fact]
@@ -203,9 +234,113 @@ public class NpcModelTests
         Assert.False(LocalNpcModel.Create("", here).Available);
         Assert.False(LocalNpcModel.Create(here, null).Available);
         Assert.False(LocalNpcModel.Create(here + ".missing", here).Available);
-        string[] args = LocalNpcModel.Arguments("C:/my models/a.gguf", 5000);
+        string[] args = LocalNpcModel.Arguments("C:/my models/a.gguf", 5000, "Vulkan1");
         Assert.Equal("127.0.0.1", args[Array.IndexOf(args, "--host") + 1]);
         Assert.Contains("C:/my models/a.gguf", args);
+        Assert.Equal("Vulkan1", args[Array.IndexOf(args, "--device") + 1]);
+        Assert.Equal("none", args[Array.IndexOf(args, "--split-mode") + 1]);
+        Assert.Equal("512", args[Array.IndexOf(args, "--cache-ram") + 1]);
+    }
+
+    [Fact]
+    public void TheServerListensOnThisMachineOnly()
+    {
+        string[] args = LocalNpcModel.Arguments("a.gguf", 5000, "Vulkan0");
+        Assert.Single(args, "--host");
+        Assert.Equal("127.0.0.1", args[Array.IndexOf(args, "--host") + 1]);
+        Assert.DoesNotContain("0.0.0.0", args);
+        Assert.DoesNotContain("::", args);
+    }
+
+    private const string TwoGpus = """
+        ggml_vulkan: Found 2 Vulkan devices:
+        Available devices:
+          Vulkan0: NVIDIA GeForce RTX 2080 Ti (11264 MiB, 10140 MiB free)
+          Vulkan1: Intel(R) UHD Graphics (630) (16000 MiB, 15000 MiB free)
+        """;
+
+    [Fact]
+    public void TheDevicesAreReadFromWhatTheProgramPrints()
+    {
+        var devices = LlamaDevices.Parse(TwoGpus.Replace("\n", "\r\n"));
+        Assert.Equal([new("Vulkan0", "NVIDIA GeForce RTX 2080 Ti", 11264, 10140), new("Vulkan1", "Intel(R) UHD Graphics (630)", 16000, 15000)], devices);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("Available devices:\n  (none)\n")]
+    [InlineData("load_backend: failed to load vulkan-1.dll\nerror: invalid argument: --list-devices\n")]
+    [InlineData("Available devices:\n  CPU: 13th Gen Intel(R) Core(TM) i7 (32000 MiB, 20000 MiB free)\n")]
+    public void NoDevicesInWhatIsNotAList(string? output) => Assert.Empty(LlamaDevices.Parse(output));
+
+    [Fact]
+    public void TheDeviceIsTheOneWithMostFreeMemoryThatHasRoom()
+    {
+        var devices = LlamaDevices.Parse(TwoGpus);
+        Assert.Equal("Vulkan1", LlamaDevices.Choose(devices, 3000)!.Value.Name);
+        Assert.Equal("Vulkan0", LlamaDevices.Choose(devices.Take(1), 3000)!.Value.Name);
+        Assert.Equal("Vulkan1", LlamaDevices.Choose(devices, 12000)!.Value.Name);
+        Assert.Null(LlamaDevices.Choose(devices, 16000));
+        Assert.Null(LlamaDevices.Choose([], 1));
+    }
+
+    private static readonly List<LlamaDevice> Mixed =
+    [
+        new("Vulkan0", "NVIDIA GeForce RTX 2080 Ti", 11000, 10000), new("Vulkan1", "NVIDIA GeForce RTX 2080 Ti", 11000, 10400),
+        new("Vulkan2", "Intel(R) UHD Graphics 630", 32000, 30000),
+    ];
+
+    [Fact]
+    public void TheGameAdapterDecidesWhichDevicesCount()
+    {
+        string[] Names(GpuAdapter a) => LlamaDevices.Allowed(Mixed, a).Select(d => d.Name).ToArray();
+        Assert.Equal(["Vulkan0", "Vulkan1", "Vulkan2"], Names(new("", AdapterKind.Discrete)));   // headless
+        Assert.Equal(["Vulkan0", "Vulkan1", "Vulkan2"], Names(new("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Unknown)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("NVIDIA GeForce RTX 2080 Ti", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("nvidia geforce rtx 2080 ti/PCIe/SSE2", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan2"], Names(new("Intel(R) UHD Graphics 630", AdapterKind.Discrete)));
+        Assert.Equal(["Vulkan0", "Vulkan1"], Names(new("Intel(R) UHD Graphics 630", AdapterKind.Integrated)));
+        Assert.Empty(Names(new("AMD Radeon RX 7600", AdapterKind.Discrete)));
+        // a small discrete card with no room is never replaced by the integrated one's shared memory
+        var small = new List<LlamaDevice> { new("Vulkan0", "GeForce GTX 1050", 2000, 1900), new("Vulkan1", "Intel(R) UHD Graphics 630", 32000, 30000) };
+        Assert.Null(LlamaDevices.Choose(LlamaDevices.Allowed(small, new("GeForce GTX 1050", AdapterKind.Discrete)), 3000));
+        Assert.Equal("Vulkan1", LlamaDevices.Choose(small, 3000)!.Value.Name);
+    }
+
+    [Fact]
+    public async Task WithoutAGpuThereIsNoLocalModelAndTheLogSaysWhy()
+    {
+        // a real program that lists no device (where.exe, /bin/true print nothing of the kind)
+        string program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/bin/true";
+        var lines = new List<string>();
+        using var model = LocalNpcModel.Create(program, typeof(NpcModelTests).Assembly.Location, (l, warning) => lines.Add((warning ? "W " : "") + l));
+        var reply = await model.Ask(Hello with { Timeout = TimeSpan.FromMinutes(1) });
+        Assert.Equal((NpcReplyState.Unavailable, "local: no usable GPU"), (reply.State, reply.Error));
+        Assert.False(model.Available);
+        Assert.Contains("W [npc] local: no usable GPU", lines);
+    }
+
+    [Fact]
+    public void ALogLineSaysWhichPathIsMissing()
+    {
+        var lines = new List<string>();
+        Assert.False(LocalNpcModel.Create("", null, (l, _) => lines.Add(l)).Available);
+        Assert.Equal(["local: no llama-server (npcLlamaServer)"], lines);
+    }
+
+    [Fact]
+    public async Task WindowsEndsAProgramWhenItsJobIsClosed()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), ["-n", "100", "127.0.0.1"])
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        var job = JobProcess.Start(info);
+        var child = System.Diagnostics.Process.GetProcessById(job.Process.Id);
+        Assert.False(child.HasExited);
+        job.Dispose();   // what the system does for us when the game dies: the handle goes
+        Assert.True(await Task.Run(() => child.WaitForExit(10_000)), "the program outlived its job");
+        child.Dispose();
     }
 
     [Fact]
@@ -215,6 +350,7 @@ public class NpcModelTests
         string program = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "where.exe") : "/bin/false";
         using var model = LocalNpcModel.Create(program, typeof(NpcModelTests).Assembly.Location);
         Assert.True(model.Available);
+        // (it lists no GPU, so it is never started: the same unavailable for good)
         // the request starts the program and comes back the moment it has ended: the minute is only for a machine that is busy
         Assert.Equal(NpcReplyState.Unavailable, (await model.Ask(Hello with { Timeout = TimeSpan.FromMinutes(1) })).State);
         Assert.False(model.Available);

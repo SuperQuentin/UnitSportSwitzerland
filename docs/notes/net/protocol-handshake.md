@@ -9,6 +9,10 @@
   objects, the time) only on a matching `Hello` (`ServerWorld.OnPeerAccepted`).
 - **Bump `Handshake.Protocol`** on any wire change an older peer would misread. 2 = positions in
   LV95 (#185).
+- **A forgotten bump fails tier 0** (#2677, `RpcFingerprintTests`): `Handshake.RpcFingerprint` is "protocol:hash" of every
+  `[Rpc]` signature in `src/` (class, name, argument types, mode, channel); the failure says what to write. It does not see
+  replicated properties, dictionary keys or an argument's changed meaning: bump for those by hand. Two branches that
+  both change RPCs conflict on that line: take the next number and the hash the test gives.
 - **Its three RPCs (`Hello`, `Refuse`, `Welcome`) must never change.** Godot numbers a node's RPCs
   by name, so adding one to a node renumbers the rest and two versions call each other's methods by
   mistake; this node is how two versions find out they differ. A wrong protocol gets `Refuse` with

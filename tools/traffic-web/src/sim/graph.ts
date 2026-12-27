@@ -74,6 +74,8 @@ export interface Lane {
   /** x, y interleaved, in its travel direction */
   pts: Float64Array;
   cum: Float64Array;
+  /** per piece between two points: its direction (unit), worked out once (pointAt reads it for every mover, every step) */
+  ux: Float64Array; uy: Float64Array;
   length: number;
   openFrom: number; openTo: number;
   /** the limit, m/s */
@@ -144,8 +146,7 @@ export function pointAt(lane: Lane, s: number): { x: number; y: number; dx: numb
   const span = c[i + 1] - c[i];
   const t = span > 1e-9 ? Math.min(1, Math.max(0, (s - c[i]) / span)) : 0;
   const dx = p[i * 2 + 2] - p[i * 2], dy = p[i * 2 + 3] - p[i * 2 + 1];
-  const len = Math.hypot(dx, dy) || 1;
-  return { x: p[i * 2] + dx * t, y: p[i * 2 + 1] + dy * t, dx: dx / len, dy: dy / len };
+  return { x: p[i * 2] + dx * t, y: p[i * 2 + 1] + dy * t, dx: lane.ux[i], dy: lane.uy[i] };
 }
 
 /** The arc on `lane` nearest (x, y) and the distance to it. */
@@ -178,6 +179,12 @@ function makeLane(id: number, src: CarLane): Lane {
   const pts = Float64Array.from(src.points);
   const cum = new Float64Array(n);
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+  const ux = new Float64Array(Math.max(0, n - 1)), uy = new Float64Array(Math.max(0, n - 1));
+  for (let i = 0; i + 1 < n; i++) {
+    const dx = pts[i * 2 + 2] - pts[i * 2], dy = pts[i * 2 + 3] - pts[i * 2 + 1];
+    const len = Math.hypot(dx, dy) || 1;
+    ux[i] = dx / len; uy[i] = dy / len;
+  }
   const limit = Math.max(5, src.speedKmh) / 3.6;
   const vmax = new Float64Array(n).fill(limit);
   // a curve's speed: from the turn between a point's two legs over their mean length (sqrt(a / curvature))
@@ -197,7 +204,7 @@ function makeLane(id: number, src: CarLane): Lane {
   return {
     id, src, kind: src.kind, modes, junction: src.junction ?? src.kind !== "road", crossing: src.crossing ?? "", reverse: src.reverse ?? -1,
     halts: src.halts ?? [], shares: (src.shares ?? []).map(s => ({ lane: s.lane, from: s.along[0], to: s.along[1], otherFrom: s.other[0], otherTo: s.other[1] })),
-    pts, cum, length,
+    pts, cum, ux, uy, length,
     openFrom: Math.max(0, src.open[0]), openTo: Math.min(length, src.open[1]),
     limit, vmax: smooth, left: src.left, right: src.right, next: src.next.slice(), prev: [],
     stop: src.stop && src.stop.signal >= 0 ? { at: src.stop.at, signal: src.stop.signal } : null,

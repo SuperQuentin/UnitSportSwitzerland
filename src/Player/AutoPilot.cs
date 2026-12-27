@@ -165,6 +165,12 @@ public sealed class AutoPilot
     /// <summary>A top speed in m/s it never goes past, whatever the line allows (a probe's drive on open roads, #1710); none by default.</summary>
     public float MaxSpeed = float.MaxValue;
 
+    /// <summary>
+    /// What the junction ahead allows now (m/s; #2248: a bot at the wheel under the traffic's rules, <c>Bots/BotJunctions</c>): it
+    /// never goes past it, and standing for it (a red, its turn, a gap) is not being held up, so it is never put back on the line for it.
+    /// </summary>
+    public float JunctionCap = float.MaxValue;
+
     public float Arc => Route.Line.Arc[D.Near];
     public string Label => Spec?.Label ?? Player.Vehicle?.Label ?? "Runner";
     private CarSpec S => Spec!;
@@ -296,7 +302,7 @@ public sealed class AutoPilot
         // Standing still for 10 s with the race on, whatever holds it (a jam of racers and traffic
         // each waiting for the other — measured: all six cars parked at 170 m for ten minutes):
         // put back on the line past it, the way a game unsticks a car
-        _held = motion.Speed < 1f && !Finished ? _held + dt : 0f;
+        _held = motion.Speed < 1f && !Finished && JunctionCap >= 1f ? _held + dt : 0f;
         if (_held > 3f && _held - dt <= 3f || _held > 6f && _held - dt <= 6f) Log?.Invoke($"{Label}: held {_held:F0} s ({Seen})");
         if (_held > 10f) { _held = 0f; ResetToLine($"held up ({(Seen.Length > 0 ? Seen : "nothing seen")})"); }
         var input = Policy(ref D, Player.GlobalPosition, motion, dt, live: true);
@@ -864,7 +870,10 @@ public sealed class AutoPilot
         float steer = Mathf.Clamp(-angle * 2.6f * Mathf.Clamp(15f / Mathf.Max(v, 1f), 0.25f, 1f), -1f, 1f);
 
         // this car's own speed along its own profile, a beat ahead
-        float want = Mathf.Min(Mathf.Min(d.Cap, MaxSpeed), Mathf.Min(Profile[d.Near], Profile[line.IndexAt(s0 + v * 0.3f)]));
+        // (the profile's point 0 is its standing start, 0 m/s: a car standing beside it, nearer it than point 1, would ask for 0 for
+        // ever and never move off; a bot's drive did, #2248)
+        int here = Mathf.Min(Mathf.Max(d.Near, 1), Profile.Length - 1);
+        float want = Mathf.Min(Mathf.Min(d.Cap, Mathf.Min(MaxSpeed, JunctionCap)), Mathf.Min(Profile[here], Profile[Mathf.Max(line.IndexAt(s0 + v * 0.3f), here)]));
         // off the line toward the inside of a bend (beside a rival, up the inside): a tighter radius
         // than the profile's, √(R'/R) of its speed
         float kHere = line.Curvature[line.IndexAt(s0 + v * 0.3f)];
@@ -1100,7 +1109,8 @@ public sealed class AutoPilot
         // the bank takes the yaw's sign and the steer the opposite (SteerByLean: target = -steer·φmax)
         float steer = Mathf.Clamp(-bank / Mathf.Max(_maxLean, 0.1f), -1f, 1f);
 
-        float want = Mathf.Min(Profile[D.Near], Profile[line.IndexAt(s0 + v * 0.5f)]);
+        int here = Mathf.Min(Mathf.Max(D.Near, 1), Profile.Length - 1);   // never point 0's standing start (#2248)
+        float want = Mathf.Min(Profile[here], Profile[Mathf.Max(line.IndexAt(s0 + v * 0.5f), here)]);
         int ai = line.IndexAt(s0 + look);
         // past the line: pull over to the right and stop, out of the way of whoever is still racing
         float side = Finished ? -RoomR(ai) - line.Offset[ai] : 0f;

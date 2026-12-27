@@ -15,9 +15,10 @@ for f in 440:40 550:45 660:50 770:55; do
   ffmpeg -y -loglevel error -f lavfi -i "sine=f=$hz:b=4:d=$d" -ac 1 -ar 22050 "$PWD/$OUT/concertsong_$hz.wav" || { echo "ffmpeg is needed on PATH"; exit 1; }
   FIX+=(--cdfixture "$PWD/$OUT/concertsong_$hz.wav")
 done
+ffmpeg -y -loglevel error -f lavfi -i "sine=f=880:b=4:d=45" -ac 1 -ar 22050 "$PWD/$OUT/concertsong_new.wav"   # the song A uploads (#3000)
 rm -f $OUT/concertsong_A.log $OUT/concertsong_B.log $OUT/concertsong_C.log   # the late joiner waits on a line of this run's A log
 tc_server 360 120 $OUT/concertsong_server.log --server --port $PORT --admin-password test $WORLD "${FIX[@]}"
-tc_client 300 $OUT/concertsong_A.log --connect 127.0.0.1:$PORT --name SetA $WORLD --concertsongs A --cache "$PWD/$OUT/concertsong_cache_A" &
+tc_client 300 $OUT/concertsong_A.log --connect 127.0.0.1:$PORT --name SetA $WORLD --concertsongs A --newsong "$PWD/$OUT/concertsong_new.wav" --cache "$PWD/$OUT/concertsong_cache_A" &
 A=$!
 tc_client 300 $OUT/concertsong_B.log --connect 127.0.0.1:$PORT --name SetB $WORLD --concertsongs B --cache "$PWD/$OUT/concertsong_cache_B" &
 B=$!
