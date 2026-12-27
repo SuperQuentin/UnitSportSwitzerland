@@ -1,3 +1,4 @@
+using System.Globalization;
 using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Ramp;
@@ -57,14 +58,14 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Until(() => AirRamp.Instance != null && Ramp.Planned(_airport), 200), "the airport's buses are planned");
         if (_failures > 0) return;
         if (s_only.Contains("land", StringComparison.Ordinal)) await Land();
-        if (_failures == 0 && s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
+        if (s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
         Say("done");
     }
 
-    /// <summary>The first bus from now on of a flight that arrives or leaves, by a door whose name the plan of this building has.</summary>
-    private (Flight F, BusTrip T, TerminalDoor Door)? Next(bool arrives, double from)
+    /// <summary>The first bus from now on of a flight that arrives or leaves, and the building and the door it is from.</summary>
+    private (Flight F, BusTrip T, (string Terminal, string Gate) At)? Next(bool arrives, double from)
     {
-        (Flight, BusTrip, TerminalDoor)? best = null;
+        (Flight, BusTrip, (string, string))? best = null;
         double first = double.MaxValue;
         var now = AirTraffic.At(AirTraffic.Clock);
         var gates = TerminalPlace.BusGates(AirportTerminals.Known.First(t => t.Site.Code == _airport).Site);
@@ -73,16 +74,32 @@ public partial class ApronBusProbe : PassengerProbe
             if (f.Arrives == arrives && !_listed)
                 GD.Print($"{Log} {f.Number} {f.Direction} {f.Blocks:HH:mm} {f.Aircraft} stand {f.Stand} gate {(f.Stand is { } at && gates.TryGetValue(at, out var g) ? g.Gate : "-")} buses {Ramp.BusesOf(_airport, f.Id)?.Trips.Count ?? 0} seats {PassengerPlaces.SeatsOf(_airport, f)}{(f.Cancelled ? " cancelled" : "")}");
             if (f.Arrives != arrives || f.Cancelled || f.Stand is not { } stand || Ramp.BusesOf(_airport, f.Id) is not { } its) continue;
-            if (!gates.TryGetValue(stand, out var gate) || Plan.Doors.Find(d => d.Kind == DoorKind.Apron && d.Ref == gate.Gate) is not { } door) continue;
+            if (!gates.TryGetValue(stand, out var gate)) continue;
             foreach (var t in its.Trips)
-                if (t.In.From > from && t.In.From < first && (arrives || PassengerPlaces.SeatsOf(_airport, f) != null)) (first, best) = (t.In.From, (f, t, door));
+                if (t.In.From > from && t.In.From < first && (arrives || PassengerPlaces.SeatsOf(_airport, f) != null)) (first, best) = (t.In.From, (f, t, gate));
         }
         _listed = true;
         return best;
     }
 
+    /// <summary>To the building a gate is in, and its door to the buses.</summary>
+    private async Task<TerminalDoor?> DoorOf((string Terminal, string Gate) at)
+    {
+        var place = AirportTerminals.Known.First(t => t.Site.Code == _airport && t.Terminal.Id == at.Terminal);
+        TerminalBuilding? there = null;
+        if (AirportTerminals.Instance?.Standing.TryGetValue(place.Key, out there) != true)
+        {
+            Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(0, 3, place.Outline.Min.Y - 12))), Vector3.Zero);
+            await Until(() => AirportTerminals.Instance?.Standing.TryGetValue(place.Key, out there) == true, 200);
+        }
+        if (there != null) _building = there;
+        var door = there?.Shape.Plan.Doors.Find(d => d.Kind == DoorKind.Apron && d.Ref == at.Gate);
+        Expect(door != null, $"gate {at.Gate} of {place.Key} has a door to the buses");
+        return door;
+    }
+
     private Vector3 At(int level, Vector2 at, float up = 0) => _building.ToGlobal(AirportTerminals.At3(Plan, level, at) + Vector3.Up * up);
-    private static string Clock(double t) => AirTraffic.At(t).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Clock(double t) => AirTraffic.At(t).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>Straight to a place that may move, on one's own feet.</summary>
     private async Task<bool> To(Func<Vector3> goal, double seconds, float near = 0.3f)
@@ -103,7 +120,8 @@ public partial class ApronBusProbe : PassengerProbe
     private async Task Leave()
     {
         // (time enough for the ticket: the gate's buses come half an hour before)
-        if (Next(false, AirTraffic.Clock + 90) is not var (flight, trip, door)) { Expect(false, "a flight leaves by bus"); return; }
+        if (Next(false, AirTraffic.Clock + 90) is not var (flight, trip, gate)) { Expect(false, "a flight leaves by bus"); return; }
+        if (await DoorOf(gate) is not { } door) return;
         GD.Print(F($"{Log} {flight.Number} at {flight.Blocks:HH:mm} from stand {flight.Stand}, gate {door.Ref}: buses {string.Join(", ", Ramp.BusesOf(_airport, flight.Id)!.Trips.Select(t => $"{Clock(t.In.From)}-{Clock(t.In.To)} there {Clock(t.Out.From)}"))}; now {Clock(AirTraffic.Clock)}"));
         await Pace(Fast);
         // it is on sale from some hours before on
@@ -181,10 +199,14 @@ public partial class ApronBusProbe : PassengerProbe
     /// <summary>In the bus until its doors open at the other end: carried, and the other one seen beside.</summary>
     private async Task Ride(ApronBusHost host, BusTrip trip, Vector3 stop)
     {
-        Say(F($"rides {Mine}"));
-        if (!Solo) Expect(await Heard(Other, "rides", 60), "the other one is in it too");
+        string way = trip.Visit.Arrives ? "in" : "out";
+        Say($"rides {way}");
+        if (!Solo) Expect(await Heard(Other, $"rides {way}", 60), "the other one is in it too");
         int steps = 0, falling = 0, seen = 0, hidden = 0;
-        float most = 0, off = 0, offMost = 0;
+        float most = 0;
+        // where both stand at one moment of the bus's own clock: they sway as it brakes and turns
+        double moment = (trip.With.From + trip.With.To) / 2;
+        Vector3? mine = null, theirs = null;
         var was = host.ToLocal(Me!.GlobalPosition);
         bool pictured = false, waited = true;
         while (host.Clock < trip.Out.From + BusTrip.Leaf)
@@ -204,12 +226,10 @@ public partial class ApronBusProbe : PassengerProbe
                 {
                     seen++;
                     if (!p.IsVisibleInTree()) hidden++;
-                    var at = host.ToLocal(p.GlobalPosition);
-                    off = new Vector2(at.X + InBus.X, at.Z + RampModels.BusDoorsAt[2 - Mine] - 0.2f).Length();
-                    // (its own bus may be a moment ahead of this one: at the end it walks out already)
-                    if (host.Clock < trip.With.To) offMost = Math.Max(offMost, off);
+                    if (theirs == null && host.Clock >= moment) theirs = host.ToLocal(p.GlobalPosition);
                 }
-            if (!pictured && host.Clock > (trip.With.From + trip.With.To) / 2)
+            if (host.Clock >= moment) mine ??= q;
+            if (!pictured && host.Clock > moment)
             {
                 pictured = true;
                 await Picture("b4_under_way", from: Beside(host, 1, 16, 5, 6));
@@ -217,25 +237,31 @@ public partial class ApronBusProbe : PassengerProbe
         }
         Expect(waited, "the bus arrives");
         Expect(steps > 300 && falling == 0 && most < 0.15f, F($"carried by the bus: {steps} steps, {falling} not on its floor, {most * 100:F0} cm the most in one, {stop.DistanceTo(host.GlobalPosition):F0} m along"));
-        if (!Solo) Expect(seen > steps * 0.8 && hidden == 0 && offMost < 0.7f, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden, {offMost:F2} m from its place at the most"));
+        if (Solo) return;
+        Say(F($"stood {way} {mine?.X ?? 99:F2} {mine?.Z ?? 99:F2}"));
+        string? told = await HeardStarting(Other, $"stood {way}", 60);
+        var where = told?.Split(' ') is [_, _, var x, var z] ? new Vector2(float.Parse(x, CultureInfo.InvariantCulture), float.Parse(z, CultureInfo.InvariantCulture)) : new Vector2(99, 99);
+        float off = theirs is { } t ? new Vector2(t.X, t.Z).DistanceTo(where) : 99;
+        Expect(seen > steps * 0.8 && hidden == 0 && off < 0.4f, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden, {off:F2} m from where it stood"));
     }
 
     // ---- from the aircraft ------------------------------------------------------------------------------------------------------
 
     private async Task Land()
     {
-        (Flight F, BusTrip T, TerminalDoor Door)? next;
+        (Flight F, BusTrip T, (string Terminal, string Gate) At)? next;
         if (_role == "B")
         {
             string? said = await HeardStarting("A", "lands", 300);
-            next = said == null ? null : Next(true, double.Parse(said.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture) - 1);
+            next = said == null ? null : Next(true, double.Parse(said.Split(' ')[1], CultureInfo.InvariantCulture) - 1);
         }
         else
         {
             next = Next(true, AirTraffic.Clock + 60);
             if (next is { } n) Say(F($"lands {n.T.In.From:F1}"));
         }
-        if (next is not var (flight, trip, door)) { Expect(false, "a flight comes in to a stand with a bus"); return; }
+        if (next is not var (flight, trip, gate)) { Expect(false, "a flight comes in to a stand with a bus"); return; }
+        if (await DoorOf(gate) is not { } door) return;
         GD.Print(F($"{Log} {flight.Number} comes in to stand {flight.Stand} at {flight.Blocks:HH:mm}, its bus {Clock(trip.In.From)}-{Clock(trip.In.To)} to gate {door.Ref}; now {Clock(AirTraffic.Clock)}"));
         await Pace(Fast);
         await Until(() => AirTraffic.Clock > trip.In.From - 45, 7200);
