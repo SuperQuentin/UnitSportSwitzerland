@@ -190,8 +190,16 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(Desk.Next == PassengerNext.Sit, $"to the seat: {Desk.NextText}");
         Say("in the cabin");
         if (!Solo) Expect(await Heard(Other, "in the cabin", 60), "the other one is in it too");
+        // a server's bot may still be on the stairs, or in the second bus: with the last player gone its aircraft and stairs go too
+        if (CmdArgs.Has("--apronbusbot")) Expect(await Until(BotSeated, 420), "the server's bot has come by bus too, and sits");
         Desk.Request(PassengerAsk.GiveUp);
         await Until(() => !Desk.Record.Travels, 5);
+    }
+
+    private bool BotSeated()
+    {
+        foreach (var p in FootPlayer.InTree) if (p.Npc && p.PoseKind == FootPlayer.PoseSit && p.DeckOn == Me!.DeckOn) return true;
+        return false;
     }
 
     private string Other => _role == "A" ? "B" : "A";
