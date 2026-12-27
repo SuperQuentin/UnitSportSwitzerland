@@ -58,7 +58,8 @@ Where today's controls go (none is dropped):
 | Effects | Live |
 | Cameras: cards, Cut, Operate / Leave, Program view, Record, Auto | Live (a press cuts to a camera, or films it while "Film it myself" is on) |
 | Cameras: Recordings (the folder) | Setup > Video out |
-| Tracking: switches, skeleton, stage, strip | Setup > Singer's moves |
+| Tracking: switches | Setup > Singer's moves |
+| Tracking: skeleton, face, stage, strip | Songs > a song > Tracking |
 | Network: Art-Net, sACN, OSC, Export patch | Setup > Lighting programs |
 | Network: NDI out | Setup > Video out |
 | Network: rig files and MVR-xchange | Setup > Stage rig |
@@ -81,8 +82,12 @@ Added Dec 27 2026, approved on the mockup. Songs tab: **Tracking** in an opened 
 
 - **Status**: Not tracked, Waiting its turn, Tracking (percent, step, bar), Tracked, Stopped, Failed (with the reason). While it runs the percent is also on the song's row.
 - **One button**: Start tracking, then Stop while it runs, then Track again once the videos changed. Remove tracking is apart. Stopping or failing leaves the performance the song had.
-- **Mini timeline** (tracked songs): dance, lips and place on the stage along the song, light where a video shows it, with the share at the end of the row and the playhead while that song plays.
-  It is `MotionStrip`, made smaller; it is for looking at, a click does nothing. The full strip with the skeleton and the stage stays in Setup > Singer's moves.
+- **Moves** (what a tracked song opens on; **Videos** is the other view of the page): the live picture, `MotionView` as it is today: the skeleton with its hands, the face (mouth and brows,
+  all the face a track keeps), the place on the stage. Each says whether it is seen, made up or the game's own at that moment.
+- **Mini timeline** under it: dance, lips and place along the song, light where a video shows it, with the share at the end of the row and the playhead. It is `MotionStrip`, made smaller.
+- The picture follows the song when it is the one playing. For another song of the set a play button previews it **without sound, for this player only**, and a click on the timeline picks the moment;
+  on the playing song that click does nothing, the music bar moves the song. So a performance can be judged before the show gets to it.
+- Setup > Singer's moves keeps the switches (dance, lips, place, gaps) and a link to this page; the picture and the strip move here, so they are in one place.
 - **Videos**: a list of up to `CdLimits.TrackInputs` (12) with add and remove, locked while it runs. After a run each says Used, or Not used and why. A video is named by its title when known, else by its link.
 - Adding a video tracks all of them again, since no video is kept: a few minutes a video. The song keeps its performance until the new one is ready.
 - The radio shows only the dance and lips icons.
