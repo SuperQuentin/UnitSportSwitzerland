@@ -16,6 +16,11 @@ and Lausanne. 550 have an EGID and 524 a GWR floor count. Median height 9.1 m, p
 The `Im Bau` solid is the volume **as surveyed**, so it records how far the site had got: a 1.3 m
 solid whose GWR record says 6 floors is a base slab. That is where the phase comes from.
 
+**Beside aircraft there is no site** (#3033). A yard keeps off roads and buildings, but the peers plan it from the leaf's bytes alone and
+know no stands. So where a region's airport networks are made (`--airport-sites`, `AirsideYards`), a building under construction whose
+yard could reach a stand or a taxiway (30 m from its walls to half a wingspan of that place's size) is stored as a finished one, `Other`, its other
+facts kept. A run changes only those leaves' buildings, a second run nothing. Leaf regions only: LV95 tiles keep theirs.
+
 ## The phase (`ConstructionSites.Progress`)
 
 `h` is the plan box's eave above the solid's base, measured against GWR's floors:
