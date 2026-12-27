@@ -129,6 +129,10 @@ public partial class VideoExporter : Node
 
     public bool Running => _phase is not (Phase.Idle or Phase.Finished);
 
+    private static VideoExporter? _last;
+    /// <summary>An export is running (<see cref="Core.FrameCap"/>).</summary>
+    public static bool Busy => IsInstanceValid(_last) && _last!.Running;
+
     /// <summary>0..1 through the capture, for the progress readout.</summary>
     public double Progress => _total == 0 ? 0 : Math.Clamp(_frame / (double)_total, 0, 1);
 
@@ -221,6 +225,7 @@ public partial class VideoExporter : Node
         BuildOverlay();
 
         _phase = Phase.Warmup;
+        _last = this;
         WarmupSettled = false;
         _waiting = 0;
         _stableFrames = 0;

@@ -102,6 +102,50 @@ public class AirportLandsideTests
         Assert.NotNull(plan.Walks.Of(park));
     }
 
+    /// <summary>
+    /// The marked way through a car park keeps to its aisles and leads through a row from a bay's one end to the other (#3076), however the
+    /// car park lies; no post stands in a bay, and the cars beside the way stay.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    [InlineData(45)]
+    [InlineData(90)]
+    public void A_walk_keeps_off_the_bays_of_its_car_park(double turn)
+    {
+        var (site, doors, data) = Fixture();
+        var ring = site.Landside.CarParks[0].Area.Outer;
+        var middle = SiteGeometry.Centroid(ring);
+        SitePoint Turned(SitePoint p) => middle + SitePoint.Dir(middle.HeadingTo(p) + turn) * p.DistanceTo(middle) * 0.8;
+        for (int i = 0; i < ring.Count; i++) ring[i] = Turned(ring[i]);
+        var lot = ParkingPlanner.Plan(ring.ConvertAll(p => (p.X, p.Y)), [], new Level());
+        Assert.True(lot.Bays.Count > 100);
+        foreach (var b in lot.Bays)
+        {
+            var nose = new SitePoint(Math.Cos(b.HeadingRad), Math.Sin(b.HeadingRad)) * (ParkingBay.StandardDepth / 2);
+            data.CarBays.Add(new AccessBay(new SitePoint(b.E, b.N) - nose, new SitePoint(b.E, b.N) + nose, ParkingBay.StandardWidth / 2, (b.Flags & ParkingBayFlags.Disabled) == 0));
+        }
+        foreach (var a in lot.Areas)
+            if (a.Kind == ParkingPlanner.AreaKind.Island) data.Patches.Add(([.. Enumerable.Range(0, 4).Select(k => new SitePoint(a.Ring[k * 2], a.Ring[k * 2 + 1]))], AccessSurface.Blocked));
+        var plan = LandsidePlan.Of(site, site.Terminals[0], doors, data);
+        Assert.Empty(plan.Walks.Notes);
+        var (over, askew) = plan.Walks.OverBays(data.CarBays);
+        Assert.True(askew < 3, $"{over:F1} m in bays, {askew:F1} m of them askew");
+        var park = plan.Walks.Of(plan.Walks.Places.ToList().FindIndex(p => p.Kind == AccessPlaceKind.CarPark))!;
+        Assert.False(plan.Ground.InBay(plan.Ground.Cell(park.Line[0])));
+        Assert.All(plan.Walks.Posts, p => Assert.False(plan.Ground.InBay(plan.Ground.Cell(p.At)), $"a post in a bay at {p.At}"));
+        // nothing stands in the bays led through; few others are left empty for it
+        var clear = new ClearGround(site.Terminals[0].Outline.Outer, plan.Walks.Walks.SelectMany(w => w.OnGround()).ToList());
+        int gone = data.CarBays.Count(b => clear.Blocks(b.Tail + (b.Nose - b.Tail) * 0.04, b.Tail + (b.Nose - b.Tail) * 0.96, 0.9, yard: false));
+        Assert.True(gone >= over / 5 - 1 && gone <= over / 5 + 6, $"{gone} bays left empty for {over:F0} m through them");
+    }
+
+    private sealed class Level : IParkingGround
+    {
+        public double Ground(double e, double n) => 0;
+        public bool Occupied(double e, double n) => false;
+    }
+
     /// <summary>Somebody who has never been here: goes where the post's finger points until the next post that names it.</summary>
     [Theory]
     [InlineData(true)]

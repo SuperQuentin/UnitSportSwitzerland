@@ -73,9 +73,10 @@
   link is in the console. The local tiles are not the nationwide build: the Rue du Rhône 10 (Sion) address lands on a 55 m block.
 - **Deploy** (`general/linux-deploy`, `LAYOUTS=1` by default when `TILES=1`):
   - `--build` publishes the service self-contained for linux-x64 (~100 MB) and uploads it to `$DEPLOY_DIR/layouts/app`.
+  - `--layouts` does the same for this service alone and restarts it; the game server keeps running (its own release updates never change the service).
   - Every install writes `houses.html`, `layouts/layouts.env` (0600: SMTP, `LAYOUTS_DB`, admins, public URL) and `start-layouts.sh`, which runs the service in tmux `unitsport-layouts` and restarts it if it stops (log `layouts/layouts.log`).
   - `start-server.sh` starts it, so cron @reboot does too, and gives the game server `--house-layouts $DEPLOY_DIR/layouts/house-layouts.json`.
   - Caddy proxies `/api/*` (body up to 12 MB) and serves `/houses.html`. Set `LAYOUTS_TRUSTED_PROXIES` to the edge proxy (195.48.14.221 for unitsport.infrack.ch) so rate limits see visitors. Without it, Caddy drops their X-Forwarded-For and everyone shares the proxy's limit.
   - A host set up before #1186 needs `tools/deploy-linux.sh --setup` once for the new Caddyfile.
-  - **Not deployed yet:** set `LAYOUTS_ADMINS` and the SMTP account in `tools/deploy.env` first.
+  - Live since Oct 2026, with `LAYOUTS_ADMINS` and the SMTP account (`SMTP_*`) in `tools/deploy.env`.
   - **Check the mail settings:** `tools/deploy-linux.sh --smtp-check you@example.ch` runs `LayoutService --smtp-check` on the host with `layouts.env` loaded (connect, log in, send a test mail; port 465 = implicit TLS, 587 or any other port = STARTTLS; prints the exact SMTP failure, never the password; exit 1 on failure).
