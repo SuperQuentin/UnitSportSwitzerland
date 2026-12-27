@@ -547,6 +547,10 @@ public static partial class TileRewriter
     public static int FallbacksTooLarge;
     /// <summary>Merged cores refused for paving far more than their members (#3019).</summary>
     public static int MergesTooLarge;
+    /// <summary>Merged cores failing whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
+    public static int MergedFallbacksLarge;
+    /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
+    public static int FailingWritten;
 
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;

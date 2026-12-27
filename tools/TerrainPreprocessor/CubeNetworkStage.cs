@@ -195,8 +195,9 @@ public static class CubeNetworkStage
         if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
-        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksTooLarge > 0)
-            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members, {TileRewriter.FallbacksTooLarge:N0} plain cores written as today's cap ([merge-refused], [fallback-capped] lines: where)");
+        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksTooLarge + TileRewriter.MergedFallbacksLarge > 0)
+            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members, {TileRewriter.FallbacksTooLarge:N0} plain cores written as today's cap, {TileRewriter.MergedFallbacksLarge:N0} merged plain cores as large, written ([merge-refused], [fallback-capped], [fallback-merged-large] lines: where)");
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)
