@@ -8,6 +8,7 @@ using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Net;
 using UnitSport.Player;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Passenger;
 
@@ -24,8 +25,17 @@ public partial class ApronBusProbe : PassengerProbe
     public ApronBusProbe(ItemController items) : base(items, "apronbus", "AB") { }
     public ApronBusProbe() : this(null!) { }
 
+    /// <summary><c>--airportbuses</c>, a check's: the airport with nothing but the stands a bus goes to.</summary>
+    public static AirportSite ByBus(AirportSite site)
+    {
+        var made = AirportSite.FromJson(site.ToJson());
+        made.Stands.RemoveAll(s => s.Kind == StandKind.Contact || s.Use == ApronUse.Cargo);
+        return made;
+    }
+
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private string _airport = "";
+    private bool _listed;
     private AirRamp Ramp => AirRamp.Instance!;
     private int Mine => _role == "B" ? 1 : 0;
     private static readonly string s_only = CmdArgs.Value("--apronbusonly", notFlag: true) ?? "leave,land";
@@ -57,11 +67,14 @@ public partial class ApronBusProbe : PassengerProbe
         var gates = TerminalPlace.BusGates(AirportTerminals.Known.First(t => t.Site.Code == _airport).Site);
         foreach (var f in AirportFlights.Book(_airport)!.Between(now.AddHours(-1), now.AddHours(20)))
         {
+            if (f.Arrives == arrives && !_listed)
+                GD.Print($"{Log} {f.Number} {f.Direction} {f.Blocks:HH:mm} {f.Aircraft} stand {f.Stand} gate {(f.Stand is { } at && gates.TryGetValue(at, out var g) ? g.Gate : "-")} buses {Ramp.BusesOf(_airport, f.Id)?.Trips.Count ?? 0} seats {PassengerPlaces.SeatsOf(_airport, f)}{(f.Cancelled ? " cancelled" : "")}");
             if (f.Arrives != arrives || f.Cancelled || f.Stand is not { } stand || Ramp.BusesOf(_airport, f.Id) is not { } its) continue;
             if (!gates.TryGetValue(stand, out var gate) || Plan.Doors.Find(d => d.Kind == DoorKind.Apron && d.Ref == gate.Gate) is not { } door) continue;
             foreach (var t in its.Trips)
                 if (t.In.From > from && t.In.From < first && (arrives || PassengerPlaces.SeatsOf(_airport, f) != null)) (first, best) = (t.In.From, (f, t, door));
         }
+        _listed = true;
         return best;
     }
 

@@ -124,7 +124,8 @@ public class BusTripTests(ITestOutputHelper log)
         var site = UnitSport.Terrain.Fixture.FixtureAirport.Site(UnitSport.Terrain.Fixture.CoursePlace.Flat(2600000, 1200000));
         var buses = new ApronBuses(new ServiceRoads(site), BusDoors.Of(site));
         var stand = site.Stands.First(buses.NeedsBus);
-        buses.Plan([new BusVisit("OUT", stand.Id, RampYard.Largest(stand.Size), 100, 20000, false), new BusVisit("IN", stand.Id, RampYard.Largest(stand.Size), 60, 30000, true)]);
+        buses.Plan([new BusVisit("OUT", stand.Id, RampYard.Largest(stand.Size), 100, 20000, false), new BusVisit("IN", "12", RampYard.Largest(stand.Size), 60, 30000, true)]);
+        foreach (string l in buses.Left) log.WriteLine(l);
         var its = new FlightBuses(buses.Trips.Where(t => t.Visit.Flight == "OUT"));
         var back = buses.Trips.First(t => t.Visit.Arrives);
         var (first, last) = (its.Trips[0], its.Trips[^1]);

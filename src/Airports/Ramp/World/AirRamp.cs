@@ -735,8 +735,12 @@ public partial class AirRamp : Node3D
         return null;
     }
 
-    /// <summary>Whether an airport's buses are planned.</summary>
-    public bool Planned(string airport) => _places.Exists(p => p.Site.Code == airport && p.Rides != null);
+    /// <summary>Whether an airport's buses are planned; asking makes a server plan them.</summary>
+    public bool Planned(string airport)
+    {
+        if (Headless) _wanted.Add(airport);
+        return _places.Exists(p => p.Site.Code == airport && p.Rides != null);
+    }
 
     /// <summary>A bus as it is on this peer, and the time it keeps.</summary>
     public (ApronBusHost Host, double Clock)? Find(string airport, BusTrip trip)

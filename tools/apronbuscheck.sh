@@ -3,14 +3,14 @@
 # two clients at the test airport: A and B go by the same bus from the gate to the aircraft and up its stairs, then with a landed flight's bus to
 # the terminal, and each must see the other in it at its place; a bot of the server's goes to its seat by bus too. No terrain data needed.
 # Output in test_output/apronbus_*.log.
-#   GODOT=<exe> [PORT=] [TIME=] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] [ONLY=leave,land]
+#   GODOT=<exe> [PORT=] [TIME=6.95: there an A320 leaves at 07:50 and the next lands at 08:11] [SOLO=1] [SHOTS=<dir>, SOLO only: that game has a window] [ONLY=leave,land]
 #   [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>": a real airport, with SYSTEMS=terrain,airports,...] tools/apronbuscheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" apronbus
 PORT=${PORT:-7917}
-WORLD=(--world fixture --chunks fixture:airport)
+WORLD=(--world fixture --chunks fixture:airport --airportbuses)
 # shellcheck disable=SC2206
 [ -n "${WHERE:-}" ] && WORLD=($WHERE)
-WORLD+=(${ONLY:+--apronbusonly "$ONLY"} --systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-13}")
+WORLD+=(${ONLY:+--apronbusonly "$ONLY"} --systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traffic 0 --airtraffic 1 --date 2027-07-15 --time "${TIME:-6.95}")
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --passengershots "$SHOTS"); }
