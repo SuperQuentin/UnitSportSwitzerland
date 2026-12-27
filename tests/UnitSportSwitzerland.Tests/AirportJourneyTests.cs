@@ -1,5 +1,10 @@
+using Godot;
+using UnitSport.Airports.Info;
 using UnitSport.Airports.Journey;
 using UnitSport.Airports.Landside;
+using UnitSport.Airports.Passenger;
+using UnitSport.Airports.Terminal;
+using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
 
@@ -89,5 +94,45 @@ public class AirportJourneyTests
         Assert.Equal(-1.7, driven[10].Y, 0.05);        // eastbound: right is south
         Assert.Equal(101.7, driven[^1].X, 0.05);       // northbound: right is east
         for (int i = 1; i < driven.Count; i++) Assert.InRange(driven[i].DistanceTo(driven[i - 1]), 0.3, 3.5);
+    }
+
+    [Fact]
+    public void A_car_is_driven_round_the_others_to_a_free_place()
+    {
+        // a row of cars across, with a gap at one end; the place wished for is taken
+        var cars = Enumerable.Range(0, 12).Select(i => P(i * 2.5, 20)).Append(P(10, 40)).ToList();
+        bool Open(SitePoint p) => cars.TrueForAll(c => c.DistanceTo(p) >= 2.9);
+        var found = LotWay.ToFree(P(10, 0), P(10, 40), Open, p => p.Y > 30);
+        Assert.NotNull(found);
+        var (bay, way) = found.Value;
+        Assert.InRange(bay.DistanceTo(P(10, 40)), 2.9, 6);
+        Assert.All(way, p => Assert.True(Open(p)));
+        for (int i = 1; i < way.Count; i++) Assert.True(way[i].DistanceTo(way[i - 1]) < 2.3);
+        // walled in: no way
+        Assert.Null(LotWay.ToFree(P(0, 0), P(0, 100), p => Math.Abs(p.Y - 50) > 3, p => p.Y > 60));
+    }
+
+    /// <summary>Who has just dropped the bag stands with their back to every sign made for who comes from the street.</summary>
+    [Fact]
+    public void From_every_desk_the_signs_lead_to_every_gate()
+    {
+        var place = TerminalPlace.Of(FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000)))[0];
+        var plan = TerminalPlanner.Plan(place.Input, out string why);
+        Assert.True(plan != null, why);
+        var ways = new WayPlan(plan);
+        var gates = ways.Targets.Where(t => t.Kind == WayKind.Gate).ToList();
+        var desks = plan.Anchors.Where(a => (PassengerRules.ServiceOf(plan, a) & CounterService.Bags) != 0).ToList();
+        Assert.True(gates.Count > 0 && desks.Count > 0);
+        int looked = 0;
+        foreach (var d in desks)
+            foreach (var g in gates)
+            {
+                var trip = HallReader.Find(ways, d.Level, d.Frame.Out(new Vector2(0, d.D / 2 + 0.6f)), g.Id);
+                Assert.True(trip.Found, $"from the desk at {d.At} to gate {g.Ref}: {trip.Why}");
+                Assert.NotNull(trip.Minutes);
+                Assert.True(HallReader.Metres(plan, trip.Way) > 10);
+                if (trip.LookedRound) looked++;
+            }
+        Assert.True(looked <= desks.Count * gates.Count / 5, $"{looked} of {desks.Count * gates.Count} only by looking round");
     }
 }

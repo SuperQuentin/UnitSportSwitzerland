@@ -129,11 +129,22 @@ public partial class AirportJourneyProbe
         await Seconds(2);
     }
 
-    /// <summary>Where the car is left: beside the marked way at its start, not on it.</summary>
-    private SitePoint Bay()
+    /// <summary>Where the car is left: a free place beside the marked way's start, once looked for.</summary>
+    private SitePoint? _bay;
+
+    /// <summary>Whether a car's middle may be at a point: clear of walls, trees and the cars that are parked.</summary>
+    private Func<SitePoint, bool> OpenToCars()
     {
-        var line = _walk!.Line;
-        return line[0] + SitePoint.Dir(line[0].HeadingTo(line[1]) + 90) * 5;
+        const double car = 2.9, solid = 1.4;
+        var cars = DormantVehicles.Instance?.Slots().Where(s => !DormantVehicles.Instance.IsAwake(s)).Select(s => DormantVehicles.PlaceOf(s).Geodetic)
+            .Select(g => Site.FromGeo(g.LatDeg, g.LonDeg)).Where(p => p.DistanceTo(_walk!.Line[0]) < 300).ToList() ?? [];
+        var ground = Street.Plan.Ground;
+        return p =>
+        {
+            if (cars.Exists(c => c.DistanceTo(p) < car)) return false;
+            for (int i = 0; i < 8; i++) if (ground.At(p + SitePoint.Dir(i * 45) * solid) == AccessSurface.Blocked) return false;
+            return true;
+        };
     }
 
     private async Task<string?> ParkTheCar(JourneyPart part)
@@ -141,9 +152,15 @@ public partial class AirportJourneyProbe
         if (_walk == null) return "no car park has a marked way to the door";
         var place = Street.Plan.Walks.Places[_walk.Place];
         // no sign says so before #2999: as one who sees the car park from the kerb road
-        part.Notes.Add($"no road sign leads to a car park yet (#2999): driven straight to {place.Label}");
-        var bay = Bay();
-        double nearest = double.MaxValue, since = GameClock.Now;
+        part.Notes.Add($"no road sign leads to a car park yet (#2999): driven over open ground to {place.Label}");
+        var park = Site.Landside.CarParks.Find(c => c.Id == place.Id);
+        var open = OpenToCars();
+        var from = Here;
+        var found = await Task.Run(() => LotWay.ToFree(from, _walk.Line[0], open, p => (park == null || SiteGeometry.InRing(park.Area.Outer, p)) && SiteGeometry.NearestOnLine(_walk.Line, p).Distance > 3));
+        if (found is not var (bay, way)) return $"no free place to be driven to in {place.Label}";
+        _bay = bay;
+        double at = 0, best = 0, since = GameClock.Now, back = 0, len = SiteGeometry.Length(way);
+        int backed = 0;
         var was = Me!.GlobalPosition;
         double gone = 0;
         float Far() => Flat(World(bay) - Me.GlobalPosition);
@@ -151,24 +168,25 @@ public partial class AirportJourneyProbe
         {
             gone += Math.Min(2, Flat(Me.GlobalPosition - was));
             was = Me.GlobalPosition;
-            var to = (World(bay) - Me.GlobalPosition) with { Y = 0 };
+            at = Math.Max(at, KerbPlan.Project(way, Here, out double off) is var s && off < 6 ? Math.Min(s, at + 3) : at);
+            var to = (World(AccessWalks.Along(way, Math.Min(len, at + 5)).At) - Me.GlobalPosition) with { Y = 0 };
             var ahead = (-Me.GlobalBasis.Z with { Y = 0 }).Normalized();
-            float turn = ahead.SignedAngleTo(to, Vector3.Up), far = to.Length();   // + it is to the left
-            float want = far < 3 ? 0 : Math.Min(6, 1 + far * 0.25f) * Mathf.Lerp(1, 0.4f, Math.Min(1, Math.Abs(turn) / 1.2f)), v = Me.RideSpeed;
+            float turn = ahead.SignedAngleTo(to, Vector3.Up), v = Me.RideSpeed;   // + it is to the left
+            double now = GameClock.Now;
+            if (at > best + 0.5) (best, since) = (at, now);
+            // against something: back out of it, the wheels the other way
+            else if (now - since > 4) { (back, since) = (now + 2.5, now + 2.5); backed++; }
+            if (now < back) return new RideInput(0, 0.5f, Math.Clamp(turn * 1.6f, -1, 1), false);
+            float want = Far() < 2.5f ? 0 : Math.Min(5, 1 + Far() * 0.25f) * Mathf.Lerp(1, 0.4f, Math.Min(1, Math.Abs(turn) / 1.2f));
             return new RideInput(v < want ? Math.Clamp((want - v) * 0.5f + 0.2f, 0, 1) : 0, v > want + 0.5f ? Math.Clamp((v - want) * 0.4f, 0.1f, 1) : 0, Math.Clamp(-turn * 1.6f, -1, 1), false);
         };
-        await Timed(part, () => Until(() =>
-        {
-            if (Far() < nearest - 0.5) (nearest, since) = (Far(), GameClock.Now);
-            return Far() < 3.5f || GameClock.Now - since > 20;
-        }, 240));
+        await Timed(part, () => Until(() => Far() < 2.5f || backed > 6, 240));
         Me.RideControls = () => new RideInput(0, 0, 0, false, Handbrake: true);
         await Until(() => Me.RideSpeed < 0.3f, 10);
         part.Metres = gone;
-        float off = Far();
-        if (off > 8) return F($"stands at {Me.Global.Geodetic}, {off:0} m from the place, against {Against()}");
-        var park = Site.Landside.CarParks.Find(c => c.Id == place.Id);
-        if (park != null && !SiteGeometry.InRing(park.Area.Outer, Here)) return "beside the car park, not in it";
+        float left = Far();
+        if (backed > 0) part.Notes.Add($"had to back out {backed} times");
+        if (left > 5) return F($"stands at {Me.Global.Geodetic}, {left:0} m from the place, against {Against()}");
         await Picture("j3_parked");
         Me.ExitVehicle();
         return await Until(() => Me.Ride == RideKind.OnFoot && Me.IsOnFloor(), 10) ? null : "cannot get out of the car";
@@ -178,7 +196,7 @@ public partial class AirportJourneyProbe
     {
         if (Me!.Ride != RideKind.OnFoot) Me.ExitVehicle();
         await Until(() => Me.Ride == RideKind.OnFoot, 5);
-        if (_walk != null) Me.DebugLaunch(World(Bay(), 0.5f), Vector3.Zero);
+        if (_walk != null) Me.DebugLaunch(World(_walk.Line[0], 0.5f), Vector3.Zero);
         await Until(() => Me.IsOnFloor(), 20);
     }
 

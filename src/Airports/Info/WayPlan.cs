@@ -16,6 +16,7 @@ public sealed class WayPlan
     private const float Narrowest = 0.95f;
     /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
     private const float BoardFree = 9;
+    private const float DeskEvery = 8;
     /// <summary>A traveller with a bag, metres a second.</summary>
     public const float Pace = 1.2f;
     public const float RowHeight = 0.34f, Under = 2.5f;
@@ -125,16 +126,26 @@ public sealed class WayPlan
         }
     }
 
-    /// <summary>Where people set out: the street's doors (a satellite's way in), and every gate for who lands there.</summary>
+    /// <summary>Where people set out: the street's doors (a satellite's way in), every gate for who lands there, and before every desk, once the bag is gone (#3025).</summary>
     public IEnumerable<(int Level, Vector2 At, WayKind From)> Starts()
     {
         foreach (var d in Plan.Doors)
             if (IsStreet(d)) yield return (d.Level, d.At - d.Out * 1.2f, WayKind.Exit);
         foreach (var g in Plan.Gates)
             if (g.Door >= 0) yield return (Plan.Doors[g.Door].Level, Plan.Doors[g.Door].At - Plan.Doors[g.Door].Out * 1.2f, WayKind.Gate);
+        // (one for some metres of a row: the next desk sees the same sign)
+        var desks = new List<(int Level, Vector2 At, Vector2 Out)>();
+        foreach (var a in Plan.Anchors)
+        {
+            if (a.Kind is not (AnchorKind.Desk or AnchorKind.BagDrop)) continue;
+            var at = a.Frame.Out(new Vector2(0, a.D / 2 + 1));
+            if (!Walk.Open(a.Level, at) || desks.Exists(d => d.Level == a.Level && d.At.DistanceTo(at) < DeskEvery && d.Out.Dot(a.Frame.AxisZ) > 0.9f)) continue;
+            desks.Add((a.Level, at, a.Frame.AxisZ));
+            yield return (a.Level, at, WayKind.CheckIn);
+        }
     }
 
-    public static bool Wanted(WayKind from, WayTarget t) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim : t.Kind is WayKind.Gate or WayKind.CheckIn;
+    public static bool Wanted(WayKind from, WayTarget t) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim : t.Kind == WayKind.Gate || t.Kind == WayKind.CheckIn && from != WayKind.CheckIn;
 
     private bool IsStreet(TerminalDoor d) => d.To < 0 && (Plan.Role == TerminalRole.Satellite ? d.Ref == "link" : d.Kind == DoorKind.Entrance);
 
