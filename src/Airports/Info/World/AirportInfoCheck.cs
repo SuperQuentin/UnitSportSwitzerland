@@ -49,8 +49,11 @@ public partial class AirportInfoCheck : Node3D
         AddChild(_voice = new AirportVoice());
         AddChild(_camera = new Camera3D { Fov = 70, Far = 4000, Current = true });
         _camera.GlobalPosition = new Vector3(0, 2, 0);
-        for (int i = 0; i < 3000 && !_info.Ready; i++) await Frames(1);
-        Expect(_info.Ready && _info.Ways != null, "signs worked out");
+        // (a worker works them out, below normal priority: by the wall clock, headless frames run ahead of it on a full machine)
+        var wait = Stopwatch.StartNew();
+        int frames = 0;
+        for (; wait.Elapsed.TotalSeconds < 120 && !_info.Ready; frames++) await Frames(1);
+        Expect(_info.Ready && _info.Ways != null, string.Create(CultureInfo.InvariantCulture, $"signs worked out in {wait.Elapsed.TotalSeconds:F1} s, {frames} frames"));
         if (_info.Ways == null) { Done(); return; }
         if (CmdArgs.Value("--airportinfoshots", notFlag: true) is { } dir) { await Shots(dir); Done(); return; }
         if (CmdArgs.Has("--airportinfoperf")) { await Measure(); Done(); return; }
