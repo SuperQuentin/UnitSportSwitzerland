@@ -22,6 +22,15 @@
   build time (the strength still takes that long on the server: nothing on screen says so now). Online the placer has
   no prediction: the piece appears with the server's `AddPiece`, one round trip after Use (the materials leave at once).
   A node tween, no mesh is rebuilt.
+- **Ring order** (#3092, `BuildWheelLogic.Order`): clockwise from the top Roof, Window wall, Wall, Door wall, Floor (bottom),
+  Half wall, Stairs, Pillar; sectors and Aim + wheel both walk it. `PieceKind` / `BuildGrid.Kinds` keep the saved and sent order.
+- **E opens the wheel** (#3092): with the hammer out and nothing to use (`TryInteract` false, no downed team-mate to revive),
+  `interact_mount` on a keyboard holds it; only the action that opened the wheel closes it, and while E holds it E does not
+  step the material (Q and the mouse wheel do). Pad Y stays the travel picker's.
+- **The storey stood on** (#3092, `BuildPick.OnStorey`): standing on a floor, a piece that is not a floor, aimed at no
+  piece, goes on that floor's storey: where the view crosses it if the cell holds it, else the furthest cell along the
+  view that does. A look more than about 20 degrees up, or steeper than 55 degrees down past the floor's edge, is left
+  alone (that is how the storey below or above is meant), as is looking straight at any piece.
 - **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,

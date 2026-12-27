@@ -69,7 +69,8 @@ public partial class BuildProbe : Node
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
         var args = OS.GetCmdlineUserArgs();
-        try { await (args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!)
+        try { await (args.Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
+            : args.Contains("steady") ? Steady(Me!, Structures.Instance!) : args.Contains("corner") ? CornerChecks(Me!, Structures.Instance!)
             : args.Contains("cornerpics") ? CornerShots(Me!, Structures.Instance!, Me!.GlobalPosition + new Vector3(60f, 0f, -40f)) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
@@ -200,7 +201,10 @@ public partial class BuildProbe : Node
         // 6h. the ghost holds still while the body walks, turns and looks about (#3092)
         await Steady(me, structures);
 
-        // 6i. corner stairs (#3109)
+        // 6i. a piece is offered on the storey stood on (#3092)
+        await StoreyChecks(me, structures);
+
+        // 6j. corner stairs (#3109)
         await CornerChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
