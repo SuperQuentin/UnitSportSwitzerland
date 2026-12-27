@@ -165,13 +165,17 @@ public sealed class LeafStore : ILeafSource
 
     /// <summary>
     /// A leaf's heights alone, decoded from its entry without the other sections and not kept (the blend's summaries
-    /// read every real leaf near the fill once); the decoded leaf's own when it is held. Null where the region holds none
+    /// read every real leaf near the fill once); the decoded leaf's own when it is held, and the same when it is not: with what the
+    /// game laid on it (<see cref="Dress"/>, #3062). Null where the region holds none
     /// (or a remote one did not come). A remote leaf's heights come alone, not its whole entry.
     /// </summary>
     public CubeTile? HeightsOf(CubeKey key)
     {
         if (Cached(key) is { } held) return held.Heights;
-        return Entry(key, LeafKind.Heights) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is { } s ? LeafHeights.Decode(s) : null;
+        if (Entry(key, LeafKind.Heights) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is not { } s) return null;
+        var c = new CubeLeafContent { Key = key, Heights = LeafHeights.Decode(s) };
+        Dress?.Invoke(c);
+        return c.Heights;
     }
 
     /// <summary>
