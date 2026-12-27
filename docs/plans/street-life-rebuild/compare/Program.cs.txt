@@ -1,6 +1,7 @@
 // Check 1 of docs/plans/street-life-rebuild.md: today's leaves against the staging ones, per kind (the flat map is not rebuilt, #2905).
 //   compare <today cube> <staged cube>
-// Every section of every leaf is decoded. Exit 1 when one cannot be, a total drops by more than 1 %, or a leaf's EGID set differs.
+// Every section of every leaf is decoded. Exit 1 when one cannot be, a total drops by more than 1 %, a leaf's EGID set differs,
+// or a solid's geometry does (its triangle count, solid by solid: #3105 changes a merged solid's record, never its shape).
 using System.Collections.Concurrent;
 using UnitSport.Terrain.Format;
 
@@ -16,6 +17,8 @@ var signals = new[] { new ConcurrentBag<(double E, double N, CubeKey Leaf)>(), n
 
 // leaves: the section kinds, the buildings and their EGIDs, per leaf
 var leafEgids = new ConcurrentDictionary<CubeKey, HashSet<uint>[]>();
+// each leaf's solids in order: EGID, triangle floats, kind, storeys, year
+var leafSolids = new ConcurrentDictionary<CubeKey, List<(uint Egid, int Tris, int Kind, int Floors, int Year)>[]>();
 for (int side = 0; side < 2; side++)
 {
     string dir = side == 0 ? tc : sc;
@@ -39,6 +42,8 @@ for (int side = 0; side < 2; side++)
                 Add("leaf buildings with an exact year (Swiss)", sd, b.Buildings.Count(x => x.Egid != 0 && x.YearBuilt != 0));
                 Add("leaf buildings with a period", sd, b.Periods?.Count ?? 0);
                 lock (set) foreach (var x in b.Buildings) if (x.Egid != 0) set.Add(x.Egid);
+                leafSolids.GetOrAdd(key, _ => new List<(uint, int, int, int, int)>[2])[sd] =
+                    b.Buildings.Select(x => (x.Egid, x.Triangles.Length, (int)x.Kind, (int)x.Floors, (int)x.YearBuilt)).ToList();
             }
             if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } rs)
             {
@@ -64,6 +69,30 @@ for (int side = 0; side < 2; side++)
 }
 foreach (var (key, s) in leafEgids)
     if (!s[0].SetEquals(s[1])) bad.Add($"leaf {key}: EGIDs differ ({s[0].Except(s[1]).Count()} gone, {s[1].Except(s[0]).Count()} new)");
+foreach (var name in new[] { "solids with another kind", "solids with other storeys", "solids with another year", "solids with another kind, storeys or year", "leaves with their solids in another order" })
+    Add(name, 1, 0); // shown even when none
+// solid by solid, in the leaf's order: the same EGID and triangle count (a stop otherwise), and what of its record changed
+foreach (var (key, s) in leafSolids)
+{
+    if (s[0] == null || s[1] == null) continue;
+    if (s[0].Count != s[1].Count) { bad.Add($"leaf {key}: {s[0].Count} solids -> {s[1].Count}"); continue; }
+    // a leaf whose solids came out in another order is matched by EGID and size instead (a stop only if those differ)
+    if (!s[0].Select(x => (x.Egid, x.Tris)).SequenceEqual(s[1].Select(x => (x.Egid, x.Tris))))
+    {
+        Add("leaves with their solids in another order", 1, 1);
+        for (int side = 0; side < 2; side++) s[side] = s[side].OrderBy(x => x.Egid).ThenBy(x => x.Tris).ThenBy(x => x.Kind).ThenBy(x => x.Floors).ThenBy(x => x.Year).ToList();
+    }
+    for (int i = 0; i < s[0].Count; i++)
+    {
+        var (a, b) = (s[0][i], s[1][i]);
+        if (a.Egid != b.Egid || a.Tris != b.Tris) { bad.Add($"leaf {key} solid {i}: EGID {a.Egid} -> {b.Egid}, triangle floats {a.Tris} -> {b.Tris}"); continue; }
+        bool kind = a.Kind != b.Kind, floors = a.Floors != b.Floors, year = a.Year != b.Year;
+        if (kind) Add("solids with another kind", 1, 1);
+        if (floors) Add("solids with other storeys", 1, 1);
+        if (year) Add("solids with another year", 1, 1);
+        if (kind || floors || year) Add("solids with another kind, storeys or year", 1, 1);
+    }
+}
 
 // a junction counts as kept when the other side has one within 15 m (a rebuilt junction's centre moves a little)
 for (int side = 0; side < 2; side++)

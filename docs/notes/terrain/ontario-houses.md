@@ -64,7 +64,7 @@ a grey membrane. The far stand-in (`BuildProxies`) takes the same colours.
   - apartment tower: balconies with rails on every other bay;
   - glass condo: floor-to-ceiling glass on a 1.5 m mullion, a white slab edge at each floor, and stacks of balconies
     with glass rails;
-  - a slab or apartment tower in brick when its colour is warm (`ont_brick_tower`: linear red over 2.45 times its blue).
+  - a slab or apartment tower in brick when its colour is warm, and a modern house (`ont_warm_brick`: linear red over 2.45 times its blue).
 - **Lighting**: windows are lit at night by the Swiss rule (`world_night`, `world_lamps`, occupancy).
 - **Fading**: the facade fades with the window grid at the far stand-in's distance, except on towers.
 - **Towers from afar** (#2328, `OntarioHouses.Tower`, the shader's `ont_tower`): the office slab, glass tower,

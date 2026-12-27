@@ -985,6 +985,17 @@ public static partial class InteriorGenerator
         RoomType.Bedroom => 2.4f, RoomType.Living => 3.0f, RoomType.Hall => 1.2f, _ => 2.2f,
     };
 
+    /// <summary>The largest a flat's WC and bathroom are made where the shape allows, m² (#3128).</summary>
+    internal const float MaxWc = 3f, MaxBathroom = 8f;
+
+    private static float MaxArea(RoomType t) => t switch
+    {
+        RoomType.WC => MaxWc, RoomType.Bathroom => MaxBathroom, _ => float.PositiveInfinity,
+    };
+
+    /// <summary>The shortest a slice of a strip is that <see cref="Reachable"/> can still give a door, m.</summary>
+    private const float DoorSlice = InnerDoor + 0.32f;
+
     /// <summary>Facade a flat needs for a living room and a bedroom each with a window, m.</summary>
     private static readonly float TwoRooms = StripMin(RoomType.Living) + StripMin(RoomType.Bedroom);
 
@@ -1008,9 +1019,12 @@ public static partial class InteriorGenerator
     /// Cuts [<paramref name="a"/>, <paramref name="b"/>] into consecutive slices, the order given:
     /// each its <see cref="StripMin"/>, and what is left shared by weight. When even the least of
     /// each does not fit, the item easiest to lose goes and the cut is redone; what was given up
-    /// is returned for another strip to take.
+    /// is returned for another strip to take. A WC and a bathroom stop at <see cref="MaxArea"/>
+    /// over <paramref name="depth"/> (the strip's other side), never under their least or
+    /// <see cref="DoorSlice"/>, and the length they give up goes to the others; where every item
+    /// is capped, to a box room, or back to them when it is too short for one.
     /// </summary>
-    private static List<(FlatItem Item, float A, float B)> Strip(float a, float b, List<FlatItem> items, List<FlatItem> dropped)
+    private static List<(FlatItem Item, float A, float B)> Strip(float a, float b, List<FlatItem> items, List<FlatItem> dropped, float depth)
     {
         var list = new List<FlatItem>(items);
         while (list.Count > 0)
@@ -1018,14 +1032,41 @@ public static partial class InteriorGenerator
             float least = list.Sum(i => StripMin(i.Type));
             if (least <= b - a)
             {
-                float total = list.Sum(i => i.Weight), spare = b - a - least, at = a;
-                var slices = new List<(FlatItem, float, float)>();
-                foreach (var it in list)
+                var length = list.Select(i => StripMin(i.Type)).ToArray();
+                var most = list.Select(i => Math.Max(DoorSlice, MaxArea(i.Type) / depth)).ToArray();
+                var open = Enumerable.Range(0, list.Count).ToList();
+                float spare = b - a - least, at = a;
+                while (open.Count > 0)
                 {
-                    float next = at + StripMin(it.Type) + spare * it.Weight / total;
-                    slices.Add((it, at, next));
-                    at = next;
+                    float total = open.Sum(i => list[i].Weight);
+                    var full = open.Where(i => length[i] + spare * list[i].Weight / total > most[i]).ToList();
+                    if (full.Count == 0)
+                    {
+                        foreach (int i in open) length[i] += spare * list[i].Weight / total;
+                        spare = 0;
+                        break;
+                    }
+                    foreach (int i in full)
+                    {
+                        float grown = Math.Min(Math.Max(length[i], most[i]), length[i] + spare);
+                        spare -= grown - length[i];
+                        length[i] = grown;
+                        open.Remove(i);
+                    }
                 }
+                bool box = spare >= DoorSlice;
+                if (!box && spare > 0)
+                {
+                    float total = list.Sum(i => i.Weight);
+                    for (int i = 0; i < list.Count; i++) length[i] += spare * list[i].Weight / total;
+                }
+                var slices = new List<(FlatItem, float, float)>();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    slices.Add((list[i], at, at + length[i]));
+                    at += length[i];
+                }
+                if (box) slices.Add((new FlatItem(RoomType.Storage, 1f, 0), at, b));
                 return slices;
             }
             var drop = list.OrderBy(i => i.Keep).ThenBy(i => i.Weight).First();
@@ -1052,7 +1093,7 @@ public static partial class InteriorGenerator
         while (program.Count(p => p.Type == RoomType.Bedroom) > beds)
             program.Remove(program.Last(p => p.Type == RoomType.Bedroom));
         // too little facade for a living room and a bedroom both lit: one room for everything
-        if (u * v < 38f || facade < TwoRooms) return Daylight(StudioFlat(u, v, door), u, v, ext);
+        if (u * v < 38f || facade < TwoRooms) return Niches(Daylight(StudioFlat(u, v, door), u, v, ext));
 
         // every layout the shape allows, the house's usual one first; the one that leaves fewest
         // living rooms and bedrooms dark wins (#571), ties to the earlier
@@ -1080,17 +1121,65 @@ public static partial class InteriorGenerator
             if (v >= 3.6f) Try(M(GalleryFlat(u, v, d, e, program)), (v < 6.5f || !e.Far ? 0.2f : 1f) + f);
         }
         // a chain of rooms walked through, and one room for everything, only when nothing else fits
+        int real = candidates.Count;
         Try(LinearFlat(u, v, program), u < 4.4f ? 0 : 8);
         Try(StudioFlat(u, v, door), u * v < 50 ? 4 : 25);
-        var best = candidates.MinBy(c => Score(c.Rooms, u, v, ext, program.Count) + c.Penalty);
-        return Daylight(best.Rooms, u, v, ext);
+        var scored = candidates.Select(c => (Lit: Niches(Daylight(c.Rooms, u, v, ext)), Cost: Score(c.Rooms, u, v, ext, program) + c.Penalty)).ToList();
+        var best = scored.MinBy(c => c.Cost);
+        // then the wet rooms' size, judged as the daylight swaps leave them (#3128): a real layout may win on it, never one with
+        // fewer bedrooms, never a chain of rooms or a studio
+        static int Beds(List<Local> rooms) => rooms.Count(r => r.Type == RoomType.Bedroom);
+        return scored.Take(real).Where(c => Beds(c.Lit) >= Beds(best.Lit)).Append(best)
+            .MinBy(c => c.Cost + Oversize(c.Lit)).Lit;
     }
+
+    /// <summary>
+    /// A WC or a bathroom still over its largest, too deep for its width (#3128): it keeps the far end and the rest, on the
+    /// side of a hall, is a niche of that hall, so it still has its one door.
+    /// </summary>
+    private static List<Local> Niches(List<Local> rooms)
+    {
+        for (int i = rooms.Count - 1; i >= 0; i--)
+        {
+            var r = rooms[i];
+            if (r.Type is not (RoomType.WC or RoomType.Bathroom)) continue;
+            // a hall along one of its sides: that side's length is the width, the other what can be cut
+            foreach (var h in rooms.Where(h => h.Type == RoomType.Hall))
+            {
+                bool alongU = (Math.Abs(h.V1 - r.V0) < 0.02f || Math.Abs(h.V0 - r.V1) < 0.02f)
+                    && Math.Min(h.U1, r.U1) - Math.Max(h.U0, r.U0) >= DoorSlice - 0.02f;
+                bool alongV = (Math.Abs(h.U1 - r.U0) < 0.02f || Math.Abs(h.U0 - r.U1) < 0.02f)
+                    && Math.Min(h.V1, r.V1) - Math.Max(h.V0, r.V0) >= DoorSlice - 0.02f;
+                if (!alongU && !alongV) continue;
+                float width = alongU ? r.U1 - r.U0 : r.V1 - r.V0, deep = alongU ? r.V1 - r.V0 : r.U1 - r.U0;
+                float keep = Math.Max(Math.Max(DoorSlice, StripMin(r.Type)), MaxArea(r.Type) / width);
+                if (deep - keep < NicheLeast) continue;
+                bool low = alongU ? h.V0 < r.V0 : h.U0 < r.U0;
+                float cut = alongU ? low ? r.V1 - keep : r.V0 + keep : low ? r.U1 - keep : r.U0 + keep;
+                rooms[i] = alongU ? r with { V0 = low ? cut : r.V0, V1 = low ? r.V1 : cut } : r with { U0 = low ? cut : r.U0, U1 = low ? r.U1 : cut };
+                rooms.Add(alongU
+                    ? new Local(RoomType.Hall, r.U0, low ? r.V0 : cut, r.U1, low ? cut : r.V1)
+                    : new Local(RoomType.Hall, low ? r.U0 : cut, r.V0, low ? cut : r.U1, r.V1));
+                break;
+            }
+        }
+        return rooms;
+    }
+
+    /// <summary>The shallowest niche worth cutting, m (a room is never under 1 m).</summary>
+    private const float NicheLeast = 1.05f;
+
+    /// <summary>A layout's penalty for WCs and bathrooms over their largest: less than a dark bedroom's.</summary>
+    private static float Oversize(List<Local> rooms) =>
+        Math.Min(OversizeMost, OversizeCost * rooms.Sum(r => Math.Max(0, (r.U1 - r.U0) * (r.V1 - r.V0) - MaxArea(r.Type) * 1.1f)));
+
+    private const float OversizeCost = 1f, OversizeMost = 8f;
 
     /// <summary>
     /// How much is wrong with a layout: no bed, kitchen or bathroom; a living room or a bedroom
     /// with no facade to put a window in (#571); rooms of the program it had to leave out.
     /// </summary>
-    private static float Score(List<Local> rooms, float u, float v, Ext ext, int wanted)
+    private static float Score(List<Local> rooms, float u, float v, Ext ext, List<FlatItem> program)
     {
         float score = 0;
         if (!rooms.Any(r => r.Type == RoomType.Bedroom) || !rooms.Any(r => r.Type == RoomType.Kitchen)
@@ -1103,11 +1192,14 @@ public static partial class InteriorGenerator
             if (r.Type == RoomType.Living) score += 30;
             else if (r.Type == RoomType.Bedroom) score += 12;
         }
-        score += 3 * Math.Max(0, wanted - (rooms.Count - rooms.Count(r => r.Type == RoomType.Hall)));
-        // and rooms shaped like rooms: nothing much longer than it is wide, nothing a bowling lane
+        // a box room made of a strip's leftover stands for none of the program
+        int made = Math.Max(0, rooms.Count(r => r.Type == RoomType.Storage) - program.Count(p => p.Type == RoomType.Storage));
+        score += 3 * Math.Max(0, program.Count - (rooms.Count - rooms.Count(r => r.Type == RoomType.Hall) - made));
+        // and rooms shaped like rooms: nothing much longer than it is wide, nothing a bowling lane. Not the wet rooms and box
+        // rooms: a capped one is narrow by design, and counting that sent flats to chains of rooms (#3128)
         foreach (var r in rooms)
         {
-            if (r.Type == RoomType.Hall) continue;
+            if (r.Type is RoomType.Hall or RoomType.WC or RoomType.Bathroom or RoomType.Storage) continue;
             float a = r.U1 - r.U0, b = r.V1 - r.V0, aspect = Math.Max(a, b) / Math.Max(0.1f, Math.Min(a, b));
             if (aspect > 2.6f) score += (aspect - 2.6f) * 4;
             if (Math.Max(a, b) > 8f && r.Type != RoomType.Living) score += (Math.Max(a, b) - 8f) * 2;
@@ -1146,6 +1238,8 @@ public static partial class InteriorGenerator
                 if (list[i].Type != need || Lit(list[i], u, v, ext)) continue;
                 int swap = -1;
                 float bestArea = 0;
+                bool bestFits = false;
+                float spot = (list[i].U1 - list[i].U0) * (list[i].V1 - list[i].V0);
                 for (int j = 0; j < list.Count; j++)
                 {
                     var c = list[j];
@@ -1153,7 +1247,9 @@ public static partial class InteriorGenerator
                         || !Lit(c, u, v, ext)) continue;
                     if (Least(c) < StripMin(need) || Least(list[i]) < StripMin(c.Type)) continue;
                     float area = (c.U1 - c.U0) * (c.V1 - c.V0);
-                    if (area > bestArea) { bestArea = area; swap = j; }
+                    // one that does not end up over its largest in the dark spot first (#3128)
+                    bool fits = spot <= MaxArea(c.Type);
+                    if (swap < 0 || fits && !bestFits || fits == bestFits && area > bestArea) (bestArea, bestFits, swap) = (area, fits, j);
                 }
                 if (swap >= 0)
                 {
@@ -1219,7 +1315,7 @@ public static partial class InteriorGenerator
             foreach (var order in Orders(farItems))
             {
                 var tried = new List<FlatItem>();
-                var s = Strip(0, u, order, tried);
+                var s = Strip(0, u, order, tried, v - sv);
                 var liv = s.FirstOrDefault(x => x.Item.Type == RoomType.Living);
                 float cover = liv.Item == null ? -99 : Math.Min(liv.B, h1) - Math.Max(liv.A, h0) - tried.Count * 10;
                 if (cover > bestCover) { bestCover = cover; best = s; }
@@ -1259,13 +1355,13 @@ public static partial class InteriorGenerator
             if (outward)
             {
                 bool leftward = zones[z].B <= h0 + 0.01f;
-                foreach (var (it, a0, a1) in Strip(0, zones[z].B - zones[z].A, ordered, lost))
+                foreach (var (it, a0, a1) in Strip(0, zones[z].B - zones[z].A, ordered, lost, sv))
                     rooms.Add(leftward
                         ? new Local(it.Type, zones[z].B - a1, 0, zones[z].B - a0, sv)
                         : new Local(it.Type, zones[z].A + a0, 0, zones[z].A + a1, sv));
             }
             else
-                foreach (var (it, a0, a1) in Strip(0, sv, ordered, lost))
+                foreach (var (it, a0, a1) in Strip(0, sv, ordered, lost, zones[z].B - zones[z].A))
                     rooms.Add(new Local(it.Type, zones[z].A, a0, zones[z].B, a1));
             spill.AddRange(lost);
         }
@@ -1277,7 +1373,7 @@ public static partial class InteriorGenerator
                 {
                     var with = shares[z].Append(it).OrderBy(p => NearDoor(p.Type)).ToList();
                     var lost = new List<FlatItem>();
-                    var s = Strip(0, sv, with, lost);
+                    var s = Strip(0, sv, with, lost, zones[z].B - zones[z].A);
                     if (lost.Count > 0) continue;
                     rooms.RemoveAll(r => r.Type != RoomType.Hall && r.V1 <= sv + 0.01f && r.U0 >= zones[z].A - 0.01f && r.U1 <= zones[z].B + 0.01f);
                     foreach (var (i2, a0, a1) in s) rooms.Add(new Local(i2.Type, zones[z].A, a0, zones[z].B, a1));
@@ -1327,7 +1423,7 @@ public static partial class InteriorGenerator
             bool livingAtU = both ? door < u / 2 : ext.U1;
             mirrored = !livingAtU;
         }
-        foreach (var (it, a0, a1) in Strip(0, u, ordered, lost))
+        foreach (var (it, a0, a1) in Strip(0, u, ordered, lost, v - hall))
             rooms.Add(mirrored ? new Local(it.Type, u - a1, hall, u - a0, v) : new Local(it.Type, a0, hall, a1, v));
         bool complete = rooms.Any(r => r.Type == RoomType.Bedroom) && rooms.Any(r => r.Type == RoomType.Kitchen)
             && rooms.Any(r => r.Type == RoomType.Bathroom);
@@ -1355,8 +1451,9 @@ public static partial class InteriorGenerator
             bool toRight = u - h1 >= h0;
             float c0 = toRight ? h1 : Math.Max(0, h0 - 2.0f), c1 = toRight ? Math.Min(u, h1 + 2.0f) : h0;
             rooms.Add(new Local(RoomType.Hall, h0, 0, h1, v));
-            rooms.Add(new Local(RoomType.Bathroom, c0, 0, c1, v / 2));
-            rooms.Add(new Local(RoomType.Kitchen, c0, v / 2, c1, v));
+            float bv = Math.Min(v / 2, Math.Max(StripMin(RoomType.Bathroom), MaxBathroom / (c1 - c0)));
+            rooms.Add(new Local(RoomType.Bathroom, c0, 0, c1, bv));
+            rooms.Add(new Local(RoomType.Kitchen, c0, bv, c1, v));
             rooms.Add(toRight ? new Local(RoomType.Bedroom, c1, 0, u, v) : new Local(RoomType.Bedroom, 0, 0, c0, v));
             float s0 = toRight ? 0 : h1, s1 = toRight ? h0 : u;
             if (s1 - s0 >= 1.0f) rooms.Add(new Local(RoomType.Storage, s0, 0, s1, v));
@@ -1364,17 +1461,21 @@ public static partial class InteriorGenerator
             return rooms;
         }
         float left = h0, right = u - h1;
+        // the widest the bathroom is in the band: what it leaves widens the entrance, the only way to its door
+        float widest = Math.Max(1.9f, MaxBathroom / band);
         if (left >= 1.7f && right >= 1.9f || right >= 1.7f && left >= 1.9f)
         {
             bool bathLeft = left >= 1.7f && right >= 1.9f;
-            rooms.Add(new Local(RoomType.Hall, h0, 0, h1, band));
-            rooms.Add(new Local(bathLeft ? RoomType.Bathroom : RoomType.Kitchen, 0, 0, h0, band));
-            rooms.Add(new Local(bathLeft ? RoomType.Kitchen : RoomType.Bathroom, h1, 0, u, band));
+            float a0 = bathLeft ? Math.Min(h0, widest) : h0, b0 = bathLeft ? h1 : Math.Max(h1, u - widest);
+            rooms.Add(new Local(RoomType.Hall, a0, 0, b0, band));
+            rooms.Add(new Local(bathLeft ? RoomType.Bathroom : RoomType.Kitchen, 0, 0, a0, band));
+            rooms.Add(new Local(bathLeft ? RoomType.Kitchen : RoomType.Bathroom, b0, 0, u, band));
             rooms.Add(new Local(RoomType.Bedroom, 0, band, u, v));
             return rooms;
         }
         // the hall to one end, the bathroom beside it, the kitchenette across the flat behind
         if (left < right) { h0 = 0; h1 = HallWidth; } else { h1 = u; h0 = u - HallWidth; }
+        if (h0 == 0) h1 = Math.Max(h1, u - widest); else h0 = Math.Min(h0, widest);
         rooms.Add(new Local(RoomType.Hall, h0, 0, h1, band));
         rooms.Add(new Local(RoomType.Bathroom, h0 == 0 ? h1 : 0, 0, h0 == 0 ? u : h0, band));
         float k = Math.Min(2.0f, (v - band) * 0.35f);
@@ -1428,7 +1529,7 @@ public static partial class InteriorGenerator
         {
             // a stretch with nothing for it is a cupboard
             if (shares[z].Count == 0) shares[z].Add(new FlatItem(RoomType.Storage, 1f, 0));
-            foreach (var (it, a0, a1) in Strip(zones[z].A, zones[z].B, shares[z], lost))
+            foreach (var (it, a0, a1) in Strip(zones[z].A, zones[z].B, shares[z], lost, band))
                 rooms.Add(new Local(it.Type, a0, 0, a1, band));
         }
 
@@ -1437,7 +1538,7 @@ public static partial class InteriorGenerator
         var kitchenLiving = dry.Where(p => p.Type is RoomType.Kitchen or RoomType.Living).OrderBy(p => p.Type == RoomType.Living);
         var ordered = dry.Where(p => p.Type is not (RoomType.Kitchen or RoomType.Living)).Concat(kitchenLiving).ToList();
         bool livingAtU = ext.U0 && ext.U1 ? door < u / 2 : ext.U1 || !ext.U0 && door < u / 2;
-        foreach (var (it, a0, a1) in Strip(0, u, ordered, lost))
+        foreach (var (it, a0, a1) in Strip(0, u, ordered, lost, v - band - hall))
             rooms.Add(livingAtU
                 ? new Local(it.Type, a0, band + hall, a1, v)
                 : new Local(it.Type, u - a1, band + hall, u - a0, v));
@@ -1468,9 +1569,10 @@ public static partial class InteriorGenerator
         if (u >= 3.7f)
         {
             // kitchen and bathroom share the slice next to the hall, both off it
-            float ku = u * 0.55f, sv = Math.Min(2.6f, (v - v0) * 0.3f);
+            float sv = Math.Min(2.6f, (v - v0) * 0.3f);
             if (sv >= 1.9f)
             {
+                float ku = Math.Max(u * 0.55f, u - Math.Max(StripMin(RoomType.Bathroom), MaxBathroom / sv));
                 rooms.Add(new Local(RoomType.Kitchen, 0, v0, ku, v0 + sv));
                 rooms.Add(new Local(RoomType.Bathroom, ku, v0, u, v0 + sv));
                 v0 += sv;
@@ -1478,7 +1580,7 @@ public static partial class InteriorGenerator
             }
         }
         var order = rest.OrderBy(p => p.Type switch { RoomType.Bathroom => 0, RoomType.Kitchen => 1, RoomType.Living => 2, _ => 3 }).ToList();
-        foreach (var (it, a0, a1) in Strip(v0, v, order, wet))
+        foreach (var (it, a0, a1) in Strip(v0, v, order, wet, u))
             rooms.Add(new Local(it.Type, 0, a0, u, a1));
         return rooms;
     }
@@ -1730,7 +1832,7 @@ public static partial class InteriorGenerator
         var items = new List<FlatItem> { new(RoomType.Shop, 5f, 10) };
         if (R.Z1 - R.Z0 >= 8f && !through) items.Add(new FlatItem(RoomType.Storage, 1.3f, 5));
         int first = floor.Rooms.Count;
-        foreach (var (it, z0, z1) in Strip(R.Z0, R.Z1, items, new List<FlatItem>()))
+        foreach (var (it, z0, z1) in Strip(R.Z0, R.Z1, items, new List<FlatItem>(), R.X1 - R.X0))
         {
             // the stockroom and the WC side by side behind the sales floor, each off it (#576)
             if (it.Type == RoomType.Storage && R.Z1 - R.Z0 >= 10f && R.X1 - R.X0 >= 4.5f)
@@ -1842,7 +1944,7 @@ public static partial class InteriorGenerator
             if (shares[s].Count == 0 || hi - lo < 1.2f || (alongX ? R.Z1 - R.Z0 : R.X1 - R.X0) < 1.6f) continue;
             // a laundry by its stairwell, the shelter and the boiler room deeper in
             var ordered = shares[s].OrderBy(i => i.Type switch { RoomType.Laundry => 0, RoomType.Cellar => 1, _ => 2 }).ToList();
-            foreach (var (it, p0, p1) in Strip(lo, hi, ordered, new List<FlatItem>()))
+            foreach (var (it, p0, p1) in Strip(lo, hi, ordered, new List<FlatItem>(), alongX ? R.Z1 - R.Z0 : R.X1 - R.X0))
             {
                 var way = reg.Ways.MaxBy(w => Overlap(w, p0, p1))!;
                 if (Overlap(way, p0, p1) < InnerDoor + 0.2f) continue;

@@ -26,6 +26,16 @@ public static class LargeBuildings
     /// <summary>Before this year a shop or an office was built with single windows in a wall.</summary>
     private const int RibbonsFrom = 1950;
 
+    /// <summary>
+    /// The kind a building is dressed by here, near and far alike: a housing estate (#2675, by the register's entrances on the solid)
+    /// is flats whatever its naming record says, so Le Lignon's snake under a 1-storey shop record keeps #2783's bands and never
+    /// gets a hall's walls or an office's ribbons (#3071); a works or town block <see cref="TownWorks"/> renders is the shop it
+    /// stands in for (#3036); every other keeps its kind.
+    /// </summary>
+    public static BuildingKind DressedAs(Building b, BuildingKind kind, bool estates, bool rendered) =>
+        estates && b.Estate != EstateRule.Form.None ? BuildingKind.Apartment
+        : rendered && kind is BuildingKind.Industrial or BuildingKind.Other ? BuildingKind.Commercial : kind;
+
     /// <summary>How a building of the register's shops, offices and unnamed uses is dressed; None for every other.</summary>
     /// <param name="plan">Its roof seen from above, square metres, and the flat part of it.</param>
     public static LargeLook Of(BuildingKind kind, int year, int floors, float height, float plan, float flat)

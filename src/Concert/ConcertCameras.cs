@@ -1,6 +1,8 @@
 using Godot;
 using UnitSport.Audio.Cd;
 using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Terrain.Earth;
 
 namespace UnitSport.Concert;
 
@@ -49,13 +51,42 @@ public partial class ConcertCameras : Node3D
     public static int ImagOverride;
     public static int ImagWidth => ImagOverride > 0 ? ImagOverride : Core.GameSettings.Current.ConcertScreenWidth;
     private static Vector2I ImagSize => new(ImagWidth, ImagWidth * 9 / 16);
-    private int _tick;
     public static int ProgramWanted;
+    /// <summary>The program and IMAG feeds draw every frame: for a probe that reads them after a few frames (#3115).</summary>
+    public static bool EveryFrame;
+    /// <summary><see cref="RealClock"/> time the feeds' 1/30 s slots count from: a recording's start, so each of its slots gets one picture.</summary>
+    public static double FeedPhase;
+    private int _imagSlot = -1, _programSlot = -1;
+    private double _askedAt = -1, _drawnAt = -1;
+    private int _askedFrame, _imagFrame;
+
+    /// <summary>
+    /// The <see cref="RealClock"/> time the program's picture now in <see cref="ProgramTexture"/> was asked for, -1 with none
+    /// drawn (#3115). One asked this frame is drawn at its end: it counts from the next.
+    /// </summary>
+    public double ProgramDrawnAt
+    {
+        get
+        {
+            if (_askedAt >= 0 && Engine.GetFramesDrawn() > _askedFrame) (_drawnAt, _askedAt) = (_askedAt, -1);
+            return _drawnAt;
+        }
+    }
 
     public Texture2D ImagTexture => _imag.GetTexture();
     public Texture2D ProgramTexture => _program.GetTexture();
     /// <summary>1280 x 720, or the size a recording asks for (<see cref="ConcertRecorder"/>).</summary>
-    public Vector2I ProgramSize { get => _program.Size; set => _program.Size = value; }
+    public Vector2I ProgramSize
+    {
+        get => _program.Size;
+        set
+        {
+            if (_program.Size == value) return;
+            _program.Size = value;
+            // the picture is gone with the old size: draw at once
+            (_programSlot, _askedAt, _drawnAt) = (-1, -1, -1);
+        }
+    }
     public Texture2D FinderTexture => _finder.GetTexture();
 
     /// <summary>The floor's height at a point of the stadium frame (<see cref="CameraRig.For"/>): the rigs stand on it.</summary>
@@ -104,7 +135,8 @@ public partial class ConcertCameras : Node3D
         AddChild(port);
         // near past the rig's own kit (the lens hood ends 0.55 m out, a drone's rotors 0.68 m): the
         // screens' feed never hides the body on air, and filmed the back of its hood as a black square
-        var cam = new Camera3D { Name = "Camera", Near = 0.7f, Far = 3000f };
+        // no ground shadow in the feeds (#3115): the ground's light shadow mesh went into every cascade of three more views
+        var cam = new Camera3D { Name = "Camera", Near = 0.7f, Far = 3000f, CullMask = 0xFFFFFu & ~LeafLods.GroundShadowLayer };
         port.AddChild(cam);
         cam.MakeCurrent();
         return (port, cam);
@@ -1098,15 +1130,16 @@ public partial class ConcertCameras : Node3D
         if (imag) Aim(_imagCam, program, _rigs[OnAir].Fov);
         if (prog) Aim(_programCam, program, _rigs[OnAir].Fov);
         if (finder) Aim(_finderCam, Pose(_rigs[Operating]), _rigs[Operating].Fov);
-        // the screens' feed at half the frame rate: 256x144 on an LED wall does not need more
-        _tick++;
-        // Once must be asked again every time: the server drops back to disabled after the render, but
-        // the property still reads Once, so comparing with it froze the feed on its first frame
-        if (imag && _imag.Size.X != ImagWidth) _imag.Size = ImagSize;
-        if (imag && (_tick & 1) == 0) _imag.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-        else if (!imag && _imag.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) _imag.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
-        Mode(_program, prog);
-        Mode(_finder, finder);
+        // the feeds at 30 a second (#3115), the screens' half a slot later so the two do not share a frame at 60 fps
+        double now = RealClock.Now, seconds = now - FeedPhase;
+        if (imag && _imag.Size.X != ImagWidth) (_imag.Size, _imagSlot) = (ImagSize, -1);
+        // never two frames running: under 60 fps the screens keep to every other frame, a slow machine pays no more than before
+        if (!imag || _imagSlot < 0 || EveryFrame || Engine.GetFramesDrawn() - _imagFrame > 1)
+            if (Feed(_imag, imag, seconds + 0.5 / RecordPlan.Fps, ref _imagSlot)) _imagFrame = Engine.GetFramesDrawn();
+        _ = ProgramDrawnAt;   // the last one asked for is settled before another replaces it
+        if (!prog) (_askedAt, _drawnAt) = (-1, -1);
+        if (Feed(_program, prog, seconds, ref _programSlot)) (_askedAt, _askedFrame) = (now, Engine.GetFramesDrawn());
+        Mode(_finder, finder);   // every frame: an operator steers through it
         // no body is ever hidden: a lens sits inside its own camera, and the feeds' near plane (0.7 m) is past all of it (#2597)
     }
 
@@ -1161,6 +1194,22 @@ public partial class ConcertCameras : Node3D
     {
         cam.GlobalTransform = pose;
         cam.Fov = fov;
+    }
+
+    /// <summary>Asks a feed for a picture when one is due; whether it did.</summary>
+    private static bool Feed(SubViewport port, bool on, double seconds, ref int slot)
+    {
+        if (!on)
+        {
+            slot = -1;   // wanted again: draw at once
+            Mode(port, false);
+            return false;
+        }
+        if (!RecordPlan.Due(seconds, ref slot) && !EveryFrame) return false;
+        // Once must be asked again every time: the server drops back to disabled after the render, but
+        // the property still reads Once, so comparing with it froze the feed on its first frame
+        port.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        return true;
     }
 
     private static void Mode(SubViewport port, bool on)

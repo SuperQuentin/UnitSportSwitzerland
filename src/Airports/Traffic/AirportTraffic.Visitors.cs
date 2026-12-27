@@ -149,6 +149,7 @@ public sealed partial class AirportTraffic
         string why = !NobodyOn(runway, null, crossing: false) ? "traffic on the runway"
             : NextLanding(runway, end) < 90 ? "traffic on the approach"
             : (Now - _lastOff[runway]).TotalSeconds < 50 ? "traffic departing"
+            : AtWork(runway, 120) ? "vehicles on the runway"
             : RunwayObstructed(runway, end, new SitePoint(a.Now.X, a.Now.Y)) ? "runway obstructed" : "";
         if (why.Length == 0) { Give(a, runway, end, Use.Leave); return; }
         if (a.Told) return;
@@ -205,7 +206,7 @@ public sealed partial class AirportTraffic
                 if (t < eta) before++;
                 if (Math.Abs(t - eta) < 80) close = true;
             }
-        if (eta < 200 && !close && NobodyOn(runway, null, crossing: false) && !RunwayObstructed(runway, end, new SitePoint(a.Now.X, a.Now.Y))) { Give(a, runway, end, Use.Land); return; }
+        if (eta < 200 && !close && !AtWork(runway, eta + 60) && NobodyOn(runway, null, crossing: false) && !RunwayObstructed(runway, end, new SitePoint(a.Now.X, a.Now.Y))) { Give(a, runway, end, Use.Land); return; }
         if (a.Told) return;
         a.Told = true;
         Tell(a, TrafficEventKind.OwnContinue, end, $"number {before + 1}");

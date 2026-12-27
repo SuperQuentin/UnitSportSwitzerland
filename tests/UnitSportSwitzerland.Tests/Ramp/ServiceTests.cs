@@ -6,6 +6,7 @@ using Godot;
 using UnitSport.Airports.Airfield;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Ramp;
+using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
 using UnitSport.World.Snow;
 using Xunit;
@@ -239,6 +240,7 @@ public class ServiceTests(ITestOutputHelper log)
             }
         }
         log.WriteLine($"{icao}: {saluted} of {visits.Count} could be saluted");
+        foreach (int ahead in new[] { 120, 150, 180, 240 }) log.WriteLine($"{icao}, told {ahead} s before it is off the runway: {visits.Count(v => fire.Salute(v.Flight, v.Track, 36, v.Track.T[0] - ahead).Count == 2)} of {visits.Count}, taxiing {visits.Average(v => v.Track.T[^1] - v.Track.T[0]):0} s");
         Assert.True(saluted > 0);
     }
 
@@ -261,6 +263,84 @@ public class ServiceTests(ITestOutputHelper log)
         for (int i = 1; i < hours.Count; i++) Assert.True(hours[i] - hours[i - 1] >= 0.75);
         // the same snow as rain
         Assert.Empty(WinterNeeds.Ploughings(snow with { TMin2000 = -2, TMax2000 = 2 }, 430));
+    }
+
+    [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU")]
+    public void TheyDoWhatARunwayIsLentFor(string icao)
+    {
+        var (site, field) = Airport(icao);
+        var roads = new ServiceRoads(site);
+        var fire = new FireService(roads, field);
+        List<RampBox> taken = [.. site.Stands.Select(s => new RampBox(ServiceRoads.Pose(s.At, s.Heading), 75, 30, 60)), .. fire.Bays.Select(b => new RampBox(b, 10, 32, 14))];
+        var patrol = new AirfieldPatrol(roads, fire.Bays[0], taken);
+        var size = RampKit.Of(RampVehicle.FollowMe);
+        var ploughs = new Ploughs(roads, fire.Bays[0], [.. taken, .. patrol.Posts.Select(q => new RampBox(q, size.Rear + 2, size.Front + 14, size.Width + 2))]);
+        log.WriteLine($"{icao}: {ploughs.Park.Count} lorries");
+        int done = 0, rounds = 0, all = 0, main = 0, id = 0;
+        foreach (var r in site.Runways.Where(r => r.Surface == SiteSurface.Paved && r.Length >= 1100))
+            for (int turn = 0; turn < RunwayWork.Pieces(r.Length); turn++)
+            {
+                all++;
+                int n = site.Runways.ToList().IndexOf(r);
+                var w = new RunwayWork(++id, RunwayTask.Plough, n, turn, 1000, 1000 + RunwayWork.Lead(RunwayTask.Plough), 1000 + RunwayWork.Lead(RunwayTask.Plough) + RunwayWork.Takes(RunwayTask.Plough));
+                var watch = Stopwatch.StartNew();
+                var runs = ploughs.On(w, []);
+                log.WriteLine(FormattableString.Invariant($"{r.Id} {turn}: {runs.Count} lorries in {watch.ElapsedMilliseconds} ms, {(runs.Count > 0 ? $"out {runs.Min(x => x.Begins) - w.Said:0} s after the word, home at {runs.Max(x => x.Ends) - w.Said:0}, sweeping {runs[0].Legs[1].Way.Length:0} m" : ploughs.Why)}"));
+                if (runs.Count > 0) { done++; if (r.Length == site.Runways.Max(x => x.Length)) main++; }
+                Drives(runs);
+                Within(runs, w, r.Id, roads);
+                w = w with { Task = RunwayTask.Birds, From = 1000 + RunwayWork.Lead(RunwayTask.Birds), Until = 1000 + RunwayWork.Lead(RunwayTask.Birds) + RunwayWork.Takes(RunwayTask.Birds) };
+                var round = patrol.Birds(w, []);
+                log.WriteLine(FormattableString.Invariant($"{r.Id} {turn}, birds: {(round == null ? patrol.Why : $"{round.Legs[1].Way.Length:0} m, out {round.Begins - w.Said:0} s after the word, home at {round.Ends - w.Said:0}")}"));
+                if (round == null) continue;
+                rounds++;
+                Within([round], w, r.Id, roads);
+                Assert.Contains(round.Legs, l => l.Then == ServiceAct.Scare);
+            }
+        Assert.True(main > 0 && done * 2 >= all && rounds * 2 >= all, $"{done} pieces and {rounds} rounds of {all}, {main} on the longest");
+    }
+
+    private static void Within(IReadOnlyList<ServiceRun> runs, RunwayWork w, string runway, ServiceRoads roads)
+    {
+        foreach (var r in runs)
+        {
+            Assert.True(r.Begins > w.Said);
+            foreach (var (on, from, to) in r.OnRunways(roads)) Assert.True(on == runway && from >= w.From && to <= w.Until, $"{r.Vehicle} {r.Number} on {on} from {from:0} to {to:0}, lent {w}");
+        }
+    }
+
+    [Fact]
+    public void WinterIsTheWeathersNotTheDates()
+    {
+        var frost = new DayWeather(2, 0, 0, 0, 0, -12, -4, 0.1f);
+        var snow = new DayWeather(3, 12, 10, 10, 15, -14, -11, 0.9f);
+        AirfieldWinter At(DayWeather d, double hour, bool counts, float lies = 0, float falls = 0) => new(d, hour, counts, lies, falls, 430);
+        // the slopes' snow in July, and a mild day in January
+        Assert.Equal(0, At(snow, 12, AirfieldWinter.Season(7, 46)).Deicing(false));
+        Assert.Equal(0, At(snow, 12, AirfieldWinter.Season(7, 46)).Snow());
+        var mild = new DayWeather(1, 0, 0, 0, 0, 0, 8, 0.2f);
+        Assert.Equal(0, At(mild, 8, AirfieldWinter.Season(1, 46)).Deicing(false));
+        Assert.Equal(0, At(mild, 8, AirfieldWinter.Season(1, 46)).Snow());
+        Assert.True(At(frost, 7, AirfieldWinter.Season(1, 46)).Deicing(false) > 0 && At(frost, 7, true).Snow() == 0);
+        // each snowfall is another one, and is over some time
+        var asked = Enumerable.Range(0, 240).Select(i => At(snow, 6 + i / 10.0, true).Snow()).ToList();
+        Assert.InRange(asked.Where(n => n != 0).Distinct().Count(), 4, 9);
+        Assert.Equal(0, asked[^1]);
+        // Christmas: whatever the slopes say
+        Assert.True(At(mild, 14, false, 1, 0.6f).Deicing(true) == 660 && At(mild, 14, false, 1, 0.6f).Snow() != 0);
+        Assert.True(AirfieldWinter.Season(7, -34) && !AirfieldWinter.Season(1, -34) && !AirfieldWinter.Season(1, 1));
+        Assert.True(AirfieldWinter.Said(new WeatherOverride(DaySnowCm: 10, Day: 5), 5) && !AirfieldWinter.Said(new WeatherOverride(DaySnowCm: 10, Day: 4), 5) && !AirfieldWinter.Said(new WeatherOverride(Cloud: 1, Sticky: true), 5));
+        // an admin's snow lies at an airport on a day too warm for it; with a temperature it is as said
+        var asks = new WeatherOverride(DaySnowCm: 40, Sticky: true);
+        var july = SnowWeather.ForDay(9, 1, asks) with { TMin2000 = 0, TMax2000 = 6 };
+        Assert.True(WinterNeeds.Ploughings(july, 430).Count == 0 && WinterNeeds.Ploughings(AirfieldWinter.Cold(july, asks, 430), 430).Count > 3);
+        Assert.Equal(july, AirfieldWinter.Cold(july, asks with { TMax2000 = 6 }, 430));
+        // it leaves when it would have
+        var stay = new RampStay(150, false, false, true, 45 * 60, 1);
+        var iced = At(snow, 12, true).On(stay);
+        Assert.True(iced.Off == stay.Off && iced.Ice == 420);
+        Assert.Equal(0, At(snow, 12, true).On(stay with { Off = 600 }).Ice);
+        Assert.Equal(0, At(snow, 12, true).On(stay with { Off = null }).Ice);
     }
 
     /// <summary>The plan leaves out the seconds in which two vehicles are too far apart to meet: it must find what looking at each of them finds.</summary>
