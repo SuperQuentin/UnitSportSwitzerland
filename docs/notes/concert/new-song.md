@@ -21,7 +21,7 @@ joins the set ("Add to the set", on) and has its performance tracked ("Track the
 
 `CdLibrary.TrackerMissing` says at once when it is not there; the song is then added without. A release ships the scripts in `bin/`
 (`video-track.py`, `video-look.py`, `video_track/`), not Python. On the server's machine: `TRACKER=1` in `tools/deploy.env` and `tools/deploy-linux.sh --setup`, or
-`tools/deploy/get-video-tracker.sh` as the server's user (a Python in `user://tracker`, tried before `python` and `python3`; about 1 GB). ffprobe
+`tools/deploy/get-video-tracker.sh` as the server's user (on Windows in Git Bash, for a game played on that PC too; a Python in `user://tracker`, tried before `python` and `python3`; about 1 GB). ffprobe
 is needed too: it comes with a system ffmpeg, not with the release's.
 
 ## Checks

@@ -11,6 +11,7 @@ using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Ramp;
 using UnitSport.Airports.Traffic;
+using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Fixture;
 using UnitSport.Terrain.Format.Airports;
 using Xunit;
@@ -27,21 +28,21 @@ public class RampPoolTests(ITestOutputHelper log)
     private sealed record Airport(AirportSite Site, SiteBridges Bridges, List<Flight> Flights, double Day, RampPool Pool, double Seconds, (List<RampBox> Parked, List<RampBox> Kept) Buses)
     {
         public RampStand Gives(SiteStand s) => Bridges.ByStand.ContainsKey(s.Id) ? new RampStand(true, true) : new RampStand(false, false);
-        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing(), new ApronBuses(new ServiceRoads(Site)));
+        public RampPool Again() => RampPool.Of(new ServiceRoads(Site), Flights, Day, Gives, Bridges.Standing(), new ApronBuses(new ServiceRoads(Site), Bridges.BusDoors));
     }
 
     private static readonly ConcurrentDictionary<string, Lazy<Airport>> Made = new();
     private static Airport Of(string icao, int date = 15) => Made.GetOrAdd($"{icao} {date}", _ => new(() =>
     {
         string c = icao;
-        var site = c == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000)) : RampTests.Site(c);
+        var site = c == "LSXX" ? FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000)) : c.EndsWith(" ground") ? PlannedTerminals.OwnSite(c[..4]) : RampTests.Site(c);
         var lib = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
         var bridges = SiteBridges.Of(site);
         var fac = SiteFacilities.Of(site, lib.Airports.FirstOrDefault(a => a.Icao == site.Code), null, bridges)!;
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var noon = new DateTime(2027, 7, date, 12, 0, 0, DateTimeKind.Utc);
         var flights = lib.Book(fac.Airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(noon), []))!.Between(noon.AddHours(-30), noon.AddHours(30));
-        var a = new Airport(site, bridges, flights, RampPool.DayOf(RampVisit.Seconds(noon)), null!, 0, new ApronBuses(new ServiceRoads(site)).Ground());
+        var a = new Airport(site, bridges, flights, RampPool.DayOf(RampVisit.Seconds(noon)), null!, 0, new ApronBuses(new ServiceRoads(site), bridges.BusDoors).Ground());
         var watch = System.Diagnostics.Stopwatch.StartNew();
         return a with { Pool = a.Again(), Seconds = watch.Elapsed.TotalSeconds };
     })).Value;
@@ -117,7 +118,7 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.True(serving >= asked * 0.65, $"{serving} of {asked}");
         foreach (var kind in a.Pool.Wanted.Keys) Assert.True(a.Pool.Wanted[kind] <= atOnce * 2 * 1.5 + 6, $"{a.Pool.Wanted[kind]} {kind}");
         // the same on another peer, who asked at another hour
-        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site)));
+        var other = RampPool.Of(new ServiceRoads(a.Site), [.. a.Flights.Where(f => RampVisit.Seconds(f.Blocks) >= a.Day - 6 * 3600).Reverse()], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors));
         Assert.True(other.Same(a.Pool));
         foreach (var c in calls) Assert.Equal(a.Pool.For(c.Key, null)!, other.For(c.Key, null)!);
     }
@@ -229,14 +230,14 @@ public class RampPoolTests(ITestOutputHelper log)
         foreach (var f in a.Flights)
             if (!f.Cancelled && !f.Cargo && f.Stand is { } stand && RampVisit.Seconds(f.Blocks) is var at && at >= a.Day && at < a.Day + 86400)
                 visits.Add(new BusVisit(f.Id, stand, AircraftTypes.For(f.Aircraft), (int)(RampStay.Of(AircraftTypes.For(f.Aircraft), null).Seats * 0.82), at, f.Arrives));
-        var free = new ApronBuses(new ServiceRoads(a.Site));
+        var free = new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors);
         // Zurich's day is long: a part of it
         visits = [.. visits.Where(v => free.NeedsBus(a.Site.Stands.First(s => s.Id == v.Stand))).OrderBy(v => v.At).ThenBy(v => v.Flight, StringComparer.Ordinal).Take(40)];
-        var round = new ApronBuses(new ServiceRoads(a.Site));
+        var round = new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors);
         round.Around([.. a.Pool.Places.Select(p => p.Box)]);
         int before = free.Plan(visits).Runs.Count, after = round.Plan(visits).Runs.Count;
         // as the game plans them: on the roads the rows were tried on
-        var own = new ApronBuses(new ServiceRoads(a.Site));
+        var own = new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.True(RampPool.Of(new ServiceRoads(a.Site), a.Flights, a.Day, a.Gives, a.Bridges.Standing(), own).Same(a.Pool));
         double rows = watch.Elapsed.TotalSeconds;
@@ -250,6 +251,32 @@ public class RampPoolTests(ITestOutputHelper log)
         Assert.Equal(Ways(plan), Ways(own.Plan(visits)));
         log.WriteLine($"{icao}: {after} buses round the rows for {visits.Count} flights, {before} without rows; {string.Join("; ", round.Left.Except(free.Left).Take(12))}");
         Assert.True(before > 0 && after >= before * 0.9, $"{after} of {before}");
+    }
+
+    /// <summary>The gate on a passenger's pass is the door their bus stands at (#3010): every flight's, of a day. Geneva with its ground: without, no terminal has a plan.</summary>
+    [Theory, InlineData("LSGG ground"), InlineData("LSZH")]
+    public void TheGateOfAFlightIsTheDoorOfItsBus(string icao)
+    {
+        var a = Of(icao);
+        var buses = new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors);
+        var gates = TerminalPlace.BusGates(a.Site);
+        int by = 0, near = 0;
+        var wrong = new List<string>();
+        foreach (var f in a.Flights)
+        {
+            if (f.Cancelled || f.Cargo || f.Stand is not { } id || a.Site.Stands.FirstOrDefault(s => s.Id == id) is not { } stand || !buses.NeedsBus(stand)) continue;
+            by++;
+            var door = a.Bridges.BusDoors.FirstOrDefault(d => d.Stands.Contains(id));
+            string told = $"{f.Number} at {id}: gate {f.Gate}, the terminal's {(gates.TryGetValue(id, out var g) ? g.Gate : "none")}, the bus's {door?.Name ?? "none"}";
+            // (two of one name in two buildings are told apart by the whole of it)
+            if (door == null || door.Name != g.Gate || door.Terminal != g.Terminal || f.Gate != door.Name && f.Gate?.EndsWith(" " + door.Name, StringComparison.Ordinal) != true) { wrong.Add(told); continue; }
+            var wall = ServiceRoads.Pose(door.At, 0).At;
+            if (buses.Kerbs.Exists(k => k.Pose.At.DistanceTo(wall) < 130)) near++;
+        }
+        log.WriteLine($"{icao}: {by} flights by bus, {near} with a stop within 130 m of their door; {a.Bridges.BusDoors.Count} doors, {buses.Kerbs.Count} stops; {wrong.Count} otherwise: {string.Join("; ", wrong.Distinct().Take(12))}");
+        Assert.True(by > 0);
+        Assert.Empty(wrong);
+        Assert.True(near >= by * 0.75, $"{near} of {by}");
     }
 
     /// <summary>What is tried and taken back, and what is shut bit by bit, leaves the roads as if they were made with it.</summary>

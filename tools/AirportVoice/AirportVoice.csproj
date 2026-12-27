@@ -15,6 +15,7 @@
     <ProjectReference Include="..\TerrainFormat\TerrainFormat.csproj" />
     <Compile Include="..\..\src\Airports\Flights\*.cs" Exclude="..\..\src\Airports\Flights\AirportFlights.cs;..\..\src\Airports\Flights\FlightsNetProbe.cs;..\..\src\Airports\Flights\FlightPackStore.cs" Link="Game\Flights\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Info\Spoken*.cs;..\..\src\Airports\Info\VoiceList.cs;..\..\src\Airports\Info\InfoWords.cs" Link="Game\Info\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Airports\Terminal\SecondCountry.cs" Link="Game\Terminal\SecondCountry.cs" />
     <EmbeddedResource Include="..\..\src\Airports\Flights\Data\*.json.gz" LogicalName="flights.%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
 

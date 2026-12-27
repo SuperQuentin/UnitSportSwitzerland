@@ -48,10 +48,11 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site, ClipTa
     /// A line put into words. It is given the time the slower of babble and voice needs, so that who has the voice's sounds and who
     /// has not hear the queue alike.
     /// </summary>
-    public static AnnouncedLine Line(ClipTable clips, InfoCall call, StreetLanguage l, string airline, string number, string city, string place, string time)
+    /// <param name="sector">The country whose part of the terminal the gate or belt is in (#3027): in the words; the recorded clips only have the gate.</param>
+    public static AnnouncedLine Line(ClipTable clips, InfoCall call, StreetLanguage l, string airline, string number, string city, string place, string time, string? sector = null)
     {
         city = SpokenWords.City(city, l);
-        string text = InfoWords.Call(call, l, airline, number, city, place, time);
+        string text = InfoWords.Call(call, l, airline, number, city, sector == null || place.Length == 0 ? place : $"{place}, {InfoWords.Sector(sector, l)}", time);
         var spoken = clips.Count == 0 ? null : SpokenLine.Plan(SpokenCut.Line(call, l, airline, number, city, place, time), clips);
         return new AnnouncedLine(text, Math.Max(Babbled(text), (spoken?.Seconds ?? 0) + 0.2), spoken);
     }
@@ -95,9 +96,11 @@ public sealed class Announcer(StreetLanguage[] languages, InfoPlace site, ClipTa
             {
                 var begin = c.At > free ? c.At : free;
                 if ((begin - c.At).TotalSeconds > Stale && c.Call != InfoCall.FinalCall) continue;
-                var lines = languages.Select(l => Line(clips ?? ClipTable.Shipped, c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
+                // in the second country's part (#3027) its language comes first, and the gate or the belt is said with the sector
+                var sector = c.Call == InfoCall.Belt ? site.IsSectorBelt(site.Belt(c.F)) ? site.Second : null : site.GateSector(c.F);
+                var lines = InfoWords.Languages(languages, sector).Select(l => Line(clips ?? ClipTable.Shipped, c.Call, l, c.F.Airline.Name, c.F.Number, c.F.Other.City,
                     c.Call == InfoCall.Belt ? site.Belt(c.F).ToString(CultureInfo.InvariantCulture) : site.Gate(c.F) ?? "",
-                    c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture))).ToArray();
+                    c.Call == InfoCall.DelayMinutes ? c.F.Delay.ToString(CultureInfo.InvariantCulture) : c.F.LocalScheduled.Add(c.F.Blocks - c.F.Scheduled).ToString("HH:mm", CultureInfo.InvariantCulture), sector?.Country)).ToArray();
                 double takes = Length(lines);
                 _said.Add(new Announcement($"{c.F.Id} {c.Call} {site.Gate(c.F)}", c.Call, c.Area, c.At, begin, takes, lines));
                 free = begin.AddSeconds(takes + After);

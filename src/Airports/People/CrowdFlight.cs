@@ -29,6 +29,8 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     public int FirstBag { get; init; }
     public int LastBag { get; init; }
     public int Belt { get; init; }
+    /// <summary>Its passengers use the second country's part of the terminal (#3027): a departure inside that country, an arrival at a gate there.</summary>
+    public bool Second { get; init; }
     /// <summary>It flies from another building (#2977): the cabin there, of the plan's <see cref="TerminalPlan.Stations"/>; -1 for a flight of this one's own gates (else <see cref="Gate"/> is -1).</summary>
     public int Cabin { get; init; } = -1;
     /// <summary>What the way over there takes a passenger, from the cabin's door here to the gate there.</summary>
@@ -69,6 +71,7 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
             Boarding = At(FlightEventKind.Boarding), GateClosed = At(FlightEventKind.GateClosed), OffBlocks = At(FlightEventKind.OffBlocks),
             FirstDesk = f.FirstDesk, Desks = f.Desks, Cabin = cabin,
             DoorsOpen = At(FlightEventKind.DoorsOpen), FirstBag = At(FlightEventKind.FirstBag), LastBag = At(FlightEventKind.LastBag), Belt = f.Belt,
+            Second = f.Arrives ? gate >= 0 && plan.Zones[plan.Gates[gate].Zone].Land != null : plan.Second?.Takes(f.Other.Country) == true,
         };
         int Ms(DateTime at) => (int)Math.Clamp((at - start).TotalMilliseconds, -1e9, 1e9);
         int At(FlightEventKind k) => f.At(k) is { } t ? Ms(t) : 0;

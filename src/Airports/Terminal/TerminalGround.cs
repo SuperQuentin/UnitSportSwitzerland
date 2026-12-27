@@ -147,7 +147,7 @@ public static class TerminalGround
             List<Building>? left = null;
             for (int i = 0; i < tile.Buildings.Count; i++)
                 if (Without(tile.Buildings[i], p.Whole, p.Towers, At) is { } b) (left ??= [.. tile.Buildings])[i] = b;
-            if (left != null) leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = left };
+            if (left != null) leaf.Buildings = new BuildingTile { Id = tile.Id, Buildings = left, Periods = tile.Periods };
         }
         bool Gone(Vector2 at) => p.Outline.Contains(at) || p.Strip?.Paved(at) == true;
         if (leaf.Trees is { } trees && trees.Any(t => Gone(At(t.X, t.Z)))) leaf.Trees = trees.Where(t => !Gone(At(t.X, t.Z))).ToList();
