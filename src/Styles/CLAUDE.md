@@ -19,7 +19,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `realistic-options` — #2791: Low/Medium/High/Ultra presets and single options (`GraphicsPresets`, `RealisticScreen`), the preset by graphics card, what each costs in ms, adding one, `/graphics`, `measure`
 - `realistic-ground` — #2732: the ground's materials in two arrays, cover colour → materials, 9,600 m rule for every size, rock by region, how to add a material
 - `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
-- `realistic-ground-cost` — the near leaves in fewer triangles in the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, Cartoon and PS1 whole
+- `realistic-ground-cost` — the near leaves in fewer triangles in Cartoon and the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, PS1 and a phone's Cartoon whole
 - `realistic-plants` — #2885: the realistic styles' vine rows (three details, no edge at 62 m), hedges, garden trees, terrace walls and steps: `RealPlants`, `RealGeo`, `real_plant`, `real_masonry`, `tools/trees/plants.py`
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot

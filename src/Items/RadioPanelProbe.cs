@@ -3,8 +3,11 @@ using System;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Audio.Cd;
+using UnitSport.Audio.Cd.Lyrics;
+using UnitSport.Audio.Cd.Motion;
 using UnitSport.Core;
 using UnitSport.Player;
+using UnitSport.Ui;
 
 namespace UnitSport.Items;
 
@@ -14,7 +17,8 @@ namespace UnitSport.Items;
 /// second click there closes it, then the mouse wheel goes through the hotbar; then again, closed
 /// with Esc. Nothing was chosen, so nothing may play: the second click used to land on the CD row
 /// under the centred cursor and start it (the chess type beat, first in the list). Last, the
-/// library: its button shows the rows, a row plays, Play / Stop stops, the button goes back.
+/// library: its button shows the rows, a row plays, the song badges on made-up rows (#3126), Play / Stop stops, the
+/// button goes back.
 /// Read the <c>[radiopanel]</c> lines.
 /// </summary>
 public partial class RadioPanelProbe : Node
@@ -130,7 +134,7 @@ public partial class RadioPanelProbe : Node
         Shot("radiopanel_player.png");
         Check(Press(RadioUi.LibraryLabel) && RowsShown(), "the library button shows the CDs");
         await Wait(0.3);
-        var row = Buttons().FirstOrDefault(b => b.IsVisibleInTree() && b.TooltipText == "Play");
+        var row = Buttons().FirstOrDefault(b => b.IsVisibleInTree() && b.TooltipText.StartsWith("Play\n"));
         Check(row != null, "a CD row to play");
         row?.EmitSignal(BaseButton.SignalName.Pressed);
         await Wait(0.5);
@@ -149,6 +153,7 @@ public partial class RadioPanelProbe : Node
         }
         else Log("no scrubber or a CD too short: the scrub case is skipped");
         Shot("radiopanel_library.png");
+        await Badges();
         Check(Press("■  Stop"), "Stop");
         await Wait(0.5);
         Check(Silent(inv), "Stop silences it");
@@ -156,6 +161,41 @@ public partial class RadioPanelProbe : Node
         await Key(Godot.Key.Escape);
         Check(RadioUi.Instance?.IsOpen != true, "Esc closes it");
     }
+
+    /// <summary>
+    /// The badges of a row (#3126): made-up CDs shown in place of the list (the library is not touched), one with
+    /// nothing, one with everything, one read before the version asked for.
+    /// </summary>
+    private async Task Badges()
+    {
+        var motion = new CdMotion(new string('0', 64), 1, 0.62f, 0.48f, 0f, 1, 200f);
+        var read = new LyricTimeline { Version = 2 };
+        var cd = new CdInfo(9001, "Nothing read, nothing tracked", 222f, 128f, 0f, MusicStyle.Electronic, 0.5f);
+        RadioUi.Instance?.ShowSamples(new[]
+        {
+            cd,
+            cd with { Id = 9002, Title = "Everything there", Duration = 200f, Lyrics = read, Motion = motion },
+            cd with { Id = 9003, Title = "A very long title that has to end in an ellipsis instead of pushing the badges and the duration off the panel", Lyrics = new LyricTimeline(), Motion = motion with { Lips = 0f } },
+        }, lyricsVersion: 2);
+        await Wait(0.3);
+        var rows = RadioUi.Instance?.FindChildren(SongBadges.NodeName + "*", nameof(HBoxContainer), true, false)
+            .OfType<HBoxContainer>().Where(b => b.IsVisibleInTree() && !b.IsQueuedForDeletion()).ToArray() ?? Array.Empty<HBoxContainer>();
+        Check(rows.Length == 3, $"three CD rows with badges ({rows.Length})");
+        if (rows.Length != 3) return;
+        Check(Shows(rows[0], Icons.LyricsOff, "", Icons.DanceOff, Icons.LipsOff), "nothing: all three crossed out, no number");
+        Check(Shows(rows[1], Icons.Lyrics, "v2", Icons.Dance, Icons.Lips), "everything: version, dance and lips");
+        Check(Shows(rows[2], Icons.Lyrics, "v1↑", Icons.Dance, Icons.LipsOff), "an older reading: its number with an arrow");
+        Check(rows[1].TooltipText == "Lyrics v2 · Dance in 62 % of the song · Lips in 48 % of the song", $"in words: \"{rows[1].TooltipText}\"");
+        Check(rows[0].GetParent().GetChild<Button>(0).TooltipText.EndsWith("Lyrics not read · No dance tracking · No lips tracking"), "and in the row's tooltip");
+        Check(rows.All(r => Math.Abs(r.GlobalPosition.X - rows[0].GlobalPosition.X) < 1f), "the badges line up");
+        Check(PanelRect() is { } panel && rows.All(r => panel.Encloses(r.GetGlobalRect())), "and stay inside the panel");
+        Shot("radiopanel_badges.png");
+    }
+
+    private static bool Shows(HBoxContainer badges, Texture2D lyrics, string number, Texture2D dance, Texture2D lips) =>
+        badges.GetChild(0).GetChild<TextureRect>(0).Texture == lyrics
+        && (badges.GetChild(0).GetChildOrNull<Label>(1)?.Text ?? "") == number
+        && badges.GetChild<TextureRect>(1).Texture == dance && badges.GetChild<TextureRect>(2).Texture == lips;
 
     /// <summary>
     /// #732: a radio switched off on a CD that is not the first of the list plays that one again from
@@ -198,7 +238,7 @@ public partial class RadioPanelProbe : Node
     }
 
     /// <summary>Any CD or station row on screen (their tooltip says what a press does).</summary>
-    private static bool RowsShown() => Buttons().Any(b => b.IsVisibleInTree() && b.TooltipText is "Play" or "Only the driver changes the music");
+    private static bool RowsShown() => Buttons().Any(b => b.IsVisibleInTree() && (b.TooltipText.StartsWith("Play") || b.TooltipText.StartsWith("Only the driver changes the music")));
 
     private static Rect2? PanelRect() =>
         RadioUi.Instance?.GetChildren().OfType<PanelContainer>().FirstOrDefault() is { } p ? p.GetGlobalRect() : null;

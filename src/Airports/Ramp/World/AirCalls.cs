@@ -31,6 +31,7 @@ public partial class AirCalls : Node
     {
         public readonly List<AirCall> Calls = [];
         public readonly List<TaxiCall> Ways = [];
+        public readonly List<RunwayWork> Works = [];
         /// <summary>Counts what has come.</summary>
         public int Version;
     }
@@ -58,6 +59,7 @@ public partial class AirCalls : Node
         if (Instance == this) Instance = null;
         _air.Said -= OnSaid;
         _air.Leads -= OnLeads;
+        _air.Lends -= OnLends;
         if (_server && Multiplayer != null) Multiplayer.PeerDisconnected -= OnPeerGone;
     }
 
@@ -71,6 +73,8 @@ public partial class AirCalls : Node
         if (!Decides) return;
         _air.Said += OnSaid;
         _air.Leads += OnLeads;
+        _air.Lends += OnLends;
+        if (AirfieldSky.Often) FireService.Often();
     }
 
     public Desk Of(string code)
@@ -179,6 +183,13 @@ public partial class AirCalls : Node
         foreach (long peer in h.Peers) RpcId(peer, MethodName.Led, code, data);
     }
 
+    private void OnLends(string code, RunwayWork w)
+    {
+        GD.Print(FormattableString.Invariant($"[aircalls] {code}: runway {w.Runway} lent for {w.Task} {w.Turn}, {AirTraffic.At(w.From):HH:mm:ss} to {AirTraffic.At(w.Until):HH:mm:ss}"));
+        Take(code, w);
+        if (_server && NetLink.Online(this)) foreach (long peer in _told) RpcId(peer, MethodName.Lent, code, w.Id, (int)w.Task, w.Runway, w.Turn, w.Said, w.From, w.Until);
+    }
+
     private AirTraffic.Field? Field(string code)
     {
         foreach (var f in _air.Fields) if (f.Code == code) return f;
@@ -215,6 +226,7 @@ public partial class AirCalls : Node
         {
             foreach (var c in d.Calls) if (c.Open || now - c.Over < 600) RpcId(peer, MethodName.Called, code, c.Id, (int)c.Kind, c.At, c.Begins, c.Over);
             foreach (var w in d.Ways) if (now < w.From + w.Takes) RpcId(peer, MethodName.Led, code, w.Write());
+            foreach (var w in d.Works) if (now < w.Until) RpcId(peer, MethodName.Lent, code, w.Id, (int)w.Task, w.Runway, w.Turn, w.Said, w.From, w.Until);
         }
     }
 
@@ -228,6 +240,21 @@ public partial class AirCalls : Node
     private void Led(string code, byte[] data)
     {
         if (code.Length <= 8 && TaxiCall.Read(data) is { } way) Take(code, way);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable, TransferChannel = 6)]
+    private void Lent(string code, int id, int task, int runway, int turn, double said, double from, double until)
+    {
+        if (code.Length <= 8 && task is >= 0 and <= (int)RunwayTask.Birds && runway is >= 0 and < 64 && turn >= 0 && double.IsFinite(said) && double.IsFinite(from) && double.IsFinite(until))
+            Take(code, new RunwayWork(id, (RunwayTask)task, runway, turn, said, from, until));
+    }
+
+    private void Take(string code, RunwayWork w)
+    {
+        var d = Of(code);
+        d.Works.RemoveAll(o => AirTraffic.Clock > o.Until + 900 || o == w);
+        d.Works.Add(w);
+        d.Version++;
     }
 
     private void Take(string code, AirCall c)

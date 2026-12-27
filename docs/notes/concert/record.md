@@ -7,7 +7,10 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
 
 - **Picture**: the program viewport at 1080p (default) or 720p, back to 1280x720 after; 30 fps constant. Read back with
   `RenderingDevice.TextureGetDataAsync` (the game never waits for the GPU), `GetImage` without a RenderingDevice.
-  `--concertrecordgetimage` forces the latter to compare. A frame drawn late or an encoder behind repeats a picture:
+  `--concertrecordgetimage` forces the latter to compare.
+  **One picture a slot** (#3115): the program draws at 30 a second on slots counted from the recording's start
+  (`ConcertCameras.FeedPhase`); the recorder reads a picture the frame after it is asked for (`ProgramDrawnAt`), once, at
+  the slot of the time it was asked. NDI offers each picture once the same way. A frame drawn late or an encoder behind repeats a picture:
   the frame number comes from the clock, so a freeze never shifts picture against sound.
 - **Sound: a clean feed** (#2886), not what the player hears: while recording, `Feed` plays the CD a PA hang has loaded
   once more, plain stereo at full level, on the bus `ConcertFeed` (-80 dB, so nobody hears it), and an
@@ -29,6 +32,6 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
 - **The REC mark** (top centre, under the compass) is on the screen only.
 - **Check**: `--concertrecordcheck` with `--chunks <main>/terrain_chunks --at 2498751,1114890 --concert 11`, windowed
   (needs `ffprobe` on PATH): frame cost off / 720p / 1080p, both sizes, flashes and clicks for sound against picture, clicks on the Concert and Crowd buses that must not be in the file,
-  the files read back.
+  the files read back. On a profile without CDs: the new set in its 1080p part plays one, and the song's peaks count as clicks.
   `--concertrecordcheck music` on a profile with a CD: 40 s of a real song to listen to, then a recording left running to close
   the window's X on (`close`: that part alone, `closeidle`: without a recording). Look at `recordings/quit.mp4` after it (quit while recording).

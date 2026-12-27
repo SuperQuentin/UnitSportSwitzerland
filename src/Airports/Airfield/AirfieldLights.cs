@@ -251,8 +251,8 @@ public static class AirfieldLights
             var (d, u) = (p - g.At, SitePoint.Dir(g.Facing));
             return SiteGeometry.Dot(d, u) is > -2 and < 32 && Math.Abs(SiteGeometry.Cross(u, d)) < 18;
         });
-        // where such a door is in the wall only the building's plan knows: none stands before the walls of a building that has one (#3010)
-        var withBuses = Terminal.TerminalPlace.BusGates(site).Values.Select(g => g.Terminal).ToHashSet(StringComparer.Ordinal);
+        // where such a door is in the wall only the building's plan knows: none stands before the walls of a building that may have one (#3010)
+        var withBuses = Terminal.TerminalPlace.BusBuildings(site);
         var walls = site.Terminals.Where(t => withBuses.Contains(t.Id) && t.Outline.Outer.Count > 2).Select(t => t.Outline.Outer).ToList();
         bool BusWall(SitePoint p) => walls.Exists(w => SiteGeometry.NearestOnRing(w, p).Distance < BusRoom);
         bool Free(SitePoint p) => !Forecourt(p) && !BusWall(p) && !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)

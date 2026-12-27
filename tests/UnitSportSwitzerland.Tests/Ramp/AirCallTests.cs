@@ -67,6 +67,12 @@ public class AirCallTests(ITestOutputHelper log)
                 log.WriteLine($"{icao} {e.Designator}: {open.Count} engines there after {(open.Count > 0 ? open.Min(x => x.Legs[0].To) - 5000 : 0):0} s, {watch.ElapsedMilliseconds} ms");
                 if (open.Count == 0) continue;
                 places++;
+                // the engines' own drives later that day do not keep them at home
+                foreach (double later in new[] { 5060.0, 5600, 9000, 30000 })
+                {
+                    List<ServiceRun> day = [.. Enumerable.Range(0, fire.Bays.Count).Select(n => { var d = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = n, For = "drive" }; d.Legs.Add(open[0].Legs[0] with { From = later }); return d; })];
+                    Assert.Equal(open.Select(x => x.Legs[0].From), fire.On(c, day).Select(x => x.Legs[0].From));
+                }
                 ServiceTests.Drives(open);
                 Clear(roads, open, $"{icao} {e.Designator}");
                 var over = fire.On(c with { Over = 5700 }, []);
