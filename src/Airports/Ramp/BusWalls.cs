@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
 using Godot;
 using UnitSport.Airports.Fleet;
 using UnitSport.Terrain.Format.Airports;
@@ -16,7 +20,8 @@ public readonly record struct BusWall(SitePoint At, double Facing);
 /// <summary>
 /// Where along the terminals' walls a bus stands and gets to and away from (#3082), known before any building is planned: the plans put
 /// their doors to the buses there, and a building without such a wall leaves the remote stands to those that have one. From the airport's
-/// network alone, so every peer has the same. Asked for once for a site: up to seconds, for a worker.
+/// network alone, so every peer has the same. Searched once for a network's content in this process (every system that loads the airports has its
+/// own copy of them, #3107): up to seconds, for a worker.
 /// </summary>
 public static class BusWalls
 {
@@ -26,7 +31,9 @@ public static class BusWalls
     private const int Missed = 40;
     private static readonly RampSize Bus = RampKit.Of(RampVehicle.Bus);
     private static readonly float Middle = (Bus.Front - Bus.Rear) / 2;
-    private static readonly ConditionalWeakTable<AirportSite, Lazy<Found>> Known = new();
+    /// <summary>What was found by the network's content, and which that is for a copy of it: a network does not change once somebody asks for its buses.</summary>
+    private static readonly ConcurrentDictionary<string, Lazy<Found>> Known = new(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<AirportSite, Lazy<Found>> Copies = new();
 
     /// <summary>By the terminal's id; without those no bus gets to. Empty where no stand needs a bus.</summary>
     public static IReadOnlyDictionary<string, List<BusWall>> Of(AirportSite site) => Got(site).Walls;
@@ -43,7 +50,35 @@ public static class BusWalls
     public static IReadOnlySet<string> Cut(AirportSite site) => Got(site).Cut;
 
     private sealed record Found(Dictionary<string, List<BusWall>> Walls, List<RampPose> Opened, HashSet<string> Cut);
-    private static Found Got(AirportSite site) => Known.GetValue(site, static s => new(() => Find(s))).Value;
+    private static Found Got(AirportSite site) => Copies.GetValue(site, static s => Known.GetOrAdd(Content(s), _ => new(() => Find(s)))).Value;
+    private static string Content(AirportSite site) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(site.ToJson())));
+    /// <summary>Whether somebody asked for a network of this content before.</summary>
+    internal static bool Asked(AirportSite site) => Known.ContainsKey(Content(site));
+
+    /// <summary>A building's places in the order they are tried, and how far that is.</summary>
+    private sealed class Side(string id, List<BusWall> tried, int want)
+    {
+        public readonly string Id = id;
+        public readonly List<BusWall> Tried = tried, Found = [];
+        public readonly int Want = want;
+        /// <summary>By place: whether a bus gets there and away, null where there is no room for one or another is right beside; none yet: not known.</summary>
+        public readonly Dictionary<int, bool?> Said = new();
+        public int Given, Missed, Working;
+        private int _next;
+
+        public bool Open => Found.Count < Want && Missed < BusWalls.Missed && Given < Tried.Count;
+        public bool Beside(BusWall w) => Found.Exists(f => f.At.DistanceTo(w.At) < Apart / 2);
+
+        /// <summary>Takes what is known in the order of the places, whoever was done first: the same is found with any number of workers.</summary>
+        public void Take()
+        {
+            for (; _next < Tried.Count && Found.Count < Want && Missed < BusWalls.Missed && Said.TryGetValue(_next, out bool? good); _next++)
+            {
+                if (good == null || Beside(Tried[_next])) continue;
+                if (good.Value) Found.Add(Tried[_next]); else Missed++;
+            }
+        }
+    }
 
     private static Found Find(AirportSite site)
     {
@@ -74,32 +109,53 @@ public static class BusWalls
         var before = all.Values.Select(w => ServiceRoads.Pose(w[0].At, w[0].Facing).Move(5).At).ToList();
         return new(all, opened, before.Count == 0 ? [] : [.. remote.Where(s => !before.Exists(p => ApronBuses.Hubs(s).Any(h => roads.Line(p, h.At) != null))).Select(s => s.Id)]);
 
+        // the workers take one place after another, of the building the fewest are at: one long wall would keep one worker for most of the time
         void Look()
         {
-            var found = new List<BusWall>[open.Count];
-            int next = -1, workers = Math.Clamp(System.Environment.ProcessorCount / 4, 1, 4);
-            System.Threading.Tasks.Parallel.For(0, workers, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = workers }, _ =>
+            var sides = open.ConvertAll(o => new Side(o.Id, o.Tried, o.Want));
+            var reach = new BusReach(roads, remote);
+            var gate = new object();
+            int workers = Math.Clamp(System.Environment.ProcessorCount / 3, 1, 6);
+            Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, _ =>
             {
-                BusReach? reach = null;
-                ServiceRoads? own = null;
-                while (System.Threading.Interlocked.Increment(ref next) is var i && i < open.Count)
-                    found[i] = Reached(own ??= roads.Copy(), reach ??= new BusReach(own, remote), open[i].Tried, open[i].Want);
+                BusReach? own = null;
+                (Side Side, int Place, List<RampPose> Poses)? job = null;
+                bool good = false;
+                while (true)
+                {
+                    lock (gate)
+                    {
+                        if (job is { } done)
+                        {
+                            done.Side.Said[done.Place] = good;
+                            done.Side.Working--;
+                            done.Side.Take();
+                        }
+                        job = Next();
+                    }
+                    if (job is not { } now) return;
+                    own ??= new BusReach(roads.Copy(), reach);
+                    good = now.Poses.Exists(own.Serves);
+                }
             });
-            for (int i = 0; i < open.Count; i++) if (found[i].Count > 0) all[open[i].Id] = found[i];
+            foreach (var s in sides) if (s.Found.Count > 0) all[s.Id] = s.Found;
             open.RemoveAll(o => all.ContainsKey(o.Id));
-        }
 
-        static List<BusWall> Reached(ServiceRoads roads, BusReach reach, List<BusWall> tried, int want)
-        {
-            var found = new List<BusWall>();
-            int missed = 0;
-            foreach (var w in tried)
+            (Side, int, List<RampPose>)? Next()
             {
-                if (found.Count >= want || missed >= Missed) break;
-                if (found.Exists(f => f.At.DistanceTo(w.At) < Apart / 2) || Places(roads, w).ToList() is not { Count: > 0 } places) continue;
-                if (places.Exists(reach.Serves)) found.Add(w); else missed++;
+                while (sides.Where(s => s.Open).MinBy(s => s.Working) is { } s)
+                {
+                    int i = s.Given++;
+                    if (!s.Beside(s.Tried[i]) && Places(roads, s.Tried[i]).ToList() is { Count: > 0 } poses)
+                    {
+                        s.Working++;
+                        return (s, i, poses);
+                    }
+                    s.Said[i] = null;
+                    s.Take();
+                }
+                return null;
             }
-            return found;
         }
 
         // before the wall as near as there is room, one way and the other

@@ -55,7 +55,7 @@ public class KerbGroundTests
         var b = a + new Vector3(12, 0, 0);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, b) }] };
         if (deck) tile.Segments.Add(new RoadSegment { Class = RoadClass.Minor, Width = 4, Flags = RoadFlags.Bridge, Points = Line(b, b + new Vector3(30, 0, 0)) });
-        var low = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var low = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (deck) { Assert.Same(tile, low); return; }
         Assert.Equal(up, p.Frame.ToLocal(leaf.Anchor.ToEcef(tile.Segments[0].Points[0], tile.Segments[0].Points[1], tile.Segments[0].Points[2])).Y, 1); // the tile given is not touched
         var s = low.Segments[0].Points;
@@ -82,7 +82,7 @@ public class KerbGroundTests
         float[] Line(params Vector3[] points) => points.SelectMany(q => { var (x, y, z) = leaf.Anchor.ToLocal(p.Frame.ToEcef(q.X, q.Y, q.Z)); return new[] { (float)x, (float)y, (float)z }; }).ToArray();
         var a = new Vector3(at.X, line - dip, at.Y);
         var tile = new RoadTile { Segments = [new RoadSegment { Class = RoadClass.Minor, Width = 4, Points = Line(a, a + new Vector3(4, 0, 0)) }] };
-        var laid = KerbRoads.Lowered(leaf, tile, p, street, _ => null);
+        var laid = KerbRoads.Lowered(leaf, tile, p.Frame, street, _ => null);
         if (!filled) { Assert.Same(tile, laid); return; }
         var s = laid.Segments[0].Points;
         Assert.Equal(line, p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2])).Y, 1);
