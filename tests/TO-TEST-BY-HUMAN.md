@@ -2769,6 +2769,17 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] The same on an airport with a sloping apron (LSZH, LSGG south) → wheels on the ground, nothing floating
 - [ ] Two clients at one stand on a server → the same vehicles at the same jobs
 
+## Boarding by bus (PR [#3012](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3012), [#3010](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3010))
+
+At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's flights: the stand is far from the terminal):
+- [ ] Have the pass read, wait inside, walk out when the bus stands there, ride and go up to the seat → each message comes in time and says where to go
+- [ ] In the bus walk about while it turns and brakes, in first and third person → you are carried, never through a wall or a closed door
+- [ ] Stay in the bus at the aircraft until it is back in its park → it opens its doors there and you can walk away
+- [ ] Miss the last bus → it is said, with the stand and the distance, and you can still walk there
+- [ ] Look at the other passengers between door, bus and stairs → they walk in a line, none through the wall or on the spot
+- [ ] In VR: in, a ride and out, by stick and on your own feet → no jolt when the bus sets off, the floor at your feet
+- [ ] Two players and one bus on a server, one of them with a slow connection → each stands still in the bus for the other
+
 ## Fire service, follow-me car, airside guard (PR [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013), [#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
 
 - [ ] Stand on a taxiway at a large airport until an aircraft waits for you → after about a minute a yellow car comes, its driver asks you to leave, thanks you when you go, and never blocks you

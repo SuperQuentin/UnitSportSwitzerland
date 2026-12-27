@@ -250,6 +250,8 @@ public static partial class RampModels
             if (_warm) return;
             foreach (var v in Enum.GetValues<RampVehicle>()) RampFleet.Mesh(v);
             for (int i = 0; i < 3; i++) Bag(i);
+            BusShell();
+            foreach (int side in new[] { -1, 1 }) foreach (int ahead in new[] { -1, 1 }) BusLeaves(side, ahead);
             Wand(); Muffs(); Trolley(); Towbar(); TowHead(); Cone();
             foreach (var t in Fleet.AircraftTypes.All) { Chocks(t.WheelRadius * 0.7f, 0.55f); Chocks(t.WheelRadius, 0.9f); }
             _warm = true;
