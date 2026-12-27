@@ -175,7 +175,7 @@ In Geneva's main streets most planned units had a door and no shop window. Why, 
 player came near. One cause: rooms are drawn out to the roof's outline, and a ground floor set back under the storeys
 above, or a facade at a slant to the plan, leaves the door *inside* the room, 0.6-5.5 m short of its wall. `FitDoorway`
 allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue's own door (`DoorSpot.Unit`) never does
-(`InteriorGenerator.UnitDoorways`, after `Vestibules`, plan version 49):
+(`InteriorGenerator.UnitDoorways`, after `Vestibules`, plan version 51):
 
 - **`Recess`**: the room's wall comes in to the door, a recess square to it, 0.25 m wider than the doorway each side. The
   doorway stands at the door, else up to 1.5 m beside it along the facade (past another doorway, clear of a corner).
