@@ -101,7 +101,7 @@ public class StreetPassagesTests
     }
 
     [Fact]
-    public void ADeckThatStandsClearStaysAsItIs() => Assert.Empty(Through(Box(5, 9), Lane(new(8, 1.2f, -20), new(8, 1.2f, 30))));
+    public void ADeckThatStandsClearStaysAsItIs() => Assert.Empty(Through(Box(5, 9), Lane(new(8, 1, -20), new(8, 1, 30))));
 
     [Fact]
     public void PiecesThatMeetInsideAreOneStreet()
