@@ -88,7 +88,7 @@ public partial class AirportInfoCheck : Node3D
             var when = now.AddMinutes(k * 61);
             foreach (var a in _plan.Of(AnchorKind.Board))
             {
-                var sheet = InfoBoard.Of(plan, a).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
+                var sheet = InfoBoard.Of(_plan, a).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
                 var m = new InfoMesh();
                 InfoLayout.Sheet(m, new InfoMesh.Face(Vector3.Zero, Vector3.Right, Vector3.Up), a.W, TerminalFootprint.BoardHeight(a.W), sheet);
                 sheets++;
