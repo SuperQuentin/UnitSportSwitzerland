@@ -42,10 +42,22 @@ public sealed class FacadeColoursTests
             Assert.Equal(c, FacadeColours.Own(cream, i * 7919u));
             Assert.Equal(cream.A, c.A);
             foreach (var (was, now) in new[] { (cream.R, c.R), (cream.G, c.G), (cream.B, c.B) }) Assert.InRange(now - was, -3f / 255f, 3f / 255f);
-            bytes.Add(((int)(c.R * 255f), (int)(c.G * 255f), (int)(c.B * 255f)));
+            var number = ((int)(c.R * 255f) % 5, (int)(c.G * 255f) % 5, (int)(c.B * 255f) % 5);
+            bytes.Add(number);
+            // the same house, its colour aged otherwise: the same number
+            var aged = FacadeColours.Own(new Godot.Color(cream.R * 0.93f, cream.G * 0.92f, cream.B * 0.9f), i * 7919u);
+            Assert.Equal(number, ((int)(aged.R * 255f) % 5, (int)(aged.G * 255f) % 5, (int)(aged.B * 255f) % 5));
             // truncated or rounded, the mesh keeps the same byte
             Assert.Equal((int)(c.R * 255f), (int)MathF.Round(c.R * 255f));
         }
+        // black and white have room for it too
+        foreach (float edge in new[] { 0f, 1f })
+            for (uint i = 0; i < 50; i++)
+            {
+                var c = FacadeColours.Own(new Godot.Color(edge, edge, edge), i * 7919u);
+                Assert.InRange(c.R, 0f, 1f);
+                Assert.Equal((int)(FacadeColours.Own(cream, i * 7919u).R * 255f) % 5, (int)(c.R * 255f) % 5);
+            }
         Assert.True(bytes.Count >= 90, $"{bytes.Count} of 125 numbers on 200 houses");
     }
 

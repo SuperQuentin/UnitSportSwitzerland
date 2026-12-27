@@ -102,11 +102,12 @@ float hash(vec2 p) {
     return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-// A house's own number, 0..1, from the bytes of its baked colour, which carry its seed (FacadeColours.Own): one choice for the
+// A house's own number, 0..1, from what the bytes of its baked colour leave over 5, its seed (FacadeColours.Own): one choice for the
 // whole house, the same on the flat map and on Earth (#3052, #3089; a hash of a 24 m ground cell split a house at the cell's
 // edge, and its storey height is a centimetre other on the two maps).
 float own_number(vec3 baked) {
-    return hash(floor(baked.rg * 255.0 + 0.5) + floor(baked.b * 255.0 + 0.5) * 0.37);
+    vec3 digit = mod(floor(baked * 255.0 + 0.5), 5.0);
+    return (dot(digit, vec3(1.0, 5.0, 25.0)) + 0.5) / 125.0;
 }
 
 // How busy the building at p is: 0 nobody inside, up to 1.
