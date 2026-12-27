@@ -253,7 +253,6 @@ public static partial class TileRewriter
         return best;
     }
 
-    /// <summary>A point prop at <paramref name="at"/> (the run's plane) in its tile if the block writes it, its front along <paramref name="facing"/>.</summary>
     /// <summary>
     /// Where the timetabled totems stand, on the plane (#3047), for the street look's mapped stops: every totem
     /// <see cref="EmitStops"/> wrote, whatever tile it is filed under, and for each stop of the halo (another block writes its
@@ -273,6 +272,7 @@ public static partial class TileRewriter
         }
     }
 
+    /// <summary>A point prop at <paramref name="at"/> (the run's plane) in its tile if the block writes it, its front along <paramref name="facing"/>.</summary>
     private static void Emit(Dictionary<TileId, List<RoadPointProp>> signs, HashSet<TileId> block, Vec2 at, float y, Vec2 facing,
         PointPropType type, byte variant, float height)
     {
