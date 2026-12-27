@@ -52,17 +52,17 @@ public static class WorkshopScript
     /// <summary>Beside the table, so the drawing shows past the host in the wide shot.</summary>
     private static readonly Vector3 WideSpot = new(0.9f, 0f, -0.3f);
 
-    private static Node3D RadioOnTable() => WorkshopSet.Item(ItemId.Radio, new Vector3(0.12f, 0f, 0.12f), 1.3f, Mathf.Pi + 0.2f);
+    private static Node3D RadioOnTable() => WorkshopSet.Item(ItemId.Radio, new Vector3(-0.45f, 0f, 0.08f), 1.05f, Mathf.Pi + 0.2f);
 
     public static readonly IReadOnlyList<Shot> Shots =
     [
-        Shot(1, "Hello", WorkshopSet.Close, 0.25f, Host(WorkshopSet.Mark, FaceExpression.Happy, "Wave"),
+        Shot(1, "Hello", WorkshopSet.Close, 0.1f, Host(WorkshopSet.Mark, FaceExpression.Happy, "Wave"),
             "Hi! I'm Murmel."),
         Shot(2, "The table", WorkshopSet.TableTop, 0.2f, Host(WorkshopSet.TableHost, FaceExpression.Happy, "Present"),
             "Every week, we take one thing apart.", table: true),
         Shot(3, "The board", WorkshopSet.BoardView, 0.1f, Host(WorkshopSet.BoardHost, FaceExpression.Happy, "Point up"),
             "One drawing. Five words at most."),
-        Shot(4, "Why", WorkshopSet.Wide, 0.3f, Host(WideSpot, FaceExpression.Happy, null),
+        Shot(4, "Why", WorkshopSet.Wide, 0.15f, Host(WideSpot, FaceExpression.Happy, null),
             "And we always find out why.", night: true, table: true),
     ];
 }

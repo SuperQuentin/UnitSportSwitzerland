@@ -40,16 +40,19 @@ public static class WorkshopSet
     /// <summary>The demo table's top, at its centre.</summary>
     public static readonly Vector3 Table = new(0f, 0.8f, 0.55f);
     /// <summary>Where the host stands when the table is in use: behind it.</summary>
-    public static readonly Vector3 TableHost = new(-0.1f, 0f, -0.55f);
+    public static readonly Vector3 TableHost = new(0.35f, 0f, -0.55f);
     /// <summary>The board's centre, on the back wall.</summary>
     public static readonly Vector3 Board = new(0f, 2.35f, -2.44f);
     /// <summary>Where the host stands to show the board, to its right and clear of the drawing.</summary>
     public static readonly Vector3 BoardHost = new(0.9f, 0f, -1.5f);
 
-    public static readonly CameraSetup Close = new(Mark + new Vector3(-0.08f, 1.65f, 4.3f), Mark + new Vector3(-0.08f, 1.41f, 0f), 32f);
-    public static readonly CameraSetup TableTop = new(new Vector3(-0.05f, 2.25f, 4.9f), new Vector3(-0.05f, 1.08f, 0f), 40f);
-    public static readonly CameraSetup BoardView = new(new Vector3(0f, 1.75f, 4.9f), new Vector3(0f, 1.6f, -2.4f), 42f);
+    public static readonly CameraSetup Close = new(Mark + new Vector3(-0.08f, 1.83f, 2.5f), Mark + new Vector3(-0.08f, 1.66f, 0f), 39.9f);
+    public static readonly CameraSetup TableTop = new(new Vector3(0f, 1.9f, 4.9f), new Vector3(0f, 0.8f, 0f), 44f);
+    public static readonly CameraSetup BoardView = new(new Vector3(0.09f, 1.75f, 4.9f), new Vector3(0.09f, 1.6f, -2.4f), 42f);
     public static readonly CameraSetup Wide = new(new Vector3(0f, 2.3f, 6.8f), new Vector3(0f, 0.95f, -0.6f), 47f);
+
+    /// <summary>The head of the lamp right of the mark: at night the warm key on the host in the wide shot.</summary>
+    private static readonly Vector3 KeyLamp = new(1.45f, 2.3f, 0.1f);
 
     /// <summary>The board drawing's pixels (2.6 x 1.7 m).</summary>
     public static readonly Vector2I BoardPixels = new(1300, 850);
@@ -77,13 +80,13 @@ public static class WorkshopSet
         Shell(s, cutaway);
         Shelf(s);
         Lamp(s, new Vector3(-1.82f, 0f, -1.2f), 2.15f);
-        Lamp(s, new Vector3(1.85f, 0f, -1.2f), 2.45f);
+        Lamp(s, KeyLamp with { Y = 0f }, KeyLamp.Y);
         if (table) DemoTable(s);
         // MeshScratch bakes a half turn; the set is authored in its node's own frame, so turned back
         root.AddChild(new MeshInstance3D { Name = "Room", Mesh = s.Build(), MaterialOverride = HumanMeshBuilder.Material(), Transform = Unturn });
 
         root.AddChild(Softbox(new Vector3(-1.82f, 2.15f, -1.2f), night ? new Color("26304c") : new Color("e6dbc2")));
-        root.AddChild(Softbox(new Vector3(1.85f, 2.45f, -1.2f), night ? new Color("26304c") : new Color("d2d9e6")));
+        root.AddChild(Softbox(KeyLamp, night ? new Color("ffc27a") : new Color("d2d9e6")));   // the night's warm key
         Props(root);
         if (table && onTable != null)
         {
@@ -103,12 +106,12 @@ public static class WorkshopSet
     private static void Shell(MeshScratch s, bool cutaway)
     {
         float w = HalfWidth, d = HalfDepth;
-        // the floor in planks, on past the open front for the camera
+        // the floor in planks, on past the open front for the camera; 1.2 cm under the rug, whose top the host stands on
         for (int i = 0; i < 30; i++)
-            s.Box(new Vector3(-w + 0.1f + i * 0.2f, -0.05f, 2f), new Vector3(0.196f, 0.1f, 9f), new Color(Planks[i % 3]));
-        s.Box(new Vector3(0, -0.11f, 2f), new Vector3(2 * w, 0.02f, 9f), LarchDark);
-        s.Tube(Mark, Mark + new Vector3(0, 0.008f, 0), 1.25f, Rug, 48);
-        s.Ring(Mark + new Vector3(0, 0.009f, 0), Vector3.Up, 1.10f, 1.17f, 0.006f, Amber, 48);
+            s.Box(new Vector3(-w + 0.1f + i * 0.2f, -0.062f, 2f), new Vector3(0.196f, 0.1f, 9f), new Color(Planks[i % 3]));
+        s.Box(new Vector3(0, -0.122f, 2f), new Vector3(2 * w, 0.02f, 9f), LarchDark);
+        s.Tube(Mark + new Vector3(0, -0.012f, 0), Mark, 1.25f, Rug, 48);
+        s.Ring(Mark + new Vector3(0, 0.008f, 0), Vector3.Up, 1.10f, 1.17f, 0.006f, Amber, 48);
         float top = cutaway ? Height : WallTop;
         s.Box(new Vector3(0, top * 0.5f, -d - 0.05f), new Vector3(2 * w + 0.2f, top, 0.1f), Petrol);
         s.Box(new Vector3(0, 0.05f, -d + 0.03f), new Vector3(2 * w, 0.1f, 0.04f), LarchDark);
@@ -225,8 +228,8 @@ public static class WorkshopSet
             var blue = new Color(0.35f, 0.47f, 0.95f);
             Omni(new Vector3(0, 3.2f, 0.6f), blue, 0.7f, 6.5f);
             Omni(new Vector3(-2.0f, 2.1f, -0.7f), new Color(1f, 0.75f, 0.5f), 0.35f, 4f);
-            Omni(new Vector3(2.1f, 2.4f, -0.7f), blue, 0.2f, 4f);
-            Omni(new Vector3(0, 1.9f, 2.0f), new Color(0.75f, 0.8f, 1f), 0.45f, 4.5f);
+            Omni(KeyLamp + new Vector3(-0.05f, -0.15f, 0.55f), new Color(1f, 0.7f, 0.4f), 1.4f, 2.6f);
+            Omni(new Vector3(0, 1.9f, 2.0f), new Color(0.75f, 0.8f, 1f), 0.25f, 4.5f);
         }
         else
         {
