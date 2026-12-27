@@ -428,10 +428,11 @@ public partial class PassengerProbe : ChatProbe
             float up = cabin.Floor + 1.65f;
             await Cabin("8b_cabin_as_they_leave", new Vector3(0, up, -cabin.Front + 2.6f), new Vector3(0, up - 0.6f, -cabin.Front + 9));
             var seated = People.AirportCabins.Instance?.Of(body.Name);
-            GD.Print($"{Log} {AirportFlights.Now:HH:mm:ss}: {seated?.Passengers} still seated, {seated?.Crew} crew");
-            Expect(seated is { Passengers: > 0, Crew: >= 2 } && seated.Passengers < all, "some have left, the others are in their seats");
+            int walk = people.InBridge;
+            GD.Print($"{Log} {AirportFlights.Now:HH:mm:ss}: {seated?.Passengers} still seated, {seated?.Crew} crew, {walk} in the bridge");
+            Expect(seated is { Passengers: > 0, Crew: >= 2 } && seated.Passengers + walk <= all && seated.Passengers < all, "some have left, the others are in their seats");
             var stands = cabin.Crew[0].At;
-            await Cabin("8c_crew_at_the_door", new Vector3(-stands.X * 0.5f, up, stands.Z + 1.9f), stands + Vector3.Up * 1.1f);
+            await Cabin("8c_crew_at_the_door", new Vector3(-stands.X * 0.95f, up, stands.Z + 0.15f), stands + Vector3.Up * 1.1f);
             var last = cabin.Crew[^1].At;
             await Cabin("8d_crew_at_the_back", new Vector3(0, up, last.Z - 2.6f), new Vector3(0, last.Y + 0.9f, last.Z));
             await Pace(8);

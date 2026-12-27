@@ -67,16 +67,17 @@ public static class CabinStay
     {
         var book = arrival?.At(FlightEventKind.DoorsOpen);
         if (c.Came is null && book is null) return;
-        var opened = c.Opened is { } seen && (book is not { } by || seen > by) ? seen : c.Opened != null || c.Open ? book : null;
         // (nobody saw them open: they still will, or somebody came long after)
-        if (opened == null && book is { } due && now > due.AddMinutes(Left)) return;
+        bool wait = c.Opened == null && !c.Open;
+        if (wait && book is { } due && now > due.AddMinutes(Left)) return;
         // who it was seen to come with gets off, whatever the book calls that flight
         var (callsign, type) = c.Came ?? (arrival!.Callsign, arrival.Aircraft.Code);
         var list = List(arrival?.Callsign == callsign ? arrival : null, callsign, type, plan);
-        if (opened is not { } from) { into.AddRange(list.All); return; }
-        double since = (now - from).TotalMilliseconds;
-        if (since > 30 * 60_000) return;
+        if (wait) { into.AddRange(list.All); return; }
+        // at the gate's door when the hall has them there, so up from the seat a while before, but not before the door is open
+        double booked = (now - (book ?? (c.Opened ?? now).AddMilliseconds(CabinTimes.Walk))).TotalMilliseconds, open = c.Opened is { } at ? (now - at).TotalMilliseconds : double.MaxValue;
         int[] leave = CabinTimes.Leave(arrival?.Id ?? callsign, list.All.Length);
-        for (int i = 0; i < list.All.Length; i++) if (since < leave[list.Out[i]]) into.Add(list.All[i]);
+        for (int i = 0; i < list.All.Length; i++)
+            if (booked < leave[list.Out[i]] - CabinTimes.Walk || open < 500 * (list.Out[i] + 1)) into.Add(list.All[i]);
     }
 }

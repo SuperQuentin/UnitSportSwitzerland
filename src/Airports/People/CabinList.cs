@@ -93,12 +93,12 @@ public static class CabinTimes
 {
     /// <summary>Between two who come out of the aircraft, one after the other.</summary>
     internal static int Gap(ref CrowdDice dice) => dice.Between(1600, 4600);
-    /// <summary>From the seat to the gate's door, about.</summary>
-    public const int Walk = 35_000;
+    /// <summary>From the seat to the gate's door, a little more than a bridge takes: nobody is in it and in their seat too.</summary>
+    public const int Walk = 60_000;
     /// <summary>What the gate's reader takes for one, and the way from it to the seat.</summary>
     private const int Reads = 7500, ToSeat = 60_000;
 
-    /// <summary>After the doors open, for the first out, the second...: when they come through the gate, as the terminal's crowd has it, less the way there.</summary>
+    /// <summary>When the first out, the second... are at the gate's door, after the time the book opens the doors: as the terminal's crowd has it.</summary>
     public static int[] Leave(string flight, int people)
     {
         var l = new int[people];
@@ -106,7 +106,7 @@ public static class CabinTimes
         {
             var dice = new CrowdDice(CrowdDice.Seed(flight, i + 1));
             off += Gap(ref dice);
-            l[i] = Math.Max(500 * (i + 1), off - Walk);
+            l[i] = off;
         }
         return l;
     }

@@ -12,8 +12,8 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
   party side by side. Seeded by the **callsign**, not the flight's id: that differs from airport to airport and is unknown on the way.
 - **A player's seat is free because check-in never gives out one of theirs** (`AirPassengers.Taken`), nor does a seat asked for without a pass
   (`SeatAt`). So no peer has to be told who moved. Who still sits on one (a row picked before) hides that figure on each copy.
-- `CabinStay.Who`: moving, everybody; at the stand those who have not got off yet (front rows first, about as they come through the gate:
-  `CabinTimes.Leave`), then nobody, then those who have boarded (`CabinTimes.Seated`). An aircraft seen to come keeps the people it came with, though
+- `CabinStay.Who`: moving, everybody; at the stand those who have not got off yet (front rows first, a minute before they
+  come through the gate, `CabinTimes`, so nobody is in the bridge and in a seat too), then nobody, then those who have boarded (`CabinTimes.Seated`). An aircraft seen to come keeps the people it came with, though
   its card already has the next flight's callsign. Freight has nobody. The seats fill by the count of the gate, not by the very persons.
 
 ## In the cabin (`AirportCabins`, `CabinPeople`)

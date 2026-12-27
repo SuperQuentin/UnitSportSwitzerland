@@ -111,6 +111,25 @@ public class CabinCrowdTests
         Assert.True(seen >= 10, $"{seen} turns");
     }
 
+    /// <summary>Nobody is in their seat and in the bridge at once: who will be at the gate within the time a bridge takes has got up.</summary>
+    [Fact]
+    public void WhoIsInTheBridgeIsNotInTheCabin()
+    {
+        var book = Book("ZRH");
+        int seen = 0;
+        foreach (var came in book.Between(Noon, Noon.AddHours(5)).Where(f => f is { Arrives: true, Cargo: false, Cancelled: false }).Take(25))
+        {
+            seen++;
+            var doors = came.At(FlightEventKind.DoorsOpen)!.Value;
+            int all = CrowdFlight.PeopleOf(came.Aircraft.Seats);
+            int[] gate = CabinTimes.Leave(came.Id, all);
+            var c = new CabinCraft(came.Callsign, came.Aircraft.Code, false, true, doors.AddSeconds(-90), (came.Callsign, came.Aircraft.Code));
+            for (int s = -80; s < 300; s += 10)
+                Assert.True(Who(c, book, doors.AddSeconds(s), A320, out _).Count <= gate.Count(g => g - 50_000 > s * 1000), $"{came.Id} at {s} s");
+        }
+        Assert.True(seen > 10);
+    }
+
     /// <summary>In the air no airport's book is asked, and the one it comes to may not have the flight: the same people come out.</summary>
     [Fact]
     public void TheSamePeopleComeOutAsWentIn()
