@@ -170,6 +170,7 @@ public partial class TrailerDirector : Node
         "fondue" => FondueScript.Shots,
         "tourist" => TouristScript.Shots,
         "london" => LondonScript.Shots,
+        "sevengates" => SevenGatesScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -303,6 +304,7 @@ public partial class TrailerDirector : Node
         foreach (var p in _props) p.QueueFree();
         _props.Clear();
         _craft.Clear();
+        _pieces.Clear();
         _moving = -1;
         ShowScreen(-1);
         Unstage();
@@ -413,6 +415,7 @@ public partial class TrailerDirector : Node
         return shot with
         {
             Cast = shot.Cast.Select(c => c.Aboard >= 0 || c.InSet != null ? c : c with { Heading = c.Heading - Conv(c.At) }).ToList(),
+            Pieces = shot.Pieces.Select(p => p with { Bearing = p.Bearing - Conv(p.At) }).ToList(),
             Props = shot.Props.Select(p => p.Actor >= 0 || p.Route != null || p.InSet != null ? p : p with { Bearing = p.Bearing - Conv(p.At) }).ToList(),
             Ufos = shot.Ufos.Select(u => u with { Heading = u.Heading - Conv(u.At) }).ToList(),
             Craft = shot.Craft.Select(c => c with { Heading = c.Heading - Conv(c.At) }).ToList(),
@@ -476,6 +479,25 @@ public partial class TrailerDirector : Node
         if (!s.Agl) return at;
         if (!Ground.TryGetSurface(at, out float g)) return null;
         return at with { Y = g + s.H };
+    }
+
+    private readonly List<IFilmPiece> _pieces = new();
+
+    /// <summary>A film's own piece (#3121), on the floor at its spot and told how high the floor is around it.</summary>
+    private void BuildPiece(FilmPiece piece, double t)
+    {
+        var node = piece.Make();
+        AddChild(node);
+        _props.Add(node);
+        var at = _origin.ToWorld(piece.At.E, piece.At.N, 0);
+        float y = piece.At.Agl ? (FloorAt(at) ?? 0f) + piece.At.H : piece.At.H;
+        float b = Mathf.DegToRad(WorldBearing(at, piece.Bearing));
+        node.GlobalTransform = new Transform3D(Basis.LookingAt(new Vector3(Mathf.Sin(b), 0f, -Mathf.Cos(b)), Vector3.Up), at with { Y = y });
+        if (node is not IFilmPiece film) return;
+        var frame = node.GlobalTransform;
+        film.Floor = p => (FloorAt(frame * p) ?? y) - y;
+        film.Show(t);
+        _pieces.Add(film);
     }
 
     /// <summary>A prop: a solid box on the ground, its face to <see cref="Prop.Bearing"/> (or what <see cref="Prop"/> asks for instead).</summary>
@@ -689,6 +711,7 @@ public partial class TrailerDirector : Node
             });
         foreach (var craft in shot.Craft) BuildCraft(craft);
         foreach (var prop in shot.Props.Where(p => p.Actor < 0 && p.Route == null)) Build(prop);
+        foreach (var piece in shot.Pieces) BuildPiece(piece, -shot.Preroll);
         foreach (var herd in shot.Herds) StageHerd(herd);
         if (shot.Zone is { } zone && PlaceSpot(zone.Centre) is { } centre)
         {
@@ -750,6 +773,7 @@ public partial class TrailerDirector : Node
         var shot = _shot!;
         _preroll += delta;
         MoveCoaches(_preroll);
+        foreach (var p in _pieces) p.Show(_preroll - shot.Preroll);
         if (_tracks != null) DumpTracks(_preroll - shot.Preroll);
         _shotCamera!.Apply(_camera, 0, delta);
         if (_preroll < shot.Preroll) return;
@@ -805,6 +829,7 @@ public partial class TrailerDirector : Node
         _photoAsked = false;
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[trailer] shot {shot.Number}: rolling, {shot.Length:F2} s ({_framesWanted} frames)"));
         Enter(Phase.Roll);
+        foreach (var p in _pieces) p.Show(0);
         Frame(0);
         if (_set != null)
         {
@@ -825,6 +850,7 @@ public partial class TrailerDirector : Node
             return;
         }
         MoveCoaches(_rollFrom + _t);
+        foreach (var p in _pieces) p.Show(_t);
         Frame(delta);
     }
 
