@@ -102,7 +102,7 @@ public class BuildWheelLogicTests
     [Fact]
     public void Letting_go_on_a_piece_picks_it_in_the_shown_material()
     {
-        int roof = Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof);
+        int roof = Array.IndexOf(BuildWheelLogic.Order, PieceKind.Roof);
         var pick = BuildWheelLogic.Resolve(roof, PieceKind.Floor, BuildMaterial.Wood, BuildMaterial.Metal);
         Assert.Equal(new WheelPick(PieceKind.Roof, BuildMaterial.Metal), pick);
     }
@@ -125,7 +125,7 @@ public class BuildWheelLogicTests
     [Fact]
     public void A_piece_the_shown_material_does_not_make_cannot_be_picked()
     {
-        int roof = Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof);
+        int roof = Array.IndexOf(BuildWheelLogic.Order, PieceKind.Roof);
         var pick = BuildWheelLogic.Resolve(roof, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Sandbag);
         Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Sandbag), pick);   // nothing picked; the wall takes the sandbags
         var floorAim = BuildWheelLogic.Resolve(0, PieceKind.Pillar, BuildMaterial.Stone, BuildMaterial.Sandbag);
@@ -135,7 +135,7 @@ public class BuildWheelLogicTests
     [Fact]
     public void A_cancel_changes_nothing()
     {
-        int roof = Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof);
+        int roof = Array.IndexOf(BuildWheelLogic.Order, PieceKind.Roof);
         var pick = BuildWheelLogic.Close(false, roof, PieceKind.Floor, BuildMaterial.Wood, BuildMaterial.Metal);
         Assert.Equal(new WheelPick(PieceKind.Floor, BuildMaterial.Wood), pick);
         Assert.Equal(new WheelPick(PieceKind.Roof, BuildMaterial.Metal),
@@ -198,7 +198,7 @@ public class BuildWheelLogicTests
     [Fact]
     public void Letting_go_on_take_back_enters_the_mode_whatever_is_aimed()
     {
-        var aimed = BuildWheelLogic.Decide(true, takeBackShown: true, takeBackNow: false, Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
+        var aimed = BuildWheelLogic.Decide(true, takeBackShown: true, takeBackNow: false, Array.IndexOf(BuildWheelLogic.Order, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
         Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Stone, true), aimed);   // the piece and material in hand are kept
         var none = BuildWheelLogic.Decide(true, true, false, -1, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
         Assert.Equal(aimed, none);
@@ -207,7 +207,7 @@ public class BuildWheelLogicTests
     [Fact]
     public void A_material_leaves_the_mode_and_picks_as_before()
     {
-        var pick = BuildWheelLogic.Decide(true, false, takeBackNow: true, Array.IndexOf(BuildGrid.Kinds, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
+        var pick = BuildWheelLogic.Decide(true, false, takeBackNow: true, Array.IndexOf(BuildWheelLogic.Order, PieceKind.Roof), PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal);
         Assert.Equal(new WheelPick(PieceKind.Roof, BuildMaterial.Metal), pick);
         Assert.False(pick.TakeBack);
         var kept = BuildWheelLogic.Decide(true, false, true, -1, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Wood);
@@ -221,5 +221,18 @@ public class BuildWheelLogicTests
             BuildWheelLogic.Decide(false, takeBackShown: false, takeBackNow: true, 2, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal));
         Assert.Equal(new WheelPick(PieceKind.Wall, BuildMaterial.Stone, false),
             BuildWheelLogic.Decide(false, takeBackShown: true, takeBackNow: false, 2, PieceKind.Wall, BuildMaterial.Stone, BuildMaterial.Metal));
+    }
+
+    [Fact]
+    public void The_ring_has_every_piece_once_with_the_floor_at_the_bottom_and_each_sector_picks_its_own()
+    {
+        Assert.Equal(BuildGrid.Kinds.OrderBy(k => k), BuildWheelLogic.Order.OrderBy(k => k));
+        Assert.Equal(PieceKind.Roof, BuildWheelLogic.Order[0]);
+        Assert.Equal(PieceKind.Floor, BuildWheelLogic.Order[BuildWheelLogic.Order.Length / 2]);
+        for (int i = 0; i < BuildWheelLogic.Order.Length; i++)
+            Assert.Equal(BuildWheelLogic.Order[i],
+                BuildWheelLogic.Resolve(i, PieceKind.Floor, BuildMaterial.Wood, BuildMaterial.Wood).Kind);
+        Assert.Equal(PieceKind.Roof, BuildWheelLogic.StepKind(PieceKind.Pillar, 1));
+        Assert.Equal(PieceKind.Pillar, BuildWheelLogic.StepKind(PieceKind.Roof, -1));
     }
 }

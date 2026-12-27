@@ -109,7 +109,7 @@ public partial class BuildTool : Node
 
     public void CyclePiece(int step)
     {
-        _kind = (_kind + step + BuildGrid.Kinds.Length) % BuildGrid.Kinds.Length;
+        _kind = Array.IndexOf(BuildGrid.Kinds, BuildWheelLogic.StepKind(Kind, step));   // round the wheel's ring
         _turn = 0;   // the turn is for the piece in hand: another piece starts as the place gives it
         if (!BuildGrid.Allowed(Kind, _mat)) _mat = BuildMaterial.Wood;
     }
@@ -585,13 +585,13 @@ public partial class BuildTool : Node
                 + " · " + PieceKey + ": piece · " + MaterialKey + ": material");
         if (_takeBack)
             return "TAKE BACK MODE\n" + InputHints.Format((aim.Valid ? "{use_item}: take back the piece outlined"
-                : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {(InputHints.Pad ? wheelKey : "{build_wheel}")}: pick a material to build again");
+                : aim.Structure == 0 ? "look at a piece you built" : "this piece cannot be taken back") + $" · {(InputHints.Pad ? wheelKey : "{interact_mount}")}: pick a material to build again");
         if (aiming && aim.Structure == 0) return "Taking back (Aim held)\n" + aim.Reason;
         string what = $"{BuildGrid.Name(Kind)} · {BuildGrid.Spec(_mat).Name}";
         string reason = BuildGhostLogic.CentreReason(aim.World != default, aim.Reason);
         if (aim.World == default) return $"{what}\n{reason}";
-        // on a keyboard and mouse the wheel turns too and the middle button opens the build wheel (#3092)
-        string keys = InputHints.Pad ? "{build_turn}: turn · hold {emote_wheel}: wheel" : "scroll / {build_turn}: turn · {build_wheel}: pieces";
+        // on a keyboard and mouse the wheel turns too, and E (with nothing to act on) or the middle button holds the build wheel open (#3092)
+        string keys = InputHints.Pad ? "{build_turn}: turn · hold {emote_wheel}: wheel" : "scroll / {build_turn}: turn · {interact_mount}: pieces";
         return $"{what} — {CostText()}\n" + InputHints.Format("{use_item}: build · " + keys);   // the reason is on the ghost
     }
 

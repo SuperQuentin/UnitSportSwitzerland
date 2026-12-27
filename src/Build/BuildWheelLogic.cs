@@ -39,6 +39,23 @@ public readonly record struct WheelPick(PieceKind Kind, BuildMaterial Material, 
 
 public static class BuildWheelLogic
 {
+    /// <summary>
+    /// The ring clockwise from the top (#3092): roof up, floor at the bottom, walls to the right. The wheel's sectors and
+    /// Aim + wheel go by this; <see cref="BuildGrid.Kinds"/> keeps the saved and sent order.
+    /// </summary>
+    public static readonly PieceKind[] Order =
+    {
+        PieceKind.Roof, PieceKind.WindowWall, PieceKind.Wall, PieceKind.DoorWall,
+        PieceKind.Floor, PieceKind.HalfWall, PieceKind.Stairs, PieceKind.Pillar,
+    };
+
+    /// <summary>The piece <paramref name="by"/> places on round the ring from <paramref name="kind"/>.</summary>
+    public static PieceKind StepKind(PieceKind kind, int by)
+    {
+        int n = Order.Length;
+        return Order[(Array.IndexOf(Order, kind) + by % n + n) % n];
+    }
+
     /// <summary>The pad's tap and hold are told apart by this long (the project's <c>ItemController.PadHolsterHold</c>).</summary>
     public const double HoldSeconds = 0.45;
 
@@ -92,8 +109,8 @@ public static class BuildWheelLogic
     /// </summary>
     public static WheelPick Resolve(int aimed, PieceKind current, BuildMaterial currentMaterial, BuildMaterial shown)
     {
-        if (aimed >= 0 && aimed < BuildGrid.Kinds.Length && BuildGrid.Allowed(BuildGrid.Kinds[aimed], shown))
-            return new WheelPick(BuildGrid.Kinds[aimed], shown);
+        if (aimed >= 0 && aimed < Order.Length && BuildGrid.Allowed(Order[aimed], shown))
+            return new WheelPick(Order[aimed], shown);
         return new WheelPick(current, BuildGrid.Allowed(current, shown) ? shown : currentMaterial);
     }
 
