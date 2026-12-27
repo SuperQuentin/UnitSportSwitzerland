@@ -101,6 +101,11 @@ public partial class PassengerProbe
         await Until(() => Desk.DestinationText != null, 3);
         GD.Print($"{Log} '{Desk.DestinationText}', '{Desk.DestinationQuestion}', next: {Desk.NextText}");
         Expect(Desk.DestinationText == $"To {flight.Other.City} now", "and the button is there");
+        if (!Me!.IsFirstPerson && GetViewport().GetCamera3D() is { } lens)
+        {
+            float over = lens.GlobalPosition.Y - Me.GlobalPosition.Y;
+            Expect(over > Avatar.Fleet.FleetCabin.BackHeight, F($"seated, the view goes over the seat backs ({over:0.00} m)"));
+        }
         await Picture("f1_doors_shut");
 
         // on the ground: pushback, taxi, take-off

@@ -2782,6 +2782,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         return hit.Count > 0 ? (hit["position"].AsVector3() - from).Length() : null;
     }
 
+    /// <summary>Seated in a vehicle's row: from the hip to over the seat backs (1.15 m) and the lens's own ball. Lower, it looked at the inside of a back.</summary>
+    private const float SitOverBacks = 0.92f;
+
     private void UpdateThirdPersonCamera(float dt)
     {
         if (_camera == null) return;
@@ -2795,7 +2798,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // shoulder offset goes, so the last metres close in on the face
         _zoom = Mathf.Lerp(_zoom, _zoomWant, MathX.Damp(10f, dt));
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
-        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
+        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + (Aboard ? SitOverBacks : 0.55f) : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
         float pivotTarget = GlobalPosition.Y + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
