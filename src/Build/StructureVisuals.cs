@@ -152,6 +152,7 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
     /// <summary>At most this many bursts of debris and crashes for the pieces that broke in one frame (#3110).</summary>
     public const int MaxBursts = 12, MaxCrashes = 4;
     private const float CrashGap = 0.09f;
+    private const int ChipsPerBurst = 22;
     private readonly List<(Vector3 At, BuildMaterial Material)> _broken = new();
 
     /// <summary>How many bursts and crashing sounds have started here (for probes).</summary>
@@ -170,7 +171,9 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         for (int i = 0, bursts = Math.Min(n, MaxBursts); i < bursts; i++)
         {
             var (at, material) = _broken[i * n / bursts];
-            Debris(at, material);
+            // a burst standing for several pieces throws their chips too (up to four pieces' worth): the particles are
+            // cheap, the emitters are what cost
+            Debris(at, material, ChipsPerBurst * Math.Clamp(n / bursts, 1, 4));
         }
         for (int i = 0, crashes = Math.Min(n, MaxCrashes); i < crashes; i++)
         {
@@ -258,11 +261,11 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         _ => new Color(0.60f, 0.42f, 0.24f),
     };
 
-    private void Debris(Vector3 at, BuildMaterial m)
+    private void Debris(Vector3 at, BuildMaterial m, int chips)
     {
         var burst = new CpuParticles3D
         {
-            Emitting = true, OneShot = true, Amount = 22, Lifetime = 1.6f, Explosiveness = 1f,
+            Emitting = true, OneShot = true, Amount = chips, Lifetime = 1.6f, Explosiveness = 1f,
             Direction = Vector3.Up, Spread = 80f, InitialVelocityMin = 2f, InitialVelocityMax = 6f, Gravity = new Vector3(0, -9.8f, 0),
             AngularVelocityMin = -360f, AngularVelocityMax = 360f, EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
             EmissionBoxExtents = new Vector3(1f, 0.8f, 0.3f),

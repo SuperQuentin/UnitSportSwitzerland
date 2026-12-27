@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Core;
 using UnitSport.Player;
 
 namespace UnitSport.Build;
@@ -34,22 +35,30 @@ public partial class BuildProbe
             ulong from = Time.GetTicksUsec();
             structures.RequestRemove(id, pillar, _ => { });
             Expect(!structures.All.ContainsKey(id) && s.Pieces.Count == 0, $"collapse: all {fall} fallen pieces are gone at once");
-            await Frames(1);
-            double first = (Time.GetTicksUsec() - from) / 1000.0;
+            double worst = 0;
+            async Task Time1()
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                ulong now = Time.GetTicksUsec();
+                worst = Math.Max(worst, (now - from) / 1000.0);
+                from = now;
+            }
+            await Time1();
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             Expect(PieceAt(at) == null && visuals.GetNodeOrNull($"S{id}") == null, "collapse: and their colliders and meshes");
             if (Shots && fall > 1)
             {
-                await Seconds(0.15);
+                await Seconds(0.3);
                 CollapseShot("falling");
                 await Seconds(0.35);
                 CollapseShot("settling");
+                (from, worst) = (Time.GetTicksUsec(), 0);
             }
-            await Seconds(0.8);
+            for (double until = GameClock.Now + 0.8; GameClock.Now < until;) await Time1();
             int wantBursts = Math.Min(fall, StructureVisuals.MaxBursts), wantCrashes = Math.Min(fall, StructureVisuals.MaxCrashes);
             Expect(visuals.BurstsStarted - bursts == wantBursts && visuals.CrashesStarted - crashes == wantCrashes,
-                $"collapse of {fall}: {visuals.BurstsStarted - bursts} burst(s) and {visuals.CrashesStarted - crashes} crash(es), want {wantBursts} and {wantCrashes} (first frame {first:F1} ms)");
+                $"collapse of {fall}: {visuals.BurstsStarted - bursts} burst(s) and {visuals.CrashesStarted - crashes} crash(es), want {wantBursts} and {wantCrashes} (worst frame {worst:F1} ms)");
         }
         (me.LookYaw, me.LookPitch) = (yaw, pitch);
         me.GlobalPosition = stood;
@@ -73,7 +82,7 @@ public partial class BuildProbe
     private Structure Tower(FootPlayer me, Structures structures, int count)
     {
         var before = structures.All.Keys.ToHashSet();
-        var at = new Transform3D(Basis.Identity, me.GlobalPosition + new Vector3(-1.2f, 0f, -18f));
+        var at = new Transform3D(Basis.Identity, me.GlobalPosition + new Vector3(-1.2f, 0f, -11f));
         structures.RequestBuild(0, at, new Piece(Slot.Volume(0, 0, 0), PieceKind.Pillar, 0, BuildMaterial.Wood, true), _ => { });
         var s = structures.All.Values.First(x => !before.Contains(x.Id));
         foreach (var piece in TowerCandidates())
