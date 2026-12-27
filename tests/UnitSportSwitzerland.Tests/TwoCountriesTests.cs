@@ -156,8 +156,8 @@ public class TwoCountriesTests(ITestOutputHelper log)
         }
         var said = new Announcer(lang, place).Round(book, Day.AddHours(5), FlightClockMode.Real).Concat(new Announcer(lang, place).Round(book, Day.AddHours(9), FlightClockMode.Real)).ToList();
         for (var t = Day.AddHours(3); t < Day.AddHours(16); t = t.AddMinutes(5)) said.AddRange(new Announcer(lang, place).Round(book, t, FlightClockMode.Real));
-        Assert.Contains(said, a => a.Call == InfoCall.Boarding && a.Lines[0].Contains("Secteur France") && a.Lines[1].Contains("France Sector"));
-        Assert.Contains(said, a => a.Call == InfoCall.Belt && a.Lines[0].Contains("Secteur France"));
+        Assert.Contains(said, a => a.Call == InfoCall.Boarding && a.Lines[0].Text.Contains("Secteur France") && a.Lines[1].Text.Contains("France Sector"));
+        Assert.Contains(said, a => a.Call == InfoCall.Belt && a.Lines[0].Text.Contains("Secteur France"));
         // the other way round: German first in a Swiss sector on French ground
         Assert.Equal([StreetLanguage.German, StreetLanguage.English], InfoWords.Languages(lang, SecondCountry.At("LFSB")));
         Assert.Equal("Sektor Schweiz", InfoWords.Sector("CH", StreetLanguage.German));
