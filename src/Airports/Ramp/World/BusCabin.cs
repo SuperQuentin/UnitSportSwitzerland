@@ -57,7 +57,7 @@ public partial class BusCabin : Node3D
         {
             float k = side < 0 ? right : left;
             // two doors' leaves stand in the gap between them: one behind the other
-            float out_ = Mathf.SmoothStep(0, 1, Mathf.Clamp(k / 0.3f, 0, 1)) * (ahead > 0 ? 0.075f : 0.13f), along = Mathf.SmoothStep(0, 1, Mathf.Clamp((k - 0.2f) / 0.8f, 0, 1)) * (RampModels.BusDoor - 0.03f);
+            float out_ = Mathf.SmoothStep(0, 1, Mathf.Clamp(k / 0.3f, 0, 1)) * (ahead > 0 ? 0.088f : 0.143f), along = Mathf.SmoothStep(0, 1, Mathf.Clamp((k - 0.2f) / 0.8f, 0, 1)) * (RampModels.BusDoor - 0.03f);
             // (authored +X left, +Z ahead: the node is half a turn round)
             node.Position = new Vector3(-side * out_, 0, -ahead * along);
         }

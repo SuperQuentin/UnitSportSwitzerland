@@ -40,7 +40,7 @@ public static partial class RampModels
             foreach (var (a, b) in BusSides())
             {
                 s.Box(new V3(sg * mid, 0.79f, (a + b) / 2), new V3(w, 1.0f, b - a), White);
-                s.Box(new V3(sg * (h + 0.01f), 1.08f, (a + b) / 2), new V3(0.024f, 0.2f, b - a), Blue);   // (clear of the wheels' arches)
+                s.Box(new V3(sg * (h + 0.011f), 1.08f, (a + b) / 2), new V3(0.022f, 0.2f, b - a), Blue);   // (clear of the wheels' arches, and under the open leaves)
                 // posts at both ends and so many between that no window is wider than a man's reach
                 int n = Math.Max(1, (int)MathF.Round((b - a) / 1.7f));
                 for (int i = 0; i <= n; i++) s.Box(new V3(sg * mid, (1.29f + BusHead) / 2, Mathf.Clamp(Mathf.Lerp(a, b, i / (float)n), a + 0.035f, b - 0.035f)), new V3(w * 0.9f, BusHead - 1.29f, 0.07f), Dark);
@@ -65,7 +65,7 @@ public static partial class RampModels
         // the driver's cab, closed: nobody is seen in there
         Slab(s, [new(BusCab, 0.32f), new(f - 0.1f, 0.32f), new(f, 0.6f), new(f, 1.3f), new(f - 0.22f, 2.84f), new(f - 0.4f, 2.95f), new(BusCab, 2.95f)], h, White);
         Slab(s, [new(BusCab + 0.3f, 1.3f), new(f - 0.16f, 1.3f), new(f - 0.32f, 2.6f), new(BusCab + 0.3f, 2.6f)], h + Proud, Glass);
-        Sides(s, h + 0.01f, 0.024f, 0.98f, 1.18f, BusCab, f - 0.1f, Blue);
+        Sides(s, h + 0.011f, 0.022f, 0.98f, 1.18f, BusCab, f - 0.1f, Blue);
         s.Box(new V3(0, 1.95f, BusCab - 0.01f), new V3(2.1f, 1.1f, 0.03f), Dark);
         s.Box(new V3(0, 0.75f, BusCab - 0.01f), new V3(2.7f, 0.06f, 0.03f), Blue);
         BusEnds(s, r, f, h);
