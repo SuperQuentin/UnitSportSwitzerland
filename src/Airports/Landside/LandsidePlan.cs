@@ -79,7 +79,9 @@ public sealed class LandsidePlan
     }
 
     /// <summary>The places people walk from: public car parks, stops and the station of this terminal.</summary>
-    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal)
+    /// <param name="led">Whether the public streets lead to a stop (<see cref="StreetReach.Leads"/>): one behind the fence, for the shuttles
+    /// between the piers and the buses to the aircraft, is nobody's way in. Null: the roads are not known yet, every stop.</param>
+    public static List<AccessPlace> PlacesOf(AirportSite site, SiteTerminal terminal, Func<SitePoint, bool>? led = null)
     {
         var places = new List<AccessPlace>();
         double Wall(SitePoint p) => SiteGeometry.NearestOnRing(terminal.Outline.Outer, p).Distance;
@@ -88,7 +90,7 @@ public sealed class LandsidePlan
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
             places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });
-        foreach (var s in site.Landside.Stops.Where(s => Wall(s.At) < Furthest && Ours(s.At)).OrderBy(s => s.Id, StringComparer.Ordinal))
+        foreach (var s in site.Landside.Stops.Where(s => Wall(s.At) < Furthest && Ours(s.At) && led?.Invoke(s.At) != false).OrderBy(s => s.Id, StringComparer.Ordinal))
         {
             var kind = s.Kind switch
             {
@@ -139,7 +141,7 @@ public sealed class LandsidePlan
     /// <param name="doors">Just outside the terminal's street doors.</param>
     public static LandsidePlan Of(AirportSite site, SiteTerminal terminal, IReadOnlyList<SitePoint> doors, LandsideData data)
     {
-        var places = PlacesOf(site, terminal);
+        var places = PlacesOf(site, terminal, new StreetReach(site, data.Roads).Leads);
         double Walk(AccessPlace p) => doors.Min(d => d.DistanceTo(p.At));
         places = places.Where(p => p.Kind == AccessPlaceKind.CarPark || Walk(p) < StopFurthest || !places.Any(o => o.Kind == p.Kind && Walk(o) < Walk(p))).ToList();
         var all = places.Select(p => p.At).Concat(doors).Concat(terminal.Outline.Outer).ToList();
