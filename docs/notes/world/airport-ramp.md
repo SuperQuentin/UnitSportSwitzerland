@@ -26,7 +26,7 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   raised is itself, farther one instance of its kind's plain mesh (`RampFleet`, all kinds in one draw each, stiff: a train does not bend). People to 150 m,
   shadows to 170 m, vehicles to 900 m, moved less often the farther. All stands together pose four or five people a frame.
 - **Solid** (`AnimatableBody3D`) within 30 m of whom this peer moves. **Slope**: every pose is laid on `IWorldGround`, and anew when that changes.
-- **On the server** it only runs near bots. Nobody rides the buses: that needs a vehicle body with a deck.
+- **On the server** it only runs near bots. The buses are ridden: `world/airport-buses`.
 
 - **Checks**: `--airrampshots [dir]` (windowed, offline: a picture of each thing the ramp does, and a vehicle that stops for the player);
   `tools/airtrafficcheck.sh` compares two clients' vehicles too; `--airtrafficbusy` counts the ramp in the traffic's cost.
@@ -112,7 +112,7 @@ and what is done between them, `At(t)` on the planner's clock. `ServiceView.Crea
 
 ## Known limits
 
-- At LSZH twelve stands are joined to the rest only over ground that is not mapped as pavement: no bus. CYXU's second runway is not ploughed (no room to
+- At LSZH the W stands are joined to the rest only by taxiways over a runway: no bus (#3082). CYXU's second runway is not ploughed (no room to
   line up). A busy runway (a movement every 4 to 5 minutes) is not ploughed at all: the real airport closes it, and the traffic must learn to.
 - Ploughs, buses and patrols do not see each other's kinds; nor do they see aircraft that taxi. Only the buses are in the world.
 - Nobody is drawn at these vehicles' wheels, and no sound yet.

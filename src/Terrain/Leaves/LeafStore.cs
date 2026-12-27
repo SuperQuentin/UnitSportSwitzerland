@@ -165,13 +165,17 @@ public sealed class LeafStore : ILeafSource
 
     /// <summary>
     /// A leaf's heights alone, decoded from its entry without the other sections and not kept (the blend's summaries
-    /// read every real leaf near the fill once); the decoded leaf's own when it is held. Null where the region holds none
+    /// read every real leaf near the fill once); the decoded leaf's own when it is held, and the same when it is not: with what the
+    /// game laid on it (<see cref="Dress"/>, #3062). Null where the region holds none
     /// (or a remote one did not come). A remote leaf's heights come alone, not its whole entry.
     /// </summary>
     public CubeTile? HeightsOf(CubeKey key)
     {
         if (Cached(key) is { } held) return held.Heights;
-        return Entry(key, LeafKind.Heights) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is { } s ? LeafHeights.Decode(s) : null;
+        if (Entry(key, LeafKind.Heights) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Heights) is not { } s) return null;
+        var c = new CubeLeafContent { Key = key, Heights = LeafHeights.Decode(s) };
+        Dress?.Invoke(c);
+        return c.Heights;
     }
 
     /// <summary>
@@ -204,7 +208,12 @@ public sealed class LeafStore : ILeafSource
                 case LeafKind.Heights: c.Heights = LeafHeights.Decode(s); break;
                 case LeafKind.Cover: c.Cover = LeafCover.Decode(s); break;
                 case LeafKind.Water: c.Water = LeafWater.Decode(s); break;
-                case LeafKind.Buildings: c.Buildings = LeafBuildings.Decode(s); c.Buildings.Profile = c.Profile; break;
+                case LeafKind.Buildings:
+                    c.Buildings = LeafBuildings.Decode(s);
+                    c.Buildings.Profile = c.Profile;
+                    // the flat classes the leaf build sampled (#2697), as a whole read gives them: the far houses' colours (#3080)
+                    if (CubeLeafCodec.ReadSection(bytes!, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
+                    break;
                 case LeafKind.Trees: c.Trees = LeafTrees.Decode(s); break;
                 default: throw new ArgumentException($"{kind} is not read alone", nameof(kinds));
             }

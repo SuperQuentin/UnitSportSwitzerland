@@ -19,6 +19,8 @@ public enum PassengerAsk : byte
     ToDestination,
     /// <summary>One's own bag, off the belt.</summary>
     TakeBag,
+    /// <summary>Sent to a place this game has no ground at: back to the airport one left from.</summary>
+    NoGround,
 }
 
 /// <summary>
@@ -47,10 +49,15 @@ public partial class AirPassengers : Node
         return node;
     }
 
-    public override void _EnterTree() => Instance = this;
+    public override void _EnterTree()
+    {
+        Instance = this;
+        Teleporter.Arrived += Landed;
+    }
 
     public override void _ExitTree()
     {
+        Teleporter.Arrived -= Landed;
         if (_ids != null) _ids.Identified -= Identified;
         _ids = null;
         if (_transit is { } t && IsInstanceValid(t)) t.Reserved = null;

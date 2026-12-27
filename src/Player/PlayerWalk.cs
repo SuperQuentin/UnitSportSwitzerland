@@ -164,6 +164,13 @@ public sealed class PlayerWalk(FootPlayer body)
             direction = moveAmount > 0.01f ? walk.Wish.Normalized() : Vector3.Zero;
             running = walk.Run;
         }
+        // a duet partner walks the stage with the artist (#3058): any wish of their own wins
+        if (_body.DuetCarry(dt, moveAmount > 0.01f) is var carry && carry != Vector3.Zero)
+        {
+            moveAmount = Mathf.Min(carry.Length(), 1f);
+            direction = carry.Normalized();
+            running = false;
+        }
         // drunk (#1271): the intent lags and drifts, whatever made it
         if (_body.Drunk is { } drunk)
         {

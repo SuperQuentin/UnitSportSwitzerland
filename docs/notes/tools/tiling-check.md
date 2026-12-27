@@ -76,3 +76,10 @@ under the 500 m shift and both turned tilings; centrelines within 0.07 cm), and 
 `--debug-junction E,N` prints the plans there under each tiling; a narrow box (400 m) around a difference reproduces it in a
 few minutes. D's raw road stage must put its points on the same lattice of the plane (else each leaf's float rounding reaches
 the block as noise); between frames' planes (#1676) the walls' rasters are still each plane's own.
+
+**Block sizes (#3037).** The street-life rebuild plans the leaves in blocks of 8 or 4 leaves a side, and sidewalk corners differed
+between the two. Two things in `CornerPlanner.Gap` (the wedge cut out before the bands carried through) followed the block: the
+order the triangles were cut in, and outline points that differed by up to 3.6e-12 m (190 of Carouge's 413 corners), which tips a
+tie in the triangulation. Now the triangles go in one order by their places (`FromFirst`, `InPlaceOrder`) and every input is on a
+1/65536 m lattice (`OnLattice`). Carouge's leaves are the same bytes at `--block 8` and `--block 4`. Rounding alone or the order
+alone was not enough. Against the build before, only corner pieces change (`AreaProps`: sidewalk, kerb, bike path, some grass).

@@ -35,11 +35,14 @@ public static class ServicePark
             foreach (var o in taken) if (o.Touches(room, 1)) return false;
             return true;
         }
-        int failed = 0;
+        // a pocket nobody gets into is asked once: the next try is further off
+        var shut = new List<Vector2>();
         for (int row = Math.Min(want, 6); row > 0; row /= 2)
             foreach (var (_, at) in spots)
             {
-                if (park.Count >= want || failed > 8) return park;
+                if (park.Count >= want || shut.Count > 12) return park;
+                if (shut.Exists(o => o.DistanceSquaredTo(at) < 40 * 40)) continue;
+                bool lost = false;
                 foreach (float h in turns)
                 {
                     var first = new RampPose(at, h);
@@ -48,10 +51,12 @@ public static class ServicePark
                     if (!good) continue;
                     // each of them, for what stands beside a row may shut in its end
                     var reached = Enumerable.Range(0, row).Select(i => first.Move(0, i * pitch)).Where(p => roads.Way(size, p, work, 6, 8, reach) != null && roads.Way(size, work, p, 6, 14, reach) != null).ToList();
-                    if (reached.Count == 0) { failed++; continue; }
+                    if (reached.Count == 0) { lost = true; continue; }
                     park.AddRange(reached.Take(want - park.Count));
+                    lost = false;
                     break;
                 }
+                if (lost) shut.Add(at);
             }
         return park;
     }

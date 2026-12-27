@@ -27,7 +27,11 @@ made up from the performer's own, `MotionHas.Guess`, `video-track`; off, the gam
 - At the time this listener hears the song. `MotionTrack`'s weight fades each part 0.3 s at a gap; a switch or a duet eases as long.
 - **Dance**: `HumanMeshBuilder.Tracked.cs` builds a rig (hands and feet where seen, the figure's own bones between, soles on the deck) and
   mixes it over the default one. While the blocking carries the lead the legs are its steps (`TrackedPose.Legs`); standing feet are held (`FootHold`).
-  A singer wears a **headset microphone** (`Avatar/HeadsetMic`) for the whole of a song whose tracked dance is on, gaps too, so both arms are the video's
+  **A video that shows a hand microphone** (`MotionTrack.HandMic`, #3058, `video-track`): the lead holds the game's microphone in the hand it was seen in
+  (`GripId.MicrophoneOther`: the rig's right), no headset. That arm is the tracked one with the fist closed (`SeenMic`); where the hand is near the lips
+  while the song is sung, or the grille would go into the head, it goes to the place that has the grille at the lips; in gaps the game's microphone arm,
+  mirrored for the right. A change of hands brings both to the microphone before the chest (`MicPass`, 0.25 s each way; the fists overlap for that).
+  Else a singer wears a **headset microphone** (`Avatar/HeadsetMic`) for the whole of a song whose tracked dance is on, gaps too, so both arms are the video's
   (`StepHeadset`; between songs they keep what they had). The hand microphone is put away and taken out at the hip as in the Sing emote
   (`DanceParams.Mic` eased, the swap at `MicInHand`). Its boom is laid on the head the look draws (`HumanMeshBuilder.HeadsetLine`), built once a look and
   moved by the head bone. Without the hand microphone's arm over them the game's own moves need easing from one song move to the next (`_songPrev`).

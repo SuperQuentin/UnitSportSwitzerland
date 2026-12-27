@@ -26,16 +26,14 @@ public sealed class FleetCabin
         K = k;
         var t = k.T;
         Floor = t.Sill;
-        Ceiling = Floor + Mathf.Min(2.15f, k.CentreY + 0.85f * k.HalfH - Floor);
-        float half = t.DoorWidth / 2, first = float.MaxValue, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
+        (Ceiling, Front, Rear) = k.Cabin;
+        float half = t.DoorWidth / 2, firstEnd = 0f, last = 0f, lastFront = float.MaxValue;
         foreach (var d in t.Doors)
         {
             bool aft = d.FromNose > t.Length / 2;
-            if (!aft) (first, firstEnd) = (Mathf.Min(first, d.FromNose - half), Mathf.Max(firstEnd, d.FromNose + half));
+            if (!aft) firstEnd = Mathf.Max(firstEnd, d.FromNose + half);
             else (lastFront, last) = (Mathf.Min(lastFront, d.FromNose - half), Mathf.Max(last, d.FromNose + half));
         }
-        Front = k.Z(first - 0.2f);
-        Rear = k.Z(last + 1.1f);
         Inner = k.InnerX(0f, Floor + 1f) - 0.02f;
         FirstRow = k.Z(firstEnd + 1.25f);
         float end = k.Z(lastFront - 1.0f);
@@ -76,6 +74,34 @@ public sealed class FleetCabin
         for (int row = 0; row < Rows; row++)
             foreach (float x in SeatX) seats.Add(new SeatAnchor(0, AircraftMeshBuilder.Flip(new Vector3(x, Floor + 0.5f, RowZ(row) - 0.3f)), 0.28f, Floor));
         return [.. seats];
+    }
+
+    // ---- the crew (#3049) ----------------------------------------------------------------------------------
+
+    /// <summary>A flight attendant's place, in the seats' frame (the nose at -Z): the floor under them, and how far they are turned from looking ahead.</summary>
+    public readonly record struct CrewPlace(Vector3 At, float Yaw, bool Stands);
+
+    /// <summary>The seats that fold down from the walls, authored: the middle, the wall's face, the way they look (1 ahead).</summary>
+    internal (float X, float Wall, int Way)[] JumpSeats
+    {
+        get
+        {
+            // in front beside the flight deck's door, away from the door one boards by; at the back two side by side, behind the last doors
+            float x = -K.Door(0).Side * Mathf.Max(0.62f, Inner - 0.45f);
+            return [(x, Front - 0.05f, -1), (0.24f, Rear + 0.05f, 1), (-0.24f, Rear + 0.05f, 1)];
+        }
+    }
+
+    private CrewPlace[]? _crew;
+    /// <summary>First the one who stands by the front door while it is open, across the cabin from it, then that one's seat and the two at the back.</summary>
+    public CrewPlace[] Crew => _crew ??= BuildCrew();
+
+    private CrewPlace[] BuildCrew()
+    {
+        int side = K.Door(0).Side;
+        var l = new List<CrewPlace> { new(AircraftMeshBuilder.Flip(new Vector3(-side * (Inner - 0.42f), Floor, Front - 0.88f)), side * Mathf.Pi / 2, true) };
+        foreach (var (x, wall, way) in JumpSeats) l.Add(new(AircraftMeshBuilder.Flip(new Vector3(x, Floor, wall + way * 0.24f)), way > 0 ? 0 : Mathf.Pi, false));
+        return [.. l];
     }
 
     private VehicleDeck BuildDeck()
@@ -160,6 +186,11 @@ public sealed partial class FleetMeshBuilder
         {
             Block(m, side, from, to, FleetCabin.BlockIn, floor, floor + 1.95f, Cream);
             m.Box(new Vector3(side * (FleetCabin.BlockIn - 0.01f), floor + 0.95f, (from + to) / 2), new Vector3(0.02f, 1.75f, 0.8f * (to - from)), Grey);
+        }
+        foreach (var (x, wall, way) in c.JumpSeats)
+        {
+            m.Box(new Vector3(x, floor + 0.42f, wall + way * 0.23f), new Vector3(0.42f, 0.07f, 0.40f), UpholsteryDark);
+            m.Box(new Vector3(x, floor + 0.86f, wall + way * 0.03f), new Vector3(0.42f, 0.66f, 0.05f), UpholsteryDark);
         }
         var (left, right) = _t.Abreast;
         for (int row = 0; row < c.Rows; row++)

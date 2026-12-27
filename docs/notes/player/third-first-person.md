@@ -25,3 +25,4 @@
   speed pull-back go (`face`), so the nearest stop frames the head: orbit round to the front for the
   face. Owner only, not saved, not in VR; throws, guns and the phone lerp over it as before.
   Screenshot the player's view with `--ride foot|bike|skis,seconds,out.png` (`foot` stands still).
+- Seated aboard a vehicle (`Sitting && Aboard`) the pivot is `SitOverBacks` over the hip, above the backs of the rows: at 0.55 m, right on a bench in the open, the lens sat inside a seat back (#2935).

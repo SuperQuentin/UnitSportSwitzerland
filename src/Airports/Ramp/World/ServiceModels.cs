@@ -53,28 +53,13 @@ public static partial class RampModels
         // the band of windows, then the doors over it
         Slab(s, [new(r + 0.35f, 1.3f), new(f - 0.16f, 1.3f), new(f - 0.32f, 2.6f), new(r + 0.35f, 2.6f)], h + Proud, Glass);
         Sides(s, h + 0.004f, 0.036f, 0.98f, 1.18f, r + 0.1f, f - 0.1f, Blue);
-        foreach (float z in stackalloc[] { -1.75f, 3.4f, 5.3f })
+        foreach (float z in BusDoorsAt)
         {
             Sides(s, h + 0.002f, 0.064f, 0.36f, 2.68f, z - 0.72f, z + 0.72f, Dark);
             foreach (int leaf in stackalloc[] { -1, 1 }) Sides(s, h + 0.004f, 0.092f, 0.5f, 2.56f, z + leaf * 0.35f - 0.29f, z + leaf * 0.35f + 0.29f, Glass);
         }
-        var up = new V2(-0.22f, 1.54f).Normalized();
-        s.Box(new V3(0, 2.07f, f - 0.11f), new V3(h * 1.84f, 1.3f, 2 * Proud), Glass, new Basis(V3.Right, new V3(0, up.Y, up.X), new V3(0, -up.X, up.Y)).Orthonormalized());
         s.Box(new V3(0, 2.0f, r - 0.004f), new V3(h * 1.6f, 1.0f, 0.05f), Glass);
-        s.Box(new V3(0, 2.8f, f - 0.19f), new V3(1.5f, 0.17f, 0.07f), Dark);
-        Block(s, -h - 0.02f, h + 0.02f, 0.3f, 0.52f, f - 0.35f, f + 0.02f, Dark);
-        Block(s, -h - 0.02f, h + 0.02f, 0.3f, 0.52f, r - 0.02f, r + 0.25f, Dark);
-        // the cooling on the roof, 3.1 m over the ground
-        Block(s, -0.9f, 0.9f, 2.94f, 3.08f, 1.0f, 3.6f, Alu);
-        for (int i = 0; i < 5; i++) s.Box(new V3(0, 3.085f, 1.35f + i * 0.45f), new V3(1.5f, 0.04f, 0.2f), Dark);
-        foreach (int sg in stackalloc[] { -1, 1 })
-        {
-            s.Box(new V3(sg * (h - 0.3f), 0.82f, f + 0.005f), new V3(0.36f, 0.18f, 0.05f), Lamp);
-            s.Box(new V3(sg * (h - 0.2f), 0.85f, r - 0.005f), new V3(0.2f, 0.4f, 0.05f), Red);
-            s.Tube(new V3(sg * (h - 0.1f), 2.7f, f - 0.24f), new V3(sg * (h + 0.05f), 2.6f, f + 0.18f), 0.02f, Dark, 5);
-            s.Box(new V3(sg * (h + 0.04f), 2.36f, f + 0.18f), new V3(0.2f, 0.44f, 0.06f), Dark);
-        }
-        Beacon(s, 0, 2.95f, -0.6f);
+        BusEnds(s, r, f, h);
     }
 
     /// <summary>Where the water leaves the engine's roof, and the de-icer's basket.</summary>

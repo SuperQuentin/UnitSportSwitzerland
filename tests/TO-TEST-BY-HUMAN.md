@@ -7,12 +7,18 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
+
+- [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
+- [ ] Gamepad: X aboard once the doors are shut, then the stick and A → the question opens on "Stay aboard" and both answers work; the prompt names the pad's buttons
+- [ ] VR: reach out and grip while seated aboard, or the phone's Flights page → the same question on the panel; the jump is no discomfort
+
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
 - [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
 - [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
-- [ ] `TRACKER=1` and `tools/deploy-linux.sh --setup` on the Linux server → "video tracker OK", and a tracked song works there
+- [ ] On the Linux server (the tracker is installed), once it runs a release newer than v0.297.0: a song added with "Track the performance" → it gets its dance and lips
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
 - [ ] The same with a video whose hands are seen, tracked after `--get-models` → the lead closes fists and opens hands with the singer, the hand microphone still sits in a closed fist in a song without a track; in the desk a hand is a disc (fist) or a ring (open)
@@ -123,6 +129,9 @@ At a pop or rock concert (`--concert 5 --time 22` on the real tiles) with a CD t
 - [ ] Watch the glances and a drop from the front rows → the eye contact, the face-to-face wind-up and the jump land with the music
 - [ ] The same with a pad (Y) and in VR (the pad's interact, and the wheel's Duet): the prompt shows, walking off ends it; in VR the lead looks at you and nothing moves your view
 - [ ] Watch the big screens (or `/concert camera program`) through a glance and a drop → the pictures cut with the duet, never crop one of you, and the changes feel like a director's
+- [ ] (#3058) In third person start a duet and stand still through a song → the two of you walk the stage together, sometimes going round each other; being walked is comfortable, never a surprise at the deck's edge, and one of you now and then dances behind or ahead in a way that reads as meant
+- [ ] (#3058) While being walked, push the stick (pad, then keys) → yours at once; let go and walk back to the lead → after a couple of seconds you are taken along again
+- [ ] (#3058) In first person and in VR → your view is never moved; the lead steps round you, in front and near, without crowding the headset view
 - [ ] With two or three players dancing, and one of them watching another from a second client → everybody in unison, the singer with one of them
 
 ## Bags on the sidewalk people (issue [#2693](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2693))
@@ -2641,6 +2650,8 @@ With an airport's network in the region (London YXU, Geneva), Cartoon, by day:
 - [ ] Drive into a signposted car park, park, walk by the yellow (Ontario: white) lines and the fingerposts → you reach the check-in hall; from the hall's street door the fingers lead back to the same car park
 - [ ] Walk into a fingerpost and a kerb post → you stop; the car is stopped by a road sign's post
 - [ ] In the headset, stand 5 m from a fingerpost → its words read
+- [ ] Drive to London YXU or Geneva and follow only the blue (green in Ontario) **P** boards for one car park, e.g. "P 3" → you arrive at its entrance; where a P board hangs over the airport's, both are read in time (PR [#3001](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3001))
+- [ ] At Geneva, drive the lane to Terminal 1's kerb → the car fits past the building's corner; then park at "Parking des Ailes" and walk the marked way over the footbridge to the check-in hall
 
 ## Air traffic at the airports (PR [#2618](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2618), [#2606](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2606))
 
@@ -2671,6 +2682,13 @@ Checked headless, by a walker that reads only the signs, and in still pictures.
 - [ ] Wait in the gate hall for an announcement → chime and babble from the ceiling, loud enough but not over a talk or music; the caption is readable and gone when the voice stops
 - [ ] Walk from the check-in hall through security during an announcement → it changes to the other hall's without a click
 - [ ] In VR: boards, signs and the caption → readable at the distance you would stop at, no shimmer
+
+## Geneva's French sector (PR [#3028](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3028), [#3027](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3027))
+
+At Geneva, on foot, summer daytime:
+- [ ] In the check-in hall of Terminal 1, pick a flight to Paris or Nice on the board and follow the signs → through the door marked France to its own desks, security and gate F, without guessing
+- [ ] Past security, walk through the open border door to the Swiss lounge and back → nobody stops you, the signs on both sides name the country you walk into
+- [ ] Wait in the French lounge for an announcement → French first, then English, and it names the sector
 
 ## Doors along town ground floors (PR [#2582](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2582), [#2573](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2573))
 
@@ -2761,6 +2779,17 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] The same on an airport with a sloping apron (LSZH, LSGG south) → wheels on the ground, nothing floating
 - [ ] Two clients at one stand on a server → the same vehicles at the same jobs
 
+## Boarding by bus (PR [#3012](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3012), [#3010](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3010))
+
+At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's flights: the stand is far from the terminal):
+- [ ] Have the pass read, wait inside, walk out when the bus stands there, ride and go up to the seat → each message comes in time and says where to go
+- [ ] In the bus walk about while it turns and brakes, in first and third person → you are carried, never through a wall or a closed door
+- [ ] Stay in the bus at the aircraft until it is back in its park → it opens its doors there and you can walk away
+- [ ] Miss the last bus → it is said, with the stand and the distance, and you can still walk there
+- [ ] Look at the other passengers between door, bus and stairs → they walk in a line, none through the wall or on the spot
+- [ ] In VR: in, a ride and out, by stick and on your own feet → no jolt when the bus sets off, the floor at your feet
+- [ ] Two players and one bus on a server, one of them with a slow connection → each stands still in the bus for the other
+
 ## Fire service, follow-me car, airside guard (PR [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013), [#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
 
 - [ ] Stand on a taxiway at a large airport until an aircraft waits for you → after about a minute a yellow car comes, its driver asks you to leave, thanks you when you go, and never blocks you
@@ -2769,3 +2798,21 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] The same as the only VR player → the words over the car can be read
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
+
+## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
+
+London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
+- [ ] Wait at the moved stops at 42.98844, −81.243492 and 42.977331, −81.251414 until walkers come → they stand on the sidewalk beside the totem, none on the road (no walker came in three launches)
+- [ ] Drive the curb lane past a turn pocket, a bus bay and a stop on Dundas or Wellington → no sign, light, pole or totem to swerve round; the ONE WAY plates at ramp ends stand by the road, not in it
+- [ ] Look at a moved STOP HERE ON RED (42.9405, −81.2578) from the stop line → it still reads for the lane it belongs to
+
+## Tracked singer with a hand microphone (#3058)
+
+- [ ] `python tools/video-track.py <link of a live song sung with a hand microphone> --song <ogg> -o x.motion` → the report says "microphone: in the hand", the right hand, and when they change hands
+- [ ] The same for videos with a headset, a microphone on a stand, and playback with nothing → "microphone: none in the hand"
+- [ ] Watch the tracked singer with that track from the front rows → fingers on the microphone, head at the lips while they sing, nothing through the face or chest; a change of hands reads as a hand-over, both arms still follow the video
+
+## The director and the crowd (#3058)
+
+- [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
+- [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd

@@ -1,5 +1,6 @@
 """One video through the two passes, and the passes' numbers into stretches of body, lips and stage."""
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
 import os
 
 import numpy as np
@@ -43,7 +44,8 @@ class Clip:
 
 
 def workers(make):
-    return ProcessPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2)), initializer=detect.begin, initargs=(make,))
+    # started afresh on every system: a fork (Linux's default before Python 3.14) copies OpenCV's locks as they are held, and waits forever
+    return ProcessPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 2)), mp_context=get_context("spawn"), initializer=detect.begin, initargs=(make,))
 
 
 def run(pool, task, jobs, lo, hi, what):
@@ -147,12 +149,12 @@ def second_pass(pool, c, lo, hi):
         looks[c.edges[s]:c.edges[s + 1]] = lead.looks(t, c.edges[s], c.edges[s + 1])
     c.img, c.world = np.full((c.n, 33, 3), np.nan, np.float32), np.full((c.n, 33, 3), np.nan, np.float32)
     c.raw, c.face = np.full((c.n, len(detect.RAW)), np.nan, np.float32), np.full((c.n, 3), np.nan, np.float32)
-    c.hand = np.full((c.n, 2), np.nan, np.float32)
+    c.hand, c.mouth = np.full((c.n, 2), np.nan, np.float32), np.full((c.n, 2), np.nan, np.float32)
     jobs = [(c.path, c.start, a, min(c.n, a + BLOCK), c.w, c.h, guess[a:a + BLOCK], looks[a:a + BLOCK])
             for a in range(0, c.n, BLOCK) if not np.isnan(guess[a:a + BLOCK, 0]).all()]
-    for a, img, world, raw, face, hand in run(pool, detect.follow, jobs, lo, hi, f"following the lead in {c.name}"):
+    for a, img, world, raw, face, hand, mouth in run(pool, detect.follow, jobs, lo, hi, f"following the lead in {c.name}"):
         b = a + len(img)
-        c.img[a:b], c.world[a:b], c.raw[a:b], c.face[a:b], c.hand[a:b] = img, world, raw, face, hand
+        c.img[a:b], c.world[a:b], c.raw[a:b], c.face[a:b], c.hand[a:b], c.mouth[a:b] = img, world, raw, face, hand, mouth
 
 
 def understand(c, ncam, half=False):

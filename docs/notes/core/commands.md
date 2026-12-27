@@ -62,6 +62,9 @@
   ground floor's level; pitch and yaw in that frame): stills and glides inside, one take through the rooms, the camera in
   until a line that is not `l` (an `l` line with no `i` before it fails). The plan's rooms and pieces are in
   `user://interiors/<tile>/<n>.json`. Inside, a still does not wait on the tiles (3 km over it, they never complete).
+  Where an airport's terminal is within 170 m of the camera (the distance its rooms are drawn at), a still also waits for its
+  rooms (#3072, `ShotRooms`): at most 60 s by the wall clock after the ground (`--shot-wait` sets both limits), logged as
+  `[shot] ...: waited 4.2 s more for rooms round the camera (at first: ...)`. Without it doors inside showed the outdoors.
   A `/clip start` line waits until the clip before is written, so one queue films take after take.
   A line whose path is `~ease`, `~lin`, `~in` or `~out` is a **glide**: the camera moves from the last line's pose to its
   own over its seconds (eased as named; yaw the short way round; a `g` height lerped above the ground), no picture, no wait
