@@ -169,6 +169,39 @@ public class RampTests(ITestOutputHelper log)
         }
     }
 
+    /// <summary>Whoever has a belt, a deck, a box or a basket has it up at the aircraft and working there, and nowhere else (#3006: the de-icers only stood there).</summary>
+    [Fact]
+    public void WhateverMovesWorksAtTheAircraft()
+    {
+        var seen = new HashSet<RampVehicle>();
+        foreach (var code in new[] { "A320", "A333" })
+        {
+            var t = Type(code);
+            var turn = Turn(t, Remote, Stay(t, 100) with { Ice = t.Size > UnitSport.Airports.Flights.StandSize.C ? 660 : 420 });
+            var loads = RampDoing.Loads(turn);
+            foreach (var c in turn.Cars.Where(c => c.Legs.Exists(l => l.Job != null)))
+            {
+                int up = 0, works = 0;
+                var full = new HashSet<int>();
+                for (int k = -900; k < 6600; k++)
+                {
+                    var d = RampDoing.Of(c, k, loads);
+                    if (d.Up > 0 || d.Works) Assert.True(c.Standing(k) != null && d.Lift > 0, $"{code} {c.Vehicle} at {k}");
+                    if (d.Up >= 1) up++;
+                    if (d.Works) works++;
+                    full.Add(d.Full);
+                }
+                log.WriteLine($"{code} {c.Vehicle}: up for {up} s, works for {works}, {full.Count - 1} carts");
+                Assert.Equal(RampDoing.Raises(c.Vehicle), up > 60);
+                // the galley truck's box is all it moves
+                Assert.Equal(RampDoing.Raises(c.Vehicle) && c.Vehicle != RampVehicle.Catering, works > 60);
+                if (RampKit.Of(c.Vehicle).Carts > 0) Assert.True(full.Count > 1, $"{code} {c.Vehicle} is never loaded");
+                seen.Add(c.Vehicle);
+            }
+        }
+        foreach (var v in Enum.GetValues<RampVehicle>()) if (RampDoing.Raises(v)) Assert.Contains(v, seen);
+    }
+
     /// <summary>De-iced last, with everybody but the tug gone from it, and off blocks as without.</summary>
     [Fact]
     public void AnAircraftIsDeicedBeforeItGoes()

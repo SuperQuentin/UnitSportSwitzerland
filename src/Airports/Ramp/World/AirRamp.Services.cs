@@ -49,6 +49,7 @@ public partial class AirRamp
         public readonly HashSet<(int, double)> Lent = [];
         public (ServiceRun? Of, int Heard) Crackers;
         public AudioStreamPlayer3D? Cracker;
+        public MeshInstance3D? Puff;
         public readonly AudioStreamPlayer3D?[] Sirens = new AudioStreamPlayer3D?[2];
         public bool Settled => Made is { Fire: null } || View != null && Work == null && ToDo.Count == 0 && View.Count == View.Planned;
     }
@@ -498,6 +499,9 @@ public partial class AirRamp
     }
 
     /// <summary>Beside the runway the bird control lets three crackers off: the birds near it flee, on every peer by its own ears.</summary>
+    /// <summary>For the checks: when the last cracker went off here.</summary>
+    internal double Cracked { get; private set; } = double.NegativeInfinity;
+
     private void Scare(Place p, Airside a, double now)
     {
         ServiceRun? run = null;
@@ -515,6 +519,16 @@ public partial class AirRamp
         if (Headless) { GD.Print($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee"); return; }
         if (a.Cracker == null) car.AddChild(a.Cracker = new AudioStreamPlayer3D { Name = "Cracker", Stream = ServiceSounds.Bang, Bus = SfxBus.Name, UnitSize = 30, MaxDistance = 1100, Position = new Vector3(0, 12, 0) });
         a.Cracker.Play();
+        Cracked = now;
+        // its smoke, for a moment
+        if (a.Puff == null) car.AddChild(a.Puff = new MeshInstance3D { Name = "Puff", Mesh = RampModels.Puff(), MaterialOverride = RampRig.Look, Position = new Vector3(0, 12, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        a.Puff.Visible = true;
+        a.Puff.Scale = Vector3.One * 0.2f;
+        var smoke = a.Puff.CreateTween();
+        smoke.TweenProperty(a.Puff, "scale", Vector3.One, 0.35);
+        smoke.TweenProperty(a.Puff, "scale", new Vector3(1.4f, 1.2f, 1.4f), 1.6);
+        smoke.TweenProperty(a.Puff, "scale", Vector3.One * 0.05f, 0.6);
+        smoke.TweenProperty(a.Puff, "visible", false, 0);
         if (AirfieldSky.Often) GD.Print(FormattableString.Invariant($"[airramp] {p.Site.Code}: a cracker, {fled} birds flee, {asked:0.00} ms, heard after {from.Elapsed.TotalMilliseconds:0.00}"));
     }
 
@@ -554,7 +568,7 @@ public partial class AirRamp
             if (!wanted || view.NodeOf(r.Vehicle, r.Number) is not { } node) continue;
             // one that is far from everybody stays where it was seen last: by its plan, but for a car that goes by its aircraft
             var at = what != Sight.Escort && r.At(now) is { } plan ? plan.Pose : new RampPose(new Vector2(node.Position.X, -node.Position.Z), -node.Rotation.Y);
-            return (Off(p, at.At), at, what switch { Sight.Guard => 12, Sight.Birds => 16, Sight.Salute => 55, Sight.Plough => 34, _ => 24 }, FormattableString.Invariant($"{r.Vehicle} {r.Number} for {r.For}, {now - r.Begins:0} s out"));
+            return (Off(p, at.At), at, what switch { Sight.Guard => 12, Sight.Birds => 26, Sight.Salute => 55, Sight.Plough => 34, _ => 24 }, FormattableString.Invariant($"{r.Vehicle} {r.Number} for {r.For}, {now - r.Begins:0} s out"));
         }
         return null;
     }
