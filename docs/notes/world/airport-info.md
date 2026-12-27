@@ -13,7 +13,7 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
   larger letters), the desks', gate and belt boards. A sheet has a `Key()`: a board is set in letters again only when it changed.
 - **`InfoPlace.Of(plan)`** joins the schedule to the building. A gate is named by its aircraft's *stand*, so a board and the door
   under it always agree; desks and belts beyond what stands here are counted round again.
-- **`WayPlan`**: signs from the walk grid. From every street door and every gate, a walker who only reads signs is led to every
+- **`WayPlan`**: signs from the walk grid. From every street door, every gate and the desks (one start for 8 m of a row, #3025), a walker who only reads signs is led to every
   target; a sign is hung where they would lose the way (`Reach` 25 m apart at most, read from 30 m, `WayReader`). Signs that look
   opposite ways and hang close become the two sides of one panel (`PairUp`), unless somebody would then get lost.
 - **`Announcer`**: boarding, final call, gate change, delay (15 min and more) and belt, one at a time in each of three areas
