@@ -4,11 +4,13 @@
 # writes where it has each aircraft once a second of the flights' clock; tools/airtrafficcheck.py compares them: A and B
 # with the server and with each other, and A and B with the vehicles at the stands (#2818), which nobody sends. No terrain data needed. Output in test_output/airtraffic_*.log.
 #   GODOT=<exe> [PORT=] [SECONDS_IN=840] [TIME=13.93] tools/airtrafficcheck.sh
+#   WINTER=1: snow, so de-icers and ploughs, and birds looked for all the time (#3006)
 #   HOUR=1 [MINUTES=60] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"] tools/airtrafficcheck.sh   one headless game alone, an hour of flights eight times as
 #                                                     fast: every one at its time, no overlap, nothing stuck, and what it costs
 . "$(dirname "$0")/lib/twoclient.sh" airtraffic
 PORT=${PORT:-7893}
 WORLD=(--world fixture --chunks fixture:airport --systems airports,network,physics,sky,ui --date 2027-07-15 --time "${TIME:-13.93}")
+[ -n "${WINTER:-}" ] && WORLD+=(--occasion none --weather "snow 20" --airfieldoften)
 if [ -n "${HOUR:-}" ]; then
   # shellcheck disable=SC2206
   [ -n "${WHERE:-}" ] && WORLD=($WHERE --date 2027-07-15 --time "${TIME:-12}")
