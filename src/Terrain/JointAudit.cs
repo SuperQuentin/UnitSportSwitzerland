@@ -28,6 +28,7 @@ public static class JointAudit
         string leafWant = CmdArgs.Value(CmdArgs.All, "--leaf") ?? "";
         int bench = (int)(CmdArgs.Double("--bench") ?? 0);
         var ci = CultureInfo.InvariantCulture;
+        if (CmdArgs.Value(CmdArgs.All, "--point") is { } point) return AtPoint(point, CmdArgs.Value(CmdArgs.All, "--chunks") ?? "terrain_chunks");
         var csv = new StringBuilder("leaf,a,b,egid_a,egid_b,kind_a,kind_b,high_a,high_b,nx,nz,gap_m,overlap_m,x,z\n");
         int leaves = 0, solids = 0, slotWalls = 0, benched = 0;
         var pairsByGap = new int[4];   // touching (< 3 cm), 3-10, 10-20, 20-30 cm
@@ -100,6 +101,45 @@ public static class JointAudit
         if (benched > 0)
             Console.WriteLine(string.Create(ci, $"[jointaudit] building mesh of {benched} leaves (High, best of 3): {withMs:F0} ms with the slots, {withoutMs:F0} ms without ({(withMs - withoutMs) / benched:F1} ms a leaf)"));
         Console.WriteLine($"[jointaudit] RESULT pass: {outPath}");
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>--point E,N --chunks DIR</c>: on the flat tile round an LV95 point (the same swissBUILDINGS3D solids as the
+    /// leaves, in LV95), every pair of walls back to back up to 1 m apart within 80 m, with where it is, its gap, and the
+    /// lengths by which either wall runs past the other's ends.
+    /// </summary>
+    private static int AtPoint(string point, string chunks)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var p = point.Split(',');
+        double e = double.Parse(p[0], ci), n = double.Parse(p[1], ci);
+        var id = TileId.FromLv95(e, n);
+        var (px, pz) = id.Local(e, n);
+        var tile = new LocalChunkSource(chunks).LoadBuildingsAsync(id).GetAwaiter().GetResult();
+        if (tile == null) { Console.WriteLine("[jointaudit] RESULT FAIL: no buildings"); return 1; }
+        var faces = tile.Buildings.Select(PartyWallSlots.Faces).ToArray();
+        Console.WriteLine(string.Create(ci, $"[jointaudit] walls back to back round {e:F0},{n:F0} (tile {id}, {tile.Buildings.Count} solids)"));
+        for (int a = 0; a < faces.Length; a++)
+            for (int b = a + 1; b < faces.Length; b++)
+                foreach (var fa in faces[a])
+                    foreach (var fb in faces[b])
+                    {
+                        float dot = fa.N.Dot(fb.N);
+                        if (MathF.Abs(dot) < 0.97f) continue;
+                        float sg = MathF.Sign(dot), gap = MathF.Abs(fa.Offset - sg * fb.Offset);
+                        if (gap > 1f) continue;
+                        float b0 = sg > 0 ? fb.T0 : -fb.T1, b1 = sg > 0 ? fb.T1 : -fb.T0;
+                        float lo = MathF.Max(fa.T0, b0), hi = MathF.Min(fa.T1, b1);
+                        if (hi - lo < 0.5f || MathF.Min(fa.Y1, fb.Y1) - MathF.Max(fa.Y0, fb.Y0) < 1f) continue;
+                        var tan = new Godot.Vector2(-fa.N.Y, fa.N.X);
+                        var mid = fa.N * fa.Offset + tan * ((lo + hi) * 0.5f);
+                        if (mid.DistanceTo(new Godot.Vector2((float)px, (float)pz)) > 80f) continue;
+                        double me = e + (mid.X - px), mn = n - (mid.Y - pz);
+                        Console.WriteLine(string.Create(ci,
+                            $"[jointaudit]   {a}|{b} at {me:F1},{mn:F1} n {fa.N.X:F2},{fa.N.Y:F2} gap {gap:F2} m over {hi - lo:F1} m, heights {fa.Y0:F0}-{fa.Y1:F0} / {fb.Y0:F0}-{fb.Y1:F0}, ends past: {b0 - fa.T0:F2} {fa.T1 - b1:F2}, egid {tile.Buildings[a].Egid}|{tile.Buildings[b].Egid}"));
+                    }
+        Console.WriteLine("[jointaudit] RESULT pass");
         return 0;
     }
 }
