@@ -76,14 +76,14 @@ public partial class LandsideNetProbe : ChatProbe
         string what = string.Join(" ", item);
         string Arg(int i) => i < item.Length ? item[i] : "";
         double began = GameClock.Now;
-        _itemEnds = began + 420;
+        _itemEnds = began + (item[0] == "drive" ? 720 : 420);
         try
         {
             if (await At(Arg(1)) is not var (place, building, ready)) return;
             switch (item[0])
             {
                 case "walk": await From(place, building, ready, Arg(2)); break;
-                case "drive": await Roads(place); break;
+                case "drive": await Roads(place, ready.Plan); break;
                 case "look": if (Named(ready, Arg(2)) is { } walk) await Look(place, ready, walk, Arg(3)); else Expect(false, $"a way from {Arg(2)}"); break;
                 case "signs": await Signs(place); break;
                 default: Expect(false, $"{item[0]} is an item"); break;
@@ -137,7 +137,7 @@ public partial class LandsideNetProbe : ChatProbe
     }
 
     /// <summary>The last of each way in by road, once each, driven in a car to the kerb: a wall and a cliff stood across the lane at Geneva.</summary>
-    private async Task Roads(TerminalPlace place)
+    private async Task Roads(TerminalPlace place, LandsidePlan plan)
     {
         bool planned = await Until(() => AirportLandside.Instance!.RoadWays(place.Site) != null, 240);
         Expect(planned, "the ways in by road are planned");
@@ -153,42 +153,116 @@ public partial class LandsideNetProbe : ChatProbe
             had.Add(way[first]);
             var line = way.Skip(first).ToList();
             Vector3 W(int i) => Me!.Origin!.ToWorld(line[i]);
-            Me!.PlaceAt(W(0) + Vector3.Up * 1.2f, 0);
-            await Seconds(3);
-            // (the first thing asked for: the world there is still being built)
-            if (!await Until(() => Me is { } me && me.IsOnFloor(), 180)) { Expect(false, $"ground under the way in: at {Me!.GlobalPosition}, the road at {W(0)}"); continue; }
-            var way0 = W(1) - W(0);
-            Me!.PlaceAt(W(0) + Vector3.Up * 1.2f, Mathf.Atan2(-way0.X, -way0.Z));
-            await Until(() => Me!.IsOnFloor(), 10);
-            if (!Me!.SetRide(Player.CarCatalog.All[4].Kind)) { Expect(false, "into a car"); return; }
-            int leg = 1;
-            float nearest = float.MaxValue, top = 0;
-            double moved = GameClock.Now, began = moved;
-            Me.RideControls = () =>
-            {
-                var here = Me!.GlobalPosition;
-                float Flat(int i) => new Vector2(W(i).X - here.X, W(i).Z - here.Z).Length();
-                while (leg < line.Count && Flat(leg) < 5) { leg++; nearest = float.MaxValue; }
-                if (leg >= line.Count) return new Player.RideInput(0, 1, 0, false);
-                if (Flat(leg) < nearest - 0.3f) (nearest, moved) = (Flat(leg), GameClock.Now);
-                top = Math.Max(top, Me.RideSpeed);
-                var to = Me.GlobalTransform.Basis.Inverse() * (W(leg) - here);
-                float turn = Mathf.Atan2(to.X, -to.Z);
-                float want = Math.Abs(turn) > 0.35f ? 3 : 6;
-                return new Player.RideInput(Me.RideSpeed < want ? 0.6f : 0, Me.RideSpeed > want + 2 ? 0.5f : 0, Mathf.Clamp(turn * 2, -1, 1), false);
-            };
-            // (somebody else's car in the lane is waited for, a wall is not)
-            bool Behind() => Enumerable.Range(0, Me!.GetSlideCollisionCount()).Any(i => Me.GetSlideCollision(i).GetCollider() is AnimatableBody3D or CharacterBody3D or RigidBody3D);
-            await Until(() => leg >= line.Count || GameClock.Now - moved > (Behind() ? 60 : 12) || Me!.Vehicle is not Player.Car, 200);
-            Me.RideControls = null;
-            var at = AirportTerminals.Instance!.Transform(place).AffineInverse() * Me.GlobalPosition;
-            Expect(leg >= line.Count, string.Create(CultureInfo.InvariantCulture, $"drove a car the last {last:F0} m to the kerb in {GameClock.Now - began:F0} s, up to {top * 3.6f:F0} km/h (point {leg} of {line.Count}, at {at} of the terminal)"));
-            if (leg < line.Count)
-                foreach (string on in Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Select(c => $"{(c.GetCollider() as Node)?.GetPath()} at {AirportTerminals.Instance!.Transform(place).AffineInverse() * c.GetPosition()}, normal {c.GetNormal()}").Distinct())
-                    GD.Print($"{Log}   against {on}");
-            Me.SetRide(Player.RideKind.OnFoot);
+            if (!await InCar(W(0), W(1))) { Expect(false, $"into a car on the way in, at {Local(place, Me!.GlobalPosition)}, on the ground: {Me.IsOnFloor()}, the road at {Local(place, W(0))}"); continue; }
+            double began = GameClock.Now;
+            int stops = await Drive(place, W, line.Count, 6);
+            Expect(stops == 0, string.Create(CultureInfo.InvariantCulture, $"drove a car the last {last:F0} m to the kerb in {GameClock.Now - began:F0} s, stopped {stops} times, at {Local(place, Me!.GlobalPosition)} of the terminal"));
+            Me!.SetRide(Player.RideKind.OnFoot);
             await Seconds(1);
         }
+        await BridgeEnd(place, plan);
+    }
+
+    /// <summary>Slowly from the ground onto a lane's bridge: its end slopes into the ground (#2999). The nearest whose end is over the ground.</summary>
+    private async Task BridgeEnd(TerminalPlace place, LandsidePlan plan)
+    {
+        var ends = new List<(List<Vector3> Way, float Far)>();
+        foreach (var d in plan.Decks)
+        {
+            if (!d.Shared || SiteGeometry.Length(d.Line) < 15) continue;
+            foreach (bool first in new[] { true, false })
+            {
+                if ((first ? d.DropFrom : d.DropTo) is < 0.1 or > 0.5) continue;
+                var line = first ? d.Line.ToList() : d.Line.Reverse().ToList();
+                var on = AccessWalks.Along(line, 14).At;
+                var before = line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9;
+                Vector3 W(SitePoint p) => World(place, place.In(p), (float)d.HeightAt(p));
+                ends.Add(([W(before), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
+            }
+        }
+        if (ends.Count == 0) { GD.Print($"{Log} no lane's bridge to drive onto"); return; }
+        var (way, _) = ends.MinBy(e => e.Far);
+        if (!await InCar(way[0], way[1])) { Expect(false, $"into a car before a bridge's end, at {Local(place, Me!.GlobalPosition)}"); return; }
+        int stops = await Drive(place, i => way[i], way.Count, 2.5f);
+        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[1])}, stopped {stops} times");
+        Me!.SetRide(Player.RideKind.OnFoot);
+    }
+
+    private static Vector3 Local(TerminalPlace place, Vector3 at) => AirportTerminals.Instance!.Transform(place).AffineInverse() * at;
+
+    /// <summary>Into a car on the ground at a point, facing another; the world there may still have to be built.</summary>
+    private async Task<bool> InCar(Vector3 at, Vector3 ahead)
+    {
+        var way = ahead - at;
+        Me!.PlaceAt(at + Vector3.Up * 1.2f, Mathf.Atan2(-way.X, -way.Z));
+        await Seconds(3);
+        if (!await Until(() => Me is { } me && me.IsOnFloor(), 180)) return false;
+        way = ahead - Me!.GlobalPosition;
+        Me.PlaceAt(Me.GlobalPosition + Vector3.Up * 0.3f, Mathf.Atan2(-way.X, -way.Z));
+        await Until(() => Me!.IsOnFloor(), 10);
+        return Me!.SetRide(Player.CarCatalog.All[4].Kind);
+    }
+
+    /// <summary>
+    /// Drives the car along points to the last; what stops it is said (the place, what it touches, how high it is ahead), and it goes on 10 m
+    /// further, so that one run shows every obstacle. How often it was stopped.
+    /// </summary>
+    private async Task<int> Drive(TerminalPlace place, Func<int, Vector3> w, int count, float speed)
+    {
+        const int most = 8;
+        int leg = 1, stops = 0;
+        float nearest = float.MaxValue;
+        double moved = GameClock.Now;
+        float Flat(int i) => new Vector2(w(i).X - Me!.GlobalPosition.X, w(i).Z - Me.GlobalPosition.Z).Length();
+        Me!.RideControls = () =>
+        {
+            while (leg < count && Flat(leg) < (leg == count - 1 ? 3 : 5)) { leg++; nearest = float.MaxValue; }
+            if (leg >= count) return new Player.RideInput(0, 1, 0, false);
+            if (Flat(leg) < nearest - 0.3f) (nearest, moved) = (Flat(leg), GameClock.Now);
+            var to = Me!.GlobalTransform.Basis.Inverse() * (w(leg) - Me.GlobalPosition);
+            float turn = Mathf.Atan2(to.X, -to.Z);
+            float want = Math.Abs(turn) > 0.35f ? Math.Min(3, speed) : speed;
+            return new Player.RideInput(Me.RideSpeed < want ? 0.6f : 0, Me.RideSpeed > want + 2 ? 0.5f : 0, Mathf.Clamp(turn * 2, -1, 1), false);
+        };
+        // (somebody else's car in the lane is waited for, a wall is not)
+        bool Behind() => Enumerable.Range(0, Me!.GetSlideCollisionCount()).Any(i => Me.GetSlideCollision(i).GetCollider() is AnimatableBody3D or CharacterBody3D or RigidBody3D);
+        while (true)
+        {
+            await Until(() => leg >= count || GameClock.Now - moved > (Behind() ? 60 : 12) || Me!.Vehicle is not Player.Car, 200);
+            if (leg >= count) break;
+            stops++;
+            Stopped(place, w(leg), $"{leg} of {count}");
+            if (stops >= most || Me!.Vehicle is not Player.Car) { GD.Print($"{Log}   given up, {(Me!.Vehicle is Player.Car ? "too many stops" : "out of the car")}"); stops = Math.Max(stops, 1); break; }
+            // 10 m on along the way
+            float gone = Flat(leg);
+            var at = w(leg);
+            if (gone > 10) at = Me.GlobalPosition.Lerp(at, 10 / gone);
+            else while (gone < 10 && leg + 1 < count) { gone += w(leg + 1).DistanceTo(w(leg)); at = w(++leg); }
+            var next = w(Math.Min(leg + (at == w(leg) ? 1 : 0), count - 1)) - at;
+            if (next.LengthSquared() < 0.01f) next = at - Me.GlobalPosition;
+            Me.PlaceAt(at + Vector3.Up * 0.8f, Mathf.Atan2(-next.X, -next.Z));
+            (nearest, moved) = (float.MaxValue, GameClock.Now);
+        }
+        Me!.RideControls = null;
+        return stops;
+    }
+
+    private void Stopped(TerminalPlace place, Vector3 to, string leg)
+    {
+        string N(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"({v.X:F2}, {v.Y:F2}, {v.Z:F2})");
+        GD.Print($"{Log}   the car stopped at {N(Local(place, Me!.GlobalPosition))} of the terminal, on the way to {N(Local(place, to))}, point {leg}");
+        foreach (string on in Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i))
+            .Select(c => $"{(c.GetCollider() as Node)?.GetPath()} at {N(Local(place, c.GetPosition()))}, normal {N(c.GetNormal())}").Distinct()) GD.Print($"{Log}   against {on}");
+        var space = Me.GetWorld3D().DirectSpaceState;
+        var fore = ((to - Me.GlobalPosition) with { Y = 0 }).Normalized();
+        var tall = new List<string>();
+        for (int m = 0; m <= 8; m++)
+        {
+            var from = Me.GlobalPosition + fore * m + Vector3.Up * 2;
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 6, Me.CollisionMask, [Me.GetRid()]));
+            tall.Add(hit.Count == 0 ? $"{m} m none" : string.Create(CultureInfo.InvariantCulture, $"{m} m {hit["position"].AsVector3().Y - Me.GlobalPosition.Y:F2} {(hit["collider"].AsGodotObject() as Node)?.Name}"));
+        }
+        GD.Print($"{Log}   heights ahead, over the car: {string.Join(", ", tall)}");
     }
 
     /// <summary>A course starts in the free camera: on foot, by the key.</summary>
