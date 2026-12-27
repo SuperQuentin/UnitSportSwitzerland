@@ -186,7 +186,11 @@ public static class TransitionPlanner
     /// An arm's transition planned again alone, in <paramref name="room"/> metres: the junction it shared one with keeps its street
     /// as it is (#2934, <see cref="ArmPlan.GiveUpTransition"/>).
     /// </summary>
-    public static void PlanAlone(ArmPlan a, double room) => a.Transition = Single(EndOf(a, merged: false), room);
+    public static void PlanAlone(ArmPlan a, double room)
+    {
+        a.Transition = Single(EndOf(a, merged: false), room);
+        Check(a, "own");
+    }
 
     /// <summary>
     /// Which strips of a section lie right of its centre line, by <see cref="Section.CentreLine"/>'s own rule: from the first arriving
