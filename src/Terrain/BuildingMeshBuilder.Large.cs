@@ -13,7 +13,7 @@ public static partial class BuildingMeshBuilder
     public static (float Plan, float Flat) RoofAreas(Building b)
     {
         float plan = 0f, flat = 0f;
-        for (int t = 0; t < b.TriangleCount; t++)
+        for (int t = 0; t < b.ShellCount; t++)
         {
             var (a, c, d) = b.Tri(t);
             float area = 0.5f * Mathf.Abs((c.X - a.X) * (d.Z - a.Z) - (c.Z - a.Z) * (d.X - a.X));

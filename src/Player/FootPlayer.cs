@@ -2788,6 +2788,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>Seated in a vehicle's row: from the hip to over the seat backs (1.15 m) and the lens's own ball. Lower, it looked at the inside of a back.</summary>
     private const float SitOverBacks = 0.92f;
+    /// <summary>What the pivot's eased height is counted from: a deck's origin along its up, or the world's zero. And its height over the body then.</summary>
+    private Node3D? _pivotDeck;
+    private float _pivotOver;
+    /// <summary>Whether it was counted along the cabin's up (seated) and not the world's: far from the deck's origin those are metres apart in a climb.</summary>
+    private bool _pivotLeans;
+    /// <summary>How high over the body the lens turns now, for checks.</summary>
+    internal float DebugPivotOver => _pivotOver;
 
     private void UpdateThirdPersonCamera(float dt)
     {
@@ -2804,13 +2811,22 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
         float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + (Aboard ? SitOverBacks : 0.55f) : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
-        float pivotTarget = GlobalPosition.Y + height;
+        // Aboard, the eased height is one in the vehicle (#3075): eased in the world, it fell a metre and more behind an aircraft
+        // that climbs, down among the seat backs. Seated, over and behind are the cabin's own: a level arm runs into the backs behind.
+        var deck = Aboard && HostNamed(DeckOn) is { } host && SectionFrame(host, DeckSection) is { } section && IsInstanceValid(section) && section.IsInsideTree() ? section : null;
+        bool leans = deck != null && Sitting;
+        var up = leans ? deck!.GlobalBasis.Y.Normalized() : Vector3.Up;
+        float body = deck != null ? (GlobalPosition - deck.GlobalPosition).Dot(up) : GlobalPosition.Y;
+        if ((deck != _pivotDeck || leans != _pivotLeans) && !float.IsNaN(_pivotY)) _pivotY = body + _pivotOver;
+        (_pivotDeck, _pivotLeans) = (deck, leans);
+        float pivotTarget = body + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
             ? pivotTarget
             : Mathf.Lerp(_pivotY, pivotTarget, MathX.Damp(10f, dt));
-        var pivot = new Vector3(GlobalPosition.X, _pivotY, GlobalPosition.Z);
+        _pivotOver = _pivotY - body;
+        var pivot = GlobalPosition + up * _pivotOver;
 
-        var view = new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch);
+        var view = (up.Y < 0.99999f ? new Basis(new Quaternion(Vector3.Up, up)) : Basis.Identity) * new Basis(Vector3.Up, _viewYaw) * new Basis(Vector3.Right, _pitch + _punch);
         float shake = CameraShake + Sword.Shake * GameSettings.Current.ScreenShake;   // a landed blow (#1371) adds to it
         if (shake > 0f)
         {
@@ -3739,7 +3755,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         // the body has moved already: where it was, in the old frame
         var was = shift.Inverse.Point(GlobalPosition);
-        if (!float.IsNaN(_pivotY)) _pivotY = shift.Point(was with { Y = _pivotY }).Y;
+        // (over a deck it is a height in the vehicle, which the shift leaves as it is)
+        if (!float.IsNaN(_pivotY) && _pivotDeck == null) _pivotY = shift.Point(was with { Y = _pivotY }).Y;
         _leftFloorY = shift.Point(was with { Y = _leftFloorY }).Y;
         _aura?.OnOriginShifted(shift);
         _fight?.OnOriginShifted(shift);

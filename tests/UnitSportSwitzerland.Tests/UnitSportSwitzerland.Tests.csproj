@@ -556,6 +556,7 @@
     <Compile Include="..\..\src\Adventure\Navigation\TravelNetwork.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Adventure\Navigation\NavMath.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Ui\CompassMath.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Ui\SongBadgeFacts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\WaveSpectrum.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\SeaStateCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\WaterLayer.cs" Link="Game\%(Filename)%(Extension)" />
@@ -664,6 +665,7 @@
     <Compile Include="..\..\src\Terrain\BuildingAges.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\FacadeColours.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\TownBlocks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\TownWorks.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetSignPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\StreetGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Granaries.cs" Link="Game\%(Filename)%(Extension)" />
