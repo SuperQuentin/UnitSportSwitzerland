@@ -57,7 +57,7 @@ public static class ServiceSounds
 
     private static float[] RenderBang() => Dsp.RenderOneShot(2.6f, 3006, (rng, n) =>
     {
-        var (burst, tail) = (Dsp.BandPass(Dsp.Noise(rng, n), 180, 5200), Dsp.LowPass(Dsp.Noise(rng, n), Dsp.Coef(420)));
+        var (burst, tail) = (Dsp.BandPass(Dsp.Noise(rng, n), Dsp.Coef(180), Dsp.Coef(5200)), Dsp.LowPass(Dsp.Noise(rng, n), Dsp.Coef(420)));
         var x = new float[n];
         double p = 0;
         const float up = 0.85f;
