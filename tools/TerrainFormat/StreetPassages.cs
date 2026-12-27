@@ -19,7 +19,9 @@ public static class StreetPassages
     /// <summary>A building's base is at its ground: a street further over or under it than this passes over a deck or in a cutting, metres.</summary>
     public const float Over = 3f, Under = 4f;
 
-    private const float Step = 0.5f, Join = 0.6f, Past = 1.5f, Below = 0.5f;
+    private const float Step = 0.5f, Join = 0.6f, Past = 1.5f, Below = 0.5f, Off = 0.03f;
+    /// <summary>A gap in what stands beside a passage that its walls close too: one would look into the empty shell through it, metres.</summary>
+    private const float Gap = 6f;
     /// <summary>The part of the way through that has the whole carriageway inside; the cosine of the most a street turns at a junction.</summary>
     private const float Whole = 0.9f, Ahead = 0.5f;
 
@@ -105,20 +107,20 @@ public static class StreetPassages
                 for (int k = 0; k + 1 < h.Count; k += 2) blocked |= h[k] < p.Y + Clear - 0.5f && h[k + 1] > p.Y + 0.2f;
             }
         if (!blocked) return null;
-        if (own < float.MaxValue) top = own;
+        if (own < float.MaxValue) top = Math.Max(top, own - Off);
         var line = Simple(at.GetRange(from - 1, end - from + 2));
         line[0] += Vector3.Normalize(new Vector3(line[0].X - line[1].X, 0, line[0].Z - line[1].Z)) * Past;
         line[^1] += Vector3.Normalize(new Vector3(line[^1].X - line[^2].X, 0, line[^1].Z - line[^2].Z)) * Past;
         return new Passage(line, Math.Max(half, Narrowest / 2) + Margin, top);
     }
 
-    /// <summary>The height a passage may go up to at a point: <paramref name="top"/> inside a solid, else the underside of the next one.</summary>
+    /// <summary>The height a passage may go up to at a point: the next solid's underside over <paramref name="top"/>, or that where one solid goes on up.</summary>
     private static float Ceiling(List<float> heights, float top)
     {
         for (int k = 0; k + 1 < heights.Count; k += 2)
         {
             if (top < heights[k]) return heights[k];
-            if (top <= heights[k + 1]) return top;
+            if (top <= heights[k + 1] && k + 2 >= heights.Count) return top;
         }
         return float.MaxValue;
     }
@@ -144,54 +146,71 @@ public static class StreetPassages
     }
 
     /// <summary>The side walls and the ceiling, where the building is solid there, in pieces.</summary>
+    /// <summary>
+    /// The passage's own faces. A solid may be hollow (a floor, a ramp, a roof on walls): where it stands on the ground beside the street
+    /// and has something over the ceiling, the walls go up to the ceiling whatever is between, so nobody looks into it. Where it stands
+    /// clear of the ground, a deck over an open square, nothing is walled.
+    /// </summary>
     private static List<Vector3> Lining(Building b, Passage p, IReadOnlyList<Passage> all)
     {
         var faces = new List<Vector3>();
         void Quad(Vector3 a, Vector3 c, Vector3 d, Vector3 e) => faces.AddRange([a, c, d, a, d, e]);
         bool Open(Vector2 q) => all.Any(o => o != p && Within(o, q));
+        // the passage in lengths of a step: its two sides, the street's height
+        var steps = new List<(Vector2 L0, Vector2 L1, Vector2 R0, Vector2 R1, float Street)>();
         for (int i = 1; i < p.Line.Count; i++)
         {
-            var (a0, a1) = (Edge(p, i - 1, 1), Edge(p, i, 1));
-            var (c0, c1) = (Edge(p, i - 1, -1), Edge(p, i, -1));
+            var (a0, a1, c0, c1) = (Edge(p, i - 1, 1), Edge(p, i, 1), Edge(p, i - 1, -1), Edge(p, i, -1));
             int n = Math.Max(1, (int)MathF.Ceiling(Flat(p.Line[i] - p.Line[i - 1]).Length() / Step));
             for (int k = 0; k < n; k++)
             {
-                float u = (float)k / n, v = (float)(k + 1) / n, m = (u + v) / 2;
-                float street = float.Lerp(p.Line[i - 1].Y, p.Line[i].Y, m);
-                foreach (var (from, to) in new[] { (a0, a1), (c0, c1) })
-                {
-                    var (q0, q1, mid) = (Vector2.Lerp(from, to, u), Vector2.Lerp(from, to, v), Vector2.Lerp(from, to, m));
-                    if (Open(mid)) continue;
-                    var h = Heights(b, mid.X, mid.Y);
-                    for (int s = 0; s + 1 < h.Count; s += 2)
-                    {
-                        float hi = Math.Min(h[s + 1], p.Top), lo = h[s];
-                        // what begins under head height stands on the ground: no slot under it
-                        if (s == 0 && lo < street + 2.5f) lo = Math.Min(lo, street - Below);
-                        if (hi - lo < 0.05f) continue;
-                        Quad(new(q0.X, lo, q0.Y), new(q1.X, lo, q1.Y), new(q1.X, hi, q1.Y), new(q0.X, hi, q0.Y));
-                    }
-                }
-                // a ceiling where the cut goes through something solid
-                var (l0, l1, r0, r1) = (Vector2.Lerp(a0, a1, u), Vector2.Lerp(a0, a1, v), Vector2.Lerp(c0, c1, u), Vector2.Lerp(c0, c1, v));
-                int across = Math.Max(1, (int)MathF.Ceiling(2 * p.Half));
-                for (int j = 0; j < across; j++)
-                {
-                    float x = (float)j / across, y = (float)(j + 1) / across;
-                    var (e0, e1, f0, f1) = (Vector2.Lerp(l0, r0, x), Vector2.Lerp(l1, r1, x), Vector2.Lerp(l0, r0, y), Vector2.Lerp(l1, r1, y));
-                    var c = (e0 + e1 + f0 + f1) / 4;
-                    if (!Solid(Heights(b, c.X, c.Y), p.Top)) continue;
-                    Quad(new(e0.X, p.Top, e0.Y), new(e1.X, p.Top, e1.Y), new(f1.X, p.Top, f1.Y), new(f0.X, p.Top, f0.Y));
-                }
+                float u = (float)k / n, v = (float)(k + 1) / n;
+                steps.Add((Vector2.Lerp(a0, a1, u), Vector2.Lerp(a0, a1, v), Vector2.Lerp(c0, c1, u), Vector2.Lerp(c0, c1, v), float.Lerp(p.Line[i - 1].Y, p.Line[i].Y, (u + v) / 2)));
+            }
+        }
+        bool Stands(Vector2 q, float street) => Heights(b, q.X, q.Y) is { Count: > 0 } h && h[0] < street + 2.5f;
+        bool Covered(Vector2 q) => Heights(b, q.X, q.Y) is { Count: > 0 } h && h[^1] > p.Top + 0.01f;
+        void Close(bool[] on)
+        {
+            for (int i = 0, last = -1; i < on.Length; i++)
+            {
+                if (!on[i]) continue;
+                if (last >= 0 && (i - last) * Step <= Gap) for (int k = last + 1; k < i; k++) on[k] = true;
+                last = i;
+            }
+        }
+        var (left, right) = (new bool[steps.Count], new bool[steps.Count]);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            left[i] = Stands((s.L0 + s.L1) / 2, s.Street);
+            right[i] = Stands((s.R0 + s.R1) / 2, s.Street);
+        }
+        Close(left);
+        Close(right);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            foreach (var (q0, q1, stands) in new[] { (s.L0, s.L1, left[i]), (s.R0, s.R1, right[i]) })
+            {
+                var mid = (q0 + q1) / 2;
+                if (!stands || Open(mid)) continue;
+                var h = Heights(b, mid.X, mid.Y);
+                if (h.Count == 0) continue;
+                float lo = Math.Min(h[0], s.Street - Below), hi = Math.Min(h[^1], p.Top);
+                if (hi - lo > 0.05f) Quad(new(q0.X, lo, q0.Y), new(q1.X, lo, q1.Y), new(q1.X, hi, q1.Y), new(q0.X, hi, q0.Y));
+            }
+            if (!left[i] && !right[i]) continue;
+            int across = Math.Max(1, (int)MathF.Ceiling(2 * p.Half / Step));
+            for (int j = 0; j < across; j++)
+            {
+                float x = (float)j / across, y = (float)(j + 1) / across;
+                var (e0, e1, f0, f1) = (Vector2.Lerp(s.L0, s.R0, x), Vector2.Lerp(s.L1, s.R1, x), Vector2.Lerp(s.L0, s.R0, y), Vector2.Lerp(s.L1, s.R1, y));
+                if (!Covered((e0 + e1 + f0 + f1) / 4)) continue;
+                Quad(new(e0.X, p.Top, e0.Y), new(e1.X, p.Top, e1.Y), new(f1.X, p.Top, f1.Y), new(f0.X, p.Top, f0.Y));
             }
         }
         return faces;
-    }
-
-    private static bool Solid(List<float> heights, float y)
-    {
-        for (int k = 0; k + 1 < heights.Count; k += 2) if (y > heights[k] + 0.01f && y < heights[k + 1] - 0.01f) return true;
-        return false;
     }
 
     private static bool Within(Passage p, Vector2 q)

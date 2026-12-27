@@ -78,10 +78,12 @@ public class StreetPassagesTests
         // a low mass, air, and the roof over it, as at Geneva
         var b = Box(1.2f, 4.1f, (7.3f, 8.5f));
         var p = Assert.Single(Through(b, Lane(new(8, 0.1f, -20), new(8, 0.1f, 30))));
-        Assert.Equal(7.3f, p.Top, 2);
+        Assert.Equal(7.27f, p.Top, 2);   // (its ceiling just under the roof's own face)
         var open = StreetPassages.Open(b, [p]);
         Assert.False(Hits(open, new(8, 0.2f, 6), new(8, 7.2f, 6)));
-        Assert.True(Hits(open, new(8, 7.2f, 6), new(8, 8, 6)));
+        Assert.True(Hits(open, new(8, 7.2f, 6), new(8, 7.29f, 6)));
+        // its walls close the air between the two as well
+        foreach (float y in new[] { 1, 3, 5, 7 }) Assert.True(Hits(open, new(8, y, 6), new(5, y, 6)) && Hits(open, new(8, y, 6), new(11, y, 6)), $"{y}");
     }
 
     [Fact]
@@ -109,6 +111,17 @@ public class StreetPassagesTests
         var street = Lane(new(8, 0.5f, -20), new(8, 0.5f, 30));
         Assert.Empty(Through(Deck(5), street));
         Assert.Single(Through(Deck(3), street));
+    }
+
+    [Fact]
+    public void AnOpenSquareUnderADeckIsNotWalled()
+    {
+        // a deck 9 m up on a front wing at the ground, the street through both
+        Building Part(float bottom, float z0, float z1) { var b = Box(bottom, 12); return new() { Kind = b.Kind, MinY = 0, MaxY = 12, Triangles = b.Triangles.Select((v, i) => i % 3 == 2 ? z0 + v / 12 * (z1 - z0) : v).ToArray() }; }
+        var both = new Building { Kind = BuildingKind.Annex, MinY = 0, MaxY = 12, Triangles = [.. Part(0, 0, 8).Triangles, .. Part(9, 8, 24).Triangles] };
+        var open = StreetPassages.Open(both, [Assert.Single(Through(both, Lane(new(8, 0, -20), new(8, 0, 40))))]);
+        Assert.True(Hits(open, new(8, 2, 4), new(4, 2, 4)));
+        Assert.False(Hits(open, new(8, 2, 16), new(-5, 2, 16)));
     }
 
     [Fact]
