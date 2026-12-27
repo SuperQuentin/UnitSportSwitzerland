@@ -215,7 +215,9 @@ public partial class PassengerProbe
         bool OnGround() => Me is { Placed: true } me && me.IsOnFloor() && me.Terrain?.TryGetSurface(me.GlobalPosition, out float g) == true && Mathf.Abs(me.GlobalPosition.Y - g) < 5;
         if (!CmdArgs.Has("--world"))
         {
-            Expect(await Until(OnGround, 240), F($"on the ground near {city} (height {Me!.GlobalPosition.Y:0})"));
+            // (there, and not brought back to an airport for want of ground: that passed for it once)
+            double Home() => Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At));
+            Expect(await Until(OnGround, 240) && Home() > 50_000, F($"on the ground near {city} (height {Me!.GlobalPosition.Y:0}, {Home() / 1000:0} km from an airport of this world)"));
             return;
         }
         Expect(await Until(() => Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At)) < 3000 && OnGround(), 120),
