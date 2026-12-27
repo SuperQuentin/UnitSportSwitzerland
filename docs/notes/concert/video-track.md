@@ -36,7 +36,14 @@ Parts in `tools/video_track/`. `detect` is the only one that sees pictures; its 
 10. **Hands** (`hands`): each hand is cut out standing up and read by the hand model; fingertips against knuckles from the wrist is 0.85 to 1.25 for a
    fist, 1.4 to 2 for an open hand. A reading away from the wrist is refused, the median of 0.4 s counts, holes up to 1 s are closed. Not known is said
    so (0 in the file). Without `hand_landmarker.task` everything else still works. Made up moves take the hands of the stretch they come from.
-11. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
+11. **Hand microphone** (`mic`, #3058): no model knows one, so it is read off the second pass, close-ups included: a closed hand just under
+    the mouth (in face heights: below -0.15 to 1.1, aside under 0.9), in runs of 1 s or more (holes of 0.4 s closed), over at least 35 % of the
+    singing where a mouth and a wrist are seen, and 4 s all together. Then the whole track gets `MicL` (16) or `MicR` (32) on every frame,
+    the hand of the last such run; else nothing (the game's headset, as for files made before). The report says which in one line with the share.
+    A brushing hand, a hand on a headset (beside the mouth, not under), an open hand before the chin: not one (`--selfcheck`).
+    **Calibration is thin**: one real video (TV playback with no microphone: 2 % over 40 s judged) and the game's own hand-mic singer
+    filmed (60 % over 8 s; its headset singer 0 %), which set the sideways limit; no real video with a hand microphone yet.
+12. **Gaps in the dance** (`extend`): see below. `--no-extend` leaves them empty; `--extend old.motion --song song.ogg -o new.motion` only does this step.
 
 ## Gaps filled with the performer's own moves
 

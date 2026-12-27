@@ -35,7 +35,8 @@ public static partial class HumanMeshBuilder
         public float[] Weights = [];
         /// <summary>[hand 0 the rig's left (the item hand), 1 the right][part]: first indices of its triangles.</summary>
         public readonly int[][][] Parts = new int[2][][];
-        public int[] BodyTris = [], ForearmTris = [];
+        public int[] BodyTris = [];
+        public int[][] ForearmTris = [[], []];
         public int Mislabelled;
         /// <summary>Triangles on the item hand's bone that no grip part owns: a second hand shape drawn within the grip.</summary>
         public int ExtraHand;
@@ -96,8 +97,9 @@ public static partial class HumanMeshBuilder
         }
         {
             var owned = new HashSet<int>();
-            foreach (var part in g.Parts[0]) foreach (int t in part) owned.Add(t);
-            int handBone = BoneArmL + 3, glove = skin.Body.GloveAt;
+            int gripping = look.Grip == GripId.MicrophoneOther ? 1 : 0;
+            foreach (var part in g.Parts[gripping]) foreach (int t in part) owned.Add(t);
+            int handBone = (gripping == 0 ? BoneArmL : BoneArmR) + 3, glove = skin.Body.GloveAt + gripping;
             for (int t = 0; t < g.Tri.Length; t += 3)
             {
                 int b = Dominant(g, g.Tri[t]);
@@ -106,14 +108,16 @@ public static partial class HumanMeshBuilder
         }
         var body = new List<int>();
         var forearm = new List<int>();
+        var otherForearm = new List<int>();
         for (int t = 0; t < g.Tri.Length; t += 3)
         {
             int b = Dominant(g, g.Tri[t]);
             if (b is >= BoneTrunk and < BoneArmL || b == BoneHead || b == BoneNeck || b == BoneCollar) body.Add(t);
             else if (b == BoneArmL + 1 || b == BoneArmL + 2) forearm.Add(t);
+            else if (b == BoneArmR + 1 || b == BoneArmR + 2) otherForearm.Add(t);
         }
         g.BodyTris = body.ToArray();
-        g.ForearmTris = forearm.ToArray();
+        g.ForearmTris = [forearm.ToArray(), otherForearm.ToArray()];
         // which way the triangles are wound: the sign of how many geometric normals point away from the body's middle
         var middle = Vector3.Zero;
         foreach (int t in g.BodyTris) middle += g.Rest[g.Tri[t]];
@@ -128,7 +132,7 @@ public static partial class HumanMeshBuilder
         g.Orient = agree >= 0f ? 1f : -1f;
         WindOrient = g.Orient;
         g.Head = HeadOf(skin);
-        GD.Print($"[gripcheck] {name}: {g.Rest.Length} vertices, hand parts (triangles) L {string.Join('/', g.Parts[0].Select(x => x.Length))} R {string.Join('/', g.Parts[1].Select(x => x.Length))}, body {g.BodyTris.Length}, forearm {g.ForearmTris.Length}");
+        GD.Print($"[gripcheck] {name}: {g.Rest.Length} vertices, hand parts (triangles) L {string.Join('/', g.Parts[0].Select(x => x.Length))} R {string.Join('/', g.Parts[1].Select(x => x.Length))}, body {g.BodyTris.Length}, forearm {g.ForearmTris[0].Length}");
         return _gripSkins[name] = g;
     }
 
@@ -502,6 +506,10 @@ public static partial class HumanMeshBuilder
             looks.Add(($"paws {name}", new FigureLook(palette with { Fursuit = suit }, Grip: GripId.Microphone), false));
         foreach (var hat in new[] { Headwear.LarveWaggis, Headwear.PumpkinHead, Headwear.SpaceHelmet, Headwear.WitchHat, Headwear.PropellerCap })
             looks.Add(($"head {hat}", new FigureLook(palette, Hat: hat, Grip: GripId.Microphone), false));
+        foreach (bool smooth in new[] { true, false })
+            looks.Add(($"{(smooth ? "cartoon" : "ps1")} other hand", new FigureLook(palette, Grip: GripId.MicrophoneOther) { Smooth = smooth }, true));
+        foreach (var (name, suit) in Fursuits.Presets.Take(3))
+            looks.Add(($"paws other hand {name}", new FigureLook(palette with { Fursuit = suit }, Grip: GripId.MicrophoneOther), false));
         var maskGarment = Garments.All.First(x => x.Slot == WearSlot.Face && x.Shape == GarmentShape.Mask);
         looks.Add(("head Mask", new FigureLook(palette with { Outfit = Outfit.Empty.With(maskGarment.Slot, maskGarment.Code) }, Grip: GripId.Microphone), false));
         var glove = Garments.All.First(x => x.Slot == WearSlot.Hands && x.Shape == GarmentShape.Gloves);
@@ -529,7 +537,8 @@ public static partial class HumanMeshBuilder
             if (g.ExtraHand > 0) group.Fail("second hand shape", name, $"{g.ExtraHand} triangles on the hand's bone belong to no part of the grip");
             bool smooth = look.Smooth;
             int step = full ? 1 : 11;
-            var own = PosesFor(g.Head.MicAt == MicAtMouth ? Vector3.Zero : g.Head.MicAt);
+            var aim = g.Head.MicAt == MicAtMouth ? Vector3.Zero : g.Head.MicAt;
+            var own = look.Grip == GripId.MicrophoneOther ? MicPoses(aim, other: true) : PosesFor(aim);
             for (int i = 0; i < own.Count; i += step)
             {
                 var (label, rig, low) = own[i];
@@ -566,8 +575,8 @@ public static partial class HumanMeshBuilder
                     var posed = PoseGripSkin(g, rig);
                     var body = BodyGrid(g, posed);
                     float clear = float.MaxValue, fore = float.MaxValue;
-                    for (int t = 0; t < g.ForearmTris.Length; t += 4)
-                        fore = Mathf.Min(fore, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
+                    for (int t = 0; t < g.ForearmTris[0].Length; t += 4)
+                        fore = Mathf.Min(fore, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[0][t]]]));
                     clear = fore;
                     foreach (var part in g.Parts[0])
                         foreach (int t in part)
@@ -665,7 +674,7 @@ public static partial class HumanMeshBuilder
                         float clear = 0.05f;
                         // (most of a trolley is far from anybody: only what is within reach of the figure is measured)
                         foreach (var v in obj.V) if (near.HasPoint(v)) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
-                        for (int t = 0; t < g.ForearmTris.Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
+                        for (int t = 0; t < g.ForearmTris[0].Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[0][t]]]));
                         for (int hand = 0; hand < (kind == GripId.Cart ? 2 : 1); hand++)
                         {
                             var r = MeasureHand(g, posed, hand, obj);
@@ -796,7 +805,7 @@ public static partial class HumanMeshBuilder
 
     // ---- the microphone's poses: the moves the Sing emote allows, at a few phases, raised and lowered ---------
 
-    private static List<(string Label, Rig Rig, float Low)> MicPoses(Vector3 micAt)
+    private static List<(string Label, Rig Rig, float Low)> MicPoses(Vector3 micAt, bool other = false)
     {
         var moves = new Dictionary<DanceMove, (Audio.Cd.MusicStyle Style, int Index)>();
         foreach (var style in Enum.GetValues<Audio.Cd.MusicStyle>())
@@ -812,7 +821,7 @@ public static partial class HumanMeshBuilder
             foreach (float phase in new[] { 0.05f, 0.30f, 0.55f, 0.80f })
                 foreach (float low in new[] { 0f, 0.5f, 1f })
                 {
-                    var d = new DanceParams(style, index, phase, phase, (int)(phase * 8f), 1f, Mic: 1f, MicLow: low, MicAt: micAt);
+                    var d = new DanceParams(style, index, phase, phase, (int)(phase * 8f), 1f, Mic: 1f, MicLow: low, MicAt: micAt, MicOther: other);
                     poses.Add(($"{move} at {phase:F2}, low {low:F1}", GaitWithDance(0f, 0f, d), low));
                 }
         // the performer's stage moves (#2597), through their two bars, the microphone laid over each
@@ -821,13 +830,13 @@ public static partial class HumanMeshBuilder
             if (stage == Concert.StageMove.Dance) continue;
             foreach (float beats in new[] { 0.3f, 1.6f, 2.5f, 3.4f, 5.2f, 7.1f })
             {
-                var d = new DanceParams(Audio.Cd.MusicStyle.Pop, StageMoveIndex(stage), beats % 1f, beats / 4f % 1f, (int)(beats / 4f), 1f, Mic: 1f, MicLow: 1f, MicAt: micAt);
+                var d = new DanceParams(Audio.Cd.MusicStyle.Pop, StageMoveIndex(stage), beats % 1f, beats / 4f % 1f, (int)(beats / 4f), 1f, Mic: 1f, MicLow: 1f, MicAt: micAt, MicOther: other);
                 poses.Add(($"stage {stage} at beat {beats:F1}", GaitWithDance(0f, 0f, d), 1f));
             }
         }
         // a jump on the beat: the running pose in the air with the arm laid over it
         foreach (float low in new[] { 0f, 1f })
-            poses.Add(($"in the air, low {low:F1}", ApplyMic(RigFor(HumanPose.Running), 1f, low, micAt), low));
+            poses.Add(($"in the air, low {low:F1}", ApplyMic(RigFor(HumanPose.Running), 1f, low, micAt, other), low));
         return poses;
     }
 
@@ -841,12 +850,15 @@ public static partial class HumanMeshBuilder
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var mounts = MountsForRig(rig);
-        var xf = MicNodeAt(mounts);
+        int hand = g.Skin.Look.Grip == GripId.MicrophoneOther ? 1 : 0;
+        var wrist = hand == 1 ? rig.WristR : rig.WristL;
+        var shoulder = hand == 1 ? rig.ShoulderR : rig.ShoulderL;
+        var xf = MicNodeAt(mounts, hand == 1);
         var obj = MicObjectAt(xf);
         long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
         var posed = PoseGripSkin(g, rig);
         long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var r = MeasureHand(g, posed, 0, obj);
+        var r = MeasureHand(g, posed, hand, obj);
         long t3 = System.Diagnostics.Stopwatch.GetTimestamp();
         GripTime[0] += t1 - t0; GripTime[1] += t2 - t1; GripTime[2] += t3 - t2;
         var bad = closed ? Broken(r) : (r.Pen > GripPen ? ["penetration"] : new List<string>());
@@ -863,11 +875,12 @@ public static partial class HumanMeshBuilder
             foreach (var v in obj.V) headClear = Mathf.Min(headClear, HeadClearAt(headGrid, g.Head.Orient, v));
             group.HeadClear = Mathf.Min(group.HeadClear, headClear);
             if (headClear < GripBodyClear) bad.Add("through the head");
-            for (int t = 0; t < g.ForearmTris.Length; t += 4)
-                clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[t]]]));
+            var forearm = g.ForearmTris[hand];
+            for (int t = 0; t < forearm.Length; t += 4)
+                clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[forearm[t]]]));
             group.BodyClear = Mathf.Min(group.BodyClear, clear);
             GripTime[3] += System.Diagnostics.Stopwatch.GetTimestamp() - t4;
-            if (_gripTrace && label.StartsWith("mic ")) GD.Print($"[gripcheck] trace closed {label} body {clear * 1000f:F0} mm, head {headClear * 1000f:F0} mm, wrist from the hip ({rig.WristL.X - rig.Hip.X:F2}, {rig.WristL.Y - rig.Hip.Y:F2}, {rig.WristL.Z - rig.Hip.Z:F2})");
+            if (_gripTrace && label.StartsWith("mic ")) GD.Print($"[gripcheck] trace closed {label} body {clear * 1000f:F0} mm, head {headClear * 1000f:F0} mm, wrist from the hip ({wrist.X - rig.Hip.X:F2}, {wrist.Y - rig.Hip.Y:F2}, {wrist.Z - rig.Hip.Z:F2})");
             if (clear < GripBodyClear) bad.Add("through the body");
             // raised: the grille near the lips, the mouth in sight, the handle about 45 degrees down, pointing at the mouth
             if (low <= 0.001f && raisedToMouth)
@@ -878,7 +891,7 @@ public static partial class HumanMeshBuilder
                 group.MouthLow = Mathf.Min(group.MouthLow, away);
                 group.MouthHigh = Mathf.Max(group.MouthHigh, away);
                 if (away < 0.03f || away > 0.08f) bad.Add("distance to the lips");
-                if (_gripTrace && (away < 0.03f || away > 0.08f)) GD.Print($"[gripcheck] trace lips {label}: away {away * 1000f:F0}, grille {grille}, lips {mouth}, reach {rig.WristL.DistanceTo(rig.ShoulderL):F3}, head up {(rig.HeadTop - rig.HeadBase)}");
+                if (_gripTrace && (away < 0.03f || away > 0.08f)) GD.Print($"[gripcheck] trace lips {label}: away {away * 1000f:F0}, grille {grille}, lips {mouth}, reach {wrist.DistanceTo(shoulder):F3}, head up {(rig.HeadTop - rig.HeadBase)}");
                 if (new Vector2(grille.X - mouth.X, grille.Y - mouth.Y).Length() < MicModel.HeadRadius + 0.005f) { bad.Add("hides the mouth"); group.Hidden++; }
                 var axis = xf.Basis.Y.Normalized();
                 float slope = Mathf.RadToDeg(Mathf.Asin(axis.Y));

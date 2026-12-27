@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from video_track import arms, clip as work, detect, draw, extend, fmt, hands, sound, steady, synth
+from video_track import arms, clip as work, detect, draw, extend, fmt, hands, mic, sound, steady, synth
 from video_track.common import FPS, ROOT, Fail, clock, probe, progress, seconds, spans
 
 
@@ -128,14 +128,16 @@ def track(clips, frames, named=(), make=detect.MediaPipe, begin=0.0, end=None, h
     work.lips(clips)
     for c in clips:
         work.over_cuts(c)
-    return work.merge(clips, frames, ncam)
+    t = work.merge(clips, frames, ncam)
+    t["mic"] = mic.mark(t, clips)
+    return t
 
 
 def finish(t, audio):
     """What is done to a whole track: the place steadied, the arms calmed, the gaps filled when there is a song. Returns lines for the report."""
     body = lambda: (t["has"] & 9) > 0
     t["hands"] = hands.settle(t["hands"], body())
-    lines = steady.steady(t) + arms.calm(t) + hands.report(t)
+    lines = steady.steady(t) + arms.calm(t) + hands.report(t) + ([t["mic"]] if "mic" in t else [])
     if audio:
         lines += extend.extend(t, audio)
         arms.calm(t)                           # where made up moves join
@@ -231,7 +233,7 @@ def main():
         lines = report(t, clips, notes)
         out.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
-        if not t["has"].any():
+        if not (t["has"] & 15).any():
             raise Fail("nothing in the video was good enough to keep")
         fmt.write(out, t)
         back = fmt.read(out)
@@ -245,6 +247,41 @@ def main():
 
 
 # ---------------------------------------------------------------- the check
+
+def made_up_singer(kind, seconds=60):
+    """What mic.measure reads of a singer: face 100 px, mouth at (500, 300), shoulders 180 px; `kind` says what the hands do."""
+    rng, n = np.random.default_rng(10), seconds * FPS
+    at = np.arange(n) / FPS
+    img = np.zeros((n, 33, 3))
+    img[:, :, 2] = 1
+    img[:, 11, :2], img[:, 12, :2] = (590, 420), (410, 420)
+    mouth = np.tile((500.0, 300.0), (n, 1))
+    hand = [np.stack([420 + 60 * np.sin(1.7 * at), 520 + 90 * np.sin(2.3 * at)], 1), np.stack([580 + 60 * np.sin(1.3 * at), 520 + 90 * np.sin(2.9 * at)], 1)]
+    open_ = np.ones((n, 2)) * .75
+    near = lambda s, when, to, how: (hand[s].__setitem__(when, np.add(to, (500, 300)) + rng.normal(0, 8, (when.sum(), 2))), open_[:, s].__setitem__(when, how))
+    if kind == "held":                          # their right, lowered every 7th second; their left from 40 s
+        near(0, (at < 40) & (at % 7 < 6), (-5, 55), .1)
+        near(1, (at >= 40) & (at % 7 < 6), (5, 55), .1)
+    elif kind == "brush":                       # to the face for 0.6 s every 3 s
+        near(0, at % 3 < .6, (-10, 40), .1)
+    elif kind == "headset":                     # a hand kept on the ear piece 2 s of every 4
+        near(0, at % 4 < 2, (-80, -30), .1)
+    elif kind == "gesture":                     # an open hand before the chin, long
+        near(0, at % 4 < 2, (-10, 50), 1.0)
+    for s, (wrist, little, index) in enumerate(((16, 18, 20), (15, 17, 19))):
+        img[:, wrist, :2] = img[:, little, :2] = img[:, index, :2] = hand[s]
+    face = np.tile((0.0, 100.0, .05), (n, 1))
+    jaw = np.where(at % 3 < 2, .4, .02)
+    return img, face, mouth, jaw, open_
+
+
+def mic_check():
+    """(share of frames told right for a held microphone that changes hands, how many of the others are wrongly taken for one)."""
+    hand, _ = mic.decide(*mic.measure(*made_up_singer("held")))
+    at = np.arange(60 * FPS) / FPS
+    right = 0 if hand is None else 100 * ((hand == (at >= 40)) | (np.abs(at - 40) < 1)).mean()
+    wrong = [k for k in ("none", "brush", "headset", "gesture") if mic.decide(*mic.measure(*made_up_singer(k)))[0] is not None]
+    return 100 - right, len(wrong)
 
 def steady_check():
     """Stands 40 s swaying, goes 3 m aside, stands 15 s, goes 4 m back, stands 15 s; the depth trembles as on real video (half a metre, never still)."""
@@ -391,6 +428,10 @@ def selfcheck():
     again = extend_check()
     check("a dance that comes back with its chorus, hands", again[0], 6, " cm")
     check("steps where a made up part joins, worst", again[1], 12, " cm a frame")
+    off, taken = mic_check()
+    check("a hand microphone, in the wrong hand or missed", off, 2, "%")
+    check("no microphone taken for one (swinging, brushing, headset, gesture)", taken, 0)
+    check("the made-up concert's singer, hands free: taken for a microphone", int((r["has"] & (fmt.MIC_L | fmt.MIC_R) > 0).any()), 0)
     check("cameras, off by", abs(len(set(c.cam)) - 5), 0)
     q = np.random.default_rng(1).uniform(.5, .9, (2, 500))   # two clips about as good, then the first one gone
     q[0, 300:] = 0
