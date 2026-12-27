@@ -89,9 +89,9 @@ def read_airside(path):
         for line in f:
             m = AIRSIDE.search(line)
             c = m.group(1).split() if m else []
-            if len(c) == 8:
+            if len(c) == 9:
                 t = float(c[0])
-                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (t, float(c[4]), float(c[5]), float(c[6]), c[7] == "1")
+                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (float(c[8]) or t, float(c[4]), float(c[5]), float(c[6]), c[7] == "1")
     return moments
 
 
@@ -123,8 +123,8 @@ def compare_airside(one, two, *planes):
                 continue
             if not (va and vb):
                 continue
-            # as fast as they drive, between the two moments; one far from the eye is moved four times a second
-            d = max(0.0, math.hypot(xa - xb, ya - yb) - 24 * (abs(ta - tb) + 0.05))
+            # as fast as they drive, between the two moments they were put there; one far from the eye is moved four times a second
+            d = max(0.0, math.hypot(xa - xb, ya - yb) - 24 * abs(ta - tb))
             off.append(d)
             if d > 1.5 and shown < 5:
                 shown += 1

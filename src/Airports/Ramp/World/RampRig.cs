@@ -192,7 +192,7 @@ public partial class RampRig : Node3D
         if (_nozzle != null)
         {
             // the monitor raised as steep as its water leaves it: over a height at a distance twice as far as to the middle
-            float high = MathF.Max(4, a.Lift), far = Throw;
+            float far = Throw, high = far < 30 ? 1.8f : MathF.Max(4, a.Lift);
             _nozzle.Rotation = new Vector3(a.Works ? MathF.Atan2(4 * high, far) : 0, 0, 0);
             float lift = a.Works ? _nozzle.Rotation.X : 0;
             _jet!.Position = Node(RampModels.Monitor) + new Vector3(0, MathF.Sin(lift), -MathF.Cos(lift)) * 0.78f;
