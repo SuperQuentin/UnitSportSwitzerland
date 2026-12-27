@@ -76,6 +76,12 @@ public sealed record Super(double T, double Seconds, string Text);
 /// <summary>From <paramref name="T"/> on, an actor's held face and emote (by name, <see cref="Avatar.HumanMeshBuilder.EmoteIndex"/>; null: none).</summary>
 public sealed record ActorCue(double T, Avatar.Face.FaceExpression Face, string? Emote = null);
 
+/// <summary>
+/// A line an actor says (#3123): from <paramref name="T"/> seconds into the film of the shot (its captions' clock), over
+/// <paramref name="Seconds"/>, the lips drawn from <paramref name="Text"/> (<see cref="Avatar.Face.LipLine"/>).
+/// </summary>
+public sealed record SpokenLine(double T, double Seconds, string Text);
+
 /// <summary>What moves an actor.</summary>
 public enum Drive
 {
@@ -144,6 +150,8 @@ public sealed record Cast
     public int Dance { get; init; }
     /// <summary>Its face and emote over time, in order of <see cref="ActorCue.T"/> (on the clock of <see cref="Walk"/>); they replace <see cref="Dance"/>.</summary>
     public IReadOnlyList<ActorCue>? Cues { get; init; }
+    /// <summary>What it says over the shot: only the lips move, there is no sound.</summary>
+    public IReadOnlyList<SpokenLine>? Lines { get; init; }
     /// <summary>The seed of its looks (<see cref="Avatar.Appearance.ForSeed"/>), when it plays nobody in particular.</summary>
     public int Seed { get; init; } = 1;
     /// <summary>Who it plays: the looks and clothes of a story's character.</summary>

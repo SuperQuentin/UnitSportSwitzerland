@@ -278,7 +278,7 @@ public static partial class HumanMeshBuilder
             }
             // two front teeth, the warm orange of a marmot's (untagged: their own colour, never painted)
             foreach (float sg in stackalloc[] { -1f, 1f })
-                s.RoundedBox(At(sg * 0.0082f, 0.028f, 0.022f), new Vector3(0.0148f, 0.0200f, 0.0100f) * K, new Color(1f, 0.72f, 0.30f), upright, 4, 8);
+                s.RoundedBox(At(sg * 0.0082f, 0.032f, 0.022f), new Vector3(0.0148f, 0.0200f, 0.0100f) * K, new Color(1f, 0.72f, 0.30f), upright, 4, 8);
             using (s.Furring(FursuitRegion.Pads, suit))
                 s.RoundedBox(At(0f, 0.089f, 0.038f), new Vector3(0.034f, 0.021f, 0.018f) * K, suit.Pads.ToColor(), upright, 5, 10);
         }

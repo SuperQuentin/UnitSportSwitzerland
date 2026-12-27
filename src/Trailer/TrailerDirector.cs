@@ -868,6 +868,7 @@ public partial class TrailerDirector : Node
         _captions.Show(shot, _t, _photo);
         _captions.ShowBubbles(_t, shot.Length, _headOnScreen ??= HeadOnScreen);
         PlayCues(shot);
+        foreach (var a in _actors) a.Speak(_t);
         int screen = -1;
         for (int i = 0; i < shot.Screens.Count; i++)
             if (_t >= shot.Screens[i].T && _t < shot.Screens[i].T + shot.Screens[i].Seconds) screen = i;

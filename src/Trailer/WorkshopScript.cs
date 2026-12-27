@@ -16,6 +16,8 @@ public static class WorkshopScript
     /// <summary>A silent bar clock: two bars at 128 BPM make a 3.75 s shot.</summary>
     private static readonly Song Silence = new("Workshop", 128.0, 0.0, 15.0, "", "");
     private const double Length = 3.75;
+    /// <summary>The host's speaking pace, characters a second: his line ends before its caption leaves.</summary>
+    private const double CharsPerSecond = 14.0;
 
     public static readonly Character Murmel = new("Murmel", new Color(0.98f, 0.72f, 0.10f), Appearance.ForSeed(1),
         [ItemId.RoundGlasses, ItemId.GletscherScarf]) { Suit = Fursuits.Murmel };
@@ -44,7 +46,7 @@ public static class WorkshopScript
         Style = "cartoon",
         Set = () => WorkshopSet.Build(night, table, table ? RadioOnTable : null),
         SetAt = Place,
-        Cast = [host],
+        Cast = [host with { Lines = [new(0.15, caption.Length / CharsPerSecond, caption)] }],
         Keys = camera.Keys(Length, push),
         Captions = [new(0.15, Length - 0.2, caption)],
     };

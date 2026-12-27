@@ -125,6 +125,8 @@ Replaced the #394 face atlas (16×16 pixel faces drawn from text). Plan: `docs/p
   replicated `HeldFace` is an int, so the wire is unchanged, and a bot picks one through `SetHeldFace` as for any held
   face. Check: `--avatars 2 <png> --bodies stage --view 180 [--style ps1|cartoon|real-]` (the diva at rest and in eight
   expressions, then smoky purple with red lips), model viewer Faces / Stage; `expressions3-6` list them too.
+- **Spoken lips (#3123)**: `Face.LipLine` (pure, `LipLineTests`) turns a text and its length in seconds into `LipShape`s,
+  laid over the mood with `LipLine.Over`; set per frame as `FootPlayer.FilmLips`, films only, not replicated.
 - **Calm (#2552)**, `FaceExpression` 44, now `HeldFaces.Last`: lids half lowered and gaze down, a small closed smile, soft
   brows, a touch of blush. No special eyes (it is held through a calm song and must blink). On the wheel's "Faces: happy"
   page (10 of 10 slots), and `DanceFace.Mood`'s `SongFeel.Calm`. Check: `--bodies calm` (beside Neutral, Happy, Sleepy, Smug).

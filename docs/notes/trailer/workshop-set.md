@@ -14,6 +14,8 @@ Format and how to use it: `docs/trailer/workshop.md`.
   index (cleared for a bare one: actors of later shots reuse the index).
 - **Faces and emotes over time**: `Cast.Cues` (`ActorCue`), on the actor's clock (pre-roll included). The held face is set
   again when it lapses.
+- **Spoken lines**: `Cast.Lines` (`SpokenLine`: time, seconds, text) on the captions' clock (film time, no pre-roll) draws
+  the lips (`FootPlayer.FilmLips`, film only, no sound). `WorkshopScript` speaks each caption at 14 characters a second.
 - **Captions** of a frame taller than wide: `CaptionLayout` (tested); a wide frame is unchanged. Chat, bubbles and supers
   are still sized from the height.
 - A run whose shots are all sets films without real terrain (`TrailerDirector.OnlySets`).

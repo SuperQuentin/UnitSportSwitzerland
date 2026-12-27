@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio.Cd.Motion;
 using UnitSport.Avatar.Face;
 
 namespace UnitSport.Player;
@@ -12,6 +13,12 @@ namespace UnitSport.Player;
 public partial class FootPlayer
 {
     private readonly FaceAnimator _face = new();
+    /// <summary>
+    /// The lips a film's script draws this frame (#3123, a spoken line: <see cref="LipLine"/>), over the held face or mood;
+    /// null: none. Film only: not replicated, no player, bot or NPC has it.
+    /// </summary>
+    public LipShape? FilmLips { get; set; }
+
     /// <summary>The dance's CD has a vocal analysis: the lips move at a voice's speed.</summary>
     private bool _singing;
 
@@ -200,18 +207,17 @@ public partial class FootPlayer
             danceFace = met;
             look = null;   // on their partner, not the camera
         }
-        if (danceFace is { } face)
+        var mood = danceFace == null ? FaceMood : FaceExpression.Neutral;
+        var face = danceFace ?? FaceExpressions.Of(mood);
+        float ease = danceFace != null && _singing ? FaceAnimator.LipEase : FaceAnimator.Ease;
+        if (FilmLips is { } lips)
         {
-            _face.Step(walker, face, look, dt, ease: _singing ? FaceAnimator.LipEase : 9f);
-            ShowHeadFx(walker, HeadFx.None, dt);
+            LipLine.Over(ref face, lips);
+            ease = FaceAnimator.LipEase;
         }
-        else
-        {
-            var mood = FaceMood;
-            _face.Step(walker, mood, look, dt);
-            // the eye never sees them (the own-body layer), the mirror does (#2495)
-            ShowHeadFx(walker, posed && (!BodyFromEye || FaceMirrorUp) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
-        }
+        _face.Step(walker, face, look, dt, ease: ease);
+        // the eye never sees them (the own-body layer), the mirror does (#2495)
+        ShowHeadFx(walker, danceFace == null && posed && (!BodyFromEye || FaceMirrorUp) ? HeldFaces.HeadFxOf(mood) : HeadFx.None, dt);
     }
 
     /// <summary>The effects over the head (#2168): a node under the figure, made the first time one shows, at the head's mount.</summary>

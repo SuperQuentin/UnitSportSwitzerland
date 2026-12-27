@@ -428,6 +428,26 @@ public sealed class Actor
         return Mathf.Abs(Mathf.Atan2(a.Cross(b).Y, a.Dot(b))) / 8f;
     }
 
+    /// <summary>Each of <see cref="Cast.Lines"/>' mouth, built at the first frame.</summary>
+    private Avatar.Face.LipLine[]? _lips;
+
+    /// <summary>The line's shut mouth is held this long after it, s: the eased face has closed before the mood takes over.</summary>
+    private const double LipTail = 0.2;
+
+    /// <summary>The lips at <paramref name="t"/> seconds of the film: from that time alone, so a re-render is the same.</summary>
+    public void Speak(double t)
+    {
+        if (Spec.Lines is not { } lines || Body == null || !GodotObject.IsInstanceValid(Body)) return;
+        if (_lips == null)
+        {
+            _lips = new Avatar.Face.LipLine[lines.Count];
+            for (int i = 0; i < lines.Count; i++) _lips[i] = new(lines[i].Text, lines[i].Seconds);
+        }
+        Body.FilmLips = null;
+        for (int i = 0; i < lines.Count; i++)
+            if (t >= lines[i].T && t < lines[i].T + lines[i].Seconds + LipTail) Body.FilmLips = _lips[i].Sample(t - lines[i].T);
+    }
+
     /// <summary>Its pilot's state for another car's racecraft.</summary>
     public AutoPilot? Pilot => _pilot;
 

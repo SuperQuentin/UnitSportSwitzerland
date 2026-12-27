@@ -22,6 +22,7 @@ Copy `src/Trailer/WorkshopScript.cs`. Each shot builds the set, `WorkshopSet.Bui
 camera keys from `WorkshopSet.Close`, `TableTop`, `BoardView` or `Wide` (`.Keys(length, push)`), and stands the host
 (`Cast.InSet`) on `Mark`, `TableHost` or `BoardHost`, facing the camera (`Heading = 180`). `Cues` sets its face and emote
 over time. `board` is any `Control` drawn at 1300x850; it is rendered again only when it redraws.
+`Cast.Lines` gives the host's lips a caption's text and time (about 14 characters a second, ending before the caption leaves).
 
 ## The six beats
 
