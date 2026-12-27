@@ -43,6 +43,8 @@ public enum AnchorKind
 {
     Desk, BagDrop, Kiosk, Lane, Queue, Seat, GateDesk, GateReader, BridgeDoor, BusDoor, Belt, PassportBooth, EGate, Board, Sign, Speaker,
     TicketDesk, RentalDesk, InfoDesk, Trolleys, CustomsBench,
+    /// <summary>The cabin to another building of the airport (<see cref="TerminalPassage"/>), its doors at the front.</summary>
+    Shuttle,
 }
 
 public enum LinkKind { EscalatorUp, EscalatorDown, Stairs, Lift, Travelator }
@@ -124,6 +126,9 @@ public sealed record TerminalLink(LinkKind Kind, int LowerLevel, int UpperLevel,
 /// <summary>A gate: its number, the stand, its door and where its lounge is.</summary>
 public sealed record TerminalGate(string Ref, string Stand, bool Contact, Access Side, int Zone, int Door, int Seats, bool Mapped, float Displaced);
 
+/// <summary>Where a <see cref="TerminalPassage"/> begins: the opening of its cabin (<see cref="AnchorKind.Shuttle"/>), behind it.</summary>
+public sealed record TerminalStation(TerminalPassage Way, int Door);
+
 /// <summary>
 /// A terminal's plan, and the only copy of where anything in it is: levels, zones, doors, links and anchors in the plan's
 /// frame (x along the street front, z from the street to the apron). Built by <see cref="TerminalPlanner"/>, a pure
@@ -158,6 +163,8 @@ public sealed class TerminalPlan
     public List<TerminalLink> Links { get; init; } = [];
     public List<TerminalAnchor> Anchors { get; init; } = [];
     public List<TerminalGate> Gates { get; init; } = [];
+    /// <summary>The cabins to the airport's other buildings.</summary>
+    public List<TerminalStation> Stations { get; init; } = [];
     /// <summary>Peak hour's departing passengers the plan was sized for.</summary>
     public float PeakPassengers { get; init; }
     /// <summary>What a rule could not do, in words: for the check and the debug view.</summary>
