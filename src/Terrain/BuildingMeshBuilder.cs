@@ -1194,12 +1194,12 @@ public static partial class BuildingMeshBuilder
     }
 
     /// <summary>
-    /// The kind <see cref="LargeBuildings"/> dresses a building by: a works in a town row or among homes (#3036, <see cref="TownWorks"/>)
-    /// as the shop it stands in for, so a merged city block filed under an annex's or a works' number gets windows, never a hall's
-    /// blank walls (#3071); a real works keeps its own kind.
+    /// The kind <see cref="LargeBuildings"/> and the town render dress a building by (<see cref="LargeBuildings.DressedAs"/>): an
+    /// estate is flats, also in the far mesh, which reads the record's kind; a works in a town row or among homes (#3036,
+    /// <see cref="TownWorks"/>) is the shop it stands in for; a real works keeps its own kind.
     /// </summary>
     internal static BuildingKind LargeKind(BuildingTile tile, Building b, BuildingKind kind) =>
-        kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b) ? BuildingKind.Commercial : kind;
+        LargeBuildings.DressedAs(b, kind, estates: !StreetDressOff, rendered: kind is BuildingKind.Industrial or BuildingKind.Other && TownWorks.Renders(tile, b));
 
     /// <summary>
     /// A town building's render colour (sRGB) by its canton, era and own seed (#2460, S22, <see cref="FacadeColours"/>), or null
