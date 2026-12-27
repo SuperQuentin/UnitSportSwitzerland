@@ -16,7 +16,7 @@ public enum InfoWord
     AllFlights,
 }
 
-/// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city, {3} the gate or the belt, {4} a time.</summary>
+/// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city (in French with its "de", <see cref="SpokenWords.Placed"/>), {3} the gate or the belt, {4} a time.</summary>
 public enum InfoCall { Boarding, FinalCall, GateChange, Delay, DelayMinutes, Belt, Cancelled }
 
 /// <summary>
@@ -84,20 +84,20 @@ public static class InfoWords
 
     private static readonly Dictionary<InfoCall, string[]> Calls = new()
     {
-        [InfoCall.Boarding] = ["{0} Flug {1} nach {2} ist zum Einsteigen bereit, Gate {3}.", "{0}, vol {1} à destination de {2} : embarquement porte {3}.",
+        [InfoCall.Boarding] = ["{0} Flug {1} nach {2} ist zum Einsteigen bereit, Gate {3}.", "{0}, vol {1} à destination {2} : embarquement porte {3}.",
             "{0}, volo {1} per {2}: imbarco all’uscita {3}.", "{0} flight {1} to {2} is now boarding at gate {3}."],
-        [InfoCall.FinalCall] = ["Letzter Aufruf für {0} Flug {1} nach {2}, Gate {3}.", "Dernier appel pour le vol {0} {1} à destination de {2}, porte {3}.",
+        [InfoCall.FinalCall] = ["Letzter Aufruf für {0} Flug {1} nach {2}, Gate {3}.", "Dernier appel pour le vol {0} {1} à destination {2}, porte {3}.",
             "Ultima chiamata per il volo {0} {1} per {2}, uscita {3}.", "This is the final call for {0} flight {1} to {2}, gate {3}."],
-        [InfoCall.GateChange] = ["Neues Gate: {0} Flug {1} nach {2} startet ab Gate {3}.", "Changement de porte : le vol {0} {1} à destination de {2} partira de la porte {3}.",
+        [InfoCall.GateChange] = ["Neues Gate: {0} Flug {1} nach {2} startet ab Gate {3}.", "Changement de porte : le vol {0} {1} à destination {2} partira de la porte {3}.",
             "Cambio di uscita: il volo {0} {1} per {2} parte dall’uscita {3}.", "Gate change: {0} flight {1} to {2} now leaves from gate {3}."],
-        [InfoCall.Delay] = ["{0} Flug {1} nach {2} ist verspätet. Neue Abflugzeit: {4}.", "Le vol {0} {1} à destination de {2} est retardé. Nouvelle heure de départ : {4}.",
+        [InfoCall.Delay] = ["{0} Flug {1} nach {2} ist verspätet. Neue Abflugzeit: {4}.", "Le vol {0} {1} à destination {2} est retardé. Nouvelle heure de départ : {4}.",
             "Il volo {0} {1} per {2} è in ritardo. Nuovo orario di partenza: {4}.", "{0} flight {1} to {2} is delayed. The new departure time is {4}."],
         // (under the game's clock an hour says nothing)
-        [InfoCall.DelayMinutes] = ["{0} Flug {1} nach {2} hat {4} Minuten Verspätung.", "Le vol {0} {1} à destination de {2} a {4} minutes de retard.",
+        [InfoCall.DelayMinutes] = ["{0} Flug {1} nach {2} hat {4} Minuten Verspätung.", "Le vol {0} {1} à destination {2} a {4} minutes de retard.",
             "Il volo {0} {1} per {2} ha {4} minuti di ritardo.", "{0} flight {1} to {2} is delayed by {4} minutes."],
-        [InfoCall.Belt] = ["Das Gepäck von {0} Flug {1} aus {2} kommt auf Band {3}.", "Les bagages du vol {0} {1} en provenance de {2} arrivent sur le tapis {3}.",
+        [InfoCall.Belt] = ["Das Gepäck von {0} Flug {1} aus {2} kommt auf Band {3}.", "Les bagages du vol {0} {1} en provenance {2} arrivent sur le tapis {3}.",
             "I bagagli del volo {0} {1} da {2} arrivano sul nastro {3}.", "Bags from {0} flight {1} from {2} are arriving on belt {3}."],
-        [InfoCall.Cancelled] = ["{0} Flug {1} nach {2} ist annulliert.", "Le vol {0} {1} à destination de {2} est annulé.",
+        [InfoCall.Cancelled] = ["{0} Flug {1} nach {2} ist annulliert.", "Le vol {0} {1} à destination {2} est annulé.",
             "Il volo {0} {1} per {2} è cancellato.", "{0} flight {1} to {2} is cancelled."],
     };
 
@@ -112,6 +112,9 @@ public static class InfoWords
         return languages.Length < 2 || Of(word, languages[1]) is var second && second == first ? first : first + between + Of(word, languages[1]);
     }
 
+    /// <summary>A call before its names and numbers are put in.</summary>
+    public static string Template(InfoCall call, StreetLanguage language) => Calls[call][Column(language)];
+
     public static string Call(InfoCall call, StreetLanguage language, string airline, string number, string city, string place, string time) =>
-        string.Format(System.Globalization.CultureInfo.InvariantCulture, Calls[call][Column(language)], airline, number, city, place, time);
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, Template(call, language), airline, number, SpokenWords.Placed(city, language), place, time);
 }

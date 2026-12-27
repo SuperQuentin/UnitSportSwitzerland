@@ -56,3 +56,10 @@ column on either side is skipped and the narrow house joins the next stretch. A 
 Each stretch takes its own wall colour, shutters and window rhythm, seeded from `BuildingPlace.Of(tile, bi).Seed`
 mixed with the house's EGID, plus a downpipe or thin joint at each cut. Earth reads the doors through E's
 leaf address kind (#2708).
+
+## Shop fronts stop at the joints (#2715)
+
+`HouseRows.Read` puts the row's houses on the tile (`BuildingTile.Houses`, never in its bytes) where every peer loads it:
+`CachingChunkSource.ReadTownBlocks` for a flat tile, `LeafStand` for a leaf's stand-in, both before the doors are laid.
+`BuildingFootprint` takes the joints from `BuildingMeshBuilder.HouseJoints`: glass ends 0.3 m short of one, and no unit door
+stands across one. Server and client must read the same address file, or their doors differ.

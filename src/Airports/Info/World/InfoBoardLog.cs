@@ -52,7 +52,7 @@ public partial class InfoBoardLog : Node
                 boards++;
                 flights += Math.Max(0, sheet.Rows.Count - 1);
             }
-            foreach (var a in new Announcer(setting.Languages, facts).Round(book, at, AirportFlights.Mode)) text.Append(a.Id).Append(a.Start.Ticks).Append(string.Join('|', a.Lines)).Append('\n');
+            foreach (var a in new Announcer(setting.Languages, facts).Round(book, at, AirportFlights.Mode)) text.Append(a.Id).Append(a.Start.Ticks).Append(string.Join('|', a.Lines.Select(l => l.Text))).Append('\n');
             var shown = AirportInfoNode.Instance?.Infos.GetValueOrDefault(key);
             GD.Print(string.Create(CultureInfo.InvariantCulture,
                 $"[infoboard] {at:yyyy-MM-ddTHH:mm:ss} {key} {FlightRules.Hash(text.ToString()):x8} {boards} boards {flights} lines, drawn {shown?.Drawn ?? 0}, signs {shown?.Ways?.Signs.Count ?? 0}"));

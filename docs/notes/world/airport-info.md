@@ -34,7 +34,7 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - A newer network's terminal has the name of the one it replaces: keep what belongs to a terminal by its plan, never by its key.
 - **`InfoMesh`**: solid shapes and glyph quads from `ShopSignAtlas` (`shaders/airport_info.gdshader`). A sign that does not fit loses
   its minutes, then its English, then size. `InfoLayout.TooLong` lists what was shrunk past reading; the check wants none.
-- **`AirportVoice`**: an announcement (chime and babble, `AirportSounds`) is made on a worker 25 s before it is due and played from
+- **`AirportVoice`**: an announcement (chime and babble, or a voice's clips once one is chosen: [[airport-voice]]) is made on a worker 25 s before it is due and played from
   the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk, and of the prompt and the word above it.
 - The terminal's builder draws a board's box and glass, and barrier signs; every other sign is drawn here.
 - **Another building's gates** (#2977) are one target of the signs, the cabin that goes there, called by their letter ("Gates E") or,

@@ -11,17 +11,15 @@ namespace UnitSport.Airports.Ramp;
 // Plain C# (linked into the unit tests).
 
 /// <summary>
-/// The airport's fire service (#2818): its engines in the bays of the station, a turnout to a runway's end once a day when the runway is
-/// free, and now and then a salute of water over an aircraft. How many engines there are follows ICAO's categories.
+/// The airport's fire service (#2818): its engines in the bays of the station, and now and then a salute of water over an aircraft. How many engines there
+/// are follows ICAO's categories. When they drive out: <c>FireService.Calls.cs</c>.
 /// </summary>
-public sealed class FireService
+public sealed partial class FireService
 {
     /// <summary>From the bell to the first wheel turning, s.</summary>
     public const double Turnout = 20;
     /// <summary>Within which the first engine is to be at any runway's end, s (ICAO annex 14: three minutes, two if possible).</summary>
     public const double Response = 180;
-    /// <summary>Monitor on for so long at a drill.</summary>
-    private const double Drill = 90;
     private static readonly RampSize Engine = RampKit.Of(RampVehicle.FireEngine);
 
     private readonly ServiceRoads _roads;
@@ -48,10 +46,14 @@ public sealed class FireService
             var front = ServiceRoads.Pose(s.At, s.Heading);
             if (s.Building < 0) roads.Block(new RampBox(front.Move(-(float)s.Depth / 2 - 0.3f).At, front.Ahead, (float)s.Depth / 2, (float)s.Width / 2));
             roads.Join(front, (float)s.Width / 2);
-            float pitch = MathF.Max(4.2f, (float)s.Width / s.Bays);
+            float pitch = (float)s.Pitch;
             // the middle bays first
             foreach (int i in Enumerable.Range(0, s.Bays))
-                likely.Add((Math.Abs(2 * i - s.Bays + 1), front.Move(Engine.Rear + 1, (i - (s.Bays - 1) / 2f) * pitch)));
+            {
+                var door = front.Move(Engine.Rear + 1, (i - (s.Bays - 1) / 2f) * pitch);
+                likely.Add((Math.Abs(2 * i - s.Bays + 1), door));
+                _inside[door] = s.Building < 0 ? 14 : Nose;
+            }
         }
         // one a station in turn, of the doors that an engine comes out of and gets to a runway from
         var goals = _site.Runways.Where(r => r.Surface == SiteSurface.Paved).OrderByDescending(r => r.Length).ThenBy(r => r.Id, StringComparer.Ordinal).Take(1).SelectMany(r => new[] { AtEnd(r, r.A, 0), AtEnd(r, r.B, 0) }).ToList();
@@ -60,26 +62,51 @@ public sealed class FireService
                 (goals.Count == 0 || goals.Any(g => _roads.Way(Engine, door, g, 4, 10, ServiceReach.Runway, true) != null))) Bays.Add(door);
     }
 
-    /// <summary>Behind its door.</summary>
-    private const float Inside = 14;
+    /// <summary>How far behind the place before its door an engine stands: in a hall of the airport's own; in a mapped building, which has no inside, its nose is out by a metre.</summary>
+    private static readonly float Nose = Engine.Front + Engine.Rear;
+    private readonly Dictionary<RampPose, float> _inside = new();
+    /// <summary>Where an engine stands when nobody needs it.</summary>
+    public RampPose Home(int bay) => Bays[bay].Move(-_inside[Bays[bay]]);
 
     private RampWay? Out(int bay, RampPose to)
     {
         if (_ways.TryGetValue((bay, to, true), out var had)) return had;
         var way = _roads.Way(Engine, Bays[bay], to, 4, 10, ServiceReach.Runway, true);
         if (way == null) Why = _roads.Why;
-        return _ways[(bay, to, true)] = way == null ? null : new RampWay(Bays[bay].Move(-Inside), RampRouter.Joined([new(Inside, 0, 1), .. way.Arcs]), Engine.Speed, true);
+        return _ways[(bay, to, true)] = way == null ? null : new RampWay(Home(bay), RampRouter.Joined([new(_inside[Bays[bay]], 0, 1), .. way.Arcs]), Engine.Speed, true);
     }
 
     private RampWay? Home(int bay, RampPose from)
     {
         if (_ways.TryGetValue((bay, from, false), out var had)) return had;
-        // in with its nose first, through another door where its own is hard to get into: behind them nobody sees it turn
-        RampWay? way = null;
-        foreach (int k in Enumerable.Range(0, Bays.Count).OrderBy(k => Math.Abs(k - bay)))
-            if ((way = _roads.Way(Engine, from, Bays[k].Move(Engine.Front - Engine.Rear + 0.5f).Flipped(), 6, 6, ServiceReach.Runway, false, 9)) != null) break;
+        var way = In(bay, (to, end) => _roads.Way(Engine, from, to, 6, end, ServiceReach.Runway, false, Slow));
         if (way == null) Why = _roads.Why;
-        return _ways[(bay, from, false)] = way == null ? null : new RampWay(from, RampRouter.Joined([.. way.Arcs, new(Inside + 1, 0, 1)]), 9);
+        return _ways[(bay, from, false)] = way;
+    }
+
+    /// <summary>On the way back nobody hurries, m/s.</summary>
+    private const float Slow = 11;
+
+    /// <summary>
+    /// Home by a way to its door: past the doors and backwards in, ready for the next time; where the forecourt has no room for that, nose first through its
+    /// door or another, and it stands the other way round until it is called.
+    /// </summary>
+    /// <param name="way">A way to a pose, the last metres straight.</param>
+    private RampWay? In(int bay, Func<RampPose, float, RampWay?> way)
+    {
+        var door = Bays[bay];
+        float turn = Engine.Turn + 1, quarter = turn * MathF.PI / 2;
+        foreach (float ahead in new[] { 1f, 5, 9 })
+            foreach (int side in new[] { 1, -1 })
+            {
+                var from = door.Move(ahead).Drive(quarter, side / turn);
+                if (!Enumerable.Range(0, 9).All(k => OffRoad.Free(_roads, Engine, door.Move(ahead).Drive(quarter * k / 8, side / turn), 0.3f)) || way(from, 6) is not { } there) continue;
+                return new RampWay(there.Start, RampRouter.Joined([.. there.Arcs, new(quarter, side / turn, -1), new(ahead + _inside[door], 0, -1)]), Slow);
+            }
+        foreach (int k in Enumerable.Range(0, Bays.Count).OrderBy(k => Math.Abs(k - bay)))
+            if (way(Bays[k].Move(Engine.Front - Engine.Rear + 0.5f).Flipped(), 6) is { } nose)
+                return new RampWay(nose.Start, RampRouter.Joined([.. nose.Arcs, new(_inside[Bays[k]] + 0.5f, 0, 1)]), Slow);
+        return null;
     }
 
     /// <summary>Where the engines stand at a runway's end: one behind the other beside its middle, looking down the runway.</summary>
@@ -92,60 +119,6 @@ public sealed class FireService
     /// <summary>How long the first engine takes to a runway's end from the bell on; null: it does not get there.</summary>
     public double? To(SiteRunway r, RunwayEnd end) =>
         Enumerable.Range(0, Bays.Count).Select(b => Out(b, AtEnd(r, end, 0))).Where(w => w != null).Select(w => (double?)(Turnout + w!.Seconds)).Min();
-
-    /// <summary>An outing of all engines to a runway's end, the bell at <paramref name="bell"/>.</summary>
-    public List<ServiceRun> Turn(SiteRunway r, RunwayEnd end, double bell)
-    {
-        var plan = new ServicePlan();
-        var goals = new List<(ServiceRun Run, RampPose At, int Bay)>();
-        // the nearest to its door goes furthest: nobody has to pass
-        for (int i = 0; i < Bays.Count; i++)
-        {
-            var at = AtEnd(r, end, Bays.Count - 1 - i);
-            if (Out(i, at) is not { } way) continue;
-            double t = plan.Free(RampVehicle.FireEngine, way, bell + Turnout + i * 4, 60, 30);
-            if (double.IsNaN(t)) continue;
-            var run = new ServiceRun { Vehicle = RampVehicle.FireEngine, Number = i, For = r.Id };
-            run.Legs.Add(new(t, way, ServiceAct.Alarm, ServiceAct.Spray));
-            plan.Runs.Add(run);
-            goals.Add((run, at, i));
-        }
-        if (goals.Count == 0) return [];
-        double done = goals.Max(g => g.Run.Ends) + Drill;
-        // off in the order in which they stand
-        foreach (var (run, at, bay) in Enumerable.Reverse(goals))
-        {
-            if (Home(bay, at) is not { } home) { plan.Runs.Remove(run); continue; }
-            double t = plan.Free(RampVehicle.FireEngine, home, done, 0, 60, run);
-            if (double.IsNaN(t)) t = done + 200;
-            run.Legs.Add(new(t, home, ServiceAct.Wait, ServiceAct.Wait));
-            done += 5;
-        }
-        return plan.Runs;
-    }
-
-    /// <summary>
-    /// The day's drill: at an hour and to a runway's end that follow from the airport and the day; when no aircraft leaves the runway free
-    /// long enough from then on, later that day, and at a busy airport in the early morning.
-    /// </summary>
-    /// <param name="midnight">When the day begins on the clock of <paramref name="uses"/>.</param>
-    public List<ServiceRun> DrillOf(long day, double midnight, IReadOnlyList<RunwayUse> uses)
-    {
-        var ends = _site.Runways.Where(r => r.Surface == SiteSurface.Paved && r.Length > 600).OrderBy(r => r.Id, StringComparer.Ordinal).SelectMany(r => new[] { (R: r, E: r.A), (R: r, E: r.B) }).ToList();
-        if (ends.Count == 0 || Bays.Count == 0) return [];
-        int hash = FlightRules.Hash(FormattableString.Invariant($"drill {_site.Code} {day}"));
-        for (int k = 0; k < ends.Count; k++)
-        {
-            var (r, e) = ends[(hash / 7 + k) % ends.Count];
-            var runs = Turn(r, e, 0);
-            if (runs.Count == 0) continue;
-            double hour = 9 + hash % 480 / 60.0;
-            foreach (var (from, most) in new[] { (hour, 4.0), (5.0, 1.0), (4.0, 1.0) })
-                if (RunwayGaps.Delay(uses, runs.Select(x => x.Later(midnight + from * 3600)), _roads, most * 3600) is { } late)
-                    return [.. runs.Select(x => x.Later(midnight + from * 3600 + late))];
-        }
-        return [];
-    }
 
     // ---- the salute -----------------------------------------------------------------------------------
 
@@ -189,9 +162,20 @@ public sealed class FireService
                 run.Legs.Add(new(back, home, ServiceAct.Wait, ServiceAct.Wait));
                 runs.Add(run);
             }
-            if (runs.Count == 2) return runs;
+            if (runs.Count == 2 && !Crosses(runs, track, span)) return runs;
         }
         return [];
+    }
+
+    /// <summary>Whether one of them would be before the aircraft on its way there or back.</summary>
+    private static bool Crosses(List<ServiceRun> runs, TaxiTrack track, float span)
+    {
+        for (double t = Math.Max(track.T[0], runs.Min(r => r.Begins)); t <= track.T[^1]; t += 1)
+        {
+            var wings = new RampBox(track.At(track.After(t)), span, 25, span);
+            foreach (var r in runs) if (r.Box(t) is { } b && b.Touches(wings, 2)) return true;
+        }
+        return false;
     }
 
     /// <summary>The water of a salute is on so long before and after the aircraft's nose is there, s.</summary>

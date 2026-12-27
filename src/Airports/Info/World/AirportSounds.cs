@@ -1,64 +1,87 @@
 using Godot;
-using UnitSport.Adventure.Story;
 using UnitSport.Audio;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Airports.Info;
 
 /// <summary>
-/// An airport's loudspeakers (#2608): the chime, then the words as babble in the announcer's voice, all through a small horn
-/// in a big hall. One announcement is one sound, made on a worker before it is due.
+/// An airport's loudspeakers (#2608): <see cref="SpeakerMix"/> with the voice's clips where this game has them (#3026), else babble.
+/// One announcement is one sound, made on a worker before it is due.
 /// </summary>
 public static class AirportSounds
 {
-    /// <summary>The chime: four soft falling notes.</summary>
-    private static void Chime(float[] s)
+    /// <summary>Where a voice's clips may lie, best first: named on the command line, beside the game, downloaded. Asked on the main thread.</summary>
+    private static readonly string? Named = Core.CmdArgs.Value("--airportvoice", notFlag: true);
+    private static readonly string[] Folders = [System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "airport_voice"),
+        ProjectSettings.GlobalizePath("user://voices/airport")];
+    private static readonly Lazy<SpokenBank?> Opened = new(Open);
+
+    /// <summary>The voice's clips; null for babble. The game knows the voice's table but ships without its sounds.</summary>
+    public static SpokenBank? Bank => Opened.Value;
+
+    /// <summary>
+    /// What the queue is timed by: the game's own table. A folder named on the command line brings its own, to listen to a voice before
+    /// it is built in; such a player's queue is no longer the others'.
+    /// </summary>
+    public static ClipTable Table => Named != null && Bank is { } b ? b.Table : ClipTable.Shipped;
+
+    private static SpokenBank? Open()
     {
-        ReadOnlySpan<float> notes = [880f, 698.5f, 587.3f, 440f];
-        for (int k = 0; k < notes.Length; k++)
+        if (Named == null && ClipTable.Shipped.Count == 0) return null;
+        foreach (string folder in Named != null ? [Named] : Folders)
         {
-            int from = (int)(k * 0.3f * Dsp.Rate), to = Math.Min(s.Length, (int)(Announcer.Chime * Dsp.Rate) + Dsp.Rate / 2);
-            for (int i = from; i < to; i++)
+            if (Named == null && !System.IO.Directory.Exists(folder)) continue;
+            if (SpokenBank.Open(folder, Named != null ? null : ClipTable.Shipped, ReadOgg, out string why) is { } bank)
             {
-                float t = (i - from) / (float)Dsp.Rate;
-                s[i] += (MathF.Sin(MathF.Tau * notes[k] * t) + 0.22f * MathF.Sin(MathF.Tau * notes[k] * 2.01f * t)) * 0.26f * MathF.Min(1, t / 0.006f) * MathF.Exp(-t * 3.4f);
+                GD.Print($"[airport] the speakers have the voice '{bank.Table.Voice}', {bank.Table.Count} clips");
+                return bank;
             }
+            GD.PushWarning($"[airport] no voice for the speakers in {folder}: {why}");
         }
+        return null;
     }
 
-    /// <summary>The whole announcement, to the second as <see cref="Announcer.At"/> has it.</summary>
-    public static float[] Render(string[] lines)
+    /// <summary>An Ogg file's samples at <see cref="Dsp.Rate"/>, mixed without a sound card. Any thread.</summary>
+    private static float[]? ReadOgg(string path)
     {
-        double takes = Announcer.Chime + lines.Sum(Announcer.Spoken) + Announcer.Breath * (lines.Length - 1);
-        var s = new float[(int)((takes + 0.6) * Dsp.Rate)];
-        Chime(s);
-        double at = Announcer.Chime;
-        foreach (string line in lines)
+        using var stream = AudioStreamOggVorbis.LoadFromFile(path);
+        if (stream == null) return null;
+        using var play = stream.InstantiatePlayback();
+        play.Start(0);
+        var s = new float[(int)Math.Round(stream.GetLength() * Dsp.Rate)];
+        // (one step of the file per sample, whatever the sound card's rate)
+        float step = AudioServer.GetMixRate() / Dsp.Rate;
+        for (int n = 0; n < s.Length;)
         {
-            var words = BabbleSynth.Say(Announcer.Voice, line, Dsp.Rate);
-            int from = (int)(at * Dsp.Rate);
-            for (int i = 0; i < words.Length && from + i < s.Length; i++) s[from + i] += words[i] * 0.9f;
-            at += Announcer.Spoken(line) + Announcer.Breath;
+            var got = play.MixAudio(step, Math.Min(4096, s.Length - n));
+            if (got.Length == 0) break;
+            foreach (var v in got) if (n < s.Length) s[n++] = (v.X + v.Y) * 0.5f;
         }
-        // the horn: nothing low, little high; then the hall's far wall
-        float low = 0, soft = 0, a = 1 - MathF.Exp(-MathF.Tau * 260 / Dsp.Rate), b = 1 - MathF.Exp(-MathF.Tau * 3600 / Dsp.Rate);
-        for (int i = 0; i < s.Length; i++)
-        {
-            low += a * (s[i] - low);
-            soft += b * (s[i] - low - soft);
-            s[i] = MathF.Tanh(soft * 1.5f);
-        }
-        int one = (int)(0.071f * Dsp.Rate), two = (int)(0.163f * Dsp.Rate);
-        for (int i = s.Length - 1; i >= 0; i--) s[i] += (i >= one ? s[i - one] * 0.22f : 0) + (i >= two ? s[i - two] * 0.12f : 0);
-        return Dsp.Normalise(s, 0.85f);
+        return s;
     }
+
+    /// <summary>An announcement's sound, in the voice where every clip is there. On a worker.</summary>
+    public static (float[] Sound, bool Spoken) Render(AnnouncedLine[] lines) => (SpeakerMix.Render(lines, Bank is { } b ? b.Read : null, out bool spoken), spoken);
 
     [SoundShowcase("Airport")]
     private static IEnumerable<(string, string, Func<float[]>)> Showcase()
     {
-        yield return ("Airport", "Chime", () => Render([]));
+        yield return ("Airport", "Chime", () => SpeakerMix.Render([], null, out _));
         foreach (var (name, l) in new[] { ("Geneva, French then English", StreetLanguage.French), ("Zurich, German then English", StreetLanguage.German), ("Ontario, English", StreetLanguage.English) })
             foreach (var call in new[] { InfoCall.Boarding, InfoCall.FinalCall, InfoCall.Belt })
-                yield return ("Airport", $"{call}: {name}", () => Render([.. InfoWords.Languages(l).Select(k => InfoWords.Call(call, k, "Swiss", "LX 1013", "London", "5", "14:35"))]));
+                yield return ("Airport", $"{call}: {name}", () => SpeakerMix.Render(Lines(ClipTable.None, call, l), null, out _));
+        // the stitching, with a tone for every clip
+        foreach (var (name, l) in new[] { ("French then English", StreetLanguage.French), ("German then English", StreetLanguage.German) })
+            foreach (var call in new[] { InfoCall.Boarding, InfoCall.Delay })
+                yield return ("Airport", $"{call} stitched from beeps: {name}", () =>
+                {
+                    var clips = InfoWords.Languages(l).SelectMany(k => SpokenCut.Line(call, k, Airline, Number, SpokenWords.City(City, k), Gate, Time)!).Select(p => p.Clip);
+                    return SpeakerMix.Render(Lines(SpokenBeeps.Table(clips), call, l), SpokenBeeps.Make, out _);
+                });
     }
+
+    private const string Airline = "Swiss", Number = "LX 1013", City = "London", Gate = "A52", Time = "14:35";
+
+    private static AnnouncedLine[] Lines(ClipTable table, InfoCall call, StreetLanguage place) =>
+        [.. InfoWords.Languages(place).Select(k => Announcer.Line(table, call, k, Airline, Number, City, Gate, Time))];
 }

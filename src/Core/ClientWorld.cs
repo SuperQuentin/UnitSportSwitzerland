@@ -446,6 +446,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             {
                 IEnumerable<Player.FootPlayer> OnFoot() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>();
                 Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
+                // what calls the fire engines and the airside guard out (#3006)
+                Airports.Ramp.AirCalls.Create(this, Airports.Traffic.AirTraffic.Instance!, server: false);
                 // what serves them on their stands (#2818): seen by this camera
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
             }
@@ -2265,6 +2267,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
+                if (Airports.Passenger.AirPassengers.DestinationHint(p) is { } destination) yield return (PlayerInput.RequestStop, destination);
                 // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
                 if (p.Sitting)
                 {
