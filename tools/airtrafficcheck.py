@@ -89,37 +89,54 @@ def read_airside(path):
         for line in f:
             m = AIRSIDE.search(line)
             c = m.group(1).split() if m else []
-            if len(c) == 6:
+            if len(c) == 8:
                 t = float(c[0])
-                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (t, float(c[4]), float(c[5]))
+                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (t, float(c[4]), float(c[5]), float(c[6]), c[7] == "1")
     return moments
 
 
 def compare_airside(one, two, *planes):
-    """The fire engines and the airside guard (#3006): what the server called them to, driven by each peer by itself."""
-    off, only, who, shown = [], 0, set(), 0
+    """The rows, the buses, the fire engines and the airside guard (#3005, #3006): planned and driven by each peer by itself."""
+    off, only, who, shown, rows, held = [], 0, set(), 0, [set(), set()], 0
+    for peer, had in zip((one, two), rows):
+        had.update(k[2] for m in peer.values() for k in m if k[1] == "rows")
     if not one or not two:
-        print("[airside A and B] nobody out on one of them: FAILED")
+        print("[airside A and B] nothing planned on one of them: FAILED")
         return False
-    first, last = max(min(one), min(two)) + 2, min(max(one), max(two))
+    # both have to have planned and made theirs: the later one's first, and a while for the buses
+    first, last = max(min(one), min(two)) + 60, min(max(one), max(two))
     for s in range(first, last):
         if held_up(s, planes):
             continue
-        a, b = one.get(s, {}), two.get(s, {})
-        only += len(set(a) ^ set(b))
+        a, b = ({k: v for k, v in m.get(s, {}).items() if k[1] != "rows"} for m in (one, two))
+        lone = set(a) ^ set(b)
+        only += len(lone)
+        for k in lone:
+            if shown < 5:
+                shown += 1
+                print(f"  airside: second {s}, {' '.join(k)}: only on {'A' if k in a else 'B'}")
         for k in set(a) & set(b):
-            (ta, xa, ya), (tb, xb, yb) = a[k], b[k]
-            d = max(0.0, math.hypot(xa - xb, ya - yb) - 24 * abs(ta - tb))
-            off.append(d)
+            (ta, xa, ya, la, va), (tb, xb, yb, lb, vb) = a[k], b[k]
             who.add(k[1:])
+            if la > 0 or lb > 0:
+                held += 1
+                continue
+            if not (va and vb):
+                continue
+            # as fast as they drive, between the two moments; one far from the eye is moved four times a second
+            d = max(0.0, math.hypot(xa - xb, ya - yb) - 24 * (abs(ta - tb) + 0.05))
+            off.append(d)
             if d > 1.5 and shown < 5:
                 shown += 1
                 print(f"  airside: second {s}, {' '.join(k)}: {d:.2f} m apart")
     off.sort()
     calls = {k[1] for k in who if k[1].startswith("call_")}
-    ok = len(off) > 60 and off[int(len(off) * 0.99)] < 1.5 and only <= len(off) * 0.05 and len(calls) >= 2
+    buses = {k[0] for k in who if k[1] == "bus"}
+    same = rows[0] == rows[1] and len(rows[0]) > 0
+    ok = same and len(off) > 60 and off[int(len(off) * 0.99)] < 1.5 and only <= len(off) * 0.05 and len(calls) >= 2
     worst = f"99 % {off[int(len(off) * 0.99)]:.2f} m, worst {off[-1]:.2f} m" if off else "none"
-    print(f"[airside A and B] {len(off)} places of {', '.join(sorted(' '.join(k) for k in who))}: {worst}; {only} only on one: {'ok' if ok else 'FAILED'}")
+    print(f"[airside A and B] rows {'the same' if same else 'OTHERS'} ({', '.join(sorted(rows[0]))} and {', '.join(sorted(rows[1]))}); {len(buses)} buses; "
+          f"{len(off)} places of {', '.join(sorted(' '.join(k) for k in who))}: {worst}; {held} held up on one, {only} only on one: {'ok' if ok else 'FAILED'}")
     return ok
 
 

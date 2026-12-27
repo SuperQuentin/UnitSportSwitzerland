@@ -440,7 +440,7 @@ public partial class AirRamp : Node3D
                 // each time from another one on: there are so many poses a frame for all
                 for (int i = 0; i < p.Stands.Count; i++)
                     if (p.Stands[(i + _frame) % p.Stands.Count] is { Live: not null } s) Go(p, s, now);
-                if (p.Buses is { } buses && !Headless)
+                if (p.Buses is { } buses && Serves)
                 {
                     if (hurdles) buses.Look(p.Mine);
                     long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -448,7 +448,7 @@ public partial class AirRamp : Node3D
                     air.Took("a bus", t2);
                     var eye = p.Back * _at[0];
                     buses.Show(now, eye);
-                    for (int i = 0; i < buses.Count; i++)
+                    for (int i = 0; i < buses.Count && !Headless; i++)
                     {
                         var (plain, moves) = buses.Drawn(i);
                         ref var b = ref p.Plain[i];
@@ -695,7 +695,7 @@ public partial class AirRamp : Node3D
     /// <summary>The day's buses, by the flights alone: the day begins at three, when hardly anybody flies, so all plan the same one.</summary>
     private void PlanBuses(Place p, double now)
     {
-        if (p.Driving != null || Headless) return;
+        if (p.Driving != null || !Serves) return;
         double day = Math.Floor((now - 3 * 3600) / 86400) * 86400 + 3 * 3600;
         var (site, flights, had) = (p.Site, p.Flights, p.Visits);
         p.Driving = Aside(() => BusesOf(p, site, flights, had, day));
@@ -732,7 +732,7 @@ public partial class AirRamp : Node3D
         foreach (var b in p.Plain) b.In?.Hide(b.Far);
         p.Plain = new (int, RampFleet?, int)[plan.Planned];
         Array.Fill(p.Plain, (-1, null, -1));
-        plan.WholeM = (PartsM + 20, PartsOut + 25);
+        plan.WholeM = Headless ? (0, 0) : (PartsM + 20, PartsOut + 25);
         foreach (var b in p.BusSolid) b?.QueueFree();
         p.Buses = plan;
         p.Buses.Ground = p.High;

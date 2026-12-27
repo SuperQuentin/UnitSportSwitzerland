@@ -502,14 +502,28 @@ public partial class AirRamp
         return null;
     }
 
-    /// <summary>For the checks: every service vehicle that is out, <c>code vehicle for x y</c>, one line each.</summary>
+    /// <summary>For the checks: every bus and every service vehicle that is out, <c>code vehicle what-for x y lag seen</c>, one line each, and all the places of the rows as one line.</summary>
     internal IEnumerable<string> ServiceLines()
     {
         double now = AirTraffic.Clock;
         foreach (var p in _places)
-            if (p.Airside is { View: { } view } a)
-                foreach (var r in a.Runs)
-                    if (now >= r.Begins && now <= r.Ends && view.NodeOf(r.Vehicle, r.Number) is { } n)
-                        yield return FormattableString.Invariant($"{p.Site.Code} {r.Vehicle}{r.Number} {r.For.Replace(' ', '_')} {n.Position.X:0.0} {-n.Position.Z:0.0}");
+        {
+            if (p.Pool is { } pool && pool.Places.Count > 0)
+            {
+                // all of them in one number: another vehicle, or 1 cm elsewhere, is another
+                uint sum = 2166136261;
+                foreach (var v in pool.Places)
+                    foreach (int n in new[] { (int)v.Vehicle, (int)MathF.Round(v.Pose.At.X * 100), (int)MathF.Round(v.Pose.At.Y * 100), (int)MathF.Round(v.Pose.Heading * 1000) }) sum = (sum ^ (uint)n) * 16777619;
+                yield return FormattableString.Invariant($"{p.Site.Code} rows {pool.Places.Count}_{sum:x8} 0 0 0 1");
+            }
+            foreach (var (view, bus) in new[] { (p.Buses, true), (p.Airside?.View, false) })
+                for (int i = 0; i < (view?.Count ?? 0); i++)
+                {
+                    var c = view!.Report(i);
+                    if (!c.Out) continue;
+                    string why = bus ? "bus" : p.Airside!.Runs.Find(r => r.Vehicle == c.Kind && r.Number == c.Number && now >= r.Begins && now <= r.Ends)?.For.Replace(' ', '_') ?? "led";
+                    yield return FormattableString.Invariant($"{p.Site.Code} {c.Kind}{c.Number} {why} {c.At.X:0.00} {c.At.Y:0.00} {c.Lag:0.00} {(c.Seen ? 1 : 0)}");
+                }
+        }
     }
 }

@@ -132,6 +132,9 @@ public partial class ServiceView : Node3D
     /// <summary>Whether somebody else has to draw it as a plain one, and how often it was put down so far.</summary>
     public (bool Plain, int Moves) Drawn(int i) => (_cars[i].Seen && !_cars[i].Whole, _cars[i].Moves);
 
+    /// <summary>For the checks: which it is, whether it is out, whether its place is kept up to date, and how far behind its plan it is, s.</summary>
+    public (RampVehicle Kind, int Number, bool Out, bool Seen, double Lag, Vector2 At) Report(int i) => _cars[i] is var c ? (c.Rig.Vehicle, c.Number, c.Out, c.Seen, c.Pace.Lag, new Vector2(c.Rig.Position.X, -c.Rig.Position.Z)) : default;
+
     /// <summary>Who stands in whose way now (<see cref="RampPace"/>).</summary>
     public void Look(IReadOnlyList<RampHurdle> hurdles)
     {

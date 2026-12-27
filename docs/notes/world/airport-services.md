@@ -38,7 +38,7 @@ Every airport has them by rule from its data; none is named. `src/Airports/Ramp/
   `Through` at the others' places, and lets the one leave first that need not pass another.
 - A car that is led has no run: `ServiceView.Lead` takes it over, `Let` gives it back **where it is**, and only then comes `Give` with the way home.
 - `EscortDrive` that only keeps its distance is caught up at the end, where it stops and the aircraft still rolls.
-- On a headless server nothing is planned: bots do not see or bump into these. The guard's car is no obstacle to the traffic.
+- On a server nothing is planned: bots do not see or bump into these. The guard's car is no obstacle to the traffic.
 
 Checks: `--airrampshots [dir] --sights Station,Engine,Escort,Guard,Wreck` (windowed, offline; a player on a taxiway, then a burning car there);
-`tools/airtrafficcheck.sh` has the server close a taxiway and burn a car, and compares where both clients have who went.
+`tools/airtrafficcheck.sh` has the server close a taxiway and burn a car, and compares where both clients have who went, their buses and their rows (its two clients have no window, and plan all this all the same: `AirRamp.Serves`).
