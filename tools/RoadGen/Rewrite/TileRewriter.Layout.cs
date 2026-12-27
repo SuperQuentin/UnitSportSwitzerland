@@ -544,6 +544,10 @@ public static partial class TileRewriter
 
     /// <summary>Held transitions (#2944) that ended more than 2 m before their link's end and were left as planned: a warning.</summary>
     public static int HeldSeamsShort;
+    /// <summary>Failing cores whose plain core paved far more than today's cap to the same mouths, written as today's cap (#3019).</summary>
+    public static int FallbacksTooLarge;
+    /// <summary>Merged cores refused for paving far more than their members (#3019).</summary>
+    public static int MergesTooLarge;
 
     /// <summary>Arms held at their mapped crossing whose crosswalk was then drawn elsewhere (#2930): a check, none expected.</summary>
     public static int ClaimsMoved;

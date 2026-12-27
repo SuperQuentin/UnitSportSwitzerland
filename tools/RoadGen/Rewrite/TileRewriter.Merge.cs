@@ -190,6 +190,7 @@ public static partial class TileRewriter
                     refused.Add(set);
                     if (mp.Beyond) continue;
                     stats.TooLarge++;
+                    Interlocked.Increment(ref MergesTooLarge);
                     string at = FormattableString.Invariant($"{mp.Centre.X:F0},{mp.Centre.Y:F0} {merged.Area:F0} m² for {apart:F0} m² as {string.Join(" + ", parts.Select(p => $"{p.Core!.Area:F0}{(p.CoreFails ? " failing" : "")}"))}");
                     if (stats.TooLargeAt.Count < 60) stats.TooLargeAt.Add(at);
                     Console.WriteLine("[merge-refused] " + at);
