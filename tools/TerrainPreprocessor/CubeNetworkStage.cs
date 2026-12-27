@@ -199,6 +199,8 @@ public static class CubeNetworkStage
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
         if (TileRewriter.TransitionsWrittenShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2998): {TileRewriter.TransitionsWrittenShort:N0} transitions written over less street than planned; see the [WARN] lines");
+        if (TileRewriter.MouthsMeeting > 0)
+            Console.WriteLine($"    Joined transitions with no street left between their mouths (#3017, one junction): {TileRewriter.MouthsMeeting:N0}");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)
             Console.WriteLine($"    transition planner (#2944): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped:N0} held ends planned as without the hold, their street too short past the seam for the far end");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
@@ -207,7 +209,7 @@ public static class CubeNetworkStage
             // (#2998) every transition begins on its mouth: the core's paths are laid on it
             var j = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.Joins;
             Console.WriteLine(FormattableString.Invariant(
-                $"    Transitions joined across a short street: {j.Joined:N0}, planned apart {j.Apart:N0}; ends off their mouth: {j.OffJoined} joined, {j.OffApart} apart, {j.OffOwn} own; joined steeper than 1:{UnitSport.Tools.RoadGen.Layout.TransitionPlanner.EasePerMetre:F0} {j.Steep}, steepest {j.Steepest:F3} m/m"));
+                $"    Transitions joined across a short street: {j.Joined:N0}, planned apart {j.Apart:N0}; ends off their mouth: {j.OffJoined} joined, {j.OffApart} apart, {j.OffOwn} own; joined steeper than 1:{UnitSport.Tools.RoadGen.Layout.TransitionPlanner.EasePerMetre:F0} {j.Steep}, steepest {j.Steepest:F3} m/m (streets of a metre or more); joined across under a metre {j.UnderMetre} (#3017)"));
         }
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "

@@ -103,7 +103,8 @@ public static class TransitionPlanner
             if (b is not null && !done.Contains(b))
             {
                 var eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a);
-                double d = Math.Max(1, a.TransitionRoom);
+                // (#2998: as long as the street the writer leaves between the mouths, a street under a metre too)
+                double d = Math.Max(ShortestStreet, a.TransitionRoom);
                 // (#2944) a held end only where the street leaves the far end its least: else planned as without the hold
                 if (ea.Held && !HoldFits(ea.Length, d, Least(eb))) { ea = EndOf(a, merged: a.MergedWith is not null && a.MergedWith == b, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
                 if (eb.Held && !HoldFits(eb.Length, d, Least(ea))) { eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
@@ -137,12 +138,12 @@ public static class TransitionPlanner
     /// kind (or of an arm's own) that do not begin on their mouth (<see cref="OffMouth"/>), since the process started; and of the
     /// joined, how many have a lane line steeper than <see cref="EasePerMetre"/> allows (<see cref="Steepness"/>) and the steepest.
     /// </summary>
-    public static (int Joined, int Apart, int OffJoined, int OffApart, int OffOwn, int Steep, double Steepest) Joins
+    public static (int Joined, int Apart, int OffJoined, int OffApart, int OffOwn, int Steep, double Steepest, int UnderMetre) Joins
     {
-        get { lock (Gate) return (_joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _steepest); }
+        get { lock (Gate) return (_joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _steepest, _underMetre); }
     }
     private static readonly object Gate = new();
-    private static int _joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins;
+    private static int _joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _underMetre;
     private static double _steepest;
 
     // an end that is not its mouth's: counted and told where; a joined transition's lines measured once, from its near end
@@ -154,8 +155,13 @@ public static class TransitionPlanner
             var (slope, _) = Steepness(t);
             lock (Gate)
             {
-                if (slope > 1 / EasePerMetre + 1e-6) _steepJoins++;
-                _steepest = Math.Max(_steepest, slope);
+                // (a street under a metre is counted apart: any line between two mouths that differ is steep there, #3017)
+                if (t.Length < 1) _underMetre++;
+                else
+                {
+                    if (slope > 1 / EasePerMetre + 1e-6) _steepJoins++;
+                    _steepest = Math.Max(_steepest, slope);
+                }
             }
         }
         if (OffMouth(ExteriorPlanner.SectionAt(x, 0), x.Mouth) is not { } why) return;
@@ -608,6 +614,9 @@ public static class TransitionPlanner
         straight.Events.Add(string.Create(CultureInfo.InvariantCulture, $"every line straight from mouth to mouth over {t.Length:F1} m (#2998), steepest {Steepness(straight).Slope:F2} m/m"));
         return straight;
     }
+
+    /// <summary>The shortest street a joined transition is planned over (m, #2998): a street between two mouths this close is all but none.</summary>
+    public const double ShortestStreet = 0.05;
 
     /// <summary>How far a transition's end may lie off its mouth (m): the centimetre the file keeps (#2998).</summary>
     public const double MouthTolerance = 0.01;
