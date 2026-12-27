@@ -497,7 +497,8 @@ public partial class StageDuetProbe : Node
             // the desk's made-up song: its next drop, as it comes
             if (double.IsInfinity(dropBeat) && desk && artists.Choreography is { } made && made.DropOver(beat, beat + 40) is >= 0 and var next
                 && made.DropAt(next).At > beat + 12) dropBeat = made.DropAt(next).At;
-            held = duet.Eyes && duet.Face < 0.5f ? held + GetProcessDeltaTime() : 0;
+            // (a glance while they still walk over to their spots is not one yet)
+            held = (dj || over.Done) && duet.Eyes && duet.Face < 0.5f ? held + GetProcessDeltaTime() : 0;
             await Watch(seen, folder, beat, held);
             if (me.DrawnFigure is { } drawn) Walk(walked, artists, figure, drawn, held, beat);
             if (!beside && !artists.Following) continue;
