@@ -254,6 +254,25 @@ public static partial class TileRewriter
     }
 
     /// <summary>A point prop at <paramref name="at"/> (the run's plane) in its tile if the block writes it, its front along <paramref name="facing"/>.</summary>
+    /// <summary>
+    /// Where the timetabled totems stand, on the plane (#3047), for the street look's mapped stops: every totem
+    /// <see cref="EmitStops"/> wrote, whatever tile it is filed under, and for each stop of the halo (another block writes its
+    /// totem) its kerb point, the totem within <c>6</c> m of it. So an OSM stop just across the block's edge sees its totem too.
+    /// </summary>
+    private static void TotemSpots(List<BusStop> stops, RoadGenResult result, HashSet<TileId> block, HashSet<TileId> context,
+        Dictionary<TileId, List<RoadPointProp>> signs, List<Vec2> into)
+    {
+        foreach (var (tile, list) in signs)
+            foreach (var p in list)
+                if (p.Type == PointPropType.BusStop) into.Add(new Vec2(Plane.West(tile) + p.X, Plane.North(tile) - p.Z));
+        foreach (var stop in stops)
+        {
+            var home = Plane.TileAt(stop.At.X, stop.At.Y);
+            if (block.Contains(home) || !context.Contains(home)) continue;
+            if (Kerb(stop, result) is { } k) into.Add(k.Kerb);
+        }
+    }
+
     private static void Emit(Dictionary<TileId, List<RoadPointProp>> signs, HashSet<TileId> block, Vec2 at, float y, Vec2 facing,
         PointPropType type, byte variant, float height)
     {
