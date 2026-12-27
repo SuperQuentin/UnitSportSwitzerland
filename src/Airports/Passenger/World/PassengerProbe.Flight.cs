@@ -30,7 +30,7 @@ public partial class PassengerProbe
     private double _worst;
     private string _worstAt = "";
 
-    private VehicleBody? Plane => Me is { Aboard: true } me && PassengerPlaces.AboardAircraft(me.DeckOn) ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(me.DeckOn[2..]) : null;
+    private protected VehicleBody? Plane => Me is { Aboard: true } me && PassengerPlaces.AboardAircraft(me.DeckOn) ? VehicleManager.Instance?.GetNodeOrNull<VehicleBody>(me.DeckOn[2..]) : null;
 
     /// <summary>The next departure one can walk into whose aircraft stands at an airport here with its doors open.</summary>
     private (AirTraffic.Field Field, AirTraffic.Craft Craft, Flight Flight)? Leaving()
@@ -178,7 +178,7 @@ public partial class PassengerProbe
         await Landed(flight);
     }
 
-    private double Moving() => Plane is { } b && IsInstanceValid(b) ? b.Velocity.Length() : 0;
+    private protected double Moving() => Plane is { } b && IsInstanceValid(b) ? b.Velocity.Length() : 0;
 
     /// <summary>How far the aircraft is drawn from where its way has it.</summary>
     private double OffWay(AirTraffic.EnRoute way)

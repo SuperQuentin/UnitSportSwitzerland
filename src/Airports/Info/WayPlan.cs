@@ -16,6 +16,7 @@ public sealed class WayPlan
     private const float Narrowest = 0.95f;
     /// <summary>So far before a cabin's board no sign hangs, metres, where there is another place.</summary>
     private const float BoardFree = 9;
+    private const float DeskEvery = 8;
     /// <summary>From how far the sign over the door to the other country's part is enough, m.</summary>
     private const float BorderRead = 9;
     /// <summary>A traveller with a bag, metres a second.</summary>
@@ -131,20 +132,35 @@ public sealed class WayPlan
         }
     }
 
-    /// <summary>Where people set out: the street's doors (a satellite's way in), and every gate for who lands there.</summary>
+    /// <summary>Where people set out: the street's doors (a satellite's way in), every gate for who lands there, and before every desk, once the bag is gone (#3025).</summary>
     public IEnumerable<(int Level, Vector2 At, WayKind From)> Starts()
     {
         foreach (var d in Plan.Doors)
             if (IsStreet(d)) yield return (d.Level, d.At - d.Out * 1.2f, WayKind.Exit);
         foreach (var g in Plan.Gates)
             if (g.Door >= 0) yield return (Plan.Doors[g.Door].Level, Plan.Doors[g.Door].At - Plan.Doors[g.Door].Out * 1.2f, WayKind.Gate);
+        // (one for some metres of a row: the next desk sees the same sign)
+        var desks = new List<(int Level, Vector2 At, Vector2 Out)>();
+        foreach (var a in Plan.Anchors)
+        {
+            if (a.Kind is not (AnchorKind.Desk or AnchorKind.BagDrop)) continue;
+            var at = a.Frame.Out(new Vector2(0, a.D / 2 + 1));
+            if (!Walk.Open(a.Level, at) || desks.Exists(d => d.Level == a.Level && d.At.DistanceTo(at) < DeskEvery && d.Out.Dot(a.Frame.AxisZ) > 0.9f)) continue;
+            desks.Add((a.Level, at, a.Frame.AxisZ));
+            yield return (a.Level, at, WayKind.CheckIn);
+        }
     }
 
     /// <summary>Whose part of a terminal of two countries a place is in, null for the airport's own.</summary>
     public string? LandAt(int level, Vector2 at) => Plan.Second != null && Plan.ZoneAt(level, at, patches: false) is >= 0 and var z ? Plan.Zones[z].Land : null;
 
-    /// <param name="land">Whose part one sets out in: who lands goes out in the country they land in, who comes finds the desks of both.</param>
-    public static bool Wanted(WayKind from, WayTarget t, string? land = null) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land : t.Kind is WayKind.Gate or WayKind.CheckIn;
+    /// <param name="land">Whose part one sets out in: who lands goes out in the country they land in, who comes finds the desks of both; a country's desks are for its own gates.</param>
+    public static bool Wanted(WayKind from, WayTarget t, string? land = null) => from switch
+    {
+        WayKind.Gate => t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land,
+        WayKind.CheckIn => t.Kind == WayKind.Gate && t.Land == land,
+        _ => t.Kind is WayKind.Gate or WayKind.CheckIn,
+    };
 
     private bool IsStreet(TerminalDoor d) => d.To < 0 && (Plan.Role == TerminalRole.Satellite ? d.Ref == "link" : d.Kind == DoorKind.Entrance);
 
