@@ -154,8 +154,13 @@ public sealed class WayPlan
     /// <summary>Whose part of a terminal of two countries a place is in, null for the airport's own.</summary>
     public string? LandAt(int level, Vector2 at) => Plan.Second != null && Plan.ZoneAt(level, at, patches: false) is >= 0 and var z ? Plan.Zones[z].Land : null;
 
-    /// <param name="land">Whose part one sets out in: who lands goes out in the country they land in, who comes finds the desks of both.</param>
-    public static bool Wanted(WayKind from, WayTarget t, string? land = null) => from == WayKind.Gate ? t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land : t.Kind == WayKind.Gate || t.Kind == WayKind.CheckIn && from != WayKind.CheckIn;
+    /// <param name="land">Whose part one sets out in: who lands goes out in the country they land in, who comes finds the desks of both; a country's desks are for its own gates.</param>
+    public static bool Wanted(WayKind from, WayTarget t, string? land = null) => from switch
+    {
+        WayKind.Gate => t.Kind is WayKind.Exit or WayKind.Reclaim && t.Land == land,
+        WayKind.CheckIn => t.Kind == WayKind.Gate && t.Land == land,
+        _ => t.Kind is WayKind.Gate or WayKind.CheckIn,
+    };
 
     private bool IsStreet(TerminalDoor d) => d.To < 0 && (Plan.Role == TerminalRole.Satellite ? d.Ref == "link" : d.Kind == DoorKind.Entrance);
 

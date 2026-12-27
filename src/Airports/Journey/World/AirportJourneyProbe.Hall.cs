@@ -120,7 +120,7 @@ public partial class AirportJourneyProbe
     private Flight? Pick()
     {
         var can = PassengerRules.Offers(AirportFlights.Book(Site.Code)!, AirportFlights.Now, PassengerSheet.Lines, f => PassengerPlaces.SeatsOf(Site.Code, f))
-            .Where(o => o.Refused == PassengerAnswer.Ok && ReaderOf(o.Flight) != null).Select(o => o.Flight).ToList();
+            .Where(o => o.Refused == PassengerAnswer.Ok && ReaderOf(o.Flight) is { } r && Plan.Zones[r.Zone].Land == LandOf(_desk!)).Select(o => o.Flight).ToList();
         return can.Find(f => BridgeOf(f) != null) ?? can.FirstOrDefault();
     }
 

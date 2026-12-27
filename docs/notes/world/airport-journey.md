@@ -12,6 +12,9 @@ frame times; `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"` is a real a
 - **Only what a traveller has leads it.** `SignedRoad` takes a way in only where `AccessRoutes.DriveBySigns` arrives, `PostReader` reads the
   fingers alone, `HallReader` starts `WayReader` from wherever one stands (at a desk with the back to every sign one looks round, up
   to 45 m). A sign that misleads fails the part.
+- **To the car park by road** (`SignedRoad.ToPark`): the airport's signs until the first that names the car park, then its own; to the nearest on foot that is signed.
+  Where none is, to the kerb and over open ground, with a note in the table.
+- **A terminal of two countries**: a desk is for its own country's gates (`WayPlan.Wanted`), and the check takes a flight, a belt and an exit of that side.
 - **Each part is a try of its own** (`Part`): one that fails says why, the player is set at its end and the next begins, so one run shows
   all that is wrong. Nothing else sets the player anywhere, except at the start.
 - **The table** (`JourneySheet`): time and metres of each part, what its first sign promised against the metres at the signs' own pace
