@@ -182,7 +182,7 @@ allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue'
   The room becomes a shaped room (#1290). Only into a shop or a guest room, with `ShopDepthMin` left behind the door.
 - **else the nearest wall** within 6 m facing within 60° of the door, by `FitDoorway`'s own rules.
 - Both undo themselves when the plan validates worse. Six tiles: 44 to 0 without a doorway (41 recesses, 3 on a wall), no
-  doorway crossing another opening, the same 7 invalid plans as before.
+  doorway crossing another opening, the same 5 invalid plans as before.
 - `--shopfrontsurvey ... --reasons --rooms` now FAILs on a shop's door with no doorway or a doorway crossing another
   opening, says why the planner refused one, and counts doorways outside the roof's outline (609 older ones are: their
   rooms reach past it; none made here is).
