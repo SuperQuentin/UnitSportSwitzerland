@@ -303,7 +303,8 @@ public partial class AirRamp : Node3D
 
     // ---- each frame -----------------------------------------------------------------------------------
 
-    private double _lookIn, _hurdlesIn, _drawMs, _physicsMs;
+    private double _lookIn, _drawMs, _physicsMs;
+    private long _hurdlesAt = long.MinValue;
     private int _frame;
     private bool _away;
     private readonly List<Vector3> _at = [];
@@ -362,7 +363,7 @@ public partial class AirRamp : Node3D
                     case Sight.Coming when !s.Stood && s.Coming is > -14 and < -3: Is(s.Off, s.Wheels, reach, name); break;
                     case Sight.Bridge when stands && s.Gives.Bridge: Is(s.Off, s.Wheels, reach, name); break;
                     case Sight.Remote when stands && !s.Gives.Bridge: Is(s.Off, s.Wheels, reach, name); break;
-                    case Sight.Ice when s.Stood && !l.Gone && Array.Exists(s.Vehicles, v => v is { There: true, Kind: RampVehicle.Deicer, User: { } user } && user == s) && l.Turn.OffAt is { } leaves && l.Crewed > leaves - l.Turn.Stay.Ice + 150 && l.Crewed < leaves - 60: Is(s.Off, s.Wheels, reach, name); break;
+                    case Sight.Ice when Array.FindLastIndex(s.Vehicles, v => v is { There: true, Kind: RampVehicle.Deicer } && v.User == s) is >= 0 and var k && RampDoing.Of(l.Turn.Cars[k], l.At(k), []).Works: Is(s.Off, s.Vehicles[k].Pose, 16, name); break;
                     case Sight.Push when l.Tug >= 0 && s.Pushed is { Gone: > 12, Speed: < -0.3f } push: Is(s.Off, On(s.Wheels, push.At), reach, name); break;
                     case Sight.TugHome when l.Tug >= 0 && !double.IsNaN(l.Pushed) && s.Vehicles[l.Tug] is { There: true, Still: false } tug && tug.User == s: Is(s.Off, tug.Pose, 9, name); break;
                     case Sight.Driving when s.Off < WholeM:
@@ -429,9 +430,8 @@ public partial class AirRamp : Node3D
             _lookIn -= delta;
             bool look = _lookIn <= 0;
             if (look) { _lookIn = 0.25; Airports(air, origin); }
-            _hurdlesIn -= delta;
-            bool hurdles = _hurdlesIn <= 0;
-            if (hurdles) { _hurdlesIn = 0.1; Riders(); }
+            bool hurdles = RampPace.Due(now, ref _hurdlesAt);
+            if (hurdles) Riders();
             _made = false;
             foreach (var p in _places)
             {
