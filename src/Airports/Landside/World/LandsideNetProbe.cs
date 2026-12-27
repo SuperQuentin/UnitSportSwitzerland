@@ -88,6 +88,7 @@ public partial class LandsideNetProbe : ChatProbe
                 case "look": if (Named(ready, Arg(2)) is { } walk) await Look(place, ready, walk, Arg(3)); else Expect(false, $"a way from {Arg(2)}"); break;
                 case "signs": await Signs(place); break;
                 case "under": await Under(place); break;
+                case "deck": await Across(place); break;
                 default: Expect(false, $"{item[0]} is an item"); break;
             }
         }
@@ -118,6 +119,70 @@ public partial class LandsideNetProbe : ChatProbe
         var named = Named(ready, name);
         Expect(named != null, $"a way from {name}");
         if (named != null) await Walk(place, building, name, ready.Way(named));
+    }
+
+    /// <summary>
+    /// On foot over every street carried over a lowered lane near the terminal (#3112): from the ground onto it, to its other end, and against
+    /// both its railings over the lane; two pictures.
+    /// </summary>
+    private async Task Across(TerminalPlace place)
+    {
+        string dir = Path.Combine(CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside", place.Terminal.Id.Replace('/', '-'));
+        Directory.CreateDirectory(dir);
+        int n = 0;
+        foreach (var d in place.Site.Landside.Decks)
+        {
+            var all = d.Pieces.SelectMany(p => new[] { place.In(p.From), place.In(p.To) }).Concat(d.Line.Select(place.In)).ToList();
+            var (over, on) = (place.In(d.Line[1]), (place.In(d.Line[^1]) - place.In(d.Line[0])).Normalized());
+            var line = all.OrderBy(q => (q - over).Dot(on)).ToList();
+            var (from, to) = (line[0] - on * 2, line[^1] + on * 2);
+            float top = Local(place, Me!.Origin!.ToWorld(GlobalPos.FromEcef(place.Site.Frame().ToEcef(d.Line[1].X, d.Up[1], -d.Line[1].Y)))).Y;
+            line = [from, .. line.Where((q, i) => i == 0 || q.DistanceTo(line[i - 1]) > 0.5f), to];
+            Me.DebugLaunch(World(place, from, top + 1), Vector3.Zero);
+            await Seconds(3);
+            await Until(() => Me is { } me && me.IsOnFloor(), 30);
+            int leg = 1;
+            float least = float.MaxValue;
+            Me.WalkControls = () =>
+            {
+                if (leg >= line.Count) return (Vector3.Zero, false);
+                var way = World(place, line[leg]) - Me.GlobalPosition;
+                way.Y = 0;
+                if (way.Length() < 0.4f) leg++;
+                least = Math.Min(least, Local(place, Me.GlobalPosition).Y);
+                return (way.Normalized(), false);
+            };
+            await Until(() => leg >= line.Count, 90);
+            Me.WalkControls = null;
+            Expect(leg >= line.Count && least > top - 1.5f, string.Create(CultureInfo.InvariantCulture, $"walked over the lane by its deck, point {leg} of {line.Count}, never lower than {least - top:F2} m to its middle, at {Local(place, Me.GlobalPosition)}"));
+            foreach (int side in new[] { -1, 1 })
+            {
+                Me.DebugLaunch(World(place, over, top + 0.6f), Vector3.Zero);
+                await Until(() => Me is { } me && me.IsOnFloor(), 10);
+                var aside = AirportTerminals.Instance!.Transform(place).Basis * (new Vector3(-on.Y, 0, on.X) * side);
+                Me.WalkControls = () => (aside, true);
+                await Seconds(4);
+                Me.WalkControls = null;
+                var at = Local(place, Me.GlobalPosition);
+                Expect(at.Y > top - 0.5f, string.Create(CultureInfo.InvariantCulture, $"its railing holds who runs at it, {new Vector2(at.X, at.Z).DistanceTo(over):F1} m from the middle, {at.Y - top:F2} m up"));
+            }
+            var camera = _camera?.Own ?? Camera();
+            var beside = on.Orthogonal();
+            await Picture($"deck{n}_lane", World(place, over + beside * 18, Ground(place, over + beside * 18) + 1.7f), World(place, over, top - 2));
+            await Picture($"deck{n++}_street", World(place, line[1] - on * 3, top + 2.5f), World(place, over, top));
+
+            async Task Picture(string name, Vector3 eye, Vector3 target)
+            {
+                Me!.DebugLaunch(eye + (eye - target).Normalized() * 6 + Vector3.Up, Vector3.Zero);
+                await Seconds(3);
+                await Until(() => AirportLandside.Instance!.Settled(camera.GlobalPosition), 40);
+                camera.LookAtFromPosition(eye, target);
+                await Seconds(2);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+                GD.Print($"{Log} wrote {name}.png");
+            }
+        }
+        Expect(n > 0, $"{n} streets over a lane");
     }
 
     /// <summary>Goes to a terminal, and waits until it stands and its street side is planned; null where that does not come.</summary>
