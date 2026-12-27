@@ -145,7 +145,7 @@ public partial class AirCalls : Node
         return place.Count == 0 ? null : new Vector2((float)place[0].X, (float)place[0].Y);
     }
 
-    /// <summary>For the checks: a place of an airport's plane on the ground of the world.</summary>
+    /// <summary>A place of an airport's plane on the ground of the world.</summary>
     internal Vector3? Place(string code, Vector2 at) => Field(code) is { } f ? _air.OnField(f, at.X, at.Y) : null;
 
     /// <summary>For the checks, on the deciding peer: a car that burns at a place, as if a player had crashed it there.</summary>
@@ -233,7 +233,18 @@ public partial class AirCalls : Node
         double now = AirTraffic.Clock;
         d.Calls.RemoveAll(o => o.Id == c.Id || now - o.Begins > AirCall.Kept && !o.Open);
         d.Calls.Add(c);
+        if (c.Kind == AirCallKind.Crash && c.Open) Stays(code, c);
         d.Version++;
+    }
+
+    /// <summary>The wreck burns and lies there until the engines have been: they need two to four minutes.</summary>
+    private const double Lies = 270;
+
+    private void Stays(string code, AirCall c)
+    {
+        if (Place(code, c.At) is not { } at || VehicleManager.Instance is not { } vehicles) return;
+        foreach (var n in vehicles.GetChildren())
+            if (n is VehicleBody { OnRails: false } v && v.IsInsideTree() && new Vector2(v.GlobalPosition.X - at.X, v.GlobalPosition.Z - at.Z).Length() < 20 && (v.Wrecked || v.Health <= 0)) v.WreckStays = Lies;
     }
 
     private void Take(string code, TaxiCall way)

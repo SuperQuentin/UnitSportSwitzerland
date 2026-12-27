@@ -465,6 +465,8 @@ public partial class AirRamp : Node3D
                 t1 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Services(p, now, delta, look, hurdles);
                 air.Took("the airside vehicles", t1);
+                double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds;
+                (_serviceSum, _serviceFrames, _serviceMost) = (_serviceSum + ms, _serviceFrames + 1, Math.Max(_serviceMost, ms));
             }
         }
         air.Cost(ref _drawMs, t0);

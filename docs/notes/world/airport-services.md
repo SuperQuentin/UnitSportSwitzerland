@@ -23,7 +23,7 @@ Every airport has them by rule from its data; none is named. `src/Airports/Ramp/
 - **Station**: mapped where the data has one, else by `AirfieldBuildings`. The hall is hollow behind its open doors, the engines stand in it nose out; at a
   mapped building, which is not hollow, they stand with the nose out of a dark door. `FireStationPlan.Pitch` is the distance of the doors, for all.
   They come home past the doors and backwards in, or nose first where there is no room for that.
-- **Wreck**: two engines with lamps and siren, on the pavement as near as they get, water on it, back when it is over. **Trouble**: up to three beside the
+- **Wreck**: it burns and lies there for 270 s instead of 90 (`VehicleBody.WreckStays`; the engines need two to four minutes); two engines with lamps and siren, on the pavement as near as they get, water on it, back when it is over. **Trouble**: up to three beside the
   runway, off its strip and 38 m off the taxi lines (`Waits`). A runway end without such a place gets nobody; one far round may take some minutes.
 - **Follow-me** (`AirfieldPatrol.Follows`): general aviation and one airliner in eight. It waits outside the runway's strip, keeps 45 m ahead, draws ahead towards
   the end and lets the aircraft go where it turns into its stand. An aircraft that goes another way than was said: the car goes home.

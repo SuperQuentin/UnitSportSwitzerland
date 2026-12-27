@@ -434,6 +434,11 @@ public partial class AirRamp
         }
     }
 
+    /// <summary>For the checks: what these cost in a frame since the last look, ms: mean and most.</summary>
+    internal (double Mean, double Most) ServiceMs { get { var r = (_serviceSum / Math.Max(1, _serviceFrames), _serviceMost); (_serviceSum, _serviceFrames, _serviceMost) = (0, 0, 0); return r; } }
+    private double _serviceSum, _serviceMost;
+    private int _serviceFrames;
+
     /// <summary>For the checks: how often a guard has spoken to somebody on this peer.</summary>
     internal int Words { get; private set; }
 

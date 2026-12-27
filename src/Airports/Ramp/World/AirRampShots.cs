@@ -67,6 +67,8 @@ public partial class AirRampShots : Node
         if (Time.GetTicksMsec() > _told + 30_000)
         {
             _told = Time.GetTicksMsec();
+            var (mean, most) = ramp.ServiceMs;
+            GD.Print(FormattableString.Invariant($"[airrampshots] the services {mean:0.000} ms a frame, most {most:0.00}"));
             GD.Print(FormattableString.Invariant($"[airrampshots] {AirTraffic.At(AirTraffic.Clock):HH:mm:ss} x{SimClock.Scale:0.#}: {ramp.Counts}, still to see: {string.Join(", ", _open)}"));
         }
         if (_wait > 1100) { End($"not seen: {string.Join(", ", _open)}"); return; }
