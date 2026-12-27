@@ -236,7 +236,7 @@ public static partial class HumanMeshBuilder
     /// <summary>Hello: the figure's right hand raised beside the head, the forearm waving once a beat.</summary>
     private static void Wave(ref DanceCh ch, in Beat t, bool mv)
     {
-        AimChain(ref ch, -1f, 0.25f, 0.30f, Mathf.Pi * 0.5f + 0.45f * DSin(t.C), 0f);
+        AimChain(ref ch, -1f, 0.25f, 0.30f, Mathf.Pi * 0.5f - 0.38f + 0.40f * DSin(t.C), 0f);   // leaning out, clear of a suit's big head (#3123)
         Aim(ref ch, 1f, 0.04f, -0.49f, 0.02f, HLow(1f));
         ch.Phi = 0.03f; ch.PhH = -0.08f * DSin(t.C * 0.5f); ch.ThN = -0.05f;
         ch.Py = -0.01f * DDip(t.B);
