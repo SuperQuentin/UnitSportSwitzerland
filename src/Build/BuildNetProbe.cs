@@ -129,6 +129,11 @@ public partial class BuildNetProbe : Node
         Say("broke");
         await Heard("B", "done", 60);
 
+        // the corner stairs stand on the ground and would hold the storey up, and the heap takes the landing's slot: both go first
+        structures.RequestRemove(s.Id, Landing, _ => { });
+        structures.RequestRemove(s.Id, Corner, _ => { });
+        Expect(await Until(() => !s.Pieces.ContainsKey(Landing) && !s.Pieces.ContainsKey(Corner), 5), "the corner stairs and their landing are taken back");
+
         // a collapse (#3110): more on the upper floor, then the one wall it all hangs on is taken back
         foreach (var slot in Heap)
             await Build(structures, s, new Piece(slot, slot.Class == SlotClass.Floor ? PieceKind.Floor : PieceKind.Wall, 0, BuildMaterial.Wood, false));
