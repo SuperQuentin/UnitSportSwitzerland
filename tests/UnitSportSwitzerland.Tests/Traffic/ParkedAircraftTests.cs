@@ -23,7 +23,7 @@ public class ParkedAircraftTests(Xunit.Abstractions.ITestOutputHelper output)
     private static AirportSite Real(string icao)
     {
         using var gz = new GZipStream(File.OpenRead(Fixture($"airport_ground_{icao}.json.gz")), CompressionMode.Decompress);
-        return AirportSite.FromJson(new StreamReader(gz).ReadToEnd());
+        return UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(new StreamReader(gz).ReadToEnd()));
     }
 
     /// <summary>An aircraft parked on one of a site's stands, as <c>airports.json</c> has it.</summary>

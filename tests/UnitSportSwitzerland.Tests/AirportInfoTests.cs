@@ -69,6 +69,39 @@ public class AirportInfoTests
         Assert.True(high.Count == 0, $"{name}: {string.Join("; ", high)}");
     }
 
+    /// <summary>
+    /// A table of flights and the board over a cabin's doors are read past every sign, those with arrows and those with a name, straight on
+    /// and from a slant, from 3 to 25 m, in every building (#3007).
+    /// </summary>
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    [InlineData("CYXU")]
+    public void NoSignHidesABoard(string code)
+    {
+        var hidden = new List<string>();
+        int signs = 0;
+        foreach (var (place, plan) in PlannedTerminals.Airport(code).Terminals)
+        {
+            var ways = new WayPlan(plan!);
+            signs += ways.Signs.Count;
+            Assert.All(ways.Signs, s => Assert.NotEmpty(s.Rows));
+            foreach (var s in ways.Signs)
+                if (ways.Sight.Worst(s.Level, s.At, s.Faces, s.Room, s.Y, s.Y + s.Rows.Count * WayPlan.RowHeight) is { Part: > BoardSight.Least } w)
+                    hidden.Add(FormattableString.Invariant($"{place.Terminal.Id}: sign {s.Id} at {s.At} hides {w.Part:P0} of {w.Board} from {w.From}"));
+            var names = NameSigns.Of(ways);
+            foreach (var n in names)
+                if (NameSigns.Hides(ways, n)) hidden.Add($"{place.Terminal.Id}: the name {n.Ref ?? "exit"} at {n.At}");
+            // a cabin's board says where it goes: no name before its doors says it again
+            foreach (var s in plan!.Stations)
+                Assert.DoesNotContain(names, n => n.Ref == null && n.Level == plan.Doors[s.Door].Level && n.At.DistanceTo(plan.Doors[s.Door].At) < 3);
+            Assert.All(plan.Gates.Where(g => g.Door >= 0 && plan.Of(AnchorKind.Sign).Any(a => a.Ref == g.Ref)), g => Assert.Contains(names, n => n.Ref == g.Ref));
+            var (trips, lost) = WalkAll(ways);
+            Assert.True(lost.Count == 0, $"{place.Terminal.Id}: {lost.Count} of {trips} lost: {string.Join("; ", lost.Take(3))}");
+        }
+        Assert.True(signs > 30 && hidden.Count == 0, string.Join("\n", hidden));
+    }
+
     [Fact]
     public void AMadeUpTerminalIsSignedToo()
     {

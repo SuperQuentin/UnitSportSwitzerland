@@ -299,23 +299,56 @@ public static class AirfieldModels
     public static void FireStation(PropBuilder b, FireStationPlan f)
     {
         float height = (float)f.Height, width = (float)f.Width;
+        var (bay, up) = Bay(f);
         if (f.Building < 0)
         {
             float deep = (float)f.Depth;
-            b.Box(new(0, height / 2 - 0.5f, deep / 2), new(width, height + 1f, deep), Brick);
+            foreach (var (middle, size) in Walls(f)) b.Box(middle, size, Brick);
             b.Box(new(0, height + 0.12f, deep / 2), new(width + 0.6f, 0.36f, deep + 0.6f), RoofGrey, floor: true);
             b.Box(new(width / 2 - 2.2f, height + 2.2f, deep - 2.2f), new(3.4f, 3.8f, 3.4f), Brick);   // the hose tower
         }
-        float bay = Math.Min(4.4f, (width - 1) / f.Bays - 0.6f), up = Math.Min(4.6f, height - 1.3f), pitch = (width - 1) / f.Bays;
+        // a mapped building's wall is drawn some decimetres before its outline here and there: its doors stand clear of it
+        var place = b.Place;
+        float frame = f.Building >= 0 ? 0.16f + MappedOut : 0.16f;
+        if (f.Building >= 0) b.Place = place * new Transform3D(Basis.Identity, new Vector3(0, 0, -MappedOut));
         for (int i = 0; i < f.Bays; i++)
         {
-            float x = (i - (f.Bays - 1) / 2f) * Math.Min(pitch, 5.6f);
-            b.Box(new(x, up / 2 + 0.1f, -0.04f), new(bay + 0.4f, up + 0.2f, 0.16f), White);
-            b.Box(new(x, up / 2, -0.14f), new(bay, up, 0.08f), Door);
-            b.Box(new(x, up * 0.62f, -0.18f), new(bay * 0.86f, 0.55f, 0.08f), Glass, floor: true);
+            float x = (i - (f.Bays - 1) / 2f) * (float)f.Pitch;
+            // round the opening, a little into it: not in one plane with the wall's own edge
+            foreach (int side in stackalloc[] { -1, 1 }) b.Box(new(x + side * (bay / 2 + 0.085f), up / 2 + 0.1f, -0.12f + frame / 2), new(0.2f, up + 0.2f, frame), White);
+            b.Box(new(x, up + 0.085f, -0.12f + frame / 2), new(bay - 0.03f, 0.2f, frame), White, floor: true);
+            // a mapped building has no inside: behind its open door it is dark
+            if (f.Building >= 0) b.Quad(new(x + bay / 2, 0, -0.03f), new(x - bay / 2, 0, -0.03f), new(x - bay / 2, up, -0.03f), new(x + bay / 2, up, -0.03f), Paint(0.035f, 0.035f, 0.04f));
+            // the door rolled up over it
+            b.Box(new(x, up - 0.22f, -0.05f), new(bay, 0.44f, 0.06f), Door, floor: true);
             b.Box(new(x, up + 0.45f, -0.18f), new(0.5f, 0.16f, 0.44f), Paint(1f, 0.93f, 0.8f, 0.95f), floor: true);
         }
         if (height - up > 1.2f) b.Text("FIRE", new(0, up + 0.7f, -0.025f), Math.Min(0.8f, height - up - 0.6f), 0.12f, Door);
+        b.Place = place;
+    }
+
+    private const float MappedOut = 0.45f;
+
+    /// <summary>How wide and how high a bay's opening is.</summary>
+    private static (float Wide, float High) Bay(FireStationPlan f) => (Math.Min(4.4f, (float)(f.Width - 1) / f.Bays - 0.6f), Math.Min(4.6f, (float)f.Height - 1.3f));
+
+    /// <summary>The walls of a station of the airport's own, to be drawn and to bump into: the engines stand in the hall between them.</summary>
+    public static IEnumerable<(Vector3 Middle, Vector3 Size)> Walls(FireStationPlan f)
+    {
+        const float thick = 0.3f, sunk = 1;
+        var (bay, up) = Bay(f);
+        float height = (float)f.Height, width = (float)f.Width, deep = (float)f.Depth, pitch = (float)f.Pitch, high = height + sunk, middle = (height - sunk) / 2;
+        foreach (int side in new[] { -1, 1 }) yield return (new(side * (width - thick) / 2, middle, deep / 2), new(thick, high, deep));
+        yield return (new(0, middle, deep - thick / 2), new(width - 2 * thick, high, thick));
+        yield return (new(0, (up + height) / 2, thick / 2), new(width - 2 * thick, height - up, thick));
+        // between the doors
+        float from = -width / 2 + thick;
+        for (int i = 0; i <= f.Bays; i++)
+        {
+            float to = i < f.Bays ? (i - (f.Bays - 1) / 2f) * pitch - bay / 2 : width / 2 - thick;
+            if (to - from > 0.05f) yield return (new((from + to) / 2, (up - sunk) / 2, thick / 2), new(to - from, up + sunk, thick));
+            from = to + bay;
+        }
     }
 
     // ---- the model viewer ----
@@ -355,5 +388,10 @@ public static class AirfieldModels
         yield return ("tower, inside its cab", () => Shown(b => TowerCab(b, cab)));
         yield return ("tower, its door", () => Shown(TowerDoor));
         yield return ("fire station", () => Shown(b => FireStation(b, new(default, 0, 4, 30, 16, 7.5, -1, Provenance.Inferred))));
+        yield return ("fire station's doors on a mapped building", () => Shown(b =>
+        {
+            b.Box(new(0, 3.5f, 6), new(24, 7, 12), Concrete);
+            FireStation(b, new(default, 0, 4, 24, 0, 7, 0, Provenance.Mapped));
+        }));
     }
 }

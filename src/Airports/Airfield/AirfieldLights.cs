@@ -241,7 +241,14 @@ public static class AirfieldLights
     {
         var site = ground.Site;
         var envelopes = site.Stands.Select(s => (s, Span: StandRules.Of(s.Size).Span / 2)).ToList();
-        bool Free(SitePoint p) => !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
+        // before a gate of no stand the buses stop, one behind another, and turn
+        var forecourts = site.Gates.Where(g => g.Stand == null).ToList();
+        bool Forecourt(SitePoint p) => forecourts.Exists(g =>
+        {
+            var (d, u) = (p - g.At, SitePoint.Dir(g.Facing));
+            return SiteGeometry.Dot(d, u) is > -2 and < 32 && Math.Abs(SiteGeometry.Cross(u, d)) < 18;
+        });
+        bool Free(SitePoint p) => !Forecourt(p) && !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
             && !envelopes.Any(e =>
             {
                 var d = p - e.s.At;
@@ -264,7 +271,11 @@ public static class AirfieldLights
             double height = s.Size >= AircraftCode.C ? 22 : 14;
             var (_, nose) = ApronMarkings.Aircraft(s.Size);
             int before = plan.Masts.Count;
-            foreach (double ahead in (double[])[nose + 9, nose + 5, nose + 2])
+            // with no building ahead a road runs past the noses: the mast stands close beside them
+            bool open = !Enumerable.Range(1, 6).Any(i => ground.InBuilding(s.At + u * (nose + 5 * i), 1.5));
+            // light aircraft parked in the open have none: what drives by passes close to them
+            if (open && s.Size == AircraftCode.A) continue;
+            foreach (double ahead in open ? (double[])[nose + 2, nose + 5] : [nose + 9, nose + 5, nose + 2])
                 foreach (int side in (int[])[1, -1])
                     if (plan.Masts.Count == before) Add(s.At + u * ahead + right * (side * (span + clear) / 2), Opposite(s.Heading), height);
         }

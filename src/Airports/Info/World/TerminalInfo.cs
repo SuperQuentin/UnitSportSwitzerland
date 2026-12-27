@@ -86,37 +86,25 @@ public partial class TerminalInfo : Node3D
         }
         var panels = new InfoPanels(ways, lang);
         foreach (var s in ways.Signs) InfoLayout.Sign(Cell(s.Level, s.At), s, s.Behind >= 0 ? ways.Signs[s.Behind] : null, panels.Moved[s.Id], plan.Levels[s.Level].Y, lang, look);
-        var hung = new List<(int Level, string Ref, Vector2 At, Vector2 Faces)>();
-        foreach (var a in plan.Of(AnchorKind.Sign))
+        foreach (var n in NameSigns.Of(ways))
         {
-            if (a.Ref is null or "barrier") continue;
-            var faces = a.Frame.AxisZ;
-            // an arrow hangs there already
-            if (ways.Signs.Exists(s => s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f)) && !plan.Gates.Exists(g => g.Ref == a.Ref)) continue;
-            // one name for the doors and the stairs side by side
-            if (hung.Exists(n => n.Level == a.Level && n.Ref == a.Ref && n.Faces.Dot(faces) > 0.7f && n.At.DistanceTo(a.At) < 6)) continue;
-            hung.Add((a.Level, a.Ref, a.At, faces));
-            float floor = plan.Levels[a.Level].Y, ceiling = floor + plan.ClearAt(a.Zone, a.At), room = Math.Max(a.W, 1.4f) + 0.6f;
-            string kind = a.Ref.StartsWith("to ", StringComparison.Ordinal) ? a.Ref[3..] : a.Ref;
+            float floor = plan.Levels[n.Level].Y, ceiling = floor + n.Clear;
+            if (n.Ref == null)
+            {
+                InfoLayout.Name(Cell(n.Level, n.At), n.At, n.Faces, floor + n.Y, ceiling, n.Room, InfoWords.Of(InfoWord.Exit, lang[0]), lang.Length > 1 ? InfoWords.Of(InfoWord.Exit, lang[1]) : "", false, look);
+                continue;
+            }
+            string kind = n.Ref.StartsWith("to ", StringComparison.Ordinal) ? n.Ref[3..] : n.Ref;
             if (WordOf(kind) is { } word) Name(InfoWords.Of(word, lang[0]), lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "", false);
-            else if (plan.Gates.Exists(g => g.Ref == kind)) Name(kind, "", true);
+            else if (n.Gate) Name(kind, "", true);
             void Name(string first, string second, bool mark)
             {
                 // (a gate's number has to be there; another name gives way to an arrow)
-                var p = InfoLayout.PanelOf(a.Level, a.At, faces, floor + a.Y, room, first, second, mark);
+                var p = InfoLayout.PanelOf(n.Level, n.At, n.Faces, floor + n.Y, n.Room, first, second, mark);
                 if (!mark && !panels.Free(p)) return;
-                InfoLayout.Name(Cell(a.Level, a.At), a.At + panels.Hang(plan, p, false, $"name {first}"), faces, floor + a.Y, ceiling, room, first, second, mark, look);
+                InfoLayout.Name(Cell(n.Level, n.At), n.At + panels.Hang(plan, p, false, $"name {first}"), n.Faces, floor + n.Y, ceiling, n.Room, first, second, mark, look);
             }
         }
-        // the way out, over the street's doors
-        foreach (var t in ways.Targets.Where(t => t.Kind == WayKind.Exit))
-            foreach (var (level, at, faces) in t.Marks)
-                if (faces is { } f)
-                {
-                    float floor = plan.Levels[level].Y;
-                    int zone = plan.ZoneAt(level, at, patches: false);
-                    InfoLayout.Name(Cell(level, at), at - f * 0.55f, f, floor + 2.7f, floor + (zone >= 0 ? plan.ClearAt(zone, at) : 4), 4, InfoWords.Of(InfoWord.Exit, lang[0]), lang.Length > 1 ? InfoWords.Of(InfoWord.Exit, lang[1]) : "", false, look);
-                }
         crossing = panels.Crossing;
         return [.. cells.Where(c => !c.Value.Empty).Select(c => (new Vector3((c.Key.Item2 + 0.5f) * CellM, plan.Levels[c.Key.Item1].Y + 2, (c.Key.Item3 + 0.5f) * CellM), c.Value))];
     }
