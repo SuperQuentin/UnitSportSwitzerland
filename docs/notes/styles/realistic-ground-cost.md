@@ -25,10 +25,11 @@ cascade it touches (PS1 still does, and a phone in Cartoon). In Cartoon and the 
 
 Triangles drawn, `fixture:narrow` at 1280 x 720, High detail (feet / side / down the road / from 70 m up), measured Dec 25 2026:
 
-The Cartoon row below is from before #3115.
-
 | | whole leaves | with levels |
 |---|---|---|
 | Realistic- | 13.5 / 14.0 / 13.5 / 13.8 M | 2.27 / 2.24 / 2.24 / 1.19 M (grass is 0.3 M of it) |
 | Realistic+ | 14.0 / 14.4 / 13.9 / 13.8 M | 2.82 / 2.73 / 2.77 / 1.99 M |
-| Cartoon | 13.2 / 13.8 / 13.2 / 13.8 M | not changed |
+| Cartoon, before #3115 | 13.2 / 13.8 / 13.2 / 13.8 M | not measured there |
+
+Cartoon since #3115, Lavaux (2548000,1149000) at 1080p, `--leaflod 0` against the levels: 18.1 to 6.2 M from 40 m up, 14.9 to 2.8 M
+from 120 m. The shapes match; without the jitter near meadows are plainer than they were.

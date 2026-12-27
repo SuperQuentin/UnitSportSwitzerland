@@ -188,10 +188,19 @@
 - A concert view drew 19-33 M primitives, 31-45 M with the program camera (RTX 2080 Ti, Cartoon, crowd at Stade de la Tuiliere).
 - Cartoon draws the simplified ground (`styles/realistic-ground-cost`), and the feeds' cameras leave the ground's shadow mesh out.
 - Program and IMAG draw at 30 a second (`UpdateMode.Once` on each new 1/30 s slot, `RecordPlan.Due`; IMAG half a slot
-  later); under 30 fps every frame. The viewfinder stays at full rate. A probe that reads a feed a few frames on sets
+  later); under 30 fps the program every frame, IMAG never two frames running. The viewfinder stays at full rate. A probe that reads a feed a few frames on sets
   `ConcertCameras.EveryFrame`.
 
-MEASURED: TODO
+Measured Dec 27 2026 (RTX 2080 Ti with nothing else on it, 1080p, Medium, MSAA 2x, Stade de la Tuiliere, `--gpu-profile`
+medians, the machine's CPU busy with other runs):
+
+| view | primitives before / after | GPU before / after |
+|---|---|---|
+| crowd, night | 33.3 / 8.5 M | 7.1 / 7.0 ms (another run of the same place: 8.2 / 5.3) |
+| crowd with the program view | 31.8 / 11.1 M | 9.8 / 6.4 ms |
+| over the site, day | 17.8 / 7.6 M | 6.1 / 5.2 ms |
+
+The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's bill, the CPU (rig, crowd) is the limit.
 
 ### From the floor
 
