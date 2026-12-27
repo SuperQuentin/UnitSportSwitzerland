@@ -176,12 +176,14 @@ public partial class LandsideNetProbe : ChatProbe
                 float want = Math.Abs(turn) > 0.35f ? 3 : 6;
                 return new Player.RideInput(Me.RideSpeed < want ? 0.6f : 0, Me.RideSpeed > want + 2 ? 0.5f : 0, Mathf.Clamp(turn * 2, -1, 1), false);
             };
-            await Until(() => leg >= line.Count || GameClock.Now - moved > 12 || Me!.Vehicle is not Player.Car, 150);
+            // (somebody else's car in the lane is waited for, a wall is not)
+            bool Behind() => Enumerable.Range(0, Me!.GetSlideCollisionCount()).Any(i => Me.GetSlideCollision(i).GetCollider() is AnimatableBody3D or CharacterBody3D or RigidBody3D);
+            await Until(() => leg >= line.Count || GameClock.Now - moved > (Behind() ? 60 : 12) || Me!.Vehicle is not Player.Car, 200);
             Me.RideControls = null;
             var at = AirportTerminals.Instance!.Transform(place).AffineInverse() * Me.GlobalPosition;
             Expect(leg >= line.Count, string.Create(CultureInfo.InvariantCulture, $"drove a car the last {last:F0} m to the kerb in {GameClock.Now - began:F0} s, up to {top * 3.6f:F0} km/h (point {leg} of {line.Count}, at {at} of the terminal)"));
             if (leg < line.Count)
-                foreach (string on in Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Select(c => $"{(c.GetCollider() as Node)?.GetParent()?.Name}/{(c.GetCollider() as Node)?.Name}, normal {c.GetNormal()}").Distinct())
+                foreach (string on in Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i)).Select(c => $"{(c.GetCollider() as Node)?.GetPath()} at {AirportTerminals.Instance!.Transform(place).AffineInverse() * c.GetPosition()}, normal {c.GetNormal()}").Distinct())
                     GD.Print($"{Log}   against {on}");
             Me.SetRide(Player.RideKind.OnFoot);
             await Seconds(1);

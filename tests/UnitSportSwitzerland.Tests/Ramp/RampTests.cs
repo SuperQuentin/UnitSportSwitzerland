@@ -45,7 +45,7 @@ public class RampTests(ITestOutputHelper log)
     {
         using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json.gz")), CompressionMode.Decompress);
         using var text = new StreamReader(gz);
-        return AirportSite.FromJson(text.ReadToEnd());
+        return UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd()));
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, RampStand, RampStay), RampTurn> Turns = new();

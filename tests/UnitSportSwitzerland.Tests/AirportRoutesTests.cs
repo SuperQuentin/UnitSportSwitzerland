@@ -160,6 +160,11 @@ public class AirportRoutesTests
         Assert.NotEmpty(routes.Signs);
         Assert.DoesNotContain(routes.Signs, s => s.OnRoad.Y == 0 && s.OnRoad.X < AccessRoutes.SwingOut);
         for (int i = 0; i < routes.Routes.Count; i++) Assert.Equal(0, routes.DriveBySigns(i));
+        // nor where the road itself bends so
+        roads = [new([P(0, -1200), P(0, 0), P(34, 0)], RoadClass.Major, 8), new([P(34, 0), P(400, 0)], RoadClass.Minor, 3), new([P(34, 0), P(34, 200)], RoadClass.Road, 6, 1)];
+        routes = new AccessRoutes(roads, [], new SiteKerb { Line = [P(34, 60), P(34, 180)] }, []);
+        Assert.NotEmpty(routes.Signs);
+        Assert.DoesNotContain(routes.Signs, s => s.OnRoad.Y == 0 && s.OnRoad.X < AccessRoutes.SwingOut);
     }
 
     [Fact]

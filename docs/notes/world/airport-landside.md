@@ -34,8 +34,8 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **A bridge's end stops who comes past it** (`LandsideReader.Solid`): its parapet and the open edge of its slab, 0.3 m up. The planner left them out, and the way from Geneva's P1 crossed one.
 - **A bridge's free end slopes into the ground** (`BridgeBuilder.EndSlopes`, collision only, every bridge): a deck lies 0.15 m over its road, and
   with a few centimetres of the data that is more than a foot climbs (0.19 m).
-- **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. Dropped only for a
-  destination that would have no signs otherwise. A sign further up the same way counts; it is not put again for the next way in.
+- **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. For a
+  destination that would have no signs otherwise it stands there 1.5 m further off. A sign further up the same way counts; it is not put again for the next way in.
 - **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
 - **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the
@@ -78,7 +78,7 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   A turn sharper than 155 degrees is signed left or right where that is read right: an arrow down over a road means its lane.
 - A sign stands behind the place where other ways in join, else those would not pass it; before it only where there is no room.
 - Signs go to the longest ground kerb of the airport; another is tried only when no road leads there.
-- **Other destinations** (`RouteGoal`, #2999): every other terminal with a ground kerb of its own, and every signed car park. One search each; their
+- **Other destinations** (`RouteGoal`, #2999): every other terminal with a ground kerb and a check-in of its own (`TerminalPlace.Arrivals`: a pier such as Geneva's Aile Est is not signed, its car parks and stops lead to its terminal), and every signed car park. One search each; their
   signs start where their way leaves the airport's (`Part`), and `DriveBySigns(route, goal)` follows the airport's until the first that names it.
   Signs that do not prove are taken down again, after five tries with less and less room between them (`_room`, `_close`).
 - **A car park's entrance** (`SearchArea`): the road that goes in; else the mouth of its own closed lanes; else a road that ends at it; else the

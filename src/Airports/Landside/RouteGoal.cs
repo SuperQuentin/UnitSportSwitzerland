@@ -24,12 +24,12 @@ public sealed record RouteGoal(RouteGoalKind Kind, string Label, string Name)
 
     public override string ToString() => $"{Kind} {(Label.Length > 0 ? Label : Name)}";
 
-    /// <summary>An airport's destinations but the airport itself: every other terminal with a kerb of its own, every passenger car park.</summary>
+    /// <summary>An airport's destinations but the airport itself: every other terminal with a kerb and a check-in of its own (a pier's are the terminal's it belongs to), every passenger car park.</summary>
     /// <param name="main">The kerb the airport's signs lead to.</param>
     public static List<RouteGoal> Of(AirportSite site, SiteKerb main)
     {
         var goals = new List<RouteGoal>();
-        foreach (var t in site.Terminals.Where(t => t.Id != main.Terminal && !string.IsNullOrEmpty(t.Name)))
+        foreach (var t in Terminal.TerminalPlace.Arrivals(site).Where(t => t.Id != main.Terminal && !string.IsNullOrEmpty(t.Name)))
             if (site.Landside.Kerbs.Where(k => k.Terminal == t.Id && k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).FirstOrDefault() is { } kerb)
                 goals.Add(new RouteGoal(RouteGoalKind.Terminal, "", t.Name!) { Kerb = kerb });
         foreach (var p in LandsidePlan.CarParksOf(site)) goals.Add(new RouteGoal(RouteGoalKind.CarPark, p.Label, p.Park.Name) { Area = p.Park.Area.Outer });

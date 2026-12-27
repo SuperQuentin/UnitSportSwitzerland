@@ -127,7 +127,7 @@ public class GuardTests
     [Fact]
     public void OnTheApronAGuardComesOutByADoorAndLeadsInAgain()
     {
-        var plan = PlannedTerminals.Airport("LSGG").Terminals.Select(t => t.Plan).First(p => p != null && p.Anchors.Exists(a => a.Kind == AnchorKind.Lane)
+        var plan = PlannedTerminals.Airport("CYXU").Terminals.Select(t => t.Plan).First(p => p != null && p.Anchors.Exists(a => a.Kind == AnchorKind.Lane)
             && p.Doors.Exists(d => d is { To: TerminalDoor.Outside, Level: 0, Kind: DoorKind.Apron or DoorKind.Gate }))!;
         var walk = new TerminalWalk(plan, lifts: false);
         var door = plan.Doors.First(d => d is { To: TerminalDoor.Outside, Level: 0, Kind: DoorKind.Apron or DoorKind.Gate });

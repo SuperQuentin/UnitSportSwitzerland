@@ -27,7 +27,7 @@ public class BridgeTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         if (code == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_ground_{code}.json.gz")), CompressionMode.Decompress);
-        var site = AirportSite.FromJson(new StreamReader(gz).ReadToEnd());
+        var site = UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(new StreamReader(gz).ReadToEnd()));
         return site;
     }
 

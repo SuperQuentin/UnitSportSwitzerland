@@ -26,7 +26,7 @@ public sealed class LandsideData
 public sealed class LandsidePlan
 {
     /// <summary>A car park smaller than this is no passenger's, and only so many are signed; the furthest one walks from, metres.</summary>
-    private const int MinPlaces = 40, MostParks = 6;
+    private const int MinPlaces = 40, MostParks = 8;
     private const double Furthest = 700;
     /// <summary>A stop this far from every street door is no way to the terminal where a nearer one of its kind is, metres.</summary>
     private const double StopFurthest = 400;
@@ -46,14 +46,16 @@ public sealed class LandsidePlan
     /// </summary>
     public static List<(SiteCarPark Park, SiteTerminal Terminal, string Label)> CarParksOf(AirportSite site)
     {
-        var streets = site.Terminals.Where(t => site.Landside.Kerbs.Any(k => k.Terminal == t.Id)).ToList();
+        var streets = Terminal.TerminalPlace.Arrivals(site);
         // an airport that numbers its car parks means those: what has neither number nor name beside them is somebody else's
         var numbers = site.Landside.CarParks.Select(Label).OfType<string>().ToHashSet(StringComparer.Ordinal);
         bool Passengers(SiteCarPark p) => !p.Private && !SaysPrivate(p.Name) && (numbers.Count < 3 || p.Name.Length > 0 || Label(p) != null);
         double Wall(SiteTerminal t, SitePoint p) => SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance;
         var own = site.Landside.CarParks.Where(p => Passengers(p) && !p.Underground && p.Capacity >= MinPlaces && p.Area.Outer.Count >= 3)
             .Select(p => (Park: p, At: SiteGeometry.Centroid(p.Area.Outer)))
-            .Select(p => (p.Park, p.At, Terminal: streets.MinBy(t => Wall(t, p.At)))).Where(p => p.Terminal != null && Wall(p.Terminal, p.At) < Furthest)
+            .Select(p => (p.Park, p.At, Terminal: streets.MinBy(t => Wall(t, p.At))))
+            // (near any of its buildings: one beside a pier is walked from to the check-in)
+            .Where(p => p.Terminal != null && site.Terminals.Min(t => Wall(t, p.At)) < Furthest)
             .GroupBy(p => p.Terminal!).SelectMany(g => g.OrderByDescending(p => p.Park.Capacity).ThenBy(p => p.Park.Id, StringComparer.Ordinal).Take(MostParks)).ToList();
         // of two that claim one number the larger has it
         var labels = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -79,8 +81,8 @@ public sealed class LandsidePlan
     {
         var places = new List<AccessPlace>();
         double Wall(SitePoint p) => SiteGeometry.NearestOnRing(terminal.Outline.Outer, p).Distance;
-        // each car park and stop belongs to the nearest terminal with a street
-        var streets = site.Terminals.Where(t => t == terminal || site.Landside.Kerbs.Any(k => k.Terminal == t.Id)).ToList();
+        // each car park and stop belongs to the nearest terminal with a street and a check-in
+        var streets = Terminal.TerminalPlace.Arrivals(site);
         bool Ours(SitePoint p) => streets.All(t => t == terminal || SiteGeometry.NearestOnRing(t.Outline.Outer, p).Distance >= Wall(p));
         foreach (var (p, _, label) in CarParksOf(site).Where(p => p.Terminal == terminal))
             places.Add(new AccessPlace(p.Id, AccessPlaceKind.CarPark, label, SiteGeometry.Centroid(p.Area.Outer), p.Provenance) { Edge = p.Area.Outer });

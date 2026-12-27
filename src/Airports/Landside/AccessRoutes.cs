@@ -769,18 +769,32 @@ public sealed class AccessRoutes
     public const double SwingOut = 12;
     private bool _swing;
 
+    /// <summary>Whether who comes to a point of a road turned by more than 40 degrees in the last metres, at a junction or in a bend.</summary>
+    private bool Swings(Edge e, double s)
+    {
+        double heading = AccessWalks.Along(e.Line, s).Heading;
+        bool Turned(IReadOnlyList<SitePoint> line, double at, double back)
+        {
+            for (double b = 0; b <= back && at - b >= 0; b += 1) if (SiteGeometry.AngleBetween(AccessWalks.Along(line, at - b).Heading, heading) > 40) return true;
+            return false;
+        }
+        return Turned(e.Line, s, SwingOut) || s < SwingOut && _in[e.From].Any(b => b != e.Back && b.Next == e && Turned(b.Line, Math.Max(0, b.Length - 0.1), SwingOut - s));
+    }
+
     /// <summary>Where a sign's foot is beside a road, so far along it; null, and why, where something is in the way.</summary>
     private SitePoint? Foot(Edge e, double s, IReadOnlyList<SitePoint> keepClear)
     {
         var road = e.Road;
         if (road.Tunnel || road.Bridge) { _why.Add("a bridge or tunnel"); return null; }
         // (a car swings wide out of a tight turn: a post there is driven into)
-        if (!_swing && s < SwingOut && _in[e.From].Any(b => b != e.Back && b.Next == e && SiteGeometry.AngleBetween(HeadingAt(b.Line, true), HeadingAt(e.Line, false)) > 50)) { _why.Add("a tight turn just before"); return null; }
+        bool swings = Swings(e, s);
+        if (!_swing && swings) { _why.Add("a tight turn just before"); return null; }
         var (p, heading) = AccessWalks.Along(e.Line, s);
         bool drawn = e.Line[0] == road.Line[0];
         // over a sidewalk rather than behind it: the houses there stand up to its edge, and one would hide the board from the lane
         double walk = drawn ? road.WalkRight : road.WalkLeft;
-        double off = road.Width / 2 + (Fast(road.Class) ? walk + 2.2 : walk > 0 ? Math.Min(walk + 0.9, 1.5) : 0.9);
+        // (a car does not keep to the middle of a lane of its own width, and least behind a bend)
+        double off = Math.Max(road.Width, 3.5) / 2 + (swings ? 1.5 : 0) + (Fast(road.Class) ? walk + 2.2 : walk > 0 ? Math.Min(walk + 0.9, 1.5) : 0.9);
         var foot = p + SitePoint.Dir(heading + 90) * off;
         if (Signs.Any(o => o.At.DistanceTo(foot) < _room) || keepClear.Any(k => k.DistanceTo(foot) < (Fast(road.Class) ? 45 : _room * 0.75))) { _why.Add("another sign or post"); return null; }
         // never on another road beside it

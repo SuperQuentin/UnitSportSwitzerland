@@ -36,6 +36,8 @@ public sealed class ApronBuses
     public readonly List<RampPose> Park = [];
     private static readonly RampSize Bus = RampKit.Of(RampVehicle.Bus);
     private Dictionary<(string Stand, string Type), List<BusStop>> _stops = new();
+    // the terminals people come out of: not those too small to be one (#3007)
+    private readonly List<SiteTerminal> _terminals;
     private Dictionary<(RampPose, RampPose, string?), RampWay?> _ways = new();
 
     /// <summary>A place beside an aircraft, with the ways to it from the lane behind the aircraft and back there.</summary>
@@ -44,6 +46,8 @@ public sealed class ApronBuses
     public ApronBuses(ServiceRoads roads)
     {
         (_roads, _site) = (roads, roads.Site);
+        var small = Terminal.TerminalFit.Small(_site);
+        _terminals = [.. _site.Terminals.Where(t => !small.Contains(t.Id))];
         if (!_site.Stands.Any(NeedsBus)) return;
         FindKerbs();
         FindPark();
@@ -52,9 +56,9 @@ public sealed class ApronBuses
     /// <summary>Whether people are driven to a stand: a passengers' stand away from the terminals, further from every gate than one walks.</summary>
     public bool NeedsBus(SiteStand s)
     {
-        if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || _site.Terminals.Count == 0) return false;
+        if (s.Use != ApronUse.Passenger || s.Kind != StandKind.Remote || _terminals.Count == 0) return false;
         if (_site.JetBridges.Any(b => b.Stand == s.Id) || _site.Gates.Any(g => g.Stand == s.Id)) return false;
-        return !_site.Terminals.Any(t => t.Outline.Outer.Count > 2 && SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < Walk);
+        return !_terminals.Any(t => t.Outline.Outer.Count > 2 && SiteGeometry.NearestOnRing(t.Outline.Outer, s.At).Distance < Walk);
     }
 
     // ---- places ---------------------------------------------------------------------------------------
@@ -96,7 +100,7 @@ public sealed class ApronBuses
         // no bus gate is mapped: before the walls of the terminals nearest to the stands that need one
         var need = _site.Stands.Where(NeedsBus).ToList();
         var walls = new List<(double Far, SitePoint At, double Facing, string Terminal)>();
-        foreach (var t in _site.Terminals)
+        foreach (var t in _terminals)
         {
             var ring = t.Outline.Outer;
             for (int i = 0; i < ring.Count; i++)
@@ -279,14 +283,14 @@ public sealed class ApronBuses
         {
             ApronBuses? own = null;
             while (System.Threading.Interlocked.Increment(ref next) is var i && i < open.Count)
-                found[i] = (own ??= new ApronBuses(_roads.Copy(), Kerbs, Park)).Stops(_site.Stands.First(s => s.Id == open[i].Stand), open[i].Type);
+                found[i] = (own ??= new ApronBuses(_roads.Copy(), _terminals, Kerbs, Park)).Stops(_site.Stands.First(s => s.Id == open[i].Stand), open[i].Type);
         });
         for (int i = 0; i < open.Count; i++) _stops[(open[i].Stand, open[i].Type.Code)] = found[i];
     }
 
-    private ApronBuses(ServiceRoads roads, List<BusKerb> kerbs, List<RampPose> park)
+    private ApronBuses(ServiceRoads roads, List<SiteTerminal> terminals, List<BusKerb> kerbs, List<RampPose> park)
     {
-        (_roads, _site) = (roads, roads.Site);
+        (_roads, _site, _terminals) = (roads, roads.Site, terminals);
         Kerbs.AddRange(kerbs);
         Park.AddRange(park);
     }

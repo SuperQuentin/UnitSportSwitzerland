@@ -188,7 +188,8 @@ public class RampPoolTests(ITestOutputHelper log)
         }
         log.WriteLine($"{icao}: {from} of {all} vehicles from the rows, {left} of {tasks} jobs left out");
         foreach (string l in a.Pool.Lost) log.WriteLine("lost " + l);
-        Assert.True(from >= all * 0.7, $"{from} of {all}");
+        // (Zurich, all 67 stands: 380 of 528 before the schedule kept to the stands with a gate, 360 after, #3007: other aircraft on other stands)
+        Assert.True(from >= all * 0.65, $"{from} of {all}");
         Assert.True(left <= tasks * 0.2, $"{left} of {tasks}");
     }
 

@@ -16,6 +16,7 @@ public partial class TerminalLift : Node3D
     private AnimatableBody3D _cabin = null!;
     private readonly Door[] _doors = new Door[3];   // the cabin's, the lower landing's, the upper one's
     private bool _placed;
+    private TerminalMachineVoice? _voice;
 
     /// <summary>Its floor over the lower landing, and how far its doors are open.</summary>
     public float Y { get; private set; }
@@ -46,12 +47,16 @@ public partial class TerminalLift : Node3D
             node.AddChild(left);
             node._doors[i] = new Door(left, right, ls, rs);
         }
+        if (!solidOnly) node._cabin.AddChild(node._voice = TerminalMachineVoice.Create(false, new Vector3(0, 2, 0)));
         return node;
     }
 
     public override void _PhysicsProcess(double delta)
     {
         (float y, float open) = TerminalMotion.Lift(Net.ClockSync.SimNow, _rise, _index);
+        // (it goes up along a smooth curve: fastest half way)
+        float way = _rise > 0 ? y / _rise : 0;
+        _voice?.Now(open, open > 0 ? 0 : 2 * MathF.Sqrt(Math.Max(0, way * (1 - way))), false);
         if (_placed && y == Y && open == Open) return;
         _placed = true;
         (Y, Open) = (y, open);
