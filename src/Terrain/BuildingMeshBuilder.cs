@@ -900,18 +900,18 @@ public static partial class BuildingMeshBuilder
         HashSet<(float, float, float)>? semi = null;
         if (RunDrops(tile, b, spireFrom, runs, ground, floor) is { } drops)
             foreach (var (key, d) in drops)
-                if (d >= drop) (semi ??= new()).Add(key);
+                if (d.Max >= drop) (semi ??= new()).Add(key);
         return semi;
     }
 
     /// <summary>
-    /// How far the ground falls under <paramref name="floor"/> along each wall run's foot at most, a metre out from the wall,
-    /// by the run's frame (tangent, start); null when no run has a window grid. #2423's semi-basements and #2777's footings.
+    /// How far the ground falls under <paramref name="floor"/> along each wall run's foot, least and most, a metre out from the
+    /// wall, by the run's frame (tangent, start); null when no run has a window grid. #2423's semi-basements and #2777's footings.
     /// </summary>
-    private static Dictionary<(float, float, float), float>? RunDrops(BuildingTile tile, Building b, float spireFrom,
+    private static Dictionary<(float, float, float), (float Min, float Max)>? RunDrops(BuildingTile tile, Building b, float spireFrom,
         List<WallRun> runs, ChunkGrid ground, float floor)
     {
-        Dictionary<(float, float, float), float>? drops = null;
+        Dictionary<(float, float, float), (float Min, float Max)>? drops = null;
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var run = runs[t];
@@ -930,7 +930,7 @@ public static partial class BuildingMeshBuilder
                 var q = p + o * 1f;
                 float drop = floor - GroundAt(tile, ground, q.X, q.Z);
                 drops ??= new();
-                drops[key] = drops.TryGetValue(key, out float was) ? Mathf.Max(was, drop) : drop;
+                drops[key] = drops.TryGetValue(key, out var was) ? (Mathf.Min(was.Min, drop), Mathf.Max(was.Max, drop)) : (drop, drop);
             }
         }
         return drops;

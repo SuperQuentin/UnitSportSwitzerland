@@ -56,11 +56,11 @@ public static partial class BuildingMeshBuilder
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var drops = RunDrops(tile, b, spireFrom, runs, ground, foot);
         float deepest = 0f;
-        if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d);
+        if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d.Max);
         FootTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         if (!StoreyFoot.Dressed(raised, town, deepest)) return (false, null);
         HashSet<(float, float, float)>? garden = null;
-        if (drops != null) foreach (var (key, d) in drops) if (StoreyFoot.Garden(d)) (garden ??= new()).Add(key);
+        if (drops != null) foreach (var (key, d) in drops) if (StoreyFoot.Garden(d.Min, d.Max)) (garden ??= new()).Add(key);
         return (true, garden);
     }
 

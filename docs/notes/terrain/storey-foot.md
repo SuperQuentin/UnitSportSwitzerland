@@ -39,7 +39,10 @@ The wall under the foot is facade v < 0, so the plinth shader draws it (`plinth_
   plinth and semi-basements.
 
 The faced footing pieces under a solid's floor (`PlinthFrontOf`) get the same dress outside towns. That is Le Lignon's
-case: one 74 m slab with the ground 12 m below its floor along the pavement.
+case: one 74 m slab with the ground 12 m below its floor along the pavement. A piece is matched to the wall triangle whose
+edge it lies on, not only one ending at its corners: `Footings` cuts long bottom edges every 4 m, and before that fix
+long walls' footings stayed the plain dark plinth (#2423 had the same gap). Under a dressed town block the pieces are
+stone, as the wall's own footing band is.
 
 Each wall run carries a flag:
 
@@ -48,8 +51,11 @@ Each wall run carries a flag:
 | `RaisedFootFlag` | 0.075 | the footing from the foot down |
 | `RaisedSemiFlag` | 0.09 | one garden floor of windows first, then the footing, as a slope house's lower floor open downhill |
 
-A run gets `RaisedSemiFlag` when its ground falls 2 to 4.5 m under the foot (`StoreyFoot.Garden`: never a second storey of
-windows). The drop is measured a metre out from the run's foot, as `SemiBasements` measures it (`RunDrops`).
+A run gets `RaisedSemiFlag` when its ground falls 2 m or more under the foot somewhere and stays within 5.3 m (a storey and
+2 m) somewhere (`StoreyFoot.Garden(shallowest, deepest)`: never a second storey of windows). A run down a sloping street
+keeps its street-level floor from its high end on; the first rule, by the run's deepest drop alone (2-4.5 m), turned
+Geneva street fronts' ground floors into footing (the pictures of Dec 27). The drop is measured a metre out from the run's
+foot, as `SemiBasements` measures it (`RunDrops`, least and most per run).
 
 The footing is in the wall's own material:
 - stone for a regional look or a town's dress, as today's plinth;

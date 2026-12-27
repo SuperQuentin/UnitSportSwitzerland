@@ -197,7 +197,7 @@ float band(float edge, float x, float w) {
 // Under a slope solid's raised storey foot, or over ground falling 3 m under its floor outside a town (#2777, `raised`: a
 // dressed footing) it is the footing, metres of it: in the wall's own material
 // (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its water table at the foot, a few small cellar
-// openings in each storey's depth of it; on a run whose ground falls 2 to 4.5 m under the foot (`semi`) one garden floor of
+// openings in each storey's depth of it; on a run whose ground falls 2 m to a storey and 2 under the foot (`semi`) one garden floor of
 // windows first, then a second ledge where the footing begins.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,

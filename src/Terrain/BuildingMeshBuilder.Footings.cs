@@ -262,26 +262,37 @@ public static partial class BuildingMeshBuilder
         if (!town && !dressed) return null;
         var semi = dressed ? garden : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
-        // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look
-        wall.A = dressed ? FootingLookAlpha(tile, b, bi) : 1f;
+        // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
+        // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress
+        bool townStone = town && !ReliefOff && count >= 2 && plain
+            && TownBlocks.DressOf(b.YearBuilt, KindOf(b, type), RegionalLooks.PlaceOf(tile, b)) != FacadeDress.None;
+        wall.A = !dressed ? 1f : townStone ? StoneFootAlpha : FootingLookAlpha(tile, b, bi);
         return new PlinthFront(runs, storey, count, wall, semi, foot, dressed);
     }
 
     /// <summary>
     /// A footing under one of <paramref name="front"/>'s wall runs, drawn with that run's facade frame (u along it, v storeys
     /// from the floor, so far under 0) and flag, in the wall's colour: the shader's stone plinth, cellar vents and
-    /// semi-basement windows go on down to the ground (#2423). False when no wall triangle stands on the footing's edge.
+    /// semi-basement windows go on down to the ground (#2423). False when no wall triangle stands on the footing's edge: a
+    /// footing is a piece of a wall's bottom edge (<see cref="Footings"/> cuts long ones every <see cref="FootingStep"/>), so its
+    /// ends lie on one of that triangle's edges, not only at its corners (#2777: long walls' footings stayed plain).
     /// </summary>
     private static bool AppendFacedFooting(Building b, PlinthFront front, Footing ft, FacadeSink sink)
     {
-        static bool Near(Vector3 p, Vector3 q) => (p - q).LengthSquared() < 1e-4f;
+        static bool On(Vector3 p, Vector3 u, Vector3 w)
+        {
+            var e = w - u;
+            float len2 = e.LengthSquared();
+            float s = len2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / len2, 0f, 1f) : 0f;
+            return (u + e * s - p).LengthSquared() < 1e-4f;
+        }
+        static bool Both(Vector3 p, Vector3 q, Vector3 u, Vector3 w) => On(p, u, w) && On(q, u, w);
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var run = front.Runs[t];
             if (run.Length <= 0f) continue;
             var (a, c, d) = b.Tri(t);
-            bool hasA = Near(a, ft.A) || Near(c, ft.A) || Near(d, ft.A), hasB = Near(a, ft.B) || Near(c, ft.B) || Near(d, ft.B);
-            if (!hasA || !hasB) continue;
+            if (!Both(ft.A, ft.B, a, c) && !Both(ft.A, ft.B, c, d) && !Both(ft.A, ft.B, d, a)) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
                 : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Dressed ? RaisedSemiFlag : SemiBasementFlag)
                 : front.Dressed ? RaisedFootFlag : 0f;

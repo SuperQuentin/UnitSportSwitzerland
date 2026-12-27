@@ -23,9 +23,10 @@ public static class StoreyFoot
 
     /// <summary>
     /// Metres a wall run's ground falls under the foot between which its first storey down has windows: a garden floor open
-    /// downhill. Deeper, the base is a base: footing alone.
+    /// downhill. The ground must fall <see cref="SemiDrop"/> somewhere along the run, and stay within <see cref="SemiMax"/>
+    /// somewhere: one storey and at most 2 m of footing under its sill line. Deeper all along, the base is a base: footing alone.
     /// </summary>
-    public const float SemiDrop = 2f, SemiMax = 4.5f;
+    public const float SemiDrop = 2f, SemiMax = Storey + 2f;
 
     /// <summary>Metres the ground falls under a solid's floor somewhere before its footing is dressed (material, ledge, openings).</summary>
     public const float DressFrom = 3f;
@@ -63,7 +64,7 @@ public static class StoreyFoot
     }
 
     /// <summary>Whether a wall run whose ground falls <paramref name="drop"/> under the foot at most shows a garden floor of windows.</summary>
-    public static bool Garden(float drop) => drop >= SemiDrop && drop <= SemiMax;
+    public static bool Garden(float shallowest, float deepest) => deepest >= SemiDrop && shallowest <= SemiMax;
 
     /// <summary>Whether a solid's footing is dressed: its foot raised, or outside a town the ground <see cref="DressFrom"/> under it.</summary>
     public static bool Dressed(bool raised, bool town, float deepest) => raised || !town && deepest >= DressFrom;

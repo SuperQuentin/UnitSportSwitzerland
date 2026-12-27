@@ -58,12 +58,13 @@ public class StoreyFootTests
     }
 
     [Fact]
-    public void A_run_shows_one_garden_floor_where_its_ground_falls_two_to_four_and_a_half_metres()
+    public void A_run_shows_one_garden_floor_where_its_ground_falls_two_metres_and_stays_within_a_storey_and_two()
     {
-        Assert.False(StoreyFoot.Garden(1.5f));
-        Assert.True(StoreyFoot.Garden(2f));
-        Assert.True(StoreyFoot.Garden(4.5f));
-        Assert.False(StoreyFoot.Garden(8f));   // deeper, a base is a base
+        Assert.False(StoreyFoot.Garden(0.5f, 1.5f));   // the ground at the foot: the facade's own ground floor
+        Assert.True(StoreyFoot.Garden(2f, 2f));
+        Assert.True(StoreyFoot.Garden(5.3f, 5.3f));
+        Assert.True(StoreyFoot.Garden(3f, 9f));        // a run down a sloping street: its high end within reach
+        Assert.False(StoreyFoot.Garden(8f, 12f));      // deeper all along, a base is a base
     }
 
     [Fact]
