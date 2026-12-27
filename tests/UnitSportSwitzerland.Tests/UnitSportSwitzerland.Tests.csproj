@@ -263,6 +263,8 @@
     <!-- #1809: the earth fill's biome chain and pass, and its photo statistics -->
     <Compile Include="..\..\src\Terrain\Biomes\*.cs" Link="Game\Biomes\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Terrain\Biomes\photo_stats.bin.gz" LogicalName="photo_stats.bin.gz" WithCulture="false" />
+    <!-- #2879: which leaf draws an OSM street tree (the embedded list is the game's; the tests hand their own) -->
+    <Compile Include="..\..\src\Terrain\StreetTrees.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Leaves\*.cs" Exclude="..\..\src\Terrain\Leaves\Generated*.cs;..\..\src\Terrain\Leaves\EarthLeaves.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
     <!-- #1511 G2 C2: the collision patch provider (the patches themselves need the road builders: the harness checks them) -->
     <Compile Include="..\..\src\Terrain\LeafCollision\CollisionPatches.cs" Link="Game\Leaves\%(Filename)%(Extension)" />
