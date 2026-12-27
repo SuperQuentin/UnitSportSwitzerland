@@ -103,14 +103,17 @@ public sealed class JoinedMouthsTests
     [InlineData(StripKind.Hatch, 147, false)]
     // London (43.0191,-81.2150, link 1600): the far end's left pocket is its island at its mouth, still opening at the near one
     [InlineData(StripKind.Island, 299, true)]
-    public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm, bool farPocket)
+    // London (42.9839,-81.1978, link 1945): the same on a 1.77 m street, too short to ease the island away at the near mouth: the far
+    // mouth's pocket keeps its width to the near one (#2998: taken off there, it was eased away within the street and lost its stop line)
+    [InlineData(StripKind.Island, 627, true, 1.77)]
+    public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm, bool farPocket, double street = 0)
     {
         // London (43.004455,-81.303083 and the held joins of #2934): an explicit street, two lanes each way about a median, both mouths
         // with a line-up hatch closing beyond the street. The median, the same strip seen from either end, was taken in on both sides
         // of the centre line: drawn twice as wide along the street, and the centre line moved across it at the mouth
         var x = new ExplicitSection([new(StripKind.Sidewalk, 200), new(StripKind.CarLane, 350, -1), new(StripKind.CarLane, 350, -1), new(kind, medianCm),
             new(StripKind.CarLane, 350, 1), new(StripKind.CarLane, 350, 1), new(StripKind.Sidewalk, 200)]);
-        double street = farPocket ? 11.8 : 25;
+        if (street == 0) street = farPocket ? 11.8 : 25;
         ArmPlan End(double heading, bool atEnd, bool pocket)
         {
             var at = new RoadAttributes(LanesForward: 2, LanesBackward: 2, WidthCm: (ushort)(1400 + medianCm), Left: Town, Right: Town) { Explicit = x };
@@ -135,8 +138,17 @@ public sealed class JoinedMouthsTests
         Assert.True(t.Strips.Count(s => s.Strip.Kind == kind && s.Strip.Way == StripWay.None) == 1, t.Describe());
         // mid-street the median is the street's, once
         if (!farPocket) Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
-        OnItsMouth(a);
         OnItsMouth(b);
+        if (street >= TransitionPlanner.EaseMin)
+        {
+            OnItsMouth(a);
+            return;
+        }
+        // a street shorter than an ease: the far mouth's pocket at its full width at that mouth, where its stop line stands (the
+        // core draws it from there: checked on London's cut, link 1945); the near end's joint is left free of the far median
+        var pocket = t.Strips.Single(s => PocketRules.Of(s.Strip.Id - TransitionPlanner.FarIdOffset) is not null || PocketRules.Of(s.Strip.Id) is not null);
+        double full = b.Mouth.Strips.Where(s => PocketRules.Of(s.Id) is not null).Max(s => s.Width);
+        Assert.True(pocket.Widths[^1] >= full - 0.05, t.Describe());
     }
 
     [Fact]

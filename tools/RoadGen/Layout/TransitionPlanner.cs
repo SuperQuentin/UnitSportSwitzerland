@@ -747,7 +747,10 @@ public static class TransitionPlanner
         double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
         // (#2998) held, the far end's straddling strip still easing at the near mouth is taken off there with the rest: left on, it
         // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
-        var offCentre = held ? (Near: CentreAt(0) + Across(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        // (#2998) only on a street with room for the near end's ease (EaseMin): on a shorter one the far mouth's pocket, out of the
+        // straddling strip, would be eased away within the street and lose its arrow and stop line (London 42.9839,-81.1978, link 1945:
+        // 1.77 m). There the pocket keeps its width to the near mouth, whose joint is left off its centre line (a lane before a joint)
+        var offCentre = held ? (Near: CentreAt(0) + (d >= EaseMin ? Across(0) : 0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
         // (#2998) spread: each end's offset eased off over the whole street, the least it can swing on top of the street's own changes
         double Ease(double most) => spread ? d : Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
