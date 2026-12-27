@@ -78,12 +78,11 @@ public static class TerminalGround
         return leaves;
     }
 
-    /// <param name="raw">A leaf's roads as the region has them; null: no street keeps the ground beside it.</param>
-    public static void Dress(CubeLeafContent leaf, Func<CubeKey, RoadTile?>? raw = null)
+    public static void Dress(CubeLeafContent leaf)
     {
         var places = _places;
         // the streets first: a terminal's walls are planned for the ground its neighbour's street leaves (TerminalPlace.Of)
-        foreach (var p in places) if (p.Street is { } street) Lower(leaf, p, street, raw);
+        foreach (var p in places) if (p.Street is { } street) Lower(leaf, p, street);
         foreach (var p in places) Dress(leaf, p, cap: false);
         // two side by side: what one lays outside it stays under the other's floor
         foreach (var p in places) Dress(leaf, p, cap: true);
@@ -99,12 +98,11 @@ public static class TerminalGround
     }
 
     /// <summary>The ground of a terminal's street side as <see cref="KerbGround"/> has it, paved before the doors.</summary>
-    private static void Lower(CubeLeafContent leaf, TerminalPlace p, KerbGround street, Func<CubeKey, RoadTile?>? raw)
+    private static void Lower(CubeLeafContent leaf, TerminalPlace p, KerbGround street)
     {
         if (leaf.Heights is not { } ground || Far(leaf.Key.Anchor, p, street.Max.DistanceTo(street.Min))) return;
         var into = Into(leaf.Key.Anchor, p.Frame);
         var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
-        var banks = raw != null ? KerbRoads.Banks(leaf.Key, p, street, raw) : null;
         float[]? heights = null;
         byte[]? paved = null;
         var cover = leaf.Cover is { } c && c.Length >= ground.Side * ground.Side ? c : null;
@@ -115,7 +113,6 @@ public static class TerminalGround
             var q = into * new Vector3(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]);
             var at = new Vector2(q.X, q.Z);
             float to = street.Settled(at, q.Y);
-            if (to < q.Y && banks != null) to = Math.Max(to, Math.Min(q.Y, banks(at)));
             if (to != q.Y) (heights ??= [.. ground.Heights])[k] = h - q.Y + to;
             if (cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway) && street.Paved(at))
                 (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
