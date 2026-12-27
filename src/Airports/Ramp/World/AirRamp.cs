@@ -767,6 +767,27 @@ public partial class AirRamp : Node3D
     /// <summary>Where the stairs at a stand's aircraft begin, in the airport's plane: the front ones where there are two.</summary>
     private static Vector2? Stairs(Place p, string stand)
     {
+        if (StairsBody(p, stand) is not { } stairs) return null;
+        var foot = p.Back * (stairs.GlobalTransform * new Vector3(0, 0, -Avatar.AirstairsLayout.FootZ + 0.4f));
+        return new Vector2(foot.X, -foot.Z);
+    }
+
+    /// <summary>The stairs at the aircraft on a stand, the front ones where there are two; null: none stand there now.</summary>
+    public Vehicles.VehicleBody? StairsAt(string airport, string stand)
+    {
+        foreach (var p in _places) if (p.Site.Code == airport) return StairsBody(p, stand);
+        return null;
+    }
+
+    /// <summary>A place of an airport's plane on its ground here; null while its ramp is not.</summary>
+    public Vector3? OnGround(string airport, Vector2 at)
+    {
+        foreach (var p in _places) if (p.Site.Code == airport) return p.At * new Vector3(at.X, p.High(at), -at.Y);
+        return null;
+    }
+
+    private static Vehicles.VehicleBody? StairsBody(Place p, string stand)
+    {
         if (p.Stands.Find(s => s.Yard.Stand.Id == stand) is not { } at || Vehicles.VehicleManager.Instance is not { } vehicles) return null;
         foreach (var c in p.Field.Craft.Values)
         {
@@ -775,10 +796,7 @@ public partial class AirRamp : Node3D
             if (new Vector2(q.X, -q.Z).DistanceTo(at.Stop.At) > 60) continue;
             foreach (int door in Vehicles.AirstairsDock.A320Doors)
                 if (vehicles.GetNodeOrNull<Vehicles.VehicleBody>($"{AirTraffic.StairsPrefix}{body.Name.ToString()[Vehicles.VehicleBody.RailPrefix.Length..]}_{door}") is { } stairs)
-                {
-                    var foot = p.Back * (stairs.GlobalTransform * new Vector3(0, 0, -Avatar.AirstairsLayout.FootZ + 0.4f));
-                    return new Vector2(foot.X, -foot.Z);
-                }
+                    return stairs;
         }
         return null;
     }

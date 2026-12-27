@@ -117,4 +117,31 @@ public class BusTripTests(ITestOutputHelper log)
         Assert.NotEmpty(doors);
         Assert.True(buses.Trips.Count >= 3);
     }
+
+    [Fact]
+    public void EachThingIsSaidInItsTime()
+    {
+        var site = UnitSport.Terrain.Fixture.FixtureAirport.Site(UnitSport.Terrain.Fixture.CoursePlace.Flat(2600000, 1200000));
+        var buses = new ApronBuses(new ServiceRoads(site), BusDoors.Of(site));
+        var stand = site.Stands.First(buses.NeedsBus);
+        buses.Plan([new BusVisit("OUT", stand.Id, RampYard.Largest(stand.Size), 100, 20000, false), new BusVisit("IN", stand.Id, RampYard.Largest(stand.Size), 60, 30000, true)]);
+        var its = new FlightBuses(buses.Trips.Where(t => t.Visit.Flight == "OUT"));
+        var back = buses.Trips.First(t => t.Visit.Arrives);
+        var (first, last) = (its.Trips[0], its.Trips[^1]);
+        Assert.Equal(BusNews.None, BusWords.Leaving(null, 0, null, false));
+        Assert.Equal(BusNews.Comes, BusWords.Leaving(its, first.In.From - 90, null, false));
+        Assert.Equal(BusNews.Stands, BusWords.Leaving(its, first.In.From + 1, null, false));
+        Assert.Equal(BusNews.Gone, BusWords.Leaving(its, last.In.To + 1, null, false));
+        // at the aircraft already, or in the bus: nothing of the ones that left
+        Assert.Equal(BusNews.None, BusWords.Leaving(its, last.In.To + 1, null, true));
+        Assert.Equal(BusNews.Rides, BusWords.Leaving(its, last.In.To + 1, (last, last.With.From + 5), false));
+        Assert.Equal(BusNews.There, BusWords.Leaving(its, last.Out.From + 1, (last, last.Out.From + 1), false));
+        // a bus that was held up goes by its own clock
+        Assert.Equal(BusNews.Rides, BusWords.Leaving(its, last.Out.From + 1, (last, last.Out.From - 20), false));
+        Assert.Equal(BusNews.Wrong, BusWords.Leaving(its, back.In.From + 1, (back, back.In.From + 1), false));
+        Assert.Equal((BusNews.HomeWaits, BusNews.HomeRides, BusNews.HomeThere, BusNews.Wrong),
+            (BusWords.Landed(null, true), BusWords.Landed((back, back.With.From), false), BusWords.Landed((back, back.Out.From), false), BusWords.Landed((first, first.In.From), false)));
+        Assert.Equal("The last bus has left. You may still walk: out by gate B1 to stand 11, 320 m from here.", BusWords.Say(BusNews.Gone, "B1", "11", "12A", far: 318));
+        Assert.Equal("The next bus to your aircraft stops outside gate B1 in 3 min.", BusWords.Say(BusNews.Comes, "B1", "11", "12A", wait: 170));
+    }
 }

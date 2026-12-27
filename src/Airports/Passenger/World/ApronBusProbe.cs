@@ -1,0 +1,235 @@
+using Godot;
+using UnitSport.Airports.Flights;
+using UnitSport.Airports.Ramp;
+using UnitSport.Airports.Terminal;
+using UnitSport.Airports.Traffic;
+using UnitSport.Avatar;
+using UnitSport.Core;
+using UnitSport.Items;
+using UnitSport.Net;
+using UnitSport.Player;
+
+namespace UnitSport.Airports.Passenger;
+
+/// <summary>
+/// <c>--apronbus A|B|SOLO</c> (#3010; online driven by <c>tools/apronbuscheck.sh</c>): with a ticket for a flight on a stand without a bridge, out by the
+/// gate's door into its bus, along to the aircraft, up its stairs; then with a landed flight's bus to the terminal and in by the door. <b>A</b> and <b>B</b>
+/// ride together, each at its own place in the bus, and each must see the other there all the way. <c>--passengershots DIR</c>: pictures.
+/// </summary>
+public partial class ApronBusProbe : PassengerProbe
+{
+    public new static string? Role => RoleArg("--apronbus");
+    private protected override string? RoleNow => Role;
+
+    public ApronBusProbe(ItemController items) : base(items, "apronbus", "AB") { }
+    public ApronBusProbe() : this(null!) { }
+
+    private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
+    private string _airport = "";
+    private AirRamp Ramp => AirRamp.Instance!;
+    private int Mine => _role == "B" ? 1 : 0;
+    private static readonly string s_only = CmdArgs.Value("--apronbusonly", notFlag: true) ?? "leave,land";
+
+    private async Task Pace(double speed)
+    {
+        if (_role == "B" || Math.Abs(SimClock.Scale - speed) < 1e-6) return;
+        if (Solo) SimClock.Schedule(speed, ClockSync.ServerNow);
+        else if (await LogIn("test")) Chat!.Send(F($"/speed {speed}"));
+        Expect(await Until(() => Math.Abs(SimClock.Scale - speed) < 1e-6, 20 * Math.Max(1, speed)), F($"the simulation at x{speed}"));
+    }
+
+    private protected override async Task Play()
+    {
+        _airport = Desk.At.Airport;
+        Expect(await Until(() => AirRamp.Instance != null && Ramp.Planned(_airport), 200), "the airport's buses are planned");
+        if (_failures > 0) return;
+        if (s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
+        if (_failures == 0 && s_only.Contains("land", StringComparison.Ordinal)) await Land();
+        Say("done");
+    }
+
+    /// <summary>The first bus from now on of a flight that arrives or leaves, by a door whose name the plan of this building has.</summary>
+    private (Flight F, BusTrip T, TerminalDoor Door)? Next(bool arrives, double from)
+    {
+        (Flight, BusTrip, TerminalDoor)? best = null;
+        double first = double.MaxValue;
+        var now = AirTraffic.At(AirTraffic.Clock);
+        var gates = TerminalPlace.BusGates(AirportTerminals.Known.First(t => t.Site.Code == _airport).Site);
+        foreach (var f in AirportFlights.Book(_airport)!.Between(now.AddHours(-1), now.AddHours(20)))
+        {
+            if (f.Arrives != arrives || f.Cancelled || f.Stand is not { } stand || Ramp.BusesOf(_airport, f.Id) is not { } its) continue;
+            if (!gates.TryGetValue(stand, out var gate) || Plan.Doors.Find(d => d.Kind == DoorKind.Apron && d.Ref == gate.Gate) is not { } door) continue;
+            foreach (var t in its.Trips)
+                if (t.In.From > from && t.In.From < first && (arrives || PassengerPlaces.SeatsOf(_airport, f) != null)) (first, best) = (t.In.From, (f, t, door));
+        }
+        return best;
+    }
+
+    private Vector3 At(int level, Vector2 at, float up = 0) => _building.ToGlobal(AirportTerminals.At3(Plan, level, at) + Vector3.Up * up);
+    private static string Clock(double t) => AirTraffic.At(t).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Straight to a place that may move, on one's own feet.</summary>
+    private async Task<bool> To(Func<Vector3> goal, double seconds, float near = 0.3f)
+    {
+        bool There() => ((goal() - Me!.GlobalPosition) with { Y = 0 }).Length() < near;
+        Me!.WalkControls = () => There() ? (Vector3.Zero, false) : (((goal() - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+        bool ok = await Until(There, seconds);
+        Me.WalkControls = null;
+        if (!ok) GD.Print(F($"{Log} stuck {((goal() - Me.GlobalPosition) with { Y = 0 }).Length():F1} m before it, in the building's frame {_building.ToLocal(Me.GlobalPosition)}, deck '{Me.DeckOn}'"));
+        return ok;
+    }
+
+    private float DoorAt => RampModels.BusDoorsAt[1 + Mine];
+    private Vector3 InBus => new(Mine == 0 ? 0.35f : -0.35f, 0, -DoorAt + 0.2f);
+
+    // ---- to the aircraft --------------------------------------------------------------------------------------------------------
+
+    private async Task Leave()
+    {
+        // (time enough for the ticket: the gate's buses come half an hour before)
+        if (Next(false, AirTraffic.Clock + 90) is not var (flight, trip, door)) { Expect(false, "a flight leaves by bus"); return; }
+        GD.Print(F($"{Log} {flight.Number} at {flight.Blocks:HH:mm} from stand {flight.Stand}, gate {door.Ref}: buses {string.Join(", ", Ramp.BusesOf(_airport, flight.Id)!.Trips.Select(t => $"{Clock(t.In.From)}-{Clock(t.In.To)} there {Clock(t.Out.From)}"))}; now {Clock(AirTraffic.Clock)}"));
+        await Pace(Fast);
+        // it is on sale from some hours before on
+        for (int k = 0; k < 400 && Desk.Record.Step != PassengerStep.Ticket; k++)
+        {
+            Desk.Request(PassengerAsk.Buy, _airport, flight.Id);
+            await Until(() => Desk.Record.Step == PassengerStep.Ticket, 20);
+        }
+        Desk.Request(PassengerAsk.CheckIn);
+        Expect(await Until(() => Desk.Record.HasPass, 20), $"checked in, seat {Desk.Record.SeatName}");
+        var reader = Plan.Anchors.Find(a => PassengerRules.ServiceOf(Plan, a) == CounterService.Gate && a.Ref == door.Ref);
+        Expect(reader != null, $"gate {door.Ref} has a reader");
+        if (reader == null) return;
+        await Put(reader.Level, reader.Frame.Out(new Vector2(Mine * 0.7f, reader.D / 2 + 0.7f)));
+        Expect(await Until(() => PassengerRules.Boards(flight, AirportFlights.Now) || AirTraffic.Clock > trip.In.From - 40, 7200), "boarding is called");
+        await Pace(1);
+        // the first bus that is still to be caught
+        if (Ramp.BusesOf(_airport, flight.Id)!.Trips.Find(t => t.In.To - AirTraffic.Clock > 40) is not { } mine) { Expect(false, "a bus is still to come after boarding is called"); return; }
+        trip = mine;
+        Me!.TryInteract();
+        Expect(await Until(() => Desk.Record.Step == PassengerStep.Boarded, 10), $"the pass is read ({Desk.Word})");
+        Expect(await Until(() => Desk.Bus is BusNews.Comes or BusNews.Stands && Desk.NextText.Contains("bus", StringComparison.Ordinal), 20), $"and the bus is spoken of: {Desk.NextText}");
+        await Picture("b1_gate");
+        Vector3 Inside() => At(door.Level, door.At - door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
+        Vector3 Outside() => At(door.Level, door.At + door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
+        await Put(door.Level, door.At - door.Out * 2.2f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
+        Expect(await Until(() => Ramp.Find(_airport, trip) is { Host.DeckReady: true, Host.DeckDoors: not 0 }, 400), $"the bus stands there, its doors open ({Clock(AirTraffic.Clock)})");
+        if (Ramp.Find(_airport, trip) is not var (host, _)) { Expect(false, "its bus is there"); return; }
+        Expect(await Until(() => Desk.Bus == BusNews.Stands, 5), $"said too: {Desk.NextText}");
+        var stop = host.GlobalPosition;
+        await Picture("b2_bus_at_the_gate", from: Beside(host, trip.First, 13, 4.5f, -9));
+        Expect(await To(Inside, 20) && await To(Outside, 20), "out by the gate's door");
+        Expect(await Board(host, trip.First), "into the bus");
+        Expect(Me.DeckOn == host.DeckKey, $"aboard of it ({Me.DeckOn})");
+        Expect(await Until(() => Desk.Bus == BusNews.Rides, 5), $"it is the right one: {Desk.NextText}");
+        await Picture("b3_in_the_bus", from: (host.ToGlobal(new Vector3(0.2f, 1.75f, 2.4f)), host.ToGlobal(new Vector3(-0.1f, 1.35f, -5))));
+        await Ride(host, trip, stop);
+        Expect(await Until(() => Desk.Bus == BusNews.There, 10), $"said where to go: {Desk.NextText}");
+        await Picture("b5_at_the_aircraft", from: Beside(host, trip.Second, 14, 6, 9));
+        Expect(await Alight(host, trip.Second), "out at the aircraft");
+        Expect(await Until(() => Ramp.StairsAt(_airport, flight.Stand!) != null, 60), "stairs stand at it");
+        if (Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
+        // round the bus's end, whatever side its doors are
+        Expect(await To(() => stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.5f + Mine)), 90, 0.4f), "to the foot of the stairs");
+        await Picture("b6_stairs", from: (stairs.ToGlobal(new Vector3(7, 3.5f, 13)), stairs.ToGlobal(new Vector3(0, 2, 0))));
+        Me.WalkControls = () => (((stairs.ToGlobal(new Vector3(0, 0, Math.Max(-AirstairsLayout.LipZ - 1.2f, stairs.ToLocal(Me.GlobalPosition).Z - 1.2f))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
+        bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 40);
+        Me.WalkControls = null;
+        Expect(up, $"up the stairs and into the cabin (deck '{Me.DeckOn}')");
+        await Until(() => Desk.Next == PassengerNext.Sit, 5);
+        Expect(Desk.Next == PassengerNext.Sit, $"to the seat: {Desk.NextText}");
+        Say("in the cabin");
+        if (!Solo) Expect(await Heard(Other, "in the cabin", 60), "the other one is in it too");
+        Desk.Request(PassengerAsk.GiveUp);
+        await Until(() => !Desk.Record.Travels, 5);
+    }
+
+    private string Other => _role == "A" ? "B" : "A";
+    private static (Vector3, Vector3) Beside(ApronBusHost host, int side, float off, float up, float ahead) =>
+        (host.ToGlobal(new Vector3(side * off, up, -5 - ahead)), host.ToGlobal(new Vector3(0, 1.4f, -4)));
+
+    private async Task<bool> Board(ApronBusHost host, int side) =>
+        await To(() => host.ToGlobal(new Vector3(side * (RampModels.BusHalf + 1), 0, -DoorAt)), 40) && await To(() => host.ToGlobal(new Vector3(0, 0, -DoorAt)), 15) && await To(() => host.ToGlobal(InBus), 10, 0.2f);
+
+    private async Task<bool> Alight(ApronBusHost host, int side) =>
+        await To(() => host.ToGlobal(new Vector3(0, 0, -DoorAt)), 10) && await To(() => host.ToGlobal(new Vector3(side * (RampModels.BusHalf + 1.3f), 0, -DoorAt)), 15) && await Until(() => Me!.DeckOn == "", 5);
+
+    /// <summary>In the bus until its doors open at the other end: carried, and the other one seen beside.</summary>
+    private async Task Ride(ApronBusHost host, BusTrip trip, Vector3 stop)
+    {
+        Say(F($"rides {Mine}"));
+        if (!Solo) Expect(await Heard(Other, "rides", 60), "the other one is in it too");
+        int steps = 0, falling = 0, seen = 0, hidden = 0;
+        float most = 0, off = 0, offMost = 0;
+        var was = host.ToLocal(Me!.GlobalPosition);
+        bool pictured = false, waited = true;
+        while (host.Clock < trip.Out.From + BusTrip.Leaf)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (AirTraffic.Clock > trip.Out.From + 400) { waited = false; break; }
+            if (host.Clock < trip.With.From) continue;
+            steps++;
+            if (Me.DeckOn != host.DeckKey || MathF.Abs(host.ToLocal(Me.GlobalPosition).Y - RampModels.BusFloor) > 0.3f) falling++;
+            var q = host.ToLocal(Me.GlobalPosition);
+            most = Math.Max(most, q.DistanceTo(was));
+            was = q;
+            foreach (var p in FootPlayer.InTree)
+                if (p != Me && !p.Npc && !p.IsMultiplayerAuthority() && FootPlayer.NetId(p.Name) is > 0 && p.DeckOn == host.DeckKey)
+                {
+                    seen++;
+                    if (!p.IsVisibleInTree()) hidden++;
+                    var at = host.ToLocal(p.GlobalPosition);
+                    off = new Vector2(at.X + InBus.X, at.Z + RampModels.BusDoorsAt[2 - Mine] - 0.2f).Length();
+                    offMost = Math.Max(offMost, off);
+                }
+            if (!pictured && host.Clock > (trip.With.From + trip.With.To) / 2)
+            {
+                pictured = true;
+                await Picture("b4_under_way", from: Beside(host, 1, 16, 5, 6));
+            }
+        }
+        Expect(waited, "the bus arrives");
+        Expect(steps > 300 && falling == 0 && most < 0.15f, F($"carried by the bus: {steps} steps, {falling} not on its floor, {most * 100:F0} cm the most in one, {stop.DistanceTo(host.GlobalPosition):F0} m along"));
+        if (!Solo) Expect(seen > steps * 0.8 && hidden == 0 && offMost < 0.7f, F($"the other one was seen in the bus {seen} of {steps} steps, {hidden} hidden, {offMost:F2} m from its place at the most"));
+    }
+
+    // ---- from the aircraft ------------------------------------------------------------------------------------------------------
+
+    private async Task Land()
+    {
+        (Flight F, BusTrip T, TerminalDoor Door)? next;
+        if (_role == "B")
+        {
+            string? said = await HeardStarting("A", "lands", 300);
+            next = said == null ? null : Next(true, double.Parse(said.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture) - 1);
+        }
+        else
+        {
+            next = Next(true, AirTraffic.Clock + 120);
+            if (next is { } n) Say(F($"lands {n.T.In.From:F1}"));
+        }
+        if (next is not var (flight, trip, door)) { Expect(false, "a flight comes in to a stand with a bus"); return; }
+        GD.Print(F($"{Log} {flight.Number} comes in to stand {flight.Stand} at {flight.Blocks:HH:mm}, its bus {Clock(trip.In.From)}-{Clock(trip.In.To)} to gate {door.Ref}; now {Clock(AirTraffic.Clock)}"));
+        await Pace(Fast);
+        await Until(() => AirTraffic.Clock > trip.In.From - 45, 7200);
+        await Pace(1);
+        // beside where the bus stops
+        Expect(await Until(() => Ramp.Find(_airport, trip) != null && Ramp.OnGround(_airport, trip.From.Move(DoorAt, trip.First * 6).At) != null, 60), "the stand is here");
+        Me!.DebugLaunch(Ramp.OnGround(_airport, trip.From.Move(DoorAt, trip.First * 6).At)!.Value + Vector3.Up * 0.5f, Vector3.Zero);
+        Expect(await Until(() => Ramp.Find(_airport, trip) is { Host.DeckReady: true, Host.DeckDoors: not 0 }, 200), $"the bus stands there, its doors open ({Clock(AirTraffic.Clock)})");
+        if (Ramp.Find(_airport, trip) is not var (host, _)) return;
+        var stop = host.GlobalPosition;
+        await Picture("c1_after_landing", from: Beside(host, trip.First, 14, 6, 9));
+        Expect(await Board(host, trip.First), "into the bus");
+        await Ride(host, trip, stop);
+        await Picture("c2_at_the_door", from: Beside(host, trip.Second, 13, 4.5f, -9));
+        Expect(await Alight(host, trip.Second), "out at the terminal");
+        var side = new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f;
+        Expect(await To(() => At(door.Level, door.At + door.Out * 2.2f + side), 90) && await Until(() => _building.Ready(_building.ToLocal(Me.GlobalPosition), 12), 30)
+            && await To(() => At(door.Level, door.At - door.Out * 2 + side), 20), "in by the gate's door");
+        Expect(await Until(() => Desk.At.Place == PassengerPlace.Airside, 5), $"in the terminal ({Desk.At.Place})");
+        Say("in the terminal");
+        if (!Solo) Expect(await Heard(Other, "in the terminal", 60), "the other one too");
+    }
+}

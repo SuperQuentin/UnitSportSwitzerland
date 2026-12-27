@@ -19,6 +19,7 @@ namespace UnitSport.Bots;
 /// Where the gate's jet bridge is at an aircraft that stays a while, it goes through it into the cabin and back (#424).
 /// Half of them travel (#2935): a ticket and a seat by the methods a player's game asks, the gate's reader when boarding is called,
 /// their own seat. They get up again before the bridge leaves: the flight itself is not a bot's yet.
+/// Where there is no bridge its flight's bus takes it to the aircraft (<see cref="BotBusTrip"/>, #3010).
 /// Where the gates are in another building it rides the cabin there (#2977), looks at a gate and rides back.
 /// </summary>
 public sealed class BotTerminalVisit(Random rng)
@@ -52,6 +53,7 @@ public sealed class BotTerminalVisit(Random rng)
     {
         var body = bot.Body;
         bot.Intent = BotIntent.Stand;
+        if (_bus != null) return ByBus(bot, now, space);
         if (double.IsNaN(_since)) _since = now;
         if (AirportTerminals.For(body.Origin)?.At(body.GlobalPosition, _phase <= Phase.Walk ? 1000 : FindRadius * 1.5f) is not var (place, building)) return true;
         var inside = building;
@@ -76,7 +78,7 @@ public sealed class BotTerminalVisit(Random rng)
                     var flat = new Vector2(at.X, at.Z);
                     // --botgate <stand> (the jet bridge's check): to that stand's gate, and waiting there for its bridge
                     int asked = s_gate == null ? -1 : plan.Gates.FindIndex(g => building.Shape.Bridges.Any(b => b.Bridge.Stand == s_gate && b.Bridge.Door == g.Door));
-                    int pick = asked >= 0 ? asked : Ticket(body, place.Site.Code, plan) is >= 0 and var its ? its : rng.Next(10000);
+                    int pick = asked >= 0 ? asked : Ticket(body, place, plan) is >= 0 and var its ? its : rng.Next(10000);
                     _key = plan.Key;
                     _away = asked < 0 && _flight == null && plan.Stations.Exists(s => s.Way.Stands.Count > 0) && (s_cabin || plan.Gates.Count == 0 || rng.Next(3) == 0);
                     _trip = TerminalBuilding.Aside(() => _away ? AirportTerminals.TripToCabin(plan, flat, pick) : AirportTerminals.TripToGate(plan, flat, pick));
@@ -159,6 +161,11 @@ public sealed class BotTerminalVisit(Random rng)
                 return false;
             case Phase.Linger:
                 if (_flight is { } flight && !Boarding(bot, flight, now)) return false;
+                if (_boarded && _busDoor >= 0 && _flight is { } its1)
+                {
+                    _bus = new BotBusTrip(building, place.Site.Code, its1, _busDoor, rng.NextSingle() * 1.2f - 0.6f);
+                    return false;
+                }
                 if (now - _since < _linger && s_gate == null && !_boarded) return false;
                 if (_bridge == null && BridgeHere(building) is { } bridge && bridge.StaysOpen(BridgeStay)
                     && (s_gate == null || AirTraffic.Clock > bridge.Order!.Value.At + bridge.Seconds + 90))
@@ -214,20 +221,56 @@ public sealed class BotTerminalVisit(Random rng)
 
     // --botcabin (a check's): always by cabin to a dock where there is one
     private static readonly bool s_cabin = Core.CmdArgs.Has("--botcabin");
-    private static readonly bool s_fly = Core.CmdArgs.Has("--botfly");
+    private static readonly bool s_fly = Core.CmdArgs.Has("--botfly") || Core.CmdArgs.Has("--botbus");
+    // --botbus: always a flight that is boarded by bus
+    private static readonly bool s_bus = Core.CmdArgs.Has("--botbus");
+    /// <summary>The door its bus is boarded by; −1: it goes by a bridge.</summary>
+    private int _busDoor = -1;
+    private BotBusTrip? _bus;
+
+    /// <summary>By bus to the aircraft and into its seat; who misses the last one goes back to the street.</summary>
+    private bool ByBus(Bot bot, double now, PhysicsDirectSpaceState3D space)
+    {
+        var body = bot.Body;
+        if (body.Sitting) { _bus = null; Go(Phase.Seat, now); return false; }
+        if (_seating > 0)
+        {
+            if (now - _seating > 120) return GiveUp(bot, "its seat is not to be had");
+            Sit(bot, now);
+            return false;
+        }
+        switch (_bus!.Think(bot, now, space))
+        {
+            case BotBusTrip.Result.Going: return false;
+            case BotBusTrip.Result.InCabin: _seating = now; return false;
+            case BotBusTrip.Result.Missed:
+                GD.Print($"[bots] {body.Name} has missed the last bus of {_flight?.Number}");
+                AirPassengers.Instance?.Serve(body, PassengerAsk.GiveUp);
+                (_bus, _busDoor, _flight, _boarded, _linger) = (null, -1, null, false, 0);
+                return false;
+            default: return GiveUp(bot, $"lost on the way by {_bus.State}");
+        }
+    }
+
+    private double _seating;
     private Flight? _flight;
     private bool _boarded, _asked;
     private double _next;
 
     /// <summary>A ticket and a seat for a flight that leaves by a jet bridge within the hour; its gate's place in the plan, -1 without one.</summary>
-    private int Ticket(Player.FootPlayer body, string airport, TerminalPlan plan)
+    private int Ticket(Player.FootPlayer body, TerminalPlace place, TerminalPlan plan)
     {
+        string airport = place.Site.Code;
         if (!s_fly && rng.Next(2) == 0 || AirPassengers.Instance is not { } desk || AirportFlights.Book(airport) is not { } book) return -1;
         var now = AirportFlights.Now;
         foreach (var (f, no) in PassengerRules.Offers(book, now, 12, f => PassengerPlaces.SeatsOf(airport, f)))
         {
             if (no != PassengerAnswer.Ok || (f.Blocks - now).TotalMinutes is < 12 or > 60) continue;
             int gate = plan.Gates.FindIndex(g => g.Stand == f.Stand && g.Contact && g.Door >= 0);
+            _busDoor = -1;
+            // (one without a bridge goes by bus, #3010: its gate is by the ground, and there must be time to walk to it)
+            if (gate < 0 && (f.Blocks - now).TotalMinutes > 32 && BotBusTrip.GateFor(place.Site, place, plan, f.Stand) is >= 0 and var by) (gate, _busDoor) = (by, plan.Gates[by].Door);
+            if (s_bus && _busDoor < 0) continue;
             if (gate < 0 || desk.Serve(body, PassengerAsk.Buy, airport, f.Id) != PassengerAnswer.Ok || desk.Serve(body, PassengerAsk.CheckIn) != PassengerAnswer.Ok) continue;
             _flight = f;
             return gate;
@@ -293,7 +336,7 @@ public sealed class BotTerminalVisit(Random rng)
     private double _linger;
 
     /// <summary>What it is doing, for logs.</summary>
-    public string State => _route == null ? $"{_phase}{(_trip is { IsCompleted: false } ? ", finding the way" : "")}" : $"{_phase}, point {_route.Leg} of {_route.Points.Count}";
+    public string State => _bus != null ? _bus.State : _route == null ? $"{_phase}{(_trip is { IsCompleted: false } ? ", finding the way" : "")}" : $"{_phase}, point {_route.Leg} of {_route.Points.Count}";
 
     private bool GiveUp(Bot bot, string why)
     {
