@@ -78,7 +78,8 @@ public partial class ApronBusProbe : PassengerProbe
     private async Task Foot()
     {
         var known = AirportTerminals.Known.Where(t => t.Site.Code == _airport).ToList();
-        bool Walks(Flight f) => f is { Cancelled: false, Cargo: false, Arrives: false, Stand: { } s } && AirportTerminals.Instance!.WayTo(_airport, s).Way == People.ApronWay.Foot;
+        bool Walks(Flight f) => f is { Cancelled: false, Cargo: false, Arrives: false, Stand: { } s } && AirportTerminals.Instance!.WayTo(_airport, s).Way == People.ApronWay.Foot
+            && global::UnitSport.Airports.Fleet.AircraftDress.Of(f).Type.Walkable;   // (only those have stairs in the world)
         Flight? flight = null;
         foreach (var place in known)
         {

@@ -43,7 +43,7 @@ no longer flies alone. Nothing is sent: all of it follows from the flights, the 
   a rule (`GateWay.Later`), for its day is planned before the buses': about when the first bus lets them out, not to the second.
 - **In file**: everybody climbs at `StairsWay.Speed`, so the distance at the foot is kept; a player on the stairs is passed by a hand's width, never stopped.
 - **The seats** follow (`CabinStay.Who`): with a bus by `BusSeats` (each person's moment at the bus's door ± 45 s, a held-up bus's lag included), on foot by `GateWay.Walk`.
-- **Not there**: types with stairs of their own (no body to climb), and gates over the apron without a bridge (nobody is seen beyond the door).
+- **Not there**: aircraft one cannot walk into (`AircraftType.Walkable`: they have no body, so no stairs come to them), and gates over the apron without a bridge (nobody is seen beyond the door).
 
 ## Checks
 
