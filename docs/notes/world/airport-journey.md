@@ -4,7 +4,8 @@
 # The whole way through an airport as one check (#3025)
 
 `tools/airportjourney.sh` (`--airportjourney`, `AirportJourneyProbe`): one player, offline, in a car from where the signs of the road
-begin, parked, by the fingerposts to the door, by the terminal's signs to the desk, security, the gate, over the bridge to the seat.
+begin, parked, by the fingerposts to the door, by the terminal's signs to the desk, security, the gate, over the bridge to the seat,
+off the ground, and by the flight's button to where it goes; there by the signs through the passports to the bag's belt and the street.
 Without a place given it is the test airport and needs no data; `SHOTS=<dir>` opens a window, takes a picture of each part and gives true
 frame times; `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"` is a real airport.
 
@@ -17,6 +18,11 @@ frame times; `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"` is a real a
   (1.2 m/s), and frame times. A promise is wrong when it is over a minute short, or over twice too long and two minutes more; a row
   that names several gates gives the furthest, so only short is wrong there. Waiting (the gate not shown yet, boarding not called) runs at
   `--checkspeed` and is a note, not time on the way.
+- **The way out needs an airport to land at.** The test airport's flights all go to where that world has none: the button brings one back
+  home (right, and checked), and the way out is a second game that has just landed (`--journeyback --passengerlands`; `LEG=there|back`).
+  With `WHERE` and a destination in that world it follows in the first game, through whichever gate the button leads to.
+- Off the ground is a sample: 20 s of taxiing and 10 s of the climb are measured, the rest runs at `--checkspeed`.
+- The first game takes 3.2 GB: not a small job for the guard. The second is one.
 - A new part: a method that returns null or why not, one line in `Go`, and how to set the player at its end.
 
 Pure parts and their tests: `src/Airports/Journey/*.cs`, `AirportJourneyTests`.
