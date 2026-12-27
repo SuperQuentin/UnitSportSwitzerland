@@ -106,6 +106,9 @@ public sealed class JoinedMouthsTests
     // London (42.9839,-81.1978, link 1945): the same on a 1.77 m street, too short to ease the island away at the near mouth: the far
     // mouth's pocket keeps its width to the near one (#2998: taken off there, it was eased away within the street and lost its stop line)
     [InlineData(StripKind.Island, 627, true, 1.77)]
+    // the same street with no pocket at the far mouth: nothing to keep, both joints on their mouths (London 42.9975,-81.2473: 71 ends
+    // a lane off, #2998)
+    [InlineData(StripKind.Island, 627, false, 3)]
     public void A_short_street_with_a_median_keeps_one_median_and_begins_on_each_mouth(StripKind kind, int medianCm, bool farPocket, double street = 0)
     {
         // London (43.004455,-81.303083 and the held joins of #2934): an explicit street, two lanes each way about a median, both mouths
@@ -137,9 +140,9 @@ public sealed class JoinedMouthsTests
         Assert.Same(t, b.Transition);
         Assert.True(t.Strips.Count(s => s.Strip.Kind == kind && s.Strip.Way == StripWay.None) == 1, t.Describe());
         // mid-street the median is the street's, once
-        if (!farPocket) Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
+        if (!farPocket && street > 12.5) Assert.Equal(medianCm / 100.0, t.At(12.5).Strips.Where(s => s.Kind == kind && s.Way == StripWay.None).Sum(s => s.Width), 2);
         OnItsMouth(b);
-        if (street >= TransitionPlanner.EaseMin)
+        if (street >= TransitionPlanner.EaseMin || !farPocket)
         {
             OnItsMouth(a);
             return;

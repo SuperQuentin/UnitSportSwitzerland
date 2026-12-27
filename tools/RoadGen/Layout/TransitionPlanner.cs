@@ -143,6 +143,7 @@ public static class TransitionPlanner
         get { lock (Gate) return (_joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _steepest, _underMetre); }
     }
     private static readonly object Gate = new();
+    private static readonly HashSet<(long, bool)> OffEnds = [];
     private static int _joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _underMetre;
     private static double _steepest;
 
@@ -166,7 +167,9 @@ public static class TransitionPlanner
         }
         if (OffMouth(ExteriorPlanner.SectionAt(x, 0), x.Mouth) is not { } why) return;
         lock (Gate)
-            if (how == "joined") _offJoined++;
+            // (each end once: the planner passes over a junction more than once)
+            if (!OffEnds.Add((x.LinkId, x.AtEnd))) return;
+            else if (how == "joined") _offJoined++;
             else if (how == "planned apart") _offApart++;
             else _offOwn++;
         var at = x.Axis?.At(0, 0) ?? default;
@@ -808,13 +811,17 @@ public static class TransitionPlanner
         double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
         // (#2998) held, the far end's straddling strip still easing at the near mouth is taken off there with the rest: left on, it
         // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
-        // (#2998) only on a street with room for the near end's ease (EaseMin): on a shorter one the far mouth's pocket, out of the
-        // straddling strip, would be eased away within the street and lose its arrow and stop line (London 42.9839,-81.1978, link 1945:
-        // 1.77 m). There the pocket keeps its width to the near mouth, whose joint is left off its centre line (a lane before a joint).
-        // EaseMin lies between the two streets measured, 1.77 m (kept) and link 1600's 11.8 m (taken off); the stage lists those between
-        var offCentre = held ? (Near: CentreAt(0) + (d >= EaseMin ? Across(0) : 0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        // (#2998) kept on only where the far mouth's left pocket comes out of that straddling strip and the street, 1.5 to 6 m
+        // (EaseMin), has no room to ease it: taken off there, the pocket was eased away within the street and lost its arrow and
+        // stop line (London 42.9839,-81.1978, link 1945: 1.77 m), so the near joint stays off its centre line (a lane before a joint).
+        // Under 1.5 m no arrow or stop line fits and on a longer street the pocket keeps its storage: the joint first. EaseMin lies
+        // between the two streets measured, 1.77 m (kept) and link 1600's 11.8 m (taken off); the stage lists those between
+        bool farPocketOut = b.Arm.Mouth.Strips.Any(x => PocketRules.Left.Owns(x.Id))
+            && straddles.Any(id => bWidths.TryGetValue(id, out var p) && p.At(0) < NormalB(id) - 0.05);
+        bool keepAcross = farPocketOut && d >= ShortMedianFrom && d < EaseMin;
+        var offCentre = held ? (Near: CentreAt(0) + (keepAcross ? 0 : Across(0)) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
         if (held && !spread && d >= ShortMedianFrom && d < ShortMedianTo && Math.Abs(Across(0)) > 0.01 && a.Arm.Axis is { } axis)
-            ShortMedianStreets.TryAdd(a.Arm.LinkId, (d, Across(0), d >= EaseMin, axis.At(0, 0)));
+            ShortMedianStreets.TryAdd(a.Arm.LinkId, (d, Across(0), !keepAcross, axis.At(0, 0)));
         // (#2998) spread: each end's offset eased off over the whole street, the least it can swing on top of the street's own changes
         double Ease(double most) => spread ? d : Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());

@@ -211,7 +211,7 @@ public static class CubeNetworkStage
         if (!UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets.IsEmpty)
         {
             var sm = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets;
-            Console.WriteLine($"    transition planner (#2998): {sm.Count:N0} held streets of 1.5-12 m with the far median still easing at the near mouth, {sm.Values.Count(v => v.TakenOff):N0} of them taken off there (6 m or more)");
+            Console.WriteLine($"    transition planner (#2998): {sm.Count:N0} held streets of 1.5-12 m with the far median still easing at the near mouth, {sm.Values.Count(v => !v.TakenOff):N0} of them kept on there (a far pocket out of it, under 6 m)");
             foreach (var (link, v) in sm.OrderBy(kv => kv.Value.Street))
                 Console.WriteLine(FormattableString.Invariant($"      short median street: link {link} {v.Street:F2} m, median {v.Across:F2} m {(v.TakenOff ? "taken off" : "kept")}, mouth at {v.At.X:F1},{v.At.Y:F1}"));
         }
