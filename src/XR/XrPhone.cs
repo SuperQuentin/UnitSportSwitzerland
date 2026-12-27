@@ -66,7 +66,9 @@ internal sealed class XrPhone
     /// <summary>The grip that holds the phone is spent: <see cref="XrHands"/> takes nothing with it.</summary>
     public bool HoldingGripClaimed { get; private set; }
     /// <summary>The free hand's grip is on the hinge.</summary>
-    public bool FreeGripClaimed => _hinge;
+    public bool FreeGripClaimed => _hinge || _holoGrab;
+    /// <summary>The free hand holds the Map's hologram (#1827).</summary>
+    private bool _holoGrab;
 
     public XrPhone(Node parent, XRController3D left, XRController3D right, XRController3D leftGrip, XRController3D rightGrip, XrHand leftHand, XrHand rightHand)
     {
@@ -144,7 +146,7 @@ internal sealed class XrPhone
 
         if (phone == null || player == null)
         {
-            HoldingGripClaimed = _hinge = false;
+            HoldingGripClaimed = _hinge = _holoGrab = false;
             return;
         }
         Ring(phone, head, leftHanded);
@@ -157,7 +159,7 @@ internal sealed class XrPhone
         }
         if (!phone.IsOut)
         {
-            _heldByGrip = _touching = _hinge = false;
+            _heldByGrip = _touching = _hinge = _holoGrab = false;
             _homing = -1f;
             HoldingGripClaimed = false;
             player.PhoneVrPose = null;
@@ -216,7 +218,10 @@ internal sealed class XrPhone
         }
         var frame = model.GlobalTransform.Orthonormalized();
 
-        Hinge(phone, frame, model.Fold, freeAt, freeClosing, freeOpening);
+        // the Map's hologram over the phone (#1827): the free hand grabs it to turn and zoom, the fingertip picks on it
+        Vector3? holoTip = XrSession.Simulated && SimTip != null ? SimTip : pointing.Visible ? pointing.IndexTip : null;
+        _holoGrab = phone.VrHologram(freeAt, hold.Origin, _freeClosed, holoTip);
+        Hinge(phone, frame, model.Fold, freeAt, freeClosing && !_holoGrab, freeOpening);
         Camera(phone, frame, head, tracked && !simulated ? _left.GetFloat(XrPad.Inputs.Trigger) : SimTrigger ? 1f : 0f, dt);
         Near(phone, frame, model.Fold, head);
 

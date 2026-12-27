@@ -3,7 +3,8 @@
 
 # Paint arena: a 4v4 paint shooter with marmot diving
 
-Status: **planned**, nothing built. Tracking issue: #2408.
+Status: **phase 1 played by the owner and being tuned, phase 2 approved** (Dec 16 2026). Tracking issue: #2408.
+Phase 2 in detail: `paint-arena-phase2.md`.
 
 Two Swiss paintball teams fight to cover an arena in their colour. Diving into your own paint turns you into a
 marmot: fast, hidden, refilling, and able to climb painted walls. Inspired by Splatoon's Turf War; every name, model,
@@ -11,8 +12,8 @@ map and sound is our own.
 
 | Phase | State | What it proves or adds |
 |---|---|---|
-| 1 Feel prototype | planned | One player, one grey-box arena, marker, paint, marmot swimming. **Go / no-go: is it fun?** |
-| 2 Networked match | planned | Lobby, teams, shared paint, hits, splats, respawn, score, results |
+| 1 Feel prototype | built, tuning (PR #2410) | One player, one grey-box arena, marker, paint, marmot swimming. **Go / no-go: is it fun?** |
+| 2 Networked match | approved, designed | Lobby, teams, shared paint, hits, splats, respawn, score, results |
 | 3 Full kit and bots | planned | Sniper, grenade, Avalanche special, bots, first finished arena |
 | 4 Park and polish | planned | Paintball park on the map, VR comfort, music, results show, rewards |
 
@@ -31,6 +32,10 @@ map and sound is our own.
 | Camera | Third person, over the shoulder |
 | Arenas | Dedicated, compact, hand-designed, symmetrical |
 | Entry | Activities menu or chat command, and a paintball park on the map |
+
+After playing phase 1 (Dec 16 2026), the owner added: no camera zoom and a camera closer to the shoulder, a minimum area
+of paint before one can dive, jump helps at a painted wall instead of fighting the automatic climb, funnier and more
+modern sounds, and a charged shot on the marker with the right mouse button.
 
 Everything below is a proposal. Numbers are starting values to tune in phase 1, not measurements.
 
@@ -161,7 +166,8 @@ Positions go on the wire relative to the arena. Nothing new is keyed by LV95 (`g
 |---|---|---|---|
 | Shoot / charge | Left mouse | Right trigger | Right trigger, aimed by hand |
 | Dive (hold) | The crouch key | Left trigger | Left trigger |
-| Grenade (hold to aim) | Right mouse | Right shoulder | Grip it from the belt and throw |
+| Charged shot (hold, release) | Right mouse | Set with the phase 1 tuning | Set with the phase 1 tuning |
+| Grenade (hold to aim) | To decide in phase 3 | To decide in phase 3 | Grip it from the belt and throw |
 | Special | Q | Press both sticks | Raise both hands and pull both triggers |
 | Jump | Space | A | A |
 

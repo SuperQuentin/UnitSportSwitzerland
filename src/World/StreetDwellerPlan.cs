@@ -1,11 +1,23 @@
 using Godot;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Village;
 
 namespace UnitSport.World;
 
 /// <summary>What a street dweller (#2318) does: sits on a bench, waits at a stop (seated or standing), looks in a window, chats.</summary>
-public enum DwellerKind : byte { Bench, StopSeat, StopStand, Window, Chat }
+public enum DwellerKind : byte
+{
+    Bench, StopSeat, StopStand, Window, Chat,
+    /// <summary>A village's (S32, #2571): someone out at their own door, looking down the lane.</summary>
+    Doorstep,
+    /// <summary>A farmer standing in the farmyard by a barn's door (S32).</summary>
+    Farm,
+    /// <summary>A village square's (S32): people stopped by the fountain or under the linden, chatting.</summary>
+    Square,
+    /// <summary>Someone in the garden (S32): bent over the vegetable patch, at the laundry line.</summary>
+    Garden,
+}
 
 /// <summary>
 /// One place a street dweller can be, in the tile node's frame: <see cref="At"/> the hip (seated) or the feet (standing),
@@ -19,7 +31,8 @@ public readonly record struct DwellerSpot(DwellerKind Kind, uint Group, int Plac
 }
 
 /// <summary>A building's door the dwellers read (#2318): where, the way out, its width, and whether a shop window flanks it.</summary>
-public readonly record struct FrontDoor(Vector3 Position, Vector3 Outward, float Width, bool Shop);
+public readonly record struct FrontDoor(Vector3 Position, Vector3 Outward, float Width, bool Shop,
+    BuildingKind Kind = BuildingKind.House, bool Vehicle = false);
 
 /// <summary>
 /// Where the street's stationary people go (#2318, street life of #2250): pure, from what the tile already planned, so every
@@ -27,7 +40,8 @@ public readonly record struct FrontDoor(Vector3 Position, Vector3 Outward, float
 /// (the road tile's <see cref="PointPropType.StopFurniture"/> and stop props), before a shop's windows either side of its door,
 /// and a pair stopped for a chat beside a door where the sidewalk is wide. Each spot carries its place's busy-ness
 /// (<see cref="Scale"/>): a city centre's or an old town's 1, a mountain village's a bench and a stop's few, open country's none
-/// but a stop's. When they are there is <c>PatronSchedule</c>'s, by the hour.
+/// but a stop's. A village (S32, #2571) has its own: someone out at a house's door, a farmer by a barn, a chat by the square's
+/// fountain or linden, the village's benches (#2267's dressing). When they are there is <c>PatronSchedule</c>'s, by the hour.
 /// </summary>
 public static class StreetDwellerPlan
 {
@@ -41,6 +55,16 @@ public static class StreetDwellerPlan
     public const float ChatOut = 1.4f, ChatPast = 3.0f, ChatHalf = 0.45f, ChatRoom = 2.6f;
     /// <summary>The share of doors that have a chatting pair's spot beside them.</summary>
     public const double ChatShare = 0.3;
+    /// <summary>A village's chat needs only this much room from the carriageway (m): its lanes have no sidewalk, the pair stands on the verge.</summary>
+    public const float VillageChatRoom = 1.2f;
+    /// <summary>The share of a village's house doors with someone out at them (S32), and how far out and past the door's edge (m).</summary>
+    public const double DoorstepShare = 0.65;
+    public const float DoorstepOut = 0.9f, DoorstepPast = 0.35f;
+    /// <summary>The share of barn doors with a farmer by them (S32), and where: out in the yard and past the door's edge (m).</summary>
+    public const double FarmShare = 0.6;
+    public const float FarmOut = 2.2f, FarmPast = 0.8f;
+    /// <summary>The square's people stand this far from a fountain's or a linden's middle (m).</summary>
+    public const float FountainOut = 1.3f, LindenOut = 2.4f;
 
     /// <summary>How busy a kind of dweller is in a class of place, 0 (never) .. 1 (a centre at its busiest hour).</summary>
     public static float ClassScale(DwellerKind k, SettlementClass c) => k switch
@@ -48,12 +72,13 @@ public static class StreetDwellerPlan
         DwellerKind.Bench => c switch
         {
             SettlementClass.OldTown or SettlementClass.CityCentre => 1f, SettlementClass.CityResidential => 0.55f,
-            SettlementClass.Suburb => 0.35f, SettlementClass.Village => 0.35f, SettlementClass.MountainVillage => 0.25f, _ => 0f,
+            SettlementClass.Suburb => 0.35f, SettlementClass.Village => 0.5f, SettlementClass.MountainVillage => 0.4f,
+            SettlementClass.Hamlet => 0.3f, _ => 0f,
         },
         DwellerKind.StopSeat or DwellerKind.StopStand => c switch
         {
             SettlementClass.OldTown or SettlementClass.CityCentre => 1f, SettlementClass.CityResidential => 0.7f,
-            SettlementClass.Suburb => 0.45f, SettlementClass.Village => 0.35f, SettlementClass.MountainVillage => 0.2f, _ => 0.15f,
+            SettlementClass.Suburb => 0.45f, SettlementClass.Village => 0.45f, SettlementClass.MountainVillage => 0.35f, _ => 0.15f,
         },
         DwellerKind.Window => c switch
         {
@@ -62,7 +87,29 @@ public static class StreetDwellerPlan
         },
         DwellerKind.Chat => c switch
         {
-            SettlementClass.OldTown or SettlementClass.CityCentre => 1f, SettlementClass.CityResidential => 0.35f, _ => 0f,
+            SettlementClass.OldTown or SettlementClass.CityCentre => 1f, SettlementClass.CityResidential => 0.35f,
+            SettlementClass.Village => 0.35f, SettlementClass.MountainVillage => 0.3f, SettlementClass.Hamlet => 0.25f, _ => 0f,
+        },
+        // a village's (S32): fewer than a town's crowd, but someone in most views of a lane by day
+        DwellerKind.Doorstep => c switch
+        {
+            SettlementClass.Village => 0.75f, SettlementClass.MountainVillage => 0.7f, SettlementClass.Hamlet => 0.55f,
+            SettlementClass.Suburb => 0.15f, _ => 0f,
+        },
+        DwellerKind.Garden => c switch
+        {
+            SettlementClass.Village or SettlementClass.MountainVillage or SettlementClass.Hamlet => 0.55f,
+            SettlementClass.Suburb => 0.3f, _ => 0f,
+        },
+        DwellerKind.Farm => c switch
+        {
+            SettlementClass.OldTown or SettlementClass.CityCentre or SettlementClass.CityResidential => 0f,
+            SettlementClass.Suburb => 0.3f, _ => 0.6f,
+        },
+        DwellerKind.Square => c switch
+        {
+            SettlementClass.Village => 0.8f, SettlementClass.MountainVillage => 0.7f, SettlementClass.Hamlet => 0.5f,
+            SettlementClass.Suburb => 0.4f, _ => 0f,
         },
         _ => 0f,
     };
@@ -82,8 +129,108 @@ public static class StreetDwellerPlan
             foreach (var it in benches)
                 if (it.Kind == ClutterKind.Bench) Bench(it, life.Map, spots);
         if (life.Roads is { } roads) Stops(roads, life.Map, spots, taken);
+        if (life.Village is { } dress)
+        {
+            // the dressing's pieces people would stand in: its benches (a fountain, a linden, a woodpile and bales once their own
+            // people stand by them)
+            foreach (var it in dress)
+                if (it.Kind == DressKind.Bench) Taken(it, taken);
+            foreach (var it in dress)
+                switch (it.Kind)
+                {
+                    case DressKind.Bench: VillageBench(it, life.Map, spots); break;
+                    case DressKind.Fountain or DressKind.Linden:
+                        Square(it, life.Map, ground, spots, taken);
+                        taken.Add(it.At.X, it.At.Y, it.Kind == DressKind.Fountain ? 1.7f : 1.0f);
+                        break;
+                    case DressKind.VegetablePatch or DressKind.LaundryLine or DressKind.Woodpile or DressKind.HayBales:
+                        Yard(it, life.Map, ground, spots, taken);
+                        if (it.Kind is DressKind.Woodpile or DressKind.HayBales) Taken(it, taken);
+                        break;
+                }
+        }
         foreach (var d in doors) Door(d, life.Map, ground, carriageway, spots, taken);
         return spots;
+    }
+
+    private static void Taken(in DressItem it, Grid taken) => taken.Add(it.At.X, it.At.Y, Math.Clamp(it.Length * 0.5f + 0.3f, 1f, 1.8f));
+
+    /// <summary>A dress piece's front (its +Z turned by its yaw) on the plan.</summary>
+    private static Vector3 FrontOf(in DressItem it) => new(Mathf.Sin(it.Yaw), 0f, Mathf.Cos(it.Yaw));
+
+    // a village's bench (#2267's dressing, S32): two seats on it, as a street bench's
+    private static void VillageBench(in DressItem it, SettlementMap map, List<DwellerSpot> spots)
+    {
+        float scale = ClassScale(DwellerKind.Bench, map.At(it.At.X, it.At.Y));
+        if (scale <= 0) return;
+        var f = FrontOf(it);
+        var along = new Vector3(f.Z, 0, -f.X);
+        var foot = new Vector3(it.At.X, it.Y, it.At.Y);
+        uint group = Key(foot.X, foot.Z, 0xB3C4u);
+        float half = Math.Min(0.45f, it.Length * 0.5f - 0.3f);
+        if (half <= 0.1f) return;
+        for (int p = 0; p < 2; p++)
+        {
+            var at = foot + along * (p == 0 ? -half : half) + f * 0.1f + Vector3.Up * BenchHip;
+            spots.Add(new DwellerSpot(DwellerKind.Bench, group, p, 2, at, YawOf(f), it.Y, scale));
+        }
+    }
+
+    // a village's garden and farmyard (S32): someone bent over the vegetable patch, at the laundry line, by the woodpile or the
+    // bales (the dressing's pieces, #2267), on the piece's open side
+    private static void Yard(in DressItem it, SettlementMap map, Func<Vector3, float?> ground, List<DwellerSpot> spots, Grid taken)
+    {
+        var kind = it.Kind is DressKind.Woodpile or DressKind.HayBales ? DwellerKind.Farm : DwellerKind.Garden;
+        float scale = ClassScale(kind, map.At(it.At.X, it.At.Y));
+        if (scale <= 0) return;
+        var f = FrontOf(it);
+        var along = new Vector3(f.Z, 0, -f.X);
+        var mid = new Vector3(it.At.X, it.Y, it.At.Y);
+        uint key = Key(mid.X, mid.Z, 0x9A2Du);
+        float side = Unit(key, 1) < 0.5 ? -1f : 1f;
+        // where they stand, and the way they look: at the patch's front, the line's middle, beside the pile or the bales
+        (Vector3 at, Vector3 look) = it.Kind switch
+        {
+            DressKind.VegetablePatch => (mid + f * 2.65f + along * side * 0.6f, -f),
+            DressKind.LaundryLine => (mid + f * 0.55f + along * side * Math.Min(0.8f, it.Length * 0.3f), -f),
+            DressKind.Woodpile => (mid + along * side * (it.Length * 0.5f + 0.6f) + f * 0.6f, (f - along * side * 0.6f).Normalized()),
+            _ => (mid + along * side * (it.Length * 0.65f + 0.7f) + f * 0.9f, (f - along * side * 0.6f).Normalized()),
+        };
+        if (!taken.IsClear(at.X, at.Z, 0.4f) || ground(at) is not { } y || MathF.Abs(y - it.Y) > 0.8f) return;
+        at.Y = y;
+        spots.Add(new DwellerSpot(kind, Hash(key, (uint)it.Kind, 0x9A2Eu), 0, 1, at, YawOf(look), y, scale));
+        taken.Add(at.X, at.Z, 0.4f);
+    }
+
+    // a village square (S32): a pair chatting by the fountain's long side or under the linden, and one more across from them
+    private static void Square(in DressItem it, SettlementMap map, Func<Vector3, float?> ground, List<DwellerSpot> spots, Grid taken)
+    {
+        float scale = ClassScale(DwellerKind.Square, map.At(it.At.X, it.At.Y));
+        if (scale <= 0) return;
+        var f = FrontOf(it);
+        var along = new Vector3(f.Z, 0, -f.X);
+        var mid = new Vector3(it.At.X, it.Y, it.At.Y);
+        float out_ = it.Kind == DressKind.Fountain ? FountainOut : LindenOut;
+        uint key = Key(mid.X, mid.Z, 0x5C0Au);
+        // the pair on the front side, facing each other along it; a third on the back side, looking at the water or the tree
+        var c = mid + f * out_;
+        var a = c - along * ChatHalf;
+        var b = c + along * ChatHalf;
+        if (taken.IsClear(a.X, a.Z, 0.4f) && taken.IsClear(b.X, b.Z, 0.4f) && ground(a) is { } ya && ground(b) is { } yb
+            && MathF.Abs(ya - yb) < 0.3f && MathF.Abs(ya - it.Y) < 0.8f)
+        {
+            uint group = Hash(key, 1u, 0x5C1u);
+            spots.Add(new DwellerSpot(DwellerKind.Square, group, 0, 2, a with { Y = ya }, YawOf((along + f * 0.3f).Normalized()), ya, scale));
+            spots.Add(new DwellerSpot(DwellerKind.Square, group, 1, 2, b with { Y = yb }, YawOf((-along + f * 0.3f).Normalized()), yb, scale));
+            taken.Add(a.X, a.Z, 0.4f);
+            taken.Add(b.X, b.Z, 0.4f);
+        }
+        var o = mid - f * out_ + along * (Unit(key, 3) < 0.5 ? -0.6f : 0.6f);
+        if (taken.IsClear(o.X, o.Z, 0.4f) && ground(o) is { } yo && MathF.Abs(yo - it.Y) < 0.8f)
+        {
+            spots.Add(new DwellerSpot(DwellerKind.Doorstep, Hash(key, 2u, 0x5C2u), 0, 1, o with { Y = yo }, YawOf(f), yo, scale));
+            taken.Add(o.X, o.Z, 0.4f);
+        }
     }
 
     private static float YawOf(Vector3 f) => Mathf.Atan2(-f.X, -f.Z);
@@ -172,6 +319,38 @@ public static class StreetDwellerPlan
         var right = new Vector3(o.Z, 0, -o.X);
         var cls = map.At(d.Position.X, d.Position.Z);
         uint key = Key(d.Position.X, d.Position.Z, 0xD0E5u);
+        // a barn's door (S32): a farmer out in the yard beside it, looking over the yard
+        if (d.Kind == BuildingKind.Agricultural)
+        {
+            if (ClassScale(DwellerKind.Farm, cls) is var fs and > 0 && Unit(key, 11) < FarmShare)
+            {
+                float fside = Unit(key, 12) < 0.5 ? -1f : 1f;
+                var at = d.Position + right * fside * (d.Width * 0.5f + FarmPast) + o * FarmOut;
+                if (taken.IsClear(at.X, at.Z, 0.5f) && ground(at) is { } y && MathF.Abs(y - d.Position.Y) < 1.2f)
+                {
+                    at.Y = y;
+                    var look = (o - right * fside * 0.6f).Normalized();
+                    spots.Add(new DwellerSpot(DwellerKind.Farm, Hash(key, 0xFA4Bu, 5u), 0, 1, at, YawOf(look), y, fs));
+                    taken.Add(at.X, at.Z, 0.5f);
+                }
+            }
+            return;
+        }
+        if (d.Vehicle) return;
+        // a village house's door (S32): someone out at it, beside the step, looking down the lane
+        if (!d.Shop && d.Kind is BuildingKind.House or BuildingKind.Apartment && ClassScale(DwellerKind.Doorstep, cls) is var ds and > 0
+            && Unit(key, 9) < DoorstepShare)
+        {
+            float dside = Unit(key, 10) < 0.5 ? -1f : 1f;
+            var at = d.Position + right * dside * (d.Width * 0.5f + DoorstepPast) + o * DoorstepOut;
+            if (taken.IsClear(at.X, at.Z, 0.4f) && ground(at) is { } y && MathF.Abs(y - d.Position.Y) < 0.8f)
+            {
+                at.Y = y;
+                var look = (o + right * dside * 0.5f).Normalized();
+                spots.Add(new DwellerSpot(DwellerKind.Doorstep, Hash(key, 0xD005u, 4u), 0, 1, at, YawOf(look), y, ds));
+                taken.Add(at.X, at.Z, 0.4f);
+            }
+        }
         if (d.Shop && ClassScale(DwellerKind.Window, cls) is var ws and > 0)
             foreach (float s in (ReadOnlySpan<float>)[-1f, 1f])
             {
@@ -185,7 +364,8 @@ public static class StreetDwellerPlan
         if (cs <= 0 || Unit(key, 7) >= ChatShare) return;
         float side = Unit(key, 8) < 0.5 ? -1f : 1f;
         var mid = d.Position + right * side * (d.Width * 0.5f + ChatPast) + o * ChatOut;
-        if (carriageway(mid) < ChatRoom) return;
+        bool village = cls is SettlementClass.Village or SettlementClass.MountainVillage or SettlementClass.Hamlet;
+        if (carriageway(mid) < (village ? VillageChatRoom : ChatRoom)) return;
         var a = mid - right * ChatHalf;
         var b = mid + right * ChatHalf;
         if (!taken.IsClear(a.X, a.Z, 0.4f) || !taken.IsClear(b.X, b.Z, 0.4f)) return;

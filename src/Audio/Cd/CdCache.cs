@@ -77,6 +77,14 @@ public static class CdCache
             GD.Print($"[cd] CD {id} not received{(result.PermanentlyMissing ? " (the server does not have it)" : "")}");
             return null;
         }
+        if (!await Keep(path, bytes, $"CD {id}", ct)) return null;
+        GD.Print($"[cd] CD {id} received, {bytes.Length / 1024} KB");
+        return path;
+    }
+
+    /// <summary>Writes a received file into the cache, whole or not at all.</summary>
+    private static async Task<bool> Keep(string path, byte[] bytes, string what, CancellationToken ct)
+    {
         try
         {
             Directory.CreateDirectory(CacheDirectory);
@@ -90,13 +98,51 @@ public static class CdCache
             {
                 if (File.Exists(temp)) File.Delete(temp);
             }
-            GD.Print($"[cd] CD {id} received, {bytes.Length / 1024} KB");
-            return path;
+            return true;
         }
         catch (Exception e)
         {
-            GD.PushWarning($"[cd] could not cache CD {id}: {e.Message}");
-            return null;
+            GD.PushWarning($"[cd] could not cache {what}: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>A CD's tracked performance as an asset part (<see cref="Part"/>).</summary>
+    public const int MotionPart = 3;
+
+    /// <summary>
+    /// A CD's tracked performance (<see cref="Motion.MotionTrack"/>): this machine's own file or cached copy, else fetched from the server
+    /// (<paramref name="streamer"/>) and kept; read and checked against the list's hash off the main thread. Null when it cannot be had now. Call from the
+    /// main thread; one caller at a time per CD (<c>ConcertMotion.For</c>).
+    /// </summary>
+    public static Task<Motion.MotionTrack?> MotionAsync(ChunkStreamer? streamer, CdInfo cd)
+    {
+        if (cd.Motion is not { } want || CdLibrary.Instance is not { } lib) return Task.FromResult<Motion.MotionTrack?>(null);
+        // main thread: the list may change under the worker. A client's copy carries its hash, so a new track is a new file
+        bool own = cd.Id < 0 || lib.OwnsFiles;
+        string? path = own ? CdLibrary.MotionPath(cd.Id < 0 ? CdLibrary.PersonalDirectory : CdLibrary.Directory, cd.Id)
+            : CachePath(cd.Id) is { } ogg ? $"{ogg[..^4]}.{want.Hash[..12]}.motion" : null;
+        if (path == null) return Task.FromResult<Motion.MotionTrack?>(null);
+        if (File.Exists(path) && new FileInfo(path).Length <= Motion.CdMotion.MaxBytes)
+            return Task.Run(() =>
+            {
+                var track = want.Open(File.ReadAllBytes(path));
+                if (track == null && !own) File.Delete(path);   // a damaged copy: fetched again
+                return track;
+            });
+        return own || streamer == null ? Task.FromResult<Motion.MotionTrack?>(null) : Fetched(streamer.FetchAsync(AssetKind.Cd, new TileId(cd.Id, MotionPart), default));
+
+        async Task<Motion.MotionTrack?> Fetched(Task<AssetResult> asked)
+        {
+            if ((await asked.ConfigureAwait(false)).Data is not { } bytes) { GD.Print($"[cd] CD {cd.Id}'s tracked performance not received"); return null; }
+            // unpacking it is milliseconds: never on the thread the answer came in on
+            var track = await Task.Run(() => want.Open(bytes)).ConfigureAwait(false);
+            if (track == null) { GD.PushWarning($"[cd] CD {cd.Id}'s tracked performance is not the file the server lists: dropped"); return null; }
+            if (await Keep(path, bytes, $"CD {cd.Id}'s tracked performance", default).ConfigureAwait(false))
+                foreach (string old in Directory.GetFiles(CacheDirectory, Path.GetFileName(path).Split('.')[0] + ".*.motion"))
+                    if (Path.GetFullPath(old) != Path.GetFullPath(path)) File.Delete(old);
+            GD.Print($"[cd] CD {cd.Id}'s tracked performance received, {bytes.Length / 1024} KB");
+            return track;
         }
     }
 }

@@ -168,6 +168,8 @@ public partial class PhoneVrProbe : Node
         }
         Check(phone.Screens.Shown == PhoneScreens.Page.Map, $"the ray and the trigger press a tile from afar ({phone.Screens.Shown})");
 
+        await HoloVrChecks(me, phone);
+
         // ---- phase 3: travel behind the phone at the eyes, or a blink ----
         var at = me.Global;
         double asked = GameClock.Now;

@@ -52,19 +52,15 @@ public static class OccasionTowns
 		_loading = Task.Run(() =>
 		{
 			var towns = new List<Town>();
-			foreach (string dir in new[] { TerrainPaths.FindChunkDir(), TerrainPaths.FindCacheDir() })
+			// a half-written streamed file reads as none
+			foreach (var index in new[] { PlaceIndex.Gather(TerrainPaths.FindChunkDir(), TerrainPaths.FindRegionDirs(), out _),
+				PlaceIndex.Gather(TerrainPaths.FindCacheDir(), [], out _) })
 			{
-				string path = System.IO.Path.Combine(dir, PlaceIndex.FileName);
-				if (!System.IO.File.Exists(path)) continue;
-				try
-				{
-					towns = PlaceIndex.FromJson(System.IO.File.ReadAllText(path)).Places
-						.Where(p => p.Kind == PlaceKind.Town && p.Buildings >= MinBuildings)
-						.Select(p => new Town(p.E, p.N, p.Buildings, p.Name))
-						.ToList();
-					if (towns.Count > 0) break;
-				}
-				catch (Exception) { /* a half-written streamed file: try the next */ }
+				towns = (index?.Places ?? [])
+					.Where(p => p.Kind == PlaceKind.Town && p.Buildings >= MinBuildings)
+					.Select(p => new Town(p.E, p.N, p.Buildings, p.Name))
+					.ToList();
+				if (towns.Count > 0) break;
 			}
 			if (generated != null)
 				towns.AddRange(generated.VillageCentres()

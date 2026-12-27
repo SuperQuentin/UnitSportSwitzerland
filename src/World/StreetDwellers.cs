@@ -57,7 +57,7 @@ public partial class StreetDwellers : Node
         if (!Enabled || density <= 0 || node.StreetLife is not { } life) return;
         var fronts = new List<FrontDoor>(doors.Length);
         foreach (var d in doors)
-            if (!d.Vehicle && d.Width > 0) fronts.Add(new FrontDoor(d.Position, d.Outward, d.Width, d.Shop != Loot.ShopType.None || d.Bank || d.Unit));
+            if (d.Width > 0) fronts.Add(new FrontDoor(d.Position, d.Outward, d.Width, d.Shop != Loot.ShopType.None || d.Bank || d.Unit, d.Kind, d.Vehicle));
         float? Ground(Vector3 local)
         {
             var world = node.ToGlobal(local);
@@ -76,7 +76,43 @@ public partial class StreetDwellers : Node
         }
         if (VenuePatrons.ForStreet(spots, scale) is not { } people) return;
         node.AddChild(people);
+        Placed.Add(people);
         if (Log) _logged.Add(people);
+    }
+
+    /// <summary>Every tile's street people (#2458: the walkers count them toward a street's crowd); freed ones dropped as read.</summary>
+    private static readonly List<VenuePatrons> Placed = new();
+
+    /// <summary>
+    /// (#2458) The street people shown within <paramref name="radius"/> m of <paramref name="eye"/>, and how many of them
+    /// <paramref name="camera"/> has in view. A few times a second, never per frame.
+    /// </summary>
+    public static (int Near, int InView) Within(Vector3 eye, float radius, Camera3D? camera)
+    {
+        int near = 0, seen = 0;
+        for (int i = Placed.Count - 1; i >= 0; i--)
+        {
+            var p = Placed[i];
+            if (!IsInstanceValid(p)) { Placed.RemoveAt(i); continue; }
+            var (n, s) = p.ShownWithin(eye, radius, camera);
+            near += n;
+            seen += s;
+        }
+        return (near, seen);
+    }
+
+    /// <summary>
+    /// (#2665) The street people's looks within <paramref name="radius"/> m of <paramref name="at"/>, each look's nearest into
+    /// <paramref name="nearest"/> (indices of <c>StreetPeople.Adult</c>): a new walker wears none of them. Once a walker's spawn.
+    /// </summary>
+    public static void LooksWithin(Vector3 at, float radius, float[] nearest)
+    {
+        for (int i = Placed.Count - 1; i >= 0; i--)
+        {
+            var p = Placed[i];
+            if (!IsInstanceValid(p)) { Placed.RemoveAt(i); continue; }
+            p.LooksWithin(at, radius, nearest);
+        }
     }
 
     private readonly List<VenuePatrons> _logged = new();
@@ -94,14 +130,21 @@ public partial class StreetDwellers : Node
             var c = n.Counts();
             nodes++; shown += c.Shown; skinned += c.Skinned; stills += c.Stills;
         }
-        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies");
+        // (#2709) how far from the eye they stand: within 40 m (the audit's measure), 100 m and 250 m
+        string away = "";
+        if (GetViewport()?.GetCamera3D() is { } cam)
+        {
+            var eye = cam.GlobalPosition;
+            away = $"; {Within(eye, 40f, null).Near} within 40 m, {Within(eye, 100f, null).Near} within 100 m, {Within(eye, 250f, null).Near} within 250 m";
+        }
+        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies{away}");
     }
 
     public static PatronActivity ActivityOf(DwellerKind k) => k switch
     {
         DwellerKind.Bench => PatronActivity.Rest,
-        DwellerKind.StopSeat or DwellerKind.StopStand => PatronActivity.Wait,
-        DwellerKind.Window => PatronActivity.Browse,
+        DwellerKind.StopSeat or DwellerKind.StopStand or DwellerKind.Doorstep or DwellerKind.Farm => PatronActivity.Wait,
+        DwellerKind.Window or DwellerKind.Garden => PatronActivity.Browse,
         _ => PatronActivity.Chat,
     };
 
@@ -110,6 +153,8 @@ public partial class StreetDwellers : Node
         DwellerKind.Bench => PatronVenue.StreetBench,
         DwellerKind.StopSeat or DwellerKind.StopStand => PatronVenue.StreetStop,
         DwellerKind.Window => PatronVenue.StreetWindow,
+        DwellerKind.Doorstep => PatronVenue.StreetDoor,
+        DwellerKind.Farm or DwellerKind.Garden => PatronVenue.StreetFarm,
         _ => PatronVenue.StreetChat,
     };
 

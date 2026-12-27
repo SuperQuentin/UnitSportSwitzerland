@@ -41,6 +41,15 @@ public sealed class Building
     /// </summary>
     public float FloorLift { get; set; }
 
+    /// <summary>
+    /// Whether it is a housing-estate block and its form (#2675, <see cref="EstateRule"/>): set once as the tile or leaf is
+    /// loaded, from its record and the register doors on it, on every peer alike; never stored in a file.
+    /// </summary>
+    public EstateRule.Form Estate { get; set; }
+
+    /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
+    public bool Shaft { get; init; }
+
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
 
@@ -79,6 +88,44 @@ public sealed class BuildingTile
     /// Switzerland for an LV95 tile.
     /// </summary>
     public RulesProfileId Profile { get; set; }
+
+    /// <summary>
+    /// Whether the buildings carry the register's ages (#2775): built since then with the GWR, or given them by
+    /// <c>--building-years</c>. Each Swiss building's <see cref="Building.YearBuilt"/> is then its exact year (GBAUJ) and
+    /// <see cref="Periods"/> holds the raw periods beside it. In the body's flags word, which older readers skip.
+    /// </summary>
+    public bool RegisterYears { get; set; }
+
+    /// <summary>
+    /// The register's raw period (GBAUP code 8011-8023) by EGID (#2775), for the buildings that have one; never folded
+    /// into <see cref="Building.YearBuilt"/>. A block after the records (<see cref="BuildingFormat.PeriodsFlag"/>) that
+    /// older readers never reach; null in a file from before.
+    /// </summary>
+    public Dictionary<uint, ushort>? Periods { get; set; }
+
+    /// <summary>
+    /// The settlement classes the leaf build sampled from the flat world over this tile (#2697, <see cref="LeafSettlement"/>):
+    /// not in the tile's bytes, set as a leaf's buildings are read and carried to its stand-in. <see cref="SettlementMap.Of"/>
+    /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
+    /// </summary>
+    public SettlementClass[]? Settlement { get; set; }
+
+    /// <summary>
+    /// Each solid's houses where it is a row of them (#2711, <see cref="HouseRowRule.Rows"/>): not in the tile's bytes, read from
+    /// the register's entrances where every peer loads the tile, so a shop front ends short of the house next door on all of
+    /// them alike (#2715). Null without a row or without addresses.
+    /// </summary>
+    public HouseRowRule.House[]?[]? Houses { get; set; }
+
+    /// <summary>
+    /// This tile with other buildings (clipped, or shifted into another frame under <paramref name="id"/>) and everything else it
+    /// knows (#3080): the one way to copy a tile, so a copy never forgets its settlement classes, its periods or its rules
+    /// profile. Not <see cref="Houses"/>, which go by the buildings' indices: they are read again from the addresses.
+    /// </summary>
+    public BuildingTile With(List<Building> buildings, TileId? id = null) => new()
+    {
+        Id = id ?? Id, Buildings = buildings, Profile = Profile, RegisterYears = RegisterYears, Periods = Periods, Settlement = Settlement,
+    };
 }
 
 public static class BuildingFormat
@@ -92,6 +139,12 @@ public static class BuildingFormat
     /// </summary>
     public const ushort Version = 2;
     public const ushort MinVersion = 1;
+
+    /// <summary>The body's flags word (once reserved, always 0): the buildings carry the register's years (#2775).</summary>
+    public const uint RegisterYearsFlag = 1;
+
+    /// <summary>The body's flags word: the periods block follows the records (#2775, <see cref="BuildingTile.Periods"/>).</summary>
+    public const uint PeriodsFlag = 2;
     public const int HeaderSize = 24;
 
     public static string FileName(TileId id) => $"buildings_{id.E}_{id.N}.bldg";

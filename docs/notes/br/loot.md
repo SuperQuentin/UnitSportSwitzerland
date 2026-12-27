@@ -16,10 +16,10 @@
   | Table | Contents |
   |---|---|
   | Furniture | 50 % hold something: 1-2 rolls, 30 % weapon (pistol 38 > shotgun 26 > rifle 9 > knife 6 > hunting rifle 3; #455 made the rifle rarer), else supplies (9 mm, shells, 7.5 mm, bandages, first-aid kit, vest 8, food) |
-  | GunLocker | a rifle or a hunting rifle + 7.5 mm, sometimes a vest |
+  | GunLocker | a rifle or a hunting rifle + rifle rounds, sometimes a vest |
   | Safe | a vest + a first-aid kit, sometimes a pistol |
   | Supply | 1-2 commons |
-  | Military | a rifle, shotgun or hunting rifle + 7.5 mm, a bandage, half the time a vest |
+  | Military | a rifle, shotgun or hunting rifle + rifle rounds, a bandage, half the time a vest |
   | Airdrop | a rifle or a hunting rifle + 30 rounds, a vest and a first-aid kit |
 
 - **Crates** (`BattleRoyale/BrCrates.cs`, node `World/BrCrates`, server + clients). A `Crate` has an id, a

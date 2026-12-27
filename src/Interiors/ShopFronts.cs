@@ -62,13 +62,16 @@ public static class ShopDress
     public static Node3D? Build(IEnumerable<DoorSpot> doors, StreetLanguage region, Material prop, Material letters)
     {
         // the fronts by cell, in door order (the meshes' bytes follow the doors)
-        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame)>>();
-        foreach (var d in doors)
+        var cells = new Dictionary<(int, int), List<(DoorSpot D, Transform3D Frame, string Word)>>();
+        var shown = doors.Where(Has).ToList();
+        var variants = StreetShops.SignVariants(shown.Select(d => (new Vector2(d.Position.X, d.Position.Z), d.Index, d.Front)).ToList());
+        for (int i = 0; i < shown.Count; i++)
         {
-            if (!Has(d) || VenueSigns.Frame(d) is not { } frame) continue;
+            var d = shown[i];
+            if (VenueSigns.Frame(d) is not { } frame) continue;
             var key = ((int)MathF.Floor(d.Position.X / CellM), (int)MathF.Floor(d.Position.Z / CellM));
             if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
-            list.Add((d, frame));
+            list.Add((d, frame, StreetShops.Word(d.Front, region, variants[i])));
         }
         if (cells.Count == 0) return null;
         var root = new Node3D { Name = "ShopDress" };
@@ -77,7 +80,7 @@ public static class ShopDress
             var props = new MeshScratch();
             var words = new SurfaceTool();
             words.Begin(Mesh.PrimitiveType.Triangles);
-            foreach (var (d, frame) in list) Add(d, frame, region, props, words);
+            foreach (var (d, frame, word) in list) Add(d, frame, word, props, words);
             if (props.Build() is { } propMesh && propMesh.GetSurfaceCount() > 0)
                 root.AddChild(new MeshInstance3D
                 {
@@ -101,7 +104,7 @@ public static class ShopDress
     }
 
     /// <summary>One front's word, cross, awning and goods into the tile's meshes.</summary>
-    private static void Add(DoorSpot d, Transform3D frame, StreetLanguage region, MeshScratch props, SurfaceTool words)
+    private static void Add(DoorSpot d, Transform3D frame, string word, MeshScratch props, SurfaceTool words)
     {
         var basis = frame.Basis;
         void Box(float x, float y, float z, float w, float h, float dz, Color c, Basis? turn = null) =>
@@ -111,7 +114,7 @@ public static class ShopDress
         var (fascia, ink) = StreetShops.Colors(d.Front);
 
         // the word, centred on the fascia's face
-        Word(StreetShops.Word(d.Front, region), frame, d.Span, top + VenueFront.FasciaH / 2, 0.08f + WordProud, ink, words);
+        Word(word, frame, d.Span, top + VenueFront.FasciaH / 2, 0.08f + WordProud, ink, words);
 
         // a pharmacy's green cross, out from the wall at the front's end, lit at night
         if (d.Front == ShopFrontKind.Pharmacy)
@@ -128,7 +131,6 @@ public static class ShopDress
         {
             float x = -half + 0.35f, y = top + VenueFront.FasciaH + SignOver;
             var board = PropColors.Matte(fascia.R, fascia.G, fascia.B);
-            string word = StreetShops.Word(d.Front, region);
             if (sign == Projecting.Board)
             {
                 // the bracket out from a wall plate, a strut under it, a scroll at its end; the board hung from two rings
@@ -248,12 +250,12 @@ public static class ShopDress
     public const float OldTownSignShare = 0.65f, CentreSignShare = 0.35f, CentreBoxShare = 0.7f;
 
     /// <summary>
-    /// A shop front's projecting sign (#2278): old towns and city centres only, not a vacant unit, nor a pharmacy (its cross is its
+    /// A shop front's projecting sign (#2278): old towns and city centres only, not a vacant unit or an office, nor a pharmacy (its cross is its
     /// sign), and only under its building's top.
     /// </summary>
     public static Projecting SignOf(DoorSpot d, string seed)
     {
-        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Pharmacy || d.Level > 0)
+        if (!Terrain.Village.VillageBuilder.Overhead || d.Front is ShopFrontKind.None or ShopFrontKind.Vacant or ShopFrontKind.Office or ShopFrontKind.Pharmacy || d.Level > 0)
             return Projecting.None;
         if (d.BuildingTop > 0 && d.BuildingTop - d.Position.Y < d.FrontTop + VenueFront.FasciaH + SignOver + 0.6f) return Projecting.None;
         float u = (float)Fnv.Unit(seed + "|projecting");
@@ -356,6 +358,22 @@ public static partial class ShopSignAtlas
 
     public readonly record struct Cell(float U0, float V0, float U1, float V1, float Aspect);
 
+    /// <summary>
+    /// One character's cell (#2462: street names and house numbers are set glyph by glyph, so any name can be written):
+    /// <see cref="Advance"/> and <see cref="Pad"/> in heights of the cell's band, the pen moving by the advance, the glyph's
+    /// origin <see cref="Pad"/> in from the cell's left.
+    /// </summary>
+    public readonly record struct GlyphCell(Cell Cell, float Advance, float Pad);
+
+    /// <summary>The characters set glyph by glyph: printable ASCII, the Latin-1 letters and the typographer's apostrophe.</summary>
+    public static readonly string Glyphs = new string(Enumerable.Range(33, 94).Concat(Enumerable.Range(0xC0, 0x40))
+        .Where(c => c != 0xD7 && c != 0xF7).Select(c => (char)c).ToArray()) + "\u2019\u0152\u0153";
+
+    /// <summary>A glyph's key in the layout: never a word's (no word starts with a control character).</summary>
+    private const char GlyphKey = '\u0001';
+
+    private static readonly Dictionary<char, float> Advances = new();
+
     private static Dictionary<string, (Rect2I Px, float Aspect)>? _layout;
     private static int _height;
     private static ShaderMaterial? _material;
@@ -370,6 +388,28 @@ public static partial class ShopSignAtlas
         return new Cell(e.Px.Position.X / (float)Width, e.Px.Position.Y / (float)_height, e.Px.End.X / (float)Width,
             e.Px.End.Y / (float)_height, e.Aspect);
     }
+
+    /// <summary>A character's cell, or null for one not in <see cref="Glyphs"/> (a space has none: the pen just moves).</summary>
+    public static GlyphCell? Glyph(char c)
+    {
+        var layout = Layout();
+        if (!layout.TryGetValue(string.Concat(GlyphKey, c), out var e)) return null;
+        float band = e.Px.Size.Y;
+        return new GlyphCell(new Cell(e.Px.Position.X / (float)Width, e.Px.Position.Y / (float)_height, e.Px.End.X / (float)Width,
+            e.Px.End.Y / (float)_height, e.Aspect), Advances[c] / band, 4f / band);
+    }
+
+    /// <summary>A space's advance in band heights.</summary>
+    public static float SpaceAdvance
+    {
+        get
+        {
+            Layout();
+            return Advances.TryGetValue(' ', out var a) ? a / BandH : 0.25f;
+        }
+    }
+
+    private static int BandH = CellH;
 
     private static Dictionary<string, (Rect2I Px, float Aspect)> Layout()
     {
@@ -392,6 +432,18 @@ public static partial class ShopSignAtlas
                 layout[w] = (new Rect2I(x, y + bandTop, pw, bandH), pw / (float)bandH);
                 x += pw;
             }
+            // the glyphs (#2462), each in its own cell like a word of one letter, with the advance the pen moves by
+            foreach (char c in Glyphs)
+            {
+                float adv = font != null ? font.GetStringSize(c.ToString(), HorizontalAlignment.Left, -1, FontSize).X : FontSize * 0.55f;
+                int pw = (int)MathF.Ceiling(adv) + 8;
+                if (x + pw > Width) { x = 0; y += CellH; }
+                layout[string.Concat(GlyphKey, c)] = (new Rect2I(x, y + bandTop, pw, bandH), pw / (float)bandH);
+                Advances[c] = adv;
+                x += pw;
+            }
+            Advances[' '] = font != null ? font.GetStringSize(" ", HorizontalAlignment.Left, -1, FontSize).X : FontSize * 0.25f;
+            BandH = bandH;
             _height = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)(y + CellH));
             return _layout = layout;
         }
@@ -472,7 +524,8 @@ public static partial class ShopSignAtlas
                 {
                     // the line centred in its cell
                     float baseline = px.Position.Y + (px.Size.Y - (ascent + descent)) / 2 + ascent;
-                    DrawString(font, new Vector2(px.Position.X + 4, baseline), word, HorizontalAlignment.Left, -1, FontSize, Colors.White);
+                    var text = word.Length == 2 && word[0] == GlyphKey ? word[1..] : word;
+                    DrawString(font, new Vector2(px.Position.X + 4, baseline), text, HorizontalAlignment.Left, -1, FontSize, Colors.White);
                 }
             }
         }

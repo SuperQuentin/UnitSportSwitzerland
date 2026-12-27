@@ -13,6 +13,7 @@
   machine name), `--query-port N` (default port + 1), `--query-bind <ip>`, `--no-query`.
   `--status-file <path>` (or `UNITSPORT_STATUS_FILE`): a JSON status for the web page (`net/status-page`).
   `--parent-pid <pid>`: quit when that process is gone (servers hosted from the menu, `net/hosting`).
+  `--stop-file <path>`: save and quit when that file appears (the same servers).
 - Where players start and whether they may teleport (`net/arrival`, #799): `--spawn E,N` (LV95,
   default Riddes), `--no-teleport` (only admins jump: no place search, no `/city`, the fly camera
   brings you back to your body).

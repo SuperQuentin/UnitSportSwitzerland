@@ -135,5 +135,5 @@ with the work they judged.
 `--playtestcheck` (quick, no world): ids, every cover glob matches a file, MCP over real HTTP
 (Origin/Host refusal), ledger round-trip. `--playtest --playtest-smoke --world fixture --chunks
 fixture:flat` sets every flat-course scenario up in turn. Tier 0: `PlaytestTests` (protocol,
-transport, globs, staleness). The smoke run found `FootPlayer.DeckPhysics` reading a freed bus's
+transport, globs, staleness). The smoke run found the deck walk (now `PlayerDecks.Physics`) reading a freed bus's
 deck (fixed: skip a deck whose host is gone until the next refresh).

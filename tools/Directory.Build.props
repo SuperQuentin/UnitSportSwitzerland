@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="../Directory.Build.props" Condition="Exists('../Directory.Build.props')" />
+  <!-- The game's builds and the small ones (the unit tests, a tool) set the code analysers differently (tools/lib/guard.sh,
+       _guard_build_analysers), and a library both compile was compiled again on every change from one to the other: 31-57 s
+       for TerrainFormat, RoadGen, TerrainPreprocessor and MapCore, against 4 (#2896). Here they get one setting whoever builds.
+       RunAnalyzers=true runs them; the trim analyser (-p:EnableTrimAnalyzer=true, tools/traffic-web/build.sh) needs them on -->
+  <PropertyGroup>
+    <RunAnalyzers Condition="'$(EnableTrimAnalyzer)' == 'true'">true</RunAnalyzers>
+    <RunAnalyzers Condition="'$(RunAnalyzers)' == ''">false</RunAnalyzers>
+    <EnableNETAnalyzers Condition="'$(EnableNETAnalyzers)' == '' and '$(RunAnalyzers)' != 'true'">false</EnableNETAnalyzers>
+  </PropertyGroup>
+</Project>

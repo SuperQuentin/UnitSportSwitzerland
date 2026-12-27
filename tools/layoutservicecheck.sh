@@ -18,10 +18,10 @@ trap 'kill $PID 2>/dev/null' EXIT
 for _ in $(seq 1 100); do curl -s "$URL/api/me" >/dev/null && break; sleep 0.2; done
 H=(-H 'X-Requested-With: houses' -H 'Content-Type: application/json')
 
-login() { # $1 email, $2 cookie jar: the link the service logged instead of mailing it
+login() { # $1 email, $2 cookie jar: the link the service logged instead of mailing it (the mail text spans several lines)
   curl -sf "${H[@]}" -d "{\"email\":\"$1\"}" "$URL/api/login" >/dev/null || fail "login $1"
   local tok=""
-  for _ in $(seq 1 25); do tok=$(grep -o "login link for $1: .*#login=[A-Za-z0-9_-]*" "$OUT/service.log" | tail -1 | sed 's/.*#login=//'); [ -n "$tok" ] && break; sleep 0.2; done
+  for _ in $(seq 1 25); do tok=$(grep -A4 "login link for $1:" "$OUT/service.log" | grep -o '#login=[A-Za-z0-9_-]*' | tail -1 | sed 's/#login=//'); [ -n "$tok" ] && break; sleep 0.2; done
   [ -n "$tok" ] || fail "no login link for $1 in the log"
   curl -sf "${H[@]}" -c "$2" -d "{\"token\":\"$tok\"}" "$URL/api/login/verify" >/dev/null || fail "verify $1"
   curl -s "${H[@]}" -d "{\"token\":\"$tok\"}" "$URL/api/login/verify" | grep -q expired || fail "a link logs in twice"

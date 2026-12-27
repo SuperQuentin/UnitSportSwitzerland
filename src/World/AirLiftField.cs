@@ -38,12 +38,20 @@ public static class AirLiftField
             return Chunks != null && Origin != null && Chunks.TryGetCover(Origin.ToWorld(e, n, 0), out cover);
         }
 
-        public double HourAt(double serverNow) =>
-            HourOverride ?? (WorldClock.Active ? WorldClock.HourAt(serverNow) : DayNight.Instance?.Hour ?? 12.0);
+        public double HourAt(double simNow) =>
+            HourOverride ?? (WorldClock.Active ? Clock.HourAt(simNow) : DayNight.Instance?.Hour ?? 12.0);
 
-        public long DayAt(double serverNow) =>
-            WorldClock.Active ? (long)Math.Floor(WorldClock.EnvAt(SimClock.SimAt(serverNow)) / 86400.0) : 0;
+        public long DayAt(double simNow) => WorldClock.Active ? Clock.DayAt(simNow) : 0;
     }
+
+    private static AirClock Clock => new(WorldClock.Env0, WorldClock.EnvEpoch, WorldClock.HourShift, WorldClock.MinutesPerDay);
+
+    /// <summary>
+    /// The day whose wind blows now, and that wind: the gliders' ridge lift, the windsocks and the runway in use all go by it. For
+    /// anything else that shows or uses the wind, ask here rather than working the day out again.
+    /// </summary>
+    public static long DayNow => Ground.DayAt(Net.ClockSync.SimNow);
+    public static DayWind WindNow => AirLift.WindOf(DayNow);
 
     private static readonly ChunkTerrain Ground = new();
     private static double _nextFires = double.NegativeInfinity;

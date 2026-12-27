@@ -28,7 +28,7 @@ The same VR mode as over Link (`setup`, `rig`, `controls`), run on the headset's
 - **`Platform.IsStandaloneVr`** is the export's `quest` feature. `IsMobile` stays true there: client only, no SDL,
   no self-update, tiles streamed into `user://`, the phone's first-launch defaults (`core/platform`).
   **`Platform.IsTouch`** (= mobile and not standalone VR) gates what only a touch screen wants: the touch overlay, the
-  finger-sized menus (`MobileUiScale`), the touch rows in Settings, the confined pointer, the chat hint and the
+  finger-sized menus (`GameShell.TouchUnitMm`), the touch rows in Settings, the confined pointer, the chat hint and the
   engine label's phone place.
 - **OpenXR from the engine's start.** The export's XR mode (`--xr_mode_openxr`) only makes the app a VR one on the
   Android side. Godot bundles the OpenXR loader (`org.khronos.openxr:openxr_loader_for_android`) and the engine starts

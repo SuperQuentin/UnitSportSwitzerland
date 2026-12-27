@@ -53,9 +53,31 @@ public sealed class PostkarteSource : IQuestSource
         return _cells[key] = Postkarte.Offers(day, cellE, cellN, givers, pois, rules);
     }
 
+    /// <summary>The train lines the relief cards read (#2394); none: no relief card.</summary>
+    public IReliefTimetable? Relief { get; set; }
+
+    private readonly Dictionary<string, (double At, Offer? Card)> _relief = new();
+    private readonly List<ReliefTrip> _reliefScratch = new();
+
+    /// <summary>
+    /// The relief card a station master gives now (#2394, <paramref name="now"/> simulation s): worked out again every
+    /// 5 s, or once the card's departure comes within <see cref="Errands.Relief.LeadMinS"/>; null for any other giver.
+    /// </summary>
+    public Offer? ReliefCard(Giver giver, int day, double now)
+    {
+        if (Relief == null || giver.Kind != GiverKind.StationMaster) return null;
+        if (_relief.TryGetValue(giver.Id, out var had) && now - had.At is >= 0 and < 5
+            && (had.Card is not { Trip: { } t } held || held.Day == day && t.DepartAt - now >= Errands.Relief.LeadMinS)) return had.Card;
+        if (_relief.Count >= 256) _relief.Clear();
+        var card = Errands.Relief.CardOf(giver, day, now, Relief, _reliefScratch);
+        _relief[giver.Id] = (now, card);
+        return card;
+    }
+
     /// <summary>The card an id names, or null when it is malformed or this build has no such card.</summary>
     public Offer? Find(string id)
     {
+        if (Errands.Relief.IsRelief(id)) return Errands.Relief.Resolve(id, Relief, _givers());
         if (!Postkarte.TryParse(id, out int day, out int cellE, out int cellN, out int slot)) return null;
         var cell = Cell(day, cellE, cellN);
         return slot < cell.Count && cell[slot].Id == id ? cell[slot] : null;

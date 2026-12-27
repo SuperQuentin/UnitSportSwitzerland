@@ -104,6 +104,28 @@ public partial class OccasionPrecip : Node3D, Core.IOriginContainer
     // the ground's altitude the cloud layer sits on: NaN until one is known
     private double _groundAlt = double.NaN;
     private float _groundSampleIn;
+    private static readonly StringName RoofDistance = "roof_distance", RoofFrame = "roof_frame", RoofHeight = "roof_height";
+    private Airports.Terminal.TerminalRoof? _roof;
+    private Transform3D _roofAt;
+
+    /// <summary>The roof of the airport terminal near the camera (#2579), pushed when it is another one or the world moved.</summary>
+    private void Shelter(Vector3 at)
+    {
+        var roof = Airports.Terminal.AirportTerminals.Instance?.RoofNear(at);
+        if (roof == null)
+        {
+            if (_roof != null) _material.SetShaderParameter(RoofHeight, 0f);
+            _roof = null;
+            return;
+        }
+        var frame = roof.IntoTexture;
+        if (roof == _roof && frame == _roofAt) return;
+        if (roof != _roof) _material.SetShaderParameter(RoofDistance, roof.Distance);
+        _material.SetShaderParameter(RoofFrame, new Projection(frame));
+        _material.SetShaderParameter(RoofHeight, roof.Height);
+        (_roof, _roofAt) = (roof, frame);
+    }
+
     private float _pushed = -1f, _pushedBase = float.NaN, _pushedStrength = -1f;
 
     /// <summary>
@@ -146,6 +168,7 @@ public partial class OccasionPrecip : Node3D, Core.IOriginContainer
         if (shown != _snow.Visible && snowfall > 0f && cam != null)
             GD.Print(FormattableString.Invariant($"[snow] {(shown ? "under" : "above")} the clouds at {altitude:F0} m, ground {_groundAlt:F0} m"));
         _snow.Visible = shown;
+        if (shown && cam != null) Shelter(cam.GlobalPosition);
         if (_snow.Visible && Mathf.Abs(density - _pushed) > 0.002f)
         {
             _pushed = density;

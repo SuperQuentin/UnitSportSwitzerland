@@ -62,25 +62,22 @@ public class FlatLv95RatchetTests
             Baseline: 0, Instead: "the GroundTile itself, or IWorldGround's own queries (TileAt, GroundAt, ContentName, Content)"),
     };
 
-    private static readonly Regex Comment = new(@"//.*?$|/\*.*?\*/", RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline);
-    private static readonly Regex Strings = new(@"@?""(?:[^""\\\n]|\\.)*""", RegexOptions.Compiled);
-
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Flat_LV95_arithmetic_in_the_game_never_grows()
     {
-        string root = Root();
         var counts = new int[Patterns.Length];
         var where = new List<string>[Patterns.Length];
         for (int i = 0; i < Patterns.Length; i++) where[i] = new();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var file in GameSources.Files)
         {
             // the seam itself: GlobalPos is where the distances live, WorldOrigin where a tile's frame is
             // placed (both change inside in G2); and the generated world's LV95 source, the road network
             // traced over its relief, whose boxes are the source's own (no tile in it: the generator asks
             // each tile's key where its points are, then samples this source there)
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (relative is "src/Core/GlobalPos.cs" or "src/Core/WorldOrigin.cs" or "src/Terrain/ProceduralWorld.Network.cs") continue;
-            string text = Strings.Replace(Comment.Replace(File.ReadAllText(file), ""), "\"\"");
+            string text = file.Bare;
             for (int i = 0; i < Patterns.Length; i++)
             {
                 int n = Patterns[i].Find.Matches(text).Count;
@@ -107,28 +104,19 @@ public class FlatLv95RatchetTests
     /// #1684: a <c>GroundTile</c> is made from an LV95 tile key, or read back to one, by the flat world alone
     /// (<c>ChunkManager</c>, which step D deletes); everything else asks the ground.
     /// </summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Flat_tile_keys_stay_in_the_flat_world()
     {
-        string root = Root();
         var flat = new Regex(@"\bGroundTile\.Flat\(|\.FlatId\b", RegexOptions.Compiled);
         var outside = new List<string>();
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var file in GameSources.Files)
         {
-            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            string relative = file.Path;
             if (relative is "src/Terrain/GroundTile.cs" || relative.StartsWith("src/Terrain/ChunkManager", StringComparison.Ordinal)) continue;
-            string text = Strings.Replace(Comment.Replace(File.ReadAllText(file), ""), "\"\"");
-            if (flat.IsMatch(text)) outside.Add(relative);
+            if (flat.IsMatch(file.Bare)) outside.Add(relative);
         }
         Assert.True(outside.Count == 0, "GroundTile.Flat / FlatId outside the flat world (#1684): " + string.Join(", ", outside)
             + "; ask the ground (IWorldGround.TileAt, ContentName, Content) instead");
-    }
-
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
-        Assert.NotNull(dir);
-        return dir!.FullName;
     }
 }

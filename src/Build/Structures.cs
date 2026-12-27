@@ -710,10 +710,9 @@ public partial class Structures : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
-        try
+        JsonStore.Read(_storePath, json =>
         {
-            if (!File.Exists(_storePath)) return;
-            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_storePath)) as System.Text.Json.Nodes.JsonObject ?? new();
+            var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
             // a file from before G2 A2b (LV95, grid north): converted in place, written back below (#1503)
             bool migrated = EarthSaves.Structures(root);
             var store = System.Text.Json.JsonSerializer.Deserialize<Store>(root) ?? new Store();
@@ -736,8 +735,7 @@ public partial class Structures : Node
             _nextId = Math.Max(store.Next, _structures.Count > 0 ? _structures.Keys.Max() + 1 : 1);
             GD.Print($"[build] loaded {_structures.Count} structure(s) from {_storePath}{(migrated ? " (LV95: written back in Earth places)" : "")}");
             if (migrated) Save();
-        }
-        catch (Exception ex) { GD.PushWarning($"[build] {_storePath}: {ex.Message}"); }
+        });
     }
 
     private void Save()

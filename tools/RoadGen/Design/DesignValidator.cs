@@ -90,6 +90,8 @@ public static class DesignValidator
         Ids("restrictions", d.Restrictions ?? [], r => r.Id);
         Ids("tramStops", d.TramStops, t => t.Id);
         Ids("buildings", d.Buildings, b => b.Id);
+        Ids("hills", d.Hills ?? [], h => h.Id);
+        Ids("places", d.Places ?? [], p => p.Id);
 
         // ---- roads
         var roads = new Dictionary<string, DesignRoad>(StringComparer.Ordinal);
@@ -228,6 +230,28 @@ public static class DesignValidator
             if (!(b.Max.E > b.Min.E) || !(b.Max.N > b.Min.N)) Error(b.Id, $"{at}.max", "north-east of min");
             if (!(b.Height > 0) || b.Height > 300) Error(b.Id, $"{at}.height", "0 to 300 m");
         }
+        // hills (#2515): their foot on the area's built tiles (an omitted tile has no ground to raise)
+        var omitted = new HashSet<(int, int)>((a.Omit ?? []).Select(o => (o.TileE, o.TileN)));
+        foreach (var h in d.Hills ?? [])
+        {
+            string at = $"hills[{h.Id}]";
+            if (h.Ridge.Count == 0) { Error(h.Id, $"{at}.ridge", "at least one point"); continue; }
+            if (!(h.Height > 0) || h.Height > 1000) Error(h.Id, $"{at}.height", "0 to 1000 m");
+            if (!(h.Crest >= 0) || !double.IsFinite(h.Crest)) Error(h.Id, $"{at}.crest", "0 m or more");
+            if (!(h.Flank > 0) || !double.IsFinite(h.Flank)) Error(h.Id, $"{at}.flank", "more than 0 m");
+            double reach = h.Reach;
+            if (!double.IsFinite(reach)) continue;
+            double minE = h.Ridge.Min(p => p.E) - reach, maxE = h.Ridge.Max(p => p.E) + reach;
+            double minN = h.Ridge.Min(p => p.N) - reach, maxN = h.Ridge.Max(p => p.N) + reach;
+            if (!Inside(new DesignPoint(minE, minN)) || !Inside(new DesignPoint(maxE, maxN))) { Error(h.Id, $"{at}.ridge", "the hill's foot inside the area"); continue; }
+            bool onOmitted = false;
+            for (int te = (int)Math.Floor(minE / 1000); te <= (int)Math.Floor(maxE / 1000); te++)
+                for (int tn = (int)Math.Floor(minN / 1000); tn <= (int)Math.Floor(maxN / 1000); tn++)
+                    onOmitted |= omitted.Contains((te, tn));
+            if (onOmitted) Error(h.Id, $"{at}.ridge", "the hill's foot on built tiles (it reaches an omitted one)");
+        }
+        foreach (var p in d.Places ?? [])
+            if (!Inside(p.At)) Error(p.Id, $"places[{p.Id}].at", "inside the area");
         if (d.Source is { } src)
         {
             if (src.Kind == "osm" && string.IsNullOrWhiteSpace(src.Attribution)) Error("", "source.attribution", "an OpenStreetMap design shows its attribution (ODbL): \"© OpenStreetMap contributors\"");
@@ -238,7 +262,10 @@ public static class DesignValidator
         {
             var z = d.Zones[i];
             if (z.TileE < 0 || z.TileN < 0 || z.TileE >= a.TilesE || z.TileN >= a.TilesN) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) is outside the area");
-            if (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)) Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if ((z.Canton.Length > 0 || z.Rules is null) && (z.Canton.Length != 2 || !z.Canton.All(char.IsAsciiLetterUpper)))
+                Error("", $"zones[{i}].canton", $"\"{z.Canton}\": a canton's two letters (GE, VD, BL, BE, ...)");
+            if (z.Rules is { } zr && !RulesProfile.TryParse(zr, out _))
+                Error("", $"zones[{i}].rules", $"\"{zr}\": a rules profile ({string.Join(", ", RulesProfile.All.Select(p => p.Name))})");
             if (!zoned.Add((z.TileE, z.TileN))) Error("", $"zones[{i}]", $"tile ({z.TileE}, {z.TileN}) twice");
         }
         return errors;

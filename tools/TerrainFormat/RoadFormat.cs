@@ -148,6 +148,40 @@ public enum RoadAttrFlags2 : byte
     RailSiding = 1 << 1,   // railway: TLM anschlussgleis, a siding (#2063: the track's role where OSM gives none)
 }
 
+/// <summary>
+/// The signed zone a segment lies in (#2523, OSM <c>zone:maxspeed</c>, <c>maxspeed:type</c>, <c>highway</c>): what a Swiss
+/// zone sign announces where a street enters it (SSV Art. 22a-22c, 2.59.1-2.59.5) and ends it on the way out.
+/// </summary>
+public enum RoadZone : byte
+{
+    /// <summary>No zone known (every tile before #2523): no zone sign.</summary>
+    None = 0,
+    /// <summary>The general built-up limit, 50 (SSV 2.30.1 "Höchstgeschwindigkeit 50 generell" at a town's edge).</summary>
+    Urban50 = 1,
+    /// <summary>A Zone 30 (SSV 2.59.1 "Tempo-30-Zone").</summary>
+    Zone30 = 2,
+    /// <summary>A Begegnungszone / zone de rencontre, 20 (SSV 2.59.5; OSM <c>highway=living_street</c> in Switzerland).</summary>
+    Encounter = 3,
+    /// <summary>A Fussgängerzone / zone piétonne (SSV 2.59.3; OSM <c>highway=pedestrian</c>).</summary>
+    Pedestrian = 4,
+}
+
+/// <summary>
+/// What a segment's carriageway is paved with, as OSM's <c>surface</c> says (#2282, the overlay's <c>surface</c> column). It
+/// wins over the ground the tile's own rules would give (an old town's setts, a square's paving): see <c>StreetGround</c>.
+/// </summary>
+public enum RoadPaving : byte
+{
+    /// <summary>OSM says nothing the street's ground can draw (every tile before #2282): the tile's own rules decide.</summary>
+    Unknown = 0,
+    /// <summary>Asphalt, even in an old town.</summary>
+    Asphalt = 1,
+    /// <summary>Setts or cobbles (<c>sett</c>, <c>cobblestone</c>, <c>unhewn_cobblestone</c>).</summary>
+    Setts = 2,
+    /// <summary>Paving stones or slabs (<c>paving_stones</c>, <c>concrete:plates</c>, <c>bricks</c>).</summary>
+    Paving = 3,
+}
+
 /// <summary>Bike provision on one side of a carriageway (#120).</summary>
 public enum BikeKind : byte
 {
@@ -226,10 +260,22 @@ public readonly record struct RoadAttributes(
     // #2231: the control where traffic leaves the segment at its first / last point (stops, first to arrive, turn on red,
     // timed bans); never in ATTR (a file holds it in JCTL)
     RoadEndControl? StartControl = null,
-    RoadEndControl? EndControl = null)
+    RoadEndControl? EndControl = null,
+    // #2523: the signed zone the segment lies in, and its posted limit per direction (km/h, in drawing order and against it;
+    // 0 unknown), after the #120 shifts
+    RoadZone Zone = RoadZone.None,
+    byte SpeedForward = 0,
+    byte SpeedBackward = 0,
+    // #2282: what OSM says the carriageway is paved with, in the zone's 4 B (its last byte, 0 before)
+    RoadPaving Paving = RoadPaving.Unknown,
+    // #2771: the street's official name (swissTLM3D's), both languages as "A / B" where a town has two; never in ATTR (a file
+    // holds it in SNAM). Null: none, or never looked up (RoadTileFlags.StreetNames tells which)
+    string? Name = null)
 {
-    /// <summary>Bytes written per record: the v3 24 and each side's shift (#120: 2 x 2 ushort).</summary>
-    public const int RecordSize = 32;
+    /// <summary>Bytes written per record: the v3 24, each side's shift (#120: 2 x 2 ushort), the zone and limits (#2523: 4 B).</summary>
+    public const int RecordSize = 36;
+    /// <summary>The record before #2523's zone and limits (older readers skip what follows).</summary>
+    public const int ShiftRecordSize = 32;
     /// <summary>The shortest record a reader accepts (before #120's shifts).</summary>
     public const int BaseRecordSize = 24;
     public bool Has(RoadAttrFlags f) => (Flags & f) != 0;
@@ -266,6 +312,11 @@ public enum RoadTileFlags : ushort
     /// around: the decoder clears them.
     /// </summary>
     Bikes = 1 << 2,
+    /// <summary>
+    /// The streets' official names were looked up (#2771, <see cref="RoadAttributes.Name"/>): a street without one has none.
+    /// Without the flag nobody knows, and the game guesses names from the addresses along the street.
+    /// </summary>
+    StreetNames = 1 << 3,
 }
 
 /// <summary>Road paint (#116). Colour is stored separately, so a type does not fix it.</summary>
@@ -290,6 +341,8 @@ public enum PaintType : byte
     DisabledBay = 13,
     /// <summary>The yellow "BUS" written in a bus lane (#1107): triangles, read by the buses coming along it.</summary>
     BusText = 14,
+    /// <summary>A bus lane's coloured surface between its lines (#2441: Ontario's red), a polyline as wide as the band.</summary>
+    BusSurface = 15,
 }
 
 /// <summary><see cref="PaintType.Arrow"/> variant bits; combine for a combined arrow.</summary>
@@ -333,6 +386,13 @@ public sealed class RoadPaint
     /// Build one with <see cref="AlongSegment"/>, which rounds the numbers to what the file keeps.
     /// </summary>
     public RoadSegment? Segment { get; init; }
+    /// <summary>
+    /// The street whose own paint this is, where its vertices do not follow one (<see cref="Segment"/>): letters, any mark of triangles.
+    /// While a tile is made only, never in the file: a street painted again takes all of its paint back (<see cref="IsOf"/>, #2980).
+    /// </summary>
+    public RoadSegment? Street { get; init; }
+    /// <summary>Whether this is <paramref name="street"/>'s own paint, whatever its shape.</summary>
+    public bool IsOf(RoadSegment street) => ReferenceEquals(Segment, street) || ReferenceEquals(Street, street);
     /// <summary>Metres right of the segment's drawing direction (mm in the file).</summary>
     public float Offset { get; init; }
     /// <summary>Horizontal metres along the offset line (cm in the file); To past the end (infinity) = to the end.</summary>
@@ -586,6 +646,9 @@ public sealed class RoadTile
 
 public static class RoadFormat
 {
+    /// <summary>The classes whose streets carry name plates and so their names (#2771): town streets, not motorways, tracks or paths.</summary>
+    public static bool CanCarryName(RoadClass c) => c is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Square;
+
     /// <summary>"USRD" little-endian.</summary>
     public const uint Magic = 0x44525355;
 
@@ -787,6 +850,13 @@ public static class RoadFormat
 
     /// <summary>Clear width of a tunnel bore in metres (wider than the carriageway).</summary>
     public static float TunnelWidth(RoadClass c) => Math.Max(DefaultWidth(c) + 2.0f, 4.0f);
+
+    /// <summary>
+    /// Clear width of a line's tunnel bore (m): its class's, and for a double-track railway (one line for both tracks, TLM's axis with
+    /// no partner) the two tracks' spacing more (#2515: a single track's 6.5 m bore put the trains' outer sides in its walls).
+    /// </summary>
+    public static float TunnelWidth(RoadClass c, RoadFlags flags) =>
+        TunnelWidth(c) + (c == RoadClass.Railway ? 2 * TrackOffset(flags) : 0f);
 
     /// <summary>Clear height from road surface to the crown of the bore, in metres.</summary>
     public static float TunnelHeight(RoadClass c) => c switch

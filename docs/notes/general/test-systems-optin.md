@@ -21,7 +21,7 @@
   fixture:<course>` (no `--at`: the course starts at the spawn). Buildings, sites and shops come from a course's
   `Blocks` (kind, size, storeys), planned as on the map: `town` (shops, a public building, industrial halls with bays:
   shop, bay, pallet), `site` (sites with cranes, offices, yards: the six site checks), `garage` (blocks of flats with
-  lifts: liftsync), `hamlet` (houses: cinema), `flat` (debug, pigeon). Peak per check ~1.3-2.1 GB, against 2-4.4 GB on
+  lifts: liftsync), `hamlet` (houses: cinema), `vineyard` (terraced vines over five gardens: a look at the dressing, #2885), `flat` (debug, pigeon). Peak per check ~1.3-2.1 GB, against 2-4.4 GB on
   the generated world. A probe that listed the generator's own places (`ProceduralWorld.SitesNear`) asks the ground's
   tiles instead under `Systems.FixtureCourse` (`YardLootNetProbe.FixtureSkip`). Plans are hashes of building keys: a
   new block changes the set, so rerun that course's checks. Still on the generated world, with the reason in the
@@ -37,7 +37,7 @@
   (`Instance?.`). Absent `--systems`/`--world`, `Systems.On` is always true: players get everything.
 - Each check in `tools/lib/checkmap.txt` carries its world flags (`--synccheck --world flat`).
 - **A `--world flat` row names a probe `TestWorld` runs** (`CheckMapWorldTests`, #1702): a check from
-  `ClientWorld.QuickChecks` (`--cockpitcheck`, `--meshcheck` …) never runs there and fails in 2 s, every run.
+  `Core/Probes/QuickChecks` (`--cockpitcheck`, `--meshcheck` …) never runs there and fails in 2 s, every run.
   Those self-checks build no world anyway (250-480 MB peak): their rows need no world flag.
 
 ## Why

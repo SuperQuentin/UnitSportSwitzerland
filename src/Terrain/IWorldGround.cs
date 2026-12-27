@@ -100,6 +100,12 @@ public interface IWorldGround
     /// <summary>What the ground streams round now (for the systems that follow it: the dormant fleets, #1649).</summary>
     IReadOnlyList<Node3D> Anchors { get; }
 
+    /// <summary>
+    /// The anchors that also have the ground solid round them (a body, a server's bot): what else is solid only near a body
+    /// follows them (<see cref="World.TreeColliders"/>, #2670). One may have been freed since.
+    /// </summary>
+    IReadOnlyCollection<Node3D> CollisionAnchors { get; }
+
     /// <summary>Main thread: a tile has just come into the streamed rings (nothing is built yet).</summary>
     event Action<GroundTile>? TileEntered;
 

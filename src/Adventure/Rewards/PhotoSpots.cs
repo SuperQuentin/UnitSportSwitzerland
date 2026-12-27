@@ -15,8 +15,8 @@ namespace UnitSport.Adventure.Rewards;
 public sealed record PhotoSpot(string Id, string Name, double StandE, double StandN, float Radius,
     double TargetE, double TargetN, float TargetAlt, string Target, string? PoiId = null, bool Review = false);
 
-/// <summary>Why a photo did or did not count.</summary>
-public enum PhotoVerdict : byte { Taken, NotThere, OffTarget, Blocked, Unknown }
+/// <summary>Why a photo did or did not count (<see cref="OffZoom"/>: an old photo's lens, <see cref="Rephoto"/>).</summary>
+public enum PhotoVerdict : byte { Taken, NotThere, OffTarget, Blocked, Unknown, OffZoom }
 
 /// <summary>
 /// The photo spots (#1227): ~30 curated views and one per viewpoint POI, the same list on every peer.

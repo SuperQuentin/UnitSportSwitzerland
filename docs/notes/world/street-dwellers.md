@@ -15,24 +15,37 @@ own plan and the shared clock, and nothing goes on the wire.
     the wall, looking in.
   - **Chats**: a pair beside about a third of the doors, 3 m past the edge and 1.4 m out, 0.9 m apart and facing each other. Only
     where the carriageway is at least 2.6 m away (`VenueTerraces.Carriageway`).
-  - Standing spots keep clear of the clutter, the shelters and each other.
+  - **A village's own** (S32, #2571), from its doors and #2267's dressing (`StreetLife.Village`, set by the tile build after
+    `VillageBuilder.Build`):
+    - **Doorstep**: someone out at 65 % of the house and apartment doors (no shop, garage or barn), 0.35 m past the door's edge
+      and 0.9 m out, looking down the lane.
+    - **Farm**: a farmer 2.2 m out in the yard beside 60 % of the barn doors (Agricultural, cart doors too), and beside the
+      dressing's woodpiles and bales.
+    - **Garden**: someone at the vegetable patch's front, or at the laundry line.
+    - **Square**: a chatting pair 1.3 m off the fountain's long side (2.4 m from a linden), and one more across it.
+    - **Benches**: two seats on each of the dressing's benches.
+    - Village chats need only 1.2 m to the carriageway: a village lane has no sidewalk.
+  - Standing spots keep clear of the clutter, the shelters, the dressing's benches, woodpiles and bales, and each other.
 - **What it reads**: `ChunkNode.StreetLife` (`Terrain.StreetLife`: the clutter, `SettlementMap`, the road tile). The flat world's
   tile build (`ChunkManager`, client only) and the earth leaves' furnishing (`EarthWorld.Furnish`) set it before
   `TileFurnished` fires. `World.StreetDwellers` then plans on that event, as `VenueTerraces` does.
 - **How many** (`ClassScale`, times the hour):
   - A city centre or an old town is 1 for every kind.
   - A city's residential streets: about half.
-  - Suburbs and villages: about a third, with no chats.
-  - A mountain village: benches 0.25 and stops 0.2 only.
-  - Open country and hamlets: a stop's people only, at 0.15.
+  - Suburbs: about a third, with no chats.
+  - Villages (S32): fewer than a town, spread over doors, yards and squares. Doorsteps 0.75, gardens 0.55, farms 0.6, squares
+    0.8, benches 0.5, stops 0.45, chats 0.35, windows 0.2. Mountain villages a little less; hamlets less again.
+  - Open country: a stop's people at 0.15, a lone farm's farmer at 0.6.
+  - Measured at 11:00 on the five round-4 villages (Gy, Coinsins, Hermance, Grens, Jussy): see PR #2574.
   - The density is also scaled by the walkers' setting (`TrafficWalkers / 120`): a phone gets a sixth, and the test profile none.
 - **When** (`PatronSchedule.Busy`, the street's venues):
   - Benches 07-22:30, busiest at 12:30 and 16:30.
   - Stops 05:30-00:30, peaks at 07:30 and 17:30 and a little at lunch.
   - Windows 08:30-19:30, peaks at 11:00 and 16:00.
   - Chats 08-22, peaks at 12:30 and 18:00.
+  - Doorsteps 07:30-21:30, peaks at 10:00 and 18:00. Farms and gardens 06:00-20:30, peaks at 08:00 and 17:00.
   - Nobody 01-05.
-  - Weather (`VenuePatrons.StreetWeather`): benches empty while it snows; chats drop to 0.3 in snow; both thin out in the cold
+  - Weather (`VenuePatrons.StreetWeather`): benches empty while it snows; chats and doorsteps drop to 0.3 in snow; both thin out in the cold
     (all from 12 °C). Stops and windows ignore the weather.
   - Stays: a bench 7 min, a stop 2.5, a window 1.5, a chat 4. A chat always takes two.
 - **Drawing**: the venue patrons' machinery (`VenuePatrons.ForStreet`, `venue-patrons`), so a change happens only out of view.
@@ -48,7 +61,7 @@ own plan and the shared clock, and nothing goes on the wire.
   (#2261) add windows, not terraces.
 - **Not here**:
   - More people waiting just before a timetabled arrival: the stops know no departures on the client cheaply.
-  - People sitting on the stand-alone benches of village dressing (S10), and benches on squares beyond S6's.
+  - Benches on town squares beyond S6's.
   - Reactions to players: a player on a spot only empties it (`InteriorNode.BeamBodies`).
 - **Bots**: decoration only. There is no sit intent for benches (`FootPlayer.TrySit` is stands' seats only, #885). A bot sitting
   on a bench would need:

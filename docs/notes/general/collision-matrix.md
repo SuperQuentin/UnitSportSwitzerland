@@ -21,6 +21,7 @@
   - every allowed `PieceKind` × `BuildMaterial`;
   - a pallet;
   - every `DoorLeaf` hang;
+  - the village dressing's frontage kinds, gate posts, a letterbox and a drive (#2461), as a tile's site faces collide them;
   - one castle solid of each dress (`PortalDemo.CastleSamples`, #859: a keep per region, brick, a
     manor, a ruin as its broken walls), drawn and collided from its tile; not in the two quick-tier
     halves, but run alone (`--targets castles/`) for a change to the castle or building builders.
@@ -77,7 +78,7 @@
     swept it out from under the target, and a parked combine standing on it rode along 20 m.
   - **Park vehicles under a `VehicleManager`.** A walkable vehicle (bus, airstairs, steamer)
     excepts any player within 1 m of its deck from its hull (`FootPlayer.WatchGuests`). The player
-    then walks on its own copy of the deck, which `ScanDecks` builds only for vehicles under
+    then walks on its own copy of the deck, which `PlayerDecks` (`Scan`) builds only for vehicles under
     `VehicleManager.Instance`. Without the manager, walkers went straight through buses.
   - **Contact on a walkable deck** is a slide collision with the walker's own `Deck_*` body, not the
     vehicle.

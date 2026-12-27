@@ -16,6 +16,7 @@
   - apt: `ffmpeg tmux avahi-daemon ufw cron curl ca-certificates tar unzip` + a `libicu` (.NET globalization).
   - `yt-dlp`: latest release binary in `/usr/local/bin` (apt's goes stale; updated with `-U` each run), plus `deno`, the JS runtime
     yt-dlp needs for YouTube. ffmpeg and yt-dlp are what server-side CD burning calls (`src/Audio/Cd/CdBurner.cs`).
+  - `TRACKER=1` (off by default): the video tracker's Python and models, about 0.5 GB (`concert/new-song`). On the real host since Dec 27 2026 (Debian 13, Python 3.13), put in by this block's own commands, not by a whole `--setup`.
   - mDNS: `/etc/avahi/services/unitsport.service` advertises `_unitsport._udp` on the game port, name `MDNS_NAME`, TXT
     `version=<git describe>`; clients list it on the Multiplayer screen (`docs/notes/net/lan-discovery.md`).
   - ufw: the SSH port is allowed **before** `ufw --force enable` (no lockout), then `WEB_PORTS` (80 443) tcp, `GAME_PORT` (7777) udp,

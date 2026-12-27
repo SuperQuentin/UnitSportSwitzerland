@@ -1,4 +1,7 @@
+using UnitSport.Core;
+using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -89,6 +92,44 @@ public class StreetTreeTests
         Assert.All(right, t => { Assert.Equal(TreePit.Grate, t.Pit); Assert.False(float.IsNaN(t.Y)); });
         // the other side, with no data, is filled
         Assert.Contains(trees, t => t.Z < 500 && t.Source == StreetTreeSource.Kerb);
+    }
+
+    [Fact]
+    public void ANeighbourLeafsAvenueIsNotPlantedButKeepsTheKerbFillOff()
+    {
+        // #2879: the same avenue as OSM's, but every tree a neighbour leaf's: none planted here, and its side still not filled
+        var osm = Enumerable.Range(0, 60).Select(i => new OsmTree(150 + i * 12, 506f, StreetTreeSpecies.Plane, 0, false, Own: false)).ToList();
+        var trees = Plan(Street(10, 35), SettlementClass.CityCentre, null, osm).Trees;
+        Assert.DoesNotContain(trees, t => t.Source == StreetTreeSource.Osm);
+        Assert.DoesNotContain(trees, t => t.Z > 500);
+        Assert.Contains(trees, t => t.Z < 500 && t.Source == StreetTreeSource.Kerb);
+    }
+
+    [Fact]
+    public void OnTheEarthEveryStreetTreeIsDrawnByOneLeafOnly()
+    {
+        // #2879: trees every ~40 m over 3 km around Saillon, where a tree hung 100 m up on a neighbour leaf's filled ground.
+        // Every leaf that sees one (its own and its neighbours, 1000 m squares) hands it out; exactly one leaf may draw it.
+        var rows = new List<StreetTreeRecord>();
+        for (int i = 0; i < 75; i++)
+            for (int j = 0; j < 75; j++)
+            {
+                var geo = new GeoPoint(46.16 + i * 0.00036, 7.17 + j * 0.00052, 500);
+                rows.Add(new StreetTreeRecord(geo, StreetTreeSpecies.Lime, rows.Count + 1, false));   // the height names the tree
+            }
+        var leaves = rows.Select(r => CubeKey.FromLatLon(r.Geo.Lat, r.Geo.Lon, CelestialBody.EarthLeafLevel)).Distinct().ToList();
+        var seen = leaves.SelectMany(l => l.Neighbours().Prepend(l)).Distinct().ToList();
+        var drawn = new int[rows.Count + 1];
+        int notOwn = 0;
+        foreach (var leaf in seen)
+            foreach (var t in StreetTrees.InTile(rows, LeafStandIn.Id(leaf)))
+            {
+                if (t.Own) drawn[(int)t.Height]++;
+                else notOwn++;
+            }
+        Assert.True(leaves.Count >= 9, $"{leaves.Count} leaves");
+        Assert.True(notOwn > rows.Count / 2, $"{notOwn} neighbour copies: the squares do reach into the neighbours");
+        for (int k = 1; k <= rows.Count; k++) Assert.True(drawn[k] == 1, $"tree {k} drawn by {drawn[k]} leaves");
     }
 
     [Fact]
@@ -185,7 +226,7 @@ public class StreetTreeTests
         foreach (var s in Enum.GetValues<StreetTreeSpecies>())
         {
             byte k = StreetTreeLayout.KindOf(s);
-            Assert.True(s == StreetTreeSpecies.Conifer ? k == 0 : k >= 4, $"{s}: {k}");
+            Assert.True(s == StreetTreeSpecies.Conifer ? k == StreetTreeLayout.KindStreetConifer : k is >= 4 and <= 9, $"{s}: {k}");
         }
     }
 }

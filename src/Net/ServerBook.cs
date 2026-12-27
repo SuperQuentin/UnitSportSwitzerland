@@ -50,9 +50,8 @@ public sealed class ServerBook
         {
             if (Godot.FileAccess.FileExists(File))
             {
-                using var f = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-                var stored = JsonSerializer.Deserialize<Stored>(f.GetAsText(), JsonOptions);
-                if (stored != null) book._servers.AddRange(stored.Servers.Where(s => s.Endpoint.Length > 0));
+                var stored = Core.JsonStore.Load<Stored>(File, JsonOptions);
+                book._servers.AddRange(stored.Servers.Where(s => s.Endpoint.Length > 0));
             }
             else
             {

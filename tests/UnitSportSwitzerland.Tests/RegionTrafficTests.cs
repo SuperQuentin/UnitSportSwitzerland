@@ -103,18 +103,23 @@ public class RegionTrafficTests(SignalTestRegionFixture region) : IClassFixture<
     {
         // #2381, the user: "only put destinations and generator outside of the interchange": every parclo endpoint (the terminals'
         // arms and the free turns) past the ramps' far ends, none on the bridge, a ramp or a loop
-        var parclo = TrafficEndpointsFile.Read(Path.Combine(region.Dir, TrafficEndpointsFile.FileName))
-            .Where(x => x.Mode == EndpointMode.Car && x.Junction.Contains("parclo")).ToList();
-        Assert.True(parclo.Count >= 8, $"{parclo.Count} parclo endpoints");
-        foreach (var x in parclo)
+        // (#2488: the Ontario zone's parclo A4 too, each from its own centre)
+        var all = TrafficEndpointsFile.Read(Path.Combine(region.Dir, TrafficEndpointsFile.FileName));
+        foreach (var (prefix, ce, cn) in new[] { ("J", SignalTestRegion.ParcloE, SignalTestRegion.ParcloN),
+                     (SignalTestRegion.OntarioPrefix, SignalTestRegion.OntarioParcloE, SignalTestRegion.OntarioFreewayN) })
         {
-            double fromCentre = Math.Max(Math.Abs(x.E - SignalTestRegion.ParcloE), Math.Abs(x.N - SignalTestRegion.ParcloN));
-            Assert.True(fromCentre > 340, $"{x.Junction} {x.Arm} at {x.E:F0},{x.N:F0}: {fromCentre:F0} m from the interchange's centre");
+            var parclo = all.Where(x => x.Mode == EndpointMode.Car && x.Junction.Contains("parclo") && x.Junction.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            Assert.True(parclo.Count >= 8, $"{prefix}: {parclo.Count} parclo endpoints");
+            foreach (var x in parclo)
+            {
+                double fromCentre = Math.Max(Math.Abs(x.E - ce), Math.Abs(x.N - cn));
+                Assert.True(fromCentre > 340, $"{x.Junction} {x.Arm} at {x.E:F0},{x.N:F0}: {fromCentre:F0} m from the interchange's centre");
+            }
+            // the free turns' cars go on to the motorway: each loop and right-turn ramp has a destination, fed by the street's generators
+            Assert.Equal(4, parclo.Count(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)));
+            Assert.All(parclo.Where(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)),
+                d => Assert.Contains(parclo, g => g.Generates && g.Shares.Any(s => s.To == d.Id)));
         }
-        // the free turns' cars go on to the motorway: each loop and right-turn ramp has a destination, fed by the street's generators
-        Assert.Equal(4, parclo.Count(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)));
-        Assert.All(parclo.Where(x => x.Arm.StartsWith("free turn", StringComparison.Ordinal)),
-            d => Assert.Contains(parclo, g => g.Generates && g.Shares.Any(s => s.To == d.Id)));
     }
 
     [Fact]

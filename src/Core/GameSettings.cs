@@ -89,7 +89,7 @@ public enum RideProfile
     Sim,
 }
 
-public sealed class GameSettings
+public sealed class GameSettings : RealSettings
 {
     private const string File = "user://settings.json";
 
@@ -119,6 +119,24 @@ public sealed class GameSettings
 
     /// <summary>Light shafts from the sun past ridges, trees and buildings (#1479, World/SunDisc): a screen pass, off by default on phones and standalone headsets.</summary>
     public bool SunRays { get; set; } = !Platform.IsMobile;
+
+    /// <summary>The preset for this machine's graphics card; High, the defaults, where there is none (headless).</summary>
+    public static GraphicsPreset SuggestedPreset()
+    {
+        if (DisplayServer.GetName() == "headless") return GraphicsPreset.High;
+        if (Platform.IsMobile) return GraphicsPreset.Low;
+        return GraphicsPresets.For(RenderingServer.GetVideoAdapterName(),
+            RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu);
+    }
+
+    /// <summary>The suggested preset's options, unless one was chosen already. The style is never touched.</summary>
+    private void GiveSuggestedPreset()
+    {
+        if (Real != GraphicsPresets.Defaults) return;
+        var preset = SuggestedPreset();
+        Real = GraphicsPresets.Options(preset)!;
+        GD.Print($"[settings] realistic styles: {preset} for {RenderingServer.GetVideoAdapterName()}");
+    }
 
     /// <summary>
     /// The menus' look (#1135, <see cref="Ui.Skins.MenuSkin"/>): "auto" (the day skin by day, the night skin by night)
@@ -155,6 +173,16 @@ public sealed class GameSettings
 
     /// <summary>No hover tilts, pops or ambient animation in the menus (#1135): plain fades only.</summary>
     public bool ReduceMotion { get; set; }
+
+    /// <summary>The best concert pogo combo, kept between sessions (#2501): a new best plays a special move (<c>concert/sing-along</c>).</summary>
+    public int PogoBest { get; set; }
+
+    /// <summary>Keeps a new best pogo combo: written alone into the file (a command-line run's other values stay out), never in a test run (#1411).</summary>
+    public static void SavePogoBest(int best)
+    {
+        Current.PogoBest = best;
+        if (!TestRun) SaveOnly(nameof(PogoBest), System.Text.Json.Nodes.JsonValue.Create(best)!);
+    }
 
     /// <summary>
     /// Generate the terrain there is no data for, blended into the real tiles beside it
@@ -207,6 +235,9 @@ public sealed class GameSettings
     /// another render of the bowl; the size costs less than the render itself.
     /// </summary>
     public int ConcertScreenWidth { get; set; } = 512;
+
+    /// <summary>The video mixer effects on the concert screens' camera picture (#2597): 0 off, 1 gentle only, 2 all (<c>Concert.ScreenFxLevel</c>).</summary>
+    public int ConcertScreenFx { get; set; } = 2;
 
     /// <summary>
     /// How sharp a cinema hall's video is decoded on this machine (#1319, <see cref="Interiors.CinemaVideo.DecodeSize"/>):
@@ -345,6 +376,10 @@ public sealed class GameSettings
     public float DayLengthMinutes { get; set; } = 24f;
     public float StartHour { get; set; } = 10f;
 
+    /// <summary>Which clock the airports' flights follow (#2581): the real one, or the sky's hour. A server's holds for its players.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public Airports.Flights.FlightClockMode FlightClock { get; set; } = Airports.Flights.FlightClockMode.Real;
+
     /// <summary>Cars around the player in daytime (about half at night); 0 turns traffic off.</summary>
     public int TrafficCars { get; set; } = 35;
     public bool Trains { get; set; } = true;
@@ -400,6 +435,9 @@ public sealed class GameSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public Styles.VisualStyle VisualStyle { get; set; } = Styles.StyleKit.Default;
 
+    /// <summary>Realistic+ picked but not yet kept, and the style to go back to (#2940, <see cref="Styles.TrialRun"/>); null: nothing on trial.</summary>
+    public Styles.StyleTrial? StyleTrial { get; set; }
+
     /// <summary>
     /// The file has been through the move to Cartoon as the default (#849). Before it, every file
     /// saved PS1 whether the player chose it or not, so a file without this flag that says PS1
@@ -424,6 +462,9 @@ public sealed class GameSettings
     /// (<see cref="Audio.Hearing"/>). Off: heard as in the open, no rays cast (#1281).
     /// </summary>
     public bool SoundOcclusion { get; set; } = true;
+
+    /// <summary>First person: a small window shows your own faces, emotes and dances (#2495, <see cref="Player.FaceMirror"/>).</summary>
+    public bool FaceMirror { get; set; } = true;
 
     /// <summary>A comic speech bubble over a player who talks in the chat near you (#862, <see cref="Ui.Bubbles.ChatBubbles"/>).</summary>
     public bool ChatBubbles { get; set; } = true;
@@ -459,6 +500,9 @@ public sealed class GameSettings
     /// <summary>The item in hand is put away after a few idle seconds (#1369, <see cref="Items.ItemController.AutoHolsterSeconds"/>).</summary>
     public bool AutoHolster { get; set; } = true;
 
+    /// <summary>A gun's sights drift lightly and a gun new to the player is out of adjustment; off is every gun always centred, the clicks neither used nor changed and kept for when it is on again (#2498, "Sight drift: light / off").</summary>
+    public bool SightDrift { get; set; } = true;
+
     /// <summary>The on-foot camera over the left shoulder instead of the right; <c>swap_shoulder</c> flips it in game (#460).</summary>
     public bool LeftShoulder { get; set; }
 
@@ -493,8 +537,8 @@ public sealed class GameSettings
     /// </summary>
     public string NpcModel { get; set; } = "server";
     /// <summary>The model's name in the requests: llama.cpp ignores it, Ollama and vLLM pick by it.</summary>
-    public string NpcModelName { get; set; } = "raon-1-nano";
-    /// <summary><c>local</c>: the player's own llama-server program. The game ships none; empty = no local model.</summary>
+    public string NpcModelName { get; set; } = "gemma-4-e4b-it";
+    /// <summary><c>local</c>: the player's own llama-server program. Empty = the copy shipped in <c>bin/llama</c>, if any (#2377).</summary>
     public string NpcLlamaServer { get; set; } = "";
     /// <summary><c>local</c>: the model it loads, a .gguf file.</summary>
     public string NpcModelFile { get; set; } = "";
@@ -707,18 +751,15 @@ public sealed class GameSettings
             return;
         }
         // a phone's first launch starts from its own defaults (#63); a saved file keeps what it says
-        var loaded = new GameSettings();
-        if (Platform.IsMobile && !Godot.FileAccess.FileExists(File)) loaded.UsePhoneDefaults();
+        var loaded = Godot.FileAccess.FileExists(File) ? new GameSettings() : FirstRunDefaults();
         // a fresh install: the welcome (#1131) runs before the title
         if (!Godot.FileAccess.FileExists(File)) loaded.FirstRunDone = false;
         try
         {
-            if (Godot.FileAccess.FileExists(File))
+            // a file that does not read is kept aside (#2679), and this run starts from the defaults
+            if (Godot.FileAccess.FileExists(File)) JsonStore.Read(File, text =>
             {
-                using var file = Godot.FileAccess.Open(File, Godot.FileAccess.ModeFlags.Read);
-                string text = file.GetAsText();
-                file.Close();
-                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? new();
+                var root = System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object");
                 // a file from before G2 A2b (LV95 places): converted in place, the file itself (not this run's flags) written back (#1503)
                 if (EarthSaves.Settings(root))
                 {
@@ -733,8 +774,11 @@ public sealed class GameSettings
                     loaded.VisualStyle = Styles.StyleKit.Default;
                 if (!text.Contains("\"walkersPeople\"", StringComparison.OrdinalIgnoreCase) && loaded.TrafficWalkers == 0)
                     loaded.TrafficWalkers = Platform.IsStandaloneVr ? StandaloneWalkers : Platform.IsMobile ? MobileWalkers : DefaultWalkers;
+                loaded.CarryShadows(text);
+                if (loaded.WantsPreset(text)) loaded.GiveSuggestedPreset();
                 if (Platform.IsStandaloneVr) loaded.MigrateStandalone();
-            }
+                else if (Platform.IsMobile) loaded.MigratePhone();
+            });
             else if (OldRadioVolume() is float old) loaded.MusicVolume = old;
         }
         catch (Exception e)
@@ -752,6 +796,22 @@ public sealed class GameSettings
             + $"detail={loaded.Detail} fog={loaded.Fog} builds={loaded.MaxConcurrentBuilds} "
             + $"commit={loaded.CommitBudgetMs}ms scale={loaded.RenderScale} aa={loaded.AntiAliasing} vsync={loaded.VSync} "
             + $"window={loaded.WindowMode} perf={loaded.PerfOverlay}");
+    }
+
+    /// <summary>
+    /// A dedicated server's settings (#2478): the code defaults and this run's command line (<c>--time</c>, <c>--traffic</c>,
+    /// <c>--frame</c> ...), never the machine's <c>settings.json</c> (a player's choices, not the server's) nor the test profile
+    /// (its rendering knobs mean nothing headless, and its zero walkers would change what a server's traffic runs).
+    /// Before it, a server never read its command line: <c>--time 12</c> started the clock at 10:00, 24 min a day.
+    /// </summary>
+    public static void LoadServer()
+    {
+        var server = new GameSettings();
+        server.Clamp();
+        server.ApplyCommandLine(CmdArgs.All);
+        Current = server;
+        GD.Print($"[settings] server: from the command line only, start {server.StartHour.ToString("0.##", CultureInfo.InvariantCulture)} h, "
+            + $"{server.DayLengthMinutes.ToString("0.#", CultureInfo.InvariantCulture)} min a day, frame={server.Frame}, traffic={server.TrafficCars}");
     }
 
     /// <summary>
@@ -837,6 +897,9 @@ public sealed class GameSettings
             if (whenGrown && mb < _printedPeakMb + 64) return;
             _printedPeakMb = mb;
             GD.Print($"[mem] peak {mb} MB");
+            // (#2813) what .NET spent compiling the game's code this launch, of all the CPU it took
+            if (!whenGrown) GD.Print($"[jit] {System.Runtime.JitInfo.GetCompiledMethodCount()} methods in {System.Runtime.JitInfo.GetCompilationTime().TotalSeconds:0.0} s, "
+                + $"{self.TotalProcessorTime.TotalSeconds:0.0} s of CPU in all");
         }
         catch (Exception) { }
     }
@@ -850,8 +913,9 @@ public sealed class GameSettings
     {
         RenderDistanceRings = 8;
         HorizonKm = 25;
-        Detail = DetailPreset.Low;
-        RenderScale = 0.6f;
+        Detail = DetailPreset.VeryLow;     // measured on a Mi 8 (#2171): Low's 12 M triangles held it at 8 fps
+        RenderScale = PhoneRenderScale;
+        PhoneDefaults = LatestPhoneDefaults;
         TrafficCars = 10;
         TrafficRiders = 8;
         TrafficWalkers = MobileWalkers;
@@ -860,6 +924,26 @@ public sealed class GameSettings
         MaxConcurrentBuilds = 0; // auto, which ChunkManager caps on a phone
         CacheGb = 0.5f;
         if (Platform.IsStandaloneVr) UseStandaloneVrDefaults();
+    }
+
+    /// <summary>
+    /// Which of a phone's defaults a saved file has had (#2171): a file saved before a default changed is given the
+    /// new value once, for that setting alone and only while it still holds the old default, and keeps every other
+    /// choice. 1: Very low detail (was Low) and a 0.5 render scale (was 0.6).
+    /// </summary>
+    public int PhoneDefaults { get; set; }
+    private const int LatestPhoneDefaults = 1;
+    private const float PhoneRenderScale = 0.5f;
+
+    /// <summary>Brings a phone's saved settings up to <see cref="LatestPhoneDefaults"/>, written to the file at once.</summary>
+    private void MigratePhone()
+    {
+        if (PhoneDefaults >= LatestPhoneDefaults) return;
+        if (Detail == DetailPreset.Low) { Detail = DetailPreset.VeryLow; SaveOnly(nameof(Detail), JsonSerializer.SerializeToNode(Detail, JsonOptions)!); }
+        if (Math.Abs(RenderScale - 0.6f) < 0.001f) { RenderScale = PhoneRenderScale; SaveOnly(nameof(RenderScale), RenderScale); }
+        PhoneDefaults = LatestPhoneDefaults;
+        SaveOnly(nameof(PhoneDefaults), PhoneDefaults);
+        GD.Print($"[settings] phone defaults brought to {LatestPhoneDefaults}: detail {Detail}, render scale {RenderScale}");
     }
 
     /// <summary>
@@ -927,19 +1011,29 @@ public sealed class GameSettings
         return cfg.Load("user://radio.cfg") == Error.Ok ? Math.Clamp(cfg.GetValue("radio", "volume", 0.7f).AsSingle(), 0f, 1f) : null;
     }
 
+    /// <summary>What a device without a settings file starts from: the phone's own defaults on a phone (#63).</summary>
+    private static GameSettings FirstRunDefaults()
+    {
+        var s = new GameSettings();
+        if (Platform.IsMobile) s.UsePhoneDefaults();
+        s.GiveSuggestedPreset();
+        return s;
+    }
+
     /// <summary>
     /// Writes one setting into the file without the rest of this run's values (a command-line
     /// <c>--view</c> or <c>--traffic</c> must not become the saved choice): the radio panel's
     /// volume slider, saved as it is dragged; the tutorial's done flag.
     /// </summary>
-    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode value)
+    public static void SaveOnly(string key, System.Text.Json.Nodes.JsonNode? value)
     {
         try
         {
-            var root = Godot.FileAccess.FileExists(File)
-                ? System.Text.Json.Nodes.JsonNode.Parse(Godot.FileAccess.GetFileAsString(File)) as System.Text.Json.Nodes.JsonObject
-                : null;
-            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new GameSettings(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
+            System.Text.Json.Nodes.JsonObject? root = null;
+            JsonStore.Read(File, json => root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new JsonException("not an object"));
+            // no file yet: seed it with this device's first-run values, or a phone's first SaveOnly
+            // (the welcome, the tutorial) would write the desktop defaults over its own (#2171)
+            root ??= System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(FirstRunDefaults(), JsonOptions)) as System.Text.Json.Nodes.JsonObject;
             if (root == null) return;
             string name = JsonOptions.PropertyNamingPolicy?.ConvertName(key) ?? key;
             foreach (var existing in root.Select(kv => kv.Key).Where(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -968,10 +1062,12 @@ public sealed class GameSettings
     {
         RenderDistanceRings = Math.Clamp(RenderDistanceRings, MinRingsHere, MaxRings);
         HorizonKm = Math.Clamp(HorizonKm, 0, MaxHorizonKm);
+        ClampReal();
         MaxConcurrentBuilds = Math.Clamp(MaxConcurrentBuilds, 0, MaxBuildsCap);
         CommitBudgetMs = Math.Clamp(CommitBudgetMs, 1, 16);
         CacheGb = Math.Clamp(CacheGb, 0.1f, 20f);
         RenderScale = Math.Clamp(RenderScale, MinRenderScale, MaxRenderScale);
+        ConcertScreenFx = Math.Clamp(ConcertScreenFx, 0, 2);
         ConcertScreenWidth = ConcertScreenWidth switch { <= 384 => 256, <= 768 => 512, _ => 1024 };
         VrMsaa = VrMsaa switch { <= 0 => 0, <= 2 => 2, <= 4 => 4, _ => 8 };
         VrRenderScale = Math.Clamp(VrRenderScale, MinVrRenderScale, MaxVrRenderScale);
@@ -1040,6 +1136,9 @@ public sealed class GameSettings
             {
                 case "--rings" when int.TryParse(v, out int r): RenderDistanceRings = r; break;
                 case "--horizon" when int.TryParse(v, out int h): HorizonKm = h; break;
+                case "--grass" when double.TryParse(v, CultureInfo.InvariantCulture, out double grass): GrassDensity = grass; break;
+                // the realistic styles' options of a preset for this run (#2791), whatever the card
+                case "--graphics" when Enum.TryParse<GraphicsPreset>(v, true, out var gp) && GraphicsPresets.Options(gp) is { } real: Real = real; break;
                 case "--fog": Fog = v != "off" && v != "0" && v != "false"; break;
                 case "--frame" when Enum.TryParse<WorldFrame>(v, true, out var wf): Frame = wf; break;
                 case "--generated": GeneratedFill = v != "off" && v != "0" && v != "false"; break;
@@ -1051,7 +1150,8 @@ public sealed class GameSettings
                 // #880: this run's figure, an alien preset by name (zorp, zib…) or packed bits, for a screenshot; not saved
                 case "--appearance" when Avatar.Aliens.Named(v) is { } alien: AppearanceBits = alien.Looks.Pack(); break;
                 case "--appearance" when int.TryParse(v, out int bits): AppearanceBits = bits; break;
-                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code; not saved
+                // #2178: this run's fursuit, a preset by name (fox, wolf, "toonie dragon") or a share code, or none; not saved
+                case "--fursuit" when v is "none" or "off": FursuitCode = ""; break;
                 case "--fursuit" when Avatar.Fursuits.Named(v) is { } suit: FursuitCode = suit.Encode(); break;
                 case "--commit" when double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double c):
                     CommitBudgetMs = c; break;
@@ -1097,6 +1197,11 @@ public sealed class GameSettings
                 // a fixed time of day, for screenshots: --time 21.5 is half past nine at night
                 case "--time" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float hour):
                     StartHour = hour; DayLengthMinutes = 0; break;
+                // after --time, the clock goes on from that hour (#2962, a hosted game: Net/HostedClock)
+                case "--daylength" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float day):
+                    DayLengthMinutes = day; break;
+                case "--flightclock":
+                    FlightClock = v.Equals("game", StringComparison.OrdinalIgnoreCase) ? Airports.Flights.FlightClockMode.Game : Airports.Flights.FlightClockMode.Real; break;
                 // --traffic 0 is no traffic: the riders (#1056, 30 by default) too, unless --bikes asks for some;
                 // a cyclist on the lake fixture's slipway kept --boattrailercheck's pickup out of the water
                 case "--traffic" when int.TryParse(v, out int cars):
@@ -1137,6 +1242,8 @@ public sealed class GameSettings
                 case "--vrfloor" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float vf):
                     VrResolutionFloor = Math.Clamp(vf, MinVrResolutionFloor, 1f); break;
                 case "--npc-model": NpcModel = v; break;
+                case "--npc-llama-server": NpcLlamaServer = v; break;
+                case "--npc-model-file": NpcModelFile = v; break;
                 case "--vsync": VSync = v is "on" or "1" or "true"; break;
                 // a film's render profile sets the picture itself (#924, tools/trailer.sh RENDER), never the player's file
                 case "--render-scale" when float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float rs):

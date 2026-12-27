@@ -20,7 +20,7 @@ if [ "${1:-}" = "dist" ]; then
   case "$out/" in "$(cd "$here/../.." && pwd)/"*) echo "OUT_DIR must be outside the project folder" >&2; exit 1 ;; esac
   fw="${FRAMEWORK:-}"
   if [ -z "$fw" ]; then
-    flags=()
+    flags=(-p:EnableTrimAnalyzer=true)   # a trim warning in RoadGen or TerrainFormat is a break here (#2088)
     [ "${AOT:-1}" = "1" ] && flags+=(-p:AOT=1)
     dotnet publish "$here/../RoadGenWasm/RoadGenWasm.csproj" -c Release "${flags[@]}"       -p:UseArtifactsOutput=true "-p:ArtifactsPath=$out/artifacts" -o "$out/publish"
     fw="$out/publish/wwwroot/_framework"
@@ -35,7 +35,7 @@ case "$out/" in "$(cd "$here/../.." && pwd)/"*) echo "OUT_DIR must be outside th
 site="$out/site"
 mkdir -p "$site/js"
 if [ "${PAGE_ONLY:-0}" != "1" ]; then
-  flags=()
+  flags=(-p:EnableTrimAnalyzer=true)   # a trim warning in RoadGen or TerrainFormat is a break here (#2088)
   [ "${AOT:-0}" = "1" ] && flags+=(-p:AOT=1)
   dotnet publish "$here/../RoadGenWasm/RoadGenWasm.csproj" -c Release "${flags[@]}" \
     -p:UseArtifactsOutput=true "-p:ArtifactsPath=$out/artifacts" -o "$out/publish"

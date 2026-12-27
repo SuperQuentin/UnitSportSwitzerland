@@ -35,6 +35,7 @@ public static class ErrandLines
     /// <summary>The one-line reward of a card: "CHF 55, +3 VS" (and "+1 BE" for a destination in another canton).</summary>
     public static string Reward(Offer offer)
     {
+        if (offer.Template == CardTemplate.ReliefDriver) return $"Up to CHF {offer.Chf} by punctuality, +{Postkarte.RepHome} {offer.Giver.Canton}";
         string text = $"CHF {offer.Chf}, +{Postkarte.RepHome} {offer.Giver.Canton}";
         if (offer.DestCanton.Length == 2 && offer.DestCanton != offer.Giver.Canton) text += $", +{Postkarte.RepAway} {offer.DestCanton}";
         return text;
