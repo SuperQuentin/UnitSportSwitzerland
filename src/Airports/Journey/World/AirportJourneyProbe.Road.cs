@@ -41,6 +41,8 @@ public partial class AirportJourneyProbe
         return Site.FromGeo(g.LatDeg, g.LonDeg);
     }
 
+    private SitePoint OnSiteOf(Vector3 world) => Me!.Origin!.ToGlobal(world).Geodetic is var g ? Site.FromGeo(g.LatDeg, g.LonDeg) : default;
+
     private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
 
     /// <summary>In a car where the signed way in begins.</summary>
@@ -129,19 +131,23 @@ public partial class AirportJourneyProbe
         await Seconds(2);
     }
 
-    /// <summary>Where the car is left: a free place beside the marked way's start, once looked for.</summary>
-    private SitePoint? _bay;
+    /// <summary>Where the car stands and which way it looks, once left.</summary>
+    private (SitePoint At, SitePoint Ahead)? _parked;
+
+    private List<SitePoint> ParkedCars() => _walk == null ? [] : DormantVehicles.Instance?.Slots().Where(s => !DormantVehicles.Instance.IsAwake(s))
+        .Select(s => DormantVehicles.PlaceOf(s).Geodetic).Select(g => Site.FromGeo(g.LatDeg, g.LonDeg)).Where(p => p.DistanceTo(_walk.Line[0]) < 300).ToList() ?? [];
 
     /// <summary>Whether a car's middle may be at a point: clear of walls, trees and the cars that are parked.</summary>
     private Func<SitePoint, bool> OpenToCars()
     {
-        const double car = 2.9, solid = 1.4;
-        var cars = DormantVehicles.Instance?.Slots().Where(s => !DormantVehicles.Instance.IsAwake(s)).Select(s => DormantVehicles.PlaceOf(s).Geodetic)
-            .Select(g => Site.FromGeo(g.LatDeg, g.LonDeg)).Where(p => p.DistanceTo(_walk!.Line[0]) < 300).ToList() ?? [];
+        const double car = 2.9, solid = 1.4, pole = 1.8;
+        var cars = ParkedCars();
         var ground = Street.Plan.Ground;
+        // (what the plan of the street side put up itself is not in its ground)
+        List<SitePoint> poles = [.. Street.Plan.Walks.Posts.Select(p => p.At), .. AirportLandside.Instance?.RoadSigns(Site)?.Select(s => s.Sign.At) ?? [], .. Street.StopPoles, .. Street.Plan.Bays.Select(b => b.Post)];
         return p =>
         {
-            if (cars.Exists(c => c.DistanceTo(p) < car)) return false;
+            if (cars.Exists(c => c.DistanceTo(p) < car) || poles.Exists(c => c.DistanceTo(p) < pole)) return false;
             for (int i = 0; i < 8; i++) if (ground.At(p + SitePoint.Dir(i * 45) * solid) == AccessSurface.Blocked) return false;
             return true;
         };
@@ -158,7 +164,6 @@ public partial class AirportJourneyProbe
         var from = Here;
         var found = await Task.Run(() => LotWay.ToFree(from, _walk.Line[0], open, p => (park == null || SiteGeometry.InRing(park.Area.Outer, p)) && SiteGeometry.NearestOnLine(_walk.Line, p).Distance > 3));
         if (found is not var (bay, way)) return $"no free place to be driven to in {place.Label}";
-        _bay = bay;
         double at = 0, best = 0, since = GameClock.Now, back = 0, len = SiteGeometry.Length(way);
         int backed = 0;
         var was = Me!.GlobalPosition;
@@ -188,6 +193,8 @@ public partial class AirportJourneyProbe
         if (backed > 0) part.Notes.Add($"had to back out {backed} times");
         if (left > 5) return F($"stands at {Me.Global.Geodetic}, {left:0} m from the place, against {Against()}");
         await Picture("j3_parked");
+        var nose = OnSiteOf(Me.ToGlobal(new Vector3(0, 0, -5))) - Here;
+        _parked = (Here, nose * (1 / nose.Length));
         Me.ExitVehicle();
         return await Until(() => Me.Ride == RideKind.OnFoot && Me.IsOnFloor(), 10) ? null : "cannot get out of the car";
     }
@@ -215,6 +222,11 @@ public partial class AirportJourneyProbe
         if (!trip.Found) return trip.Why;
         _door = doors.MinBy(d => d.At.DistanceTo(trip.Way[^1])).Door;
         var way = _walk == null ? trip.Way : PostReader.Along(walks.Whole(_walk), trip);
+        // round the cars to the first post
+        var cars = ParkedCars();
+        var round = LotWay.Find(Here, way[1], p => cars.TrueForAll(c => c.DistanceTo(p) > 2.6)
+            && (_parked is not var (at, ahead) || Math.Abs(SiteGeometry.Dot(p - at, ahead)) > 2.8 || Math.Abs(SiteGeometry.Dot(p - at, new SitePoint(ahead.Y, -ahead.X))) > 1.4), 20, 0.8);
+        if (round.Count > 1) way = [.. round, .. way.Skip(2)];
         List<Func<Vector3>> points = [.. way.Skip(1).Select(p => (Func<Vector3>)(() => World(p))), () => _building.ToGlobal(AirportTerminals.At3(Plan, _door.Level, _door.At - _door.Out * 1.5f))];
         if (await OnFoot(part, points, "j4_fingerpost") is { } why) return why;
         await Picture("j5_hall");
