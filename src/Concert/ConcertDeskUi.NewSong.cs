@@ -78,7 +78,7 @@ public partial class ConcertDeskUi
         return b;
     }
 
-    private static string FirstLine(string text) => text.Trim().Split('\n')[0].Trim();
+    internal static string FirstLine(string text) => text.Trim().Split('\n')[0].Trim();
 
     private void NewSongIdle() => Say("Songs added here stay on the server for everyone.", UiTheme.TextFaint);
 

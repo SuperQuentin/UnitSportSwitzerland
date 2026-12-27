@@ -92,14 +92,14 @@ public partial class CarCdCheck : Node
 
     // ---- the panel, worked like a player would -------------------------------------------------
 
-    private static Button? PanelButton(string text) => RadioUi.Instance?.FindChildren("*", nameof(Button), true, false)
-        .OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree() && b.Text == text);
-
-    private static bool Press(string text)
+    /// <summary>A button of the panel by its name, if it is on screen and can be pressed.</summary>
+    private static bool Press(string name)
     {
-        // the CDs and stations are in the library, one button past the player (#392)
-        if (PanelButton(text) == null && PanelButton(RadioUi.LibraryLabel) is { } library) library.EmitSignal(BaseButton.SignalName.Pressed);
-        if (PanelButton(text) is not { } b) { GD.Print($"[carcdcheck] no button \"{text}\" on the panel"); return false; }
+        if (RadioUi.Instance?.FindChild(name, true, false) is not Button { Disabled: false } b || !b.IsVisibleInTree())
+        {
+            GD.Print($"[carcdcheck] no button \"{name}\" on the panel");
+            return false;
+        }
         b.EmitSignal(BaseButton.SignalName.Pressed);
         return true;
     }
@@ -149,10 +149,11 @@ public partial class CarCdCheck : Node
                 if (GetTree().Root.FindChild("RideUi", true, false) is Player.RideUi { IsOpen: true }) { Finish(false, "R opened the travel picker too"); return; }
                 GD.Print("[carcdcheck] driver: R opened the radio, not the travel picker");
                 // a station first: picking a CD after it must turn the station off
-                bool ok = Press(Stations.Name(8));
+                bool ok = Press("station_8");
                 GD.Print($"[carcdcheck] driver: station row {ok}, radio {me.PlayingCarRadio}");
-                ok &= Press(RadioQueue.Label(RadioMode.Once)) && Press(RadioQueue.Label(RadioMode.Repeat));
-                ok &= Press(a.Title);
+                // "At the end" is a CD's: pressed once CD A plays, which changes its mode in place
+                ok &= Press($"cd_{a.Id}");
+                ok &= Press(RadioUi.ModeButton(RadioMode.All));
                 var play = me.PlayingCarCd;
                 GD.Print($"[carcdcheck] driver: CD A ({a.Id}, {a.Duration:F1} s) then B ({b.Id}): playing {play}, station {me.PlayingCarRadio}");
                 if (!ok || play is not { } p || p.CdId != a.Id || p.Mode != RadioMode.All || me.PlayingCarRadio != 0)
@@ -254,7 +255,7 @@ public partial class CarCdCheck : Node
                 break;
             case 1 when t > 3:
                 RadioUi.Instance?.OpenCar();
-                if (first != 0 && library?.Find(first) is { } cd) Press(cd.Title);
+                if (first != 0) Press($"cd_{first}");
                 _step++;
                 break;
             case 2 when t > 7:
@@ -271,8 +272,7 @@ public partial class CarCdCheck : Node
                 break;
             case 4 when t > 10:
                 RadioUi.Instance?.OpenHeld(_inventory.Selected);
-                Press(RadioQueue.Label(RadioMode.Once));
-                if (RadioQueue.Order(library, true).Skip(1).FirstOrDefault() is var second and not 0 && library?.Find(second) is { } cd2) Press(cd2.Title);
+                if (RadioQueue.Order(library, true).Skip(1).FirstOrDefault() is var second and not 0) Press($"cd_{second}");
                 _step++;
                 break;
             case 5 when t > 13:
@@ -290,7 +290,7 @@ public partial class CarCdCheck : Node
                 if (RadioManager.Instance?.Nearest(me.GlobalPosition, RadioManager.Reach + 2) is { } radio)
                 {
                     RadioUi.Instance?.Open(radio);
-                    var search = RadioUi.Instance?.FindChildren("*", nameof(LineEdit), true, false).OfType<LineEdit>().FirstOrDefault();
+                    var search = RadioUi.Instance?.FindChild("search", true, false) as LineEdit;
                     if (search != null) { search.Text = "a"; search.EmitSignal(LineEdit.SignalName.TextChanged, "a"); }
                 }
                 _step++;

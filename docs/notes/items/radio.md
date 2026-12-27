@@ -30,9 +30,6 @@
 - **The back harness (#725):** `FootPlayer.Back.StrapMesh`, per side a closed loop (handle, padded
   shoulder, front, chest, under the arm, a tab at the radio's lower corner), a slider on each front
   run and a chest strap with a buckle; "Radio backpack" in the model viewer.
-- **The player view is a cassette deck (#725):** `RadioCassette` (reels turn while it plays, the tape
-  winds left to right with the progress), title and style, round ◀◀ / Play-Stop pill / ▶▶ keys,
-  the mode as a small button, a thin progress bar. The library view is unchanged.
 - **Pointed at, Use (click) with an empty hand takes it straight into the hand (#261, #390)**: `ItemController.TakeRadio` (the
   mesh flies to the hand, the server's pick-up as before, the stack keeps the CD/start/mode, the
   slot is selected or swapped in from the pack). **E** on the pointed radio switches it or opens `RadioUi` (#725), and only
@@ -47,27 +44,23 @@
   bottom face, springs up 3 cm and rocks to alternate sides; the world radio while its speaker
   really plays, the one in the hand (figure 0.7, viewmodel 0.45) and on the back from
   `RadioBody.BeatOf(cd, startedAt, clock)`.
-- **The panel is a music picker (#211) in two views (#392)**, menu look (`UiTheme`/`UiKit`, glass 0.95,
-  re-fitted on resize). **Player** (every open starts there): 540 px wide, as tall as its content, low
-  and centred 96 px above the bottom like a car stereo, so the screen's middle (where the freed cursor
-  appears) stays the world's. Header (Pick up for a world radio, close), now playing (title,
-  bpm/style, "CD n of m", elapsed / length bar), previous / Play-Stop / next (round the list; on a
-  station, the next station), the mode button, the volume and **Library ▸**. **Library** (that
-  button, pad Y, or `/` / Ctrl+F which also focus the search): centred, at most 700 x 660 px, the
-  same top plus a search box (words AND-matched on title and style, Enter plays the first hit, `/` or
-  Ctrl+F focuses it), rows as focusable buttons under "Shared CDs" / "My CDs" (bin on your own)
-  and, in a car, "Live stations". Playing row amber with a play mark. Arrows / D-pad move, Enter / A
-  play, Esc / B close. Pick up (world radio), volume, burn box with "Just for me"; the burn line maps
-  the burner's stages to a 3-step bar (Downloading / Analysing / Encoding), green when burnt, amber
-  on a refusal (`docs/notes/audio/cd-beat.md`). A row plays and the library stays open; ◂ Player
-  goes back. Play with nothing on, in the player, plays the first row (the list is built, hidden).
-  **Closing** (#392, `core/input-conventions`): Esc / B, the key that opened it (E for a world or
-  church radio, unless a text box has focus; Use from the pad for the held one, R for the car), or a
-  click outside the panel.
-- **Song badges (#3126)**: a CD row has lyrics (with its version, amber with an arrow when older than this build's),
-  dance and lips icons before its details, each crossed out when absent; the words are in the row's tooltip.
-  `Ui/SongBadges` (the control) and `Ui/SongBadgeFacts` (pure: states and words; a share is of the song, as the desk's
-  Tracking tab). `--radiopanelcheck` shows made-up rows (`RadioUi.ShowSamples`) for every state.
+- **The panel is a music picker (#211), one view (#3126)**, menu look (`UiTheme`/`UiKit`, glass 0.95): 408 px
+  down the right edge, full height less the 16 px gutter (inside a phone's safe area), so at 1280x720 the screen's
+  middle, where the freed cursor appears, stays the world's. Layout in `RadioUi.Layout.cs`, behaviour in `RadioUi.cs`;
+  what plays is only ever `RadioUi.Now` (#2126). Top to bottom: title, who hears it, Pick up (world radio), close;
+  the **song card** (title, what is known of it in words or "Live station...", seek and time, previous / Play-Stop /
+  next, volume, **Mix** which opens Voice and Band and says in its tooltip why it is off, and "At the end": Stop,
+  Repeat, Next, Shuffle = `RadioMode`); search and **+ Song** (link, Paste, File..., Everyone / Only me, what the
+  choice does), the burn's progress; All / Shared / Mine (and Stations in a car) over the list. Station: no seek, no
+  "At the end". Silent: the same, Play puts the last CD back. Church: fixed volume. Passenger: transport, modes, volume
+  and rows disabled with a banner; search, filters and adding work. A screen too short for it (a phone) scrolls the
+  whole panel. Rows (44 px) are title, badges, length; bpm and style are in the tooltip; the playing one amber with a
+  play mark; the bin on your own, its width kept on the others so badges line up. The list is rebuilt only when the
+  library, the search or the filter changes, and keeps its scroll and focused row. Opens with the focus on Play / Stop
+  (a passenger: the filter); `/`, Ctrl+F and pad Y go to the search; **closing** (#392,
+  `core/input-conventions`): Esc / B, the key that opened it (E for a world or church radio, unless a text box has
+  focus; Use from the pad for the held one, R for the car), or a click outside; a half-typed link is kept.
+  Controls are Named (`play_stop`, `mode_all`, `cd_<id>`, `station_<id>`) for the checks.
 - **Modes (`RadioMode`, `RadioQueue`)**: Play once / Repeat this CD / Play the list (shared by id,
   then mine by title) / Shuffle. Applied by **whoever owns the play state**: the server for a world
   radio (`RadioBody.Mode`, a 5th property on the `State` synchronizer; `RadioManager.Queue`:
@@ -142,10 +135,10 @@
   personal CD. Takes ~3.5 min. Read the RESULT lines.
 - **Use again closes the held radio's panel** (#375, #392): the cursor comes back in the middle of
   the screen, and the click meant to close used to land on the first CD and start it (the chess type
-  beat). Since #392 the player view leaves the middle free, so that click is "outside" and closes;
+  beat). Since #392 the panel leaves the middle free, so that click is "outside" and closes;
   the old "until the mouse moves" hack is gone. `--radiopanelcheck --world fixture` (quick tier) also
-  works the library (button, a row plays, Stop, back). `CarCdCheck.Press` opens the library when the
-  row it wants is not shown.
+  works the panel (a row, the scrubber, the modes, filters, search, the add form) and, windowed,
+  pictures each case at 1280x720.
 - **Several radios at once (#813)**: the radio loudest at this machine's ears plays at its own level,
   every other music speaker ducks 12 dB under it, faded over a second. `RadioFocus` (pure,
   `RadioFocusTests`) is the rule: level at the ears = the speaker's level before the duck (`SourceDb`:
