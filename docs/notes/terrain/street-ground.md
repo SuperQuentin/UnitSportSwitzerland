@@ -95,6 +95,9 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
   - Saved structures and placed objects: a save from before the grade follows it once on load under the earth frame
     (`pavingGraded` in the file): a structure rigidly by the most a grounded foot rose, an object by the grade under it.
     A patch left ungraded round them would make the grade depend on saves, which clients do not have.
+    Before that one rewrite the untouched file is kept beside it as `<name>.json.pregrade` (`PavingSaves`, never overwritten;
+    no copy, no move), and one log line says how many moved and the most any moved. With `--nopavinggrade` or in the flat
+    world nothing moves and the file is not marked (`PavingSavesTests`).
 - **Cover after:** `VillageGround.OnLeaf` (#2676) reads the graded slopes, so town paving still steeper than 25 % becomes a
   grass bank.
 - **Flat frame:** not graded (the flat runtime goes at D3, #1500). The call would go where a flat tile's heights are
