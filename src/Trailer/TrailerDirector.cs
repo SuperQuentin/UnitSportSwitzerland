@@ -170,6 +170,7 @@ public partial class TrailerDirector : Node
         "fondue" => FondueScript.Shots,
         "tourist" => TouristScript.Shots,
         "london" => LondonScript.Shots,
+        "workshop" => WorkshopScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -964,6 +965,9 @@ public partial class TrailerDirector : Node
     private readonly bool _scouting = CmdArgs.Has("--trailer-scout");
     private static readonly bool AllowGenerated = CmdArgs.Has("--trailer-allow-generated");
 
+    /// <summary>A run of film sets alone shows no ground: it films without real terrain (#3123).</summary>
+    private bool OnlySets => _shots.All(s => s.Set != null);
+
     /// <summary>
     /// Before the first shot, once the terrain's manifest is in: how many real tiles this run has
     /// (none: the terrain drive is not there, and every shot would be the generated fill: the run
@@ -984,7 +988,7 @@ public partial class TrailerDirector : Node
         int real = _chunks.AvailableTileCount;
         GD.Print($"[trailer] real tiles: {real} (chunks {CmdArgs.Value("--chunks") ?? TerrainPaths.FindChunkDir()})");
         if (_scouting) return true;
-        if (real == 0 && !AllowGenerated)
+        if (real == 0 && !AllowGenerated && !OnlySets)
         {
             GD.PrintErr("[trailer] no real tiles: the terrain is not there (is its drive mounted? terrain_location.json, CHUNKS); "
                 + "every shot would be the generated fill. --trailer-allow-generated to film it anyway");
@@ -1056,7 +1060,7 @@ public partial class TrailerDirector : Node
         _terrainChecked = true;
         GD.Print($"[trailer] real leaves: {leaves.Count} (leaves {CmdArgs.Value("--leaves") ?? "the chunk folder's _cube"})");
         if (_scouting) return true;
-        if (leaves.Count == 0 && !AllowGenerated)
+        if (leaves.Count == 0 && !AllowGenerated && !OnlySets)
         {
             GD.PrintErr("[trailer] no real leaves: every shot would be the generated fill (--leaves?). --trailer-allow-generated to film it anyway");
             Enter(Phase.Finished);

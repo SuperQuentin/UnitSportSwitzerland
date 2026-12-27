@@ -6,6 +6,7 @@
 # FILM=fondue ("The Stolen Fondue", docs/trailer/fondue.md, FondueScript.cs, #864),
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
 # FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
+# FILM=workshop (the explainer studio, docs/trailer/workshop.md, #3123: vertical 1080x1920, silent, nothing downloaded),
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
@@ -60,8 +61,9 @@ cd "$(dirname "$0")/.."
 mode=${1:-preview}
 shots=${2:-all}
 GODOT=${GODOT:-godot}
-SIZE=${SIZE:-1920x1080}
 FILM=${FILM:-story}
+[ "$FILM" = workshop ] && SIZE=${SIZE:-1080x1920}
+SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
 films=$TRAILERS/$FILM
@@ -72,6 +74,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
+  workshop) title="Workshop silence" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -104,7 +107,11 @@ esac
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
-  curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
+  if [ "$FILM" = workshop ]; then
+    ffmpeg -y -loglevel error -f lavfi -i anullsrc=r=44100:cl=stereo -t 16 "$song"
+  else
+    curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
+  fi
 fi
 
 log=()
@@ -312,7 +319,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
     exit 2
     ;;
 esac

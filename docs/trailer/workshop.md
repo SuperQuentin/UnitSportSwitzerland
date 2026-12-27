@@ -16,6 +16,13 @@ director. The host, the room, the cameras and the six beats never change; an epi
 - Two lights: day, and a blue night for a topic's switch.
 - What stands on the table or the shelf is a game object. A thing the game lacks is added to the game first.
 
+## Filming an episode
+
+Copy `src/Trailer/WorkshopScript.cs`. Each shot builds the set, `WorkshopSet.Build(night, table, onTable, board)`, takes its
+camera keys from `WorkshopSet.Close`, `TableTop`, `BoardView` or `Wide` (`.Keys(length, push)`), and stands the host
+(`Cast.InSet`) on `Mark`, `TableHost` or `BoardHost`, facing the camera (`Heading = 180`). `Cues` sets its face and emote
+over time. `board` is any `Control` drawn at 1300x850; it is rendered again only when it redraws.
+
 ## The six beats
 
 | Seconds | Beat | Rule | Camera |
@@ -34,7 +41,8 @@ director. The host, the room, the cameras and the six beats never change; an epi
 
 ## Films
 
-- `FILM=workshop`: the host introduces the studio, the format's first test.
+- `FILM=workshop`: the host introduces the studio, the format's first test (15 s, one shot per camera, silent):
+  `FILM=workshop tools/trailer.sh stills` or `render` (1080x1920; needs no terrain).
 - Next: episode 1, "How does a solar home work at night?". Its parts have to be made as game objects first: solar module, inverter,
   home battery, meter, charger, the cutaway house and its flow lines. Battery power reaches the lamp **through the inverter**; the
   grid line stays off until the battery is empty.
