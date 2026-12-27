@@ -15,6 +15,8 @@ public partial class ApronBusHost : Node3D, IDeckHost
 
     public string DeckKey { get; private set; } = "";
     public BusTrip? Trip { get; private set; }
+    /// <summary>The time it keeps: later than the airport's where somebody held it up.</summary>
+    public double Clock { get; internal set; }
     public Rideable? DeckRide => ApronBusRide.One;
     public Node3D? DeckFrame(int section) => section == 0 && IsInsideTree() ? this : null;
     /// <summary>1: its right side's doors, 2: its left's.</summary>
@@ -60,8 +62,22 @@ internal sealed class BusRides
     private readonly List<One> _buses = [];
     private int _seen;
 
-    public BusRides(string airport, ServiceView view, IReadOnlyList<BusTrip> trips)
+    private readonly Dictionary<string, BusDoor> _doorOf = new(StringComparer.Ordinal);
+    /// <summary>The people between bus and building, bus and aircraft; null on a server.</summary>
+    private readonly BusCrowd? _crowd;
+    /// <summary>The foot of the stairs at a stand's aircraft, asked again after a while.</summary>
+    private readonly Func<string, Vector2?> _stairs;
+    private readonly Dictionary<string, (Vector2? At, double Asked)> _feet = new(StringComparer.Ordinal);
+    /// <summary>The gates with people going through to or from a bus now.</summary>
+    private readonly HashSet<string> _through = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a flight's people go through a gate's door now, on this peer.</summary>
+    public bool Through(string gate) => _through.Contains(gate);
+
+    public BusRides(string airport, ServiceView view, IReadOnlyList<BusTrip> trips, IReadOnlyList<BusDoor> doors, BusCrowd? crowd, Func<string, Vector2?> stairs)
     {
+        (_crowd, _stairs) = (crowd, stairs);
+        foreach (var d in doors) foreach (string s in d.Stands) _doorOf[s] = d;
         (_airport, _view) = (airport, view);
         foreach (var t in trips) _trips[t.Run] = t;
         foreach (var g in System.Linq.Enumerable.GroupBy(trips, t => t.Visit.Flight)) _flights[g.Key] = new FlightBuses(g);
@@ -77,6 +93,13 @@ internal sealed class BusRides
         return null;
     }
 
+    /// <summary>Whether a bus for a landed flight's people stands open so near to a place of the plane.</summary>
+    public bool WaitsNear(double now, Vector2 at, float within)
+    {
+        foreach (var t in _trips.Values) if (t.Visit.Arrives && now >= t.In.From && now < t.In.To && t.From.At.DistanceTo(at) < within) return true;
+        return false;
+    }
+
     /// <summary>A leaf's way in so many seconds, where doors open without the plan.</summary>
     private const float LeafSeconds = (float)BusTrip.Leaf;
 
@@ -90,6 +113,8 @@ internal sealed class BusRides
             rig.AddChild(host);
             _buses.Add(new One { No = _seen, Rig = rig, Host = host });
         }
+        _crowd?.Begin();
+        _through.Clear();
         foreach (var b in _buses)
         {
             var (rig, run, t, seen, whole) = _view.Of(b.No);
@@ -101,7 +126,7 @@ internal sealed class BusRides
                 if (!ridden) b.Host.Serve(b.Key = ApronBusHost.KeyOf(_airport, trip), trip);
             }
             if (b.On is not { } on) continue;
-            b.Host.Near = seen && whole;
+            (b.Host.Near, b.Host.Clock) = (seen && whole, t);
             if (!b.Host.Near) { if (b.Host.DeckDoors != 0) b.Host.DeckDoors = 0; continue; }
             // in its place with somebody in it still, it lets them out
             bool parked = t < run.Begins || t > run.Ends, let = parked && ridden;
@@ -111,6 +136,33 @@ internal sealed class BusRides
             if (rig.Cabin is not { } cabin) continue;
             cabin.Doors(b.Right, b.Left);
             cabin.People(parked ? 0 : on.Aboard(t), run.Number * 31 + on.People);
+            if (!parked) Walk(on, t, run.Number * 5);
         }
+        _crowd?.End();
+    }
+
+    /// <summary>The flight's people at the stop it stands at.</summary>
+    private void Walk(BusTrip on, double t, int who)
+    {
+        if (_crowd == null || on.Open(t) is not (not 0 and var side)) return;
+        bool first = t < on.With.From, atGate = first != on.Visit.Arrives;
+        Vector2 end;
+        if (atGate)
+        {
+            if (!_doorOf.TryGetValue(on.Visit.Stand, out var door)) return;
+            var wall = ServiceRoads.Pose(door.At, door.Facing);
+            // (round the building's corner nobody is seen walking)
+            if (wall.At.DistanceTo((first ? on.From : on.To).At) > 40) return;
+            end = wall.Move(0.2f).At;
+            _through.Add(door.Name);
+        }
+        else
+        {
+            if (!_feet.TryGetValue(on.Visit.Stand, out var foot) || Math.Abs(t - foot.Asked) > 2) _feet[on.Visit.Stand] = foot = (_stairs(on.Visit.Stand), t);
+            if (foot.At is not { } at) return;
+            end = at;
+        }
+        var window = first ? on.In : on.Out;
+        _crowd.Walk(first ? on.From : on.To, side, end, first, on.People, first ? window : (window.From, window.From + (window.To - window.From) * 0.7), t, who);
     }
 }

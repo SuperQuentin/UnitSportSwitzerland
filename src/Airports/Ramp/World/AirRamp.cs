@@ -185,6 +185,7 @@ public partial class AirRamp : Node3D
         public (ServiceView View, List<BusTrip> Trips)? Next;
         /// <summary>Their doors, decks and people.</summary>
         public BusRides? Rides;
+        public BusCrowd? Crowd;
         public ApronBuses? Drivers;
         public List<BusVisit> Visits = [];
         public ServiceView? Buses;
@@ -744,6 +745,44 @@ public partial class AirRamp : Node3D
         return null;
     }
 
+    /// <summary>How far somebody is from the middle of an airport's stand, m; null where its ramp is not here.</summary>
+    public float? Far(string airport, string stand, Vector3 world)
+    {
+        foreach (var p in _places)
+            if (p.Site.Code == airport && p.Stands.Find(s => s.Yard.Stand.Id == stand) is { } s && p.Back * world is var q) return new Vector2(q.X, -q.Z).DistanceTo(s.Stop.Move(-15).At);
+        return null;
+    }
+
+    /// <summary>Whether a bus for a landed flight's people stands open so near.</summary>
+    public bool WaitsNear(Vector3 world, float within)
+    {
+        double now = AirTraffic.Clock;
+        foreach (var p in _places) if (p.Rides?.WaitsNear(now, new Vector2((p.Back * world).X, -(p.Back * world).Z), within) == true) return true;
+        return false;
+    }
+
+    /// <summary>Whether a flight's people go through a gate's door to or from their bus now.</summary>
+    public bool Through(string airport, string gate) => _places.Exists(p => p.Site.Code == airport && p.Rides?.Through(gate) == true);
+
+    /// <summary>Where the stairs at a stand's aircraft begin, in the airport's plane: the front ones where there are two.</summary>
+    private static Vector2? Stairs(Place p, string stand)
+    {
+        if (p.Stands.Find(s => s.Yard.Stand.Id == stand) is not { } at || Vehicles.VehicleManager.Instance is not { } vehicles) return null;
+        foreach (var c in p.Field.Craft.Values)
+        {
+            if (c.Body is not { } body || !IsInstanceValid(body) || !body.Name.ToString().StartsWith(Vehicles.VehicleBody.RailPrefix, StringComparison.Ordinal)) continue;
+            var q = p.Back * body.GlobalPosition;
+            if (new Vector2(q.X, -q.Z).DistanceTo(at.Stop.At) > 60) continue;
+            foreach (int door in Vehicles.AirstairsDock.A320Doors)
+                if (vehicles.GetNodeOrNull<Vehicles.VehicleBody>($"{AirTraffic.StairsPrefix}{body.Name.ToString()[Vehicles.VehicleBody.RailPrefix.Length..]}_{door}") is { } stairs)
+                {
+                    var foot = p.Back * (stairs.GlobalTransform * new Vector3(0, 0, -Avatar.AirstairsLayout.FootZ + 0.4f));
+                    return new Vector2(foot.X, -foot.Z);
+                }
+        }
+        return null;
+    }
+
     /// <summary>The decks that somebody is aboard of.</summary>
     private readonly HashSet<string> _riders = new(StringComparer.Ordinal);
 
@@ -765,7 +804,8 @@ public partial class AirRamp : Node3D
 
     private void Drive(Place p, ServiceView plan, List<BusTrip> trips)
     {
-        p.Rides = new BusRides(p.Site.Code, plan, trips);
+        p.Crowd ??= Headless ? null : new BusCrowd(p.Root, p.High);
+        p.Rides = new BusRides(p.Site.Code, plan, trips, p.Bridges!.BusDoors, p.Crowd, stand => Stairs(p, stand));
         p.Buses?.QueueFree();
         foreach (var b in p.Plain) b.In?.Hide(b.Far);
         p.Plain = new (int, RampFleet?, int)[plan.Planned];

@@ -77,7 +77,8 @@ public partial class BusGate : Node3D
         if ((_look -= delta) <= 0)
         {
             _look = 0.1;
-            _wants = false;
+            // for a flight's people on their way it stays open
+            _wants = Place != null && Ramp.AirRamp.Instance?.Through(Place.Site.Code, Gate) == true;
             var into = GlobalTransform.AffineInverse();
             foreach (var s in PlayerSnapshot.Of(GetTree()))
             {
