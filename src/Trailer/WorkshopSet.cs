@@ -46,7 +46,7 @@ public static class WorkshopSet
     /// <summary>Where the host stands to show the board, to its right and clear of the drawing.</summary>
     public static readonly Vector3 BoardHost = new(0.9f, 0f, -1.5f);
 
-    public static readonly CameraSetup Close = new(Mark + new Vector3(-0.08f, 1.83f, 2.5f), Mark + new Vector3(-0.08f, 1.66f, 0f), 39.9f);
+    public static readonly CameraSetup Close = new(Mark + new Vector3(-0.14f, 1.83f, 2.8f), Mark + new Vector3(-0.14f, 1.63f, 0f), 39.9f);
     public static readonly CameraSetup TableTop = new(new Vector3(0f, 1.9f, 4.9f), new Vector3(0f, 0.8f, 0f), 44f);
     public static readonly CameraSetup BoardView = new(new Vector3(0.09f, 1.75f, 4.9f), new Vector3(0.09f, 1.6f, -2.4f), 42f);
     public static readonly CameraSetup Wide = new(new Vector3(0f, 2.3f, 6.8f), new Vector3(0f, 0.95f, -0.6f), 47f);
