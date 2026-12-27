@@ -283,14 +283,14 @@ public sealed class ApronBuses
         {
             ApronBuses? own = null;
             while (System.Threading.Interlocked.Increment(ref next) is var i && i < open.Count)
-                found[i] = (own ??= new ApronBuses(_roads.Copy(), Kerbs, Park)).Stops(_site.Stands.First(s => s.Id == open[i].Stand), open[i].Type);
+                found[i] = (own ??= new ApronBuses(_roads.Copy(), _terminals, Kerbs, Park)).Stops(_site.Stands.First(s => s.Id == open[i].Stand), open[i].Type);
         });
         for (int i = 0; i < open.Count; i++) _stops[(open[i].Stand, open[i].Type.Code)] = found[i];
     }
 
-    private ApronBuses(ServiceRoads roads, List<BusKerb> kerbs, List<RampPose> park)
+    private ApronBuses(ServiceRoads roads, List<SiteTerminal> terminals, List<BusKerb> kerbs, List<RampPose> park)
     {
-        (_roads, _site) = (roads, roads.Site);
+        (_roads, _site, _terminals) = (roads, roads.Site, terminals);
         Kerbs.AddRange(kerbs);
         Park.AddRange(park);
     }
