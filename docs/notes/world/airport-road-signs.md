@@ -7,7 +7,9 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
   decks was Terminal 2's "kerb road" and Terminal 1 had none, so all 9 ways in were lost.
 - **A car park's way in** (`SearchArea`), in this order: a road inside it; its own closed lanes' mouth; a road that **ends** within 10 m of it and goes
   nowhere else; one that comes within 6 m on the ground; the road beside it. Never a road no way in can reach (a stub drawn in the car park,
-  joined to nothing), nor a link of under 15 m that joins only bridges (`Aloft`: it is as high as they are).
+  joined to nothing), nor a link of under 15 m
+  that joins only bridges at both ends (`Aloft`: it is as high as they are). The leaves say one thing of such a link, the game another: `KerbRoads` marks it
+  a bridge near a terminal, so plans made from the raw leaves alone do not prove it. Run `--landsideplans` too.
 - **Not every way in comes to the same entrance**: those the first search leaves are searched again among themselves.
 - **`Past`**: a way in that begins on another one, beyond the turning to a car park. Whoever drives there passed the sign, so it is not counted as missing.
 - **No sign stands on a bridge.** Where the road before a junction is one, a board goes on the post that stands before the bridge and speaks of

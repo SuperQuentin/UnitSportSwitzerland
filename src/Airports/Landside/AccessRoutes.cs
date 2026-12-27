@@ -259,7 +259,7 @@ public sealed class AccessRoutes
                 return _out.SelectMany(o => o).Where(e => e.Road is { Layer: 0, Bridge: false, Tunnel: false } && !Fast(e.Road.Class) && _gates.Any(g => Reaches(e, g.At))).ToList();
             },
             // (a road that goes on from there only passes)
-            () => roads.Where(e => Far(e.Line[^1]) < EndsAt && _out[e.To].All(o => o == e.Back)).ToList(),
+            () => roads.Where(e => Far(e.Line[^1]) < EndsAt && !Others(e, e.To).Any()).ToList(),
             () => roads.Where(e => Far(e.Line[^1]) < 6 && !e.Road.Bridge).ToList(),
             () => Beside(4), () => Beside(12), () => Beside(25),
         })
@@ -274,13 +274,11 @@ public sealed class AccessRoutes
     /// <summary>A road that ends this near a car park, and goes nowhere else, is its way in, metres.</summary>
     private const double EndsAt = 10;
 
-    /// <summary>Whether a short piece the survey calls ground only joins bridges.</summary>
-    private bool Aloft(Edge e)
-    {
-        if (e.Length >= Close || e.Road.Bridge) return false;
-        var beside = _out[e.From].Concat(_in[e.From]).Concat(_out[e.To]).Concat(_in[e.To]).Where(o => o != e && o != e.Back).ToList();
-        return beside.Count > 0 && beside.All(o => o.Road.Bridge);
-    }
+    /// <summary>Whether a short piece only joins bridges, at both its ends: whatever the survey calls it, it is as high as they are.</summary>
+    private bool Aloft(Edge e) => e.Length < Close && Others(e, e.From).ToList() is { Count: > 0 } a && Others(e, e.To).ToList() is { Count: > 0 } b && a.Concat(b).All(o => o.Road.Bridge);
+
+    /// <summary>The other roads that meet a road at one of its ends, whichever way they are driven.</summary>
+    private IEnumerable<Edge> Others(Edge e, int node) => _out[node].Concat(_in[node]).Where(o => o != e && o != e.Back);
 
     /// <summary>The roads that whoever comes by some ways in can drive on to.</summary>
     private HashSet<Edge> Driveable(List<List<Edge>> ways)
