@@ -493,7 +493,7 @@ public partial class TrailerDirector : Node
         var node = piece.Make();
         AddChild(node);
         _props.Add(node);
-        var at = _origin.ToWorld(piece.At.E, piece.At.N, 0);
+        var at = SpotAt(piece.At);
         float y = piece.At.Agl ? (FloorAt(at) ?? 0f) + piece.At.H : piece.At.H;
         float b = Mathf.DegToRad(WorldBearing(at, piece.Bearing));
         node.GlobalTransform = new Transform3D(Basis.LookingAt(new Vector3(Mathf.Sin(b), 0f, -Mathf.Cos(b)), Vector3.Up), at with { Y = y });

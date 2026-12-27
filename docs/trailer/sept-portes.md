@@ -17,19 +17,22 @@ French-speaking Switzerland. Everything the viewer reads or hears is **French**.
   west of it blocks the view: do not move the stage back.
 - **Ground**: the nationwide build (`CHUNKS`), the Geneva tiles.
 
+The text is written for someone who has seen nothing else: whole sentences, who Mila is, what the monsters do, what the
+sword costs. The first cut's clipped lines ("Ils saisissent", "Prends-le") were not understood.
+
 | # | Bars | Shot | Text |
 |---|---|---|---|
-| 1 | 1–2 | the inked arm; the Gate tears open | Si je l'oublie, lisez mon bras. |
-| 2 | 3–6 | the crowd films the Gate | Il y a deux cents ans, on a roulé le Diable. / Ce soir, il vient encaisser. |
-| 3 | 7–10 | the Collectors land | Ils ne tuent pas. Ils saisissent. |
-| 4 | 11–13 | Kai runs against the crowd | La dernière fois… |
-| 5 | 14 | the hands slip | …j'ai lâché. |
+| 1 | 1–2 | the inked arm; the Gate tears open | J'écris le nom de ma sœur pour ne pas l'oublier. |
+| 2 | 3–6 | the crowd films the Gate | Il y a 200 ans, mon village a trompé le Diable. / Ce soir, il revient se faire payer. |
+| 3 | 7–10 | the Collectors land | Ses monstres enlèvent les gens. |
+| 4 | 11–13 | Kai runs against the crowd | Il y a deux ans, ils ont pris ma sœur Mila… |
+| 5 | 14 | the hands slip | …parce que j'ai lâché sa main. |
 | 6 | 15–18 | Kai shields Noé, falls to a knee; bar 18 frozen | |
-| 7 | 19–21 | the Ledger's page | EMPRUNTER UN COUP ? PRIX : SON VISAGE |
-| 8 | 22 | he accepts | Prends-le. |
+| 7 | 19–21 | the Ledger's page | JE TE DONNE UNE ÉPÉE. TU OUBLIERAS LE VISAGE DE MILA. |
+| 8 | 22 | he accepts | J'accepte. |
 | 9 | 23 | the blade | |
-| 10 | 24–26 | the blow cuts the Collectors, the Jet and the Gate | Je ne lâche rien. |
+| 10 | 24–26 | the blow cuts the Collectors, the Jet and the Gate | Cette fois, je ne lâche pas ! |
 | 11 | 27–28 | they burn like paper | |
 | 12 | 29–31 | Noé holds out the phone | |
-| 13 | 32–33 | the photo | C'est qui ? |
+| 13 | 32–33 | the photo | C'est qui, cette fille ? |
 | 14 | 34 | the arm is written; loops into shot 1 | |

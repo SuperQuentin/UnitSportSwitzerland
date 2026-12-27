@@ -85,7 +85,7 @@ public static class SevenGatesScript
         Near = 0.03f, Occasion = "none", Preroll = 0.5, Pieces = [Glow(), .. pieces], Keys = keys,
     };
 
-    private static readonly string[] Offer = ["EMPRUNTER", "UN COUP ?", "PRIX :", "SON VISAGE"];
+    private static readonly string[] Offer = ["JE TE DONNE", "UNE ÉPÉE.", "TU OUBLIERAS", "LE VISAGE DE MILA."];
 
     public static readonly IReadOnlyList<Shot> Shots =
     [
@@ -95,7 +95,7 @@ public static class SevenGatesScript
                 On(-0.02f, 1.52f, 7.35f, () => new Leaned(new InkedArm { ClenchAt = 2.2 }, new Vector3(62f, 0f, -24f))),
             ],
             new Key(0, W(0f, 1.62f, 8f), W(-0.6f, 4.6f, -6f), 26), new Key(3, W(0.02f, 1.6f, 8.12f), W(-0.6f, 4.9f, -6f), 25))
-            with { Captions = [new(0.3, 2.5, "Si je l’oublie, lisez mon bras.")], Shake = 0.35f },
+            with { Captions = [new(0.1, 2.85, "J’écris le nom de ma sœur pour ne pas l’oublier.")], Shake = 0.35f },
 
         Cut(2, "La Porte", 3, 4,
             [
@@ -107,7 +107,7 @@ public static class SevenGatesScript
             with
             {
                 Supers = [new(0.2, 2.6, "GENÈVE · 20 H 54")],
-                Captions = [new(0.2, 2.9, "Il y a deux cents ans, on a roulé le Diable."), new(3.2, 2.7, "Ce soir, il vient encaisser.")],
+                Captions = [new(0.2, 2.9, "Il y a 200 ans, mon village a trompé le Diable."), new(3.2, 2.7, "Ce soir, il revient se faire payer.")],
             },
 
         Cut(3, "Les Huissiers", 7, 4,
@@ -121,7 +121,7 @@ public static class SevenGatesScript
                 }),
             ],
             new Key(0, W(0.3f, 0.9f, 8.2f), W(0f, 3.4f, -6f), 26), new Key(6, W(0.1f, 0.75f, 6.6f), W(0f, 2.7f, -6f), 28))
-            with { Captions = [new(3.1, 2.8, "Ils ne tuent pas. Ils saisissent.")], Shake = 0.7f },
+            with { Captions = [new(2.6, 3.3, "Ses monstres enlèvent les gens.")], Shake = 0.7f },
 
         Cut(4, "Kai", 11, 3,
             [
@@ -133,10 +133,10 @@ public static class SevenGatesScript
                 }),
             ],
             new Key(0, W(-20.2f, 1.25f, -0.9f), W(-27f, 1.35f, -0.2f), 40), new Key(4.5, W(4.6f, 1.2f, -2.2f), W(-1.6f, 1.35f, -1.1f), 46))
-            with { Captions = [new(2.2, 2.2, "La dernière fois…")], Shake = 0.9f },
+            with { Captions = [new(0.6, 3.8, "Il y a deux ans, ils ont pris ma sœur Mila…")], Shake = 0.9f },
 
         Cut(5, "Lâchée", 14, 1, [], new Key(0, Pt.Set(0f, 0.02f, 2.3f), Pt.Set(0f, 0f, 0f), 24), new Key(1.5, Pt.Set(0f, 0f, 2.0f), Pt.Set(0f, 0f, 0f), 24))
-            with { Set = () => new SlippingHands(0.45), SetAt = Quay, Captions = [new(0.1, 1.4, "…j’ai lâché.")] },
+            with { Set = () => new SlippingHands(0.45), SetAt = Quay, Captions = [new(0.1, 1.4, "…parce que j’ai lâché sa main.")] },
 
         Cut(6, "À genoux", 15, 4,
             [
@@ -159,14 +159,14 @@ public static class SevenGatesScript
             [
                 Gate(-20), Jet(), Figure("Collector", At(-9, 0.65f, -5.9f, 180f, Move.ClawRaise, blend: 0f)),
                 KaiBefore(At(-2, -0.2f, -2.5f, 0f, Move.KneelLookUp, FaceExpression.Surprised)),
-                On(0.12f, 1.95f, -3.9f, () => new LedgerPage(Offer, 0.2) { WritesAt = 2.2 }, 180f),
+                On(0.12f, 1.95f, -3.9f, () => new LedgerPage(Offer, 0.2) { WritesAt = 1.4 }, 180f),
             ],
             new Key(0, W(-0.9f, 1.5f, -0.2f), W(0.1f, 1.72f, -3.9f), 26), new Key(2, W(-0.75f, 1.6f, -0.7f), W(0.1f, 1.8f, -3.9f), 27),
             new Key(4.5, W(-0.35f, 1.85f, -1.75f), W(0.1f, 1.9f, -3.9f), 28)),
 
         Cut(8, "Prends-le", 22, 1, [KaiBefore(At(-2, -0.2f, -2.5f, 0f, Move.KneelLookUp, FaceExpression.Sad), At(0.55, -0.2f, -2.5f, 0f, Move.KneelLookUp, FaceExpression.Determined))],
             new Key(0, W(0.1f, 1.02f, -3.75f), W(-0.2f, 1.08f, -2.5f), 40), new Key(1.5, W(0.05f, 1.02f, -3.6f), W(-0.2f, 1.08f, -2.5f), 44))
-            with { Captions = [new(0.55, 0.95, "Prends-le.")] },
+            with { Captions = [new(0.55, 0.95, "J’accepte.")] },
 
         Cut(9, "La lame", 23, 1,
             [
@@ -189,7 +189,7 @@ public static class SevenGatesScript
             ],
             new Key(0, W(-1.3f, 1.05f, 1.6f), W(0f, 2.9f, -7f), 26), new Key(0.6, W(-1.3f, 1.05f, 1.9f), W(0f, 3.2f, -7f), 24),
             new Key(4.5, W(-1.2f, 1.5f, 3.8f), W(0f, 3.8f, -7f), 24))
-            with { Captions = [new(0.75, 3.2, "Je ne lâche rien.")], Shake = 0.9f },
+            with { Captions = [new(0.75, 3.2, "Cette fois, je ne lâche pas !")], Shake = 0.9f },
 
         Cut(11, "Le papier brûle", 27, 2,
             [
@@ -211,7 +211,7 @@ public static class SevenGatesScript
 
         Cut(13, "Mila", 32, 2, [Ash(120, 6f), On(0f, 1.35f, 6f, () => new Leaned(new PhonePhoto(), new Vector3(-6f, 4f, -5f)))],
             new Key(0, W(0.01f, 1.338f, 6.32f), W(0f, 1.328f, 6f), 30), new Key(3, W(0f, 1.333f, 6.28f), W(0f, 1.328f, 6f), 30))
-            with { Captions = [new(0.7, 2.2, "C’est qui ?")] },
+            with { Captions = [new(0.7, 2.2, "C’est qui, cette fille ?")] },
 
         Cut(14, "L’encre", 34, 1,
             [Jet(-60), On(-0.02f, 1.52f, 7.35f, () => new Leaned(new InkedArm { WritesAt = -0.6, LettersPerSecond = 9 }, new Vector3(62f, 0f, -24f)))],
