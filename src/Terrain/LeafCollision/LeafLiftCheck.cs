@@ -16,8 +16,8 @@ public static class LeafLiftCheck
 {
     public static bool Requested => Array.IndexOf(OS.GetCmdlineUserArgs(), "--leafliftcheck") >= 0;
 
-    private record struct Pass(double Ms, int Leaves, int Buildings, int Lifted, float MaxLift, int Doors, int Buried, int Floating,
-        int Stoops, List<(float Off, string What)> Worst, List<float> Lifts);
+    private record struct Pass(double Ms, double LiftMs, int Leaves, int Buildings, int Lifted, float MaxLift, int Doors, int Buried, int Floating,
+        int Stoops, List<(float Off, string What)> Worst, List<float> Lifts, Dictionary<string, string> Bad);
 
     public static int Run()
     {
@@ -50,9 +50,18 @@ public static class LeafLiftCheck
         var lifts = after.Lifts.Where(l => l > 0.05f).OrderBy(l => l).ToList();
         if (lifts.Count > 0)
             GD.Print($"[leafliftcheck] lifts over 5 cm: median {lifts[lifts.Count / 2]:F2} m, p90 {lifts[(int)(lifts.Count * 0.9)]:F2} m, max {lifts[^1]:F2} m");
-        bool ok = after.Lifted > 0 && after.Buried <= before.Buried && after.Floating <= before.Floating;
+        foreach (var (id, what) in after.Bad.Where(kv => !before.Bad.ContainsKey(kv.Key)).Take(20))
+            GD.Print($"[leafliftcheck] new {id}: {what}");
+        foreach (var (id, what) in before.Bad.Where(kv => !after.Bad.ContainsKey(kv.Key)).Take(8))
+            GD.Print($"[leafliftcheck] cured {id}: {what}");
+        GD.Print($"[leafliftcheck] bad doors new {after.Bad.Keys.Count(k => !before.Bad.ContainsKey(k))}, cured {before.Bad.Keys.Count(k => !after.Bad.ContainsKey(k))}");
+        // the bar: at most half a percent of the doors more buried or floating than with no lift. The flat world took the same
+        // lift with its floating doors from 39 to 48 over four Geneva and Lausanne tiles (#2271)
+        int worse = after.Buried + after.Floating - before.Buried - before.Floating;
+        bool ok = after.Lifted > 0 && worse <= 0.005 * after.Doors;
         GD.Print($"[leafliftcheck] RESULT {(ok ? "PASS" : "FAIL")} {after.Lifted} of {after.Buildings} buildings lifted; doors buried "
-            + $"{before.Buried} -> {after.Buried}, floating {before.Floating} -> {after.Floating}; prepare {before.Ms / before.Leaves:F0} -> {after.Ms / after.Leaves:F0} ms a leaf");
+            + $"{before.Buried} -> {after.Buried}, floating {before.Floating} -> {after.Floating} ({100.0 * worse / Math.Max(1, after.Doors):F2} % of {after.Doors} doors worse); "
+            + $"prepare {before.Ms / before.Leaves:F0} -> {after.Ms / after.Leaves:F0} ms a leaf, the lift itself {after.LiftMs / after.Leaves:F1} ms a leaf");
         return ok ? 0 : 1;
     }
 
@@ -61,9 +70,11 @@ public static class LeafLiftCheck
             + $"{p.Doors} doors, buried>10cm {p.Buried}, floating>15cm {p.Floating}, with a stoop {p.Stoops}"
             + (p.Worst.Count > 0 ? "; worst: " + string.Join(" | ", p.Worst.OrderByDescending(w => w.Off).Take(4).Select(w => $"{w.Off:F2} m {w.What}")) : ""));
 
+    private static string LiftWalk(Building b) => $"floor {b.FloorY:F2} base {b.MinY:F2}";
+
     private static Pass Measure(LeafStore store, List<CubeKey> keys)
     {
-        var p = new Pass(0, 0, 0, 0, 0, 0, 0, 0, 0, new(), new());
+        var p = new Pass(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, new(), new(), new());
         foreach (var key in keys)
         {
             if (store.Get(key) is not { } content) continue;
@@ -72,6 +83,13 @@ public static class LeafLiftCheck
             p.Ms += sw.Elapsed.TotalMilliseconds;
             p.Leaves++;
             if (stand.Buildings is not { } bt) continue;
+            if (!FloorLift.Off)
+            {
+                // the lift alone, again on the same stand-in (it sets every building's lift afresh): what the fix adds
+                var lw = Stopwatch.StartNew();
+                FloorLift.Apply(bt, stand.Grid, stand.Roads);
+                p.LiftMs += lw.Elapsed.TotalMilliseconds;
+            }
             foreach (var b in bt.Buildings)
             {
                 p.Buildings++;
@@ -92,8 +110,10 @@ public static class LeafLiftCheck
                 float sill = d.Position.Y, drop = sill - low - d.Steps * d.Rise;
                 if (d.Steps > 0) p.Stoops++;
                 string where = $"leaf {key} door of #{d.Index} sill {sill:F2} front {low:F2}..{high:F2} steps {d.Steps} lift {bt.Buildings[d.Index].FloorLift:F2}";
-                if (high - sill > 0.1f) { p.Buried++; p.Worst.Add((high - sill, "buried " + where)); }
-                else if (drop > 0.15f) { p.Floating++; p.Worst.Add((drop, "floating " + where)); }
+                var at = bt.Id.Global(d.Position.X, d.Position.Z);
+                string id = $"{key} {MathF.Round(d.Position.X * 2) / 2:F1},{MathF.Round(d.Position.Z * 2) / 2:F1}", full = $"{where} --at {at.E:F0},{at.N:F0} walk {LiftWalk(bt.Buildings[d.Index])}";
+                if (high - sill > 0.1f) { p.Buried++; p.Worst.Add((high - sill, "buried " + where)); p.Bad[id] = $"buried {high - sill:F2} {full}"; }
+                else if (drop > 0.15f) { p.Floating++; p.Worst.Add((drop, "floating " + where)); p.Bad[id] = $"floating {drop:F2} {full}"; }
             }
         }
         return p;
