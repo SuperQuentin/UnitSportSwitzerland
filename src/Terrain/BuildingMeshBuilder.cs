@@ -517,8 +517,9 @@ public static partial class BuildingMeshBuilder
                 storey = 1f; // facade v in metres
             }
             // the storeys' foot on a slope (#2777): the window grid from there, the wall under it its footing
-            var (facadeBase, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, storeyCount,
-                !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f, footEaves, footGrounds);
+            bool plainFacade = !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f;
+            var (facadeBase, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, storeyCount, plainFacade,
+                footEaves, footGrounds);
             if (raised)
             {
                 (storey, storeyCount) = (raisedStorey, raisedCount);
@@ -527,12 +528,15 @@ public static partial class BuildingMeshBuilder
             // the window grid's frame on each wall triangle: its wall run's outward axis, and
             // the column grid fitted to the run's ends
             if (storey > 0f) WallRuns(b, spireFrom, runs);
-            // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor;
-            // under a raised foot (#2777), those whose ground falls a storey's worth under it
-            var semi = raised ? SemiBasements(tile, b, spireFrom, runs, ground!, facadeBase, StoreyFoot.SemiDrop)
-                : storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
-                && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
-                ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
+            // a dressed footing (#2777): under a raised foot, or outside a town where the ground falls 3 m under the floor,
+            // the wall's own material and a garden floor on the runs whose ground falls 2 to 4.5 m
+            var (dressed, semi) = storey > 0f && ground != null && plainFacade
+                ? DressFoot(tile, b, spireFrom, runs, ground, facadeBase, raised) : (false, null);
+            // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
+            if (!dressed)
+                semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
+                    && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
+                    ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
             // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage
@@ -771,8 +775,8 @@ public static partial class BuildingMeshBuilder
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)))
-                        triUv2 = new Vector2(uv2.X, raised ? RaisedSemiFlag : SemiBasementFlag);
-                    else if (raised && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, RaisedFootFlag);
+                        triUv2 = new Vector2(uv2.X, dressed ? RaisedSemiFlag : SemiBasementFlag);
+                    else if (dressed && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, RaisedFootFlag);
                 }
                 // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
                 if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, facadeBase, storey, triUv2, wall,
@@ -886,12 +890,25 @@ public static partial class BuildingMeshBuilder
         List<WallRun> runs, ChunkGrid ground, float floor, float drop)
     {
         HashSet<(float, float, float)>? semi = null;
+        if (RunDrops(tile, b, spireFrom, runs, ground, floor) is { } drops)
+            foreach (var (key, d) in drops)
+                if (d >= drop) (semi ??= new()).Add(key);
+        return semi;
+    }
+
+    /// <summary>
+    /// How far the ground falls under <paramref name="floor"/> along each wall run's foot at most, a metre out from the wall,
+    /// by the run's frame (tangent, start); null when no run has a window grid. #2423's semi-basements and #2777's footings.
+    /// </summary>
+    private static Dictionary<(float, float, float), float>? RunDrops(BuildingTile tile, Building b, float spireFrom,
+        List<WallRun> runs, ChunkGrid ground, float floor)
+    {
+        Dictionary<(float, float, float), float>? drops = null;
         for (int t = 0; t < b.TriangleCount; t++)
         {
             var run = runs[t];
             if (run.Scale == 0f) continue;
             var key = (run.Tangent.X, run.Tangent.Z, run.Start);
-            if (semi != null && semi.Contains(key)) continue;
             var (a, c, d) = b.Tri(t);
             if (IsRoof(a, c, d, spireFrom)) continue;
             // out of the wall: the run's tangent turned a quarter (WallRuns turns it away from the plan's centre)
@@ -903,12 +920,12 @@ public static partial class BuildingMeshBuilder
                 if (k < 3 && p.Y > b.MinY + 0.3f) continue;
                 if (k == 3 && Mathf.Min(a.Y, Mathf.Min(c.Y, d.Y)) > b.MinY + 0.3f) continue;
                 var q = p + o * 1f;
-                if (floor - GroundAt(tile, ground, q.X, q.Z) < drop) continue;
-                (semi ??= new()).Add(key);
-                break;
+                float drop = floor - GroundAt(tile, ground, q.X, q.Z);
+                drops ??= new();
+                drops[key] = drops.TryGetValue(key, out float was) ? Mathf.Max(was, drop) : drop;
             }
         }
-        return semi;
+        return drops;
     }
 
     /// <summary>

@@ -223,11 +223,12 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>A lifted building's walls as its footings continue them (#2423): its runs, storey, colour and semi-basement runs.</summary>
     private sealed record PlinthFront(List<WallRun> Runs, float Storey, int Count, Color Wall, HashSet<(float, float, float)>? Semi,
-        float Base, bool Raised);
+        float Base, bool Dressed);
 
     /// <summary>
     /// The facade a building's footings continue (#2423), or null where they stay plain footings: a building with a window
-    /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town. Lifted or not:
+    /// grid of its own storeys (not a castle, a church's part, a garage, a big box or a hall venue), in a town, or anywhere
+    /// with a dressed footing (#2777: a raised storey foot, or the ground 3 m under its floor). Lifted or not:
     /// a base standing over a street that falls away (Lausanne's Madeleine) showed the same blank band as a lifted floor's.
     /// In a town (<see cref="TownBlocks.Town"/>) no regional look recolours the walls, so <see cref="WallColor"/> is theirs.
     /// </summary>
@@ -239,17 +240,21 @@ public static partial class BuildingMeshBuilder
         var type = types.TypeOf(bi);
         if (type == BuildingType.Ikea || Venues.Planned(Venues.HallOf(types, bi))) return null;
         var (storey, count) = Storeys(b);
-        if (count <= 0 || storey <= 0f || !TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return null;
-        // the wall's own storey foot (#2777), as Build raised it
-        var (foot, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, count, type == BuildingType.None, new(), new());
+        if (count <= 0 || storey <= 0f) return null;
+        bool town = TownBlocks.Town(RegionalLooks.PlaceOf(tile, b));
+        // the wall's own storey foot (#2777), as Build raised it, and its dressed footing: outside a town only that one
+        bool plain = type == BuildingType.None;
+        var (foot, raisedStorey, raisedCount, raised) = FacadeStoreys(tile, b, ground, storey, count, plain, new(), new());
         if (raised) (storey, count) = (raisedStorey, raisedCount);
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        var semi = raised ? SemiBasements(tile, b, float.MaxValue, runs, ground, foot, StoreyFoot.SemiDrop)
-            : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
+        var (dressed, garden) = plain ? DressFoot(tile, b, float.MaxValue, runs, ground, foot, raised) : (false, null);
+        if (!town && !dressed) return null;
+        var semi = dressed ? garden : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
-        wall.A = 1f;   // no regional look or Ontario code: under the floor the shader draws the plinth
-        return new PlinthFront(runs, storey, count, wall, semi, foot, raised);
+        // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look
+        wall.A = dressed ? FootingLookAlpha(tile, b, bi) : 1f;
+        return new PlinthFront(runs, storey, count, wall, semi, foot, dressed);
     }
 
     /// <summary>
@@ -268,8 +273,8 @@ public static partial class BuildingMeshBuilder
             bool hasA = Near(a, ft.A) || Near(c, ft.A) || Near(d, ft.A), hasB = Near(a, ft.B) || Near(c, ft.B) || Near(d, ft.B);
             if (!hasA || !hasB) continue;
             float flag = run.Scale == 0f ? BlankWallFlag
-                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Raised ? RaisedSemiFlag : SemiBasementFlag)
-                : front.Raised ? RaisedFootFlag : 0f;
+                : front.Semi != null && front.Semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)) ? (front.Dressed ? RaisedSemiFlag : SemiBasementFlag)
+                : front.Dressed ? RaisedFootFlag : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
             // as Quad: both windings, a footing seen from either side

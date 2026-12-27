@@ -58,10 +58,20 @@ public class StoreyFootTests
     }
 
     [Fact]
-    public void A_run_shows_a_storey_of_windows_under_the_foot_once_its_ground_falls_two_metres()
+    public void A_run_shows_one_garden_floor_where_its_ground_falls_two_to_four_and_a_half_metres()
     {
-        Assert.True(StoreyFoot.Semi(412f, 409.5f));
-        Assert.True(StoreyFoot.Semi(412f, 410f));
-        Assert.False(StoreyFoot.Semi(412f, 410.5f));
+        Assert.False(StoreyFoot.Garden(1.5f));
+        Assert.True(StoreyFoot.Garden(2f));
+        Assert.True(StoreyFoot.Garden(4.5f));
+        Assert.False(StoreyFoot.Garden(8f));   // deeper, a base is a base
+    }
+
+    [Fact]
+    public void A_footing_is_dressed_under_a_raised_foot_or_outside_a_town_from_three_metres()
+    {
+        Assert.True(StoreyFoot.Dressed(raised: true, town: true, deepest: 0f));
+        Assert.True(StoreyFoot.Dressed(raised: false, town: false, deepest: 3f));
+        Assert.False(StoreyFoot.Dressed(raised: false, town: false, deepest: 2.5f));
+        Assert.False(StoreyFoot.Dressed(raised: false, town: true, deepest: 9f));   // a town keeps #2423's plinth
     }
 }

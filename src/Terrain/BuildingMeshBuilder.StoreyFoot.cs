@@ -10,8 +10,9 @@ namespace UnitSport.Terrain;
 public static partial class BuildingMeshBuilder
 {
     /// <summary>
-    /// UV2.y of a wall run under a raised storey foot (#2777): <see cref="RaisedFootFlag"/> its footing a plinth from the
-    /// foot down, <see cref="RaisedSemiFlag"/> with a storey of windows under the foot first. Between the semi-basement's
+    /// UV2.y of a wall run over a dressed footing (#2777: under a raised storey foot, or outside a town over ground falling 3 m
+    /// under the floor, <see cref="DressFoot"/>): <see cref="RaisedFootFlag"/> its footing in the wall's own material from the
+    /// foot down, <see cref="RaisedSemiFlag"/> with a garden floor of windows under the foot first. Between the semi-basement's
     /// flag with its blunt ends (0.05 to 0.065) and the blind ground storey's (0.25); every other test in the shader reads
     /// them as plain.
     /// </summary>
@@ -40,6 +41,40 @@ public static partial class BuildingMeshBuilder
         return StoreyFoot.Of(b.Floors, b.FloorY, b.MaxY,
             System.Runtime.InteropServices.CollectionsMarshal.AsSpan(eaves), System.Runtime.InteropServices.CollectionsMarshal.AsSpan(grounds));
     }
+
+    /// <summary>
+    /// Whether a plain solid's footing is dressed (<see cref="StoreyFoot.Dressed"/>: its foot raised, or outside a town the
+    /// ground 3 m under its floor somewhere) and, if so, its garden-floor runs (<see cref="StoreyFoot.Garden"/>).
+    /// </summary>
+    private static (bool Dressed, HashSet<(float, float, float)>? Garden) DressFoot(BuildingTile tile, Building b, float spireFrom,
+        List<WallRun> runs, ChunkGrid ground, float foot, bool raised)
+    {
+        if (StoreyFootOff) return (false, null);
+        var drops = RunDrops(tile, b, spireFrom, runs, ground, foot);
+        float deepest = 0f;
+        if (drops != null) foreach (var d in drops.Values) deepest = Mathf.Max(deepest, d);
+        if (!StoreyFoot.Dressed(raised, TownBlocks.Town(RegionalLooks.PlaceOf(tile, b)), deepest)) return (false, null);
+        HashSet<(float, float, float)>? garden = null;
+        if (drops != null) foreach (var (key, d) in drops) if (StoreyFoot.Garden(d)) (garden ??= new()).Add(key);
+        return (true, garden);
+    }
+
+    /// <summary>
+    /// The wall colour's alpha a dressed footing's separate pieces carry: a stone look's code where the solid wears a regional
+    /// look (the shader then draws stone, as under the solid's own wall), plain otherwise.
+    /// </summary>
+    private static float FootingLookAlpha(BuildingTile tile, Building b, int bi)
+    {
+        if (StreetDressOff) return 1f;
+        string canton = BuildingPlace.Canton(tile, bi);
+        if (canton.Length == 0) return 1f;
+        var look = RegionalLooks.Pick(canton, BuildingPlace.Of(tile, bi).Altitude, RegionalLooks.PlaceOf(tile, b), b, StyleRoofPitched(b),
+            BuildingPlace.Seed(tile, bi), out _, BuildingPlace.Engadin(tile, bi), tile, bi);
+        return look == RegionalLook.None ? 1f : StoneFootAlpha;
+    }
+
+    /// <summary>A regional look's code the shader reads as stone (RegionalLooks.Alpha of look 3, a Ticino stone house).</summary>
+    private const float StoneFootAlpha = (255 - 3) / 255f;
 
     /// <summary>The drawn ground at a tile-local point.</summary>
     private static float GroundAt(BuildingTile tile, ChunkGrid ground, float x, float z)

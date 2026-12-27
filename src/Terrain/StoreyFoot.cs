@@ -21,8 +21,14 @@ public static class StoreyFoot
     /// <summary>Metres the storeys' foot must stand over the floor before the facade moves up to it.</summary>
     public const float MinRaise = 2f;
 
-    /// <summary>Metres a wall run's ground falls under the foot before its first storey down has windows (the lower floor open downhill).</summary>
-    public const float SemiDrop = 2f;
+    /// <summary>
+    /// Metres a wall run's ground falls under the foot between which its first storey down has windows: a garden floor open
+    /// downhill. Deeper, the base is a base: footing alone.
+    /// </summary>
+    public const float SemiDrop = 2f, SemiMax = 4.5f;
+
+    /// <summary>Metres the ground falls under a solid's floor somewhere before its footing is dressed (material, ledge, openings).</summary>
+    public const float DressFrom = 3f;
 
     /// <summary>Metres of wall the storeys keep over their foot at the least: under it the solid is too small to move.</summary>
     public const float MinWall = 3f;
@@ -56,6 +62,9 @@ public static class StoreyFoot
         return eave - Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
     }
 
-    /// <summary>Whether a wall run whose lowest ground is <paramref name="ground"/> shows a storey of windows under the foot.</summary>
-    public static bool Semi(float foot, float ground) => foot - ground >= SemiDrop;
+    /// <summary>Whether a wall run whose ground falls <paramref name="drop"/> under the foot at most shows a garden floor of windows.</summary>
+    public static bool Garden(float drop) => drop >= SemiDrop && drop <= SemiMax;
+
+    /// <summary>Whether a solid's footing is dressed: its foot raised, or outside a town the ground <see cref="DressFrom"/> under it.</summary>
+    public static bool Dressed(bool raised, bool town, float deepest) => raised || !town && deepest >= DressFrom;
 }

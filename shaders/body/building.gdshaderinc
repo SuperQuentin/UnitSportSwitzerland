@@ -194,10 +194,11 @@ float band(float edge, float x, float w) {
 // a storey tall on a sloped street. It is a dressed stone base in courses, its top a water table at the floor; a cellar
 // vent with iron bars under most window columns; and on a sloped old town's semi-basement run
 // (BuildingMeshBuilder.SemiBasementFlag) a row of windows of its own instead. Under the ground it is never seen.
-// Under a slope solid's raised storey foot (#2777, `raised`) it is the footing, metres of it: in the wall's own material
+// Under a slope solid's raised storey foot, or over ground falling 3 m under its floor outside a town (#2777, `raised`: a
+// dressed footing) it is the footing, metres of it: in the wall's own material
 // (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its water table at the foot, a few small cellar
-// openings in each storey's depth of it; on a run whose ground falls a storey under the foot (`semi`) one storey of windows
-// first, then a second ledge where the footing begins.
+// openings in each storey's depth of it; on a run whose ground falls 2 to 4.5 m under the foot (`semi`) one garden floor of
+// windows first, then a second ledge where the footing begins.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
         bool raised, int mat, inout float glass, inout vec3 glow SURF_ARG) {
@@ -1912,8 +1913,8 @@ void fragment() {
     // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
     // a wall only: a roof that is not a pitched roof's frame (flat, or a TIN's odd facet) has v = -1 and the storey count
     // too; a town's footing under a lifted wall (BuildingMeshBuilder.AppendFacedFooting) goes on below -1
-    // under a slope solid's raised storey foot (#2777: BuildingMeshBuilder.RaisedFootFlag 0.075, RaisedSemiFlag 0.09) its
-    // footing, an office slab's or glass tower's too, in stone, render or concrete
+    // a dressed footing (#2777: BuildingMeshBuilder.RaisedFootFlag 0.075, RaisedSemiFlag 0.09 with a garden floor), an office
+    // slab's or glass tower's too, in stone, render or concrete
     bool raised_foot = garage_flag > 0.07 && garage_flag < 0.1;
     if (facade.y < 0.0 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall
             && (ont == 0 || raised_foot && ont_tower(ont))
