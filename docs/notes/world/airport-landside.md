@@ -107,9 +107,14 @@ server's), and the ground at the new wall is read again. A street through the mi
 cliff (over 25 %), the whole hump is laid on the lowest line no steeper than 12 %, never higher than it was; a street that meets a bridge up there stays.
 The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf is read, roads and the ground beside them, after `TerminalGround`.
 
-**Still closed: another building over that lane.** 30 m from Terminal 1 the lane runs under a building of the region (EGID 295520916, roof at 7.3-8.5 m
-over the terminal's floor). Its solid is closed below at 1.2 m, the lane under it lies at 0 to 1 m, so a car stops at its underside, 40 m before the kerb
-(`LandsideNetProbe`, Dec 27). `DriveBySigns` and the plans know the terminals' walls only, not the region's buildings.
+**Another building over that lane** (a region's solid, closed at 1.2 m): opened by `terrain/street-passages` (#3056).
+
+**A street that crossed the lane there** (#3112): in the data both met at one junction, on that false slope. The lane takes the junction down, and Geneva's
+forecourt street (class Square, layer 1) was left in two halves 5 m up, 9 m apart, their banks over the lane. `LaneDecks` (plain maths, `LaneDecksTests`)
+finds two ends that face each other over a junction that came down, with room for 4.5 m under a slab of 0.4 to 0.9 m, and the pieces whose
+bank would reach the lane; found with the lanes, kept beside them (`SiteLandside.Decks`). `LaneDeckRoads` lays them as a leaf is read, last: those pieces become
+bridges (no bank, abutments and parapets by `BridgeBuilder`), one more joins them, `RoadSegment.Slab` holds them thin, the junction's traffic paths to the
+lane below go. **A bridge's parapet is drawn only**: a railing with collision stands inside each of these.
 
 ## Bots
 

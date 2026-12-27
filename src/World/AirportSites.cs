@@ -85,7 +85,7 @@ public static class AirportSites
                 if (!held.TryGetValue(key, out var tile)) held[key] = tile = leaves.HeightsOf(key);
                 return tile == null ? double.NaN : SiteLevels.HeightOn(tile, u, v) - site.Origin.H;
             });
-            site.Landside.Lanes = LaneGround.Of(site, leaves);
+            (site.Landside.Lanes, site.Landside.Decks) = LaneGround.Of(site, leaves);
             if (site.Landside.Lanes.Count > 0)
             {
                 GD.Print($"[airports] {site.Code}: {site.Landside.Lanes.Sum(l => SiteGeometry.Length(l.Line)):0} m of street to the kerb laid up to {site.Landside.Lanes.Max(l => l.Was.Zip(l.Up).Max(h => h.First - h.Second)):0.0} m lower");

@@ -109,6 +109,9 @@ public sealed class RoadSegment
     /// <summary>A track's rail attributes (#2063, <c>RATR</c>); null on anything else and on a rail no network stage wrote.</summary>
     public RoadRail? Rail { get; init; }
 
+    /// <summary>A bridge's deck is no thicker than this, metres; 0 leaves it to the builder. Set as a leaf is read (#3112), in no file.</summary>
+    public float Slab { get; init; }
+
     public int PointCount => Points.Length / 3;
 
     /// <summary>Point <paramref name="i"/> in LV95 (E, N); <paramref name="tile"/> is the tile this segment was read from.</summary>

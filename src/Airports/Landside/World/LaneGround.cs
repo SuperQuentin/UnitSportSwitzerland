@@ -39,6 +39,7 @@ public static class LaneGround
         copy.Profile = roads.Profile;
         LeafRecords.Map(copy, new Lay(leaf.Anchor, site.Frame(), lanes));
         KerbRoads.WholeCaps(roads, copy);
+        LaneDeckRoads.Lay(leaf, copy, site);
         return copy;
     }
 
@@ -71,13 +72,14 @@ public static class LaneGround
         return site.Landside.Lanes.Where(l => l.Line.Any(p => p.DistanceTo(at) < LeafReach + Bank)).ToList();
     }
 
-    /// <summary>The lanes of a region folder's airport, from its own roads as <see cref="KerbRoads"/> leaves them.</summary>
-    public static List<SiteLane> Of(AirportSite site, LeafStore leaves)
+    /// <summary>The lanes of a region folder's airport and the streets over them, from its own roads as <see cref="KerbRoads"/> leaves them.</summary>
+    public static (List<SiteLane> Lanes, List<SiteDeck> Decks) Of(AirportSite site, LeafStore leaves)
     {
         var kerbs = site.Landside.Kerbs.Where(k => k.Layer <= 0 && k.Line.Count > 1 && double.IsFinite(k.Ground)).ToList();
-        if (kerbs.Count == 0) return [];
+        if (kerbs.Count == 0) return ([], []);
         var (streets, meetings) = Streets(site, leaves, kerbs);
-        return StreetGrades.Of(streets, meetings, kerbs);
+        var lanes = StreetGrades.Of(streets, meetings, kerbs);
+        return (lanes, LaneDecks.Of(streets, meetings, lanes));
     }
 
     /// <summary>The streets round the kerbs, as <see cref="KerbRoads"/> leaves them.</summary>

@@ -368,4 +368,6 @@ public sealed class SiteLandside
     public List<SiteStop> Stops { get; set; } = new();
     /// <summary>Streets to the kerb laid lower than the roads have them, found as the region is read (<see cref="StreetGrades"/>).</summary>
     public List<SiteLane> Lanes { get; set; } = new();
+    /// <summary>Streets carried over those (<see cref="LaneDecks"/>).</summary>
+    public List<SiteDeck> Decks { get; set; } = new();
 }
