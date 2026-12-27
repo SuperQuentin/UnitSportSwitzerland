@@ -773,7 +773,7 @@ tools/FlightService      net    tools/flightsnetcheck.sh
 src/Airports/Traffic     net    tools/airtrafficcheck.sh
 src/Vehicles/VehicleBody.Rail net tools/airtrafficcheck.sh
 tools/airtrafficcheck    net    tools/airtrafficcheck.sh
-src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 20 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
+src/Airports/Traffic     quick  --airtrafficcheck hour --minutes 40 --checkspeed 8 --world fixture --chunks fixture:airport --date 2027-07-15 --time 12
 # #2478: a dedicated server takes --time (and every GameSettings flag) from its command line
 src/Core/GameSettings    net    tools/servertimecheck.sh
 src/Core/Main.cs         net    tools/servertimecheck.sh

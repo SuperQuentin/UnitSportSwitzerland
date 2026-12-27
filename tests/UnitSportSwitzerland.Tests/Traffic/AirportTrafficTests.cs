@@ -814,4 +814,18 @@ public partial class AirportTrafficTests(ITestOutputHelper log)
         f.Traffic.Expect([]);
         Assert.DoesNotContain(f.Traffic.Aircraft, a => a.Number == second.Number);
     }
+
+    /// <summary>The quick tier asks for a flight in, a pushback and a take-off: with twenty minutes from 12:00 none could ever leave (#3148).</summary>
+    [Fact]
+    [Trait("Reads", "Repo")]
+    public void The_quick_check_lasts_until_a_flight_has_left()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "project.godot"))) dir = dir.Parent;
+        string row = File.ReadLines(Path.Combine(dir!.FullName, "tools", "lib", "checkmap.txt")).Single(l => l.Contains("--airtrafficcheck hour"));
+        double Arg(string name) => double.Parse(row.Split(name + " ")[1].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("--date 2027-07-15", row);
+        var said = Run(Open("LSXX", At(0).AddHours(Arg("--time") - 2)), Arg("--minutes"));   // Swiss summer time
+        foreach (var kind in new[] { TrafficEventKind.OnBlocks, TrafficEventKind.Pushback, TrafficEventKind.Airborne }) Assert.Contains(said, e => e.Kind == kind);
+    }
 }

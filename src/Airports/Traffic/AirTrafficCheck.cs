@@ -78,6 +78,7 @@ public partial class AirTrafficCheck : Node
             _started = now;
             Log($"{field.Code} at {AirTraffic.At(now):yyyy-MM-dd HH:mm:ss} UTC: {field.Craft.Count} aircraft");
             if (_role == "hour") Begin(air, field);
+            if (_done) return;
         }
         if (_role == "hour") Hour(air, field, now);
         else Peer(air, field, now);
@@ -105,6 +106,14 @@ public partial class AirTrafficCheck : Node
     private void Begin(AirTraffic air, AirTraffic.Field field)
     {
         _minutes = Arg("--minutes", 60);
+        // without --date flights follow the real clock, and a small airport has none at night: said at once, not as "0 came, 0 left" (#3148)
+        DateTime from = AirTraffic.At(_started), to = from.AddMinutes(_minutes);
+        if (AirportFlights.Book(field.Code)?.Between(from, to).Exists(x => x.Blocks >= from && x.Blocks < to && x is { Stand: not null, Cancelled: false }) != true)
+        {
+            string clock = Core.Calendar.Pinned == null ? "the real clock: give --date and --time, as HOUR=1 tools/airtrafficcheck.sh does" : "the given date and time";
+            Finish(false, $"no flights to check at {field.Code} from {from:yyyy-MM-dd HH:mm} to {to:HH:mm} UTC, by {clock}");
+            return;
+        }
         if (CmdArgs.Double("--checkspeed") is { } speed) SimClock.Schedule(speed, ClockSync.ServerNow);
         air.Said += (code, e) =>
         {
