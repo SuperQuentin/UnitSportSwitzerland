@@ -73,6 +73,7 @@ public class AirportVoiceTests
     }
 
     /// <summary>After new flights: <c>dotnet run --project tools/AirportVoice -- list tools/AirportVoice/clips-to-record.tsv</c>.</summary>
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheListToRecordIsUpToDate()
     {
