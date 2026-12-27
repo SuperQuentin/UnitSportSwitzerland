@@ -528,13 +528,14 @@ public static partial class BuildingMeshBuilder
             // the window grid's frame on each wall triangle: its wall run's outward axis, and
             // the column grid fitted to the run's ends
             if (storey > 0f) WallRuns(b, spireFrom, runs);
-            // a dressed base (#2777): outside a town where the ground falls 3 m under the floor, the wall's own material
-            bool plainFacade = !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f;
-            bool dressedFoot = storey > 0f && ground != null && plainFacade && DressFoot(tile, b, spireFrom, runs, ground);
             // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
             var semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
                 && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                 ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
+            // a dressed base (#2777): outside a town where the ground falls 3 m under the floor, the wall's own material; never
+            // under a solid's own semi-basement windows, which stay as they are
+            bool plainFacade = !castle && part == BuildingPart.None && type == BuildingType.None && ontario == null && uv2.Y == 0f;
+            bool dressedFoot = storey > 0f && ground != null && plainFacade && DressFoot(tile, b, spireFrom, runs, ground, semi != null);
             // a town block's dress by its era (#2459): the shader's string course, surrounds and quoins, the cornice
             var relief = !ReliefOff && storey > 0f && !castle && uv2.Y == 0f && part == BuildingPart.None && type == BuildingType.None
                 && style == OntarioStyle.None && storeyCount >= 2 && b.Kind != BuildingKind.Garage

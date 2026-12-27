@@ -22,11 +22,12 @@ public static partial class BuildingMeshBuilder
 
     /// <summary>
     /// Whether a plain solid's base is dressed (<see cref="StoreyFoot.Dressed"/>): outside a town, the ground
-    /// <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run. A town keeps #2423's plinth: no walk of its feet.
+    /// <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run. A town keeps #2423's plinth, and a solid with
+    /// semi-basement windows (<paramref name="semiBasements"/>) keeps them: no walk of its feet.
     /// </summary>
-    private static bool DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground)
+    private static bool DressFoot(BuildingTile tile, Building b, float spireFrom, List<WallRun> runs, ChunkGrid ground, bool semiBasements)
     {
-        if (StoreyFootOff || TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return false;
+        if (StoreyFootOff || semiBasements || TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))) return false;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var drops = RunDrops(tile, b, spireFrom, runs, ground, b.FloorY);
         float deepest = 0f;

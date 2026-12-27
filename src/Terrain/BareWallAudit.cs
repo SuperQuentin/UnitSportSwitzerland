@@ -58,6 +58,10 @@ public static class BareWallAudit
         var buckets = new int[4];   // excess over 3, 6, 10, 20 m
         var bucketFoot = new double[4, Reasons.Length];
         int tiles = 0, solids = 0;
+        // --semicheck: each tile built again without the dress, its solids' semi-basement walls (#2423) counted both ways
+        bool semiCheck = CmdArgs.Has("--semicheck");
+        int semiSolids = 0, semiLost = 0;
+        var lost = new StringBuilder();
         foreach (var id in ids)
         {
             var tile = src.LoadBuildingsAsync(id).GetAwaiter().GetResult();
@@ -71,6 +75,28 @@ public static class BareWallAudit
             var mesh = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
             if (mesh == null) continue;
             tiles++;
+            if (semiCheck)
+            {
+                bool was = BuildingMeshBuilder.StoreyFootOff;
+                BuildingMeshBuilder.StoreyFootOff = true;
+                var plain = BuildingMeshBuilder.Build(tile, Styles.MeshDetail.High, doors, grid);
+                BuildingMeshBuilder.StoreyFootOff = was;
+                if (plain != null)
+                    for (int bi = 0, at = 0; bi < tile.Buildings.Count; bi++)
+                    {
+                        var sb = tile.Buildings[bi];
+                        if (!BuildingMeshBuilder.Drawn(sb)) continue;
+                        int first = at;
+                        at += sb.TriangleCount * 3;
+                        if (at > mesh.Vertices.Length || at > plain.Vertices.Length) break;
+                        int off = SemiWalls(plain, first, sb.TriangleCount), on = SemiWalls(mesh, first, sb.TriangleCount);
+                        if (off == 0) continue;
+                        semiSolids++;
+                        if (on >= off) continue;
+                        semiLost++;
+                        lost.Append(string.Create(inv, $"{id},{bi},{sb.Egid},{off},{on}\n"));
+                    }
+            }
             var walk = new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null);
             var types = BuildingTypes.For(tile);
             var tops = TopIndex(tile);
@@ -164,6 +190,13 @@ public static class BareWallAudit
             GD.Print(sb.ToString());
         }
         GD.Print($"[barewalls] solids with 3 m or more: {outPath}");
+        if (semiCheck)
+        {
+            GD.Print(string.Create(inv, $"[barewalls] semi-basements: {semiSolids} solids have them without the dress, {semiLost} lose some with it"));
+            if (lost.Length > 0) GD.Print("[barewalls] tile,building,egid,semi walls without,with\n" + lost);
+            GD.Print(semiLost == 0 ? "RESULT barewallaudit PASS" : $"RESULT barewallaudit FAIL ({semiLost} solids lose semi-basement windows)");
+            return semiLost == 0 ? 0 : 1;
+        }
         GD.Print("RESULT barewallaudit PASS");
         return 0;
     }
@@ -196,6 +229,18 @@ public static class BareWallAudit
         var uv = mesh.Uvs[k];
         if (storey <= 0f || mesh.Uv2s[k].Y >= 4f || uv.Y == -1f && mesh.Uvs[k + 1].Y == -1f && mesh.Uvs[k + 2].Y == -1f) return float.NegativeInfinity;
         return mesh.Vertices[k].Y - uv.Y * storey;
+    }
+
+    // a solid's main wall triangles carrying a semi-basement's flag (#2423, with its blunt ends: 0.05 to 0.065)
+    private static int SemiWalls(BuildingMeshBuilder.MeshData mesh, int first, int triangles)
+    {
+        int n = 0;
+        for (int t = 0; t < triangles; t++)
+        {
+            float flag = mesh.Uv2s[first + t * 3].Y;
+            if (flag > 0.025f && flag < 0.07f) n++;
+        }
+        return n;
     }
 
     // the triangle's dress, as WallWhy reads it from the mesh: its window grid (v >= 0 somewhere), its flag, its look

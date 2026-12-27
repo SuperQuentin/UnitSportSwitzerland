@@ -264,9 +264,10 @@ public static partial class BuildingMeshBuilder
         bool plain = type == BuildingType.None;
         var runs = new List<WallRun>();
         WallRuns(b, float.MaxValue, runs);
-        bool dressed = plain && DressFoot(tile, b, float.MaxValue, runs, ground);
+        // a town's semi-basement windows first (#2423): a solid that has them keeps them, never dressed
+        var semi = town ? SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop) : null;
+        bool dressed = plain && DressFoot(tile, b, float.MaxValue, runs, ground, semi != null);
         if (!town && !dressed) return null;
-        var semi = dressed ? null : SemiBasements(tile, b, float.MaxValue, runs, ground, b.FloorY, SemiBasementDrop);
         var wall = WallColor(KindOf(b, type), b.YearBuilt, type).SrgbToLinear();
         // no regional look or Ontario code: under the floor the shader draws the plinth; a dressed one in stone under a look,
         // and in a town under a dressed block (#2459), whose own wall's footing band the shader draws in stone by its dress

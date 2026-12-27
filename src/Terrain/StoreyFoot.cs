@@ -38,6 +38,9 @@ public static class StoreyFoot
         return eave - Math.Max(floors > 0 ? floors * Storey + Attic : 0f, over);
     }
 
-    /// <summary>Whether a solid's base is dressed: outside a town, the ground <see cref="DressFrom"/> or more under its floor.</summary>
-    public static bool Dressed(bool town, float deepest) => !town && deepest >= DressFrom;
+    /// <summary>
+    /// Whether a solid's base is dressed: outside a town, the ground <see cref="DressFrom"/> or more under its floor. Never a
+    /// solid with its own semi-basement windows (#2423): they stay exactly as they are, and the stone plinth under them.
+    /// </summary>
+    public static bool Dressed(bool town, float deepest, bool semiBasements = false) => !town && !semiBasements && deepest >= DressFrom;
 }

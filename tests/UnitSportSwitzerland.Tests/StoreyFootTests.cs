@@ -47,4 +47,14 @@ public class StoreyFootTests
         Assert.False(StoreyFoot.Dressed(town: false, deepest: 2.5f));
         Assert.False(StoreyFoot.Dressed(town: true, deepest: 9f));   // a town keeps #2423's plinth
     }
+
+    [Fact]
+    public void A_building_with_its_own_semi_basement_windows_keeps_them()
+    {
+        // bb1 (2538_1152 #210): a Lausanne block whose ground falls 11.7 m under its floor, a row of #2423's semi-basement
+        // windows under its ground floor; #3077's first pictures showed them gone (they were taken with #2841's town rule)
+        Assert.False(StoreyFoot.Dressed(town: true, deepest: 11.7f, semiBasements: true));
+        Assert.False(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: true));   // not outside a town either
+        Assert.True(StoreyFoot.Dressed(town: false, deepest: 11.7f, semiBasements: false));
+    }
 }
