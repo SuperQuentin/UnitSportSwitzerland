@@ -162,13 +162,13 @@ public sealed partial class FireService
         if (c.Kind == AirCallKind.Crash)
             return Send(name, Round(c.At), Everybody(2), c.Begins, t => Leaves(t, StayMost), ServiceReach.Runway, ServiceAct.Alarm, ServiceAct.Spray, FromWreck + 1, others);
         if (c.Kind != AirCallKind.Trouble) return [];
-        var (r, e) = Ends().MinBy(x => x.E.At.DistanceTo(new SitePoint(c.At.X, c.At.Y)));
+        var (r, e) = Ends().MinBy(x => x.End.At.DistanceTo(new SitePoint(c.At.X, c.At.Y)));
         return r == null ? [] : Send(name, Waits(r, e), Everybody(3), c.Begins, t => Leaves(t, WaitMost), ServiceReach.Apron, ServiceAct.Alarm, ServiceAct.Alarm, 0, others);
     }
 
     private int[] Everybody(int most) => [.. Enumerable.Range(0, Math.Min(most, Bays.Count))];
-    private List<(SiteRunway R, RunwayEnd E)> Ends() =>
-        [.. _site.Runways.Where(r => r.Surface == SiteSurface.Paved && r.Length > 600).OrderBy(r => r.Id, StringComparer.Ordinal).SelectMany(r => new[] { (R: r, E: r.A), (R: r, E: r.B) })];
+    private List<(SiteRunway R, RunwayEnd End)> Ends() =>
+        [.. _site.Runways.Where(r => r.Surface == SiteSurface.Paved && r.Length > 600).OrderBy(r => r.Id, StringComparer.Ordinal).SelectMany(r => new[] { (R: r, End: r.A), (R: r, End: r.B) })];
 
     /// <summary>
     /// The day's own drives, the same on every peer: about every two hours in daylight one engine to a place beside a runway and back, and once a day all of them, with water.
