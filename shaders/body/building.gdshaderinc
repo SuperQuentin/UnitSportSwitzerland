@@ -282,6 +282,26 @@ varying float relief_len;
 // sun_f: toward the sun, both (along, up, out) in the wall's frame. cell_x is the window column, storeys the wall's count.
 const vec3 estate_concrete = vec3(0.58, 0.57, 0.53);
 const float estate_slab = 0.16, estate_parapet = 1.05, estate_fin = 0.18;
+// past estate_near_far metres the recess is too small to see (#3044): the same bands drawn flat on the wall, no ray, no sun
+// shadow; between estate_near_full and estate_near_far the two are mixed, so nothing pops
+const float estate_near_full = 70.0, estate_near_far = 90.0;
+
+// the estate dress seen from afar (#3044): the slab's edge and parapet as a flat band at each balcony storey, a loggia
+// block's fins as flat strips, the wall between them a shade darker for the recess it stands in
+vec3 estate_flat(vec3 col, int dress, vec2 q, float cell_y, float storey_h, float storeys, float cell_w, float u,
+        float run_len) {
+    if (run_len < 3.0 || storeys < 1.5) return col;
+    float shift = floor((q.y + estate_slab) / storey_h);
+    float fd = q.y - shift * storey_h;
+    float st = cell_y + shift;
+    bool banded = st > 0.5 && st < storeys - 0.5;
+    bool roofed = st + 1.0 < storeys - 0.5;
+    if (banded && fd < estate_parapet) return estate_concrete * (fd < 0.0 ? 0.9 : 1.0);
+    if (dress == 5 && (banded || roofed) && u > 0.3 && u < run_len - 0.3 && mod(u, 2.0 * cell_w) < estate_fin)
+        return estate_concrete;
+    if (!(banded || roofed)) return col;
+    return col * (dress == 5 ? 0.78 : 0.85);
+}
 
 vec3 estate_dress(vec3 col, int dress, vec2 q, float cell_y, float storey_h, float storeys, float cell_w, float u,
         float run_len, float px, vec3 view_f, vec3 sun_f) {
@@ -1937,9 +1957,21 @@ void fragment() {
 #endif
         if (relief_dress > 3.5 && relief_dress < 5.5 && reg == 0)
         {
-            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
-            col = estate_dress(col, int(relief_dress + 0.5), q, cell.y, storey_h, storey_count, window_spacing, u, relief_len,
-                px, vec3(dot(eye, along), eye.y, dot(eye, out_n)), sun_f);
+            // the parallax only near the eye (#3044); afar the flat bands
+            vec3 to_eye = CAMERA_POSITION_WORLD - world_pos;
+            float eye_d = length(to_eye);
+            int ed = int(relief_dress + 0.5);
+            vec3 far_c = col;
+            if (eye_d > estate_near_full)
+                far_c = estate_flat(col, ed, q, cell.y, storey_h, storey_count, window_spacing, u, relief_len);
+            if (eye_d < estate_near_far) {
+                vec3 eye = to_eye / max(eye_d, 1e-3);
+                vec3 near_c = estate_dress(col, ed, q, cell.y, storey_h, storey_count, window_spacing, u, relief_len,
+                    px, vec3(dot(eye, along), eye.y, dot(eye, out_n)), sun_f);
+                col = mix(near_c, far_c, smoothstep(estate_near_full, estate_near_far, eye_d));
+            } else {
+                col = far_c;
+            }
         }
         else if (relief_dress > 0.5 && reg == 0)
             col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
