@@ -35,6 +35,7 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
 - **It follows the ground** (#3062): a terminal stands long after the airfield is built from 11 km off, and lays its own ground round its walls
   (at Geneva's gate B43 the paint hung 0.3 m over it). `AirfieldMeshes.Read` (`LeafRead`) knows the leaves it was built on; once
   `EarthLeaves.Changes` has one of them changed since, it is built again 3 s later. Whatever else is built on leaves' heights can ask the same.
+  A leaf's heights alone (`LeafStore.HeightsOf`) carry the terminals' ground as the whole leaf does; they were the region's own until the leaf was near.
 - **Lights are one mesh** of quads, a few pixels across at any distance (`shaders/airfield_light.gdshader`): the beam, the
   two colours of an edge light, the PAPI's red and white by the eye's angle, flashers, guard lights, stop bars and the beacon are
   all in the shader; no uniform moves per frame.
