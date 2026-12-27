@@ -63,11 +63,24 @@ public class SolidRecordTests
         Assert.Same(neighbour, SolidRecord.Of(ell, neighbour, [neighbour]));   // nobody under the roof: as before
         var gone = own with { Egid = 3, E = 20, Standing = false };
         Assert.Same(own, SolidRecord.Of(ell, gone, [gone, own]));
-        // a garage under the roof tells a garage filed as the house next door
-        var garage = new GwrPoint(4, 3, 3, 1242, 1980, 1, null, 370);
-        Assert.Same(garage, SolidRecord.Of([.. Box(0, 0, 40, 5, 400, 403), .. Box(0, 5, 5, 40, 400, 403)], neighbour, [neighbour, garage]));
+        // a barn that fills the solid is a barn; the garage built where a house stood is not the house still drawn there
+        var barn = new GwrPoint(4, 3, 3, 1271, 1980, null, null, 600);
+        Assert.Same(barn, SolidRecord.Of(ell, neighbour, [neighbour, barn]));
+        Assert.Same(neighbour, SolidRecord.Of(ell, neighbour, [neighbour, barn with { Gklas = 1242 }]));
         // but a depot in a corner does not take a block's windows (Avenue Giuseppe-Motta 14bis, 30 m high)
         var depot = new GwrPoint(5, 5, 5, 1252, null, 1, null, 60);
         Assert.Same(neighbour, SolidRecord.Of(ell, neighbour, [neighbour, depot]));
+    }
+
+    [Fact]
+    public void Storeys_that_do_not_fit_the_whole_solid_are_left_to_the_game()
+    {
+        // a merged street down a slope, a tower at its top: the house's three storeys are not the solid's (Saillon, 57 m)
+        List<double[]> street = [.. Box(0, 0, 40, 20, 400, 411), .. Box(40, 0, 50, 20, 400, 457)];
+        var shop = new GwrPoint(1, 45, 10, 1230, null, null, null, 60);
+        var house = new GwrPoint(2, 10, 10, 1122, 1900, 3, 6, 800);
+        Assert.Equal(house with { Floors = null }, SolidRecord.Of(street, shop, [shop, house]));
+        // of the same kind as the one that names it, it has nothing to add
+        Assert.Same(shop, SolidRecord.Of(street, shop, [shop, house with { Gklas = 1230, Dwellings = null }]));
     }
 }
