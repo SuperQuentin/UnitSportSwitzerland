@@ -102,17 +102,24 @@ public partial class ApronBusProbe : PassengerProbe
         await Until(() => AirportFlights.Now > flight.At(FlightEventKind.Boarding)!.Value.AddMinutes(-1), 7200);
         await Pace(1);
         Me!.DebugLaunch(At(door.Level, door.At + door.Out * 5 + new Vector2(-door.Out.Y, door.Out.X) * 5, 0.5f), Vector3.Zero);
-        Expect(await Until(() => Ramp.StairsFrom(_airport, flight.Stand!) != null, 200), "stairs stand at the aircraft");
+        // (its boarding may be called while those who came with it still leave)
+        await Pace(Fast);
+        Expect(await Until(() => Ramp.StairsFrom(_airport, flight.Stand!) != null, 3600), "stairs stand at the aircraft");
+        await Pace(1);
         People.TerminalPeople? Hall() => People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
-        Expect(await Until(() => Hall() is { InBridge: >= 4 }, 400), $"they walk to the aircraft ({Hall()?.InBridge})");
+        Expect(await Until(() => Hall() is { InBridge: >= 4 }, 600), $"some are on foot between aircraft and gate ({Hall()?.InBridge}, {Hall()?.Boarding} of them board)");
+        if (Hall() is { Boarding: 0 } && Ramp.StairsAt(_airport, flight.Stand!) is { } down)
+            await Picture("f0_down_the_stairs", from: (down.ToGlobal(new Vector3(-6, 2.4f, 9)), down.ToGlobal(new Vector3(0, 2, 0))));
+        Expect(await Until(() => Hall() is { Boarding: >= 4 }, 2400), $"they walk to the aircraft ({Hall()?.Boarding})");
         if (Hall() is not { } hall || Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
         GD.Print(F($"{Log} {hall.InBridge} of {hall.People} people are on foot between gate and seat, step {hall.StepMs:0.00} ms"));
+        hall.WorstMs = 0;
         var side = new Vector2(-door.Out.Y, door.Out.X);
         await Picture("f1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
-        await Picture("f2_over_the_apron", from: (At(door.Level, door.At + door.Out * 4 + side * 8, 7), stairs.ToGlobal(new Vector3(0, 1, 5))));
-        await Until(() => AirportFlights.Now > flight.At(FlightEventKind.Boarding)!.Value.AddMinutes(4), 300);
+        await Picture("f2_over_the_apron", from: (stairs.ToGlobal(new Vector3(-10, 7, 20)), stairs.ToGlobal(new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
+        await Until(() => hall.Boarding >= 8, 120);
         await Picture("f3_up_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));
-        GD.Print(F($"{Log} worst step of the hall {hall.WorstMs:0.00} ms"));
+        GD.Print(F($"{Log} {hall.Boarding} board, worst step of the hall since {hall.WorstMs:0.00} ms"));
     }
 
     /// <summary>The first bus from now on of a flight that arrives or leaves, and the building and the door it is from.</summary>

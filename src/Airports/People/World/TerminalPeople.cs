@@ -103,6 +103,8 @@ public partial class TerminalPeople : Node3D
     public int Things { get; private set; }
     /// <summary>Of the people drawn, those between a gate and an aircraft.</summary>
     public int InBridge => _shown.Count(a => a.Seen && Bridged(a.Person));
+    /// <summary>Those of them who go to their aircraft.</summary>
+    public int Boarding => _shown.Count(a => a.Seen && Bridged(a.Person) && a.Person.Role == CrowdRole.Departs);
     public double StepMs { get; private set; }
     public double WorstMs { get; set; }
     public CrowdPlan? Crowd => _crowd;
