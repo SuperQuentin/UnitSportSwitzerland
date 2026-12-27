@@ -7,6 +7,14 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
+
+With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
+- [ ] No freeze, also on a second and third big collapse, and also in your playtest setup (`--playtest-record`); if one happens, keep the `[stall]` line of the log
+- [ ] 12 bursts of debris and 4 crashes a moment apart: does it still read and sound like a collapse, or too thin?
+- [ ] Break one wall (shoot or cut it): debris and crash as before
+- [ ] A second player sees and hears the same collapse
+
 ## Hammer: playtest fixes ([#3092](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3092))
 
 In a window, hammer in hand with planks and stone (`--world fixture`), third and first person, then on real terrain with slopes:

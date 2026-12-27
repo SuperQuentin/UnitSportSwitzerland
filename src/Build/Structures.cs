@@ -801,6 +801,7 @@ public partial class Structures : Node
     private void Load(string path)
     {
         _storePath = ProjectSettings.GlobalizePath(Core.WorldChoice.SavePath(path));
+        SaveQueue.Flush();   // a world left and loaded again in one run: its last save first
         JsonStore.Read(_storePath, json =>
         {
             var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new System.Text.Json.JsonException("not an object");
@@ -848,7 +849,8 @@ public partial class Structures : Node
                     }).ToList(),
                 }).ToList(),
             };
-            JsonStore.Save(_storePath, store, JsonStore.Indented);
+            // written by the background writer: a busy disk held a frame for seconds (#3110). Flushed on quit (Main).
+            JsonStore.SaveAsync(_storePath, store, JsonStore.Indented, e => GD.PushError($"[build] saving: {e.Message}"));
         }
         catch (Exception ex) { GD.PushError($"[build] saving: {ex.Message}"); }
     }

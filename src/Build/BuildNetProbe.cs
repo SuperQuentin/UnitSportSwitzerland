@@ -12,7 +12,8 @@ namespace UnitSport.Build;
 /// them. B joins only after that, so it must get them from the join snapshot; with PvP off it may
 /// neither damage A's wall nor take it, so the wall's damage stays 0 everywhere. A then breaks its own
 /// wall: B must see it go, and the upper floor fall with it (its other wall still holds it: only the
-/// broken one goes). A takes everything down at the end; B must see the structure gone.
+/// broken one goes). A then heaps more on the upper floor and takes the other wall back: B must see the whole collapse, with
+/// bounded bursts and crashes (#3110). A takes everything down at the end; B must see the structure gone.
 /// Both use scratch inventories (<see cref="BuildProbe.Stock"/>).
 /// </summary>
 public partial class BuildNetProbe : Node
@@ -42,6 +43,13 @@ public partial class BuildNetProbe : Node
         Upper = Slot.Floor(0, 1, 0), Late = Slot.Edge(0, 1, 0, 2),
         // corner stairs (#3109) beside the floor, turning left from -Z (cells x 2 z 0, x 2 z -1, x 1 z -1), and the floor at their exit
         Corner = Slot.Volume(2, 0, 0), Landing = Slot.Floor(0, 1, -1);
+
+    private static readonly Slot[] Heap =
+    {
+        Slot.Floor(1, 1, 0), Slot.Floor(-1, 1, 0), Slot.Floor(0, 1, -1), Slot.Floor(0, 1, 1),
+        Slot.Edge(0, 1, 0, 0), Slot.Edge(0, 1, 0, 1), Slot.Edge(0, 1, 0, 3), Slot.Floor(0, 2, 0),
+        Slot.Floor(1, 1, -1), Slot.Floor(-1, 1, -1), Slot.Edge(1, 1, 0, 0), Slot.Edge(-1, 1, 0, 0),
+    };
 
     public override async void _Ready()
     {
@@ -121,6 +129,16 @@ public partial class BuildNetProbe : Node
         Say("broke");
         await Heard("B", "done", 60);
 
+        // a collapse (#3110): more on the upper floor, then the one wall it all hangs on is taken back
+        foreach (var slot in Heap)
+            await Build(structures, s, new Piece(slot, slot.Class == SlotClass.Floor ? PieceKind.Floor : PieceKind.Wall, 0, BuildMaterial.Wood, false));
+        Say("heap");
+        await Heard("B", "ready", 30);
+        structures.RequestRemove(s.Id, WallB, _ => { });
+        Expect(await Until(() => s.Pieces.Count == 1, 5), $"taking the wall back brought everything on it down ({s.Pieces.Count} left)");
+        Say("fell");
+        await Heard("B", "collapsed", 30);
+
         foreach (var slot in s.Pieces.Keys.ToList()) structures.RequestRemove(s.Id, slot, _ => { });
         Expect(await Until(() => !structures.All.ContainsKey(s.Id), 5), "all taken down");
         Say("clean");
@@ -171,6 +189,19 @@ public partial class BuildNetProbe : Node
         Expect(await Until(() => !s.Pieces.ContainsKey(WallA), 5), "A's broken wall is gone here too");
         Expect(s.Pieces.ContainsKey(Upper), "the upper floor still stands here");
         Say("done");
+
+        if (!await Heard("A", "heap", 60)) { Fail("A never built the heap"); return; }
+        Expect(await Until(() => Heap.All(s.Pieces.ContainsKey), 5), "the heap is here");
+        int bursts = visuals.BurstsStarted, crashes = visuals.CrashesStarted, fall = s.Pieces.Count - 2;   // all but the ground floor and the wall taken
+        Say("ready");
+        if (!await Heard("A", "fell", 30)) { Fail("A never took the wall back"); return; }
+        Expect(await Until(() => s.Pieces.Count == 1 && s.Pieces.ContainsKey(Floor0), 5), $"the whole collapse is here too ({s.Pieces.Count} left)");
+        await Seconds(1.0);
+        Expect(GetTree().Root.FindChild($"S{id}", true, false) is Node3D left && left.GetChildCount() == 1, "drawn: only the ground floor's body");
+        Expect(fall > StructureVisuals.MaxBursts && visuals.BurstsStarted - bursts == StructureVisuals.MaxBursts
+            && visuals.CrashesStarted - crashes == StructureVisuals.MaxCrashes,
+            $"{fall} fell: {visuals.BurstsStarted - bursts} bursts and {visuals.CrashesStarted - crashes} crashes");
+        Say("collapsed");
 
         if (!await Heard("A", "clean", 60)) { Fail("A never cleaned up"); return; }
         Expect(await Until(() => !structures.All.ContainsKey(id), 5), "the structure is gone here too");

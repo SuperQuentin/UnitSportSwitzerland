@@ -31,6 +31,15 @@
   piece, goes on that floor's storey: where the view crosses it if the cell holds it, else the furthest cell along the
   view that does. A look more than about 20 degrees up, or steeper than 55 degrees down past the floor's edge, is left
   alone (that is how the storey below or above is meant), as is looking straight at any piece.
+- **A collapse is one event** (#3110, `StructureVisuals.Crash`): data, meshes and colliders of every fallen piece go at
+  once; what is seen and heard is gathered over the frame and started at its end: at most `MaxBursts` 12 bursts of debris
+  spread over the heap and `MaxCrashes` 4 crashes 0.09 s apart (one piece: one of each, as before); one chip mesh a
+  material, shared. Before, 200 pieces falling cost a frame of 60 to 70 ms (about 0.18 ms a burst). Measured after:
+  no frame over 20 ms at 54 or 200 on a quiet machine (windowed, real audio). The support search is not the cost: `Falling` at 400 pieces
+  0.1 to 0.3 ms, only when the aim or structure changes, so nothing is precomputed.
+- **Saved off the main thread** (#3110, `JsonStore.SaveAsync`): the playtest's 4.4 s freeze on a 54-piece collapse was
+  the main thread waiting (47 ms of CPU), not computing; a synchronous save was measured at 1.6 s on a busy disk.
+  `Load` flushes the writer first; `Main` flushes on quit.
 - **Build wheel** (#2414, `BuildWheel`, drawn on the shared `Ui/Radial` like `player/emote-wheel`, which refuses to open with
   the hammer): hold `emote_wheel` (B; pad D-pad up; VR right stick up, which `XrPad` sends as D-pad up) with the hammer in a
   usable hand, or the **middle button** (#3092, `build_wheel`, rebindable): `BuildWheel._Input` takes its press first,
@@ -173,7 +182,8 @@
   two floors falling and the tag text, no recomputation while still, another player's wall refused and marked differently, Use takes
   the wall back with 5 planks and nothing for the floors, Use builds nothing in the mode, R does nothing, Aim + wheel / R still work,
   the wheel opens on it, leaving it by a material, Esc keeping it, another item or holstering ending it, Aim + Use with the same
-  outline), cleanup; `shots` + windowed (+ `--view first`, `--world fixture
+  outline), a collapse (`BuildProbe.Collapse`; `--buildcheck collapse` runs it alone, `shots` writes `collapse_*.png`: one and 54 pieces on one pillar gone at once
+  with their colliders, bursts and crashes bounded), cleanup; `shots` + windowed (+ `--view first`, `--world fixture
   --time 12` for a lit scene) writes `test_output/build_*.png`, `build_ghost_*.png` for the ghost, `takeback_*.png` for take back; for the terrain add `--chunks <main>/terrain_chunks --systems ui,physics,build,terrain,sky`; `tag=<name>` ends the file names); `tools/buildnetcheck.sh`
   (tier net: B joins after A built, snapshot + drawn, B refused damaging/taking A's pieces with PvP off, A's own
   wall breaks and its shared floor stays, everything gone at the end on both).
