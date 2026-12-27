@@ -55,6 +55,10 @@ public sealed record AccessDeck(IReadOnlyList<SitePoint> Line, IReadOnlyList<dou
     }
 }
 
+/// <summary>A bay painted in a car park (#3076), from the rear of who stands in it to the nose, and half its width.</summary>
+/// <param name="Through">A marked way may lead across it: an ordinary one, nobody's of right.</param>
+public sealed record AccessBay(SitePoint Tail, SitePoint Nose, double Half, bool Through = true);
+
 /// <summary>
 /// The landside as a raster of square metres (#2633): what the walks from the car parks and stops are planned on. Whole numbers
 /// from the drawing on, so every peer with the same data plans the same walks. Pure.
@@ -179,6 +183,47 @@ public sealed class AccessGround
         foreach (var r in all)
             if (r.NoFeet) Band(r.Line, -r.Width / 2 - 1, r.Width / 2 + 1, AccessSurface.Blocked);
     }
+
+    // ---- bays -----------------------------------------------------------------------------------
+
+    /// <summary>What a cell is to a car park's bays: beside one, in the middle of one from end to end, or elsewhere in one.</summary>
+    private enum Lot : byte { None, Beside, Across, In }
+    private Lot[]? _lot;
+    /// <summary>So close to a bay who walks is in the way of who drives in, metres.</summary>
+    private const double BesideM = 1.5;
+
+    /// <summary>The bays of the car parks: a way keeps to the aisles, and leads through a row square and in the middle of a bay.</summary>
+    public void Lay(IReadOnlyList<AccessBay> bays)
+    {
+        _price = null;
+        if (bays.Count == 0) return;
+        _lot ??= new Lot[_cells.Length];
+        foreach (var b in bays)
+        {
+            double len = b.Tail.DistanceTo(b.Nose);
+            if (len < 0.5) continue;
+            var d = (b.Nose - b.Tail) * (1 / len);
+            var right = new SitePoint(d.Y, -d.X);
+            var middle = (b.Tail + b.Nose) * 0.5;
+            double reach = len / 2 + b.Half + BesideM;
+            for (int y = Math.Max(0, (int)(middle.Y - reach - Y0)); y <= Math.Min(H - 1, (int)(middle.Y + reach - Y0)); y++)
+                for (int x = Math.Max(0, (int)(middle.X - reach - X0)); x <= Math.Min(W - 1, (int)(middle.X + reach - X0)); x++)
+                {
+                    var p = new SitePoint(X0 + x + 0.5, Y0 + y + 0.5) - middle;
+                    double along = Math.Abs(SiteGeometry.Dot(p, d)) - len / 2, across = Math.Abs(SiteGeometry.Dot(p, right));
+                    var lot = along > BesideM || across > b.Half + BesideM ? Lot.None : along > 0 || across > b.Half ? Lot.Beside : b.Through && across <= 0.75 ? Lot.Across : Lot.In;
+                    ref var c = ref _lot[y * W + x];
+                    if (lot > c) c = lot;
+                }
+        }
+    }
+
+    public bool InBay(int cell) => cell >= 0 && cell < _cells.Length && _lot != null && _lot[cell] >= Lot.Across && _cells[cell] is (AccessSurface.Parking or AccessSurface.Open);
+    public bool ByBays(int cell) => cell >= 0 && cell < _cells.Length && _lot != null && _lot[cell] != Lot.None;
+
+    /// <summary>What a metre of a cell costs, before what stands beside it.</summary>
+    private int CostAt(int cell) => _lot == null || _cells[cell] is not (AccessSurface.Parking or AccessSurface.Open) ? Cost(_cells[cell])
+        : _lot[cell] switch { Lot.Beside => 18, Lot.Across => 36, Lot.In => 60, _ => Cost(_cells[cell]) };
 
     // ---- decks ----------------------------------------------------------------------------------
 
@@ -322,7 +367,7 @@ public sealed class AccessGround
     {
         if (_price is { } known) return known;
         var price = new int[_cells.Length];
-        for (int c = 0; c < price.Length; c++) price[c] = Cost(_cells[c]) * (_cells[c] != AccessSurface.Blocked && Brushes(c % W, c / W) ? 3 : 1);
+        for (int c = 0; c < price.Length; c++) price[c] = CostAt(c) * (_cells[c] != AccessSurface.Blocked && Brushes(c % W, c / W) ? 3 : 1);
         return _price = price;
     }
 

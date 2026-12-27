@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 
 namespace UnitSport.Interiors;
@@ -61,6 +62,8 @@ public static class FlatCheck
         // kitchenette, which rejected 12 of the first garage blocks, #694)
         int thin = 0, swept = 0;
         string firstThin = "";
+        var sweptWc = new List<float>();
+        var sweptBath = new List<float>();
         for (float v = GarageRule.MinFlatSide; v <= 9f; v += 0.05f)
             for (float u = 4.4f; u <= 21f; u += 0.37f)
                 foreach (var e in new[] { InteriorGenerator.Ext.Plain(true, false, true), InteriorGenerator.Ext.Plain(true, true, true), InteriorGenerator.Ext.Plain(false, false, true), InteriorGenerator.Ext.Plain(false, true, false) })
@@ -68,6 +71,9 @@ public static class FlatCheck
                     {
                         swept++;
                         var rooms = InteriorGenerator.FlatRooms(u, v, door, e, new Random(swept));
+                        foreach (var r in rooms)
+                            if (r.Type == RoomType.WC) sweptWc.Add((r.U1 - r.U0) * (r.V1 - r.V0));
+                            else if (r.Type == RoomType.Bathroom) sweptBath.Add((r.U1 - r.U0) * (r.V1 - r.V0));
                         if (rooms.Find(r => Math.Min(r.U1 - r.U0, r.V1 - r.V0) < 1.0f) is { } bad)
                         {
                             thin++;
@@ -76,6 +82,8 @@ public static class FlatCheck
                         }
                     }
         Expect(thin == 0, $"{swept} flats from 4.4 x 3.4 to 21 x 9 m: {thin} with a room under 1 m ({firstThin})");
+        WetSizes("swept flats", sweptWc, sweptBath, Expect);
+        OneStorey(Expect);
 
         string dir = ProjectSettings.GlobalizePath("res://test_output/flats");
         System.IO.Directory.CreateDirectory(dir);
@@ -83,6 +91,8 @@ public static class FlatCheck
         var doors = BuildingFootprint.ComputeDoors(tile, null, null);
         int flats = 0, locked = 0, lit = 0, livings = 0, wetLit = 0, wet = 0, deadEnds = 0;
         var walkedThrough = new List<string>();
+        var wcs = new List<float>();
+        var baths = new List<float>();
         var dark = new List<string>();
         var blockedRooms = new List<string>();
         var turnedAway = new List<string>();
@@ -157,6 +167,8 @@ public static class FlatCheck
                     var types = unit.Select(r => r.Type).ToList();
                     if (shopsHere && types.Contains(RoomType.Shop)) continue;
                     flats++;
+                    wcs.AddRange(unit.Where(r => r.Type == RoomType.WC).Select(r => r.Area));
+                    baths.AddRange(unit.Where(r => r.Type == RoomType.Bathroom).Select(r => r.Area));
                     Expect(types.Contains(RoomType.Bedroom) && types.Contains(RoomType.Kitchen) && types.Contains(RoomType.Bathroom),
                         $"{box.What} floor {f} flat {unit.Key}: a bed, a kitchen and a bathroom ({string.Join(",", types)})");
                     var door = l.InnerDoors.FirstOrDefault(d => d.Floor == f && d.Unit == unit.Key);
@@ -244,6 +256,7 @@ public static class FlatCheck
                 + $"{l.Lifts.Count} elevator(s), {l.Floors[^1].Rooms.Where(r => r.Unit >= 0).Select(r => r.Unit).Distinct().Count()} flat(s) on top, "
                 + $"{mine.Count} door(s), {l.Furniture.Count} pieces");
         }
+        WetSizes("the test blocks", wcs, baths, Expect);
         Expect(flats > 0 && locked > 0 && locked < flats, $"{locked} of {flats} flats' front doors locked");
         Expect(livings > 0 && lit == livings, $"{lit} of {livings} living rooms and bedrooms have a window"
             + (dark.Count > 0 ? ": dark " + string.Join("; ", dark.Distinct().Take(6)) : ""));
@@ -257,6 +270,42 @@ public static class FlatCheck
         GD.Print($"[flatcheck] plans in {dir}");
         GD.Print($"[flatcheck] RESULT: {(failures == 0 ? "ok" : $"FAILED ({failures})")}");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// A flat's WC and bathroom stop at <see cref="InteriorGenerator.MaxWc"/> and <see cref="InteriorGenerator.MaxBathroom"/>
+    /// where the shape allows (#3128): the median and nine in ten, since a deep side of a hall or a daylight swap leaves a few big.
+    /// </summary>
+    private static void WetSizes(string what, List<float> wc, List<float> bath, Action<bool, string> expect)
+    {
+        foreach (var (room, areas, most) in new[] { ("WC", wc, InteriorGenerator.MaxWc), ("bathroom", bath, InteriorGenerator.MaxBathroom) })
+        {
+            if (areas.Count == 0) continue;
+            areas.Sort();
+            float median = areas[areas.Count / 2], high = areas[areas.Count * 9 / 10];
+            int over = areas.Count(a => a > most * 1.1f);
+            expect(median <= most * 1.05f && high <= most * 1.6f,
+                $"{what}: {areas.Count} {room}s, median {median:F1} m², nine in ten under {high:F1} m², {over} over {most * 1.1f:F1} m²");
+        }
+    }
+
+    /// <summary>
+    /// One storey height for facade and inside (#3128): a register's 13 floors in a 36.9 m solid were 2.2 m window rows
+    /// with 2.7 m floors behind them.
+    /// </summary>
+    private static void OneStorey(Action<bool, string> expect)
+    {
+        var box = new Box("a squat tower", BuildingKind.Apartment, 24, 24, 36.9f, 1);
+        foreach (var (what, rise, lift, floors) in new[] { ("flat-roofed", 0f, 0f, 13), ("pitched", 6f, 0f, 12), ("flat-roofed, floor lifted 1.3 m", 0f, 1.3f, 13), ("flat-roofed, floor lifted 1.5 m", 0f, 1.5f, 12) })
+        {
+            var b = Solid(box, 60f, 13, rise);
+            b.FloorLift = lift;
+            var (outside, rows) = BuildingMeshBuilder.Storeys(b);
+            var (inside, levels) = InteriorGenerator.Storeys(b);
+            expect(rows == floors && levels == floors && Math.Abs(outside - inside) < 0.001f && outside >= BuildingMeshBuilder.MinStorey
+                    && lift + rows * outside <= box.Height,
+                $"13 floors in 36.9 m, {what}: {rows} rows of {outside:F2} m outside, {levels} floors of {inside:F2} m inside");
+        }
     }
 
     /// <summary>
@@ -605,11 +654,14 @@ public static class FlatCheck
             && Math.Abs(p.First.X1 - p.Second.X1) < 0.01f && Math.Abs(p.First.Z1 - p.Second.Z1) < 0.01f);
     }
 
-    /// <summary>A plain box solid: four walls and a flat roof, at <paramref name="cz"/> south (as <c>DoorCheck</c>'s).</summary>
-    private static Building Solid(Box box, float cz)
+    /// <summary>
+    /// A plain box solid: four walls and a flat roof, at <paramref name="cz"/> south (as <c>DoorCheck</c>'s); with a
+    /// <paramref name="rise"/>, a gable roof that high inside its height.
+    /// </summary>
+    private static Building Solid(Box box, float cz, int floors = 0, float rise = 0f)
     {
         if (box.Parts != null) return Shaped(box, cz);
-        float hw = box.Width / 2, hd = box.Depth / 2, h = box.Height;
+        float hw = box.Width / 2, hd = box.Depth / 2, h = box.Height - rise;
         var tris = new List<float>();
         void Tri(Vector3 a, Vector3 b, Vector3 c) => tris.AddRange([a.X, a.Y, a.Z, b.X, b.Y, b.Z, c.X, c.Y, c.Z]);
         void Wall(Vector3 p0, Vector3 p1)
@@ -625,12 +677,22 @@ public static class FlatCheck
         var se = Corner(hw, hd);
         var sw = Corner(-hw, hd);
         Wall(nw, ne); Wall(ne, se); Wall(se, sw); Wall(sw, nw);
-        Tri(nw + Vector3.Up * h, ne + Vector3.Up * h, se + Vector3.Up * h);
-        Tri(nw + Vector3.Up * h, se + Vector3.Up * h, sw + Vector3.Up * h);
+        if (rise > 0)
+        {
+            Vector3 w = Corner(-hw, 0) + Vector3.Up * box.Height, e = Corner(hw, 0) + Vector3.Up * box.Height, up = Vector3.Up * h;
+            Tri(nw + up, ne + up, e); Tri(nw + up, e, w);
+            Tri(sw + up, se + up, e); Tri(sw + up, e, w);
+            Tri(nw + up, sw + up, w); Tri(ne + up, se + up, e);
+        }
+        else
+        {
+            Tri(nw + Vector3.Up * h, ne + Vector3.Up * h, se + Vector3.Up * h);
+            Tri(nw + Vector3.Up * h, se + Vector3.Up * h, sw + Vector3.Up * h);
+        }
         return new Building
         {
-            Kind = box.Kind, MinY = 0, MaxY = h,
-            Floors = (byte)Math.Max(1, (int)(h / 3f)),
+            Kind = box.Kind, MinY = 0, MaxY = box.Height,
+            Floors = (byte)(floors > 0 ? floors : Math.Max(1, (int)(h / 3f))),
             Triangles = tris.ToArray(),
         };
     }
