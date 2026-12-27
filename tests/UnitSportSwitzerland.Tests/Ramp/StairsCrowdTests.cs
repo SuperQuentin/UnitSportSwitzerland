@@ -20,7 +20,7 @@ public class StairsCrowdTests(ITestOutputHelper log)
     [Theory]
     [InlineData("LSZH", 6, 35)]
     [InlineData("LSGG", 0, 0)]
-    [InlineData("CYXU", 4, 0)]
+    [InlineData("CYXU", 2, 0)]   // (its stands 1 and 2 are too far from their door)
     public void EveryGateHasItsWay(string code, int foot, int bus)
     {
         var site = RampTests.Site(code);

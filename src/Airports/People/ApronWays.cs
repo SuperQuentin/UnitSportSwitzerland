@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using UnitSport.Airports.People;
+using UnitSport.Airports.Ramp;
 using UnitSport.Airports.Terminal;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Format.Airports;
 
-namespace UnitSport.Airports.Ramp;
+namespace UnitSport.Airports.People;
 
 // Plain C# (linked into the unit tests).
 

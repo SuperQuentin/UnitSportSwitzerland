@@ -151,7 +151,7 @@ public partial class TerminalBuilding : Node3D
         var shape = new TerminalShape(plan) 
         {
             Bridges = bridges ?? [],
-            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.Ramp.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
         };
         var shell = InteriorMeshBuilder.TerminalShell(shape);
         if (place != null && shell.Slab.Vertices.Length > 0)
