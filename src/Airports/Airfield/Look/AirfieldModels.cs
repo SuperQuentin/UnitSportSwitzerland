@@ -310,9 +310,9 @@ public static class AirfieldModels
         for (int i = 0; i < f.Bays; i++)
         {
             float x = (i - (f.Bays - 1) / 2f) * (float)f.Pitch;
-            // round the opening
-            foreach (int side in stackalloc[] { -1, 1 }) b.Box(new(x + side * (bay / 2 + 0.1f), up / 2 + 0.1f, -0.04f), new(0.2f, up + 0.2f, 0.16f), White);
-            b.Box(new(x, up + 0.1f, -0.04f), new(bay, 0.2f, 0.16f), White, floor: true);
+            // round the opening, a little into it: not in one plane with the wall's own edge
+            foreach (int side in stackalloc[] { -1, 1 }) b.Box(new(x + side * (bay / 2 + 0.085f), up / 2 + 0.1f, -0.04f), new(0.2f, up + 0.2f, 0.16f), White);
+            b.Box(new(x, up + 0.085f, -0.04f), new(bay - 0.03f, 0.2f, 0.16f), White, floor: true);
             // a mapped building has no inside: behind its open door it is dark
             if (f.Building >= 0) b.Quad(new(x + bay / 2, 0, -0.03f), new(x - bay / 2, 0, -0.03f), new(x - bay / 2, up, -0.03f), new(x + bay / 2, up, -0.03f), Paint(0.035f, 0.035f, 0.04f));
             // the door rolled up over it
