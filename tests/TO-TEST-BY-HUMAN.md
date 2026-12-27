@@ -2666,6 +2666,13 @@ Checked headless, by a walker that reads only the signs, and in still pictures.
 - [ ] Walk from the check-in hall through security during an announcement → it changes to the other hall's without a click
 - [ ] In VR: boards, signs and the caption → readable at the distance you would stop at, no shimmer
 
+## Geneva's French sector (PR [#3028](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3028), [#3027](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3027))
+
+At Geneva, on foot, summer daytime:
+- [ ] In the check-in hall of Terminal 1, pick a flight to Paris or Nice on the board and follow the signs → through the door marked France to its own desks, security and gate F, without guessing
+- [ ] Past security, walk through the open border door to the Swiss lounge and back → nobody stops you, the signs on both sides name the country you walk into
+- [ ] Wait in the French lounge for an announcement → French first, then English, and it names the sector
+
 ## Doors along town ground floors (PR [#2582](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2582), [#2573](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2573))
 
 On foot in Carouge (`--at 2499851,1115696`), Geneva's old town, Lausanne Flon and Nyon's Grand-Rue, summer daytime:
