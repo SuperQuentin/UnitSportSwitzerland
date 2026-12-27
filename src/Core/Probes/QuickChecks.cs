@@ -92,6 +92,7 @@ internal static class QuickChecks
         (() => Terrain.Village.VillageSurvey.Requested, Terrain.Village.VillageSurvey.Run),
         (() => Terrain.HouseRowBench.Requested, Terrain.HouseRowBench.Run),
         (() => Terrain.BuildingCellBench.Requested, Terrain.BuildingCellBench.Run),
+        (() => Terrain.JointAudit.Requested, Terrain.JointAudit.Run),
         (() => Terrain.GroundCheck.Requested, Terrain.GroundCheck.Run),
         (() => Terrain.Stadiums.StadiumCheck.Requested, Terrain.Stadiums.StadiumCheck.Run),
         (() => Has("--concertmotioncheck"), Concert.ConcertMotionCheck.Run),

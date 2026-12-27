@@ -32,6 +32,12 @@ public static partial class BuildingMeshBuilder
     /// </summary>
     public const float SignFlag = 1f, GarageWallFlag = 2f, BlankWallFlag = 3f;
 
+    /// <summary>A wall in the slot between two neighbours (#3052, <see cref="PartyWallSlots"/>): its colour times this.</summary>
+    public const float SlotShade = 0.3f;
+
+    /// <summary><c>--no-partyslots</c>: the slots' walls drawn as fronts, as before #3052 (the before of its pictures and its cost).</summary>
+    public static bool PartyWallSlotsOff { get; set; } = System.Environment.GetCommandLineArgs().Contains("--no-partyslots");
+
     /// <summary>
     /// UV2.y of a building whose ground storey is a hall venue's (#1250: a cinema or bowling centre in a
     /// mall or under offices): plain everywhere, but no windows in its first storey.
@@ -440,6 +446,8 @@ public static partial class BuildingMeshBuilder
         // the mountain villages' chalets and stone houses (#2255): canton, Engadin (#2533) and altitude per building, from its
         // own place (#2697: a leaf's stand-in tile says nothing of it)
         bool regional = ontario == null && !StreetDressOff, townDress = ontario == null;
+        // the walls facing a neighbour's across a slot of a few centimetres (#3052): dark and blank
+        var slots = PartyWallSlotsOff ? null : PartyWallSlots.Of(tile);
 
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
@@ -764,6 +772,13 @@ public static partial class BuildingMeshBuilder
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start))) triUv2 = new Vector2(uv2.X, SemiBasementFlag);
+                }
+                // a wall in the slot between two neighbours (#3052): no sun reaches into it, though the shadow map cannot see that,
+                // and no window looks out of it; lit as a front it showed as a bright line between the houses
+                if (!isRoof && slots?[bi] is { } own && PartyWallSlots.In(own, a, c, d))
+                {
+                    color = new Color(wall.R * SlotShade, wall.G * SlotShade, wall.B * SlotShade, wall.A);
+                    if (storey > 0f && !castle) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                 }
                 // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
                 if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, b.FloorY, storey, triUv2, wall,
