@@ -38,6 +38,7 @@ public static class LaneGround
         var copy = LeafRoads.Decode(LeafRoads.Encode(roads));
         copy.Profile = roads.Profile;
         LeafRecords.Map(copy, new Lay(leaf.Anchor, site.Frame(), lanes));
+        KerbRoads.WholeCaps(roads, copy);
         return copy;
     }
 

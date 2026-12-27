@@ -84,7 +84,7 @@ public sealed class TownPerches
             var t = b.Triangles;
             var centre = boxes[bi].GetCenter();
             seen.Clear(); ridge.Clear(); eave.Clear(); ledge.Clear(); street.Clear();
-            for (int i = 0; i + 8 < t.Length; i += 9)
+            for (int i = 0; i < b.ShellCount * 9; i += 9)
             {
                 var a = W(t[i], t[i + 1], t[i + 2]);
                 var bb = W(t[i + 3], t[i + 4], t[i + 5]);

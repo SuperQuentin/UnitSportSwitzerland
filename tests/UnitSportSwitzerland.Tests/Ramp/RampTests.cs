@@ -51,6 +51,9 @@ public class RampTests(ITestOutputHelper log)
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, RampStand, RampStay), RampTurn> Turns = new();
     private static RampTurn Turn(AircraftType t, RampStand s, RampStay stay) => Turns.GetOrAdd((t.Code, s, stay), _ => RampTurn.Of(Yard(t, s), RampLayout.Of(t, s), stay));
 
+    /// <summary>One at a stand without a bridge.</summary>
+    internal static RampTurn AtStairs(string type) { var s = new RampStand(false, false); return Turn(Type(type), s, RampStay.Of(Type(type), 45)); }
+
     [Theory, MemberData(nameof(Types))]
     public void EveryTaskHasAPlaceClearOfTheAircraft(string code)
     {

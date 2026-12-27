@@ -64,3 +64,11 @@ always is) that the `MinDoorHeight` floor wins instead, which is why the check a
 contract rather than a flat "under the eave".
 
 Changing door geometry on existing buildings means `InteriorLayout.CurrentVersion` goes up: 15.
+
+**The wall behind it (#3070).** The eave is one figure for the whole building, and `DoorOnWall` asks one point a metre up: a door on
+a joined solid's low yard wall, or half past a corner, passed both. `DoorWall` (plain C#, one per building) says how high the wall
+stands at a door's middle and a hand inside each jamb, and how wide a glazed front may be. A main door that does not fit slides along
+its wall, then is cut down to `MinDoorHeight`, then goes to the next wall; a shed low all round keeps a `MinDoorHeight` door up to
+0.25 m over its wall; other doors and fronts are left out, or the front narrowed. Count over all tiles:
+`--shopfrontsurvey,OUT.tsv --doorwalls [--no-doorwalls]` (1,383 doors past their wall without the rule, on 626 tiles). A camera
+*inside* a house sees a lone door too (walls are not drawn from behind): check the spot is outdoors first. Plans version 48.

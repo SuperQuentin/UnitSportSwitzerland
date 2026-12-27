@@ -305,6 +305,7 @@ public sealed class WayPlan
                 if (!InCone(from, arrow, at, p) || !Walk.Sees(level, at, p) || !Hangs(level, p, faces, tight, out var room, out var centre) && !(last && room >= Narrowest)) continue;
                 if (!Walk.Sees(level, at, centre) || !InCone(from, arrow, at, centre) || Dir(at - centre).Dot(faces) < WayReader.Aside) continue;
                 if (!tight && Onward(way.Path(level, centre, 8)) is < 4) continue;
+                if (pass < 3 && BeforeCabin(level, centre, 0.7f, null)) continue;
                 float clear = Plan.ClearAt(zone, centre), y = Under;
                 // where it hangs at all: under the ceiling when it hides a board lower down, and before one only as the last way
                 if (last && Hides(level, centre, faces, room, y))

@@ -34,7 +34,7 @@ public partial class PassengerProbe : ChatProbe
     /// <summary>What is done once a terminal stands.</summary>
     private protected virtual Task Play() => _role == "B" ? Watch() : Go();
 
-    private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS";
+    private protected bool Solo => _role is "SOLO" or "FLYSOLO" or "ARRIVALS" or "VIEW";
     private readonly string? _dir = CmdArgs.Value("--passengershots", notFlag: true);
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private protected TerminalBuilding _building = null!;
@@ -63,10 +63,10 @@ public partial class PassengerProbe : ChatProbe
         Expect(await Until(() => AirportTerminals.Known.Count > 0 && AirPassengers.Instance != null, 120), "there is an airport with a terminal");
         if (_failures > 0) { await Finish(0); return; }
         if (_role == "C") { await ComeBack(); await Finish(5); return; }
-        if (_role is "FLY" or "FLYSOLO" or "SEE" or "BACK") 
+        if (_role is "FLY" or "FLYSOLO" or "SEE" or "BACK" or "VIEW")
         {
             // (one that breaks ends here, not when the run's time is up)
-            try { if (_role == "SEE") await See(); else if (_role == "BACK") await Back(); else await FlyAway(); }
+            try { if (_role == "SEE") await See(); else if (_role == "BACK") await Back(); else if (_role == "VIEW") await SeatViews(); else await FlyAway(); }
             catch (Exception e) { Expect(false, $"the probe itself: {e}"); }
             await Finish(5);
             return;
