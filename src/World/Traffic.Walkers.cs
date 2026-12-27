@@ -105,7 +105,7 @@ public partial class Traffic
         route.Plan(CrossingLook + 6f, m.Next);
         m.Lateral = Mathf.MoveToward(m.Lateral, WalkerLine(m, route.Edge), 0.6f * dt);
         bool wasHolding = m.Holding;
-        m.Holding = false;
+        m.Holding = m.Gazing = false;
         float want = m.Cruise;
 
         // on a crossing: a zebra it is on stays claimed (the cars stop for it); stepping onto a lit one, the check counts its aspect
@@ -200,6 +200,12 @@ public partial class Traffic
             break;
         }
         if (!crossingAhead) m.Wait = 0f;
+        // stopped to look at the northern lights (#2945), on a walkway only: never on a crossing, at one or on a lane's tarmac
+        if (!crossingAhead && here == null && Aurora.Stargazers.Watching(m.Habit, _now) && LaneGraph.LaneWalkOf(route.Edge) is null)
+        {
+            want = 0f;
+            m.Holding = m.Gazing = true;
+        }
         // on a village lane's tarmac (#2620): aside for the cars
         return StepLaneWalker(m, want, dt);
     }
@@ -402,6 +408,15 @@ public partial class Traffic
     }
 
     private (LaneGraph? Graph, Vector3 At, LaneGraph? Near) _walksNear;
+
+    /// <summary>How many walkers have stopped to look at the northern lights (#2945).</summary>
+    public int WalkersLookingUp()
+    {
+        int n = 0;
+        foreach (var w in _walkers)
+            if (w.Gazing) n++;
+        return n;
+    }
 
     /// <summary>How many walkers wait on purpose now, and how many stand still.</summary>
     public (int Holding, int Standing) WalkersStill()

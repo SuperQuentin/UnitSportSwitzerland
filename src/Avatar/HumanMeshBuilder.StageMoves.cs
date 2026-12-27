@@ -200,6 +200,36 @@ public static partial class HumanMeshBuilder
         if (mv) MovingScale(ref ch, 0.6f, 1f);
     }
 
+    /// <summary>
+    /// A performer's one-handed move danced with both hands free (#2888, a duet partner holds no microphone): the clap meets, the
+    /// wave runs parallel, the rest mirrored. Pointing, sweeping and the like stay one-handed.
+    /// </summary>
+    private static void BothHands(ref DanceCh ch, DanceMove move, in Beat t)
+    {
+        switch (move)
+        {
+            case DanceMove.StageOverheadClap:
+            {
+                float cl = DCl(t.C);
+                for (int i = 0; i < 2; i++)
+                {
+                    float s = i * 2f - 1f;
+                    Aim(ref ch, s, 0.14f - 0.29f * cl, 0.42f + 0.04f * cl, 0.14f, HOut(s));
+                }
+                break;
+            }
+            case DanceMove.StageOverheadWave:
+                Aim(ref ch, -1f, 0.12f - 0.24f * t.D, 0.44f - 0.06f * Mathf.Abs(t.D), 0.06f, HOut(-1f));
+                break;
+            case DanceMove.StageStepTouch or DanceMove.StageGrapevine or DanceMove.StageNod or DanceMove.StageReachUp
+                or DanceMove.StageSpin or DanceMove.StageJump:
+                ch.ArmL = ch.ArmR;
+                ch.ArmL.Off.X = -ch.ArmL.Off.X;
+                ch.ArmL.Hint.X = -ch.ArmL.Hint.X;
+                break;
+        }
+    }
+
     private static Vector3 ConductPoint(int beat) => beat switch
     {
         0 => new Vector3(0.10f, -0.22f, 0.38f), 1 => new Vector3(-0.08f, -0.08f, 0.36f),

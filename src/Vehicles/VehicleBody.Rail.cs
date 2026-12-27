@@ -23,6 +23,22 @@ public partial class VehicleBody
     /// <summary>What an aircraft on rails does with its parts: gear 0..1, flap setting, spoilers 0..1, spool 0..1.</summary>
     public readonly record struct RailParts(float Gear, int Flaps, float Spoilers, float Spool, bool Engines, bool Reverse, bool Airborne, Avatar.AirlinerLights Lights);
 
+    private (Vector3, Basis, Vector3, RailParts) _railed;
+
+    /// <summary>Each frame, what is drawn of one on rails: its parts and lamps, its engines while they run.</summary>
+    private void RailDraw(float dt)
+    {
+        if (Ride is not Airliner jet || _visual is not Avatar.AirlinerRig rig) return;
+        jet.DoorsOpen = DoorsOpen;
+        rig.Show(jet.Look(jet.State), dt);
+        if (_engineSound == null)
+        {
+            if (Spool < 0.02f) return;
+            AddChild(_engineSound = new Audio.EngineSynth(jet.Sound, spatial: true, seed: (int)(GetInstanceId() % 1000)) { Aside = true });
+        }
+        _engineSound.Set(Spool, Spool, Mathf.Clamp((Spool - 0.3f) / 0.7f, 0f, 1f), Spool * 0.7f);
+    }
+
     /// <summary>Whose colours the name of an aircraft on rails says (#2637); null for any other body.</summary>
     public static Airports.Fleet.AirlineScheme? RailScheme(string name) =>
         name.StartsWith(RailPrefix, System.StringComparison.Ordinal) ? Airports.Fleet.AirlineSchemes.For(name[(name.LastIndexOf('_') + 1)..]) : null;
@@ -32,6 +48,10 @@ public partial class VehicleBody
     {
         if (Ride is not Airliner jet) return;
         _place.HeldUntil = Engine.GetPhysicsFrames() + 30;
+        // it stands: most of an airport's do, most of the time (#2645)
+        var now = (position, attitude, velocity, parts);
+        if (Posed && now == _railed) return;
+        _railed = now;
         float yaw = attitude.GetEuler().Y;
         GlobalPosition = position;
         Rotation = new Vector3(0f, yaw, 0f);

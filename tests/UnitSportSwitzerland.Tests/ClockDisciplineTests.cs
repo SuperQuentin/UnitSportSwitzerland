@@ -73,6 +73,9 @@ public class ClockDisciplineTests
         ["src/Net/AdminApi.cs"] = "plumbing: the dashboard's admin token is trusted for a minute of real time (#1211); no Godot, so no RealClock",
         ["src/Net/Accounts/Account.cs"] = "plumbing: a Nakama session token runs out at a Unix time (#1123)",
         ["src/Net/ServerStats.cs"] = "plumbing: the stats sampling window",
+        ["src/Airports/Rental/World/RentalDesks.cs"] = "calendar: a rental not driven for a real day ends, also over a server restart (#2935)",
+        ["src/Airports/Traffic/AirTrafficBusy.cs"] = "clock: the measuring run schedules a speed change at a server instant (SimClock.Schedule, #2645)",
+        ["src/Airports/Ramp/World/AirRampShots.cs"] = "plumbing: the picture run tells its log where it is every 30 real seconds (#2606)",
         ["src/Airports/Traffic/AirTrafficShots.cs"] = "plumbing: the picture run tells its log where it is every 30 real seconds (#2606)",
         ["src/Net/TrafficNetProto.cs"] = "plumbing: a measurement prototype (#2062) that times the replication itself, its states and the client's interpolation, on the server's real clock against the network's delay",
         ["src/Net/Swarm.cs"] = "plumbing: a load tool that measures frame times, so it wants the engine's own delta",
@@ -126,7 +129,7 @@ public class ClockDisciplineTests
         // an aura battle (#907) is a rhythm game two peers play on one beat: a player's press keeps the player's time
         ["src/Combat/AuraManager.cs"] = "presentation: an aura battle's beat, its downbeats and every press graded on them, shared by both battlers",
         ["src/Combat/AuraHud.cs"] = "presentation: the aura battle's beat ring and countdown, on the battle's shared beat",
-        ["src/Player/FootPlayer.Aura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
+        ["src/Player/PlayerAura.cs"] = "presentation: which move of the combo the shared beat is on, and the Griddy's beat",
         ["src/Combat/AuraManager.Bots.cs"] = "presentation: a bot battler's laugh on the aura battle's shared beat (#914)",
         ["src/Combat/AuraManager.Music.cs"] = "presentation: a radio's CD position, which an aura battle takes its beat from (#914)",
         // the stone put (#1269 part 3): the stamps of its presses are server time, checked against the arrival like an aura battle's
@@ -135,6 +138,9 @@ public class ClockDisciplineTests
         ["src/Combat/AuraWatchHud.cs"] = "presentation: the move a watched aura battle is on, on its shared beat (#914)",
         ["src/Items/RadioBody.cs"] = "presentation: a placed radio's CD position and groove",
         ["src/Concert/ConcertService.Songs.cs"] = "presentation: /concert song reads where the setlist is on the shared clock the music plays to",
+        ["src/Concert/ConcertService.NewSongs.cs"] = "presentation: a new song joins the setlist where it is on the shared clock the music plays to",
+        ["src/Concert/ConcertMotion.cs"] = "plumbing: when to ask the server again for a file that did not come, and which one was used last",
+        ["src/Concert/ConcertService.Motion.cs"] = "presentation: /concert track reads which song the setlist is on, on the shared clock the music plays to",
         ["src/Concert/ConcertService.cs"] = "presentation: an operator's cue is stamped with the shared clock, so every peer's light show keeps the same beat",
         ["src/Occasions/Festivals/Fahnen/FahnenGame.cs"] = "presentation: the flag swinger's figures are judged against a drum that plays on the shared clock in real time, like the pogo's beat",
         ["src/Occasions/Festivals/MontreuxJazz/JazzGame.cs"] = "presentation: the call's closing ring and the stamp of a clap are on the show's shared real clock (the light desk's, not the simulated one /speed scales), like the pogo's beat",
@@ -193,7 +199,7 @@ public class ClockDisciplineTests
         ["src/Items/ThrowAim.cs"] = "presentation: the charge hum's pitch and the full-power flash",
         ["src/Loot/VendingUi.cs"] = "presentation: how long a message stays on the machine's LCD",
         ["src/Player/FootPlayer.cs"] = "presentation and plumbing: net state timestamps and interpolation, the emote blend, the dance crowd poll and the dance on the music's beat, camera shake",
-        ["src/Player/FootPlayer.Fight.cs"] = "presentation: fight animation phase",
+        ["src/Player/PlayerFight.cs"] = "presentation: the camera shake's phase",
         ["src/Player/PlayerFeel.cs"] = "presentation: the chime bank stepping up when chimes come close together",
         ["src/World/Traffic.cs"] = "presentation: a car's age in the debug readout",
 

@@ -1,4 +1,6 @@
 <Project>
+  <!-- no commit hash in the assemblies, or each commit compiles them again; absent when RideLink stands alone -->
+  <Import Project="../../Directory.Build.props" Condition="Exists('../../Directory.Build.props')" />
 
   <PropertyGroup>
     <LangVersion>12.0</LangVersion>

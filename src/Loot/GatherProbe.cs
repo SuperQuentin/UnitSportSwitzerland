@@ -179,7 +179,7 @@ public partial class GatherProbe : Node
         bool offered = _gathering.Target == expected;
         string at = $"{what}: offered {_gathering.Target} (want {expected}) at {_player.GlobalPosition:F1}, moved {_origin.ToGlobal(_player.GlobalPosition).HorizontalDistanceTo(s.Stand):F1} m";
         if (expected == Gathering.Resource.Water)
-            at += $", wading {_player.WadeDepth:F2} m{(_player.IsSwimming ? ", swimming" : "")}; {UnitSport.World.WaterField.Describe(_player.GlobalPosition, UnitSport.World.WaterField.Now)}";
+            at += $", wading {_player.Swim.WadeDepth:F2} m{(_player.IsSwimming ? ", swimming" : "")}; {UnitSport.World.WaterField.Describe(_player.GlobalPosition, UnitSport.World.WaterField.Now)}";
         if (!offered && more) { GD.Print($"[gather] {at}; trying further in"); return false; }
         _tested++;
         Check(offered, at);

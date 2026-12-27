@@ -48,8 +48,11 @@ public partial class InteriorManager
         // chest, a seal's stack, a burrow (#1227); a summit cross, a board (#1224): all before a vehicle
         outranks = Outranking.Vehicle;
         if (p.CraneInteraction() is { } crane) return crane;
+        if (Airports.Airfield.TowerCabs.InteractionFor(p) is { } tower) return tower;   // an airport's control tower (#2642)
         if (World.Moon.ColonyAirlocks.InteractionFor(p) is { } airlock) return airlock;
         if (World.Moon.ColonyTerminals.InteractionFor(p) is { } terminal) return terminal;
+        if (Airports.Passenger.AirPassengers.InteractionFor(p) is { } counter) return counter;
+        if (Airports.Rental.RentalDesks.InteractionFor(p) is { } rental) return rental;
         if ((Occasions.Birthdays.BirthdayService.InteractionFor(p) ?? Farming.FarmSales.InteractionFor(p) ?? Items.Telescopes.InteractionFor(p) ?? Adventure.Rewards.RewardWorld.InteractionFor(p)
             ?? Adventure.Places.PoiMarkers.InteractionFor(p) ?? Adventure.Errands.ErrandGivers.InteractionFor(p) ?? Adventure.Errands.WorldEvents.InteractionFor(p)
             ?? Occasions.Festivals.Fahnen.FahnenGame.InteractionFor(p) ?? Occasions.Festivals.Desalpe.DesalpeGame.InteractionFor(p)
@@ -66,7 +69,8 @@ public partial class InteriorManager
         // a building site's skip or materials faced (#627), a building's door; then another player looked
         // at (#495), a concert's light desk, a stand's seat (#885)
         return Loot.LootService.Instance?.YardInteractionFor(p) ?? OutsideDoorInteraction(p)
-            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction();
+            ?? p.FighterInteraction() ?? p.LightDeskInteraction() ?? p.SeatInteraction()
+            ?? p.DuetInteraction();
     }
 
     /// <summary>The way out the player stands at: its leaf (or a barn pair's shutter) to outline.</summary>

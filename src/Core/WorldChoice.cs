@@ -47,12 +47,14 @@ public sealed record WorldChoice(string Id, string Title, string Blurb, string? 
         new("hairpin", "Hairpins", "A fast downhill with six tight hairpins, 7 % down.", "hairpin"),
         new("narrow", "Narrow road", "A winding 4 m road with a tree trunk every 5 m on both edges: no verge.", "narrow"),
         new("verge", "Verges", "Two bends with 6 m of grass verge, then a tree line on each side.", "verge"),
+        new("forest", "Forest path", "A footpath along a wooded slope, conifers close on both sides, a clearing half way.", "forest"),
         new("airport", "Airport", "A 2.7 km runway, taxiways, a terminal with six gates, remote stands, a cargo apron and a tower.", "airport"),
         new("lake", "Lake", "A 2.6 x 2 km lake: a beach, a shelf, a drop-off to 25 m, a river and a slipway.", "lake"),
         new("parking", "Car park", "A big-box store's car park off a main road, turned off the grid.", "parking"),
         new("garage", "Garage blocks", "Blocks of flats along a street, each with an underground garage ramp.", "garage"),
         new("site", "Building sites", "Three building sites with pits along a street: foundations, a shell, a turned house plot.", "site"),
         new("crag", "Crag", "A rock wall with a ledge, a scree slope, a glacier wall, a block, a sunny slope and a ridge: climbing and lift.", "crag"),
+        new("vineyard", "Vineyard", "A terraced slope of vines over a lane with five houses and their gardens.", "vineyard"),
         new("flat", "Flat ground", "No roads: open grass, three fields, a paved strip and a ridge.", "flat"),
     };
 

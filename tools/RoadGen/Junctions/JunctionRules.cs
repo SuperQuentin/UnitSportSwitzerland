@@ -8,7 +8,7 @@ using UnitSport.Tools.RoadGen.Meshing;
 /// <c>docs/plans/unify-junctions.md</c>). Every junction is laid out by one code path; wherever it differs by kind it asks
 /// <see cref="JunctionRules.Has"/>, never the junction's kind. Lights only: <see cref="JunctionRules.Lights"/>; without
 /// them (a main road with side roads, and every other kind): <see cref="JunctionRules.NoLights"/>. Signals, poles and
-/// their plan are the lights' own (<c>TileRewriter.EmitSignals</c>) and not listed here.
+/// their plan are the lights' own (<c>TileRewriter.ExteriorWrite</c>) and not listed here.
 /// </summary>
 public enum JunctionRule
 {
@@ -73,12 +73,6 @@ public sealed class JunctionRules
 
     /// <summary>Where cars stop on an approach, metres out from the mouth's middle: the stop line's middle, or the pocket bar's.</summary>
     public double StopAt(double mouthSkew) => Has(JunctionRule.StopLine) ? mouthSkew + StopLineSetback + StopLineWidth * 0.5 : StopBarSetback;
-
-    /// <summary>The stop line's junction edge, out from the mouth (a pocket's lines are set back by its own skew).</summary>
-    public double StopSetback => Has(JunctionRule.StopLine) ? StopLineSetback : StopBarSetback;
-
-    /// <summary>How wide the stop line is.</summary>
-    public float StopWidth => Has(JunctionRule.StopLine) ? StopLineWidth : StopBarWidth;
 
     /// <summary>
     /// The paint each rule draws that the other kind does not, as (type, colour): what the same arms with and without lights

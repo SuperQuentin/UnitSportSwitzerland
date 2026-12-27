@@ -23,7 +23,7 @@ public static class DesignCommands
     public static RoadDesign Load(string file) => file == "test-region" ? SignalTestRegion.Design() : DesignJson.ReadFile(file);
 
     /// <summary><c>--design FILE --out DIR [--temp DIR] [--block-size N]</c>: the design's chunk directory, built from files as the game's are.</summary>
-    public static int Build(string file, string outDir, string? tempDir, int blockSize, bool newJunctions, bool writeJunctions, Action<string> log)
+    public static int Build(string file, string outDir, string? tempDir, int blockSize, Action<string> log)
     {
         var clock = Stopwatch.StartNew();
         CompiledDesign compiled;
@@ -32,7 +32,7 @@ public static class DesignCommands
         foreach (var w in compiled.Warnings) log(w.ToString());
         tempDir ??= RawRoads.DefaultTempDir(outDir);
         if (!WriteFiles(compiled, outDir, tempDir, log)) return 1;
-        var stats = TileRewriter.Run(outDir, compiled.Region.RoadTiles, compiled.FileOptions(tempDir, newJunctions, writeJunctions, blockSize), log);
+        var stats = TileRewriter.Run(outDir, compiled.Region.RoadTiles, compiled.FileOptions(tempDir, blockSize), log);
         log(stats.Network.Format(stats.TilesWritten));
         log(string.Create(CultureInfo.InvariantCulture,
             $"[design] {compiled.Design.Name}: {compiled.Design.Roads.Count} roads, {stats.TilesWritten} road tiles in {clock.Elapsed.TotalSeconds:F1} s; chunks {outDir}, raw input {tempDir}"));

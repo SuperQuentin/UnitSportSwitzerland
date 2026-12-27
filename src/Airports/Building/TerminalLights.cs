@@ -47,6 +47,7 @@ public static class TerminalLights
             if (!own && !(plan.Levels[tile.Level].Mezzanine && w.FromY < y0 && w.FromY + z.Clear > y0 + 1)) continue;
             foreach (var c in w.Cuts)
             {
+                if (c.Kind == WallCutKind.Blind) continue;
                 var m = w.At((c.U0 + c.U1) / 2, 0);
                 if (near.Holds(m)) windows.Add((m.DistanceTo(tile.Square.Center), w, c, z));
             }

@@ -97,6 +97,7 @@ public partial class TestWorld : Node3D
             : OwnBodyCheck.Requested ? new OwnBodyCheck()
             : Avatar.FigureLampCheck.Requested ? new Avatar.FigureLampCheck()
             : CreativeCheck.Requested ? new CreativeCheck()
+            : MantleProbe.Requested() ? new MantleProbe(null, origin)
             : Airports.Terminal.TerminalWalkCheck.Requested ? new Airports.Terminal.TerminalWalkCheck()
             : Airports.People.TerminalPeopleCheck.Requested ? new Airports.People.TerminalPeopleCheck()
             : Airports.Info.AirportInfoCheck.Requested ? new Airports.Info.AirportInfoCheck()

@@ -452,7 +452,7 @@ public partial class BoatCheck : Node
         // it coasts on riderless: swim to it once it has slowed
         await Until(() => !IsInstanceValid(loose) || loose.Velocity.Length() < 0.8f, 30);
         if (!IsInstanceValid(loose)) return false;
-        me.StartSwimmingAtSurface(loose.GlobalPosition + loose.GlobalTransform.Basis.X * (loose.Ride.ParkedBox.Size.X * 0.5f + 0.5f));
+        me.Swim.StartAtSurface(loose.GlobalPosition + loose.GlobalTransform.Basis.X * (loose.Ride.ParkedBox.Size.X * 0.5f + 0.5f));
         await Wait(0.3);
         return me.TryGetIn() && await Until(() => me.Ride == _kind, 5);
     }
@@ -518,7 +518,7 @@ public partial class BoatCheck : Node
         await Wait(2);
         await Shot("parked_calm", () => Look(parked, side: 1f, back: -0.5f, up: 0.25f, distance: 1.7f));
         // swimming up to it (#301), E climbs aboard
-        Expect(me.StartSwimmingAtSurface(parked.GlobalPosition + parked.GlobalTransform.Basis.X * (boat.ParkedBox.Size.X * 0.5f + 0.5f)), "swims beside it");
+        Expect(me.Swim.StartAtSurface(parked.GlobalPosition + parked.GlobalTransform.Basis.X * (boat.ParkedBox.Size.X * 0.5f + 0.5f)), "swims beside it");
         await Wait(0.5);
         Expect(me.IsSwimming && me.TryGetIn() && await Until(() => me.Ride == _kind, 5), "boards it from the water, claimed like any vehicle");
     }
@@ -540,7 +540,7 @@ public partial class BoatCheck : Node
         {
             // pictured once the swimmer is against it and the hull is well over on the swell
             await Until(() => !IsInstanceValid(parked) || HullTouch.Hull(parked, out _, out var box, out _)
-                && Mathf.RadToDeg(box.Basis.Y.Normalized().AngleTo(Vector3.Up)) > 3f && me.GetSlideCollisionCount() > 0 && !me.HeadUnderwater, 6);
+                && Mathf.RadToDeg(box.Basis.Y.Normalized().AngleTo(Vector3.Up)) > 3f && me.GetSlideCollisionCount() > 0 && !me.Swim.HeadUnderwater, 6);
             if (IsInstanceValid(parked))
             {
                 // from the swimmer's side; then abeam from the other, at the water

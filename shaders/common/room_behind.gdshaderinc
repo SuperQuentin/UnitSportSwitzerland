@@ -89,6 +89,11 @@ vec3 room_behind(vec3 p, vec3 eye, vec2 tangent, float w, float h, float lu01, f
         c = cloth * (lit ? window_lit * 0.8 : mix(vec3(0.6), vec3(0.08), world_night));
     }
 #endif
+#ifdef ROOM_REAL_GLASS
+    // the realistic styles' buildings (#2733): the sky in the pane is a real reflection and the sash is drawn by the
+    // facade; a room by day is far darker than the street
+    return c * mix(lit ? 0.25 : 0.3, 1.0, world_night);
+#endif
     float fres = 0.35 + 0.4 * pow(1.0 - dd, 2.0);
     vec3 glass = mix(window_color, world_sky, 0.55);
     c = mix(c, glass, lit ? fres * 0.35 : fres);

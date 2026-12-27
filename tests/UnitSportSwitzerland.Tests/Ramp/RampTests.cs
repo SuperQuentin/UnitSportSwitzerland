@@ -45,7 +45,7 @@ public class RampTests(ITestOutputHelper log)
     {
         using var gz = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json.gz")), CompressionMode.Decompress);
         using var text = new StreamReader(gz);
-        return AirportSite.FromJson(text.ReadToEnd());
+        return UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd()));
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, RampStand, RampStay), RampTurn> Turns = new();
@@ -169,6 +169,38 @@ public class RampTests(ITestOutputHelper log)
         }
     }
 
+    /// <summary>De-iced last, with everybody but the tug gone from it, and off blocks as without.</summary>
+    [Fact]
+    public void AnAircraftIsDeicedBeforeItGoes()
+    {
+        foreach (var code in new[] { "DH8D", "A320", "A333" })
+        {
+            var t = Type(code);
+            bool wide = t.Size > UnitSport.Airports.Flights.StandSize.C;
+            var stay = Stay(t, 100) with { Ice = wide ? 660 : 420 };
+            foreach (var stand in new[] { Bridge, Remote })
+            {
+                var turn = Turn(t, stand, stay);
+                var jobs = turn.Cars.SelectMany(c => c.Legs).Where(l => l.Job != null).Select(l => l.Job!.Value).ToList();
+                log.WriteLine($"{code} {stand}: {string.Join("; ", turn.Left)}; {string.Join(", ", jobs.Where(j => j.Task >= RampTask.IceLeft).Select(j => $"{j.Task} {j.From:0}-{j.To:0}"))}");
+                Clear(turn, $"{code} {stand} iced");
+                Assert.Equal(wide ? 4 : 2, turn.Layout.Ice.Count);
+                var ice = jobs.Where(j => j.Task >= RampTask.IceLeft).ToList();
+                Assert.Equal(turn.Layout.Ice.Count, ice.Count);
+                foreach (var j in ice)
+                {
+                    Assert.InRange(j.To, 100 * 60 - stay.Ice, 100 * 60 - 30);
+                    Assert.True(j.To - j.From > stay.Ice * 0.4, $"{code} {j.Task} for {j.To - j.From:0} s");
+                }
+                double first = ice.Min(j => j.From);
+                foreach (var j in jobs.Where(j => j.Task is not (RampTask.Push or >= RampTask.IceLeft))) Assert.True(j.To < first + 60, $"{code} {j.Task} is there until {j.To:0}, the de-icers from {first:0}");
+                Assert.Contains(jobs, j => j.Task == RampTask.Push && Math.Abs(j.To - 6000) < 1);
+                // the whole wing in reach
+                foreach (var s in turn.Layout.Ice) Assert.True(s.Pose.At.DistanceTo(new Vector2(MathF.Sign(s.Pose.At.X) * t.Span / 2, turn.Layout.Body.Shape.TipTe)) < RampLayout.IceReach + 6, $"{code} {s.Task}");
+            }
+        }
+    }
+
     [Fact]
     public void EveryStayIsPlanned()
     {
@@ -255,7 +287,7 @@ public class RampAirportTests(ITestOutputHelper log)
             int done = turn.Cars.SelectMany(c => c.Legs).Count(l => l.Job != null);
             (tasks, left) = (tasks + done + turn.Left.Count, left + turn.Left.Count);
             try { RampTests.Clear(turn, icao); } catch (Xunit.Sdk.XunitException e) { hits++; log.WriteLine($"{y.Stand.Id}: {e.Message.Split('\n')[0]}"); }
-            log.WriteLine($"{y.Stand.Id} {y.Stand.Size} {t.Code}: {y.Slots.Count} slots, {y.Slots.Count(s => s.Gate == null)} at the stand, {done} jobs; {string.Join("; ", turn.Left)}");
+            log.WriteLine($"{y.Stand.Id} {y.Stand.Size} {t.Code}: {y.Slots.Count} slots, {done} jobs; {string.Join("; ", turn.Left)}");
         }
         log.WriteLine($"{icao}: {have} of {want} vehicles have a place, {left} of {tasks} jobs left, {watch.ElapsedMilliseconds} ms");
         Assert.Equal(0, hits);

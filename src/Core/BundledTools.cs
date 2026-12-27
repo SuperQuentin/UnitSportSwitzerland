@@ -35,6 +35,14 @@ public static class BundledTools
         return path;
     }
 
+    /// <summary>Puts <c>bin/</c> first on a child process's PATH, for a script that looks its tools up there.</summary>
+    public static void AddToPath(IDictionary<string, string?> environment)
+    {
+        if (!Usable || !Directory.Exists(BinDir)) return;
+        environment.TryGetValue("PATH", out string? path);
+        environment["PATH"] = string.IsNullOrEmpty(path) ? BinDir : BinDir + Path.PathSeparator + path;
+    }
+
     /// <summary>The encoders this ffmpeg was built with (<c>-encoders</c>); empty when it does not run.</summary>
     public static string FfmpegEncoders()
     {

@@ -46,7 +46,15 @@ public partial class DisplaySettings : Node
     private void ApplyScale()
     {
         // In VR the window is the monitor view: its render scale still applies
-        GetViewport().Scaling3DScale = EffectiveScale(GameSettings.Current.RenderScale, GetWindow().Size);
+        var view = GetViewport();
+        float scale = EffectiveScale(GameSettings.Current.RenderScale, GetWindow().Size);
+        // Realistic+'s upscaler (#2791); every other style keeps the plain enlarging it had
+        var s = GameSettings.Current;
+        bool upscale = s.RealUpscale != UpscaleLevel.Off && Styles.StyleKit.Style == Styles.VisualStyle.RealisticHigh
+            && Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active;
+        view.Scaling3DMode = !upscale ? Viewport.Scaling3DModeEnum.Bilinear
+            : s.RealUpscaler == UpscaleMethod.Fsr2 ? Viewport.Scaling3DModeEnum.Fsr2 : Viewport.Scaling3DModeEnum.Fsr;
+        view.Scaling3DScale = upscale ? Math.Min(scale, GraphicsPresets.ScaleOf(s.RealUpscale)) : scale;
         // how many pixels a mesh LOD's error may cover before the finer one draws (#2176; Godot's own is 1)
         if (CmdArgs.Float("--meshlod") is { } px) GetViewport().MeshLodThreshold = px;
     }

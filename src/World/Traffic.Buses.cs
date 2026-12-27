@@ -1089,7 +1089,7 @@ public partial class Traffic
             // the old bus: one livery a line, both ways (its id's characters summed: the same on every peer)
             (head, tail, offsets) = (BusFront, BusFront, [0f]);
             var (body, lamps) = Drawn ? TrafficBusMeshBuilder.Bus(map.Line.Id.Length > 0 ? map.Line.Id.Sum(c => c) : map.Index) : (null!, null!);
-            units = [Unit(body, lamps, BusDrawn)];
+            units = [Unit(body, lamps, BusDrawn, Drawn ? TrafficBusMeshBuilder.Solid() : null)];
         }
         var ride = new BusRide { Map = map, Run = run, Key = key, Front = head, Tail = tail };
         var v = new Vehicle(new Route(map.Legs[leg].Item1, map.Legs[leg].Item2, arc), BusTop, offsets, units)

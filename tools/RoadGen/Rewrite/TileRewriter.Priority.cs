@@ -18,22 +18,8 @@ public static partial class TileRewriter
     {
         public readonly List<(Junction Junction, PriorityPlanner.Plan Plan)> Plans = new();
         public readonly Dictionary<int, RoadAttrFlags> Yield = new();
-        /// <summary>The guide lines written through junctions; a turn pocket (#123) replaces the one on its side.</summary>
-        public readonly HashSet<RoadPaint> Guides = new();
-        /// <summary>Each guide by (junction node, side 0 = first main arm's left / 1 = its right): a bike crossing (#120) replaces it.</summary>
-        public readonly Dictionary<(int Node, int Side), (TileId Tile, RoadPaint Paint)> GuideAt = new();
-        /// <summary>The main road's dashed centre line through each junction: a left pocket there (#123) leaves it out (#700).</summary>
-        public readonly Dictionary<int, (TileId Tile, RoadPaint Paint)> CentreAt = new();
-        /// <summary>The exits a left-turn guide leads into, by (junction node, arm) (#711): a through guide to the same exit is left out.</summary>
-        public readonly HashSet<(int Node, int Arm)> LeftGuideInto = new();
-        /// <summary>A yielding link's Wartelinie rows, and its signs (tile, index in the tile's props): a path crossing (#120) moves them back.</summary>
-        public readonly Dictionary<int, List<(TileId Tile, RoadPaint Paint)>> TeethOf = new();
-        public readonly Dictionary<int, List<(TileId Tile, int Index)>> SignsOf = new();
-
         public RoadAttrFlags FlagsOf(int linkId) => Yield.GetValueOrDefault(linkId);
 
-        /// <summary>Junction nodes whose traffic lights come from OSM (#347), not the inference rule (#348).</summary>
-        public readonly HashSet<int> SignalsFromData = new();
     }
 
     /// <summary>Dash and gap of a guide line (Führungslinie, SSV 6.16) through a junction.</summary>
@@ -59,7 +45,11 @@ public static partial class TileRewriter
         return Ok(a) && Ok(b);
     }
 
-    private static void EmitPriority(PriorityResult priority, RoadGenResult result, HashSet<TileId> block,
+    /// <summary>
+    /// The Wartelinien and signs of the nodes no plan writes (#2934: ways joining a road, bends, one road ending), and the main road's
+    /// centre line and edges through a joint. A planned junction's are its core's (<see cref="WriteLayouts"/>).
+    /// </summary>
+    private static void EmitUnplannedPriority(PriorityResult priority, RoadGenResult result, HashSet<TileId> block,
         HashSet<TileId> wanted, IGround? grids, Footprints buildings,
         Dictionary<TileId, List<RoadPaint>> paint, Dictionary<TileId, List<RoadPointProp>> props,
         PriorityPlanner.Stats stats, CarPaths? carPaths = null)
@@ -97,7 +87,6 @@ public static partial class TileRewriter
                 });
                 stats.TeethRows++;
                 stats.Teeth += RoadPaintGeometry.Runs(paint[source.Tile][^1]).Count;
-                Get(priority.TeethOf, row.LinkId).Add((source.Tile, paint[source.Tile][^1]));
             }
 
             // Ontario draws no line through the junction for the main road's through movement (#2516, the user's rule: guides
@@ -109,31 +98,25 @@ public static partial class TileRewriter
                 if (anchors.Count > 0)
                 {
                     float dash = 3f, gap = plan.CentreUrban ? 3f : 6f;   // PaintEmitter.Leitlinie
-                    var centre = new RoadPaint
+                    Get(paint, home).Add(new RoadPaint
                     {
                         Shape = PaintShape.Polyline, Type = PaintType.WhiteDashed, Rgba = PaintEmitter.White,
                         Width = PaintEmitter.LineWidth, Dash = dash, Gap = gap,
                         Vertices = Local(home, line, p => HeightAt(anchors, p), 0f),
-                    };
-                    Get(paint, home).Add(centre);
-                    priority.CentreAt[junction.NodeId] = (home, centre);
+                    });
                     stats.CentreLines++;
 
                     // the edges through the junction: dashed across a joining road's mouth
-                    for (int side = 0; side < plan.Guides.Count; side++)
+                    foreach (var (guide, dashed) in plan.Guides)
                     {
-                        var (guide, dashed) = plan.Guides[side];
                         if (!dashed && plan.CentreUrban) continue;   // no edge lines in towns
-                        var g = new RoadPaint
+                        Get(paint, home).Add(new RoadPaint
                         {
                             Shape = PaintShape.Polyline, Type = dashed ? PaintType.WhiteDashed : PaintType.WhiteSolid,
                             Rgba = PaintEmitter.White, Width = PaintEmitter.LineWidth,
                             Dash = dashed ? GuideDash : 0, Gap = dashed ? GuideDash : 0,
                             Vertices = Local(home, guide, p => HeightAt(anchors, p), 0f),
-                        };
-                        Get(paint, home).Add(g);
-                        priority.Guides.Add(g);
-                        priority.GuideAt[(junction.NodeId, side)] = (home, g);
+                        });
                         stats.Guides++;
                     }
                 }
@@ -147,7 +130,7 @@ public static partial class TileRewriter
                 string? why = null;
                 if ((source.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) why = "structure";
                 else if (!clearance.IsClear(sign.At, RoadSigns.Side(sign.Type, sign.Variant) * 0.5)) why = "carriageway";
-                // a written core's car path, which the old caps and the ribbons do not cover (#1929)
+                // a written core's car path, which today's caps and the ribbons do not cover (#1929)
                 else if (carPaths?.Blocks(sign.At, RoadSigns.PoleDiameter * 0.5) == true) why = "car path";
                 else if (buildings.Contains(sign.At)) why = "building";
                 else if (grids is not null && SampleGround(grids, sign.At.X, sign.At.Y) is var ground
@@ -166,7 +149,6 @@ public static partial class TileRewriter
                 float heading = (float)Math.Atan2(-facing.X, facing.Y);
                 list.Add(new RoadPointProp(sign.Type, sign.Variant, PropFlags.Solid, local[0], road + kerb, local[2],
                     heading, lower + RoadSigns.PlateHeight(sign.Type, sign.Variant)));
-                Get(priority.SignsOf, sign.LinkId).Add((source.Tile, list.Count - 1));
                 stats.Place(sign.Type);
             }
         }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Check 4 of docs/plans/street-life-rebuild.md: today's folders against the staged ones, with the same build of main, one
-# launch per frame and folder set (4 launches), every spot in each launch (the queue's "at E,N" lines move the camera).
+# Check 4 of docs/plans/street-life-rebuild.md: today's folders against the staged ones, with the same build of main, on
+# earth, one launch per folder set (2 launches; the flat map is not rebuilt, #2905), every spot in each launch (the queue's "at E,N" lines move the camera).
 #   W=<main worktree, game built> bash check-pictures.sh
-# Cartoon, 2027-07-15 11:00, no occasion. Pictures in $S/check-pictures/<today|staged>-<flat|earth>/<spot>-<n>.png.
+# Cartoon, 2027-07-15 11:00, no occasion. Pictures in $S/check-pictures/<today|staged>/<spot>-<n>.png.
 # Brig is not here: it lies outside B4's box (2494000-2588000 E), so the rebuild leaves it as it is.
 set -uo pipefail
 W=${W:?W=<a worktree of main with the game built>}
@@ -26,21 +26,18 @@ queue() {   # queue <out dir>
   echo quit
 }
 FIRST=${SPOTS[0]#* }
-GUARD_WHAT="street life rebuild: pictures today vs staged (4 launches, ~6 min each)" guard_lock 21600 2700 || { echo "no slot"; exit 1; }
+GUARD_WHAT="street life rebuild: pictures today vs staged (2 launches, ~6 min each)" guard_lock 21600 2700 || { echo "no slot"; exit 1; }
 fail=0
 for set in today staged; do
-  if [ $set = today ]; then flat=$D/terrain_chunks; cube=$D/test_b3/b4/terrain_chunks_cube; else flat=$S/flat; cube=$S/cube; fi
-  for frame in flat earth; do
-    out=$O/$set-$frame; mkdir -p "$out"; rm -f "$out"/*.png
-    q=$O/$set-$frame.queue; queue "$out" > "$q"
-    fl="--frame flat --globe off"; [ $frame = earth ] && fl="--frame earth --leaves $cube"
-    guard_run 2400 "$O/$set-$frame.log" "$G" --resolution 1600x900 --audio-driver Dummy --path "$W" -- --chunks "$flat" \
-      --at "$FIRST" --origin "$FIRST" $fl --nohud --style cartoon --date 2027-07-15 --time 11 --occasion none --weather clear \
-      --rings 2 --walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa --title "rebuild $set $frame" --shot-queue "$q" < /dev/null
-    n=$(ls "$out"/*.png 2>/dev/null | wc -l)
-    echo "[pictures] $set $frame: rc $?, $n of $(( ${#SPOTS[@]} * 2 )) pictures"
-    [ "$n" = $(( ${#SPOTS[@]} * 2 )) ] || fail=1
-  done
+  if [ $set = today ]; then cube=$D/test_b3/b4/terrain_chunks_cube; else cube=$S/cube; fi
+  out=$O/$set; mkdir -p "$out"; rm -f "$out"/*.png
+  q=$O/$set.queue; queue "$out" > "$q"
+  guard_run 2400 "$O/$set.log" "$G" --resolution 1600x900 --audio-driver Dummy --path "$W" -- --chunks "$D/terrain_chunks" \
+    --at "$FIRST" --origin "$FIRST" --frame earth --leaves "$cube" --nohud --style cartoon --date 2027-07-15 --time 11 --occasion none --weather clear \
+    --rings 2 --walkers 120 --traffic 35 --detail high --render-scale 1 --aa fxaa --title "rebuild $set" --shot-queue "$q" < /dev/null
+  rc=$?; n=$(ls "$out"/*.png 2>/dev/null | wc -l)
+  echo "[pictures] $set: rc $rc, $n of $(( ${#SPOTS[@]} * 2 )) pictures"
+  [ "$n" = $(( ${#SPOTS[@]} * 2 )) ] || fail=1
 done
 guard_unlock
 echo "[pictures] RESULT $([ $fail = 0 ] && echo 'pass: look at them side by side' || echo FAIL)"

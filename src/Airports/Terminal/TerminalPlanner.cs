@@ -24,6 +24,9 @@ public static partial class TerminalPlanner
         return why.Length == 0 ? w.Finish() : null;
     }
 
+    /// <summary>Whether a building has room for a plan, by its outline, its role and its street alone.</summary>
+    public static bool Fits(TerminalInput input) => new Work(input).Room();
+
     /// <summary>Whether a building this high has the floor for a storey at this height, and headroom over it.</summary>
     public static bool Stacks(TerminalInput input, float height, float storey) =>
         input.Role == TerminalRole.Main && height >= storey + 4.2f && new Work(input).Wide();
@@ -48,6 +51,8 @@ public static partial class TerminalPlanner
         private Turn _frame;
         private bool _mirror;
         private Region _outline = null!;
+        private List<Region> _towers = [];
+        private float _storey;                        // the building's, from outside
         private readonly List<TerminalStand> _stands = [];
         private readonly List<string> _notes = [];
         private readonly List<TerminalLevel> _levels = [];
@@ -56,6 +61,7 @@ public static partial class TerminalPlanner
         private readonly List<TerminalLink> _links = [];
         private readonly List<TerminalAnchor> _anchors = [];
         private readonly List<TerminalGate> _gates = [];
+        private readonly List<TerminalStation> _stations = [];
 
         // the processor and its lines
         private Rect _core;
@@ -86,15 +92,20 @@ public static partial class TerminalPlanner
             Size();
             Halls();
             Connect();
+            Lifts();
+            Arms();
             LevelLinks();
             StaffDoors();
             Controls();
+            Stations();
             Gates();
             Travelators();
             Rooms();
             Fittings();
             return null;
         }
+
+        public bool Room() => _in.Outline.Count >= 3 && FrameUp() == null && (_in.Role == TerminalRole.Satellite || FindCore() == null);
 
         public bool Wide() => _in.Outline.Count >= 3 && FrameUp() == null && FindCore() == null && _core.W >= MinStackW && _core.D >= MinStackD;
 
@@ -129,13 +140,18 @@ public static partial class TerminalPlanner
             }
             _frame = new Turn(mid, Turn.Facing(-dir));
             _outline = region.Map(_frame.In);
+            _towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList();
+            // the storeys it is mapped with, where they are high enough for one
+            float height = Math.Max(4.2f, _in.RoofY - _in.BaseY);
+            _storey = height / Math.Clamp(_in.Storeys ?? (int)(height / 6 + 0.5f), 1, Math.Max(1, (int)(height / 3.5f)));
             foreach (var s in _in.Stands) _stands.Add(s with { Door = _frame.In(s.Door) });
-            _pax = Math.Max(60, _stands.Sum(s => s.Seats * N.LoadFactor * N.TurnsPerHour(s.Seats)));
+            _pax = Math.Max(60, _in.Through + _stands.Sum(s => N.Passengers(s.Seats)));
             // the border side is always to the right in here; a plan whose far stands are on the left is mirrored
             _mirror = MirrorFor();
             if (_mirror)
             {
                 _outline = _outline.Map(Flip);
+                _towers = _towers.Select(r => r.Map(Flip)).ToList();
                 for (int i = 0; i < _stands.Count; i++) _stands[i] = _stands[i] with { Door = Flip(_stands[i].Door) };
             }
             return null;
@@ -162,7 +178,8 @@ public static partial class TerminalPlanner
             if (_in.Country.Border == BorderRule.None) return 0;
             int n = _stands.Count(s => s.Contact), known = _stands.Count(s => s.International == true);
             if (known > 0) return known;
-            return n < 3 ? 0 : Math.Max(1, (int)MathF.Round(n * _in.Country.InternationalShare));
+            // a dock beyond the border is reached through it, whatever this building's own gates are
+            return n < 3 ? _in.Ways.Any(w => w.Abroad) ? 1 : 0 : Math.Max(1, (int)MathF.Round(n * _in.Country.InternationalShare));
         }
 
         private bool MirrorFor()
@@ -400,6 +417,16 @@ public static partial class TerminalPlanner
 
         // ---- sizes ----------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// The one hall's headroom: as many of the building's storeys as go into 12 m. What is over it are storeys nobody gets to,
+        /// with windows of their own (<see cref="TerminalPlan.Storey"/>).
+        /// </summary>
+        private float Hall(float height)
+        {
+            float under = Math.Min(height, 12 + N.Slab);
+            return Math.Max(_storey, _storey * MathF.Floor(under / _storey + 0.01f)) - N.Slab;
+        }
+
         private void Size()
         {
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY), w = _core.W, d = _core.D;
@@ -408,7 +435,7 @@ public static partial class TerminalPlanner
             if (sloped) levels = 2;
             else if (levels == 2 && (height < 8.6f || w < MinStackW || d < MinStackD)) { levels = 1; _notes.Add("two levels mapped, but the building is too low or too narrow for them"); }
             _top = levels - 1;
-            if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Math.Min(12, height - N.Slab)));
+            if (levels == 1) _levels.Add(new TerminalLevel(0, 0, Hall(height)));
             else
             {
                 float y1 = sloped ? _in.Storey : Math.Clamp(height * 0.42f, TerminalLevelling.MinStorey, TerminalLevelling.MaxStorey);

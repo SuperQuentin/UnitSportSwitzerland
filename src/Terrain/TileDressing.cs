@@ -62,17 +62,31 @@ public sealed class TileDressing
     /// <param name="surface">The drawn ground where it is not the grid's own mesh (<see cref="VillageBuilder.Meshes"/>).</param>
     public Meshes Draw(Material prop, Action check, Func<float, float, float>? surface = null)
     {
-        ArrayMesh?[] Made(PierMeshBuilder.MeshData?[] cells)
+        ArrayMesh?[] Made(PierMeshBuilder.MeshData?[] cells, RealGeo?[]? own = null)
         {
             check();
-            return cells.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, prop) : null).ToArray();
+            return cells.Select((c, i) =>
+            {
+                var mesh = c is { } d ? ChunkNode.ToPropMesh(d, prop) : null;
+                return own?[i] is { } r ? r.Onto(mesh) : mesh;
+            }).ToArray();
         }
+        // the realistic styles' stone, hedges and trees (#2885)
+        bool real = Styles.RealPlants.On;
         var meshes = new Meshes();
-        if (_village != null) meshes.Village = Made(VillageBuilder.Meshes(_village, _roads, _grid, surface));
+        if (_village != null)
+        {
+            var own = real ? new RealGeo?[VillageBuilder.Cells * VillageBuilder.Cells] : null;
+            meshes.Village = Made(VillageBuilder.Meshes(_village, _roads, _grid, surface, own), own);
+            if (real)
+                foreach (var it in _village.Items)
+                    if (VillagePieces.RealTree(it) is { } tree) (meshes.Trees ??= []).Add(tree);
+        }
         if (_vines != null)
         {
-            var drawn = VineyardBuilder.Meshes(_vines);
-            meshes.Walls = Made(drawn.WallCells);
+            var own = real ? new RealGeo?[VineyardBuilder.Cells * VineyardBuilder.Cells] : null;
+            var drawn = VineyardBuilder.Meshes(_vines, own);
+            meshes.Walls = Made(drawn.WallCells, own);
             if (drawn.StoneCells != null) meshes.Stones = Made(drawn.StoneCells);
             meshes.Rows = drawn.Vines;
         }
@@ -84,6 +98,9 @@ public sealed class TileDressing
     {
         internal ArrayMesh?[]? Village, Walls, Stones;
         internal VineyardBuilder.VineCell?[]? Rows;
+
+        /// <summary>The garden trees a realistic style draws among the tile's own (#2885); null in the others, whose pieces they are.</summary>
+        public List<TreeInstance>? Trees;
 
         /// <summary>Onto a tile's node (main thread), in place of what it had.</summary>
         public void Commit(ChunkNode node, Material? prop)

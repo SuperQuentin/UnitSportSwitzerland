@@ -310,7 +310,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         }
         if (World.TransitCheck.Role == "server") AddChild(new World.TransitCheck("server", () => null));
         if (World.BoardCheck.Role == "server") AddChild(new World.BoardCheck("server", () => null));
+        if (Airports.Radio.AirRadioCheck.Role == "server") AddChild(new Airports.Radio.AirRadioCheck("server", () => null));
         if (Airports.Traffic.AirTrafficCheck.Role == "server") AddChild(new Airports.Traffic.AirTrafficCheck("server", () => null));
+        if (Airports.Terminal.JetBridgeProbe.Role == "SERVER") AddChild(new Airports.Terminal.JetBridgeServerLog());
         if (World.TrafficNetCheck.Role == "server") AddChild(new World.TrafficNetCheck("server", () => null));
         // a replicated-traffic bandwidth prototype (#2062 phase 1, tools/trafficnetproto.sh)
         if (Net.TrafficNetProto.Requested) AddChild(new Net.TrafficNetProto(server: true));
@@ -342,7 +344,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
             // the airports' flights in the world (#2606), before the parked ones: where there are flights those have the stands
             var airPlayers = _players;
             if (Airports.Traffic.AirTraffic.Requested)
-                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, () => airPlayers.GetChildren().OfType<Player.FootPlayer>(), server: true);
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
+                _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
+            }
+            if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
             AddChild(new World.AirportStands(Ground!));
         }
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
@@ -515,6 +523,15 @@ public partial class ServerWorld : Node3D, IOriginContainer
         bank.NameOf = _chat.NameOfPeer;
         // money moves only at a bank's teller desk (#213)
         bank.InBank = peer => Loot.LootService.Instance?.InBank(peer) ?? Task.FromResult(false);
+
+        // players as airline passengers (#2935): what they hold, and what security holds of theirs
+        if (Systems.On(Systems.Airports))
+        {
+            var flying = _players!;
+            Airports.Passenger.AirPassengers.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Rental.RentalDesks.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+            Airports.Guards.AirportGuards.Create(this, server: true, alone: false, () => flying.GetChildren().OfType<Player.FootPlayer>());
+        }
 
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
@@ -978,10 +995,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Adventure.Places.PlacesService.Instance?.PeerLeft(id);
         Adventure.Rewards.RewardService.Instance?.PeerLeft(id);
         Adventure.Navigation.AdventureTravel.Instance?.PeerLeft(id);
+        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates; and before the chat
+        // forgets who was an admin: the vehicle may be one only an admin can conjure (#2677)
+        _passengers?.PeerLeft(id);
         _chat?.ReportDisconnect(id);
         _birthdays?.PeerLeft(id);
-        // before the vehicles: a host's passengers go on in its vehicle, which it no longer simulates
-        _passengers?.PeerLeft(id);
         _br?.PeerLeft(id);
         _vs?.PeerLeft(id);
         _fight?.PeerLeft(id);
@@ -1066,7 +1084,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     /// <c>--frame earth</c> (#1684), else a real LV95 tile.
     /// </summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? _earth.Leaves.InRegion(e, n)
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>The merged place index served in place of the chunk folder's file (#2236); null when the file is the whole index.</summary>

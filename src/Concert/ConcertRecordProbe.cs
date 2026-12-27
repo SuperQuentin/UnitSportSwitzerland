@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Godot;
 using UnitSport.Core;
+using UnitSport.Net;
 using UnitSport.Player;
 
 namespace UnitSport.Concert;
@@ -12,7 +13,8 @@ namespace UnitSport.Concert;
 /// <c>--concertrecordcheck</c> (#2833), offline at a forced show as <see cref="ConcertDeskProbe"/> is
 /// (<c>--chunks &lt;main&gt;/terrain_chunks --at 2498751,1114890 --concert 11</c>), windowed: the frame's cost without
 /// and with a recording; a 720p recording by <c>/concert record</c> and a 1080p one by the desk's button, each with a
-/// 0.7 s freeze and three flashes on the program camera clicked on the Concert bus (the second with my volume muted
+/// 0.7 s freeze and three flashes on the program camera clicked on the clean feed's bus, with as many clicks on the
+/// Concert and Crowd buses that must not be in the file (the second with my volume muted
 /// and a new set hosted under it); the files checked with ffprobe / ffmpeg; then a recording ended by the broadcast
 /// going away. It quits while one more records (<c>quit.mp4</c>: look at it after). Pictures in
 /// <c>test_output/concert/record_*.png</c>.
@@ -24,7 +26,7 @@ public partial class ConcertRecordProbe : Node
     private readonly Func<FootPlayer?> _local;
     private int _failed;
     private MeshInstance3D? _flash;
-    private AudioStreamPlayer _click = null!;
+    private AudioStreamPlayer _click = null!, _room = null!, _crowd = null!;
 
     public ConcertRecordProbe(Func<FootPlayer?> local)
     {
@@ -70,8 +72,13 @@ public partial class ConcertRecordProbe : Node
 
         if (CmdArgs.Value("--concertrecordcheck") is { } mode && mode is ("music" or "close" or "closeidle")) { await Music(ui, mode); return; }
 
-        _click = new AudioStreamPlayer { Stream = Click(), Bus = ConcertSound.BusName };
+        _click = new AudioStreamPlayer { Stream = Click(), Bus = ConcertRecorder.FeedBus };
+        _room = new AudioStreamPlayer { Stream = Click(), Bus = ConcertSound.BusName };
+        _crowd = new AudioStreamPlayer { Stream = Click(), Bus = ConcertSound.CrowdBus };
+        ConcertRecorder.EnsureFeedBus();
         AddChild(_click);
+        AddChild(_room);
+        AddChild(_crowd);
         await IdleBus();
         await Costs();
 
@@ -85,7 +92,7 @@ public partial class ConcertRecordProbe : Node
         await Press(ui, "Stop PA");   // the clicks must be the loudest thing
         await Wait(2.0);
 
-        int pa = Effects(ConcertSound.BusName), crowd = Effects(ConcertSound.CrowdBus);
+        int effects = Effects(ConcertRecorder.FeedBus);
 
         // 720p, the command
         ui.Close();
@@ -95,7 +102,7 @@ public partial class ConcertRecordProbe : Node
         Check(Rig!.Cameras.ProgramSize == new Vector2I(1280, 720), $"the program renders at 720p ({Rig.Cameras.ProgramSize})");
         double wanted720 = Recorder.Seconds;
         ConcertService.RunLocal("/concert record stop");
-        await Verify(wanted720, 720, pa, crowd);
+        await Verify(wanted720, 720, effects);
 
         // 1080p, the desk's button, my concert volume muted
         int bus = AudioServer.GetBusIndex(ConcertSound.BusName);
@@ -137,7 +144,7 @@ public partial class ConcertRecordProbe : Node
         ui.Close();
         AudioServer.SetBusMute(bus, false);
         AudioServer.SetBusVolumeDb(bus, db);
-        await Verify(wanted1080, 1080, pa, crowd);
+        await Verify(wanted1080, 1080, effects);
 
         // the world going away with a recording running: the broadcast leaves the tree
         ConcertService.RunLocal("/concert record start leave 720");
@@ -148,7 +155,7 @@ public partial class ConcertRecordProbe : Node
         var t = Stopwatch.StartNew();
         parent.RemoveChild(broadcast);
         Check(recorder.LastFile is { } left && File.Exists(left), $"the broadcast leaving the tree finishes the file first ({t.Elapsed.TotalSeconds:F1} s: {recorder.LastFile})");
-        Check(Effects(ConcertSound.BusName) == pa && Effects(ConcertSound.CrowdBus) == crowd, $"and takes its captures off the buses");
+        Check(Effects(ConcertRecorder.FeedBus) == effects, $"and takes its capture off the bus");
         broadcast.QueueFree();
         parent.AddChild(new ConcertBroadcast());
         await Wait(1.0);
@@ -185,6 +192,8 @@ public partial class ConcertRecordProbe : Node
     private async Task Listen()
     {
         ConcertService.RunLocal("/concert record start music 1080");
+        var on = Rig!.Music;
+        Log($"at {Recorder.Seconds:F3} s of the recording the song {on.Song?.Id} is at {ClockSync.ServerNow - on.SongStartedAt:F3} s; {on.Speakers.Count} hangs, heard {on.LoudestDelay() * 1000:F0} ms late here");
         Check(Recorder.Recording, $"a recording starts");
         await Wait(10);
         ConcertService.RunLocal("/concert view on");
@@ -275,10 +284,10 @@ public partial class ConcertRecordProbe : Node
         Log($"frame ms, {what}: mean {times.Average():F2}, p50 {times[times.Count / 2]:F2}, p99 {times[times.Count * 99 / 100]:F2}, max {times[^1]:F1}; {times.Count / 6.0:F0} fps, {GC.CollectionCount(2) - gen2} gen2 GCs");
     }
 
-    /// <summary>A flash on the program camera and a click on the Concert bus at 2, 4 and 6 s; a 0.7 s freeze at 3 s.</summary>
+    /// <summary>A flash on the program camera and a click on the feed at 2, 4 and 6 s, one on the Concert and Crowd buses 1 s after each; a 0.7 s freeze at 3 s.</summary>
     private async Task Segment(double seconds, Func<Task>? middle)
     {
-        int flashes = 0;
+        int flashes = 0, heard = 0;
         bool stalled = false;
         double off = 0;
         while (Recorder.Recording && Recorder.Seconds < seconds)
@@ -292,6 +301,7 @@ public partial class ConcertRecordProbe : Node
                 off = t + 0.2;
             }
             if (_flash is { Visible: true } && t >= off) Flash(false);
+            if (heard < 3 && t >= 3 + 2 * heard) { heard++; _room.Play(); _crowd.Play(); }   // not for the file
             if (!stalled && t >= 3)
             {
                 stalled = true;
@@ -326,12 +336,12 @@ public partial class ConcertRecordProbe : Node
         return new AudioStreamWav { Data = data, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate };
     }
 
-    private async Task Verify(double wanted, int height, int pa, int crowd)
+    private async Task Verify(double wanted, int height, int effects)
     {
         while (Recorder.Finishing) await Wait(0.2);
         await Wait(0.3);
         Check(ConcertCameras.ProgramWanted == 0 && Rig?.Cameras.ProgramSize == new Vector2I(1280, 720), $"{height}p: ProgramWanted {ConcertCameras.ProgramWanted}, viewport back to {Rig?.Cameras.ProgramSize}");
-        Check(Effects(ConcertSound.BusName) == pa && Effects(ConcertSound.CrowdBus) == crowd, $"{height}p: the captures are off the buses");
+        Check(Effects(ConcertRecorder.FeedBus) == effects, $"{height}p: the capture is off the bus");
         if (Recorder.LastFile is not { } file || !File.Exists(file)) { Check(false, $"{height}p: a file was written"); return; }
         string stem = file[..^4];
         Check(!File.Exists(stem + ".video.mkv") && !File.Exists(stem + ".sound.wav"), $"{height}p: the temporary files are gone");

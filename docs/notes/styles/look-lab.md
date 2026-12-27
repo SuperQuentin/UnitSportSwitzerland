@@ -19,4 +19,4 @@ A launch of the real world costs minutes and a turn in the machine's queue; a li
   --sheet out.jpg` shoots every view beside its photo; `--from <checkout>` first resets the look and loads that worktree's shaders. The table's photos are not in the repo: its links are.
 - **`tools/realistic/import.sh`**: new textures or models imported in the small-job slot, minutes instead of hours.
 - **New material sets:** a row in `tools/realistic/materials.txt`, `fetch_materials.py <raw dir> assets/realistic/materials --only <name>`,
-  `import.sh`, then `import_settings.py` (BC7, mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.
+  `import.sh`, then `import_settings.py` (standard VRAM compression, never `high_quality`: it takes minutes and gigabytes; mipmaps) and `import.sh` again; a row in `assets/ASSETS.md`.

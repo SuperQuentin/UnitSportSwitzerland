@@ -141,7 +141,7 @@ public partial class AirlinerNetProbe : ChatProbe
         var b = Other(me);
         var rig = me.GetChildren().OfType<AirlinerRig>().FirstOrDefault();
         if (b == null || rig == null) { Fail("no B or no rig here"); return; }
-        // B's copy is put on the deck in _Process (PlaceOnDeck) and this aircraft moves in the physics step: read at
+        // B's copy is put on the deck in _Process (PlayerDecks.PlaceShown) and this aircraft moves in the physics step: read at
         // a point between the two, the copy stands where the aircraft was a tick before (1.9 m aft and 18 cm off at
         // 116 m/s and its climb), more often the slower the frames (#421). So the closest of 10 frames is taken:
         // a real disagreement between the peers shows in every one of them.

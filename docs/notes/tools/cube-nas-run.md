@@ -28,7 +28,7 @@ tools/build-swiss-nas.sh cube status | stop | log [N]
 - **Stages**, MapSetup's `cube` layer (`Pipeline.AddCubeSteps`) as TerrainPreprocessor modes, never MapSetup itself (an
   interactive wizard). A finished stage leaves `<out>_temp/stage_<name>.done`:
   `heights` `--cube`, `roads` `--cube-roads`, `buildings` `--cube-buildings`, `sources` `--cube-sources` (the OSM overlay
-  and tram stops into the temp), `places` `--cube-places`, `network` `--cube-network --frames-parallel FRAMES`, `cover`
+  and tram stops into the temp), `places` `--cube-places`, `network` `--cube-network --blocks-parallel BLOCKS`, `cover`
   `--cube-cover`, `water` `--cube-water`, `covernet` `--cube-cover-network`, `trees` `--cube-trees`, `fields`
   `--cube-fields`, `addresses` `--cube-addresses`, `pistes` `--cube-pistes`, `files` `--cube-region-files`.
   **No pyramid** (`--cube-swiss`): the server must not get `cube_global` (`general/linux-deploy`, fill agreement).
@@ -42,7 +42,7 @@ tools/build-swiss-nas.sh cube status | stop | log [N]
   swissBOUNDARIES3D in `data/boundaries/` (POI cantons from the nearest town). `ALTI2M=1` / `RGEALTI=1` add the 2 m
   corridor and IGN RGE ALTI heights (off: B4 had neither).
 - **Memory**: `HEAP_GB` 20 for cube (B4 peaked 10.8 GB with one network frame; the 2 m corridor's water 13.0 GB);
-  `FRAMES` (network frames side by side, ~5 GB each) defaults to `(HEAP_GB - 6) / 5`, 1-4: 2 at 20 GB.
+  `BLOCKS` (network blocks side by side, ~3 GB each, #2905) defaults to `(HEAP_GB - 6) / 3`, 1-4: 4 at 20 GB.
 - **Resume**: a stopped or killed run restarts at its unfinished stage, which starts over and writes its own sections
   again. The selection is linked again on every start.
 

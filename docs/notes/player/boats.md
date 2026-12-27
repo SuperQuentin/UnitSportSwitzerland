@@ -31,7 +31,7 @@
   `ThrowLanding`, a crooked one (`ThrowTilt`) faster than a third of it, or rolled past `FlipAngle`
   for 0.3 s. `FootPlayer.ThrownFromBoat`: the machine is parked riderless (engine cut, lanyard),
   everyone aboard out (`PassengerService.Wrecked`), the rider **swimming** beside it
-  (`StartSwimmingAtSurface`, #301). Getting out over the side swims too (`ExitVehicle`).
+  (`Swim.StartAtSurface`, #301). Getting out over the side swims too (`ExitVehicle`).
   **Kept harsh on purpose (decided 2026-10-02):** flat out into a gamey swell the jetski throws
   its rider within ~20 s. It is funny, so it stays for now; revisit it (raise `ThrowLanding` /
   `ThrowTilt`, or scale with sea state) if players find it frustrating.
@@ -73,7 +73,7 @@
   flare are stroked out from under it (`swimming`, "Hulls overhead").
 - **Nothing it rests on carries it** (#738): a parked boat's `PlatformFloorLayers` is 0. Players
   share layer 1 with the ground, and a swimmer under the hull teleported away (respawn, a probe's
-  `StartSwimmingAtSurface`) gave Godot a one-step platform velocity of ~1700 m/s: the steamer
+  `Swim.StartAtSurface`) gave Godot a one-step platform velocity of ~1700 m/s: the steamer
   jumped 28 m with the swimmer, and `--steamercheck`'s ladder step found no ladder.
 - **What others see** (`what-others-see-what-owner`): the owner sends `Anim = (rpm, thrust share,
   Heave, wet + 2·airborne)`. **`Heave` = the body's height over the mean surface under the hull's

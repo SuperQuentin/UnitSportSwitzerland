@@ -3,8 +3,15 @@
 - **Why cells.** Godot culls whole instances, and a tile's buildings are one mesh a kilometre
   wide: no building ever hides a tile, so occluders alone hide nothing of a city. Round the camera
   (`ChunkManager.CellRings`, 1: the 3×3 tiles) a tile's buildings are cut into 125 m cells
-  (`BuildingOcclusion.SplitByCell`, by triangle centroid, on the build worker), each its own
+  (`BuildingOcclusion.SplitByCell`, on the build worker), each its own
   `MeshInstance3D`, so a block behind a row of houses is culled when the row hides it.
+- **A building is whole in one cell** (#2839): the one under its plan box's centre, in the full mesh
+  and the far stand-ins alike (`BuildingCellOwners`; a triangle finds its building by where it
+  stands, within 6 m for porches and overhangs). A cell can reach past its square by half a
+  building. Its two meshes share one custom box, so their visibility ranges, measured to the box
+  centre, switch at one distance. Before, each triangle went by its own centroid, differently in
+  each mesh, and near the switch a building could be drawn half full and half stand-in, or not at
+  all. `--buildingcellbench N` measures the cut on real tiles.
 - **The occluders** (`BuildingOcclusion.Occluders`): every building whose roofs cover at least
   `MinFill` (85 %) of its plan box (`BuildingTypes.Boxes`) is a box from its floor to its eave,
   `Inset` 0.5 m inside its walls (never in front of a car or a sign against the wall, clear of the

@@ -26,6 +26,8 @@ public partial class ConcertCameras
         _planned = Performers?.PlanFor(song);
         // this peer's lead walking to the plan (a seek, a late join) is where the cameras must look until they are on it
         if (Performers?.Blocking is StageCatchUp walk && walk.Plan == _planned) _planned = walk;
+        // in a duet the lead is beside their partner, not where the show's plan has them (#2888)
+        if (!DuetBlind && Performers?.DuetPlaceNow is { } duet) _planned = duet;
         _plannedSong = song is { Bpm: >= 1f } && songT >= 0 ? song : null;
         _plannedSongT = songT;
         _plannedBeat = beat;
@@ -75,6 +77,7 @@ public partial class ConcertCameras
     /// <summary>The shot of a cut: every rig judged by what it would see of the lead through it, then <see cref="ShotPicker"/>.</summary>
     private Shot PickCut(int cut, int bars, uint seed, ShowSection section, bool led, SongFeel feel, float guest)
     {
+        if (_pairing != null) return PickDuetCut(cut, bars, seed, section, feel);
         if (led) Judge(PlanBeat(cut * bars * 4.0), bars * 4.0);
         return ToLens(ShotPicker.Pick(cut, seed, section, led, feel, guest, _shotRigs), cut, bars);
     }

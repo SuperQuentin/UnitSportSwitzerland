@@ -29,17 +29,17 @@ public static class PlanMath
         double turns = Math.Round(x / HalfPi);
         double r = x - turns * HalfPi, r2 = r * r;
         long q = ((long)turns + quarter) & 3;
-        // Taylor's series on an eighth of a turn either way
+        // Taylor's series on an eighth of a turn either way; each term is under a third of the one before: one that changes nothing is the last that could
         double sum, term;
         if ((q & 1) == 0)
         {
             sum = term = r;
-            for (int n = 2; n <= 18; n += 2) { term *= -r2 / (n * (n + 1)); sum += term; }
+            for (int n = 2; n <= 18; n += 2) { term *= -r2 / (n * (n + 1)); double was = sum; sum += term; if (sum == was) break; }
         }
         else
         {
             sum = term = 1;
-            for (int n = 1; n <= 19; n += 2) { term *= -r2 / (n * (n + 1)); sum += term; }
+            for (int n = 1; n <= 19; n += 2) { term *= -r2 / (n * (n + 1)); double was = sum; sum += term; if (sum == was) break; }
         }
         return q >= 2 ? -sum : sum;
     }
@@ -55,7 +55,7 @@ public static class PlanMath
         bool half = t > 0.41421356237309503;
         if (half) t = (t - 1) / (t + 1);
         double t2 = t * t, power = t, a = t;
-        for (int n = 3; n <= 45; n += 2) { power *= -t2; a += power / n; }
+        for (int n = 3; n <= 45; n += 2) { power *= -t2; double was = a; a += power / n; if (a == was) break; }
         if (half) a += Math.PI / 4;
         if (steep) a = HalfPi - a;
         if (x < 0) a = Math.PI - a;

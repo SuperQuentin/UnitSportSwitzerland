@@ -90,9 +90,10 @@ public sealed class RampTurn
     /// <summary>The apron as the vehicles find it with the aircraft there.</summary>
     private RampGround _ground = null!, _under = null!;
     private readonly List<RampBox> _slots = [];
-    private RampYard _yard = null!;
+    private List<RampSlot> _yardSlots = [];
     private Vector2 _shift;
     private int _most = 9000;
+    private RampYard _yard = null!;
 
     private sealed class Visit
     {
@@ -104,21 +105,28 @@ public sealed class RampTurn
         public bool There;
     }
 
-    public static RampTurn Of(RampYard yard, RampLayout layout, RampStay stay)
+    /// <param name="slots">What serves it, and whence (<see cref="RampPool.SlotsFor"/>); null: all through the stand's gate.</param>
+    public static RampTurn Of(RampYard yard, RampLayout layout, RampStay stay, IReadOnlyList<RampSlot>? slots = null)
     {
         var turn = new RampTurn { Layout = layout, Stay = stay };
-        turn.Make(yard);
+        turn.Make(yard, slots ?? yard.Slots);
         return turn;
     }
 
-    private void Make(RampYard yard)
+    /// <summary>Places at the walls near by, from the main wheels.</summary>
+    public IReadOnlyList<Vector2> Walls { get; private set; } = [];
+
+    private void Make(RampYard yard, IReadOnlyList<RampSlot> slots)
     {
         // the yard is measured from the nose wheel, the aircraft from its main wheels
         var shift = new Vector2(0, Layout.Type.Wheelbase);
-        _yard = yard;
         _shift = shift;
         (_ground, _under) = Grounds(yard.Ground.Moved(shift), Layout);
-        foreach (var s in yard.Slots)
+        _yardSlots = [.. slots];
+        Walls = [.. yard.Walls.Select(w => w + shift)];
+        // the de-icers of a winter's day are the airport's: they come through the door
+        if (Stay.Ice > 0 && yard.Gate is { } door) foreach (var _ in Layout.Ice) _yardSlots.Add(RampSlot.Behind(RampVehicle.Deicer, door));
+        foreach (var s in _yardSlots)
         {
             Cars.Add(new RampCar { Vehicle = s.Vehicle, Slot = s.Pose with { At = s.Pose.At + shift }, Gate = s.Gate is { } g ? new RampGate(g.Wall with { At = g.Wall.At + shift }) : null });
             // whoever is behind a door is in nobody's way
@@ -222,6 +230,8 @@ public sealed class RampTurn
             }
         }
         foreach (var c in Cars) c.Legs.Sort((a, b) => a.From.CompareTo(b.From));
+        // (a megabyte a turn that nobody needs until the push is over)
+        (_yard, _ground, _under) = (yard, null!, null!);
         var all = Cars.SelectMany(c => c.Legs).ToList();
         // its people come before the aircraft, and stay with it until it goes, when the last vehicle but the tug has long gone
         double first = Stay.In ? -RampCrew.Before : -RampCrew.Early, last = OffAt ?? 0;
@@ -272,14 +282,18 @@ public sealed class RampTurn
     public static readonly int Best = Tried.Length * 2;
 
     /// <summary>How well a door serves a stand: how many ways the lorries, the trains and the tug have, there and back; 0 where whoever comes out has no room beside those at work.</summary>
-    public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most)
+    public static int Serves(RampGate gate, RampLayout layout, RampGround free, int most) => Serves(v => RampSlot.Behind(v, gate), layout, free, most);
+    /// <summary>The same of a door out on the apron, from the main wheels.</summary>
+    public static int Serves(RampDoor door, RampLayout layout, RampGround free, int most) => Serves(v => new RampSlot(v, door.Exit, [], [], door.Exit, door.Entry), layout, free, most);
+
+    private static int Serves(Func<RampVehicle, RampSlot> from, RampLayout layout, RampGround free, int most)
     {
         var turn = new RampTurn { Layout = layout, Stay = default };
         (turn._ground, turn._under) = Grounds(new RampGround(free), layout);
         turn._most = most;
         foreach (var stop in layout.Stops)
         {
-            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            var slot = from(stop.Vehicle);
             var z = stop.Size;
             foreach (var pose in new[] { slot.Exit, slot.Entry })
             {
@@ -293,7 +307,7 @@ public sealed class RampTurn
         foreach (var task in Tried)
         {
             if (layout.For(task) is not { } stop) { n += 2; continue; }
-            var slot = RampSlot.Behind(stop.Vehicle, gate);
+            var slot = from(stop.Vehicle);
             if (turn.To(stop, slot, []) == null) continue;
             n++;
             if (turn.Return(stop.Size, stop.Pose, slot, stop.Gear == 0 ? 0 : -stop.Gear, stop.Gear == 0 ? 0 : Lead(stop), [], turn.Beside(stop)) != null) n++;
@@ -304,7 +318,7 @@ public sealed class RampTurn
     /// <summary>A vehicle's slot, from the main wheels.</summary>
     private RampSlot SlotOf(RampCar car)
     {
-        var s = _yard.Slots[Cars.IndexOf(car)];
+        var s = _yardSlots[Cars.IndexOf(car)];
         return s with { Pose = car.Slot, Exit = s.Exit with { At = s.Exit.At + _shift }, Entry = s.Entry with { At = s.Entry.At + _shift } };
     }
 
@@ -345,9 +359,18 @@ public sealed class RampTurn
         return new RampWay(a.Pose, arcs, size.Speed);
     }
 
-    /// <summary>The tug's way back to its slot from where it let the aircraft go.</summary>
-    public RampWay? Home(RampCar car, RampPose from) =>
-        Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
+    /// <summary>The tug's way back to its slot from where it let the aircraft go, round it. Any thread, once the turn is made; one at a time.</summary>
+    /// <param name="aircraft">Its main wheels, where it was pushed to.</param>
+    public RampWay? Home(RampCar car, RampPose from, RampPose aircraft)
+    {
+        _ground = _yard.Ground.Moved(_shift);
+        foreach (var b in Layout.Body.Boxes) _ground.Shut(new RampBox(aircraft.Move(b.Box.At.Y, b.Box.At.X).At, aircraft.Ahead, b.Box.Half, b.Box.Across), 0.15f);
+        _under = _ground;
+        _most = 9000;
+        var way = Return(RampKit.Of(car.Vehicle), from, SlotOf(car), -1, 2, _slots.Where((_, i) => Cars[i] != car).ToList(), null);
+        (_ground, _under) = (null!, null!);
+        return way;
+    }
 
     /// <summary>The first moment from which a drive meets nobody else on the move, trying some; NaN: there is none.</summary>
     private double Quiet(RampCar car, RampWay way, double from, int tries, RampJob? job = null)

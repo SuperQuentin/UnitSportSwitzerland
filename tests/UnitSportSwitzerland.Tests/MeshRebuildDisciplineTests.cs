@@ -72,6 +72,9 @@ public class MeshRebuildDisciplineTests
         ["src/Occasions/OccasionCreatures.cs:Mesh"] = "on change: a flock's mesh when it spawns",
         ["src/Terrain/ChunkManager.cs:StartBuild"] = "on change: a tile when it streams in, on a worker",
         ["src/Terrain/HorizonLayer.cs:Evaluate"] = "on change: a horizon block when the camera moves into new ground",
+        ["src/Avatar/Cyclist.cs:DressBike"] = "on change: the bike when the visual style changes; riding turns and moves its nodes (#2864)",
+        ["src/Avatar/Cyclist.cs:DressCranks"] = "on change: the realistic crankset and pedals when the visual style changes; pedalling turns them as nodes (#2864)",
+        ["src/Avatar/MotorbikeMeshBuilder.cs:Assemble"] = "on change: the motorbike when the visual style changes to, from or between the realistic ones (#2864)",
         // ---- a few steps, each built once ----
         ["src/Avatar/Cyclist.cs:UpdateLegs"] = "cache: a crank step (128 a turn), built once per bike look and shared",
         ["src/Build/BuildTool.cs:Step"] = "cache: the placing ghost shows a piece's mesh, built once per piece and material (StructureMeshes)",
@@ -82,6 +85,7 @@ public class MeshRebuildDisciplineTests
         ["src/Core/DebugOverlay.cs:Upload"] = "tool: the debug overlay, once a second while on",
         ["src/Terrain/LanePlanDebug.cs:Upload"] = "tool: the lane plan debug view",
         ["src/World/RailDebug.cs:Build"] = "tool: the rail tracks debug view, rebuilt on a new graph, 300 m of travel or an origin shift (#2063)",
+        ["src/Avatar/TrafficCar.cs:Step"] = "cache: a traffic driver, built once per person and model, a part a frame (TrafficDrivers)",
         ["src/World/Traffic.Debug.cs:StepDebugDraw"] = "tool: the traffic debug lines",
         ["src/World/Traffic.Buses.Debug.cs:StepBusDebug"] = "tool: the timetabled buses' debug lines (#2064), four times a second while a view is on",
         // ---- small lines while they show ----

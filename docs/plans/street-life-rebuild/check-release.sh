@@ -10,6 +10,7 @@
 # Reads the staging folders only; a small window (a shot needs the renderer), low priority, scratch user data, one launch per frame and spot through the guard.
 set -uo pipefail
 S=${S:-E:/UnitSportSwitzerland/rebuild-street}
+D=D:/UnitSportSwitzerland
 REL=${REL:?REL=<the unzipped release folder, e.g. E:/UnitSportSwitzerland/releases/v0.294.0>}
 EXPECT=${EXPECT:-load}
 O=$S/check-release/$(basename "$REL"); mkdir -p "$O"
@@ -31,7 +32,7 @@ run() {
   local q="$O/$name.queue" log="$O/$name.log"
   printf '/time set 11:00\n0,g1.7,0,-3,0,20,%s\nquit\n' "$O/$name.png" > "$q"
   rm -f "$O/$name.png"
-  guard_run 900 "$log" "$EXE" --resolution 640x360 --audio-driver Dummy "${PATHARG[@]}" -- --chunks "$S/flat" --at "$at" --origin "$at" "$@" \
+  guard_run 900 "$log" "$EXE" --resolution 640x360 --audio-driver Dummy "${PATHARG[@]}" -- --chunks "$D/terrain_chunks" --at "$at" --origin "$at" "$@" \
     --date 2027-07-15 --time 11 --occasion none --weather clear --traffic 0 --walkers 0 --shot-queue "$q" < /dev/null
   local rc=$? bad
   bad=$(grep -icE "error|exception|unsupported|unknown version|refus" "$log")
@@ -42,9 +43,8 @@ run() {
     grep -iE "adr|address" "$log" | grep -iE "version|refus|unsupported" | head -3 | sed "s/^/[release] $name refused: /"
   fi
 }
-GUARD_WHAT="street life rebuild: $(basename "$REL") loads the staged tiles and leaves (8 small-window launches, ~1-2 min each)" guard_lock 21600 2700 || { echo "no slot"; exit 1; }
+GUARD_WHAT="street life rebuild: $(basename "$REL") loads the staged tiles and leaves (4 small-window launches, ~1-2 min each)" guard_lock 21600 2700 || { echo "no slot"; exit 1; }
 for spot in carouge:2499851,1115696 gy:2508630,1122842 saillon:2580411,1113466 hermance:2507835,1128637; do
-  run "${spot%%:*}-flat" "${spot#*:}" --frame flat --globe off
   run "${spot%%:*}-earth" "${spot#*:}" --frame earth --leaves "$S/cube"
 done
 guard_unlock

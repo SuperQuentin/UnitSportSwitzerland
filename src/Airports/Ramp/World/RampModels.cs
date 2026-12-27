@@ -15,7 +15,7 @@ public readonly record struct RampWheel(float Z, float Out, float Radius, float 
 /// The ramp's vehicles (#2818), to <see cref="RampKit"/>'s sizes, a part a mesh and each mesh once: what moves is a node of its own
 /// (<see cref="RampRig"/>). Authored facing +Z, +X the left side, from the rear axle's middle on the ground.
 /// </summary>
-public static class RampModels
+public static partial class RampModels
 {
     internal static readonly Color Yellow = new(0.96f, 0.76f, 0.14f), White = new(0.93f, 0.94f, 0.95f), Dark = new(0.17f, 0.18f, 0.2f), Rubber = new(0.08f, 0.08f, 0.09f),
         Glass = new(0.16f, 0.22f, 0.28f), Steel = new(0.7f, 0.72f, 0.74f), Deck = new(0.4f, 0.42f, 0.44f), Blue = new(0.12f, 0.33f, 0.62f), Green = new(0.16f, 0.48f, 0.36f),
@@ -128,7 +128,7 @@ public static class RampModels
 
     // ---- wheels ---------------------------------------------------------------------------------------
 
-    public static RampWheel[] Wheels(RampVehicle v) => v switch
+    public static RampWheel[] Wheels(RampVehicle v) => ServiceWheels(v) ?? v switch
     {
         RampVehicle.Tug => [new(0, 0.98f, 0.52f, 0.36f), new(3.9f, 0.98f, 0.52f, 0.36f, true)],
         RampVehicle.Gpu => [new(0, 0.86f, 0.38f, 0.28f), new(3.2f, 0.86f, 0.38f, 0.24f, true)],
@@ -145,21 +145,54 @@ public static class RampModels
     /// <summary>For the checks: the meshes built so far.</summary>
     public static int Built { get; private set; }
 
-    private static readonly Dictionary<(float, float), ArrayMesh> WheelsMade = new();
+    private static readonly Dictionary<(float Radius, float Width, float Apart), ArrayMesh> WheelsMade = new();
 
-    /// <summary>A wheel on its hub, turning about X.</summary>
-    public static ArrayMesh Wheel(float radius, float width)
+    /// <summary>A wheel on its hub, turning about X; or both of an axle that does not steer, each so far out from its middle.</summary>
+    public static ArrayMesh Wheel(float radius, float width, float apart = 0)
     {
-        if (WheelsMade.TryGetValue((radius, width), out var m)) return m;
+        lock (Made) { if (WheelsMade.TryGetValue((radius, width, apart), out var had)) return had; }
         var s = new MeshScratch();
         float w = width / 2;
-        s.Tube(new V3(-w, 0, 0), new V3(w, 0, 0), radius, Rubber, 14);
-        s.Tube(new V3(-w - 0.015f, 0, 0), new V3(w + 0.015f, 0, 0), radius * 0.6f, White, 10);
-        s.Tube(new V3(-w - 0.035f, 0, 0), new V3(w + 0.035f, 0, 0), radius * 0.22f, Dark, 6);
-        // so that one sees it turn
-        for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(new V3(-w - 0.03f, at.X, at.Y), new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
+        foreach (float x in Middles(apart))
+        {
+            var o = new V3(x, 0, 0);
+            Tyre(s, o, radius, w, 10);
+            s.Tube(o + new V3(-w - 0.035f, 0, 0), o + new V3(w + 0.035f, 0, 0), radius * 0.22f, Dark, 6);
+            // so that one sees it turn
+            for (int i = 0; i < 5; i++) { var at = new V2(MathF.Cos(i * MathF.Tau / 5), MathF.Sin(i * MathF.Tau / 5)) * radius * 0.41f; s.Tube(o + new V3(-w - 0.03f, at.X, at.Y), o + new V3(w + 0.03f, at.X, at.Y), radius * 0.07f, Dark, 5); }
+        }
         Built++;
-        return WheelsMade[(radius, width)] = s.Build();
+        var m = s.Build();
+        lock (Made) return WheelsMade[(radius, width, apart)] = m;
+    }
+
+    private static float[] Middles(float apart) => apart > 0 ? [-apart, apart] : [0];
+    private static void Tyre(MeshScratch s, V3 o, float radius, float w, int rim)
+    {
+        s.Tube(o + new V3(-w, 0, 0), o + new V3(w, 0, 0), radius, Rubber, 14);
+        s.Tube(o + new V3(-w - 0.015f, 0, 0), o + new V3(w + 0.015f, 0, 0), radius * 0.6f, White, rim);
+    }
+
+    private static readonly Dictionary<ArrayMesh, ArrayMesh> PlainWheels = new();
+
+    /// <summary>A wheel as it is seen from afar; every other mesh as it is.</summary>
+    public static Mesh Plain(Mesh mesh)
+    {
+        (float, float, float)? its = null;
+        lock (Made)
+        {
+            foreach (var (size, wheel) in WheelsMade) if (wheel == mesh) { its = size; break; }
+            if (its != null && PlainWheels.TryGetValue((ArrayMesh)mesh, out var made)) return made;
+        }
+        if (its is var (radius, width, apart))
+        {
+            var s = new MeshScratch();
+            foreach (float x in Middles(apart)) Tyre(s, new V3(x, 0, 0), radius, width / 2, 6);
+            Built++;
+            var plain = s.Build();
+            lock (Made) return PlainWheels[(ArrayMesh)mesh] = plain;
+        }
+        return mesh;
     }
 
     // ---- seats ----------------------------------------------------------------------------------------
@@ -198,11 +231,29 @@ public static class RampModels
     private static readonly Dictionary<string, ArrayMesh> Made = new();
     private static ArrayMesh Once(string name, Action<MeshScratch> draw)
     {
-        if (Made.TryGetValue(name, out var m)) return m;
+        lock (Made) { if (Made.TryGetValue(name, out var had)) return had; }
         var s = new MeshScratch();
         draw(s);
         Built++;
-        return Made[name] = s.Build();
+        var m = s.Build();
+        lock (Made) return Made[name] = m;
+    }
+
+    private static readonly object Warming = new();
+    private static bool _warm;
+
+    /// <summary>Everything a ramp needs is made, off the main thread, so that nothing is when it is first seen: about a second's work.</summary>
+    public static void Warm()
+    {
+        lock (Warming)
+        {
+            if (_warm) return;
+            foreach (var v in Enum.GetValues<RampVehicle>()) RampFleet.Mesh(v);
+            for (int i = 0; i < 3; i++) Bag(i);
+            Wand(); Muffs(); Trolley(); Towbar(); TowHead(); Cone();
+            foreach (var t in Fleet.AircraftTypes.All) { Chocks(t.WheelRadius * 0.7f, 0.55f); Chocks(t.WheelRadius, 0.9f); }
+            _warm = true;
+        }
     }
 
     /// <summary>All of a vehicle that does not move on it.</summary>
@@ -221,7 +272,7 @@ public static class RampModels
             case RampVehicle.Refueller: Refueller(s, k); break;
             case RampVehicle.Water: Service(s, k, Blue, false); break;
             case RampVehicle.Lavatory: Service(s, k, Violet, true); break;
-            default: Van(s, k); break;
+            default: if (!ServiceBody(s, v, k)) Van(s, k); break;
         }
     });
 

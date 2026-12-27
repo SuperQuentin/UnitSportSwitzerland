@@ -48,7 +48,7 @@ public static class LeafSettlement
         {
             var t = (float[])b.Triangles.Clone();
             for (int k = 0; k + 2 < t.Length; k += 3) { t[k] += (float)Offset; t[k + 2] += (float)Offset; }
-            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t });
+            list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft });
         }
         return SettlementMap.Of(new BuildingTile { Buildings = list });
     }

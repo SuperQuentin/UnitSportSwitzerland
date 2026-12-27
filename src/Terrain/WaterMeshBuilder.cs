@@ -25,7 +25,10 @@ public static class WaterMeshBuilder
 {
     /// <param name="Uvs">x: the wave scale (0..1) the shader multiplies the waves by, 0 on channels;
     /// y: the vertex spacing in metres (for reference; the shader fades the short waves by distance).</param>
-    public sealed record MeshData(Vector3[] Vertices, Vector2[] Uvs, int[] Indices);
+    /// <param name="Flows">The current for the realistic styles (<see cref="WaterCurrents"/>, #2792): x and z in the mesh's
+    /// frame, m/s; on a channel the metres along it and across it.</param>
+    /// <param name="Bodies">The kind of water, for them too (<see cref="WaterCurrents.Body"/>).</param>
+    public sealed record MeshData(Vector3[] Vertices, Vector2[] Uvs, int[] Indices, Vector2[]? Flows = null, Color[]? Bodies = null);
 
     /// <summary>
     /// Waves reach this high and this far sideways at most (the gamey sum plus its chop), so the
@@ -109,14 +112,21 @@ public static class WaterMeshBuilder
                 }
         }
 
+        var (flows, bodies) = WaterCurrents.Tell(vertices, roads);
+        int still = vertices.Count;
+        var along = new List<(Vector2 Flow, Color Body)>();
         if (roads != null)
             foreach (var seg in roads.Segments)
                 if (RoadFormat.IsWatercourse(seg.Class))
-                    AppendChannel(seg, layer, vertices, uvs, indices);
-
-        return indices.Count == 0
-            ? null
-            : new MeshData(vertices.ToArray(), uvs.ToArray(), indices.ToArray());
+                    AppendChannel(seg, layer, vertices, uvs, indices, along);
+        if (indices.Count == 0) return null;
+        if (along.Count > 0)
+        {
+            Array.Resize(ref flows, vertices.Count);
+            Array.Resize(ref bodies, vertices.Count);
+            for (int i = 0; i < along.Count; i++) (flows[still + i], bodies[still + i]) = along[i];
+        }
+        return new MeshData(vertices.ToArray(), uvs.ToArray(), indices.ToArray(), flows, bodies);
     }
 
     /// <summary>
@@ -149,7 +159,7 @@ public static class WaterMeshBuilder
     /// </para>
     /// </summary>
     private static void AppendChannel(RoadSegment seg, WaterLayer? layer,
-        List<Vector3> vertices, List<Vector2> uvs, List<int> indices)
+        List<Vector3> vertices, List<Vector2> uvs, List<int> indices, List<(Vector2 Flow, Color Body)> along)
     {
         if (seg.Class == RoadClass.DryChannel) return;
 
@@ -178,16 +188,17 @@ public static class WaterMeshBuilder
             int end = start;
             while (end < n && !inMappedWater[end]) end++;
 
-            if (end - start >= 2) AppendRun(seg, start, end, half, vertices, uvs, indices);
+            if (end - start >= 2) AppendRun(seg, start, end, half, vertices, uvs, indices, along);
             start = end;
         }
     }
 
     private static void AppendRun(RoadSegment seg, int from, int to, float half,
-        List<Vector3> vertices, List<Vector2> uvs, List<int> indices)
+        List<Vector3> vertices, List<Vector2> uvs, List<int> indices, List<(Vector2 Flow, Color Body)> along)
     {
         int n = seg.PointCount;
         int baseIndex = vertices.Count;
+        WaterCurrents.Channel(seg.Points, from, to, half, along);
 
         for (int i = from; i < to; i++)
         {

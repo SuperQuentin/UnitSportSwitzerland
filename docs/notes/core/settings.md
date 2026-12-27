@@ -38,8 +38,12 @@
   defaults plus the server's own command line (`--time`, `--traffic`, `--walkers`, `--trams`, `--frame` ...), never the
   machine's `settings.json` (a player's choices) nor the test profile (its zero walkers would change server traffic).
   Before #2478 a server read neither, so `--time 12` started its clock at 10:00, 24 min a day. `--time H` also stops the
-  clock (`DayLengthMinutes = 0`), on a server as on a client. Checked by `tools/servertimecheck.sh`.
+  clock (`DayLengthMinutes = 0`), on a server as on a client; `--daylength M` after it lets it go on. Checked by `tools/servertimecheck.sh`.
+  A game hosted from the menu passes the host's Start time and Day length this way (#2962, `Net/HostedClock`; before, every
+  hosted game started at 10:00, 24 min a day), checked by `tools/hostsavecheck.sh`. A new setting a host expects to hold for the
+  whole game has to be passed by `HostedServer.Start` too.
 - Also kept here: `TutorialDone` and `VehicleIntrosSeen` (the first-run tutorial and the rides' mini tutorials, `ui/tutorial`), `PlayerName` (asked by the first-run welcome or the first time the Multiplayer screen opens), `FirstRunDone` (the welcome, `ui/welcome`: true by default, false only without a settings file), `LastHost`,
   `RecentGpx` (the track picker's recents). Saved servers are `user://servers.json` (`Net/ServerBook`).
 - Anti-aliasing (#768): `AntiAliasing` (Off / FXAA / MSAA 2x/4x/8x), Video tab under 3D resolution, FXAA by default, off and greyed out in PS1; why not MSAA, and `--aa`: `styles/facet-normals-and-aa`.
+- **Realistic graphics** (#2791): the realistic styles' presets and options, a page of their own from Video: `styles/realistic-options`.
 - **Sun rays** (`SunRays`, #1479): the sun's light shafts (`World/SunDisc`), a screen pass; Graphics tab, off by default on phones and Quest (`Platform.IsMobile`).

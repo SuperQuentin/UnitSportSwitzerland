@@ -342,7 +342,7 @@
   wheel, the shoulders), cut to it (`cam_cut`: Enter, pad X), Esc leaves.
   The viewfinder's hint lists only what the rig takes (`ConcertNdi.FinderHint`): no up/down on a
   track or the Steadicam, no move on a tripod or the artist's head-cam (it only looks a little round).
-- Out: `/concert record` writes it with the concert's sound to an MP4 (`record`); `/concert view [on|off]` shows the program (alone it toggles; the desk's button sends `on`), `/concert ndi on|off|check` sends it over NDI
+- Out: `/concert record` writes it with a clean feed of the music to an MP4 (`record`); `/concert view [on|off]` shows the program (alone it toggles; the desk's button sends `on`), `/concert ndi on|off|check` sends it over NDI
   (`Processing.NDI.Lib.x64.dll` from `NDI_RUNTIME_DIR_V6` or the NDI Tools folder; OBS, vMix,
   Resolume see "UnitSport <stadium> PGM"), `/concert snap` writes `user://concert/program_N_camK.png`.
 - Beams stop where they hit something (`ConcertRig._reach`: one `RayCast3D` checks a quarter of the

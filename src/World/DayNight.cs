@@ -132,7 +132,35 @@ public partial class DayNight : Node
         flat.TonemapWhite = 1f;
         flat.GlowEnabled = false;
         flat.AdjustmentEnabled = false;
+        // a portal's small picture does without the costly effects (#2731): each would run again for it
+        flat.SdfgiEnabled = false;
+        flat.SsilEnabled = false;
+        flat.VolumetricFogEnabled = false;
         return flat;
+    }
+
+    private readonly CanopyEye _canopy = new();
+
+    /// <summary>The camera while it is out in the world, not in a room's own space.</summary>
+    private Camera3D? OutdoorCamera() =>
+        GetViewport()?.GetCamera3D() is { } cam && cam.GlobalPosition.Y >= Interiors.InteriorManager.InteriorBaseY + 1000f ? cam : null;
+
+    private float _skyAltitude = 500f, _cloud = -1f;
+
+    /// <summary>The camera's altitude in metres for the sky; the last one while it is indoors.</summary>
+    private float SkyAltitude()
+    {
+        if (Origin == null || GetViewport()?.GetCamera3D() is not { } cam) return _skyAltitude;
+        var at = cam.GlobalPosition;
+        if (at.Y >= Interiors.InteriorManager.InteriorBaseY + 1000f) _skyAltitude = (float)Origin.AltitudeOf(at);
+        return _skyAltitude;
+    }
+
+    /// <summary>The day's cloud (<see cref="Snow.SnowService"/>'s weather, 0..1), eased when <c>/weather</c> or a new day changes it.</summary>
+    private float Cloud(float delta)
+    {
+        float want = Snow.SnowService.Instance?.Today.Cloud ?? 0f;
+        return _cloud = _cloud < 0f ? want : Mathf.MoveToward(_cloud, want, delta * 0.05f);
     }
 
     /// <summary>
@@ -331,6 +359,7 @@ public partial class DayNight : Node
         if (Origin is { } origin && origin.Body != BodyId.Earth && CelestialBody.Of(origin.Body).Air == null && SunElevationDeg > 0f)
             tintElevation = Mathf.Max(SunElevationDeg, 45f);
         var (tint, sky) = Palette(tintElevation);
+        var plain = sky;
         if (occasion is { Owner: var owner }) (tint, sky) = owner.Grade(SunElevationDeg, tint, sky);
         if (WorldGrade is { } grade) (tint, sky) = grade(SunElevationDeg, tint, sky);
         Night = Mathf.SmoothStep(4f, -7f, SunElevationDeg);
@@ -340,6 +369,10 @@ public partial class DayNight : Node
         // values, so it is converted like the sky. Unconverted, night's 0.13 displayed as
         // 0.40 — a dull dusk, with every wall still pale.
         var tintLinear = tint.SrgbToLinear();
+        // the northern lights on the land (#2945), in steps of a thirtieth: the environments are written on change only
+        var aurora = (Aurora.AuroraSky.Now.Glow * 30f).Round() / 30f;
+        Styles.StyleKit.AuroraGlow = aurora;
+        if (aurora != Vector3.Zero) tintLinear = new Color(tintLinear.R + aurora.X * 0.05f, tintLinear.G + aurora.Y * 0.05f, tintLinear.B + aurora.Z * 0.05f);
         RenderingServer.GlobalShaderParameterSet(GTint, new Vector3(tintLinear.R, tintLinear.G, tintLinear.B));
         var skyLinear = sky.SrgbToLinear();
         RenderingServer.GlobalShaderParameterSet(GSky, new Vector3(skyLinear.R, skyLinear.G, skyLinear.B));
@@ -357,7 +390,9 @@ public partial class DayNight : Node
         // of the day and night: only write them when it moved (#221). Whatever swaps an environment
         // in must reset _applied, or the new one waits for a change. The sun moves every frame.
         bool airless = Origin is { } body && body.Body != BodyId.Earth && CelestialBody.Of(body.Body).Air == null;
-        var applied = (sky, tint, Night, Styles.StyleKit.Dusk(SunElevationDeg), airless);
+        // the realistic styles' sky goes by the true sun, the camera's height and the day's cloud (#2731): a new number is a change
+        int look = Styles.StyleKit.TrackSky(sun, SkyAltitude(), Cloud(delta), plain, sky, Origin is not { } on || on.Body == BodyId.Earth);
+        var applied = (sky, tint, Night, Styles.StyleKit.Dusk(SunElevationDeg), airless, look, aurora);
         bool moved = applied != _applied;
         _applied = applied;
         if (_environment != null)
@@ -366,6 +401,7 @@ public partial class DayNight : Node
             // no air, no sky light (#2024): the shadows of a figure, a rover, a colony are near black; what fills them is
             // the lit ground round them, a little
             if (moved && airless) _environment.AmbientLightEnergy *= AirlessAmbient;
+            Styles.StyleKit.ExposeForCanopy(_environment, _canopy.Follow(OutdoorCamera(), Night, delta));
 #if DEBUG
             Styles.LookLab.Drive(_environment, Sun);
 #endif
@@ -463,7 +499,7 @@ public partial class DayNight : Node
         GMistDensity = "world_mist_density", GMistTop = "world_mist_top", GNight = "world_night", GSky = "world_sky",
         GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint", GShopsOpen = "world_shops_open";
     private int _shopsOpen = -1;
-    private (Color, Color, float, float, bool)? _applied;
+    private (Color, Color, float, float, bool, int, Vector3)? _applied;
 
     /// <summary>The style's ambient light kept on an airless body (#2024): the ground's own scattered light, no sky's.</summary>
     public const float AirlessAmbient = 0.3f;
@@ -571,6 +607,9 @@ public partial class DayNight : Node
     /// </summary>
     /// <summary>The palette's clear midday (the sun 60° up): what the globe's day side is lit by from space (#1845).</summary>
     public static (Color Tint, Color Sky) Midday => Palette(60f);
+
+    /// <summary>The palette at the dead of night: the realistic sky's floor and its moonlight (#2731).</summary>
+    public static (Color Tint, Color Sky) Midnight => Palette(-90f);
 
     private static (Color Tint, Color Sky) Palette(float elevation)
     {

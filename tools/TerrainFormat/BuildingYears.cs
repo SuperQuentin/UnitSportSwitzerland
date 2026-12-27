@@ -42,7 +42,7 @@ public static class BuildingYears
             tile.Buildings[i] = new Building
             {
                 Kind = b.Kind, Egid = b.Egid, YearBuilt = age.Year, Floors = b.Floors,
-                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift,
+                MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, FloorLift = b.FloorLift, Shaft = b.Shaft,
             };
             years++;
         }

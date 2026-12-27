@@ -16,9 +16,9 @@ public sealed class FlightLibrary
 {
     private const string Resource = "flights.";
     private readonly Dictionary<string, FlightPack> _week = new(StringComparer.Ordinal), _live = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, AirportFacilities> _sites = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Lazy<AirportFacilities>> _sites = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<string, Placement>> _pins = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, PackPlan> _weekPlans = new(StringComparer.Ordinal), _livePlans = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Lazy<PackPlan>> _weekPlans = new(StringComparer.Ordinal), _livePlans = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FlightPlanBook> _books = new(StringComparer.Ordinal);
     private RouteCatalog? _catalog;
 
@@ -49,7 +49,7 @@ public sealed class FlightLibrary
     public void SetSite(AirportInfo airport, string zone, AirportFacilities site)
     {
         string icao = airport.Icao;
-        _sites[icao] = site;
+        _sites[icao] = new Lazy<AirportFacilities>(site);
         if (!_week.TryGetValue(icao, out var had) || had.Source == FlightSource.Rules)
             _week[icao] = RuleSchedule.Make(airport, zone, site, _catalog ??= new RouteCatalog(_week.Values.Where(p => p.Source == FlightSource.Recorded)));
         Forget(icao, week: true);
@@ -63,7 +63,7 @@ public sealed class FlightLibrary
     {
         string icao = pack.Airport.Icao;
         if (pack.Source != FlightSource.Live || !_week.ContainsKey(icao)) return false;
-        _pins[icao] = pins ?? (_live.ContainsKey(icao) ? LivePlan(icao)!.Parked(now) : new Dictionary<string, Placement>());
+        _pins[icao] = pins ?? (_live.ContainsKey(icao) ? LivePlan(icao)!.Value.Parked(now) : new Dictionary<string, Placement>());
         _live[icao] = pack;
         Forget(icao, week: false);
         return true;
@@ -91,16 +91,29 @@ public sealed class FlightLibrary
         Version++;
     }
 
-    private AirportFacilities SiteOf(string icao)
+    // a week's plan is a tenth of a second for a large airport: worked out once, by whoever reads it first, on their thread (#2645)
+
+    private Lazy<AirportFacilities> SiteOf(string icao)
     {
-        if (!_sites.TryGetValue(icao, out var s)) _sites[icao] = s = FacilityRule.For(_week[icao]);
-        return s;
+        if (_sites.TryGetValue(icao, out var s)) return s;
+        var week = _week[icao];
+        return _sites[icao] = new Lazy<AirportFacilities>(() => FacilityRule.For(week));
     }
 
-    private PackPlan WeekPlan(string icao) => _weekPlans.TryGetValue(icao, out var p) ? p : _weekPlans[icao] = new PackPlan(_week[icao], SiteOf(icao));
+    private Lazy<PackPlan> WeekPlan(string icao)
+    {
+        if (_weekPlans.TryGetValue(icao, out var p)) return p;
+        var (week, site) = (_week[icao], SiteOf(icao));
+        return _weekPlans[icao] = new Lazy<PackPlan>(() => new PackPlan(week, site.Value));
+    }
 
-    private PackPlan? LivePlan(string icao) => !_live.TryGetValue(icao, out var live) ? null
-        : _livePlans.TryGetValue(icao, out var p) ? p : _livePlans[icao] = new PackPlan(live, SiteOf(icao), _week[icao], _pins[icao]);
+    private Lazy<PackPlan>? LivePlan(string icao)
+    {
+        if (!_live.TryGetValue(icao, out var live)) return null;
+        if (_livePlans.TryGetValue(icao, out var p)) return p;
+        var (week, site, pins) = (_week[icao], SiteOf(icao), _pins[icao]);
+        return _livePlans[icao] = new Lazy<PackPlan>(() => new PackPlan(live, site.Value, week, pins));
+    }
 
     /// <summary>The airport's book under this clock; null when it has no schedule (<see cref="SetSite"/> gives it one).</summary>
     public FlightPlanBook? Book(string icao, FlightClock clock)
@@ -119,8 +132,8 @@ public sealed class FlightLibrary
         var plan = WeekPlan(icao);
         var live = LivePlan(icao);
         var site = SiteOf(icao);
-        return () => new FlightPlanBook(week.Airport, site, clock.Mode == FlightClockMode.Game && clock.Sky.Count > 0
-            ? new GameTimeline(plan, clock.Sky, clock.SkyToLocal(plan.Zone)) : new RealTimeline(plan, live));
+        return () => new FlightPlanBook(week.Airport, site.Value, clock.Mode == FlightClockMode.Game && clock.Sky.Count > 0
+            ? new GameTimeline(plan.Value, clock.Sky, clock.SkyToLocal(plan.Value.Zone)) : new RealTimeline(plan.Value, live?.Value));
     }
 
     /// <summary>Raised whenever a book made before may answer otherwise.</summary>

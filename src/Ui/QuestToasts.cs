@@ -94,8 +94,11 @@ public partial class QuestToasts : CanvasLayer
             QuestChangeKind.Started => ($"{noun} started", def.Title, Chime),
             QuestChangeKind.Failed => ($"{noun} failed: {def.Title}", "Back to the last checkpoint", Chime),
             QuestChangeKind.Helped => ($"You helped: {def.Title}", string.Join(" · ", Adventure.Story.StoryRules.HelpedRewards(def).Select(r => r.Describe())), Chime),
+            // a film is nobody's step: only what comes after it is told
+            QuestChangeKind.StepDone when step > 0 && step < def.Steps.Length && def.Steps[step - 1] is Adventure.Story.CutsceneStep =>
+                def.Steps[step] is Adventure.Story.CutsceneStep ? ("", "", null) : (def.Title, "Next: " + def.Steps[step].LineFor(Adventure.Story.StoryService.Knows), Chime),
             QuestChangeKind.StepDone => ($"Step done: {def.Steps[Math.Max(0, step - 1)].LineFor(Adventure.Story.StoryService.Knows)}",
-                step < def.Steps.Length ? "Next: " + def.Steps[step].LineFor(Adventure.Story.StoryService.Knows) : def.Title, Chime),
+                step < def.Steps.Length && def.Steps[step] is not Adventure.Story.CutsceneStep ? "Next: " + def.Steps[step].LineFor(Adventure.Story.StoryService.Knows) : def.Title, Chime),
             QuestChangeKind.Completed => ($"{noun} complete: {def.Title}", string.Join(" · ", Adventure.Story.StoryRules.RewardsOf(def, _service!.Mine.Get(QuestsProgress.Section)).Select(r => r.Describe())), Fanfare),
             _ => ("", "", null),
         };

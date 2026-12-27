@@ -36,7 +36,17 @@ public enum StreetBag : byte
 /// (<see cref="Scale"/>, the node's scale: the rig's bones are everyone's), how fast it walks against the mode's cruise
 /// (<see cref="Pace"/>). A child is a small figure (0.55-0.7) that walks beside a grown-up.
 /// </summary>
-public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, bool Child);
+public readonly record struct StreetPerson(FigureLook Look, float Scale, float Pace, bool Child)
+{
+    /// <summary>The style's figure it was made for (<see cref="HumanMeshBuilder.FigureDetail"/>): another style's needs another look.</summary>
+    public int Detail { get; private init; } = HumanMeshBuilder.FigureDetail;
+
+    /// <summary>How it carries itself (realistic styles only, #309; every other style walks as ever).</summary>
+    public Bearing Bearing { get; init; }
+
+    /// <summary>The same person as the style in use draws them.</summary>
+    public StreetPerson InStyle() => this with { Look = Look.InStyle(), Detail = HumanMeshBuilder.FigureDetail };
+}
 
 /// <summary>
 /// The people on the sidewalks (#2253, street life S2, plan <c>docs/plans/street-life.md</c>): a fixed set of looks (adults and
@@ -78,6 +88,22 @@ public static class StreetPeople
 
     private static readonly ItemId[] TopShapes = { ItemId.WhiteTee, ItemId.GreenPolo, ItemId.StripedLongsleeve, ItemId.PastelHoodie, ItemId.TazJacket };
 
+    /// <summary>What a stranger's top is in the realistic styles (#309): what a Swiss street wears, one in eight in a strong colour.</summary>
+    private static readonly Color[] RealTops =
+    {
+        new("1f2a44"), new("333438"), new("1b1b1d"), new("dedcd5"), new("8f9194"), new("4f5638"), new("4a6186"), new("a89a80"),
+        new("2b3a52"), new("5a5c60"), new("6d6357"), new("c4c4c0"),
+    };
+    private static readonly Color[] RealBrights = { new("a8443a"), new("b88a34"), new("2f6a80"), new("7a2f3c"), new("3f7050") };
+
+    /// <summary>A stranger's top colour in the realistic styles, the same on every peer.</summary>
+    internal static Color RealTop(int index)
+    {
+        uint h = Hash(index, 0x70B5u);
+        uint pick = h >> 8;
+        return h % 8 == 0 ? RealBrights[pick % (uint)RealBrights.Length] : RealTops[pick % (uint)RealTops.Length];
+    }
+
     private static uint Hash(int index, uint salt)
     {
         uint h = (uint)index * 2654435761u ^ salt * 2246822519u;
@@ -92,13 +118,15 @@ public static class StreetPeople
     public static StreetPerson Adult(int index)
     {
         index = (int)((uint)index % Adults);
-        if (AdultCache[index] is { } done) return done;
+        if (AdultCache[index] is { } done && done.Detail == HumanMeshBuilder.FigureDetail) return done;
         uint h = Hash(index, 0x5713u);
         int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
         var a = Appearance.ForSeed(index * 7919 + 17);
         // one in five a grey head (the older walkers, slower), the rest their own
         bool older = Next(5) == 0;
         if (older) a = a with { HairColour = Next(2) == 0 ? 7 : 8, Hair = a.Build >= BodyBuild.Broad ? HairStyle.Short : HairStyle.Bob };
+        bool real = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone;
+        if (real) a = Everyday(a, index, older);
         bool masc = a.Build >= BodyBuild.Broad;
         var items = new List<ItemId>(5);
         // a top: a T-shirt, a polo, a long sleeve, a hoodie or a jacket in the crowd's colours (none: the plain jersey)
@@ -124,6 +152,7 @@ public static class StreetPeople
         if (eyes < 2 || older && eyes < 4) items.Add(ItemId.RoundGlasses);
         else if (eyes == 2) items.Add(ItemId.BlackShades);
         var top = Tops[Next(Tops.Length)];
+        if (HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone) top = RealTop(index);
         var bottom = bottomPick == 0 || bottomPick > 3 ? Bottoms[Next(Bottoms.Length)] : Bottoms[Next(4)];
         var palette = (HumanPalette.Default with
         {
@@ -146,16 +175,54 @@ public static class StreetPeople
             < 29 => StreetBag.Messenger, < 36 => StreetBag.ShoulderTote, < 43 => StreetBag.Handbag, < 47 => StreetBag.PaperBag,
             < 51 => StreetBag.ClothBag, < 54 => StreetBag.BeltBag, _ => StreetBag.None,
         };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, scale, pace, false);
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealFull, Age = real ? AgeOf(index, older) : 0f }.InStyle(), scale, pace, false)
+            { Bearing = HumanMeshBuilder.RealFigures != HumanMeshBuilder.RealNone ? BearingOf(index, older) : default };
         AdultCache[index] = p;
         return p;
+    }
+
+    /// <summary>The same adult with a Swiss street's hair, skin and eyes: natural colours (one head in forty dyed), everyday cuts (#309).</summary>
+    private static Appearance Everyday(in Appearance a, int index, bool older)
+    {
+        uint h = Hash(index, 0x4A1Eu);
+        int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
+        int skin = Next(100) switch { < 20 => 0, < 48 => 1, < 68 => 2, < 80 => 3, < 86 => 4, < 92 => 5, < 97 => 6, _ => 7 };
+        int hair = Next(40) == 0 ? 9 + Next(3) : skin >= 5 ? Next(4) == 0 ? 1 : 0
+            : Next(100) switch { < 14 => 0, < 46 => 1, < 74 => 2, < 80 => 3, < 83 => 5, < 97 => 6, _ => 8 };
+        bool masc = a.Build >= BodyBuild.Broad;
+        ReadOnlySpan<HairStyle> cuts = masc
+            ? [HairStyle.Short, HairStyle.Quiff, HairStyle.Short, HairStyle.Bob, HairStyle.Quiff, HairStyle.Short, HairStyle.Short, HairStyle.Shaggy]
+            : [HairStyle.Ponytail, HairStyle.Long, HairStyle.Bob, HairStyle.SideSwept, HairStyle.Bun, HairStyle.Short, HairStyle.Ponytail, HairStyle.BluntBangs];
+        int eyes = skin >= 5 ? 0 : Next(100) switch { < 38 => 0, < 70 => 1, < 82 => 2, < 87 => 5, _ => 6 };
+        var cut = cuts[Next(cuts.Length)];
+        // a man in ten is bald, twice as many of the older
+        if (masc && Next(older ? 5 : 12) == 0) cut = HairStyle.None;
+        // a plain face, one in five freckled if pale, two men in five with a few days' beard
+        int face = masc && Next(5) < 2 ? 7 : skin < 3 && Next(5) == 0 ? 4 : 1;
+        return a with { Face = face, Skin = skin, Eyes = eyes, HairColour = older ? a.HairColour : hair, Hair = cut };
+    }
+
+    /// <summary>A stranger's age as their face has it: twenty to fifty-five, the grey ones sixty to eighty.</summary>
+    private static float AgeOf(int index, bool older)
+    {
+        float t = Hash(index, 0xA6E1u) % 1000u / 999f;
+        return older ? 0.7f + 0.3f * t : 0.02f + 0.55f * t;
+    }
+
+    private static Bearing BearingOf(int index, bool older)
+    {
+        uint h = Hash(index, 0xBEA2u);
+        float Next() { h = h * 1103515245u + 12345u; return (h >> 16) % 1000u / 999f; }
+        float stoop = Next() * Next() * 0.16f + (older ? 0.10f : 0f);
+        return new Bearing(Lean: (Next() - 0.4f) * 0.07f, Stoop: stoop, Nod: (Next() - 0.45f) * 0.22f, Swing: older ? 0.55f + 0.4f * Next() : 0.6f + 0.75f * Next(),
+            Splay: Next() * 0.07f, On: true);
     }
 
     /// <summary>Child look <paramref name="index"/> (any int, wrapped to <see cref="Children"/>): bright colours, most with a school bag.</summary>
     public static StreetPerson Child(int index)
     {
         index = (int)((uint)index % Children);
-        if (ChildCache[index] is { } done) return done;
+        if (ChildCache[index] is { } done && done.Detail == HumanMeshBuilder.FigureDetail) return done;
         uint h = Hash(index, 0xC41Du);
         int Next(int n) { h = h * 1103515245u + 12345u; return (int)((h >> 16) % (uint)n); }
         var a = Appearance.ForSeed(index * 104729 + 3);
@@ -173,7 +240,7 @@ public static class StreetPeople
         }).With(a);
         uint b = Hash(index, 0xBA12u);
         var bag = (b % 100) switch { < 55 => StreetBag.SchoolThek, < 75 => StreetBag.Daypack, _ => StreetBag.None };
-        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8) }, 0.55f + Next(16) * 0.01f, 1f, true);
+        var p = new StreetPerson(new FigureLook(palette) { Bag = BagOf(bag, b >> 8), Finest = HumanMeshBuilder.RealNone }.InStyle(), 0.55f + Next(16) * 0.01f, 1f, true);
         ChildCache[index] = p;
         return p;
     }
@@ -212,14 +279,15 @@ public static class StreetPeople
         {
             frames = new ArrayMesh[Frames + 1];
             var f = new SkinnedFigure();
-            f.Show(Skin(p));
+            // far off: a realistic figure's coarsest mesh (a baked copy has no finer ones to choose from)
+            f.Show(p.Look.Real != HumanMeshBuilder.RealNone ? HumanMeshBuilder.Skin(p.Look with { Real = HumanMeshBuilder.RealFar }) : Skin(p));
             for (int i = 0; i < Frames; i++)
             {
-                HumanMeshBuilder.PoseStride(f, FrameSpeed, (i + 0.5f) / Frames);
+                HumanMeshBuilder.PoseStride(f, FrameSpeed, (i + 0.5f) / Frames, bearing: p.Bearing);
                 frames[i] = f.Baked();
             }
             // the last: standing (a walker waiting at a kerb)
-            HumanMeshBuilder.PoseStride(f, 0f, 0f);
+            HumanMeshBuilder.PoseStride(f, 0f, 0f, bearing: p.Bearing);
             frames[Frames] = f.Baked();
             f.Free();
             FramesKept[p.Look] = frames;
