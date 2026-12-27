@@ -68,9 +68,10 @@ public sealed class LeafCollision
 
     /// <summary>
     /// <c>--nopavinggrade</c>: the town paving as the preprocessor laid it, ungraded (#2673): the way back, and the "before"
-    /// of a pair of pictures. Every peer must agree on it, as on the ground.
+    /// of a pair of pictures. Every peer must agree on it, as on the ground. Set only by <c>--pavingdoorcheck</c>, which
+    /// prepares the same leaves both ways in one run.
     /// </summary>
-    public static readonly bool NoPavingGrade = Core.CmdArgs.Has("--nopavinggrade");
+    public static bool NoPavingGrade { get; set; } = Core.CmdArgs.Has("--nopavinggrade");
 
     /// <summary>
     /// What preparing the leaves costs on their workers, and the paving grade's share of it (#2673): a line in the log every
@@ -88,7 +89,8 @@ public sealed class LeafCollision
             if (n % CostEvery != 0) return;
             double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             GD.Print($"[earth] leaves prepared: {n}, {a * ms / n:F0} ms a leaf on its worker, the paving grade {g * ms / n:F1} ms of it ({100.0 * g / Math.Max(1, a):F1} %, #2673: "
-                + $"footprints {LeafPaving.FootprintTicks * ms / n:F1}, lattice {LeafPaving.LatticeTicks * ms / n:F1}, bands {LeafPaving.BandTicks * ms / n:F1}, grade {LeafPaving.GradeTicks * ms / n:F1} ms)");
+                + $"footprints {LeafPaving.FootprintTicks * ms / n:F1}, lattice {LeafPaving.LatticeTicks * ms / n:F1}, bands {LeafPaving.BandTicks * ms / n:F1}, grade {LeafPaving.GradeTicks * ms / n:F1} ms; "
+                + $"the plan's own ground {LeafStand.PlanTicks * ms / n:F1} ms, {100.0 * (g + LeafStand.PlanTicks) / Math.Max(1, a):F1} % with it)");
         }
     }
 
@@ -110,7 +112,8 @@ public sealed class LeafCollision
         graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
-        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn);
+        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn,
+            ReferenceEquals(bare, vertices0) ? null : vertices0);
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];

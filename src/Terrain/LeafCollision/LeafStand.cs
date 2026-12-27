@@ -96,7 +96,11 @@ public sealed class LeafStand
     /// planned on it stand on the graded ground.
     /// </summary>
     /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
-    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true)
+    /// <summary>Stopwatch ticks spent on the plan's own grid (<c>planBare</c>, #2673), for the grade's cost line.</summary>
+    public static long PlanTicks;
+
+    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
+        float[]? planBare = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -120,7 +124,20 @@ public sealed class LeafStand
         var grid = LeafStandIn.Grid(id, vertices, side, nearest);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
         // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)
-        if (buildings != null) FloorLift.Apply(buildings, grid, roads);
+        // the town paving's grade (#2673) never changes a building's plan: the floors and the doors are read off the ground as
+        // the leaf had it (planBare), so a forecourt graded a few metres out moves no door, unit or floor. The facade's foot keeps
+        // its height (PavingGrade.FootM), so a sill still meets the ground it stands on
+        var planGrid = grid;
+        if (planBare != null && buildings != null)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var plan = (float[])planBare.Clone();
+            blend?.Invoke(plan);
+            SitePads.Apply(plan, pads);
+            planGrid = LeafStandIn.Grid(id, plan, side, new int[nearest.Length]);
+            Interlocked.Add(ref PlanTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+        }
+        if (buildings != null) FloorLift.Apply(buildings, planGrid, roads);
 
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
@@ -146,7 +163,7 @@ public sealed class LeafStand
                 }
             }
             // a door its plan has no doorway for is not there (#1766)
-            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, grid, sites);
+            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, planGrid, sites);
             doors = DoorWarden.Openable(buildings, rawDoors);
             // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
             // and the street trees (#2289) on the same slots, their trunks in pits colliding too

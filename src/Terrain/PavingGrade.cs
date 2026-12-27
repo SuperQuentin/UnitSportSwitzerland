@@ -24,6 +24,13 @@ public static class PavingGrade
     /// <summary>A facade this near makes the paving a forecourt graded to its foot (m).</summary>
     public const float FacadeM = 6f;
 
+    /// <summary>
+    /// A facade's foot: every point this near a lattice point inside a building keeps its height. A wall falls anywhere
+    /// between lattice points, so the stand-in's 1 m grid reads the ground at a wall from points up to two lattice steps out;
+    /// holding only the next ring moved the ground under a door's sill by up to 1.6 m and cost doors (#2673, Servette).
+    /// </summary>
+    public const float FootM = 2.8f;
+
     /// <summary>The street's edge is looked for this far from a paved point (m); farther, the paving is open.</summary>
     public const float StreetM = 15f;
 
@@ -94,14 +101,16 @@ public static class PavingGrade
             }
         // the facades' feet: outside a building, beside one
         var foot = new bool[cells];
+        int footR = (int)MathF.Floor(FootM / step);
         for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
             {
                 int c = j * w + i;
                 if (inside[c] || missing[c]) continue;
-                for (int dj = -1; dj <= 1 && !foot[c]; dj++)
-                    for (int di = -1; di <= 1; di++)
+                for (int dj = -footR; dj <= footR && !foot[c]; dj++)
+                    for (int di = -footR; di <= footR; di++)
                     {
+                        if ((di * di + dj * dj) * step * step > FootM * FootM) continue;
                         int a = i + di, b = j + dj;
                         if ((uint)a < (uint)w && (uint)b < (uint)h && inside[b * w + a]) { foot[c] = true; break; }
                     }
