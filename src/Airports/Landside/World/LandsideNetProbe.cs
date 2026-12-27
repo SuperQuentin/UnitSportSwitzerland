@@ -152,7 +152,7 @@ public partial class LandsideNetProbe : ChatProbe
             if (had.Any(h => h.DistanceTo(way[first]) < 30)) continue;
             had.Add(way[first]);
             var line = way.Skip(first).ToList();
-            Vector3 W(int i) => Me!.Origin!.ToWorld(line[i]);
+            Vector3 W(int i) => OnGround(place, Me!.Origin!.ToWorld(line[i]));
             if (!await InCar(W(0), W(1))) { Expect(false, $"into a car on the way in, at {Local(place, Me!.GlobalPosition)}, on the ground: {Me.IsOnFloor()}, the road at {Local(place, W(0))}"); continue; }
             double began = GameClock.Now;
             int stops = await Drive(place, W, line.Count, 6);
@@ -186,6 +186,13 @@ public partial class LandsideNetProbe : ChatProbe
         int stops = await Drive(place, i => way[i], way.Count, 2.5f);
         Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[1])}, stopped {stops} times");
         Me!.SetRide(Player.RideKind.OnFoot);
+    }
+
+    /// <summary>A planned way has places and no heights: the point on the ground there, at the terminal's floor where that is not known yet.</summary>
+    private Vector3 OnGround(TerminalPlace place, Vector3 at)
+    {
+        at = AirportTerminals.Instance!.Transform(place) * (Local(place, at) with { Y = 0 });
+        return Me!.Terrain?.TryGetHeight(at, out float y) == true ? at with { Y = y } : at;
     }
 
     private static Vector3 Local(TerminalPlace place, Vector3 at) => AirportTerminals.Instance!.Transform(place).AffineInverse() * at;
