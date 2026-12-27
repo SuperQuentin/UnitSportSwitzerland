@@ -96,18 +96,11 @@ internal sealed class AirportStage
         throw Missing($"no floor on level {level} at {at}");
     }
 
-    /// <summary>In the street before the terminal's door, looking at it.</summary>
-    public async Task ToTheStreet()
-    {
-        var door = Plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.To < 0).MaxBy(d => d.Width) ?? throw Missing("no door to the street");
-        await Put(door.Level, door.At + door.Out * 3, door.At);
-    }
-
-    /// <summary>In the check-in hall, a few metres inside the street door.</summary>
+    /// <summary>A few metres inside the street door nearest to the check-in, which may be a floor up.</summary>
     public async Task ToTheHall()
     {
         var desk = Plan.Anchors.First(a => a.Kind == AnchorKind.Desk && !Second(a));
-        var door = Plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.To < 0 && d.Level == desk.Level).MinBy(d => d.At.DistanceTo(desk.At)) ?? throw Missing("no door to the hall");
+        var door = Plan.Doors.Where(d => d.Kind == DoorKind.Entrance && d.To < 0).OrderBy(d => Math.Abs(d.Level - desk.Level)).ThenBy(d => d.At.DistanceTo(desk.At)).FirstOrDefault() ?? throw Missing("no door from the street");
         await Put(door.Level, door.At - door.Out * 3, door.At - door.Out * 12);
     }
 
@@ -192,15 +185,18 @@ internal sealed class AirportStage
     /// </summary>
     public async Task<Flight> Boarding(Func<Flight, bool> fits, double minutes, bool late = false)
     {
-        var now = AirportFlights.Now;
-        DateTime From(Flight f) => f.At(FlightEventKind.Boarding) is { } b && b > now ? b : now;
-        var flight = AirportFlights.Book(Site.Code)!.Between(now, now.AddHours(3))
-            .Where(f => !f.Arrives && !f.Cancelled && f.Stand != null && f.At(FlightEventKind.GateClosed) is { } shut && (shut - From(f)).TotalMinutes >= minutes
-                && PassengerPlaces.SeatsOf(Site.Code, f) != null && ReaderOf(f) != null && fits(f))
-            .OrderBy(From).ThenBy(f => f.Blocks).FirstOrDefault() ?? throw Missing("no flight that fits in the next three hours");
+        var flight = Find(fits, minutes) ?? throw Missing("no flight that fits in the next three hours");
         await HurryTo(late ? flight.At(FlightEventKind.GateClosed)!.Value.AddMinutes(-minutes) : From(flight));
         return flight;
     }
+
+    /// <summary>From when on a flight can be boarded: now, when it is called already.</summary>
+    private static DateTime From(Flight f) => f.At(FlightEventKind.Boarding) is { } b && b > AirportFlights.Now ? b : AirportFlights.Now;
+
+    private Flight? Find(Func<Flight, bool> fits, double minutes) => AirportFlights.Book(Site.Code)!.Between(AirportFlights.Now, AirportFlights.Now.AddHours(3))
+        .Where(f => !f.Arrives && !f.Cancelled && f.Stand != null && f.At(FlightEventKind.GateClosed) is { } shut && (shut - From(f)).TotalMinutes >= minutes
+            && PassengerPlaces.SeatsOf(Site.Code, f) != null && ReaderOf(f) != null && fits(f))
+        .OrderBy(From).ThenBy(f => f.Blocks).FirstOrDefault();
 
     /// <summary>The flights' clock at a moment, by running everything faster until then.</summary>
     public async Task HurryTo(DateTime then)
@@ -361,7 +357,17 @@ internal sealed class AirportStage
     public async Task AtABusGate()
     {
         await Until(() => AirRamp.Instance?.Planned(Site.Code) == true, 240, "the buses are not planned");
-        var f = await AtTheGate(f => AirRamp.Instance!.BusesOf(Site.Code, f.Id) is { Trips.Count: > 0 } b && b.Trips.Exists(t => t.In.To > AirTraffic.Clock + 240), 6);
+        bool Bus(Flight f) => AirRamp.Instance!.BusesOf(Site.Code, f.Id) is { } b && b.Trips.Exists(t => t.In.To > AirTraffic.Clock + 240);
+        // (such a gate may be in any of the airport's buildings)
+        var (place, building) = (Place, Building);
+        foreach (var t in AirportTerminals.Known.Where(t => t.Site.Code == place.Site.Code).OrderBy(t => t.Key == place.Key ? 0 : 1).ThenBy(t => t.Key, StringComparer.Ordinal))
+        {
+            if (AirportTerminals.Instance?.Standing.TryGetValue(t.Key, out var there) != true) continue;
+            (Place, Building) = (t, there!);
+            if (Find(Bus, 6) != null) break;
+            (Place, Building) = (place, building);
+        }
+        var f = await AtTheGate(Bus, 6);
         var bus = AirRamp.Instance!.BusesOf(Site.Code, f.Id)!.Trips.Find(t => t.In.To > AirTraffic.Clock + 60);
         if (bus != null) await HurryTo(AirTraffic.At(bus.In.From - 60));
     }

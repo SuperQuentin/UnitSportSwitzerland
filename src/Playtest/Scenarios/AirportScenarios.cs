@@ -50,7 +50,7 @@ public static class AirportScenarios
 
     [PlaytestScenario("airport1-30-check-in", "Ticket, seat, bag, security", Category)]
     private static PlaytestScenario CheckIn() => Step(
-        $"You are in the check-in hall with a bag on your back. Pick a flight on the big board that leaves in one to two hours. Go to its desk and use it ({Use}): buy the ticket, check in, "
+        $"You are just inside the terminal's street door with a bag on your back. Follow the signs to the check-in. Pick a flight on the big board that leaves in one to two hours. Go to its desk and use it ({Use}): buy the ticket, check in, "
         + "try another seat, drop the bag. Then follow the words on the screen through security.",
         ["Is the board easy to read from where you would stop?",
          "Was it always clear what to do next?",
@@ -89,10 +89,10 @@ public static class AirportScenarios
 
     [PlaytestScenario("airport2-010-footbridge", "The far car park and the footbridge", Category)]
     private static PlaytestScenario Footbridge() => Step(
-        "You are in the car park \"Parking des Ailes\", about ten minutes from the terminal. Walk the marked way over the footbridge to the check-in hall.",
+        "You are in car park P1, \"Parking des Ailes\", about ten minutes from the terminal. Walk the marked way over the footbridge to the check-in hall.",
         ["Is the marked way clear all along, the footbridge included?",
          "Is anything in your way, or floating, or missing?"],
-        ["src/Airports/Landside/**"], (_, s) => s.InThePark("Parking des Ailes"));
+        ["src/Airports/Landside/**"], (_, s) => s.InThePark("P1"));
 
     [PlaytestScenario("airport2-020-rental", "A rental car", Category)]
     private static PlaytestScenario Rental() => Step(
@@ -111,7 +111,7 @@ public static class AirportScenarios
 
     [PlaytestScenario("airport2-040-french-sector", "The French sector", Category)]
     private static PlaytestScenario FrenchSector() => Step(
-        "You are in the check-in hall. Pick a flight to Paris or Nice on the board and follow the signs: they go through the door marked France to its own desks and security. Behind it, walk through the open border door to the Swiss side and back.",
+        "You are just inside the terminal's street door. Pick a flight to Paris or Nice on the board and follow the signs: they go through the door marked France to its own desks and security. Behind it, walk through the open border door to the Swiss side and back.",
         ["Did you find the French desks without guessing?",
          "Is it always clear which country's side you are on?",
          "In the French lounge, are the announcements French first, then English?"],
@@ -119,7 +119,7 @@ public static class AirportScenarios
 
     [PlaytestScenario("airport2-050-moving", "Lift, escalator, moving walkway", Category)]
     private static PlaytestScenario Moving() => Step(
-        "You are in the check-in hall. Ride an escalator up and one down standing still, then walking. Ride a lift. Behind security, if you like, step on a moving walkway and off its side end.",
+        "You are just inside the terminal's street door. Ride an escalator up and one down standing still, then walking. Ride a lift. Behind security, if you like, step on a moving walkway and off its side end.",
         ["Is every ride smooth, without a jolt at its ends?",
          "Do the lift's doors and sounds fit what you see?"],
         ["src/Airports/Building/**"], (_, s) => s.ToTheHall());
