@@ -73,12 +73,66 @@ without 12 GB free, then queues again. `bash tools/lib/guard.sh status` shows it
   `data/gwr/data.sqlite`, and the 90 sheet zips in `data/buildings3d` (the newest flight of each, as `cube-nas-chain.sh` picks
   them).
 - **Build:** a fresh worktree of `main` after the last piece merges, built Release (TerrainPreprocessor, RoadGen), outside the
-  project folders' `test_output` (`no-builds-inside-the-project`). Ready, Dec 25: `E:/UnitSportSwitzerland/rebuild-street-tools`,
-  detached at `288acbfd6` (#2785 merged; #2776, #2786 in), TerrainPreprocessor and RoadGen built Release, the game Debug for
-  the pictures. **It must move to a `main` with #2905 and be rebuilt before the run.** A later merge that touches the tools means a `git checkout --detach origin/main` and a rebuild there. The script runs at below-normal priority, waits for 6 GB of
+  project folders' `test_output` (`no-builds-inside-the-project`). Ready, Dec 27: `E:/UnitSportSwitzerland/rebuild-street-tools`,
+  detached at `5cae5c7a2` (#2905, #3023, #3061, #3081 in), TerrainPreprocessor and RoadGen built Release, the game Debug for
+  the pictures, and `compare` rebuilt against its TerrainFormat. Main's later commits up to `3a96c05fb` touch no tool (#3079,
+  #3100: the game only). A later merge that touches `tools/TerrainPreprocessor`, `tools/RoadGen` or `tools/TerrainFormat`
+  means a `git checkout --detach origin/main` and a rebuild there (#3105, merged solids taking the largest building's record,
+  would be one). **Moved Dec 27 to `4c86a7c7f` (#3105 in), rebuilt.** The script runs at below-normal priority, waits for 6 GB of
   free RAM before each step, and keeps `<step>.done` markers so that a restart resumes, as `rebuild2374/run.sh` does.
 - **Peak memory:** each step's peak working set is logged. Today's runs logged it only for the leaf stages; the script samples
   the step's process every 10 s.
+
+## Merged since the Dec 25 build (checked Dec 27)
+
+160 commits, none of them a new file format or a new step: the leaf sections and the stages' inputs are as above.
+- **The leaf network (C4) carries them:** #2840 (two streets running on through a shared point make a junction), #2859
+  (bike lines to the junction), #2894 (crosswalks from OSM crossings), #2944 (median pockets), #2993 and #2997
+  (transitions), #3014 (lane furniture off the final carriageway), #3038 (street corners whatever the block size), #3053
+  (one stop sign at a bus stop), #3023 (Ontario's junction slabs, nothing in B4). Junctions and road segments may move:
+  explain any count past 1 % in `compare` against these before the swap.
+- **The game reads more of what C2 writes:** #3042 has the village looks read the register's periods, which today's
+  leaves lack (periods 0). The staged leaves have them, so Saillon's and Gy's houses may look different in check 4's
+  pictures: expected, not a fault.
+- **Runtime only:** #3029 (a leaf's own street trees), #3061 (shutters), #3079, #3081, #3100. No rebuild needed for them.
+- **`check-release.sh`** no longer counts Godot's leak report at exit or the NPC talk tally as load errors (6b5baf8dc).
+  The dry run with v0.294.0 loaded Saillon, Gy and Hermance with none. Carouge was stopped by the guard for RAM.
+
+### #3105: a merged solid told by the largest building in it (expected changes)
+
+C2 now takes a merged solid's kind, storeys, year and period from the largest building's register record in it.
+Its geometry and its EGID stay.
+- **Expected (E's numbers on B4):** about 2,600 solids get other details, about 2,400 of them another kind, storeys or
+  year. 922 get windows and 11 lose theirs.
+- **`compare` checks it solid by solid** (Dec 27):
+  - each leaf's solids, in order, must keep their EGID and triangle count, and a difference is a stop;
+  - it counts "solids with another kind, storeys or year" (and each apart), to set against the 2,400.
+  - It cannot count windows: those are the mesh's.
+- **The log:** C2 logs `N told by a larger building in them`, and `run.sh` sums it in its last lines. A town with 0 means
+  the rule did not run.
+- **Picture:** check 4 gains `mermillod`, Avenue Cardinal-Mermillod 36-40 in Carouge (EGID 2034817), looking up at it.
+  Today it is a grey cube; staged, it must have nine storeys with windows.
+- **E's trap:** F5 (`--building-years`) re-reads each flat building's years by its EGID, so on the staged flat tiles a
+  merged solid gets its old record's year back. Those tiles are never swapped, but C2's `--settlement-tiles` samples
+  them for the class grid. That is a small mismatch in the years the classes count, and no stop.
+
+### The five signals (647 against 642)
+
+#2374's leaves gained five real OSM signals at 2496871/1119688, 2501839/1132906, 2509170/1142199, 2534857/1152770 and
+2542685/1151949, and an earlier staged build lost them. The leaf network of main at `5cae5c7a2` (#3023 in) was rebuilt in an
+800 m box round each, on scratch copies, with a fresh v10 overlay (`E:/UnitSportSwitzerland/scratch/3052/sig2/run.sh`,
+12 min plus the queue). `compare` against today: signals 647 / 647, junctions 44,490 / 44,490, `RESULT pass`. So main keeps
+them; if the full build still shows 642, the cause is outside those boxes.
+
+### Space, measured Dec 27
+
+- **E: at its peak, about 4 GB:**
+  - the copies, 1.2 GB: flat 0.4 GB, flat temp 0.02 GB, leaves 0.65 GB, leaf temp 0.09 GB;
+  - the unzipped swissBUILDINGS3D sheets of C2, 1.5 to 2.5 GB (0.81 GB of zips);
+  - C4 rewriting the bundles, about 0.2 GB;
+  - logs and the checks' scratch user data, about 0.1 GB.
+- **D: at the swap: 0.75 GB** (the leaves and their temp copied as `.newSL`), with 30 GB free.
+- `run.sh` refuses to start under 25 GB free on E:, which had 41.7 GB on Dec 27.
 
 ## The steps, in order
 

@@ -19,7 +19,7 @@ namespace UnitSport.Airports.Journey;
 /// in one piece, in a car and on foot, led by nothing but the signs. Each part is a try of its own: one that fails says why, the player is
 /// set at its end and the next begins. Prints a table (<see cref="JourneySheet"/>). <c>--passengershots DIR</c> (windowed): a picture of each part.
 /// The road is in <c>AirportJourneyProbe.Road.cs</c>, the terminal and the aircraft in <c>AirportJourneyProbe.Hall.cs</c>, the flight and the
-/// way out in <c>AirportJourneyProbe.Flight.cs</c>. <c>--journeyback</c> (with <c>--passengerlands</c>): the way out alone, from a gate to the street.
+/// way out in <c>AirportJourneyProbe.Flight.cs</c>. <c>--journeyback</c> (with <c>--passengerlands</c>): the way out alone, from a gate to the street; <c>--journeyroad</c>: from the road to the door alone.
 /// </summary>
 public partial class AirportJourneyProbe : Passenger.PassengerProbe
 {
@@ -105,6 +105,7 @@ public partial class AirportJourneyProbe : Passenger.PassengerProbe
         }
         else await OnFootInThePark();
         await Part("fingerposts to the door", ToTheDoor, InTheHall);
+        if (CmdArgs.Has("--journeyroad")) return;
         await Part("signs to the desks", ToTheDesk, AtTheDesk);
         await Part("ticket, check-in, bag", AtTheCounter, ByRequest);
         if (_flight == null) { Expect(false, "no flight to go on for"); return; }
