@@ -6,6 +6,7 @@ missing with its own moves and lips.
 
     python tools/video-track.py clip.mp4 [clip2.mp4 ...] --song song.ogg -o out.motion --sheet
     python tools/video-track.py --get-models      # once: MediaPipe pose, face and hand models into ~/.cache/refsheet, nothing else downloads
+    bash tools/deploy/get-video-tracker.sh       # or all of it at once, Python packages too, where the game looks first (Windows: Git Bash)
     python tools/video-track.py --selfcheck       # under a minute, needs no model
 
 Needs ffmpeg, and Python with mediapipe, opencv, numpy, Pillow. A link needs yt-dlp; its video is deleted afterwards. Progress is
