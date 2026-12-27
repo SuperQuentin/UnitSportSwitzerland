@@ -833,6 +833,15 @@ public static partial class TileRewriter
         foreach (var t in all)
         {
             var covered = Cover(t, cut: false);
+            // (#2998) the street written is the one planned: a transition over less of it ends in the street's middle
+            double got = covered.Count == 0 ? 0 : covered[^1].To;
+            if (got < t.Length - Layout.TransitionPlanner.MouthTolerance)
+            {
+                Interlocked.Increment(ref TransitionsWrittenShort);
+                var at = t.Arm.Axis?.At(0, 0) ?? default;
+                Console.Error.WriteLine(FormattableString.Invariant(
+                    $"  [WARN] layout write (#2998): link {t.Arm.LinkId}'s {(t.Far is null ? "transition" : "joined transition")} is written over {got:F2} m of street, planned over {t.Length:F2} m, mouth at {at.X:F1},{at.Y:F1}"));
+            }
             var clear = ClearOf(t, mine);
             var clearRiders = ClearOf(t, mine, riders: true);
             foreach (var (sp, from, to) in covered)

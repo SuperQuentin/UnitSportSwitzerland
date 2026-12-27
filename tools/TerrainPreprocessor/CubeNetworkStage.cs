@@ -197,6 +197,8 @@ public static class CubeNetworkStage
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
+        if (TileRewriter.TransitionsWrittenShort > 0)
+            Console.WriteLine($"    WARNING: layout write (#2998): {TileRewriter.TransitionsWrittenShort:N0} transitions written over less street than planned; see the [WARN] lines");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)
             Console.WriteLine($"    transition planner (#2944): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped:N0} held ends planned as without the hold, their street too short past the seam for the far end");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
