@@ -1,0 +1,1499 @@
+# to be recorded; the seconds are guessed
+# file	kind	seconds	words
+de/ajet-f615	Airline	0.49	AJet
+de/flug-7661	Phrase	0.49	Flug
+de/ell-6125	Letter	0.41	Ell
+de/ix-40c5	Letter	0.34	Ix
+de/eins-2d11	Digit	0.49	eins
+de/nach-3bd3	Phrase	0.49	nach
+de/london-b52f	City	0.63	London
+de/ist-zum-einsteigen-bereit-921a	Phrase	1.99	ist zum Einsteigen bereit
+de/gate-1a28	Phrase	0.49	Gate
+de/eins-2d11-end	Digit	0.57	eins
+de/aegean-airlines-619f	Airline	1.27	Aegean Airlines
+de/aer-lingus-3605	Airline	0.91	Aer Lingus
+de/air-baltic-ed45	Airline	0.91	Air Baltic
+de/air-cairo-12e7	Airline	0.84	Air Cairo
+de/air-canada-0b28	Airline	0.91	Air Canada
+de/air-dolomiti-53f4	Airline	1.06	Air Dolomiti
+de/air-europa-8f1d	Airline	0.91	Air Europa
+de/air-france-ea98	Airline	0.91	Air France
+de/air-india-ae57	Airline	0.84	Air India
+de/air-montenegro-daa2	Airline	1.2	Air Montenegro
+de/air-serbia-df9e	Airline	0.91	Air Serbia
+de/alpine-flightservice-06f8	Airline	1.63	Alpine Flightservice
+de/american-airlines-69a4	Airline	1.41	American Airlines
+de/arcus-air-logistic-f112	Airline	1.49	Arcus-Air Logistic
+de/austrian-airlines-1f44	Airline	1.41	Austrian Airlines
+de/british-airways-f42c	Airline	1.27	British Airways
+de/brussels-airlines-01c7	Airline	1.41	Brussels Airlines
+de/bulgaria-air-c659	Airline	1.06	Bulgaria Air
+de/cathay-pacific-d5bf	Airline	1.2	Cathay Pacific
+de/chair-airlines-5ad5	Airline	1.2	Chair Airlines
+de/china-eastern-airlines-0dbd	Airline	1.77	China Eastern Airlines
+de/condor-c151	Airline	0.63	Condor
+de/croatia-airlines-e021	Airline	1.34	Croatia Airlines
+de/delta-air-lines-897c	Airline	1.27	Delta Air Lines
+de/edelweiss-air-661c	Airline	1.13	Edelweiss Air
+de/egyptair-3477	Airline	0.77	Egyptair
+de/el-al-israel-airlines-59ef	Airline	1.7	El Al Israel Airlines
+de/emirates-20d2	Airline	0.77	Emirates
+de/ethiopian-airlines-bf8a	Airline	1.49	Ethiopian Airlines
+de/etihad-airways-5cd3	Airline	1.2	Etihad Airways
+de/eurowings-3eb2	Airline	0.84	Eurowings
+de/finnair-e230	Airline	0.7	Finnair
+de/gp-aviation-749b	Airline	0.99	GP Aviation
+de/ita-airways-98f8	Airline	0.99	ITA Airways
+de/iberia-airlines-73a8	Airline	1.27	Iberia Airlines
+de/icelandair-824d	Airline	0.91	Icelandair
+de/klm-6506	Airline	0.41	KLM
+de/km-malta-airlines-764c	Airline	1.41	KM Malta Airlines
+de/korean-air-912a	Airline	0.91	Korean Air
+de/lot-polish-airlines-cda6	Airline	1.56	LOT Polish Airlines
+de/lufthansa-4aec	Airline	0.84	Lufthansa
+de/nile-air-4514	Airline	0.77	Nile Air
+de/norwegian-air-shuttle-58d4	Airline	1.7	Norwegian Air Shuttle
+de/oman-air-8d82	Airline	0.77	Oman Air
+de/pegasus-airlines-e7f0	Airline	1.34	Pegasus Airlines
+de/qatar-airways-195a	Airline	1.13	Qatar Airways
+de/royal-air-maroc-d1af	Airline	1.27	Royal Air Maroc
+de/royal-jordanian-983a	Airline	1.27	Royal Jordanian
+de/sas-8ed3	Airline	0.41	SAS
+de/saudia-4e02	Airline	0.63	Saudia
+de/singapore-airlines-d729	Airline	1.49	Singapore Airlines
+de/sunexpress-e6b7	Airline	0.91	SunExpress
+de/swiss-d2fc	Airline	0.56	Swiss
+de/tap-portugal-627f	Airline	1.06	TAP Portugal
+de/thai-airways-international-a62d	Airline	2.06	Thai Airways International
+de/turkish-airlines-c973	Airline	1.34	Turkish Airlines
+de/united-airlines-c355	Airline	1.27	United Airlines
+de/vistajet-germany-2064	Airline	1.34	VistaJet Germany
+de/vueling-airlines-12b1	Airline	1.34	Vueling Airlines
+de/easyjet-bcfc	Airline	0.7	easyJet
+de/abu-dhabi-031f	City	0.84	Abu Dhabi
+de/addis-ababa-4d60	City	0.99	Addis Ababa
+de/agadir-ed48	City	0.63	Agadir
+de/algier-2a27	City	0.63	Algier
+de/alicante-9a7d	City	0.77	Alicante
+de/amman-153f	City	0.56	Amman
+de/amsterdam-ec62	City	0.84	Amsterdam
+de/ankara-f9bc	City	0.63	Ankara
+de/antalya-d833	City	0.7	Antalya
+de/arusha-6f9e	City	0.63	Arusha
+de/athen-0b82	City	0.56	Athen
+de/bangalore-9178	City	0.84	Bangalore
+de/bangkok-11ed	City	0.7	Bangkok
+de/barcelona-23a3	City	0.84	Barcelona
+de/bari-6a5d	City	0.49	Bari
+de/beirut-c683	City	0.63	Beirut
+de/belgrad-d871	City	0.7	Belgrad
+de/berlin-0fe7	City	0.63	Berlin
+de/bern-fbd1	City	0.49	Bern
+de/bilbao-2154	City	0.63	Bilbao
+de/birmingham-b701	City	0.91	Birmingham
+de/bogota-49f2	City	0.63	Bogota
+de/bologna-43a7	City	0.7	Bologna
+de/bordeaux-5416	City	0.77	Bordeaux
+de/boston-1929	City	0.63	Boston
+de/bremen-4d83	City	0.63	Bremen
+de/brindisi-040c	City	0.77	Brindisi
+de/bristol-6332	City	0.7	Bristol
+de/brussel-3d13	City	0.7	Brüssel
+de/budapest-3e92	City	0.77	Budapest
+de/bukarest-5e68	City	0.77	Bukarest
+de/cagliari-b9f3	City	0.77	Cagliari
+de/cancun-ac79	City	0.63	Cancún
+de/cartagena-77d9	City	0.84	Cartagena
+de/casablanca-902d	City	0.91	Casablanca
+de/catania-6dbb	City	0.7	Catania
+de/chicago-dcf4	City	0.7	Chicago
+de/cluj-napoca-524c	City	0.99	Cluj-Napoca
+de/colombo-6a0a	City	0.7	Colombo
+de/dalaman-8881	City	0.7	Dalaman
+de/doha-9640	City	0.49	Doha
+de/dresden-cc9b	City	0.7	Dresden
+de/dschidda-b8c0	City	0.77	Dschidda
+de/dubai-9038	City	0.56	Dubai
+de/dublin-9394	City	0.63	Dublin
+de/dusseldorf-c607	City	0.91	Düsseldorf
+de/edinburgh-edf7	City	0.84	Edinburgh
+de/egelsbach-12c6	City	0.84	Egelsbach
+de/espargos-9d29	City	0.77	Espargos
+de/evenes-f1cc	City	0.63	Evenes
+de/faro-9243	City	0.49	Faro
+de/florenz-15b3	City	0.7	Florenz
+de/frankfurt-97bf	City	0.84	Frankfurt
+de/fuerteventura-e967	City	1.13	Fuerteventura
+de/funchal-3760	City	0.7	Funchal
+de/gaziantep-4a4a	City	0.84	Gaziantep
+de/genf-144b	City	0.49	Genf
+de/gran-canaria-2581	City	1.06	Gran Canaria
+de/graz-8daa	City	0.49	Graz
+de/goteborg-d8f3	City	0.77	Göteborg
+de/hamburg-b336	City	0.7	Hamburg
+de/hannover-ae5d	City	0.77	Hannover
+de/helsinki-7d26	City	0.77	Helsinki
+de/hongkong-4f37	City	0.77	Hongkong
+de/hurghada-90b8	City	0.77	Hurghada
+de/istanbul-af06	City	0.77	Istanbul
+de/ivalo-e3a6	City	0.56	Ivalo
+de/johannesburg-3600	City	1.06	Johannesburg
+de/kairo-b7ea	City	0.56	Kairo
+de/kapstadt-3a3e	City	0.77	Kapstadt
+de/kiembi-samaki-44c8	City	1.13	Kiembi Samaki
+de/kittila-e1d3	City	0.7	Kittila
+de/kopenhagen-d4f4	City	0.91	Kopenhagen
+de/kosice-2e92	City	0.63	Košice
+de/krakau-ea55	City	0.63	Krakau
+de/kuusamo-8c99	City	0.7	Kuusamo
+de/koln-cab2	City	0.49	Köln
+de/lamezia-terme-ed80	City	1.13	Lamezia Terme
+de/lanzarote-8a53	City	0.84	Lanzarote
+de/larnarca-1554	City	0.77	Larnarca
+de/liberia-7cc4	City	0.7	Liberia
+de/lima-998f	City	0.49	Lima
+de/lissabon-153a	City	0.77	Lissabon
+de/ljubljana-b2f2	City	0.84	Ljubljana
+de/los-angeles-3d00	City	0.99	Los Angeles
+de/luqa-47a3	City	0.49	Luqa
+de/luxemburg-ea08	City	0.84	Luxemburg
+de/lyon-f52d	City	0.49	Lyon
+de/madrid-ee1d	City	0.63	Madrid
+de/mahe-e081	City	0.49	Mahe
+de/mailand-1980	City	0.7	Mailand
+de/male-bba8	City	0.49	Malé
+de/manchester-59e1	City	0.91	Manchester
+de/manching-0fbf	City	0.77	Manching
+de/marrakech-7bdb	City	0.84	Marrakech
+de/marsa-alam-121a	City	0.91	Marsa Alam
+de/marseille-9bb7	City	0.84	Marseille
+de/maskat-c371	City	0.63	Maskat
+de/miami-507a	City	0.56	Miami
+de/montreal-b34e	City	0.77	Montreal
+de/mumbai-e232	City	0.63	Mumbai
+de/malaga-4e0a	City	0.63	Málaga
+de/munchen-b264	City	0.7	München
+de/neapel-de37	City	0.63	Neapel
+de/neu-delhi-f810	City	0.84	Neu-Delhi
+de/new-york-fc7c	City	0.77	New York
+de/newark-54d4	City	0.63	Newark
+de/nizza-e070	City	0.56	Nizza
+de/ohrid-bdbe	City	0.56	Ohrid
+de/oslo-8ae8	City	0.49	Oslo
+de/palermo-ed5e	City	0.7	Palermo
+de/palma-de-mallorca-2140	City	1.41	Palma de Mallorca
+de/paris-d59f	City	0.56	Paris
+de/philadelphia-8937	City	1.06	Philadelphia
+de/phuket-4f0f	City	0.63	Phuket
+de/podgorica-4767	City	0.84	Podgorica
+de/port-louis-490e	City	0.91	Port Louis
+de/porto-34f7	City	0.56	Porto
+de/prag-b8dd	City	0.49	Prag
+de/prishtina-4740	City	0.84	Prishtina
+de/pula-c4eb	City	0.49	Pula
+de/punta-cana-8cef	City	0.91	Punta Cana
+de/rabil-025c	City	0.56	Rabil
+de/radom-a751	City	0.56	Radom
+de/reykjavik-3592	City	0.84	Reykjavík
+de/riga-1613	City	0.49	Riga
+de/rom-b348	City	0.41	Rom
+de/rovaniemi-dfa6	City	0.84	Rovaniemi
+de/saint-louis-23f7	City	0.99	Saint-Louis
+de/san-francisco-4872	City	1.13	San Francisco
+de/san-jose-aa9e	City	0.77	San Jose
+de/santiago-de-compostela-88bf	City	1.77	Santiago de Compostela
+de/sarajevo-9b66	City	0.77	Sarajevo
+de/seoul-7575	City	0.56	Seoul
+de/sevilla-310c	City	0.7	Sevilla
+de/shanghai-48e5	City	0.77	Shanghai
+de/sharm-el-sheikh-eec8	City	1.27	Sharm el-Sheikh
+de/singapur-323a	City	0.77	Singapur
+de/skelleftea-3947	City	0.91	Skellefteå
+de/skopje-4837	City	0.63	Skopje
+de/sofia-c040	City	0.56	Sofia
+de/split-7ec1	City	0.56	Split
+de/sta-cruz-de-la-palma-79a3	City	1.63	Sta Cruz de la Palma
+de/stockholm-df39	City	0.84	Stockholm
+de/stuttgart-519a	City	0.84	Stuttgart
+de/sao-paulo-3701	City	0.84	São Paulo
+de/tallinn-3e93	City	0.7	Tallinn
+de/tampa-3dd5	City	0.56	Tampa
+de/tel-aviv-aacf	City	0.77	Tel Aviv
+de/teneriffa-604e	City	0.84	Teneriffa
+de/thessaloniki-fae5	City	1.06	Thessaloniki
+de/tiflis-d751	City	0.63	Tiflis
+de/tirana-c879	City	0.63	Tirana
+de/tokio-b43f	City	0.56	Tokio
+de/toronto-b806	City	0.7	Toronto
+de/troms-122b	City	0.63	Tromsø
+de/valencia-1981	City	0.77	Valencia
+de/varna-c04a	City	0.56	Varna
+de/vasco-da-gama-7068	City	1.13	Vasco da Gama
+de/venedig-6038	City	0.7	Venedig
+de/vilnius-ffae	City	0.7	Vilnius
+de/warschau-9605	City	0.77	Warschau
+de/washington-5753	City	0.91	Washington
+de/wien-e419	City	0.49	Wien
+de/wroc-aw-bad8	City	0.7	Wrocław
+de/zadar-eb64	City	0.56	Zadar
+de/zagreb-9de7	City	0.63	Zagreb
+de/izmir-fd00	City	0.56	İzmir
+de/ah-c186	Letter	0.34	Ah
+de/ah-c186-end	Letter	0.42	Ah
+de/beh-3ebe	Letter	0.41	Beh
+de/beh-3ebe-end	Letter	0.49	Beh
+de/zeh-199c	Letter	0.41	Zeh
+de/zeh-199c-end	Letter	0.49	Zeh
+de/deh-e823	Letter	0.41	Deh
+de/deh-e823-end	Letter	0.49	Deh
+de/eh-48a0	Letter	0.34	Eh
+de/eh-48a0-end	Letter	0.42	Eh
+de/eff-bf9c	Letter	0.41	Eff
+de/eff-bf9c-end	Letter	0.49	Eff
+de/geh-306d	Letter	0.41	Geh
+de/geh-306d-end	Letter	0.49	Geh
+de/hah-0eed	Letter	0.41	Hah
+de/hah-0eed-end	Letter	0.49	Hah
+de/ih-4e35	Letter	0.34	Ih
+de/ih-4e35-end	Letter	0.42	Ih
+de/jott-9263	Letter	0.49	Jott
+de/jott-9263-end	Letter	0.57	Jott
+de/kah-e5fb	Letter	0.41	Kah
+de/kah-e5fb-end	Letter	0.49	Kah
+de/ell-6125-end	Letter	0.49	Ell
+de/emm-8e2c	Letter	0.41	Emm
+de/emm-8e2c-end	Letter	0.49	Emm
+de/enn-edaa	Letter	0.41	Enn
+de/enn-edaa-end	Letter	0.49	Enn
+de/oh-4aab	Letter	0.34	Oh
+de/oh-4aab-end	Letter	0.42	Oh
+de/peh-2aa3	Letter	0.41	Peh
+de/peh-2aa3-end	Letter	0.49	Peh
+de/kuh-bc5c	Letter	0.41	Kuh
+de/kuh-bc5c-end	Letter	0.49	Kuh
+de/err-d0f4	Letter	0.41	Err
+de/err-d0f4-end	Letter	0.49	Err
+de/ess-e6ce	Letter	0.41	Ess
+de/ess-e6ce-end	Letter	0.49	Ess
+de/teh-b3d7	Letter	0.41	Teh
+de/teh-b3d7-end	Letter	0.49	Teh
+de/uh-caee	Letter	0.34	Uh
+de/uh-caee-end	Letter	0.42	Uh
+de/vau-c873	Letter	0.41	Vau
+de/vau-c873-end	Letter	0.49	Vau
+de/weh-94bb	Letter	0.41	Weh
+de/weh-94bb-end	Letter	0.49	Weh
+de/ix-40c5-end	Letter	0.42	Ix
+de/ypsilon-e3c8	Letter	0.7	Ypsilon
+de/ypsilon-e3c8-end	Letter	0.78	Ypsilon
+de/zett-6771	Letter	0.49	Zett
+de/zett-6771-end	Letter	0.57	Zett
+de/null-a5aa	Digit	0.49	null
+de/null-a5aa-end	Digit	0.57	null
+de/zwei-222c	Digit	0.49	zwei
+de/zwei-222c-end	Digit	0.57	zwei
+de/drei-4c9d	Digit	0.49	drei
+de/drei-4c9d-end	Digit	0.57	drei
+de/vier-3d9e	Digit	0.49	vier
+de/vier-3d9e-end	Digit	0.57	vier
+de/funf-b6af	Digit	0.49	fünf
+de/funf-b6af-end	Digit	0.57	fünf
+de/sechs-91d5	Digit	0.56	sechs
+de/sechs-91d5-end	Digit	0.64	sechs
+de/sieben-71e2	Digit	0.63	sieben
+de/sieben-71e2-end	Digit	0.71	sieben
+de/acht-2490	Digit	0.49	acht
+de/acht-2490-end	Digit	0.57	acht
+de/neun-36dc	Digit	0.49	neun
+de/neun-36dc-end	Digit	0.57	neun
+de/letzter-aufruf-fur-7af7	Phrase	1.49	Letzter Aufruf für
+de/neues-gate-d571	Phrase	0.91	Neues Gate
+de/startet-ab-gate-6838	Phrase	1.27	startet ab Gate
+de/ist-verspatet-d275-end	Phrase	1.21	ist verspätet
+de/neue-abflugzeit-5e84	Phrase	1.27	Neue Abflugzeit
+de/zehn-uhr-4581	Hour	0.77	zehn Uhr
+de/zehn-e4a7-end	Minute	0.57	zehn
+de/zehn-uhr-4581-end	Hour	0.85	zehn Uhr
+de/elf-f836-end	Minute	0.49	elf
+de/zwolf-b6bb-end	Minute	0.64	zwölf
+de/dreizehn-f91e-end	Minute	0.85	dreizehn
+de/vierzehn-1baf-end	Minute	0.85	vierzehn
+de/funfzehn-cad9-end	Minute	0.85	fünfzehn
+de/sechzehn-9067-end	Minute	0.85	sechzehn
+de/siebzehn-f4f1-end	Minute	0.85	siebzehn
+de/achtzehn-be69-end	Minute	0.85	achtzehn
+de/neunzehn-9e81-end	Minute	0.85	neunzehn
+de/zwanzig-35b3-end	Minute	0.78	zwanzig
+de/einundzwanzig-6d6c-end	Minute	1.21	einundzwanzig
+de/zweiundzwanzig-b375-end	Minute	1.28	zweiundzwanzig
+de/dreiundzwanzig-a705-end	Minute	1.28	dreiundzwanzig
+de/vierundzwanzig-a87d-end	Minute	1.28	vierundzwanzig
+de/funfundzwanzig-6e04-end	Minute	1.28	fünfundzwanzig
+de/sechsundzwanzig-ec6f-end	Minute	1.35	sechsundzwanzig
+de/siebenundzwanzig-1298-end	Minute	1.42	siebenundzwanzig
+de/achtundzwanzig-f38b-end	Minute	1.28	achtundzwanzig
+de/neunundzwanzig-0939-end	Minute	1.28	neunundzwanzig
+de/dreissig-82f4-end	Minute	0.85	dreissig
+de/einunddreissig-3bd4-end	Minute	1.28	einunddreissig
+de/zweiunddreissig-5097-end	Minute	1.35	zweiunddreissig
+de/dreiunddreissig-e77e-end	Minute	1.35	dreiunddreissig
+de/vierunddreissig-a195-end	Minute	1.35	vierunddreissig
+de/funfunddreissig-796b-end	Minute	1.35	fünfunddreissig
+de/sechsunddreissig-8496-end	Minute	1.42	sechsunddreissig
+de/siebenunddreissig-6351-end	Minute	1.49	siebenunddreissig
+de/achtunddreissig-d1e9-end	Minute	1.35	achtunddreissig
+de/neununddreissig-cf38-end	Minute	1.35	neununddreissig
+de/vierzig-2320-end	Minute	0.78	vierzig
+de/einundvierzig-3f6d-end	Minute	1.21	einundvierzig
+de/zweiundvierzig-464a-end	Minute	1.28	zweiundvierzig
+de/dreiundvierzig-6575-end	Minute	1.28	dreiundvierzig
+de/vierundvierzig-81a0-end	Minute	1.28	vierundvierzig
+de/funfundvierzig-9a39-end	Minute	1.28	fünfundvierzig
+de/sechsundvierzig-1bca-end	Minute	1.35	sechsundvierzig
+de/siebenundvierzig-acd7-end	Minute	1.42	siebenundvierzig
+de/achtundvierzig-9958-end	Minute	1.28	achtundvierzig
+de/neunundvierzig-bef8-end	Minute	1.28	neunundvierzig
+de/funfzig-0525-end	Minute	0.78	fünfzig
+de/einundfunfzig-a90b-end	Minute	1.21	einundfünfzig
+de/zweiundfunfzig-01ba-end	Minute	1.28	zweiundfünfzig
+de/dreiundfunfzig-bfab-end	Minute	1.28	dreiundfünfzig
+de/vierundfunfzig-52ee-end	Minute	1.28	vierundfünfzig
+de/funfundfunfzig-338a-end	Minute	1.28	fünfundfünfzig
+de/sechsundfunfzig-6763-end	Minute	1.35	sechsundfünfzig
+de/siebenundfunfzig-8060-end	Minute	1.42	siebenundfünfzig
+de/achtundfunfzig-3ec6-end	Minute	1.28	achtundfünfzig
+de/neunundfunfzig-35fa-end	Minute	1.28	neunundfünfzig
+de/null-uhr-5fb0-end	Hour	0.85	null Uhr
+de/null-uhr-5fb0	Hour	0.77	null Uhr
+de/ein-uhr-5a98-end	Hour	0.78	ein Uhr
+de/ein-uhr-5a98	Hour	0.7	ein Uhr
+de/zwei-uhr-ed74-end	Hour	0.85	zwei Uhr
+de/zwei-uhr-ed74	Hour	0.77	zwei Uhr
+de/drei-uhr-8706-end	Hour	0.85	drei Uhr
+de/drei-uhr-8706	Hour	0.77	drei Uhr
+de/vier-uhr-445d-end	Hour	0.85	vier Uhr
+de/vier-uhr-445d	Hour	0.77	vier Uhr
+de/funf-uhr-7092-end	Hour	0.85	fünf Uhr
+de/funf-uhr-7092	Hour	0.77	fünf Uhr
+de/sechs-uhr-2598-end	Hour	0.92	sechs Uhr
+de/sechs-uhr-2598	Hour	0.84	sechs Uhr
+de/sieben-uhr-61cc-end	Hour	0.99	sieben Uhr
+de/sieben-uhr-61cc	Hour	0.91	sieben Uhr
+de/acht-uhr-dcdf-end	Hour	0.85	acht Uhr
+de/acht-uhr-dcdf	Hour	0.77	acht Uhr
+de/neun-uhr-4377-end	Hour	0.85	neun Uhr
+de/neun-uhr-4377	Hour	0.77	neun Uhr
+de/elf-uhr-cbe7-end	Hour	0.78	elf Uhr
+de/elf-uhr-cbe7	Hour	0.7	elf Uhr
+de/zwolf-uhr-2826-end	Hour	0.92	zwölf Uhr
+de/zwolf-uhr-2826	Hour	0.84	zwölf Uhr
+de/dreizehn-uhr-a8e4-end	Hour	1.14	dreizehn Uhr
+de/dreizehn-uhr-a8e4	Hour	1.06	dreizehn Uhr
+de/vierzehn-uhr-eb42-end	Hour	1.14	vierzehn Uhr
+de/vierzehn-uhr-eb42	Hour	1.06	vierzehn Uhr
+de/funfzehn-uhr-9330-end	Hour	1.14	fünfzehn Uhr
+de/funfzehn-uhr-9330	Hour	1.06	fünfzehn Uhr
+de/sechzehn-uhr-72f3-end	Hour	1.14	sechzehn Uhr
+de/sechzehn-uhr-72f3	Hour	1.06	sechzehn Uhr
+de/siebzehn-uhr-f68f-end	Hour	1.14	siebzehn Uhr
+de/siebzehn-uhr-f68f	Hour	1.06	siebzehn Uhr
+de/achtzehn-uhr-6a9d-end	Hour	1.14	achtzehn Uhr
+de/achtzehn-uhr-6a9d	Hour	1.06	achtzehn Uhr
+de/neunzehn-uhr-19be-end	Hour	1.14	neunzehn Uhr
+de/neunzehn-uhr-19be	Hour	1.06	neunzehn Uhr
+de/zwanzig-uhr-6979-end	Hour	1.07	zwanzig Uhr
+de/zwanzig-uhr-6979	Hour	0.99	zwanzig Uhr
+de/einundzwanzig-uhr-57c1-end	Hour	1.49	einundzwanzig Uhr
+de/einundzwanzig-uhr-57c1	Hour	1.41	einundzwanzig Uhr
+de/zweiundzwanzig-uhr-6360-end	Hour	1.57	zweiundzwanzig Uhr
+de/zweiundzwanzig-uhr-6360	Hour	1.49	zweiundzwanzig Uhr
+de/dreiundzwanzig-uhr-3259-end	Hour	1.57	dreiundzwanzig Uhr
+de/dreiundzwanzig-uhr-3259	Hour	1.49	dreiundzwanzig Uhr
+de/hat-f2bc	Phrase	0.41	hat
+de/funfzehn-cad9	Number	0.77	fünfzehn
+de/minuten-verspatung-fe16-end	Phrase	1.57	Minuten Verspätung
+de/sechzehn-9067	Number	0.77	sechzehn
+de/siebzehn-f4f1	Number	0.77	siebzehn
+de/achtzehn-be69	Number	0.77	achtzehn
+de/neunzehn-9e81	Number	0.77	neunzehn
+de/zwanzig-35b3	Number	0.7	zwanzig
+de/einundzwanzig-6d6c	Number	1.13	einundzwanzig
+de/zweiundzwanzig-b375	Number	1.2	zweiundzwanzig
+de/dreiundzwanzig-a705	Number	1.2	dreiundzwanzig
+de/vierundzwanzig-a87d	Number	1.2	vierundzwanzig
+de/funfundzwanzig-6e04	Number	1.2	fünfundzwanzig
+de/sechsundzwanzig-ec6f	Number	1.27	sechsundzwanzig
+de/siebenundzwanzig-1298	Number	1.34	siebenundzwanzig
+de/achtundzwanzig-f38b	Number	1.2	achtundzwanzig
+de/neunundzwanzig-0939	Number	1.2	neunundzwanzig
+de/dreissig-82f4	Number	0.77	dreissig
+de/einunddreissig-3bd4	Number	1.2	einunddreissig
+de/zweiunddreissig-5097	Number	1.27	zweiunddreissig
+de/dreiunddreissig-e77e	Number	1.27	dreiunddreissig
+de/vierunddreissig-a195	Number	1.27	vierunddreissig
+de/funfunddreissig-796b	Number	1.27	fünfunddreissig
+de/sechsunddreissig-8496	Number	1.34	sechsunddreissig
+de/siebenunddreissig-6351	Number	1.41	siebenunddreissig
+de/achtunddreissig-d1e9	Number	1.27	achtunddreissig
+de/neununddreissig-cf38	Number	1.27	neununddreissig
+de/vierzig-2320	Number	0.7	vierzig
+de/einundvierzig-3f6d	Number	1.13	einundvierzig
+de/zweiundvierzig-464a	Number	1.2	zweiundvierzig
+de/dreiundvierzig-6575	Number	1.2	dreiundvierzig
+de/vierundvierzig-81a0	Number	1.2	vierundvierzig
+de/funfundvierzig-9a39	Number	1.2	fünfundvierzig
+de/sechsundvierzig-1bca	Number	1.27	sechsundvierzig
+de/siebenundvierzig-acd7	Number	1.34	siebenundvierzig
+de/achtundvierzig-9958	Number	1.2	achtundvierzig
+de/neunundvierzig-bef8	Number	1.2	neunundvierzig
+de/funfzig-0525	Number	0.7	fünfzig
+de/einundfunfzig-a90b	Number	1.13	einundfünfzig
+de/zweiundfunfzig-01ba	Number	1.2	zweiundfünfzig
+de/dreiundfunfzig-bfab	Number	1.2	dreiundfünfzig
+de/vierundfunfzig-52ee	Number	1.2	vierundfünfzig
+de/funfundfunfzig-338a	Number	1.2	fünfundfünfzig
+de/sechsundfunfzig-6763	Number	1.27	sechsundfünfzig
+de/siebenundfunfzig-8060	Number	1.34	siebenundfünfzig
+de/achtundfunfzig-3ec6	Number	1.2	achtundfünfzig
+de/neunundfunfzig-35fa	Number	1.2	neunundfünfzig
+de/sechzig-db6e	Number	0.7	sechzig
+de/einundsechzig-49e0	Number	1.13	einundsechzig
+de/zweiundsechzig-1d62	Number	1.2	zweiundsechzig
+de/dreiundsechzig-b9fc	Number	1.2	dreiundsechzig
+de/vierundsechzig-a503	Number	1.2	vierundsechzig
+de/funfundsechzig-c3a1	Number	1.2	fünfundsechzig
+de/sechsundsechzig-f326	Number	1.27	sechsundsechzig
+de/siebenundsechzig-da10	Number	1.34	siebenundsechzig
+de/achtundsechzig-789d	Number	1.2	achtundsechzig
+de/neunundsechzig-48e9	Number	1.2	neunundsechzig
+de/siebzig-42b4	Number	0.7	siebzig
+de/einundsiebzig-43a1	Number	1.13	einundsiebzig
+de/zweiundsiebzig-f3b8	Number	1.2	zweiundsiebzig
+de/dreiundsiebzig-8163	Number	1.2	dreiundsiebzig
+de/vierundsiebzig-b431	Number	1.2	vierundsiebzig
+de/funfundsiebzig-8391	Number	1.2	fünfundsiebzig
+de/sechsundsiebzig-3e8c	Number	1.27	sechsundsiebzig
+de/siebenundsiebzig-0326	Number	1.34	siebenundsiebzig
+de/achtundsiebzig-6bd9	Number	1.2	achtundsiebzig
+de/neunundsiebzig-92a0	Number	1.2	neunundsiebzig
+de/achtzig-dc05	Number	0.7	achtzig
+de/einundachtzig-6bf2	Number	1.13	einundachtzig
+de/zweiundachtzig-ab9a	Number	1.2	zweiundachtzig
+de/dreiundachtzig-5712	Number	1.2	dreiundachtzig
+de/vierundachtzig-0624	Number	1.2	vierundachtzig
+de/funfundachtzig-2305	Number	1.2	fünfundachtzig
+de/sechsundachtzig-6606	Number	1.27	sechsundachtzig
+de/siebenundachtzig-e36d	Number	1.34	siebenundachtzig
+de/achtundachtzig-bc06	Number	1.2	achtundachtzig
+de/neunundachtzig-e40f	Number	1.2	neunundachtzig
+de/neunzig-8dfd	Number	0.7	neunzig
+de/das-gepack-von-d1de	Phrase	1.2	Das Gepäck von
+de/aus-8c7f	Phrase	0.41	aus
+de/kommt-auf-band-804b	Phrase	1.2	kommt auf Band
+de/ist-annulliert-0929-end	Phrase	1.28	ist annulliert
+fr/aegean-airlines-619f	Airline	1.27	Aegean Airlines
+fr/vol-b0d9	Phrase	0.41	vol
+fr/elle-3f72	Letter	0.49	elle
+fr/ixe-2069	Letter	0.41	ixe
+fr/un-f8dc	Digit	0.34	un
+fr/a-destination-de-fb7b	Phrase	1.34	à destination de
+fr/embarquement-porte-42a6	Phrase	1.49	embarquement porte
+fr/un-f8dc-end	Digit	0.42	un
+fr/aer-lingus-3605	Airline	0.91	Aer Lingus
+fr/air-algerie-1e44	Airline	0.99	Air Algérie
+fr/air-baltic-ed45	Airline	0.91	Air Baltic
+fr/air-canada-0b28	Airline	0.91	Air Canada
+fr/air-china-4c13	Airline	0.84	Air China
+fr/air-dolomiti-53f4	Airline	1.06	Air Dolomiti
+fr/air-europa-8f1d	Airline	0.91	Air Europa
+fr/air-france-ea98	Airline	0.91	Air France
+fr/air-mauritius-c961	Airline	1.13	Air Mauritius
+fr/air-nostrum-fdd2	Airline	0.99	Air Nostrum
+fr/air-serbia-df9e	Airline	0.91	Air Serbia
+fr/air-x-charter-d67e	Airline	1.13	Air X Charter
+fr/alpine-flightservice-06f8	Airline	1.63	Alpine Flightservice
+fr/austrian-airlines-1f44	Airline	1.41	Austrian Airlines
+fr/ba-euroflyer-9587	Airline	1.06	BA Euroflyer
+fr/british-airways-f42c	Airline	1.27	British Airways
+fr/brussels-airlines-01c7	Airline	1.41	Brussels Airlines
+fr/china-eastern-airlines-0dbd	Airline	1.77	China Eastern Airlines
+fr/cityjet-1902	Airline	0.7	CityJet
+fr/comlux-malta-6366	Airline	1.06	ComLux Malta
+fr/dubai-airwing-752b	Airline	1.13	Dubai Airwing
+fr/egyptair-3477	Airline	0.77	Egyptair
+fr/el-al-israel-airlines-59ef	Airline	1.7	El Al Israel Airlines
+fr/emirates-20d2	Airline	0.77	Emirates
+fr/ethiopian-airlines-bf8a	Airline	1.49	Ethiopian Airlines
+fr/etihad-airways-5cd3	Airline	1.2	Etihad Airways
+fr/eurowings-3eb2	Airline	0.84	Eurowings
+fr/finnair-e230	Airline	0.7	Finnair
+fr/flexjet-operations-malta-8981	Airline	1.91	Flexjet Operations Malta
+fr/fly-my-sky-38d8	Airline	0.91	Fly My Sky
+fr/gp-aviation-749b	Airline	0.99	GP Aviation
+fr/ita-airways-98f8	Airline	0.99	ITA Airways
+fr/iberia-airlines-73a8	Airline	1.27	Iberia Airlines
+fr/icelandair-824d	Airline	0.91	Icelandair
+fr/jet2-com-4216	Airline	0.77	Jet2.com
+fr/k5-aviation-gmbh-ce1a	Airline	1.34	K5-Aviation GmbH
+fr/klm-6506	Airline	0.41	KLM
+fr/kuwait-airways-db4c	Airline	1.2	Kuwait Airways
+fr/lot-polish-airlines-cda6	Airline	1.56	LOT Polish Airlines
+fr/lufthansa-4aec	Airline	0.84	Lufthansa
+fr/luxair-554e	Airline	0.63	Luxair
+fr/middle-east-airlines-2b74	Airline	1.63	Middle East Airlines
+fr/norwegian-air-shuttle-58d4	Airline	1.7	Norwegian Air Shuttle
+fr/nouvel-air-tunisie-cde8	Airline	1.49	Nouvel Air Tunisie
+fr/pegasus-airlines-e7f0	Airline	1.34	Pegasus Airlines
+fr/qatar-airways-195a	Airline	1.13	Qatar Airways
+fr/qatar-amiri-flight-63a4	Airline	1.49	Qatar Amiri Flight
+fr/royal-air-maroc-d1af	Airline	1.27	Royal Air Maroc
+fr/royal-jordanian-983a	Airline	1.27	Royal Jordanian
+fr/sas-8ed3	Airline	0.41	SAS
+fr/saudia-4e02	Airline	0.63	Saudia
+fr/sunexpress-e6b7	Airline	0.91	SunExpress
+fr/swiss-d2fc	Airline	0.56	Swiss
+fr/tap-portugal-627f	Airline	1.06	TAP Portugal
+fr/tui-airways-2947	Airline	0.99	TUI Airways
+fr/tui-fly-netherlands-86f1	Airline	1.56	TUI fly Netherlands
+fr/transavia-1218	Airline	0.84	Transavia
+fr/tunisair-6546	Airline	0.77	Tunisair
+fr/turkish-airlines-c973	Airline	1.34	Turkish Airlines
+fr/united-airlines-c355	Airline	1.27	United Airlines
+fr/vistajet-3e85	Airline	0.77	Vistajet
+fr/vueling-airlines-12b1	Airline	1.34	Vueling Airlines
+fr/easyjet-bcfc	Airline	0.7	easyJet
+fr/aberdeen-0d08	City	0.77	Aberdeen
+fr/abu-dhabi-031f	City	0.84	Abu Dhabi
+fr/addis-ababa-4d60	City	0.99	Addis Ababa
+fr/agadir-ed48	City	0.63	Agadir
+fr/alger-5cc2	City	0.56	Alger
+fr/alicante-9a7d	City	0.77	Alicante
+fr/amman-153f	City	0.56	Amman
+fr/amsterdam-ec62	City	0.84	Amsterdam
+fr/annemasse-a69b	City	0.84	Annemasse
+fr/antalya-d833	City	0.7	Antalya
+fr/athenes-75f1	City	0.7	Athènes
+fr/bage-943b	City	0.49	Bagé
+fr/barcelone-e477	City	0.84	Barcelone
+fr/belfast-31f2	City	0.7	Belfast
+fr/belgrade-a8b2	City	0.77	Belgrade
+fr/bergen-op-zoom-460b	City	1.2	Bergen Op Zoom
+fr/berlin-0fe7	City	0.63	Berlin
+fr/beyrouth-af8e	City	0.77	Beyrouth
+fr/bilbao-2154	City	0.63	Bilbao
+fr/birmingham-b701	City	0.91	Birmingham
+fr/bologne-41eb	City	0.7	Bologne
+fr/bordeaux-5416	City	0.77	Bordeaux
+fr/bournemouth-d29a	City	0.99	Bournemouth
+fr/braga-8be4	City	0.56	Braga
+fr/brindisi-040c	City	0.77	Brindisi
+fr/bristol-6332	City	0.7	Bristol
+fr/bruxelles-a87f	City	0.84	Bruxelles
+fr/budapest-3e92	City	0.77	Budapest
+fr/cagliari-b9f3	City	0.77	Cagliari
+fr/cannes-a53d	City	0.63	Cannes
+fr/casablanca-902d	City	0.91	Casablanca
+fr/catane-8bc2	City	0.63	Catane
+fr/copenhague-cb93	City	0.91	Copenhague
+fr/cork-0c39	City	0.49	Cork
+fr/cracovie-9f75	City	0.77	Cracovie
+fr/culleredo-6e83	City	0.84	Culleredo
+fr/djeddah-e73c	City	0.7	Djeddah
+fr/doha-9640	City	0.49	Doha
+fr/dortmund-f16b	City	0.77	Dortmund
+fr/dubai-4a61	City	0.56	Dubaï
+fr/dublin-9394	City	0.63	Dublin
+fr/dusseldorf-c607	City	0.91	Düsseldorf
+fr/enfidha-3e8c	City	0.7	Enfidha
+fr/farnborough-69fa	City	0.99	Farnborough
+fr/francfort-08a3	City	0.84	Francfort
+fr/funchal-3760	City	0.7	Funchal
+fr/glasgow-7a4c	City	0.7	Glasgow
+fr/grande-canarie-1896	City	1.2	Grande Canarie
+fr/goteborg-d8f3	City	0.77	Göteborg
+fr/hambourg-2ab7	City	0.77	Hambourg
+fr/hawarden-a23d	City	0.77	Hawarden
+fr/helsinki-7d26	City	0.77	Helsinki
+fr/hurghada-90b8	City	0.77	Hurghada
+fr/ibiza-c174	City	0.56	Ibiza
+fr/istanbul-af06	City	0.77	Istanbul
+fr/kalamata-5630	City	0.77	Kalamata
+fr/koweit-3d55	City	0.63	Koweït
+fr/lanzarote-8a53	City	0.84	Lanzarote
+fr/lausanne-955e	City	0.77	Lausanne
+fr/le-caire-391c	City	0.77	Le Caire
+fr/leeds-064f	City	0.56	Leeds
+fr/lille-beb7	City	0.56	Lille
+fr/lisbonne-cec7	City	0.77	Lisbonne
+fr/liverpool-7d9b	City	0.84	Liverpool
+fr/londres-0c03	City	0.7	Londres
+fr/luqa-47a3	City	0.49	Luqa
+fr/luxembourg-fe1a	City	0.91	Luxembourg
+fr/lyon-f52d	City	0.49	Lyon
+fr/madrid-ee1d	City	0.63	Madrid
+fr/malaga-80c2	City	0.63	Malaga
+fr/manchester-59e1	City	0.91	Manchester
+fr/marrakech-7bdb	City	0.84	Marrakech
+fr/marsa-alam-121a	City	0.91	Marsa Alam
+fr/milan-0630	City	0.56	Milan
+fr/montreal-0547	City	0.77	Montréal
+fr/munich-a18d	City	0.63	Munich
+fr/mykonos-25f3	City	0.7	Mykonos
+fr/nantes-0e7a	City	0.63	Nantes
+fr/naples-4ebe	City	0.63	Naples
+fr/new-york-fc7c	City	0.77	New York
+fr/newark-54d4	City	0.63	Newark
+fr/newcastle-a6fb	City	0.84	Newcastle
+fr/nice-a5a3	City	0.49	Nice
+fr/nottingham-63dd	City	0.91	Nottingham
+fr/nuremberg-81a5	City	0.84	Nuremberg
+fr/oslo-8ae8	City	0.49	Oslo
+fr/palma-de-majorque-63c8	City	1.41	Palma de Majorque
+fr/paris-d59f	City	0.56	Paris
+fr/port-louis-490e	City	0.91	Port Louis
+fr/porto-34f7	City	0.56	Porto
+fr/prague-0a71	City	0.63	Prague
+fr/prishtina-4740	City	0.84	Prishtina
+fr/pekin-2a7e	City	0.56	Pékin
+fr/rabat-3582	City	0.56	Rabat
+fr/rennes-3bdf	City	0.63	Rennes
+fr/reykjavik-3592	City	0.84	Reykjavík
+fr/riga-1613	City	0.49	Riga
+fr/riyad-f280	City	0.56	Riyad
+fr/rochester-3857	City	0.84	Rochester
+fr/rome-7a48	City	0.49	Rome
+fr/rotterdam-00bd	City	0.84	Rotterdam
+fr/saint-louis-23f7	City	0.99	Saint-Louis
+fr/santiago-de-compostela-88bf	City	1.77	Santiago de Compostela
+fr/santorini-211d	City	0.84	Santorini
+fr/shanghai-48e5	City	0.77	Shanghai
+fr/skopje-4837	City	0.63	Skopje
+fr/southampton-ed2e	City	0.99	Southampton
+fr/southend-2b9b	City	0.77	Southend
+fr/stockholm-df39	City	0.84	Stockholm
+fr/seville-83b6	City	0.7	Séville
+fr/tachkent-02f8	City	0.77	Tachkent
+fr/tbilissi-fa36	City	0.77	Tbilissi
+fr/tel-aviv-5ea0	City	0.77	Tel-Aviv
+fr/tirana-c879	City	0.63	Tirana
+fr/toulouse-2147	City	0.77	Toulouse
+fr/tunis-d92f	City	0.56	Tunis
+fr/turin-8531	City	0.56	Turin
+fr/tenerife-ae06	City	0.77	Ténérife
+fr/valence-899c	City	0.7	Valence
+fr/varsovie-d1cb	City	0.77	Varsovie
+fr/venise-ef2e	City	0.63	Venise
+fr/vienne-186d	City	0.63	Vienne
+fr/washington-5753	City	0.91	Washington
+fr/zurich-037b	City	0.63	Zurich
+fr/edimbourg-983e	City	0.84	Édimbourg
+fr/ah-7045	Letter	0.34	ah
+fr/ah-7045-end	Letter	0.42	ah
+fr/be-61b1	Letter	0.34	bé
+fr/be-61b1-end	Letter	0.42	bé
+fr/ce-aa35	Letter	0.34	cé
+fr/ce-aa35-end	Letter	0.42	cé
+fr/de-5e55	Letter	0.34	dé
+fr/de-5e55-end	Letter	0.42	dé
+fr/euh-6a9a	Letter	0.41	euh
+fr/euh-6a9a-end	Letter	0.49	euh
+fr/effe-c083	Letter	0.49	effe
+fr/effe-c083-end	Letter	0.57	effe
+fr/ge-da7f	Letter	0.34	gé
+fr/ge-da7f-end	Letter	0.42	gé
+fr/ache-e3af	Letter	0.49	ache
+fr/ache-e3af-end	Letter	0.57	ache
+fr/ih-fbb4	Letter	0.34	ih
+fr/ih-fbb4-end	Letter	0.42	ih
+fr/ji-a502	Letter	0.34	ji
+fr/ji-a502-end	Letter	0.42	ji
+fr/ka-92ab	Letter	0.34	ka
+fr/ka-92ab-end	Letter	0.42	ka
+fr/elle-3f72-end	Letter	0.57	elle
+fr/emme-9eaa	Letter	0.49	emme
+fr/emme-9eaa-end	Letter	0.57	emme
+fr/enne-c4f8	Letter	0.49	enne
+fr/enne-c4f8-end	Letter	0.57	enne
+fr/oh-f72a	Letter	0.34	oh
+fr/oh-f72a-end	Letter	0.42	oh
+fr/pe-12e9	Letter	0.34	pé
+fr/pe-12e9-end	Letter	0.42	pé
+fr/ku-9a37	Letter	0.34	ku
+fr/ku-9a37-end	Letter	0.42	ku
+fr/erre-0d3f	Letter	0.49	erre
+fr/erre-0d3f-end	Letter	0.57	erre
+fr/esse-dfc0	Letter	0.49	esse
+fr/esse-dfc0-end	Letter	0.57	esse
+fr/te-fbf6	Letter	0.34	té
+fr/te-fbf6-end	Letter	0.42	té
+fr/uh-866e	Letter	0.34	uh
+fr/uh-866e-end	Letter	0.42	uh
+fr/ve-8af1	Letter	0.34	vé
+fr/ve-8af1-end	Letter	0.42	vé
+fr/double-ve-af67	Letter	0.84	double vé
+fr/double-ve-af67-end	Letter	0.92	double vé
+fr/ixe-2069-end	Letter	0.49	ixe
+fr/i-grec-1604	Letter	0.63	i grec
+fr/i-grec-1604-end	Letter	0.71	i grec
+fr/zede-8863	Letter	0.49	zède
+fr/zede-8863-end	Letter	0.57	zède
+fr/zero-f561	Digit	0.49	zéro
+fr/zero-f561-end	Digit	0.57	zéro
+fr/deux-ec56	Digit	0.49	deux
+fr/deux-ec56-end	Digit	0.57	deux
+fr/trois-8ac1	Digit	0.56	trois
+fr/trois-8ac1-end	Digit	0.64	trois
+fr/quatre-b5cc	Digit	0.63	quatre
+fr/quatre-b5cc-end	Digit	0.71	quatre
+fr/cinq-5e6e	Digit	0.49	cinq
+fr/cinq-5e6e-end	Digit	0.57	cinq
+fr/six-93cb	Digit	0.41	six
+fr/six-93cb-end	Digit	0.49	six
+fr/sept-3f12	Digit	0.49	sept
+fr/sept-3f12-end	Digit	0.57	sept
+fr/huit-fd89	Digit	0.49	huit
+fr/huit-fd89-end	Digit	0.57	huit
+fr/neuf-1274	Digit	0.49	neuf
+fr/neuf-1274-end	Digit	0.57	neuf
+fr/dernier-appel-pour-le-vol-d2c1	Phrase	1.99	dernier appel pour le vol
+fr/porte-1eea	Phrase	0.56	porte
+fr/changement-de-porte-412b	Phrase	1.56	changement de porte
+fr/le-vol-56ad	Phrase	0.63	le vol
+fr/partira-de-la-porte-0f44	Phrase	1.56	partira de la porte
+fr/est-retarde-08da-end	Phrase	1.07	est retardé
+fr/nouvelle-heure-de-depart-9fe4	Phrase	1.91	nouvelle heure de départ
+fr/dix-heures-201c	Hour	0.91	dix heures
+fr/dix-6ee7-end	Minute	0.49	dix
+fr/dix-heures-201c-end	Hour	0.99	dix heures
+fr/une-0684-end	Minute	0.49	une
+fr/onze-49c7-end	Minute	0.57	onze
+fr/douze-463c-end	Minute	0.64	douze
+fr/treize-1899-end	Minute	0.71	treize
+fr/quatorze-f624-end	Minute	0.85	quatorze
+fr/quinze-b5ec-end	Minute	0.71	quinze
+fr/seize-3694-end	Minute	0.64	seize
+fr/dix-sept-1fce-end	Minute	0.85	dix-sept
+fr/dix-huit-d1de-end	Minute	0.85	dix-huit
+fr/dix-neuf-8385-end	Minute	0.85	dix-neuf
+fr/vingt-3249-end	Minute	0.64	vingt
+fr/vingt-et-une-c000-end	Minute	1.14	vingt et une
+fr/vingt-deux-07c8-end	Minute	0.99	vingt-deux
+fr/vingt-trois-887b-end	Minute	1.07	vingt-trois
+fr/vingt-quatre-fe10-end	Minute	1.14	vingt-quatre
+fr/vingt-cinq-e203-end	Minute	0.99	vingt-cinq
+fr/vingt-six-db53-end	Minute	0.92	vingt-six
+fr/vingt-sept-c424-end	Minute	0.99	vingt-sept
+fr/vingt-huit-c8e3-end	Minute	0.99	vingt-huit
+fr/vingt-neuf-440d-end	Minute	0.99	vingt-neuf
+fr/trente-2921-end	Minute	0.71	trente
+fr/trente-et-une-b45c-end	Minute	1.21	trente et une
+fr/trente-deux-e0d4-end	Minute	1.07	trente-deux
+fr/trente-trois-db79-end	Minute	1.14	trente-trois
+fr/trente-quatre-3957-end	Minute	1.21	trente-quatre
+fr/trente-cinq-4a0e-end	Minute	1.07	trente-cinq
+fr/trente-six-1931-end	Minute	0.99	trente-six
+fr/trente-sept-1fed-end	Minute	1.07	trente-sept
+fr/trente-huit-dcc2-end	Minute	1.07	trente-huit
+fr/trente-neuf-2047-end	Minute	1.07	trente-neuf
+fr/quarante-ea2f-end	Minute	0.85	quarante
+fr/quarante-et-une-cab0-end	Minute	1.35	quarante et une
+fr/quarante-deux-3e1f-end	Minute	1.21	quarante-deux
+fr/quarante-trois-58cc-end	Minute	1.28	quarante-trois
+fr/quarante-quatre-ff21-end	Minute	1.35	quarante-quatre
+fr/quarante-cinq-252a-end	Minute	1.21	quarante-cinq
+fr/quarante-six-ff29-end	Minute	1.14	quarante-six
+fr/quarante-sept-f581-end	Minute	1.21	quarante-sept
+fr/quarante-huit-cb51-end	Minute	1.21	quarante-huit
+fr/quarante-neuf-b677-end	Minute	1.21	quarante-neuf
+fr/cinquante-3516-end	Minute	0.92	cinquante
+fr/cinquante-et-une-feba-end	Minute	1.42	cinquante et une
+fr/cinquante-deux-62b5-end	Minute	1.28	cinquante-deux
+fr/cinquante-trois-fac9-end	Minute	1.35	cinquante-trois
+fr/cinquante-quatre-3668-end	Minute	1.42	cinquante-quatre
+fr/cinquante-cinq-7cb5-end	Minute	1.28	cinquante-cinq
+fr/cinquante-six-da5b-end	Minute	1.21	cinquante-six
+fr/cinquante-sept-7c89-end	Minute	1.28	cinquante-sept
+fr/cinquante-huit-1fcd-end	Minute	1.28	cinquante-huit
+fr/cinquante-neuf-84e4-end	Minute	1.28	cinquante-neuf
+fr/zero-heure-2d9a-end	Hour	0.99	zéro heure
+fr/zero-heure-2d9a	Hour	0.91	zéro heure
+fr/une-heure-89e0-end	Hour	0.92	une heure
+fr/une-heure-89e0	Hour	0.84	une heure
+fr/deux-heures-a10d-end	Hour	1.07	deux heures
+fr/deux-heures-a10d	Hour	0.99	deux heures
+fr/trois-heures-1572-end	Hour	1.14	trois heures
+fr/trois-heures-1572	Hour	1.06	trois heures
+fr/quatre-heures-892a-end	Hour	1.21	quatre heures
+fr/quatre-heures-892a	Hour	1.13	quatre heures
+fr/cinq-heures-9ccf-end	Hour	1.07	cinq heures
+fr/cinq-heures-9ccf	Hour	0.99	cinq heures
+fr/six-heures-357c-end	Hour	0.99	six heures
+fr/six-heures-357c	Hour	0.91	six heures
+fr/sept-heures-810c-end	Hour	1.07	sept heures
+fr/sept-heures-810c	Hour	0.99	sept heures
+fr/huit-heures-8b90-end	Hour	1.07	huit heures
+fr/huit-heures-8b90	Hour	0.99	huit heures
+fr/neuf-heures-f57c-end	Hour	1.07	neuf heures
+fr/neuf-heures-f57c	Hour	0.99	neuf heures
+fr/onze-heures-cd28-end	Hour	1.07	onze heures
+fr/onze-heures-cd28	Hour	0.99	onze heures
+fr/douze-heures-1393-end	Hour	1.14	douze heures
+fr/douze-heures-1393	Hour	1.06	douze heures
+fr/treize-heures-bba2-end	Hour	1.21	treize heures
+fr/treize-heures-bba2	Hour	1.13	treize heures
+fr/quatorze-heures-6e6a-end	Hour	1.35	quatorze heures
+fr/quatorze-heures-6e6a	Hour	1.27	quatorze heures
+fr/quinze-heures-7826-end	Hour	1.21	quinze heures
+fr/quinze-heures-7826	Hour	1.13	quinze heures
+fr/seize-heures-1148-end	Hour	1.14	seize heures
+fr/seize-heures-1148	Hour	1.06	seize heures
+fr/dix-sept-heures-66de-end	Hour	1.35	dix-sept heures
+fr/dix-sept-heures-66de	Hour	1.27	dix-sept heures
+fr/dix-huit-heures-5ed5-end	Hour	1.35	dix-huit heures
+fr/dix-huit-heures-5ed5	Hour	1.27	dix-huit heures
+fr/dix-neuf-heures-408f-end	Hour	1.35	dix-neuf heures
+fr/dix-neuf-heures-408f	Hour	1.27	dix-neuf heures
+fr/vingt-heures-35f9-end	Hour	1.14	vingt heures
+fr/vingt-heures-35f9	Hour	1.06	vingt heures
+fr/vingt-et-une-heures-d802-end	Hour	1.64	vingt et une heures
+fr/vingt-et-une-heures-d802	Hour	1.56	vingt et une heures
+fr/vingt-deux-heures-7565-end	Hour	1.49	vingt-deux heures
+fr/vingt-deux-heures-7565	Hour	1.41	vingt-deux heures
+fr/vingt-trois-heures-4516-end	Hour	1.57	vingt-trois heures
+fr/vingt-trois-heures-4516	Hour	1.49	vingt-trois heures
+fr/a-e134	Phrase	0.27	a
+fr/quinze-b5ec	Number	0.63	quinze
+fr/minutes-de-retard-35cb-end	Phrase	1.49	minutes de retard
+fr/seize-3694	Number	0.56	seize
+fr/dix-sept-1fce	Number	0.77	dix-sept
+fr/dix-huit-d1de	Number	0.77	dix-huit
+fr/dix-neuf-8385	Number	0.77	dix-neuf
+fr/vingt-3249	Number	0.56	vingt
+fr/vingt-et-une-c000	Number	1.06	vingt et une
+fr/vingt-deux-07c8	Number	0.91	vingt-deux
+fr/vingt-trois-887b	Number	0.99	vingt-trois
+fr/vingt-quatre-fe10	Number	1.06	vingt-quatre
+fr/vingt-cinq-e203	Number	0.91	vingt-cinq
+fr/vingt-six-db53	Number	0.84	vingt-six
+fr/vingt-sept-c424	Number	0.91	vingt-sept
+fr/vingt-huit-c8e3	Number	0.91	vingt-huit
+fr/vingt-neuf-440d	Number	0.91	vingt-neuf
+fr/trente-2921	Number	0.63	trente
+fr/trente-et-une-b45c	Number	1.13	trente et une
+fr/trente-deux-e0d4	Number	0.99	trente-deux
+fr/trente-trois-db79	Number	1.06	trente-trois
+fr/trente-quatre-3957	Number	1.13	trente-quatre
+fr/trente-cinq-4a0e	Number	0.99	trente-cinq
+fr/trente-six-1931	Number	0.91	trente-six
+fr/trente-sept-1fed	Number	0.99	trente-sept
+fr/trente-huit-dcc2	Number	0.99	trente-huit
+fr/trente-neuf-2047	Number	0.99	trente-neuf
+fr/quarante-ea2f	Number	0.77	quarante
+fr/quarante-et-une-cab0	Number	1.27	quarante et une
+fr/quarante-deux-3e1f	Number	1.13	quarante-deux
+fr/quarante-trois-58cc	Number	1.2	quarante-trois
+fr/quarante-quatre-ff21	Number	1.27	quarante-quatre
+fr/quarante-cinq-252a	Number	1.13	quarante-cinq
+fr/quarante-six-ff29	Number	1.06	quarante-six
+fr/quarante-sept-f581	Number	1.13	quarante-sept
+fr/quarante-huit-cb51	Number	1.13	quarante-huit
+fr/quarante-neuf-b677	Number	1.13	quarante-neuf
+fr/cinquante-3516	Number	0.84	cinquante
+fr/cinquante-et-une-feba	Number	1.34	cinquante et une
+fr/cinquante-deux-62b5	Number	1.2	cinquante-deux
+fr/cinquante-trois-fac9	Number	1.27	cinquante-trois
+fr/cinquante-quatre-3668	Number	1.34	cinquante-quatre
+fr/cinquante-cinq-7cb5	Number	1.2	cinquante-cinq
+fr/cinquante-six-da5b	Number	1.13	cinquante-six
+fr/cinquante-sept-7c89	Number	1.2	cinquante-sept
+fr/cinquante-huit-1fcd	Number	1.2	cinquante-huit
+fr/cinquante-neuf-84e4	Number	1.2	cinquante-neuf
+fr/soixante-64b9	Number	0.77	soixante
+fr/soixante-et-une-4277	Number	1.27	soixante et une
+fr/soixante-deux-c1a3	Number	1.13	soixante-deux
+fr/soixante-trois-dfbe	Number	1.2	soixante-trois
+fr/soixante-quatre-2795	Number	1.27	soixante-quatre
+fr/soixante-cinq-bd9e	Number	1.13	soixante-cinq
+fr/soixante-six-e187	Number	1.06	soixante-six
+fr/soixante-sept-cd4d	Number	1.13	soixante-sept
+fr/soixante-huit-7519	Number	1.13	soixante-huit
+fr/soixante-neuf-99ec	Number	1.13	soixante-neuf
+fr/septante-cc44	Number	0.77	septante
+fr/septante-et-une-b7a3	Number	1.27	septante et une
+fr/septante-deux-c02f	Number	1.13	septante-deux
+fr/septante-trois-20af	Number	1.2	septante-trois
+fr/septante-quatre-bc6c	Number	1.27	septante-quatre
+fr/septante-cinq-4107	Number	1.13	septante-cinq
+fr/septante-six-d503	Number	1.06	septante-six
+fr/septante-sept-75e5	Number	1.13	septante-sept
+fr/septante-huit-62d8	Number	1.13	septante-huit
+fr/septante-neuf-1dc9	Number	1.13	septante-neuf
+fr/quatre-vingts-5de3	Number	1.13	quatre-vingts
+fr/quatre-vingt-une-3167	Number	1.34	quatre-vingt-une
+fr/quatre-vingt-deux-380a	Number	1.41	quatre-vingt-deux
+fr/quatre-vingt-trois-5dde	Number	1.49	quatre-vingt-trois
+fr/quatre-vingt-quatre-7bb5	Number	1.56	quatre-vingt-quatre
+fr/quatre-vingt-cinq-799d	Number	1.41	quatre-vingt-cinq
+fr/quatre-vingt-six-f297	Number	1.34	quatre-vingt-six
+fr/quatre-vingt-sept-3dbe	Number	1.41	quatre-vingt-sept
+fr/quatre-vingt-huit-0434	Number	1.41	quatre-vingt-huit
+fr/quatre-vingt-neuf-7fbc	Number	1.41	quatre-vingt-neuf
+fr/nonante-4c19	Number	0.7	nonante
+fr/les-bagages-du-vol-3259	Phrase	1.49	les bagages du vol
+fr/en-provenance-de-70ad	Phrase	1.34	en provenance de
+fr/arrivent-sur-le-tapis-5c17	Phrase	1.7	arrivent sur le tapis
+fr/est-annule-45f0-end	Phrase	0.99	est annulé
+en/ajet-f615	Airline	0.49	AJet
+en/flight-3956	Phrase	0.63	flight
+en/ell-ef88	Letter	0.41	ell
+en/ex-e37c	Letter	0.34	ex
+en/one-6da1	Digit	0.41	one
+en/to-ccae	Phrase	0.34	to
+en/london-b52f	City	0.63	London
+en/is-now-boarding-at-gate-1709	Phrase	1.84	is now boarding at gate
+en/one-6da1-end	Digit	0.49	one
+en/aegean-airlines-619f	Airline	1.27	Aegean Airlines
+en/aer-lingus-3605	Airline	0.91	Aer Lingus
+en/air-algerie-1e44	Airline	0.99	Air Algérie
+en/air-baltic-ed45	Airline	0.91	Air Baltic
+en/air-cairo-12e7	Airline	0.84	Air Cairo
+en/air-canada-0b28	Airline	0.91	Air Canada
+en/air-china-4c13	Airline	0.84	Air China
+en/air-dolomiti-53f4	Airline	1.06	Air Dolomiti
+en/air-europa-8f1d	Airline	0.91	Air Europa
+en/air-france-ea98	Airline	0.91	Air France
+en/air-india-ae57	Airline	0.84	Air India
+en/air-mauritius-c961	Airline	1.13	Air Mauritius
+en/air-montenegro-daa2	Airline	1.2	Air Montenegro
+en/air-nostrum-fdd2	Airline	0.99	Air Nostrum
+en/air-serbia-df9e	Airline	0.91	Air Serbia
+en/air-transat-ad10	Airline	0.99	Air Transat
+en/air-x-charter-d67e	Airline	1.13	Air X Charter
+en/alpine-flightservice-06f8	Airline	1.63	Alpine Flightservice
+en/american-airlines-69a4	Airline	1.41	American Airlines
+en/arcus-air-logistic-f112	Airline	1.49	Arcus-Air Logistic
+en/austrian-airlines-1f44	Airline	1.41	Austrian Airlines
+en/ba-euroflyer-9587	Airline	1.06	BA Euroflyer
+en/british-airways-f42c	Airline	1.27	British Airways
+en/brussels-airlines-01c7	Airline	1.41	Brussels Airlines
+en/bulgaria-air-c659	Airline	1.06	Bulgaria Air
+en/cathay-pacific-d5bf	Airline	1.2	Cathay Pacific
+en/chair-airlines-5ad5	Airline	1.2	Chair Airlines
+en/china-eastern-airlines-0dbd	Airline	1.77	China Eastern Airlines
+en/cityjet-1902	Airline	0.7	CityJet
+en/comlux-malta-6366	Airline	1.06	ComLux Malta
+en/condor-c151	Airline	0.63	Condor
+en/croatia-airlines-e021	Airline	1.34	Croatia Airlines
+en/delta-air-lines-897c	Airline	1.27	Delta Air Lines
+en/dubai-airwing-752b	Airline	1.13	Dubai Airwing
+en/edelweiss-air-661c	Airline	1.13	Edelweiss Air
+en/egyptair-3477	Airline	0.77	Egyptair
+en/el-al-israel-airlines-59ef	Airline	1.7	El Al Israel Airlines
+en/emirates-20d2	Airline	0.77	Emirates
+en/ethiopian-airlines-bf8a	Airline	1.49	Ethiopian Airlines
+en/etihad-airways-5cd3	Airline	1.2	Etihad Airways
+en/eurowings-3eb2	Airline	0.84	Eurowings
+en/finnair-e230	Airline	0.7	Finnair
+en/flexjet-operations-malta-8981	Airline	1.91	Flexjet Operations Malta
+en/fly-my-sky-38d8	Airline	0.91	Fly My Sky
+en/gp-aviation-749b	Airline	0.99	GP Aviation
+en/ita-airways-98f8	Airline	0.99	ITA Airways
+en/iberia-airlines-73a8	Airline	1.27	Iberia Airlines
+en/icelandair-824d	Airline	0.91	Icelandair
+en/jet2-com-4216	Airline	0.77	Jet2.com
+en/k5-aviation-gmbh-ce1a	Airline	1.34	K5-Aviation GmbH
+en/klm-6506	Airline	0.41	KLM
+en/km-malta-airlines-764c	Airline	1.41	KM Malta Airlines
+en/korean-air-912a	Airline	0.91	Korean Air
+en/kuwait-airways-db4c	Airline	1.2	Kuwait Airways
+en/lot-polish-airlines-cda6	Airline	1.56	LOT Polish Airlines
+en/lufthansa-4aec	Airline	0.84	Lufthansa
+en/luxair-554e	Airline	0.63	Luxair
+en/middle-east-airlines-2b74	Airline	1.63	Middle East Airlines
+en/nile-air-4514	Airline	0.77	Nile Air
+en/norwegian-air-shuttle-58d4	Airline	1.7	Norwegian Air Shuttle
+en/nouvel-air-tunisie-cde8	Airline	1.49	Nouvel Air Tunisie
+en/oman-air-8d82	Airline	0.77	Oman Air
+en/pegasus-airlines-e7f0	Airline	1.34	Pegasus Airlines
+en/porter-airlines-3e80	Airline	1.27	Porter Airlines
+en/qatar-airways-195a	Airline	1.13	Qatar Airways
+en/qatar-amiri-flight-63a4	Airline	1.49	Qatar Amiri Flight
+en/royal-air-maroc-d1af	Airline	1.27	Royal Air Maroc
+en/royal-jordanian-983a	Airline	1.27	Royal Jordanian
+en/sas-8ed3	Airline	0.41	SAS
+en/saudia-4e02	Airline	0.63	Saudia
+en/singapore-airlines-d729	Airline	1.49	Singapore Airlines
+en/sunexpress-e6b7	Airline	0.91	SunExpress
+en/swiss-d2fc	Airline	0.56	Swiss
+en/tap-portugal-627f	Airline	1.06	TAP Portugal
+en/tui-airways-2947	Airline	0.99	TUI Airways
+en/tui-fly-netherlands-86f1	Airline	1.56	TUI fly Netherlands
+en/thai-airways-international-a62d	Airline	2.06	Thai Airways International
+en/transavia-1218	Airline	0.84	Transavia
+en/tunisair-6546	Airline	0.77	Tunisair
+en/turkish-airlines-c973	Airline	1.34	Turkish Airlines
+en/united-airlines-c355	Airline	1.27	United Airlines
+en/vistajet-germany-2064	Airline	1.34	VistaJet Germany
+en/vistajet-3e85	Airline	0.77	Vistajet
+en/vueling-airlines-12b1	Airline	1.34	Vueling Airlines
+en/westjet-19ad	Airline	0.7	WestJet
+en/easyjet-bcfc	Airline	0.7	easyJet
+en/aberdeen-0d08	City	0.77	Aberdeen
+en/abu-dhabi-031f	City	0.84	Abu Dhabi
+en/addis-ababa-4d60	City	0.99	Addis Ababa
+en/agadir-ed48	City	0.63	Agadir
+en/algiers-26fc	City	0.7	Algiers
+en/alicante-9a7d	City	0.77	Alicante
+en/amman-153f	City	0.56	Amman
+en/amsterdam-ec62	City	0.84	Amsterdam
+en/ankara-f9bc	City	0.63	Ankara
+en/annemasse-a69b	City	0.84	Annemasse
+en/antalya-d833	City	0.7	Antalya
+en/arusha-6f9e	City	0.63	Arusha
+en/athens-faf0	City	0.63	Athens
+en/bage-943b	City	0.49	Bagé
+en/bangalore-9178	City	0.84	Bangalore
+en/bangkok-11ed	City	0.7	Bangkok
+en/barcelona-23a3	City	0.84	Barcelona
+en/bari-6a5d	City	0.49	Bari
+en/beijing-0e03	City	0.7	Beijing
+en/beirut-c683	City	0.63	Beirut
+en/belfast-31f2	City	0.7	Belfast
+en/belgrad-d871	City	0.7	Belgrad
+en/bergen-op-zoom-460b	City	1.2	Bergen Op Zoom
+en/berlin-0fe7	City	0.63	Berlin
+en/bern-fbd1	City	0.49	Bern
+en/bilbao-2154	City	0.63	Bilbao
+en/birmingham-b701	City	0.91	Birmingham
+en/bogota-49f2	City	0.63	Bogota
+en/bologna-43a7	City	0.7	Bologna
+en/bordeaux-5416	City	0.77	Bordeaux
+en/boston-1929	City	0.63	Boston
+en/bournemouth-d29a	City	0.99	Bournemouth
+en/braga-8be4	City	0.56	Braga
+en/bremen-4d83	City	0.63	Bremen
+en/brindisi-040c	City	0.77	Brindisi
+en/bristol-6332	City	0.7	Bristol
+en/brussels-565a	City	0.77	Brussels
+en/bucharest-3eae	City	0.84	Bucharest
+en/budapest-3e92	City	0.77	Budapest
+en/cagliari-b9f3	City	0.77	Cagliari
+en/cairo-45b1	City	0.56	Cairo
+en/calgary-30bc	City	0.7	Calgary
+en/cancun-ac79	City	0.63	Cancún
+en/cannes-a53d	City	0.63	Cannes
+en/cape-town-b870	City	0.84	Cape Town
+en/cartagena-77d9	City	0.84	Cartagena
+en/casablanca-902d	City	0.91	Casablanca
+en/catania-6dbb	City	0.7	Catania
+en/cayo-coco-a502	City	0.84	Cayo Coco
+en/chicago-dcf4	City	0.7	Chicago
+en/cluj-napoca-524c	City	0.99	Cluj-Napoca
+en/cologne-68ff	City	0.7	Cologne
+en/colombo-6a0a	City	0.7	Colombo
+en/copenhagen-3f90	City	0.91	Copenhagen
+en/cork-0c39	City	0.49	Cork
+en/culleredo-6e83	City	0.84	Culleredo
+en/dalaman-8881	City	0.7	Dalaman
+en/doha-9640	City	0.49	Doha
+en/dortmund-f16b	City	0.77	Dortmund
+en/dresden-cc9b	City	0.7	Dresden
+en/dubai-9038	City	0.56	Dubai
+en/dublin-9394	City	0.63	Dublin
+en/dusseldorf-c607	City	0.91	Düsseldorf
+en/edinburgh-edf7	City	0.84	Edinburgh
+en/egelsbach-12c6	City	0.84	Egelsbach
+en/enfidha-3e8c	City	0.7	Enfidha
+en/espargos-9d29	City	0.77	Espargos
+en/evenes-f1cc	City	0.63	Evenes
+en/farnborough-69fa	City	0.99	Farnborough
+en/faro-9243	City	0.49	Faro
+en/firenze-344f	City	0.7	Firenze
+en/fort-lauderdale-6285	City	1.27	Fort Lauderdale
+en/frankfurt-am-main-75bb	City	1.41	Frankfurt-am-Main
+en/fuerteventura-e967	City	1.13	Fuerteventura
+en/funchal-3760	City	0.7	Funchal
+en/gaziantep-4a4a	City	0.84	Gaziantep
+en/geneva-d779	City	0.63	Geneva
+en/glasgow-7a4c	City	0.7	Glasgow
+en/gothenburg-cf56	City	0.91	Gothenburg
+en/gran-canaria-2581	City	1.06	Gran Canaria
+en/graz-8daa	City	0.49	Graz
+en/hamburg-b336	City	0.7	Hamburg
+en/hannover-ae5d	City	0.77	Hannover
+en/hawarden-a23d	City	0.77	Hawarden
+en/helsinki-7d26	City	0.77	Helsinki
+en/hong-kong-6a6c	City	0.84	Hong Kong
+en/hurghada-90b8	City	0.77	Hurghada
+en/ibiza-c174	City	0.56	Ibiza
+en/istanbul-af06	City	0.77	Istanbul
+en/ivalo-e3a6	City	0.56	Ivalo
+en/jeddah-b7ae	City	0.63	Jeddah
+en/johannesburg-3600	City	1.06	Johannesburg
+en/kalamata-5630	City	0.77	Kalamata
+en/kiembi-samaki-44c8	City	1.13	Kiembi Samaki
+en/kittila-e1d3	City	0.7	Kittila
+en/kosice-2e92	City	0.63	Košice
+en/krakow-c19d	City	0.63	Kraków
+en/kuusamo-8c99	City	0.7	Kuusamo
+en/kuwait-city-e90b	City	0.99	Kuwait City
+en/lamezia-terme-ed80	City	1.13	Lamezia Terme
+en/lanzarote-8a53	City	0.84	Lanzarote
+en/larnarca-1554	City	0.77	Larnarca
+en/lausanne-955e	City	0.77	Lausanne
+en/leeds-064f	City	0.56	Leeds
+en/liberia-7cc4	City	0.7	Liberia
+en/lille-beb7	City	0.56	Lille
+en/lima-998f	City	0.49	Lima
+en/lisbon-638f	City	0.63	Lisbon
+en/liverpool-7d9b	City	0.84	Liverpool
+en/ljubljana-b2f2	City	0.84	Ljubljana
+en/los-angeles-3d00	City	0.99	Los Angeles
+en/luqa-47a3	City	0.49	Luqa
+en/luxembourg-fe1a	City	0.91	Luxembourg
+en/lyon-f52d	City	0.49	Lyon
+en/madrid-ee1d	City	0.63	Madrid
+en/mahe-e081	City	0.49	Mahe
+en/male-bba8	City	0.49	Malé
+en/manchester-59e1	City	0.91	Manchester
+en/manching-0fbf	City	0.77	Manching
+en/marrakech-7bdb	City	0.84	Marrakech
+en/marsa-alam-121a	City	0.91	Marsa Alam
+en/marseille-9bb7	City	0.84	Marseille
+en/miami-507a	City	0.56	Miami
+en/milan-0630	City	0.56	Milan
+en/montego-bay-694c	City	0.99	Montego Bay
+en/montreal-0547	City	0.77	Montréal
+en/mumbai-e232	City	0.63	Mumbai
+en/munich-a18d	City	0.63	Munich
+en/muscat-e723	City	0.63	Muscat
+en/mykonos-25f3	City	0.7	Mykonos
+en/malaga-4e0a	City	0.63	Málaga
+en/nantes-0e7a	City	0.63	Nantes
+en/napoli-0e23	City	0.63	Napoli
+en/new-delhi-ed8f	City	0.84	New Delhi
+en/new-york-fc7c	City	0.77	New York
+en/newark-54d4	City	0.63	Newark
+en/newcastle-a6fb	City	0.84	Newcastle
+en/nice-a5a3	City	0.49	Nice
+en/nottingham-63dd	City	0.91	Nottingham
+en/nurnberg-e346	City	0.77	Nürnberg
+en/ohrid-bdbe	City	0.56	Ohrid
+en/orlando-bd18	City	0.7	Orlando
+en/oslo-8ae8	City	0.49	Oslo
+en/palermo-ed5e	City	0.7	Palermo
+en/palma-de-mallorca-248c	City	1.41	Palma De Mallorca
+en/paris-d59f	City	0.56	Paris
+en/philadelphia-8937	City	1.06	Philadelphia
+en/phuket-4f0f	City	0.63	Phuket
+en/podgorica-4767	City	0.84	Podgorica
+en/port-louis-490e	City	0.91	Port Louis
+en/porto-34f7	City	0.56	Porto
+en/prague-0a71	City	0.63	Prague
+en/prishtina-4740	City	0.84	Prishtina
+en/pula-c4eb	City	0.49	Pula
+en/punta-cana-8cef	City	0.91	Punta Cana
+en/rabat-3582	City	0.56	Rabat
+en/rabil-025c	City	0.56	Rabil
+en/radom-a751	City	0.56	Radom
+en/rennes-3bdf	City	0.63	Rennes
+en/reykjavik-3592	City	0.84	Reykjavík
+en/riga-1613	City	0.49	Riga
+en/riyadh-17f3	City	0.63	Riyadh
+en/rochester-3857	City	0.84	Rochester
+en/roma-8b93	City	0.49	Roma
+en/rome-7a48	City	0.49	Rome
+en/rotterdam-00bd	City	0.84	Rotterdam
+en/rovaniemi-dfa6	City	0.84	Rovaniemi
+en/saint-louis-23f7	City	0.99	Saint-Louis
+en/san-francisco-4872	City	1.13	San Francisco
+en/san-jose-aa9e	City	0.77	San Jose
+en/santiago-de-compostela-88bf	City	1.77	Santiago de Compostela
+en/santorini-211d	City	0.84	Santorini
+en/sarajevo-9b66	City	0.77	Sarajevo
+en/seoul-7575	City	0.56	Seoul
+en/sevilla-310c	City	0.7	Sevilla
+en/shanghai-48e5	City	0.77	Shanghai
+en/sharm-el-sheikh-eec8	City	1.27	Sharm el-Sheikh
+en/singapore-d4bb	City	0.84	Singapore
+en/skelleftea-3947	City	0.91	Skellefteå
+en/skopje-4837	City	0.63	Skopje
+en/sofia-c040	City	0.56	Sofia
+en/southampton-ed2e	City	0.99	Southampton
+en/southend-2b9b	City	0.77	Southend
+en/split-7ec1	City	0.56	Split
+en/sta-cruz-de-la-palma-79a3	City	1.63	Sta Cruz de la Palma
+en/stockholm-df39	City	0.84	Stockholm
+en/stuttgart-519a	City	0.84	Stuttgart
+en/sao-paulo-3701	City	0.84	São Paulo
+en/tallinn-3e93	City	0.7	Tallinn
+en/tampa-3dd5	City	0.56	Tampa
+en/tashkent-fc96	City	0.77	Tashkent
+en/tbilisi-579e	City	0.7	Tbilisi
+en/tel-aviv-aacf	City	0.77	Tel Aviv
+en/tenerife-bb9b	City	0.77	Tenerife
+en/thessaloniki-fae5	City	1.06	Thessaloniki
+en/tirana-c879	City	0.63	Tirana
+en/tokyo-b69e	City	0.56	Tokyo
+en/torino-bac2	City	0.63	Torino
+en/toronto-b806	City	0.7	Toronto
+en/toulouse-2147	City	0.77	Toulouse
+en/troms-122b	City	0.63	Tromsø
+en/tunis-d92f	City	0.56	Tunis
+en/valencia-1981	City	0.77	Valencia
+en/varna-c04a	City	0.56	Varna
+en/vasco-da-gama-7068	City	1.13	Vasco da Gama
+en/venezia-5c1e	City	0.7	Venezia
+en/vienna-2ad9	City	0.63	Vienna
+en/vilnius-ffae	City	0.7	Vilnius
+en/warsaw-15b7	City	0.63	Warsaw
+en/washington-5753	City	0.91	Washington
+en/wroc-aw-bad8	City	0.7	Wrocław
+en/zadar-eb64	City	0.56	Zadar
+en/zagreb-9de7	City	0.63	Zagreb
+en/zurich-ac3f	City	0.63	Zürich
+en/izmir-fd00	City	0.56	İzmir
+en/ay-b885	Letter	0.34	ay
+en/ay-b885-end	Letter	0.42	ay
+en/bee-eb23	Letter	0.41	bee
+en/bee-eb23-end	Letter	0.49	bee
+en/see-860d	Letter	0.41	see
+en/see-860d-end	Letter	0.49	see
+en/dee-13f6	Letter	0.41	dee
+en/dee-13f6-end	Letter	0.49	dee
+en/ee-276b	Letter	0.34	ee
+en/ee-276b-end	Letter	0.42	ee
+en/eff-800e	Letter	0.41	eff
+en/eff-800e-end	Letter	0.49	eff
+en/jee-8891	Letter	0.41	jee
+en/jee-8891-end	Letter	0.49	jee
+en/aitch-e8d2	Letter	0.56	aitch
+en/aitch-e8d2-end	Letter	0.64	aitch
+en/eye-fa4b	Letter	0.41	eye
+en/eye-fa4b-end	Letter	0.49	eye
+en/jay-104c	Letter	0.41	jay
+en/jay-104c-end	Letter	0.49	jay
+en/kay-ee6e	Letter	0.41	kay
+en/kay-ee6e-end	Letter	0.49	kay
+en/ell-ef88-end	Letter	0.49	ell
+en/em-e3c3	Letter	0.34	em
+en/em-e3c3-end	Letter	0.42	em
+en/en-e7be	Letter	0.34	en
+en/en-e7be-end	Letter	0.42	en
+en/oh-f72a	Letter	0.34	oh
+en/oh-f72a-end	Letter	0.42	oh
+en/pee-51d6	Letter	0.41	pee
+en/pee-51d6-end	Letter	0.49	pee
+en/cue-d9ac	Letter	0.41	cue
+en/cue-d9ac-end	Letter	0.49	cue
+en/ar-a4b0	Letter	0.34	ar
+en/ar-a4b0-end	Letter	0.42	ar
+en/ess-54dd	Letter	0.41	ess
+en/ess-54dd-end	Letter	0.49	ess
+en/tee-9c76	Letter	0.41	tee
+en/tee-9c76-end	Letter	0.49	tee
+en/you-71ed	Letter	0.41	you
+en/you-71ed-end	Letter	0.49	you
+en/vee-9d13	Letter	0.41	vee
+en/vee-9d13-end	Letter	0.49	vee
+en/double-you-fd80	Letter	0.91	double-you
+en/double-you-fd80-end	Letter	0.99	double-you
+en/ex-e37c-end	Letter	0.42	ex
+en/why-3fd1	Letter	0.41	why
+en/why-3fd1-end	Letter	0.49	why
+en/zed-efe3	Letter	0.41	zed
+en/zed-efe3-end	Letter	0.49	zed
+en/zero-f1bc	Digit	0.49	zero
+en/zero-f1bc-end	Digit	0.57	zero
+en/two-f460	Digit	0.41	two
+en/two-f460-end	Digit	0.49	two
+en/three-12cf	Digit	0.56	three
+en/three-12cf-end	Digit	0.64	three
+en/four-ab76	Digit	0.49	four
+en/four-ab76-end	Digit	0.57	four
+en/five-1efd	Digit	0.49	five
+en/five-1efd-end	Digit	0.57	five
+en/six-93cb	Digit	0.41	six
+en/six-93cb-end	Digit	0.49	six
+en/seven-c7f9	Digit	0.56	seven
+en/seven-c7f9-end	Digit	0.64	seven
+en/eight-2d85	Digit	0.56	eight
+en/eight-2d85-end	Digit	0.64	eight
+en/nine-4319	Digit	0.49	nine
+en/nine-4319-end	Digit	0.57	nine
+en/this-is-the-final-call-for-67de	Phrase	2.06	this is the final call for
+en/gate-c7d3	Phrase	0.49	gate
+en/gate-change-3403	Phrase	0.99	gate change
+en/now-leaves-from-gate-99a3	Phrase	1.63	now leaves from gate
+en/is-delayed-bd08-end	Phrase	0.99	is delayed
+en/the-new-departure-time-is-d554	Phrase	1.99	the new departure time is
+en/ten-8e57	Hour	0.41	ten
+en/ten-8e57-end	Minute	0.49	ten
+en/ten-hundred-3316-end	Hour	1.07	ten hundred
+en/oh-one-15b8-end	Minute	0.71	oh one
+en/oh-two-acfc-end	Minute	0.71	oh two
+en/oh-three-9015-end	Minute	0.85	oh three
+en/oh-four-b0ed-end	Minute	0.78	oh four
+en/oh-five-ca63-end	Minute	0.78	oh five
+en/oh-six-268e-end	Minute	0.71	oh six
+en/oh-seven-f30d-end	Minute	0.85	oh seven
+en/oh-eight-24f9-end	Minute	0.85	oh eight
+en/oh-nine-f1f9-end	Minute	0.78	oh nine
+en/eleven-296a-end	Minute	0.71	eleven
+en/twelve-c1de-end	Minute	0.71	twelve
+en/thirteen-8c58-end	Minute	0.85	thirteen
+en/fourteen-392b-end	Minute	0.85	fourteen
+en/fifteen-24b2-end	Minute	0.78	fifteen
+en/sixteen-b409-end	Minute	0.78	sixteen
+en/seventeen-b6eb-end	Minute	0.92	seventeen
+en/eighteen-d6ed-end	Minute	0.85	eighteen
+en/nineteen-220c-end	Minute	0.85	nineteen
+en/twenty-0d08-end	Minute	0.71	twenty
+en/twenty-one-b6c1-end	Minute	0.99	twenty-one
+en/twenty-two-b856-end	Minute	0.99	twenty-two
+en/twenty-three-b018-end	Minute	1.14	twenty-three
+en/twenty-four-fe7d-end	Minute	1.07	twenty-four
+en/twenty-five-8fa4-end	Minute	1.07	twenty-five
+en/twenty-six-a8de-end	Minute	0.99	twenty-six
+en/twenty-seven-e409-end	Minute	1.14	twenty-seven
+en/twenty-eight-06be-end	Minute	1.14	twenty-eight
+en/twenty-nine-f0f2-end	Minute	1.07	twenty-nine
+en/thirty-5f1f-end	Minute	0.71	thirty
+en/thirty-one-ff4b-end	Minute	0.99	thirty-one
+en/thirty-two-e11d-end	Minute	0.99	thirty-two
+en/thirty-three-3367-end	Minute	1.14	thirty-three
+en/thirty-four-a8b8-end	Minute	1.07	thirty-four
+en/thirty-five-7bbc-end	Minute	1.07	thirty-five
+en/thirty-six-f289-end	Minute	0.99	thirty-six
+en/thirty-seven-d31c-end	Minute	1.14	thirty-seven
+en/thirty-eight-0ff0-end	Minute	1.14	thirty-eight
+en/thirty-nine-fb16-end	Minute	1.07	thirty-nine
+en/forty-3c89-end	Minute	0.64	forty
+en/forty-one-a09f-end	Minute	0.92	forty-one
+en/forty-two-3057-end	Minute	0.92	forty-two
+en/forty-three-96e6-end	Minute	1.07	forty-three
+en/forty-four-5ad6-end	Minute	0.99	forty-four
+en/forty-five-e278-end	Minute	0.99	forty-five
+en/forty-six-337e-end	Minute	0.92	forty-six
+en/forty-seven-6556-end	Minute	1.07	forty-seven
+en/forty-eight-7ab4-end	Minute	1.07	forty-eight
+en/forty-nine-04ea-end	Minute	0.99	forty-nine
+en/fifty-96c6-end	Minute	0.64	fifty
+en/fifty-one-0c22-end	Minute	0.92	fifty-one
+en/fifty-two-4f48-end	Minute	0.92	fifty-two
+en/fifty-three-80f4-end	Minute	1.07	fifty-three
+en/fifty-four-a2bf-end	Minute	0.99	fifty-four
+en/fifty-five-c301-end	Minute	0.99	fifty-five
+en/fifty-six-3f87-end	Minute	0.92	fifty-six
+en/fifty-seven-d1b7-end	Minute	1.07	fifty-seven
+en/fifty-eight-40b6-end	Minute	1.07	fifty-eight
+en/fifty-nine-0609-end	Minute	0.99	fifty-nine
+en/zero-hundred-297a-end	Hour	1.14	zero hundred
+en/one-hundred-e282-end	Hour	1.07	one hundred
+en/two-hundred-6d8f-end	Hour	1.07	two hundred
+en/three-hundred-4be8-end	Hour	1.21	three hundred
+en/four-hundred-df6c-end	Hour	1.14	four hundred
+en/five-hundred-9cf6-end	Hour	1.14	five hundred
+en/six-hundred-0ce4-end	Hour	1.07	six hundred
+en/seven-hundred-c6d8-end	Hour	1.21	seven hundred
+en/eight-hundred-c45f-end	Hour	1.21	eight hundred
+en/nine-hundred-1b28-end	Hour	1.14	nine hundred
+en/eleven-hundred-3d8d-end	Hour	1.28	eleven hundred
+en/eleven-296a	Hour	0.63	eleven
+en/twelve-hundred-6a70-end	Hour	1.28	twelve hundred
+en/twelve-c1de	Hour	0.63	twelve
+en/thirteen-hundred-d9f2-end	Hour	1.42	thirteen hundred
+en/thirteen-8c58	Hour	0.77	thirteen
+en/fourteen-hundred-d190-end	Hour	1.42	fourteen hundred
+en/fourteen-392b	Hour	0.77	fourteen
+en/fifteen-hundred-337e-end	Hour	1.35	fifteen hundred
+en/fifteen-24b2	Hour	0.7	fifteen
+en/sixteen-hundred-dc03-end	Hour	1.35	sixteen hundred
+en/sixteen-b409	Hour	0.7	sixteen
+en/seventeen-hundred-ca21-end	Hour	1.49	seventeen hundred
+en/seventeen-b6eb	Hour	0.84	seventeen
+en/eighteen-hundred-225b-end	Hour	1.42	eighteen hundred
+en/eighteen-d6ed	Hour	0.77	eighteen
+en/nineteen-hundred-a796-end	Hour	1.42	nineteen hundred
+en/nineteen-220c	Hour	0.77	nineteen
+en/twenty-hundred-15f2-end	Hour	1.28	twenty hundred
+en/twenty-0d08	Hour	0.63	twenty
+en/twenty-one-hundred-5a89-end	Hour	1.57	twenty-one hundred
+en/twenty-one-b6c1	Hour	0.91	twenty-one
+en/twenty-two-hundred-c908-end	Hour	1.57	twenty-two hundred
+en/twenty-two-b856	Hour	0.91	twenty-two
+en/twenty-three-hundred-f050-end	Hour	1.71	twenty-three hundred
+en/twenty-three-b018	Hour	1.06	twenty-three
+en/is-delayed-by-d554	Phrase	1.13	is delayed by
+en/minutes-9e97-end	Phrase	0.78	minutes
+en/twenty-four-fe7d	Number	0.99	twenty-four
+en/twenty-five-8fa4	Number	0.99	twenty-five
+en/twenty-six-a8de	Number	0.91	twenty-six
+en/twenty-seven-e409	Number	1.06	twenty-seven
+en/twenty-eight-06be	Number	1.06	twenty-eight
+en/twenty-nine-f0f2	Number	0.99	twenty-nine
+en/thirty-5f1f	Number	0.63	thirty
+en/thirty-one-ff4b	Number	0.91	thirty-one
+en/thirty-two-e11d	Number	0.91	thirty-two
+en/thirty-three-3367	Number	1.06	thirty-three
+en/thirty-four-a8b8	Number	0.99	thirty-four
+en/thirty-five-7bbc	Number	0.99	thirty-five
+en/thirty-six-f289	Number	0.91	thirty-six
+en/thirty-seven-d31c	Number	1.06	thirty-seven
+en/thirty-eight-0ff0	Number	1.06	thirty-eight
+en/thirty-nine-fb16	Number	0.99	thirty-nine
+en/forty-3c89	Number	0.56	forty
+en/forty-one-a09f	Number	0.84	forty-one
+en/forty-two-3057	Number	0.84	forty-two
+en/forty-three-96e6	Number	0.99	forty-three
+en/forty-four-5ad6	Number	0.91	forty-four
+en/forty-five-e278	Number	0.91	forty-five
+en/forty-six-337e	Number	0.84	forty-six
+en/forty-seven-6556	Number	0.99	forty-seven
+en/forty-eight-7ab4	Number	0.99	forty-eight
+en/forty-nine-04ea	Number	0.91	forty-nine
+en/fifty-96c6	Number	0.56	fifty
+en/fifty-one-0c22	Number	0.84	fifty-one
+en/fifty-two-4f48	Number	0.84	fifty-two
+en/fifty-three-80f4	Number	0.99	fifty-three
+en/fifty-four-a2bf	Number	0.91	fifty-four
+en/fifty-five-c301	Number	0.91	fifty-five
+en/fifty-six-3f87	Number	0.84	fifty-six
+en/fifty-seven-d1b7	Number	0.99	fifty-seven
+en/fifty-eight-40b6	Number	0.99	fifty-eight
+en/fifty-nine-0609	Number	0.91	fifty-nine
+en/sixty-e6f8	Number	0.56	sixty
+en/sixty-one-ceb5	Number	0.84	sixty-one
+en/sixty-two-73f8	Number	0.84	sixty-two
+en/sixty-three-b01e	Number	0.99	sixty-three
+en/sixty-four-c241	Number	0.91	sixty-four
+en/sixty-five-fd6e	Number	0.91	sixty-five
+en/sixty-six-74e7	Number	0.84	sixty-six
+en/sixty-seven-6fa1	Number	0.99	sixty-seven
+en/sixty-eight-5485	Number	0.99	sixty-eight
+en/sixty-nine-143a	Number	0.91	sixty-nine
+en/seventy-b45a	Number	0.7	seventy
+en/seventy-one-c6d6	Number	0.99	seventy-one
+en/seventy-two-9dbf	Number	0.99	seventy-two
+en/seventy-three-b44a	Number	1.13	seventy-three
+en/seventy-four-d565	Number	1.06	seventy-four
+en/seventy-five-d4cb	Number	1.06	seventy-five
+en/seventy-six-b564	Number	0.99	seventy-six
+en/seventy-seven-b916	Number	1.13	seventy-seven
+en/seventy-eight-5844	Number	1.13	seventy-eight
+en/seventy-nine-6184	Number	1.06	seventy-nine
+en/eighty-4490	Number	0.63	eighty
+en/eighty-one-1b40	Number	0.91	eighty-one
+en/eighty-two-7701	Number	0.91	eighty-two
+en/eighty-three-aec4	Number	1.06	eighty-three
+en/eighty-four-ba91	Number	0.99	eighty-four
+en/eighty-five-7b9d	Number	0.99	eighty-five
+en/eighty-six-f869	Number	0.91	eighty-six
+en/eighty-seven-8927	Number	1.06	eighty-seven
+en/eighty-eight-5597	Number	1.06	eighty-eight
+en/eighty-nine-1684	Number	0.99	eighty-nine
+en/ninety-2acb	Number	0.63	ninety
+en/bags-from-6f13	Phrase	0.84	bags from
+en/from-abee	Phrase	0.49	from
+en/are-arriving-on-belt-a421	Phrase	1.63	are arriving on belt
+en/is-cancelled-eb7e-end	Phrase	1.14	is cancelled

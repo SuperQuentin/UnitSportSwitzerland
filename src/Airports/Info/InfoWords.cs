@@ -112,6 +112,9 @@ public static class InfoWords
         return languages.Length < 2 || Of(word, languages[1]) is var second && second == first ? first : first + between + Of(word, languages[1]);
     }
 
+    /// <summary>A call before its names and numbers are put in.</summary>
+    public static string Template(InfoCall call, StreetLanguage language) => Calls[call][Column(language)];
+
     public static string Call(InfoCall call, StreetLanguage language, string airline, string number, string city, string place, string time) =>
-        string.Format(System.Globalization.CultureInfo.InvariantCulture, Calls[call][Column(language)], airline, number, city, place, time);
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, Template(call, language), airline, number, city, place, time);
 }

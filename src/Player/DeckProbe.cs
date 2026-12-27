@@ -28,8 +28,8 @@ public partial class DeckProbe : Node
 
     private readonly string _role;
     private readonly System.Func<FootPlayer?> _local;
-    private double _t = -1, _clock, _snap;
-    private Vector3 _spotOff;
+    private double _t = -1, _clock, _snap, _jumped;
+    private Vector3 _spotOff, _spotSeen;
     private int _failed;
     private string _stage = "start";
     private double _stageAt;
@@ -532,8 +532,22 @@ public partial class DeckProbe : Node
         }
         // the spot b's copy carries while it is off the bus: what it still says until its first one aboard lands
         if (_role == "a" && Walker is { DeckOn: "" } ashore) _spotOff = ashore.DeckPos;
-        _snap += GetPhysicsProcessDeltaTime();
-        if (_snap < 0.5) return;
+    }
+
+    /// <summary>
+    /// a, after everything was put where this frame draws it: the bus moves in the physics steps and b's copy is put on it once a frame,
+    /// so read in a step, b stood where the bus was some steps ago, 0.6 to 0.9 m behind after one long frame (#2935).
+    /// </summary>
+    private void WatchDrawn(double delta)
+    {
+        // up from its seat its spot goes to the aisle at once, and the copy is eased after it
+        if (_role == "a" && Walker is { } w)
+        {
+            _jumped = w.DeckPos.DistanceTo(_spotSeen) > 0.2f ? 0.5 : _jumped - delta;
+            _spotSeen = w.DeckPos;
+        }
+        _snap += delta;
+        if (_snap < 0.5 || _jumped > 0) return;
         _snap = 0;
         if (_role != "a" || Walker is not { DeckOn: not "" } b || Driver is not { Visual: { } rig } bus) return;
         // just boarded, and only that is known here yet: b is drawn where it was on purpose (#2606), nothing to hold it to
@@ -563,8 +577,11 @@ public partial class DeckProbe : Node
         _shotIn = after;
     }
 
+    public override void _Ready() => ProcessPriority = 1000;
+
     public override void _Process(double delta)
     {
+        if (_t >= 0) WatchDrawn(delta);
         if (_shotIn < 0 || (_shotIn -= delta) > 0) return;
         _shotIn = -1;
         string path = ProjectSettings.GlobalizePath($"res://test_output/{_shotName}.png");

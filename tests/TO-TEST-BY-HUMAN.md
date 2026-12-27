@@ -7,6 +7,12 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## A flight with a player aboard ([#2935](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2935), PR [#2973](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2973))
+
+- [ ] In the cruise, seated at a window and standing in the aisle → the ground and the clouds outside look right, nothing shakes, the walk is as on the ground
+- [ ] Gamepad: X aboard once the doors are shut, then the stick and A → the question opens on "Stay aboard" and both answers work; the prompt names the pad's buttons
+- [ ] VR: reach out and grip while seated aboard, or the phone's Flights page → the same question on the panel; the jump is no discomfort
+
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
@@ -325,6 +331,12 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] A village (Jussy, `--at 2509685,1121198`) → a person on a bench or at the stop now and then, no crowd at the shop windows
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
+
+## Shop fronts on Geneva's main streets (PR [#2718](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2718), [#2715](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2715))
+
+- [ ] Servette (`--at 2499415,1118558`) with two players: one opens a shop's door, walks in, out and shuts it, the other watches from the street → both see the door move and the player go in and come out
+- [ ] Carouge's side streets on foot → they look mostly residential, with a shop window here and there, not a row of shops
+- [ ] Walk 200 m along a main street you have not visited → a shop window may turn plain a few seconds after you come near (no shop behind it); say if you notice it
 
 ## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
 
@@ -2774,3 +2786,10 @@ At Geneva or Zurich, a ticket for a flight whose gate has no bridge (the phone's
 - [ ] The same as the only VR player → the words over the car can be read
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
+
+## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
+
+London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
+- [ ] Wait at the moved stops at 42.98844, −81.243492 and 42.977331, −81.251414 until walkers come → they stand on the sidewalk beside the totem, none on the road (no walker came in three launches)
+- [ ] Drive the curb lane past a turn pocket, a bus bay and a stop on Dundas or Wellington → no sign, light, pole or totem to swerve round; the ONE WAY plates at ramp ends stand by the road, not in it
+- [ ] Look at a moved STOP HERE ON RED (42.9405, −81.2578) from the stop line → it still reads for the lane it belongs to

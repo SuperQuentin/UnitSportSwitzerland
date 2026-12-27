@@ -149,19 +149,23 @@ public sealed partial class AirportTraffic
         foreach (var u in _use) u.Clear();
         Array.Clear(_lastOff);
         _visitors.Clear();
+        foreach (var e in _awaited) e.Has = null;
+        _slots.Clear();
+        // (what is worked through again gives nothing: it is over)
+        _awaitLook = now;
         Now = now.AddMinutes(-Before);
         _look = _wind = default;
         if (Map.Runways.Count == 0) { Now = now; return; }
         (Landing, Leaving) = Choose(null);
         foreach (var f in Flights.OnStands(Now))
-            if (f.Stand is { } id && _stands.TryGetValue(id, out var stand) && Free(stand, null))
+            if (f.Stand is { } id && _stands.TryGetValue(id, out var stand) && Free(stand, null) && !Awaited(f))
             {
                 var turn = f.Turn is { } t && f.Arrives ? Flights.Find(t, Now) : null;
                 Park(f, turn, stand);
             }
         // too close to its stand then to be brought in from the approach (Look): there already
         foreach (var f in Flights.Between(Now, Now.AddMinutes(Close)))
-            if (f is { Arrives: true, Cancelled: false, Stand: { } at } && f.Blocks >= Now && f.Blocks < Now.AddMinutes(Close) && !_seen.Contains(f.Id) && _stands.TryGetValue(at, out var close) && Free(close, null))
+            if (f is { Arrives: true, Cancelled: false, Stand: { } at } && f.Blocks >= Now && f.Blocks < Now.AddMinutes(Close) && !_seen.Contains(f.Id) && !Awaited(f) && _stands.TryGetValue(at, out var close) && Free(close, null))
                 Park(f, f.Turn is { } next ? Flights.Find(next, Now) : null, close);
         bool quiet = Quiet;
         Quiet = true;
@@ -191,6 +195,7 @@ public sealed partial class AirportTraffic
         if (Now >= _look) { _look = Now.AddSeconds(10); Look(); }
         if (Now >= _wind) { _wind = Now.AddSeconds(60); Rethink(); }
         if (Now >= _heldLook) { _heldLook = Now.AddSeconds(1); Held(); }
+        Await();
         Inbound();
         Bridges();
         Outbound();
@@ -211,7 +216,7 @@ public sealed partial class AirportTraffic
         {
             var a = _all[i];
             if (a.Aside) a.Stopped += dt;
-            else if (a.Rail != null && !_movers.Contains(a)) Fly(a, dt);
+            else if (a.Rail != null && !_movers.Contains(a) && Now > a.Enters) Fly(a, dt);
         }
         for (int r = 0; r < _use.Length; r++) _use[r].RemoveAll(u => Done(u.Who, u.Use, r));
         for (int i = _movers.Count - 1; i >= 0; i--) Arrived(_movers[i]);
@@ -236,7 +241,7 @@ public sealed partial class AirportTraffic
         _leaving.Clear();
         foreach (var f in known.Values)
         {
-            if (f.Cancelled || f.Stand == null || !_stands.ContainsKey(f.Stand)) continue;
+            if (f.Cancelled || f.Stand == null || !_stands.ContainsKey(f.Stand) || Awaited(f)) continue;
             if (f.Arrives)
             {
                 if (f.Blocks < Now.AddMinutes(Close) || !_seen.Add(f.Id)) continue;
@@ -278,6 +283,9 @@ public sealed partial class AirportTraffic
         return a;
     }
 
+    /// <summary>The last number given: where a controller begins that comes after another, whose aircraft may still be on their way with somebody.</summary>
+    public int Numbered { get => _number; init => _number = value; }
+
     private int Next() => _number = _number % 60000 + 1;
 
     /// <summary>Nobody on the stand or on the way to it, nor on one painted over it.</summary>
@@ -292,7 +300,8 @@ public sealed partial class AirportTraffic
     }
 
     /// <summary>Another stand it fits, free and not needed soon: the smallest, then the nearest to its own.</summary>
-    private SiteStand? Another(AircraftKind kind, SiteStand? own) => Others(kind, own).MinBy(o => o.Cost).Stand;
+    private SiteStand? Another(AircraftKind kind, SiteStand? own) =>
+        Others(kind, own).Select(o => ((SiteStand Stand, double Cost)?)o).MinBy(o => o!.Value.Cost)?.Stand;
 
     private IEnumerable<(SiteStand Stand, double Cost)> Others(AircraftKind kind, SiteStand? own)
     {
@@ -347,25 +356,17 @@ public sealed partial class AirportTraffic
             if (f.Blocks > Now.AddMinutes(16)) break;
             var frame = AirFrame.For(f.Aircraft);
             var stand = _stands[f.Stand!];
-            var use = Landing;
-            var ways = Planner.Arrivals(frame, use.Runway, use.End, stand);
-            // no way from this runway to there: any other
-            foreach (var (r, end) in ways.Count > 0 ? [] : Map.Runways.SelectMany((w, k) => new[] { (k, w.A), (k, w.B) }))
-                if (ways.Count == 0 && (ways = Planner.Arrivals(frame, r, end, stand)).Count > 0) use = (r, end);
+            var (ways, use) = Ways(frame, stand);
             if (ways.Count == 0) { _due.RemoveAt(i--); continue; }
             var rail = ways[0];
-            // down so that it is on its stand on time, but not far from when the boards say it lands
-            double taxi = rail.TimeBetween(rail.Threshold, rail.Length);
-            var down = f.Blocks.AddSeconds(-taxi);
-            if (down < f.Runway.AddSeconds(-90)) down = f.Runway.AddSeconds(-90);
-            if (down > f.Runway.AddSeconds(90)) down = f.Runway.AddSeconds(90);
+            var down = Down(f, rail);
             double fly = rail.TimeBetween(0, rail.Threshold);
             var at = Now.AddSeconds(fly);
             if (at < down) continue;
             // nothing to land for any more: half an hour late already
             if (at > down.AddMinutes(30)) { _due.RemoveAt(i--); continue; }
             if (Waiting(8) || !Room(at, rail)) continue;
-            if (!Free(stand, null) && (_all.FirstOrDefault(a => a.Stand == stand && a.Phase == TrafficPhase.Parked) is not { Departure: { } d } || d.Blocks > at.AddSeconds(-60)))
+            if (Kept(stand, at))
             {
                 // its stand will not be free: another, or it waits further out
                 if (Another(f.Aircraft, stand) is not { } spare) continue;
@@ -384,6 +385,28 @@ public sealed partial class AirportTraffic
             if (stand.Id != f.Stand) Say(TrafficEventKind.StandChanged, a, stand: stand.Id);
         }
     }
+
+    /// <summary>The ways in to a stand, over the end in use when there is one from there, else over any other.</summary>
+    private (IReadOnlyList<Rail> Ways, (int Runway, RunwayEnd End) Use) Ways(AirFrame frame, SiteStand stand)
+    {
+        var use = Landing;
+        var ways = Planner.Arrivals(frame, use.Runway, use.End, stand);
+        foreach (var (r, end) in ways.Count > 0 ? [] : Map.Runways.SelectMany((w, k) => new[] { (k, w.A), (k, w.B) }))
+            if (ways.Count == 0 && (ways = Planner.Arrivals(frame, r, end, stand)).Count > 0) use = (r, end);
+        return (ways, use);
+    }
+
+    /// <summary>When a flight comes down: so that it is on its stand on time, but not far from when the boards say it lands.</summary>
+    private static DateTime Down(Flight f, Rail rail)
+    {
+        var down = f.Blocks.AddSeconds(-rail.TimeBetween(rail.Threshold, rail.Length));
+        if (down < f.Runway.AddSeconds(-90)) down = f.Runway.AddSeconds(-90);
+        return down > f.Runway.AddSeconds(90) ? f.Runway.AddSeconds(90) : down;
+    }
+
+    /// <summary>Whether a stand will not be free for one that lands then.</summary>
+    private bool Kept(SiteStand stand, DateTime at) =>
+        !Free(stand, null) && (_all.FirstOrDefault(a => a.Stand == stand && a.Phase == TrafficPhase.Parked) is not { Departure: { } d } || d.Blocks > at.AddSeconds(-60));
 
     /// <summary>Whether a departure has waited this long, minutes: arrivals then leave it room.</summary>
     private bool Waiting(double minutes) => _all.Any(a => a.Phase == TrafficPhase.HoldShort && a.Stopped > minutes * 60 && !a.Aside
