@@ -14,9 +14,9 @@ namespace UnitSport.Tests.Ramp;
 public class BusTripTests(ITestOutputHelper log)
 {
     private static readonly RampSize Bus = RampKit.Of(RampVehicle.Bus);
-    private sealed record Day(AirportSite Site, List<BusDoor> Doors, ApronBuses Buses, List<BusVisit> Visits, ServicePlan Plan);
+    internal sealed record AirportDay(AirportSite Site, List<BusDoor> Doors, ApronBuses Buses, List<BusVisit> Visits, ServicePlan Plan);
 
-    private static readonly Lazy<Day> Zurich = new(() =>
+    private static readonly Lazy<AirportDay> Zurich = new(() =>
     {
         var site = RampTests.Site("LSZH");
         var doors = BusDoors.Of(site);
@@ -30,7 +30,8 @@ public class BusTripTests(ITestOutputHelper log)
         return new(site, doors, buses, visits, buses.Plan(visits));
     });
 
-    private static BusDoor DoorOf(Day d, BusTrip t) => d.Doors.First(o => o.Stands.Contains(t.Visit.Stand));
+    private static BusDoor DoorOf(AirportDay d, BusTrip t) => d.Doors.First(o => o.Stands.Contains(t.Visit.Stand));
+    internal static AirportDay Day => Zurich.Value;
     private static RampPose Terminal(BusTrip t) => t.Visit.Arrives ? t.To : t.From;
     private static int Side(BusTrip t) => t.Visit.Arrives ? t.Second : t.First;
     private static float Off(BusDoor door, RampPose bus) => bus.Move((Bus.Front - Bus.Rear) / 2).At.DistanceTo(ServiceRoads.Pose(door.At, 0).At);

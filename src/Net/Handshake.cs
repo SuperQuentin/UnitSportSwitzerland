@@ -182,14 +182,15 @@ public partial class Handshake : Node
     /// 127 (#3006): World/AirCalls (Called: what calls an airport's fire engines or its airside guard out; Led: the way of an arrival that is led or saluted).
     /// 128 (#2935): a passenger's record says a flight under way and its arrival (Trip), and AirPassengers.Ask takes ToDestination and NoGround; World/AirTraffic flies on to
     /// the destination with whoever is aboard.
-    /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread (129 is #3006 on main).
+    /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
+    /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     public const int Protocol = 130;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "130:ddbaaf366ee4c8c8";
+    public const string RpcFingerprint = "130:5406ca35b42b2844";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

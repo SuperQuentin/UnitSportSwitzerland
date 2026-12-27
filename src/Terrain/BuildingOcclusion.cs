@@ -92,6 +92,8 @@ public static class BuildingOcclusion
             var b = tile.Buildings[i];
             // a building site is an open shell (#608): it hides nothing behind it
             if (!BuildingMeshBuilder.Drawn(b)) continue;
+            // one looks through a building a street runs through (#3056)
+            if (b.Passage) continue;
             // nor is a ruin, drawn as its broken walls (#859)
             if (types.HasCastles && BuildingMeshBuilder.RebuiltRuin(tile, types, i)) continue;
             float w = box.Width - 2 * Inset, d = box.Depth - 2 * Inset;

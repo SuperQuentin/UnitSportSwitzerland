@@ -169,7 +169,8 @@ public partial class ServiceView : Node3D
     /// <summary>The ground is another: all are put down anew.</summary>
     public void Settle()
     {
-        foreach (var c in _cars) c.Drawn = c.Rest = double.NegativeInfinity;
+        // those that stand too
+        foreach (var c in _cars) (c.Drawn, c.Rest, c.Stands) = (double.NegativeInfinity, double.NegativeInfinity, false);
     }
 
     private double _last = double.NaN;
@@ -213,12 +214,12 @@ public partial class ServiceView : Node3D
             bool whole = near.Out <= 0 || off < (c.Whole ? near.Out : near.In);
             if (c.Seen != seen || c.Whole != whole)
             {
-                (c.Seen, c.Whole, c.Drawn) = (seen, whole, double.NegativeInfinity);
+                (c.Seen, c.Whole, c.Drawn, c.Stands) = (seen, whole, double.NegativeInfinity, false);
                 c.Rig.Visible = seen && whole;
             }
             if (idle) c.Rest = now + 0.25;
             if (!seen) continue;
-            if (whole && !Bare) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead), now);
+            if (whole && !Bare) c.Rig.Flash(!idle && s.Act is (ServiceAct.Alarm or ServiceAct.Spray or ServiceAct.Lead or ServiceAct.Watch or ServiceAct.Sweep or ServiceAct.Scare), now);
             bool still = idle || s.V == 0 && !Works(s.Act);
             if (still && c.Stands && t >= c.Drawn) continue;
             // further off a step may be as long as its angle is small
