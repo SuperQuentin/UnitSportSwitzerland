@@ -94,7 +94,12 @@ public static partial class TileRewriter
         /// <summary>Bike corrals in some kerbside bays near shops, schools, stops and stations (#2374). False: every bay a car's.</summary>
         bool BikeCorrals = true,
         /// <summary><c>motorway_signs.tsv</c> (#2196, the preprocessor's <c>--motorway-signs</c> or <c>--osm-overlay</c>); null or missing = no motorway signs.</summary>
-        string? MotorwaySigns = null);
+        string? MotorwaySigns = null,
+        /// <summary>
+        /// A block planned again takes the cores nothing changed as they were laid (#2980, <see cref="Layout.PlanReuse"/>). False
+        /// (<c>--plan-whole</c>): every junction planned every time, to check the tiles are the same.
+        /// </summary>
+        bool ReusePlans = true);
 
     public sealed record Stats(
         int TilesRead, int TilesWritten, int Junctions, int SegmentsWritten, int SegmentsDropped,
@@ -286,6 +291,8 @@ public static partial class TileRewriter
     internal static Stats RunAlone(ITileLoop loop, Options options, Action<string> log)
     {
         _plannerFailures = 0;
+        _notBuilt = 0;
+        _stillNotWritten = 0;
         return Run(loop, options, log);
     }
 
@@ -293,6 +300,8 @@ public static partial class TileRewriter
     public static Stats Run(string chunkDir, IReadOnlyList<TileId> tiles, Options options, Action<string> log)
     {
         _plannerFailures = 0;
+        _notBuilt = 0;
+        _stillNotWritten = 0;
         return Run(new Lv95TileLoop(chunkDir, tiles, options, log), options, log);
     }
 
@@ -978,7 +987,7 @@ public static partial class TileRewriter
                     return default;
                 }
                 BuildProgress.Enter(BuildProgress.Stage.Plan);
-                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong);
+                var layouts = PlanAndMerge(priority, result, layoutSegmentOf, layoutOutput, block, wanted, nearJunctions, rings, grids, buildings, StreetSideOf, overlay, restrictions, crossingNodes, netStats.Merge, StreetSideAlong, options.ReusePlans);
                 if (options.KeepPlans) netStats.Layouts.AddRange(layouts.Where(p => !p.Beyond));
                 // the junctions the planner writes (#818 phase 3); the nodes left are those it plans none for: bends, joints and side
                 // paths, under three car roads (#2934), their signs and paint written plainly
@@ -1227,7 +1236,8 @@ public static partial class TileRewriter
             if (inputs.Crossings is { } crossingSpans) log(crossingSpans.SpansReport());
             if (Net.Priority is var sv && (sv.SharedVerticesNoded > 0 || sv.SharedStretchVertices > 0))
                 log(string.Create(CultureInfo.InvariantCulture, $"  crossroads on a shared vertex (#2835): {sv.SharedVerticesNoded:N0} cut (blocks and halos count a place more than once), {sv.SharedStretchVertices:N0} vertices on stretches two links share left uncut, shortest piece {sv.ShortestSharedPiece:F1} m"));
-            if (_plannerFailures > 0) log($"  junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back (see the [WARN] lines, #1427)");
+            if (_plannerFailures > 0) log($"  WARNING: junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back, {_notBuilt:N0} of them in a transition, an exterior or a transition's paint (not written, #2991; see the [WARN] lines, #1427)");
+            if (_stillNotWritten > 0) log($"  WARNING: junction planner: still not written: {_stillNotWritten:N0}, the roads stage's cap and plain paint there (#2991; see the [WARN] lines)");
             return new Stats(tilesRead, TilesWritten, junctionCount, written, dropped,
                 overlapBefore, overlapAfter, carriageway, audit.Result(), guarded, Net);
         }

@@ -67,8 +67,31 @@ public sealed class AircraftTrack
         return true;
     }
 
+    /// <summary>The first sample of where it last came to rest: its time is when. Null before it did.</summary>
+    public AircraftSample? Rest { get; private set; }
+    /// <summary>When it left there; infinite while it has not.</summary>
+    public double Left { get; private set; } = double.PositiveInfinity;
+
+    /// <summary>Since when it stands where it stands at <paramref name="t"/>; null: it is on the move.</summary>
+    public double? StoodSince(double t) => Rest is { } r && t >= r.T && t < Left ? r.T : null;
+
+    private void Rested(in AircraftSample s)
+    {
+        if (s is not { Vx: 0, Vy: 0, Vz: 0 })
+        {
+            if (Rest is { } from && s.T > from.T && s.T < Left) Left = s.T;
+            return;
+        }
+        if (Rest is not { } r) { Rest = s; return; }
+        bool same = Math.Abs(r.X - s.X) < 0.05f && Math.Abs(r.Y - s.Y) < 0.05f;
+        // (they come out of order: one from before it left is no new stop)
+        if (same && s.T < Left) { if (s.T < r.T) Rest = s; }
+        else if (s.T > r.T && s.T > Left || !same && s.T > r.T) (Rest, Left) = (s, double.PositiveInfinity);
+    }
+
     public void Add(in AircraftSample s)
     {
+        Rested(s);
         if (_s.Count == 0 || !s.SameAs(_s[^1])) Changes++;
         int i = _s.Count;
         while (i > 0 && _s[i - 1].T > s.T) i--;
@@ -130,6 +153,14 @@ public static class AircraftWire
     private const int Header = 1 + 1 + 8 + 1;
     /// <summary>What still goes in one unreliable packet.</summary>
     public const int MostInPacket = (1200 - Header) / SampleBytes;
+
+    /// <summary>How many of the samples go in one packet: as many as fit, and whose times are within what it can say after its first.</summary>
+    public static int Together(IReadOnlyList<(ushort Number, AircraftSample S)> samples, int from)
+    {
+        int n = 1;
+        while (n < MostInPacket && from + n < samples.Count && samples[from + n].S.T - samples[from].S.T is >= 0 and < 1000) n++;
+        return n;
+    }
 
     /// <param name="airport">Its index in the server's list.</param>
     /// <param name="epoch">Counts the times the airport started anew: numbers of another epoch are other aircraft.</param>

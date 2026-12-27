@@ -32,9 +32,10 @@ cars using the lanes are the runtime's (`bus-runtime`, after #2068).
 - **Paint** (`PaintEmitter.BusLanes`, in `Emit`, so every path that paints a piece's lines paints them): the car lanes share
   the width less both edges' lanes; a solid yellow line (`YellowSolid`, 0.20 m, SSV Art. 74 / 6.20; width not checked against
   the Bern sheet) at the bus lane's inner edge, inside a bike lane; the yellow "BUS" (`PaintType.BusText`, SSV 6.22) across the
-  lane's middle, letters 2.0 m along, 0.45 m across, 0.20 m apart, read by the buses coming along it: 6 m past the entry end
-  where that is a junction, then every 60 m, none on a piece under 20 m. Stored as triangles, like the arrows: any game build
-  draws them. Inside a #818 transition: see below.
+  lane's middle, letters 2.0 m along, 0.45 m across, 0.20 m apart, read by the buses coming along it: 15 m past the entry end
+  where that is a junction, then every 60 m, none on a piece under 30 m. Stored as triangles, like the arrows: any game build
+  draws them. The letters know their street while a region is built (`RoadPaint.Street`, #2980; not in the tile): a street painted
+  again on what its transitions leave loses its first letters with its first lines (half the words stood twice before). Inside a #818 transition: see below.
 - **Junction planner** (phase 2, step A): `StripKind.BusLane` (10, after #2113's `Parking` 8 and `Tram` 9; in the carriageway, `StripKinds.InCarriageway`; an explicit profile has no bus kind, so a stretch's `busLeft`/`busRight` under one is ignored with a warning). `Section.Normal` puts a side's bus lane
   between its bike lane and the car lanes, `BusDm/10` wide, arriving where `(BusTravel > 0) == junctionAtEnd`, the car lanes
   sharing `width - EdgeLanes`; `CentreLine` skips it (a one-way's contraflow lane is at the kerb). `MouthPlanner.Wanted`

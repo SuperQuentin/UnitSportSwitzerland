@@ -195,12 +195,12 @@ fi
 # --- 3. host setup: packages, .NET, dirs, mDNS, firewall, cron -----------------------------
 if [ $S_SETUP = 1 ]; then
   say "Host setup$([ $DRY = 1 ] && echo ' (report only)')"
-  rdir=$(tar -C tools/deploy -cf - remote-setup.sh get-vocal-model.sh get-lyric-models.sh unitsport.service.xml Caddyfile | rq 'd=$(mktemp -d) && tar -xf - -C "$d" && echo "$d"')
+  rdir=$(tar -C tools/deploy -cf - remote-setup.sh get-vocal-model.sh get-lyric-models.sh get-video-tracker.sh unitsport.service.xml Caddyfile -C .. video-track.py video-look.py video_track | rq 'd=$(mktemp -d) && tar -xf - -C "$d" && echo "$d"')
   envs="DRY=$DRY TARGET_USER=\$(id -un) DEPLOY_DIR=$(qd "$DEPLOY_DIR") CHUNKS_DIR=$(qd "$CHUNKS_DIR") GAME_PORT=$GAME_PORT"
   envs+=" SSH_PORT=$DEPLOY_PORT_SSH WEB_PORTS=$(qd "$WEB_PORTS") MDNS_NAME=$(qd "$MDNS_NAME") VERSION=$(qd "$VERSION")"
   envs+=" DOTNET_MAJOR=$DOTNET_MAJOR NEED_DOTNET=$NEED_DOTNET HERE=$rdir"
   envs+=" TILES=$TILES TILES_SITE=$(qd "$TILES_SITE") TILES_PRECOMPRESS=$TILES_PRECOMPRESS"
-  envs+=" LAYOUTS_PORT=$LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES=$(qd "${LAYOUTS_TRUSTED_PROXIES:-}") NAKAMA_PORT=$NAKAMA_PORT ADMIN_HTTP_PORT=$ADMIN_HTTP_PORT"
+  envs+=" LAYOUTS_PORT=$LAYOUTS_PORT LAYOUTS_TRUSTED_PROXIES=$(qd "${LAYOUTS_TRUSTED_PROXIES:-}") NAKAMA_PORT=$NAKAMA_PORT ADMIN_HTTP_PORT=$ADMIN_HTTP_PORT TRACKER=${TRACKER:-0}"
   set +e
   "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "$SUDO env $envs bash $rdir/remote-setup.sh; rc=\$?; rm -rf $rdir; exit \$rc"
   rc=$?; set -e

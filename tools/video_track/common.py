@@ -12,7 +12,7 @@ BRIDGE = 5             # frames: a hole this short inside one shot is filled
 LEAST = 18             # frames: a shorter stretch is not worth showing (0.72 s)
 PIECE = 10             # frames: the least of it in one shot, when it goes on over a cut
 
-_spec = importlib.util.spec_from_file_location("video_look", ROOT / "tools" / "video-look.py")
+_spec = importlib.util.spec_from_file_location("video_look", Path(__file__).resolve().parent.parent / "video-look.py")
 look = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(look)
 ffmpeg, spans, clock, seconds = look.ffmpeg, look.spans, look.clock, look.seconds

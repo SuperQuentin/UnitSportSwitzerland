@@ -58,6 +58,7 @@ public static partial class TerminalPlanner
         private readonly List<TerminalLink> _links = [];
         private readonly List<TerminalAnchor> _anchors = [];
         private readonly List<TerminalGate> _gates = [];
+        private readonly List<TerminalStation> _stations = [];
 
         // the processor and its lines
         private Rect _core;
@@ -93,6 +94,7 @@ public static partial class TerminalPlanner
             LevelLinks();
             StaffDoors();
             Controls();
+            Stations();
             Gates();
             Travelators();
             Rooms();
@@ -171,7 +173,8 @@ public static partial class TerminalPlanner
             if (_in.Country.Border == BorderRule.None) return 0;
             int n = _stands.Count(s => s.Contact), known = _stands.Count(s => s.International == true);
             if (known > 0) return known;
-            return n < 3 ? 0 : Math.Max(1, (int)MathF.Round(n * _in.Country.InternationalShare));
+            // a dock beyond the border is reached through it, whatever this building's own gates are
+            return n < 3 ? _in.Ways.Any(w => w.Abroad) ? 1 : 0 : Math.Max(1, (int)MathF.Round(n * _in.Country.InternationalShare));
         }
 
         private bool MirrorFor()

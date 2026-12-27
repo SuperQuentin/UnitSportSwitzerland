@@ -31,6 +31,55 @@ def read(path):
     return moments
 
 
+RAMP = re.compile(r"\[airtrafficcheck \w+\] ramp (.*)")
+
+
+def read_ramp(path):
+    moments = {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = RAMP.search(line)
+            c = m.group(1).split() if m else []
+            if len(c) == 9:
+                t = float(c[0])
+                moments.setdefault(int(math.floor(t)), {})[(c[1], c[2], c[3])] = (t, float(c[4]) or t, float(c[5]), float(c[6]), float(c[7]), c[8] == "1")
+    return moments
+
+
+def compare_ramp(name, one, two, *planes):
+    """The vehicles at the stands (#2818): each peer works them out by itself. One that gave way to somebody is some metres behind for a while,
+    so those are only counted; the rest are where the other has them, for as fast as they drive between the two moments."""
+    off, held, unseen, only, shown = [], 0, 0, 0, 0
+    for s in sorted(set(one) & set(two))[2:-1]:
+        if held_up(s, planes):
+            continue
+        a, b = one[s], two[s]
+        # a stand one of them has not planned yet, or is not near enough to
+        stands = {k[:2] for k in a} & {k[:2] for k in b}
+        only += len({k for k in set(a) ^ set(b) if k[:2] in stands})
+        for k in set(a) & set(b):
+            ta, da, xa, ya, la, va = a[k]
+            tb, db, xb, yb, lb, vb = b[k]
+            if la > 0 or lb > 0:
+                held += 1
+                continue
+            if not (va and vb):
+                unseen += va != vb
+                continue
+            d = max(0.0, math.hypot(xa - xb, ya - yb) - 7 * (abs(da - db) + abs(ta - tb)))
+            off.append(d)
+            if d > 1.5 and shown < 5:
+                shown += 1
+                print(f"  {name}, ramp: second {s}, {' '.join(k)}: {d:.2f} m apart")
+    if not off:
+        print(f"[airramp {name}] nothing in common: FAILED")
+        return False
+    off.sort()
+    ok = off[int(len(off) * 0.99)] < 0.5 and only == 0 and unseen <= len(off) * 0.01 and held < len(off)
+    print(f"[airramp {name}] {len(off)} places of vehicles: 99 % {off[int(len(off) * 0.99)]:.2f} m, worst {off[-1]:.2f} m; {held} held up on one, {unseen} seen by one, {only} only on one: {'ok' if ok else 'FAILED'}")
+    return ok
+
+
 def held_up(s, peers):
     return any(k not in p for p in peers for k in (s - 1, s - 2, s - 3))
 
@@ -75,4 +124,5 @@ def compare(name, one, two, *also):
 
 server, a, b = (read(p) for p in sys.argv[1:4])
 good = [compare("server-A", server, a), compare("server-B", server, b), compare("A-B", a, b, server)]
+good.append(compare_ramp("A-B", read_ramp(sys.argv[2]), read_ramp(sys.argv[3]), a, b, server))
 sys.exit(0 if all(good) else 1)

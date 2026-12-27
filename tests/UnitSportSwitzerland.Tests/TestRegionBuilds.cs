@@ -18,7 +18,7 @@ public static partial class TestRegionBuilds
     public static readonly TimeSpan LeftoverAge = TimeSpan.FromHours(3);
 
     // every prefix given to Run below (818: an older one), and the build's own "_temp" folder beside its output
-    [GeneratedRegex("^unitsport-(386|818|2323)-[0-9a-f]{32}(_temp)?$")]
+    [GeneratedRegex("^unitsport-(386|818|2323|2980)-[0-9a-f]{32}(_temp)?$")]
     private static partial Regex RegionFolder();
 
     private static readonly Lazy<int> Swept = new(() => DeleteLeftovers(Path.GetTempPath(), DateTime.UtcNow));
@@ -36,7 +36,10 @@ public static partial class TestRegionBuilds
     /// <summary>The written test region under Ontario's rules profile (#2223's <c>--rules ontario</c>).</summary>
     public static Build Ontario => WrittenOntario.Value;
 
-    private static Build Run(string prefix, string? rules = null)
+    /// <summary>The test region with every junction planned each time its block is (<c>--plan-whole</c>, #2980), for one class.</summary>
+    public static Build PlannedWhole() => Run("unitsport-2980-", planWhole: true);
+
+    private static Build Run(string prefix, string? rules = null, bool planWhole = false)
     {
         _ = Swept.Value;
         string dir = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
@@ -44,7 +47,7 @@ public static partial class TestRegionBuilds
             throw new ArgumentException($"{prefix} is not in RegionFolder's pattern: its leftovers would never be deleted", nameof(prefix));
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Delete(dir);
         var log = new List<string>();
-        int code = SignalTestRegion.Run(dir, null, log.Add, rules);
+        int code = SignalTestRegion.Run(dir, null, log.Add, rules, planWhole);
         return new Build(dir, code, log);
     }
 
