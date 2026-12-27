@@ -481,6 +481,7 @@ public partial class AirRamp : Node3D
             if (air.Fields.Contains(p.Field) && Near(p.Field, origin) < Wake * 1.3) continue;
             foreach (var s in p.Stands) Unview(p, s);
             p.Root.QueueFree();
+            p.Next?.View.Free();   // (never came into the tree)
             _places.RemoveAt(i);
         }
         foreach (var f in air.Fields)

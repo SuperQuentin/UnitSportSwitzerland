@@ -25,10 +25,12 @@ public partial class ApronBusProbe : PassengerProbe
     public ApronBusProbe(ItemController items) : base(items, "apronbus", "AB") { }
     public ApronBusProbe() : this(null!) { }
 
-    /// <summary><c>--airportbuses</c>, a check's: the airport with nothing but the stands a bus goes to.</summary>
+    /// <summary><c>--airportbuses</c>, a check's: the airport with nothing but the stands a bus goes to, by a name
+    /// whose rule brings it aircraft with a cabin (the airlines are drawn by it).</summary>
     public static AirportSite ByBus(AirportSite site)
     {
         var made = AirportSite.FromJson(site.ToJson());
+        made.Code = "LSXG";
         made.Stands.RemoveAll(s => s.Kind == StandKind.Contact || s.Use == ApronUse.Cargo);
         return made;
     }
@@ -36,6 +38,7 @@ public partial class ApronBusProbe : PassengerProbe
     private static readonly double Fast = CmdArgs.Double("--checkspeed") ?? 8;
     private string _airport = "";
     private bool _listed;
+    private int _told;
     private AirRamp Ramp => AirRamp.Instance!;
     private int Mine => _role == "B" ? 1 : 0;
     private static readonly string s_only = CmdArgs.Value("--apronbusonly", notFlag: true) ?? "leave,land";
@@ -53,8 +56,8 @@ public partial class ApronBusProbe : PassengerProbe
         _airport = Desk.At.Airport;
         Expect(await Until(() => AirRamp.Instance != null && Ramp.Planned(_airport), 200), "the airport's buses are planned");
         if (_failures > 0) return;
-        if (s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
-        if (_failures == 0 && s_only.Contains("land", StringComparison.Ordinal)) await Land();
+        if (s_only.Contains("land", StringComparison.Ordinal)) await Land();
+        if (_failures == 0 && s_only.Contains("leave", StringComparison.Ordinal)) await Leave();
         Say("done");
     }
 
@@ -127,6 +130,13 @@ public partial class ApronBusProbe : PassengerProbe
         Vector3 Inside() => At(door.Level, door.At - door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
         Vector3 Outside() => At(door.Level, door.At + door.Out * 1.6f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
         await Put(door.Level, door.At - door.Out * 2.2f + new Vector2(-door.Out.Y, door.Out.X) * (Mine - 0.5f) * 1.1f);
+        if (trip.In.From - AirTraffic.Clock > 60)
+        {
+            // boarding is called a quarter of an hour before the first one comes
+            await Pace(Fast);
+            await Until(() => AirTraffic.Clock > trip.In.From - 45, 7200);
+            await Pace(1);
+        }
         Expect(await Until(() => Ramp.Find(_airport, trip) is { Host.DeckReady: true, Host.DeckDoors: not 0 }, 400), $"the bus stands there, its doors open ({Clock(AirTraffic.Clock)})");
         if (Ramp.Find(_airport, trip) is not var (host, _)) { Expect(false, "its bus is there"); return; }
         Expect(await Until(() => Desk.Bus == BusNews.Stands, 5), $"said too: {Desk.NextText}");
@@ -185,6 +195,8 @@ public partial class ApronBusProbe : PassengerProbe
             steps++;
             if (Me.DeckOn != host.DeckKey || MathF.Abs(host.ToLocal(Me.GlobalPosition).Y - RampModels.BusFloor) > 0.3f) falling++;
             var q = host.ToLocal(Me.GlobalPosition);
+            if (q.DistanceTo(was) > 0.15f && _told++ < 6)
+                GD.Print(F($"{Log} at {Clock(AirTraffic.Clock)}, the bus's {Clock(host.Clock)} (rides {Clock(trip.With.From)}-{Clock(trip.With.To)}): {q} was {was}, deck '{Me.DeckOn}' of '{host.DeckKey}', ready {host.DeckReady}, doors {host.DeckDoors}, floor {Me.IsOnFloor()}, {Me.WalkState}"));
             most = Math.Max(most, q.DistanceTo(was));
             was = q;
             foreach (var p in FootPlayer.InTree)
@@ -219,7 +231,7 @@ public partial class ApronBusProbe : PassengerProbe
         }
         else
         {
-            next = Next(true, AirTraffic.Clock + 120);
+            next = Next(true, AirTraffic.Clock + 60);
             if (next is { } n) Say(F($"lands {n.T.In.From:F1}"));
         }
         if (next is not var (flight, trip, door)) { Expect(false, "a flight comes in to a stand with a bus"); return; }
