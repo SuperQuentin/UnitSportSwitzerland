@@ -201,7 +201,7 @@ public static partial class BuildingMeshBuilder
     /// darkened (a castle's stone, a house's render gone to its plinth), flagged <see cref="FootingFlag"/>.
     /// </summary>
     private static void AppendFootings(BuildingTile tile, BuildingTypeMap types, List<Footing> footings,
-        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null)
+        List<Vector3> v, List<Color> c, List<float> f, ChunkGrid? ground = null, FacadeSink? faced = null, WallFrames? walls = null)
     {
         var colours = new Dictionary<int, Color>();
         var fronts = new Dictionary<int, PlinthFront?>();
@@ -220,7 +220,7 @@ public static partial class BuildingMeshBuilder
             if (faced != null && ground != null)
             {
                 if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground, depths[ft.Building]);
-                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, carry)) continue;
+                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, carry, walls)) continue;
             }
             if (!colours.TryGetValue(ft.Building, out var colour))
             {
@@ -235,6 +235,20 @@ public static partial class BuildingMeshBuilder
             Quad(v, c, f, new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z), new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z),
                 ft.B, ft.A, ft.Plinth ? PlinthShade(colour) : colour);
             for (int i = start; i < f.Count; i++) f[i] = FootingFlag;
+        }
+    }
+
+    /// <summary>
+    /// The main mesh's frames and each solid's first vertex in it (-1: not drawn there), so a faced footing piece takes its
+    /// wall triangle's dress channel (frame w, #2777).
+    /// </summary>
+    private sealed record WallFrames(float[] Frames, int[] Firsts)
+    {
+        public float Dress(int building, int triangle)
+        {
+            int first = Firsts[building];
+            int at = (first + triangle * 3) * 4 + 3;
+            return first < 0 || at >= Frames.Length ? 0f : Frames[at];
         }
     }
 
@@ -288,7 +302,7 @@ public static partial class BuildingMeshBuilder
     /// footing names its triangle; one without (-1) is looked for.
     /// </summary>
     private static bool AppendFacedFooting(BuildingTile tile, ChunkGrid ground, Building b, PlinthFront front, Footing ft, FacadeSink sink,
-        Dictionary<(int, int), float> carry)
+        Dictionary<(int, int), float> carry, WallFrames? walls = null)
     {
         static bool On(Vector3 p, Vector3 u, Vector3 w)
         {
@@ -332,7 +346,9 @@ public static partial class BuildingMeshBuilder
                 // p0 and ft.A stand at the footing's A end, p1 and ft.B at its B end
                 bool atA = p == p0 || p == ft.A;
                 sink.Uv2.Add(new Vector2(atA ? xA : xB, flag));
-                sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(0f);
+                // the wall triangle's dress channel (a town block's dress, a village look, an estate's bands, #2777): the storeys
+                // it carries down are drawn as the wall's
+                sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(walls?.Dress(ft.Building, t) ?? 0f);
             }
             return true;
         }

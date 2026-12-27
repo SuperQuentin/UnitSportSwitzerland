@@ -93,8 +93,19 @@ public static partial class BuildingMeshBuilder
         // a base a little above the ground carried down to it; under a lifted wall, its facade's plinth (#2423)
         var faced = new FacadeSink();
         long benchFoot = System.Diagnostics.Stopwatch.GetTimestamp();
+        // each drawn solid's first vertex in the main mesh (its triangles in order, rebuilt ruins left out), so a faced
+        // footing piece takes its wall triangle's dress channel (#2777)
+        var firsts = new int[tile.Buildings.Count];
+        for (int bi = 0, at0 = 0; bi < tile.Buildings.Count; bi++)
+        {
+            var bb = tile.Buildings[bi];
+            firsts[bi] = -1;
+            if (!Drawn(bb) || castles && RebuiltRuin(tile, types, bi)) continue;
+            firsts[bi] = at0;
+            at0 += bb.TriangleCount * 3;
+        }
         AppendFootings(tile, types, FootingsForRing(tile, ground, ringStride), v, c, f,
-            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced);
+            ontario == null && OntarioStyles(tile) == null ? RingGround(ground, ringStride) : null, faced, new WallFrames(data.Frames, firsts));
 
         FootingTicks += System.Diagnostics.Stopwatch.GetTimestamp() - benchFoot;
         // the faced footings join the ruins: both carry facade frames of their own
