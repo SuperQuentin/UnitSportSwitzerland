@@ -11,7 +11,6 @@ using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Core;
 using UnitSport.Items;
-using UnitSport.Net;
 using UnitSport.Player;
 using UnitSport.Terrain.Format.Airports;
 
@@ -54,7 +53,7 @@ internal sealed class AirportStage
     {
         Bank.Scratch = true;
         var s = new AirportStage(c) { Me = await c.OnFoot() };
-        if (Math.Abs(SimClock.Scale - 1) > 1e-6) SimClock.Schedule(1, ClockSync.ServerNow);
+        if (Math.Abs(SimClock.Scale - 1) > 1e-6) c.Command("/speed 1");
         await s.Until(() => AirPassengers.Instance != null && Main() != null, 180, "no airport with a terminal here");
         s.Desk.Set(s.Me, r => { r.EndJourney(); r.Held.Clear(); });
         s.Place = Main()!;
@@ -207,9 +206,9 @@ internal sealed class AirportStage
     public async Task HurryTo(DateTime then)
     {
         if (AirportFlights.Now >= then) return;
-        SimClock.Schedule(Hurry, ClockSync.ServerNow);
+        _c.Command($"/speed {Hurry}");
         await Until(() => AirportFlights.Now >= then, 1500, "the clock does not run");
-        SimClock.Schedule(1, ClockSync.ServerNow);
+        _c.Command("/speed 1");
         await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6, 30, null);
     }
 
