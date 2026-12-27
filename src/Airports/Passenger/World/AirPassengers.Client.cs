@@ -137,6 +137,7 @@ public partial class AirPassengers
             PassengerAsk.CheckIn or PassengerAsk.AnotherSeat => $"Checked in: seat {r.SeatName}.",
             PassengerAsk.ReadPass => $"Welcome aboard. Seat {r.SeatName}.",
             PassengerAsk.GiveUp => "The ticket is given back.",
+            PassengerAsk.NoGround => "This game has no ground at the destination: back at the airport you left from.",
             PassengerAsk.TakeBag => "",   // (what comes back is said as it comes)
             _ => "",
         },

@@ -17,7 +17,9 @@ of it. With a player in it the same body (its name, deck, seats, everybody in th
    (`Slot`: place, speed and moment where its approach begins). The way is made anew to end exactly there and then. No landing yet: circles, up to 40 min,
    then as without an airport. The book's own arrival of that callsign is this one and does not come a second time.
 4. **Handed over**: from the slot's moment the aircraft is that airport's. `AircraftCard.Body` names the body it came in, so every peer takes the one it has.
-5. **Elsewhere** it comes down to 1500 m over the destination; when its way ends whoever is aboard is put on the ground there.
+5. **Elsewhere** it comes down to 1500 m over the destination; when its way ends whoever is aboard is put on the ground there. The curtain stays shut until
+   there is ground under the feet; where none comes (generated terrain off, a fixture course) the client asks `NoGround` and is back at
+   the airport it left from. Nobody is sent before they stand in the world: back after logging off, the jump took the loading camera.
 6. **Nobody aboard** for 6 s (bots do not count): body and `EnRoute` go.
 
 A body on rails is moved by one of the two only: `Flown(body, now)` says by which. Numbers of an airport's aircraft go on across its sleeps

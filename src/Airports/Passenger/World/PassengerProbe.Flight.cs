@@ -199,11 +199,27 @@ public partial class PassengerProbe
         Expect(await Until(() => !Me!.Aboard, 20), "out of the aircraft");
         double Off() => OnwardFlight.Metres(Me!.Global.Geodetic.LatDeg, Me.Global.Geodetic.LonDeg, flight.Other.Lat, flight.Other.Lon);
         Expect(await Until(() => Off() < 6000, 30), F($"near {flight.Other.City} ({Off():0} m)"));
-        await Until(() => Me!.IsOnFloor(), 60);
+        await Down(flight.Other.City);
         await Until(() => Adventure.Navigation.TravelCurtain.Instance is not { Running: true }, 60);
         await Seconds(3);
         GD.Print(F($"{Log} at {Me!.Global.Geodetic.LatDeg:0.0000}, {Me.Global.Geodetic.LonDeg:0.0000}, {Off():0} m from the airport, on the floor {Me.IsOnFloor()}, place {Desk.At.Place}, record {Desk.Record.Step}, word '{Desk.NextText}'"));
         await Picture("f7_there");
+    }
+
+    /// <summary>
+    /// Really on ground: a body that waits for it hangs at 4800 m and still says it stands on a floor (it passed for a landing). In a world
+    /// that ends at its airport it is brought back there.
+    /// </summary>
+    private async Task Down(string city)
+    {
+        bool OnGround() => Me is { Placed: true } me && me.IsOnFloor() && me.Terrain?.TryGetSurface(me.GlobalPosition, out float g) == true && Mathf.Abs(me.GlobalPosition.Y - g) < 5;
+        if (!CmdArgs.Has("--world"))
+        {
+            Expect(await Until(OnGround, 240), F($"on the ground near {city} (height {Me!.GlobalPosition.Y:0})"));
+            return;
+        }
+        Expect(await Until(() => Air!.Fields.Min(f => Me!.Global.HorizontalDistanceTo(f.At)) < 3000 && OnGround(), 120),
+            F($"no ground near {city} in this world: back at the airport, on the ground (height {Me!.GlobalPosition.Y:0})"));
     }
 
     /// <summary>To the gate of an airport of this world, in the aircraft.</summary>
@@ -222,7 +238,7 @@ public partial class PassengerProbe
             Expect(await Until(() => !Me.Aboard, 40), "put down there, no airport to land at");
             double left = OnwardFlight.Metres(Me.Global.Geodetic.LatDeg, Me.Global.Geodetic.LonDeg, flight.Other.Lat, flight.Other.Lon);
             Expect(left < 6000, F($"near {flight.Other.City} ({left:0} m)"));
-            await Seconds(3);
+            await Down(flight.Other.City);
             Expect(Desk.Record.Step == PassengerStep.None, "and the journey is over");
             return;
         }
@@ -320,7 +336,8 @@ public partial class PassengerProbe
         bool air = s_off == "air";
         Expect(await Until(() => Off() is >= 0 and var m && (air ? m > 50_000 : m < 3000) && !Me!.Aboard && Desk.Record.Step == PassengerStep.None, 90),
             F($"back from {(air ? "the air: at the destination" : "the taxiway: at the airport")} ({Off() / 1000:0.0} km from it, journey {Desk.Record.Step})"));
-        await Until(() => Me!.Placed && Me.IsOnFloor(), 40);
+        if (air) await Down("the destination");
+        else await Until(() => Me!.Placed && Me.IsOnFloor(), 40);
         await Seconds(4);
         Expect(!Me!.Aboard && !Me.KnockedOut && Me.Health > FootPlayer.MaxHealth - 1, F($"and well, on the ground (floor {Me.IsOnFloor()}, health {Me.Health:0}, place {Desk.At.Place})"));
         if (!air) Expect(Desk.At.Place is PassengerPlace.Landside or PassengerPlace.Away, $"in the street, not behind security ({Desk.At.Place})");

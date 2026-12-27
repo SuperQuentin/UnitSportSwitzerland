@@ -26,6 +26,9 @@ public partial class AirPassengers
 
     private readonly Dictionary<string, double> _off = [], _sent = [];
 
+    /// <summary>Put on the ground somewhere: the airport they left from, should there be no ground.</summary>
+    private readonly Dictionary<string, string> _leftFrom = [];
+
     /// <summary>Told to go somewhere and not there yet.</summary>
     private bool SentAway(string id, PassengerRecord r, in PassengerPlaces.Spot at, double now)
     {
@@ -133,6 +136,7 @@ public partial class AirPassengers
         else
         {
             GD.Print($"[passenger] {id}: is put on the ground near {city}");
+            _leftFrom[id] = r.Airport;
             r.EndJourney();
             Tell(peer, id);
         }
@@ -147,10 +151,23 @@ public partial class AirPassengers
         r.EndJourney();
         Tell(peer, id);
         ToOwner(peer, MethodName.Said, () => TakeAnswer(PassengerAsk.GiveUp, PassengerAnswer.GateClosed), (byte)PassengerAsk.GiveUp, (byte)PassengerAnswer.GateClosed);
-        if (PassengerPlaces.Street(airport) is not { } street) return;
+        ToStreet(peer, airport);
+    }
+
+    private bool ToStreet(long peer, string airport)
+    {
+        if (PassengerPlaces.Street(airport) is not { } street) return false;
         var g = street.Geodetic;
         Send(peer, "", "", g.LatDeg, g.LonDeg, AirTraffic.Instance?.FieldOf(airport)?.Wire.Info.Name ?? airport);
+        return true;
     }
+
+    /// <summary>
+    /// No ground came where they were put down (the generated terrain is off, or a fixture course is all there is): nobody is left hanging
+    /// in the sky. Once for each time they were sent.
+    /// </summary>
+    private PassengerAnswer DecideNoGround(long peer) =>
+        _leftFrom.Remove(KeyOf(peer), out string? airport) && ToStreet(peer, airport) ? PassengerAnswer.Ok : PassengerAnswer.NotFlying;
 
     private void Send(long peer, string airport, string stand, double lat, double lon, string name)
     {
@@ -216,6 +233,7 @@ public partial class AirPassengers
     {
         _travel?.Close();
         _goal = new Goal(airport, stand, lat, lon, name, 0);
+        _landing = null;
         (_leaving, _toldAt) = (false, GameClock.Now);
         SetOut();
     }
@@ -234,7 +252,7 @@ public partial class AirPassengers
         if (_me() is not { } p || !IsInstanceValid(p) || Teleporter.Instance?.ActiveTarget() != p) return;
         if (!p.Placed && !p.Aboard && GameClock.Now - _toldAt < InWorldSeconds) return;
         _leaving = true;
-        TravelCurtain.Play("", $"Arriving in {goal.Name}", Leave, () => _goal == null);
+        TravelCurtain.Play("", $"Arriving in {goal.Name}", Leave, () => _goal == null && _landing == null);
     }
 
     /// <summary>Under the curtain: out of the aircraft, and there.</summary>
@@ -250,7 +268,23 @@ public partial class AirPassengers
     }
 
     /// <summary>A place under the open sky there, off water and roofs: the same search as for every jump.</summary>
-    private static void OnTheGround(Goal g) => Teleporter.Instance?.TeleportTo(BodyId.Earth, g.Lat, g.Lon, g.Name);
+    private void OnTheGround(Goal g)
+    {
+        if (Teleporter.Instance?.TeleportTo(BodyId.Earth, g.Lat, g.Lon, g.Name) == true) _landing = g;
+    }
+
+    /// <summary>On the way down to the ground of this place: the curtain stays shut until there is one.</summary>
+    private Goal? _landing;
+
+    /// <summary>The jump has ended: on ground, or none came and the body hangs where it was put to wait for it.</summary>
+    private void Landed()
+    {
+        if (_landing is not { } g) return;
+        _landing = null;
+        if (_me() is not { } p || !IsInstanceValid(p) || p.Terrain?.TryGetSurface(p.GlobalPosition, out _) != false) return;
+        GD.Print($"[passenger] no ground near {g.Name}");
+        if (g.Airport.Length == 0) Request(PassengerAsk.NoGround);
+    }
 
     public override void _PhysicsProcess(double delta)
     {

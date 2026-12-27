@@ -151,6 +151,8 @@ public partial class AirPassengers
             }
             case PassengerAsk.ToDestination:
                 return DecideToDestination(peer, r);
+            case PassengerAsk.NoGround:
+                return DecideNoGround(peer);
             case PassengerAsk.GiveUp:
                 r.EndJourney();
                 return PassengerAnswer.Ok;

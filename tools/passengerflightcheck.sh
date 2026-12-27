@@ -3,6 +3,8 @@
 # SOLO=1: one game alone. Otherwise a server and two clients at the test airport: A sits in an aircraft that leaves, is carried through
 # pushback, take-off and climb, walks about in the cruise, and takes the button to the destination; B watches from the apron: A stays in
 # its seat, and the aircraft is gone once nobody is in it. Output in test_output/passengerflight_*.log.
+# The test airport's world has no ground beyond it: there the check wants one brought back to the airport. The landing near a destination
+# without an airport is seen in a region with the generated terrain round it: WHERE="<its flags>", SOLO=1 or OFF=1 OFF_AT=air.
 #   GODOT=<exe> [PORT=] [DATE=] [TIME=] [SOLO=1 | OFF=1: logging off in flight] [SPEED=<x, SOLO only: 8, the most>] [SHOTS=<dir>, SOLO only: that game has a window]
 #   [TO=<ICAO>, SOLO only: stays aboard to that airport, with WHERE="<flags of a world that has both, --at the first>"; Geneva to Zurich: DATE=2027-07-17 TIME=10.0, two aircraft with a cabin] tools/passengerflightcheck.sh
 # (each kind of run its own user://: a start clears it, and took the identity of who was in the air in another one)
@@ -25,7 +27,7 @@ fi
 S=${SECONDS_IN:-2000}
 if [ -n "${OFF:-}" ]; then   # logged off while it taxies, then in the air; the same player back on the same server
   LOGS=()
-  for AT in ground air; do
+  for AT in ${OFF_AT:-ground air}; do
     tc_server $((S + 200)) 200 "$OUT/passengerflight_off_${AT}_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
     for ROLE in fly back; do
       LOG=$OUT/passengerflight_off_${AT}_$ROLE.log; LOGS+=("$LOG")
@@ -35,7 +37,7 @@ if [ -n "${OFF:-}" ]; then   # logged off while it taxies, then in the air; the 
     tc_stop
     grep -ahE "\[passenger\]|\[sleepers\]" "$OUT/passengerflight_off_${AT}_server.log" | tail -6
   done
-  tc_ok 4 "${LOGS[@]}" && { echo "[passengerflightcheck] RESULT: ok"; exit 0; }
+  tc_ok ${#LOGS[@]} "${LOGS[@]}" && { echo "[passengerflightcheck] RESULT: ok"; exit 0; }
   echo "[passengerflightcheck] RESULT: FAILED (see $OUT/passengerflight_off_*.log)"; exit 1
 fi
 tc_server $((S + 200)) 200 "$OUT/passengerflight_server.log" --server --port $PORT "${WORLD[@]}" --serverstats --admin-password test
