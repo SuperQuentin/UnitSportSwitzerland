@@ -179,11 +179,12 @@ public static partial class TileRewriter
     /// <paramref name="names"/> is the lines tile's name table the blades index.
     /// </summary>
     private static void PlaceStreetLook(List<StreetLine> streets, List<RoadSegment> allSegments, List<RoadJunction> junctions,
-        List<RoadPointProp> props, List<string> names, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
+        List<RoadPointProp> props, List<string> names, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats,
+        IReadOnlyList<RoadTransition>? transitions = null)
     {
         if (streets.Count == 0) return;
         // the segments stop at the junction surfaces' edges: those surfaces are carriageway too (#2440)
-        var clear = new CarriagewayIndex(allSegments, junctions);
+        var clear = new CarriagewayIndex(allSegments, junctions, transitions);
         double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
         bool Free(double x, double z, double radius)
         {
@@ -483,16 +484,28 @@ public static partial class TileRewriter
 
     private static double KerbOf(RoadSegment piece) => Math.Max(piece.Attributes.Left.KerbCm, piece.Attributes.Right.KerbCm) / 100.0;
 
-    /// <summary>The block's car carriageways on a 20 m grid: is a spot clear of every one (its half width and a margin)?</summary>
-    private sealed class CarriagewayIndex
+    /// <summary>
+    /// The block's car carriageways on a 20 m grid: is a spot clear of every one (its half width and a margin)? A transition's
+    /// piece (#2944) reaches on each side as far as the larger of that half width and its carriageway's edge there: a kerb-side
+    /// pocket or a cross section wider than the street (the furniture's kerb line runs across it from the plain pieces either
+    /// side) is no clear ground.
+    /// </summary>
+    public sealed class CarriagewayIndex
     {
         private const double Cell = 20;
-        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double Half)>> _cells = new();
+
+        /// <summary>A transition's piece is cut into runs this long (m), each with its edges at both ends.</summary>
+        private const double TransitionStep = 4;
+
+        // each run of a carriageway: its ends, and how far it reaches left and right of its drawing at each end
+        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double LA, double RA, double LB, double RB)>> _cells = new();
 
         private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double CX, double CZ)>> _surfaces = new();
 
-        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null)
+        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null, IReadOnlyList<RoadTransition>? transitions = null)
         {
+            var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
+            foreach (var t in transitions ?? []) if (t.Strips.Count > 0) transitionOf.TryAdd(t.Segment, t);
             // the junction surfaces' triangles (ground level, car roads): a spot on or near one is in the junction
             foreach (var j in junctions ?? [])
             {
@@ -516,14 +529,34 @@ public static partial class TileRewriter
                 if (!PriorityPlanner.IsCarRoad(s.Class) || s.PointCount < 2) continue;
                 double half = s.Width * 0.5 + Math.Max(s.Attributes.Left.EdgeLanes, s.Attributes.Right.EdgeLanes);
                 var p = s.Points;
+                var tr = transitionOf.GetValueOrDefault(s);
+                // (the transition's stations are plan metres along the segment from its first point)
+                (double L, double R) Reach(double station)
+                {
+                    if (tr is null) return (half, half);
+                    var (left, right) = tr.CarriagewayAt(Math.Clamp(station, 0, tr.Stations[^1]));
+                    return (Math.Max(half, -left), Math.Max(half, right));
+                }
+                double along = 0;
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     double ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
-                    int x0 = (int)Math.Floor((Math.Min(ax, bx) - half) / Cell), x1 = (int)Math.Floor((Math.Max(ax, bx) + half) / Cell);
-                    int z0 = (int)Math.Floor((Math.Min(az, bz) - half) / Cell), z1 = (int)Math.Floor((Math.Max(az, bz) + half) / Cell);
-                    for (int cx = x0; cx <= x1; cx++)
-                        for (int cz = z0; cz <= z1; cz++)
-                            (_cells.TryGetValue((cx, cz), out var l) ? l : _cells[(cx, cz)] = []).Add((ax, az, bx, bz, half));
+                    double length = Math.Sqrt(Sq(bx - ax) + Sq(bz - az));
+                    int runs = tr is null ? 1 : Math.Max(1, (int)Math.Ceiling(length / TransitionStep));
+                    for (int r = 0; r < runs; r++)
+                    {
+                        double f0 = (double)r / runs, f1 = (double)(r + 1) / runs;
+                        double x0r = ax + (bx - ax) * f0, z0r = az + (bz - az) * f0, x1r = ax + (bx - ax) * f1, z1r = az + (bz - az) * f1;
+                        var (la, ra) = Reach(along + length * f0);
+                        var (lb, rb) = Reach(along + length * f1);
+                        double reach = Math.Max(Math.Max(la, ra), Math.Max(lb, rb));
+                        int x0 = (int)Math.Floor((Math.Min(x0r, x1r) - reach) / Cell), x1 = (int)Math.Floor((Math.Max(x0r, x1r) + reach) / Cell);
+                        int z0 = (int)Math.Floor((Math.Min(z0r, z1r) - reach) / Cell), z1 = (int)Math.Floor((Math.Max(z0r, z1r) + reach) / Cell);
+                        for (int cx = x0; cx <= x1; cx++)
+                            for (int cz = z0; cz <= z1; cz++)
+                                (_cells.TryGetValue((cx, cz), out var l) ? l : _cells[(cx, cz)] = []).Add((x0r, z0r, x1r, z1r, la, ra, lb, rb));
+                    }
+                    along += length;
                 }
             }
         }
@@ -537,12 +570,15 @@ public static partial class TileRewriter
                 foreach (var (ax, az, bx, bz, cx, cz) in tris)
                     if (TriangleDistance(x, z, ax, az, bx, bz, cx, cz) < Math.Min(radius + 0.2, SurfaceReach)) return false;
             if (!_cells.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return true;
-            foreach (var (ax, az, bx, bz, half) in list)
+            foreach (var (ax, az, bx, bz, la, ra, lb, rb) in list)
             {
                 double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
                 double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
                 double d = Math.Sqrt(Sq(x - ax - dx * t) + Sq(z - az - dz * t));
-                if (d < half + radius + 0.2) return false;
+                // the drawing's right in the frame (x east, z south): (-dz, dx)
+                bool right = (x - ax) * -dz + (z - az) * dx > 0;
+                double reach = right ? ra + (rb - ra) * t : la + (lb - la) * t;
+                if (d < reach + radius + 0.2) return false;
             }
             return true;
         }

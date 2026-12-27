@@ -216,6 +216,7 @@
     <Compile Include="..\..\src\Concert\ConcertAcoustics.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2552: the emoji over the crowd -->
     <Compile Include="..\..\src\Concert\EmojiRules.cs;..\..\src\Avatar\Face\HeadGlyph.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Audio\Cd\SongLink.cs;..\..\src\Audio\Cd\NewSong.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdUploadRules.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdScanner.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\CdCommand.cs" Link="Game\%(Filename)%(Extension)" />
@@ -757,6 +758,7 @@
     <Compile Include="..\..\src\Interiors\ShopPoints.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\StreetShops.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrafficCounts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\TransitionLanes.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Interiors\venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
     <!-- the shooting ranges (#2407): the loader and the matcher's pure geometry, the list embedded as in the game -->
     <Compile Include="..\..\src\ShootingRange\ShootingRanges.cs" Link="Game\%(Filename)%(Extension)" />
