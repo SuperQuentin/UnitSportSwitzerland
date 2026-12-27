@@ -33,14 +33,14 @@ public enum FursuitPaws : byte { Mitten, Round, Clawed, Bare, Hooves }
 /// <summary>Plantigrade is a plain fur leg and a flat foot; digitigrade pads the same skeleton to the reversed-knee line.</summary>
 public enum FursuitLegs : byte { Plantigrade, Digitigrade }
 
-/// <summary>The body under the fur, as an inflation of the chosen appearance build. Append only.</summary>
-public enum FursuitBuild : byte { Standard, Padded, Chubby, Slim }
+/// <summary>The body under the fur, as an inflation of the chosen appearance build. Append only. Round is pear-shaped: wide belly and hips, thick thighs and arms.</summary>
+public enum FursuitBuild : byte { Standard, Padded, Chubby, Slim, Round }
 
 /// <summary>Where a paint layer applies. Append only.</summary>
 public enum FursuitRegion : byte
 {
     WholeBody, Head, Muzzle, Cheeks, EyePatch, InnerEars, EarTips, HairTufts, NeckChest, Belly, Back,
-    Arms, HandsPaws, Pads, Legs, Feet, Tail, TailTip, HeadTop,
+    Arms, HandsPaws, Pads, Legs, Feet, Tail, TailTip, HeadTop, Chin,
 }
 
 /// <summary>How a paint layer is drawn. Append only.</summary>
@@ -224,7 +224,7 @@ public sealed class Fursuit : IEquatable<Fursuit>
         {
             int o = HeaderLength + i * LayerLength;
             byte f = b[o + 5];
-            layers[i] = new(Clamp<FursuitRegion>(b[o], (int)FursuitRegion.HeadTop), Clamp<FursuitPattern>(b[o + 1], (int)FursuitPattern.Stars),
+            layers[i] = new(Clamp<FursuitRegion>(b[o], (int)FursuitRegion.Chin), Clamp<FursuitPattern>(b[o + 1], (int)FursuitPattern.Stars),
                 GetRgb(b, o + 2), (byte)(f & 15), (byte)(f >> 4 & 7), (f & 1 << 7) != 0);
         }
         return new Fursuit
@@ -236,7 +236,7 @@ public sealed class Fursuit : IEquatable<Fursuit>
             Tufts = Clamp<FursuitTufts>(b[5], (int)FursuitTufts.Mullet),
             Paws = Clamp<FursuitPaws>(b[6], (int)FursuitPaws.Hooves),
             Legs = Clamp<FursuitLegs>(b[7], (int)FursuitLegs.Digitigrade),
-            Build = Clamp<FursuitBuild>(b[8], (int)FursuitBuild.Slim),
+            Build = Clamp<FursuitBuild>(b[8], (int)FursuitBuild.Round),
             EyeShape = b[9], EyeColour = b[10],
             Main = GetRgb(b, 11), Secondary = GetRgb(b, 14), Accent = GetRgb(b, 17), Pads = GetRgb(b, 20),
             _tune = tune, _layers = layers,

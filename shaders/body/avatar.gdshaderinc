@@ -195,6 +195,10 @@ bool fur_covers(int r, int t, vec3 p, vec4 face) {
     if (r == 18) {   // the top of the head: the skull above the eyes
         return t == 1 && p.y > face.x + 0.03;
     }
+    if (r == 19) {   // chin: an oval on the lower face, round the mouth, sized by the eyes' spacing (face.y)
+        vec2 q = vec2(p.x / (face.y * 2.1), (p.y - face.x + face.y * 2.8) / (face.y * 1.6));
+        return t == 1 && p.z < 0.0 && dot(q, q) < 1.0;
+    }
     return false;
 }
 

@@ -288,13 +288,13 @@ public static partial class HumanMeshBuilder
         if (mv) MovingScale(ref ch, 0.8f, 1f);
     }
 
-    /// <summary>Pointing up, held (#3123): the figure's right arm raised out to the side, forearm upright, clear of a big suit head.</summary>
+    /// <summary>Pointing up, held (#3123): the figure's right arm nearly straight, up and 30 degrees out, the paw above the eyes and clear of a big suit head.</summary>
     private static void PointUp(ref DanceCh ch, in Beat t, bool mv)
     {
         float breath = Breath(t);
-        AimChain(ref ch, -1f, 0.85f, 0.10f, 1.36f + 0.03f * breath, 0.10f);
+        AimChain(ref ch, -1f, 1.04f, 0.04f, 1.06f + 0.02f * breath, 0.04f);
         Aim(ref ch, 1f, 0.06f, -0.48f, 0.03f, HLow(1f));
-        ch.Psi = -0.06f; ch.PhH = 0.06f; ch.ThN = -0.12f + 0.015f * breath; ch.ShL = 0.05f + 0.006f * breath;
+        ch.Psi = -0.06f; ch.PhH = 0.06f; ch.ThN = -0.12f + 0.015f * breath; ch.ShL = 0.12f + 0.006f * breath;
         Planted(ref ch, 0.12f, 0.2f);
         if (mv) MovingScale(ref ch, 0.8f, 1f);
     }

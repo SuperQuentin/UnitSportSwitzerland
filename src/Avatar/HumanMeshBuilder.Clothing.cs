@@ -1386,8 +1386,8 @@ public static partial class HumanMeshBuilder
                 var from = lens[i] + face[i].Side * (sgn * 0.028f * k);
                 float middle = sgn > 0f ? 34f : 146f, back = sgn > 0f ? -8f : 188f;
                 var bend = head.Point(0.130f, middle * Deg, 0.016f);
-                s.Tube(from, bend, 0.008f, c.A, 4);
-                s.Tube(bend, head.Point(0.130f, back * Deg, 0.008f), 0.008f, c.A, 4);
+                s.Tube(from, bend, 0.0053f, c.A, 4);
+                s.Tube(bend, head.Point(0.130f, back * Deg, 0.008f), 0.0053f, c.A, 4);
             }
         }
         else
@@ -1409,12 +1409,12 @@ public static partial class HumanMeshBuilder
                 for (int i = 0; i < 2; i++)
                 {
                     var (at, lf) = (lens[i], face[i]);
-                    s.Ring(at, lf.Fwd, 0.022f * k, 0.029f * k, suit ? 0.010f : 0.006f, c.A, suit ? 16 : 10);
+                    s.Ring(at, lf.Fwd, (suit ? 0.0244f : 0.022f) * k, 0.029f * k, suit ? 0.007f : 0.006f, c.A, suit ? 16 : 10);
                     // clear glasses on a real face or a suit's: nothing but the frame
                     if ((head.IsReal || suit) && g.Shape == GarmentShape.RoundGlasses) continue;
                     s.Tube(at - lf.Fwd * 0.002f, at + lf.Fwd * 0.001f, 0.023f * k, c.B, 10);
                 }
-                s.Tube(Inner(1, lens, face, 0.026f * k), Inner(0, lens, face, 0.026f * k), suit ? 0.008f : 0.004f, c.A, 4);
+                s.Tube(Inner(1, lens, face, 0.026f * k), Inner(0, lens, face, 0.026f * k), suit ? 0.0053f : 0.004f, c.A, 4);
                 break;
             case GarmentShape.HeartShades:
                 for (int i = 0; i < 2; i++)
@@ -1423,7 +1423,7 @@ public static partial class HumanMeshBuilder
                     AppendHeart(s, at, lf, 0.046f * k, c.A);
                     AppendHeart(s, at + lf.Fwd * 0.005f, lf, 0.034f * k, c.B);
                 }
-                s.Tube(Inner(1, lens, face, 0.024f * k), Inner(0, lens, face, 0.024f * k), suit ? 0.008f : 0.004f, c.A, 4);
+                s.Tube(Inner(1, lens, face, 0.024f * k), Inner(0, lens, face, 0.024f * k), suit ? 0.0053f : 0.004f, c.A, 4);
                 break;
             case GarmentShape.Shades:
             {
@@ -1437,7 +1437,7 @@ public static partial class HumanMeshBuilder
                     s.Box(at, new Vector3(wide, tall, 0.010f), c.B, lf.Basis);
                     s.Box(at + lf.Up * (tall * 0.5f + 0.001f) + lf.Fwd * 0.002f, new Vector3(wide + 0.006f, 0.008f, 0.012f), c.A, lf.Basis);
                 }
-                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.008f, c.A, 4);
+                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.0053f, c.A, 4);
                 break;
             }
             case GarmentShape.StarGlasses:
@@ -1447,7 +1447,7 @@ public static partial class HumanMeshBuilder
                     s.Tube(at - lf.Fwd * 0.003f, at + lf.Fwd * 0.003f, 0.032f * k, c.A, 5);
                     s.Tube(at + lf.Fwd * 0.002f, at + lf.Fwd * 0.005f, 0.022f * k, c.B, 5);
                 }
-                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.008f, c.A, 4);
+                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.0053f, c.A, 4);
                 break;
         }
     }

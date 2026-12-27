@@ -115,6 +115,20 @@ public class FursuitCodeTests
     }
 
     [Fact]
+    public void The_round_build_and_the_chin_region_round_trip_and_the_next_value_is_the_first()
+    {
+        var s = new Fursuit { Build = FursuitBuild.Round }.WithLayers([new(FursuitRegion.Chin, FursuitPattern.Solid, new(1, 2, 3), 0, 0, true)]);
+        var back = Fursuit.Decode(s.Encode())!;
+        Assert.Equal((FursuitBuild.Round, FursuitRegion.Chin), (back.Build, back.Layers[0].Region));
+        var b = s.ToBytes();
+        Assert.Equal((4, 19), (b[8], b[36]));
+        b[8]++;
+        b[36]++;
+        var newer = Fursuit.FromBytes(b)!;
+        Assert.Equal((FursuitBuild.Standard, FursuitRegion.WholeBody), (newer.Build, newer.Layers[0].Region));
+    }
+
+    [Fact]
     public void Layers_are_clamped_to_eight()
     {
         var many = Enumerable.Range(0, 12).Select(i => new PaintLayer(FursuitRegion.Back, FursuitPattern.Spots, new((byte)i, 0, 0), 3, 1, false));

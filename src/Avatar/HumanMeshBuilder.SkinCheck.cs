@@ -300,6 +300,7 @@ public static partial class HumanMeshBuilder
         var kemono = Fursuits.Make(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded);
         looks.Add(("suit hat", new FigureLook(p with { Fursuit = kemono }, Hat: Headwear.WitchHat), false));
         looks.Add(("suit helmet", new FigureLook(p with { Fursuit = kemono }, Helmet: true), false));
+        looks.Add(("Murmel dressed", new FigureLook(p with { Fursuit = Fursuits.Murmel, Outfit = Fursuits.MurmelOutfit }), true));
         foreach (var g in Garments.All)
             looks.Add(($"{g.Item}", new FigureLook(p with { Outfit = Outfit.Empty.With(g.Slot, g.Code) }), false));
         return looks;

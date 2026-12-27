@@ -187,10 +187,19 @@ public readonly record struct Physique(
             FursuitBuild.Padded => (1.10f, 1.10f, 1.10f),
             FursuitBuild.Chubby => (1.24f, 1.30f, 1.18f),
             FursuitBuild.Slim => (0.90f, 0.88f, 0.90f),
+            FursuitBuild.Round => (1f, 1.6f, 1f),
             _ => (1f, 1f, 1f),
         };
         deep *= suit.Factor(Fursuit.Tune.Belly, 0.3f);
         float shoulder = 1f + (wide - 1f) * 0.5f;
+        if (suit.Build == FursuitBuild.Round)
+            // a pear: wide low belly and hips over narrow shoulders, thighs and arms so thick the limbs read short
+            p = p with
+            {
+                Crotch = 0.200f, Hip = 0.252f, HipBack = 0.125f, Waist = 0.280f, UnderBust = 0.220f, Chest = 0.170f, ChestFront = 0.122f, ChestBack = 0.110f,
+                Shoulder = 0.158f, ThighTop = 0.156f, ThighMid = 0.142f, Knee = 0.116f, Calf = 0.114f, Ankle = 0.094f,
+                Deltoid = 0.090f, UpperArm = 0.096f, Elbow = 0.082f, Forearm = 0.084f, Wrist = 0.068f,
+            };
         float head = suit.Head switch { FursuitHead.Toonie => 2.1f, FursuitHead.SemiReal => 1.65f, _ => 2.0f } * suit.Factor(Fursuit.Tune.HeadSize, 0.3f);
         return p with
         {
@@ -570,7 +579,7 @@ public static partial class HumanMeshBuilder
             fit.Head.Draw(s, look.Skin);
         if (cover != HairCover.Head)
         {
-            fit.Head.Face(s, look.Suit != null && look.Genome is { } fg ? fg.WithSeed(FaceSeed(look)) : look.Genome ?? FaceGenome.Preset(look.Face).WithSeed(FaceSeed(look)), look.Eyes);
+            fit.Head.Face(s, look.Suit != null && look.Genome is { } fg ? fg.WithSeed(FaceSeed(look)) : look.Genome ?? FaceGenome.Preset(look.Face).WithSeed(FaceSeed(look)), look.Eyes, look.Suit?.Muzzle == FursuitMuzzle.Marmot);
             if (look.Suit is { } suit) fit.Head.Species(s, suit, cover);
             else if (shape.Dome < 0.5f) fit.Head.Ears(s, look.Skin);
             fit.Head.Hair(s, look.HairStyle, look.Hair, look.Skin, cover);
@@ -1491,13 +1500,15 @@ public static partial class HumanMeshBuilder
         /// by the shader (#657); its vertex colour is the eye colour. 1 cm proud (#947): its rows and columns are
         /// chords across the head's facets, so at 4 mm parts of it came within 2 mm of the skin and z-fought it.
         /// </summary>
-        public void Face(MeshScratch s, FaceGenome face, Color eyes)
+        public void Face(MeshScratch s, FaceGenome face, Color eyes, bool lowMouth = false)
         {
             // a fursuit's face band sits on its big round head with the eyes at or just above the middle, a wide band so
             // the huge eyes sit well apart; the muzzle goes below them and the mouth under that
             ReadOnlySpan<float> rows = _fur > 0 ? [0.235f, 0.176f, 0.118f, 0.059f, 0.000f] : [0.178f, 0.135f, 0.090f, 0.045f, 0.010f];
             // #2556: a row under the chin (v 1.19) lets a roar's or a belt's mouth reach it; the shader draws nothing else there
             if (_fur == 0) rows = [0.178f, 0.135f, 0.090f, 0.045f, 0.010f, -0.004f];
+            // a tall muzzle (#3123): the rows under the eyes go down, so the mouth clears it
+            else if (lowMouth) rows = [0.235f, 0.176f, 0.118f, 0.032f, -0.016f];
             const int columns = 9;
             float spread = _fur > 0 ? 156f : 145f;
             var pool = Rings;
