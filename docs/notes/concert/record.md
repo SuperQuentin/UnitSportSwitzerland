@@ -7,7 +7,10 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
 
 - **Picture**: the program viewport at 1080p (default) or 720p, back to 1280x720 after; 30 fps constant. Read back with
   `RenderingDevice.TextureGetDataAsync` (the game never waits for the GPU), `GetImage` without a RenderingDevice.
-  `--concertrecordgetimage` forces the latter to compare. A frame drawn late or an encoder behind repeats a picture:
+  `--concertrecordgetimage` forces the latter to compare.
+  **One picture a slot** (#3115): the program draws at 30 a second on slots counted from the recording's start
+  (`ConcertCameras.FeedPhase`); the recorder reads a picture the frame after it is asked for (`ProgramDrawnAt`), once, at
+  the slot of the time it was asked. NDI offers each picture once the same way. A frame drawn late or an encoder behind repeats a picture:
   the frame number comes from the clock, so a freeze never shifts picture against sound.
 - **Sound: a clean feed** (#2886), not what the player hears: while recording, `Feed` plays the CD a PA hang has loaded
   once more, plain stereo at full level, on the bus `ConcertFeed` (-80 dB, so nobody hears it), and an

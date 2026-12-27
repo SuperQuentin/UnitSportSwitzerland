@@ -183,12 +183,22 @@
   so the city behind the stands is culled. Absolute times vary a lot with what else the machine runs:
   compare within one run (`--shot-queue` with `/concert host 13`, `/concert cue <section|fx>` lines).
 
+### The ground and the feeds (#3115)
+
+- A concert view drew 19-33 M primitives, 31-45 M with the program camera (RTX 2080 Ti, Cartoon, crowd at Stade de la Tuiliere).
+- Cartoon draws the simplified ground (`styles/realistic-ground-cost`), and the feeds' cameras leave the ground's shadow mesh out.
+- Program and IMAG draw at 30 a second (`UpdateMode.Once` on each new 1/30 s slot, `RecordPlan.Due`; IMAG half a slot
+  later); under 30 fps every frame. The viewfinder stays at full rate. A probe that reads a feed a few frames on sets
+  `ConcertCameras.EveryFrame`.
+
+MEASURED: TODO
+
 ### From the floor
 
 - Before: 14 ms a frame against 8.4 ms with no concert. The IMAG SubViewport rendered the whole world
   again out to 3 km (21.7 M primitives against 10.9 M), and the artists' meshes were rebuilt every frame
   (3 ms of CPU for one figure).
-- Now ~10.3 ms: the IMAG camera's `Far` is 450 m and it renders every other frame; the artists' poses
+- Now ~10.3 ms: the IMAG camera's `Far` is 450 m and it renders every other frame (30 a second since #3115); the artists' poses
   are cached (`ConcertPerformers._poses`, 12 a beat over a move's two bars — 24 fps at 120 bpm, 8
   stepped too visibly under the IMAG camera — at most one new pose a frame).
   A pose is cached as surface arrays (with their format: the figure's custom channels) and copied into

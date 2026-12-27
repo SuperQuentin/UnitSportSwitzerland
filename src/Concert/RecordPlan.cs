@@ -14,6 +14,18 @@ public static class RecordPlan
     public static int Slot(double seconds) => seconds <= 0 ? 0 : (int)(seconds * Fps + 1e-6);
 
     /// <summary>
+    /// Whether a camera feed drawn at <see cref="Fps"/> draws now: on the first frame of each new slot (<paramref name="last"/>:
+    /// the slot drawn last, -1 to draw at once). Under 30 fps every frame (#3115).
+    /// </summary>
+    public static bool Due(double seconds, ref int last)
+    {
+        int slot = Slot(seconds);
+        if (slot == last) return false;
+        last = slot;
+        return true;
+    }
+
+    /// <summary>
     /// Keeps a sound track on the wall clock: with <paramref name="written"/> samples so far, <paramref name="got"/>
     /// new ones and <paramref name="due"/> by now, the silence to put before them or the surplus to leave out of them.
     /// Within <paramref name="tolerance"/> (the mixer works in bursts) they go in as they are.
