@@ -446,15 +446,9 @@ public class SingAlongTests
                 Assert.Equal(shot, ShotPicker.Pick(c, 12345u, ShowSection.Chorus, true, feel, guest, b));
                 Assert.NotEqual(shot, ShotPicker.Pick(c - 1, 12345u, ShowSection.Chorus, true, feel, c % 7 - 1 < 3 ? 0f : 0.8f, a));
             }
-        // the old rota is what it was
+        // the cuts the singer does not lead too (ShotPickerTests has their rota)
         for (int c = 1; c < 500; c++)
-        {
-            uint L(int k) { uint h = (uint)(k * 2654435761u ^ 77u); return h ^ (h >> 15); }
-            int cam = (int)(L(c) % 11u);
-            if (cam == (int)(L(c - 1) % 11u)) cam = (cam + 1) % 11;
-            if (cam is 7 or 8 or 9) cam = (cam + 4) % 11;
-            Assert.Equal(cam, ShotPicker.Pick(c, 77u, ShowSection.Peak, false, SongFeel.Neutral, 0.9f, a).Cam);
-        }
+            Assert.Equal(ShotPicker.Pick(c, 77u, ShowSection.Peak, false, SongFeel.Neutral, 0.9f, a), ShotPicker.Pick(c, 77u, ShowSection.Peak, false, SongFeel.Neutral, 0.9f, b));
     }
 
     [Fact]

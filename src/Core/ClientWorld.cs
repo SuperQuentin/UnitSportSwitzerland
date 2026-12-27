@@ -446,6 +446,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             {
                 IEnumerable<Player.FootPlayer> OnFoot() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>();
                 Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
+                // what calls the fire engines and the airside guard out (#3006)
+                Airports.Ramp.AirCalls.Create(this, Airports.Traffic.AirTraffic.Instance!, server: false);
                 // what serves them on their stands (#2818): seen by this camera
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
             }
@@ -461,9 +463,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
             AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
-            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
+            AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, airportEarth.Leaves.Changes, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
+        if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportCabins());   // and those in the aircraft (#3049)
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
@@ -2265,6 +2268,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // walking about in a vehicle, or sat in one somebody else hosts (#158, #162)
             else if (p.Aboard)
             {
+                if (Airports.Passenger.AirPassengers.DestinationHint(p) is { } destination) yield return (PlayerInput.RequestStop, destination);
                 // seated aboard a timetabled bus or tram (#2105 B2): the stop button by the seat, E stands up
                 if (p.Sitting)
                 {

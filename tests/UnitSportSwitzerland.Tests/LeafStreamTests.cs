@@ -95,6 +95,23 @@ public class LeafStreamTests
     }
 
     [Fact]
+    public void Heights_alone_are_those_of_the_whole_leaf_with_what_the_game_laid_on_it()
+    {
+        // #3062: an airfield far off read the region's own ground, one near the ground its terminal had laid
+        var bytes = Entry(A, 700f);
+        var store = LeafStore.None();
+        store.UseRemote(new LeafIndex(new Dictionary<CubeKey, LeafIndex.Entry> { [A] = new(bytes.Length, 1) }), (_, _, section) => section is { } k ? LeafStore.OneSection(bytes, k) : bytes);
+        float laid = 0;
+        store.Dress = leaf => leaf.Heights = new CubeTile { Key = leaf.Key, Bits = 9, Heights = [.. leaf.Heights!.Heights.Select(h => h + laid)] };
+        Assert.Equal(700f, store.HeightsOf(A)!.Heights[5]);
+        laid = -0.3f;
+        Assert.Equal(699.7f, store.HeightsOf(A)!.Heights[5], 3);
+        Assert.Equal(store.HeightsOf(A)!.Heights, store.Get(A)!.Heights!.Heights);
+        Assert.NotNull(store.Cached(A));
+        Assert.Equal(699.7f, store.HeightsOf(A)!.Heights[5], 3);
+    }
+
+    [Fact]
     public void Heights_and_roads_alone_ask_for_their_section_only()
     {
         var bytes = Entry(A, 700f);

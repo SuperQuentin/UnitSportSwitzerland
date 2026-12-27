@@ -203,6 +203,11 @@ public readonly record struct LaneWidths(double SlowM, double FastM, int FastFro
 /// merged dual carriageways, at their real widths, grew cores that pushed crosswalks 15-40 m from their nodes. False (Switzerland):
 /// the mouth goes where the turns need it, as before.
 /// </param>
+/// <param name="SlabGuards">
+/// Whether junction cores are kept from paving a block (#3019): a bend that no longer turns at the mouths sets no mouth, and a merged
+/// core paving far more than the cores it replaces is refused. Ontario: London's merged dual carriageways at their real widths made slabs of 1,000-3,000
+/// m². False (Switzerland): as before.
+/// </param>
 public sealed record RulesProfile(
     RulesProfileId Id,
     string Name,
@@ -227,7 +232,8 @@ public sealed record RulesProfile(
     bool UnmarkedLanesLeaveTurns = false,
     bool GuessesRightPockets = true,
     string? GuessedLeftPocketsFrom = null,
-    bool MouthsAtMappedCrossings = false)
+    bool MouthsAtMappedCrossings = false,
+    bool SlabGuards = false)
 {
     // ------------------------------------------------------------------ the table: one row per profile
 
@@ -309,7 +315,9 @@ public sealed record RulesProfile(
         // and a left one only on secondary roads and larger (#2772: on smaller ones the guess was wrong about 3 times in 4)
         GuessedLeftPocketsFrom: "secondary",
         // the mouth at OSM's marked crossing, not the crossing at the mouth (#2930)
-        MouthsAtMappedCrossings: true);
+        MouthsAtMappedCrossings: true,
+        // no junction core paving a block (#3019)
+        SlabGuards: true);
 
     /// <summary>
     /// The rank of an OSM <c>highway</c> class, largest first (motorway 0 ... residential 6; a <c>_link</c> as its road; anything

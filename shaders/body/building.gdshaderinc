@@ -264,6 +264,34 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     return c;
 }
 
+// A wall run's length where the vertex knows it (#3052): a town dress's run (1-5) and a regional stone house's (9, 10,
+// 11, 15) carry it in relief_len; 0 elsewhere (a plain wall's is unknown, a barn's relief_len is its place).
+float known_run(int reg, int dress, float run_len) {
+    if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
+    if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
+    return 0.0;
+}
+
+// Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
+// y the last before those at its far end (0: the run's end is unknown, as on a plain wall). The quoins are the widest
+// stone of town_dress's historic dress (3) and lowland_wall's and engadin_wall's houses, plus a hand's breadth.
+vec2 shutter_clear(int reg, int dress, float run_len) {
+    float run = known_run(reg, dress, run_len);
+    float q = 0.0;
+    if (reg == 0) {
+#ifdef STYLE_REAL
+        if (dress == 3) q = 0.55;
+#else
+        if (dress == 3) q = 0.92;
+#endif
+        if (run <= 4.0) q = 0.0;   // town_dress puts none on a run this short
+    } else if (run > 2.0) {
+        q = reg == 10 ? 0.55 : reg == 15 ? 0.62 : 0.60;
+    }
+    float margin = q > 0.0 ? 0.08 : 0.0;
+    return vec2(q + margin, run > 0.0 ? run - q - margin : 0.0);
+}
+
 // --- a town block's dress (#2459) -------------------------------------------------------------
 // BuildingMeshBuilder.Relief: 1 modern (nothing on the walls, a slab edge at the roof), 2 interwar (flat window
 // surrounds, a plain string course over the ground floor), 3 historic (moulded surrounds under a keystone lintel, a
@@ -272,6 +300,73 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
 // u metres along the run, run_len the run's length, y_m metres above the floor, px metres a pixel spans.
 varying float relief_dress;
 varying float relief_len;
+
+// 4, 5: a housing estate's block (#2675, BuildingMeshBuilder.EstateDress): over the ground floor a balcony along each
+// storey, its slab and concrete parapet standing estate_depth out of the wall; on a loggia block (5) a fin every two window
+// columns from the wall out to the front. None of it has a triangle of its own: each pixel of the wall follows the eye's ray
+// back out to the balconies' front plane (parallax), so seen along the facade from the pavement the parapets stand in front
+// of the windows, the slab's soffit shows from below and a fin's side from beside; the sun (in the wall's frame) throws the
+// slab's shadow down the wall behind and a fin's across it, and lights the parapet's coping. view_f: toward the eye, and
+// sun_f: toward the sun, both (along, up, out) in the wall's frame. cell_x is the window column, storeys the wall's count.
+const vec3 estate_concrete = vec3(0.58, 0.57, 0.53);
+const float estate_slab = 0.16, estate_parapet = 1.05, estate_fin = 0.18;
+
+vec3 estate_dress(vec3 col, int dress, vec2 q, float cell_y, float storey_h, float storeys, float cell_w, float u,
+        float run_len, float px, vec3 view_f, vec3 sun_f) {
+    if (run_len < 3.0 || storeys < 1.5) return col;
+    float depth = dress == 5 ? 1.6 : 1.5;
+    float k = fine_detail(0.05, px);
+    float vz = max(view_f.z, 0.06);
+    float rise = clamp(view_f.y / vz, -12.0, 12.0), slide = clamp(view_f.x / vz, -12.0, 12.0);
+    // where the ray from the eye through this point of the wall crosses the front plane: the storey there, and the height
+    // over its floor (from under its slab, -estate_slab, to under the next one)
+    float yd = q.y + depth * rise;
+    float shift = floor((yd + estate_slab) / storey_h);
+    float fd = yd - shift * storey_h;
+    float st = cell_y + shift;
+    bool banded = st > 0.5 && st < storeys - 0.5;       // a storey with a balcony at its floor
+    bool roofed = st + 1.0 < storeys - 0.5;             // and one over it (whose soffit and shadow it gets)
+    float bay = 2.0 * cell_w;
+    bool fins = dress == 5 && (banded || roofed && fd > estate_parapet);
+    vec3 lit_c = estate_concrete;
+    if (fins) {
+        float ud = u + depth * slide;
+        if (ud > 0.3 && ud < run_len - 0.3 && mod(ud, bay) < estate_fin)
+            return lit_c * (sun_f.z > 0.0 ? 1.0 : 0.8);                          // a fin's front edge
+        if (floor(ud / bay) != floor(u / bay) && u > 0.3 && u < run_len - 0.3) {
+            // the ray crossed a fin between the front and the wall: its side, lit when it faces the sun
+            float facing = sign(slide) * sun_f.x;
+            return lit_c * (facing > 0.05 ? 0.95 : 0.62);
+        }
+    }
+    if (banded && fd < estate_parapet) {
+        // the front: the slab's edge, the parapet's face, its coping lit from above
+        vec3 c = lit_c;
+        if (fd < 0.0) c *= 0.9;
+        else if (fd > estate_parapet - 0.06) c *= mix(1.0, 1.0 + 0.25 * clamp(sun_f.y, 0.0, 1.0), k);
+        return c;
+    }
+    // past the front, the ray meets what lies behind it: the slab overhead from below, the balcony's floor from above, or
+    // the wall at this very point (which is col)
+    float f0 = fd - depth * rise;
+    float soffit = storey_h - estate_slab;
+    if (roofed && f0 > soffit) return lit_c * 0.6;                                   // the slab over it, from below
+    if (banded && f0 < 0.0) return lit_c * (0.8 + 0.2 * clamp(sun_f.y, 0.0, 1.0));  // the balcony's floor, from above
+    if (!(banded || roofed)) return col;
+    // the wall behind the balcony: in the slab's shadow when the sun, seen from here, is behind the slab's edge; on a
+    // loggia block in a fin's too; a loggia's back wall a shade darker for its depth
+    float shade = dress == 5 ? 0.88 : 1.0;
+    if (sun_f.z > 0.02) {
+        float sz = max(sun_f.z, 0.02);
+        float up = f0 + depth * clamp(sun_f.y / sz, 0.0, 40.0);
+        if (roofed && up > soffit) shade *= 0.55;
+        if (dress == 5) {
+            float us = u + depth * clamp(sun_f.x / sz, -40.0, 40.0);
+            if (floor(us / bay) != floor(u / bay)) shade *= 0.6;
+        }
+    }
+    return col * shade;
+}
 
 vec3 town_dress(vec3 col, int dress, vec2 q, vec2 lo, vec2 hi, float cell_y, float storey_h, float u, float run_len,
         float y_m, bool windowed, bool opening, float px, float legible SURF_ARG) {
@@ -1698,14 +1793,20 @@ void fragment() {
         // a hall venue's ground storey (BlindGroundFlag, #1250) has no windows; the storeys above keep theirs
         bool windowed = facade.y > 0.35 && garage_flag < 2.5 && !(garage_flag > 0.1 && garage_flag < 0.5 && facade.y < 1.0)
             && (reg < 4 || reg >= 7 && !barn_part); // a granary, barn or rustico has none (#2283), nor a farmhouse's barn (#2529)
+        // a window only where its opening fits on the run (#3052): none cut by the run's end, none on the jog between two
+        // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
+        float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
+        windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
-        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else a 24 m cell's
+        // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
+        // and its storey height as the realistic style's rs_seed (a 24 m cell's split a house: #3052, a window with its
+        // shutter on one side only where the cell's edge ran between them)
         float house = garage_flag < -0.04 && garage_flag > -0.46 ? (-garage_flag - 0.05) / 0.4
 #ifdef STYLE_REAL
             : fract(rs_seed * 29.0);   // one house, one paint, however long
 #else
-            : hash(floor(pattern_xz(world_pos) / 24.0) + 0.37);
+            : fract(hash(floor(COLOR.rg * 96.0 + 0.5) + floor(COLOR.b * 96.0 + 0.5) * 0.37) + storey_h * 7.31);
 #endif
         bool shuttered = reg == 8 ? false   // a Bernese window band has none
             : reg == 15 || reg == 16 ? house < 0.3   // an Engadin window seldom has any
@@ -1718,6 +1819,13 @@ void fragment() {
 #endif
         float leaf_w = (hi.x - lo.x) * 0.5;
         float slats = fine_detail(0.075, px);
+        // both leaves or none (#3052): folded back, each must stand on this run, clear of the quoins at its ends; a leaf
+        // under a corner stone, or past the corner, showed one shutter squeezed against the quoins
+        if (shuttered) {
+            vec2 ends = shutter_clear(reg, int(relief_dress + 0.5), relief_len);
+            float u0 = cell.x * window_spacing;
+            shuttered = u0 + lo.x - leaf_w >= ends.x && (ends.y <= 0.0 || u0 + hi.x + leaf_w <= ends.y);
+        }
 
         // past the preset's LodPolicy.BuildingBoxFromM (from a 125 m cell's middle, so from 0.7 of it for a building
         // in its corner) the building is its far stand-in, which has no windows: they fade into the wall before, and
@@ -1868,7 +1976,13 @@ void fragment() {
 #ifdef STYLE_REAL
         if (rs_paint != 0.5)   // the surround is behind a folded shutter
 #endif
-        if (relief_dress > 0.5 && reg == 0)
+        if (relief_dress > 3.5 && relief_dress < 5.5 && reg == 0)
+        {
+            vec3 eye = normalize(CAMERA_POSITION_WORLD - world_pos);
+            col = estate_dress(col, int(relief_dress + 0.5), q, cell.y, storey_h, storey_count, window_spacing, u, relief_len,
+                px, vec3(dot(eye, along), eye.y, dot(eye, out_n)), sun_f);
+        }
+        else if (relief_dress > 0.5 && reg == 0)
             col = town_dress(col, int(relief_dress + 0.5), q, lo, hi, cell.y, storey_h, u, relief_len, base_m, windowed,
                 windowed && in_row && in_col, px, legible SURF);
         if (base_m < plinth_height) {

@@ -44,11 +44,24 @@ public partial class RampRig : Node3D
         return n;
     }
 
-    public static RampRig Create(RampVehicle v)
+    /// <summary>A bus's inside, doors and people; null for any other, and for a plain one.</summary>
+    public BusCabin? Cabin { get; private set; }
+
+    /// <summary>Nothing to be seen, only where it is: a server's.</summary>
+    public static RampRig Bare(RampVehicle v)
     {
         var r = new RampRig { Vehicle = v, Name = v.ToString() };
         r.SetProcess(false);
-        Part(r, RampModels.Body(v));
+        return r;
+    }
+
+    /// <param name="plain">As it is seen from afar: a bus is not to be looked into.</param>
+    public static RampRig Create(RampVehicle v, bool plain = false)
+    {
+        var r = new RampRig { Vehicle = v, Name = v.ToString() };
+        r.SetProcess(false);
+        if (v == RampVehicle.Bus && !plain) r.AddChild(r.Cabin = BusCabin.Create());
+        else Part(r, RampModels.Body(v));
         var wheels = RampModels.Wheels(v);
         foreach (var w in wheels)
         {
@@ -192,10 +205,12 @@ public partial class RampRig : Node3D
         if (_nozzle != null)
         {
             // the monitor raised as steep as its water leaves it: over a height at a distance twice as far as to the middle
-            float high = MathF.Max(4, a.Lift), far = Throw;
+            float far = Throw, high = far < 30 ? 1.8f : MathF.Max(4, a.Lift);
             _nozzle.Rotation = new Vector3(a.Works ? MathF.Atan2(4 * high, far) : 0, 0, 0);
             float lift = a.Works ? _nozzle.Rotation.X : 0;
             _jet!.Position = Node(RampModels.Monitor) + new Vector3(0, MathF.Sin(lift), -MathF.Cos(lift)) * 0.78f;
+            // to something near it falls to the ground there
+            _jet.Rotation = new Vector3(far < 30 ? -MathF.Atan2(RampModels.Monitor.Y - 0.8f, far) : 0, 0, 0);
             _jet.Scale = new Vector3(1.6f, high, far);
         }
         if (_boom != null)
@@ -218,7 +233,8 @@ public partial class RampRig : Node3D
     }
 
     /// <summary>How far an engine's water falls, m: over the middle of an aircraft's way at half of it.</summary>
-    public float Throw { get; set; } = 48;
+    public float Throw { get; set; } = Furthest;
+    public const float Furthest = 48;
 
     /// <summary>Crossed arms up to what they lift; folded away under it they are not seen.</summary>
     private static void Reach(MeshInstance3D arms, float high)

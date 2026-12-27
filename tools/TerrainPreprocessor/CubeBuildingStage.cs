@@ -213,7 +213,7 @@ public static class CubeBuildingStage
         if (extractor != null)
         {
             double pct = extractor.Total == 0 ? 0 : 100.0 * extractor.Matched / extractor.Total;
-            Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%); re-seated on the leaf mesh: {extractor.Reseated}, max shift {extractor.MaxLift:F1} m; "
+            Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them; re-seated on the leaf mesh: {extractor.Reseated}, max shift {extractor.MaxLift:F1} m; "
                 + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
         }
         if (franceBox != null)

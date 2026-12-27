@@ -187,6 +187,10 @@ changed is how you get there.
   (`SfxSynth.Street`), fading with the swing, silent once shut.
 - **World hiding.** `OutsideShownChanged`: the outside is hidden only while the player is inside
   with every door of the building shut; the portal needs it drawn.
+- **On a busy machine or online** (#2715): `--doorwait 120` lets it wait longer than 25 s for the ground and its door,
+  `--no-plancheck` skips planning the tiles around first. It waits up to 20 s for the server to say which building the
+  player is in, and up to 180 s for the door to shut by itself: the server's minute runs slower than ours under load.
+  The stair test takes the middle of what the flight climbs, which is a quarter storey up in an apartment house's half flight.
 - **Checks.** `--interiorcheck[,shot.png]` opens, walks in, out, back in, shuts the door from
   just inside and walks out while it swings (must land on the street), and checks the auto-close. Online
   (`--connect`), it drives the networked player. `--doorwatch[,shot.png]` on a second client

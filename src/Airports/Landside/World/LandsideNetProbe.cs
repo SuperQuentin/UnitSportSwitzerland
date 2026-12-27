@@ -15,7 +15,9 @@ namespace UnitSport.Airports.Landside;
 /// <item>A (and SOLO) walks the marked way from the furthest car park to the door and into the hall, on its own feet, through every collision;</item>
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
 /// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
-/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb.</item>
+/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs;</item>
+/// <item>SOLO and LOOK with <c>--landsideitems walk:way/1:P1,drive:way/1,look:way/1:P1:bridge+kerb,signs:way/1</c> do these one after the other, each with
+/// its own time and result (#2999): walk from a place, drive a car the last of the ways in, the pictures whose names begin so, the road signs.</item>
 /// </list>
 /// </summary>
 public partial class LandsideNetProbe : ChatProbe
@@ -38,7 +40,88 @@ public partial class LandsideNetProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Any(p => p.Input.Role == TerminalRole.Main), 60);
         Expect(known, "the airport's network has a terminal with a street");
         if (!known) { await Finish(0); return; }
-        var place = AirportTerminals.Known.Where(p => p.Input.Role == TerminalRole.Main).OrderBy(p => p.Terminal.Id == CmdArgs.Value("--landsideterminal") ? 0 : 1).First();
+        if (Solo && CmdArgs.Value("--landsideitems") is { } items)
+            foreach (string item in items.Split(',')) await Item(item.Split(':'));
+        else if (await At(CmdArgs.Value("--landsideterminal") ?? "") is var (place, building, ready))
+        {
+            var walks = ready.Plan.Walks;
+            var walk = walks.Walks.FirstOrDefault(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark);
+            Expect(walk != null, "one of them comes from a car park");
+            if (walk == null) { }
+            else if (_role == "SOLO" && CmdArgs.Value("--landsidefrom") is { } from)
+                foreach (string name in from.Split(',')) await From(place, building, ready, name);
+            else if (_role == "LOOK") { await Look(place, ready, walk, ""); await Signs(place); }
+            else if (_role == "B") await Watch(place, ready.Way(walk));
+            else await Walk(place, building, walks.Places[walk.Place].Label, ready.Way(walk));
+        }
+        await Finish(3);
+    }
+
+    /// <summary>When the item at work has had its time: every wait of it ends there.</summary>
+    private double _itemEnds = double.MaxValue;
+
+    private new async Task<bool> Until(Func<bool> condition, double seconds)
+    {
+        bool late = false;
+        bool met = await base.Until(() => (late = GameClock.Now > _itemEnds) || condition(), seconds);
+        return late ? throw new TimeoutException("its time is up") : met;
+    }
+
+    private new async Task Seconds(double s) => await Until(() => false, s);
+
+    /// <summary>One thing to look at, alone: a fault or a hang in it costs this one, and its result is printed at once.</summary>
+    /// <param name="item">What, the terminal's id, and which: walk (a place's label), drive, look (a place's label, the views' names with + between), signs.</param>
+    private async Task Item(string[] item)
+    {
+        string what = string.Join(" ", item);
+        string Arg(int i) => i < item.Length ? item[i] : "";
+        double began = GameClock.Now;
+        _itemEnds = began + (item[0] == "drive" ? 720 : 420);
+        try
+        {
+            if (await At(Arg(1)) is not var (place, building, ready)) return;
+            switch (item[0])
+            {
+                case "walk": await From(place, building, ready, Arg(2)); break;
+                case "drive": await Roads(place, ready.Plan); break;
+                case "look": if (Named(ready, Arg(2)) is { } walk) await Look(place, ready, walk, Arg(3)); else Expect(false, $"a way from {Arg(2)}"); break;
+                case "signs": await Signs(place); break;
+                default: Expect(false, $"{item[0]} is an item"); break;
+            }
+        }
+        catch (Exception e) { Expect(false, $"{what}: {e.GetType().Name}, {e.Message} {(e is TimeoutException ? "" : e.StackTrace)}"); }
+        finally
+        {
+            _itemEnds = double.MaxValue;
+            if (_body is { } me)
+            {
+                me.WalkControls = null;
+                me.RideControls = null;
+                if (me.Vehicle is Player.Car) me.SetRide(Player.RideKind.OnFoot);
+            }
+            else if (Me is { } on) { on.WalkControls = null; on.RideControls = null; if (on.Vehicle is Player.Car) on.SetRide(Player.RideKind.OnFoot); }
+            Away();
+        }
+        GD.Print(string.Create(CultureInfo.InvariantCulture, $"{Log} item {what}: {GameClock.Now - began:F0} s"));
+    }
+
+    private static AccessWalk? Named(LandsideReady ready, string name)
+    {
+        var walks = ready.Plan.Walks;
+        return walks.Walks.FirstOrDefault(w => walks.Places[w.Place] is var p && (p.Label.Length > 0 ? p.Label : p.Kind.ToString()) == name || $"{walks.Places[w.Place].Kind} {walks.Places[w.Place].Label}" == name);
+    }
+
+    private async Task From(TerminalPlace place, TerminalBuilding building, LandsideReady ready, string name)
+    {
+        var named = Named(ready, name);
+        Expect(named != null, $"a way from {name}");
+        if (named != null) await Walk(place, building, name, ready.Way(named));
+    }
+
+    /// <summary>Goes to a terminal, and waits until it stands and its street side is planned; null where that does not come.</summary>
+    private async Task<(TerminalPlace, TerminalBuilding, LandsideReady)?> At(string id)
+    {
+        var place = AirportTerminals.Known.Where(p => p.Input.Role == TerminalRole.Main).OrderBy(p => p.Terminal.Id == id ? 0 : 1).First();
         var kerb = place.Input.Kerb ?? new Vector2(0, place.Outline.Min.Y - 12);
         Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(kerb.X, 3, kerb.Y))), Vector3.Zero);
         TerminalBuilding? building = null;
@@ -46,26 +129,147 @@ public partial class LandsideNetProbe : ChatProbe
         bool planned = await Until(() => AirportTerminals.Instance?.Standing.TryGetValue(place.Key, out building) == true
             && (ready = LandsideStore.Of(place, building!.Shape.Plan)) != null, 150);
         Expect(planned, $"{place.Key} stands and its street side is planned");
-        if (!planned) { await Finish(0); return; }
+        if (!planned) return null;
         var walks = ready!.Plan.Walks;
         GD.Print($"{Log} ways {ready.Plan.Fingerprint():x16}");
         Expect(walks.Walks.Count > 0 && walks.Notes.Count == 0, $"every car park and stop has its way ({walks.Walks.Count} of {walks.Places.Count}) {string.Join("; ", walks.Notes)}");
-        var walk = walks.Walks.FirstOrDefault(w => walks.Places[w.Place].Kind == AccessPlaceKind.CarPark);
-        Expect(walk != null, "one of them comes from a car park");
-        if (walk != null)
+        return (place, building!, ready);
+    }
+
+    /// <summary>The last of each way in by road, once each, driven in a car to the kerb: a wall and a cliff stood across the lane at Geneva.</summary>
+    private async Task Roads(TerminalPlace place, LandsidePlan plan)
+    {
+        bool planned = await Until(() => AirportLandside.Instance!.RoadWays(place.Site) != null, 240);
+        Expect(planned, "the ways in by road are planned");
+        if (!planned) return;
+        const double last = 250;
+        var had = new List<GlobalPos>();
+        foreach (var way in AirportLandside.Instance!.RoadWays(place.Site)!)
         {
-            var line = ready.Way(walk);
-            if (_role == "SOLO" && CmdArgs.Value("--landsidefrom") is { } from)
-                foreach (string name in from.Split(','))
-                {
-                    var named = walks.Walks.FirstOrDefault(w => walks.Places[w.Place] is var p && (p.Label.Length > 0 ? p.Label : p.Kind.ToString()) == name || $"{walks.Places[w.Place].Kind} {walks.Places[w.Place].Label}" == name);
-                    Expect(named != null, $"a way from {name}");
-                    if (named != null) await Walk(place, building!, name, ready.Way(named));
-                }
-            else if (_role == "LOOK") await Look(place, ready, walk);
-            else if (_role == "B") await Watch(place, line); else await Walk(place, building!, walks.Places[walk.Place].Label, line);
+            // (the last of it, and only where no other had the same)
+            int first = way.Count - 1;
+            for (double far = 0; first > 0 && far < last; first--) far += way[first].DistanceTo(way[first - 1]);
+            if (had.Any(h => h.DistanceTo(way[first]) < 30)) continue;
+            had.Add(way[first]);
+            var line = way.Skip(first).ToList();
+            Vector3 W(int i) => OnGround(place, Me!.Origin!.ToWorld(line[i]));
+            if (!await InCar(W(0), W(1))) { Expect(false, $"into a car on the way in, at {Local(place, Me!.GlobalPosition)}, on the ground: {Me.IsOnFloor()}, the road at {Local(place, W(0))}"); continue; }
+            double began = GameClock.Now;
+            int stops = await Drive(place, W, line.Count, 6);
+            Expect(stops == 0, string.Create(CultureInfo.InvariantCulture, $"drove a car the last {last:F0} m to the kerb in {GameClock.Now - began:F0} s, stopped {stops} times, at {Local(place, Me!.GlobalPosition)} of the terminal"));
+            Me!.SetRide(Player.RideKind.OnFoot);
+            await Seconds(1);
         }
-        await Finish(3);
+        await BridgeEnd(place, plan);
+    }
+
+    /// <summary>Slowly from the ground onto a lane's bridge: its end slopes into the ground (#2999). The nearest whose end is over the ground.</summary>
+    private async Task BridgeEnd(TerminalPlace place, LandsidePlan plan)
+    {
+        var ends = new List<(List<Vector3> Way, float Far)>();
+        foreach (var d in plan.Decks)
+        {
+            if (!d.Shared || SiteGeometry.Length(d.Line) < 15) continue;
+            foreach (bool first in new[] { true, false })
+            {
+                if ((first ? d.DropFrom : d.DropTo) is < 0.1 or > 0.5) continue;
+                var line = first ? d.Line.ToList() : d.Line.Reverse().ToList();
+                var on = AccessWalks.Along(line, 14).At;
+                var before = line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9;
+                Vector3 W(SitePoint p) => World(place, place.In(p), (float)d.HeightAt(p));
+                ends.Add(([W(before), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
+            }
+        }
+        if (ends.Count == 0) { GD.Print($"{Log} no lane's bridge to drive onto"); return; }
+        var (way, _) = ends.MinBy(e => e.Far);
+        if (!await InCar(way[0], way[1])) { Expect(false, $"into a car before a bridge's end, at {Local(place, Me!.GlobalPosition)}"); return; }
+        int stops = await Drive(place, i => way[i], way.Count, 2.5f);
+        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[1])}, stopped {stops} times");
+        Me!.SetRide(Player.RideKind.OnFoot);
+    }
+
+    /// <summary>A planned way has places and no heights: the point on the ground there, at the terminal's floor where that is not known yet.</summary>
+    private Vector3 OnGround(TerminalPlace place, Vector3 at)
+    {
+        at = AirportTerminals.Instance!.Transform(place) * (Local(place, at) with { Y = 0 });
+        return Me!.Terrain?.TryGetHeight(at, out float y) == true ? at with { Y = y } : at;
+    }
+
+    private static Vector3 Local(TerminalPlace place, Vector3 at) => AirportTerminals.Instance!.Transform(place).AffineInverse() * at;
+
+    /// <summary>Into a car on the ground at a point, facing another; the world there may still have to be built.</summary>
+    private async Task<bool> InCar(Vector3 at, Vector3 ahead)
+    {
+        var way = ahead - at;
+        Me!.PlaceAt(at + Vector3.Up * 1.2f, Mathf.Atan2(-way.X, -way.Z));
+        await Seconds(3);
+        if (!await Until(() => Me is { } me && me.IsOnFloor(), 180)) return false;
+        way = ahead - Me!.GlobalPosition;
+        Me.PlaceAt(Me.GlobalPosition + Vector3.Up * 0.3f, Mathf.Atan2(-way.X, -way.Z));
+        await Until(() => Me!.IsOnFloor(), 10);
+        return Me!.SetRide(Player.CarCatalog.All[4].Kind);
+    }
+
+    /// <summary>
+    /// Drives the car along points to the last; what stops it is said (the place, what it touches, how high it is ahead), and it goes on 10 m
+    /// further, so that one run shows every obstacle. How often it was stopped.
+    /// </summary>
+    private async Task<int> Drive(TerminalPlace place, Func<int, Vector3> w, int count, float speed)
+    {
+        const int most = 8;
+        int leg = 1, stops = 0;
+        float nearest = float.MaxValue;
+        double moved = GameClock.Now;
+        float Flat(int i) => new Vector2(w(i).X - Me!.GlobalPosition.X, w(i).Z - Me.GlobalPosition.Z).Length();
+        Me!.RideControls = () =>
+        {
+            while (leg < count && Flat(leg) < (leg == count - 1 ? 3 : 5)) { leg++; nearest = float.MaxValue; }
+            if (leg >= count) return new Player.RideInput(0, 1, 0, false);
+            if (Flat(leg) < nearest - 0.3f) (nearest, moved) = (Flat(leg), GameClock.Now);
+            var to = Me!.GlobalTransform.Basis.Inverse() * (w(leg) - Me.GlobalPosition);
+            float turn = Mathf.Atan2(to.X, -to.Z);
+            float want = Math.Abs(turn) > 0.35f ? Math.Min(3, speed) : speed;
+            return new Player.RideInput(Me.RideSpeed < want ? 0.6f : 0, Me.RideSpeed > want + 2 ? 0.5f : 0, Mathf.Clamp(turn * 2, -1, 1), false);
+        };
+        // (somebody else's car in the lane is waited for, a wall is not)
+        bool Behind() => Enumerable.Range(0, Me!.GetSlideCollisionCount()).Any(i => Me.GetSlideCollision(i).GetCollider() is AnimatableBody3D or CharacterBody3D or RigidBody3D);
+        while (true)
+        {
+            await Until(() => leg >= count || GameClock.Now - moved > (Behind() ? 60 : 12) || Me!.Vehicle is not Player.Car, 200);
+            if (leg >= count) break;
+            stops++;
+            Stopped(place, w(leg), $"{leg} of {count}");
+            if (stops >= most || Me!.Vehicle is not Player.Car) { GD.Print($"{Log}   given up, {(Me!.Vehicle is Player.Car ? "too many stops" : "out of the car")}"); stops = Math.Max(stops, 1); break; }
+            // 10 m on along the way
+            float gone = Flat(leg);
+            var at = w(leg);
+            if (gone > 10) at = Me.GlobalPosition.Lerp(at, 10 / gone);
+            else while (gone < 10 && leg + 1 < count) { gone += w(leg + 1).DistanceTo(w(leg)); at = w(++leg); }
+            var next = w(Math.Min(leg + (at == w(leg) ? 1 : 0), count - 1)) - at;
+            if (next.LengthSquared() < 0.01f) next = at - Me.GlobalPosition;
+            Me.PlaceAt(at + Vector3.Up * 0.8f, Mathf.Atan2(-next.X, -next.Z));
+            (nearest, moved) = (float.MaxValue, GameClock.Now);
+        }
+        Me!.RideControls = null;
+        return stops;
+    }
+
+    private void Stopped(TerminalPlace place, Vector3 to, string leg)
+    {
+        string N(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"({v.X:F2}, {v.Y:F2}, {v.Z:F2})");
+        GD.Print($"{Log}   the car stopped at {N(Local(place, Me!.GlobalPosition))} of the terminal, on the way to {N(Local(place, to))}, point {leg}");
+        foreach (string on in Enumerable.Range(0, Me.GetSlideCollisionCount()).Select(i => Me.GetSlideCollision(i))
+            .Select(c => $"{(c.GetCollider() as Node)?.GetPath()} at {N(Local(place, c.GetPosition()))}, normal {N(c.GetNormal())}").Distinct()) GD.Print($"{Log}   against {on}");
+        var space = Me.GetWorld3D().DirectSpaceState;
+        var fore = ((to - Me.GlobalPosition) with { Y = 0 }).Normalized();
+        var tall = new List<string>();
+        for (int m = 0; m <= 8; m++)
+        {
+            var from = Me.GlobalPosition + fore * m + Vector3.Up * 2;
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 6, Me.CollisionMask, [Me.GetRid()]));
+            tall.Add(hit.Count == 0 ? $"{m} m none" : string.Create(CultureInfo.InvariantCulture, $"{m} m {hit["position"].AsVector3().Y - Me.GlobalPosition.Y:F2} {(hit["collider"].AsGodotObject() as Node)?.Name}"));
+        }
+        GD.Print($"{Log}   heights ahead, over the car: {string.Join(", ", tall)}");
     }
 
     /// <summary>A course starts in the free camera: on foot, by the key.</summary>
@@ -176,9 +380,10 @@ public partial class LandsideNetProbe : ChatProbe
             Expect(bot > 100 && botFirst < 30 && botLast < 4, string.Create(CultureInfo.InvariantCulture, $"B saw the server's bot follow it ({bot} frames), from {botFirst:F0} m of its start to {botLast:F0} m of the door"));
     }
 
-    private async Task Look(TerminalPlace place, LandsideReady ready, AccessWalk walk)
+    private async Task Look(TerminalPlace place, LandsideReady ready, AccessWalk walk, string only)
     {
         string dir = CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside";
+        dir = Path.Combine(dir, place.Terminal.Id.Replace('/', '-'));
         Directory.CreateDirectory(dir);
         var plan = ready.Plan;
         var views = new List<(string Name, Vector2 From, float Up, Vector2 To, float ToUp)>();
@@ -192,6 +397,16 @@ public partial class LandsideNetProbe : ChatProbe
             // (the first one by somebody coming back: behind the start may be a wall)
             var from = AccessWalks.Along(whole, s < 5 ? s + 5 : s - 5).At;
             views.Add(($"post{n++}", place.In(from), 1.75f, place.In(post.At), 1.9f));
+        }
+        // a bridge or an underpass from the side, then along it
+        var over = plan.Walks.WholeOver(walk).Over;
+        for (int i = 1; i < whole.Count; i++)
+        {
+            if (over[i] < 0 || whole[i].DistanceTo(whole[i - 1]) < 8) continue;
+            var (a, b) = (place.In(whole[i - 1]), place.In(whole[i]));
+            views.Add(($"bridge{n}_side", (a + b) / 2 + (b - a).Orthogonal().Normalized() * 32, 9, (a + b) / 2, 3));
+            views.Add(($"bridge{n++}_on", a - (b - a).Normalized() * 6, 3.2f, b, 2));
+            if (n > 14) break;
         }
         // the posts of doors no marked way starts at, as somebody comes out
         foreach (var post in plan.Walks.Posts.Where(p => p.Fingers.All(f => f.Place >= 0) && p.On.DistanceTo(whole[^1]) > 12).Take(3))
@@ -211,11 +426,8 @@ public partial class LandsideNetProbe : ChatProbe
         var middle = place.In(AccessWalks.Along(whole, length * 0.6).At);
         views.Add(("above", middle + (place.In(whole[0]) - place.In(whole[^1])).Normalized() * 90, 70, place.In(whole[^1]), 0));
 
-        _body = Me;
-        var camera = new Camera3D { Fov = 65, Near = 0.1f, Far = 60000 };
-        AddChild(camera);
-        camera.MakeCurrent();
-        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)layer).Visible = false;
+        if (only.Length > 0) views.RemoveAll(v => !only.Split('+').Any(o => v.Name.StartsWith(o, StringComparison.Ordinal)));
+        var camera = Camera();
         foreach (var (name, from, up, to, toUp) in views)
         {
             // the player goes along: the ground is finest round it
@@ -231,11 +443,43 @@ public partial class LandsideNetProbe : ChatProbe
             GD.Print($"{Log} wrote {name}.png");
         }
 
-        // the road signs as a driver sees them: every one from a motorway, and a few of each kind of road
+        Away();
+    }
+
+    private (Camera3D Own, Camera3D? Before)? _camera;
+
+    /// <summary>The pictures' own camera, the current one until <see cref="Away"/>.</summary>
+    private Camera3D Camera()
+    {
+        Away();
+        _body = Me;
+        var camera = new Camera3D { Fov = 65, Near = 0.1f, Far = 60000 };
+        _camera = (camera, GetViewport().GetCamera3D());
+        AddChild(camera);
+        camera.MakeCurrent();
+        foreach (var layer in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)layer).Visible = false;
+        return camera;
+    }
+
+    private void Away()
+    {
+        if (_camera is not var (own, before)) return;
+        if (IsInstanceValid(before)) before!.MakeCurrent();
+        own.QueueFree();
+        (_camera, _body) = (null, null);
+    }
+
+    /// <summary>The road signs as a driver sees them: each kind of destination, alone and over another board.</summary>
+    private async Task Signs(TerminalPlace place)
+    {
+        string dir = CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside";
+        Directory.CreateDirectory(dir);
         await Until(() => AirportLandside.Instance!.RoadSigns(place.Site) != null, 120);
         var signs = AirportLandside.Instance!.RoadSigns(place.Site) ?? [];
         Expect(signs.Count > 0, $"{signs.Count} road signs lead here");
-        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.On, s.Sign.Turn)).SelectMany(g => g.Take(1)).Take(8).ToList();
+        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.For[0].Kind, Math.Min(1, s.Sign.Over), s.Sign.For.Count)).OrderByDescending(g => g.Key)
+            .SelectMany(g => g.Take(2)).Take(12).ToList();
+        var camera = Camera();
         foreach (var (sign, i) in picked)
         {
             float back = sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway ? 38 : 16;
@@ -254,9 +498,10 @@ public partial class LandsideNetProbe : ChatProbe
             await Seconds(3);
             camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
             await Seconds(1);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"sign{i}_{sign.On}_{sign.Turn}.png"));
-            GD.Print($"{Log} wrote sign{i}_{sign.On}_{sign.Turn}.png");
+            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png"));
+            GD.Print($"{Log} wrote sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png");
         }
+        Away();
     }
 
     /// <summary>The ground's height in the terminal's frame, 0 where it is not in yet.</summary>

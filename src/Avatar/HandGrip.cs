@@ -24,6 +24,8 @@ public enum GripId : byte
     Stick,
     /// <summary>A marshaller's two lit wands (#2818), both fists.</summary>
     Wand,
+    /// <summary>The microphone in the rig's right hand: a tracked singer who holds it there (#3058).</summary>
+    MicrophoneOther,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -107,7 +109,7 @@ public readonly struct HandGrip
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch
     {
-        GripId.Microphone => Microphone,
+        GripId.Microphone or GripId.MicrophoneOther => Microphone,
         GripId.LapBar => LapBar,
         GripId.Case => Case,
         GripId.Cart => Cart,
@@ -123,7 +125,7 @@ public readonly struct HandGrip
     {
         GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick or GripId.Wand => true,
         GripId.Microphone or GripId.Case => left,
-        GripId.Guitar => !left,
+        GripId.Guitar or GripId.MicrophoneOther => !left,
         _ => false,
     };
 

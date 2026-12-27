@@ -80,7 +80,7 @@ public static partial class TileRewriter
                 .Select(x => ApproachHighway(overlay, net.Links[x.LinkId], x.End)).ToList() is { Count: > 0 } kinds && kinds.All(k => k == "service");
             var jp = new JunctionPlan
             {
-                Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
+                Node = junction.NodeId, Merged = junction.Members is null ? null : junction, Centre = junction.Centre, Lights = lights, Beyond = beyond, SlabGuards = Plane.Rules(home).SlabGuards, MainArms = main, CentreLineThrough = plan.CentreLine is not null,
                 Local = plan.Kind == PriorityPlanner.Kind.RightBeforeLeft || apron, Apron = apron,
                 EdgeGuides = plan.Guides.Count > 0, HighSpeed = plan.Kind == PriorityPlanner.Kind.HighSpeed, OldOutline = junction.Boundary.ToList(), OldArea = junction.Area, OldTight = oldTight, OldSteepest = oldSteepest,
             };
@@ -549,6 +549,12 @@ public static partial class TileRewriter
 
     /// <summary>Held transitions (#2944) that ended more than 2 m before their link's end and were left as planned: a warning.</summary>
     public static int HeldSeamsShort;
+    /// <summary>Merged cores refused for paving far more than their members (#3019).</summary>
+    public static int MergesTooLarge;
+    /// <summary>Failing cores whose plain core paves far more than today's caps to the same mouths: written, counted (#3019).</summary>
+    public static int FallbacksLarge;
+    /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
+    public static int FailingWritten;
 
     /// <summary>
     /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>

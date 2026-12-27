@@ -26,6 +26,18 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **Walks** (`AccessWalks`): one tree towards the doors; the longest first, the others run into it. Pulled straight as far as
   that costs no more. A post stands where a way starts, turns more than 30 degrees, meets another, and every 60 m at most;
   its fingers point to the terminal and to up to four places back, with minutes at 1.2 m/s.
+- **Bridges and underpasses** (`AccessDeck`, #2999): a footbridge, a path's underpass, a deck with a sidewalk is a way at its own height. It is
+  joined to the ground, or to the next piece, only at its ends and only where both are within 0.6 m in height; under or over its middle nobody
+  gets on. A lane of 4 m or less without a sidewalk is one too, at a carriageway's price (`Shared`). `AccessWalk.Over` says which deck each
+  point is on; paving, crossings, posts and `ClearGround` use `OnGround()` alone. Posts stand at a bridge's ends. The world builds no sidewalk on
+  a bridge, so a deck's sidewalk way runs on the edge of its roadway.
+- **A bridge's end stops who comes past it** (`LandsideReader.Solid`): its parapet and the open edge of its slab, 0.3 m up. The planner left them out, and the way from Geneva's P1 crossed one.
+- **A bridge's free end slopes into the ground** (`BridgeBuilder.EndSlopes`, collision only, every bridge): a deck lies 0.15 m over its road, and
+  with a few centimetres of the data that is more than a foot climbs (0.19 m).
+- **No sign within 12 m after a tight turn** (`AccessRoutes.SwingOut`): a car swings wide there and hit the post. For a
+  destination that would have no signs otherwise it stands there 1.5 m further off. A sign further up the same way counts; it is not put again for the next way in.
+- **A parking house is left at its wall** (`AccessPlace.Edge`) when its middle is over 40 m from anything one can walk on.
+- **One number a car park at the whole airport** (`LandsidePlan.CarParksOf`), the same on fingerposts and road signs; "Parking 3" is P3.
 - **Kerb** (`KerbPlan`): mapped bus stops and taxi ranks first, then a drop-off by the doors and taxis after it, clear of the
   crossings. A road under 5.4 m gives no bay away: posts only. Only a kerb on the ground floor so far.
 - **The proof**: the test walks as somebody who follows nothing but the fingers, there and back.
@@ -61,11 +73,18 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 - **A road belongs to the junction whose paving it ends at** (`AccessJunction.Misfit`), not to whichever round it lies in: at Geneva the rounds of
   neighbours overlap, roads hung on the wrong one, and not one large road reached the kerb (#2937).
 - **A one-way street is driven as the leaves have it**, whichever way the kerb over it was drawn; the kerb's bays face the same way.
-- **Junctions with under 15 m of road between them are one** (`RouteSign.Through`): one sign before the first, its arrow the way out of the last.
+- **Junctions with under 15 m of road between them are one** (`RouteSign.Span`): one sign before the first, its arrow the way out of the last.
 - An arrow is read as the way that lies most as it points (`Read`); where that is another than meant, the next best arrow is taken.
   A turn sharper than 155 degrees is signed left or right where that is read right: an arrow down over a road means its lane.
 - A sign stands behind the place where other ways in join, else those would not pass it; before it only where there is no room.
-- Signs go to the longest ground kerb of the airport; another is tried only when no road leads there. Not signed: single car parks.
+- Signs go to the longest ground kerb of the airport; another is tried only when no road leads there.
+- **Other destinations** (`RouteGoal`, #2999): every other terminal with a ground kerb and a check-in of its own (`TerminalPlace.Arrivals`: a pier such as Geneva's Aile Est is not signed, its car parks and stops lead to its terminal), and every signed car park. One search each; their
+  signs start where their way leaves the airport's (`Part`), and `DriveBySigns(route, goal)` follows the airport's until the first that names it.
+  Signs that do not prove are taken down again, after five tries with less and less room between them (`_room`, `_close`).
+- **A car park's entrance** (`SearchArea`): the road that goes in; else the mouth of its own closed lanes; else a road that ends at it; else the
+  road beside it within 4, 12, 25 m. Region data often has no more than the last.
+- **Boards share a post** (`Beside`): car parks the same way share a board (three at most, by number alone), anything else hangs over it (`RouteSign.Over`).
+- **No way leads through a building** (`AccessRoutes.Walled`), unless there is no other at all.
 - A sign stands where the way in is not the straightest way on, at the first turn, at a motorway exit (400 m and 60 m before), at every
   crossing of a large road, and after 900 m without one. Right of the road, clear of other signs, posts, roads, bridges and tunnels.
 - **The proof**: `DriveBySigns` drives each way as somebody who follows only the signs, straight on where there is none. The log says how
@@ -76,6 +95,22 @@ works it out from the same data, nothing is sent, and no rule names an airport.
   road (white on blue, white with black on minor ones, green towards a motorway), Ontario green.
 - Trains into Geneva airport's tunnel: `docs/plans/airport-rail-tunnel.md`, a proposal.
 
+## A street through a terminal's corner (#2999)
+
+Geneva's one lane to Terminal 1's kerb runs under a wing's tip that stands on posts. Our terminals stand on the ground all round: the wall
+closed the only way in, and the 1.2 m "step" there was the ground floor inside. `SitePassages.Cut` takes a corner of up to 3 % of the building off
+beside a public street on the ground, as the network is read (`AirportSites.WithLevels`, so everybody has the same outline and a client its
+server's), and the ground at the new wall is read again. A street through the middle changes nothing and stays closed to signs.
+
+**A false hump on the way there** (`StreetGrades`, `LaneGround`): a survey sees no ground under a deck, so that lane went up 4 m in 5 and down again.
+`KerbRoads` (#2970) brings roads down only near the kerb and leaves a 2:3 bank at its reach. So where the streets up to 120 m from a ground kerb have a
+cliff (over 25 %), the whole hump is laid on the lowest line no steeper than 12 %, never higher than it was; a street that meets a bridge up there stays.
+The lanes are found with the network (`SiteLandside.Lanes`) and laid as a leaf is read, roads and the ground beside them, after `TerminalGround`.
+
+**Still closed: another building over that lane.** 30 m from Terminal 1 the lane runs under a building of the region (EGID 295520916, roof at 7.3-8.5 m
+over the terminal's floor). Its solid is closed below at 1.2 m, the lane under it lies at 0 to 1 m, so a car stops at its underside, 40 m before the kerb
+(`LandsideNetProbe`, Dec 27). `DriveBySigns` and the plans know the terminals' walls only, not the region's buildings.
+
 ## Bots
 
 `BotTerminalVisit`: a bot within 25 m of a marked way takes it to the door, then visits the terminal as before (#2579).
@@ -83,6 +118,10 @@ works it out from the same data, nothing is sent, and no rule names an airport.
 
 ## Checks
 
+- **`--landsideitems walk:ID:P1,drive:ID,look:ID:P1:bridge+kerb,signs:ID`** (with `--landside solo|look`, ID a terminal's): one after the other, each with its own
+  7 minutes and result, so a fault costs one item. `drive` takes a real car down the last 250 m of each way in to the kerb.
+- **`--landsideplans DIR[,DIR]`** (headless, a region folder, no world, about 30 s an airport): ways on foot from every place, ways in by road, and each
+  terminal and car park by its signs. Run it first; a drive or a walk in the world only after.
 - `--landside solo --world fixture --chunks fixture:airport --systems airports,physics,interiors --traffic 0`: a body walks from the
   car park into the hall.
 - `tools/landsidenetcheck.sh`: the same online, seen by a second client, with one of the server's bots; the ways must be the same on all three.

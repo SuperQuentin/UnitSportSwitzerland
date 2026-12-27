@@ -23,7 +23,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Neighbours do not look alike** (`CrowdPerson.Look`, 18 of them; 5 pairs in 3 679, one in 18 by chance): a passenger takes other looks when they come
   to wait or sit beside a double, or another seat once a part of the day has shown them (nobody changes clothes at a part's edge).
 - **Staff wear one uniform a trade** (`CrowdLooks.Uniform`, the catalogue's garments in plain colours): navy with a light scarf at desks and gates, a
-  dark vest over grey at security, green with a cap at the border, teal for shops (one keeper each), tickets, rentals and information.
+  dark vest over grey at security, green at the border, teal for shops (one keeper each), tickets, rentals and information.
+  No hats, they work indoors, and dark hair in cuts that show: a grey bun or a blonde crew cut looked like a woolly hat (#3097).
 - **Tested for a whole day** at the seven real outlines (ZRH's Dock E: 568 flights, 26 000 people): nobody stuck, left behind, through a
   thing, on another's seat or place in the line, or back airside.
 
@@ -44,6 +45,8 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
   other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
   To the dock beyond the border they go through the passports first (`CrowdCabin.Abroad`), from it before the belt.
+- **A hall of shops between the docks** (#3007) has no flights, so nobody was in it: two parties in five of its terminal's departures (`TerminalPassage.Passing`,
+  `CrowdFlight.Strolls`) come over by the cabin, visit, sit, and go back by `BackBy`. About 40 to 100 are there on a summer morning.
 
 ## Commands
 

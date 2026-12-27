@@ -19,10 +19,16 @@ public static partial class TerminalPlanner
     /// <summary>The plan, or null and why the building stays an ordinary one.</summary>
     public static TerminalPlan? Plan(TerminalInput input, out string why)
     {
+        string? alone = null;
+        if (input.Second != null && Two(input, out alone) is { } two) { why = ""; return two; }
         var w = new Work(input);
+        if (alone != null) w.Note($"no sector of {input.Second!.Country}: {alone}");
         why = w.Run() ?? "";
         return why.Length == 0 ? w.Finish() : null;
     }
+
+    /// <summary>Whether a building has room for a plan, by its outline, its role and its street alone.</summary>
+    public static bool Fits(TerminalInput input) => new Work(input).Room();
 
     /// <summary>Whether a building this high has the floor for a storey at this height, and headroom over it.</summary>
     public static bool Stacks(TerminalInput input, float height, float storey) =>
@@ -81,6 +87,16 @@ public static partial class TerminalPlanner
 
         public string? Run()
         {
+            if (Begin() is { } bad) return bad;
+            if (_in.Role != TerminalRole.Satellite) Fit();
+            return null;
+        }
+
+        public void Note(string what) => _notes.Add(what);
+
+        /// <summary>The building's shape and its halls, with the ways between them; or why it can have none.</summary>
+        public string? Begin()
+        {
             if (_in.Outline.Count < 3) return "no outline";
             if (FrameUp() is { } bad) return bad;
             if (_in.Role == TerminalRole.Satellite) { Satellite(); return null; }
@@ -89,6 +105,12 @@ public static partial class TerminalPlanner
             Size();
             Halls();
             Connect();
+            return null;
+        }
+
+        /// <summary>What stands in the halls; <see cref="Begin"/> before it.</summary>
+        private void Fit()
+        {
             Lifts();
             Arms();
             LevelLinks();
@@ -99,8 +121,9 @@ public static partial class TerminalPlanner
             Travelators();
             Rooms();
             Fittings();
-            return null;
         }
+
+        public bool Room() => _in.Outline.Count >= 3 && FrameUp() == null && (_in.Role == TerminalRole.Satellite || FindCore() == null);
 
         public bool Wide() => _in.Outline.Count >= 3 && FrameUp() == null && FindCore() == null && _core.W >= MinStackW && _core.D >= MinStackD;
 
@@ -133,7 +156,7 @@ public static partial class TerminalPlanner
                 sum *= 0.5f + 0.5f * n.Dot(street);
                 if (sum > best) { best = sum; dir = n; }
             }
-            _frame = new Turn(mid, Turn.Facing(-dir));
+            _frame = _in.Turned ? Turn.None : new Turn(mid, Turn.Facing(-dir));
             _outline = region.Map(_frame.In);
             _towers = _in.Towers.Select(r => r.Map(_frame.In)).ToList();
             // the storeys it is mapped with, where they are high enough for one
@@ -422,10 +445,12 @@ public static partial class TerminalPlanner
             return Math.Max(_storey, _storey * MathF.Floor(under / _storey + 0.01f)) - N.Slab;
         }
 
+        private int Floors() => _in.Levels is { } given ? Math.Clamp(given, 1, 2) : Math.Max(4.2f, _in.RoofY - _in.BaseY) >= 9.5f && _outline.Area >= 12000 && _core.W >= 60 && _core.D >= 45 ? 2 : 1;
+
         private void Size()
         {
             float height = Math.Max(4.2f, _in.RoofY - _in.BaseY), w = _core.W, d = _core.D;
-            int levels = _in.Levels is { } given ? Math.Clamp(given, 1, 2) : height >= 9.5f && _outline.Area >= 12000 && w >= 60 && d >= 45 ? 2 : 1;
+            int levels = Floors();
             bool sloped = _in.Uphill != UphillSide.None && w >= MinStackW && d >= MinStackD;
             if (sloped) levels = 2;
             else if (levels == 2 && (height < 8.6f || w < MinStackW || d < MinStackD)) { levels = 1; _notes.Add("two levels mapped, but the building is too low or too narrow for them"); }

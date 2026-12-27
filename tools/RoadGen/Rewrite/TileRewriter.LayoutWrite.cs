@@ -193,8 +193,21 @@ public static partial class TileRewriter
         // (#854, the user, Oct 20)
         if (jp.Core is { Refused: null } failing && jp.CoreFails)
         {
+            if (!jp.Beyond) Interlocked.Increment(ref FailingWritten);
             if (failing.IsRing) failing.AsLaid = true;
-            else Lay(CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a)));
+            else
+            {
+                // (#3019) a plain core paving far more than today's cap run out to the same mouths: counted, written (today's cap
+                // instead was tried and left out: where the mouths sit inside today's cap its area to them is negative, and caps
+                // were laid over straight road)
+                var plain = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
+                if (jp.SlabGuards && !jp.Beyond && jp.OldAreaToMouths > 0 && PavesFarMore(plain.Area, jp.OldAreaToMouths))
+                {
+                    Interlocked.Increment(ref FallbacksLarge);
+                    Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
+                }
+                Lay(plain);
+            }
         }
         // (a ring's core must pave its ring: kerbs drawn straight between the arms of one its builder refused cut unpaved wedges into
         // the carriageway, #2759: its nodes are laid apart then, #2934)

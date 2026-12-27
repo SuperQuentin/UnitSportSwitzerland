@@ -200,6 +200,9 @@ public static partial class TerminalPlanner
 
         // ---- gates ----------------------------------------------------------------------------------------------------
 
+        /// <summary>Gates counted so far, for those without a name.</summary>
+        private int number;
+
         private void Gates()
         {
             var halls = _zones.Where(z => z.IsHall && z.Level == _top && z.Kind is ZoneKind.Pier or ZoneKind.Circulation && z.Access is Access.Airside or Access.International).ToList();
@@ -250,6 +253,7 @@ public static partial class TerminalPlanner
             // has the name the schedule has for them
             var called = bus.Select(s => s.Gate).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
             int doors = called.Count == 0 || called.Count == bus.Count ? TerminalPlace.BusDoors(bus.Count) : Math.Min(8, called.Count);
+            var reached = _in.BusWalls.Select(w => (At: Seen(_frame.In(w.At)), Ahead: Seen(_frame.In(w.At + w.Out)))).ToList();
             var spots = new List<(int Zone, Vector2 At, Vector2 Out)>();
             for (int i = 0; i < doors; i++)
             {
@@ -272,7 +276,10 @@ public static partial class TerminalPlanner
                         if (_bus < 0 && f.Access != Access.Airside) room -= 6;
                         if (f.Out.Y < -0.7f) room -= 10;   // not onto the street
                         room -= 0.01f * p.X;               // ties: from one side, always the same
-                        if (room > best && room > 5) (best, at) = (room, (f.Zone, p, f.Out));
+                        if (room <= 5) continue;
+                        // where a bus gets to before anywhere else
+                        if (reached.Exists(w => (w.Ahead - w.At).Dot(f.Out) > 0.9f && w.At.DistanceTo(p) < 8)) room += 100;
+                        if (room > best) (best, at) = (room, (f.Zone, p, f.Out));
                     }
                 }
                 if (at.Zone < 0) break;
@@ -284,7 +291,6 @@ public static partial class TerminalPlanner
             static Rect Around(Vector2 p, float by) => new(p.X - by, p.Y - by, p.X + by, p.Y + by);
             DutyFree(wants.Select(w => (w.Zone, w.At, w.Out)).Concat(spots).Where(d => d.Zone == _lounge).Select(d => new Turn(d.At, Turn.Facing(d.Out))).ToList());
 
-            int number = 0;
             var placed = new List<(Turn F, Rect R, int Level)>();
             // numbered as they are walked past, along the building
             foreach (var w in wants.OrderBy(w => _zones[w.Zone].Access).ThenBy(w => _mirror ? -w.At.X : w.At.X).ThenBy(w => w.At.Y))
@@ -621,6 +627,9 @@ public static partial class TerminalPlanner
                 if (d.Kind is DoorKind.OneWay or DoorKind.Room or DoorKind.Gate or DoorKind.Apron)
                     Anchor(AnchorKind.Sign, d.From, d.At - d.Out * 0.25f, Turn.Facing(-d.Out), Math.Min(d.Width, 4), 0.1f, d.Height + 0.1f, d.Ref ?? (d.To >= 0 ? _zones[d.To].Kind.ToString() : null));
             }
+            // a hall of shops is where people lose the time: the flights beside the cabin they came with, not before its own board
+            if (_in.Role == TerminalRole.Satellite && _in.Stands.Count == 0 && _stations.Count > 0 && _doors[_stations[0].Door] is var cabin)
+                Table(cabin.From, cabin.At + new Vector2(-cabin.Out.Y, cabin.Out.X) * 5.5f, -cabin.Out, 4, Turn.Facing(-cabin.Out), 4, "departures");
             foreach (var l in _links.Where(l => l.Kind != LinkKind.Travelator))
             {
                 Anchor(AnchorKind.Sign, l.LowerZone, l.Frame.Out(new Vector2(0, -0.1f)), l.Frame.Yaw + MathF.PI, l.Width, 0.1f, 2.6f, $"to {_zones[l.UpperZone].Kind}");

@@ -347,6 +347,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
             {
                 IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
                 _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
+                _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
                 // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
             }
@@ -977,11 +978,13 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _chat?.SendSeaStateTo(id);
         _flights?.SendTo(id);
         _airTraffic?.SendTo(id);
+        _airCalls?.SendTo(id);
         GD.Print($"[server] peer {id} accepted: rules sent at {rulesMs} ms, player spawned and state sent at {clock.ElapsedMilliseconds} ms");
     }
 
     private Airports.Flights.AirportFlights? _flights;
     private Airports.Traffic.AirTraffic? _airTraffic;
+    private Airports.Ramp.AirCalls? _airCalls;
 
     private void OnPeerDisconnected(long id)
     {
@@ -1068,7 +1071,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // a plain node: what stands under it keeps its place in the world when the origin moves
         var all = new Node { Name = "AirportSolids" };
         all.AddChild(new Airports.Terminal.AirportTerminals(ground, frame, BotsIn(frame), solidOnly: true, changed: earth != null ? earth.Redress : null));
-        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, BotsIn(frame), solidOnly: true));
+        if (earth != null) all.AddChild(new Airports.Airfield.AirfieldLook(ground, frame, earth.Leaves.HeightsOf, earth.Leaves.Changes, BotsIn(frame), solidOnly: true));
         return all;
     }
 

@@ -1,4 +1,7 @@
+using UnitSport.Airports.Ramp;
+using UnitSport.Airports.Flights;
 using UnitSport.Airports.Info;
+using UnitSport.Airports.People;
 using UnitSport.Airports.Terminal;
 using UnitSport.Airports.Traffic;
 using UnitSport.Terrain.Format.Airports;
@@ -17,7 +20,9 @@ public class TerminalAirportTests
         var served = made.SelectMany(t => t.Place.Input.Stands.Select(s => (s.Ref, t.Place.Terminal.Id, s.Contact))).ToList();
         Assert.Equal(served.Count, served.Select(s => s.Ref).Distinct().Count());
         int remote = served.Count(s => !s.Contact);
-        var bus = site.Gates.Where(g => g.Stand == null).GroupBy(g => g.Terminal).ToDictionary(g => g.Key, g => g.Count());
+        // (not a dock whose walls no bus gets to, as E here: #3082)
+        var walls = BusWalls.Of(site);
+        var bus = site.Gates.Where(g => g.Stand == null && walls.ContainsKey(g.Terminal)).GroupBy(g => g.Terminal).ToDictionary(g => g.Key, g => g.Count());
         int all = bus.Values.Sum();
         Assert.True(remote > 20 && bus.Count > 3);
         foreach (var t in made)
@@ -76,7 +81,7 @@ public class TerminalAirportTests
     public void The_dock_that_stands_alone_is_beyond_the_border()
     {
         var (site, made) = PlannedTerminals.Airport("LSZH");
-        Assert.Equal("M1", TerminalPlace.Abroad(site));
+        Assert.Equal(["M1"], TerminalPlace.Abroad(site));
         var dock = made.Single(t => t.Place.Terminal.Id == "M1");
         var way = Assert.Single(dock.Plan!.Stations).Way;
         Assert.True(way.Abroad);
@@ -87,8 +92,93 @@ public class TerminalAirportTests
         // its gates are the schedule's for flights abroad, and most of those get one
         var fac = SiteFacilities.Of(site, null)!.Facilities;
         Assert.All(fac.Gates, g => Assert.Equal(g.Terminal == "M1" ? UnitSport.Airports.Flights.BorderSide.Controlled : null, g.Side));
-        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site));
-        Assert.Null(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+        // (the docks of the wide-body stands: the piers and satellites Geneva's own maps have behind the passports)
+        Assert.Equal(["way/1005852124", "way/14363411", "way/26163558"], TerminalPlace.Abroad(PlannedTerminals.Airport("LSGG").Site).Order(StringComparer.Ordinal));
+        Assert.Empty(TerminalPlace.Abroad(PlannedTerminals.Airport("CYXU").Site));
+    }
+
+    /// <summary>Geneva (#3007): one terminal with a street, its long pier and its satellites behind it, those of the wide-body stands past the passports.</summary>
+    [Fact]
+    public void Geneva_checks_in_at_one_terminal_and_its_piers_are_docks()
+    {
+        const string t1 = "way/14363362", east = "way/1005852124", old = "way/26163677";
+        var made = PlannedTerminals.Airport("LSGG").Terminals;
+        Assert.Equal([t1], made.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
+        var home = made.Single(t => t.Place.Terminal.Id == t1).Plan!;
+        Assert.Equal(5, home.Stations.Count);
+        // the cabins to the docks abroad stand past the passports
+        foreach (var s in home.Stations)
+            Assert.Equal(s.Way.Abroad ? Access.International : Access.Airside, home.Zones[home.Doors[s.Door].From].Access);
+        Assert.Equal(3, home.Stations.Count(s => s.Way.Abroad));
+        Assert.Contains(home.Stations, s => s.Way.To == east && s.Way.Abroad);
+        // the terminal of former times has no gate and lies between no docks: nobody is sent there
+        Assert.DoesNotContain(home.Stations, s => s.Way.To == old);
+        Assert.Empty(made.Single(t => t.Place.Terminal.Id == old).Plan!.Stations);
+        // at Zurich every terminal with a street stays one
+        Assert.Equal(["A", "B", "B15"], PlannedTerminals.Airport("LSZH").Terminals.Where(t => t.Place.Input.Role == TerminalRole.Main).Select(t => t.Place.Terminal.Id));
+    }
+
+    /// <summary>Who drives or walks to the airport is led to a check-in (#2999): not to the side door of a pier, nor to a hut.</summary>
+    [Fact]
+    public void Signs_and_walks_outside_lead_to_terminals_with_a_check_in()
+    {
+        foreach (var (code, halls) in new[] { ("LSGG", new[] { "way/14363362" }), ("LSZH", ["A", "B", "B15"]) })
+        {
+            var site = PlannedTerminals.Airport(code).Site;
+            Assert.Equal(halls, TerminalPlace.Arrivals(site).Select(t => t.Id).Order(StringComparer.Ordinal));
+            Assert.All(UnitSport.Airports.Landside.LandsidePlan.CarParksOf(site), p => Assert.Contains(p.Terminal.Id, halls));
+            if (code == "LSGG") Assert.Contains(UnitSport.Airports.Landside.LandsidePlan.CarParksOf(site), p => p.Label == "P11");
+            var main = site.Landside.Kerbs.First(k => k.Terminal == halls[0] && k.Line.Count > 1);
+            Assert.Equal(halls.Length - 1, UnitSport.Airports.Landside.RouteGoal.Of(site, main).Count(g => g.Kind == UnitSport.Airports.Landside.RouteGoalKind.Terminal));
+        }
+    }
+
+    /// <summary>A building too small for a hall is no terminal (#3007): who flies from the stands before it goes there by bus, from a door that is there.</summary>
+    [Fact]
+    public void A_hut_beside_real_terminals_has_no_stands()
+    {
+        var (site, made) = PlannedTerminals.Airport("LSZH");
+        Assert.Equal(["G6"], TerminalFit.Small(site));
+        Assert.DoesNotContain(made, t => t.Place.Terminal.Id == "G6");
+        Assert.Contains(site.Terminals, t => t.Id == "G6");
+        Assert.DoesNotContain(site.Stands, s => s.Terminal == "G6");
+        Assert.DoesNotContain(site.Gates, g => g.Terminal == "G6");
+        Assert.Equal(StandKind.Remote, site.Stands.Single(s => s.Id == "104").Kind);
+        string once = site.ToJson();
+        Assert.Equal(once, TerminalFit.Settle(AirportSite.FromJson(once)).ToJson());
+        // where there is nothing else, it is the terminal
+        var alone = AirportSite.FromJson(once);
+        alone.Terminals.RemoveAll(t => t.Id != "G6");
+        Assert.Empty(TerminalFit.Small(alone));
+        foreach (string code in new[] { "LSGG", "CYXU" }) Assert.Empty(TerminalFit.Small(PlannedTerminals.Airport(code).Site));
+    }
+
+    [Theory]
+    [InlineData("LSZH")]
+    [InlineData("LSGG")]
+    [InlineData("CYXU")]
+    public void Every_terminal_has_a_plan_and_every_stand_flown_from_a_gate_in_one(string code)
+    {
+        var (site, made) = PlannedTerminals.Airport(code);
+        Assert.All(made, t => Assert.True(t.Plan != null, t.Place.Terminal.Id));
+        var gates = made.SelectMany(t => t.Plan!.Gates.Select(g => g.Stand)).ToList();
+        Assert.Equal(gates.Count, gates.Distinct().Count());
+        var use = site.Stands.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First().Use);
+        var library = new FlightLibrary(FlightLibrary.Recorded(System.Reflection.Assembly.GetExecutingAssembly()));
+        var airport = library.FindAirport(code switch { "LSZH" => "zrh", "LSGG" => "gva", _ => "yxu" })!;
+        var fac = SiteFacilities.Of(site, airport)!;
+        foreach (var s in fac.Facilities.Stands.Where(s => use[s.Ref] == ApronUse.Passenger))
+        {
+            Assert.Contains(s.Ref, gates);
+            Assert.True(s.Gates.Length > 0, $"stand {s.Ref} has no gate");
+        }
+        // and a whole day: whoever flies has a gate, or a cabin to one, in some building (a small aircraft's stand has a bus gate)
+        library.SetSite(airport, fac.Zone, fac.Facilities);
+        var day = new DateTime(2027, 7, 15);
+        var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(day), []))!;
+        var flown = book.Between(day, day.AddDays(1)).Where(f => !f.Arrives && !f.Cargo && !f.Cancelled && f.Stand != null).ToList();
+        var lost = flown.Where(f => !made.Any(t => t.Plan!.Gates.Count > 0 && CrowdFlight.Of(f, t.Plan, day) != null)).ToList();
+        Assert.True(flown.Count > 0 && lost.Count == 0, $"{lost.Count} of {flown.Count} without a gate: {string.Join(", ", lost.Select(f => $"{f.Id} at {f.Stand}").Take(8))}");
     }
 
     [Theory]
@@ -160,7 +250,7 @@ public class TerminalAirportTests
             {
                 var target = Assert.Single(ways.Targets, t => t.Kind == WayKind.Gate && t.Ref == s.Way.Gates);
                 foreach (var (level, at, from) in ways.Starts())
-                    if (WayPlan.Wanted(from, target)) Assert.True(WayReader.Find(ways, level, at, target.Id).Found, $"{code} {plan.Key}: gates {s.Way.Gates} from {at} on {level}; signs {said}");
+                    if (WayPlan.Wanted(from, target, ways.LandAt(level, at))) Assert.True(WayReader.Find(ways, level, at, target.Id).Found, $"{code} {plan.Key}: gates {s.Way.Gates} from {at} on {level}; signs {said}");
             }
         }
     }

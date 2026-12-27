@@ -23,7 +23,7 @@
 #            earth checks; LEAVES=auto: the game's own search, next to CHUNKS)
 #   PER_SPOT 1: one launch per spot (<spot>.log), to compare with a launch that travels
 #   ARGS     more game arguments
-# Heavy: 9 min for the 17 spots on an idle machine (Dec 24 2026; 12.5 min at SETTLE=15). Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
+# Heavy: 9 min for 17 spots on an idle machine (Dec 24 2026; 12.5 min at SETTLE=15). Runs in turns of the machine-wide guard (tools/lib/guard.sh), 6 spots a
 # turn, each launch waiting for GUARD_NEED_MB (5000 by default here) free; a launch the guard turned away (75) is taken
 # again in a new turn. A launch that ended early keeps the spots it finished: the one it stopped at gets one more go if the
 # guard killed it at the RAM floor (137), the ones behind it go to the next turn. A fresh, quiet user:// in <out_dir>/userdata.
@@ -51,6 +51,11 @@ case $FRAME in
   flat)  WORLD=(--frame flat --globe off) ;;
   *) echo "[streetlook] FRAME is earth or flat, not '$FRAME'"; exit 2 ;;
 esac
+# a checkout Godot never imported starts and draws, with no font (every shop sign blank) and no imported picture (#2715)
+for f in assets/fonts/Saira-Variable.ttf assets/space/mars_2k.jpg; do
+  compgen -G ".godot/imported/$(basename $f)-*" > /dev/null && continue
+  echo "[streetlook] $PWD was never imported ($f): run '<godot> --headless --import --path .' there first"; exit 1
+done
 export GUARD_NEED_MB=${GUARD_NEED_MB:-5000}
 export GUARD_WHAT=${GUARD_WHAT:-"streetlook: street views, 6 spots a turn (~20 min)"}
 if [ -z "${GODOT:-}" ] && _guard_windows; then
@@ -66,6 +71,8 @@ GODOT=${GODOT:-godot}
 SPOTS="
 ge-oldtown        city      2500531,1117231  -27   0   Geneva Vieille-Ville, Promenade de la Treille / Bourg-de-Four
 ge-paquis         city      2500461,1118724  156   1   Geneva Paquis, a block street
+ge-servette       city      2499452,1118551   63   0   Geneva Servette, a main street of shops
+ge-eauxvives      city      2501264,1117823  -51   0   Geneva Eaux-Vives, a main street of shops
 la-flon           city      2537799,1152496   71   1   Lausanne centre, Flon
 la-resid          city      2537092,1151834 -126   0   Lausanne, a residential street west of the station
 la-oldtown        city      2537581,1152946  151   0   Lausanne old town, a lane below the cathedral
@@ -79,8 +86,8 @@ cheserex          village   2502840,1140197  138   0   Cheserex (VD), farming vi
 bretigny          village   2539081,1160631 -133   0   Bretigny-sur-Morrens (VD), farming village
 iserables         mountain  2585761,1113850  122   0   Iserables (VS), the main street
 iserables-east    mountain  2586891,1113730  121   0   Iserables (VS), the east end
-ovronnaz          mountain  2584573,1110525   20   0   Ovronnaz (VS), the resort street
-ovronnaz-chalets  mountain  2584462,1110464 -139   0   Ovronnaz (VS), among the chalets
+ovronnaz          mountain  2584573,1110525   20   0   La Tzoumaz (VS, Riddes), Rue de la Biole (spot named ovronnaz before Dec 27 2026; kept for the audit history)
+ovronnaz-chalets  mountain  2584462,1110464 -139   0   La Tzoumaz (VS, Riddes), Impasse de la Chapelle among the chalets (named as above)
 "
 mkdir -p "$out"
 guard_test_userdata "$out/userdata"

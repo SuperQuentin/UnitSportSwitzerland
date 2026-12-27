@@ -20,7 +20,7 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
   the North American variants (`AirfieldNorms.RulesFor`): **those figures (Canada's TP 312) are from general knowledge, not
   checked against the document**, which could not be read.
 - What the network does not say is inferred: `LowVisibility(site, runway)` (centre line and touchdown zone lights, wing
-  bars, stop bars) from the runway's approach class and the airport's size; masts at the stands' heads: 9 m before the noses where a building is ahead, else close beside them (a road runs there), none between light
+  bars, stop bars) from the runway's approach class and the airport's size; masts at the stands' heads (none within 14 m of a building with bus gates, `airport-buses`): 9 m before the noses where a building is ahead, else close beside them (a road runs there), none between light
   aircraft in the open nor before a gate the buses use; along aprons without stands wider than a hangar strip (2·area/perimeter ≥ 28 m);
   windsocks left of the landing threshold; a tower or fire station where none is mapped. Each carries its `Provenance`.
 - Two colours of paint never cross (`PaintCut`): yellow gives way to white, taxi lines to holding positions.
@@ -32,6 +32,10 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
   with the drawn diagonal, 2 cm over it, a stretch halved until its middle is within 12 mm. `HeightsOf` is null while a leaf comes: the
   airport is built with the last known height and again every 12 s until nothing is missing.
   Road material, `UV2.x = 6`, `paint_depth_bias` 0.004. Runway paint is seen to 9 km, the fine lines to 750 m.
+- **It follows the ground** (#3062): a terminal stands long after the airfield is built from 11 km off, and lays its own ground round its walls
+  (at Geneva's gate B43 the paint hung 0.3 m over it). `AirfieldMeshes.Read` (`LeafRead`) knows the leaves it was built on; once
+  `EarthLeaves.Changes` has one of them changed since, it is built again 3 s later. Whatever else is built on leaves' heights can ask the same.
+  A leaf's heights alone (`LeafStore.HeightsOf`) carry the terminals' ground as the whole leaf does; they were the region's own until the leaf was near.
 - **Lights are one mesh** of quads, a few pixels across at any distance (`shaders/airfield_light.gdshader`): the beam, the
   two colours of an edge light, the PAPI's red and white by the eye's angle, flashers, guard lights, stop bars and the beacon are
   all in the shader; no uniform moves per frame.
@@ -53,6 +57,7 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
 - Unit: `AirfieldPlanTests` on the fixture airport, London (CYXU), Geneva and Zurich. `AIRFIELD_DUMP=<dir>` writes each plan;
   `tools/airfield-plan-draw.py <code>.txt out.png x y metres` draws it.
 - `--airfieldcheck --world fixture --chunks fixture:airport --frame earth --traffic 0` (quick): paint on the ground, lights, signs, a solid mast, a stop bar, the wind.
+- `--airfieldcheck gate:B43`, any place: the paint by the terminals' walls lies on their ground; windowed, a picture before that gate's door in `user://`.
 - `--airfieldcheck cost` windowed, any place: the frame at five views with the airfield shown and hidden in turn.
   Its camera hangs on the airfield's own axes: far moves re-anchor the world, and fixed positions ended kilometres away. It saves each view: look at them.
   Dec 2026, 1920x1080, High, the test world and London, day and night: 25 to 103 more draw calls, 5k to 25k more triangles.

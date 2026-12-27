@@ -125,13 +125,28 @@ public static partial class TileRewriter
         if (sets.Count == 0) return Writable(plans);
         BuildProgress.Enter(BuildProgress.Stage.Merge);
         var again = Replan(sets);
+        var refusedOnce = new HashSet<string>(); // (each refusal counted once per block, though a later round refuses it again)
+        if (Oversized(plans, again, sets) is { Count: > 0 } tooLarge)
+        {
+            sets.RemoveAll(tooLarge.Contains);
+            again = Replan(sets);
+        }
         // the merged cores' mouths reach further than their members' did: a junction they now reach short of a mouth joins them
         // too, and the block is planned again (#854)
         for (int round = 0; round < 2 && Grown(again, sets) is { } grown; round++)
         {
+            var next = Replan(grown);
+            // (a growth paving far more than the cores it took in: those stay as they were, #3019)
+            if (Oversized(again, next, grown) is { Count: > 0 } tooLargeGrown)
+            {
+                grown.RemoveAll(tooLargeGrown.Contains);
+                grown.AddRange(sets.Where(x => tooLargeGrown.Any(t => t.IsSupersetOf(x)) && !grown.Any(g => g.Overlaps(x))));
+                if (grown.Count == sets.Count && grown.All(g => sets.Any(x => x.SetEquals(g)))) break;
+                next = Replan(grown);
+            }
             sets = grown;
             stats.Regrown++;
-            again = Replan(sets);
+            again = next;
         }
         // (only once they have grown: a group refused may be written with the junction it reaches in it too, #2934: 62 taken back on
         // Geneva's quay block instead of 45)
@@ -159,6 +174,29 @@ public static partial class TileRewriter
                 }
                 tried = Replan(sets);
             }
+        }
+
+        // (#3019) the merges whose core paves far more than the cores they take in laid as they were (parallel arms meeting in a
+        // gore, their mouths pushed out to MostMouth: a slab of asphalt across a block, 3,117 m² where its members paved 782 and
+        // 167): refused, the members kept as they were
+        List<HashSet<int>> Oversized(List<JunctionPlan> before, List<JunctionPlan> after, List<HashSet<int>> nodeSets)
+        {
+            var refused = new List<HashSet<int>>();
+            foreach (var set in nodeSets)
+                if (after.FirstOrDefault(p => p.Merged is not null && set.SetEquals(p.Nodes)) is { Core: { } merged } mp
+                    && before.Where(p => p.Core is not null && p.Nodes.All(set.Contains)).ToList() is { Count: > 0 } parts
+                    && parts.Any(p => p.SlabGuards) && !(parts.Count == 1 && parts[0].Nodes.Count() == set.Count)
+                    && parts.Sum(p => p.Core!.Area) is var apart && PavesFarMore(merged.Area, apart))
+                {
+                    refused.Add(set);
+                    if (mp.Beyond || !refusedOnce.Add(string.Join(",", set.Order()))) continue;
+                    stats.TooLarge++;
+                    Interlocked.Increment(ref MergesTooLarge);
+                    string at = FormattableString.Invariant($"{mp.Centre.X:F0},{mp.Centre.Y:F0} {merged.Area:F0} m² for {apart:F0} m² as {string.Join(" + ", parts.Select(p => $"{p.Core!.Area:F0}{(p.CoreFails ? " failing" : "")}"))}");
+                    if (stats.TooLargeAt.Count < 60) stats.TooLargeAt.Add(at);
+                    Console.WriteLine("[merge-refused] " + at);
+                }
+            return refused;
         }
 
         // the groups with every junction one of their cores' mouths reaches short of in them too; null where none is
@@ -367,10 +405,23 @@ public static partial class TileRewriter
     private static double RingOf(Junction j, JunctionArm arm) =>
         ((arm.Left + arm.Right) * 0.5 + Vec2.FromHeading(arm.OutwardHeading) * 10 - j.Centre).Heading;
 
+    /// <summary>A merged core is refused where it paves more than this many times its members' cores together (#3019)...</summary>
+    public const double MergedGrowth = 1.5;
+    /// <summary>... and more than this beyond them (m²): a small crossroads' merge may double.</summary>
+    public const double MergedSpare = 300;
+
+    /// <summary>
+    /// A core paving <paramref name="area"/> m² where what it replaces paved <paramref name="before"/>: far more, over both
+    /// <see cref="MergedGrowth"/> and <see cref="MergedSpare"/> (#3019: a slab of asphalt across a block, not a junction grown).
+    /// </summary>
+    public static bool PavesFarMore(double area, double before) => area > MergedGrowth * before && area > before + MergedSpare;
+
     /// <summary>The merges of a region (#818 phase 5c).</summary>
     public sealed class MergeStats
     {
-        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart, Plannings, CoresPlanned, CoresReused;
+        public int Merged, Members, HeldApart, Rings, ByMembers, Regrown, ForTrams, Apart, Plannings, CoresPlanned, CoresReused, TooLarge;
+        /// <summary>The merges refused for paving far more than their members (#3019), where and what the members became (the first 60).</summary>
+        public readonly List<string> TooLargeAt = new();
         public readonly Dictionary<string, int> Why = new();
         /// <summary>Why merged cores were taken back, their nodes laid apart (#2934).</summary>
         public readonly Dictionary<string, int> ApartWhy = new();
@@ -381,7 +432,8 @@ public static partial class TileRewriter
         {
             (Merged, Members, HeldApart, Rings) = (Merged + o.Merged, Members + o.Members, HeldApart + o.HeldApart, Rings + o.Rings);
             (ByMembers, Regrown, ForTrams, Apart) = (ByMembers + o.ByMembers, Regrown + o.Regrown, ForTrams + o.ForTrams, Apart + o.Apart);
-            (Plannings, CoresPlanned, CoresReused) = (Plannings + o.Plannings, CoresPlanned + o.CoresPlanned, CoresReused + o.CoresReused);
+            (Plannings, CoresPlanned, CoresReused, TooLarge) = (Plannings + o.Plannings, CoresPlanned + o.CoresPlanned, CoresReused + o.CoresReused, TooLarge + o.TooLarge);
+            TooLargeAt.AddRange(o.TooLargeAt.Take(Math.Max(0, 60 - TooLargeAt.Count)));
             foreach (var (k, n) in o.Why) Why[k] = Why.GetValueOrDefault(k) + n;
             foreach (var (k, n) in o.ApartWhy) ApartWhy[k] = ApartWhy.GetValueOrDefault(k) + n;
             ForTramsAt.AddRange(o.ForTramsAt.Take(Math.Max(0, 30 - ForTramsAt.Count)));
@@ -391,6 +443,7 @@ public static partial class TileRewriter
             $"    merged cores (#818 phase 5c): {Merged:N0} of {Members:N0} junctions ({ByMembers:N0} laid member by member, #854; grown again {Regrown:N0} times where a merged core reached another junction; {HeldApart:N0} overlapping ones laid apart, held at half the street between); tight roundabouts laid whole {Rings:N0} (#854); pairs joined for a tram between them {ForTrams:N0} (#1161{(ForTramsAt.Count > 0 ? ": " + string.Join(" ", ForTramsAt.Select(v => FormattableString.Invariant($"{v.X:F0},{v.Y:F0}"))) : "")})"
             + (Apart > 0 ? $"; taken back, their nodes laid apart {Apart:N0} (#2934: {string.Join(", ", ApartWhy.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))})" : "")
             + $"; blocks planned {Plannings:N0} times{(CoresReused > 0 ? $", {CoresPlanned:N0} cores laid and {CoresReused:N0} taken as laid before (#2980)" : "")}"
-            + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "");
+            + (Why.Count > 0 ? $"; not merged: {string.Join(", ", Why.OrderBy(w => w.Key).Select(w => $"{w.Key} {w.Value:N0}"))}" : "")
+            + (TooLarge > 0 ? $"; refused for paving far more than their members {TooLarge:N0} (#3019: {string.Join("; ", TooLargeAt)})" : "");
     }
 }
