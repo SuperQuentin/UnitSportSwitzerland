@@ -532,8 +532,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             try
             {
                 if (_cancelled.TryRemove(key, out _)) return;
+                long t = Stopwatch.GetTimestamp();
                 if (Load(key) is { } leaf)
                 {
+                    if (LeafTiming) Console.WriteLine($"[leaftime] {key} {Ms(t):F1} ms");
                     leaf.Generation = generation;
                     _ready.Enqueue(leaf);
                     built = true;
@@ -561,15 +563,6 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
 
     /// <summary>A leaf read, its blended mesh made and meshed for drawing: on a worker.</summary>
     private Near? Load(CubeKey key)
-    {
-        if (!LeafTiming) return LoadLeaf(key);
-        long t = Stopwatch.GetTimestamp();
-        var near = LoadLeaf(key);
-        if (near != null) Console.WriteLine($"[leaftime] {key} {Ms(t):F1} ms");
-        return near;
-    }
-
-    private Near? LoadLeaf(CubeKey key)
     {
         if (Leaves.Get(key) is not { Heights: not null } content) return null;
         if (_collisionSource.Prepared(key) is not { } prepared) return null;
