@@ -97,7 +97,7 @@ public static partial class VillagePlan
                 d.At + along * hw + o * ForecourtDepth, d.At - along * hw + o * ForecourtDepth];
             foreach (var c in corners)
             {
-                if (c.X < 0.5f || c.Y < 0.5f || c.X > ChunkFormat.TileSizeM - 0.5f || c.Y > ChunkFormat.TileSizeM - 0.5f) return null;
+                if (!input.Area.Contains(c, 0.5f)) return null;
                 if (float.IsNaN(G(c))) return null;
             }
             // its outer half off every building (its own wall included: an L's wing in front of the door) and off the street
@@ -344,7 +344,7 @@ public static partial class VillagePlan
         /// </summary>
         private bool InGrass(Vector2 p, Vector2 away, List<(Vector2 At, float Half, EdgeDoor Door, bool Taken)> gaps)
         {
-            if (p.X < 3f || p.Y < 3f || p.X > ChunkFormat.TileSizeM - 3f || p.Y > ChunkFormat.TileSizeM - 3f) return false;
+            if (!input.Area.Contains(p, 3f)) return false;
             for (float t = 0.5f; t <= 2.01f; t += 0.5f)
             {
                 var q = p + away * t;
@@ -392,7 +392,7 @@ public static partial class VillagePlan
             for (int k = 1; k <= n; k++)
             {
                 var q = from + dir * (len * k / n);
-                if (q.X < 0.3f || q.Y < 0.3f || q.X > ChunkFormat.TileSizeM - 0.3f || q.Y > ChunkFormat.TileSizeM - 0.3f) return false;
+                if (!input.Area.Contains(q, 0.3f)) return false;
                 if (Near(q, 0.6f, owner) || roads.Edge(q) < 0.3f || float.IsNaN(G(q))) return false;
                 foreach (var w in _waySamples)
                     if (w.DistanceSquaredTo(q) < 1.0f) return false;

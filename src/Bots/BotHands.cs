@@ -180,7 +180,7 @@ public static class BotHands
             if (m.Move == SwordMove.Dodge)
             {
                 var away = (body.GlobalPosition - bot.DodgeAway) with { Y = 0 };
-                body.SwordDash((away.LengthSquared() > 0.01f ? away.Normalized() : Vector3.Back) * 13f);
+                body.Sword.Dash((away.LengthSquared() > 0.01f ? away.Normalized() : Vector3.Back) * 13f);
                 svc?.ServerAct(bot.Id, SwordMove.Dodge, body.Rotation.Y);
             }
             else

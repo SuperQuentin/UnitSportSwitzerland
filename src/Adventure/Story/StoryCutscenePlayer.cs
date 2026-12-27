@@ -11,7 +11,7 @@ namespace UnitSport.Adventure.Story;
 /// Plays the story's cutscenes on this client (#2622, <c>docs/notes/adventure/story-cutscenes.md</c>): the runtime's
 /// <see cref="StoryHooks.Cutscene"/>. A cue goes through <see cref="Phase.Waiting"/> (a free moment: no menu open, on one's feet
 /// again), <see cref="Phase.Loading"/> (black, the ground round the stage streams in, never longer than
-/// <see cref="LoadSeconds"/>, then this client says it is ready), <see cref="Phase.Playing"/> (from the server's start, on the shared
+/// <see cref="CutStart.LoadMost"/>, then this client says it is ready), <see cref="Phase.Playing"/> (from the server's start, on the shared
 /// clock) and back. Everything it takes is given back in one place, <see cref="GiveBack"/>, whatever ended it: the end, a skip, a
 /// failure, a match, a knock-out, the world closing.
 ///
@@ -28,8 +28,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     public enum Phase { Idle, Waiting, Loading, Playing }
 
-    /// <summary>Real seconds the place has to load before it plays as it is, and simulated ones the server has to start it.</summary>
-    private const double LoadSeconds = 8, StartSeconds = CutStart.LoadSeconds + 8;
+    /// <summary>Real seconds the stage has to be found, and simulated ones the server has to start it (loading: <see cref="CutStart.LoadMost"/>).</summary>
+    private const double LoadSeconds = CutStart.HorizonSeconds, StartSeconds = CutStart.LoadSeconds + 8;
     public const float HoldSeconds = 0.8f;
     private const double AgainSeconds = 2.5;
 
@@ -42,6 +42,10 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         public required Func<Vector3, float?> Ground { get; init; }
         /// <summary>The ground and what stands on it are there round a point.</summary>
         public required Func<Vector3, bool> Loaded { get; init; }
+        /// <summary>The same without the horizon: what a shot shows close by.</summary>
+        public required Func<Vector3, bool> Here { get; init; }
+        /// <summary>What is still loading, for the log.</summary>
+        public Func<string>? Status { get; init; }
         public required Action<Node3D> AddAnchor { get; init; }
         public required Action<Node3D> RemoveAnchor { get; init; }
         /// <summary>The camera the player looks through now that the cutscene is over (the body's, or the fly camera).</summary>
@@ -59,6 +63,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     private long[] _players = [];
     private int _shot = -1, _line = -1;
     private bool _asked, _captioned;
+    private double _startledTo;
 
     // the view
     private Camera3D? _camera, _own;
@@ -112,12 +117,30 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     /// <summary>Seconds into the cutscene, by the shared clock; negative before its start.</summary>
     public double At => _phase == Phase.Playing ? ClockSync.SimNow - _startAt : double.NaN;
     public double StartedAt => _startAt;
+    /// <summary>Checks: the cutscene stands still at this second.</summary>
+    public double? HeldAt { get; set; }
+    /// <summary>Checks: how long it has stood still so, which the server's time for it leaves out.</summary>
+    public double HeldFor { get; private set; }
+    /// <summary>Checks: a shot tried in place of the one on now.</summary>
+    public CutShot? Tried { get => _tried; set => (_tried, _triedMove) = (value, value == null ? null : MoveOf(value)); }
+    /// <summary>Checks: where and how a figure stands, in place of its mark.</summary>
+    public Dictionary<string, CutState> TriedAt { get; } = new(StringComparer.Ordinal);
+    private CutShot? _tried;
+    private ShotCamera? _triedMove;
+    /// <summary>
+    /// Alone, a stuck frame (a slow computer, a district coming in) holds the cutscene instead of eating a shot: at most this long
+    /// in all, inside what the server waits (<see cref="CutStart.GraceSeconds"/>). With others in it the shared clock rules.
+    /// </summary>
+    private const double StuckFrame = 0.25, StuckMost = 5;
+    private double _rolledAt, _stuck;
     public int Shot => _shot;
     /// <summary>When the shot on now began, seconds into the cutscene.</summary>
     public double StartShot => _scene != null && _shot >= 0 ? _scene.Timing.StartOf(_shot) : 0;
     public Camera3D? Camera => _camera;
     /// <summary>The middle of the stage.</summary>
     public GlobalPos Stage => _stage;
+    /// <summary>How far the stage is over the ground of the moment under it (checks): 0, or NaN while there is none.</summary>
+    internal float StageOver => _world.Ground(_at) is { } y ? _at.Y - y : float.NaN;
     public CutsceneScreen Screen => _screen;
     /// <summary>The players in it, the host first.</summary>
     public IReadOnlyList<long> Players => _players;
@@ -130,7 +153,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     // ---- life ----------------------------------------------------------------------------------------------------
 
-    public override void _EnterTree() => Instance = this;
+    public override void _EnterTree()
+    {
+        Instance = this;
+        Teleporter.Arrived += OnArrived;
+    }
 
     public override void _Ready()
     {
@@ -143,7 +170,9 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     public override void _ExitTree()
     {
+        Teleporter.Arrived -= OnArrived;
         GiveBack();
+        DropNext();
         if (Instance == this) Instance = null;
         if (StoryHooks.Cutscene == Play) StoryHooks.Cutscene = null;
         if (StoryService.Instance is { } story) story.CutGoes -= OnGo;
@@ -166,6 +195,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         _cue = cue;
         _scene = scene;
+        _toldToGetOut = false;
         Enter(Phase.Waiting);
     }
 
@@ -175,8 +205,22 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         _since = RealClock.Now;
     }
 
-    /// <summary>Nothing else has the player's hands: a menu, the chat, a talk's panel, a knock-out are waited for.</summary>
-    private bool Free() => !UiFocus.TextEntryActive && GameShell.Instance?.Top == null && !Out(_world.Me());
+    /// <summary>
+    /// Nothing else has the player's hands, and they are on foot: a menu, the chat, a talk's panel, a knock-out, a ride (also
+    /// someone else's) are waited for.
+    /// </summary>
+    private bool IsFree()
+    {
+        if (UiFocus.TextEntryActive || GameShell.Instance?.Top != null) return false;
+        if (_world.Me() is not { } me || !IsInstanceValid(me)) return true;
+        if (Out(me)) return false;
+        if (StoryRides.Of(me, _world.Body) == null) return true;
+        if (!_toldToGetOut) _world.Toast?.Invoke("Get off to go on with the story.");
+        _toldToGetOut = true;
+        return false;
+    }
+
+    private bool _toldToGetOut;
 
     private static bool Out(FootPlayer? me) => me != null && IsInstanceValid(me) && (me.KnockedOut || me.Downed);
 
@@ -198,7 +242,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         if (_phase == Phase.Waiting)
         {
-            if (!Free()) return;
+            if (!IsFree()) return;
             Take();
             Enter(Phase.Loading);
         }
@@ -227,6 +271,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         _againUntil = 0;
         _asked = false;
         _shot = _line = -1;
+        _startledTo = -1;
+        HeldFor = 0;
 
         // the body: held where it is, a ride and its speed with it. A passenger, someone aboard or carried goes on with what
         // carries it, which is not this player's to stop
@@ -260,19 +306,22 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         if (XR.XrSession.Active) _screen.Frame(_camera);
         _moves = new ShotCamera[_scene!.Shots.Length];
         for (int i = 0; i < _moves.Length; i++)
-            _moves[i] = new ShotCamera(_scene.Shots[i])
-            {
-                Place = PlaceOf, Actor = _ => null, Named = FrameOf, SetPoint = p => _at + _right * p.X + Vector3.Up * p.Y - _ahead * p.Z,
-                Surface = _world.Ground, North = NorthAt, Clearance = 0.3f,
-            };
+            _moves[i] = MoveOf(_scene.Shots[i]);
         FindStage();
     }
+
+    private ShotCamera MoveOf(CutShot shot) => new(shot)
+    {
+        Place = PlaceOf, Actor = _ => null, Named = FrameOf, SetPoint = p => _at + _right * p.X + Vector3.Up * p.Y - _ahead * p.Z,
+        Surface = _world.Ground, North = NorthAt, Clearance = 0.3f,
+    };
 
     /// <summary>
     /// The one way out: everything taken is the player's again. The picture cuts to black and opens on the game. Nothing is done
     /// when nothing was taken.
     /// </summary>
-    private void GiveBack()
+    /// <param name="hold">Seconds the picture may stay black after it.</param>
+    private void GiveBack(float hold = 0)
     {
         bool had = Active;
         _phase = Phase.Idle;
@@ -301,7 +350,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
                 }
                 _camera.QueueFree();
             }
-            _screen.Close();
+            _screen.Close(hold);
             UiFocus.Set(this, false);
             // the press that skipped it is still down: it must not talk, jump or mount
             PlayerInput.HoldOff();
@@ -323,6 +372,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
     private void Close(string why)
     {
         GD.Print($"[cutscene] {Scene} closed: {why}");
+        DropNext();
         GiveBack();
     }
 
@@ -332,10 +382,64 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         var cue = _cue;
         bool others = _players.Length > 1;
         GD.Print($"[cutscene] {Scene} {(skipped ? $"skipped at {At:F1} s" : "seen")}");
-        GiveBack();
+        // black until the next cutscene has its stage, or until the ground is under the players where this one leaves them
+        var (ends, heading) = (_scene?.EndsAt, _scene?.EndsHeading ?? 0);
+        if (!NextIsCutscene(cue)) DropNext();
+        GiveBack(ends != null ? ArriveSeconds : NextIsCutscene(cue) ? NextSeconds : 0);
+        if (ends != null && cue is { Live: true }) PutDown(ends, heading);
         if (skipped && others) _world.Toast?.Invoke("Skipped. The mission goes on when the others have seen it.");
         cue?.Done();
     }
+
+    /// <summary>The longest the picture stays black for a next cutscene to begin, and for the ground to be there after <see cref="StoryCutscene.EndsAt"/>.</summary>
+    private const float NextSeconds = 3, ArriveSeconds = 12;
+
+    /// <summary>The step after this one is a cutscene too, on the same branch.</summary>
+    private static bool NextIsCutscene(StoryCue? cue) =>
+        cue is { Live: true } c && c.StepIndex + 1 < c.Mission.Steps.Length && c.Mission.Steps[c.StepIndex + 1] is CutsceneStep next && Equals(next.When, c.Mission.Steps[c.StepIndex].When);
+
+    /// <summary>The stage of the cutscene right after this one, streamed in while this one plays, so that the black between them is short.</summary>
+    private Node3D? _next;
+    private GlobalPos _nextAt;
+
+    private void LoadNext()
+    {
+        DropNext();
+        if (!NextIsCutscene(_cue)) return;
+        var (mission, step) = (_cue!.Mission, _cue.StepIndex + 1);
+        if (StoryCutscenes.Get(((CutsceneStep)mission.Steps[step]).Cutscene)?.Stage is not { } stage) return;
+        var target = stage.At;
+        if (stage.Cast is { } cast)
+            foreach (var a in mission.Story?.Actors ?? [])
+                if (a.Cast == cast && a.On(step)) target = a.At;
+        if (target == null || AdventureService.Instance?.Quests.Locate(target) is not (var e, var n, _) || _world.Origin() is not { } origin) return;
+        _nextAt = GlobalPos.FromLv95(e, n, _stage.Alt);
+        AddChild(_next = new Node3D { Name = "NextStage" });
+        _next.GlobalPosition = origin.Frame.ToWorld(_nextAt);
+        _world.AddAnchor(_next);
+    }
+
+    private void DropNext()
+    {
+        if (_next == null) return;
+        _world.RemoveAnchor(_next);
+        _next.QueueFree();
+        _next = null;
+    }
+
+    private void PutDown(AreaTarget at, float heading)
+    {
+        var body = _world.Me();
+        var (_, e, n, _) = at;
+        if (Teleporter.Instance is not { } jump || !jump.TeleportTo(GlobalPos.FromLv95(e, n, 0), at.Name) || body == null || _world.Origin() is not { } origin)
+        {
+            _screen.Release();
+            return;
+        }
+        body.LookYaw = origin.Frame.WorldYaw(body.GlobalPosition, -Mathf.DegToRad(heading));
+    }
+
+    private void OnArrived() => _screen.Release();
 
     /// <summary>Each frame: what others may have taken meanwhile is taken back.</summary>
     private void Hold()
@@ -394,10 +498,12 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         if (_world.Origin() is not { } origin) return;
         var frame = origin.Frame;
         var w = frame.ToWorld(_stage);
-        if (!_level && _world.Ground(w) is { } y)
+        // every time, not once: the ground sharpens as finer tiles arrive, and the actors on it follow (StoryActors.Settle), so a
+        // stage kept at its first height left the camera a metre under them
+        if (_world.Ground(w) is { } y)
         {
             w.Y = y;
-            _stage = _stage.WithAlt(frame.AltitudeOf(w));
+            if (!_level || Mathf.Abs(frame.AltitudeOf(w) - _stage.Alt) > 0.005) _stage = _stage.WithAlt(frame.AltitudeOf(w));
             _level = true;
         }
         _at = w;
@@ -424,11 +530,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         if (!_asked)
         {
-            bool there = _anchored && _level && _world.Loaded(_at) && Actors();
-            if (!there && waited < LoadSeconds) return;
+            bool actors = Actors(), there = _anchored && _level && _world.Loaded(_at) && actors;
+            if (!there && waited < CutStart.LoadMost(_cue!.Host, _anchored && _level && _world.Here(_at))) return;
             _asked = true;
             _askedAt = ClockSync.SimNow;
-            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s");
+            GD.Print($"[cutscene] {Scene}: {(there ? "loaded" : "not all loaded, on as it is")} after {waited:F1} s{(there ? "" : $" (actors {(actors ? "there" : "without their ground: " + string.Join(", ", _missing))}; {_world.Status?.Invoke()})")}");
             StoryService.Instance?.AskCutReady(_cue!);   // offline the start comes back within this call
         }
         else if (ClockSync.SimNow - _askedAt > StartSeconds)
@@ -438,12 +544,16 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
     }
 
+    /// <summary>Whom <see cref="Actors"/> last waited for (the log).</summary>
+    private readonly List<string> _missing = new();
+
     /// <summary>
     /// The mission's actors on this step are asked for (and so made and kept, however far from the player), and those it moves
     /// have come and stand on their ground.
     /// </summary>
     private bool Actors()
     {
+        _missing.Clear();
         if (StoryActors.Instance is not { } actors) return true;
         bool all = true;
         foreach (var a in _cue!.Mission.Story?.Actors ?? [])
@@ -453,7 +563,11 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             actors.NodeOf(a.Cast);
         }
         foreach (var m in _scene!.Marks)
-            if (!StoryCutscene.IsPlayer(m.Who)) all &= StepActor(m.Who) != null && actors.Grounded(m.Who);
+            if (!StoryCutscene.IsPlayer(m.Who) && !(StepActor(m.Who) != null && actors.Grounded(m.Who)))
+            {
+                all = false;
+                _missing.Add(m.Who);
+            }
         return all;
     }
 
@@ -468,6 +582,8 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
             return;
         }
         SetStage();
+        LoadNext();
+        (_rolledAt, _stuck) = (ClockSync.SimNow, 0);
         GD.Print($"[cutscene] {Scene} plays for {players.Length}, {ClockSync.SimNow - at:F1} s in");
         Enter(Phase.Playing);
     }
@@ -524,8 +640,10 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
                 f.Pose = (CutPose)(-1);
             }
             if (f.Node == null || !IsInstanceValid(f.Node) || _scene!.Timing.At(f.Who, t) is not { } s) continue;
+            if (TriedAt.Count > 0 && TriedAt.TryGetValue(f.Who, out var tried)) s = tried;
             var p = _at + _right * s.Right - _ahead * s.Back;
-            if (_world.Ground(p) is { } y) p.Y = y;
+            if (s.Up is { } up) p.Y = _at.Y + up;
+            else if (_world.Ground(p) is { } y) p.Y = y;
             float yaw = frame.WorldYaw(_at, -Mathf.DegToRad(_heading + s.Heading));
             f.Yaw = cut || float.IsNaN(f.Yaw) ? yaw : Mathf.LerpAngle(f.Yaw, yaw, 1f - Mathf.Exp(-9f * dt));
             f.Node.GlobalPosition = p;
@@ -570,7 +688,21 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
 
     private void Roll(double delta)
     {
-        double t = ClockSync.SimNow - _startAt;
+        double now = ClockSync.SimNow, late = now - _rolledAt - StuckFrame;
+        _rolledAt = now;
+        if (_players.Length == 1 && late > 0 && _stuck < StuckMost)
+        {
+            late = Math.Min(late, StuckMost - _stuck);
+            _stuck += late;
+            _startAt += late;
+        }
+        if (HeldAt is { } held)
+        {
+            HeldFor += Math.Max(0, now - held - _startAt);
+            _startAt = now - held;
+        }
+        if (_next != null && _world.Origin() is { } o) _next.GlobalPosition = o.Frame.ToWorld(_nextAt);
+        double t = now - _startAt;
         var timing = _scene!.Timing;
         if (t >= timing.Seconds)
         {
@@ -579,6 +711,9 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         Lay();
         double at = Math.Max(0, t);
+        if (timing.StartledIn(_startledTo, at) is { } flock)
+            StoryActors.Instance?.Undirected(flock)?.FindChild("Choughs", owned: false)?.Call(StoryChoughs.MethodName.Startle);
+        _startledTo = at;
         int shot = timing.ShotAt(at);
         bool cut = shot != _shot;
         if (cut)
@@ -589,7 +724,7 @@ public sealed partial class StoryCutscenePlayer : Node3D, IOriginContainer, IOri
         }
         Move(at, (float)delta, cut);
         bool seen = _screen.Covered || _camera!.Current || XR.XrSession.Active;
-        if (seen) _moves[shot].Apply(_camera!, at - timing.StartOf(shot), delta);
+        if (seen) (_triedMove ?? _moves[shot]).Apply(_camera!, at - timing.StartOf(shot), delta);
         _screen.Show(t < 0 ? 1f : timing.BlackAt(at), at - timing.StartOf(shot), timing.LengthOf(shot), open: t >= 0);
         Say(timing.LineAt(at));
         Skipping((float)delta);

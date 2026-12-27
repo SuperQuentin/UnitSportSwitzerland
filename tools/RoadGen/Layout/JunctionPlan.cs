@@ -37,6 +37,30 @@ public sealed class ArmPlan
     /// <summary>The fit gave up more than it would have without the room the street's sidewalk keeps along the transition (#1879).</summary>
     public bool SidewalkHeld { get; set; }
 
+    /// <summary>
+    /// The arm's street is a bridge or a tunnel (#2934): its deck is as wide as it is, so the mouth keeps the street's own section,
+    /// lanes and all, and no transition runs on it.
+    /// </summary>
+    public bool KeepsStreet { get; init; }
+
+    /// <summary>The mouth section its <see cref="Wants"/> ask for, unmoved, no hatch: the street's own where it <see cref="KeepsStreet"/>.</summary>
+    public Section WantedSection() =>
+        MouthPlanner.Wanted(Normal, Wants) is var wanted && KeepsStreet ? MouthPlanner.OnStreet(Normal, wanted) : wanted;
+
+    /// <summary>
+    /// The arm on its street's own section and no transition, as where it <see cref="KeepsStreet"/> (#2934): for a junction whose
+    /// transition cannot be written.
+    /// </summary>
+    public void GiveUpTransition()
+    {
+        Wants = Wants.OwnLanesOnly();
+        Wanted = Base = Mouth = MouthPlanner.OnStreet(Normal, MouthPlanner.Wanted(Normal, Wants));
+        Openings.Clear();
+        Split = 0;
+        MergedWith = null;
+        Transition = null;
+    }
+
     private ArmWants? _keptWants;
 
     /// <summary>Remembers what the data wants, before any planning, for <see cref="Reset"/>.</summary>
@@ -46,7 +70,7 @@ public sealed class ArmPlan
     public void Reset()
     {
         Wants = _keptWants ?? Wants;
-        Wanted = Mouth = MouthPlanner.Wanted(Normal, Wants);
+        Wanted = Mouth = WantedSection();
         Base = null!;
         Room = ArmRoom.Unbounded;
         Openings.Clear();
@@ -82,9 +106,6 @@ public sealed class ArmPlan
     public int Exit { get; init; } = -1;
     /// <summary>The street is too short for this pocket and the exit at its other end apart: one transition holds both (#325).</summary>
     public ArmPlan? MergedWith { get; set; }
-    /// <summary>What the pocket layout (#123, #348) built on this approach, for the comparison while both run.</summary>
-    public bool BuiltLeft { get; set; }
-    public bool BuiltRight { get; set; }
     /// <summary>The arm's axis from the node outward, LV95 (#818 step 2: the core is laid on it).</summary>
     public ArmAxis? Axis { get; set; }
     /// <summary>Where today's cap cut the street back (<c>JunctionBuilder</c>'s trim, m from the node), for the comparison.</summary>
@@ -99,6 +120,10 @@ public sealed class ArmPlan
     public double RingHeading => Ring ?? Heading;
     /// <summary>How far out its mouth may go: the street's length, half of it where a junction stands at its other end (m).</summary>
     public double Reach { get; set; } = double.MaxValue;
+    /// <summary>The farthest its mouth may go for the marked crossing OSM maps on it (#2930, Ontario); <see cref="double.MaxValue"/> for none.</summary>
+    public double CrossingHold { get; init; } = double.MaxValue;
+    /// <summary>Its <see cref="CrossingHold"/> let go: held there, the junction's core failed its checks (#2930).</summary>
+    public bool ReleaseHold { get; set; }
     /// <summary>A Major road (or bigger): a turn between two of them is laid for a truck (<see cref="CorePlanner.TruckInner"/>) where it fits untouched.</summary>
     public bool Major { get; init; }
     /// <summary>Its transition from the mouth out (step 4), shared with the arm at the street's far end where both are one; null where nothing changes.</summary>
@@ -108,6 +133,12 @@ public sealed class ArmPlan
     /// street wherever an attribute changes), with whether the junction side is each one's last point: a transition runs on there.
     /// </summary>
     public List<(int Link, bool AtEnd)> StreetOn { get; init; } = new();
+    /// <summary>
+    /// (#2930) The normal section of the street it runs on to past its own link (<see cref="StreetOn"/>'s first), driving in toward
+    /// this junction: where a merged dual carriageway's turn lanes are that street's own lanes, the pockets run on to the seam and
+    /// meet them; null where the street does not run on.
+    /// </summary>
+    public Section? Beyond { get; set; }
     /// <summary>The street from the mouth to the junction at its far end's mouth (or as far as it runs on): what a transition has (m).</summary>
     public double TransitionRoom { get; set; }
     /// <summary>The planned arm at the street's far end (past <see cref="StreetOn"/>), whose transition may be one with this arm's.</summary>
@@ -150,6 +181,12 @@ public sealed class JunctionPlan
     public bool HighSpeed { get; init; }
     /// <summary>The core laid between the mouths (step 2).</summary>
     public JunctionCore? Core { get; set; }
+    /// <summary>
+    /// Its core is the one written (#2934, <c>TileRewriter.Settle</c>): the planned one, or what stands for it where that failed; and
+    /// why none can be, null where it can.
+    /// </summary>
+    public bool Settled { get; set; }
+    public string? NotWritten { get; set; }
     /// <summary>The junction merged from several nodes this plan lays one core for (#818 phase 5c), null for one node.</summary>
     public UnitSport.Tools.RoadGen.Junctions.Junction? Merged { get; init; }
     /// <summary>Its node, or a merged core's member nodes.</summary>
@@ -254,13 +291,9 @@ public sealed class JunctionPlan
                 .Select(x => string.Create(inv, $"{x.p.Centre.X:F0},{x.p.Centre.Y:F0} {Compass(x.a.Heading)}"));
             return string.Join("; ", at);
         }
-        int both = arms.Count(a => a.HasLeft && a.BuiltLeft), newOnly = arms.Count(a => a.HasLeft && !a.BuiltLeft), oldOnly = arms.Count(a => !a.HasLeft && a.BuiltLeft);
-        int rBoth = arms.Count(a => a.HasRight && a.BuiltRight), rNew = arms.Count(a => a.HasRight && !a.BuiltRight), rOld = arms.Count(a => !a.HasRight && a.BuiltRight);
         return string.Create(inv, $"    junction planner (#818): {plans.Count:N0} junctions ({plans.Count(p => p.Lights):N0} with lights), {arms.Count:N0} car arms, ")
             + string.Create(inv, $"{lefts:N0} left pockets ({doubles:N0} of two lanes or more), {rights:N0} right pockets, {splits:N0} split lead-ins, {hatches:N0} exit hatches; ")
-            + "steps taken: " + string.Join(", ", steps) + "\n"
-            + string.Create(inv, $"      against the pocket layout: left pockets in both {both:N0}, planner only {newOnly:N0} (at {Where(a => a.HasLeft && !a.BuiltLeft)}), ")
-            + string.Create(inv, $"pocket layout only {oldOnly:N0} (at {Where(a => !a.HasLeft && a.BuiltLeft)}); right pockets in both {rBoth:N0}, planner only {rNew:N0}, pocket layout only {rOld:N0}")
+            + "steps taken: " + string.Join(", ", steps)
             + string.Create(inv, $"\n      fitted along their length beside the street's sidewalk (#1879): {arms.Count(a => a.SidewalkHeld):N0} transitions narrowed or shortened for it (at {Where(a => a.SidewalkHeld)})")
             + (arms.Any(a => a.FitSteps.Contains("does not fit")) ? "\n      does not fit at " + Where(a => a.FitSteps.Contains("does not fit")) : "");
     }
@@ -369,7 +402,17 @@ public sealed class JunctionPlan
         if (Core is { } core)
         {
             sb.Append(inv, $"  core: area {core.Area:F0} m2 (today: cap {OldArea:F0} m2, with its ribbons to the new mouths {OldAreaToMouths:F0} m2), kerbs not tangent {core.KerbsNotTangent}, connectors outside {core.ConnectorsOutside}\n");
-            foreach (var m in core.Mouths) sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}\n");
+            foreach (var m in core.Mouths)
+            {
+                sb.Append(inv, $"    mouth arm {m.Arm}: {m.Station:F1} m out{(Arms.First(a => a.Arm == m.Arm) is { } am ? (am.Internal && core.ArmsAtReach.Contains(am.Arm) ? " (internal: cores overlap)" : am.Reach < 1e9 ? $" (reach {am.Reach:F1} m)" : "") : "")}");
+                // (#2930) a mapped crossing's hold on the mouth
+                if (Arms.FirstOrDefault(a => a.Arm == m.Arm) is { CrossingHold: < double.MaxValue } ch)
+                {
+                    if (core.CrossingFloors.TryGetValue(m.Arm, out var f)) sb.Append(inv, $" (mapped crossing: held at {f.Hold:F1} m, kerb line {f.Floor:F1} m, turns need {f.Need:F1} m)");
+                    else if (ch.ReleaseHold) sb.Append(inv, $" (mapped crossing at {ch.CrossingHold:F1} m: let go, the core failed held)");
+                }
+                sb.Append('\n');
+            }
             foreach (var c in core.Corners)
                 sb.Append(inv, $"    corner {c.ArmA}-{c.ArmB}: {c.Shape}{(c.Shape == CornerShape.Arc ? $" r {c.Radius:F1} m (floor {c.Floor:F1}){(c.Tight ? " tight" : "")}{(c.RoomClipped ? " held by buildings" : "")}, kerb from {c.StationA:F1} / {c.StationB:F1} m{(c.Bound is { } k ? $", round {k.FromArm}:{k.FromId}->{k.ToArm}:{k.ToId} {Section.MovesName(k.Move)}" : "")}" : "")}, gap {c.Angle * 180 / Math.PI:F0} deg{(OldTight.Contains((c.ArmA, c.ArmB)) ? ", #700 tight" : "")}\n");
             foreach (var c in core.Connectors)

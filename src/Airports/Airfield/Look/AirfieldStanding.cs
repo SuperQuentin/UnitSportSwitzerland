@@ -57,11 +57,14 @@ public partial class AirfieldStanding : Node3D
         foreach (var w in m.Windsocks)
             body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.12f, Height = 6 }, Position = w + Vector3.Up * 3 });
         foreach (var (at, t) in m.Towers)
+        {
+            Cab(body, at, t);
             if (t.Shaft > 0)
             {
-                float foot = (float)t.Foot, tall = (float)t.CabFloor + 3.8f - foot;
+                float foot = (float)t.Foot, tall = (float)t.CabFloor - 1f - foot;
                 body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = (float)t.Shaft, Height = tall }, Transform = at * new Transform3D(Basis.Identity, new(0, foot + tall / 2, 0)) });
             }
+        }
         foreach (var (at, f) in m.FireStations)
             if (f.Building < 0)
                 body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new((float)f.Width, (float)f.Height + 1, (float)f.Depth) }, Transform = at * new Transform3D(Basis.Identity, new(0, (float)f.Height / 2 - 0.5f, (float)f.Depth / 2)) });
@@ -130,6 +133,21 @@ public partial class AirfieldStanding : Node3D
             var b = new PropBuilder();
             AirfieldModels.Tower(b, t);
             Show(ChunkNode.ToPropMesh(b.Data(), props), at, 0);
+            b = new PropBuilder();
+            AirfieldModels.TowerGlass(b, t);
+            _panes.Add(Show(ChunkNode.ToPropMesh(b.Data(), props), at, 0));
+            yield return true;
+            // (seen only from inside: the panes are dark)
+            b = new PropBuilder();
+            AirfieldModels.TowerCab(b, t);
+            Show(ChunkNode.ToPropMesh(b.Data(), props), at, 60);
+            yield return true;
+        }
+        foreach (var at in m.TowerDoors)
+        {
+            var b = new PropBuilder();
+            AirfieldModels.TowerDoor(b);
+            Show(ChunkNode.ToPropMesh(b.Data(), props), at, 400);
             yield return true;
         }
         foreach (var (at, f) in m.FireStations)
@@ -149,6 +167,60 @@ public partial class AirfieldStanding : Node3D
             yield return true;
         }
         Blow(_from, _speed);
+    }
+
+    // ---- the towers' cabs (#2642) ----
+
+    private readonly List<MeshInstance3D> _panes = [];
+
+    /// <summary>A cab one can stand in: its floor, its eight walls, the roof, the desks and the lift.</summary>
+    private static void Cab(StaticBody3D body, Transform3D at, TowerPlan t)
+    {
+        float floor = (float)t.CabFloor, radius = (float)t.CabRadius, side = AirfieldModels.CabSide(t);
+        void Box(Vector3 middle, Vector3 size, float turn = 0) =>
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Transform = at * new Transform3D(new Basis(Vector3.Up, turn), middle) });
+        void Drum(float from, float to, float r) =>
+            body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = r, Height = to - from }, Transform = at * new Transform3D(Basis.Identity, new(0, (from + to) / 2, 0)) });
+        Drum(floor - 1.2f, floor + AirfieldModels.CabSlab, radius + 0.8f);
+        Drum(floor + 3.4f, floor + 3.85f, radius + 0.8f);
+        float wide = 2 * radius * Mathf.Sin(Mathf.Pi / 8) + 0.3f;
+        for (int i = 0; i < 8; i++)
+        {
+            float turn = -Mathf.Tau * (i + 0.5f) / 8;
+            Box(new Basis(Vector3.Up, turn) * new Vector3(0, 0, -(side + 0.15f)) + Vector3.Up * (floor + 1.8f), new(wide, 3.6f, 0.3f), turn);
+        }
+        foreach (float angle in AirfieldModels.CabDesks)
+        {
+            var (middle, size, turn) = AirfieldModels.CabDesk(t, angle);
+            Box(middle, size, turn);
+        }
+        var (lift, box) = AirfieldModels.CabLift(t);
+        Box(lift + Vector3.Up * (box.Y / 2), box);
+    }
+
+    /// <summary>The tower whose cab a place of the world is in, -1 for none.</summary>
+    public int CabAt(Vector3 world)
+    {
+        for (int i = 0; i < _made.Towers.Count; i++)
+        {
+            var (at, t) = _made.Towers[i];
+            var p = (GlobalTransform * at).AffineInverse() * world;
+            if (p.Y > t.CabFloor - 0.5 && p.Y < t.CabFloor + 3.6 && p.X * p.X + p.Z * p.Z < (t.CabRadius + 0.6) * (t.CabRadius + 0.6)) return i;
+        }
+        return -1;
+    }
+
+    private int _within = -1;
+
+    /// <summary>Whoever looks from inside a cab looks out of it: its panes are not drawn.</summary>
+    public void Within(Vector3 eye)
+    {
+        if (_panes.Count == 0) return;
+        int now = CabAt(eye);
+        if (now == _within) return;
+        if (_within >= 0 && _within < _panes.Count) _panes[_within].Visible = true;
+        if (now >= 0 && now < _panes.Count) _panes[now].Visible = false;
+        _within = now;
     }
 
     private MeshInstance3D Show(ArrayMesh mesh, Transform3D at, float end)

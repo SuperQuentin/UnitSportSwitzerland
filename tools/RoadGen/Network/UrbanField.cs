@@ -95,47 +95,64 @@ public sealed class UrbanField(Facades facades)
     private float[] Build(long westNode, long southNode, int side)
     {
         int size = side + 2 * Margin;
-        // wall[] over the tile and its margin; index (row north, column east)
-        var wall = new int[(size + 1) * (size + 1)];   // summed-area table, one row/column of zeros
+        // wall[] over the tile and its margin; index (row north, column east). Both tables are kept for the next block: their
+        // first row and column stay zero, the rest is written before it is read
+        var wall = _wall ??= new int[(size + 1) * (size + 1)];   // summed-area table, one row/column of zeros
         for (int r = 0; r < size; r++)
         {
             long gy = southNode - Margin + r, block = long.MinValue;
             ulong row = 0;
+            int sum = 0;
+            var up = wall.AsSpan(r * (size + 1) + 1, size);
+            var to = wall.AsSpan((r + 1) * (size + 1) + 1, size);
             for (int c = 0; c < size; c++)
             {
                 long gx = westNode - Margin + c;
                 if (gx >> BlockBits != block) row = WallRow(block = gx >> BlockBits, gy);   // one look-up for the 64 cells it holds
-                int w = (int)(row >> (int)(gx & (BlockCells - 1))) & 1;
-                wall[(r + 1) * (size + 1) + c + 1] = w + wall[r * (size + 1) + c + 1] + wall[(r + 1) * (size + 1) + c] - wall[r * (size + 1) + c];
+                sum += (int)(row >> (int)(gx & (BlockCells - 1))) & 1;
+                to[c] = up[c] + sum;
             }
         }
-        int Box(int[] sat, int stride, int r0, int c0, int r1, int c1) =>
-            sat[(r1 + 1) * stride + c1 + 1] - sat[r0 * stride + c1 + 1] - sat[(r1 + 1) * stride + c0] + sat[r0 * stride + c0];
-
         // near over the tile and a City margin
         int inner = side + 2 * City;
-        var near = new int[(inner + 1) * (inner + 1)];
+        var near = _near ??= new int[(inner + 1) * (inner + 1)];
         for (int r = 0; r < inner; r++)
-            for (int c = 0; c < inner; c++)
+        {
+            // a node's square in wall[]: rows r to r + 2 Near, as many columns (Margin - City = Near)
+            var south = wall.AsSpan(r * (size + 1), size + 1);
+            var north = wall.AsSpan((r + 2 * Near + 1) * (size + 1), size + 1);
+            var up = near.AsSpan(r * (inner + 1) + 1, inner);
+            var to = near.AsSpan((r + 1) * (inner + 1) + 1, inner);
+            int sum = 0;
+            for (int c = 0; c < to.Length; c++)
             {
-                int rr = r + Near, cc = c + Near;   // in wall[] coordinates (Margin - City = Near)
-                int v = Box(wall, size + 1, rr - Near, cc - Near, rr + Near, cc + Near) > 0 ? 1 : 0;
-                near[(r + 1) * (inner + 1) + c + 1] = v + near[r * (inner + 1) + c + 1] + near[(r + 1) * (inner + 1) + c] - near[r * (inner + 1) + c];
+                if (north[c + 2 * Near + 1] - south[c + 2 * Near + 1] - north[c] + south[c] > 0) sum++;
+                to[c] = up[c] + sum;
             }
+        }
 
         var density = new float[side * side];
         float all = (2 * Window + 1) * (2 * Window + 1), allCity = (2 * City + 1) * (2 * City + 1);
         float scale = (float)(UrbanAt / CityAt);
         for (int r = 0; r < side; r++)
+        {
+            // both squares are centred on the node: the window's edge rows, then the city's
+            var south = near.AsSpan((r + City - Window) * (inner + 1), inner + 1);
+            var north = near.AsSpan((r + City + Window + 1) * (inner + 1), inner + 1);
+            var citySouth = near.AsSpan(r * (inner + 1), inner + 1);
+            var cityNorth = near.AsSpan((r + 2 * City + 1) * (inner + 1), inner + 1);
             for (int c = 0; c < side; c++)
             {
-                int rr = r + City, cc = c + City;
-                float local = Box(near, inner + 1, rr - Window, cc - Window, rr + Window, cc + Window) / all;
-                float city = Box(near, inner + 1, rr - City, cc - City, rr + City, cc + City) / allCity;
+                int w = c + City - Window, e = c + City + Window + 1, cw = c, ce = c + 2 * City + 1;
+                float local = (north[e] - south[e] - north[w] + south[w]) / all;
+                float city = (cityNorth[ce] - citySouth[ce] - cityNorth[cw] + citySouth[cw]) / allCity;
                 density[r * side + c] = Math.Max(local, city * scale);
             }
+        }
         return density;
     }
+
+    private int[]? _wall, _near;
 
     /// <summary>The global lattice column of a tile's west edge and the row of its south edge (tiles are a whole number of cells).</summary>
     private long WestNode(TileId id) => (long)Math.Round(_units.West(id) / Cell);

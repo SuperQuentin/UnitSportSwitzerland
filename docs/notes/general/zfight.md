@@ -13,6 +13,8 @@ Flickering faces have two causes, and each test catches what the other cannot.
 - `visibleOnly`: rays from the region out along its normal (Godot's front face is clockwise, so
   out is minus `(B-A)x(C-A)`), straight and tilted 50° four ways; hidden if all meet an opaque face.
   Glass (blended / alpha materials) hides nothing. Faces inside a closed body never flicker.
+  A shader that names `blend_mix` is still opaque unless it, or a file it includes, writes `ALPHA` (`ZFightScan.Blended`, #2954): read as
+  glass, the plain vehicle shader of #2733 turned 57 parked motorbikes and 16 trains red, with nothing changed in them.
 - `src/Core/ZFightScan.cs` reads the triangles of every visible `MeshInstance3D` /
   `MultiMeshInstance3D` under a node (headless works: the dummy renderer keeps the arrays).
   **But not a MultiMesh's instance transforms**: headless, every instance reads as identity, so a

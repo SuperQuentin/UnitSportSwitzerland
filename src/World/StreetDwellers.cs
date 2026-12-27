@@ -130,7 +130,14 @@ public partial class StreetDwellers : Node
             var c = n.Counts();
             nodes++; shown += c.Shown; skinned += c.Skinned; stills += c.Stills;
         }
-        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies");
+        // (#2709) how far from the eye they stand: within 40 m (the audit's measure), 100 m and 250 m
+        string away = "";
+        if (GetViewport()?.GetCamera3D() is { } cam)
+        {
+            var eye = cam.GlobalPosition;
+            away = $"; {Within(eye, 40f, null).Near} within 40 m, {Within(eye, 100f, null).Near} within 100 m, {Within(eye, 250f, null).Near} within 250 m";
+        }
+        GD.Print($"[dwellers] {nodes} tiles: {shown} out, {skinned} skinned, {stills} still copies{away}");
     }
 
     public static PatronActivity ActivityOf(DwellerKind k) => k switch

@@ -47,6 +47,9 @@ public sealed class Building
     /// </summary>
     public EstateRule.Form Estate { get; set; }
 
+    /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
+    public bool Shaft { get; init; }
+
     /// <summary>The ground floor's level: <see cref="MinY"/> plus <see cref="FloorLift"/>.</summary>
     public float FloorY => MinY + FloorLift;
 
@@ -87,6 +90,20 @@ public sealed class BuildingTile
     public RulesProfileId Profile { get; set; }
 
     /// <summary>
+    /// Whether the buildings carry the register's ages (#2775): built since then with the GWR, or given them by
+    /// <c>--building-years</c>. Each Swiss building's <see cref="Building.YearBuilt"/> is then its exact year (GBAUJ) and
+    /// <see cref="Periods"/> holds the raw periods beside it. In the body's flags word, which older readers skip.
+    /// </summary>
+    public bool RegisterYears { get; set; }
+
+    /// <summary>
+    /// The register's raw period (GBAUP code 8011-8023) by EGID (#2775), for the buildings that have one; never folded
+    /// into <see cref="Building.YearBuilt"/>. A block after the records (<see cref="BuildingFormat.PeriodsFlag"/>) that
+    /// older readers never reach; null in a file from before.
+    /// </summary>
+    public Dictionary<uint, ushort>? Periods { get; set; }
+
+    /// <summary>
     /// The settlement classes the leaf build sampled from the flat world over this tile (#2697, <see cref="LeafSettlement"/>):
     /// not in the tile's bytes, set as a leaf's buildings are read and carried to its stand-in. <see cref="SettlementMap.Of"/>
     /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
@@ -105,6 +122,12 @@ public static class BuildingFormat
     /// </summary>
     public const ushort Version = 2;
     public const ushort MinVersion = 1;
+
+    /// <summary>The body's flags word (once reserved, always 0): the buildings carry the register's years (#2775).</summary>
+    public const uint RegisterYearsFlag = 1;
+
+    /// <summary>The body's flags word: the periods block follows the records (#2775, <see cref="BuildingTile.Periods"/>).</summary>
+    public const uint PeriodsFlag = 2;
     public const int HeaderSize = 24;
 
     public static string FileName(TileId id) => $"buildings_{id.E}_{id.N}.bldg";

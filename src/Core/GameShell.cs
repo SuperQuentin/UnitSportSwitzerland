@@ -121,16 +121,18 @@ public partial class GameShell : Node
     {
         string[] harmless =
         {
-            "--name", "--chunks", "--landings", "--cache", "--title", "--nocapture", "--rings", "--horizon", "--fog", "--detail", "--data",
-            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--perf", "--view", "--shoulder", "--voice", "--time",
+            "--name", "--chunks", "--landings", "--cache", "--title", "--nocapture", "--rings", "--horizon", "--fog", "--grass", "--detail", "--data",
+            "--generated", "--generated-roads", "--no-fill-roads", "--earthbare", "--builds", "--commit", "--profile", "--vsync", "--perf", "--view", "--shoulder", "--voice", "--time", "--daylength",
             // (not --at: a spawn point on the command line means "put me there", straight into the world, the user;
             // PlayAt sends that run through the loading screen, #1296)
             "--traffic", "--streetlights", "--mirrors", "--tyrewear", "--brakewear", "--gearbox", "--airliner", "--perflog",
-            "--origin", "--curvature", "--frame", "--style", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
+            "--origin", "--curvature", "--frame", "--style", "--classicpeople", "--tree-lod", "--tree-near", "--systems", "--world", "--appearance", "--fursuit", "--fursuitscroll",
             "--menu", "--fakeversion", "--updatefeed", "--updateaccept", "--settings", "--licenses", "--controls", "--tutorial",
             "--multiplayer", "--solo", "--map", "--menuskin", "--character", "--account", "--welcome", "--welcomecheck", "--landing", "--uishot", "--menucheck", "--mapcheck", "--mapdownload", "--leavecheck",
             "--leave-restart", "--mobile", "--quest", "--autostart", "--wheellock", "--fakewheel", "--ffblog", "--vr", "--xrsim", "--xrload", "--xrstats", "--vrhz", "--vrdetail", "--vrmsaa", "--vrscale", "--vrfoveation", "--shadows", "--rendercensus", "--hidenodes", "--hidetoggle", "--xrhole", "--xrhandlog", "--xrpopup", "--soakcheck", "--replayminutes", "--perflevel", "--foveation", "--nosky", "--overdraw", "--hideui", "--plainterrain", "--litterrain", "--terrainvariant", "--vrmult", "--vrfloor", "--verticallod", "--noverticallod", "--buildingrings", "--vrmonitor", "--xrheadshot", "--xrwrist", "--xrprofile", "--xrcab", "--xrhands", "--xrring", "--xrspace",
             "--bubblecheck", "--motioncheck", "--worldpickcheck", "--consolelinkcheck", "--fakeprotocol",
+            // the game's own restarts: without them a restart from the settings skipped the title for a world (#2940)
+            Styles.RendererRelaunch.Flag, XR.XrSession.AskedFlag,
         };
         foreach (string a in args)
             if (a.StartsWith("--") && Array.IndexOf(harmless, a) < 0) return false;
@@ -199,6 +201,12 @@ public partial class GameShell : Node
             Quit();
             return;
         }
+        // Realistic+ picked and not yet kept (#2940): this start is its trial, or finds out how the last one ended
+        if (!Direct && !vr && Styles.TrialRun.AtStart(this, () => _state is State.Title or State.InWorld, () => InWorld, Quit))
+        {
+            Quit();
+            return;
+        }
         // a saved Realistic+ wants Forward+, which Godot only picks at startup (once, likewise)
         if (!Direct && !vr && Styles.RendererRelaunch.Wanted && Styles.RendererRelaunch.Relaunch())
         {
@@ -220,7 +228,7 @@ public partial class GameShell : Node
                         "OpenXR did not start. Connect the headset with Quest Link (Meta set as the OpenXR runtime), "
                         + "then turn VR mode on again in Settings. Playing on the screen for now.", null)).CallDeferred();
             }
-            if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+            if (CmdArgs.Has("--settings")) OpenSettings();
             // "--licenses": Settings on its About tab, the licenses and data sources (#118), for screenshotting it
             else if (CmdArgs.Has("--licenses"))
             {
@@ -389,9 +397,16 @@ public partial class GameShell : Node
                 Callable.From(() =>
                 {
                     OpenPause();
-                    if (CmdArgs.Has("--settings")) Push(SettingsScreen.Create());
+                    if (CmdArgs.Has("--settings")) OpenSettings();
                 }).CallDeferred();
         }
+    }
+
+    /// <summary>"--settings [tab]", for screenshots; "--settings realistic" the realistic styles' page over it.</summary>
+    private void OpenSettings()
+    {
+        Push(SettingsScreen.Create());
+        if (CmdArgs.Value("--settings") == "realistic") Push(RealisticScreen.Create());
     }
 
     // ---- screens --------------------------------------------------------------------------------
@@ -520,6 +535,7 @@ public partial class GameShell : Node
 
     public void Quit()
     {
+        Styles.TrialRun.WorldLeft();
         _hosted?.Stop();
         GetTree().Quit();
     }
@@ -616,6 +632,7 @@ public partial class GameShell : Node
         ClearStack();
         if (_state != State.Starting) _loading.Begin(Where(launch));
         _state = State.Loading;
+        Styles.TrialRun.WorldLoading();
         _diorama?.QueueFree();
         _diorama = null;
 
@@ -848,6 +865,7 @@ public partial class GameShell : Node
     {
         if (_state is State.Leaving or State.Title) return;
         _state = State.Leaving;
+        Styles.TrialRun.WorldLeft();
         ClearStack();
         _loading.Begin("Back to the menu");
         _loading.Report("Leaving", 1, "");
@@ -933,7 +951,8 @@ public partial class GameShell : Node
     /// <summary>The way out if a world cannot be torn down in place: start the game again.</summary>
     private void HardRestart()
     {
-        var args = CmdArgs.All.Where(a => a != "--leave-restart").ToArray();
+        // without Realistic+'s flag: the engine's own arguments, the renderer with them, are not in its list, so the new game restarts onto Forward+ itself
+        var args = CmdArgs.All.Where(a => a != "--leave-restart" && a != Styles.RendererRelaunch.Flag).ToArray();
         OS.SetRestartOnExit(true, OS.GetCmdlineArgs().TakeWhile(a => a != "--").Concat(args.Length > 0 ? new[] { "--" }.Concat(args) : Array.Empty<string>()).ToArray());
         GetTree().Quit();
     }

@@ -20,7 +20,8 @@ a rule, nothing is authored, nothing is sent. Every peer makes the same from the
   the North American variants (`AirfieldNorms.RulesFor`): **those figures (Canada's TP 312) are from general knowledge, not
   checked against the document**, which could not be read.
 - What the network does not say is inferred: `LowVisibility(site, runway)` (centre line and touchdown zone lights, wing
-  bars, stop bars) from the runway's approach class and the airport's size; masts along aprons wider than a hangar strip (2·area/perimeter ≥ 28 m);
+  bars, stop bars) from the runway's approach class and the airport's size; masts at the stands' heads: 9 m before the noses where a building is ahead, else close beside them (a road runs there), none between light
+  aircraft in the open nor before a gate the buses use; along aprons without stands wider than a hangar strip (2·area/perimeter ≥ 28 m);
   windsocks left of the landing threshold; a tower or fire station where none is mapped. Each carries its `Provenance`.
 - Two colours of paint never cross (`PaintCut`): yellow gives way to white, taxi lines to holding positions.
 - PAPI: four units, 2.5 to 3.5 degrees round a 3 degree path; `PapiPlan.Whites(angle)` is what the shader shows.

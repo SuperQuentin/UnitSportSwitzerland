@@ -22,6 +22,8 @@ public enum GripId : byte
     Guitar,
     /// <summary>A drumstick (#2560), both fists.</summary>
     Stick,
+    /// <summary>A marshaller's two lit wands (#2818), both fists.</summary>
+    Wand,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -99,6 +101,9 @@ public readonly struct HandGrip
     /// gives back. (Past 20 degrees the thumb goes through the upright on its way over the fingers.)</summary>
     public static readonly HandGrip Cart = new(GripKind.Wrap, 0.013f, -18f, 0f);
 
+    /// <summary>A marshaller's wand (#2818), held like a torch by its dark handle: the origin at the fingers' middle, +Y towards the lit end.</summary>
+    public static readonly HandGrip Wand = new(GripKind.Wrap, 0.015f, 50f, 0f);
+
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch
     {
@@ -108,14 +113,15 @@ public readonly struct HandGrip
         GripId.Cart => Cart,
         GripId.Guitar => Guitar,
         GripId.Stick => Stick,
+        GripId.Wand => Wand,
         _ => Sword,
     };
 
-    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley, the lap bar and the drumstick on both, the microphone
+    /// <summary>Whether the fist of <paramref name="id"/> is built on a hand: the sword, the trolley, the lap bar, the drumstick and the wand on both, the microphone
     /// and the case on the item hand alone (the rig's left, <paramref name="left"/>), the guitar on the fretting hand alone (the figure's left, the rig's right).</summary>
     public static bool Closes(GripId id, bool left) => id switch
     {
-        GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick => true,
+        GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick or GripId.Wand => true,
         GripId.Microphone or GripId.Case => left,
         GripId.Guitar => !left,
         _ => false,

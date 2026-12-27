@@ -12,6 +12,8 @@ public enum InfoWord
     Shop, Food, Lounge, Prayer, Kids, Observation, Tickets, CarRental, Staff,
     // outside, on the way there (#2633)
     Terminal, Airport, Station,
+    // desks with no flight of their own (#2935)
+    AllFlights,
 }
 
 /// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city, {3} the gate or the belt, {4} a time.</summary>
@@ -44,6 +46,7 @@ public static class InfoWords
         [InfoWord.Customs] = ["Zoll", "Douane", "Dogana", "Customs"],
         [InfoWord.Toilets] = ["WC", "Toilettes", "Toilette", "Toilets"],
         [InfoWord.Closed] = ["Geschlossen", "Fermé", "Chiuso", "Closed"],
+        [InfoWord.AllFlights] = ["Alle Flüge", "Tous les vols", "Tutti i voli", "All flights"],
         [InfoWord.NoFlights] = ["Keine Flüge", "Aucun vol", "Nessun volo", "No flights"],
         [InfoWord.Time] = ["Zeit", "Heure", "Ora", "Time"],
         [InfoWord.To] = ["Nach", "Destination", "Destinazione", "To"],

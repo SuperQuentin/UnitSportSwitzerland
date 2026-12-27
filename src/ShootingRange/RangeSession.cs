@@ -527,7 +527,7 @@ public partial class RangeSession : Node
         player.FovOverride = sight ? s.SightFov : null;
         player.LookScale = sight ? s.SightFov / 76f : 1f;
         player.ItemAction = s._aiming ? 1 : 0;
-        player.SwordIntent = default;
+        player.Sword.Intent = default;
         player.SquareToView = false;
         ui.Scope = null;
         ui.Readout = null;

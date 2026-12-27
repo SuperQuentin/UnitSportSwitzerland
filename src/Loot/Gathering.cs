@@ -206,7 +206,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
         if (_progress >= 1) Complete();
     }
 
-    /// <summary>The feet this deep in the water (m, <see cref="FootPlayer.WadeDepth"/>) to fill a bottle from it.</summary>
+    /// <summary>The feet this deep in the water (m, <see cref="PlayerSwim.WadeDepth"/>) to fill a bottle from it.</summary>
     public const float WadeToGather = 0.05f;
 
     private FootPlayer? Eligible()
@@ -402,7 +402,7 @@ public partial class Gathering : Node, Core.IOriginShiftAware
         // water: only standing in it, wading (#380): not from a boat's deck, a pier, a bridge or the
         // shore (the prompt showed over any water in reach, aboard the steamer included). A mapped
         // stream (a line, no surface to stand in) from its bank, on the ground.
-        if (p.WadeDepth > WadeToGather) return (Resource.Water, "water", CoverClass.Water);
+        if (p.Swim.WadeDepth > WadeToGather) return (Resource.Water, "water", CoverClass.Water);
         if (p.DeckOn == "" && !World.WaterField.TryLevelAt(feet, out _) && NearStream(tile, feet, ahead))
             return (Resource.Water, "water", CoverClass.Water);
 

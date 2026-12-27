@@ -108,6 +108,7 @@ public class BalconiesTests
                 Assert.Equal(BalconyKind.None, StyleOf(Block(0, 19.2f, 0, 12, 9f, year: 1890, floors: 3), RegionalLook.None, true, seed * 7919u, 3, wall).Kind);
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void The_window_frames_are_the_shader_s()
     {

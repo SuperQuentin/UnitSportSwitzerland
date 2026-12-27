@@ -21,7 +21,7 @@
   fixture:<course>` (no `--at`: the course starts at the spawn). Buildings, sites and shops come from a course's
   `Blocks` (kind, size, storeys), planned as on the map: `town` (shops, a public building, industrial halls with bays:
   shop, bay, pallet), `site` (sites with cranes, offices, yards: the six site checks), `garage` (blocks of flats with
-  lifts: liftsync), `hamlet` (houses: cinema), `flat` (debug, pigeon). Peak per check ~1.3-2.1 GB, against 2-4.4 GB on
+  lifts: liftsync), `hamlet` (houses: cinema), `vineyard` (terraced vines over five gardens: a look at the dressing, #2885), `flat` (debug, pigeon). Peak per check ~1.3-2.1 GB, against 2-4.4 GB on
   the generated world. A probe that listed the generator's own places (`ProceduralWorld.SitesNear`) asks the ground's
   tiles instead under `Systems.FixtureCourse` (`YardLootNetProbe.FixtureSkip`). Plans are hashes of building keys: a
   new block changes the set, so rerun that course's checks. Still on the generated world, with the reason in the

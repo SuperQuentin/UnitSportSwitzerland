@@ -185,7 +185,7 @@ public class StreetTreeTests
         foreach (var s in Enum.GetValues<StreetTreeSpecies>())
         {
             byte k = StreetTreeLayout.KindOf(s);
-            Assert.True(s == StreetTreeSpecies.Conifer ? k == 0 : k >= 4, $"{s}: {k}");
+            Assert.True(s == StreetTreeSpecies.Conifer ? k == StreetTreeLayout.KindStreetConifer : k is >= 4 and <= 9, $"{s}: {k}");
         }
     }
 }

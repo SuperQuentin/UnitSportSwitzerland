@@ -105,13 +105,23 @@ public static class FilmCoverage
         }
     }
 
-    /// <summary>The leaves round <paramref name="points"/> (each within its <see cref="RadiusFor"/>) that are not real, sorted, each once.</summary>
-    public static List<CubeKey> MissingLeaves(IEnumerable<Need> points, Func<CubeKey, bool> real, int level = 14)
+    /// <summary>
+    /// The radius round each point that must be real leaves in a film abroad (#2294): a region is a box of a few
+    /// km (London, Ontario's is 10 by 12 km), so the generated fill past it may show on the horizon, never in the
+    /// picture's middle ground.
+    /// </summary>
+    public const double RegionRadius = 1500;
+
+    /// <summary>
+    /// The leaves round <paramref name="points"/> (each within its <see cref="RadiusFor"/>, or <paramref name="radius"/>
+    /// when given) that are not real, sorted, each once.
+    /// </summary>
+    public static List<CubeKey> MissingLeaves(IEnumerable<Need> points, Func<CubeKey, bool> real, int level = 14, double radius = double.NaN)
     {
         var missing = new SortedSet<CubeKey>(Comparer<CubeKey>.Create((a, b) =>
             (a.Face, a.Level, a.Y, a.X).CompareTo((b.Face, b.Level, b.Y, b.X))));
         foreach (var p in points)
-            foreach (var leaf in LeavesNear(p, RadiusFor(p), level))
+            foreach (var leaf in LeavesNear(p, double.IsNaN(radius) ? RadiusFor(p) : radius, level))
                 if (!real(leaf)) missing.Add(leaf);
         return missing.ToList();
     }

@@ -13,5 +13,7 @@
   carries faces far from the building, and some carry a face 300 m below it. Left in, the 3x3
   re-seat sample landed on a distant hillside (shifts of 770 m) and the faces drew slivers across
   the map. A face goes when a vertex is further than max(150 m, 4x the median face distance) from
-  the median face centre, or 180 m above/below the median face height. A whole solid that is
+  the median face centre, or 180 m above/below the median face height. **A far face joined to the near ones corner to
+  corner stays** (`SolidStrays`, #2938): distance alone cut the roofs of long buildings (Zurich airport's Dock A lost nearly all of
+  it, its cargo hall 5,900 m2); over 103 sheets every real roof is joined and no stray face is. A whole solid that is
   consistently off (164 m in one Geneva batch) is not stray — re-seating is what fixes that.

@@ -30,6 +30,8 @@ public sealed class QuestsProgress
     /// never a quest of this player's own. Cleared when the player loads.
     /// </summary>
     public Story.StoryJoin? Joined { get; set; }
+    /// <summary>The own attempt put aside to go on with a friend's (#2949).</summary>
+    public Story.StoryAside? Aside { get; set; }
 }
 
 /// <summary>Where a running quest stands: its step, the count on it, the distinct ids counted, a generator's seed.</summary>
@@ -131,6 +133,13 @@ public sealed class QuestEngine
         return null;
     }
 
+    /// <summary>
+    /// Whether the mission a call points at runs already, this player's own or the one they help on. Asked of that mission alone:
+    /// the call can arrive before the finished mission has left the player's copy of the progress.
+    /// </summary>
+    public bool CallOver(QuestsProgress p, Story.StoryCall call) =>
+        (RunningStory(p) ?? p.Joined?.Mission) is { } id && Resolve(id)?.Story?.Call == call;
+
     /// <summary>A flag's value for a player (and a running attempt's own choices over it), or null when not set.</summary>
     public static string? Flag(QuestsProgress p, QuestState? state, string flag) =>
         state?.Set != null && state.Set.TryGetValue(flag, out var v) ? v : p.Flags.GetValueOrDefault(flag);
@@ -174,7 +183,11 @@ public sealed class QuestEngine
         SkipUnheld(p, def, state, now);
         if (!p.Active.ContainsKey(id)) return null;   // every step's condition failed: done at once (the caller sees it in Done)
         // a story mission is tracked as it starts: it is what the player came for
-        if (def.Story != null) p.Tracked = id;
+        if (def.Story != null)
+        {
+            p.Tracked = id;
+            if (p.Aside?.Mission == id) p.Aside = null;   // begun anew: what was put aside of it is over
+        }
         else p.Tracked ??= id;
         return null;
     }
@@ -197,6 +210,33 @@ public sealed class QuestEngine
         return true;
     }
 
+    /// <summary>Puts a running story mission aside (#2949, to go on with a friend's attempt at it). False when it does not run.</summary>
+    public bool PutAside(QuestsProgress p, string id)
+    {
+        if (!p.Active.TryGetValue(id, out var state) || !Abandon(p, id)) return false;
+        p.Aside = new Story.StoryAside { Mission = id, State = state };
+        return true;
+    }
+
+    /// <summary>
+    /// The attempt put aside runs again, from its last checkpoint, as after a disconnect. False when there is none, it was done meanwhile
+    /// (then it is dropped), or another story mission runs. As with <see cref="Restart"/>, it may complete there.
+    /// </summary>
+    public bool TakeUp(QuestsProgress p, long now)
+    {
+        if (p.Aside is not { } aside || Resolve(aside.Mission) is not { } def) return false;
+        if (p.Done.ContainsKey(aside.Mission) && !def.Repeatable || p.Active.ContainsKey(aside.Mission))
+        {
+            p.Aside = null;
+            return false;
+        }
+        if (RunningStory(p) != null) return false;
+        p.Aside = null;
+        p.Active[aside.Mission] = aside.State;
+        p.Tracked = aside.Mission;
+        return Restart(p, aside.Mission, now);
+    }
+
     /// <summary>
     /// A story mission saved as running while the story is off here (<c>--story off</c>, #2445): kept as it is, but nothing moves
     /// it on, pays it or shows it until the story is on again.
@@ -211,6 +251,7 @@ public sealed class QuestEngine
     {
         if (p.Done.ContainsKey(def.Id) && !def.Repeatable) return false;
         p.Active.Remove(def.Id);
+        if (p.Aside?.Mission == def.Id) p.Aside = null;
         p.Done[def.Id] = now;
         if (set != null)
             foreach (var (flag, value) in set) p.Flags[flag] = value;

@@ -51,7 +51,9 @@ All in the tile's road mesh and the road shader, built when the tile loads, neve
   - this ended the mounds against facades on hillside streets;
   - it is in the shared blend, so collision, the server and the floor lift all see it.
 - **`--no-groundbyclass`** turns both off.
-- **Gap:** the earth leaves' cover colours (`EarthWorld`) are not remapped.
+- **Earth leaves** (#2676): `VillageGround.OnLeaf` remaps a leaf's cover on its own lattice in `LeafStand.Make` (settlement and
+  footprints from its stand-in, slopes from its bare ground, patches by the cube face's lattice so they run on across a leaf's
+  edge); `EarthWorld` draws and answers `LeafStand.Cover`. **Gap:** the globe's far leaves keep the raw cover.
 
 ## OSM first (#2282)
 

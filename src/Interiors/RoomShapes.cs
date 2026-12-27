@@ -9,6 +9,9 @@ namespace UnitSport.Interiors;
 /// </summary>
 public static class RoomShapes
 {
+    /// <summary>How far a wall's face stands in from its line, metres (<c>InteriorGenerator.WallInset</c>).</summary>
+    public const float WallInset = 0.06f;
+
     /// <summary>Signed area: positive for a counter-clockwise ring.</summary>
     public static float Area(IReadOnlyList<Vector2> p)
     {

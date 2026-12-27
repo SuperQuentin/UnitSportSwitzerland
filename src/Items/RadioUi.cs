@@ -812,37 +812,25 @@ public partial class RadioUi : CanvasLayer
         Callable.From(() =>
         {
             if (!IsInstanceValid(this)) return;
-            // the steps of a burn, an upload's first (#736): how far along the bar is at each
-            float at = line.StartsWith("Uploading") ? 0.05f + 0.3f * UploadShare(line)
-                : line.StartsWith("Scanning") ? 0.4f
-                : line.StartsWith("Downloading") ? 0.2f
-                : line.StartsWith("Analysing") ? 0.6f
-                : line.StartsWith("Encoding") ? 0.85f : -1f;
-            if (at >= 0f)
+            var (kind, at) = BurnProgress.Of(line);
+            switch (kind)
             {
-                _burning = true;
-                ShowStatus($"Burning: {line}", UiTheme.Text, 0, progress: at);
-            }
-            else if (line.StartsWith("Burnt"))
-            {
-                _burning = false;
-                ShowStatus(line, UiTheme.Good, 8, progress: 1f);
-            }
-            else
-            {
-                _burning = false;
-                ShowStatus(line, UiTheme.Warn, 10);
+                case BurnProgress.Kind.Working:
+                    _burning = true;
+                    ShowStatus($"Burning: {line}", UiTheme.Text, 0, progress: at);
+                    break;
+                case BurnProgress.Kind.Done:
+                    _burning = false;
+                    ShowStatus(line, UiTheme.Good, 8, progress: 1f);
+                    break;
+                case BurnProgress.Kind.Tracking or BurnProgress.Kind.Tracked:
+                    break;   // a video being tracked is the concert desk's to show (#3000)
+                default:
+                    _burning = false;
+                    ShowStatus(line, UiTheme.Warn, 10);
+                    break;
             }
         }).CallDeferred();
-    }
-
-    /// <summary>"Uploading… 45 %" as 0.45; 0 before the first percentage.</summary>
-    private static float UploadShare(string line)
-    {
-        int pct = line.IndexOf('%');
-        if (pct < 0) return 0f;
-        int start = line.LastIndexOf(' ', Math.Max(0, pct - 2)) + 1;
-        return int.TryParse(line.AsSpan(start, pct - start).Trim(), out int n) ? Mathf.Clamp(n / 100f, 0f, 1f) : 0f;
     }
 
     /// <summary>A line under the burn box; <paramref name="seconds"/> 0 keeps it, <paramref name="progress"/> &lt; 0 animates the bar, NaN hides it.</summary>

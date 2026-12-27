@@ -93,6 +93,9 @@ public static class VineyardPlan
     public sealed record Input(TileId Id, ChunkGrid Grid, byte[] Cover, RoadTile? Roads,
         IReadOnlyList<(Vector2 Center, Vector2 AxisU, float Width, float Depth)>? Boxes = null)
     {
+        /// <summary>The ground the tile owns: no wall, vine or step past it (an earth leaf's is smaller than its stand-in's square, #2676).</summary>
+        public Leaves.TileArea Area { get; init; } = Leaves.TileArea.Square;
+
         /// <summary>Only the walls (the server's collision): no rows, no steps.</summary>
         public bool WallsOnly { get; init; }
     }
@@ -135,6 +138,10 @@ public static class VineyardPlan
             if (cover[i] == (byte)CoverClass.Vineyard) f[i] = FVine;
         // within 3 m of a vineyard: a terrace's riser often sits on the cover's edge
         Dilate(f, FVine, FNearVine, 3);
+        if (input.Area != Leaves.TileArea.Square)
+            for (int r = 0; r < S; r++)
+                for (int c = 0; c < S; c++)
+                    if (f[r * S + c] != 0 && !input.Area.Contains(new Vector2(c, r))) f[r * S + c] = 0;
         if (input.Roads != null)
             foreach (var s in input.Roads.Segments)
             {

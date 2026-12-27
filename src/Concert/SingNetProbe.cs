@@ -267,6 +267,43 @@ public partial class SingNetProbe : ChatProbe
         Expect(reachable >= 200 && Mathf.RadToDeg(best) <= 20f, $"{who}: the lead turns to the singer (best error {Mathf.RadToDeg(best):F0} deg over {reachable} frames within reach, 20 allowed)");
     }
 
+    /// <summary>
+    /// A's duet as a watcher's own rig has it (#2888): A's copy draws the lead's move at the lead's phase, the lead comes beside A, and at the
+    /// glances the lead's head is on A and A's on the lead.
+    /// </summary>
+    private async Task SeesDuet(string who, FootPlayer a)
+    {
+        var artists = _rig!.Cameras.Performers!;
+        var lead = artists.Lead!;
+        float Flat() { var d = a.GlobalPosition - lead.GlobalPosition; return new Vector2(d.X, d.Z).Length(); }
+        Expect(await Until(() => a.DancingDuet && artists.Partner == a.GetInstanceId() && Flat() < 2f && artists.LeadState.Speed < 0.05f, 40),
+            $"{who}: the lead comes beside the dancer ({Flat():F2} m, partner {artists.Partner == a.GetInstanceId()})");
+        int frames = 0, same = 0, glance = 0, on = 0;
+        float worst = 0f;
+        double held = 0;
+        for (int i = 0; i < 4000 && glance < 60; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (a.DrawnDance is { } mine && artists.LeadDanceNow is { } theirs)
+            {
+                frames++;
+                if (mine.Move == theirs.Move && MathF.Abs(mine.BeatPhase - theirs.BeatPhase) < 0.001f && mine.Bar == theirs.Bar) same++;
+            }
+            held = artists.DuetNow.Eyes ? held + GetProcessDeltaTime() : 0;
+            if (held < 0.4 || a.DrawnFigure is not { } figure) continue;
+            var mineHead = figure.GlobalTransform * figure.HeadPose;
+            var leadHead = lead.GlobalTransform * lead.HeadPose;
+            static float Off(Vector3 facing, Vector3 to) =>
+                Mathf.RadToDeg(MathF.Abs(new Vector2(facing.X, facing.Z).AngleTo(new Vector2(to.X, to.Z))));
+            float error = MathF.Max(Off(-leadHead.Basis.Z, mineHead.Origin - leadHead.Origin), Off(-mineHead.Basis.Z, leadHead.Origin - mineHead.Origin));
+            glance++;
+            worst = MathF.Max(worst, error);
+            if (error <= 15f) on++;
+        }
+        Expect(frames > 100 && same >= frames * 0.99f, $"{who}: the dancer draws the lead's move at the lead's phase ({same}/{frames} frames)");
+        Expect(glance >= 30 && on >= glance * 0.9f, $"{who}: at the glances the two look at each other ({on}/{glance} frames within 15 deg, worst {worst:F0})");
+    }
+
     private async Task GuestOn(string who, bool lampOn)
     {
         var g = _rig!.Guest;
@@ -347,6 +384,14 @@ public partial class SingNetProbe : ChatProbe
         await Released("A", null);
         Expect(await Heard("B", "seen released", 40), "B saw A's singing let go");
 
+        // a duet (#2888): the same on a watcher's own rig
+        me.DanceId = FootPlayer.DuetDanceId;
+        Say("duet");
+        Expect(await Heard("B", "seen duet", 90), "B saw A's duet with the lead");
+        me.DanceId = 0;
+        Say("duet over");
+        await Released("A", null);
+
         // a peer who joins while A sings
         me.DanceId = FootPlayer.SingDanceId;
         await GuestOn("A", true);
@@ -397,6 +442,12 @@ public partial class SingNetProbe : ChatProbe
         Expect(await Until(() => HeldShown(a.GetNodeOrNull("HeldItem")) && !a.HandsOnShow, 5), "B: A's held item is drawn again once A stops");
         await Released("B", a);
         Say("seen released");
+
+        if (!await Heard("A", "duet", 40)) { Fail("A never danced"); return; }
+        await SeesDuet("B", a);
+        Say("seen duet");
+        if (!await Heard("A", "duet over", 40)) { Fail("A never stopped dancing"); return; }
+        Expect(await Until(() => !a.DancingDuet && _rig.Cameras.Performers!.Partner == 0, 6), "B: the lead lets the dancer go");
         if (!await Heard("A", "done", 200)) { Fail("A never finished"); return; }
     }
 

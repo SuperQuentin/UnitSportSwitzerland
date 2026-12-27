@@ -52,6 +52,9 @@ public sealed class LeafStore : ILeafSource
     /// </summary>
     public Action<CubeLeafContent>? Dress { get; set; }
 
+    /// <summary>What the game changes on a leaf's roads as they are read, with the leaf or alone (#2970); null: nothing. It gives another tile, never this one changed.</summary>
+    public Func<CubeKey, RoadTile, RoadTile>? DressRoads { get; set; }
+
     /// <summary>The folder the bundles were read from.</summary>
     public string Dir { get; }
 
@@ -220,7 +223,39 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes) || CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is not { } s) return null;
         var roads = LeafRoads.Decode(s);
         roads.Profile = _profiles[key];
-        return roads;
+        return DressRoads?.Invoke(key, roads) ?? roads;
+    }
+
+    /// <summary>A leaf's roads as the region has them, before <see cref="DressRoads"/>, read anew and not kept.</summary>
+    public RoadTile? RawRoadsOf(CubeKey key) =>
+        Entry(key, LeafKind.Roads) is { } bytes && Noted(key, bytes) && CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s ? LeafRoads.Decode(s) : null;
+
+    /// <summary>
+    /// (#2709) A leaf's roads as <see cref="RoadsOf"/> gives them and its buildings, dressed as <see cref="Sections"/> dresses
+    /// them, from one read of its entry (the walkers' settlement classes and footprints come with the roads the traffic
+    /// reads); the decoded leaf's own when it is held. A leaf the server holds sends its buildings as a section of their own.
+    /// </summary>
+    public (RoadTile? Roads, BuildingTile? Buildings) StreetOf(CubeKey key)
+    {
+        if (Cached(key) is { } held) return (held.Roads, held.Buildings);
+        bool remote = !_index.ContainsKey(key);
+        if (Entry(key, LeafKind.Roads) is not { } bytes || !Noted(key, bytes)) return (null, null);
+        var profile = _profiles[key];
+        RoadTile? roads = null;
+        if (CubeLeafCodec.ReadSection(bytes, LeafKind.Roads) is { } s)
+        {
+            roads = LeafRoads.Decode(s);
+            roads.Profile = profile;
+            roads = DressRoads?.Invoke(key, roads) ?? roads;
+        }
+        if ((remote ? Entry(key, LeafKind.Buildings) : bytes) is not { } more || CubeLeafCodec.ReadSection(more, LeafKind.Buildings) is not { } bs)
+            return (roads, null);
+        var c = new CubeLeafContent { Key = key, Profile = profile, Buildings = LeafBuildings.Decode(bs) };
+        c.Buildings.Profile = profile;
+        // the flat classes the leaf build sampled (#2697), with the buildings as a whole read gives them
+        if (CubeLeafCodec.ReadSection(more, LeafKind.Settlement) is { } ss) c.Buildings.Settlement = c.Settlement = LeafSettlement.Decode(ss);
+        Dress?.Invoke(c);
+        return (roads, c.Buildings);
     }
 
     /// <summary>These leaves decoded and dressed (<see cref="Dress"/>) again on the next read: what they lose to the game's own buildings changed.</summary>
@@ -282,6 +317,7 @@ public sealed class LeafStore : ILeafSource
         if (Entry(key) is not { } bytes) return null;
         var c = CubeLeafContent.Decode(bytes);
         _profiles[key] = c.Profile;
+        if (c.Roads is { } roads) c.Roads = DressRoads?.Invoke(key, roads) ?? roads;
         Dress?.Invoke(c);
         return c;
     }

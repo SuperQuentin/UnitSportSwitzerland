@@ -72,6 +72,7 @@ public class RefsheetPaletteTests
         return sb.ToString();
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Committed_palettes_json_is_what_the_code_builds()
     {
@@ -83,6 +84,7 @@ public class RefsheetPaletteTests
             "tools/refsheet/palettes.json is stale: REFSHEET_WRITE=1 dotnet test tests/UnitSportSwitzerland.Tests --filter RefsheetPaletteTests, then commit it");
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void Tables_are_not_empty_and_faces_are_named()
     {

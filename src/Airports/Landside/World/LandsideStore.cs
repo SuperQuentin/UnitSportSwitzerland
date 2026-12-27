@@ -128,6 +128,12 @@ public static class LandsideStore
         GD.Print($"[landside] {place.Key}: {made.Walks.Walks.Count} of {made.Walks.Places.Count} walks, {made.Walks.Posts.Count} posts, {made.Walks.Crossings.Count} crossings, "
             + $"{made.Bays.Count} bays ({string.Join(", ", made.Bays.Select(b => b.Use))}), ways {made.Fingerprint():x16}, {data.Roads.Count} roads, read in {came} ms, planned in {clock.ElapsedMilliseconds} ms");
         foreach (string note in made.Walks.Notes) GD.Print($"[landside] {place.Key}: {note}");
+        if (made.Walks.Notes.Count > 0 && data.Solids.Count > 0 && UnitSport.Core.CmdArgs.Has("--landside"))
+        {
+            // which of them the walls, fences and kerbs close
+            data.Solids.Clear();
+            GD.Print($"[landside] {place.Key}: with nothing solid but the buildings {LandsidePlan.Of(place.Site, place.Terminal, doors, data).Walks.Walks.Count} walks");
+        }
         return new LandsideReady(place, made, heights, poles);
     }
 }

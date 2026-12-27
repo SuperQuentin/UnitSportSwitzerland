@@ -27,7 +27,7 @@ It is still opt-in (`--servertraffic` on the server). Without it, every client r
 
 - **Server**: every 0.05 s, for each player, it takes the cars of the player's region host. A car is in when it is within
   `TrafficInterest.Range` of the player's body (hysteresis 1.15, 32 spawns a round). What it sends:
-  - **Spawn**, reliable: the car's id (`Traffic.Vehicle.Id`), Car or Van, and its paint (`Traffic.CarLookVan` + paint index).
+  - **Spawn**, reliable: the car's id (`Traffic.Vehicle.Id`), its look (`TrafficCars.Look`: model and paint, chosen by the server's sim, so every client draws the same car, #2746).
   - **Path**, reliable: the route line from 10 m behind the head to as far ahead as its legs are chosen, at most 250 m
     (`Traffic.CarPath`).
     - The path is in the region's anchor frame and simplified to 5 cm (`TrafficPath.Simplify`).

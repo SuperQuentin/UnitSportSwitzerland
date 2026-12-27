@@ -29,11 +29,11 @@ public sealed class AircraftPart
         return r;
     }
 
-    public void Loft(Vector3[][] rings, Color[] edges, Color cap)
+    public void Loft(Vector3[][] rings, Color[] edges, Color cap, bool band = false)
     {
         var local = new Vector3[rings.Length][];
         for (int i = 0; i < rings.Length; i++) local[i] = P(rings[i]);
-        S.Loft(local, edges, cap);
+        S.Loft(local, edges, cap, band: band);
     }
 
     public void Tube(Vector3 a, Vector3 b, float ra, float rb, Color c, int sides = 8) => S.Tube(P(a), P(b), ra, rb, c, sides);

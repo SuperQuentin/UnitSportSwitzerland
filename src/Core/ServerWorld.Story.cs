@@ -17,5 +17,8 @@ public partial class ServerWorld
         story.HourAt = World.WorldClock.LocalHourAt;
         story.RideOf = peer => _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString()) is { } body
             ? StoryRides.Of(body, host => _players.GetNodeOrNull<Player.FootPlayer>(host.ToString())) : null;
+        story.OverGround = peer => _players?.GetNodeOrNull<Player.FootPlayer>(peer.ToString()) is { } body
+            && Ground is { } ground && ground.TryGetHeight(body.GlobalPosition, out float h) ? body.GlobalPosition.Y - h : null;
+        story.OnMap = InRegion;
     }
 }

@@ -9,7 +9,7 @@ using Xunit;
 namespace UnitSport.Tests.Flights;
 
 /// <summary>The airports' aircraft (#2637): which model a flown type gets, whether each row makes an aircraft that can stand and be boarded.</summary>
-public class FleetTests
+public class FleetTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly FlightPack[] Weeks = FlightLibrary.Recorded(Assembly.GetExecutingAssembly()).ToArray();
 
@@ -32,6 +32,24 @@ public class FleetTests
     [Theory]
     [InlineData("E75S", "E75S"), InlineData("A20N", "A320"), InlineData("BCS1", "BCS3"), InlineData("B38M", "B738"), InlineData("AT76", "DH8D"), InlineData("B789", "A359"), InlineData("ZZZZ", "A320")]
     public void The_nearest_relative(string flown, string model) => Assert.Equal(model, AircraftTypes.For(AircraftKind.Of(flown)).Code);
+
+    /// <summary>An open door's leaf lies along the skin, not in it, and leaves the doorway free (#424).</summary>
+    [Fact]
+    public void Open_doors_stay_clear_of_the_body()
+    {
+        foreach (var t in AircraftTypes.All.Where(t => t.Walkable))
+        {
+            var k = new FleetShape(t);
+            for (int i = 0; i < t.Doors.Length; i++)
+            {
+                float turn = k.DoorOpen(i), gap = FleetShape.DoorGap(turn, t.DoorWidth, k.Door(i).Z, k.Levels[k.DoorFrom], k.Levels[k.DoorTo + 1], k.InnerX, k.SkinX);
+                float left = t.DoorWidth * (1 + MathF.Cos(turn)) / 2;
+                output.WriteLine($"{t.Code} door {i}: turn {turn:F2}, {gap * 100:F1} cm off the skin, {left * 100:F1} cm of the leaf before the doorway");
+                Assert.True(gap >= FleetShape.DoorClear, $"{t.Code} door {i}: {gap * 100:F1} cm off the skin");
+                Assert.True(left < 0.15f * t.DoorWidth, $"{t.Code} door {i}: {left * 100:F1} cm of the leaf before the doorway");
+            }
+        }
+    }
 
     [Theory, MemberData(nameof(Codes))]
     public void A_row_makes_an_aircraft(string code)

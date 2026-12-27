@@ -78,7 +78,7 @@
     swept it out from under the target, and a parked combine standing on it rode along 20 m.
   - **Park vehicles under a `VehicleManager`.** A walkable vehicle (bus, airstairs, steamer)
     excepts any player within 1 m of its deck from its hull (`FootPlayer.WatchGuests`). The player
-    then walks on its own copy of the deck, which `ScanDecks` builds only for vehicles under
+    then walks on its own copy of the deck, which `PlayerDecks` (`Scan`) builds only for vehicles under
     `VehicleManager.Instance`. Without the manager, walkers went straight through buses.
   - **Contact on a walkable deck** is a slide collision with the walker's own `Deck_*` body, not the
     vehicle.

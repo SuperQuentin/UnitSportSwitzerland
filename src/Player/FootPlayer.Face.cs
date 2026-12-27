@@ -191,7 +191,16 @@ public partial class FootPlayer
         if (PhoneState is PhoneOpenState && !string.IsNullOrEmpty(FursuitCode) && _phoneModel is { Visible: true } open)
             look = open.GlobalTransform * Phone.PhoneModel.InnerScreenCentre;
         // a held face beats the dance's face to the music (#2168): a dance with a smug face
-        if (!HeldFaces.HeldShows(Down == 1, Downed, HeldExpression) && DanceFaceNow() is { } face)
+        var danceFace = HeldFaces.HeldShows(Down == 1, Downed, HeldExpression) ? null : DanceFaceNow();
+        // a duet partner's eyes and smile go on the lead (#2888), whatever the music gives the face
+        if (DuetMeeting)
+        {
+            var met = danceFace ?? FaceState.Neutral;
+            DuetFace(ref met);
+            danceFace = met;
+            look = null;   // on their partner, not the camera
+        }
+        if (danceFace is { } face)
         {
             _face.Step(walker, face, look, dt, ease: _singing ? FaceAnimator.LipEase : 9f);
             ShowHeadFx(walker, HeadFx.None, dt);

@@ -221,9 +221,11 @@ public static partial class HumanMeshBuilder
     /// tip, its origin at the fingers' middle. <paramref name="itemHand"/>: the rig's left (the figure's right,
     /// <see cref="GaitMounts.HandL"/> with <see cref="GaitMounts.BoneBasisItem"/>), else the rig's right.
     /// </summary>
-    public static Transform3D StickNodeAt(in GaitMounts m, bool itemHand)
+    public static Transform3D StickNodeAt(in GaitMounts m, bool itemHand) => RodNodeAt(HandGrip.Stick, m, itemHand);
+
+    /// <summary>The same for any rod in one fist, by its grip.</summary>
+    public static Transform3D RodNodeAt(in HandGrip grip, in GaitMounts m, bool itemHand)
     {
-        var grip = HandGrip.Stick;
         var frame = itemHand ? GripFrame(grip, m.HandL, m.BoneBasisItem, -1f) : GripFrame(grip, m.HandR, m.BoneBasis, +1f);
         var finger = frame.Basis.X;
         var axis = frame.Basis.Z;

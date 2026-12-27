@@ -11,10 +11,11 @@ namespace UnitSport.Concert;
 /// The concert management screen (#885, reworked #2060): the light desk's, the camera switcher's and the
 /// show's network. Opened at the front-of-house console (E; pad Y; in VR Y, or reach out and grip it), or
 /// anywhere with <c>/concert desk</c> or the quick menu's "Concert desk" wedge (no walk-away close then).
-/// Six tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
-/// left, play a song now, next / previous, move a song, add a CD of the server's library or take one out, shuffle; the PA's
+/// Seven tabs: <b>Show</b> (the set, the sections, GO), <b>Music</b> (#2127: the setlist with the song playing and its time
+/// left, play a song now, next / previous, move a song, add a CD of the server's library, a new song from a link or a file (#3000), or take one out, shuffle; the PA's
 /// level for everyone and my own concert volume), <b>Lights</b> (master, blackout, tap tempo, the PA's
-/// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air) and
+/// mix), <b>Effects</b>, <b>Cameras</b> (a card per rig: cut to it, operate it, who has it, on air),
+/// <b>Tracking</b> (the song's performance taken from a video: what there is, a switch per part, live) and
 /// <b>Network</b> (Art-Net / sACN / OSC, NDI, MVR, the patch). It sizes to the window's visible rect and
 /// scrolls only a page taller than that. Each button has an info marker (i): its bubble says what the
 /// button does and the <c>/concert</c> command it sends; a pad's or a VR hand's focus shows the bubble too.
@@ -31,7 +32,7 @@ public partial class ConcertDeskUi : CanvasLayer
     /// <summary>The tabs: id, title.</summary>
     public static readonly (string Id, string Title)[] TabList =
     {
-        ("show", "Show"), ("music", "Music"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("network", "Network"),
+        ("show", "Show"), ("music", "Music"), ("lights", "Lights"), ("effects", "Effects"), ("cameras", "Cameras"), ("tracking", "Tracking"), ("network", "Network"),
     };
 
     private static string _lastTab = "show";
@@ -74,6 +75,7 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         if (IsOpen) UiFocus.Set(this, false);
         HoldProgram(false);
+        Unfollow();
         if (Instance == this) Instance = null;
     }
 
@@ -191,6 +193,7 @@ public partial class ConcertDeskUi : CanvasLayer
         BuildLights(Page("lights"));
         BuildEffects(Page("effects"));
         BuildCameras(Page("cameras"));
+        BuildTracking(Page("tracking"));
         BuildNetwork(Page("network"));
 
         _hint = Text(col, "", UiTheme.FontTiny, UiTheme.TextFaint);
@@ -479,7 +482,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _musicNote = Text(col, "Moving the songs is for the show's operator or an admin: every button sends its /concert song command and the server answers in the chat.",
             UiTheme.FontSmall, UiTheme.TextDim);
         _musicNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        Section(col, "Add a CD");
+        Section(col, "Add from the server's library");
         var add = Flow(col);
         _addPicker = new OptionButton { Name = "add_picker", FocusMode = Control.FocusModeEnum.All, CustomMinimumSize = new Vector2(320, 36), FitToLongestItem = false };
         add.AddChild(_addPicker);
@@ -487,6 +490,7 @@ public partial class ConcertDeskUi : CanvasLayer
         {
             if (_addPicker.Selected >= 0 && _addPicker.Selected < _addIds.Count) Run($"/concert song add {_addIds[_addPicker.Selected]}");
         });
+        BuildNewSong(col);
 
         Section(col, "Sound");
         var sound = Flow(col);
@@ -516,7 +520,7 @@ public partial class ConcertDeskUi : CanvasLayer
         var set = music.Setlist;
         bool off = music.Held is { Cue.Off: true };
         int playing = off || !music.ShowOn ? -1 : music.SongIndex;
-        string now = set.Count == 0 ? "No CDs in the set: the lights make their songs up. Add one below."
+        string now = set.Count == 0 ? "No CDs in the set: the lights make their songs up. Add one below, from the library or new."
             : off ? "The PA is stopped. 'Start PA' plays the set again."
             : !music.ShowOn ? $"The PA plays {Hour(_rig.Event.StartHour)}-{Hour(_rig.Event.EndHour)}, or any hour on a hosted set."
             : music.Song is { } song ? FormattableString.Invariant($"▶ {playing + 1}/{set.Count}  {song.Title}  ·  {Clock(music.SongTime)} of {Clock(song.Duration)}, {Clock(music.TimeLeft)} left")
@@ -626,6 +630,8 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private readonly List<Card> _cards = new();
     private Label _camStatus = null!;
+    private Button _record = null!;
+    private int _recordShown = -2;
     private ConcertCameras? _thumbCams;
     private int _thumbAir = -1;
 
@@ -633,7 +639,11 @@ public partial class ConcertDeskUi : CanvasLayer
     {
         var top = Flow(col);
         Btn(top, "Auto", "The director cuts between the cameras on the music's bars.", "/concert cue camera auto", () => Run("/concert cue camera auto"));
-        Btn(top, "Program view", "Show the camera on air full screen on this machine.", "/concert view", () => Run("/concert view"));
+        Btn(top, "Program view", "Show the camera on air full screen on this machine: the desk closes and the view opens.", "/concert view on", ShowProgram);
+        _record = Btn(top, "Record", "Record the camera on air with the concert's sound to an MP4 (1080p) on this machine; it goes on with the desk closed. Press again to stop.", "/concert record", () => Run("/concert record"));
+        _record.Name = "record";
+        _record.CustomMinimumSize = new Vector2(132, 36);   // the time counts up in it: the row stays put
+        Btn(top, "Recordings", "Open the folder the recordings are in.", "/concert record folder", () => Run("/concert record folder")).Name = "recordings";
         _camStatus = Text(top, "", UiTheme.FontSmall, UiTheme.TextDim);
         _camStatus.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
 
@@ -694,6 +704,13 @@ public partial class ConcertDeskUi : CanvasLayer
         }
     }
 
+    /// <summary>The program full screen: the desk is drawn over the view, so it closes. "on", never the toggle: a view left on behind the desk must not go off.</summary>
+    private void ShowProgram()
+    {
+        Close();
+        Run("/concert view on");
+    }
+
     /// <summary>Operate takes the camera and closes the desk (the viewfinder is full screen); Leave frees it.</summary>
     private void OperateOrLeave(int cam)
     {
@@ -717,6 +734,13 @@ public partial class ConcertDeskUi : CanvasLayer
 
     private void RefreshCameras()
     {
+        var recorder = ConcertBroadcast.Instance?.Recorder;
+        int rec = recorder is { Recording: true } ? (int)recorder.Seconds : -1;
+        if (rec != _recordShown)
+        {
+            _recordShown = rec;
+            _record.Text = rec < 0 ? "Record" : $"Stop · {Clock(rec)}";
+        }
         var cams = _rig?.Cameras;
         var svc = ConcertService.Instance;
         int air = cams?.OnAir ?? -1;
@@ -910,6 +934,7 @@ public partial class ConcertDeskUi : CanvasLayer
         _root.Visible = true;
         Fit();
         RefreshRigs();
+        FollowLibrary();
         MouseCapture.Mode = Input.MouseModeEnum.Visible;
         UiFocus.Set(this, true);
         HoldProgram(CurrentTab == "cameras");
@@ -969,6 +994,7 @@ public partial class ConcertDeskUi : CanvasLayer
         if (CurrentTab == "network") RefreshXchange();
         if (CurrentTab == "cameras") RefreshCameras();
         if (CurrentTab == "music") RefreshMusic();
+        if (CurrentTab == "tracking") RefreshTracking();
         string hint = InputHints.Format("{ui_accept} press · {ui_cancel} close") + (InputHints.Pad ? " · LB / RB tabs" : " · PgUp / PgDn tabs");
         if (_hint.Text != hint) _hint.Text = hint;
     }

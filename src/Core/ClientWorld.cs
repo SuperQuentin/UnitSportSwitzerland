@@ -4,6 +4,7 @@ using UnitSport.Player;
 using UnitSport.Gpx;
 using UnitSport.Styles;
 using UnitSport.Terrain;
+using UnitSport.Terrain.Format;
 
 namespace UnitSport.Core;
 
@@ -16,6 +17,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private ChunkManager? _chunks;
     // the earth world (--frame earth, #1510): the leaves' ground instead of the flat tiles'
     private Terrain.Earth.EarthWorld? _earth;
+
+    /// <summary>Whether the tiles were last built with the realistic styles' dressing (<see cref="RealPlants"/>).</summary>
+    private bool _realPlants;
     // the earth world's globe: its far leaves (#1646) are part of what a shot waits for (#1679)
     private World.Globe? _earthGlobe;
 
@@ -74,6 +78,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
     private DirectionalLight3D? _sun;
     private ShaderMaterial? _treeMaterial;
     private NearTrees? _nearTrees;
+    private GroundScatter? _grass;
+    private (float Density, float Reach) _grassAsBuilt;
     private PhotoLayer? _photos;
     private World.Snow.PisteLayer? _pistes;
 
@@ -123,11 +129,6 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (World.WaterParity.Requested)
         {
             AddChild(new World.WaterParity { Name = "WaterParity" });
-            return;
-        }
-        if (ImpostorBake.Requested)
-        {
-            AddChild(new ImpostorBake());
             return;
         }
         // idempotent: the shell, which owns the window settings, has usually installed it already
@@ -210,6 +211,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Curvature.RoundGeometry = earth;
 
         _worldOrigin = origin;
+        RockRegions.Follow(origin);
+        if (earth && !TerrainPaths.GlobeOff) World.Bodies.BodyData.Preload();
         GD.Print($"[world] {manifest.Tiles.Count} tiles, origin LV95 {origin.E}/{origin.N}");
         // the frame this world plays in, every run: a net check under --frame earth fails on a silent flat fallback (#1683)
         FrameReport.Say(earth);
@@ -236,6 +239,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the style chosen since the last world, if it changed at the title screen
         StyleKit.Restyle();
         GD.Print($"[style] {StyleKit.Applied}");
+        RealPlants.Prepare();
+        _realPlants = RealPlants.On;
         var material = StyleKit.Material(MaterialRole.Terrain);
         var roadMaterial = StyleKit.Material(MaterialRole.Road);
         var buildingMaterial = StyleKit.Material(MaterialRole.Building);
@@ -438,7 +443,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             // (before the parked ones: where there are flights those have the stands, #2606)
             if (Airports.Traffic.AirTraffic.Requested)
-                Airports.Traffic.AirTraffic.Create(this, Ground!, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), server: false);
+            {
+                IEnumerable<Player.FootPlayer> OnFoot() => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>();
+                Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
+                // what serves them on their stands (#2818): seen by this camera
+                AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
+            }
             AddChild(new World.AirportStands(Ground!));
         }
         // the airports, round the camera, this player and the bots this copy runs: their terminals (#2579), and the airfields' paint, lights and signs (#2607)
@@ -450,13 +460,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
                 if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
             }
-            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress));
+            AddChild(new Airports.Terminal.AirportTerminals(Ground!, origin, Eyes, solidOnly: false, changed: airportEarth.Redress) { GroundMaterial = () => airportEarth.GroundMaterial });
             AddChild(new Airports.Airfield.AirfieldLook(Ground!, origin, airportEarth.Leaves.HeightsOf, Eyes, solidOnly: false));
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
+        // the controllers' radio: calls from the server, heard in a cockpit or the tower (#2642)
+        if (Systems.On(Systems.Airports) && Airports.Traffic.AirTraffic.Instance is { } airTraffic)
+            Airports.Radio.AirRadio.Create(this, airTraffic, () => _onFoot ? LocalPlayer : null, server: false);
         // the Moon colonies' airlocks online: the server owns their cycles (#2000), at World/ColonyDoors on every peer
         AddChild(new World.Moon.ColonyDoors());
         if (World.EggProbe.Mode() is { } eggMode) AddChild(new World.EggProbe(eggMode, () => LocalPlayer, _chunks, origin));
@@ -598,6 +611,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
             AddChild(new World.SunDisc());
             // the stars (#1444), the real sky's too
             AddChild(new World.StarField());
+            // the northern lights (#2945)
+            AddChild(new World.Aurora.AuroraSky(origin));
             if (World.StarWatch.Requested) AddChild(new World.StarWatch());
             AddChild(new World.SkyBodies());
             // the other bodies' globes, and the Earth's from them (#1848): the earth world only
@@ -641,6 +656,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     _earthGlobe = g;
                 }
                 AddChild(g);
+                // the land round the camera that real lakes mirror where the picture does not show it (#2957)
+                AddChild(new World.ShoreMap(origin, globe));
+                AddChild(new World.ShorePanorama(origin));
                 AddChild(new World.Atmosphere { Name = "Atmosphere", Origin = origin });
                 if (World.AltitudeReadout.Requested) AddChild(new World.AltitudeReadout { Name = "AltitudeReadout", Origin = origin });
             }
@@ -677,7 +695,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 },
             };
             // the earth world (#1636): its graphs from the leaves round the view
-            if (_earth != null) _traffic.LeafRoads = _earth.Leaves.RoadsOf;
+            if (_earth != null) { _traffic.LeafRoads = _earth.Leaves.RoadsOf; _traffic.LeafStreets = _earth.Leaves.StreetOf; }   // #2709: the walkers' classes
             AddChild(_traffic);
             // where the rules let a driver turn right on its red, a HUD line says so (#2228)
             AddChild(new World.RedTurnHint(() => LocalPlayer));
@@ -821,6 +839,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the account claimed cash goes to: the server's online, this machine's offline. Made
         // before the items, whose panel shows the balance from its first frame.
         Items.Bank.Create(this, inventory);
+        // players as airline passengers (#2935): before the items too, whose pack security looks into
+        if (Systems.On(Systems.Airports))
+            Airports.Passenger.AirPassengers.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+        if (Systems.On(Systems.Airports))
+        {
+            Airports.Rental.RentalDesks.Create(this, server: false, alone: !Launch.Networked, () => GetTree().GetNodesInGroup(Player.FootPlayer.Group).OfType<Player.FootPlayer>(), inventory, () => LocalPlayer);
+            Airports.Guards.AirportGuards.Create(this, server: false, alone: !Launch.Networked, () => LocalPlayer is { } me ? [me] : []);
+        }
         var items = new Items.ItemController(inventory, origin)
         {
             ActivePlayer = () => _onFoot && !Occasions.Festivals.FestivalsClient.TakesUse ? LocalPlayer : null,
@@ -990,7 +1016,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // (#1890: 8 a second, 32 at x4, each a refused RPC and a native error; they held a net check's reliable traffic up)
         else AddChild(new Birds.BirdNet { Name = Birds.BirdNet.NodeName });
         // the rising air made visible (#1225): specks in the thermals near the camera, a cumulus over strong ones
-        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin));
+        if (DisplayServer.GetName() != "headless") AddChild(new World.ThermalCues(Ground!, origin, () => LocalPlayer?.IsFlying == true));
 
         // occasions: the treat / gift hunt (taken with the gather hold) and the seasonal hat
         if (Systems.On(Systems.Occasions))
@@ -1318,6 +1344,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         foreach (var m in _worldMaterials) FogUniforms.Apply(m);
         // before the terrain takes the settings: its rings and mesh detail are the style's
         if (StyleKit.Restyle()) ApplyStyle();
+        else StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        ApplyGrass();
+        if (_nearTrees != null) ApplyTreeOptions();
         _chunks?.ApplySettings(GameSettings.Current);
         _chunks?.SetFallbackEnabled(FillOn);
         if (_ambience != null) _ambience.Volume = Audio.SfxBus.SliderGain(GameSettings.Current.AmbienceVolume);
@@ -1359,6 +1388,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
             World.Fun.FunBackdrop.Instance?.Restyle(environment);
         }
         ApplySun();
+        // also on the way out of a realistic style: its shadow map and texture filtering end with it
+        StyleKit.ApplyEffects(_worldEnvironment?.Environment, _sun);
+        RealPlants.Prepare();
+        if (_realPlants != RealPlants.On)
+        {
+            // the tiles' hedges, walls and garden trees are other meshes (#2885); each tile keeps its old ones until its new ones land
+            _realPlants = RealPlants.On;
+            _earth?.RebuildVisuals();
+            _chunks?.RebuildVisuals();
+        }
         ApplyNearTrees();
         ApplyPhotos();
         _pistes?.Apply();
@@ -1389,13 +1428,25 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     private void ApplyNearTrees()
     {
-        // every restyle: each style has its own trees and range
+        ApplyGrass(restyled: true);
+        MakeNearTrees();
+    }
+
+    /// <summary>Every restyle, each style having its own trees and range, and a changed option of the realistic trees (<see cref="ApplyTreeOptions"/>).</summary>
+    private void MakeNearTrees()
+    {
         _nearTrees?.QueueFree();
         _nearTrees = null;
         if (StyleKit.Detail != MeshDetail.High || !StyleKit.TreeLod || _chunks == null || _treeMaterial == null) return;
-        var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
-        _nearTrees = new NearTrees(CatalogueTree(ModelCatalog.TreeConifer) ?? cone,
-            CatalogueTree(ModelCatalog.TreeBroadleaf) ?? crown, StyleKit.TreeReach);
+        if (CatalogueTrees(1) is { } full && CatalogueTrees(2) is { } mid && CatalogueTrees(3) is { } shade && CatalogueTrees(4) is { } dapple)
+            _nearTrees = new NearTrees(full, mid, shade, dapple, StyleKit.TreeReach, StyleKit.TreeMid, StyleKit.TreeMid + StyleKit.TreeMidFade, StyleKit.TreeShadeNear);
+        else
+        {
+            var (cone, crown) = ChunkNode.HighDetailTrees(_treeMaterial);
+            _nearTrees = new NearTrees(cone, crown, StyleKit.TreeReach);
+        }
+        _nearTrees.CastShadows(StyleKit.TreeShadows);
+        (_treeReach, _treeShade) = (StyleKit.TreeReach, StyleKit.TreeShadeNear);
         // under the terrain, an origin container: the floating origin moves it with the tiles
         // the earth world's leaves draw theirs there (#1510): the flat streamer is out of the tree
         ((Node?)_earth ?? _chunks!).AddChild(_nearTrees);
@@ -1403,17 +1454,42 @@ public partial class ClientWorld : Node3D, IOriginContainer
         _nearTrees.Visible = (_chunks.HiddenLayers & TileLayers.Trees) == 0;
     }
 
-    /// <summary>
-    /// The applied style's model for a tree (<see cref="ModelCatalog"/>), with its bark and leaf
-    /// materials; null where the style has none and the builders' trees serve.
-    /// </summary>
-    private static Mesh? CatalogueTree(string id)
+    private float _treeReach, _treeShade;
+
+    /// <summary>The realistic styles' tree distance and tree shadows (#2791), live; the materials have theirs from <see cref="StyleKit.ApplyEffects"/>.</summary>
+    private void ApplyTreeOptions()
     {
-        if (ModelCatalog.Mesh(id) is not { } model) return null;
-        var mesh = (ArrayMesh)model.Duplicate();
-        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            mesh.SurfaceSetMaterial(s, StyleKit.TreeSurface(id, ImpostorBake.IsLeaves(mesh, s)));
-        return mesh;
+        // the shadow meshes' materials hold both distances and are not restyled: trees made anew
+        if (StyleKit.Realistic && !(Mathf.IsEqualApprox(_treeReach, StyleKit.TreeReach) && Mathf.IsEqualApprox(_treeShade, StyleKit.TreeShadeNear))) MakeNearTrees();
+        _nearTrees?.CastShadows(StyleKit.TreeShadows);
+    }
+
+    /// <summary>The realistic styles' grass, flowers and stones near the camera (<see cref="GroundScatter"/>), by the settings.</summary>
+    private void ApplyGrass(bool restyled = false)
+    {
+        var s = GameSettings.Current;
+        // Realistic− is the light one: half as thick and no further than 35 m
+        float density = !StyleKit.Realistic || GameSettings.Lean ? 0 : (float)s.GrassDensity * (StyleKit.EffectsOn ? 1f : 0.5f) * (GameSettings.Cheap ? 0.5f : 1f);
+        float reach = StyleKit.EffectsOn ? s.GrassReachM : Math.Min(s.GrassReachM, 35);
+        if (!restyled && _grassAsBuilt == (density, reach)) return;
+        _grassAsBuilt = (density, reach);
+        _grass?.QueueFree();
+        _grass = null;
+        if (density <= 0 || Ground is not { } ground || _worldOrigin == null || _chunks == null) return;
+        _grass = new GroundScatter(ground, _worldOrigin, density, reach);
+        ((Node?)_earth ?? _chunks).AddChild(_grass);
+    }
+
+    /// <summary>The applied style's model of every tree of <see cref="TreeKinds"/>; null where the style has none and the builders' two serve.</summary>
+    private static Mesh[]? CatalogueTrees(int level)
+    {
+        var trees = new Mesh[TreeKinds.Count];
+        for (int i = 0; i < trees.Length; i++)
+        {
+            if (ModelCatalog.Tree(i, level) is not { } mesh) return null;
+            trees[i] = mesh;
+        }
+        return trees;
     }
 
     /// <summary>The style's sun, or none: made here, pointed by <see cref="World.DayNight"/>.</summary>
@@ -1884,7 +1960,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
 
     /// <summary>Whether a place (LV95 notation) stands on the region's own data, as the server asks it (<c>ServerWorld.InRegion</c>).</summary>
     private bool InRegion(double e, double n) => _earth != null
-        ? _earth.Leaves.InRegion(e, n)
+        ? _earth.Leaves.InRegion(GlobalPos.FromLv95(e, n, 0).ToEcef())
         : _chunks != null && _chunks.AvailableTiles.Contains(Terrain.Format.TileId.FromLv95(e, n));
 
     /// <summary>My own networked player node, once the server has spawned it.</summary>
@@ -2166,6 +2242,13 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // a coaster (#2585): its train on the platform, getting out of it again
             else if (p.CoasterInteraction() is { } coaster)
                 yield return (PlayerInput.InteractMount, coaster.Text);
+            // an airport's control tower and its radio, a cockpit's too (#2642)
+            if (Airports.Airfield.TowerCabs.InteractionFor(p) is { } tower) yield return (PlayerInput.InteractMount, tower.Text);
+            if (Airports.Radio.AirRadio.Instance is { Listening: true } airRadio)
+            {
+                yield return (PlayerInput.RadioNext, airRadio.TunedText);
+                if (airRadio.AskText is { } ask) yield return (PlayerInput.AirRadioAsk, ask);
+            }
             // a bus door's button in reach, inside or out (#162)
             if (p.DoorButtonInteraction() is { } button)
                 yield return (PlayerInput.InteractMount, button.Text);
@@ -2236,12 +2319,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 yield return (PlayerInput.FightKick, "Kick");
                 yield return (PlayerInput.FightBlock, "Block (hold)");
             }
-            else if (p.SwordDrawn && p.Ride == RideKind.OnFoot)
+            else if (p.Sword.Drawn && p.Ride == RideKind.OnFoot)
             {
                 // the sword (#1371): the attack, its charge, the dodge and the lock
                 yield return (PlayerInput.UseItem, "Swing (again in rhythm: combo; hold after a swing: charged)");
                 yield return (PlayerInput.SwordDodge, "Dodge");
-                yield return (PlayerInput.SwordLock, p.SwordLocked ? "Let go of the lock" : "Lock on");
+                yield return (PlayerInput.SwordLock, p.Sword.Locked ? "Let go of the lock" : "Lock on");
             }
             else if (p.InAura)
             {
@@ -2341,6 +2424,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 // a stand's seat (#885), before the dance: E sits there first
                 else if (p.Sitting) yield return (Interiors.PotTables.Near(p.GlobalPosition) != null ? PlayerInput.Jump : PlayerInput.InteractMount, "Stand up");
                 else if (p.SeatInteraction() is { } seat) yield return (PlayerInput.InteractMount, seat.Text);
+                // on a concert's stage beside the artist (#2888), before the music's own dance
+                else if (p.DuetInteraction() is { } duet) yield return (PlayerInput.InteractMount, duet.Text);
                 else if (Interiors.InteriorManager.Instance?.OutsideDoorInReach(p) == null
                     && Items.RadioManager.Instance?.NearestMusic(p.GlobalPosition, Items.RadioManager.DanceRadius, heard: p.DanceId == 0) != null)
                     yield return (PlayerInput.InteractMount, p.DanceId == 0 ? "Dance" : "Stop dancing");

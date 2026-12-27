@@ -357,6 +357,9 @@ public sealed class RegionHeights
     /// <summary>Whether the region has the leaf (an entry in its frame's bundle).</summary>
     public bool Has(CubeKey leaf) => _index.TryGetValue(leaf.AncestorAt(FrameLevel), out var index) && index.ContainsKey(leaf);
 
+    /// <summary>How long a leaf's entry is on disk, every kind together (0: none): what a block costs, near enough to order the blocks (#2905).</summary>
+    public int EntryBytes(CubeKey leaf) => _index.TryGetValue(leaf.AncestorAt(FrameLevel), out var index) && index.TryGetValue(leaf, out var at) ? at.Length : 0;
+
     /// <summary>A leaf's entry bytes, or null.</summary>
     private byte[]? Entry(CubeKey leaf)
     {

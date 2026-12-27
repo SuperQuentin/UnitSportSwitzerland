@@ -150,6 +150,7 @@ public class InteractOutlineTests
         return found;
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void EveryInteractPromptNamesItsOutline()
     {
@@ -161,6 +162,7 @@ public class InteractOutlineTests
             + "or list the method with why): " + string.Join("; ", unlisted));
     }
 
+    [Trait("Reads", "Repo")]
     [Fact]
     public void TheListHoldsNoStaleEntries()
     {

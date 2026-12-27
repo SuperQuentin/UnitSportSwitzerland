@@ -14,6 +14,7 @@ public class HandGripTests
         new object[] { GripId.Sword }, new object[] { GripId.Microphone },
         new object[] { GripId.Guitar }, new object[] { GripId.Stick },
         new object[] { GripId.LapBar }, new object[] { GripId.Case }, new object[] { GripId.Cart },
+        new object[] { GripId.Wand },
     };
 
     private static Vector3[] Ring(HandGrip g, int finger)
