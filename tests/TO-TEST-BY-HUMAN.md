@@ -2910,6 +2910,10 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Aim one in a tight spot and turn it with the wheel → the ghost and its bent arrow tell where it goes before building
 - [ ] On a gamepad and in VR → both kinds can be picked on the 10-sector wheel and read
 
+## Fences on banks (#3094)
+
+- [ ] Walk along a village or suburb street with banks beside it (Renens at LV95 2535188,1154775; a vineyard village above Lake Geneva) → fences and walls step down a bank in short pieces, each with its posts in the ground; none floats over a crest or sticks out of a bank, and no long gap looks odd where a piece was left out
+
 ## Concert frame rate, camera feeds and the frame cap ([#3115](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3115))
 
 - [ ] Walk and drive in meadows and on steep ground in Cartoon → the plainer ground (no grain by the vertex) is acceptable, nothing pops or cracks as you approach
