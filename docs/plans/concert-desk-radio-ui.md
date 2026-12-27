@@ -75,6 +75,18 @@ The "i" marker beside each button goes: a plain name or a line under it says wha
 
 Crossed out is a different shape, not only a paler colour. The same facts in words are in the tooltip and in an opened song. A song that was read and leans no way (no events) counts as read.
 
+### Tracking a song
+
+Added Dec 27 2026, approved on the mockup. Songs tab: **Tracking** in an opened song of the set shows a page in place of the library; the set stays in sight, an arrow goes back.
+
+- **Status**: Not tracked, Waiting its turn, Tracking (percent, step, bar), Tracked, Stopped, Failed (with the reason). While it runs the percent is also on the song's row.
+- **One button**: Start tracking, then Stop while it runs, then Track again once the videos changed. Remove tracking is apart. Stopping or failing leaves the performance the song had.
+- **Mini timeline** (tracked songs): dance, lips and place on the stage along the song, light where a video shows it, with the share at the end of the row and the playhead while that song plays.
+  It is `MotionStrip`, made smaller; it is for looking at, a click does nothing. The full strip with the skeleton and the stage stays in Setup > Singer's moves.
+- **Videos**: a list of up to `CdLimits.TrackInputs` (12) with add and remove, locked while it runs. After a run each says Used, or Not used and why. A video is named by its title when known, else by its link.
+- Adding a video tracks all of them again, since no video is kept: a few minutes a video. The song keeps its performance until the new one is ready.
+- The radio shows only the dance and lips icons.
+
 ## Corrections to the mockups, from the code
 
 - A set holds **40** songs (`ConcertService.MaxSetSongs`), not 12: the set scrolls, and the count reads "9 songs". 12 is only the most the seed draws.
@@ -98,6 +110,20 @@ Crossed out is a different shape, not only a paler colour. The same facts in wor
 The one new server action: `/concert song after <n | title | cd id>` puts a song straight after the one playing. It moves a song of the set, or adds one from the library.
 `HeldSet.PlayNext` does the maths and the playing song does not jump. Same permission as the other song verbs, in `ServeSong`, so a bot has it too. No new RPC.
 
+## Tracking: what the server gains
+
+Today `/concert track` works on the song playing only, cannot be stopped, tells its progress to who asked, and forgets the links.
+
+- **Any song of the set**: `/concert track` takes a song (`<n | title | cd id>`) before its links; without one it is the song playing, as now.
+- **Stop**: `/concert track stop [song]`. A token of its own for the running job in `CdLibrary.TryTrack`, linked to the one of the shutdown; the temp folder is deleted as today. A waiting song just leaves the queue.
+- **One queue**: the one of `/concert song new` (`_newSongs`), so tracking asked for either way waits its turn and shows as such.
+- **Status for everyone at the desk**: song, state, percent, step and position in the queue, sent on change and to a late joiner. At most once a second.
+  Whether it is a new field or RPC is settled in phase 3; if the RPC set changes, the protocol number goes up.
+- **The links stay with the song**, in its JSON on the server, with what each was used for: `SongLink.Allowed` again when read, 12 at most, 300 characters each. Links only, never a video, and no path of a local file is sent to clients.
+- **Why a video was left out**: `tools/video-track.py` already says it in its notes; it has to print it in a form the server reads, as the `[track]` lines.
+- **Who**: starting is who may burn (`MayBurn`); stopping is who started it, the show's operator or an admin; replacing or removing a performance is the operator or an admin, as now. All checked on the server.
+- Bots: nothing to do, a bot runs no show. Keyboard, pad and VR: buttons and rows of the desk, no new key.
+
 ## Phases: three PRs
 
 Each leaves the game whole. In order, since 2 and 3 use what 1 adds.
@@ -107,7 +133,7 @@ Each leaves the game whole. In order, since 2 and 3 use what 1 adds.
 2. **Radio side panel** (medium). `RadioUi` split into what it does (kept: `Now`, `PlayCd`, `Skip`, `MayChange`...) and its layout (new, `RadioUi.Layout.cs`).
    `ShowLibrary`, `LibraryLabel` and `PlayerLabel` go, and the checks that press them follow: `RadioPanelProbe`, `RadioSongCheck`, `CarCdCheck`.
 3. **Concert desk** (large). One PR for the three tabs, because a desk that is half old and half new would be worse than either. A file per tab: `ConcertDeskUi.Songs.cs`, `.Live.cs`,
-   `.Setup.cs`, `.Bar.cs`; commits in that order. Control names the checks look up (`song_up_2`, `master`, `record`...) are kept where the control still exists;
+   `.Setup.cs`, `.Bar.cs`, `.Track.cs` (the tracking page); commits in that order. Control names the checks look up (`song_up_2`, `master`, `record`...) are kept where the control still exists;
    `op_5` becomes film mode, then the camera. Old tab ids map to the new ones in
    `SelectTab`, so `ConcertDeskProbe`, `ConcertEmojiProbe`, `ConcertRecordProbe` and `MotionShots` change little.
 
@@ -135,10 +161,10 @@ Each leaves the game whole. In order, since 2 and 3 use what 1 adds.
 |---|---|
 | 1 | unit: an old JSON without a version, round trip, a missing or hostile `v`, the pinned fingerprint. A client sees the server's number. Icons in both states |
 | 2 | `--radiopanelcheck`, the radio song and car CD checks; pictures of the six cases at 1280x720, 800x600 and 1920x1080 |
-| 3 | `--concertdeskcheck` (with `newsong` and `tracking`), `--concertsongcheck`, `tools/concertsongcheck.sh`, `--concertrecordcheck`, `--concertemojicheck`; unit tests for `PlayNext`; pictures of each tab, also for a player who does not run the show |
+| 3 | `--concertdeskcheck` (with `newsong` and `tracking`), `--concertsongcheck`, `tools/concertsongcheck.sh`, `--concertrecordcheck`, `--concertemojicheck`; unit tests for `PlayNext`, the track command's words and the stored links; `tools/concertmotioncheck.sh` with a stand-in tracker: start, the status on a second client, stop, a song that keeps its old performance; pictures of each tab, also for a player who does not run the show |
 | all | `tools/test.sh quick`; `net` for 1 and 3; the checklist of `ui/ux-guidelines`; what needs a hand, a pad or a headset goes to `tests/TO-TEST-BY-HUMAN.md` |
 
-Notes to update: `items/radio`, `concert/concerts`, `concert/new-song`, `concert/desk-tracking`, `concert/record`, `audio/lyric-mood`.
+Notes to update: `items/radio`, `concert/concerts`, `concert/new-song`, `concert/desk-tracking`, `concert/tracked-performance`, `concert/video-track`, `concert/record`, `audio/lyric-mood`.
 
 ## Not in this
 
