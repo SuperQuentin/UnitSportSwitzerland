@@ -91,6 +91,30 @@ public sealed class VillageDressingTests
     }
 
     [Fact]
+    public void OnABankFencesStepWithTheGroundAndAreLeftOutWhereItIsTooSteep()
+    {
+        // #3094: the same village street on ground rising along it (east), so each frontage runs up a slope
+        var houses = Row();
+        VillagePlan.VillageInput On(float grade) =>
+            new(Tile, new BuildingTile { Id = Tile, Buildings = houses.Select(h => h.B).ToList() }, houses.Select(h => (Plot?)h.Fp).ToList(),
+                Street(500), p => p.X * grade, "VD", DressRegion.Plateau);
+        // the frontage line (z above 494.5) runs east-west: a piece's ends are its middle -+ half its length along x
+        List<DressItem> Line(float grade) => VillagePlan.Plan(On(grade)).Where(i => Fronts.Contains(i.Kind) && i.At.Y > 494.5f).ToList();
+        int level = Line(0f).Count;
+        Assert.True(level > 0);
+        // 30 %: every piece's ends are within its posts' sink of the ground it stands on, so pieces are shorter and there are more
+        var slope = Line(0.3f);
+        Assert.NotEmpty(slope);
+        Assert.All(slope, f => Assert.True(f.Length * 0.5f * 0.3f <= VillagePlan.StepMax + 1e-4f, $"{f.Kind} {f.Length:F2} m long on 30 %"));
+        Assert.All(slope, f => Assert.Equal(f.At.X * 0.3f, f.Y, 3));
+        Assert.True(slope.Count > level);
+        // 70 %, steeper than a fence can step: none along the street
+        Assert.Empty(Line(0.7f));
+        // 10 %: as on level ground, a 2.5 m piece's ends are 12.5 cm off
+        Assert.Equal(level, Line(0.1f).Count);
+    }
+
+    [Fact]
     public void AFrontageStopsHalfwayToTheNextHouse()
     {
         var houses = Row();
