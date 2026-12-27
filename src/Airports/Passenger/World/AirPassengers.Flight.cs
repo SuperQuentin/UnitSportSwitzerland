@@ -21,6 +21,8 @@ public partial class AirPassengers
     private const double OffSeconds = 2.5;
     /// <summary>Sent somewhere: until then where they are says nothing.</summary>
     private const double SentSeconds = 90;
+    /// <summary>So long at most a player who has just joined is waited for to stand on their ground before they are sent on: seconds.</summary>
+    private const double InWorldSeconds = 60;
 
     private readonly Dictionary<string, double> _off = [], _sent = [];
 
@@ -214,7 +216,25 @@ public partial class AirPassengers
     {
         _travel?.Close();
         _goal = new Goal(airport, stand, lat, lon, name, 0);
-        TravelCurtain.Play("", $"Arriving in {name}", Leave, () => _goal == null);
+        (_leaving, _toldAt) = (false, GameClock.Now);
+        SetOut();
+    }
+
+    private bool _leaving;
+    private double _toldAt;
+
+    /// <summary>
+    /// On the way as soon as this player is in the world. Back after logging off in flight the word comes a second after the join, while the
+    /// world still loads: the jump took the loading camera there, and the player was never put anywhere.
+    /// </summary>
+    private void SetOut()
+    {
+        if (_goal is not { } goal || _leaving) return;
+        // (the teleporter moves whoever has the view: never the camera of the loading screen)
+        if (_me() is not { } p || !IsInstanceValid(p) || Teleporter.Instance?.ActiveTarget() != p) return;
+        if (!p.Placed && !p.Aboard && GameClock.Now - _toldAt < InWorldSeconds) return;
+        _leaving = true;
+        TravelCurtain.Play("", $"Arriving in {goal.Name}", Leave, () => _goal == null);
     }
 
     /// <summary>Under the curtain: out of the aircraft, and there.</summary>
@@ -235,6 +255,7 @@ public partial class AirPassengers
     public override void _PhysicsProcess(double delta)
     {
         if (_goal is { Until: > 0 } && _me() is { } p && IsInstanceValid(p)) Hold(p);
+        else SetOut();
     }
 
     /// <summary>Held at the gate until the building is there to stand in; on the ground outside it when it never comes.</summary>
