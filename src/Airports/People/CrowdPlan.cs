@@ -260,7 +260,7 @@ public sealed class CrowdPlan
                 if (f.Strolls && !shared.Chance(40)) continue;
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
-                if (f.Arrives) { off += dice.Between(1600, 4600); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
+                if (f.Arrives) { off += CabinTimes.Gap(ref dice); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
                 else
                 {
                     // more in the middle than at the ends of the hour they come in

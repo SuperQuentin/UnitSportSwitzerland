@@ -9,7 +9,9 @@ public sealed record CrowdFlight(string Id, bool Arrives, int Gate, int Seats, b
     /// <summary>What a crowd shows of a flight's passengers: two in five, few enough to draw and enough to fill a gate.</summary>
     public const int SharePercent = 40, Fewest = 4, Most = 90;
 
-    public int People => Math.Clamp(Seats * 85 / 100 * SharePercent / 100, Fewest, Most);
+    public int People => PeopleOf(Seats);
+    /// <summary>How many of an aircraft's passengers are shown, in the terminal and in its cabin alike.</summary>
+    public static int PeopleOf(int seats) => Math.Clamp(seats * 85 / 100 * SharePercent / 100, Fewest, Most);
 
     // departures
     /// <summary>The earlier of the timetable and the truth: what passengers come for.</summary>

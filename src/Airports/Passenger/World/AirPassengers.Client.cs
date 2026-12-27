@@ -265,11 +265,12 @@ public partial class AirPassengers
         if (!PassengerPlaces.AboardAircraft(p.DeckOn)) return false;
         if (Instance is not { } me) return false;
         if (TransitService.Instance?.IsTransit(p.DeckOn) != true) { PassengerService.Say("One moment."); return true; }
-        if (PassengerPlaces.FlightOf(p.DeckOn) is not var (_, flight, seats)) return false;
+        if (PassengerPlaces.CabinOf(p.DeckOn) is not var (crowd, seats)) return false;
         if (seat < SeatPlan.First) { PassengerService.Say("That is the crew's place."); return true; }
         var r = me._me() == p ? me.Record : me.Authority ? me.RecordOf(p) : new PassengerRecord();
         int row = seats.Row(seat);
-        if (r.HasPass && r.Flight == flight.Id && seats.Has(r.Seat))
+        // (on the way no airport has the flight: the pass is still for the seat in it)
+        if (r.HasPass && (r.Step == PassengerStep.Flying || PassengerPlaces.FlightOf(p.DeckOn) is var (_, flight, _) && r.Flight == flight.Id) && seats.Has(r.Seat))
         {
             int own = seats.Row(r.Seat);
             if (own == row) { seat = r.Seat; return false; }
@@ -277,8 +278,11 @@ public partial class AirPassengers
             return true;
         }
         // no pass for this flight: any seat of the row that is nobody's
-        seat = SeatPlan.First + row * seats.Across + Random.Shared.Next(seats.Across);
-        return false;
+        int first = SeatPlan.First + row * seats.Across, from = Random.Shared.Next(seats.Across);
+        for (int k = 0; k < seats.Across; k++)
+            if (first + (from + k) % seats.Across is var s && !crowd.Has(s)) { seat = s; return false; }
+        PassengerService.Say("This row is full.");
+        return true;
     }
 
     /// <summary>What E at a seat says aboard an airport's aircraft; null elsewhere.</summary>

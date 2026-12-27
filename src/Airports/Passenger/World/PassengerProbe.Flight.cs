@@ -90,6 +90,7 @@ public partial class PassengerProbe
         Me.TryInteract();
         Expect(await Until(() => Me.Sitting, 10), "seated");
         Expect(Desk.DestinationText == null, "no button while the doors are open");
+        await Others("at the stand");
         Say($"seated {seat} {craft.Body.Name}");
         if (!Solo) await Heard("SEE", "there", 60);
 
@@ -107,6 +108,8 @@ public partial class PassengerProbe
             Expect(over > Avatar.Fleet.FleetCabin.BackHeight, F($"seated, the view goes over the seat backs ({over:0.00} m)"));
         }
         await Picture("f1_doors_shut");
+        await Others("before pushback", all: true);
+        if (Solo && _dir != null) await CabinCost();
 
         // on the ground: pushback, taxi, take-off
         ProcessPriority = 1000;
@@ -119,6 +122,7 @@ public partial class PassengerProbe
         Expect(await Until(() => Desk.Record.Trip?.Airborne == true || !Me.Aboard, 5400) && Me.Aboard, "it takes off with me in it");
         await Pace(1);
         Expect(Me.Sitting, "seated still");
+        await Others("after take-off", all: true);
         await Views("f3_airborne");
         Expect(await Until(() => Air.EnRouteOf(Me.DeckOn[Math.Min(2, Me.DeckOn.Length)..]) is { } e && AirTraffic.Clock > e.Ways[0].Leg.Start + 3 || !Me.Aboard, 900) && Me.Aboard, "beyond the airport it flies on");
         if (s_off == "air") { GD.Print($"{Log} logs off in the air"); return; }
@@ -160,6 +164,7 @@ public partial class PassengerProbe
         }
         Me.WalkControls = null;
         Expect(Me.Aboard && Me.DeckPos.DistanceTo(from) > 1.5f && Me.DeckPos.DistanceTo(from) < 25, F($"walks the aisle at {way.At(AirTraffic.Clock).H:0} m, {way.At(AirTraffic.Clock).Speed:0} m/s ({Me.DeckPos.DistanceTo(from):0.0} m)"));
+        await Others("in the cruise", all: true);
         await Views("f5_cruise");
         if (s_to != null) { await AllTheWay(way, flight); return; }
 
@@ -176,6 +181,62 @@ public partial class PassengerProbe
         Say("goes");
         Expect(ui.Choose("Go there now"), "or go");
         await Landed(flight);
+    }
+
+    /// <summary>The other passengers and the crew (#3049): drawn, never on this player's seat.</summary>
+    private async Task Others(string when, bool all = false)
+    {
+        var cabins = People.AirportCabins.Instance;
+        if (Plane is not { } plane || cabins == null) { Expect(false, $"{when}: a cabin with people"); return; }
+        await Until(() => cabins.Of(plane.Name) is { Settled: true } p && (!all || p.Passengers > 0), 20);
+        if (cabins.Of(plane.Name) is not { } people) { Expect(false, $"{when}: a cabin with people"); return; }
+        int mine = Desk.Record.HasPass ? Desk.Record.Seat : -1;
+        int due = PassengerPlaces.CabinOf(Me!.DeckOn) is var (crowd, _) ? crowd.All.Length : 0;
+        GD.Print(F($"{Log} {when}: {people.Passengers} of {due} passengers and {people.Crew} crew in the cabin, {people.Moving} of them move, {cabins.StepMs:0.00} ms"));
+        Expect(people.Crew >= 2 && !people.Seats.Contains(mine) && (!all || due > 0 && people.Passengers == Math.Min(due, People.TerminalPeople.Cap)), $"{when}: they and the crew are there, and nobody in my seat");
+    }
+
+    /// <summary>What a frame costs with the cabin's people and without, in turns.</summary>
+    private async Task CabinCost()
+    {
+        var cabins = People.AirportCabins.Instance!;
+        var view = GetViewport().GetViewportRid();
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        RenderingServer.ViewportSetMeasureRenderTime(view, true);
+        var clock = new System.Diagnostics.Stopwatch();
+        async Task Frame() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        async Task<(double Frame, double Gpu, double Draws, double Step)> Turn(bool on)
+        {
+            cabins.Shown = on;
+            // (looked at twice a second, then a few frames to settle)
+            await Seconds(1.2);
+            await Until(() => (cabins.Of(Plane!.Name) is { Settled: true }) == on, 10);
+            var (f, g) = (new List<double>(), new List<double>());
+            double step = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                clock.Restart();
+                await Frame();
+                f.Add(clock.Elapsed.TotalMilliseconds);
+                g.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(view));
+                step += cabins.StepMs / 40;
+            }
+            f.Sort(); g.Sort();
+            return (f[20], g[20], Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame), step);
+        }
+        var (frame, gpu) = (new List<double>(), new List<double>());
+        var (with, without) = (default((double Frame, double Gpu, double Draws, double Step)), default((double Frame, double Gpu, double Draws, double Step)));
+        for (int k = 0; k < 9; k++)
+        {
+            (with, without) = (await Turn(true), await Turn(false));
+            frame.Add(with.Frame - without.Frame);
+            gpu.Add(with.Gpu - without.Gpu);
+        }
+        cabins.Shown = true;
+        RenderingServer.ViewportSetMeasureRenderTime(view, false);
+        frame.Sort(); gpu.Sort();
+        GD.Print(F($"{Log} cabin people from the seat: frame {with.Frame:0.00} ms with, {without.Frame:0.00} without, {frame[4]:+0.00;-0.00} in the middle of 9 turns; GPU {gpu[4]:+0.00;-0.00} ms, {with.Draws - without.Draws:+0;-0} draws, own step {with.Step:0.00} ms"));
+        Expect(frame[4] < 3, "within the people's 3 ms");
     }
 
     private double Moving() => Plane is { } b && IsInstanceValid(b) ? b.Velocity.Length() : 0;
@@ -329,6 +390,8 @@ public partial class PassengerProbe
         foreach (var (what, from, at, fov) in new[]
         {
             ("inside", eye, eye + (sits ? new Vector3(side, -0.12f, -0.75f) : new Vector3(0, -0.12f, -1)), 70f),
+            ("aisle", new Vector3(0, eye.Y + 0.3f, eye.Z + 1.5f), new Vector3(0, eye.Y - 0.15f, eye.Z - 6), 75f),
+            ("aisle_aft", new Vector3(0, eye.Y + 0.3f, eye.Z - 1.5f), new Vector3(0, eye.Y - 0.15f, eye.Z + 6), 75f),
             ("outside", new Vector3(-34, 9, -30), new Vector3(0, 2, 0), 45f),
         })
         {

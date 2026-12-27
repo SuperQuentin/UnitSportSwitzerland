@@ -125,7 +125,7 @@ public partial class AirPassengers
                 if (!r.Travels) return PassengerAnswer.NoTicket;
                 if (FlightOf(r) is not { } f) return PassengerAnswer.NoFlight;
                 if (PassengerRules.Offered(f, now, SeatPlan()) is var no && no != PassengerAnswer.Ok) return no;
-                return PassengerRules.CheckIn(r, SeatPlan()!.Value, Taken(r), what == PassengerAsk.AnotherSeat);
+                return PassengerRules.CheckIn(r, SeatPlan()!.Value, Taken(r, f, SeatPlan()!.Value), what == PassengerAsk.AnotherSeat);
                 SeatPlan? SeatPlan() => PassengerPlaces.SeatsOf(r.Airport, f);
             }
             case PassengerAsk.TakeBag:
@@ -166,9 +166,10 @@ public partial class AirPassengers
 
     private static Flight? FlightOf(PassengerRecord r) => r.Travels ? AirportFlights.Book(r.Airport)?.Find(r.Flight, AirportFlights.Now) : null;
 
-    private HashSet<int> Taken(PassengerRecord but)
+    /// <summary>The seats of a flight that are somebody's: on a pass, or another passenger's (#3049).</summary>
+    private HashSet<int> Taken(PassengerRecord but, Flight f, SeatPlan seats)
     {
-        var taken = new HashSet<int>();
+        var taken = new HashSet<int>(PassengerPlaces.CrowdOf(f, seats).Seats);
         foreach (var o in _records.Values) if (o != but && o.HasPass && o.Flight == but.Flight && o.Airport == but.Airport) taken.Add(o.Seat);
         return taken;
     }
