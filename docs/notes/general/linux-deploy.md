@@ -1,9 +1,12 @@
 # Linux server deploy: `tools/deploy-linux.sh`
 
 - One Git Bash command builds the Linux x86_64 **dedicated server** and deploys it to a Debian/Ubuntu host over SSH:
-  `tools/deploy-linux.sh` (everything), or pick steps: `--setup`, `--build` (export + upload), `--chunks`, `--leaves`, `--restart`;
+  `tools/deploy-linux.sh` (everything), or pick steps: `--setup`, `--build` (export + upload), `--chunks`, `--leaves`, `--layouts`, `--restart`;
   `--check` reports and changes nothing; `--dry-run` prints every change instead of making it; `--no-chunks`/`--no-leaves` skip
   the tiles or the leaves. The earth flip (D2, protocol 96): the runbook at the end.
+- **`--layouts`** (#1186, `net/house-layouts`): publishes, installs and restarts the house layout service alone, then waits for
+  `/api/me` to answer; the game server keeps running. A game server updating itself from releases never touches the layout
+  service: it only changes with `--build` or `--layouts`.
 - **One-time setup:** `cp tools/deploy.env.example tools/deploy.env` (gitignored) and set `DEPLOY_HOST=user@host`; env vars override
   the file. Key auth is required: `ssh-keygen` once, then `ssh-copy-id user@host`. The user needs sudo (with a password is fine,
   the setup step asks for it through `ssh -t`, so run it from a real terminal; `--check`/`--dry-run` without a terminal report without root). Linux export templates must be installed (Godot editor > Manage Export Templates).
@@ -57,7 +60,8 @@
     else `docker-compose-plugin`, else `docker-compose`). If none of them gives `docker compose`, it stops and points
     to Docker's install page.
   - It uploads `tools/nakama/` **without `.env`** to `$NAKAMA_DIR` (default `$DEPLOY_DIR/nakama`), then runs
-    `up.sh up` as root.
+    `up.sh up` as root, and restarts the `nakama` container so changed modules load (compose sees no change when only a
+    mounted file differs).
   - The first run makes the host's `.env` (random keys, mode 600). Every later deploy keeps it: a new encryption key
     would log everyone out, and a new Postgres password would lock Nakama out of its volume.
   - **Behind Caddy** (#1205, a host with `TILES=1`): Nakama listens on 127.0.0.1 only and Caddy serves it at
