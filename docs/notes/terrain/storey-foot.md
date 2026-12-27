@@ -31,6 +31,25 @@ measure.
 - The faced footing pieces under the base (`PlinthFrontOf`) get the same dress. Le Lignon (#146, one 74 m slab filed under
   the shopping centre's register entry, the ground up to 16 m under its floor along the pavement) is the case.
 
+## The storeys carried down
+
+A dressed base taller than about a storey and a half reads as a fortress; a real slope house simply stands lower on that
+side. So the building's own look goes on down through the base in whole storeys, and only the last 1.5 m to 1.5 storeys
+stays base:
+
+- Each corner of a dressed wall triangle carries the ground's depth under the floor a metre out (`DropOut`, cached per
+  solid) in its UV2.x fraction: `StoreyFoot.Carry(count, drop)` = count + drop / 100. Interpolated along the wall the
+  fraction is the ground's line and the count stays whole. A faced footing piece takes the depth along its wall's edge
+  between that triangle's corners, so the two meet without a step.
+- The shader (`fragment`, before the style branches) splits them, takes the depth at the window column's middle (its slope
+  along u from derivatives taken outside any branch) and carries `floor((drop - 1.5) / storey)` storeys
+  (`StoreyFoot.Carried`, `BaseMin`). A carried storey is drawn as one of the building's upper storeys (the grid, the
+  estate bands, a regional look's stone with its windows); under a chalet's, a granary's or a barn's look it is the
+  masonry ground storey. The base under them is `plinth_facade`, its ledge at its new top. `detail` stays on the wall's
+  own coordinate, so the far fade does not seam.
+- No window's foot comes within a metre of the ground at the column's middle; a window's own sill height adds to that.
+- `--no-carry` draws #3077's base without the carried storeys (the shots' middle side).
+
 ## Footing pieces find their wall
 
 `Footings` cuts long wall bottoms every 4 m (`FootingStep`). #2423 matched a piece to its wall by the triangle's corners
@@ -43,6 +62,7 @@ triangle and `Footing.Triangle` carries it: the match is one look-up, and a Gene
 - **The audit:** `--barewallaudit OUT.csv --chunks DIR [--tiles ...]` tallies the wall under the storeys' line by the rule
   that dresses it (window grid, footing, look, party wall...), with each solid's distance to the street. The first
   version measured from each triangle's own top and overcounted about five times.
-- **The before:** `--no-storeyfoot` leaves every base undressed.
+- **The before:** `--no-storeyfoot` leaves every base undressed; `--no-carry` dresses it without carried storeys. The
+  audit's `carried` column is the part drawn as storeys.
 - **The cost:** `--storeyfootbench N --chunks DIR --tiles ...` times the building mesh with the dress and without it, and
   prints the footing pass, the buildings' pass and the six costliest buildings.
