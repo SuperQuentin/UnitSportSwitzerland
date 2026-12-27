@@ -20,8 +20,8 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   and aircraft that taxi are looked for ten times a second within 350 m. Each peer does this by itself, so a held-up vehicle can be some metres off
   another peer's for a moment.
 - **Bridges** (`SiteBridges`): a stand's bridge takes the front door and brings power (`RampStand`); its column and its cab's way are shut in the yard's ground.
-- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. A Geneva that wakes up has its rows and yards after
-  35 to 80 s (measured beside other runs), its buses 15 to 20 s later; a stand's gate and door are found when it first needs them. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
+- **Cost**: yards, turns and the day's buses are planned on two low-priority threads, nearest stands first. Geneva's rows take
+  8 to 11 s in the unit tests and its buses 3 to 6 s more; in the game on a PC full of other runs 26 s and 12 s (#3005; it was 36 to 79 s and 15 to 20 s); a stand's gate and door are found when it first needs them. Vehicles, hoses and looks for a stand somebody is at are made on a thread of their own (`AtOnce`), not behind the plans.
 - **By distance**: a turnaround is whole (`RampView`) within 130 m, made one piece a frame, its vehicles used again (`RampRigs`); of it a vehicle within 40 m or
   raised is itself, farther one instance of its kind's plain mesh (`RampFleet`, all kinds in one draw each, stiff: a train does not bend). People to 150 m,
   shadows to 170 m, vehicles to 900 m, moved less often the farther. All stands together pose four or five people a frame.
@@ -46,8 +46,14 @@ One node beside `AirTraffic` on every peer. It reads the traffic's aircraft (`Fi
   in a floodlight mast (`AirfieldLights.MastsOf`), in the buses' park or at their stops (`ApronBuses.Ground`, found first: a Saturday's rows once left it no room and no bus drove; each row is then
   tried on the buses' own roads, `ApronBuses.Lets`, and stands only if the ways that pass it are still found: strips kept free do not say how much room a turn needs); never where a
   row would cut the ground in two (`ServiceRoads.Cuts`) or its ends have no way there and back. A narrow apron has not room for all: Zurich
-  parks 225 of 352, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
-- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the rows) and how its vehicles get there: from the rows by
+  parks 231 of 352, mostly baggage trains are left, and those come out of a door. That rule is never bent for a place.
+- **Trying a row costs only the ground round it**: `ServiceRoads.Try` shuts its cells and prices those near them anew; lines, turns and the buses' ways and
+  stops that do not pass there stay (shutting makes nothing cheaper, and where no way was there is none). `Undo` puts all back. The buses' day is then planned on
+  the same `ApronBuses` the rows were tried on (`Place.Drivers`), so rows and buses are never planned at once (`Ask`).
+  `RoadsChangedBitByBitAreAsMadeAnew` compares with roads made afresh.
+- **Floodlight masts** are solid in the service roads (kept 5.5 m from: nearer, a line passes where a bus cannot turn) and in every yard. A lane that masts
+  close is the mast rule's fault (`AirfieldLights.Masts`), not the buses': Zurich once had no bus because of three masts.
+- **`RampYard`**: a stand's own ground (the apron, buildings, neighbours' aircraft, the masts, the rows) and how its vehicles get there: from the rows by
   `ServiceRoads` to the stand's **door** (26 m of open ground two can pass on), from there searched; or out of a **gate**: a building's wall one can
   drive to, or, where none serves, a place about 100 m off on the apron. Both are looked for when first asked for, and scored by which vehicles get to
   their place and back.
