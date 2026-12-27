@@ -32,6 +32,6 @@ files). Keyboard: the command and the desk; pad and VR: the desk's buttons. `Con
 - **The REC mark** (top centre, under the compass) is on the screen only.
 - **Check**: `--concertrecordcheck` with `--chunks <main>/terrain_chunks --at 2498751,1114890 --concert 11`, windowed
   (needs `ffprobe` on PATH): frame cost off / 720p / 1080p, both sizes, flashes and clicks for sound against picture, clicks on the Concert and Crowd buses that must not be in the file,
-  the files read back.
+  the files read back. On a profile without CDs: the new set in its 1080p part plays one, and the song's peaks count as clicks.
   `--concertrecordcheck music` on a profile with a CD: 40 s of a real song to listen to, then a recording left running to close
   the window's X on (`close`: that part alone, `closeidle`: without a recording). Look at `recordings/quit.mp4` after it (quit while recording).
