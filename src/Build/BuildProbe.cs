@@ -69,6 +69,7 @@ public partial class BuildProbe : Node
             _sheet.GlobalPosition = Me!.GlobalPosition + new Vector3(0f, 0.3f, 0f);
         }
         try { await (OS.GetCmdlineUserArgs().Contains("collapse") ? CollapseChecks(Me!, Structures.Instance!)
+                : OS.GetCmdlineUserArgs().Contains("storey") ? StoreyChecks(Me!, Structures.Instance!)
                 : OS.GetCmdlineUserArgs().Contains("steady") ? Steady(Me!, Structures.Instance!) : Run(Me!, Structures.Instance!)); }
         catch (Exception e) { Expect(false, $"threw: {e.Message}"); }
         GD.Print(_failures == 0 ? "[buildcheck] RESULT: ok" : $"[buildcheck] RESULT: FAILED ({_failures})");
@@ -199,7 +200,10 @@ public partial class BuildProbe : Node
         // 6h. the ghost holds still while the body walks, turns and looks about (#3092)
         await Steady(me, structures);
 
-        // 6i. a big collapse is one event (#3110)
+        // 6i. a piece is offered on the storey stood on (#3092)
+        await StoreyChecks(me, structures);
+
+        // 6j. a big collapse is one event (#3110)
         await CollapseChecks(me, structures);
 
         // 7. tidy up: everything this probe built comes down
@@ -413,12 +417,12 @@ public partial class BuildProbe : Node
         while (Time.GetTicksMsec() < end) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private static int Sector(PieceKind kind) => Array.IndexOf(BuildGrid.Kinds, kind);
+    private static int Sector(PieceKind kind) => Array.IndexOf(BuildWheelLogic.Order, kind);
 
     /// <summary>The ring's stick direction for a sector: the first at the top, then clockwise.</summary>
     private static Vector2 Toward(PieceKind kind)
     {
-        float a = Sector(kind) * Mathf.Tau / BuildGrid.Kinds.Length;
+        float a = Sector(kind) * Mathf.Tau / BuildWheelLogic.Order.Length;
         return new Vector2(Mathf.Sin(a), -Mathf.Cos(a));
     }
 
@@ -464,8 +468,8 @@ public partial class BuildProbe : Node
         Key(Godot.Key.B, true);
         await Frames();
         Expect(wheel!.IsOpen && UiFocus.TextEntryActive, "wheel: B opens it at once and holds the keyboard");
-        Motion(new Vector2(-90f, 0f));   // a full push to the left: the roof's sector
-        Motion(new Vector2(-30f, 0f));
+        Motion(new Vector2(0f, -90f));   // a full push up: the roof's sector
+        Motion(new Vector2(0f, -30f));
         await Frames();
         Expect(wheel.Aimed == Sector(PieceKind.Roof), $"wheel: the mouse aims at the roof (sector {wheel.Aimed})");
         Wheel(MouseButton.WheelDown);
@@ -515,7 +519,7 @@ public partial class BuildProbe : Node
         Key(Godot.Key.B, true);
         await Frames();
         for (int i = 0; i < 2; i++) { Key(NextKey, true); Key(NextKey, false); }   // metal, sandbags
-        Motion(new Vector2(0f, -180f));   // up: the floor's sector
+        Motion(new Vector2(0f, 180f));   // down: the floor's sector
         await Frames();
         Expect(wheel.Aimed == Sector(PieceKind.Floor) && wheel.Shown == BuildMaterial.Sandbag, "wheel: aimed at the floor in sandbags");
         Key(Godot.Key.B, false);
@@ -584,7 +588,8 @@ public partial class BuildProbe : Node
         turned = tool.Turned;
         Pad(JoyButton.DpadUp, true);
         Expect(await Until(() => wheel.IsOpen, BuildWheelLogic.HoldSeconds + 1.0), "wheel: holding D-pad up opens it");
-        Axis(JoyAxis.RightX, 1f);   // right: sector 2, the window wall
+        Axis(JoyAxis.RightX, 0.7f);   // up and right: sector 1, the window wall
+        Axis(JoyAxis.RightY, -0.7f);
         await Frames();
         Expect(wheel.Aimed == Sector(PieceKind.WindowWall), $"wheel: the right stick aims (sector {wheel.Aimed})");
         yaw = me.LookYaw; pitch = me.LookPitch;
@@ -601,6 +606,7 @@ public partial class BuildProbe : Node
         Expect(wheel.Shown == BuildMaterial.Stone, "wheel: and back to stone");
         Expect(Mathf.IsEqualApprox(me.LookYaw, yaw) && Mathf.IsEqualApprox(me.LookPitch, pitch), "wheel: the right stick turns no camera while it is open");
         Axis(JoyAxis.RightX, 0f);
+        Axis(JoyAxis.RightY, 0f);
         Pad(JoyButton.DpadUp, false);
         await Frames();
         turned = 0;   // another piece picked: the turn starts again (#3092)
