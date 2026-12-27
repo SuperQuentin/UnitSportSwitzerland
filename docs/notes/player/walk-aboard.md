@@ -76,6 +76,11 @@
   1.5 m/s², 1 m/s; full all of it, 2 m/s², 3 m/s; beside a pole (0.35 m) a quarter. A hard brake from
   35 km/h (5.3 m/s² measured): sway 0.1 m, full 0.5 m forward. Knocked down (`_stunTimer`) past 7
   (sway) or 4.5 m/s² (full) held 0.35 / 0.25 s, twice that holding a pole.
+- **Falls and getting up aboard** (#2935, `FootPlayer.Deck.cs`): a landing on the deck one left the floor of is as hard as the drop
+  in the vehicle (`CapDeckFall`), since a pitching cabin lets go of the feet without a fall and the gathered speed knocked people out;
+  who is knocked out aboard gets up at the last safe spot *of that deck* (`ReviveAboard`), not where the vehicle was then.
+  Standing up begins the feeling of the vehicle's motion anew: against the speed from before one sat down it was a crash (295 m/s²).
+  Air traffic's aircraft give their own velocity, and a banked turn pushes into the floor, not over.
 - **Door buttons** (`DeckButton`, `VehicleDeck.Buttons`): one inside and one outside each bus door,
   at hand height ahead of the opening; anyone presses one with E or G (`TryDoorButton`, before
   seats and getting in; hint "Open the door" / "Shut the door"). A parked bus: `VehicleManager.
@@ -138,7 +143,7 @@
 - **Checks**: `--decknet a|b` (loopback server + 2 clients: a drives a city bus, b walks in by the
   middle door, sits, stands when it stops, presses the middle door open from inside as the bus
   drives, rides standing until a jumps out at 35 km/h, stays aboard as it coasts to a stop, opens
-  the parked bus's door by its button and walks out; both peers check where b is drawn), `--decknet solo pw` (one client: up from the wheel into the
+  the parked bus's door by its button and walks out; both peers check where b is drawn, read at the end of the frame: between two physics steps the bus is ahead of the copy), `--decknet solo pw` (one client: up from the wheel into the
   now parked bus, out, the outside button shuts and opens the door, back in, sit, stand, walk to the
   wheel, drive), both with `--deck-inertia`
   on the server; `--exitcheck [pw]` gets up from every bus's wheel (into the aisle) and from a city

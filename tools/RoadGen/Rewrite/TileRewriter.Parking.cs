@@ -210,6 +210,32 @@ public static partial class TileRewriter
             }
             return false;
         }
+
+        /// <summary>
+        /// On a car road's carriageway (its half width, edge lanes inside it, and 0.3 m) whose piece there does
+        /// not run within 35° of (<paramref name="alongE"/>, <paramref name="alongN"/>) (#3009).
+        /// </summary>
+        public bool OnRoad(double e, double n, double alongE, double alongN)
+        {
+            foreach (var (tile, seg) in _near)
+            {
+                if (!PriorityPlanner.IsCarRoad(seg.Class) || (seg.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
+                double radius = seg.Width * 0.5 + 0.3;   // its edge lanes are inside its width (RoadCrossSection)
+                for (int i = 0; i < seg.PointCount - 1; i++)
+                {
+                    var (e0, n0) = Plane.PointOf(seg, tile, i);
+                    var (e1, n1) = Plane.PointOf(seg, tile, i + 1);
+                    double dx = e1 - e0, dy = n1 - n0;
+                    double len2 = dx * dx + dy * dy;
+                    double t = len2 < 1e-9 ? 0 : Math.Clamp(((e - e0) * dx + (n - n0) * dy) / len2, 0, 1);
+                    double px = e0 + dx * t - e, py = n0 + dy * t - n;
+                    if (px * px + py * py > radius * radius || len2 < 1e-9) continue;
+                    if (ParkingWayIn.IsWayIn(dx, dy, alongE, alongN)) continue;   // the way in itself, mapped
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     // ---- what comes back, as tile records ----------------------------------------------------

@@ -2782,6 +2782,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         return hit.Count > 0 ? (hit["position"].AsVector3() - from).Length() : null;
     }
 
+    /// <summary>Seated in a vehicle's row: from the hip to over the seat backs (1.15 m) and the lens's own ball. Lower, it looked at the inside of a back.</summary>
+    private const float SitOverBacks = 0.92f;
+
     private void UpdateThirdPersonCamera(float dt)
     {
         if (_camera == null) return;
@@ -2795,7 +2798,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // shoulder offset goes, so the last metres close in on the face
         _zoom = Mathf.Lerp(_zoom, _zoomWant, MathX.Damp(10f, dt));
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
-        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + 0.55f : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
+        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + (Aboard ? SitOverBacks : 0.55f) : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
         float pivotTarget = GlobalPosition.Y + height;
         _pivotY = float.IsNaN(_pivotY) || Mathf.Abs(pivotTarget - _pivotY) > 6f
@@ -2967,7 +2970,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Sitting)
         {
             // aboard a timetabled bus or tram (#2105 B2): a VR hand on the button by the seat asks for the stop (the stick stands up)
-            if (byHand && Aboard && TryRequestStop()) return true;
+            // (in an airport's aircraft under way it asks for the destination, #2935)
+            if (byHand && Aboard && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this))) return true;
             // a birthday cake on the table (#1423): a slice, before the fondue
             if (Occasions.Birthdays.BirthdayService.TryInteract(this)) return true;
             if (Interiors.PotTables.Near(GlobalPosition) != null)
@@ -3689,6 +3693,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // knocked out while still tumbling from a crash (#214): up at the safe spot, not lying there
         if (Ragdolled) { EndRagdoll(); _stunTimer = 0.3f; }
         Health = MaxHealth;
+        // in a vehicle one walks about in: up in it, not where it was then (#2935)
+        if (ReviveAboard()) return;
         if (HasSafeHere) GlobalPosition = _lastSafe + Vector3.Up * 0.5f;
         Velocity = Vector3.Zero;
         RequestReplacement();
@@ -3746,6 +3752,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         _lastSafe = at;
         _hasSafe = true;
         _safeSpace = InteriorKey;
+        RememberSafeAboard();
     }
 
     /// <summary>
@@ -4012,7 +4019,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // aboard a timetabled bus or tram (#2105 B2): the stop button, seated by the seat or standing at a pole, before any door
-        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && TryRequestStop())
+        // (an airport's aircraft under way, #2935: to its destination now)
+        if (@event.IsActionPressed(PlayerInput.RequestStop) && !@event.IsEcho() && (TryRequestStop() || Airports.Passenger.AirPassengers.TryAskDestination(this)))
         {
             GetViewport().SetInputAsHandled();
             return;
@@ -5377,8 +5385,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         }
 
         // landing: convert the arrested fall into a downward dip that springs back
+        if (!onFloor && _wasOnFloor) LeftDeckFloor();
         if (onFloor && !_wasOnFloor)
         {
+            CapDeckFall();
             _landingVelocity -= Mathf.Clamp(_fallSpeed * 0.055f, 0.02f, 0.42f);
             // a hop is barely felt, a drop off a wall is a thump
             if (_fallSpeed > 3f)
