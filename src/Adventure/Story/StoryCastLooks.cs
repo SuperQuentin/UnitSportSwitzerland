@@ -274,7 +274,7 @@ public static class StoryCastLooks
             root.AddChild(new Label3D
             {
                 Name = side < 0 ? "Front" : "Back", Text = "Beiz\nAletschblick\n\nBarley soup", FontSize = 48, PixelSize = 0.0017f, Modulate = new Color("f2efe4"),
-                OutlineSize = 0, Position = new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.017f)),
+                OutlineSize = 0, Position = new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.020f)),
                 Rotation = side < 0 ? new Vector3(-BoardTilt, Mathf.Pi, 0) : new Vector3(-BoardTilt, 0, 0), DoubleSided = false, Shaded = true,
             });
         return root;
@@ -293,7 +293,8 @@ public static class StoryCastLooks
         {
             var turn = Basis.FromEuler(new Vector3(-side * BoardTilt, 0, 0));
             s.Box(new Vector3(0, 0.55f, side * (BoardLean(0.55f) - 0.004f)), new Vector3(0.66f, 1.1f, 0.018f), new Color("8a5a34"), turn);
-            s.Box(new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.004f)), new Vector3(0.56f, 0.86f, 0.018f), new Color("23282a"), turn);
+            // the slate 11 mm proud of its frame: at 8 mm the two faces z-fought (#3127)
+            s.Box(new Vector3(0, 0.6f, side * (BoardLean(0.6f) + 0.0075f)), new Vector3(0.56f, 0.86f, 0.018f), new Color("23282a"), turn);
         }
         return s.Build();
     }
@@ -311,7 +312,9 @@ public static class StoryCastLooks
     {
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
-        s.Tube(new Vector3(0, -0.4f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
+        // the pole stops at the ring's two ends: run through it, 5 mm under its face, the two z-fought (#3127)
+        s.Tube(new Vector3(0, -0.4f, 0), new Vector3(0, 1.3f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
+        s.Tube(new Vector3(0, 1.42f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
         s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
         var stone = new Color("77787a");
         s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
@@ -340,12 +343,13 @@ public static class StoryCastLooks
     {
         ShowcaseTrace.Mark();
         var s = new MeshScratch();
-        // the meltwater it lies in: without a dark ground it is grey on white. It reaches down for ice that slopes
+        // the meltwater it lies in: without a dark ground it is grey on white. It reaches down for ice that slopes.
+        // the dark water a centimetre over the wet rim: at 5 and 6 mm the two sheets z-fought (#3127)
         var wet = new Color("9cc3dd");
         var water = new Color("2f5f86");
         s.Tube(new Vector3(0.02f, -0.12f, 0.01f), new Vector3(0.02f, 0.006f, 0.01f), 0.3f, 0.27f, wet, 9);
-        s.Tube(new Vector3(0, -0.12f, 0), new Vector3(0, 0.012f, 0), 0.24f, 0.21f, water, 8);
-        s.Tube(new Vector3(0.13f, -0.12f, 0.1f), new Vector3(0.13f, 0.011f, 0.1f), 0.14f, 0.12f, water, 7);
+        s.Tube(new Vector3(0, -0.12f, 0), new Vector3(0, 0.016f, 0), 0.24f, 0.21f, water, 8);
+        s.Tube(new Vector3(0.13f, -0.12f, 0.1f), new Vector3(0.13f, 0.015f, 0.1f), 0.14f, 0.12f, water, 7);
         var alu = new Color("a4a9ad");
         var lid = new Color("b4b9bd");
         s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
