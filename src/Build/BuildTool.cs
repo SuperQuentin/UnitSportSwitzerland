@@ -259,7 +259,7 @@ public partial class BuildTool : Node
             if (onPiece is not { } op || !structures.All.TryGetValue(op.Structure, out var os) || !os.Pieces.TryGetValue(op.Slot, out var placed))
                 return Fail("Aim at a piece you built to take it back.");
             string? no = TakeBackLogic.Refusal(TakeBackLogic.Mine(placed.Owner, structures.MyName),
-                structures.Centre(os, placed.Piece).DistanceTo(player.GlobalPosition) <= Structures.Reach);
+                structures.DistanceTo(os, placed.Piece, player.GlobalPosition) <= Structures.Reach);
             return new BuildAim(no == null, no ?? "", op.Structure, default, placed.Piece, default, true, op.Slot);
         }
 
@@ -277,7 +277,7 @@ public partial class BuildTool : Node
             foreach (var cand in structures.All.Values)
                 foreach (var p in cand.Pieces.Values)
                 {
-                    float d = structures.Centre(cand, p.Piece).DistanceTo(point);
+                    float d = structures.DistanceTo(cand, p.Piece, point);
                     if (d < best) { best = d; s = cand; }
                 }
         }
@@ -423,7 +423,7 @@ public partial class BuildTool : Node
             bool close = false;   // no piece within the ray's reach: skip the grid (a list per frame)
             foreach (var k in cand.Pieces.Keys)
                 if (new Vector3((k.X + 0.5f) * BuildGrid.Cell, (k.Y + 0.5f) * BuildGrid.Storey, (k.Z + 0.5f) * BuildGrid.Cell).DistanceTo(eye)
-                    < length + JoinDistance + 2 * BuildGrid.Cell) { close = true; break; }
+                    < length + JoinDistance + 3 * BuildGrid.Cell) { close = true; break; }
             if (!close) continue;
             var sight = new Sight(Num(eye), Num(inv.Basis * fwd), length);
             var grid = cand.Grid;

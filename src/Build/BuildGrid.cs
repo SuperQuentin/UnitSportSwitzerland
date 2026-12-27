@@ -6,7 +6,7 @@ namespace UnitSport.Build;
 // building (#274): the grid, what a piece costs and holds, and what stands up.
 
 /// <summary>What a piece is. Saved and sent as a number: append only.</summary>
-public enum PieceKind : byte { Floor, Wall, WindowWall, DoorWall, HalfWall, Stairs, Roof, Pillar }
+public enum PieceKind : byte { Floor, Wall, WindowWall, DoorWall, HalfWall, Stairs, Roof, Pillar, CornerLeft, CornerRight }
 
 /// <summary>What a piece is made of. Saved and sent as a number: append only.</summary>
 public enum BuildMaterial : byte { Wood, Stone, Metal, Sandbag }
@@ -35,7 +35,7 @@ public readonly record struct Slot(int X, int Y, int Z, SlotClass Class, int Sid
 
 /// <summary>
 /// One piece. <see cref="Dir"/> is the way stairs climb and a roof's ridge runs (0 −Z, 1 +X, 2 +Z,
-/// 3 −X); edges and floors ignore it. <see cref="Grounded"/>: it stands on the terrain (on stilts if
+/// 3 −X; corner stairs: the way their first flight climbs); edges and floors ignore it. <see cref="Grounded"/>: it stands on the terrain (on stilts if
 /// need be), so it needs nothing else to hold it up.
 /// </summary>
 public readonly record struct Piece(Slot Slot, PieceKind Kind, int Dir, BuildMaterial Material, bool Grounded);
@@ -70,13 +70,15 @@ public static class BuildGrid
         PieceKind.WindowWall => "Window wall",
         PieceKind.DoorWall => "Door wall",
         PieceKind.HalfWall => "Half wall",
+        PieceKind.CornerLeft => "Corner left",
+        PieceKind.CornerRight => "Corner right",
         _ => k.ToString(),
     };
 
     public static SlotClass ClassOf(PieceKind k) => k switch
     {
         PieceKind.Floor => SlotClass.Floor,
-        PieceKind.Stairs or PieceKind.Roof or PieceKind.Pillar => SlotClass.Volume,
+        PieceKind.Stairs or PieceKind.Roof or PieceKind.Pillar or PieceKind.CornerLeft or PieceKind.CornerRight => SlotClass.Volume,
         _ => SlotClass.Edge,
     };
 
@@ -87,14 +89,66 @@ public static class BuildGrid
     /// <summary>Small pieces (half wall, pillar) cost and hold about half.</summary>
     private static bool Small(PieceKind k) => k is PieceKind.HalfWall or PieceKind.Pillar;
 
-    public static IEnumerable<(ItemId Id, int Count)> Cost(PieceKind k, BuildMaterial m) =>
-        Spec(m).Cost.Select(c => (c.Id, Small(k) ? (c.Count + 1) / 2 : c.Count));
+    /// <summary>
+    /// Corner stairs: an L over three cells of one storey, a flight up half of it, a flat platform in the corner cell and
+    /// a second flight up the rest, turned 90 degrees left or right. Cost double (two flights and a platform's worth).
+    /// </summary>
+    public static bool IsCorner(PieceKind k) => k is PieceKind.CornerLeft or PieceKind.CornerRight;
 
-    public static float MaxHp(PieceKind k, BuildMaterial m) => Spec(m).Hp * (Small(k) ? 0.6f : 1f);
+    public static IEnumerable<(ItemId Id, int Count)> Cost(PieceKind k, BuildMaterial m) =>
+        Spec(m).Cost.Select(c => (c.Id, Small(k) ? (c.Count + 1) / 2 : IsCorner(k) ? c.Count * 2 : c.Count));
+
+    /// <summary>A little less than twice for corner stairs: one hit that breaks them takes the whole way up.</summary>
+    public static float MaxHp(PieceKind k, BuildMaterial m) => Spec(m).Hp * (Small(k) ? 0.6f : IsCorner(k) ? 1.5f : 1f);
 
     /// <summary>A piece grows to its full strength over its material's build time, from a tenth of it.</summary>
     public static float GrownHp(PieceKind k, BuildMaterial m, double age) =>
         MaxHp(k, m) * (0.1f + 0.9f * (float)Math.Clamp(age / Spec(m).Seconds, 0, 1));
+
+    // ------------------------------------------------------------------------------------
+    // occupancy: which places a piece takes
+    // ------------------------------------------------------------------------------------
+
+    /// <summary>The most places one piece takes (<see cref="Slots"/>).</summary>
+    public const int MaxSlots = 5;
+
+    /// <summary>One cell along a direction (0 −Z, 1 +X, 2 +Z, 3 −X).</summary>
+    public static (int X, int Z) Step(int dir) => (dir & 3) switch { 0 => (0, -1), 1 => (1, 0), 2 => (0, 1), _ => (-1, 0) };
+
+    /// <summary>The way corner stairs' second flight climbs: their <see cref="Piece.Dir"/> turned left or right.</summary>
+    public static int ExitDir(Piece p) => IsCorner(p.Kind) ? (p.Dir + (p.Kind == PieceKind.CornerLeft ? 3 : 1)) & 3 : p.Dir & 3;
+
+    /// <summary>
+    /// Every place <paramref name="p"/> takes, into <paramref name="into"/> (at least <see cref="MaxSlots"/>), its own
+    /// <see cref="Piece.Slot"/> first; returns how many. Corner stairs: the three cells they stand in (the first flight's,
+    /// the platform's, the second flight's), then the two edges between them, where a wall would block the way. Every
+    /// other piece: its own. Ask this wherever something is "there": <c>Slot ==</c> only finds a piece by its own slot.
+    /// </summary>
+    public static int Slots(Piece p, Span<Slot> into)
+    {
+        into[0] = p.Slot;
+        if (!IsCorner(p.Kind)) return 1;
+        var (x, y, z) = (p.Slot.X, p.Slot.Y, p.Slot.Z);
+        var a = Step(p.Dir);
+        int turn = ExitDir(p);
+        var b = Step(turn);
+        into[1] = Slot.Volume(x + a.X, y, z + a.Z);
+        into[2] = Slot.Volume(x + a.X + b.X, y, z + a.Z + b.Z);
+        into[3] = Slot.Edge(x, y, z, p.Dir);
+        into[4] = Slot.Edge(x + a.X, y, z + a.Z, turn);
+        return 5;
+    }
+
+    /// <summary>Whether two pieces want the same place.</summary>
+    public static bool Overlaps(Piece a, Piece b)
+    {
+        if (!IsCorner(a.Kind) && !IsCorner(b.Kind)) return a.Slot == b.Slot;
+        Span<Slot> mine = stackalloc Slot[MaxSlots], theirs = stackalloc Slot[MaxSlots];
+        int n = Slots(a, mine), m = Slots(b, theirs);
+        for (int i = 0; i < n; i++)
+            if (theirs[..m].Contains(mine[i])) return true;
+        return false;
+    }
 
     // ------------------------------------------------------------------------------------
     // support: which pieces hold which
@@ -102,7 +156,8 @@ public static class BuildGrid
 
     /// <summary>
     /// Where pieces touch: points on a half-cell lattice. A floor's edges and centre (<see cref="Role.Level"/>),
-    /// a wall's foot and top and its two sides, a stair's low and high edges, a pillar's foot and top.
+    /// a wall's foot and top and its two sides, a stair's low and high edges, a pillar's foot and top; corner stairs their
+    /// entry edge and the platform cell's middle at the foot, their exit edge at the top.
     /// Two pieces sharing a point are joined.
     /// </summary>
     public enum Role : byte { Level, Bottom, Top, Side }
@@ -147,6 +202,17 @@ public static class BuildGrid
                 yield return (EdgePoint(x, z, p.Dir + 2, 2 * y), Role.Bottom);
                 yield return (EdgePoint(x, z, p.Dir, 2 * y + 2), Role.Top);
                 break;
+            case PieceKind.CornerLeft or PieceKind.CornerRight:
+            {
+                var a = Step(p.Dir);
+                int turn = ExitDir(p);
+                var b = Step(turn);
+                int bx = x + a.X, bz = z + a.Z;
+                yield return (EdgePoint(x, z, p.Dir + 2, 2 * y), Role.Bottom);
+                yield return (new Point(2 * bx + 1, 2 * y, 2 * bz + 1), Role.Bottom);
+                yield return (EdgePoint(bx + b.X, bz + b.Z, turn, 2 * y + 2), Role.Top);
+                break;
+            }
             case PieceKind.Roof:
                 for (int s = 0; s < 4; s++) yield return (EdgePoint(x, z, s, 2 * y), Role.Bottom);
                 break;
@@ -238,7 +304,7 @@ public static class BuildGrid
         distance = -1;
         if (ClassOf(piece.Kind) != piece.Slot.Class) return "That piece does not go there.";
         if (!Allowed(piece.Kind, piece.Material)) return $"{Spec(piece.Material).Name} only make walls.";
-        if (pieces.Any(p => p.Slot == piece.Slot)) return "Something is already there.";
+        if (pieces.Any(p => Overlaps(p, piece))) return "Something is already there.";
         if (piece.Grounded) { distance = 0; return null; }
         var with = pieces.Append(piece).ToList();
         if (Support(with).TryGetValue(piece.Slot, out distance)) return null;

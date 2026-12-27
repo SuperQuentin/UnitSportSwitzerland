@@ -87,7 +87,7 @@ void fragment() {
 }";
 
     private static Shader? _bodyShader, _gridShader, _tagShader;
-    private static ArrayMesh? _gridMesh, _climbMesh, _ridgeMesh;
+    private static ArrayMesh? _gridMesh, _climbMesh, _ridgeMesh, _leftMesh, _rightMesh;
 
     private readonly MeshInstance3D _body, _grid, _arrow, _bar, _cross;
     private readonly ShaderMaterial _bodyMat, _barMat, _crossMat;
@@ -238,7 +238,7 @@ void fragment() {
                 _why.Position = new Vector3(0, 0.16f, 0);
             }
         }
-        PlaceTag(world.Origin + Vector3.Up * (TagTop(kind) + lift), camera);
+        PlaceTag(world * StructureMeshes.Middle(kind) + Vector3.Up * (TagTop(kind) + lift), camera);
     }
 
     public void Show(in GhostView v, Camera3D? camera)
@@ -305,6 +305,12 @@ void fragment() {
                 _arrow.Mesh = _ridgeMesh ??= BuildArrowMesh(true);
                 _arrow.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(0, 0.06f, 0));
             }
+            else if (arrow is GhostArrow.TurnLeft or GhostArrow.TurnRight)
+            {
+                // the bent way up, lying just over the steps and the platform
+                _arrow.Mesh = arrow == GhostArrow.TurnLeft ? _leftMesh ??= BuildTurnArrow(1) : _rightMesh ??= BuildTurnArrow(-1);
+                _arrow.Transform = Transform3D.Identity;
+            }
         }
 
         // the tag above it: stability, or why not
@@ -334,7 +340,7 @@ void fragment() {
                 _barMat.SetShaderParameter(NFill, support);
             }
         }
-        PlaceTag(v.World.Origin + Vector3.Up * TagTop(v.Kind), camera);
+        PlaceTag(v.World * StructureMeshes.Middle(v.Kind) + Vector3.Up * TagTop(v.Kind), camera);
     }
 
     /// <summary>How far above a piece's origin its tag floats.</summary>
@@ -388,6 +394,35 @@ void fragment() {
         }
         Shape(0.05f, 0f, new Color(0.04f, 0.06f, 0.10f, 0.85f));
         Shape(0f, 0.012f, new Color(1f, 1f, 1f, 0.95f));
+        return st.Commit();
+    }
+
+    /// <summary>
+    /// Corner stairs' arrow, in the piece's frame: up the first flight, round the platform, up the second toward
+    /// <paramref name="side"/> (+X: left), each leg following its surface.
+    /// </summary>
+    private static ArrayMesh BuildTurnArrow(int side)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Shape(float grow, float lift, Color c)
+        {
+            float w = 0.16f + grow, low = lift, mid = H / 2 + lift;
+            float tail = -0.95f - grow, x1 = side * S / 2, x2 = side * (S + 0.4f), tip = side * (S + 1.05f + grow * 2f);
+            float y2 = mid + (Mathf.Abs(x2) - S / 2) / 2, yTip = mid + (Mathf.Abs(tip) - S / 2) / 2;
+            // the first flight (z -S/2..S/2 climbs), then flat to the corner
+            Ramp(new(-w, low + (tail + S / 2) / 2, tail), new(w, low + (tail + S / 2) / 2, tail), new(w, low, -S / 2), new(-w, low, -S / 2));
+            Ramp(new(-w, low, -S / 2), new(w, low, -S / 2), new(w, mid, S / 2), new(-w, mid, S / 2));
+            Quad(st, -w, w, S / 2, S - w, mid, c);
+            // the corner and the platform's half, then up the second flight
+            Quad(st, -side * w, x1, S - w, S + w, mid, c);
+            Ramp(new(x1, mid, S - w), new(x2, y2, S - w), new(x2, y2, S + w), new(x1, mid, S + w));
+            Tri(st, new Vector3(x2, y2, S - 0.5f - grow * 1.6f), new Vector3(x2, y2, S + 0.5f + grow * 1.6f), new Vector3(tip, yTip, S), c);
+
+            void Ramp(Vector3 a, Vector3 b, Vector3 d, Vector3 e) { Tri(st, a, b, d, c); Tri(st, a, d, e, c); }
+        }
+        Shape(0.05f, 0.12f, new Color(0.04f, 0.06f, 0.10f, 0.85f));
+        Shape(0f, 0.135f, new Color(1f, 1f, 1f, 0.95f));
         return st.Commit();
     }
 

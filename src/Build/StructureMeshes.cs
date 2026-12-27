@@ -70,6 +70,9 @@ public static class StructureMeshes
             case PieceKind.Roof:
                 AppendRoof(s, m);
                 break;
+            case PieceKind.CornerLeft or PieceKind.CornerRight:
+                AppendCorner(s, m, Side(kind));
+                break;
             default:
             {
                 float t = Thickness(m);
@@ -79,6 +82,74 @@ public static class StructureMeshes
             }
         }
         return Cache[(kind, m)] = s.Build();
+    }
+
+    // ---- corner stairs ------------------------------------------------------------------------
+    // Own frame: the origin in the middle of the first flight's cell, which climbs toward +Z; the platform's cell is
+    // one further, at (0, S); the second flight's beside it, on +X for a left turn and -X for a right one (mirrors).
+
+    /// <summary>The X the second flight climbs toward: a walker climbing +Z has +X on the left.</summary>
+    private static int Side(PieceKind kind) => kind == PieceKind.CornerLeft ? 1 : -1;
+
+    /// <summary>The second flight's own frame (climbing its +Z) in the piece's.</summary>
+    private static Transform3D Upper(int side) => new(new Basis(Vector3.Up, side * Mathf.Pi / 2), new Vector3(side * S, 0, S));
+
+    private static void AppendCorner(MeshScratch s, BuildMaterial m, int side)
+    {
+        // MeshScratch turns what it builds half round: author everything through that
+        var turned = new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero);
+        // two flights of four steps, solid to the foot like the plain stairs
+        foreach (var (frame, from) in new[] { (Transform3D.Identity, 0f), (Upper(side), H / 2) })
+            for (int i = 0; i < 4; i++)
+                Fill(s, new Vector3(-S / 2 + 0.05f, 0, -S / 2 + i * S / 4), new Vector3(S / 2 - 0.05f, from + (i + 1) * H / 8, -S / 2 + (i + 1) * S / 4),
+                    m, thin: 1, turned * frame);
+        // the platform: a solid base a little inside a deck of its own (planks, slabs, sheet) flush with the steps
+        float outer = -side * (S / 2 - 0.05f), joint = side * S / 2;
+        float under = H / 2 - 0.16f;
+        Fill(s, new Vector3(Mathf.Min(outer + side * 0.04f, joint), 0, S / 2), new Vector3(Mathf.Max(outer + side * 0.04f, joint), under, 1.5f * S - 0.09f),
+            m, thin: 2, turned);
+        Fill(s, new Vector3(Mathf.Min(outer, joint), under, S / 2), new Vector3(Mathf.Max(outer, joint), H / 2, 1.5f * S - 0.05f), m, thin: 1, turned);
+    }
+
+    /// <summary>A flat-topped ramp from (z -S/2, <paramref name="from"/>) up half a storey to z S/2, in a flight's own frame.</summary>
+    private static (Shape3D Shape, Transform3D At) Ramp(Transform3D frame, float from)
+    {
+        float len = Mathf.Sqrt(S * S + H * H / 4);
+        var basis = new Basis(Vector3.Right, -Mathf.Atan2(H / 2, S));
+        var at = new Transform3D(basis, new Vector3(0, from + H / 4, 0) - basis.Y * 0.1f);
+        return (new BoxShape3D { Size = new Vector3(S - 0.1f, 0.2f, len) }, frame * at);
+    }
+
+    /// <summary>
+    /// Corner stairs: a ramp under each flight's nosings, meeting the flat platform at exactly its height (no step at
+    /// either joint), and solid under the platform and the low part of the second flight.
+    /// </summary>
+    private static IEnumerable<(Shape3D Shape, Transform3D At)> CornerColliders(int side)
+    {
+        yield return Ramp(Transform3D.Identity, 0);
+        yield return Ramp(Upper(side), H / 2);
+        yield return (new BoxShape3D { Size = new Vector3(S - 0.05f, H / 2, S - 0.05f) },
+            new Transform3D(Basis.Identity, new Vector3(side * 0.025f, H / 4, S - 0.025f)));
+        float under = H / 2 - 0.2f;
+        yield return (new BoxShape3D { Size = new Vector3(S, under, S - 0.1f) }, new Transform3D(Basis.Identity, new Vector3(side * S, under / 2, S)));
+    }
+
+    /// <summary>Where the middle of a piece's footprint is from its origin, on the floor: corner stairs' platform.</summary>
+    public static Vector3 Middle(PieceKind kind) => BuildGrid.IsCorner(kind) ? new Vector3(0, 0, S) : Vector3.Zero;
+
+    /// <summary>
+    /// The boxes take-back mode frames (#2434), in the piece's frame: corner stairs as their L (not one box round the free
+    /// fourth cell too), null for the rest (their mesh's own box).
+    /// </summary>
+    public static Aabb[]? Outline(PieceKind kind)
+    {
+        if (!BuildGrid.IsCorner(kind)) return null;
+        int side = Side(kind);
+        return new[]
+        {
+            new Aabb(new Vector3(-S / 2, 0, -S / 2), new Vector3(S, H / 2, 2 * S)),
+            new Aabb(new Vector3(side > 0 ? S / 2 : -1.5f * S, 0, S / 2), new Vector3(S, H, S)),
+        };
     }
 
     /// <summary>Two slopes from the eaves (z ±S/2, a little overhang) to a ridge at z 0, H/2 up, in strips of tiles.</summary>
@@ -115,7 +186,7 @@ public static class StructureMeshes
     /// <paramref name="thin"/> is the axis across the slab (1 for a floor, 2 for a wall): courses run
     /// along X, stacked along the remaining axis.
     /// </summary>
-    private static void Fill(MeshScratch s, Vector3 min, Vector3 max, BuildMaterial m, int thin)
+    private static void Fill(MeshScratch s, Vector3 min, Vector3 max, BuildMaterial m, int thin, Transform3D? frame = null)
     {
         int up = thin == 1 ? 2 : 1;   // the axis courses stack along
         float width = max.X - min.X, height = max[up] - min[up];
@@ -128,7 +199,8 @@ public static class StructureMeshes
             lo[up] = v0 + inset; hi[up] = v1 - inset;
             lo[thin] -= bulge; hi[thin] += bulge;
             if (hi.X - lo.X < 0.005f || hi[up] - lo[up] < 0.005f) return;
-            s.Box((lo + hi) / 2, hi - lo, c);
+            if (frame is { } f) s.Box(f * ((lo + hi) / 2), hi - lo, c, f.Basis);
+            else s.Box((lo + hi) / 2, hi - lo, c);
         }
 
         switch (m)
@@ -239,6 +311,9 @@ public static class StructureMeshes
                 }
                 break;
             }
+            case PieceKind.CornerLeft or PieceKind.CornerRight:
+                foreach (var shape in CornerColliders(Side(kind))) yield return shape;
+                break;
             default:
             {
                 float t = Thickness(m);
@@ -258,6 +333,8 @@ public static class StructureMeshes
         PieceKind.Stairs => new[] { new Vector3(-S / 2 + 0.15f, 0, -S / 2 + 0.15f), new Vector3(S / 2 - 0.15f, 0, -S / 2 + 0.15f),
                                     new Vector3(-S / 2 + 0.15f, 0, S / 2 - 0.15f), new Vector3(S / 2 - 0.15f, 0, S / 2 - 0.15f) },
         PieceKind.Pillar => new[] { Vector3.Zero },
+        PieceKind.CornerLeft or PieceKind.CornerRight => new[] { Vector3.Zero, Middle(kind), new Vector3(Side(kind) * S, 0, S) }
+            .SelectMany(c => Feet(PieceKind.Stairs).Select(f => c + f)).ToArray(),
         PieceKind.Roof => Array.Empty<Vector3>(),
         _ => new[] { new Vector3(-S / 2 + 0.15f, 0, 0), new Vector3(S / 2 - 0.15f, 0, 0) },
     };

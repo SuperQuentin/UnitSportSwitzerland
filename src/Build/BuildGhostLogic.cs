@@ -7,8 +7,8 @@ namespace UnitSport.Build;
 /// <summary>How well a piece would stand: <see cref="Last"/> still stands but holds nothing further out.</summary>
 public enum Stability : byte { Solid, Weak, Last }
 
-/// <summary>The arrow on a ghost: none, the way stairs climb, or the axis a roof's ridge runs along.</summary>
-public enum GhostArrow : byte { None, Climb, Ridge }
+/// <summary>The arrow on a ghost: none, the way stairs climb, the axis a roof's ridge runs along, or corner stairs' bent way up.</summary>
+public enum GhostArrow : byte { None, Climb, Ridge, TurnLeft, TurnRight }
 
 public static class BuildGhostLogic
 {
@@ -34,7 +34,7 @@ public static class BuildGhostLogic
     };
 
     /// <summary>
-    /// Whether turning the piece (R) changes anything you can see: only stairs (the way up) and a roof (which way
+    /// Whether turning the piece (R) changes anything you can see: only stairs, corner stairs (the way up) and a roof (which way
     /// the ridge runs). An edge piece's turn picks the cell edge, a floor and a pillar ignore it, and a window or
     /// door wall looks the same from both sides.
     /// </summary>
@@ -42,6 +42,8 @@ public static class BuildGhostLogic
     {
         PieceKind.Stairs => GhostArrow.Climb,
         PieceKind.Roof => GhostArrow.Ridge,
+        PieceKind.CornerLeft => GhostArrow.TurnLeft,
+        PieceKind.CornerRight => GhostArrow.TurnRight,
         _ => GhostArrow.None,
     };
 

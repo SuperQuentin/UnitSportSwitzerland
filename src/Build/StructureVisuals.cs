@@ -92,14 +92,16 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         if (Core.GameSettings.Current.ReduceMotion || _pops.Count >= MaxPops) return;
         // a floor comes up from just below (nobody stands in it), everything else drops from just above
         bool floor = BuildGrid.ClassOf(piece.Kind) == SlotClass.Floor;
-        mesh.Position = new Vector3(0, floor ? -0.07f : 0.14f, 0);
+        // shrunk about the piece's middle, not its own corner of the grid (corner stairs reach two cells from their origin)
+        var middle = StructureMeshes.Middle(piece.Kind);
+        mesh.Position = new Vector3(0, floor ? -0.07f : 0.14f, 0) + middle * new Vector3(0.07f, 0, 0.07f);
         mesh.Scale = new Vector3(0.93f, 0.88f, 0.93f);
         var tween = mesh.CreateTween().SetParallel();
         tween.TweenProperty(mesh, PopPosition, Vector3.Zero, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
         tween.TweenProperty(mesh, PopScale, Vector3.One, PopSeconds).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
         _pops.Add(tween);
         PopsStarted++;
-        Dust(mesh.GetParent<Node3D>().GlobalTransform, piece);
+        Dust(mesh.GetParent<Node3D>().GlobalTransform.TranslatedLocal(middle), piece);
     }
 
     private static readonly Color DustColour = new(0.74f, 0.70f, 0.62f);
@@ -142,7 +144,7 @@ public partial class StructureVisuals : Node3D, Core.IOriginContainer
         _legless.Remove((s.Id, p.Piece.Slot));
         if (broken && IsInstanceValid(body))
         {
-            var at = body.GlobalTransform * new Vector3(0, BuildGrid.Storey * 0.4f, 0);
+            var at = body.GlobalTransform * (StructureMeshes.Middle(p.Piece.Kind) + new Vector3(0, BuildGrid.Storey * 0.4f, 0));
             Debris(at, p.Piece.Material);
             Sound(at, Audio.SfxSynth.ImpactBank.Pick(Rng).Stream, p.Piece.Material == BuildMaterial.Metal ? 1.3f : 0.7f, 2f);
         }
