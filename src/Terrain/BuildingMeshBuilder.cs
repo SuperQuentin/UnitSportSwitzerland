@@ -533,10 +533,10 @@ public static partial class BuildingMeshBuilder
             if (storey > 0f) WallRuns(b, spireFrom, runs);
             // a dressed footing (#2777): under a raised foot, or outside a town where the ground falls 3 m under the floor,
             // the wall's own material and a garden floor on the runs whose ground falls 2 to 4.5 m
-            var (dressed, semi) = storey > 0f && ground != null && plainFacade
+            var (dressedFoot, semi) = storey > 0f && ground != null && plainFacade
                 ? DressFoot(tile, b, spireFrom, runs, ground, facadeBase, raised) : (false, null);
             // a sloped town street's semi-basements (#2423): the wall runs whose foot falls far under the lifted floor
-            if (!dressed)
+            if (!dressedFoot)
                 semi = storey > 0f && !castle && uv2.Y == 0f && ground != null && b.FloorLift > 0f && part == BuildingPart.None
                     && TownBlocks.Town(RegionalLooks.PlaceOf(tile, b))
                     ? SemiBasements(tile, b, spireFrom, runs, ground, b.FloorY, SemiBasementDrop) : null;
@@ -783,8 +783,8 @@ public static partial class BuildingMeshBuilder
                     // too short for one window: the wall's bands and plinth, no glass
                     else if (run.Scale == 0f && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, BlankWallFlag);
                     else if (semi != null && semi.Contains((run.Tangent.X, run.Tangent.Z, run.Start)))
-                        triUv2 = new Vector2(uv2.X, dressed ? RaisedSemiFlag : SemiBasementFlag);
-                    else if (dressed && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, RaisedFootFlag);
+                        triUv2 = new Vector2(uv2.X, dressedFoot ? RaisedSemiFlag : SemiBasementFlag);
+                    else if (dressedFoot && uv2.Y == 0f) triUv2 = new Vector2(uv2.X, RaisedFootFlag);
                 }
                 // a row house's stretch of it (#2711): the triangle cut at the houses' joints, each piece its house's look
                 if (row != null && !isRoof && storey > 0f && AppendRowPieces(row, runs[t], a, c, d, facadeBase, storey, triUv2, wall,

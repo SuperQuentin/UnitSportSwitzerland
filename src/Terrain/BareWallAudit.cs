@@ -53,7 +53,7 @@ public static class BareWallAudit
         ids.Sort((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
 
         var inv = CultureInfo.InvariantCulture;
-        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look_name,x,z,foot_x,foot_z,out_x,out_z\n");
+        var csv = new StringBuilder("tile,bi,egid,kind,floors,year,storeys_m,excess_m,foot_m2," + string.Join(',', Reasons.Select(r => r.Replace(' ', '_'))) + ",look_name,x,z,foot_x,foot_z,out_x,out_z,street_m\n");
         var total = new double[Reasons.Length];
         var buckets = new int[4];   // excess over 3, 6, 10, 20 m
         var bucketFoot = new double[4, Reasons.Length];
@@ -144,7 +144,7 @@ public static class BareWallAudit
                 csv.Append(string.Create(inv, $"{id},{bi},{b.Egid},{b.Kind},{b.Floors},{b.YearBuilt},{storeys:F1},{excess:F1},{sum:F0}"));
                 foreach (var f in foot) csv.Append(string.Create(inv, $",{f:F0}"));
                 csv.Append(',').Append(look).Append(string.Create(inv,
-                    $",{mid.X:F0},{mid.Z:F0},{deepAt.X:F1},{deepAt.Z:F1},{deepOut.X:F3},{deepOut.Y:F3}")).Append('\n');
+                    $",{mid.X:F0},{mid.Z:F0},{deepAt.X:F1},{deepAt.Z:F1},{deepOut.X:F3},{deepOut.Y:F3},{StreetDistance(roads, deepAt):F0}")).Append('\n');
             }
         }
         string outDir = System.IO.Path.GetDirectoryName(outPath) ?? ".";
@@ -166,6 +166,27 @@ public static class BareWallAudit
         GD.Print($"[barewalls] solids with 3 m or more: {outPath}");
         GD.Print("RESULT barewallaudit PASS");
         return 0;
+    }
+
+    /// <summary>
+    /// Metres from a tile-local point to the nearest road or path centreline of the tile (999 with none): how far a player
+    /// passing on it stands from the wall (the shots pick walls seen from a street).
+    /// </summary>
+    private static float StreetDistance(RoadTile? roads, Vector3 at)
+    {
+        float best = 999f;
+        if (roads == null) return best;
+        var p = new Vector2(at.X, at.Z);
+        foreach (var seg in roads.Segments)
+            for (int i = 0; i + 1 < seg.PointCount; i++)
+            {
+                var a = new Vector2(seg.Points[i * 3], seg.Points[i * 3 + 2]);
+                var b = new Vector2(seg.Points[i * 3 + 3], seg.Points[i * 3 + 5]);
+                var ab = b - a;
+                float t = ab.LengthSquared() < 1e-6f ? 0f : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0f, 1f);
+                best = Mathf.Min(best, (a + ab * t - p).Length() - seg.Width * 0.5f);
+            }
+        return Mathf.Max(0f, best);
     }
 
     // the height a wall triangle's facade v counts from (v = (y - base) / storey), or -inf without a storey grid
