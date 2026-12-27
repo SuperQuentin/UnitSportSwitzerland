@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Terrain;
 
@@ -30,13 +31,16 @@ public sealed partial class CachingChunkSource
     {
         if (_inner is FallbackChunkSource fill && fill.Covers(id)) return;
         int read = TownBlocks.Apply(tile, addresses);
+        // the rows of houses (#2711), for the doors (#2715); a leaf's stand-in has read its own already
+        if (!LeafStandIn.IsStandIn(id)) HouseRows.Read(tile, addresses);
         // once per tile load, the same on every peer (#2712: tools/townblocknetcheck.sh compares server and client)
         if (addresses != null || read > 0) GD.Print($"[townblocks] {id}: {read} read, {addresses?.Entrances.Length ?? -1} entrances");
     }
 
-    // the tile's register entrances, a few kilobytes, only for a tile with a minor record to read (#2672): every peer reads the
-    // same file (a client the server's), so the kinds, storeys and doors agree
-    partial void WantsEntrances(BuildingTile tile, ref bool want) => want = TownBlocks.WantsEntrances(tile);
+    // the tile's register entrances, a few kilobytes: for a tile with a minor record to read (#2672), and for the rows of houses its
+    // shop fronts stop at (#2715). Every peer reads the same file (a client the server's), so kinds, storeys and doors agree
+    partial void WantsEntrances(BuildingTile tile, ref bool want) =>
+        want = TownBlocks.WantsEntrances(tile) || !HouseRows.Off && tile.Buildings.Count > 0;
 
     partial void KnownLifts(TileId id, BuildingTile tile, ref bool known)
     {

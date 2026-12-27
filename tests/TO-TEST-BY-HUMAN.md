@@ -326,6 +326,12 @@ In a window, Cartoon, summer (`--date 2027-07-15 --occasion none`), walkers at t
 - [ ] Sit-on-bench look: the figure sits on the slats, not in the air or through them; a stop's seated waiters on the shelter bench
 - [ ] A phone (Low, walkers 20) → a few; frame rate as before
 
+## Shop fronts on Geneva's main streets (PR [#2718](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2718), [#2715](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2715))
+
+- [ ] Servette (`--at 2499415,1118558`) with two players: one opens a shop's door, walks in, out and shuts it, the other watches from the street → both see the door move and the player go in and come out
+- [ ] Carouge's side streets on foot → they look mostly residential, with a shop window here and there, not a row of shops
+- [ ] Walk 200 m along a main street you have not visited → a shop window may turn plain a few seconds after you come near (no shop behind it); say if you notice it
+
 ## Narrow shopfronts and crooked old-town rows (PR [#2452](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2452), [#2432](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2432))
 
 In a window, Cartoon, `--date 2027-07-15 --occasion none`, interiors on:
@@ -2604,6 +2610,14 @@ At Zurich, Terminal 2 past security, the cabin to gates E; ridden headless by a 
 - [ ] Look at the people in the cabin half way → how much it shows that they are other people from there on
 - [ ] In VR: the ride → comfortable, the lamps going by do not make you sick
 
+## Terminals: loose ends (PR [#3011](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3011), [#3007](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3007))
+
+At Zurich's Terminal 2 and Geneva's Terminal 1, in the morning; checked by unit tests and the sound player's check only, nobody has heard it.
+- [ ] Wait for a cabin, ride it, then a lift → doors, chime and ride fit what you see and are neither too loud nor lost in the hall; the ring before the doors shut comes in time
+- [ ] Take the cabin to the Airside Center → people in the shops and on the seats, some of them going back to the cabin
+- [ ] Past security at Dock A, and walking past a row of cabins → every board is read whole, and the small sign over a cabin's corner is still noticed
+- [ ] At Geneva, follow the signs to a gate C or B → through the passports, then the cabin
+
 ## Jet bridges (PR [#2647](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2647), [#424](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/424))
 
 At the test airport (`--world fixture --chunks fixture:airport --airtraffic 1`), Geneva or London; walked headless by a body that reads no keys, and seen in still pictures.
@@ -2746,3 +2760,19 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] Walk from 300 m towards a busy stand → no visible jump where the vehicles become whole (40 to 130 m)
 - [ ] The same on an airport with a sloping apron (LSZH, LSGG south) → wheels on the ground, nothing floating
 - [ ] Two clients at one stand on a server → the same vehicles at the same jobs
+
+## Fire service, follow-me car, airside guard (PR [#3013](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3013), [#3006](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3006))
+
+- [ ] Stand on a taxiway at a large airport until an aircraft waits for you → after about a minute a yellow car comes, its driver asks you to leave, thanks you when you go, and never blocks you
+- [ ] The same, but stay → asked three times, then the car leaves and the traffic goes another way
+- [ ] Wreck a car on a taxiway → two engines come with siren and blue lamps, spray it, and drive home when it is gone; the siren is not annoying near or far
+- [ ] The same as the only VR player → the words over the car can be read
+- [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
+- [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
+
+## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
+
+London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
+- [ ] Wait at the moved stops at 42.98844, −81.243492 and 42.977331, −81.251414 until walkers come → they stand on the sidewalk beside the totem, none on the road (no walker came in three launches)
+- [ ] Drive the curb lane past a turn pocket, a bus bay and a stop on Dundas or Wellington → no sign, light, pole or totem to swerve round; the ONE WAY plates at ramp ends stand by the road, not in it
+- [ ] Look at a moved STOP HERE ON RED (42.9405, −81.2578) from the stop line → it still reads for the lane it belongs to

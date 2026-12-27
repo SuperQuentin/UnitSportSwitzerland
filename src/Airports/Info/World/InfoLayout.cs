@@ -172,7 +172,7 @@ public static class InfoLayout
         }
     }
 
-    private const float NameHeight = 0.34f;
+    private const float NameHeight = NameSigns.High;
 
     /// <summary>How a name fits: the English when there is room, the letters' scale, the words' width, the panel's.</summary>
     private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark)

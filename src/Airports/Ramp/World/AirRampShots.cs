@@ -20,7 +20,10 @@ public partial class AirRampShots : Node
 
     private readonly Func<FootPlayer?> _local;
     private readonly Camera3D _camera = new() { Fov = 55f, Near = 0.1f, Far = 20000f };
-    private readonly List<AirRamp.Sight> _open = [.. Enum.GetValues<AirRamp.Sight>()];
+    /// <summary>All, or those named: <c>--sights Station,Wreck</c>.</summary>
+    private readonly List<AirRamp.Sight> _open = [.. Enum.GetValues<AirRamp.Sight>().Where(s => CmdArgs.Value("--sights") is not { } named || named.Split(',').Contains(s.ToString()))];
+    private bool _staged;
+    private double _stagedAt;
     private string _dir = "";
     private double _wait, _pressed, _since;
     private AirRamp.Sight? _on;
@@ -64,6 +67,8 @@ public partial class AirRampShots : Node
         if (Time.GetTicksMsec() > _told + 30_000)
         {
             _told = Time.GetTicksMsec();
+            var (mean, most) = ramp.ServiceMs;
+            GD.Print(FormattableString.Invariant($"[airrampshots] the services {mean:0.000} ms a frame, most {most:0.00}"));
             GD.Print(FormattableString.Invariant($"[airrampshots] {AirTraffic.At(AirTraffic.Clock):HH:mm:ss} x{SimClock.Scale:0.#}: {ramp.Counts}, still to see: {string.Join(", ", _open)}"));
         }
         if (_wait > 1100) { End($"not seen: {string.Join(", ", _open)}"); return; }
@@ -72,7 +77,9 @@ public partial class AirRampShots : Node
             // an airport may have no stand that needs one
             if (_open is [AirRamp.Sight.Bus] && !ramp.Buses) { GD.Print("[airrampshots] no buses here"); _open.Clear(); }
             if (_open.Count == 0) { End(null); return; }
-            Speed(_open is [AirRamp.Sight.Driving] ? 1 : 6);
+            // a taxiway somebody stands on, then a wreck there: seen last, and only once nothing else is to be waited for
+            if (_open.TrueForAll(o => o is AirRamp.Sight.Guard or AirRamp.Sight.Wreck or AirRamp.Sight.Driving) && _open.Exists(o => o != AirRamp.Sight.Driving) && ramp.Serving) Stage(me, air, _open.Contains(AirRamp.Sight.Guard));
+            Speed(_open is [AirRamp.Sight.Driving] ? 1 : _open is [AirRamp.Sight.Wreck] && _staged ? 2 : _open.TrueForAll(o => o >= AirRamp.Sight.Station) ? 9 : 6);
             foreach (var o in _open)
                 if ((o != AirRamp.Sight.Driving || _open.Count == 1 || SimClock.Scale < 1.5) && ramp.Find(o) != null) { (_on, _since, _stage) = (o, 0, 0); Speed(1); break; }
             return;
@@ -91,8 +98,28 @@ public partial class AirRampShots : Node
         // the bridge is on the left: from the right and ahead, where the vehicles are
         _camera.GlobalPosition = seen.At + seen.Ahead * r * (_on == AirRamp.Sight.Push ? 0.95f : 0.75f) + side * r * 0.75f + Vector3.Up * r * 0.3f;
         _camera.LookAt(seen.At + seen.Ahead * r * 0.15f + Vector3.Up * 1.5f, Vector3.Up);
+        // from behind, to where the water goes
+        if (_on == AirRamp.Sight.Wreck)
+        {
+            _camera.GlobalPosition = seen.At - seen.Ahead * 6 + side * 17 + Vector3.Up * 6;
+            _camera.LookAt(seen.At + seen.Ahead * 17 + Vector3.Up, Vector3.Up);
+        }
         _camera.MakeCurrent();
-        if (_since > (_on is AirRamp.Sight.Coming or AirRamp.Sight.TugHome or AirRamp.Sight.Bus ? 2.2 : 5)) Write(_on.Value.ToString().ToLowerInvariant(), seen.What, true);
+        if (_since > (_on is AirRamp.Sight.Coming or AirRamp.Sight.TugHome or AirRamp.Sight.Bus or AirRamp.Sight.Engine ? 2.2 : 5)) Write(_on.Value.ToString().ToLowerInvariant(), seen.What, true);
+    }
+
+    /// <summary>The player onto a taxiway, where the guard asks them to leave; or a car that burns there. The guard comes once an aircraft has waited for them, or, where none passes, is called after a while.</summary>
+    private void Stage(FootPlayer me, AirTraffic air, bool guard)
+    {
+        if (AirCalls.Instance is not { } calls || air.Fields.FirstOrDefault(f => f.Host != null) is not { } f || calls.Taxiway(f.Code) is not { } at) return;
+        double now = AirTraffic.Clock;
+        if (!_staged)
+        {
+            (_staged, _stagedAt) = (true, now);
+            if (guard && calls.Place(f.Code, at) is { } there) me.PlaceAt(there + Vector3.Up * 0.3f, 0f);
+            else if (!guard) GD.Print($"[airrampshots] a car burns: {calls.Wreck(f.Code, at + new Vector2(0, 6))}");
+        }
+        else if (guard && now > _stagedAt + 400 && calls.Of(f.Code).Calls.Count(c => c.Kind == AirCallKind.Blocked) == 0) { calls.Raise(f.Code, AirCallKind.Blocked, at); GD.Print("[airrampshots] nobody had to wait: the guard is called"); }
     }
 
     private double _stood, _stageAt;
@@ -153,6 +180,7 @@ public partial class AirRampShots : Node
         for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng($"{_dir}/{name}.png");
         GD.Print($"[airrampshots] wrote {_dir}/{name}.png: {what}");
+        if (done && _on == AirRamp.Sight.Guard) _staged = false;
         if (done) _open.Remove(_on!.Value);
         (_on, _writing) = (null, false);
     }

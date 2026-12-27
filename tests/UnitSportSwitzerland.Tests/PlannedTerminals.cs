@@ -29,7 +29,7 @@ internal static class PlannedTerminals
     {
         using var file = File.OpenRead(Fixture($"airport_ground_{icao}.json.gz"));
         using var text = new StreamReader(new GZipStream(file, CompressionMode.Decompress));
-        return AirportSite.FromJson(text.ReadToEnd());
+        return TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd()));
     }
 
     /// <summary>A recorded outline's plan (<c>NAME.txt</c>).</summary>

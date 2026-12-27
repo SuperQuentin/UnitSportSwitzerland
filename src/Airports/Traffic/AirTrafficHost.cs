@@ -87,6 +87,8 @@ public partial class AirTraffic
         public List<(ushort Number, AircraftSample S)> Samples = [];
         public List<TrafficEvent> Said = [];
         public List<AirlineInfo> Airlines = [];
+        /// <summary>The ways of those that are led to their stand or saluted (#3006).</summary>
+        public List<Ramp.TaxiCall> Ways = [];
     }
 
     private readonly CancellationTokenSource _stop = new();
@@ -375,6 +377,9 @@ public partial class AirTraffic
         foreach (var e in traffic.Drain()) if (told < 0 || e.At >= At(told)) work.Said.Add(e);
         foreach (var e in work.Said)
             if (e.Flight.Length > 0 && e.Callsign.Length >= 3 && h.Named.Add(e.Callsign[..3]) && traffic.Flights.Find(e.Flight, e.At) is { } flight) work.Airlines.Add(flight.Airline);
+        foreach (var e in work.Said)
+            if (e.Kind is TrafficEventKind.Inbound or TrafficEventKind.ClearedToLand or TrafficEventKind.StandChanged or TrafficEventKind.Rerouted
+                && traffic.Aircraft.FirstOrDefault(a => a.Number == e.Aircraft) is { } comes && Ramp.TaxiCall.For(comes, t) is { } way) work.Ways.Add(way);
         work.Until = t;
         work.Ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         return work;
@@ -404,6 +409,7 @@ public partial class AirTraffic
         foreach (var (n, s) in w.Samples) if (!w.Made.ContainsKey(n) && f.Craft.TryGetValue(n, out var c)) c.Track.Add(s);
         foreach (var n in w.Gone) if (f.Craft.TryGetValue(n, out var c)) h.Leaving.Add((n, c.Track.Last.T));
         foreach (var e in w.Said) h.Said.Add(e);
+        foreach (var way in w.Ways) Leads?.Invoke(f.Code, way);
         if (h.Peers.Count == 0) return;
         if (w.Fresh) { foreach (long peer in h.Peers) All(f, h, peer); return; }
         if (w.New.Count > 0)

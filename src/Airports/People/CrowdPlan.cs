@@ -257,6 +257,7 @@ public sealed class CrowdPlan
                 }
                 left--;
                 var shared = new CrowdDice(flight ^ (ulong)party * 0x9E3779B97F4A7C15);
+                if (f.Strolls && !shared.Chance(40)) continue;
                 bool bag = shared.Chance(f.Border ? 65 : 45);
                 int start;
                 if (f.Arrives) { off += dice.Between(1600, 4600); start = off + (f.Cabin >= 0 ? CrowdFlight.Across / 2 : 0); }
@@ -269,7 +270,8 @@ public sealed class CrowdPlan
                     if (bag) start = Math.Clamp(start, f.CheckInOpens - 4 * Minute, Math.Max(f.CheckInOpens - 4 * Minute, f.CheckInCloses - 16 * Minute));
                     start += i % 7 * 900;
                     // they come from the terminal where they checked in
-                    if (_p.Away) start = Math.Min(start + 24 * Minute, Math.Max(start, f.Boarding - 3 * Minute));
+                    if (f.Strolls) start = f.BackBy - shared.Between(20, 75) * Minute - shared.Next(Minute) + i % 7 * 900;
+                    else if (_p.Away) start = Math.Min(start + 24 * Minute, Math.Max(start, f.Boarding - 3 * Minute));
                 }
                 if (start >= _end + Ahead || start < -WarmUp && f.To <= 0) continue;
                 var p = new Person { Seq = _people.Count, Id = CrowdDice.Seed(f.Id, i + 1), Flight = f, Start = start, Dice = dice, Shared = shared, Drops = bag, Bag = bag, PartyId = flight + (ulong)party };
@@ -277,7 +279,7 @@ public sealed class CrowdPlan
                 p.Speed = 1.05f + pace.Next(40) * 0.01f + p.Dice.Next(5) * 0.01f;
                 p.Side = p.Dice.Next(5) - 2;
                 p.Party = party;
-                p.Life = (f.Arrives ? Arrives(p) : Departs(p)).GetEnumerator();
+                p.Life = (f.Arrives ? Arrives(p) : f.Strolls ? Strolls(p) : Departs(p)).GetEnumerator();
                 _people.Add(p);
             }
         }
@@ -703,6 +705,30 @@ public sealed class CrowdPlan
             Move(p, o.X, p.Keys[^1].Y, o.Y, p.Speed);
             p.Done = true;
             p.Until = p.T;
+        }
+
+        /// <summary>Over to a hall of shops and back: some of them, a meal, a seat, as long as there is time.</summary>
+        private IEnumerable<int> Strolls(Person p)
+        {
+            var c = _p.Cabins[0];
+            int back = p.Flight.BackBy + p.Shared.Next(4) * Minute;
+            p.Carry = p.Dice.Chance(62) ? CrowdCarry.Cabin : CrowdCarry.None;
+            foreach (int t in Alight(p, c)) yield return t;
+            for (int k = 0; k < 8 && back - _now - Time(p, c.FlowId, p.Here, c.Front) > 3 * Minute; k++)
+            {
+                int walk = Time(p, c.FlowId, p.Here, c.Front);
+                if (p.Shared.Chance(75) && Choose(p, _p.MidVisits, c.FlowId, k) is { } v) foreach (int t in Visit(p, c.FlowId, v, back - walk)) yield return t;
+                else if (Rest(p, _p.MidSeats, c.FlowId) is { } seat)
+                {
+                    Take(seat, p);
+                    Go(p, c.FlowId, seat);
+                    Sit(p, seat, Math.Max(p.T + 20000, Math.Min(back - walk, p.T + p.Shared.Between(4, 14) * Minute)));
+                    yield return p.T;
+                    _taken[seat.Id] = false;
+                    Rise(p, seat);
+                }
+            }
+            foreach (int t in Ride(p, c)) yield return t;
         }
 
         /// <summary>To a cabin, into it when its doors are open, and away with it.</summary>

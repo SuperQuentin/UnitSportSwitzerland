@@ -55,7 +55,11 @@ public sealed class SiteFacilities
             if (door == null) gates.Add(door = new SiteGate { Id = $"bus {terminal} {name}", Ref = name, Terminal = terminal });
             buses[stand] = door;
         }
-        string? abroad = TerminalPlace.Abroad(site);
+        // one at the building's wall that no gate is mapped for: its door has the stand's own name (#3007)
+        foreach (var (s, _) in stands)
+            if (s is { Kind: StandKind.Contact, Terminal: { } at, Use: ApronUse.Passenger, Ref.Length: > 0 } && !gates.Exists(g => g.Stand == s.Id))
+                gates.Add(new SiteGate { Id = $"stand {s.Id}", Ref = s.Ref, Stand = s.Id, Terminal = at });
+        var abroad = TerminalPlace.Abroad(site);
         var refs = gates.GroupBy(g => g.Ref, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         string Name(SiteGate g) => g.Ref.Length > 0 && refs[g.Ref] == 1 ? g.Ref : g.Id;
         var spots = stands.Select(o => new StandSpot(o.Stand.Id, (StandSize)o.Size, o.Stand.Kind == StandKind.Contact, o.Stand.Terminal ?? "",
@@ -67,7 +71,7 @@ public sealed class SiteFacilities
             Airport = known ?? new AirportInfo(site.Code, site.Iata, site.Name, site.Name, country, site.Origin.Lat, site.Origin.Lon),
             Zone = zone,
             // counters and belts are not in the site: by the stands, as many as their flights fill
-            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, abroad != null && g.Terminal == abroad ? BorderSide.Controlled : null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
+            Facilities = new AirportFacilities(spots, [.. gates.Select(g => new GateSpot(Name(g), g.Terminal, abroad.Contains(g.Terminal) ? BorderSide.Controlled : null, g.Stand == null, g.Ref.Length > 0 ? g.Ref : null))],
                 (int)Math.Ceiling(4 + passenger * 1.8), Math.Max(1, (int)Math.Ceiling(passenger / 7.0)), (int)map.Runways.Max(r => r.Length)),
             Usable = stands.Select(s => s.Stand.Id).ToHashSet(StringComparer.Ordinal),
             Map = map,
@@ -106,10 +110,11 @@ public sealed class SiteFacilities
             for (int i = 0; i < all.Count; i++) good[i] &= !gone.Contains(all[i].Id);
         for (int i = 0; i < all.Count; i++)
             for (int k = 0; k < all.Count; k++) if (k != i) blocks[i, k] = Meets(i, parked[k]);
-        // of two that are never used together the larger one is, as the terminal has its gate there (TerminalPlace)
+        // of two that are never used together the one the terminal has its gate for is
+        var served = TerminalPlace.Served(map.Site);
         foreach (int i in Enumerable.Range(0, all.Count).OrderByDescending(i => all[i].Size).ThenBy(i => all[i].Id, StringComparer.Ordinal))
             if (good[i])
-                for (int k = 0; k < all.Count; k++) if (never[i, k] && all[k].Size < all[i].Size) good[k] = false;
+                for (int k = 0; k < all.Count; k++) if (never[i, k] && (all[k].Size < all[i].Size || served.Contains(all[i].Id) && !served.Contains(all[k].Id))) good[k] = false;
         while (true)
         {
             int worst = -1, most = 0;

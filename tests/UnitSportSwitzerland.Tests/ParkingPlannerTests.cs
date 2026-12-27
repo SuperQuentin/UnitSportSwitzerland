@@ -469,6 +469,60 @@ public class ParkingPlannerTests
         Assert.Equal(a, b);   // rounded to the decimetre
         Assert.NotEqual(a, ParkingPlanner.Key((2_600_001.0, 1_120_000.0)));
     }
+    // ---- the entrance off the roads (#3009) ----------------------------------------------------
+
+    /// <summary>Flat ground with one road piece: a band <paramref name="half"/> wide either side of a line through (e, n) running (dx, dn).</summary>
+    private sealed class WithRoad(double e, double n, double dx, double dn, double half) : IParkingGround
+    {
+        public double Ground(double e, double n) => 460;
+        public bool Occupied(double e, double n) => false;
+        public bool OnRoad(double pe, double pn, double alongE, double alongN)
+        {
+            double len = Math.Sqrt(dx * dx + dn * dn), across = Math.Abs((pe - e) * dn - (pn - n) * dx) / len;
+            return across <= half && !ParkingWayIn.IsWayIn(dx, dn, alongE, alongN);
+        }
+    }
+
+    /// <summary>The first paid lot of the sweep on <paramref name="ground"/>, with its way in from the road south of it (northward).</summary>
+    private static (ParkingPlanner.Lot Lot, double WayInE) PaidLot(Func<double, IParkingGround> ground)
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            var ring = Rect(60, 34).Select(p => (E: p.E + i * 137.0, N: p.N)).ToList();
+            var road = new ParkingPlanner.Border(ring[0].E + 30, N0 - 6, 0, 3, 3.5, false);
+            var lot = ParkingPlanner.Plan(ring, [road], ground(ring[0].E + 30));
+            if (lot.Rejected == null && lot.Paid) return (lot, ring[0].E + 30);
+        }
+        throw new Xunit.Sdk.XunitException("no paid lot in 40 tries");
+    }
+
+    [Fact]
+    public void A_road_crossing_the_way_in_pushes_the_boom_and_kiosk_further_in_but_a_mapped_driveway_does_not()
+    {
+        // the boom stands 4 m in from the carriageway edge (N0 - 2.5) where nothing is in the way
+        var (open, _) = PaidLot(_ => new Flat());
+        double boomN = open.Fixtures.Single(f => f.Kind == ParkingPlanner.FixtureKind.Barrier).N;
+        Assert.Equal(N0 + 1.5, boomN, 1);
+
+        // a 7 m road running east across the way in, its centre 3 m into the lot: boom and kiosk stand past it
+        var (crossed, _) = PaidLot(_ => new WithRoad(E0, N0 + 3, 1, 0, 3.5));
+        foreach (var f in crossed.Fixtures.Where(f => f.Kind is ParkingPlanner.FixtureKind.Barrier or ParkingPlanner.FixtureKind.Kiosk))
+            Assert.True(f.N > N0 + 6.5, $"{f.Kind} at n {f.N - N0:F2}, on the crossing road");
+
+        // the way in itself mapped as a 6 m driveway running north into the lot: the boom stands across it where it always does
+        var (mapped, _) = PaidLot(e => new WithRoad(e, N0, 0, 1, 3));
+        Assert.Equal(boomN, mapped.Fixtures.Single(f => f.Kind == ParkingPlanner.FixtureKind.Barrier).N, 3);
+    }
+
+    [Fact]
+    public void A_piece_within_35_degrees_of_the_way_in_is_the_way_in_either_way()
+    {
+        Assert.True(ParkingWayIn.IsWayIn(0, 5, 0, 1));
+        Assert.True(ParkingWayIn.IsWayIn(0, -5, 0, 1));
+        Assert.True(ParkingWayIn.IsWayIn(Math.Sin(0.5), Math.Cos(0.5), 0, 1));     // 29°
+        Assert.False(ParkingWayIn.IsWayIn(Math.Sin(0.7), Math.Cos(0.7), 0, 1));    // 40°
+        Assert.False(ParkingWayIn.IsWayIn(1, 0, 0, 1));
+    }
 }
 
 
@@ -567,6 +621,5 @@ public class ParkingFixtureTests
             return false;
         }
     }
+
 }
-
-

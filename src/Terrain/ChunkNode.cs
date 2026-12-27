@@ -184,13 +184,15 @@ public partial class ChunkNode : Node3D
             var colors = new Color[used.Count];
             var uvs = new Vector2[used.Count];
             var uv2s = new Vector2[used.Count];
+            var normals = data.Normals is null ? null : new Vector3[used.Count];
             for (int j = 0; j < used.Count; j++)
             {
                 int i = used[j];
                 verts[j] = v[i]; colors[j] = data.Colors[i]; uvs[j] = data.Uvs[i]; uv2s[j] = data.Uv2s[i];
+                if (normals != null) normals[j] = data.Normals![i];
                 map[i] = -1;
             }
-            cells[c] = new RoadMeshBuilder.MeshData(verts, colors, uvs, uv2s, indices);
+            cells[c] = new RoadMeshBuilder.MeshData(verts, colors, uvs, uv2s, indices) { Normals = normals };
         }
         return cells;
     }
@@ -203,6 +205,8 @@ public partial class ChunkNode : Node3D
         arrays[(int)Mesh.ArrayType.Color] = data.Colors;
         arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs;
         arrays[(int)Mesh.ArrayType.TexUV2] = data.Uv2s;
+        // the ground's normals (#2674); without them the road shader lights every facet by itself
+        if (data.Normals != null) arrays[(int)Mesh.ArrayType.Normal] = data.Normals;
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         return arrays;
     }
