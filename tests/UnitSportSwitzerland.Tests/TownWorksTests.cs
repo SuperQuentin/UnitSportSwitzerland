@@ -54,6 +54,24 @@ public class TownWorksTests
     }
 
     [Fact]
+    public void A_terminal_by_its_apron_stays_plain()
+    {
+        // Geneva's terminal: a big plan under a tall wall, beside flats, with the apron 60 m off its north face
+        var terminal = Solid(BuildingKind.Other, 150, 300, 350, 400, 37f);
+        var tile = Tile(terminal, Solid(BuildingKind.Apartment, 350.5f, 300, 380, 330, 20f));
+        Assert.True(TownWorks.WantsCover(tile));
+        var cover = new byte[ChunkFormat.GridSize * ChunkFormat.GridSize];
+        for (int r = 200; r < 240; r++)
+            for (int c = 100; c < 400; c++) cover[r * ChunkFormat.GridSize + c] = (byte)CoverClass.Runway;
+        TownWorks.NoteCover(tile, cover);
+        Assert.Equal("a big plan by an airfield", TownWorks.WhyPlain(tile, 0));
+        Assert.False(TownWorks.Renders(tile, terminal));
+        // no paving within reach: a city block under a works' record, rendered
+        TownWorks.NoteCover(tile, new byte[ChunkFormat.GridSize * ChunkFormat.GridSize]);
+        Assert.True(TownWorks.Renders(tile, terminal));
+    }
+
+    [Fact]
     public void Real_works_stay_plain()
     {
         var flats = Solid(BuildingKind.Apartment, 100, 100, 130, 120, 20f);

@@ -16,6 +16,8 @@ namespace UnitSport.Terrain;
 /// <list type="bullet">
 /// <item>a chimney, taller than <see cref="ChimneyRatio"/> times its narrow side;</item>
 /// <item>a big plan with few storeys (<see cref="BigPlanM2"/> and up, <see cref="MinStoreys"/> − 1 storeys or fewer);</item>
+/// <item>a big plan by an airfield's paving (runway, taxiway or apron within <see cref="AirfieldReachM"/>, <see cref="NoteCover"/>):
+/// a terminal or a hangar, whatever storeys its wall would hold;</item>
 /// <item>anything in an industrial zone (more works than homes within <see cref="ZoneM"/>);</item>
 /// <item>a solid whose register entrances are known and all of works, sheds or garages (<see cref="Note"/>); where the
 /// register gives a home, a shop, an office or a public building on it, the zone and row tests are not asked.</item>
@@ -39,6 +41,52 @@ public static class TownWorks
 
     private static readonly ConditionalWeakTable<BuildingTile, HashSet<Building>> Dressed = new();
     private static readonly ConditionalWeakTable<BuildingTile, Entrance[]> Entrances = new();
+    private static readonly ConditionalWeakTable<BuildingTile, bool[]> Airfields = new();
+
+    /// <summary>A big plan this near an airfield's paving is the airport's own (a terminal, a hangar), m.</summary>
+    public const float AirfieldReachM = 100f;
+    private const int AirCellM = 10, AirCells = (ChunkFormat.GridSize + AirCellM - 1) / AirCellM;
+
+    /// <summary>
+    /// Whether the tile has a works the airfield test could keep plain (a big plan with a wall of <see cref="MinWallM"/> or
+    /// more): only then does its loader read the cover for <see cref="NoteCover"/>.
+    /// </summary>
+    public static bool WantsCover(BuildingTile tile)
+    {
+        if (Off) return false;
+        foreach (var b in tile.Buildings)
+            if (b.Kind is BuildingKind.Industrial or BuildingKind.Other && b.MaxY - b.MinY >= MinWallM && PlanArea(b) >= BigPlanM2) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The tile's land cover (<see cref="ChunkFormat.GridSize"/> squared, row 0 north, on the buildings' own grid; a leaf's on its
+    /// stand-in's): where it has runway or grass-strip paving (swissTLM3D's Rollfeld: runways, taxiways, aprons), a big plan
+    /// beside it is an airport's terminal or hangar and keeps its hall (#3036, #3071).
+    /// </summary>
+    public static void NoteCover(BuildingTile tile, byte[]? cover)
+    {
+        Dressed.Remove(tile);
+        bool[]? cells = null;
+        if (cover is { Length: ChunkFormat.GridSize * ChunkFormat.GridSize })
+            for (int r = 0; r < ChunkFormat.GridSize; r++)
+                for (int c = 0; c < ChunkFormat.GridSize; c++)
+                    if (cover[r * ChunkFormat.GridSize + c] is (byte)CoverClass.Runway or (byte)CoverClass.GrassStrip)
+                        (cells ??= new bool[AirCells * AirCells])[r / AirCellM * AirCells + c / AirCellM] = true;
+        if (cells != null) Airfields.AddOrUpdate(tile, cells);
+        else Airfields.Remove(tile);
+    }
+
+    private static bool ByAirfield(BuildingTile tile, Box box)
+    {
+        if (!Airfields.TryGetValue(tile, out var cells)) return false;
+        int c0 = Math.Max(0, (int)((box.X0 - AirfieldReachM) / AirCellM)), c1 = Math.Min(AirCells - 1, (int)((box.X1 + AirfieldReachM) / AirCellM));
+        int r0 = Math.Max(0, (int)((box.Z0 - AirfieldReachM) / AirCellM)), r1 = Math.Min(AirCells - 1, (int)((box.Z1 + AirfieldReachM) / AirCellM));
+        for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+                if (cells[r * AirCells + c]) return true;
+        return false;
+    }
 
     /// <summary>
     /// The tile's register entrances, as <see cref="TownBlocks.Apply"/> is handed them on load (the tile's file or the leaf's
@@ -88,7 +136,10 @@ public static class TownWorks
         if (wall > ChimneyRatio * MathF.Min(box.X1 - box.X0, box.Z1 - box.Z0)) return "a chimney";
         // the wall's storeys, not the record's: a whole city block drawn as one solid under a minor record of 2 floors
         // (Eaux-Vives' 295097771, 10,000 m2 at 31 m) is no hall. A flat-roofed hall's look is LargeBuildings' (it wins)
-        if (storeys < MinStoreys && PlanArea(b) >= BigPlanM2) return "a big plan with few storeys";
+        float plan = PlanArea(b);
+        if (storeys < MinStoreys && plan >= BigPlanM2) return "a big plan with few storeys";
+        // Geneva's terminal is 42,000 m2 under 37 m of wall: the wall's storeys make it no hall, the apron beside it does
+        if (plan >= BigPlanM2 && ByAirfield(tile, box)) return "a big plan by an airfield";
         // the register, where it gives the classes of the entrances on the solid: any home, shop, office or public building
         // among them is a town block; works, sheds and garages alone are a works yard (Jonction's Rue du Colonel-Coutau 10)
         if (doors != null && OnSolid(b, box, doors) is { } register)

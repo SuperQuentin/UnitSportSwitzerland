@@ -17,9 +17,10 @@ public static class LargeBuildings
     /// <summary>Storeys higher than this are a hall's, metres; and offices without a register entry are at least so high.</summary>
     private const float HallStorey = 6f, OfficeHeight = 12f;
     /// <summary>
-    /// A 1- or 2-storey record is a hall only up to this height, metres (#3071): taller, the record and the solid disagree (Le Lignon's
-    /// 74 m slab filed as a 1-storey shop), so its storeys are counted from the height, a usable 78 % of it at 2.9 m a storey, as
-    /// <c>BuildingMeshBuilder.Storeys</c> counts them. Halls with no storeys on record (works, silos, hangars) keep the hall.
+    /// A shop's or an office's 1- or 2-storey record is a hall only up to this height, metres (#3071): taller, the record and the solid
+    /// disagree (Le Lignon's 74 m slab filed as a 1-storey shop), so its storeys are counted from the height, a usable 78 % of it at
+    /// 2.9 m a storey, as <c>BuildingMeshBuilder.Storeys</c> counts them. An unnamed use (works, a plant, a silo, a hangar) keeps the hall
+    /// however tall.
     /// </summary>
     public const float HallMaxHeight = 25f;
     /// <summary>Before this year a shop or an office was built with single windows in a wall.</summary>
@@ -31,7 +32,7 @@ public static class LargeBuildings
     {
         if (kind is not (BuildingKind.Commercial or BuildingKind.Other) || plan < Area || flat < Flat * plan) return LargeLook.None;
         if (year is > 0 and < RibbonsFrom) return LargeLook.None;
-        if (floors is 1 or 2 && height > HallMaxHeight) floors = StoreysOf(height);
+        if (kind == BuildingKind.Commercial && floors is 1 or 2 && height > HallMaxHeight) floors = StoreysOf(height);
         if (floors is 1 or 2) return height / floors > HallStorey ? LargeLook.Hall : LargeLook.None;
         if (floors == 0 && kind == BuildingKind.Other) return LargeLook.Hall;
         if (floors == 0 && height < OfficeHeight) return LargeLook.None;
