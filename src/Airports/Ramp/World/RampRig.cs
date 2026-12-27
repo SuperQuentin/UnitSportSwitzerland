@@ -44,11 +44,24 @@ public partial class RampRig : Node3D
         return n;
     }
 
-    public static RampRig Create(RampVehicle v)
+    /// <summary>A bus's inside, doors and people; null for any other, and for a plain one.</summary>
+    public BusCabin? Cabin { get; private set; }
+
+    /// <summary>Nothing to be seen, only where it is: a server's.</summary>
+    public static RampRig Bare(RampVehicle v)
     {
         var r = new RampRig { Vehicle = v, Name = v.ToString() };
         r.SetProcess(false);
-        Part(r, RampModels.Body(v));
+        return r;
+    }
+
+    /// <param name="plain">As it is seen from afar: a bus is not to be looked into.</param>
+    public static RampRig Create(RampVehicle v, bool plain = false)
+    {
+        var r = new RampRig { Vehicle = v, Name = v.ToString() };
+        r.SetProcess(false);
+        if (v == RampVehicle.Bus && !plain) r.AddChild(r.Cabin = BusCabin.Create());
+        else Part(r, RampModels.Body(v));
         var wheels = RampModels.Wheels(v);
         foreach (var w in wheels)
         {

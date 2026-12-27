@@ -100,4 +100,21 @@ public class BusTripTests(ITestOutputHelper log)
         Assert.Equal((BusWord.Gone, last), its.Now(last.With.From));
         Assert.Equal(BusWord.None, new FlightBuses([]).Now(0).Word);
     }
+
+    [Fact]
+    public void TheTestAirportHasABusGate()
+    {
+        var site = UnitSport.Terrain.Fixture.FixtureAirport.Site(UnitSport.Terrain.Fixture.CoursePlace.Flat(2600000, 1200000));
+        var doors = BusDoors.Of(site);
+        var buses = new ApronBuses(new ServiceRoads(site), doors);
+        foreach (var st in site.Stands) log.WriteLine($"stand {st.Id} {st.Size} at {st.At} bus {buses.NeedsBus(st)}");
+        foreach (var d in doors) log.WriteLine($"{d.Name} of {d.Terminal} at {d.At}: {string.Join(" ", d.Stands)}");
+        foreach (var k in buses.Kerbs) log.WriteLine($"kerb {k.Pose.At} {string.Join(" ", k.Gates)}");
+        log.WriteLine($"{buses.Park.Count} in the park");
+        var plan = buses.Plan(site.Stands.Where(buses.NeedsBus).Select((t, i) => new BusVisit($"F{i}", t.Id, RampYard.Largest(t.Size), 100, 9000 + 3000 * i, i % 2 == 1)));
+        foreach (var t in buses.Trips) log.WriteLine($"{t.Visit.Flight} {t.Visit.Stand} {t.In} {t.Out} {t.With.Way.Seconds:0} s");
+        foreach (string l in buses.Left) log.WriteLine(l);
+        Assert.NotEmpty(doors);
+        Assert.True(buses.Trips.Count >= 3);
+    }
 }
