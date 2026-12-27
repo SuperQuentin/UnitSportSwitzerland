@@ -188,7 +188,7 @@ public static class LeafStandIn
             }
             list.Add(new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = t, Shaft = b.Shaft });
         }
-        return new BuildingTile { Id = id, Buildings = list, Profile = leafBuildings.Profile, Settlement = leafBuildings.Settlement };
+        return new BuildingTile { Id = id, Buildings = list, Profile = leafBuildings.Profile, Settlement = leafBuildings.Settlement, Periods = leafBuildings.Periods };
     }
 
     /// <summary>

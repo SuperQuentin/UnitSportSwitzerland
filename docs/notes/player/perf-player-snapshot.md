@@ -7,7 +7,8 @@
   Never `GetTree().GetNodesInGroup(FootPlayer.Group)` (a new Godot array each call, plus a
   `StringName` from the string) or LINQ over it in `_PhysicsProcess` or anything it calls.
 - Do not keep the list past the call, do not modify it, read it from physics code only (in
-  `_Process` it is up to a tick old).
+  `_Process` it is up to a tick old). A player freed since the tick's first call (a peer left) is not
+  in it (#3050): the list is replaced then, never changed under whoever walks it.
 - Lists handed to per-tick consumers are reused, not rebuilt: `Traffic._obstacles` (refilled from
   the `Obstacles` callback), the callback's own list in `ClientWorld`, `CombatManager._targets`.
   Ray queries per tick reuse one `PhysicsRayQueryParameters3D` and one exclude array

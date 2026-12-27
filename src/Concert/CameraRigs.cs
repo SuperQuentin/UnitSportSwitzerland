@@ -28,6 +28,8 @@ public sealed class CameraRig
     public bool Hidden { get; init; }
     /// <summary>It films the lead artist (<see cref="Target"/> is where they are): the auto-director may take close shots of the singer with it (#2501).</summary>
     public bool OnArtist { get; init; }
+    /// <summary>Left to itself it looks out at the crowd: the auto-director takes it only when something happens there (#3058).</summary>
+    public bool OnCrowd { get; init; }
     /// <summary>A crew member works it (#985): how far below the lens their feet are (a jib's: at its base); 0 nobody stands at it.</summary>
     public float Crewed { get; init; }
     /// <summary>
@@ -569,7 +571,7 @@ public sealed class CameraRig
         };
         var list = new List<CameraRig>
         {
-            new() { Name = "FOH long lens", Kind = RigKind.Fixed, A = fohDeck + lift - across * 0.7f, Target = onArtist, FovRest = 14f, FovTight = 4f, Crewed = Tripod, OnArtist = true },
+            new() { Name = "FOH long lens", Kind = RigKind.Fixed, A = fohDeck + lift - across * 0.7f, Target = onArtist, FovRest = 14f, FovTight = 4f, Frame = 6f, Crewed = Tripod, OnArtist = true },
             // the pit dolly's lens a metre over the deck: under it, the deck's edge hid the artist, and just over
             // it the floor lights along the edge hid their legs
             Track("Pit dolly", -hw + 2f, front + 1.3f, pitEnd, front + 1.3f, h + 1.1f, 0f, onArtist, 40f, 0f, onArtist: true),
@@ -580,7 +582,7 @@ public sealed class CameraRig
             new()
             {
                 Name = "Wire cam", Kind = RigKind.Wire, P = ((lo + hi) / 2) with { Y = Math.Clamp(16f, bottom, top) },
-                BoxMin = lo, BoxMax = hi, Target = onArtist, FovRest = 55f, OnArtist = true,
+                BoxMin = lo, BoxMax = hi, Target = onArtist, FovRest = 55f, Frame = 10f, OnArtist = true,
                 // a round stage's rig: its corner towers and flown PA (hw + 3.2 out each way) and the canopy over its grid
                 Column = plan.Round ? new Vector3(centre.X, e.RoofHeight + 4f, centre.Z) : default, ColumnRadius = plan.Round ? (hw + 4f) * 1.42f : 0f,
             },
@@ -591,7 +593,7 @@ public sealed class CameraRig
             },
             // the steadicam works the deck's front corner, the crowd camera on the other: never between the artist and the crowd
             Steadicam("Steadicam", 1f),
-            new() { Name = "Crowd", Kind = RigKind.Fixed, A = Sp(-(hw - 1.2f), h + 2.2f, plan.Round ? hw - 1.2f : -0.8f), Target = _ => Sp(0, 1.5f, 25f), FovRest = 70f },
+            new() { Name = "Crowd", Kind = RigKind.Fixed, A = Sp(-(hw - 1.2f), h + 2.2f, plan.Round ? hw - 1.2f : -0.8f), Target = _ => Sp(0, 1.5f, 25f), FovRest = 70f, OnCrowd = true },
             new() { Name = "Wide FOH", Kind = RigKind.Fixed, A = fohDeck + lift + across * 0.7f, Target = _ => Sp(0, h + 4f, -d * 0.5f), FovRest = 50f, Crewed = Tripod },
             // on its tower out on the floor; with no room for one, on the front of house platform's middle
             new() { Name = "Wide far stand", Kind = RigKind.Fixed, A = (plan.FarCamera ?? fohDeck) + lift, Target = _ => Sp(0, h + 3f, -d * 0.5f), FovRest = 45f, Crewed = Tripod },
@@ -604,7 +606,7 @@ public sealed class CameraRig
             new()
             {
                 Name = "Artist POV", Kind = RigKind.Head, A = artist, Mount = new Transform3D(Basis.LookingAt(Sp(0, 0, 1) - Sp(0, 0, 0), Vector3.Up), artist),
-                Target = _ => Sp(0, 2f, 30f), FovRest = 75f, Hidden = true,
+                Target = _ => Sp(0, 2f, 30f), FovRest = 75f, Hidden = true, OnCrowd = true,
             },
             Steadicam("Steadicam 2", -1f),
         };

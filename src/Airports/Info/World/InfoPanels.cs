@@ -49,7 +49,7 @@ public sealed class InfoPanels
     private static readonly Vector2[] Steps = [.. from x in new[] { 0f, 0.35f, -0.35f, 0.7f, -0.7f, 1, -1, 1.4f, -1.4f } from y in new[] { 0f, 0.3f, -0.3f, 0.6f, -0.6f, 1, -1, 1.4f, -1.4f }
         let v = new Vector2(x, y) where v.Length() <= Most orderby v.Length(), x, y select v];
 
-    public InfoPanels(WayPlan ways, StreetLanguage[] lang)
+    public InfoPanels(WayPlan ways, Func<int, Vector2, StreetLanguage[]> lang)
     {
         var plan = ways.Plan;
         _sight = ways.Sight;
@@ -61,9 +61,9 @@ public sealed class InfoPanels
         // (a sign over stairs has its place first)
         foreach (var s in ways.Signs.OrderBy(s => s.Link >= 0 || s.Behind >= 0 && ways.Signs[s.Behind].Link >= 0 ? 0 : 1).ThenBy(s => s.Id))
         {
-            if (Moved.ContainsKey(s.Id)) continue;
+            if (s.AtBorder || Moved.ContainsKey(s.Id)) continue;
             var behind = s.Behind >= 0 ? ways.Signs[s.Behind] : null;
-            var by = Hang(plan, InfoLayout.PanelOf(s, behind, plan.Levels[s.Level].Y, lang), behind != null, $"sign {s.Id}");
+            var by = Hang(plan, InfoLayout.PanelOf(s, behind, plan.Levels[s.Level].Y, lang(s.Level, s.At)), behind != null, $"sign {s.Id}");
             Moved[s.Id] = by;
             if (behind != null) Moved[behind.Id] = by;
         }

@@ -18,7 +18,7 @@ public class AirportInfoTests
         int trips = 0;
         var lost = new List<string>();
         foreach (var (level, at, from) in ways.Starts())
-            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t)))
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t, ways.LandAt(level, at))))
             {
                 trips++;
                 var trip = WayReader.Find(ways, level, at, t.Id);
@@ -222,7 +222,7 @@ public class AirportInfoTests
                 heard.Add(p.Id);
                 kinds.Add(p.Call);
                 Assert.Equal(lang.Length, p.Lines.Length);
-                Assert.All(p.Lines, l => Assert.DoesNotContain("{", l));
+                Assert.All(p.Lines, l => Assert.DoesNotContain("{", l.Text));
             }
         }
         Assert.True(heard.Count > 20, $"{heard.Count} heard");

@@ -84,6 +84,7 @@ public static class InfoLayout
     {
         var word = r.Kind switch { WayKind.CheckIn => InfoWord.CheckIn, WayKind.Reclaim => InfoWord.Reclaim, WayKind.Exit => InfoWord.Exit, _ => r.All ? InfoWord.AllGates : r.Gates!.Contains(',') || r.Gates.Contains('–') || TerminalNames.Split(r.Gates).Number < 0 ? InfoWord.Gates : InfoWord.Gate };
         string first = InfoWords.Of(word, lang[0]), second = lang.Length > 1 ? InfoWords.Of(word, lang[1]) : "";
+        if (r.Sector is { } land) (first, second) = (InfoWords.Sector(land, lang[0]), lang.Length > 1 ? InfoWords.Sector(land, lang[1]) : "");
         if (second == first) second = "";
         if (r.Kind == WayKind.Gate && !r.All) (first, second) = ($"{first} {r.Gates}", second);
         return (first, second, FormattableString.Invariant($"{r.Minutes} min"));

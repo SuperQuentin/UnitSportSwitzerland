@@ -73,6 +73,14 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// <summary>Every terminal of the networks, planned or not.</summary>
     public static IReadOnlyList<TerminalPlace> Known { get; private set; } = [];
     public IReadOnlyDictionary<string, TerminalBuilding> Standing => _standing;
+    /// <summary>For the checks: every terminal of an airport stands, but for those no plan fits.</summary>
+    internal bool Whole(string code)
+    {
+        if (!Loaded) return false;
+        foreach (var p in Known)
+            if (p.Site.Code == code && !_standing.ContainsKey(p.Key) && !(Plans.TryGetValue(p, out var plan) && plan.IsCompletedSuccessfully && plan.Result == null)) return false;
+        return true;
+    }
 
     public override void _EnterTree()
     {
@@ -217,6 +225,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             building.Name = p.Key;
             building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
+            foreach (var g in building.BusGates) g.Place = p;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);

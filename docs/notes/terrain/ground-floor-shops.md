@@ -213,7 +213,7 @@ looked at their end walls, and shops were planned along two opposite sides only.
   the planner's shop units. See-through glass is #1321.
 - Awnings and goods have no collision (thin, by the wall).
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
-- Older, not S7: on sloped streets (Lausanne centre, Ovronnaz) the pavement runs above a building's base and the ground
+- Older, not S7: on sloped streets (Lausanne centre, La Tzoumaz) the pavement runs above a building's base and the ground
   floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).
 - Not fronted (S15): Annexes holding venues (`OwnDoors` skips Annexes, Carouge), a door on a street wall under 3 m
   (narrow fronts since #2432), interior units with no outside wall run (correct), doors more than 0.9 m above

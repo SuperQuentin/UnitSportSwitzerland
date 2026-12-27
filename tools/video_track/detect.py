@@ -6,6 +6,8 @@ A detector has three functions, so a check can put its own in place of MediaPipe
   faces(frame, t, box) -> [{"raw": 11 floats (RAW), "box": x0 y0 x1 y1, "eyes" and "lips": x y px, "yaw": rad, "cover": share of the mouth hidden}]
 box (x0, y0, x1, y1 px) is where to look; None is the whole frame.
 """
+import shutil
+import ssl
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -31,14 +33,24 @@ def missing_models():
     return [n for n in URL if not (CACHE / n).exists()]
 
 
+def certificates():
+    """This machine's certificates, or certifi's list where Python cannot read them (Anaconda on Windows)."""
+    try:
+        return ssl.create_default_context()
+    except ssl.SSLError:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+
+
 def get_models():
     CACHE.mkdir(parents=True, exist_ok=True)
     for name in missing_models():
         print(f"downloading {MODELS}{URL[name]}{name} to {CACHE}", flush=True)
         part = CACHE / (name + ".part")
         try:
-            urllib.request.urlretrieve(MODELS + URL[name] + name, part)
-        except OSError as e:
+            with urllib.request.urlopen(MODELS + URL[name] + name, context=certificates(), timeout=60) as src, open(part, "wb") as out:
+                shutil.copyfileobj(src, out)
+        except (OSError, ImportError) as e:
             raise Fail(f"{name}: download failed ({e})")
         part.replace(CACHE / name)
 
@@ -379,9 +391,10 @@ def follow(job):
     img, world = np.full((n, 33, 3), np.nan, np.float32), np.full((n, 33, 3), np.nan, np.float32)
     raw, face = np.full((n, len(RAW)), np.nan, np.float32), np.full((n, 3), np.nan, np.float32)    # yaw, height px, covered
     hand = np.full((n, 2), np.nan, np.float32)
+    mouth = np.full((n, 2), np.nan, np.float32)    # the lips' middle, px, where a face was found
     todo = np.flatnonzero(~np.isnan(guess[:, 0]))
     if not len(todo):
-        return a, img, world, raw, face, hand
+        return a, img, world, raw, face, hand, mouth
     box, age = None, 99
     for i, frame in decode(video, start, a + todo[0], a + todo[-1] + 1, w, h):
         k, t = i - a, start + i / FPS
@@ -415,5 +428,5 @@ def follow(job):
         look_at = grown(head, 1.3)
         f = face_of(head, _det.faces(frame, t, look_at))
         if f:
-            raw[k], face[k] = f["raw"], (f["yaw"], f["box"][3] - f["box"][1], f["cover"])
-    return a, img, world, raw, face, hand
+            raw[k], face[k], mouth[k] = f["raw"], (f["yaw"], f["box"][3] - f["box"][1], f["cover"]), f["lips"]
+    return a, img, world, raw, face, hand, mouth

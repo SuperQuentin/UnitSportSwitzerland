@@ -8,9 +8,12 @@ namespace UnitSport.Audio.Cd.Motion;
 /// <summary>The joints a <see cref="MotionTrack"/> keeps. L and R are the rig's (docs/notes/avatar/dance-moves.md): L is x &lt; 0, the person's own RIGHT.</summary>
 public enum MotionJoint { Head, Neck, Pelvis, ShoulderL, ShoulderR, ElbowL, ElbowR, WristL, WristR, HipL, HipR, KneeL, KneeR, AnkleL, AnkleR, ToeL, ToeR }
 
-/// <summary>What a stored frame really holds; a part without its flag is zeros and must not be shown. Guess: joints made up from the performer's other moves, never with Body.</summary>
+/// <summary>
+/// What a stored frame really holds; a part without its flag is zeros and must not be shown. Guess: joints made up from the performer's other moves, never with Body.
+/// MicL, MicR: the performer has a hand microphone, in the rig's L or R hand, set over the whole stretch they hold it, at the mouth or not.
+/// </summary>
 [Flags]
-public enum MotionHas : byte { None = 0, Body = 1, Lips = 2, Stage = 4, Guess = 8 }
+public enum MotionHas : byte { None = 0, Body = 1, Lips = 2, Stage = 4, Guess = 8, MicL = 16, MicR = 32 }
 
 /// <summary>The mouth and brows, 0..1 each except <see cref="Smile"/> and <see cref="Brow"/> (-1..1).</summary>
 public readonly record struct LipShape(float Open, float Wide, float Round, float Press, float Smile, float Brow);
@@ -54,6 +57,7 @@ public sealed class MotionTrack
     public float GuessShare { get; }
 
     private readonly byte[] _data;
+    private readonly byte[]? _mic;   // the hand the microphone is in at each frame, 0 L 1 R, kept through the frames that say nothing; null: none
     private readonly int _size;   // bytes of a frame
     private readonly float[] _body, _all, _lips, _stage;   // fade weight per frame; _all: seen or made up
 
@@ -67,6 +71,30 @@ public sealed class MotionTrack
         (_lips, LipShare) = Weights(MotionHas.Lips);
         (_stage, StageShare) = Weights(MotionHas.Stage);
         StaysPut = Still();
+        _mic = Mic();
+    }
+
+    /// <summary>Whether the video shows a hand microphone. A file from before this was looked at has none: the show's headset.</summary>
+    public bool HandMic => _mic != null;
+
+    /// <summary>The hand the microphone is in at a time, 0 the rig's L, 1 its R: that of the last stretch that says so (the first, before it). -1 with no hand microphone.</summary>
+    public int MicHandAt(double t) => _mic == null ? -1 : _mic[Math.Clamp((int)(t * Rate), 0, Frames - 1)];
+
+    private byte[]? Mic()
+    {
+        const MotionHas either = MotionHas.MicL | MotionHas.MicR;
+        int first = 0;
+        while (first < Frames && ((MotionHas)_data[first * _size] & either) == 0) first++;
+        if (first == Frames) return null;
+        var hand = new byte[Frames];
+        byte now = (byte)(((MotionHas)_data[first * _size] & MotionHas.MicL) != 0 ? 0 : 1);
+        for (int i = 0; i < Frames; i++)
+        {
+            var has = (MotionHas)_data[i * _size] & either;
+            if (has != 0) now = (byte)((has & MotionHas.MicL) != 0 ? 0 : 1);
+            hand[i] = now;
+        }
+        return hand;
     }
 
     /// <summary>
@@ -228,8 +256,9 @@ public sealed class MotionTrack
     /// <summary>
     /// A made-up track for checks and previews: a figure stepping side to side, arms swinging, the hands opening as they go up, mouth opening twice a second,
     /// a new camera every 4 s, and nothing seen from 10 to 12 s of every 20 (with <paramref name="guess"/> its moves there are marked as made up). With <paramref name="still"/> the figure keeps to one spot.
+    /// With <paramref name="mic"/> it holds a hand microphone, in the L for the first half and the R after, that hand by the chin.
     /// </summary>
-    public static byte[] Synth(float seconds, int rate = 25, bool guess = false, bool still = false)
+    public static byte[] Synth(float seconds, int rate = 25, bool guess = false, bool still = false, bool mic = false)
     {
         int n = Math.Clamp((int)(seconds * rate), 1, MaxFrames);
         using var to = new MemoryStream();
@@ -246,7 +275,9 @@ public sealed class MotionTrack
             {
                 float t = i / (float)rate, s = MathF.Sin(t * MathF.PI * 2f), up = 0.5f + 0.5f * s;
                 bool seen = t % 20f is < 10f or >= 12f, body = seen || guess;
-                w.Write((byte)(seen ? MotionHas.Body | MotionHas.Lips | MotionHas.Stage : guess ? MotionHas.Guess : MotionHas.None));
+                int micSide = i < n / 2 ? -1 : 1;
+                var holds = !mic ? MotionHas.None : micSide < 0 ? MotionHas.MicL : MotionHas.MicR;
+                w.Write((byte)(holds | (seen ? MotionHas.Body | MotionHas.Lips | MotionHas.Stage : guess ? MotionHas.Guess : MotionHas.None)));
                 w.Write((byte)(seen ? 230 : 0));
                 void Put(Span<float> q, MotionJoint j, float x, float y, float z) => (q[(int)j * 3], q[(int)j * 3 + 1], q[(int)j * 3 + 2]) = (x, y, z);
                 p.Clear();
@@ -267,6 +298,9 @@ public sealed class MotionTrack
                         Put(p, MotionJoint.KneeL + r, 0.11f * side, 0.5f, 0.06f);
                         Put(p, MotionJoint.AnkleL + r, 0.12f * side, 0.085f, 0);
                         Put(p, MotionJoint.ToeL + r, 0.13f * side, 0.03f, 0.16f);
+                        if (!mic || side != micSide) continue;
+                        Put(p, MotionJoint.ElbowL + r, 0.22f * side, hip + 0.27f, 0.11f);
+                        Put(p, MotionJoint.WristL + r, 0.08f * side, hip + 0.48f, 0.23f);
                     }
                 }
                 foreach (float v in p) w.Write((short)MathF.Round(v * 1000f));
