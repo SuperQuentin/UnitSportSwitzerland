@@ -20,15 +20,6 @@ public partial class PassengerProbe
         Me!.DebugLaunch(Me.Origin!.ToWorld(Air.Fields[0].At) + Vector3.Up * 3, Vector3.Zero);
         if (Me.IsFirstPerson) { Expect(false, "the outside view"); return; }
 
-        // down, first: whoever comes in comes at any time
-        AirTraffic.Craft? comes = null;
-        await Pace(Fast);
-        bool any = await Until(() => (comes = Air.Fields.SelectMany(f => f.Craft.Values).FirstOrDefault(c => c.Dress.Type.Walkable && c.Track.Any && c.Body is { } b && IsInstanceValid(b)
-            && c.Track.At(AirTraffic.Clock) is { Vz: < -1 } p && (p.Look & TrafficLook.Airborne) != 0 && p.H > 150)) != null, 7200);
-        await Pace(1);
-        Expect(any, "an aircraft with a cabin comes in");
-        if (any) await Look(comes!.Body!, "down");
-
         if (!await Until(() => Leaving() != null, 10))
         {
             await Pace(Fast);
@@ -50,12 +41,24 @@ public partial class PassengerProbe
         if (!up) return;
         await Seconds(6);
         await Look(plane, "climb");
-        float still = _at["stand window"].Y;
-        foreach (var (name, at) in _at) Expect(at.DistanceTo(_at["stand" + name[name.IndexOf(' ')..]]) < 0.15f, F($"{name}: the lens at {at.Snapped(0.01f)} in the cabin, at the stand {_at["stand" + name[name.IndexOf(' ')..]].Snapped(0.01f)}"));
-        Expect(still > 0, "measured");
+        // (nobody walks into one that comes in to land: its cabin is made at the stand. The way down is this flight's own)
+        await Pace(Fast);
+        bool down = await Until(() => !Me.Aboard || Air.EnRouteOf(plane.Name) is { } e && e.At(AirTraffic.Clock).Climb < -3, 10800) && Me.Aboard;
+        Expect(down, "and down again, still in it");
+        await Pace(1);
+        if (down) { await Seconds(4); await Look(plane, "down"); }
+        foreach (var (name, at) in _at)
+        {
+            var stand = _at["stand" + name[name.IndexOf(' ')..]];
+            Expect(at.DistanceTo(stand) < 0.15f, F($"{name}: the lens at {at.Snapped(0.01f)} in the cabin, at the stand {stand.Snapped(0.01f)}"));
+        }
+        AirPassengers.TryAskDestination(Me);
+        await Seconds(0.3);
+        Desk.GetNode<PassengerTravelUi>("PassengerTravelUi").Choose("Go there now");
+        Expect(await Until(() => !Me.Aboard, 20), "off it by the button");
+        await Down(flight.Other.City);
 
         // and off it from the seat of the next one, before it moves
-        Me.LeaveDeck();
         Me.DebugLaunch(Me.Origin!.ToWorld(field.At) + Vector3.Up * 3, Vector3.Zero);
         await Until(() => Desk.Record.Step == PassengerStep.None && Me.Placed && Me.IsOnFloor(), 150);
         await Pace(Fast);
