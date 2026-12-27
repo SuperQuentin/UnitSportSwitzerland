@@ -73,6 +73,34 @@ public class StreetPassagesTests
     }
 
     [Fact]
+    public void ItsOwnFacesAreSeenFromInsideAndEndWithTheBuilding()
+    {
+        // aslant, as at Geneva: a building's faces are drawn from one side only, and whole steps end short of a slanting front
+        var b = Box();
+        var p = Assert.Single(Through(b, Lane(new(4, 0.1f, -10), new(14, 0.1f, 22))));
+        var open = StreetPassages.Open(b, [p]);
+        var along = Vector3.Normalize(new Vector3(10, 0, 32));
+        var across = new Vector3(-along.Z, 0, along.X);
+        float ceiling = 0;
+        var (from, to) = (new[] { 99f, 99f }, new[] { -99f, -99f });
+        for (int i = open.ShellCount * 9; i < open.Triangles.Length; i += 9)
+        {
+            Vector3 V(int k) => new(open.Triangles[i + k], open.Triangles[i + k + 1], open.Triangles[i + k + 2]);
+            var n = Vector3.Cross(V(3) - V(0), V(6) - V(0));
+            var middle = (V(0) + V(3) + V(6)) / 3;
+            float beside = Vector3.Dot(middle - new Vector3(4, 0, -10), across);
+            // clockwise is the seen side: the normal by the right hand points away from the lane
+            if (MathF.Abs(Vector3.Normalize(n).Y) > 0.9f) { Assert.True(n.Y > 0); ceiling += n.Length() / 2; continue; }
+            Assert.True(Vector3.Dot(n, across) * beside > 0);
+            int side = beside > 0 ? 1 : 0;
+            foreach (int k in new[] { 0, 3, 6 }) (from[side], to[side]) = (Math.Min(from[side], V(k).Z), Math.Max(to[side], V(k).Z));
+        }
+        // both walls from front to back, and the ceiling as large as the lane is under the building
+        foreach (int side in new[] { 0, 1 }) { Assert.Equal(0, from[side], 0.05f); Assert.Equal(12, to[side], 0.05f); }
+        Assert.Equal(12 / along.Z * 2 * p.Half, ceiling, 0.1f);   // (the roof alone lies over it, the floor is lower)
+    }
+
+    [Fact]
     public void ItIsOpenUpToTheBuildingsOwnUnderside()
     {
         // a low mass, air, and the roof over it, as at Geneva

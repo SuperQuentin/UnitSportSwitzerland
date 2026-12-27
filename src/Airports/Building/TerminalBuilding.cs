@@ -318,6 +318,17 @@ public partial class TerminalBuilding : Node3D
         return true;
     }
 
+    /// <summary>How many sections within a distance of a point (the node's frame) are not drawn yet; one that failed never is, and does not count.</summary>
+    public int Undrawn(Vector3 at, float within)
+    {
+        _eyes.Clear();
+        _eyes.Add(at);
+        int n = 0;
+        foreach (var (t, s) in _sections)
+            if (!s.Drawn && !s.Failed && Distance(t) < within) n++;
+        return n;
+    }
+
     private void Make(TerminalTile t, Section s)
     {
         var node = new Node3D { Name = $"Section{t.Level}_{t.I}_{t.J}" };

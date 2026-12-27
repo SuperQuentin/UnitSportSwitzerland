@@ -34,6 +34,7 @@
     <ProjectReference Include="..\..\tools\AirportVoice\AirportVoice.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="..\..\src\Terrain\CantonFlags.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\GraphicsPresets.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\ShotRooms.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\SharedLists.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Styles\StyleTrial.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BuildingCellOwners.cs" Link="Game\%(Filename)%(Extension)" />
@@ -201,6 +202,7 @@
     <Compile Include="..\..\src\Concert\StageFeet.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShowBlocking.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageDuet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\DuetTravel.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\DuetShots.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageCatchUp.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\ShotPicker.cs" Link="Game\%(Filename)%(Extension)" />
@@ -398,6 +400,7 @@
     <Compile Include="..\..\src\Interiors\GarageLink.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\DoorKey.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\DoorLocks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\DoorWall.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\LiftRide.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Movie\ActorTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Movie\ReplayRing.cs" Link="Game\%(Filename)%(Extension)" />

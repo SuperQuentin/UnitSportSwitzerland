@@ -60,5 +60,5 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 
 ## Not there
 
-The crowd (`airport-people`) still ends at the gate. No docking lights for a player's own aircraft. In Geneva the network's stop points
+No docking lights for a player's own aircraft. In Geneva the network's stop points
 lie about 14 m too far forward for the mapped bridges, so half of them are not built (`airports`, #2580).
