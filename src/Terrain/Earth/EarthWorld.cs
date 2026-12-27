@@ -540,8 +540,10 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             try
             {
                 if (_cancelled.TryRemove(key, out _)) return;
+                long t = Stopwatch.GetTimestamp();
                 if (Load(key) is { } leaf)
                 {
+                    if (LeafTiming) Console.WriteLine($"[leaftime] {key} {Ms(t):F1} ms");
                     leaf.Generation = generation;
                     _ready.Enqueue(leaf);
                     built = true;
@@ -560,6 +562,12 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
             }
         });
     }
+
+    /// <summary>
+    /// <c>--leaf-timing</c> (#2879): each leaf's load on its worker (read, prepared, meshed, furnished) logged as
+    /// <c>[leaftime] key ms</c>, to compare two builds on the same view. Off by default: one line a leaf.
+    /// </summary>
+    private static readonly bool LeafTiming = CmdArgs.Has("--leaf-timing");
 
     /// <summary>A leaf read, its blended mesh made and meshed for drawing: on a worker.</summary>
     private Near? Load(CubeKey key)

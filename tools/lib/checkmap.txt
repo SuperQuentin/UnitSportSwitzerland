@@ -974,6 +974,12 @@ tools/jetbridgecheck      net    tools/jetbridgecheck.sh
 # a player as a passenger (#2935): ticket to seat with a second player watching, and what security holds given back after a restart
 src/Airports/Passenger/   net    tools/passengercheck.sh
 src/Airports/Passenger/   net    tools/airportstaycheck.sh
+# the apron buses ridden (#3010): from the gate up to the cabin and back to the terminal, two riders and a bot
+src/Airports/Ramp/        net    tools/apronbuscheck.sh
+src/Airports/Building/BusGate net tools/apronbuscheck.sh
+src/Bots/BotBusTrip       net    tools/apronbuscheck.sh
+src/Airports/Passenger/World/ApronBusProbe net tools/apronbuscheck.sh
+tools/apronbuscheck       net    tools/apronbuscheck.sh
 # a rental car, the guards and the arrival (#2935 part 2b), with a second player watching
 src/Airports/Rental/      net    tools/airportstaycheck.sh
 src/Airports/Guards/      net    tools/airportstaycheck.sh

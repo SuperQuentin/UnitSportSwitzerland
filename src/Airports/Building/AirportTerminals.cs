@@ -217,6 +217,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             building.Name = p.Key;
             building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
+            foreach (var g in building.BusGates) g.Place = p;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);

@@ -29,7 +29,7 @@ public sealed class CraftCards
         if (_told.TryGetValue(n, out var told) && told == a.Bridge) return null;
         _told[n] = a.Bridge;
         for (int i = cards.Count - 1; i >= 0; i--) if (cards[i].Number == n) cards.RemoveAt(i);
-        var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "", a.Bridge);
+        var card = new AircraftCard(n, a.Kind.Code, a.Flight is { } its ? AirlineSchemes.CodeOf(its) : "", a.Flight?.Callsign ?? "", a.Bridge, a.Body);
         cards.Add(card);
         return card;
     }

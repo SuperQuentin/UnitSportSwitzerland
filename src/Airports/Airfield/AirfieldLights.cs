@@ -236,6 +236,9 @@ public static class AirfieldLights
         return plan.Masts;
     }
 
+    /// <summary>What buses need before a wall to stop there, to pass and to turn, metres: with masts 8 to 11 m out they stopped and could not turn away.</summary>
+    public const double BusRoom = 14;
+
     /// <summary>Masts between the stands at their heads, lighting the aprons from the side away from the pilots' eyes; along the edge of an apron without stands.</summary>
     private static void Masts(AirfieldPlan plan, AirfieldGround ground)
     {
@@ -248,7 +251,11 @@ public static class AirfieldLights
             var (d, u) = (p - g.At, SitePoint.Dir(g.Facing));
             return SiteGeometry.Dot(d, u) is > -2 and < 32 && Math.Abs(SiteGeometry.Cross(u, d)) < 18;
         });
-        bool Free(SitePoint p) => !Forecourt(p) && !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
+        // where such a door is in the wall only the building's plan knows: none stands before the walls of a building that has one (#3010)
+        var withBuses = Terminal.TerminalPlace.BusGates(site).Values.Select(g => g.Terminal).ToHashSet(StringComparer.Ordinal);
+        var walls = site.Terminals.Where(t => withBuses.Contains(t.Id) && t.Outline.Outer.Count > 2).Select(t => t.Outline.Outer).ToList();
+        bool BusWall(SitePoint p) => walls.Exists(w => SiteGeometry.NearestOnRing(w, p).Distance < BusRoom);
+        bool Free(SitePoint p) => !Forecourt(p) && !BusWall(p) && !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
             && !envelopes.Any(e =>
             {
                 var d = p - e.s.At;

@@ -49,8 +49,11 @@ public partial class AirportInfoCheck : Node3D
         AddChild(_voice = new AirportVoice());
         AddChild(_camera = new Camera3D { Fov = 70, Far = 4000, Current = true });
         _camera.GlobalPosition = new Vector3(0, 2, 0);
-        for (int i = 0; i < 3000 && !_info.Ready; i++) await Frames(1);
-        Expect(_info.Ready && _info.Ways != null, "signs worked out");
+        // (a worker works them out, below normal priority: by the wall clock, headless frames run ahead of it on a full machine)
+        var wait = Stopwatch.StartNew();
+        int frames = 0;
+        for (; wait.Elapsed.TotalSeconds < 120 && !_info.Ready; frames++) await Frames(1);
+        Expect(_info.Ready && _info.Ways != null, string.Create(CultureInfo.InvariantCulture, $"signs worked out in {wait.Elapsed.TotalSeconds:F1} s, {frames} frames"));
         if (_info.Ways == null) { Done(); return; }
         if (CmdArgs.Value("--airportinfoshots", notFlag: true) is { } dir) { await Shots(dir); Done(); return; }
         if (CmdArgs.Has("--airportinfoperf")) { await Measure(); Done(); return; }
@@ -76,7 +79,7 @@ public partial class AirportInfoCheck : Node3D
         var ways = _info.Ways!;
         int trips = 0, lost = 0;
         foreach (var (level, at, from) in ways.Starts())
-            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t))) { trips++; if (!WayReader.Find(ways, level, at, t.Id).Found) lost++; }
+            foreach (var t in ways.Targets.Where(t => WayPlan.Wanted(from, t, ways.LandAt(level, at)))) { trips++; if (!WayReader.Find(ways, level, at, t.Id).Found) lost++; }
         Expect(lost == 0, $"{trips} trips from the signs alone, {lost} lost");
 
         // a day of boards, set in letters
@@ -88,7 +91,7 @@ public partial class AirportInfoCheck : Node3D
             var when = now.AddMinutes(k * 61);
             foreach (var a in _plan.Of(AnchorKind.Board))
             {
-                var sheet = InfoBoard.Of(a.Ref).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
+                var sheet = InfoBoard.Of(_plan, a).Sheet(book, _info.Place, when, AirportFlights.Mode, _info.Setting.Languages);
                 var m = new InfoMesh();
                 InfoLayout.Sheet(m, new InfoMesh.Face(Vector3.Zero, Vector3.Right, Vector3.Up), a.W, TerminalFootprint.BoardHeight(a.W), sheet);
                 sheets++;
@@ -117,17 +120,24 @@ public partial class AirportInfoCheck : Node3D
         Expect(_info.Drawn - first <= near * 3, $"{_info.Drawn - first} drawn again in 20 s of {near} near");
         Say(string.Create(CultureInfo.InvariantCulture, $"     main thread: {sum / Math.Max(1, frames):F3} ms a frame, {_info.WorstMs:F2} at worst"));
 
+        // (with --airportvoice: a voice's folder, or the tones of tools/AirportVoice)
+        if (AirportSounds.Bank is { } bank)
+        {
+            var bad = bank.Unreadable();
+            Expect(bad.Count == 0, $"the voice '{bank.Table.Voice}': {bank.Table.Count} clips, {bad.Count} cannot be read {string.Join(", ", bad.Take(5))}");
+        }
+
         // stand where the next announcement will be heard (a building without its part of the airport does not hear it)
         TerminalAnchor? SpeakerOf(InfoArea area) => _plan.Of(AnchorKind.Speaker).FirstOrDefault(s => _plan.Zones[s.Zone] is { IsHall: true } z
             && (area == InfoArea.Landside ? z.Access == Access.Landside : area == InfoArea.Reclaim ? z.Access == Access.Arrived : z.Access is Access.Airside or Access.International));
-        var next = new Announcer(_info.Setting.Languages, _info.Place).Round(book, AirportFlights.Now, AirportFlights.Mode)
+        var next = new Announcer(_info.Setting.Languages, _info.Place, AirportSounds.Table).Round(book, AirportFlights.Now, AirportFlights.Mode)
             .FirstOrDefault(a => a.Start > AirportFlights.Now.AddSeconds(3) && SpeakerOf(a.Area) != null);
         if (next == null) Say("     (nothing is announced here in the next minutes)");
         else
         {
             var speaker = SpeakerOf(next.Area)!;
             _camera.GlobalPosition = At(speaker.Level, speaker.At, 1.7f);
-            Say($"     waiting for {next.Call} in {(next.Start - AirportFlights.Now).TotalSeconds:F0} s: {next.Lines[0]}");
+            Say($"     waiting for {next.Call} in {(next.Start - AirportFlights.Now).TotalSeconds:F0} s: {next.Lines[0].Text}");
             string said = "";
             double until = GameClock.Now + (next.Start - AirportFlights.Now).TotalSeconds + next.Seconds + 5;
             var heard = new HashSet<string>();
@@ -135,10 +145,11 @@ public partial class AirportInfoCheck : Node3D
             {
                 _voice.Listen(_info, _camera.GlobalPosition);
                 // (one before it may still be speaking)
-                if (next.Lines.Contains(_voice.Caption)) heard.Add(said = _voice.Caption);
+                if (next.Lines.Any(l => l.Text == _voice.Caption)) heard.Add(said = _voice.Caption);
                 await Frames(1);
             }
-            Expect(_voice.On?.Id == next.Id && next.Lines.All(heard.Contains), $"announced, with its captions: {said}");
+            Expect(_voice.On?.Id == next.Id && next.Lines.All(l => heard.Contains(l.Text)), $"announced, with its captions: {said}");
+            Expect(_voice.Spoken == (AirportSounds.Bank == null ? 0 : _voice.Played), $"{_voice.Spoken} of {_voice.Played} in the voice");
         }
     }
 

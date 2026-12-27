@@ -150,6 +150,7 @@ public static partial class TileRewriter
         public readonly MotorwaySignStats MotorwaySigns = new();   // #2196
         /// <summary>Ontario's street furniture, posted limits, ONE WAY signs and name blades (#2242).</summary>
         public readonly StreetLookStats StreetLook = new();
+        public readonly LaneFurniture.Stats LaneFurniture = new();   // #3009
         public readonly PriorityPlanner.Stats Priority = new();
         public readonly BikePlanner.Stats Bikes = new();
         /// <summary>Whole lines (#1660): raw pieces joined across cuts, tiles read past the halo to close a line, lines cut when written.</summary>
@@ -172,7 +173,7 @@ public static partial class TileRewriter
                     urban     {Urban:N0} ({UrbanKm:F1} km)   roundabout {Roundabout:N0}
                     OSM       {Osm:N0} ({OsmKm:F1} km) on {OsmTiles} tiles flagged OSM
                     bytes     {Bytes / 1024.0:F0} KB, {(double)Bytes / Math.Max(1, tiles) / 1024:F1} KB/tile, max {MaxBytes / 1024.0:F1} KB ({MaxBytesTile}), deflated on the wire {(double)DeflatedBytes / Math.Max(1, tiles) / 1024:F1} KB/tile
-                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + RailSignals.Format() + "\n" + MotorwaySigns.Format() + (StreetLook.Streets > 0 ? "\n    " + StreetLook : "") + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
+                """) + "\n" + FormatParts(tiles) + "\n" + Paint.Format(tiles) + "\n" + Carriageways.Format() + "\n" + Roundabouts.Format() + "\n" + Rail.Format() + "\n" + Tracks.Format() + "\n" + Switches.Format() + "\n" + Platforms.Format() + "\n" + RailSignals.Format() + "\n" + MotorwaySigns.Format() + (StreetLook.Streets > 0 ? "\n    " + StreetLook : "") + (LaneFurniture.Moved + LaneFurniture.Dropped + LaneFurniture.KeptAt.Count > 0 ? "\n    " + LaneFurniture : "") + "\n" + Catenary.Format() + "\n" + Priority.Format() + "\n" + TurnLanes.Format() + "\n" + Signals.Format() + Lanes.Format() + "\n" + Bikes.Format() + "\n" + Network.BusLanePlanner.Report() + "\n" + string.Create(CultureInfo.InvariantCulture,
                     $"    whole lines (#1660): {PiecesJoined:N0} raw pieces joined across cuts, {LinesClosed:N0} lines followed past the halo ({TilesClosed:N0} tiles read), {LinesLeftOpen:N0} left open; written: {Cut.Segments:N0} segments, {Cut.Cut:N0} cut into {Cut.Pieces:N0} pieces, {Cut.PaintCut:N0} paint lines and {Cut.TransitionsCut:N0} transitions cut, {Cut.PropsCut:N0} walls cut, {Cut.Orphans} orphans")
                 + (Layouts.Count > 0 ? "\n" + Layout.JunctionPlan.Summary(Layouts) + "\n" + Layout.JunctionPlan.CoreSummary(Layouts) + "\n" + Merge.Summary() + "\n" + Layout.JunctionPlan.TransitionSummary(Layouts) + (LayoutWrite.Junctions + LayoutWrite.Skipped > 0 ? "\n" + LayoutWrite.Format() : "") : "")
                 + (Explicit.Pieces > 0 ? "\n" + Explicit.Format() : "")
@@ -591,6 +592,7 @@ public static partial class TileRewriter
             var platformEnds = new Dictionary<RoadPlatform, (float AX, float AZ, float BX, float BZ)[]>(ReferenceEqualityComparer.Instance);
             var railSignalRecords = new List<RailSignal>();   // #2063 phase 6: likewise
             var streetLines = new List<StreetLine>();   // #2242: the written car streets' final pieces, for the street look
+            var totems = new List<Vec2>();   // #3047: where the timetabled totems stand on the plane, for the street look's mapped stops
 
             // the full-res terrain of the block and its halo: the height audit and the walls (#125)
             var grids = inputs.GroundOver(context);
@@ -1071,6 +1073,7 @@ public static partial class TileRewriter
                         return right ? pieces[^1].Attributes.Right : pieces[^1].Attributes.Left;
                     }
                     EmitStops(busStops, result, block, signs, StopSideAt, buildings.Contains, paint, netStats.LayoutWrite);
+                    if (inputs.Streets is not null) TotemSpots(busStops, result, block, context, signs, totems);
                 }
                 // the motorway signs round the interchanges (#2196), where the preprocessor found sites (motorway_signs.tsv)
                 EmitMotorwaySigns(motorwaySites, result, block, motorwaySigns, cantons, netStats.MotorwaySigns, exitSigns);
@@ -1158,18 +1161,46 @@ public static partial class TileRewriter
                          .Concat(catenaryWires.Keys).Concat(bikeBridges.Keys).Concat(coreCorners.Keys).Concat(pathEnds.Keys).Concat(motorwaySigns.Keys))
                 if (k != BlockFrame.Band) keyed.Add(k);   // the band's streets and their paint: planned, never written
             var sources = new Dictionary<TileId, RoadTile>();
+            // every key's point props placed first (the street look among them), then moved off the final carriageway in one
+            // last step that sees every key's (#3009): the block's lines, its transitions and every ground-level core
+            var keyOrder = keyed.OrderBy(k => k.E).ThenBy(k => k.N).ToList();
+            var allCaps = caps.Where(kv => kv.Key != BlockFrame.Band).OrderBy(kv => kv.Key.E).ThenBy(kv => kv.Key.N).SelectMany(kv => kv.Value).ToList();
+            // the sidewalk corners first (they read nothing the props change): with the islands, the parks' islands and walks, the
+            // raised ground the last step leaves a prop on
+            var cornersOf = new Dictionary<TileId, List<RoadAreaProp>>();
             foreach (var key in keyed)
             {
-                bool lineKey = key == BlockFrame.Lines;
                 var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
+                cornersOf[key] = [.. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: key == BlockFrame.Lines), allBridges, netStats.Bikes)];   // sidewalk corners (#119)
+            }
+            var groundAreas = keyOrder.SelectMany(k => (islands.TryGetValue(k, out var i) ? i : []).Concat(cornersOf[k]).Concat(parkAreas.TryGetValue(k, out var pa) ? pa : []));
+            var road = new CarriagewayIndex(allSegments, allCaps, allTransitions, groundAreas);
+            var propsOf = new Dictionary<TileId, List<RoadPointProp>>();
+            var namesOf = new Dictionary<TileId, List<string>>();
+            foreach (var key in keyOrder)
+            {
+                bool lineKey = key == BlockFrame.Lines;
                 var pointProps = signs.TryGetValue(key, out var sp) ? sp : new List<RoadPointProp>();
                 ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 var names = new List<string>();
-                if (lineKey) PlaceStreetLook(streetLines, allSegments, junctions, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook, allTransitions);   // #2242
+                if (lineKey) PlaceStreetLook(streetLines, road, pointProps, names, totems, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
                 if (lineKey && Plane.Rules(BlockFrame.Lines).Signs == SignSet.OntarioOtm)
                     PlaceOntarioRampSigns(allSegments, exitLanes, pointProps, names, netStats.StreetLook);   // #2488: ONE WAY, DO NOT ENTER, EXIT, guide signs
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
+                propsOf[key] = pointProps;
+                namesOf[key] = names;
+            }
+            var furnitureBlocked = FurnitureBlocked(road, buildings, paint);
+            var keyProps = keyOrder.Select(k => propsOf[k]).ToList();
+            LaneFurniture.ClearPoles(keyOrder.Where(signalRecords.ContainsKey).Select(k => signalRecords[k]).ToList(), keyProps, road, furnitureBlocked, netStats.LaneFurniture);
+            LaneFurniture.Clear(keyProps, road, furnitureBlocked, netStats.LaneFurniture);
+            foreach (var key in keyed)
+            {
+                bool lineKey = key == BlockFrame.Lines;
+                var junctions = caps.TryGetValue(key, out var j) ? j : new List<RoadJunction>();
+                var pointProps = propsOf[key];
+                var names = namesOf[key];
                 var bridges = bikeBridges.TryGetValue(key, out var br) ? br : [];
                 var keyPaint = paint.TryGetValue(key, out var kp) ? kp : new List<RoadPaint>();
                 rails.ClearTrackZones(keyPaint, BlockFrame.Lines, allLights);
@@ -1183,7 +1214,7 @@ public static partial class TileRewriter
                     Paint = keyPaint,
                     LinearProps = lineKey ? walls : [],
                     AreaProps = [.. islands.TryGetValue(key, out var isl) ? isl : [],
-                        .. Unbridged(key, CornerPlanner.Plan(key, allSegments, junctions, facades, cornerStats, allIslands, pathEnds.GetValueOrDefault(key), allBridges.Select(x => x.Band), coreCorners.GetValueOrDefault(key), allTransitions, bends: lineKey), allBridges, netStats.Bikes),   // sidewalk corners (#119)
+                        .. cornersOf[key],   // sidewalk corners (#119), planned before the last step (#3009)
                         .. bridges.Select(x => x.Band),
                         .. lineKey ? rampAreas : [],   // the added lanes and gores (#2192)
                         .. parkAreas.TryGetValue(key, out var pa) ? pa : []],   // car park pad, islands, walks (#499)

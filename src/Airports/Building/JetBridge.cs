@@ -144,7 +144,7 @@ public partial class JetBridge : Node3D
         for (int i = 0; i < 2; i++)
         {
             _leaves[i] = Part($"Leaf{i}");
-            Show(_leaves[i], "leaf", InteriorMeshBuilder.BridgeGateLeaf);
+            Show(_leaves[i], "leaf", () => InteriorMeshBuilder.BridgeGateLeaf());
         }
         _beacon = new MeshInstance3D
         {

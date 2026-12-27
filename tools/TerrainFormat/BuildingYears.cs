@@ -11,9 +11,9 @@ public readonly record struct RegisterAge(ushort Year, ushort Period)
 /// <summary>
 /// The register's ages put into built buildings again (#2775): a <c>.bldg</c> tile's Swiss buildings get, by EGID, the
 /// exact year the extractor reads (GBAUJ, as <see cref="Building.YearBuilt"/>) and the raw period beside it
-/// (<see cref="BuildingTile.Periods"/>), and nothing else changes. A period never becomes a year: the register fills
-/// whole communes with one (Gy's old core is all 1971-80 and 1991-95, no exact year), so a rule reading it decides
-/// later, in the game, what it may say. A rebuild takes them without re-extracting the buildings, which would drop the
+/// (<see cref="BuildingTile.Periods"/>), and nothing else changes. A period never becomes a year here: the register
+/// fills some communes with one and files some old houses by a renovation, so the game decides what it may say
+/// (<c>BuildingAges</c>). A rebuild takes them without re-extracting the buildings, which would drop the
 /// French ones merged into the border tiles (<c>FranceStage</c>). A building with no EGID, a French one (no EGID, its
 /// year the French marker) or an EGID the register no longer holds keeps its year.
 /// </summary>

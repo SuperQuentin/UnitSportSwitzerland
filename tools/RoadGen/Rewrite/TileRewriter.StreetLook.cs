@@ -167,7 +167,7 @@ public static partial class TileRewriter
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"street look (#2242): {Streets:N0} streets, {WoodPoles:N0} wooden poles, {Lights:N0} steel lights, {Hydrants:N0} hydrants, "
             + $"{SpeedSigns:N0} MAXIMUM, {OneWaySigns:N0} ONE WAY, {NamePoles:N0} name poles, {BusStopPoles:N0} bus-stop poles, {Bollards:N0} bollards; "
-            + $"{Rejected:N0} spots refused (a carriageway or a building)")
+            + $"{Rejected:N0} spots refused (a building or another prop; the carriageway's are moved by the last step, #3009)")
             + (RampSigns + GuideSigns > 0 ? string.Create(CultureInfo.InvariantCulture, $"; freeway (#2488): {RampSigns:N0} ramp signs, {GuideSigns:N0} guide signs") : "");
     }
 
@@ -178,17 +178,17 @@ public static partial class TileRewriter
     /// Places the block's street look (#2242) into <paramref name="props"/>, the lines frame's: see the class summary.
     /// <paramref name="names"/> is the lines tile's name table the blades index.
     /// </summary>
-    private static void PlaceStreetLook(List<StreetLine> streets, List<RoadSegment> allSegments, List<RoadJunction> junctions,
-        List<RoadPointProp> props, List<string> names, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats,
-        IReadOnlyList<RoadTransition>? transitions = null)
+    private static void PlaceStreetLook(List<StreetLine> streets, CarriagewayIndex road,
+        List<RoadPointProp> props, List<string> names, List<Vec2> totems, StreetData? data, Footprints buildings, RulesProfile rules, StreetLookStats stats)
     {
         if (streets.Count == 0) return;
-        // the segments stop at the junction surfaces' edges: those surfaces are carriageway too (#2440)
-        var clear = new CarriagewayIndex(allSegments, junctions, transitions);
+        // the spots come from the street's pieces before the junction planner widened them: a spot on the final carriageway (a
+        // pocket, a merged median, a core: #2440, #2944) is taken here and moved across the kerb by the network stage's last step
+        // (#3009, LaneFurniture), which sees every placer's props; here only a building or another prop refuses a spot
         double west = Plane.West(BlockFrame.Lines), north = Plane.North(BlockFrame.Lines);
         bool Free(double x, double z, double radius)
         {
-            if (!clear.IsClear(x, z, radius) || buildings.Contains(new Vec2(west + x, north - z))) { stats.Rejected++; return false; }
+            if (buildings.Contains(new Vec2(west + x, north - z))) { stats.Rejected++; return false; }
             foreach (var p in props)
                 if (Math.Abs(p.X - x) < 1.2 && Math.Abs(p.Z - z) < 1.2) { stats.Rejected++; return false; }
             return true;
@@ -280,7 +280,7 @@ public static partial class TileRewriter
         }
 
         NameBlades(streets, props, names, Free, stats);
-        if (data is not null) MappedFurniture(streets, props, data, west, north, Free, stats);
+        if (data is not null) MappedFurniture(streets, props, totems.Select(t => (t.X - west, north - t.Y)).ToList(), data, west, north, Free, road, stats);
     }
 
     /// <summary>
@@ -356,10 +356,11 @@ public static partial class TileRewriter
 
     /// <summary>
     /// OSM's mapped bus stops and bollards (#2242): a bus-stop pole behind the kerb of the nearest street on the stop's side where
-    /// no timetabled stop (<see cref="PointPropType.BusStop"/>) stands within 25 m; a bollard where it is mapped, off the carriageways.
+    /// no timetabled stop's totem (<paramref name="totems"/>, in the frame) stands for it (<see cref="TotemServes"/>); a bollard where
+    /// it is mapped, off the carriageways.
     /// </summary>
-    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, StreetData data, double west, double north,
-        Func<double, double, double, bool> free, StreetLookStats stats)
+    private static void MappedFurniture(List<StreetLine> streets, List<RoadPointProp> props, List<(double X, double Z)> totems, StreetData data, double west, double north,
+        Func<double, double, double, bool> free, CarriagewayIndex road, StreetLookStats stats)
     {
         var all = streets.Select(s => (Line: s, Points: Walk(s.Pieces))).ToList();
         foreach (var (kind, at) in data.Furniture)
@@ -387,19 +388,53 @@ public static partial class TileRewriter
             if (best is not { } near) continue;
             if (kind == "bus_stop")
             {
-                if (props.Any(p => p.Type == PointPropType.BusStop && Sq(p.X - x) + Sq(p.Z - z) < 25 * 25)) continue;
+                if (TotemServes(totems, all[near.Line].Points, x, z, near.D < HalfOf(all[near.Line].Line) ? 0 : near.Side)) continue;
                 if (Spot(all[near.Line].Points, near.P.T, near.Side > 0, FurnitureOut + 0.2) is not { } s || !free(s.X, s.Z, 0.3)) continue;
                 props.Add(new RoadPointProp(PointPropType.StreetFurniture, StreetPieces.BusStopPole, PropFlags.Solid, (float)s.X, (float)s.Y, (float)s.Z,
                     (float)Math.Atan2(-s.InX, -s.InZ), 2.8f));
                 stats.BusStopPoles++;
             }
-            else if (kind == "bollard" && near.D > HalfOf(all[near.Line].Line) + 0.5 && free(x, z, 0.2))
+            else if (kind == "bollard" && near.D > HalfOf(all[near.Line].Line) + 0.5 && road.IsClear(x, z, 0.2) && free(x, z, 0.2))
             {
                 props.Add(new RoadPointProp(PointPropType.StreetFurniture, StreetPieces.Bollard, PropFlags.Solid, (float)x, (float)(near.P.Y + KerbOf(near.P.Piece)),
                     (float)z, (float)Math.Atan2(near.P.DirX, near.P.DirZ), 1.0f));
                 stats.Bollards++;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a timetabled totem stands for the OSM stop at (<paramref name="x"/>, <paramref name="z"/>) (#3047): one within
+    /// <see cref="TotemReach"/> on the same side of the street (<paramref name="line"/>, the stop's nearest), so the stop gets no
+    /// second sign; a totem across the street is the other way's stop and leaves this one its pole. <paramref name="side"/> 0: the
+    /// node lies on the carriageway (a stop position), any side's totem serves it.
+    /// </summary>
+    private static bool TotemServes(List<(double X, double Z)> totems, List<StreetPoint> line, double x, double z, double side)
+    {
+        foreach (var (tx, tz) in totems)
+        {
+            if (Sq(tx - x) + Sq(tz - z) >= TotemReach * TotemReach) continue;
+            if (side == 0 || SideOf(line, tx, tz) * side > 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>How far from an OSM stop its timetabled totem may stand (#2242), m.</summary>
+    internal const double TotemReach = 25;
+
+    /// <summary>Which side of the run of points (x, z) lies on: above 0 right of its direction, as in <see cref="MappedFurniture"/>.</summary>
+    private static double SideOf(List<StreetPoint> pts, double x, double z)
+    {
+        double best = double.MaxValue, side = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double dx = pts[i + 1].X - pts[i].X, dz = pts[i + 1].Z - pts[i].Z, l2 = dx * dx + dz * dz;
+            if (l2 < 1e-9) continue;
+            double t = Math.Clamp(((x - pts[i].X) * dx + (z - pts[i].Z) * dz) / l2, 0, 1);
+            double fx = pts[i].X + dx * t, fz = pts[i].Z + dz * t, d = Sq(x - fx) + Sq(z - fz);
+            if (d < best) { best = d; side = (x - fx) * -dz + (z - fz) * dx; }
+        }
+        return side;
     }
 
     // ---- geometry on the pieces -----------------------------------------------------------------
@@ -483,122 +518,4 @@ public static partial class TileRewriter
     private static double HalfOf(StreetLine s) => s.Pieces.Average(p => p.Width) * 0.5;
 
     private static double KerbOf(RoadSegment piece) => Math.Max(piece.Attributes.Left.KerbCm, piece.Attributes.Right.KerbCm) / 100.0;
-
-    /// <summary>
-    /// The block's car carriageways on a 20 m grid: is a spot clear of every one (its half width and a margin)? A transition's
-    /// piece (#2944) reaches on each side as far as the larger of that half width and its carriageway's edge there: a kerb-side
-    /// pocket or a cross section wider than the street (the furniture's kerb line runs across it from the plain pieces either
-    /// side) is no clear ground.
-    /// </summary>
-    public sealed class CarriagewayIndex
-    {
-        private const double Cell = 20;
-
-        /// <summary>A transition's piece is cut into runs this long (m), each with its edges at both ends.</summary>
-        private const double TransitionStep = 4;
-
-        // each run of a carriageway: its ends, and how far it reaches left and right of its drawing at each end
-        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double LA, double RA, double LB, double RB)>> _cells = new();
-
-        private readonly Dictionary<(int, int), List<(double AX, double AZ, double BX, double BZ, double CX, double CZ)>> _surfaces = new();
-
-        public CarriagewayIndex(List<RoadSegment> segments, List<RoadJunction>? junctions = null, IReadOnlyList<RoadTransition>? transitions = null)
-        {
-            var transitionOf = new Dictionary<RoadSegment, RoadTransition>(ReferenceEqualityComparer.Instance);
-            foreach (var t in transitions ?? []) if (t.Strips.Count > 0) transitionOf.TryAdd(t.Segment, t);
-            // the junction surfaces' triangles (ground level, car roads): a spot on or near one is in the junction
-            foreach (var j in junctions ?? [])
-            {
-                if (j.Layer != 0 || !PriorityPlanner.IsCarRoad(j.Class)) continue;
-                var v = j.Vertices;
-                for (int t = 0; t + 2 < j.Indices.Length; t += 3)
-                {
-                    int a = j.Indices[t] * 3, b = j.Indices[t + 1] * 3, c = j.Indices[t + 2] * 3;
-                    var tri = (v[a], v[a + 2], v[b], v[b + 2], v[c], v[c + 2]);
-                    int x0 = (int)Math.Floor((Math.Min(tri.Item1, Math.Min(tri.Item3, tri.Item5)) - SurfaceReach) / Cell);
-                    int x1 = (int)Math.Floor((Math.Max(tri.Item1, Math.Max(tri.Item3, tri.Item5)) + SurfaceReach) / Cell);
-                    int z0 = (int)Math.Floor((Math.Min(tri.Item2, Math.Min(tri.Item4, tri.Item6)) - SurfaceReach) / Cell);
-                    int z1 = (int)Math.Floor((Math.Max(tri.Item2, Math.Max(tri.Item4, tri.Item6)) + SurfaceReach) / Cell);
-                    for (int cx = x0; cx <= x1; cx++)
-                        for (int cz = z0; cz <= z1; cz++)
-                            (_surfaces.TryGetValue((cx, cz), out var l) ? l : _surfaces[(cx, cz)] = []).Add(tri);
-                }
-            }
-            foreach (var s in segments)
-            {
-                if (!PriorityPlanner.IsCarRoad(s.Class) || s.PointCount < 2) continue;
-                double half = s.Width * 0.5 + Math.Max(s.Attributes.Left.EdgeLanes, s.Attributes.Right.EdgeLanes);
-                var p = s.Points;
-                var tr = transitionOf.GetValueOrDefault(s);
-                // (the transition's stations are plan metres along the segment from its first point)
-                (double L, double R) Reach(double station)
-                {
-                    if (tr is null) return (half, half);
-                    var (left, right) = tr.CarriagewayAt(Math.Clamp(station, 0, tr.Stations[^1]));
-                    return (Math.Max(half, -left), Math.Max(half, right));
-                }
-                double along = 0;
-                for (int i = 0; i + 1 < s.PointCount; i++)
-                {
-                    double ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
-                    double length = Math.Sqrt(Sq(bx - ax) + Sq(bz - az));
-                    int runs = tr is null ? 1 : Math.Max(1, (int)Math.Ceiling(length / TransitionStep));
-                    for (int r = 0; r < runs; r++)
-                    {
-                        double f0 = (double)r / runs, f1 = (double)(r + 1) / runs;
-                        double x0r = ax + (bx - ax) * f0, z0r = az + (bz - az) * f0, x1r = ax + (bx - ax) * f1, z1r = az + (bz - az) * f1;
-                        var (la, ra) = Reach(along + length * f0);
-                        var (lb, rb) = Reach(along + length * f1);
-                        double reach = Math.Max(Math.Max(la, ra), Math.Max(lb, rb));
-                        int x0 = (int)Math.Floor((Math.Min(x0r, x1r) - reach) / Cell), x1 = (int)Math.Floor((Math.Max(x0r, x1r) + reach) / Cell);
-                        int z0 = (int)Math.Floor((Math.Min(z0r, z1r) - reach) / Cell), z1 = (int)Math.Floor((Math.Max(z0r, z1r) + reach) / Cell);
-                        for (int cx = x0; cx <= x1; cx++)
-                            for (int cz = z0; cz <= z1; cz++)
-                                (_cells.TryGetValue((cx, cz), out var l) ? l : _cells[(cx, cz)] = []).Add((x0r, z0r, x1r, z1r, la, ra, lb, rb));
-                    }
-                    along += length;
-                }
-            }
-        }
-
-        /// <summary>How far round a junction surface's edge a spot still counts as on it (m): the props' radii and a margin.</summary>
-        private const double SurfaceReach = 1.5;
-
-        public bool IsClear(double x, double z, double radius)
-        {
-            if (_surfaces.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var tris))
-                foreach (var (ax, az, bx, bz, cx, cz) in tris)
-                    if (TriangleDistance(x, z, ax, az, bx, bz, cx, cz) < Math.Min(radius + 0.2, SurfaceReach)) return false;
-            if (!_cells.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(z / Cell)), out var list)) return true;
-            foreach (var (ax, az, bx, bz, la, ra, lb, rb) in list)
-            {
-                double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-                double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
-                double d = Math.Sqrt(Sq(x - ax - dx * t) + Sq(z - az - dz * t));
-                // the drawing's right in the frame (x east, z south): (-dz, dx)
-                bool right = (x - ax) * -dz + (z - az) * dx > 0;
-                double reach = right ? ra + (rb - ra) * t : la + (lb - la) * t;
-                if (d < reach + radius + 0.2) return false;
-            }
-            return true;
-        }
-
-        /// <summary>A point's distance to a triangle (0 inside it).</summary>
-        internal static double TriangleDistance(double x, double z, double ax, double az, double bx, double bz, double cx, double cz)
-        {
-            double d1 = (x - bx) * (az - bz) - (ax - bx) * (z - bz);
-            double d2 = (x - cx) * (bz - cz) - (bx - cx) * (z - cz);
-            double d3 = (x - ax) * (cz - az) - (cx - ax) * (z - az);
-            bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
-            if (!(neg && pos)) return 0;
-            return Math.Min(Edge(x, z, ax, az, bx, bz), Math.Min(Edge(x, z, bx, bz, cx, cz), Edge(x, z, cx, cz, ax, az)));
-        }
-
-        private static double Edge(double x, double z, double ax, double az, double bx, double bz)
-        {
-            double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-            double t = l2 < 1e-12 ? 0 : Math.Clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
-            return Math.Sqrt(Sq(x - ax - dx * t) + Sq(z - az - dz * t));
-        }
-    }
 }
