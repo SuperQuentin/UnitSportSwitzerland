@@ -24,6 +24,9 @@ public static partial class TerminalPlanner
         return why.Length == 0 ? w.Finish() : null;
     }
 
+    /// <summary>Whether a building has room for a plan, by its outline, its role and its street alone.</summary>
+    public static bool Fits(TerminalInput input) => new Work(input).Room();
+
     /// <summary>Whether a building this high has the floor for a storey at this height, and headroom over it.</summary>
     public static bool Stacks(TerminalInput input, float height, float storey) =>
         input.Role == TerminalRole.Main && height >= storey + 4.2f && new Work(input).Wide();
@@ -101,6 +104,8 @@ public static partial class TerminalPlanner
             Fittings();
             return null;
         }
+
+        public bool Room() => _in.Outline.Count >= 3 && FrameUp() == null && (_in.Role == TerminalRole.Satellite || FindCore() == null);
 
         public bool Wide() => _in.Outline.Count >= 3 && FrameUp() == null && FindCore() == null && _core.W >= MinStackW && _core.D >= MinStackD;
 

@@ -21,9 +21,9 @@ public class AirportTrafficTests
     {
         if (icao == "LSXX") return FixtureAirport.Site(CoursePlace.Flat(2600000, 1200000));
         string path = Path.Combine(AppContext.BaseDirectory, "fixtures", "airports", $"airport_site_{icao}.json");
-        if (File.Exists(path)) return AirportSite.FromJson(File.ReadAllText(path));
+        if (File.Exists(path)) return UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(File.ReadAllText(path)));
         using var zip = new System.IO.Compression.GZipStream(File.OpenRead(path + ".gz"), System.IO.Compression.CompressionMode.Decompress);
-        return AirportSite.FromJson(new StreamReader(zip).ReadToEnd());
+        return UnitSport.Airports.Terminal.TerminalFit.Settle(AirportSite.FromJson(new StreamReader(zip).ReadToEnd()));
     }
 
     private sealed class Field

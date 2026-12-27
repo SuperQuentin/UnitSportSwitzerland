@@ -27,6 +27,7 @@ public static class AirportSites
     /// <summary>The joined server's networks, from now on part of <see cref="LoadAsync"/>.</summary>
     public static void Use(IReadOnlyList<AirportSite> served)
     {
+        foreach (var site in served) Airports.Terminal.TerminalFit.Settle(site);
         _served = served;
         Came?.Invoke(served);
     }
@@ -39,7 +40,7 @@ public static class AirportSites
         var all = new List<AirportSite>(_served);
         if (source != null)
             foreach (var site in await source.LoadAirportSitesAsync(ct))
-                if (!all.Any(a => a.Code == site.Code)) all.Add(site);
+                if (!all.Any(a => a.Code == site.Code)) all.Add(Airports.Terminal.TerminalFit.Settle(site));
         if (CmdArgs.Has("--airportdock")) for (int i = 0; i < all.Count; i++) all[i] = Airports.Terminal.ShuttleProbe.WithDock(all[i]);
         // a fixture world is its course alone
         if (Systems.FixtureCourse == null)
@@ -86,7 +87,7 @@ public static class AirportSites
         var list = new List<AirportSite>();
         if (!Directory.Exists(folder)) return list;
         foreach (var file in AirportSite.FilesIn(folder))
-            try { list.Add(WithLevels(file, folder)); }
+            try { list.Add(Airports.Terminal.TerminalFit.Settle(WithLevels(file, folder))); }
             catch (Exception e) { GD.PushWarning($"[airports] {file}: {e.Message}"); }
         return list;
     }

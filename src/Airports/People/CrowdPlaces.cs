@@ -157,9 +157,9 @@ public sealed class CrowdPlaces
     public (CrowdSpot In, CrowdSpot Out)[] Doors { get; }
     public (CrowdSpot In, CrowdSpot Out, int Flow)[] Exits { get; }
     public CrowdSpot[] Kiosks { get; }
-    /// <summary>Before security, and between it and the border.</summary>
     /// <summary>Where who keeps a shop or a counter for food stands: inside, across from its front.</summary>
     public List<CrowdSpot> Keepers { get; } = [];
+    /// <summary>Before security, and between it and the border; in a hall of shops everything there.</summary>
     public CrowdVisit[] LandVisits { get; }
     public CrowdVisit[] MidVisits { get; }
     public CrowdVisit[] Rentals { get; }
@@ -224,10 +224,20 @@ public sealed class CrowdPlaces
         var made = new Dictionary<int, CrowdGate>();
         Gates = [.. plan.Gates.Select((g, i) => Gate(g, seats, rooms, home, beyond))];
         Cabins = [.. plan.Stations.Select(s => Cabin(s, rooms, after, beyond))];
-        MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
-        MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
-            .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
-                || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
+        if (plan.Role == TerminalRole.Satellite && Gates.Length == 0 && Cabins.Length > 0)
+        {
+            // a hall of shops: all of it is for who comes over
+            var c = Cabins[0];
+            MidVisits = [.. rooms.Where(v => Ways(c.FlowId, c.Front, v.Spots[0]))];
+            MidSeats = [.. seats.SelectMany(s => s.Places).Where(s => Ways(c.FlowId, c.Front, s))];
+        }
+        else
+        {
+            MidVisits = ToBorderOut < 0 ? [] : [.. rooms.Where(v => after != null && Ways(ToBorderOut, after, v.Spots[0]))];
+            MidSeats = after == null ? [] : [.. seats.SelectMany(s => s.Places).Where(s => s.Level == after.Level && s.At.DistanceTo(after.At) < 90)
+                .Where(s => ToBorderOut >= 0 && Ways(ToBorderOut, after, s) || Gates.Any(g => !g.Abroad && g.Reached && Reaches(g.FlowId, s) && Way(g.FlowId, after, s) != null)
+                    || Cabins.Any(c => c.Reached && Ways(c.FlowId, after, s))).Take(160)];
+        }
         Belts = [.. plan.Of(AnchorKind.Belt).Select((a, i) => Belt(a, int.TryParse(a.Ref, out int n) ? n : i + 1)).OrderBy(b => b.Number)];
     }
 
