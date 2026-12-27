@@ -82,6 +82,17 @@ public static class RegionalLooks
     public static RegionalLook Pick(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
         bool engadin = false, BuildingTile? tile = null, int index = -1)
     {
+        var look = PickBuilt(canton, altitude, place, b, pitched, seed, out village, engadin, tile, index);
+        // an old look on a building of no exact year: its period may say it is newer (#2775)
+        if (look == RegionalLook.None || b.YearBuilt != 0 || tile?.Periods == null || index < 0) return look;
+        ushort year = BuildingAges.YearOf(tile, index, look);
+        return year == 0 ? look : PickBuilt(canton, altitude, place, BuildingAges.Built(b, year), pitched, seed, out village, engadin, tile, index);
+    }
+
+    /// <summary><see cref="Pick"/> by the building's own year alone (none: old).</summary>
+    private static RegionalLook PickBuilt(string canton, float altitude, SettlementClass place, Building b, bool pitched, uint seed, out RegionalLook village,
+        bool engadin, BuildingTile? tile, int index)
+    {
         village = canton.Length == 0 ? RegionalLook.None : MountainVillage(canton, altitude, place);
         // the Engadin (#2533): its masonry houses, never a log chalet; a farm building on its own keeps S11's barn
         if (engadin && canton.Equals("GR", StringComparison.OrdinalIgnoreCase) && !EngadinHouses.Off)
