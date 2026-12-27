@@ -35,7 +35,7 @@ public sealed class PlanReuse
         "JunctionPlan.Core", "JunctionPlan.Settled", "JunctionPlan.NotWritten", "JunctionPlan.CoresOverlap", "JunctionPlan.CoreFails", "JunctionPlan.Exterior",
         // today's cap, for the comparisons, and the block's bookkeeping
         "JunctionPlan.OldOutline", "JunctionPlan.OldArea", "JunctionPlan.OldSteepest", "JunctionPlan.OldTight", "JunctionPlan.OldAreaToMouths",
-        "JunctionPlan.Beyond", "JunctionPlan.Apron",
+        "JunctionPlan.Beyond",
     };
 
     private readonly Dictionary<byte[], JunctionCore> _cores = new(Bytes.Same);
@@ -85,6 +85,7 @@ public sealed class PlanReuse
         w.Write(jp.EdgeGuides);
         w.Write(jp.HighSpeed);
         w.Write(jp.SlabGuards);
+        w.Write(jp.Apron);
         w.Write(jp.MainArms.Length);
         foreach (int arm in jp.MainArms) w.Write(arm);
         w.Write(jp.Arms.Count);
