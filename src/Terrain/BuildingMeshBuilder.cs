@@ -435,6 +435,8 @@ public static partial class BuildingMeshBuilder
         // each pitched roof plane's lowest and highest point up its slope (eave and ridge, metres)
         var roofSpans = new Dictionary<(int, int, int, int), (float Min, float Max)>();
         var runs = new List<WallRun>();
+        // the ground under each dressed wall's corners (#2777), a solid's at a time
+        var carry = new Dictionary<(int, int), float>();
         int v = 0;
         // High: the overhangs, appended after the solids; the tile's roofs from above, built on first need
         var overhangs = detail == Styles.MeshDetail.High ? new FacadeSink() : null;
@@ -454,6 +456,7 @@ public static partial class BuildingMeshBuilder
             }
             var b = tile.Buildings[bi];
             if (!Drawn(b) || rebuilt[bi]) continue;
+            carry.Clear();
             string canton = regional ? BuildingPlace.Canton(tile, bi) : "";
             bool engadin = canton.Length > 0 && BuildingPlace.Engadin(tile, bi);
             string townCanton = townDress ? (regional ? canton : BuildingPlace.Canton(tile, bi)) : "";
@@ -803,9 +806,20 @@ public static partial class BuildingMeshBuilder
                 if (bluntEnds != null && dressed != 0f && triUv2.Y is 0f or SemiBasementFlag && bluntEnds.TryGetValue((runs[t].Tangent.X, runs[t].Tangent.Z, runs[t].Start), out int blunt))
                     triUv2.Y += BluntEndStep * blunt;
 
-                vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = triUv2;
-                vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = triUv2;
-                vertices[v] = d; colors[v] = color; uvs[v] = uvC; uv2s[v++] = triUv2;
+                // a dressed base (#2777): each corner's UV2.x carries the ground's depth under the floor there, so the shader
+                // carries the storeys down through the base column by column
+                Vector2 u2A = triUv2, u2B = triUv2, u2C = triUv2;
+                if (triUv2.Y == DressedFootFlag && !isRoof && ground != null && !CarryOff)
+                {
+                    var along = runs[t].Tangent;
+                    int count = (int)triUv2.X;
+                    u2A.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, a, along, carry));
+                    u2B.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, c, along, carry));
+                    u2C.X = StoreyFoot.Carry(count, DropOut(tile, ground, b, d, along, carry));
+                }
+                vertices[v] = a; colors[v] = color; uvs[v] = uvA; uv2s[v++] = u2A;
+                vertices[v] = c; colors[v] = color; uvs[v] = uvB; uv2s[v++] = u2B;
+                vertices[v] = d; colors[v] = color; uvs[v] = uvC; uv2s[v++] = u2C;
             }
         }
 

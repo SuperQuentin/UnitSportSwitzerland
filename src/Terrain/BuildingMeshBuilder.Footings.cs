@@ -207,6 +207,7 @@ public static partial class BuildingMeshBuilder
         var fronts = new Dictionary<int, PlinthFront?>();
         // how far each building's footings reach down: outside a town only a deep one is dressed (#2777)
         var depths = new Dictionary<int, float>();
+        var carry = new Dictionary<(int, int), float>();   // a dressed base's ground under its walls' corners (#2777)
         if (faced != null && ground != null)
             foreach (var ft in footings)
             {
@@ -219,7 +220,7 @@ public static partial class BuildingMeshBuilder
             if (faced != null && ground != null)
             {
                 if (!fronts.TryGetValue(ft.Building, out var front)) fronts[ft.Building] = front = PlinthFrontOf(tile, types, ft.Building, ground, depths[ft.Building]);
-                if (front != null && AppendFacedFooting(tile.Buildings[ft.Building], front, ft, faced)) continue;
+                if (front != null && AppendFacedFooting(tile, ground, tile.Buildings[ft.Building], front, ft, faced, carry)) continue;
             }
             if (!colours.TryGetValue(ft.Building, out var colour))
             {
@@ -284,7 +285,8 @@ public static partial class BuildingMeshBuilder
     /// ends lie on one of that triangle's edges, not only at its corners (#2777: long walls' footings stayed plain). The
     /// footing names its triangle; one without (-1) is looked for.
     /// </summary>
-    private static bool AppendFacedFooting(Building b, PlinthFront front, Footing ft, FacadeSink sink)
+    private static bool AppendFacedFooting(BuildingTile tile, ChunkGrid ground, Building b, PlinthFront front, Footing ft, FacadeSink sink,
+        Dictionary<(int, int), float> carry)
     {
         static bool On(Vector3 p, Vector3 u, Vector3 w)
         {
@@ -306,13 +308,28 @@ public static partial class BuildingMeshBuilder
                 : front.Dressed ? DressedFootFlag : 0f;
             var p0 = new Vector3(ft.A.X, ft.GroundA - ft.Below, ft.A.Z);
             var p1 = new Vector3(ft.B.X, ft.GroundB - ft.Below, ft.B.Z);
-            // as Quad: both windings, a footing seen from either side
-            foreach (var p in (ReadOnlySpan<Vector3>)[p0, p1, ft.B, p0, ft.B, ft.A, p0, ft.B, p1, p0, ft.A, ft.B])
+            // a dressed base (#2777): the ground's depth under the floor at each end, along the wall edge as the wall's own
+            // triangle has it between its corners, so the storeys it carries down meet the wall's
+            float xA = front.Count, xB = front.Count;
+            if (flag == DressedFootFlag && !CarryOff)
             {
+                var (u, w) = Both(ft.A, ft.B, a, c) ? (a, c) : Both(ft.A, ft.B, c, d) ? (c, d) : (d, a);
+                float du = DropOut(tile, ground, b, u, run.Tangent, carry), dw = DropOut(tile, ground, b, w, run.Tangent, carry);
+                float Along(Vector3 p) { var e = w - u; float l2 = e.LengthSquared(); return l2 > 1e-8f ? Mathf.Clamp((p - u).Dot(e) / l2, 0f, 1f) : 0f; }
+                xA = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.A)));
+                xB = StoreyFoot.Carry(front.Count, Mathf.Lerp(du, dw, Along(ft.B)));
+            }
+            // as Quad: both windings, a footing seen from either side
+            ReadOnlySpan<Vector3> quad = [p0, p1, ft.B, p0, ft.B, ft.A, p0, ft.B, p1, p0, ft.A, ft.B];
+            for (int i = 0; i < quad.Length; i++)
+            {
+                var p = quad[i];
                 sink.V.Add(p);
                 sink.C.Add(front.Wall);
                 sink.Uv.Add(FacadeUv(p, run, front.Base, front.Storey));
-                sink.Uv2.Add(new Vector2(front.Count, flag));
+                // p0 and ft.A stand at the footing's A end, p1 and ft.B at its B end
+                bool atA = p == p0 || p == ft.A;
+                sink.Uv2.Add(new Vector2(atA ? xA : xB, flag));
                 sink.Frames.Add(run.Tangent.X); sink.Frames.Add(run.Tangent.Z); sink.Frames.Add(front.Storey); sink.Frames.Add(0f);
             }
             return true;

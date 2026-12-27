@@ -20,6 +20,9 @@ public static partial class BuildingMeshBuilder
     /// <summary><c>--no-storeyfoot</c>: no dressed base, as before #2777 (the audit's, bench's and shots' "before").</summary>
     public static bool StoreyFootOff { get; internal set; } = Core.CmdArgs.Has("--no-storeyfoot");
 
+    /// <summary><c>--no-carry</c>: a dressed base without the storeys carried down through it (#3077's look, the shots' middle side).</summary>
+    public static bool CarryOff { get; internal set; } = Core.CmdArgs.Has("--no-carry");
+
     /// <summary>
     /// Whether a plain solid's base is dressed (<see cref="StoreyFoot.Dressed"/>): outside a town, the ground
     /// <see cref="StoreyFoot.DressFrom"/> under its floor along some wall run. A town keeps #2423's plinth: no walk of its feet.
@@ -61,6 +64,19 @@ public static partial class BuildingMeshBuilder
     /// <summary>For <c>--storeyfootbench</c>: ticks of the footings' pass, and of each building's pass in Build (null: not timed).</summary>
     internal static long FootingTicks;
     internal static long[]? BenchTicks;
+
+    /// <summary>
+    /// Metres the ground lies under <paramref name="b"/>'s floor a metre out from wall point <paramref name="p"/>, along the
+    /// outward axis of its run (<paramref name="tangent"/> turned a quarter, as <see cref="RunDrops"/>): what a dressed base
+    /// carries down there (#2777). The wall and its footing pieces ask it at the same corners, so they agree.
+    /// </summary>
+    private static float DropOut(BuildingTile tile, ChunkGrid ground, Building b, Vector3 p, Vector3 tangent, Dictionary<(int, int), float> cache)
+    {
+        float x = p.X + tangent.Z, z = p.Z - tangent.X;
+        var key = (Mathf.RoundToInt(x * 100f), Mathf.RoundToInt(z * 100f));
+        if (!cache.TryGetValue(key, out float g)) cache[key] = g = GroundAt(tile, ground, x, z);
+        return b.FloorY - g;
+    }
 
     /// <summary>The drawn ground at a tile-local point.</summary>
     private static float GroundAt(BuildingTile tile, ChunkGrid ground, float x, float z)

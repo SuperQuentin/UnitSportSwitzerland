@@ -41,6 +41,30 @@ public class StoreyFootTests
     }
 
     [Fact]
+    public void A_base_carries_whole_storeys_down_while_one_and_a_half_metres_are_left_under_them()
+    {
+        Assert.Equal(0, StoreyFoot.Carried(4.6f, 3.2f));    // 3.1 m over the least base: not a storey
+        Assert.Equal(1, StoreyFoot.Carried(4.8f, 3.2f));    // one storey, 1.6 m of base
+        Assert.Equal(3, StoreyFoot.Carried(12f, 3f));       // 10.5 m over the least base: three storeys, 3 m of base left
+        Assert.Equal(0, StoreyFoot.Carried(-2f, 3f));       // the ground over the floor
+        Assert.Equal(0, StoreyFoot.Carried(20f, 0f));       // no storeys
+    }
+
+    [Fact]
+    public void A_dressed_walls_count_carries_the_grounds_depth_in_its_fraction()
+    {
+        float x = StoreyFoot.Carry(7, 12.34f);
+        Assert.Equal(7f, System.MathF.Floor(x));
+        Assert.Equal(12.34f, (x - 7f) * 100f, 2);
+        Assert.Equal(7.999f, StoreyFoot.Carry(7, 150f), 4);   // the deepest it says: 99.9 m
+        Assert.Equal(7f, StoreyFoot.Carry(7, -3f));           // the ground over the floor: nothing to carry
+        // halfway along a wall the shader's interpolated value is the depth halfway, the count still whole
+        float mid = (StoreyFoot.Carry(7, 4f) + StoreyFoot.Carry(7, 10f)) / 2f;
+        Assert.Equal(7f, System.MathF.Floor(mid));
+        Assert.Equal(7f, (mid - 7f) * 100f, 3);
+    }
+
+    [Fact]
     public void A_base_is_dressed_outside_a_town_from_three_metres()
     {
         Assert.True(StoreyFoot.Dressed(town: false, deepest: 3f));

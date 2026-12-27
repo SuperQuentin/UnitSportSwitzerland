@@ -25,10 +25,13 @@ public static class BareWallAudit
 
     /// <summary>The reasons a wall triangle is dressed as it is, in the CSV's column order.</summary>
     private static readonly string[] Reasons =
-        ["windows", "look", "no storeys", "too short", "garage", "blind hall", "castle", "party", "footing"];
+        ["windows", "look", "no storeys", "too short", "garage", "blind hall", "castle", "party", "footing", "carried"];
 
     /// <summary>The reason of a wall's part under its facade's storeys' foot (facade v &lt; 0): a plinth or footing, #2777's fix.</summary>
     private const int Footing = 8;
+
+    /// <summary>The part of a dressed base the shader draws as the building's storeys carried down (#2777), windows and all.</summary>
+    private const int Carried = 9;
 
     private const float Storey = 3.3f, PartyReach = 0.5f, MinFootArea = 20f;
 
@@ -122,8 +125,13 @@ public static class BareWallAudit
                     float baseY = FacadeBase(mesh, k);
                     if (reason != 7 && reason != 6 && baseY > g)
                     {
-                        float under = BandArea(a, c, d, g, Mathf.Min(footTop, baseY));
-                        foot[Footing] += under;
+                        float top = Mathf.Min(footTop, baseY);
+                        float under = BandArea(a, c, d, g, top);
+                        // a dressed base carries whole storeys down while 1.5 m of base is left (the shader's rule, at the centre)
+                        float carriedTo = top - CarriedHeight(mesh, k);
+                        float carried = carriedTo < top ? BandArea(a, c, d, Mathf.Max(g, carriedTo), top) : 0f;
+                        foot[Carried] += carried;
+                        foot[Footing] += under - carried;
                         area -= under;
                         if (area < 0.05f) continue;
                     }
@@ -196,6 +204,16 @@ public static class BareWallAudit
         var uv = mesh.Uvs[k];
         if (storey <= 0f || mesh.Uv2s[k].Y >= 4f || uv.Y == -1f && mesh.Uvs[k + 1].Y == -1f && mesh.Uvs[k + 2].Y == -1f) return float.NegativeInfinity;
         return mesh.Vertices[k].Y - uv.Y * storey;
+    }
+
+    // metres of storeys a dressed base's triangle carries down at its centre: its corners' ground depth, averaged (StoreyFoot.Carry)
+    private static float CarriedHeight(BuildingMeshBuilder.MeshData mesh, int k)
+    {
+        if (mesh.Uv2s[k].Y != BuildingMeshBuilder.DressedFootFlag) return 0f;
+        float storey = mesh.Frames[k * 4 + 2];
+        float drop = 0f;
+        for (int i = 0; i < 3; i++) { float x = mesh.Uv2s[k + i].X; drop += (x - MathF.Floor(x)) * 100f / 3f; }
+        return StoreyFoot.Carried(drop, storey) * storey;
     }
 
     // the triangle's dress, as WallWhy reads it from the mesh: its window grid (v >= 0 somewhere), its flag, its look

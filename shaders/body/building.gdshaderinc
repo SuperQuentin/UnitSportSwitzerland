@@ -89,7 +89,8 @@ varying flat vec4 rs_corner;    // where the triangle's first vertex stands on t
 #define SURF
 #endif
 
-varying vec2 facade;   // x = metres along the facade, y = storey coordinate (<0 = none)
+varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate (<0 = none); fragment() reads it as `facade`
+varying float base_drop;  // a dressed base's (#2777): metres the ground lies under the floor here, 0 elsewhere
 varying float storey_count; // whole storeys in the wall; grid stops below this
 varying vec3 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
@@ -1519,7 +1520,7 @@ bool blooms(inout vec3 col, vec2 q, float palette, float px) {
 void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    facade = UV;
+    facade_in = UV;
     wall_frame = CUSTOM0.xyz;
     roof_kind = CUSTOM0.w;
     // a dressed town wall's w is minus (its dress x 1000 + its run's length), #2459
@@ -1532,8 +1533,11 @@ void vertex() {
     roof_uv = vec2(UV.x, UV2.x);
     roof_len = UV2.y;
     // a roof's UV2 is its own frame, not a storey count or a garage flag
-    storey_count = roof_kind > 0.5 ? 0.0 : UV2.x;
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
+    // a dressed base's count carries the ground's depth under the floor in its fraction, metres / 100 (StoreyFoot.Carry)
+    bool dressed_base = roof_kind < 0.5 && garage_flag > 0.07 && garage_flag < 0.08;
+    base_drop = dressed_base ? fract(UV2.x) * 100.0 : 0.0;
+    storey_count = roof_kind > 0.5 ? 0.0 : dressed_base ? floor(UV2.x) : UV2.x;
 #ifdef STYLE_REAL
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
@@ -1560,6 +1564,29 @@ void fragment() {
     }
 
     vec3 col = COLOR.rgb;
+    // --- a dressed base carries the storeys down (#2777) ------------------------------------------------------------
+    // Where the ground falls far under a slope building's floor, its own storeys go on down through the base, column by
+    // column: whole storeys while 1.5 m of base is left under them (StoreyFoot.BaseMin), so no window's foot comes near the
+    // ground. Each carried storey is drawn as one of the building's own: a chalet's or barn's masonry ground storey under
+    // that look, else an upper storey (its windows, its estate bands); under them the base, its ledge at its top.
+    vec2 facade = facade_in;
+    // the ground's depth is a line along the wall: its slope in u, from derivatives taken outside any branch
+    float carry_ux = dFdx(facade_in.x), carry_uy = dFdy(facade_in.x);
+    float carry_slope = (dFdx(base_drop) * carry_ux + dFdy(base_drop) * carry_uy) / max(carry_ux * carry_ux + carry_uy * carry_uy, 1e-8);
+    if (base_drop > 0.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
+        float h = wall_frame.z;
+        // the ground's depth at the window column's middle
+        float mid = (floor(facade.x / window_spacing) + 0.5) * window_spacing;
+        float carried = max(floor((base_drop + (mid - facade.x) * carry_slope - 1.5) / h), 0.0);
+        if (facade.y >= -carried) {
+            int look = regional_look(COLOR.a);
+            float row = look == 1 || look == 2 || look == 5 || storey_count < 2.5 ? 0.0
+                : 1.0 + mod(floor(-facade.y) + 1.0, max(storey_count - 2.0, 1.0));
+            facade.y = row + fract(facade.y);
+        } else {
+            facade.y += carried;   // the base: metres under its own top
+        }
+    }
 #ifdef STYLE_REAL
     // the surface's frame, metres (along, up): a pitched roof's own, a wall's facade, else the ground plan
     bool rs_roof = roof_kind > 0.5 && roof_kind < 1.5;
@@ -1613,7 +1640,7 @@ void fragment() {
     // normal so the grid runs along each facade instead of along world axes.
     // Drop the pattern once a storey is thinner than a couple of pixels, otherwise it
     // aliases into confetti at the low internal render resolution.
-    float detail = fwidth(facade.y);
+    float detail = fwidth(facade_in.y);   // the wall's own storeys: no seam where a carried one starts (#2777)
     // stop a little below the wall plate so the eave never cuts a row in half
     float top = storey_count - 0.22;
     vec3 glow = vec3(0.0);

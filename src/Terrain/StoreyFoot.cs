@@ -40,4 +40,25 @@ public static class StoreyFoot
 
     /// <summary>Whether a solid's base is dressed: outside a town, the ground <see cref="DressFrom"/> or more under its floor.</summary>
     public static bool Dressed(bool town, float deepest) => !town && deepest >= DressFrom;
+
+    /// <summary>
+    /// Metres of base a dressed base keeps at the least under the storeys it carries down (#2777): the shader carries whole
+    /// storeys down through a base while this much is left under them, so a base stays 1.5 m to a storey and 1.5 tall and
+    /// no window's foot comes within a metre of the ground. building.gdshaderinc has the same number.
+    /// </summary>
+    public const float BaseMin = 1.5f;
+
+    /// <summary>Metres the ground falls under the floor that a wall's UV2.x carries to the shader at the most.</summary>
+    public const float CarryMax = 99.9f;
+
+    /// <summary>The whole storeys a dressed base carries down where the ground lies <paramref name="drop"/> under the floor.</summary>
+    public static int Carried(float drop, float storey) =>
+        storey <= 0f ? 0 : Math.Max(0, (int)MathF.Floor((drop - BaseMin) / storey));
+
+    /// <summary>
+    /// A dressed base's UV2.x at one vertex: its wall's storey count, whole, and how far the ground lies under the floor
+    /// there in its fraction (metres / 100). The shader splits them (floor and fract); interpolated along the wall the
+    /// fraction is the ground's line, and the count stays whole.
+    /// </summary>
+    public static float Carry(int count, float drop) => count + Math.Clamp(drop, 0f, CarryMax) / 100f;
 }
