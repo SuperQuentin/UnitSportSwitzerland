@@ -51,7 +51,8 @@ public static class LandsideCheck
             foreach (var (p, plan) in known)
             {
                 if (plan!.Doors.All(d => d.Kind != DoorKind.Entrance)) continue;
-                var (data, _, _) = LandsideReader.ReadAsync(p, source).GetAwaiter().GetResult();
+                // (away from the main thread: it goes on where it was called, and would wait for this very wait)
+                var (data, _, _) = Task.Run(() => LandsideReader.ReadAsync(p, source)).GetAwaiter().GetResult();
                 var made = LandsidePlan.Of(site, p.Terminal, LandsideStore.DoorsOf(p, plan), data);
                 bool all = made.Walks.Notes.Count == 0;
                 ok &= all;
