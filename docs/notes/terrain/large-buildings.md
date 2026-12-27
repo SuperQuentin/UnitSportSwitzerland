@@ -24,3 +24,4 @@ and the far one. Nothing is baked: no region has to be rebuilt.
 - **A flat roof is gravel** from 250 m² of flat faces, on flats, shops, offices and unnamed uses; its pitched faces keep their tiles.
 - **A large building stepped down a slope** has its walls down to the ground under each step (`SeatedSteps`): a level of wall bottoms
   that is in the ground for a quarter of its length stands on the slope. An upper storey over a passage is in the ground nowhere.
+- **A street through it** (#3056): `street-passages`.
