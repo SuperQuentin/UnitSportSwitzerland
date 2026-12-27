@@ -80,6 +80,33 @@ public class AirportCrowdTests(ITestOutputHelper log)
         Assert.True(departed + arrived > 100, $"{departed} and {arrived}");
     }
 
+    /// <summary>A building with a cabin and no gate (#3007): its shops are kept, and who has time before a flight comes over and is back for it.</summary>
+    [Fact]
+    public void AHallOfShopsHasPeopleInItAndLetsThemGoInTime()
+    {
+        var (site, made) = PlannedTerminals.Airport("LSZH");
+        var library = new FlightLibrary(FlightLibrary.Recorded(Assembly.GetExecutingAssembly()));
+        var airport = library.FindAirport("zrh")!;
+        var fac = UnitSport.Airports.Traffic.SiteFacilities.Of(site, airport)!;
+        library.SetSite(airport, fac.Zone, fac.Facilities);
+        var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(Day), []))!;
+        var halls = made.Where(t => t.Plan is { Gates.Count: 0, Stations.Count: 1, Role: TerminalRole.Satellite }).ToList();
+        var hall = Assert.Single(halls).Plan!;
+        Assert.Contains(hall.Anchors, a => a.Kind == AnchorKind.Board && a.Ref == "departures");
+        var places = new CrowdPlaces(hall);
+        var flights = Flights(book, hall, 12 * Hour);
+        var by = flights.ToDictionary(f => f.Id);
+        var crowd = CrowdPlan.Of(places, flights, 4 * Hour, 12 * Hour);
+        var guests = crowd.People.Where(p => p.Role == CrowdRole.Departs).ToList();
+        int At(int t) => guests.Count(p => p.Track.From <= t && p.Track.To > t);
+        var each = Enumerable.Range(5, 6).Select(h => At(h * Hour)).ToList();
+        log.WriteLine($"{flights.Count} flights, {guests.Count} guests, {crowd.People.Length - guests.Count} staff, by the hour {string.Join(" ", each)}, {places.MidVisits.Length} rooms, {places.MidSeats.Length} seats");
+        Assert.True(crowd.People.Length - guests.Count > 20, "nobody keeps the shops");
+        Assert.All(each, n => Assert.InRange(n, 40, 600));
+        var late = guests.Where(p => by[p.Flight].OffBlocks < 12 * Hour && (!p.Done || p.Until > by[p.Flight].Boarding)).ToList();
+        Assert.True(late.Count == 0, $"{late.Count} of {guests.Count} late, the first {late.FirstOrDefault()?.Flight}");
+    }
+
     /// <summary>An airport of several buildings (#2977): who flies from a dock checks in, is searched and claims the bag in its terminal.</summary>
     [Theory]
     [InlineData("LSZH", "B", "M1")]

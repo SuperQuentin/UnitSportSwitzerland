@@ -21,7 +21,7 @@ foreach (string a in args.Skip(1))
         // all of an airport's terminals, as the game plans them
         using Stream file = File.OpenRead(a);
         using var text = new StreamReader(a.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(file, CompressionMode.Decompress) : file);
-        inputs.AddRange(TerminalPlace.Of(AirportSite.FromJson(text.ReadToEnd())).Select(p => p.Input));
+        inputs.AddRange(TerminalPlace.Of(TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd()))).Select(p => p.Input));
     }
     else inputs.Add(TerminalSamples.Read(a));
 }
