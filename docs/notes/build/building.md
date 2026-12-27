@@ -134,7 +134,7 @@
   **Ground**: legs under all three cells' corners; the server checks all three. Reach for taking back and hits is to the
   nearest cell. Model: solid four-step flights and platform, smooth ramps meeting the platform flush; ghost arrow bent
   along the way up; take-back frames the L, not the free cell. A floor built over it lowers the headroom as over plain
-  stairs. Protocol 129. An older build loading a save skips the kind it does not know.
+  stairs. Protocol 130. An older build loading a save skips the kind it does not know.
 - **Rules are plain C#** (`src/Build/BuildGrid.cs`, unit-tested in `BuildGridTests`): 2.4 m cells and storeys;
   `Slot` = cell + class (floor, edge, volume); an edge is stored on its cell's −Z (0) or −X (3) side only
   (`Slot.Edge` normalises). Pieces: floor, wall, window wall, door wall (open doorway, no leaf), half wall,
