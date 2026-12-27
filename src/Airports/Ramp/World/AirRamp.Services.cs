@@ -121,7 +121,7 @@ public partial class AirRamp
                     var patrol = new AirfieldPatrol(roads, near, taken);
                     var (day, midnight) = DayAt(lon, now);
                     var runs = fire.Day(day, midnight);
-                    GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {fire.Bays.Count} fire engines, {patrol.Posts.Count} cars, {runs.Count} drives today, in {from.Elapsed.TotalSeconds:0.0} s"));
+                    GD.Print(FormattableString.Invariant($"[airramp] {site.Code}: {fire.Bays.Count} fire engines, {patrol.Posts.Count} cars, drives today at {string.Join(" ", runs.Select(r => AirTraffic.At(r.Begins).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)))} UTC, in {from.Elapsed.TotalSeconds:0.0} s"));
                     return new Start(fire, patrol, day, runs);
                 });
                 return;
