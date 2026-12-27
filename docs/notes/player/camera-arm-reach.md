@@ -6,6 +6,8 @@
   door/near/far ray block again. A hit at distance d gives `clamp((d - margin) / span * scale, min, 1)`.
 - On foot: `ArmReach(pivot, wanted, SelfExclude, 0.25f, 1f, 0.1f, ...)`; chase: `ArmReach(from, to,
   TrainRids(), 0f, 0.85f, 0.15f, ...)`. The easing (snap in, ease out) stays with each caller.
+- Aboard a deck (#3075) the pivot's eased height is one in the vehicle (`_pivotDeck`), and seated the arm goes over and behind in the cabin's
+  own directions: eased in the world, it fell a metre behind a climb, and level it ran into the seat backs. `VIEW=1 tools/passengerflightcheck.sh`.
 
 ## Why
 #221 duplicate cluster #8: `UpdateThirdPersonCamera` and `UpdateRideCamera` had the same ~30 lines

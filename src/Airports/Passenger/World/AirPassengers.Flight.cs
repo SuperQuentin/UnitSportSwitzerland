@@ -187,6 +187,8 @@ public partial class AirPassengers
     /// <summary>Asked for by the button, or by a bot.</summary>
     private PassengerAnswer DecideToDestination(long peer, PassengerRecord r)
     {
+        // (in the seat with the doors still open: as if they had shut, #3075)
+        if (r.Step is not (PassengerStep.Flying or PassengerStep.Arrived) && BodyOf(peer) is { } p && BoundFor(p) is var (airport, flight, there)) PassengerRules.Depart(r, airport, flight, there);
         if (r is not { Step: PassengerStep.Flying, Trip: not null }) return PassengerAnswer.NotFlying;
         ToTheEnd(peer, KeyOf(peer), r);
         return PassengerAnswer.Ok;
@@ -194,17 +196,30 @@ public partial class AirPassengers
 
     // ---- the player's own side ---------------------------------------------------------------------------------------------------
 
-    /// <summary>What the button says; null where there is none: aboard an aircraft whose doors are shut.</summary>
-    public string? DestinationText => Record is { Step: PassengerStep.Flying, Trip: not null } r && At.Place == PassengerPlace.Aboard && _goal == null ? $"To {r.City} now" : null;
+    /// <summary>The departure whose aircraft somebody is in, and where it goes: whoever is in it when its doors shut flies.</summary>
+    private static (string Airport, Flight Flight, PassengerTrip Trip)? BoundFor(FootPlayer p) =>
+        AirTraffic.Instance is { } air && PassengerPlaces.FlightOf(p.DeckOn) is var (airport, flight, _) && !flight.Cancelled && air.CraftOf(p.DeckOn[2..]) is var (field, _)
+            ? (airport, flight, TripOf(air, flight, field.Wire.Info)) : null;
+
+    /// <summary>Seated in an aircraft whose doors are still open: its departure, looked up with <see cref="At"/>.</summary>
+    private (string Airport, Flight Flight, PassengerTrip Trip)? _bound;
+
+    /// <summary>Where the button leads, null where there is none: under way, or in a seat of an aircraft that is to leave.</summary>
+    private (string City, PassengerTrip Trip)? Destination => At.Place != PassengerPlace.Aboard || _goal != null ? null
+        : Record is { Step: PassengerStep.Flying, Trip: { } trip } r ? (r.City, trip) : _bound is { } b ? (b.Flight.Other.City, b.Trip) : null;
+
+    /// <summary>What the button says; null where there is none.</summary>
+    public string? DestinationText => Destination is { } to ? $"To {to.City} now" : null;
+    public string DestinationCity => Destination?.City ?? "";
 
     /// <summary>What is asked before one goes: where one will stand, and that the flight goes on.</summary>
     public string DestinationQuestion
     {
         get
         {
-            if (Record.Trip is not { } trip) return "";
-            string where = trip.Airport.Length == 0 ? $"on the ground near {Record.City}: its airport is not in the game"
-                : PassengerPlaces.ArrivalAt(trip.Airport, trip.Stand, out _) is { } a ? $"at gate {a.Gate} of {Record.City}'s airport" : $"at {Record.City}'s airport";
+            if (Destination is not var (city, trip)) return "";
+            string where = trip.Airport.Length == 0 ? $"on the ground near {city}: its airport is not in the game"
+                : PassengerPlaces.ArrivalAt(trip.Airport, trip.Stand, out _) is { } a ? $"at gate {a.Gate} of {city}'s airport" : $"at {city}'s airport";
             return $"You will stand {where}. The flight goes on without you.";
         }
     }
