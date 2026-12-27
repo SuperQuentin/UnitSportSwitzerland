@@ -15,7 +15,7 @@ namespace UnitSport.Terrain;
 public static class FloorLift
 {
     /// <summary><c>--no-floorlift</c>: every floor at its solid's base, as before #2271 (the probes' and shots' "before").</summary>
-    public static bool Off { get; } = Core.CmdArgs.Has("--no-floorlift");
+    public static bool Off { get; internal set; } = Core.CmdArgs.Has("--no-floorlift");
 
     /// <summary>A base sample faces a street when the road blend reaches this close to it, m.</summary>
     public const float StreetReachM = 4f;

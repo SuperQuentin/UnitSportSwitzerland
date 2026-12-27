@@ -15,7 +15,10 @@ nothing_reads_d() {
   local who
   who=$(powershell -NoProfile -c "Get-CimInstance Win32_Process | ? { \$_.CommandLine -match 'UnitSportSwitzerland[/\\\\](terrain_chunks|test_b3)' -and \$_.Name -match 'godot|UnitSport|dotnet' } | % { \"\$(\$_.ProcessId) \$(\$_.Name)\" }")
   [ -z "$who" ] || { say "not now: these read D: ($who)"; exit 1; }
-  pgrep -f "godot" > /dev/null 2>&1 && { say "not now: a Godot is running (check it does not read D:, then rerun)"; exit 1; } || true
+  # any other Godot too: a playtest scenario or a check reads B4's leaves by its built-in path, which its command line does not name
+  # (Git Bash has no pgrep: a Windows process query)
+  who=$(powershell -NoProfile -c "Get-CimInstance Win32_Process | ? { \$_.Name -match 'godot' } | % { \"\$(\$_.ProcessId) \$(\$_.Name)\" }")
+  [ -z "$who" ] || { say "not now: a Godot is running, check it does not read D:, then rerun ($who)"; exit 1; }
 }
 case ${1:-} in
   copy)

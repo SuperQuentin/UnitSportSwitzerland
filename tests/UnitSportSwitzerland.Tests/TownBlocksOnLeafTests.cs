@@ -19,9 +19,9 @@ public class TownBlocksOnLeafTests
     private static SettlementClass[] Classes() => Enumerable.Range(0, LeafSettlement.Cells)
         .Select(i => i % SettlementMap.Side < SettlementMap.Side / 2 ? SettlementClass.CityCentre : SettlementClass.Suburb).ToArray();
 
-    private static Building Solid(BuildingKind kind, uint egid, float x0, float z0, float x1, float z1, float height) => new()
+    private static Building Solid(BuildingKind kind, uint egid, float x0, float z0, float x1, float z1, float height, ushort year = 1890) => new()
     {
-        Kind = kind, Egid = egid, YearBuilt = 1890, Floors = 4, MinY = Ground, MaxY = Ground + height,
+        Kind = kind, Egid = egid, YearBuilt = year, Floors = 4, MinY = Ground, MaxY = Ground + height,
         Triangles =
         [
             x0, Ground + height, z0, x1, Ground + height, z0, x0, Ground + height, z1,
@@ -75,6 +75,54 @@ public class TownBlocksOnLeafTests
             Buildings = list, Profile = RulesProfileId.Switzerland,
             Settlement = LeafSettlement.Sample(leaf, id => id == flat.Id ? map : null),
         }, LeafStandIn.Id(leaf));
+    }
+
+    /// <summary>What the look rules choose for a building (#3031's audit of Servette): place, canton, colour, era, dress, look, balconies.</summary>
+    private static string Look(BuildingTile tile, int i)
+    {
+        var b = tile.Buildings[i];
+        string canton = BuildingPlace.Canton(tile, i);
+        var place = RegionalLooks.PlaceOf(tile, b);
+        uint seed = BuildingPlace.Seed(tile, i);
+        var colour = canton.Length > 0 ? FacadeColours.Of(canton, place, b.Kind, b.YearBuilt, seed) : null;
+        var look = RegionalLooks.Pick(canton, BuildingPlace.Of(tile, i).Altitude, place, b, false, seed, out var village,
+            BuildingPlace.Engadin(tile, i), tile, i);
+        int storeys = b.Floors > 0 ? b.Floors : Math.Max(1, (int)((b.MaxY - b.MinY) / 3f));
+        var balcony = Balconies.StyleOf(b, RegionalLooks.BalconyLook(village, look, b, false), false, seed, storeys, look);
+        return $"{b.Egid} {b.Kind} {place} '{canton}' {colour} {FacadeColours.EraOf(b.YearBuilt, place, seed)} "
+            + $"{TownBlocks.DressOf(b.YearBuilt, b.Kind, place)} {look} {balcony.Kind}";
+    }
+
+    [Fact]
+    public void A_leaf_with_its_settlement_section_picks_the_same_look_as_its_tile()
+    {
+        // #3031: Servette's blocks read CityResidential on leaves built before #2786 and so another era and colour; a leaf
+        // carrying the flat tile's classes picks, block by block, what the tile does: class, canton, colour, era, dress, balconies
+        TownBlocks.Off = false;
+        var (ce, cn) = Carouge.Global(520, 530);
+        var leaf = SourceOnLeaf.LeafOf(Lv95Source.Instance, ce, cn);
+        BuildingTile Town()
+        {
+            var t = Flat();
+            t.Buildings.Add(Solid(BuildingKind.Apartment, 280000004, 400, 600, 430, 615, 20f, 0));
+            t.Buildings.Add(Solid(BuildingKind.Apartment, 280000005, 431, 600, 460, 615, 20f, 1920));
+            t.Buildings.Add(Solid(BuildingKind.Apartment, 280000006, 400, 640, 440, 660, 26f, 2004));
+            t.Buildings.Add(Solid(BuildingKind.Apartment, 280000007, 560, 640, 590, 660, 15f, 1966));   // the suburb
+            return t;
+        }
+        var flat = Town();
+        TownBlocks.Apply(flat, Doors());
+        var doors = AddressesOnLeaf.Of(new SourceOnLeaf(LeafFrames.Swiss, leaf, Lv95Source.Instance), [Doors()])!;
+        var earth = OnLeaf(Town(), leaf);
+        TownBlocks.Apply(earth, doors);
+        var looks = Enumerable.Range(0, flat.Buildings.Count).Select(i => Look(flat, i)).ToList();
+        Assert.Equal(looks, Enumerable.Range(0, earth.Buildings.Count).Select(i => Look(earth, i)));
+        Assert.Contains(looks, l => l.Contains(" CityCentre 'GE' ") && !l.Contains("'GE'  "));   // a town block rendered, not a blank
+        // a leaf built before #2786 reads its classes off its own few buildings, and picks otherwise: what this test guards
+        var old = OnLeaf(Town(), leaf);
+        old.Settlement = null;
+        TownBlocks.Apply(old, doors);
+        Assert.NotEqual(looks, Enumerable.Range(0, old.Buildings.Count).Select(i => Look(old, i)));
     }
 
     [Fact]
