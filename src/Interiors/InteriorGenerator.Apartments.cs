@@ -163,6 +163,8 @@ public static partial class InteriorGenerator
         public bool StreetBack;
         /// <summary>Its left and its right end wall face a street too (#3024, <see cref="Footprint.StreetLeft"/>): shop units along them.</summary>
         public bool StreetLeft, StreetRight;
+        /// <summary>A wing entered from the next one (<see cref="AptOptions.Pinned"/>): its front is that wing's, no street's.</summary>
+        public bool Pinned;
         /// <summary>The flat size this building runs to, m²: one block is studios, the next family flats.</summary>
         public float Target;
         /// <summary>Where another wing joins this one off its front (#577): a corridor runs to each.</summary>
@@ -230,7 +232,7 @@ public static partial class InteriorGenerator
             Tread = tread, Lift = lift, Stairs = stairs, Passage = passage, Floors = floors, Below = below, Mixed = mixed,
             StreetBack = fp.StreetBack, StreetLeft = fp.StreetLeft, StreetRight = fp.StreetRight,
             Target = 55f + 60f * (float)new Random(StableHash(l.Key + "|flatsize")).NextDouble(),
-            Links = o.Links,
+            Links = o.Links, Pinned = o.Pinned,
         };
         if (o.Free != null) a.Free = o.Free;
 
@@ -662,7 +664,7 @@ public static partial class InteriorGenerator
                     // reaching it one sales floor through from street to street (or, behind a deep block's stairwells, from its spine)
                     if (r.Side is Side.Left or Side.Right && (r.R.Z0 <= -hd + 0.01f || a.StreetBack && r.R.Z1 >= a.Hd - 0.01f))
                         Shop(a, floor, r, f, rng, ref unit, a.StreetBack && r.R.Z1 >= a.Hd - 0.01f);
-                    else FillFlats(a, floor, r, f, rng, ref unit);
+                    else if (!StreetStrip(a, r) || !StripShops(a, floor, r, f, ref unit)) FillFlats(a, floor, r, f, rng, ref unit);
                 foreach (var e in ends) EndShops(a, floor, e, f, rng, ref unit);
                 break;
             default:
@@ -1716,6 +1718,43 @@ public static partial class InteriorGenerator
             }
             if (shop >= 0) prev = shop;
         }
+    }
+
+    /// <summary>
+    /// Whether a strip served by a corridor or a landing along it stands on a street (#3024): in a wing the next one joins, the rooms
+    /// either side of its corridor were flats even on the street; the front strip, and the back one where a street runs behind.
+    /// </summary>
+    private static bool StreetStrip(Apt a, Region reg) => BuildingFootprint.EndShops && reg.Side switch
+    {
+        Side.Back => !a.Pinned && reg.R.Z0 <= -a.Hd + 0.01f && a.Free(Side.Front, reg.R.X0, reg.R.X1) >= 0.95f * (reg.R.X1 - reg.R.X0),
+        Side.Front => a.StreetBack && reg.R.Z1 >= a.Hd - 0.01f && a.Free(Side.Back, reg.R.X0, reg.R.X1) >= 0.95f * (reg.R.X1 - reg.R.X0),
+        _ => false,
+    };
+
+    /// <summary>Such a strip as shop units side by side, each one sales floor with a door to the corridor (#3024); false when one would have none.</summary>
+    private static bool StripShops(Apt a, FloorPlan floor, Region reg, int f, ref int unit)
+    {
+        var R = reg.R;
+        int n = Math.Max(1, (int)MathF.Round((R.X1 - R.X0) / UnitWidth));
+        float w = (R.X1 - R.X0) / n, top = Math.Min(2.05f, a.Clear - 0.2f);
+        if (w < 2.6f || w * (R.Z1 - R.Z0) < 20f) return false;
+        var ways = new List<(int Room, float C)>();
+        for (int k = 0; k < n; k++)
+        {
+            float x0 = R.X0 + k * w, x1 = x0 + w;
+            if (reg.Ways.Count == 0 || reg.Ways.MaxBy(y => Overlap(y, x0, x1)) is not { } way || Overlap(way, x0, x1) < WayMin) return false;
+            float o0 = Math.Max(way.Lo, x0 + 0.15f), o1 = Math.Min(way.Hi, x1 - 0.15f);
+            ways.Add((way.Room, Fit((o0 + o1) / 2, o0 + FlatDoor / 2 + 0.1f, o1 - FlatDoor / 2 - 0.1f)));
+        }
+        for (int k = 0; k < n; k++)
+        {
+            float x0 = R.X0 + k * w;
+            int shop = Add(floor.Rooms, new RoomPlan { X0 = x0, Z0 = R.Z0, X1 = x0 + w, Z1 = R.Z1, Type = RoomType.Shop, Unit = unit });
+            Opening(floor.Rooms, shop, reg.Side, ways[k].Room, ways[k].C, FlatDoor, top, OpeningKind.Door);
+            a.L.InnerDoors.Add(new InnerDoorPlan { Floor = f, Room = shop, Side = reg.Side, Center = ways[k].C, Width = FlatDoor, Top = top, Unit = unit });
+            unit++;
+        }
+        return true;
     }
 
     /// <summary>
