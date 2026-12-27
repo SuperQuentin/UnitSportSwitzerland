@@ -10,6 +10,9 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
+- [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
+- [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
+- [ ] `TRACKER=1` and `tools/deploy-linux.sh --setup` on the Linux server → "video tracker OK", and a tracked song works there
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
 - [ ] The same with a video whose hands are seen, tracked after `--get-models` → the lead closes fists and opens hands with the singer, the hand microphone still sits in a closed fist in a song without a track; in the desk a hand is a disc (fist) or a ring (open)
