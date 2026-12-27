@@ -68,7 +68,7 @@ Rules in order (`Classify`):
 | CityResidential | 50 270 | Servette, Eaux-Vives, Pâquis |
 | Suburb | 59 312 | Meyrin, Onex, Lausanne's outer quarters |
 | Village | 124 466 | Jussy (2509_1121), Plateau villages |
-| MountainVillage | 12 237 | Ovronnaz (2584_1110), St-Cergue (2501_1144) |
+| MountainVillage | 12 237 | La Tzoumaz (2584_1110), St-Cergue (2501_1144) |
 | Hamlet | 62 478 | farms and clusters |
 | OpenCountry | 669 453 | the rest |
 
