@@ -20,6 +20,19 @@ internal static class ShopFrontReasons
     /// <summary>The city tiles #2715 counts: Servette, west of it, Eaux-Vives, the old town's edge, Carouge, Pâquis.</summary>
     private const string CityTiles = "2499_1118,2498_1118,2501_1117,2500_1117,2499_1115,2500_1118";
 
+    /// <summary>A door the plan has no doorway for (#3095): where it stands in the plan's frame, and the ground-floor rooms within 4 m.</summary>
+    private static string Near(InteriorLayout l, Footprint? fp, DoorSpot d)
+    {
+        if (fp == null) return "";
+        var rel = new Vector2(d.Position.X - fp.Center.X, d.Position.Z - fp.Center.Y);
+        var o = new Vector2(d.Outward.X, d.Outward.Z);
+        float x = rel.Dot(fp.AxisU), z = rel.Dot(fp.AxisV);
+        float Off(RoomPlan r) => new Vector2(Math.Max(0, Math.Max(r.X0 - x, x - r.X1)), Math.Max(0, Math.Max(r.Z0 - z, z - r.Z1))).Length();
+        return FormattableString.Invariant($"; at {x:F1},{z:F1} facing {o.Dot(fp.AxisU):F1},{o.Dot(fp.AxisV):F1} of {l.Width:F1}x{l.Depth:F1}, venues {(fp.Doors.Any(v => v.Venue > 0) ? "yes" : "no")}, rooms: ")
+            + string.Join("; ", l.GroundFloor.Rooms.Where(r => Off(r) < 4f).OrderBy(Off).Take(5).Select(r => FormattableString.Invariant($"{r.Type} {r.X0:F1},{r.Z0:F1}..{r.X1:F1},{r.Z1:F1}")
+                + (r.Openings.Any(q => q.Kind == OpeningKind.Entry) ? " entered" : "")));
+    }
+
     private static readonly (string Name, bool Runs, bool Slides, bool Sides, bool Venues, bool Offices)[] Passes =
     [
         ("before", false, false, false, false, false), ("whole runs", true, false, false, false, false), ("glass slides", false, true, false, false, false),
@@ -304,7 +317,9 @@ internal static class ShopFrontReasons
         var mainY = doors.Where(d => d.Slot == 0).GroupBy(d => d.Index).ToDictionary(g => g.Key, g => g.First().Position.Y);
         Parallel.ForEach(doors.Where(ShopDress.Has).GroupBy(d => d.Index), g =>
         {
+            var why = InteriorGenerator.DoorWhy = [];
             var l = InteriorGenerator.Generate(tile, g.Key, roads, grid);
+            InteriorGenerator.DoorWhy = null;
             if (InteriorValidator.Validate(l) is { Count: > 0 } wrong)
             {
                 Interlocked.Increment(ref t.Invalid);
@@ -330,7 +345,7 @@ internal static class ShopFrontReasons
                 if (e == null || behind is not int room)
                 {
                     Interlocked.Increment(ref t.Locked);
-                    lines.Add($"  {pass}: no doorway behind {stem} #{g.Key} door {d.Slot} at {d.Position.X:F0},{d.Position.Z:F0}, front {d.Span:F1} m {d.Front}, plan {l.Type}");
+                    lines.Add($"  {pass}: no doorway behind {stem} #{g.Key} door {d.Slot} at {d.Position.X:F0},{d.Position.Z:F0}, front {d.Span:F1} m {d.Front}, plan {l.Type} [{why.GetValueOrDefault(new DoorKey(building, d.Slot).ToString(), "never tried")}]{Near(l, BuildingFootprint.Compute(tile, g.Key, roads, grid), d)}");
                     continue;
                 }
                 var (depth, area) = InteriorGenerator.Behind(l.GroundFloor.Rooms[room], e);

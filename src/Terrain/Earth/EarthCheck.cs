@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 using UnitSport.Core;
@@ -82,8 +83,11 @@ public partial class EarthCheck : Node3D
     /// </summary>
     public bool ExpectRoads { get; init; } = !CmdArgs.Has("--earthground");
 
-    private Task<Interiors.InteriorLayout?>? _plan;
-    private Interiors.DoorIndex.Entry _planned;
+    /// <summary>How many street doors are planned behind: the nearest to the start, so what has loaded farther out does not choose them (#3095).</summary>
+    private const int PlannedDoors = 20;
+
+    /// <summary>The doors whose interiors are planned, by key, and each one's plan.</summary>
+    private readonly List<(Interiors.DoorIndex.Entry Door, Task<Interiors.InteriorLayout?> Plan)> _plans = new();
 
     public EarthCheck(IWorldGround ground, WorldOrigin origin)
     {
@@ -403,7 +407,7 @@ public partial class EarthCheck : Node3D
 
         // the doors stand where the ground is
         var offs = new List<float>();
-        Interiors.DoorIndex.Entry? pick = null;
+        var street = new List<Interiors.DoorIndex.Entry>();
         foreach (var d in Interiors.DoorIndex.All())
         {
             if (!Leaves.LeafStandIn.IsStandIn(d.Key.Tile)) continue;
@@ -411,7 +415,7 @@ public partial class EarthCheck : Node3D
             var front = d.World + d.Outward * 1.5f;
             if (!_ground.TryGetHeight(front, out float g)) continue;
             offs.Add(d.World.Y - g);
-            if (pick == null && d.Kind != Format.BuildingKind.UnderConstruction && !d.Vehicle) pick = d;
+            if (d.Kind != Format.BuildingKind.UnderConstruction && !d.Vehicle) street.Add(d);
         }
         offs.Sort();
         float median = offs.Count > 0 ? offs[offs.Count / 2] : float.NaN;
@@ -423,41 +427,76 @@ public partial class EarthCheck : Node3D
             if (!(Mathf.Abs(median) < 0.3f)) _faults.Add($"the doors' median sill is {median:F2} m off the ground (bar 0.3 m)");
             if (far > offs.Count / 20) _faults.Add($"{far} of {offs.Count} doors over 1.5 m off the ground (bar 5 %)");
         }
-        if (pick is { } door && Source != null)
+        // --earthdoor <key,key>: doors to plan besides the nearest ones
+        var named = CmdArgs.Value("--earthdoor")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        foreach (string key in named)
+            if (street.All(d => d.Key.ToString() != key)) _faults.Add($"the door {key} asked for is not on the leaves within 600 m");
+        var picks = street.OrderBy(d => d.World.DistanceSquaredTo(Position)).ThenBy(d => d.Key.ToString(), StringComparer.Ordinal).Take(PlannedDoors)
+            .Concat(street.Where(d => named.Contains(d.Key.ToString()))).DistinctBy(d => d.Key)
+            .OrderBy(d => d.Key.ToString(), StringComparer.Ordinal).ToList();
+        if (picks.Count > 0 && Source != null)
         {
-            _planned = door;
             string dir = System.IO.Path.Combine(OS.GetUserDataDir(), "earthcheck_interiors");
-            _plan = Interiors.InteriorManager.LoadOrGenerate(Source, dir, door.Key.Building.ToString());
+            var byBuilding = new Dictionary<string, Task<Interiors.InteriorLayout?>>();
+            foreach (var d in picks)
+            {
+                string building = d.Key.Building.ToString();
+                if (!byBuilding.TryGetValue(building, out var plan))
+                    byBuilding[building] = plan = Task.Run(() => Interiors.InteriorManager.LoadOrGenerate(Source, dir, building));
+                _plans.Add((d, plan));
+            }
             _phase = 6;
             _phaseS = Now;
             return;
         }
-        if (pick == null) _faults.Add("no street door to plan an interior behind");
+        if (picks.Count == 0) _faults.Add("no street door to plan an interior behind");
         Finish();
     }
 
+    /// <summary>
+    /// Behind every door picked: a plan, with a doorway where the door is. A main door or a shop's or a venue's own door
+    /// without one is a fault. A plain extra door without one is only named: it reads as locked and the door warden, off
+    /// in a test run, takes it off the wall (#1766).
+    /// </summary>
     private void Interior()
     {
-        if (!_plan!.IsCompleted && Now - _phaseS < 60) return;
-        var door = _planned;
-        if (!_plan.IsCompletedSuccessfully || _plan.Result is not { } layout)
+        if (_plans.Any(p => !p.Plan.IsCompleted) && Now - _phaseS < 60) return;
+        int open = 0, locked = 0;
+        float worst = 0;
+        foreach (var (door, plan) in _plans)
         {
-            _faults.Add($"no interior planned behind {door.Key}: {_plan.Exception?.GetBaseException().Message ?? "none"}");
-            Finish();
-            return;
+            if (!plan.IsCompletedSuccessfully || plan.Result is not { } layout)
+            {
+                _faults.Add($"no interior planned behind {door.Key}: {plan.Exception?.GetBaseException().Message ?? "none"}");
+                continue;
+            }
+            if (layout.EntranceOf(door.Key.ToString()) is not { } e)
+            {
+                var (note, own) = DoorNote(door.Key);
+                string what = $"the interior behind {door.Key} has no entrance at that door ({door.Kind}, plan {layout.Type}, {note})";
+                if (own) _faults.Add(what);
+                else { locked++; Log(what + ": locked, the door warden's"); }
+                continue;
+            }
+            open++;
+            float off = (_origin.TileTransform(door.Key.Tile) * new Vector3(e.DoorX, e.DoorY, e.DoorZ)).DistanceTo(door.World);
+            worst = Mathf.Max(worst, off);
+            if (off > 1f) _faults.Add($"the entrance of the interior behind {door.Key} is {off:F2} m from its door on the leaf (bar 1 m)");
         }
-        var e = layout.EntranceOf(door.Key.ToString());
-        if (e == null)
-        {
-            _faults.Add($"the interior behind {door.Key} has no entrance at that door");
-            Finish();
-            return;
-        }
-        var at = _origin.TileTransform(door.Key.Tile) * new Vector3(e.DoorX, e.DoorY, e.DoorZ);
-        float off = at.DistanceTo(door.World);
-        Log($"interior behind {door.Key} ({door.Kind}): {layout.Floors.Sum(f => f.Rooms.Count)} rooms, its entrance {off * 100:F1} cm from the door on the leaf");
-        if (off > 1f) _faults.Add($"the interior's entrance is {off:F2} m from its door on the leaf (bar 1 m)");
+        Log($"interiors behind {_plans.Count} doors ({_plans.Select(p => p.Door.Key.Building).Distinct().Count()} buildings) in {Now - _phaseS:F1} s: {open} open, {locked} locked side doors, the farthest entrance {worst * 100:F1} cm from its door on the leaf");
         Finish();
+    }
+
+    /// <summary>What a door is, by the rules that placed it, and whether it must open: a main door, a shop's or a venue's own.</summary>
+    private (string Note, bool Own) DoorNote(Interiors.DoorKey key)
+    {
+        if (Source == null || Source.LoadBuildingsAsync(key.Tile).GetAwaiter().GetResult() is not { } tile) return ("no tile", true);
+        var spots = Interiors.BuildingFootprint.ComputeDoors(tile, Source.LoadRoadsAsync(key.Tile).GetAwaiter().GetResult(), Source.LoadChunkAsync(key.Tile).GetAwaiter().GetResult());
+        foreach (var d in spots)
+            if (d.Index == key.Index && d.Slot == key.Slot)
+                return (FormattableString.Invariant($"{(d.Venue > 0 ? "a venue's" : d.Unit ? "a shop unit's" : d.Slot == 0 ? "the main" : "a plain extra")} door, front {d.Span:F1} m {d.Front}, at {d.Position.X:F0},{d.Position.Z:F0} in its tile"),
+                    d.Slot == 0 || d.Unit || d.Venue > 0);
+        return ("not among the tile's doors", true);
     }
 
     private void Finish()

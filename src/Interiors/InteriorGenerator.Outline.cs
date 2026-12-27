@@ -589,6 +589,9 @@ public static partial class InteriorGenerator
     /// <summary>Why vestibules were or were not made (the survey prints it).</summary>
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> VestibuleWhy = new();
 
+    /// <summary>What became of each door the plan had no doorway for, on this thread (<c>--reasons --rooms</c>, #3095); null: not asked.</summary>
+    [ThreadStatic] internal static Dictionary<string, string>? DoorWhy;
+
     /// <summary>The plans a vestibule was made in (the survey draws a few).</summary>
     internal static readonly System.Collections.Concurrent.ConcurrentQueue<string> VestibuleKeys = new();
 
@@ -617,12 +620,19 @@ public static partial class InteriorGenerator
         float clear = l.StoreyHeight - Slab, bw = l.Width / 2, bd = l.Depth / 2;
         const float hw = 0.9f;
         int? before = null;
-        static void Why(string w) => VestibuleWhy[w.Length > 70 ? w[..70] : w] = VestibuleWhy.GetValueOrDefault(w.Length > 70 ? w[..70] : w) + 1;
+        string trying = "";
+        void Why(string w)
+        {
+            string shown = w.Length > 70 ? w[..70] : w;
+            VestibuleWhy[shown] = VestibuleWhy.GetValueOrDefault(shown) + 1;
+            if (DoorWhy is { } notes) notes[trying] = w;
+        }
         foreach (var d in fp.Doors)
         {
             if (d.Level != 0 || d.Width <= 0 || d.Vehicle) continue;
             string key = new DoorKey(fp.Key, d.Slot).ToString();
             if (l.Entrances.Any(e => e.Door == key)) continue;
+            trying = key;
             var rel = new Vector2(d.Position.X - l.CenterX, d.Position.Z - l.CenterZ);
             var at = new Vector2(rel.Dot(u), rel.Dot(v));
             var o = new Vector2(d.Outward.X, d.Outward.Z);
