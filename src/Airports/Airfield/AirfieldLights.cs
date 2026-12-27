@@ -241,7 +241,14 @@ public static class AirfieldLights
     {
         var site = ground.Site;
         var envelopes = site.Stands.Select(s => (s, Span: StandRules.Of(s.Size).Span / 2)).ToList();
-        bool Free(SitePoint p) => !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
+        // before a gate of no stand the buses stop, one behind another, and turn
+        var forecourts = site.Gates.Where(g => g.Stand == null).ToList();
+        bool Forecourt(SitePoint p) => forecourts.Exists(g =>
+        {
+            var (d, u) = (p - g.At, SitePoint.Dir(g.Facing));
+            return SiteGeometry.Dot(d, u) is > -2 and < 32 && Math.Abs(SiteGeometry.Cross(u, d)) < 18;
+        });
+        bool Free(SitePoint p) => !Forecourt(p) && !ground.InBuilding(p, 1.5) && !ground.OnRunway(p, 60) && !ground.OnTaxiway(p, -1, 3)
             && !envelopes.Any(e =>
             {
                 var d = p - e.s.At;
