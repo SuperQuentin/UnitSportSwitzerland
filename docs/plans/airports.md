@@ -162,7 +162,7 @@ terminal of two countries, and the road's end from #3001.
 
 **15. Zurich.** Its ground data first (not on the development PC today), then docks, the Skymetro, three runways and their hours.
 
-**16. Spoken announcements.** Words rendered once with an open-licence voice, stitched as real airports do, replacing the babble.
+**16. Spoken announcements.** (#3026: everything but the voice, `docs/notes/world/airport-voice.md`; the owner chooses it.) Words rendered once with an open-licence voice, stitched as real airports do, replacing the babble.
 
 **17. Audit.** The whole journey played at each airport, with a stopwatch, shots and frame times; what is wrong becomes an issue.
 
