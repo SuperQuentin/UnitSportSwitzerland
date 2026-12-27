@@ -145,7 +145,6 @@ public static class StreetPassages
         };
     }
 
-    /// <summary>The side walls and the ceiling, where the building is solid there, in pieces.</summary>
     /// <summary>
     /// The passage's own faces. A solid may be hollow (a floor, a ramp, a roof on walls): where it stands on the ground beside the street
     /// and has something over the ceiling, the walls go up to the ceiling whatever is between, so nobody looks into it. Where it stands
@@ -154,10 +153,12 @@ public static class StreetPassages
     private static List<Vector3> Lining(Building b, Passage p, IReadOnlyList<Passage> all)
     {
         var faces = new List<Vector3>();
-        void Quad(Vector3 a, Vector3 c, Vector3 d, Vector3 e) => faces.AddRange([a, c, d, a, d, e]);
+        // a building's face is seen from the side it goes round clockwise from, and so are these: into the passage
+        void Face(Vector3 a, Vector3 c, Vector3 d, Vector3 into) => faces.AddRange(Vector3.Dot(Vector3.Cross(c - a, d - a), into) < 0 ? [a, c, d] : [a, d, c]);
+        void Quad(Vector3 a, Vector3 c, Vector3 d, Vector3 e, Vector3 into) { Face(a, c, d, into); Face(a, d, e, into); }
         bool Open(Vector2 q) => all.Any(o => o != p && Within(o, q));
         // the passage in lengths of a step: its two sides, the street's height
-        var steps = new List<(Vector2 L0, Vector2 L1, Vector2 R0, Vector2 R1, float Street)>();
+        var steps = new List<(int Length, Vector2 L0, Vector2 L1, Vector2 R0, Vector2 R1, float Street)>();
         for (int i = 1; i < p.Line.Count; i++)
         {
             var (a0, a1, c0, c1) = (Edge(p, i - 1, 1), Edge(p, i, 1), Edge(p, i - 1, -1), Edge(p, i, -1));
@@ -165,11 +166,12 @@ public static class StreetPassages
             for (int k = 0; k < n; k++)
             {
                 float u = (float)k / n, v = (float)(k + 1) / n;
-                steps.Add((Vector2.Lerp(a0, a1, u), Vector2.Lerp(a0, a1, v), Vector2.Lerp(c0, c1, u), Vector2.Lerp(c0, c1, v), float.Lerp(p.Line[i - 1].Y, p.Line[i].Y, (u + v) / 2)));
+                steps.Add((i, Vector2.Lerp(a0, a1, u), Vector2.Lerp(a0, a1, v), Vector2.Lerp(c0, c1, u), Vector2.Lerp(c0, c1, v), float.Lerp(p.Line[i - 1].Y, p.Line[i].Y, (u + v) / 2)));
             }
         }
         bool Stands(Vector2 q, float street) => Heights(b, q.X, q.Y) is { Count: > 0 } h && h[0] < street + 2.5f;
-        bool Covered(Vector2 q) => Heights(b, q.X, q.Y) is { Count: > 0 } h && h[^1] > p.Top + 0.01f;
+        // (its ends as well: a length half out of the building still has a wall in the other half)
+        bool Any(Vector2 u, Vector2 v, float street) => Stands((u + v) / 2, street) || Stands(u, street) || Stands(v, street);
         void Close(bool[] on)
         {
             for (int i = 0, last = -1; i < on.Length; i++)
@@ -183,34 +185,73 @@ public static class StreetPassages
         for (int i = 0; i < steps.Count; i++)
         {
             var s = steps[i];
-            left[i] = Stands((s.L0 + s.L1) / 2, s.Street);
-            right[i] = Stands((s.R0 + s.R1) / 2, s.Street);
+            left[i] = Any(s.L0, s.L1, s.Street);
+            right[i] = Any(s.R0, s.R1, s.Street);
         }
         Close(left);
         Close(right);
         for (int i = 0; i < steps.Count; i++)
         {
             var s = steps[i];
-            foreach (var (q0, q1, stands) in new[] { (s.L0, s.L1, left[i]), (s.R0, s.R1, right[i]) })
+            foreach (var (from, to, over, stands) in new[] { (s.L0, s.L1, s.R0, left[i]), (s.R0, s.R1, s.L0, right[i]) })
             {
-                var mid = (q0 + q1) / 2;
-                if (!stands || Open(mid)) continue;
-                var h = Heights(b, mid.X, mid.Y);
-                if (h.Count == 0) continue;
-                float lo = Math.Min(h[0], s.Street - Below), hi = Math.Min(h[^1], p.Top);
-                if (hi - lo > 0.05f) Quad(new(q0.X, lo, q0.Y), new(q1.X, lo, q1.Y), new(q1.X, hi, q1.Y), new(q0.X, hi, q0.Y));
-            }
-            if (!left[i] && !right[i]) continue;
-            int across = Math.Max(1, (int)MathF.Ceiling(2 * p.Half / Step));
-            for (int j = 0; j < across; j++)
-            {
-                float x = (float)j / across, y = (float)(j + 1) / across;
-                var (e0, e1, f0, f1) = (Vector2.Lerp(s.L0, s.R0, x), Vector2.Lerp(s.L1, s.R1, x), Vector2.Lerp(s.L0, s.R0, y), Vector2.Lerp(s.L1, s.R1, y));
-                if (!Covered((e0 + e1 + f0 + f1) / 4)) continue;
-                Quad(new(e0.X, p.Top, e0.Y), new(e1.X, p.Top, e1.Y), new(f1.X, p.Top, f1.Y), new(f0.X, p.Top, f0.Y));
+                if (!stands) continue;
+                var into = new Vector3(over.X - from.X, 0, over.Y - from.Y);
+                // in two halves, each up to where the building ends in it: a wall reaches the outer wall it comes to
+                foreach (var (u, v) in new[] { (from, (from + to) / 2), ((from + to) / 2, to) })
+                {
+                    if (Solid(u, v) is not { } part) continue;
+                    var (q0, q1) = part;
+                    var mid = (q0 + q1) / 2;
+                    if (Open(mid)) continue;
+                    var h = Heights(b, mid.X, mid.Y);
+                    if (h.Count == 0) continue;
+                    float lo = Math.Min(h[0], s.Street - Below), hi = Math.Min(h[^1], p.Top);
+                    if (hi - lo > 0.05f) Quad(new(q0.X, lo, q0.Y), new(q1.X, lo, q1.Y), new(q1.X, hi, q1.Y), new(q0.X, hi, q0.Y), into);
+                }
             }
         }
+        // the ceiling is what of the building lies over it, seen from below: it ends where the building does
+        var above = Above(b, p.Top);
+        for (int i = 0; i < steps.Count;)
+        {
+            if (!left[i] && !right[i]) { i++; continue; }
+            int end = i;
+            while (end + 1 < steps.Count && steps[end + 1].Length == steps[i].Length && (left[end + 1] || right[end + 1])) end++;
+            var sides = Sides([steps[i].L0, steps[end].L1, steps[end].R1, steps[i].R0]);
+            for (int k = 0; k < above.Count; k += 3)
+            {
+                List<Vector3> part = [above[k], above[k + 1], above[k + 2]];
+                foreach (var (n, d) in sides) part = Half(part, n, d, false);
+                if (part.Count < 3 || Area(part) < 1e-4f) continue;
+                for (int m = 2; m < part.Count; m++) Face(part[0], part[m - 1], part[m], -Vector3.UnitY);
+            }
+            i = end + 1;
+        }
         return faces;
+
+        // the part of a short length that has the building over it, or none
+        (Vector2, Vector2)? Solid(Vector2 u, Vector2 v)
+        {
+            bool Has(Vector2 q) => Heights(b, q.X, q.Y).Count > 0;
+            var (a, c) = (Has(u), Has(v));
+            if (a == c) return a ? (u, v) : null;
+            var (inside, outside) = a ? (u, v) : (v, u);
+            for (int k = 0; k < 8; k++) { var m = (inside + outside) / 2; if (Has(m)) inside = m; else outside = m; }
+            return a ? (u, outside) : (outside, v);
+        }
+    }
+
+    /// <summary>What of a building lies over a height, laid flat on it.</summary>
+    private static List<Vector3> Above(Building b, float top)
+    {
+        var flat = new List<Vector3>();
+        for (int i = 0; i + 8 < b.Triangles.Length; i += 9)
+        {
+            var part = Half([V(b.Triangles, i), V(b.Triangles, i + 3), V(b.Triangles, i + 6)], Vector3.UnitY, top + 0.01f, true);
+            Fan(part.Select(q => q with { Y = top }).ToList(), flat);
+        }
+        return flat;
     }
 
     private static bool Within(Passage p, Vector2 q)
@@ -223,9 +264,14 @@ public static class StreetPassages
     /// <summary>The planes round one length of a passage, outwards: its two sides, its two ends, its ceiling.</summary>
     private static (Vector3 N, float D)[] Planes(Passage p, int i)
     {
-        Vector2[] ring = [Edge(p, i - 1, 1), Edge(p, i, 1), Edge(p, i, -1), Edge(p, i - 1, -1)];
+        return [.. Sides([Edge(p, i - 1, 1), Edge(p, i, 1), Edge(p, i, -1), Edge(p, i - 1, -1)]), (Vector3.UnitY, p.Top)];
+    }
+
+    /// <summary>The upright planes round four corners, outwards.</summary>
+    private static (Vector3 N, float D)[] Sides(Vector2[] ring)
+    {
         var middle = (ring[0] + ring[1] + ring[2] + ring[3]) / 4;
-        var planes = new (Vector3, float)[5];
+        var planes = new (Vector3, float)[4];
         for (int k = 0; k < 4; k++)
         {
             var d = ring[(k + 1) % 4] - ring[k];
@@ -233,7 +279,6 @@ public static class StreetPassages
             if (Vector2.Dot(n, middle - ring[k]) > 0) n = -n;
             planes[k] = (new(n.X, 0, n.Y), Vector2.Dot(n, ring[k]));
         }
-        planes[4] = (Vector3.UnitY, p.Top);
         return planes;
     }
 

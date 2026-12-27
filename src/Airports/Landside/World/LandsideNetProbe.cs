@@ -422,6 +422,8 @@ public partial class LandsideNetProbe : ChatProbe
                 var (mouth, before, inside) = (line[i], line[Math.Max(0, i - 8)], line[Math.Min(end, i + 5)]);
                 var on = (inside - mouth).Normalized();
                 await Shot($"under{n}_lane", before, 1.7f, inside, 1.7f);
+                // straight at the mouth, along the lane's first metres inside
+                await Shot($"under{n}_front", mouth - on * 10, 1.7f, inside, 1.7f);
                 // from the side the building's corner does not hide
                 var space = Me!.GetWorld3D().DirectSpaceState;
                 var sides = new[] { on.Orthogonal(), -on.Orthogonal() }.Select(o => mouth - on * 16 + o * 14).ToList();

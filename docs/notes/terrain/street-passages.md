@@ -18,6 +18,8 @@ rebuilt. The cut is in `Building.Triangles`, so the mesh, the collision and the 
 - **What is open**: the carriageway (3.5 m at least) and 0.5 m each side, 4.5 m over the street, or up to the building's own underside
   where nothing solid is at that height. Side walls and a ceiling where the solid is cut, so nobody sees into an empty shell:
   the last `Building.Lining` triangles, drawn as plain masonry. **A copy of a `Building` must hand `Lining` on**, or its doors come back.
+- **The passage's own faces look into it**: buildings are drawn from one side only, and with both side walls wound alike one of them could not be
+  seen. They and the ceiling end where the building does, not at a whole step: slits at a slanting front showed the sky.
 - **What reads roofs, eaves or facades loops to `Building.ShellCount`**, not `TriangleCount`: the ceiling is level and the side walls many,
   so they pass for a roof and drag the median eave. An opened building is no occluder: one looks through it.
 - **A solid may be hollow** (a ramp, air, a roof on walls): where it stands on the ground beside the street its passage is walled up to the ceiling,
