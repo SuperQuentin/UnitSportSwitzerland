@@ -2769,3 +2769,10 @@ On the default Earth world with real leaves (none of this was looked at or liste
 - [ ] The same as the only VR player → the words over the car can be read
 - [ ] Walk into the fire station's open hall, round and into an engine → solid, not trapped, nothing flickers
 - [ ] Watch a small aircraft taxi in behind the follow-me car, from the car's side → a sensible distance, no jump as it lets the aircraft go
+
+## Street furniture off the final carriageway (PR [#3014](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3014), [#3009](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3009))
+
+London's leaves built with the branch (`--frame earth --leaves <store> --at <lat,lon>`), daytime:
+- [ ] Wait at the moved stops at 42.98844, −81.243492 and 42.977331, −81.251414 until walkers come → they stand on the sidewalk beside the totem, none on the road (no walker came in three launches)
+- [ ] Drive the curb lane past a turn pocket, a bus bay and a stop on Dundas or Wellington → no sign, light, pole or totem to swerve round; the ONE WAY plates at ramp ends stand by the road, not in it
+- [ ] Look at a moved STOP HERE ON RED (42.9405, −81.2578) from the stop line → it still reads for the lane it belongs to
