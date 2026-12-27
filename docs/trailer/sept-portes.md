@@ -27,12 +27,12 @@ sword costs. The first cut's clipped lines ("Ils saisissent", "Prends-le") were 
 | 3 | 7–10 | the Collectors land | Ses monstres enlèvent les gens. |
 | 4 | 11–13 | Kai runs against the crowd | Il y a deux ans, ils ont pris ma sœur Mila… |
 | 5 | 14 | the hands slip | …parce que j'ai lâché sa main. |
-| 6 | 15–18 | Kai shields Noé, falls to a knee; bar 18 frozen | |
-| 7 | 19–21 | the Ledger's page | JE TE DONNE UNE ÉPÉE. TU OUBLIERAS LE VISAGE DE MILA. |
+| 6 | 15–18 | Kai shields Noé, falls to a knee, his phone drops from his pocket; bar 18 frozen | |
+| 7 | 19–21 | the Ledger's page | POUR UNE ÉPÉE, TU DOIS SACRIFIER TON SOUVENIR DU VISAGE DE MILA. |
 | 8 | 22 | he accepts | J'accepte. |
 | 9 | 23 | the blade | |
 | 10 | 24–26 | the blow cuts the Collectors, the Jet and the Gate | Cette fois, je ne lâche pas ! |
 | 11 | 27–28 | they burn like paper | |
-| 12 | 29–31 | Noé holds out the phone | |
+| 12 | 29–31 | Noé gives Kai his phone back | « Monsieur, vous avez perdu votre téléphone ! » |
 | 13 | 32–33 | the photo | C'est qui, cette fille ? |
 | 14 | 34 | the arm is written; loops into shot 1 | |

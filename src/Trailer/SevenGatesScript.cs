@@ -85,7 +85,7 @@ public static class SevenGatesScript
         Near = 0.03f, Occasion = "none", Preroll = 0.5, Pieces = [Glow(), .. pieces], Keys = keys,
     };
 
-    private static readonly string[] Offer = ["JE TE DONNE", "UNE ÉPÉE.", "TU OUBLIERAS", "LE VISAGE DE MILA."];
+    private static readonly string[] Offer = ["POUR UNE ÉPÉE,", "TU DOIS SACRIFIER", "TON SOUVENIR", "DU VISAGE DE MILA."];
 
     public static readonly IReadOnlyList<Shot> Shots =
     [
@@ -148,6 +148,9 @@ public static class SevenGatesScript
                     At(-2, -0.2f, -2.9f, 180f, Move.Shield, FaceExpression.Determined), At(1.5, -0.2f, -2.7f, 180f, Move.Hit, FaceExpression.Pain, 0.06f),
                     At(2.2, -0.2f, -2.5f, 180f, Move.Kneel, FaceExpression.Pain)] }, 4.5)),
                 On(0, 0, 0, () => new Frozen(new FilmFigure("Noe") { Beats = [At(-2, 0.62f, -1.55f, 200f, Move.Cower, FaceExpression.Terrified)] }, 4.5)),
+                // the blow knocks Kai's phone out of his pocket: shot 12 gives it back
+                On(0, 0, 0, () => new Frozen(new Dropped(new PhonePhoto { Scale = Vector3.One * 1.5f }, 1.6,
+                    new Vector3(-0.05f, 1.0f, -2.5f), new Vector3(-0.28f, 0.09f, -1.85f), new Vector3(-52f, 12f, 8f)), 4.5)),
                 On(0, 0, -4, () => new Frozen(new AshFall(new Vector3(10f, 6f, 10f), 90), 4.5)),
                 On(0, 0, 0, () => new ImpactLines(1.5, 1.6) { Invert = true }),
             ],
@@ -207,7 +210,8 @@ public static class SevenGatesScript
                 Figure("Kai", At(-2, -0.55f, -3f, 60f, Move.Stand, FaceExpression.Calm)),
                 Figure("Noe", At(-2, 1.9f, -3.2f, 285f, Move.Walk, FaceExpression.Neutral), At(1.4, 0.5f, -3.35f, 290f, Move.HoldOut, FaceExpression.Sad, 0.4f)),
             ],
-            new Key(0, W(0.1f, 1.25f, 1.7f), W(0f, 1.15f, -3.2f), 27), new Key(4.5, W(0.05f, 1.25f, 1.0f), W(0f, 1.2f, -3.2f), 27)),
+            new Key(0, W(0.1f, 1.25f, 1.7f), W(0f, 1.15f, -3.2f), 27), new Key(4.5, W(0.05f, 1.25f, 1.0f), W(0f, 1.2f, -3.2f), 27))
+            with { Captions = [new(1.3, 3.1, "« Monsieur, vous avez perdu votre téléphone ! »")] },
 
         Cut(13, "Mila", 32, 2, [Ash(120, 6f), On(0f, 1.35f, 6f, () => new Leaned(new PhonePhoto(), new Vector3(-6f, 4f, -5f)))],
             new Key(0, W(0.01f, 1.338f, 6.32f), W(0f, 1.328f, 6f), 30), new Key(3, W(0f, 1.333f, 6.28f), W(0f, 1.328f, 6f), 30))
