@@ -121,7 +121,7 @@ public partial class ApronBusProbe : PassengerProbe
         var side = new Vector2(-door.Out.Y, door.Out.X);
         await Picture("f1_out_of_the_gate", from: (At(door.Level, door.At + door.Out * 9 + side * 6, 2.2f), At(door.Level, door.At + door.Out * 2, 1)));
         await Picture("f2_over_the_apron", from: (stairs.ToGlobal(new Vector3(-10, 7, 20)), stairs.ToGlobal(new Vector3(0, 0, 6)).Lerp(At(door.Level, door.At + door.Out * 2, 0), 0.4f)));
-        await Until(() => hall.Boarding >= 8, 120);
+        await Until(() => hall.Boarding >= 8, 400);   // (some go out three minutes before the first group)
         await Picture("f3_up_the_stairs", from: (stairs.ToGlobal(new Vector3(-6, 2.4f, 9)), stairs.ToGlobal(new Vector3(0, 2, 0))));
         GD.Print(F($"{Log} {hall.Boarding} board, worst step of the hall since {hall.WorstMs:0.00} ms"));
     }
