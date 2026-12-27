@@ -1161,7 +1161,7 @@ public static partial class TileRewriter
                 ProfileSigns(pointProps, key);   // #2223: Ontario's STOP for the Swiss yield sign
                 PxoMarkings.AddSigns(pointProps);   // #2223: the crossovers' sign assemblies (#2231's props)
                 var names = new List<string>();
-                if (lineKey) PlaceStreetLook(streetLines, allSegments, junctions, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook);   // #2242
+                if (lineKey) PlaceStreetLook(streetLines, allSegments, junctions, pointProps, names, inputs.Streets, buildings, Plane.Rules(BlockFrame.Lines), netStats.StreetLook, allTransitions);   // #2242
                 if (lineKey && Plane.Rules(BlockFrame.Lines).Signs == SignSet.OntarioOtm)
                     PlaceOntarioRampSigns(allSegments, exitLanes, pointProps, names, netStats.StreetLook);   // #2488: ONE WAY, DO NOT ENTER, EXIT, guide signs
                 if (parkPoints.TryGetValue(key, out var pp)) pointProps.AddRange(pp);   // boom, kiosk, shelter, P sign (#499)
