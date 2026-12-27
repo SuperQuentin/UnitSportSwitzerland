@@ -72,6 +72,14 @@ elif runuser -u "$TARGET_USER" -- mkdir -p "$udata/models" && bash "$HERE/get-ly
   && chown -R "$TARGET_USER": "$udata/models"; then ok "lyric models" "$udata/models/lyrics"
 else echo "  lyric models                 WARN download failed; CDs get no lyric mood"; fi
 
+# --- video tracker (#3000): opt-in, about 1 GB of Python packages ------------------
+if [ "${TRACKER:-0}" = 1 ]; then
+  if [ "$DRY" = 1 ]; then echo "  [dry] apt-get install python3-venv libgl1 libegl1 libgles2; get-video-tracker.sh $udata"
+  elif apt-get install -y -qq python3-venv libgl1 libegl1 libgles2 >/dev/null && chmod -R a+rX "$HERE" && runuser -u "$TARGET_USER" -- env HOME="$home" bash "$HERE/get-video-tracker.sh" "$udata" >/dev/null
+  then ok "video tracker" "$udata/tracker"
+  else echo "  video tracker                WARN not installed; songs are added without their tracked performance"; fi
+fi
+
 # --- .NET runtime (only when the export does not bundle it) ----------------
 if [ "$NEED_DOTNET" = 1 ]; then
   if command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q "Microsoft.NETCore.App $DOTNET_MAJOR\."; then
