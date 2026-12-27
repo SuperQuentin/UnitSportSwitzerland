@@ -118,6 +118,7 @@ public static class ShopFrontSurvey
         var args = OS.GetCmdlineUserArgs();
         string arg = args.First(a => a.StartsWith("--shopfrontsurvey", StringComparison.Ordinal));
         string outPath = arg.Contains(',') ? arg[(arg.IndexOf(',') + 1)..] : "test_output/shopfrontsurvey.txt";
+        if (CmdArgs.Has("--reasons")) return ShopFrontReasons.Run(outPath);   // #2715: why a planned unit shows no front
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
         var names = (CmdArgs.Value("--tiles") ?? string.Join(',', Default)).Split(',', StringSplitOptions.RemoveEmptyEntries);
         var sb = new StringBuilder();
@@ -138,7 +139,7 @@ public static class ShopFrontSurvey
                 StreetShops.Why = new();
                 // the game's ground: the stride-1 grid and the floor lift (#2271), as CachingChunkSource gives every peer
                 var wgrid = src.LoadChunkAsync(wid).GetAwaiter().GetResult();
-                Terrain.TownBlocks.Apply(wtile, src.LoadAddressesAsync(wid).GetAwaiter().GetResult());
+                Terrain.TownBlocks.Apply(wtile, src.LoadAddressesAsync(wid).GetAwaiter().GetResult()); Terrain.HouseRows.Read(wtile, src.LoadAddressesAsync(wid).GetAwaiter().GetResult());
                 Terrain.FloorLift.Apply(wtile, wgrid, wroads);
                 var wdoors = BuildingFootprint.ComputeDoors(wtile, wroads, wgrid);
                 string stem = Terrain.Leaves.LeafTileName.FileStem(wid);
@@ -206,7 +207,7 @@ public static class ShopFrontSurvey
             BuildingTile GameTile()
             {
                 var t = src.LoadBuildingsAsync(id).GetAwaiter().GetResult()!;
-                Terrain.TownBlocks.Apply(t, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
+                Terrain.TownBlocks.Apply(t, src.LoadAddressesAsync(id).GetAwaiter().GetResult()); Terrain.HouseRows.Read(t, src.LoadAddressesAsync(id).GetAwaiter().GetResult());
                 Terrain.FloorLift.Apply(t, grid, roads);
                 return t;
             }

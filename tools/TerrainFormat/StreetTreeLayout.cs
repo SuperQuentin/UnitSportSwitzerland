@@ -35,8 +35,11 @@ public readonly record struct StreetTree(float X, float Y, float Z, StreetTreeSp
     public bool Collides => Pit != TreePit.None || Source == StreetTreeSource.Median;
 }
 
-/// <summary>An OSM tree in a tile's frame (x east, z south).</summary>
-public readonly record struct OsmTree(float X, float Z, StreetTreeSpecies Species, float Height, bool Row);
+/// <summary>
+/// An OSM tree in a tile's frame (x east, z south). <see cref="Own"/> false: a neighbour leaf's tree inside a leaf's stand-in square
+/// (#2879), planted by its own leaf; here it only keeps the kerb fill and the rows off its place, never drawn or collided twice.
+/// </summary>
+public readonly record struct OsmTree(float X, float Z, StreetTreeSpecies Species, float Height, bool Row, bool Own = true);
 
 /// <summary>
 /// A tile's street trees (#2289, street life S5 of #2250), on the kerb slots the street lights were taken from, after them, so a
@@ -199,6 +202,7 @@ public static class StreetTreeLayout
                     alongX = -at.AZ; alongZ = at.AX;
                     slots.Block(x, z, 2.5f);
                 }
+                if (!o.Own) continue;   // its own leaf plants it (#2879)
                 float h = o.Height > 0 ? o.Height : UsualHeight(o.Species) * Vary(x, z);
                 trees.Add(new StreetTree(x, y, z, o.Species, h, pit, true, StreetTreeSource.Osm, alongX, alongZ));
             }

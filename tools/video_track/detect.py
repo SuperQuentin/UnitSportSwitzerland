@@ -6,6 +6,8 @@ A detector has three functions, so a check can put its own in place of MediaPipe
   faces(frame, t, box) -> [{"raw": 11 floats (RAW), "box": x0 y0 x1 y1, "eyes" and "lips": x y px, "yaw": rad, "cover": share of the mouth hidden}]
 box (x0, y0, x1, y1 px) is where to look; None is the whole frame.
 """
+import shutil
+import ssl
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -31,14 +33,24 @@ def missing_models():
     return [n for n in URL if not (CACHE / n).exists()]
 
 
+def certificates():
+    """This machine's certificates, or certifi's list where Python cannot read them (Anaconda on Windows)."""
+    try:
+        return ssl.create_default_context()
+    except ssl.SSLError:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+
+
 def get_models():
     CACHE.mkdir(parents=True, exist_ok=True)
     for name in missing_models():
         print(f"downloading {MODELS}{URL[name]}{name} to {CACHE}", flush=True)
         part = CACHE / (name + ".part")
         try:
-            urllib.request.urlretrieve(MODELS + URL[name] + name, part)
-        except OSError as e:
+            with urllib.request.urlopen(MODELS + URL[name] + name, context=certificates(), timeout=60) as src, open(part, "wb") as out:
+                shutil.copyfileobj(src, out)
+        except (OSError, ImportError) as e:
             raise Fail(f"{name}: download failed ({e})")
         part.replace(CACHE / name)
 

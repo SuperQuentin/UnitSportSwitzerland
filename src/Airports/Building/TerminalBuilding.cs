@@ -44,6 +44,7 @@ public partial class TerminalBuilding : Node3D
     private readonly List<(StaticBody3D Body, Vector3 Velocity)> _stairs = [];
     private readonly List<TerminalLift> _lifts = [];
     private readonly List<TerminalShuttle> _shuttles = [];
+    private readonly List<BusGate> _busGates = [];
     private ShaderMaterial? _liftLook;
     private int _next;
 
@@ -57,6 +58,8 @@ public partial class TerminalBuilding : Node3D
     /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
     public IReadOnlyList<TerminalShuttle> Shuttles => _shuttles;
     public JetBridges Bridges { get; } = new();
+    /// <summary>The doors to the apron buses (#3010).</summary>
+    public IReadOnlyList<BusGate> BusGates => _busGates;
     public int Drawn { get; private set; }
     public int Working { get; private set; }
 
@@ -94,6 +97,14 @@ public partial class TerminalBuilding : Node3D
             node._shuttles.Add(shuttle);
             node.AddChild(shuttle);
         }
+        foreach (var d in shape.Plan.Doors)
+            if (d is { Kind: DoorKind.Apron, To: TerminalDoor.Outside })
+            {
+                if (!solidOnly) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+                var gate = BusGate.Create(d, shape.Y(d.Level), solidOnly, node._liftLook);
+                node._busGates.Add(gate);
+                node.AddChild(gate);
+            }
         if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
         node.AddChild(node.Bridges);
         node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);

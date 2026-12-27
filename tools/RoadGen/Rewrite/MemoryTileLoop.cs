@@ -57,7 +57,7 @@ public sealed class MemoryTileLoop : ITileLoop
 
     /// <param name="shared">Walls, density and footprints kept from earlier runs over the same buildings (#2077); null = the stage's own per block.</param>
     public MemoryTileLoop(MemoryRegion region, TileRewriter.Options options, Action<string> log, Func<HashSet<TileId>, bool>? runBlock = null,
-        TileRewriter.BuildingCaches? shared = null, IReadOnlySet<TileId>? wanted = null)
+        TileRewriter.BuildingCaches? shared = null, IReadOnlySet<TileId>? wanted = null, TileRewriter.StreetData? streets = null)
     {
         _region = region;
         _options = options;
@@ -99,6 +99,7 @@ public sealed class MemoryTileLoop : ITileLoop
             Crossings = TileRewriter.CrossingNodes.From(nodes),
             Stops = TileRewriter.StopSites.From(nodes),   // stop and give-way nodes (#2231)
             Gantries = _gantries, TramStops = data.TramStops, BusStops = data.BusStops, Shared = shared,
+            Streets = streets,   // street names and mapped furniture (#2242), a test's own; null = none, as a design has
         };
     }
 
