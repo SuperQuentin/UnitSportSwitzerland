@@ -60,8 +60,8 @@ mountains' looks (`regional-facades`, S3 and S11) were the only regional ones.
     chalet look, known by its form, goes only for a period from 1961 on with most dated neighbours that new too. Files without
     periods look as before. Neighbours are the tile's own, so a house at a seam may miss one across it.
   - Counted on the 626 flat tiles: 7,995 of 25,711 period-only buildings change (GE 5,627, VS 1,918, VD 450). Two random
-    samples of 20 on swisstopo's dated maps: 17 and 17 right or can't tell; the misses are houses of the 1950s to 1970s filed
-    a decade late, none of them old. The settlement class still reads exact years only (periods would change 3 more looks).
+    samples of 20 on swisstopo's dated maps: 17 and 17 right or can't tell; the misses were built earlier than filed: five
+    stand on no map up to 1955, one (Chêne-Bougeries, EGID 1004631) may be a house of the 1938 map. The settlement class still reads exact years only (periods would change 3 more looks).
   - A wall standing bare far below its storeys (one base under a hill town) is #2777, not this.
 - **The ages in built tiles without a rebuild of the buildings (#2775):** `TerrainPreprocessor --building-years --gwr data.sqlite --out CHUNKS [--tiles-file F]` (`BuildingYearsStage`, `BuildingYears`) gives each `.bldg` building its register's exact year and period by EGID (`RegisterAge`), as the extractor reads them, and changes nothing else; French buildings (no EGID) keep their marker. Re-extracting would drop the French buildings of the border tiles, and putting them back with `--france` merges French roads into rewritten road tiles too. A second run changes nothing. The rebuild runbook: `docs/plans/street-life-rebuild.md`.
 - **The farmhouse's split** (`Split`): dwelling at the end nearer the building's front door (or, with none, the end
