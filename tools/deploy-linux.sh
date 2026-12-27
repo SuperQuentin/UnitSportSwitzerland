@@ -222,6 +222,8 @@ web_accounts() {
   rq "cat > $(qd "$WEB/admin.html")" < tools/deploy/web/admin.html
   rq "cat > $(qd "$WEB/reset.html")" < tools/deploy/web/reset.html
   rq "cat > $(qd "$WEB/account.html")" < tools/deploy/web/account.html
+  # a host set up before these pages: its Caddyfile's allow list answers 404 for them
+  "${SSH[@]}" "${SUDO_TTY[@]}" "$DEPLOY_HOST" "SUDO=$SUDO; $(cat tools/deploy/add-pages.sh)" || die "account.html and reset.html could not be added to the Caddyfile on the host"
 }
 install_start() { # start-server.sh with this config baked in; cron and every restart run it
   sed -e "s|@DEPLOY_DIR@|$DEPLOY_DIR|; s|@CHUNKS_DIR@|$CHUNKS_DIR|; s|@GAME_PORT@|$GAME_PORT|" tools/deploy/start-server.sh \

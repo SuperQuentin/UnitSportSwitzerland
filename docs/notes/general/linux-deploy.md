@@ -67,6 +67,7 @@
   - **Behind Caddy** (#1205, a host with `TILES=1`): Nakama listens on 127.0.0.1 only and Caddy serves it at
     `https://<site>/nakama/`. The step closes `NAKAMA_PORT/tcp` (7350) in ufw if an older deploy opened it, then checks
     `/healthcheck` directly and through Caddy. A host set up before #1205 needs `--setup` once, for the new Caddyfile.
+    The step also adds `account.html` and `reset.html` to an older host's Caddyfile (`tools/deploy/add-pages.sh`).
     `NAKAMA_URL` defaults to that public address. Without Caddy (`TILES=0`), 7350 is published and opened in ufw.
   - It prints what players need (`http://<host>:7350` and the server key) and the `ssh -L` tunnel for the console.
   - `--check` reports whether Docker, the `.env` and the containers are there.
