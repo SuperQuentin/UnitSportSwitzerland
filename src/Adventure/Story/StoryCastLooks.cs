@@ -317,7 +317,7 @@ public static class StoryCastLooks
         s.Tube(new Vector3(0, 1.42f, 0), new Vector3(0, 2.2f, 0), 0.022f, 0.022f, new Color("e6dcc0"), 8);
         s.Tube(new Vector3(0, 1.3f, 0), new Vector3(0, 1.42f, 0), 0.027f, 0.027f, new Color("c8202a"), 8);
         var stone = new Color("77787a");
-        s.Box(new Vector3(0.12f, 0.05f, 0.05f), new Vector3(0.22f, 0.14f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
+        s.Box(new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0.22f, 0.16f, 0.18f), stone, Basis.FromEuler(new Vector3(0.1f, 0.5f, 0.1f)));
         s.Box(new Vector3(-0.1f, 0.03f, 0.08f), new Vector3(0.18f, 0.12f, 0.2f), stone.Darkened(0.12f), Basis.FromEuler(new Vector3(0, 1.1f, 0.15f)));
         s.Box(new Vector3(0.01f, 0.04f, -0.13f), new Vector3(0.24f, 0.13f, 0.16f), stone.Lightened(0.08f), Basis.FromEuler(new Vector3(0.12f, -0.3f, 0)));
         return s.Build();
@@ -353,7 +353,8 @@ public static class StoryCastLooks
         s.Tube(new Vector3(0.13f, -0.1f, 0.1f), new Vector3(0.13f, 0.015f, 0.1f), 0.14f, 0.12f, water, 7);
         var alu = new Color("a4a9ad");
         var lid = new Color("b4b9bd");
-        s.Box(new Vector3(0, 0.025f, 0), new Vector3(0.19f, 0.05f, 0.12f), alu);
+        // up to the lid and not into it: the lid's rim is only 3 mm wider
+        s.Box(new Vector3(0, 0.024f, 0), new Vector3(0.19f, 0.048f, 0.12f), alu);
         s.Box(new Vector3(0, 0.054f, 0), new Vector3(0.196f, 0.012f, 0.126f), lid);
         // the dent: a corner pushed in
         s.Box(new Vector3(0.085f, 0.03f, 0.05f), new Vector3(0.03f, 0.04f, 0.03f), new Color("5e6266"), Basis.FromEuler(new Vector3(0.3f, 0.6f, 0)));
