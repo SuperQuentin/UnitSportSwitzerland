@@ -179,8 +179,8 @@ public partial class ApronBusProbe : PassengerProbe
         Expect(await Alight(host, trip.Second), "out at the aircraft");
         Expect(await Until(() => Ramp.StairsAt(_airport, flight.Stand!) != null, 60), "stairs stand at it");
         if (Ramp.StairsAt(_airport, flight.Stand!) is not { } stairs) return;
-        // round the bus's end, whatever side its doors are
-        Expect(await To(() => stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.5f + Mine)), 90, 0.4f), "to the foot of the stairs");
+        // round the bus's end, whatever side its doors are; there may be but 2 m between it and the stairs
+        Expect(await To(() => stairs.ToGlobal(new Vector3(0, 0, -AirstairsLayout.FootZ + 1.2f)), 90, 0.5f), "to the foot of the stairs");
         await Picture("b6_stairs", from: (stairs.ToGlobal(new Vector3(7, 3.5f, 13)), stairs.ToGlobal(new Vector3(0, 2, 0))));
         Me.WalkControls = () => (((stairs.ToGlobal(new Vector3(0, 0, Math.Max(-AirstairsLayout.LipZ - 1.2f, stairs.ToLocal(Me.GlobalPosition).Z - 1.2f))) - Me.GlobalPosition) with { Y = 0 }).Normalized(), false);
         bool up = await Until(() => PassengerPlaces.AboardAircraft(Me.DeckOn), 40);
