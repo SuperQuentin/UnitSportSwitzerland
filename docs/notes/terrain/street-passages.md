@@ -20,6 +20,8 @@ rebuilt. The cut is in `Building.Triangles`, so the mesh, the collision and the 
   the last `Building.Lining` triangles, drawn as plain masonry. **A copy of a `Building` must hand `Lining` on**, or its doors come back.
 - **What reads roofs, eaves or facades loops to `Building.ShellCount`**, not `TriangleCount`: the ceiling is level and the side walls many,
   so they pass for a roof and drag the median eave. An opened building is no occluder: one looks through it.
+- **A solid may be hollow** (a ramp, air, a roof on walls): where it stands on the ground beside the street its passage is walled up to the ceiling,
+  whatever is between. Over an open square under a deck there are no walls.
 - **A building that stands clear of the street already** (a canopy, a deck on posts) is left as it is.
 - **Geneva's region** (90,287 buildings): 3 open (EPFL's over five streets), plus the one at the airport with #2999's lane. 36 more would, but
   for their kind: 12 flats, 7 shops, 7 works, 6 houses, 2 public, a garage, a farm. About 2.5 ms a leaf.

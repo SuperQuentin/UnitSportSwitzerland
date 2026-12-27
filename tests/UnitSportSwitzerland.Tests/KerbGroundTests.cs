@@ -88,6 +88,29 @@ public class KerbGroundTests
         Assert.Equal(line, p.Frame.ToLocal(leaf.Anchor.ToEcef(s[0], s[1], s[2])).Y, 1);
     }
 
+    /// <summary>A junction a lowered lane crosses is no tent over it (#3056), but for the mouth of a road that stays up.</summary>
+    [Fact]
+    public void AJunctionComesDownWithTheLaneAcrossIt()
+    {
+        RoadTile Tile(float lane) => new()
+        {
+            Segments =
+            [
+                new RoadSegment { Class = RoadClass.Minor, Width = 2, Points = [-20, lane, 0, -5, lane, 0] },
+                new RoadSegment { Class = RoadClass.Lane, Width = 3, Points = [0, 5, 6, 0, 5, 20] },
+                new RoadSegment { Class = RoadClass.Square, Width = 6, Points = [0, 5, -6, 0, 5, -20] },
+            ],
+            // its middle, its rim at the lane on both sides, at the square, at the other road
+            Junctions = [new RoadJunction { Vertices = [0, 5, 0, -5, lane, -1, 5, lane, 1, -3, 5, -6, 3, 5, -6, 0, 5, 6], Indices = [0, 1, 2] }],
+        };
+        var after = Tile(0.5f);
+        KerbRoads.WholeCaps(Tile(5), after);
+        Assert.Equal([0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 5f], after.Junctions[0].Vertices.Where((_, i) => i % 3 == 1));
+        var same = Tile(5);
+        KerbRoads.WholeCaps(Tile(5), same);
+        Assert.All(same.Junctions[0].Vertices.Where((_, i) => i % 3 == 1), y => Assert.Equal(5, y));
+    }
+
     /// <summary>No road lifts the ground under a floor; it may still cut it.</summary>
     [Fact]
     public void ARoadNeverLiftsTheGroundUnderAFloor()
